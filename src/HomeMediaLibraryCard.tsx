@@ -75,7 +75,9 @@ export function HomeMediaLibraryCard({
                     <code>{formatMediaRootStatus(status)}</code>
                     <code>{root.source === "browser" ? `浏览器：${root.path}` : root.path}</code>
                     {root.source === "browser" ? (
-                      <code>{root.localPath ? `本机：${root.localPath}` : "本机：未配置"}</code>
+                      <code title={root.localPath ? `本机：${root.localPath}` : undefined}>
+                        {root.localPath ? `本机：${root.localPath}` : "本机：未配置"}
+                      </code>
                     ) : null}
                     {action.visible ? (
                       <button
