@@ -250,6 +250,9 @@ import {
 import {
   deleteServerPhotoAlbum,
   deleteServerPhotoImage,
+  hasReadyPhotoAlbumRoot,
+  loadServerPhotoAlbumScan,
+  type PhotoAlbumScanResponse,
 } from "./photoAlbumServerClient";
 import {
   browserVideoFileExists,
@@ -440,6 +443,7 @@ const playlistResizeMinWidth = 400;
 const playlistResizeDefaultWidth = 460;
 const playlistResizeMaxWidth = 560;
 const playlistAutoFitMinWidth = 280;
+const serverPhotoAlbumCacheRootId = "server-photo-albums";
 
 type PlaylistArchiveTabKind = "library" | "search" | "favorites" | "duplicate" | "version" | "rating" | "tag";
 
@@ -1101,23 +1105,53 @@ export default function App() {
     roots: PhotoAlbumLibraryRoot[],
     readableRootIds: ReadonlySet<string>,
   ) => {
+    const isServerCache = cache.rootId === serverPhotoAlbumCacheRootId;
     const configuredRootIds = new Set(roots.map((root) => root.id));
-    const albums = cache.albums.filter((album) => configuredRootIds.has(album.mediaRootId) && readableRootIds.has(album.mediaRootId));
+    const albums = isServerCache
+      ? cache.albums
+      : cache.albums.filter((album) => configuredRootIds.has(album.mediaRootId) && readableRootIds.has(album.mediaRootId));
     photoAlbumsRef.current = albums;
     setPhotoAlbums(albums);
     setPhotoAlbumPage(1);
-    setPhotoRootStatuses(roots.map((root) => createPhotoAlbumLibraryRootStatus(
-      root,
-      albums,
-      readableRootIds.has(root.id) ? "ready" : "needsAccess",
-      readableRootIds.has(root.id) ? undefined : "需要重新授权浏览器目录。",
-    )));
+    setPhotoRootStatuses(isServerCache
+      ? [{
+          id: cache.rootId,
+          label: cache.rootName,
+          source: "local",
+          status: "ready",
+          videoCount: albums.length,
+          scannedFiles: cache.scannedFiles,
+          updatedAt: cache.updatedAt,
+        }]
+      : roots.map((root) => createPhotoAlbumLibraryRootStatus(
+          root,
+          albums,
+          readableRootIds.has(root.id) ? "ready" : "needsAccess",
+          readableRootIds.has(root.id) ? undefined : "需要重新授权浏览器目录。",
+        )));
     setHasLoadedPhotoAlbums(true);
+    if (isServerCache) {
+      setPhotoAlbumMessage(`已加载媒体库缓存，共 ${albums.length} 本相册，正在后台刷新`);
+      return;
+    }
     const needsAccessCount = roots.length - readableRootIds.size;
     setPhotoAlbumMessage(needsAccessCount
       ? `已加载 ${albums.length} 本相册；${needsAccessCount} 个看图媒体库需要重新授权`
       : `已加载 ${albums.length} 本相册，未重新扫描磁盘`);
   }, []);
+
+  const applyServerPhotoAlbumScan = useCallback((scan: PhotoAlbumScanResponse) => {
+    resetPhotoAlbumObjectUrls();
+    photoAlbumDirectoriesRef.current = {};
+    photoAlbumsRef.current = scan.albums;
+    setPhotoAlbums(scan.albums);
+    setPhotoAlbumPage(1);
+    setPhotoRootStatuses(scan.metadata.mediaRoots);
+    setHasLoadedPhotoAlbums(true);
+    setPhotoAlbumMessage(scan.albums.length
+      ? `已从媒体库加载 ${scan.albums.length} 本相册，扫描 ${scan.scannedFiles} 张图片`
+      : "已扫描媒体库，未找到包含图片的图集");
+  }, [photoAlbumDirectoriesRef, resetPhotoAlbumObjectUrls]);
 
   const applyPlayerDataStore = useApplyPlayerDataStore({
     actorProfilesRef,
@@ -1376,11 +1410,24 @@ export default function App() {
   const refreshPhotoAlbumDirectory = useCallback(async () => {
     if (isPhotoAlbumsLoading) return;
     if (!photoLibraryRoots.length) {
-      setPhotoAlbumMessage("请先新增看图媒体库。");
+      setIsPhotoAlbumsLoading(true);
+      setPhotoAlbumMessage("正在扫描媒体库看图资源...");
+      try {
+        const scan = await loadServerPhotoAlbumScan(fetchJson);
+        if (hasReadyPhotoAlbumRoot(scan)) applyServerPhotoAlbumScan(scan);
+        else {
+          setPhotoRootStatuses(scan.metadata.mediaRoots);
+          setPhotoAlbumMessage("媒体库暂无可直接访问的看图目录，请新增看图媒体库。");
+        }
+      } catch (error) {
+        setPhotoAlbumMessage(error instanceof Error ? error.message : "扫描媒体库看图资源失败。");
+      } finally {
+        setIsPhotoAlbumsLoading(false);
+      }
       return;
     }
     await scanPhotoLibraryRoots(photoLibraryRoots);
-  }, [isPhotoAlbumsLoading, photoLibraryRoots, scanPhotoLibraryRoots]);
+  }, [applyServerPhotoAlbumScan, isPhotoAlbumsLoading, photoLibraryRoots, scanPhotoLibraryRoots]);
 
   const reauthorizePhotoLibraryRoot = useCallback(async (root: PhotoAlbumLibraryRoot) => {
     if (isPhotoAlbumsLoading) return;
@@ -1482,8 +1529,10 @@ export default function App() {
         }));
         const [roots, cachedScan] = await Promise.all([rootsPromise, cachedScanPromise]);
         const configuredRootIds = new Set(roots.map((root) => root.id));
+        const isServerCache = cachedScan?.rootId === serverPhotoAlbumCacheRootId;
         const hasConfiguredCache = Boolean(cachedScan && (
-          cachedScan.rootId === "browser-photo-libraries"
+          isServerCache
+          || cachedScan.rootId === "browser-photo-libraries"
           || roots.some((root) => root.id === cachedScan.rootId)
           || cachedScan.albums.some((album) => configuredRootIds.has(album.mediaRootId))
         ));
@@ -1505,7 +1554,22 @@ export default function App() {
           canRead && root.directory ? [[root.id, root.directory]] : []));
         if (!roots.length) {
           photoAlbumDirectoriesRef.current = {};
-          setPhotoRootStatuses([]);
+          if (cachedScan && isServerCache) {
+            window.requestAnimationFrame(() => {
+              window.setTimeout(() => {
+                void loadServerPhotoAlbumScan(fetchJson).then((scan) => {
+                  if (hasReadyPhotoAlbumRoot(scan)) applyServerPhotoAlbumScan(scan);
+                }).catch(() => undefined);
+              }, 0);
+            });
+            return;
+          }
+          const serverScan = await loadServerPhotoAlbumScan(fetchJson).catch(() => null);
+          if (serverScan && hasReadyPhotoAlbumRoot(serverScan)) {
+            applyServerPhotoAlbumScan(serverScan);
+            return;
+          }
+          setPhotoRootStatuses(serverScan?.metadata.mediaRoots ?? []);
           setHasLoadedPhotoAlbums(true);
           setPhotoAlbumMessage("新增一个看图媒体库后开始扫描图片。");
           return;
@@ -1540,6 +1604,7 @@ export default function App() {
     activeView,
     applyCachedPhotoAlbumScan,
     applyPhotoAlbumStore,
+    applyServerPhotoAlbumScan,
     hasLoadedPhotoAlbums,
     homeMediaMode,
     isPhotoAlbumsLoading,
