@@ -13,6 +13,7 @@ import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
+import { joinLocalFilePath } from "./mediaPathUtils";
 
 type PlaylistVideoListProps = {
   currentVideoId: string | null;
@@ -125,7 +126,7 @@ export function PlaylistVideoList({
         const rating = videoRatings[video.id];
         const ratingComment = videoComments[video.id];
         const tags = videoTags[video.id] ?? [];
-        const localPath = video.mediaRootId ? mediaRootLocalPathByRootId.get(video.mediaRootId) ?? null : null;
+        const localPath = video.mediaRootId ? joinLocalFilePath(mediaRootLocalPathByRootId.get(video.mediaRootId), video.relativePath) : null;
 
         return (
           <PlaylistItemCard
