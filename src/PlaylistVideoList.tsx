@@ -25,6 +25,7 @@ type PlaylistVideoListProps = {
   isSearchPending: boolean;
   isPlaylistSeriesMode: boolean;
   isVideoDeletePending: boolean;
+  mediaRootLocalPathByRootId: ReadonlyMap<string, string>;
   message: string;
   modeFilteredVideoCount: number;
   pagedPlaylistVideos: VideoItem[];
@@ -46,10 +47,12 @@ type PlaylistVideoListProps = {
   videoActorTags: Record<string, string[]>;
   visibleVideoCount: number;
   createVideoTitle: (video: VideoItem) => string;
+  onCopyPath: (video: VideoItem, localPath: string) => void;
   onDelete: (video: VideoItem) => void;
   onClearSearch: () => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onOpenRating: (video: VideoItem) => void;
+  onOpenTagEditor: (video: VideoItem) => void;
   onResetProgress: (video: VideoItem) => void;
   onScroll: () => void;
   onSelect: (video: VideoItem, isActive: boolean) => void;
@@ -67,6 +70,7 @@ export function PlaylistVideoList({
   isSearchPending,
   isPlaylistSeriesMode,
   isVideoDeletePending,
+  mediaRootLocalPathByRootId,
   message,
   modeFilteredVideoCount,
   pagedPlaylistVideos,
@@ -88,10 +92,12 @@ export function PlaylistVideoList({
   videoActorTags,
   visibleVideoCount,
   createVideoTitle,
+  onCopyPath,
   onDelete,
   onClearSearch,
   onFavoriteToggle,
   onOpenRating,
+  onOpenTagEditor,
   onResetProgress,
   onScroll,
   onSelect,
@@ -119,6 +125,7 @@ export function PlaylistVideoList({
         const rating = videoRatings[video.id];
         const ratingComment = videoComments[video.id];
         const tags = videoTags[video.id] ?? [];
+        const localPath = video.mediaRootId ? mediaRootLocalPathByRootId.get(video.mediaRootId) ?? null : null;
 
         return (
           <PlaylistItemCard
@@ -143,9 +150,12 @@ export function PlaylistVideoList({
             actorTags={videoActorTags[video.id]}
             title={createVideoTitle(video)}
             video={video}
+            localPath={localPath}
+            onCopyPath={onCopyPath}
             onDelete={onDelete}
             onFavoriteToggle={onFavoriteToggle}
             onOpenRating={onOpenRating}
+            onOpenTagEditor={onOpenTagEditor}
             onResetProgress={onResetProgress}
             onSelect={onSelect}
             onThumbnailError={onThumbnailError}

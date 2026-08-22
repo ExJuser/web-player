@@ -813,6 +813,7 @@ export default function App() {
   const [selectedGrowthRingVideoId, setSelectedGrowthRingVideoId] = useState<string | null>(null);
   const [selectedGrowthRingLayerKey, setSelectedGrowthRingLayerKey] = useState<string | null>(null);
   const [actorEditVideoId, setActorEditVideoId] = useState<string | null>(null);
+  const [tagEditorVideoId, setTagEditorVideoId] = useState<string | null>(null);
   const [videoHighlights, setVideoHighlights] = useState<VideoHighlightStore>({});
   const [videoEditSegments, setVideoEditSegments] = useState<VideoEditSegmentStore>({});
   const [, setTagMergeDecisions] = useState<TagMergeDecisionStore>({});
@@ -1699,8 +1700,6 @@ export default function App() {
   const currentVideoSourceChoice = currentVideo ? playbackSourceChoices[currentVideo.id] ?? "compatible" : "compatible";
   const currentVideoPlaybackUrl = currentVideo ? getPlayableVideoUrl(currentVideo, currentVideoSourceChoice) : "";
   const currentVideoHasCompatibleMedia = Boolean(currentVideo?.playability?.compatibleUrl);
-  const currentVideoTags = currentVideo ? videoTags[currentVideo.id] ?? [] : [];
-  const currentVideoSystemTags = currentVideo ? systemVideoTags[currentVideo.id] ?? [] : [];
   const currentVideoEffectiveTags = currentVideo ? effectiveVideoTags[currentVideo.id] ?? [] : [];
   const currentVideoRating = currentVideo ? videoRatings[currentVideo.id] : undefined;
   const currentVideoResolvedActors = useMemo(() => currentVideo ? resolveVideoActors({
@@ -1710,6 +1709,16 @@ export default function App() {
     actorTagDefinitions,
     videoActorOverrides,
   }) : { actorIds: [], source: null }, [actorProfiles, actorTagDefinitions, currentVideo, videoActorOverrides, videoTags]);
+  const tagEditorVideo = tagEditorVideoId ? videoById.get(tagEditorVideoId) ?? null : currentVideo;
+  const tagEditorTags = tagEditorVideo ? videoTags[tagEditorVideo.id] ?? [] : [];
+  const tagEditorSystemTags = tagEditorVideo ? systemVideoTags[tagEditorVideo.id] ?? [] : [];
+  const tagEditorResolvedActors = useMemo(() => tagEditorVideo ? resolveVideoActors({
+    video: tagEditorVideo,
+    profiles: actorProfiles,
+    videoTags,
+    actorTagDefinitions,
+    videoActorOverrides,
+  }) : { actorIds: [], source: null }, [actorProfiles, actorTagDefinitions, tagEditorVideo, videoActorOverrides, videoTags]);
   const currentActorAliasIndex = useMemo(() => createActorAliasIndex(actorProfiles), [actorProfiles]);
   const isKnownActorName = useCallback(
     (name: string) => currentActorAliasIndex.has(normalizeActorKey(name)),
@@ -1732,8 +1741,8 @@ export default function App() {
       videoActorOverrides: nextOverrides,
     }).catch(() => setMessage("演员数据保存失败。"));
   }, [actorProfilesRef, actorTagDefinitionsRef, saveCurrentPlayerDataStore, videoActorOverridesRef]);
-  const addCurrentVideoActorTags = useCallback((tags: string[], force = false) => {
-    if (!currentVideo) return;
+  const addTagEditorActorTags = useCallback((tags: string[], force = false) => {
+    if (!tagEditorVideo) return;
     const actorTags = force
       ? tags
       : tags.filter(isKnownActorName);
@@ -1746,17 +1755,17 @@ export default function App() {
     });
     const merged = addActorNamesToSelection({
       profiles: actorProfilesRef.current,
-      actorIds: currentVideoResolvedActors.actorIds,
+      actorIds: tagEditorResolvedActors.actorIds,
       names: actorTags,
     });
     const nextOverrides = {
       ...videoActorOverridesRef.current,
-      [currentVideo.id]: { actorIds: merged.actorIds, updatedAt: Date.now() },
+      [tagEditorVideo.id]: { actorIds: merged.actorIds, updatedAt: Date.now() },
     };
     persistActorState(merged.profiles, nextDefinitions, nextOverrides);
-  }, [actorProfilesRef, actorTagDefinitionsRef, currentVideo, currentVideoResolvedActors.actorIds, isKnownActorName, persistActorState, videoActorOverridesRef]);
-  const saveCurrentVideoActorOverride = useCallback((actorIds: string[], newActorName?: string) => {
-    if (!currentVideo) return;
+  }, [actorProfilesRef, actorTagDefinitionsRef, isKnownActorName, persistActorState, tagEditorResolvedActors.actorIds, tagEditorVideo, videoActorOverridesRef]);
+  const saveTagEditorActorOverride = useCallback((actorIds: string[], newActorName?: string) => {
+    if (!tagEditorVideo) return;
     const merged = addActorNamesToSelection({
       profiles: actorProfilesRef.current,
       actorIds,
@@ -1764,18 +1773,18 @@ export default function App() {
     });
     const nextOverrides = {
       ...videoActorOverridesRef.current,
-      [currentVideo.id]: { actorIds: merged.actorIds, updatedAt: Date.now() },
+      [tagEditorVideo.id]: { actorIds: merged.actorIds, updatedAt: Date.now() },
     };
     persistActorState(merged.profiles, actorTagDefinitionsRef.current, nextOverrides);
     setTagMessage("影片演员已保存。");
-  }, [actorProfilesRef, actorTagDefinitionsRef, currentVideo, persistActorState, videoActorOverridesRef]);
-  const restoreCurrentVideoActors = useCallback(() => {
-    if (!currentVideo) return;
+  }, [actorProfilesRef, actorTagDefinitionsRef, persistActorState, tagEditorVideo, videoActorOverridesRef]);
+  const restoreTagEditorActors = useCallback(() => {
+    if (!tagEditorVideo) return;
     const nextOverrides = { ...videoActorOverridesRef.current };
-    delete nextOverrides[currentVideo.id];
+    delete nextOverrides[tagEditorVideo.id];
     persistActorState(actorProfilesRef.current, actorTagDefinitionsRef.current, nextOverrides);
     setTagMessage("已恢复自动识别演员。");
-  }, [actorProfilesRef, actorTagDefinitionsRef, currentVideo, persistActorState, videoActorOverridesRef]);
+  }, [actorProfilesRef, actorTagDefinitionsRef, persistActorState, tagEditorVideo, videoActorOverridesRef]);
   const {
     activeTagInputSegment,
     activeTagSuggestionId,
@@ -1796,14 +1805,14 @@ export default function App() {
   } = useVideoTagController({
     activeTagSuggestionIndex,
     actorProfiles,
-    currentVideo,
-    currentVideoTags,
+    currentVideo: tagEditorVideo,
+    currentVideoTags: tagEditorTags,
     isTagDialogOpen,
     isTagInputActor,
     isTagSuggestionLoading,
     isKnownActorName,
     localConfig,
-    onMarkActorTags: addCurrentVideoActorTags,
+    onMarkActorTags: addTagEditorActorTags,
     playerPreferencesRef,
     setActiveTagSuggestionIndex,
     setIsTagSuggestionLoading,
@@ -3552,6 +3561,28 @@ export default function App() {
     updateWatchActivity,
     videoRef,
   });
+
+  const mediaRootLocalPathByRootId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const root of localConfig?.mediaRoots ?? []) {
+      if (root.id && root.localPath) map.set(root.id, root.localPath);
+    }
+    return map;
+  }, [localConfig]);
+
+  const openTagEditorFor = useCallback((video: VideoItem) => {
+    setTagEditorVideoId(video.id);
+    setIsTagDialogOpen(true);
+  }, []);
+
+  const copyVideoLocalPath = useCallback(async (video: VideoItem, localPath: string) => {
+    try {
+      await navigator.clipboard.writeText(localPath);
+      setMessage(`已复制《${video.name}》的完整路径：${localPath}`);
+    } catch {
+      setMessage("复制路径失败，请检查浏览器剪贴板权限。");
+    }
+  }, [setMessage]);
 
   const clearCurrentLibraryRuntimeData = useCallback(() => {
     progressStoreRef.current = {};
@@ -7333,6 +7364,7 @@ export default function App() {
             onOpenRatingDialog={() => currentVideo && openVideoRatingDialog(currentVideo)}
             onOpenLadaRestoration={() => void openLadaRestorationConfirm()}
             onOpenTagDialog={() => {
+              setTagEditorVideoId(null);
               setIsTagDialogOpen(true);
               setTagMessage("");
               setTagMergePrompt(null);
@@ -7410,6 +7442,7 @@ export default function App() {
           isSearchPending={isPlaylistSearchPending}
           isSeriesMenuOpen={isSeriesMenuOpen}
           isVideoDeletePending={isVideoDeletePending}
+          mediaRootLocalPathByRootId={mediaRootLocalPathByRootId}
           message={message}
           modeFilteredVideoCount={modeFilteredVideos.length}
           pagedPlaylistVideos={pagedPlaylistVideos}
@@ -7488,6 +7521,8 @@ export default function App() {
           onFavoriteToggle={toggleFavorite}
           onOpenBangumiSubject={openBangumiSubject}
           onOpenRating={openVideoRatingDialog}
+          onOpenTagEditor={openTagEditorFor}
+          onCopyPath={copyVideoLocalPath}
           onPageInputChange={setPlaylistPageInput}
           onPageSizeChange={updatePlaylistPageSize}
           onRequestPage={(page) => {
@@ -7767,17 +7802,17 @@ export default function App() {
       dialogRef={tagDialogRef}
       isDragging={isTagDialogDragging}
       offset={tagDialogOffset}
-      currentVideoId={currentVideo?.id ?? ""}
-      currentVideoName={currentVideo?.name ?? ""}
-      currentVideoTags={currentVideoTags}
-      systemTags={currentVideoSystemTags}
+      currentVideoId={tagEditorVideo?.id ?? ""}
+      currentVideoName={tagEditorVideo?.name ?? ""}
+      currentVideoTags={tagEditorTags}
+      systemTags={tagEditorSystemTags}
       commonTags={commonTags}
       allTags={allTags}
       recentTags={recentTags}
       actorProfiles={actorProfiles}
-      currentActorIds={currentVideoResolvedActors.actorIds}
-      currentActorSource={currentVideoResolvedActors.source}
-      isCurrentActorListManual={Boolean(currentVideo && videoActorOverrides[currentVideo.id])}
+      currentActorIds={tagEditorResolvedActors.actorIds}
+      currentActorSource={tagEditorResolvedActors.source}
+      isCurrentActorListManual={Boolean(tagEditorVideo && videoActorOverrides[tagEditorVideo.id])}
       isTagInputActor={isTagInputActor}
       tagInput={tagInput}
       tagInputSuggestions={tagInputSuggestions}
@@ -7788,12 +7823,12 @@ export default function App() {
       hasActorTagSuggestions={hasActorTagSuggestions}
       tagMergePrompt={tagMergePrompt}
       tagMessage={tagMessage}
-      hasCurrentVideo={Boolean(currentVideo)}
+      hasCurrentVideo={Boolean(tagEditorVideo)}
       onClose={() => setIsTagDialogOpen(false)}
       onRemoveTag={removeTagFromCurrentVideo}
       onQuickAddTag={(tag) => void addTagsToCurrentVideo([tag])}
-      onSaveActors={saveCurrentVideoActorOverride}
-      onRestoreAutomaticActors={restoreCurrentVideoActors}
+      onSaveActors={saveTagEditorActorOverride}
+      onRestoreAutomaticActors={restoreTagEditorActors}
       onSubmitActorName={(name) => {
         submitActorNameSuggestion(name);
         setIsTagInputActor(false);

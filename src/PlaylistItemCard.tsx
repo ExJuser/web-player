@@ -1,5 +1,5 @@
-import { CheckCircle2, Heart, MoreHorizontal, Play, RotateCcw, Star, Trash2 } from "lucide-react";
-import { memo, useCallback, useSyncExternalStore } from "react";
+import { CheckCircle2, Copy, Heart, MoreHorizontal, Play, RotateCcw, Star, Tags, Trash2 } from "lucide-react";
+import { memo, useCallback, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
 import { formatTime } from "./playerFormatUtils";
@@ -30,9 +30,12 @@ type PlaylistItemCardProps = {
   systemTags?: string[];
   title: string;
   video: VideoItem;
+  localPath?: string | null;
+  onCopyPath: (video: VideoItem, localPath: string) => void;
   onDelete: (video: VideoItem) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onOpenRating: (video: VideoItem) => void;
+  onOpenTagEditor: (video: VideoItem) => void;
   onResetProgress: (video: VideoItem) => void;
   onSelect: (video: VideoItem, isActive: boolean) => void;
   onThumbnailError: (videoId: string) => void;
@@ -59,9 +62,12 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   systemTags,
   title,
   video,
+  localPath,
+  onCopyPath,
   onDelete,
   onFavoriteToggle,
   onOpenRating,
+  onOpenTagEditor,
   onResetProgress,
   onSelect,
   onThumbnailError,
@@ -86,6 +92,27 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   const versionLabel = versionMeta
     ? versionMeta.role === "original" ? "原版" : versionMeta.role === "edit" ? "剪辑版" : "修复版"
     : null;
+
+  const handlePopoverKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const buttons = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+    );
+    if (!buttons.length) return;
+    const activeIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      buttons[(activeIndex + 1) % buttons.length].focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      buttons[(activeIndex - 1 + buttons.length) % buttons.length].focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      buttons[0].focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      buttons[buttons.length - 1].focus();
+    }
+  };
 
   return (
     <div
@@ -119,7 +146,11 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
         </span>
         <span className="episode-main">
           <strong>{highlightSearchTerms(video.name, searchTerms)}</strong>
-          <small className="episode-parent-path">{parentPath}</small>
+          <span className="episode-meta-row">
+            <small className="episode-parent-path">{parentPath}</small>
+            {seriesTitle ? <small className="episode-series">{seriesTitle}</small> : null}
+            {versionMeta ? <span className={`episode-version-badge version-${versionMeta.role}`}>{versionLabel}</span> : null}
+          </span>
           <TagChips tags={tags} actorTags={actorTags} systemTags={systemTags} compact adaptive />
           {searchMatch?.reasons.length ? <SearchMatchReasons match={searchMatch} /> : null}
           {duplicateMeta ? (
@@ -127,10 +158,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
               第 {duplicateMeta.groupIndex} 组 · {duplicateMeta.severity === "duplicate" ? "高度重复" : "疑似重复"} · {duplicateMeta.groupSize} 个 · {duplicateMeta.reasons.join("、")}
             </small>
           ) : null}
-          {versionMeta ? (
-            <span className={`episode-version-badge version-${versionMeta.role}`}>{versionLabel}</span>
-          ) : null}
-          {seriesTitle ? <small className="episode-series">{seriesTitle}</small> : null}
           {showVideoMetadata && typeof rating === "number" ? <RatingChip rating={rating} comment={ratingComment} /> : null}
           {isCompleted ? (
             <span className="episode-progress compact">
@@ -146,25 +173,53 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
           已看完
         </span>
       ) : null}
-      <details className="episode-action-menu" data-dismiss-on-outside>
+      <details
+        className="episode-action-menu"
+        data-dismiss-on-outside
+        onToggle={(event) => {
+          const details = event.currentTarget;
+          window.requestAnimationFrame(() => {
+            const popover = details.querySelector<HTMLElement>(".episode-action-menu-popover");
+            const scope = details.closest<HTMLElement>(".playlist") ?? details.parentElement;
+            if (popover && scope) {
+              const popoverRect = popover.getBoundingClientRect();
+              const scopeRect = scope.getBoundingClientRect();
+              popover.classList.toggle("flip-up", popoverRect.bottom > scopeRect.bottom - 4);
+            }
+            if (details.open) {
+              details.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+            }
+          });
+        }}
+      >
         <summary aria-label="影片操作" title="影片操作"><MoreHorizontal size={17} /></summary>
-        <div className="episode-action-menu-popover">
-          <button type="button" onClick={() => onFavoriteToggle(video)}>
-            <Heart size={15} fill={isFavorite ? "currentColor" : "none"} />
-            {isFavorite ? "取消收藏" : "收藏影片"}
-          </button>
-          {showVideoMetadata ? (
-            <button type="button" onClick={() => onOpenRating(video)}>
-              <Star size={15} fill={typeof rating === "number" ? "currentColor" : "none"} />
-              {typeof rating === "number" ? `修改评分 · ${rating}` : "给影片评分"}
+        <div className="episode-action-menu-popover" onKeyDown={handlePopoverKeyDown}>
+          <div className="episode-action-group">
+            <button type="button" onClick={() => onFavoriteToggle(video)}>
+              <Heart size={15} fill={isFavorite ? "currentColor" : "none"} />
+              {isFavorite ? "取消收藏" : "收藏影片"}
             </button>
-          ) : null}
-          <button type="button" onClick={() => onResetProgress(video)} disabled={!progress}>
-            <RotateCcw size={15} />清除进度
-          </button>
-          <button className="danger" type="button" onClick={() => onDelete(video)} disabled={isDeletePending}>
-            <Trash2 size={15} />删除磁盘文件
-          </button>
+            {showVideoMetadata ? (
+              <button type="button" onClick={() => onOpenRating(video)}>
+                <Star size={15} fill={typeof rating === "number" ? "currentColor" : "none"} />
+                {typeof rating === "number" ? `修改评分 · ${rating}` : "给影片评分"}
+              </button>
+            ) : null}
+            <button type="button" onClick={() => onOpenTagEditor(video)}>
+              <Tags size={15} />编辑标签 / 演员
+            </button>
+            <button type="button" onClick={() => localPath && onCopyPath(video, localPath)} disabled={!localPath} title={localPath ? "复制完整磁盘路径" : "该影片未配置可用的本机路径"}>
+              <Copy size={15} />复制完整路径
+            </button>
+          </div>
+          <div className="episode-action-group danger">
+            <button type="button" onClick={() => onResetProgress(video)} disabled={!progress}>
+              <RotateCcw size={15} />清除进度
+            </button>
+            <button className="danger" type="button" onClick={() => onDelete(video)} disabled={isDeletePending}>
+              <Trash2 size={15} />删除磁盘文件
+            </button>
+          </div>
         </div>
       </details>
     </div>

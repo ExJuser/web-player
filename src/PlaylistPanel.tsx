@@ -45,6 +45,7 @@ type PlaylistPanelProps = {
   isSearchPending: boolean;
   isSeriesMenuOpen: boolean;
   isVideoDeletePending: boolean;
+  mediaRootLocalPathByRootId: ReadonlyMap<string, string>;
   message: string;
   modeFilteredVideoCount: number;
   pagedPlaylistVideos: VideoItem[];
@@ -90,10 +91,12 @@ type PlaylistPanelProps = {
   onClearVersionPlaylist: () => void;
   onClearRatingPlaylist: () => void;
   onCommitPlaylistPageInput: () => void;
+  onCopyPath: (video: VideoItem, localPath: string) => void;
   onDeleteVideo: (video: VideoItem) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onOpenBangumiSubject: () => void;
   onOpenRating: (video: VideoItem) => void;
+  onOpenTagEditor: (video: VideoItem) => void;
   onPageInputChange: (value: string) => void;
   onPageSizeChange: (pageSize: number) => void;
   onRequestPage: (page: number) => void;
@@ -135,6 +138,7 @@ export function PlaylistPanel({
   isSearchPending,
   isSeriesMenuOpen,
   isVideoDeletePending,
+  mediaRootLocalPathByRootId,
   message,
   modeFilteredVideoCount,
   pagedPlaylistVideos,
@@ -180,10 +184,12 @@ export function PlaylistPanel({
   onClearVersionPlaylist,
   onClearRatingPlaylist,
   onCommitPlaylistPageInput,
+  onCopyPath,
   onDeleteVideo,
   onFavoriteToggle,
   onOpenBangumiSubject,
   onOpenRating,
+  onOpenTagEditor,
   onPageInputChange,
   onPageSizeChange,
   onRequestPage,
@@ -294,6 +300,7 @@ export function PlaylistPanel({
         isSearchPending={isSearchPending}
         isPlaylistSeriesMode={isPlaylistSeriesMode}
         isVideoDeletePending={isVideoDeletePending}
+        mediaRootLocalPathByRootId={mediaRootLocalPathByRootId}
         message={message}
         modeFilteredVideoCount={modeFilteredVideoCount}
         pagedPlaylistVideos={pagedPlaylistVideos}
@@ -316,9 +323,11 @@ export function PlaylistPanel({
         visibleVideoCount={visibleVideoCount}
         createVideoTitle={createVideoTitle}
         onClearSearch={onClearPlaylistSearch}
+        onCopyPath={onCopyPath}
         onDelete={onDeleteVideo}
         onFavoriteToggle={onFavoriteToggle}
         onOpenRating={onOpenRating}
+        onOpenTagEditor={onOpenTagEditor}
         onResetProgress={onResetProgress}
         onScroll={onScrollPlaylist}
         onSelect={onSelectVideo}

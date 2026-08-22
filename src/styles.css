@@ -9414,6 +9414,38 @@ button {
   color: #79dfff;
 }
 
+.episode-meta-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  margin-top: 3px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.episode-meta-row small {
+  min-width: 0;
+  margin-top: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.episode-meta-row .episode-parent-path {
+  flex: 0 1 auto;
+}
+
+.episode-meta-row .episode-series {
+  flex: 0 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.episode-meta-row .episode-version-badge {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
 .episode-version-badge {
   display: inline-flex;
   align-items: center;
@@ -11998,6 +12030,22 @@ button {
   color: #ff9c9c;
 }
 
+.episode-action-group {
+  display: grid;
+  gap: 3px;
+}
+
+.episode-action-group + .episode-action-group {
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.episode-action-menu-popover.flip-up {
+  top: auto;
+  bottom: 34px;
+}
+
 .app-shell.theme-light .photo-search-results,
 .app-shell.theme-light .photo-search-result,
 .app-shell.theme-light .photo-search-thumbnail,
@@ -14578,6 +14626,11 @@ button {
 :root[data-theme="light"] .player-tool-menu-popover button {
   background: #edf2f4;
   color: #253640;
+}
+
+.app-shell.theme-light .episode-action-group + .episode-action-group,
+:root[data-theme="light"] .episode-action-group + .episode-action-group {
+  border-top-color: rgba(0, 0, 0, 0.1);
 }
 
 .app-shell.theme-light .episode-action-menu-popover button:hover,
