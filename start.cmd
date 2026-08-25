@@ -78,7 +78,7 @@ echo         关闭此窗口或按 Ctrl+C 即可停止服务。
 echo.
 
 rem ---- 延迟数秒后在浏览器自动打开 ----
-start "" cmd /c "timeout /t 3 /nobreak >nul & start "" http://127.0.0.1:%PORT%"
+start "" powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 3; Start-Process 'http://127.0.0.1:%PORT%'"
 
 rem ---- 启动开发服务器 ----
 call npm run dev -- --host %HOST%
