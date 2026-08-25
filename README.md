@@ -85,6 +85,8 @@ npm install
 npm run dev
 ```
 
+Windows 用户也可以直接双击根目录的 `start.cmd` 一键启动（自动检查 Node 版本、首次自动装依赖、启动后自动打开浏览器）。默认绑定 `0.0.0.0`，局域网内其他设备可通过打印的局域网地址访问；若只想本机访问，运行 `start.cmd --local`。
+
 默认地址 `http://127.0.0.1:3001`（端口在 `config/app.json` 的 `server.port` 配置）。
 
 使用步骤：
