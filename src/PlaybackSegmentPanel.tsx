@@ -11,7 +11,7 @@ type PlaybackSegmentPanelProps = {
   isActive: boolean;
   playbackRuntime: PlaybackRuntimeApi;
   segments: PlaybackSegment[];
-  videoName: string;
+  videoNamesById: ReadonlyMap<string, string>;
   onChangeFilter: (filter: PlaybackSegmentFilter) => void;
   onStart: (segmentId?: string) => void;
   onStop: () => void;
@@ -30,21 +30,22 @@ export function PlaybackSegmentPanel({
   isActive,
   playbackRuntime,
   segments,
-  videoName,
+  videoNamesById,
   onChangeFilter,
   onStart,
   onStop,
 }: PlaybackSegmentPanelProps) {
   const { currentTime } = usePlaybackSnapshot(playbackRuntime);
   const totalDuration = segments.reduce((total, segment) => total + segment.endTime - segment.startTime, 0);
+  const videoCount = new Set(segments.map((segment) => segment.videoId)).size;
   const activeIndex = segments.findIndex((segment) => segment.id === activeSegmentId);
 
   return (
     <section className="playback-segment-panel" role="tabpanel" aria-label="片段列表">
       <div className="playback-segment-heading">
         <div>
-          <span>当前影片</span>
-          <strong title={videoName}>{videoName || "未选择影片"}</strong>
+          <span>特殊模式媒体库</span>
+          <strong>全库片段连播</strong>
         </div>
         {isActive ? (
           <button className="playback-segment-stop" type="button" onClick={onStop} title="退出片段连播" aria-label="退出片段连播">
@@ -69,6 +70,7 @@ export function PlaybackSegmentPanel({
 
       <div className="playback-segment-summary">
         <span>{segments.length} 个片段</span>
+        <span>{videoCount} 部影片</span>
         <span>精简至 {formatTime(totalDuration)}</span>
         <button type="button" onClick={() => onStart()} disabled={!segments.length}>
           <Play size={15} fill="currentColor" aria-hidden="true" />
@@ -77,7 +79,7 @@ export function PlaybackSegmentPanel({
       </div>
 
       {segments.length ? (
-        <div className="playback-segment-list playlist" role="list" aria-label="可播放片段">
+        <div className="playback-segment-list playlist" aria-label="可播放片段">
           {segments.map((segment, index) => {
             const isCurrent = segment.id === activeSegmentId;
             const isCompleted = completedSegmentIds.has(segment.id);
@@ -89,7 +91,6 @@ export function PlaybackSegmentPanel({
                 key={segment.id}
                 className={`playback-segment-item${isCurrent ? " active" : ""}${isCompleted ? " completed" : ""}`}
                 type="button"
-                role="listitem"
                 onClick={() => onStart(segment.id)}
                 aria-current={isCurrent ? "true" : undefined}
               >
@@ -97,8 +98,11 @@ export function PlaybackSegmentPanel({
                   {isCompleted ? <Check size={14} /> : String(index + 1).padStart(2, "0")}
                 </span>
                 <span className="playback-segment-copy">
+                  <span className="playback-segment-video" title={videoNamesById.get(segment.videoId)}>
+                    {videoNamesById.get(segment.videoId) || "未知影片"}
+                  </span>
                   <strong>{getPlaybackSegmentLabel(segment, index)}</strong>
-                  <span>
+                  <span className="playback-segment-time">
                     {segment.sources.includes("highlight") ? <Zap size={12} aria-label="高能" /> : null}
                     {segment.sources.includes("edit") ? <Scissors size={12} aria-label="剪辑" /> : null}
                     {formatTime(segment.startTime)} - {formatTime(segment.endTime)}
@@ -111,7 +115,7 @@ export function PlaybackSegmentPanel({
           })}
         </div>
       ) : (
-        <div className="playback-segment-empty">当前影片还没有可播放片段。</div>
+        <div className="playback-segment-empty">特殊模式媒体库还没有可播放片段。</div>
       )}
 
       {isActive && activeIndex >= 0 ? (

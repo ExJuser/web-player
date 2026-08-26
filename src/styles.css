@@ -8657,6 +8657,7 @@ button {
   gap: 7px;
   color: #7d8c97;
   font-size: 11px;
+  flex-wrap: wrap;
 }
 
 .playback-segment-summary > span + span::before {
@@ -8681,6 +8682,18 @@ button {
   cursor: pointer;
   font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.playback-segment-video {
+  display: block;
+  overflow: hidden;
+  margin-bottom: 2px;
+  color: #8fa0aa;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -8775,7 +8788,7 @@ button {
   white-space: nowrap;
 }
 
-.playback-segment-copy > span {
+.playback-segment-time {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -14963,6 +14976,11 @@ button {
 :root[data-theme="light"] .playback-segment-heading span,
 :root[data-theme="light"] .playback-segment-summary {
   color: #687984;
+}
+
+.app-shell.theme-light .playback-segment-video,
+:root[data-theme="light"] .playback-segment-video {
+  color: #647983;
 }
 
 .app-shell.theme-light .playback-segment-filters,

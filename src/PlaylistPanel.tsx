@@ -31,7 +31,6 @@ type PlaylistPanelProps = {
   bangumiButtonTitle: string;
   canOpenBangumiSubject: boolean;
   currentVideoId: string | null;
-  currentVideoName: string;
   completedSegmentIds: Set<string>;
   duplicatePlaylistMetaByVideoId: Map<string, DuplicatePlaylistVideoMeta>;
   versionPlaylistMetaByVideoId: Map<string, VideoVersionPlaylistMeta>;
@@ -78,7 +77,9 @@ type PlaylistPanelProps = {
   playbackRuntime: PlaybackRuntimeApi;
   playbackSegmentFilter: PlaybackSegmentFilter;
   playbackSegments: PlaybackSegment[];
+  playbackSegmentVideoNamesById: ReadonlyMap<string, string>;
   isSegmentPlaybackActive: boolean;
+  showPlaybackSegments: boolean;
   progressStore: ProgressStore;
   selectedSeriesKey: string;
   seriesOptions: SeriesOption[];
@@ -136,7 +137,6 @@ export function PlaylistPanel({
   bangumiButtonTitle,
   canOpenBangumiSubject,
   currentVideoId,
-  currentVideoName,
   completedSegmentIds,
   duplicatePlaylistMetaByVideoId,
   versionPlaylistMetaByVideoId,
@@ -183,7 +183,9 @@ export function PlaylistPanel({
   playbackRuntime,
   playbackSegmentFilter,
   playbackSegments,
+  playbackSegmentVideoNamesById,
   isSegmentPlaybackActive,
+  showPlaybackSegments,
   progressStore,
   selectedSeriesKey,
   seriesOptions,
@@ -243,7 +245,7 @@ export function PlaylistPanel({
           <ChevronRight size={18} aria-hidden="true" />
         </button>
       </div>
-      <div className="playlist-content-switch" role="tablist" aria-label="播放列表内容">
+      {showPlaybackSegments ? <div className="playlist-content-switch" role="tablist" aria-label="播放列表内容">
         <button
           className={playlistContentView === "videos" ? "active" : ""}
           type="button"
@@ -258,14 +260,13 @@ export function PlaylistPanel({
           type="button"
           role="tab"
           aria-selected={playlistContentView === "segments"}
-          disabled={!currentVideoId}
           onClick={() => onChangePlaylistContentView("segments")}
         >
           <Clapperboard size={15} aria-hidden="true" />片段
-          {currentVideoId ? <span>{playbackSegments.length}</span> : null}
+          <span>{playbackSegments.length}</span>
         </button>
-      </div>
-      {playlistContentView === "segments" ? (
+      </div> : null}
+      {showPlaybackSegments && playlistContentView === "segments" ? (
         <PlaybackSegmentPanel
           activeSegmentId={activeSegmentId}
           completedSegmentIds={completedSegmentIds}
@@ -273,7 +274,7 @@ export function PlaylistPanel({
           isActive={isSegmentPlaybackActive}
           playbackRuntime={playbackRuntime}
           segments={playbackSegments}
-          videoName={currentVideoName}
+          videoNamesById={playbackSegmentVideoNamesById}
           onChangeFilter={onChangePlaybackSegmentFilter}
           onStart={onStartSegmentPlayback}
           onStop={onStopSegmentPlayback}

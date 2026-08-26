@@ -69,7 +69,7 @@ import { useVideoEditSegmentController } from "./useVideoEditSegmentController";
 import { useVideoTagController } from "./useVideoTagController";
 import { normalizeClientLocalConfig, shouldAutoScanGlobalMediaLibrary, supportsServerFileAccess } from "./localConfigClient";
 import { summarizeVideoEditSegments } from "./videoEditUtils";
-import { createPlaybackSegments, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
+import { createLibraryPlaybackSegments, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
 import type { HighlightMontageConfirmState, HighlightMontageResultState } from "./HighlightMontageDialogs";
 import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestorationResultState } from "./LadaRestorationDialogs";
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
@@ -877,6 +877,9 @@ export default function App() {
   const [playbackSegmentFilter, setPlaybackSegmentFilter] = useState<PlaybackSegmentFilter>("all");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultPlayerPreferences.shortcuts);
   const [homeMediaMode, setHomeMediaMode] = useState<HomeMediaMode>(defaultPlayerPreferences.homeMediaMode);
+  useEffect(() => {
+    if (homeMediaMode !== "special" && playlistContentView === "segments") setPlaylistContentView("videos");
+  }, [homeMediaMode, playlistContentView]);
   const [isSeriesMode, setIsSeriesMode] = useState(defaultPlayerPreferences.isSeriesMode);
   const [selectedSeriesKey, setSelectedSeriesKey] = useState(defaultPlayerPreferences.selectedSeriesKey);
   const [isCinemaMode, setIsCinemaMode] = useState(defaultPlayerPreferences.isCinemaMode);
@@ -2486,15 +2489,21 @@ export default function App() {
   });
   const currentVideoHighlights = currentVideo ? videoHighlights[currentVideo.id] ?? [] : [];
   const currentVideoEditSegments = currentVideo ? videoEditSegments[currentVideo.id] ?? [] : [];
-  const currentPlaybackSegments = useMemo(() => currentVideo ? createPlaybackSegments({
-    videoId: currentVideo.id,
-    highlights: currentVideoHighlights,
-    editSegments: currentVideoEditSegments,
-    filter: playbackSegmentFilter,
-    duration: duration || currentVideo.duration,
-  }) : [], [currentVideo, currentVideoEditSegments, currentVideoHighlights, duration, playbackSegmentFilter]);
+  const libraryPlaybackSegments = useMemo(() => homeMediaMode === "special"
+    ? createLibraryPlaybackSegments(playlistVideos.map((video) => ({
+        id: video.id,
+        duration: video.id === currentVideoId ? duration || video.duration : video.duration,
+        highlights: videoHighlights[video.id] ?? [],
+        editSegments: videoEditSegments[video.id] ?? [],
+      })), playbackSegmentFilter)
+    : [], [currentVideoId, duration, homeMediaMode, playbackSegmentFilter, playlistVideos, videoEditSegments, videoHighlights]);
+  const libraryPlaybackVideoNamesById = useMemo(
+    () => new Map(playlistVideos.map((video) => [video.id, video.name])),
+    [playlistVideos],
+  );
   const segmentPlayback = usePlaybackSegmentController({
-    segments: currentPlaybackSegments,
+    segments: libraryPlaybackSegments,
+    selectVideoRef,
     setCurrentTime,
     setIsPlaying,
     setMessage,
@@ -5456,12 +5465,13 @@ export default function App() {
     if (shouldStartFromBeginning) {
       startFromBeginningVideoIdRef.current = null;
     }
+    const segmentPlaybackStartTime = segmentPlayback.getPendingStartTime(currentVideo.id);
     const recommendationSeek = recommendationSeekRef.current?.videoId === currentVideo.id
       ? recommendationSeekRef.current.time
       : null;
     if (recommendationSeek !== null) recommendationSeekRef.current = null;
     const progress = progressStoreRef.current[currentVideo.id];
-    const resumeAt = recommendationSeek ?? resolveInitialPlaybackTime({
+    const resumeAt = segmentPlaybackStartTime ?? recommendationSeek ?? resolveInitialPlaybackTime({
       progressTime: progress?.currentTime,
       progressCompleted: progress?.completed,
       progressDuration: progress?.duration,
@@ -6503,7 +6513,7 @@ export default function App() {
     const element = videoRef.current;
     if (!element || !currentVideo) return;
     const nextDuration = selectTrustedDuration([currentVideo.duration, element.duration]) || 0;
-    segmentPlayback.handleTimeUpdate(element.currentTime);
+    segmentPlayback.handleTimeUpdate(element.currentTime, currentVideo.id);
     setCurrentTime(element.currentTime);
     setDuration(nextDuration);
 
@@ -6526,7 +6536,7 @@ export default function App() {
   };
 
   const handleEnded = () => {
-    if (segmentPlayback.handleMediaEnded()) {
+    if (currentVideo && segmentPlayback.handleMediaEnded(currentVideo.id)) {
       persistCurrentProgress(false);
       setIsPlaying(false);
       return;
@@ -7465,7 +7475,6 @@ export default function App() {
           bangumiButtonTitle={bangumiButtonTitle}
           canOpenBangumiSubject={canOpenBangumiSubject}
           currentVideoId={currentVideoId}
-          currentVideoName={currentVideo?.name ?? ""}
           completedSegmentIds={segmentPlayback.completedSegmentIds}
           duplicatePlaylistMetaByVideoId={duplicatePlaylistMetaByVideoId}
           versionPlaylistMetaByVideoId={versionPlaylistMetaByVideoId}
@@ -7511,8 +7520,10 @@ export default function App() {
           playlistContentView={playlistContentView}
           playbackRuntime={playbackRuntime}
           playbackSegmentFilter={playbackSegmentFilter}
-          playbackSegments={currentPlaybackSegments}
+          playbackSegments={libraryPlaybackSegments}
+          playbackSegmentVideoNamesById={libraryPlaybackVideoNamesById}
           isSegmentPlaybackActive={segmentPlayback.isActive}
+          showPlaybackSegments={homeMediaMode === "special"}
           progressStore={progressStore}
           selectedSeriesKey={selectedSeriesKey}
           seriesOptions={seriesOptions}

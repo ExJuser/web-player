@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
 
 import type { PlaybackSegment } from "./playbackSegmentUtils";
 
@@ -7,6 +7,7 @@ type UsePlaybackSegmentControllerOptions = {
   setCurrentTime: Dispatch<SetStateAction<number>>;
   setIsPlaying: Dispatch<SetStateAction<boolean>>;
   setMessage: (message: string) => void;
+  selectVideoRef: MutableRefObject<(videoId: string) => void>;
   videoId: string | null;
   videoRef: RefObject<HTMLVideoElement | null>;
 };
@@ -16,29 +17,40 @@ export function usePlaybackSegmentController({
   setCurrentTime,
   setIsPlaying,
   setMessage,
+  selectVideoRef,
   videoId,
   videoRef,
 }: UsePlaybackSegmentControllerOptions) {
   const activeSegmentIdRef = useRef<string | null>(null);
+  const pendingSegmentIdRef = useRef<string | null>(null);
   const segmentsRef = useRef(segments);
   const suppressMediaEndedRef = useRef(false);
+  const videoIdRef = useRef(videoId);
   const [activeSegmentId, setActiveSegmentId] = useState<string | null>(null);
   const [completedSegmentIds, setCompletedSegmentIds] = useState<Set<string>>(() => new Set());
 
   segmentsRef.current = segments;
+  videoIdRef.current = videoId;
 
   const clearPlayback = useCallback(() => {
     activeSegmentIdRef.current = null;
+    pendingSegmentIdRef.current = null;
     suppressMediaEndedRef.current = false;
     setActiveSegmentId(null);
   }, []);
 
   const jumpToSegment = useCallback((segment: PlaybackSegment) => {
-    const element = videoRef.current;
-    if (!element) return false;
     suppressMediaEndedRef.current = false;
     activeSegmentIdRef.current = segment.id;
     setActiveSegmentId(segment.id);
+    if (segment.videoId !== videoIdRef.current) {
+      pendingSegmentIdRef.current = segment.id;
+      selectVideoRef.current(segment.videoId);
+      return true;
+    }
+    const element = videoRef.current;
+    if (!element) return false;
+    pendingSegmentIdRef.current = null;
     element.currentTime = segment.startTime;
     setCurrentTime(segment.startTime);
     void element.play().catch(() => {
@@ -46,7 +58,7 @@ export function usePlaybackSegmentController({
       setMessage("片段已就绪，点击播放继续观看。");
     });
     return true;
-  }, [setCurrentTime, setIsPlaying, setMessage, videoRef]);
+  }, [selectVideoRef, setCurrentTime, setIsPlaying, setMessage, videoRef]);
 
   const startPlayback = useCallback((segmentId?: string) => {
     const nextSegment = segmentId
@@ -67,6 +79,7 @@ export function usePlaybackSegmentController({
 
   const completePlayback = useCallback((segment: PlaybackSegment) => {
     const element = videoRef.current;
+    pendingSegmentIdRef.current = null;
     suppressMediaEndedRef.current = Boolean(element?.duration && segment.endTime >= element.duration - 0.1);
     activeSegmentIdRef.current = null;
     setActiveSegmentId(null);
@@ -93,32 +106,45 @@ export function usePlaybackSegmentController({
     if (previousSegment) jumpToSegment(previousSegment);
   }, [jumpToSegment]);
 
-  const handleTimeUpdate = useCallback((currentTime: number) => {
-    const currentIndex = segmentsRef.current.findIndex((segment) => segment.id === activeSegmentIdRef.current);
-    if (currentIndex < 0) return false;
-    const currentSegment = segmentsRef.current[currentIndex];
-    if (currentTime < currentSegment.endTime - 0.08) return false;
-
+  const advanceFromSegment = useCallback((currentSegment: PlaybackSegment) => {
     setCompletedSegmentIds((current) => new Set([...current, currentSegment.id]));
+    const currentIndex = segmentsRef.current.findIndex((segment) => segment.id === currentSegment.id);
     const nextSegment = segmentsRef.current[currentIndex + 1];
     if (nextSegment) jumpToSegment(nextSegment);
     else completePlayback(currentSegment);
-    return true;
   }, [completePlayback, jumpToSegment]);
 
-  const handleMediaEnded = useCallback(() => {
+  const handleTimeUpdate = useCallback((currentTime: number, mediaVideoId: string) => {
+    const currentIndex = segmentsRef.current.findIndex((segment) => segment.id === activeSegmentIdRef.current);
+    if (currentIndex < 0) return false;
+    const currentSegment = segmentsRef.current[currentIndex];
+    if (currentSegment.videoId !== mediaVideoId) return true;
+    if (currentTime < currentSegment.endTime - 0.08) return false;
+
+    advanceFromSegment(currentSegment);
+    return true;
+  }, [advanceFromSegment]);
+
+  const handleMediaEnded = useCallback((mediaVideoId: string) => {
     const activeSegment = segmentsRef.current.find((segment) => segment.id === activeSegmentIdRef.current);
     if (activeSegment) {
-      completePlayback(activeSegment);
+      if (activeSegment.videoId === mediaVideoId) advanceFromSegment(activeSegment);
       return true;
     }
     if (!suppressMediaEndedRef.current) return false;
     suppressMediaEndedRef.current = false;
     return true;
-  }, [completePlayback]);
+  }, [advanceFromSegment]);
 
   const handleMediaPlay = useCallback(() => {
+    const activeSegment = segmentsRef.current.find((segment) => segment.id === activeSegmentIdRef.current);
+    if (activeSegment?.videoId === videoIdRef.current) pendingSegmentIdRef.current = null;
     if (!activeSegmentIdRef.current) suppressMediaEndedRef.current = false;
+  }, []);
+
+  const getPendingStartTime = useCallback((targetVideoId: string) => {
+    const pendingSegment = segmentsRef.current.find((segment) => segment.id === pendingSegmentIdRef.current);
+    return pendingSegment?.videoId === targetVideoId ? pendingSegment.startTime : null;
   }, []);
 
   const handleExternalSeek = useCallback((time: number) => {
@@ -128,6 +154,10 @@ export function usePlaybackSegmentController({
   }, [stopPlayback]);
 
   useEffect(() => {
+    const activeSegment = segmentsRef.current.find((segment) => segment.id === activeSegmentIdRef.current);
+    if (!activeSegment || activeSegment.videoId === videoId) return;
+    const pendingSegment = segmentsRef.current.find((segment) => segment.id === pendingSegmentIdRef.current);
+    if (pendingSegment?.videoId === videoId) return;
     clearPlayback();
     setCompletedSegmentIds(new Set());
   }, [clearPlayback, videoId]);
@@ -145,6 +175,7 @@ export function usePlaybackSegmentController({
     canPlayNext: activeSegmentIndex >= 0 && activeSegmentIndex < segments.length - 1,
     canPlayPrevious: activeSegmentIndex > 0,
     completedSegmentIds,
+    getPendingStartTime,
     handleExternalSeek,
     handleMediaEnded,
     handleMediaPlay,
