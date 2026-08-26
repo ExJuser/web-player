@@ -319,7 +319,6 @@ import {
   getRatingFilterLabel,
   getHomeMediaModeLabel,
   getPlayableVideoUrl,
-  getPlayerMediaModeLabel,
   createSubtitleControlOptions,
   createVideoStatsKey,
   filterMediaRootStatusesByHomeMediaMode,
@@ -1654,7 +1653,6 @@ export default function App() {
     [homeModeMediaRootIds, mediaRootStatuses],
   );
   const homeMediaModeLabel = getHomeMediaModeLabel(homeMediaMode);
-  const playerMediaModeLabel = getPlayerMediaModeLabel(homeMediaMode);
   const isRatingFilterEnabled = homeMediaMode === "special";
   const playlistVideos = useMemo(
     () =>
@@ -6701,9 +6699,6 @@ export default function App() {
   const isCurrentEditSegmentMarkPending = pendingEditSegmentStart?.videoId === currentVideo?.id;
   const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isVersionPlaylistActive, isRatingPlaylistActive, isPlaylistSeriesMode, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, versionGroupCount: videoVersionGroups.length, activeRatingPlaylistLabel, modeFilteredVideoCount: modeFilteredVideos.length, playlistFilter, homeMediaMode, homeMediaModeLabel, totalVideoCount: videos.length });
   const playlistPanelAriaLabel = isTagPlaylistActive ? "标签组合播放列表" : defaultPlaylistPanelLabels.ariaLabel;
-  const playlistPanelTitle = isTagPlaylistActive
-    ? `标签片单 · ${playlistVisibleCountLabel} 个视频`
-    : defaultPlaylistPanelLabels.title;
 
   useEffect(() => {
     setIsFullscreenPlaylistOpen(false);
@@ -7480,7 +7475,6 @@ export default function App() {
           favoriteVideoIds={favoriteVideoIds}
           hasModeFilteredVideos={Boolean(modeFilteredVideos.length)}
           hasVisibleVideos={Boolean(visibleVideos.length)}
-          homeMediaMode={homeMediaMode}
           homeMediaModeLabel={homeMediaModeLabel}
           isBangumiLoading={activeBangumiMatch?.status === "loading"}
           isCurrentVideoVisible={isCurrentVideoVisible}
@@ -7497,7 +7491,6 @@ export default function App() {
           message={message}
           modeFilteredVideoCount={modeFilteredVideos.length}
           pagedPlaylistVideos={pagedPlaylistVideos}
-          playerMediaModeLabel={playerMediaModeLabel}
           playlistFilter={playlistFilter}
           playlistIndexById={playlistIndexById}
           playlistPageCount={playlistPageCount}
@@ -7515,7 +7508,6 @@ export default function App() {
           playlistScrollTop={playlistViewport.scrollTop}
           playlistSortMode={playlistSortMode}
           playlistSortOptions={playlistSortOptions}
-          playlistTitle={playlistPanelTitle}
           playlistContentView={playlistContentView}
           playbackRuntime={playbackRuntime}
           playbackSegmentFilter={playbackSegmentFilter}

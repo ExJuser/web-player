@@ -7,7 +7,7 @@ import { PlaylistArchiveTabs, type PlaylistArchiveTab } from "./PlaylistArchiveT
 import { PlaylistPagination } from "./PlaylistPagination";
 import { PlaylistTools } from "./PlaylistTools";
 import { PlaylistVideoList } from "./PlaylistVideoList";
-import type { HomeMediaMode, SeriesOption, DuplicatePlaylistVideoMeta } from "./playerUiState";
+import type { SeriesOption, DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
@@ -37,7 +37,6 @@ type PlaylistPanelProps = {
   favoriteVideoIds: Set<string>;
   hasModeFilteredVideos: boolean;
   hasVisibleVideos: boolean;
-  homeMediaMode: HomeMediaMode;
   homeMediaModeLabel: string;
   isBangumiLoading: boolean;
   isCurrentVideoVisible: boolean;
@@ -54,7 +53,6 @@ type PlaylistPanelProps = {
   message: string;
   modeFilteredVideoCount: number;
   pagedPlaylistVideos: VideoItem[];
-  playerMediaModeLabel: string;
   playlistFilter: PlaylistFilter;
   playlistIndexById: Map<string, number>;
   playlistPageCount: number;
@@ -72,7 +70,6 @@ type PlaylistPanelProps = {
   playlistScrollTop: number;
   playlistSortMode: PlaylistSortMode;
   playlistSortOptions: Array<{ value: PlaylistSortMode; label: string }>;
-  playlistTitle: string;
   playlistContentView: "videos" | "segments";
   playbackRuntime: PlaybackRuntimeApi;
   playbackSegmentFilter: PlaybackSegmentFilter;
@@ -144,7 +141,6 @@ export function PlaylistPanel({
   favoriteVideoIds,
   hasModeFilteredVideos,
   hasVisibleVideos,
-  homeMediaMode,
   homeMediaModeLabel,
   isBangumiLoading,
   isCurrentVideoVisible,
@@ -161,7 +157,6 @@ export function PlaylistPanel({
   message,
   modeFilteredVideoCount,
   pagedPlaylistVideos,
-  playerMediaModeLabel,
   playlistFilter,
   playlistIndexById,
   playlistPageCount,
@@ -179,7 +174,6 @@ export function PlaylistPanel({
   playlistScrollTop,
   playlistSortMode,
   playlistSortOptions,
-  playlistTitle,
   playlistContentView,
   playbackRuntime,
   playbackSegmentFilter,
@@ -292,12 +286,6 @@ export function PlaylistPanel({
         onClose={onCloseArchiveTab}
       />
       <div className="playlist-header">
-        <div className="playlist-title-row">
-          <span className={`player-mode-indicator mode-${homeMediaMode}`} title={`当前播放模式：${playerMediaModeLabel}`}>
-            {isDuplicatePlaylistActive ? "重复" : isVersionPlaylistActive ? "版本" : isRatingPlaylistActive ? "评分" : isTagPlaylistActive ? "标签" : playerMediaModeLabel}
-          </span>
-          <span className="playlist-title-text">{playlistTitle}</span>
-        </div>
         <PlaylistTools
           bangumiButtonTitle={bangumiButtonTitle}
           canOpenBangumiSubject={canOpenBangumiSubject}
