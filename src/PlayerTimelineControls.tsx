@@ -202,6 +202,13 @@ export function PlayerTimelineControls({
             ))}
           </div>
         ) : null}
+        {showEditSegmentControls && duration && highEnergyPendingStartTime !== null ? (
+          <span
+            className="timeline-highlight-pending-start"
+            aria-label={`高能起点 ${formatTime(highEnergyPendingStartTime)}`}
+            style={{ left: `${clamp((highEnergyPendingStartTime / duration) * 100, 0, 100)}%` }}
+          />
+        ) : null}
         {showEditSegmentControls && duration && editSegments.length ? (
           <div className="timeline-edit-segments" aria-label="剪辑保留片段">
             {editSegments.map((segment) => (
@@ -302,7 +309,7 @@ export function PlayerTimelineControls({
           aria-pressed={isHighEnergyMarkPending}
         >
           <Zap size={15} aria-hidden="true" />
-          <span>{isHighEnergyMarkPending && highEnergyPendingStartTime !== null ? `设为终点 · ${formatTime(highEnergyPendingStartTime)}` : "标记高能"}</span>
+          <span>{isHighEnergyMarkPending && highEnergyPendingStartTime !== null ? `设为高能终点 · ${formatTime(highEnergyPendingStartTime)}` : "标记高能"}</span>
         </button>
       ) : null}
       {showEditSegmentControls ? (

@@ -25,7 +25,7 @@ export function PlayerHighlightControls({
 
   return (
     <div className="highlight-control-row">
-      {pendingStartTime !== null ? <span className="highlight-pending-chip">起点 {formatTime(pendingStartTime)}</span> : null}
+      {pendingStartTime !== null ? <span className="highlight-pending-chip">高能起点 {formatTime(pendingStartTime)}</span> : null}
       {pendingEditSegmentStartTime !== null ? (
         <span className="highlight-pending-chip">剪辑起点 {formatTime(pendingEditSegmentStartTime)}</span>
       ) : null}

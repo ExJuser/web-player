@@ -7412,6 +7412,33 @@ button {
   transform: translateX(-50%);
 }
 
+.timeline-highlight-pending-start {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  z-index: 3;
+  width: 3px;
+  border-radius: 999px;
+  background: #ffd35c;
+  box-shadow: 0 0 0 2px rgba(255, 211, 92, 0.24), 0 0 12px rgba(255, 211, 92, 0.82);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.timeline-highlight-pending-start::before {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #fff0ad;
+  border-radius: 50%;
+  background: #b66f16;
+  box-shadow: 0 0 10px rgba(255, 211, 92, 0.92);
+  content: "";
+  transform: translateX(-50%);
+}
+
 .timeline-segment-popover {
   position: absolute;
   bottom: 36px;
