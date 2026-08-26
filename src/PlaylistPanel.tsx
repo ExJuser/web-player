@@ -7,7 +7,7 @@ import { PlaylistArchiveTabs, type PlaylistArchiveTab } from "./PlaylistArchiveT
 import { PlaylistPagination } from "./PlaylistPagination";
 import { PlaylistTools } from "./PlaylistTools";
 import { PlaylistVideoList } from "./PlaylistVideoList";
-import type { SeriesOption, DuplicatePlaylistVideoMeta } from "./playerUiState";
+import type { HomeMediaMode, SeriesOption, DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
@@ -37,6 +37,7 @@ type PlaylistPanelProps = {
   favoriteVideoIds: Set<string>;
   hasModeFilteredVideos: boolean;
   hasVisibleVideos: boolean;
+  homeMediaMode: HomeMediaMode;
   homeMediaModeLabel: string;
   isBangumiLoading: boolean;
   isCurrentVideoVisible: boolean;
@@ -141,6 +142,7 @@ export function PlaylistPanel({
   favoriteVideoIds,
   hasModeFilteredVideos,
   hasVisibleVideos,
+  homeMediaMode,
   homeMediaModeLabel,
   isBangumiLoading,
   isCurrentVideoVisible,

@@ -7475,6 +7475,7 @@ export default function App() {
           favoriteVideoIds={favoriteVideoIds}
           hasModeFilteredVideos={Boolean(modeFilteredVideos.length)}
           hasVisibleVideos={Boolean(visibleVideos.length)}
+          homeMediaMode={homeMediaMode}
           homeMediaModeLabel={homeMediaModeLabel}
           isBangumiLoading={activeBangumiMatch?.status === "loading"}
           isCurrentVideoVisible={isCurrentVideoVisible}
