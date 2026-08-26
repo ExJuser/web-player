@@ -82,14 +82,22 @@ export function PlaybackSegmentPanel({
   return (
     <section className="playback-segment-panel" role="tabpanel" aria-label="片段列表">
       <div className="playback-segment-heading">
-        <div>
+        <div className="playback-segment-heading-copy">
           <span>特殊模式媒体库</span>
           <strong>全库片段连播</strong>
         </div>
         {isActive ? (
-          <button className="playback-segment-stop" type="button" onClick={onStop} title="退出片段连播" aria-label="退出片段连播">
-            <Square size={15} fill="currentColor" aria-hidden="true" />
-          </button>
+          <div className="playback-segment-heading-actions">
+            {activeIndex >= 0 ? (
+              <div className="playback-segment-now" aria-live="polite">
+                <Play size={12} fill="currentColor" aria-hidden="true" />
+                正在播放 {activeIndex + 1} / {segments.length}
+              </div>
+            ) : null}
+            <button className="playback-segment-stop" type="button" onClick={onStop} title="退出片段连播" aria-label="退出片段连播">
+              <Square size={15} fill="currentColor" aria-hidden="true" />
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -189,12 +197,6 @@ export function PlaybackSegmentPanel({
         }}
         onRequestPage={requestPage}
       />
-
-      {isActive && activeIndex >= 0 ? (
-        <div className="playback-segment-now" aria-live="polite">
-          正在播放 {activeIndex + 1} / {segments.length}
-        </div>
-      ) : null}
     </section>
   );
 }

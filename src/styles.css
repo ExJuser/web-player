@@ -8577,28 +8577,36 @@ button {
   gap: 8px;
 }
 
-.playback-segment-heading > div {
+.playback-segment-heading-copy {
   min-width: 0;
   flex: 1;
 }
 
-.playback-segment-heading span,
-.playback-segment-heading strong {
+.playback-segment-heading-copy span,
+.playback-segment-heading-copy strong {
   display: block;
 }
 
-.playback-segment-heading span {
+.playback-segment-heading-copy span {
   color: #73828e;
   font-size: 12px;
 }
 
-.playback-segment-heading strong {
+.playback-segment-heading-copy strong {
   overflow: hidden;
   margin-top: 2px;
   color: var(--archive-paper);
   font-size: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.playback-segment-heading-actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
 }
 
 .playback-segment-stop {
@@ -8888,12 +8896,18 @@ button {
 }
 
 .playback-segment-now {
+  display: inline-flex;
+  min-height: 30px;
   flex: 0 0 auto;
-  padding: 7px 9px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
   border-left: 2px solid var(--archive-cyan);
+  border-radius: 0 4px 4px 0;
   background: rgba(120, 174, 181, 0.09);
   color: #9bc9cd;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .playlist-panel .playlist-header {
@@ -15023,9 +15037,9 @@ button {
   color: #526670;
 }
 
-.app-shell.theme-light .playback-segment-heading span,
+.app-shell.theme-light .playback-segment-heading-copy span,
 .app-shell.theme-light .playback-segment-summary,
-:root[data-theme="light"] .playback-segment-heading span,
+:root[data-theme="light"] .playback-segment-heading-copy span,
 :root[data-theme="light"] .playback-segment-summary {
   color: #687984;
 }
