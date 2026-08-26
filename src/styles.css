@@ -8389,8 +8389,8 @@ button {
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 12px 10px 16px;
+  gap: 8px;
+  padding: 10px 10px 8px 12px;
   overflow: visible;
   border: 1px solid #293543;
   border-radius: 10px;
@@ -8404,7 +8404,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 42px;
+  min-height: 30px;
 }
 
 .playlist-archive-heading > div {
@@ -8417,17 +8417,14 @@ button {
 }
 
 .playlist-archive-eyebrow {
-  color: #71808e;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  display: none;
 }
 
 .playlist-archive-heading strong {
-  margin-top: 2px;
+  margin-top: 0;
   color: var(--archive-paper);
   font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
-  font-size: 19px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
@@ -8507,10 +8504,10 @@ button {
   display: grid;
   flex: 0 0 auto;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid #293744;
-  border-radius: 7px;
+  border-radius: 6px;
   background: #111a23;
   letter-spacing: 0;
 }
@@ -8518,16 +8515,16 @@ button {
 .playlist-content-switch button {
   display: inline-flex;
   min-width: 0;
-  height: 32px;
+  height: 28px;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
   background: transparent;
   color: #7f8e99;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -8551,12 +8548,12 @@ button {
 
 .playlist-content-switch button > span {
   min-width: 18px;
-  padding: 1px 5px;
+  padding: 0 5px;
   border-radius: 999px;
   background: #364753;
   color: #c7d3d8;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 10px;
+  line-height: 15px;
 }
 
 .playback-segment-panel {
@@ -8911,11 +8908,14 @@ button {
 }
 
 .playlist-panel .playlist-header {
+  align-items: center;
+  flex-direction: row;
   gap: 8px;
   padding-right: 0;
 }
 
 .playlist-panel .playlist-title-row {
+  flex: 1 1 auto;
   justify-content: flex-start;
 }
 
@@ -8924,6 +8924,13 @@ button {
   color: #8f9ba6;
   font-size: 12px;
   text-align: left;
+}
+
+.playlist-panel .playlist-tools {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .playlist-archive-tab {
@@ -15297,6 +15304,15 @@ button {
     border-left: 0;
     border-top: 1px solid #262c35;
     padding: 14px 0 0;
+  }
+
+  .playlist-panel .playlist-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .playlist-panel .playlist-tools {
+    width: 100%;
   }
 
   .app-shell.player-fullscreen {

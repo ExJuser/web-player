@@ -256,6 +256,7 @@ export function PlaylistPanel({
           onClick={() => onChangePlaylistContentView("videos")}
         >
           <ListVideo size={15} aria-hidden="true" />影片
+          <span>{visibleVideoCount}</span>
         </button>
         <button
           className={playlistContentView === "segments" ? "active" : ""}
