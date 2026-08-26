@@ -58,6 +58,7 @@ type PlayerControlBarProps = {
   isEmbeddedSubtitleLoading: boolean;
   isEditSegmentMarkDisabled: boolean;
   isEditSegmentMarkPending: boolean;
+  editSegmentPendingStartTime: number | null;
   isHighEnergyMarkDisabled: boolean;
   isHighEnergyMarkPending: boolean;
   highEnergyPendingStartTime: number | null;
@@ -155,6 +156,7 @@ export function PlayerControlBar({
   isEmbeddedSubtitleLoading,
   isEditSegmentMarkDisabled,
   isEditSegmentMarkPending,
+  editSegmentPendingStartTime,
   isHighEnergyMarkDisabled,
   isHighEnergyMarkPending,
   highEnergyPendingStartTime,
@@ -268,8 +270,9 @@ export function PlayerControlBar({
         highlights={currentVideoHighlights}
         history={visibleHistory}
         editSegments={currentVideoEditSegments}
-        canGenerateMontage={canGenerateMontage}
-        montageDisabledReason={montageDisabledReason}
+        editSegmentPendingStartTime={editSegmentPendingStartTime}
+        isEditSegmentMarkDisabled={isEditSegmentMarkDisabled || !duration}
+        isEditSegmentMarkPending={isEditSegmentMarkPending}
         isPrivacyMode={isPrivacyMode}
         isHighEnergyMarkDisabled={isHighEnergyMarkDisabled || !duration}
         isHighEnergyMarkPending={isHighEnergyMarkPending}
@@ -279,7 +282,7 @@ export function PlayerControlBar({
         timelinePreview={timelinePreview}
         timelineRef={timelineRef}
         onHideTimelinePreview={onHideTimelinePreview}
-        onGenerateMontage={onGenerateMontage}
+        onMarkEditSegment={onMarkEditSegment}
         onMarkHighEnergySegment={onMarkHighEnergySegment}
         onEditHighlight={onEditHighlight}
         onRemoveHighlight={onRemoveHighlight}
@@ -343,15 +346,15 @@ export function PlayerControlBar({
             isAiPanelOpen={isAiPanelOpen}
             isDanmakuActive={danmakuEnabled}
             isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
-            isEditSegmentMarkDisabled={isEditSegmentMarkDisabled || !duration}
-            isEditSegmentMarkPending={isEditSegmentMarkPending}
+            canGenerateMontage={canGenerateMontage}
             isSeriesMode={isSeriesMode}
             ladaDisabledReason={ladaDisabledReason}
+            montageDisabledReason={montageDisabledReason}
             selectedSubtitleId={selectedSubtitleId}
             subtitleControlOptions={subtitleControlOptions}
             videoTagCount={currentVideoTagsCount}
             onChangeSubtitle={onChangeSubtitle}
-            onMarkEditSegment={onMarkEditSegment}
+            onGenerateMontage={onGenerateMontage}
             onOpenAiPanel={onOpenAiPanel}
             onOpenDanmakuDialog={onOpenDanmakuDialog}
             onOpenRatingDialog={onOpenRatingDialog}

@@ -445,7 +445,8 @@ button,
 
   .player-tool-menu > summary,
   .player-rating-action,
-  .timeline-highlight-action {
+  .timeline-highlight-action,
+  .timeline-edit-action {
     min-height: 44px;
   }
 
@@ -508,7 +509,8 @@ button,
 
   .control-bar .player-tool-menu > summary,
   .control-bar .player-rating-action,
-  .control-bar .timeline-highlight-action {
+  .control-bar .timeline-highlight-action,
+  .control-bar .timeline-edit-action {
     height: 40px;
   }
 

@@ -7310,6 +7310,7 @@ export default function App() {
             isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
             isEditSegmentMarkDisabled={!currentVideo || isPrivacyMode}
             isEditSegmentMarkPending={isCurrentEditSegmentMarkPending}
+            editSegmentPendingStartTime={isCurrentEditSegmentMarkPending ? pendingEditSegmentStart?.time ?? null : null}
             isHighEnergyMarkDisabled={!currentVideo || isPrivacyMode}
             isHighEnergyMarkPending={isCurrentHighEnergyMarkPending}
             highEnergyPendingStartTime={isCurrentHighEnergyMarkPending ? pendingHighEnergyStart?.time ?? null : null}

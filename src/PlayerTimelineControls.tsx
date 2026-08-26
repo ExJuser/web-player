@@ -1,9 +1,8 @@
-import { Pencil, X, Zap } from "lucide-react";
+import { Pencil, Scissors, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ChangeEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 
 import { clamp } from "./playerInteractionUtils";
 import { createPlaybackHistoryGradient, createPlaybackHistoryWaveform, getPlaybackHistoryAtTime } from "./playbackHistory";
-import { PlayerEditSegmentMenu } from "./PlayerEditSegmentMenu";
 import type { PlaybackHistory, VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
 
 type TimelinePreviewState = {
@@ -23,8 +22,9 @@ type PlayerTimelineControlsProps = {
   highlights: VideoHighlightSegment[];
   history?: PlaybackHistory;
   editSegments: VideoEditSegment[];
-  canGenerateMontage: boolean;
-  montageDisabledReason: string;
+  editSegmentPendingStartTime: number | null;
+  isEditSegmentMarkDisabled: boolean;
+  isEditSegmentMarkPending: boolean;
   isPrivacyMode: boolean;
   isHighEnergyMarkDisabled: boolean;
   isHighEnergyMarkPending: boolean;
@@ -34,7 +34,7 @@ type PlayerTimelineControlsProps = {
   timelinePreview: TimelinePreviewState;
   timelineRef: Ref<HTMLInputElement>;
   onHideTimelinePreview: () => void;
-  onGenerateMontage: () => void;
+  onMarkEditSegment: () => void;
   onMarkHighEnergySegment: () => void;
   onEditHighlight: (highlight: VideoHighlightSegment) => void;
   onRemoveHighlight: (highlightId: string) => void;
@@ -54,8 +54,9 @@ export function PlayerTimelineControls({
   highlights,
   history,
   editSegments,
-  canGenerateMontage,
-  montageDisabledReason,
+  editSegmentPendingStartTime,
+  isEditSegmentMarkDisabled,
+  isEditSegmentMarkPending,
   isPrivacyMode,
   isHighEnergyMarkDisabled,
   isHighEnergyMarkPending,
@@ -65,7 +66,7 @@ export function PlayerTimelineControls({
   timelinePreview,
   timelineRef,
   onHideTimelinePreview,
-  onGenerateMontage,
+  onMarkEditSegment,
   onMarkHighEnergySegment,
   onEditHighlight,
   onRemoveHighlight,
@@ -218,6 +219,13 @@ export function PlayerTimelineControls({
             ))}
           </div>
         ) : null}
+        {showEditSegmentControls && duration && editSegmentPendingStartTime !== null ? (
+          <span
+            className="timeline-edit-pending-start"
+            aria-label={`剪辑起点 ${formatTime(editSegmentPendingStartTime)}`}
+            style={{ left: `${clamp((editSegmentPendingStartTime / duration) * 100, 0, 100)}%` }}
+          />
+        ) : null}
         {selectedSegment ? (
           <div
             className="timeline-segment-popover"
@@ -298,15 +306,16 @@ export function PlayerTimelineControls({
         </button>
       ) : null}
       {showEditSegmentControls ? (
-        <PlayerEditSegmentMenu
-          segments={editSegments}
-          canGenerate={canGenerateMontage}
-          disabledReason={montageDisabledReason}
-          formatTime={formatTime}
-          onGenerate={onGenerateMontage}
-          onRemove={onRemoveEditSegment}
-          onSeek={onSeek}
-        />
+        <button
+          className={`timeline-edit-action ${isEditSegmentMarkPending ? "active" : ""}`}
+          type="button"
+          onClick={onMarkEditSegment}
+          disabled={isEditSegmentMarkDisabled}
+          aria-pressed={isEditSegmentMarkPending}
+        >
+          <Scissors size={15} aria-hidden="true" />
+          <span>{isEditSegmentMarkPending && editSegmentPendingStartTime !== null ? `设为剪辑终点 · ${formatTime(editSegmentPendingStartTime)}` : "标记剪辑"}</span>
+        </button>
       ) : null}
     </div>
   );

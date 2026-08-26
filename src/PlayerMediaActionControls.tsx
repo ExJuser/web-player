@@ -14,15 +14,15 @@ type PlayerMediaActionControlsProps = {
   isAiPanelOpen: boolean;
   isDanmakuActive: boolean;
   isEmbeddedSubtitleLoading: boolean;
-  isEditSegmentMarkDisabled: boolean;
-  isEditSegmentMarkPending: boolean;
+  canGenerateMontage: boolean;
   isSeriesMode: boolean;
   ladaDisabledReason: string;
+  montageDisabledReason: string;
   selectedSubtitleId: string;
   subtitleControlOptions: Array<{ value: string; label: string }>;
   videoTagCount: number;
   onChangeSubtitle: (subtitleId: string) => void;
-  onMarkEditSegment: () => void;
+  onGenerateMontage: () => void;
   onOpenAiPanel: () => void;
   onOpenDanmakuDialog: () => void;
   onOpenRatingDialog: () => void;
@@ -41,15 +41,15 @@ export function PlayerMediaActionControls({
   isAiPanelOpen,
   isDanmakuActive,
   isEmbeddedSubtitleLoading,
-  isEditSegmentMarkDisabled,
-  isEditSegmentMarkPending,
+  canGenerateMontage,
   isSeriesMode,
   ladaDisabledReason,
+  montageDisabledReason,
   selectedSubtitleId,
   subtitleControlOptions,
   videoTagCount,
   onChangeSubtitle,
-  onMarkEditSegment,
+  onGenerateMontage,
   onOpenAiPanel,
   onOpenDanmakuDialog,
   onOpenRatingDialog,
@@ -146,14 +146,13 @@ export function PlayerMediaActionControls({
               <span><strong>创建修复版</strong><small>{canRestoreWithLada ? "使用 LADA 去除马赛克" : ladaDisabledReason}</small></span>
             </button>
             <button
-              className={isEditSegmentMarkPending ? "active" : ""}
               type="button"
-              onClick={() => runToolAction(onMarkEditSegment)}
-              disabled={isEditSegmentMarkDisabled}
-              aria-pressed={isEditSegmentMarkPending}
+              onClick={() => runToolAction(onGenerateMontage)}
+              disabled={!canGenerateMontage}
+              title={canGenerateMontage ? undefined : montageDisabledReason}
             >
               <Scissors size={17} aria-hidden="true" />
-              <span><strong>{isEditSegmentMarkPending ? "设置剪辑终点" : "标记剪辑片段"}</strong><small>创建剪辑版的保留范围</small></span>
+              <span><strong>生成剪辑版</strong><small>{canGenerateMontage ? "按已标记片段生成新文件" : montageDisabledReason}</small></span>
             </button>
             </div>
           </details>
