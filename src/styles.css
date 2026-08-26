@@ -8896,49 +8896,6 @@ button {
   font-size: 12px;
 }
 
-.playback-segment-pagination {
-  display: flex;
-  min-height: 36px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.playback-segment-pagination button {
-  display: inline-flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #3b4b57;
-  border-radius: 6px;
-  background: #1b2731;
-  color: #b8c6ce;
-  cursor: pointer;
-}
-
-.playback-segment-pagination button:hover,
-.playback-segment-pagination button:focus-visible {
-  border-color: #d48bb5;
-  color: #f0c5dd;
-}
-
-.playback-segment-pagination button:disabled {
-  border-color: #293640;
-  background: #151e26;
-  color: #4d5c67;
-  cursor: not-allowed;
-}
-
-.playback-segment-pagination span {
-  min-width: 58px;
-  color: #9baab3;
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: 12px;
-  text-align: center;
-}
-
 .playlist-panel .playlist-header {
   gap: 8px;
   padding-right: 0;
@@ -15157,33 +15114,6 @@ button {
 :root[data-theme="light"] .playback-segment-now {
   background: rgba(70, 127, 134, 0.1);
   color: #376d73;
-}
-
-.app-shell.theme-light .playback-segment-pagination button,
-:root[data-theme="light"] .playback-segment-pagination button {
-  border-color: #c4d0d6;
-  background: #ffffff;
-  color: #526772;
-}
-
-.app-shell.theme-light .playback-segment-pagination button:hover,
-.app-shell.theme-light .playback-segment-pagination button:focus-visible,
-:root[data-theme="light"] .playback-segment-pagination button:hover,
-:root[data-theme="light"] .playback-segment-pagination button:focus-visible {
-  border-color: #a45f88;
-  color: #854366;
-}
-
-.app-shell.theme-light .playback-segment-pagination button:disabled,
-:root[data-theme="light"] .playback-segment-pagination button:disabled {
-  border-color: #d7e0e4;
-  background: #edf2f4;
-  color: #a4b0b6;
-}
-
-.app-shell.theme-light .playback-segment-pagination span,
-:root[data-theme="light"] .playback-segment-pagination span {
-  color: #5c707b;
 }
 
 .app-shell.theme-light .playlist-archive-eyebrow,
