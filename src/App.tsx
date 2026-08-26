@@ -5508,6 +5508,9 @@ export default function App() {
       }
     }
     attemptPendingAutoPlay();
+    // 主视频元素重挂载（如退出多路播放）时，pause 事件可能在卸载过程中丢失，
+    // 导致 playbackRuntime.isPlaying 与实际暂停状态脱节，这里按元素实际状态兜底同步。
+    if (element.paused) setIsPlaying(false);
 
     return () => {
       isPlayerEffectDisposed = true;
@@ -7386,6 +7389,7 @@ export default function App() {
             onToggleMultiView={() => {
               persistCurrentProgress();
               videoRef.current?.pause();
+              setIsPlaying(false);
               const currentIndex = currentVideoId
                 ? playlistVideos.findIndex((video) => video.id === currentVideoId)
                 : -1;
