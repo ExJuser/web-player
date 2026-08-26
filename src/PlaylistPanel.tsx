@@ -79,6 +79,7 @@ type PlaylistPanelProps = {
   playbackSegments: PlaybackSegment[];
   playbackSegmentVideosById: ReadonlyMap<string, VideoItem>;
   isSegmentPlaybackActive: boolean;
+  libraryId: string | null;
   showPlaybackSegments: boolean;
   progressStore: ProgressStore;
   selectedSeriesKey: string;
@@ -127,7 +128,6 @@ type PlaylistPanelProps = {
   onCollapse: () => void;
   onStartSegmentPlayback: (segmentId?: string) => void;
   onStopSegmentPlayback: () => void;
-  onVisibleSegmentVideoIdsChange: (videoIds: string[]) => void;
 };
 
 export function PlaylistPanel({
@@ -186,6 +186,7 @@ export function PlaylistPanel({
   playbackSegments,
   playbackSegmentVideosById,
   isSegmentPlaybackActive,
+  libraryId,
   showPlaybackSegments,
   progressStore,
   selectedSeriesKey,
@@ -234,7 +235,6 @@ export function PlaylistPanel({
   onCollapse,
   onStartSegmentPlayback,
   onStopSegmentPlayback,
-  onVisibleSegmentVideoIdsChange,
 }: PlaylistPanelProps) {
   return (
     <aside className="playlist-panel" aria-label={ariaLabel}>
@@ -274,13 +274,13 @@ export function PlaylistPanel({
           completedSegmentIds={completedSegmentIds}
           filter={playbackSegmentFilter}
           isActive={isSegmentPlaybackActive}
+          libraryId={libraryId}
           playbackRuntime={playbackRuntime}
           segments={playbackSegments}
           videosById={playbackSegmentVideosById}
           onChangeFilter={onChangePlaybackSegmentFilter}
           onStart={onStartSegmentPlayback}
           onStop={onStopSegmentPlayback}
-          onVisibleVideoIdsChange={onVisibleSegmentVideoIdsChange}
         />
       ) : (
         <>

@@ -1,10 +1,11 @@
-import { ChevronLeft, ChevronRight, Check, Play, Scissors, Square, Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Check, LoaderCircle, Play, Scissors, Square, Zap } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { formatTime } from "./playerFormatUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 import { getPlaybackSegmentLabel, type PlaybackSegment, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
-import { playlistThumbnailStore } from "./playlistThumbnailStore";
+import { segmentThumbnailStore } from "./segmentThumbnailStore";
+import { createSegmentThumbnailKey, getSegmentThumbnailSeekTime } from "./segmentThumbnailUtils";
 import type { VideoItem } from "./playerTypes";
 
 type PlaybackSegmentPanelProps = {
@@ -12,13 +13,13 @@ type PlaybackSegmentPanelProps = {
   completedSegmentIds: Set<string>;
   filter: PlaybackSegmentFilter;
   isActive: boolean;
+  libraryId: string | null;
   playbackRuntime: PlaybackRuntimeApi;
   segments: PlaybackSegment[];
   videosById: ReadonlyMap<string, VideoItem>;
   onChangeFilter: (filter: PlaybackSegmentFilter) => void;
   onStart: (segmentId?: string) => void;
   onStop: () => void;
-  onVisibleVideoIdsChange: (videoIds: string[]) => void;
 };
 
 const segmentPageSize = 10;
@@ -34,13 +35,13 @@ export function PlaybackSegmentPanel({
   completedSegmentIds,
   filter,
   isActive,
+  libraryId,
   playbackRuntime,
   segments,
   videosById,
   onChangeFilter,
   onStart,
   onStop,
-  onVisibleVideoIdsChange,
 }: PlaybackSegmentPanelProps) {
   const { currentTime } = usePlaybackSnapshot(playbackRuntime);
   const totalDuration = segments.reduce((total, segment) => total + segment.endTime - segment.startTime, 0);
@@ -51,17 +52,12 @@ export function PlaybackSegmentPanel({
   const visiblePage = Math.min(page, pageCount);
   const pageStartIndex = (visiblePage - 1) * segmentPageSize;
   const pagedSegments = segments.slice(pageStartIndex, pageStartIndex + segmentPageSize);
-  const visibleVideoIdsKey = [...new Set(pagedSegments.map((segment) => segment.videoId))].join("\n");
 
   useEffect(() => setPage(1), [filter]);
   useEffect(() => setPage((current) => Math.min(current, pageCount)), [pageCount]);
   useEffect(() => {
     if (activeIndex >= 0) setPage(Math.floor(activeIndex / segmentPageSize) + 1);
   }, [activeIndex]);
-  useEffect(() => {
-    onVisibleVideoIdsChange(visibleVideoIdsKey ? visibleVideoIdsKey.split("\n") : []);
-  }, [onVisibleVideoIdsChange, visibleVideoIdsKey]);
-  useEffect(() => () => onVisibleVideoIdsChange([]), [onVisibleVideoIdsChange]);
 
   return (
     <section className="playback-segment-panel" role="tabpanel" aria-label="片段列表">
@@ -123,7 +119,14 @@ export function PlaybackSegmentPanel({
                 aria-current={isCurrent ? "true" : undefined}
               >
                 {video ? (
-                  <PlaybackSegmentThumbnail video={video} index={index} isCompleted={isCompleted} isCurrent={isCurrent} />
+                  <PlaybackSegmentThumbnail
+                    libraryId={libraryId}
+                    segment={segment}
+                    video={video}
+                    index={index}
+                    isCompleted={isCompleted}
+                    isCurrent={isCurrent}
+                  />
                 ) : (
                   <span className="playback-segment-thumbnail fallback" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
                 )}
@@ -170,23 +173,33 @@ export function PlaybackSegmentPanel({
 }
 
 function PlaybackSegmentThumbnail({
+  libraryId,
+  segment,
   video,
   index,
   isCompleted,
   isCurrent,
 }: {
+  libraryId: string | null;
+  segment: PlaybackSegment;
   video: VideoItem;
   index: number;
   isCompleted: boolean;
   isCurrent: boolean;
 }) {
+  const seekTime = getSegmentThumbnailSeekTime(segment.startTime, segment.endTime);
+  const thumbnailKey = createSegmentThumbnailKey(libraryId, segment.id, seekTime);
   const subscribe = useCallback(
-    (listener: () => void) => playlistThumbnailStore.subscribe(video.id, listener),
-    [video.id],
+    (listener: () => void) => segmentThumbnailStore.subscribe(thumbnailKey, listener),
+    [thumbnailKey],
   );
-  const getSnapshot = useCallback(() => playlistThumbnailStore.get(video.id), [video.id]);
+  const getSnapshot = useCallback(() => segmentThumbnailStore.get(thumbnailKey), [thumbnailKey]);
   const thumbnail = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const thumbnailUrl = thumbnail?.url ?? video.thumbnailUrl;
+  const thumbnailUrl = thumbnail.status === "ready" ? thumbnail.url : undefined;
+
+  useEffect(() => {
+    segmentThumbnailStore.load(thumbnailKey, libraryId, segment.id, seekTime, video);
+  }, [libraryId, seekTime, segment.id, thumbnailKey, video]);
 
   return (
     <span className={`playback-segment-thumbnail${thumbnailUrl ? " has-image" : " fallback"}`} aria-hidden="true">
@@ -197,9 +210,11 @@ function PlaybackSegmentThumbnail({
           decoding="async"
           loading="lazy"
           draggable={false}
-          onError={() => playlistThumbnailStore.setFailed(video.id)}
+          onError={() => segmentThumbnailStore.markFailed(thumbnailKey)}
         />
-      ) : <span>{String(index + 1).padStart(2, "0")}</span>}
+      ) : thumbnail.status === "loading"
+        ? <LoaderCircle className="playback-segment-thumbnail-loading" size={18} />
+        : <span>{String(index + 1).padStart(2, "0")}</span>}
       {isCurrent ? <span className="playback-segment-thumbnail-state"><Play size={13} fill="currentColor" /></span> : null}
       {isCompleted && !isCurrent ? <span className="playback-segment-thumbnail-state completed"><Check size={13} /></span> : null}
     </span>

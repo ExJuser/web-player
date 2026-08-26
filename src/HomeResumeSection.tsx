@@ -6,6 +6,7 @@ import { HomeCardThumbnail } from "./HomeVideoCards";
 import { RatingChip, TagChips } from "./MetadataChips";
 import { formatRelativeTime, formatTime } from "./playerFormatUtils";
 import type { HomeVideoCard, VideoItem } from "./playerTypes";
+import { waitForThumbnailImage } from "./thumbnailImageUtils";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 import { generateResumeVideoThumbnail } from "./videoThumbnail";
 
@@ -29,36 +30,6 @@ type ResumeThumbnailState = {
   status: "idle" | "loading" | "ready" | "failed";
   url: string | null;
 };
-
-function waitForThumbnailImage(url: string, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    const image = new Image();
-    const cleanup = () => {
-      image.onload = null;
-      image.onerror = null;
-      signal.removeEventListener("abort", handleAbort);
-    };
-    const handleAbort = () => {
-      cleanup();
-      image.src = "";
-      reject(new DOMException("Thumbnail loading aborted.", "AbortError"));
-    };
-    image.onload = () => {
-      cleanup();
-      resolve();
-    };
-    image.onerror = () => {
-      cleanup();
-      reject(new Error("Unable to load resume thumbnail."));
-    };
-    signal.addEventListener("abort", handleAbort, { once: true });
-    if (signal.aborted) {
-      handleAbort();
-      return;
-    }
-    image.src = url;
-  });
-}
 
 export function HomeResumeSection({
   actionLabel,
