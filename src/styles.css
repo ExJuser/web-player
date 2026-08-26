@@ -15312,7 +15312,13 @@ button {
   }
 
   .playlist-panel .playlist-tools {
-    width: 100%;
+    align-self: flex-end;
+    width: auto;
+  }
+
+  .playlist-panel .playlist-tools .playlist-sort-control,
+  .playlist-panel .playlist-tools .playlist-filter {
+    flex: 0 0 auto;
   }
 
   .app-shell.player-fullscreen {
