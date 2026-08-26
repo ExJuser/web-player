@@ -1,4 +1,5 @@
-import { Check, Play, Scissors, Square, Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Check, Play, Scissors, Square, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { formatTime } from "./playerFormatUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
@@ -15,7 +16,10 @@ type PlaybackSegmentPanelProps = {
   onChangeFilter: (filter: PlaybackSegmentFilter) => void;
   onStart: (segmentId?: string) => void;
   onStop: () => void;
+  onVisibleVideoIdsChange: (videoIds: string[]) => void;
 };
+
+const segmentPageSize = 10;
 
 const filterOptions: Array<{ value: PlaybackSegmentFilter; label: string }> = [
   { value: "all", label: "全部" },
@@ -34,11 +38,28 @@ export function PlaybackSegmentPanel({
   onChangeFilter,
   onStart,
   onStop,
+  onVisibleVideoIdsChange,
 }: PlaybackSegmentPanelProps) {
   const { currentTime } = usePlaybackSnapshot(playbackRuntime);
   const totalDuration = segments.reduce((total, segment) => total + segment.endTime - segment.startTime, 0);
   const videoCount = new Set(segments.map((segment) => segment.videoId)).size;
   const activeIndex = segments.findIndex((segment) => segment.id === activeSegmentId);
+  const pageCount = Math.max(1, Math.ceil(segments.length / segmentPageSize));
+  const [page, setPage] = useState(1);
+  const visiblePage = Math.min(page, pageCount);
+  const pageStartIndex = (visiblePage - 1) * segmentPageSize;
+  const pagedSegments = segments.slice(pageStartIndex, pageStartIndex + segmentPageSize);
+  const visibleVideoIdsKey = [...new Set(pagedSegments.map((segment) => segment.videoId))].join("\n");
+
+  useEffect(() => setPage(1), [filter]);
+  useEffect(() => setPage((current) => Math.min(current, pageCount)), [pageCount]);
+  useEffect(() => {
+    if (activeIndex >= 0) setPage(Math.floor(activeIndex / segmentPageSize) + 1);
+  }, [activeIndex]);
+  useEffect(() => {
+    onVisibleVideoIdsChange(visibleVideoIdsKey ? visibleVideoIdsKey.split("\n") : []);
+  }, [onVisibleVideoIdsChange, visibleVideoIdsKey]);
+  useEffect(() => () => onVisibleVideoIdsChange([]), [onVisibleVideoIdsChange]);
 
   return (
     <section className="playback-segment-panel" role="tabpanel" aria-label="片段列表">
@@ -80,7 +101,8 @@ export function PlaybackSegmentPanel({
 
       {segments.length ? (
         <div className="playback-segment-list playlist" aria-label="可播放片段">
-          {segments.map((segment, index) => {
+          {pagedSegments.map((segment, pageIndex) => {
+            const index = pageStartIndex + pageIndex;
             const isCurrent = segment.id === activeSegmentId;
             const isCompleted = completedSegmentIds.has(segment.id);
             const progress = isCurrent
@@ -117,6 +139,18 @@ export function PlaybackSegmentPanel({
       ) : (
         <div className="playback-segment-empty">特殊模式媒体库还没有可播放片段。</div>
       )}
+
+      {pageCount > 1 ? (
+        <nav className="playback-segment-pagination" aria-label="片段分页">
+          <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={visiblePage === 1} aria-label="上一页">
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+          <span>{visiblePage} / {pageCount}</span>
+          <button type="button" onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={visiblePage === pageCount} aria-label="下一页">
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </nav>
+      ) : null}
 
       {isActive && activeIndex >= 0 ? (
         <div className="playback-segment-now" aria-live="polite">

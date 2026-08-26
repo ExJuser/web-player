@@ -808,6 +808,7 @@ export default function App() {
   const [actorCoverVersions, setActorCoverVersions] = useState<Record<string, number>>({});
   const [actorCoverPendingAction, setActorCoverPendingAction] = useState<string | null>(null);
   const [actorThumbnailVideoIds, setActorThumbnailVideoIds] = useState<string[]>([]);
+  const [segmentThumbnailVideoIds, setSegmentThumbnailVideoIds] = useState<string[]>([]);
   const [growthRingThumbnailVideoIds, setGrowthRingThumbnailVideoIds] = useState<string[]>([]);
   const [growthRingQuery, setGrowthRingQuery] = useState("");
   const [growthRingSort, setGrowthRingSort] = useState<VideoGrowthRingSort>("recent");
@@ -2407,6 +2408,13 @@ export default function App() {
       : [],
     [modeFilteredVideoById, tagExplorerInitialKey, tagExplorerThumbnailVideoIds],
   );
+  const segmentThumbnailVideos = useMemo(
+    () => segmentThumbnailVideoIds.flatMap((videoId) => {
+      const video = modeFilteredVideoById.get(videoId);
+      return video ? [video] : [];
+    }),
+    [modeFilteredVideoById, segmentThumbnailVideoIds],
+  );
   const thumbnailQueueVideoIds = useMemo(
     () =>
       createThumbnailQueueVideoIds({
@@ -2419,7 +2427,7 @@ export default function App() {
         modeFilteredVideoById,
         playlistThumbnailVideos: isExploreViewVisible
           ? [...actorThumbnailVideos, ...growthRingThumbnailVideos]
-          : isHomeViewVisible ? [...homeSearchResultVideos, ...tagExplorerThumbnailVideos] : playlistThumbnailVideos,
+          : isHomeViewVisible ? [...homeSearchResultVideos, ...tagExplorerThumbnailVideos] : [...playlistThumbnailVideos, ...segmentThumbnailVideos],
       }),
     [
       favoriteHomeCards,
@@ -2434,6 +2442,7 @@ export default function App() {
       playlistThumbnailVideos,
       primaryHomeCard,
       recentHomeCards,
+      segmentThumbnailVideos,
       tagExplorerThumbnailVideos,
       watchActivityCarouselVideoIds,
     ],
@@ -7621,6 +7630,7 @@ export default function App() {
           onCollapse={() => isFullscreen ? setIsFullscreenPlaylistOpen(false) : setIsPlaylistCollapsed(true)}
           onStartSegmentPlayback={segmentPlayback.startPlayback}
           onStopSegmentPlayback={() => segmentPlayback.stopPlayback("已退出片段连播，继续播放完整影片。")}
+          onVisibleSegmentVideoIdsChange={setSegmentThumbnailVideoIds}
         />
         </>
       ) : null}

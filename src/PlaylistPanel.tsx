@@ -127,6 +127,7 @@ type PlaylistPanelProps = {
   onCollapse: () => void;
   onStartSegmentPlayback: (segmentId?: string) => void;
   onStopSegmentPlayback: () => void;
+  onVisibleSegmentVideoIdsChange: (videoIds: string[]) => void;
 };
 
 export function PlaylistPanel({
@@ -233,6 +234,7 @@ export function PlaylistPanel({
   onCollapse,
   onStartSegmentPlayback,
   onStopSegmentPlayback,
+  onVisibleSegmentVideoIdsChange,
 }: PlaylistPanelProps) {
   return (
     <aside className="playlist-panel" aria-label={ariaLabel}>
@@ -278,6 +280,7 @@ export function PlaylistPanel({
           onChangeFilter={onChangePlaybackSegmentFilter}
           onStart={onStartSegmentPlayback}
           onStop={onStopSegmentPlayback}
+          onVisibleVideoIdsChange={onVisibleSegmentVideoIdsChange}
         />
       ) : (
         <>
