@@ -45,6 +45,7 @@ import { useMediaRootPrompts } from "./useMediaRootPrompts";
 import { useMediaProbeController } from "./useMediaProbeController";
 import { useApplyPlayerDataStore, usePlayerDataRuntime } from "./usePlayerDataRuntime";
 import { usePlaybackActivityController } from "./usePlaybackActivityController";
+import { usePlaybackSegmentController } from "./usePlaybackSegmentController";
 import { usePlayerControlsVisibility } from "./usePlayerControlsVisibility";
 import { usePlayerFeedbackController } from "./usePlayerFeedbackController";
 import { usePlayerPreferencesController } from "./usePlayerPreferencesController";
@@ -68,6 +69,7 @@ import { useVideoEditSegmentController } from "./useVideoEditSegmentController";
 import { useVideoTagController } from "./useVideoTagController";
 import { normalizeClientLocalConfig, shouldAutoScanGlobalMediaLibrary, supportsServerFileAccess } from "./localConfigClient";
 import { summarizeVideoEditSegments } from "./videoEditUtils";
+import { createPlaybackSegments, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
 import type { HighlightMontageConfirmState, HighlightMontageResultState } from "./HighlightMontageDialogs";
 import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestorationResultState } from "./LadaRestorationDialogs";
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
@@ -871,6 +873,7 @@ export default function App() {
   const [playlistPage, setPlaylistPage] = useState(1);
   const [playlistPageInput, setPlaylistPageInput] = useState("1");
   const [playlistSearchQuery, setPlaylistSearchQuery] = useState("");
+  const [playbackSegmentFilter, setPlaybackSegmentFilter] = useState<PlaybackSegmentFilter>("all");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultPlayerPreferences.shortcuts);
   const [homeMediaMode, setHomeMediaMode] = useState<HomeMediaMode>(defaultPlayerPreferences.homeMediaMode);
   const [isSeriesMode, setIsSeriesMode] = useState(defaultPlayerPreferences.isSeriesMode);
@@ -2482,6 +2485,21 @@ export default function App() {
   });
   const currentVideoHighlights = currentVideo ? videoHighlights[currentVideo.id] ?? [] : [];
   const currentVideoEditSegments = currentVideo ? videoEditSegments[currentVideo.id] ?? [] : [];
+  const currentPlaybackSegments = useMemo(() => currentVideo ? createPlaybackSegments({
+    videoId: currentVideo.id,
+    highlights: currentVideoHighlights,
+    editSegments: currentVideoEditSegments,
+    filter: playbackSegmentFilter,
+    duration: duration || currentVideo.duration,
+  }) : [], [currentVideo, currentVideoEditSegments, currentVideoHighlights, duration, playbackSegmentFilter]);
+  const segmentPlayback = usePlaybackSegmentController({
+    segments: currentPlaybackSegments,
+    setCurrentTime,
+    setIsPlaying,
+    setMessage,
+    videoId: currentVideoId,
+    videoRef,
+  });
   const selectedPhotoAlbum = useMemo(
     () => photoAlbums.find((album) => album.id === selectedPhotoAlbumId) ?? null,
     [photoAlbums, selectedPhotoAlbumId],
@@ -3072,6 +3090,14 @@ export default function App() {
     setMessage,
     videosRef,
   });
+  const playNextInCurrentContext = useCallback(() => {
+    if (segmentPlayback.isActive) segmentPlayback.playNext();
+    else playNext();
+  }, [playNext, segmentPlayback.isActive, segmentPlayback.playNext]);
+  const playPreviousInCurrentContext = useCallback(() => {
+    if (segmentPlayback.isActive) segmentPlayback.playPrevious();
+    else playPrevious();
+  }, [playPrevious, segmentPlayback.isActive, segmentPlayback.playPrevious]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -5580,11 +5606,12 @@ export default function App() {
       }
       pendingSeekTimeRef.current = null;
       const nextTime = clamp(value, 0, element.duration);
+      segmentPlayback.handleExternalSeek(nextTime);
       element.currentTime = nextTime;
       setCurrentTime(nextTime);
       persistCurrentProgress();
     },
-    [persistCurrentProgress],
+    [persistCurrentProgress, segmentPlayback.handleExternalSeek],
   );
 
   const returnFocusToPlayer = useCallback(() => {
@@ -6329,7 +6356,7 @@ export default function App() {
       if (playbackShortcutAction === "playNext") {
         event.preventDefault();
         if (!event.repeat) {
-          playNext();
+          playNextInCurrentContext();
         }
         return;
       }
@@ -6337,7 +6364,7 @@ export default function App() {
       if (playbackShortcutAction === "playPrevious") {
         event.preventDefault();
         if (!event.repeat) {
-          playPrevious();
+          playPreviousInCurrentContext();
         }
         return;
       }
@@ -6434,8 +6461,8 @@ export default function App() {
     isPhotoImmersive,
     isShortcutDialogOpen,
     movePhoto,
-    playNext,
-    playPrevious,
+    playNextInCurrentContext,
+    playPreviousInCurrentContext,
     selectedPhotoAlbum,
     showPhotoAlbumList,
     toggleCinemaMode,
@@ -6475,6 +6502,7 @@ export default function App() {
     const element = videoRef.current;
     if (!element || !currentVideo) return;
     const nextDuration = selectTrustedDuration([currentVideo.duration, element.duration]) || 0;
+    segmentPlayback.handleTimeUpdate(element.currentTime);
     setCurrentTime(element.currentTime);
     setDuration(nextDuration);
 
@@ -6497,6 +6525,11 @@ export default function App() {
   };
 
   const handleEnded = () => {
+    if (segmentPlayback.handleMediaEnded()) {
+      persistCurrentProgress(false);
+      setIsPlaying(false);
+      return;
+    }
     persistCurrentProgress(true);
     recordPlaybackEndedForActivity();
     recordPlaybackEndedForStats();
@@ -7282,8 +7315,8 @@ export default function App() {
           />}
 
           {!isMultiViewOpen ? <PlayerControlBar
-            canPlayNext={canPlayNext}
-            canPlayPrevious={canPlayPrevious}
+            canPlayNext={segmentPlayback.isActive ? segmentPlayback.canPlayNext : canPlayNext}
+            canPlayPrevious={segmentPlayback.isActive ? segmentPlayback.canPlayPrevious : canPlayPrevious}
             canRecordEmission={canRecordEmission}
             canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
             canRestoreWithLada={canRestoreWithLada}
@@ -7373,8 +7406,8 @@ export default function App() {
               setTagMessage("");
               setTagMergePrompt(null);
             }}
-            onPlayNext={playNext}
-            onPlayPrevious={playPrevious}
+            onPlayNext={playNextInCurrentContext}
+            onPlayPrevious={playPreviousInCurrentContext}
             onProbeEmbeddedSubtitles={probeEmbeddedSubtitles}
             onRecordEmission={recordEmissionForCurrentVideo}
             onRemoveHighlight={removeCurrentHighEnergySegment}
