@@ -1,9 +1,11 @@
 import { ChevronLeft, ChevronRight, Check, Play, Scissors, Square, Zap } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { formatTime } from "./playerFormatUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 import { getPlaybackSegmentLabel, type PlaybackSegment, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
+import { playlistThumbnailStore } from "./playlistThumbnailStore";
+import type { VideoItem } from "./playerTypes";
 
 type PlaybackSegmentPanelProps = {
   activeSegmentId: string | null;
@@ -12,7 +14,7 @@ type PlaybackSegmentPanelProps = {
   isActive: boolean;
   playbackRuntime: PlaybackRuntimeApi;
   segments: PlaybackSegment[];
-  videoNamesById: ReadonlyMap<string, string>;
+  videosById: ReadonlyMap<string, VideoItem>;
   onChangeFilter: (filter: PlaybackSegmentFilter) => void;
   onStart: (segmentId?: string) => void;
   onStop: () => void;
@@ -34,7 +36,7 @@ export function PlaybackSegmentPanel({
   isActive,
   playbackRuntime,
   segments,
-  videoNamesById,
+  videosById,
   onChangeFilter,
   onStart,
   onStop,
@@ -108,20 +110,26 @@ export function PlaybackSegmentPanel({
             const progress = isCurrent
               ? Math.min(100, Math.max(0, ((currentTime - segment.startTime) / (segment.endTime - segment.startTime)) * 100))
               : isCompleted ? 100 : 0;
+            const sourceClass = segment.sources.length > 1
+              ? "source-mixed"
+              : segment.sources[0] === "highlight" ? "source-highlight" : "source-edit";
+            const video = videosById.get(segment.videoId);
             return (
               <button
                 key={segment.id}
-                className={`playback-segment-item${isCurrent ? " active" : ""}${isCompleted ? " completed" : ""}`}
+                className={`playback-segment-item ${sourceClass}${isCurrent ? " active" : ""}${isCompleted ? " completed" : ""}`}
                 type="button"
                 onClick={() => onStart(segment.id)}
                 aria-current={isCurrent ? "true" : undefined}
               >
-                <span className="playback-segment-index" aria-hidden="true">
-                  {isCompleted ? <Check size={14} /> : String(index + 1).padStart(2, "0")}
-                </span>
+                {video ? (
+                  <PlaybackSegmentThumbnail video={video} index={index} isCompleted={isCompleted} isCurrent={isCurrent} />
+                ) : (
+                  <span className="playback-segment-thumbnail fallback" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                )}
                 <span className="playback-segment-copy">
-                  <span className="playback-segment-video" title={videoNamesById.get(segment.videoId)}>
-                    {videoNamesById.get(segment.videoId) || "未知影片"}
+                  <span className="playback-segment-video" title={video?.name}>
+                    {video?.name || "未知影片"}
                   </span>
                   <strong>{getPlaybackSegmentLabel(segment, index)}</strong>
                   <span className="playback-segment-time">
@@ -158,5 +166,42 @@ export function PlaybackSegmentPanel({
         </div>
       ) : null}
     </section>
+  );
+}
+
+function PlaybackSegmentThumbnail({
+  video,
+  index,
+  isCompleted,
+  isCurrent,
+}: {
+  video: VideoItem;
+  index: number;
+  isCompleted: boolean;
+  isCurrent: boolean;
+}) {
+  const subscribe = useCallback(
+    (listener: () => void) => playlistThumbnailStore.subscribe(video.id, listener),
+    [video.id],
+  );
+  const getSnapshot = useCallback(() => playlistThumbnailStore.get(video.id), [video.id]);
+  const thumbnail = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const thumbnailUrl = thumbnail?.url ?? video.thumbnailUrl;
+
+  return (
+    <span className={`playback-segment-thumbnail${thumbnailUrl ? " has-image" : " fallback"}`} aria-hidden="true">
+      {thumbnailUrl ? (
+        <img
+          src={thumbnailUrl}
+          alt=""
+          decoding="async"
+          loading="lazy"
+          draggable={false}
+          onError={() => playlistThumbnailStore.setFailed(video.id)}
+        />
+      ) : <span>{String(index + 1).padStart(2, "0")}</span>}
+      {isCurrent ? <span className="playback-segment-thumbnail-state"><Play size={13} fill="currentColor" /></span> : null}
+      {isCompleted && !isCurrent ? <span className="playback-segment-thumbnail-state completed"><Check size={13} /></span> : null}
+    </span>
   );
 }

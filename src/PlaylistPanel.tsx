@@ -77,7 +77,7 @@ type PlaylistPanelProps = {
   playbackRuntime: PlaybackRuntimeApi;
   playbackSegmentFilter: PlaybackSegmentFilter;
   playbackSegments: PlaybackSegment[];
-  playbackSegmentVideoNamesById: ReadonlyMap<string, string>;
+  playbackSegmentVideosById: ReadonlyMap<string, VideoItem>;
   isSegmentPlaybackActive: boolean;
   showPlaybackSegments: boolean;
   progressStore: ProgressStore;
@@ -184,7 +184,7 @@ export function PlaylistPanel({
   playbackRuntime,
   playbackSegmentFilter,
   playbackSegments,
-  playbackSegmentVideoNamesById,
+  playbackSegmentVideosById,
   isSegmentPlaybackActive,
   showPlaybackSegments,
   progressStore,
@@ -276,7 +276,7 @@ export function PlaylistPanel({
           isActive={isSegmentPlaybackActive}
           playbackRuntime={playbackRuntime}
           segments={playbackSegments}
-          videoNamesById={playbackSegmentVideoNamesById}
+          videosById={playbackSegmentVideosById}
           onChangeFilter={onChangePlaybackSegmentFilter}
           onStart={onStartSegmentPlayback}
           onStop={onStopSegmentPlayback}

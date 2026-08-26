@@ -2427,7 +2427,9 @@ export default function App() {
         modeFilteredVideoById,
         playlistThumbnailVideos: isExploreViewVisible
           ? [...actorThumbnailVideos, ...growthRingThumbnailVideos]
-          : isHomeViewVisible ? [...homeSearchResultVideos, ...tagExplorerThumbnailVideos] : [...playlistThumbnailVideos, ...segmentThumbnailVideos],
+          : isHomeViewVisible
+            ? [...homeSearchResultVideos, ...tagExplorerThumbnailVideos]
+            : playlistContentView === "segments" ? segmentThumbnailVideos : playlistThumbnailVideos,
       }),
     [
       favoriteHomeCards,
@@ -2440,6 +2442,7 @@ export default function App() {
       modeFilteredVideoById,
       nextEpisodeCard,
       playlistThumbnailVideos,
+      playlistContentView,
       primaryHomeCard,
       recentHomeCards,
       segmentThumbnailVideos,
@@ -2506,10 +2509,6 @@ export default function App() {
         editSegments: videoEditSegments[video.id] ?? [],
       })), playbackSegmentFilter)
     : [], [currentVideoId, duration, homeMediaMode, playbackSegmentFilter, playlistVideos, videoEditSegments, videoHighlights]);
-  const libraryPlaybackVideoNamesById = useMemo(
-    () => new Map(playlistVideos.map((video) => [video.id, video.name])),
-    [playlistVideos],
-  );
   const segmentPlayback = usePlaybackSegmentController({
     segments: libraryPlaybackSegments,
     selectVideoRef,
@@ -7530,7 +7529,7 @@ export default function App() {
           playbackRuntime={playbackRuntime}
           playbackSegmentFilter={playbackSegmentFilter}
           playbackSegments={libraryPlaybackSegments}
-          playbackSegmentVideoNamesById={libraryPlaybackVideoNamesById}
+          playbackSegmentVideosById={videoById}
           isSegmentPlaybackActive={segmentPlayback.isActive}
           showPlaybackSegments={homeMediaMode === "special"}
           progressStore={progressStore}

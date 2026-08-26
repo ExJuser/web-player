@@ -130,6 +130,14 @@ button,
     width: 100%;
     margin-left: 0;
   }
+
+  .playback-segment-item {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .playback-segment-thumbnail {
+    width: 96px;
+  }
 }
 
 /* Stacked player layouts need an explicit stage height before the playlist. */
