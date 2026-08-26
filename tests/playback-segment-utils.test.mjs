@@ -18,8 +18,8 @@ test("creates sorted playback segments for one source", () => {
   });
 
   assert.deepEqual(segments.map(({ id, startTime, endTime, tags }) => ({ id, startTime, endTime, tags })), [
-    { id: "highlight:first", startTime: 5, endTime: 10, tags: [] },
-    { id: "highlight:later", startTime: 20, endTime: 25, tags: ["反转"] },
+    { id: "video-1:highlight:first", startTime: 5, endTime: 10, tags: [] },
+    { id: "video-1:highlight:later", startTime: 20, endTime: 25, tags: ["反转"] },
   ]);
   assert.equal(utils.getPlaybackSegmentLabel(segments[0], 0), "高能片段 1");
   assert.equal(utils.getPlaybackSegmentLabel(segments[1], 1), "反转");
@@ -38,7 +38,7 @@ test("merges overlapping mixed segments and preserves their metadata", () => {
   });
 
   assert.deepEqual(segments[0], {
-    id: "merged:highlight+edit-overlap",
+    id: "video-1:merged:highlight+edit-overlap",
     videoId: "video-1",
     sourceIds: ["highlight", "edit-overlap"],
     sources: ["highlight", "edit"],
@@ -64,6 +64,28 @@ test("drops invalid ranges and clips segment ends to the video duration", () => 
   });
 
   assert.deepEqual(segments.map(({ id, startTime, endTime }) => ({ id, startTime, endTime })), [
-    { id: "highlight:clipped", startTime: 90, endTime: 100 },
+    { id: "video-1:highlight:clipped", startTime: 90, endTime: 100 },
+  ]);
+});
+
+test("creates a library queue in video order without merging across videos", () => {
+  const segments = utils.createLibraryPlaybackSegments([
+    {
+      id: "video-a",
+      duration: 60,
+      highlights: [{ id: "same-id", startTime: 50, endTime: 60, tag: "片尾", updatedAt: 1 }],
+      editSegments: [],
+    },
+    {
+      id: "video-b",
+      duration: 120,
+      highlights: [{ id: "same-id", startTime: 0, endTime: 10, tag: "开场", updatedAt: 1 }],
+      editSegments: [{ id: "edit", startTime: 8, endTime: 20, updatedAt: 1 }],
+    },
+  ], "all");
+
+  assert.deepEqual(segments.map(({ id, videoId, startTime, endTime }) => ({ id, videoId, startTime, endTime })), [
+    { id: "video-a:highlight:same-id", videoId: "video-a", startTime: 50, endTime: 60 },
+    { id: "video-b:merged:same-id+edit", videoId: "video-b", startTime: 0, endTime: 20 },
   ]);
 });

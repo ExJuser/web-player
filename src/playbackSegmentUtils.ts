@@ -21,6 +21,13 @@ type CreatePlaybackSegmentsOptions = {
   duration?: number;
 };
 
+type LibraryPlaybackSegmentVideo = {
+  id: string;
+  duration?: number;
+  highlights: VideoHighlightSegment[];
+  editSegments: VideoEditSegment[];
+};
+
 function normalizeSegment(
   videoId: string,
   source: PlaybackSegmentSource,
@@ -33,7 +40,7 @@ function normalizeSegment(
     : segment.endTime;
   if (endTime <= segment.startTime) return null;
   return {
-    id: `${source}:${segment.id}`,
+    id: `${videoId}:${source}:${segment.id}`,
     videoId,
     sourceIds: [segment.id],
     sources: [source],
@@ -52,7 +59,7 @@ function mergePlaybackSegments(segments: PlaybackSegment[]) {
       continue;
     }
     const sourceIds = [...previous.sourceIds, ...segment.sourceIds];
-    previous.id = `merged:${sourceIds.join("+")}`;
+    previous.id = `${previous.videoId}:merged:${sourceIds.join("+")}`;
     previous.sourceIds = sourceIds;
     previous.sources = [...new Set([...previous.sources, ...segment.sources])];
     previous.tags = [...new Set([...previous.tags, ...segment.tags])];
@@ -76,6 +83,19 @@ export function createPlaybackSegments({
     .sort((a, b) => a.startTime - b.startTime || a.endTime - b.endTime);
 
   return filter === "all" ? mergePlaybackSegments(segments) : segments;
+}
+
+export function createLibraryPlaybackSegments(
+  videos: LibraryPlaybackSegmentVideo[],
+  filter: PlaybackSegmentFilter,
+): PlaybackSegment[] {
+  return videos.flatMap((video) => createPlaybackSegments({
+    videoId: video.id,
+    highlights: video.highlights,
+    editSegments: video.editSegments,
+    filter,
+    duration: video.duration,
+  }));
 }
 
 export function getPlaybackSegmentLabel(segment: PlaybackSegment, index: number) {
