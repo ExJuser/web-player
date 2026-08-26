@@ -120,6 +120,18 @@ button,
   }
 }
 
+@media (max-width: 420px) {
+  .playback-segment-summary {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .playback-segment-summary button {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
 /* Stacked player layouts need an explicit stage height before the playlist. */
 @media (max-width: 980px) {
   .multi-view-toolbar {

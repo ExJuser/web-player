@@ -117,6 +117,10 @@ export function usePlaybackSegmentController({
     return true;
   }, [completePlayback]);
 
+  const handleMediaPlay = useCallback(() => {
+    if (!activeSegmentIdRef.current) suppressMediaEndedRef.current = false;
+  }, []);
+
   const handleExternalSeek = useCallback((time: number) => {
     const activeSegment = segmentsRef.current.find((segment) => segment.id === activeSegmentIdRef.current);
     if (!activeSegment || (time >= activeSegment.startTime - 0.1 && time <= activeSegment.endTime + 0.1)) return;
@@ -143,6 +147,7 @@ export function usePlaybackSegmentController({
     completedSegmentIds,
     handleExternalSeek,
     handleMediaEnded,
+    handleMediaPlay,
     handleTimeUpdate,
     isActive: activeSegmentIndex >= 0,
     playNext,

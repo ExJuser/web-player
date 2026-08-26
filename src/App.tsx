@@ -873,6 +873,7 @@ export default function App() {
   const [playlistPage, setPlaylistPage] = useState(1);
   const [playlistPageInput, setPlaylistPageInput] = useState("1");
   const [playlistSearchQuery, setPlaylistSearchQuery] = useState("");
+  const [playlistContentView, setPlaylistContentView] = useState<"videos" | "segments">("videos");
   const [playbackSegmentFilter, setPlaybackSegmentFilter] = useState<PlaybackSegmentFilter>("all");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultPlayerPreferences.shortcuts);
   const [homeMediaMode, setHomeMediaMode] = useState<HomeMediaMode>(defaultPlayerPreferences.homeMediaMode);
@@ -7304,6 +7305,7 @@ export default function App() {
               persistCurrentProgress();
             }}
             onPlay={() => {
+              segmentPlayback.handleMediaPlay();
               setIsPlaying(true);
               if (currentVideo) {
                 recordPlaybackStartForActivity(currentVideo);
@@ -7456,12 +7458,15 @@ export default function App() {
         />
         ) : null}
         <PlaylistPanel
+          activeSegmentId={segmentPlayback.activeSegmentId}
           activeArchiveTabId={activePlaylistArchiveTabId}
           archiveTabs={playlistArchiveTabs}
           ariaLabel={playlistPanelAriaLabel}
           bangumiButtonTitle={bangumiButtonTitle}
           canOpenBangumiSubject={canOpenBangumiSubject}
           currentVideoId={currentVideoId}
+          currentVideoName={currentVideo?.name ?? ""}
+          completedSegmentIds={segmentPlayback.completedSegmentIds}
           duplicatePlaylistMetaByVideoId={duplicatePlaylistMetaByVideoId}
           versionPlaylistMetaByVideoId={versionPlaylistMetaByVideoId}
           favoriteVideoIds={favoriteVideoIds}
@@ -7503,6 +7508,11 @@ export default function App() {
           playlistSortMode={playlistSortMode}
           playlistSortOptions={playlistSortOptions}
           playlistTitle={playlistPanelTitle}
+          playlistContentView={playlistContentView}
+          playbackRuntime={playbackRuntime}
+          playbackSegmentFilter={playbackSegmentFilter}
+          playbackSegments={currentPlaybackSegments}
+          isSegmentPlaybackActive={segmentPlayback.isActive}
           progressStore={progressStore}
           selectedSeriesKey={selectedSeriesKey}
           seriesOptions={seriesOptions}
@@ -7517,6 +7527,11 @@ export default function App() {
           videoActorTags={videoActorTags}
           createVideoTitle={createVideoMetadataTitle}
           onActivateArchiveTab={activatePlaylistArchiveTab}
+          onChangePlaylistContentView={setPlaylistContentView}
+          onChangePlaybackSegmentFilter={(filter) => {
+            if (segmentPlayback.isActive) segmentPlayback.stopPlayback();
+            setPlaybackSegmentFilter(filter);
+          }}
           onChangePlaylistFilter={(nextFilter) => {
             setPlaylistPage(1);
             setPlaylistFilter(nextFilter);
@@ -7593,6 +7608,8 @@ export default function App() {
           onToggleSeriesMenu={() => setIsSeriesMenuOpen((isOpen) => !isOpen)}
           onCloseArchiveTab={closePlaylistArchiveTab}
           onCollapse={() => isFullscreen ? setIsFullscreenPlaylistOpen(false) : setIsPlaylistCollapsed(true)}
+          onStartSegmentPlayback={segmentPlayback.startPlayback}
+          onStopSegmentPlayback={() => segmentPlayback.stopPlayback("已退出片段连播，继续播放完整影片。")}
         />
         </>
       ) : null}

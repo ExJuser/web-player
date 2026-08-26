@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Clapperboard, ListVideo } from "lucide-react";
 
+import { PlaybackSegmentPanel } from "./PlaybackSegmentPanel";
 import { PlayerSearchInput } from "./PlayerSearchInput";
 import { PlaylistArchiveTabs, type PlaylistArchiveTab } from "./PlaylistArchiveTabs";
 import { PlaylistPagination } from "./PlaylistPagination";
@@ -10,6 +11,8 @@ import type { HomeMediaMode, SeriesOption, DuplicatePlaylistVideoMeta } from "./
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
+import type { PlaybackRuntimeApi } from "./playbackRuntime";
+import type { PlaybackSegment, PlaybackSegmentFilter } from "./playbackSegmentUtils";
 import type {
   PlaylistFilter,
   PlaylistSortMode,
@@ -21,12 +24,15 @@ import type {
 } from "./playerTypes";
 
 type PlaylistPanelProps = {
+  activeSegmentId: string | null;
   ariaLabel: string;
   activeArchiveTabId: string;
   archiveTabs: PlaylistArchiveTab[];
   bangumiButtonTitle: string;
   canOpenBangumiSubject: boolean;
   currentVideoId: string | null;
+  currentVideoName: string;
+  completedSegmentIds: Set<string>;
   duplicatePlaylistMetaByVideoId: Map<string, DuplicatePlaylistVideoMeta>;
   versionPlaylistMetaByVideoId: Map<string, VideoVersionPlaylistMeta>;
   favoriteVideoIds: Set<string>;
@@ -68,6 +74,11 @@ type PlaylistPanelProps = {
   playlistSortMode: PlaylistSortMode;
   playlistSortOptions: Array<{ value: PlaylistSortMode; label: string }>;
   playlistTitle: string;
+  playlistContentView: "videos" | "segments";
+  playbackRuntime: PlaybackRuntimeApi;
+  playbackSegmentFilter: PlaybackSegmentFilter;
+  playbackSegments: PlaybackSegment[];
+  isSegmentPlaybackActive: boolean;
   progressStore: ProgressStore;
   selectedSeriesKey: string;
   seriesOptions: SeriesOption[];
@@ -82,6 +93,8 @@ type PlaylistPanelProps = {
   videoActorTags: Record<string, string[]>;
   createVideoTitle: (video: VideoItem) => string;
   onActivateArchiveTab: (tabId: string) => void;
+  onChangePlaylistContentView: (view: "videos" | "segments") => void;
+  onChangePlaybackSegmentFilter: (filter: PlaybackSegmentFilter) => void;
   onChangePlaylistFilter: (filter: PlaylistFilter) => void;
   onChangePlaylistSortMode: (sortMode: PlaylistSortMode) => void;
   onChangePlaylistSearch: (query: string) => void;
@@ -111,15 +124,20 @@ type PlaylistPanelProps = {
   onToggleSeriesMenu: () => void;
   onCloseArchiveTab: (tabId: string) => void;
   onCollapse: () => void;
+  onStartSegmentPlayback: (segmentId?: string) => void;
+  onStopSegmentPlayback: () => void;
 };
 
 export function PlaylistPanel({
+  activeSegmentId,
   ariaLabel,
   activeArchiveTabId,
   archiveTabs,
   bangumiButtonTitle,
   canOpenBangumiSubject,
   currentVideoId,
+  currentVideoName,
+  completedSegmentIds,
   duplicatePlaylistMetaByVideoId,
   versionPlaylistMetaByVideoId,
   favoriteVideoIds,
@@ -161,6 +179,11 @@ export function PlaylistPanel({
   playlistSortMode,
   playlistSortOptions,
   playlistTitle,
+  playlistContentView,
+  playbackRuntime,
+  playbackSegmentFilter,
+  playbackSegments,
+  isSegmentPlaybackActive,
   progressStore,
   selectedSeriesKey,
   seriesOptions,
@@ -175,6 +198,8 @@ export function PlaylistPanel({
   videoActorTags,
   createVideoTitle,
   onActivateArchiveTab,
+  onChangePlaylistContentView,
+  onChangePlaybackSegmentFilter,
   onChangePlaylistFilter,
   onChangePlaylistSortMode,
   onChangePlaylistSearch,
@@ -204,6 +229,8 @@ export function PlaylistPanel({
   onToggleSeriesMenu,
   onCloseArchiveTab,
   onCollapse,
+  onStartSegmentPlayback,
+  onStopSegmentPlayback,
 }: PlaylistPanelProps) {
   return (
     <aside className="playlist-panel" aria-label={ariaLabel}>
@@ -216,6 +243,43 @@ export function PlaylistPanel({
           <ChevronRight size={18} aria-hidden="true" />
         </button>
       </div>
+      <div className="playlist-content-switch" role="tablist" aria-label="播放列表内容">
+        <button
+          className={playlistContentView === "videos" ? "active" : ""}
+          type="button"
+          role="tab"
+          aria-selected={playlistContentView === "videos"}
+          onClick={() => onChangePlaylistContentView("videos")}
+        >
+          <ListVideo size={15} aria-hidden="true" />影片
+        </button>
+        <button
+          className={playlistContentView === "segments" ? "active" : ""}
+          type="button"
+          role="tab"
+          aria-selected={playlistContentView === "segments"}
+          disabled={!currentVideoId}
+          onClick={() => onChangePlaylistContentView("segments")}
+        >
+          <Clapperboard size={15} aria-hidden="true" />片段
+          {currentVideoId ? <span>{playbackSegments.length}</span> : null}
+        </button>
+      </div>
+      {playlistContentView === "segments" ? (
+        <PlaybackSegmentPanel
+          activeSegmentId={activeSegmentId}
+          completedSegmentIds={completedSegmentIds}
+          filter={playbackSegmentFilter}
+          isActive={isSegmentPlaybackActive}
+          playbackRuntime={playbackRuntime}
+          segments={playbackSegments}
+          videoName={currentVideoName}
+          onChangeFilter={onChangePlaybackSegmentFilter}
+          onStart={onStartSegmentPlayback}
+          onStop={onStopSegmentPlayback}
+        />
+      ) : (
+        <>
       <PlaylistArchiveTabs
         activeTabId={activeArchiveTabId}
         tabs={archiveTabs}
@@ -347,6 +411,8 @@ export function PlaylistPanel({
         onPageSizeChange={onPageSizeChange}
         onRequestPage={onRequestPage}
       />
+        </>
+      )}
     </aside>
   );
 }
