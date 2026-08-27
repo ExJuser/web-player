@@ -15,7 +15,6 @@ export type TagDialogMergePrompt = {
 };
 
 const COMMON_TAG_LIMIT = 20;
-type TagView = "recent" | "common" | "all";
 type TagInputOption =
   | { type: "suggestion"; suggestion: TagInputSuggestion }
   | { type: "create" };
@@ -117,7 +116,7 @@ export function TagDialog({
 }: TagDialogProps) {
   const [selectedActorIds, setSelectedActorIds] = useState<Set<string>>(() => new Set(currentActorIds));
   const [actorQuery, setActorQuery] = useState("");
-  const [tagView, setTagView] = useState<TagView>("common");
+  const [showAllTags, setShowAllTags] = useState(false);
   const tagInputSuggestionsRef = useRef<HTMLDivElement>(null);
   const currentActorIdsKey = currentActorIds.join("\u0000");
   useEffect(() => {
@@ -125,7 +124,7 @@ export function TagDialog({
     setActorQuery("");
   }, [currentActorIdsKey, currentVideoId]);
   useEffect(() => {
-    if (isOpen) setTagView(recentTags.length ? "recent" : "common");
+    if (isOpen) setShowAllTags(false);
   }, [currentVideoId, isOpen]);
   const actors = useMemo(
     () => Object.values(actorProfiles).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })),
@@ -139,11 +138,6 @@ export function TagDialog({
   const filteredOtherActors = matchingActors.filter((actor) => !selectedActorIds.has(actor.id));
   const matchingSelectedActorCount = matchingActors.length - filteredOtherActors.length;
   const newActorNameToSave = normalizedActorQuery && !matchingActors.length ? actorQuery.trim() : undefined;
-  const visibleTagOptions = tagView === "recent"
-    ? recentTags
-    : tagView === "all"
-      ? allTags
-      : commonTags.slice(0, COMMON_TAG_LIMIT);
   const normalizedTagQuery = normalizeTagKey(tagQuery);
   const hasExactTagSuggestion = currentVideoTags.some((tag) => normalizeTagKey(tag) === normalizedTagQuery)
     || tagInputSuggestions.some((tag) => tag.kind !== "actor" && tag.key === normalizedTagQuery);
@@ -383,43 +377,51 @@ export function TagDialog({
             </div>
           </section>
         ) : null) : recentTags.length || commonTags.length ? (
-          <section
-            aria-label={tagView === "recent" ? "最近使用标签" : tagView === "all" ? "全部标签" : "常用标签"}
-            className="common-tag-picker"
-          >
-            <div className="tag-view-tabs" role="tablist" aria-label="标签列表">
-              {([
-                ["recent", "最近"],
-                ["common", "常用"],
-                ["all", "全部"],
-              ] as const).map(([view, label]) => (
-                <button
-                  aria-selected={tagView === view}
-                  className={tagView === view ? "active" : ""}
-                  key={view}
-                  role="tab"
-                  type="button"
-                  onClick={() => setTagView(view)}
-                >
-                  {label}
-                </button>
-              ))}
+          <section className="common-tag-picker" aria-label="快捷标签">
+            <div className="tag-picker-heading">
+              <div><strong>快捷添加</strong><span>点击标签即可添加到当前视频</span></div>
+              <small>{allTags.length} 个标签</small>
             </div>
-            <div className={`common-tag-list custom-scrollbar${tagView === "all" ? " expanded" : ""}`}>
-              {visibleTagOptions.map((tag) => (
-                <button
-                  className="tag-editor-chip"
-                  key={normalizeTagKey(tag.label)}
-                  type="button"
-                  disabled={!hasCurrentVideo || isTagSuggestionLoading}
-                  title={`${tag.label}：关联 ${tag.count} 部影片`}
-                  onClick={() => onQuickAddTag(tag.label)}
-                >
-                  <span>{tag.label}</span>
-                  <small>{tag.count ? `${tag.count} 部` : "最近使用"}</small>
+            {recentTags.length ? (
+              <div className="tag-picker-group">
+                <div className="tag-picker-group-label"><span>最近使用</span><small>{recentTags.length} 个</small></div>
+                <div className="common-tag-list">
+                  {recentTags.slice(0, 8).map((tag) => (
+                    <button className="tag-editor-chip" key={`recent:${normalizeTagKey(tag.label)}`} type="button" disabled={!hasCurrentVideo || isTagSuggestionLoading} title={`${tag.label}：关联 ${tag.count} 部影片`} onClick={() => onQuickAddTag(tag.label)}>
+                      <span>{tag.label}</span><small>{tag.count ? `${tag.count} 部` : "刚刚使用"}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {commonTags.length ? (
+              <div className="tag-picker-group">
+                <div className="tag-picker-group-label"><span>常用标签</span><small>按使用次数</small></div>
+                <div className="common-tag-list">
+                  {commonTags.slice(0, COMMON_TAG_LIMIT).map((tag) => (
+                    <button className="tag-editor-chip" key={`common:${normalizeTagKey(tag.label)}`} type="button" disabled={!hasCurrentVideo || isTagSuggestionLoading} title={`${tag.label}：关联 ${tag.count} 部影片`} onClick={() => onQuickAddTag(tag.label)}>
+                      <span>{tag.label}</span><small>{tag.count ? `${tag.count} 部` : "常用"}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {allTags.length ? (
+              <div className="tag-picker-all-group">
+                <button className="tag-all-toggle" type="button" aria-expanded={showAllTags} onClick={() => setShowAllTags((open) => !open)}>
+                  <span>全部标签</span><small>{showAllTags ? "收起" : `浏览 ${allTags.length} 个`}</small><ChevronDown size={15} aria-hidden="true" />
                 </button>
-              ))}
-            </div>
+                {showAllTags ? (
+                  <div className="common-tag-list expanded custom-scrollbar">
+                    {allTags.map((tag) => (
+                      <button className="tag-editor-chip" key={`all:${normalizeTagKey(tag.label)}`} type="button" disabled={!hasCurrentVideo || isTagSuggestionLoading} title={`${tag.label}：关联 ${tag.count} 部影片`} onClick={() => onQuickAddTag(tag.label)}>
+                        <span>{tag.label}</span><small>{tag.count ? `${tag.count} 部` : "未统计"}</small>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </section>
         ) : null}
         <label className="tag-actor-toggle">

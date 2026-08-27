@@ -11713,48 +11713,94 @@ button {
 
 .common-tag-picker {
   display: grid;
-  gap: 8px;
+  gap: 12px;
+  padding: 13px 14px 14px;
+  border: 1px solid rgba(121, 223, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(9, 16, 27, 0.52);
 }
 
-.common-tag-picker > strong {
+.tag-picker-heading,
+.tag-picker-group-label,
+.tag-all-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tag-picker-heading > div {
+  display: grid;
+  gap: 3px;
+}
+
+.tag-picker-heading strong {
+  color: #f5f7fb;
   font-size: 13px;
 }
 
-.tag-view-tabs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tag-view-tabs button {
-  min-height: 30px;
-  padding: 0 12px;
-  border: 1px solid rgba(121, 223, 255, 0.18);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
+.tag-picker-heading span,
+.tag-picker-heading > small,
+.tag-picker-group-label small,
+.tag-all-toggle small {
   color: var(--muted-text);
-  cursor: pointer;
+  font-size: 11px;
 }
 
-.tag-view-tabs button:hover,
-.tag-view-tabs button:focus-visible,
-.tag-view-tabs button.active {
-  border-color: rgba(121, 223, 255, 0.42);
-  background: rgba(0, 161, 214, 0.18);
-  color: #dff8ff;
+.tag-picker-group {
+  display: grid;
+  gap: 7px;
+}
+
+.tag-picker-group-label {
+  color: #b8c3d1;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .common-tag-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
 }
 
 .common-tag-list.expanded {
-  max-height: 240px;
+  max-height: 190px;
+  margin-top: 8px;
   padding-right: 4px;
   overflow-y: auto;
 }
+
+.tag-picker-all-group {
+  padding-top: 2px;
+  border-top: 1px solid rgba(148, 163, 184, 0.13);
+}
+
+.tag-all-toggle {
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #d8e4ef;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tag-all-toggle:hover,
+.tag-all-toggle:focus-visible {
+  color: #79dfff;
+}
+
+.tag-all-toggle svg {
+  flex: none;
+  color: var(--muted-text);
+  transition: transform 160ms ease;
+}
+
+.tag-all-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 .common-tag-list .tag-editor-chip small {
   flex: none;
@@ -11766,14 +11812,6 @@ button {
   cursor: wait;
   opacity: 0.58;
 }
-
-.common-tag-toggle svg {
-  transition: transform 160ms ease;
-}
-
-.common-tag-toggle { justify-self: start; }
-
-.common-tag-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 .tag-editor-form {
   display: grid;
@@ -13334,6 +13372,39 @@ button {
   border-color: rgba(0, 161, 214, 0.4);
   background: #dff3fb;
   color: #005f86;
+}
+
+.app-shell.theme-light .common-tag-picker,
+:root[data-theme="light"] .common-tag-picker {
+  border-color: #d7e0ea;
+  background: #f8fafc;
+}
+
+.app-shell.theme-light .tag-picker-heading strong,
+:root[data-theme="light"] .tag-picker-heading strong {
+  color: #172033;
+}
+
+.app-shell.theme-light .tag-picker-group-label,
+:root[data-theme="light"] .tag-picker-group-label {
+  color: #526274;
+}
+
+.app-shell.theme-light .tag-picker-all-group,
+:root[data-theme="light"] .tag-picker-all-group {
+  border-color: #e2e8f0;
+}
+
+.app-shell.theme-light .tag-all-toggle,
+:root[data-theme="light"] .tag-all-toggle {
+  color: #334155;
+}
+
+.app-shell.theme-light .tag-all-toggle:hover,
+.app-shell.theme-light .tag-all-toggle:focus-visible,
+:root[data-theme="light"] .tag-all-toggle:hover,
+:root[data-theme="light"] .tag-all-toggle:focus-visible {
+  color: #0077a8;
 }
 
 .app-shell.theme-light .tag-view-tabs button {
