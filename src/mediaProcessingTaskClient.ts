@@ -6,6 +6,7 @@ export type MediaProcessingTaskAction =
   | { type: "active"; task: MediaProcessingTaskState }
   | { type: "montage-completed"; result: Pick<HighlightMontageResult, "fileName" | "mode" | "relativePath" | "durationSeconds"> }
   | { type: "lada-completed"; result: Pick<LadaRestorationResult, "fileName" | "relativePath" | "size"> }
+  | { type: "highlight-analysis-completed"; result: { videoCount: number; completed: number; failed: number; generated: number } }
   | { type: "message"; message: string };
 
 export function isActiveMediaProcessingTask(task: Pick<MediaProcessingTaskSnapshot, "state">) {
@@ -50,6 +51,9 @@ export function resolveMediaProcessingTaskAction(
         durationSeconds: task.result.durationSeconds,
       },
     };
+  }
+  if (task.state === "completed" && task.kind === "highlight-analysis" && task.result) {
+    return { type: "highlight-analysis-completed", result: task.result };
   }
   return {
     type: "message",

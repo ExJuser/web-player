@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import type { MediaProcessingTaskSnapshot } from "./appTypes";
 import type { HighlightMontageResultState } from "./HighlightMontageDialogs";
@@ -10,6 +10,7 @@ import {
   toMediaProcessingTaskState,
 } from "./mediaProcessingTaskClient";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
+import type { VideoHighlightStore } from "./playerTypes";
 
 type MediaProcessingTaskResponse = { task: MediaProcessingTaskSnapshot | null };
 const handledTaskStorageKey = "local-web-player-handled-media-processing-task";
@@ -37,6 +38,8 @@ type UseMediaProcessingTaskSyncOptions = {
   setHighlightMontageResult: Dispatch<SetStateAction<HighlightMontageResultState | null>>;
   setLadaRestorationResult: Dispatch<SetStateAction<LadaRestorationResultState | null>>;
   setMessage: (message: string) => void;
+  setVideoHighlights: Dispatch<SetStateAction<VideoHighlightStore>>;
+  videoHighlightsRef: MutableRefObject<VideoHighlightStore>;
 };
 
 export function useMediaProcessingTaskSync({
@@ -45,6 +48,8 @@ export function useMediaProcessingTaskSync({
   setHighlightMontageResult,
   setLadaRestorationResult,
   setMessage,
+  setVideoHighlights,
+  videoHighlightsRef,
 }: UseMediaProcessingTaskSyncOptions) {
   const handledTaskIdRef = useRef<string | null>(readHandledTaskId());
 
@@ -74,6 +79,14 @@ export function useMediaProcessingTaskSync({
         } else if (action.type === "montage-completed") {
           setHighlightMontageResult(action.result);
           setMessage(`已生成剪辑版 ${action.result.fileName}。`);
+        } else if (action.type === "highlight-analysis-completed") {
+          setMessage(`高能片段识别完成：${action.result.completed}/${action.result.videoCount} 部影片，生成 ${action.result.generated} 个片段${action.result.failed ? `，${action.result.failed} 部失败` : ""}。`);
+          void fetchJson<{ videoHighlights: VideoHighlightStore }>("/api/player-data/global?view=deferred")
+            .then((deferred) => {
+              videoHighlightsRef.current = deferred.videoHighlights;
+              setVideoHighlights(deferred.videoHighlights);
+            })
+            .catch(() => undefined);
         } else if (action.type === "message") {
           setMessage(action.message);
         }
@@ -87,7 +100,7 @@ export function useMediaProcessingTaskSync({
       disposed = true;
       if (timerId) clearTimeout(timerId);
     };
-  }, [setHighlightMontageResult, setLadaRestorationResult, setMessage, setTask, task?.id]);
+  }, [setHighlightMontageResult, setLadaRestorationResult, setMessage, setTask, setVideoHighlights, task?.id, videoHighlightsRef]);
 
   const cancelTask = useCallback(async () => {
     const taskId = task?.id;

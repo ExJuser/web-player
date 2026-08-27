@@ -1,4 +1,4 @@
-import { Scissors, Sparkles } from "lucide-react";
+import { Brain, Scissors, Sparkles } from "lucide-react";
 
 import type { MediaProcessingTaskSnapshot } from "./appTypes";
 
@@ -15,9 +15,10 @@ type MediaProcessingTaskDialogProps = {
 export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground }: MediaProcessingTaskDialogProps) {
   if (!task?.isDialogOpen) return null;
   const isLada = task.kind === "lada";
-  const title = isLada ? "正在修复马赛克" : "正在生成剪辑版";
-  const progressLabel = isLada ? "马赛克修复进度" : "剪辑进度";
-  const Icon = isLada ? Sparkles : Scissors;
+  const isHighlightAnalysis = task.kind === "highlight-analysis";
+  const title = isLada ? "正在修复马赛克" : isHighlightAnalysis ? "正在识别高能片段" : "正在生成剪辑版";
+  const progressLabel = isLada ? "马赛克修复进度" : isHighlightAnalysis ? "高能识别进度" : "剪辑进度";
+  const Icon = isLada ? Sparkles : isHighlightAnalysis ? Brain : Scissors;
 
   return (
     <div className="modal-backdrop" role="presentation">

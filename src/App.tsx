@@ -74,7 +74,7 @@ import type { HighlightMontageConfirmState, HighlightMontageResultState } from "
 import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestorationResultState } from "./LadaRestorationDialogs";
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
-import { cancelHighlightBatch, loadHighlightBatchStatus, startHighlightBatch, type HighlightBatchStatus } from "./recommendationFeedClient";
+import { toMediaProcessingTaskState } from "./mediaProcessingTaskClient";
 import type { RecommendationOpenVideo } from "./recommendationFeedClient";
 import {
   buildSpecialModeInsights,
@@ -130,7 +130,6 @@ import type {
   SubtitleStylePreferences,
   TagMergeDecisionStore,
   VideoHighlightStore,
-  VideoHighlightSegment,
   VideoEditSegmentStore,
   VideoItem,
   VideoActorOverrideStore,
@@ -638,7 +637,6 @@ export default function App() {
   const [embeddedSubtitleMessage, setEmbeddedSubtitleMessage] = useState("");
   const [isEmbeddedSubtitleLoading, setIsEmbeddedSubtitleLoading] = useState(false);
   const [isHighlightAnalysisLoading, setIsHighlightAnalysisLoading] = useState(false);
-  const [highlightBatchStatus, setHighlightBatchStatus] = useState<HighlightBatchStatus | null>(null);
   const [, setMediaProbeVideoId] = useState<string | null>(null);
   const mediaProbeVideoIdRef = useRef<string | null>(null);
   const [compatibleMediaVideoId, setCompatibleMediaVideoId] = useState<string | null>(null);
@@ -5737,32 +5735,24 @@ export default function App() {
   }, [canGenerateHighlightMontage, currentMediaRootId, currentVideo, currentVideoEditSegments, currentVideoHighlights, currentVideoResolvedActors.actorIds]);
 
   const analyzeCurrentHighlights = useCallback(async () => {
-    if (!currentVideo || !currentMediaRootId || isHighlightAnalysisLoading) return;
+    if (!currentVideo || !currentMediaRootId || isHighlightAnalysisLoading || mediaProcessingTask) return;
     setIsHighlightAnalysisLoading(true);
     setMessage("正在扫描当前影片的高能片段...");
     try {
-      const result = await fetchJson<{ highlights: VideoHighlightSegment[]; generated: number; preserved: number }>("/api/highlights/analyze", {
+      const result = await fetchJson<{ task: MediaProcessingTaskState }>("/api/highlights/analyze", {
         method: "POST",
-        body: JSON.stringify({ videoId: currentVideo.id, mode: "balanced" }),
+        body: JSON.stringify({ videoId: currentVideo.id, videoName: currentVideo.name, mode: "balanced" }),
       });
-      const nextHighlights = { ...videoHighlightsRef.current, [currentVideo.id]: result.highlights };
-      videoHighlightsRef.current = nextHighlights;
-      setVideoHighlights(nextHighlights);
-      setMessage(`已识别 ${result.generated} 个高能片段，保留 ${result.preserved} 个已有片段。`);
+      setMediaProcessingTask((current) => toMediaProcessingTaskState(result.task, current));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "高能片段识别失败。");
     } finally {
       setIsHighlightAnalysisLoading(false);
     }
-  }, [currentMediaRootId, currentVideo, fetchJson, isHighlightAnalysisLoading, setMessage, videoHighlightsRef]);
+  }, [currentMediaRootId, currentVideo, fetchJson, isHighlightAnalysisLoading, mediaProcessingTask, setMessage]);
 
   const startSpecialHighlightBatch = useCallback(async () => {
-    if (highlightBatchStatus && ["queued", "running"].includes(highlightBatchStatus.status)) {
-      const status = await cancelHighlightBatch().catch(() => null);
-      setHighlightBatchStatus(status);
-      setMessage("已请求取消高能批量识别。");
-      return;
-    }
+    if (mediaProcessingTask) return;
     const ids = playlistVideos
       .filter((video) => {
         const root = localConfig?.mediaRoots?.find((item) => item.id === video.mediaRootId);
@@ -5774,30 +5764,12 @@ export default function App() {
       return;
     }
     try {
-      const status = await startHighlightBatch(ids);
-      setHighlightBatchStatus(status);
-      setMessage(`已加入 ${status.total} 部影片的高能识别任务。`);
+      const response = await fetchJson<{ task: MediaProcessingTaskState }>("/api/highlights/batch", { method: "POST", body: JSON.stringify({ videoIds: ids, mode: "balanced" }) });
+      setMediaProcessingTask((current) => toMediaProcessingTaskState(response.task, current));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "无法启动高能批量识别。");
     }
-  }, [highlightBatchStatus, localConfig?.mediaRoots, playlistVideos]);
-
-  useEffect(() => {
-    if (!highlightBatchStatus || !["queued", "running"].includes(highlightBatchStatus.status)) return;
-    const timer = window.setInterval(() => {
-      void loadHighlightBatchStatus().then((status) => {
-        setHighlightBatchStatus(status);
-        if (status && ["completed", "cancelled"].includes(status.status)) {
-          setMessage(`高能批量识别${status.status === "completed" ? "完成" : "已取消"}：${status.completed}/${status.total} 部成功。`);
-          void loadGlobalPlayerDeferredData().then((deferred) => {
-            videoHighlightsRef.current = deferred.videoHighlights;
-            setVideoHighlights(deferred.videoHighlights);
-          });
-        }
-      }).catch(() => undefined);
-    }, 1500);
-    return () => window.clearInterval(timer);
-  }, [highlightBatchStatus, setMessage, videoHighlightsRef]);
+  }, [localConfig?.mediaRoots, mediaProcessingTask, playlistVideos]);
 
   const openLadaRestorationConfirm = useCallback(async () => {
     if (!currentVideo || !currentMediaRootId || !canRestoreWithLada) return;
@@ -5889,6 +5861,8 @@ export default function App() {
     setHighlightMontageResult,
     setLadaRestorationResult,
     setMessage,
+    setVideoHighlights,
+    videoHighlightsRef,
   });
 
   const reopenMediaProcessingTask = useCallback(() => {
@@ -7394,10 +7368,9 @@ export default function App() {
             canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
             canRestoreWithLada={canRestoreWithLada}
             canGenerateMontage={canGenerateHighlightMontage}
-            isHighlightAnalysisLoading={isHighlightAnalysisLoading}
-            canAnalyzeHighlights={Boolean(currentVideo && currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot))}
-            canAnalyzeHighlightBatch={playlistVideos.some((video) => supportsServerFileAccess(localConfig?.mediaRoots?.find((root) => root.id === video.mediaRootId)))}
-            highlightBatchStatus={highlightBatchStatus}
+            isHighlightAnalysisLoading={isHighlightAnalysisLoading || mediaProcessingTask?.kind === "highlight-analysis"}
+            canAnalyzeHighlights={Boolean(!mediaProcessingTask && currentVideo && currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot))}
+            canAnalyzeHighlightBatch={Boolean(!mediaProcessingTask && playlistVideos.some((video) => supportsServerFileAccess(localConfig?.mediaRoots?.find((root) => root.id === video.mediaRootId))))}
             controlBarRef={controlBarRef}
             currentVideoHasCompatibleMedia={currentVideoHasCompatibleMedia}
             currentVideoHighlights={currentVideoHighlights}

@@ -82,6 +82,18 @@ test("resolves active and completed snapshots into ui actions", () => {
       durationSeconds: 20.75,
     },
   });
+
+  const completedHighlightAnalysis = {
+    ...active,
+    kind: "highlight-analysis",
+    progress: 100,
+    state: "completed",
+    result: { videoCount: 5, completed: 4, failed: 1, generated: 18 },
+  };
+  assert.deepEqual(client.resolveMediaProcessingTaskAction(completedHighlightAnalysis, null), {
+    type: "highlight-analysis-completed",
+    result: { videoCount: 5, completed: 4, failed: 1, generated: 18 },
+  });
 });
 
 test("resolves failed and cancelled snapshots into messages", () => {

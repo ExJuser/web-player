@@ -85,28 +85,3 @@ export function sendRecommendationFeedback(
     }),
   });
 }
-
-export type HighlightBatchStatus = {
-  id: string;
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
-  total: number;
-  completed: number;
-  failed: number;
-  currentVideoId: string | null;
-  errors: Array<{ videoId: string; message: string }>;
-};
-
-export function startHighlightBatch(videoIds: string[], mode: "precise" | "balanced" | "rich" = "balanced") {
-  return fetchLocalJson<HighlightBatchStatus>("/api/highlights/batch", {
-    method: "POST",
-    body: JSON.stringify({ videoIds, mode }),
-  });
-}
-
-export function loadHighlightBatchStatus() {
-  return fetchLocalJson<HighlightBatchStatus | null>("/api/highlights/batch");
-}
-
-export function cancelHighlightBatch() {
-  return fetchLocalJson<HighlightBatchStatus | null>("/api/highlights/batch", { method: "DELETE" });
-}

@@ -505,7 +505,6 @@ export function createRecommendationFeedService({
   let sortedSnapshot = null;
   let storeSnapshot = null;
   let storeSnapshotAt = 0;
-  let highlightBatchTask = null;
 
   const loadStoreSnapshot = async () => {
     if (storeSnapshot && Date.now() - storeSnapshotAt < STORE_SNAPSHOT_TTL_MS) return storeSnapshot;
@@ -547,7 +546,7 @@ export function createRecommendationFeedService({
     }
   };
 
-  const analyzeSignals = async (filePath, candidate, hasAudio) => {
+  const analyzeSignals = async (filePath, candidate, hasAudio, signal) => {
     let log = "";
     const duration = candidate.endTime - candidate.startTime;
     const args = [
@@ -558,6 +557,7 @@ export function createRecommendationFeedService({
     args.push("-f", "null", "-");
     try {
       await runProcess("ffmpeg", args, {
+        signal,
         timeoutMs: 30000,
         stderrTailBytes: 2 * 1024 * 1024,
         onStderr(chunk) { log += chunk.toString("utf8"); },
@@ -690,43 +690,11 @@ export function createRecommendationFeedService({
   };
 
   return {
-    startHighlightBatch({ videoIds, mode = "balanced", limit = DEFAULT_HIGHLIGHT_LIMIT } = {}) {
-      if (highlightBatchTask && ["queued", "running"].includes(highlightBatchTask.status)) throw new Error("已有高能识别批量任务正在运行。");
-      const ids = Array.from(new Set(Array.isArray(videoIds) ? videoIds.filter((id) => typeof id === "string" && id.trim()) : []));
-      if (!ids.length) throw new Error("请至少选择一部影片。");
-      highlightBatchTask = { id: `highlight-batch-${Date.now().toString(36)}`, status: "queued", mode, total: ids.length, completed: 0, failed: 0, currentVideoId: null, errors: [], cancelRequested: false, startedAt: Date.now() };
-      void (async () => {
-        highlightBatchTask.status = "running";
-        for (const id of ids) {
-          if (!highlightBatchTask || highlightBatchTask.cancelRequested) break;
-          highlightBatchTask.currentVideoId = id;
-          try {
-            await this.analyzeHighlights({ videoId: id, mode, limit });
-            highlightBatchTask.completed += 1;
-          } catch (error) {
-            highlightBatchTask.failed += 1;
-            highlightBatchTask.errors.push({ videoId: id, message: String(error instanceof Error ? error.message : error).slice(0, 160) });
-          }
-        }
-        if (highlightBatchTask) {
-          highlightBatchTask.status = highlightBatchTask.cancelRequested ? "cancelled" : "completed";
-          highlightBatchTask.currentVideoId = null;
-          highlightBatchTask.finishedAt = Date.now();
-        }
-      })();
-      return { ...highlightBatchTask };
-    },
-    getHighlightBatchStatus() {
-      return highlightBatchTask ? { ...highlightBatchTask, errors: [...highlightBatchTask.errors] } : null;
-    },
-    cancelHighlightBatch() {
-      if (!highlightBatchTask || !["queued", "running"].includes(highlightBatchTask.status)) return this.getHighlightBatchStatus();
-      highlightBatchTask.cancelRequested = true;
-      return this.getHighlightBatchStatus();
-    },
-    async analyzeHighlights({ videoId, mode = "balanced", limit = DEFAULT_HIGHLIGHT_LIMIT } = {}) {
+    async analyzeHighlights({ videoId, mode = "balanced", limit = DEFAULT_HIGHLIGHT_LIMIT, signal, onProgress } = {}) {
       const normalizedVideoId = typeof videoId === "string" ? videoId.trim() : "";
       if (!normalizedVideoId) throw new Error("缺少影片 ID。");
+      if (signal?.aborted) throw new Error("高能识别任务已取消。");
+      onProgress?.({ percent: 1, message: "正在读取影片信息..." });
       const [config, scan, store] = await Promise.all([loadConfig(), scanMediaRoots(), loadStoreSnapshot()]);
       const video = scan.videos.find((item) => item.id === normalizedVideoId);
       if (!video) throw new Error("影片不存在或尚未完成媒体库扫描。");
@@ -734,19 +702,24 @@ export function createRecommendationFeedService({
       if (root?.source === "browser" && !root.localPath) throw new Error("浏览器目录尚未授权服务端路径，无法分析高能片段。");
       const filePath = resolveVideoPath(config, video.mediaRootId, video.relativePath);
       const mediaInfo = await probeMediaFile(runProcess, filePath);
+      if (signal?.aborted) throw new Error("高能识别任务已取消。");
       const duration = Number(mediaInfo?.format?.duration);
       if (!Number.isFinite(duration) || duration <= 0) throw new Error("无法读取影片时长。");
       const hasAudio = mediaInfo?.streams?.some((stream) => stream.codec_type === "audio") ?? false;
       const cues = await findSubtitleCues(config, scan, video);
       const windows = createHighlightCandidates(duration, mode);
       const stride = Math.max(1, Math.ceil(windows.length / 60));
+      const sampledWindows = windows.filter((_candidate, index) => index % stride === 0);
       const scored = [];
-      for (let index = 0; index < windows.length; index += stride) {
-        const candidate = windows[index];
-        const signals = await analyzeSignals(filePath, candidate, hasAudio);
+      onProgress?.({ percent: 5, message: `正在分析 ${sampledWindows.length} 个候选窗口...` });
+      for (let index = 0; index < sampledWindows.length; index += 1) {
+        if (signal?.aborted) throw new Error("高能识别任务已取消。");
+        const candidate = sampledWindows[index];
+        const signals = await analyzeSignals(filePath, candidate, hasAudio, signal);
         const subtitles = subtitleScore(cues, candidate.startTime, candidate.endTime);
         const score = signals.sceneScore * 0.38 + signals.audioScore * 0.30 + signals.speechRatio * 0.10 + subtitles.score * 0.22;
         scored.push({ ...candidate, ...signals, score });
+        onProgress?.({ percent: 5 + ((index + 1) / Math.max(1, sampledWindows.length)) * 90, message: `正在分析候选窗口 ${index + 1}/${sampledWindows.length}` });
       }
       const threshold = mode === "precise" ? 0.5 : mode === "rich" ? 0.26 : 0.36;
       const candidates = selectHighlightWindows(scored.filter((candidate) => candidate.score >= threshold), { duration, mode, limit });
@@ -781,6 +754,7 @@ export function createRecommendationFeedService({
       });
       recommendationStore.replaceVideoHighlights("global", video.id, nextHighlights);
       storeSnapshot = null;
+      onProgress?.({ percent: 99, message: `已识别 ${generated.length} 个高能片段，正在保存...` });
       return { videoId: video.id, duration, generated: generated.length, preserved: manual.length + adjustedAuto.length, highlights: nextHighlights };
     },
     async getFeed({ mode, cursor = 0, limit = 8, seed = "" }) {

@@ -119,6 +119,7 @@ export type AppTaskKind =
   | "remux"
   | "montage"
   | "lada"
+  | "highlight-analysis"
   | "mosaic";
 
 export type AppTask = {
@@ -148,6 +149,7 @@ type MediaProcessingTaskSnapshotBase = {
 export type MediaProcessingTaskSnapshot = MediaProcessingTaskSnapshotBase & (
   | { kind: "montage"; result: HighlightMontageResult | null }
   | { kind: "lada"; result: LadaRestorationResult | null }
+  | { kind: "highlight-analysis"; result: { videoCount: number; completed: number; failed: number; generated: number } | null }
 );
 
 export type MediaProbeResponse = {

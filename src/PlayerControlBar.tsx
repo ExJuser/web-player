@@ -9,7 +9,6 @@ import { SpecialStatsControl } from "./SpecialStatsControl";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 import { createPlaybackHistoryGradient } from "./playbackHistory";
 import type { HomeMediaMode } from "./playerUiState";
-import type { HighlightBatchStatus } from "./recommendationFeedClient";
 import type { PlaybackHistory, PlaybackMode, SubtitleStylePreferences, VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
 
 type PlaybackSourceChoice = "compatible" | "original";
@@ -40,7 +39,6 @@ type PlayerControlBarProps = {
   isHighlightAnalysisLoading: boolean;
   canAnalyzeHighlights: boolean;
   canAnalyzeHighlightBatch: boolean;
-  highlightBatchStatus: HighlightBatchStatus | null;
   controlBarRef: Ref<HTMLDivElement>;
   currentVideoHasCompatibleMedia: boolean;
   currentVideoHighlights: VideoHighlightSegment[];
@@ -164,7 +162,6 @@ export function PlayerControlBar({
   isHighlightAnalysisLoading,
   canAnalyzeHighlights,
   canAnalyzeHighlightBatch,
-  highlightBatchStatus,
   isEditSegmentMarkDisabled,
   isEditSegmentMarkPending,
   editSegmentPendingStartTime,
@@ -363,7 +360,6 @@ export function PlayerControlBar({
             isHighlightAnalysisLoading={isHighlightAnalysisLoading}
             canAnalyzeHighlights={canAnalyzeHighlights}
             canAnalyzeHighlightBatch={canAnalyzeHighlightBatch}
-            highlightBatchStatus={highlightBatchStatus}
             isSeriesMode={isSeriesMode}
             ladaDisabledReason={ladaDisabledReason}
             montageDisabledReason={montageDisabledReason}

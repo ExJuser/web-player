@@ -79,3 +79,24 @@ test("wraps task manager operations in api response payloads", async () => {
   await flushPromises();
   assert.equal(api.get().task.state, "cancelled");
 });
+
+test("reports highlight analysis progress through the shared task snapshot", async () => {
+  const manager = mediaTasks.createMediaProcessingTaskManager({ createId: () => "highlight-task" });
+  let finish;
+  manager.start({
+    kind: "highlight-analysis",
+    videoName: "3 部影片",
+    initialStatus: "正在准备批量识别 0/3",
+    run: ({ onProgress }) => {
+      onProgress({ percent: 37.5, message: "正在分析 2/3 · 候选窗口 3/8" });
+      return new Promise((resolve) => { finish = resolve; });
+    },
+  });
+  await flushPromises();
+  assert.equal(manager.get().kind, "highlight-analysis");
+  assert.equal(manager.get().progress, 37.5);
+  assert.equal(manager.get().status, "正在分析 2/3 · 候选窗口 3/8");
+  finish({ videoCount: 3, completed: 3, failed: 0, generated: 12 });
+  await flushPromises();
+  assert.equal(manager.get().state, "completed");
+});

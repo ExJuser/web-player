@@ -1,4 +1,4 @@
-import { Clapperboard, Compass, Film, FolderOpen, Images, Info, LoaderCircle, Moon, Scissors, Search, Sparkles, Sun, X } from "lucide-react";
+import { Brain, Clapperboard, Compass, Film, FolderOpen, Images, Info, LoaderCircle, Moon, Scissors, Search, Sparkles, Sun, X } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
@@ -217,7 +217,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
       <div className="top-actions">
         {mediaProcessingTask ? (
           <button className="secondary-button highlight-montage-top-status" type="button" onClick={onOpenMediaProcessingTask} title={mediaProcessingTask.status}>
-            {mediaProcessingTask.kind === "lada" ? <Sparkles size={16} className="spin-icon" /> : <Scissors size={16} className="spin-icon" />}
+            {mediaProcessingTask.kind === "lada" ? <Sparkles size={16} className="spin-icon" /> : mediaProcessingTask.kind === "highlight-analysis" ? <Brain size={16} className="spin-icon" /> : <Scissors size={16} className="spin-icon" />}
             <span>{Math.round(mediaProcessingTask.progress)}%</span>
             <small>{mediaProcessingTask.videoName}</small>
           </button>

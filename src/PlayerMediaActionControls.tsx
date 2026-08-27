@@ -3,7 +3,6 @@ import { useRef } from "react";
 
 import { ControlSelect } from "./ControlSelect";
 import type { HomeMediaMode } from "./playerUiState";
-import type { HighlightBatchStatus } from "./recommendationFeedClient";
 
 type PlayerMediaActionControlsProps = {
   canUseEmbeddedSubtitles: boolean;
@@ -19,7 +18,6 @@ type PlayerMediaActionControlsProps = {
   isHighlightAnalysisLoading: boolean;
   canAnalyzeHighlights: boolean;
   canAnalyzeHighlightBatch: boolean;
-  highlightBatchStatus: HighlightBatchStatus | null;
   isSeriesMode: boolean;
   ladaDisabledReason: string;
   montageDisabledReason: string;
@@ -52,7 +50,6 @@ export function PlayerMediaActionControls({
   isHighlightAnalysisLoading,
   canAnalyzeHighlights,
   canAnalyzeHighlightBatch,
-  highlightBatchStatus,
   isSeriesMode,
   ladaDisabledReason,
   montageDisabledReason,
@@ -164,7 +161,7 @@ export function PlayerMediaActionControls({
               title="扫描当前特殊媒体库的全部影片"
             >
               <Brain size={17} aria-hidden="true" />
-              <span><strong>{highlightBatchStatus && ["queued", "running"].includes(highlightBatchStatus.status) ? `取消批量识别 ${highlightBatchStatus.completed}/${highlightBatchStatus.total}` : "批量识别高能"}</strong><small>扫描当前特殊媒体库的影片</small></span>
+              <span><strong>批量识别高能</strong><small>扫描当前特殊媒体库的影片</small></span>
             </button>
             <button
               className="lada-restoration-button"
