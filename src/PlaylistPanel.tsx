@@ -95,6 +95,8 @@ type PlaylistPanelProps = {
   onActivateArchiveTab: (tabId: string) => void;
   onChangePlaylistContentView: (view: "videos" | "segments") => void;
   onChangePlaybackSegmentFilter: (filter: PlaybackSegmentFilter) => void;
+  onEditPlaybackHighlight: (videoId: string, highlightId: string) => void;
+  onRemovePlaybackHighlight: (videoId: string, highlightId: string) => void;
   onChangePlaylistFilter: (filter: PlaylistFilter) => void;
   onChangePlaylistSortMode: (sortMode: PlaylistSortMode) => void;
   onChangePlaylistSearch: (query: string) => void;
@@ -200,6 +202,8 @@ export function PlaylistPanel({
   onActivateArchiveTab,
   onChangePlaylistContentView,
   onChangePlaybackSegmentFilter,
+  onEditPlaybackHighlight,
+  onRemovePlaybackHighlight,
   onChangePlaylistFilter,
   onChangePlaylistSortMode,
   onChangePlaylistSearch,
@@ -276,6 +280,8 @@ export function PlaylistPanel({
           segments={playbackSegments}
           videosById={playbackSegmentVideosById}
           onChangeFilter={onChangePlaybackSegmentFilter}
+          onEditHighlight={onEditPlaybackHighlight}
+          onRemoveHighlight={onRemovePlaybackHighlight}
           onStart={onStartSegmentPlayback}
           onStop={onStopSegmentPlayback}
         />

@@ -38,7 +38,6 @@ type PlayerControlBarProps = {
   canGenerateMontage: boolean;
   isHighlightAnalysisLoading: boolean;
   canAnalyzeHighlights: boolean;
-  canAnalyzeHighlightBatch: boolean;
   controlBarRef: Ref<HTMLDivElement>;
   currentVideoHasCompatibleMedia: boolean;
   currentVideoHighlights: VideoHighlightSegment[];
@@ -99,7 +98,6 @@ type PlayerControlBarProps = {
   onHideTimelinePreview: () => void;
   onGenerateMontage: () => void;
   onAnalyzeHighlights: () => void;
-  onAnalyzeHighlightBatch: () => void;
   onKeepControlsVisible: () => void;
   onMarkHighEnergySegment: () => void;
   onMarkEditSegment: () => void;
@@ -161,7 +159,6 @@ export function PlayerControlBar({
   isEmbeddedSubtitleLoading,
   isHighlightAnalysisLoading,
   canAnalyzeHighlights,
-  canAnalyzeHighlightBatch,
   isEditSegmentMarkDisabled,
   isEditSegmentMarkPending,
   editSegmentPendingStartTime,
@@ -202,7 +199,6 @@ export function PlayerControlBar({
   onHideTimelinePreview,
   onGenerateMontage,
   onAnalyzeHighlights,
-  onAnalyzeHighlightBatch,
   onKeepControlsVisible,
   onMarkHighEnergySegment,
   onMarkEditSegment,
@@ -359,7 +355,6 @@ export function PlayerControlBar({
             canGenerateMontage={canGenerateMontage}
             isHighlightAnalysisLoading={isHighlightAnalysisLoading}
             canAnalyzeHighlights={canAnalyzeHighlights}
-            canAnalyzeHighlightBatch={canAnalyzeHighlightBatch}
             isSeriesMode={isSeriesMode}
             ladaDisabledReason={ladaDisabledReason}
             montageDisabledReason={montageDisabledReason}
@@ -369,7 +364,6 @@ export function PlayerControlBar({
             onChangeSubtitle={onChangeSubtitle}
             onGenerateMontage={onGenerateMontage}
             onAnalyzeHighlights={onAnalyzeHighlights}
-            onAnalyzeHighlightBatch={onAnalyzeHighlightBatch}
             onOpenAiPanel={onOpenAiPanel}
             onOpenDanmakuDialog={onOpenDanmakuDialog}
             onOpenRatingDialog={onOpenRatingDialog}

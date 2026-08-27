@@ -17,7 +17,6 @@ type PlayerMediaActionControlsProps = {
   canGenerateMontage: boolean;
   isHighlightAnalysisLoading: boolean;
   canAnalyzeHighlights: boolean;
-  canAnalyzeHighlightBatch: boolean;
   isSeriesMode: boolean;
   ladaDisabledReason: string;
   montageDisabledReason: string;
@@ -27,7 +26,6 @@ type PlayerMediaActionControlsProps = {
   onChangeSubtitle: (subtitleId: string) => void;
   onGenerateMontage: () => void;
   onAnalyzeHighlights: () => void;
-  onAnalyzeHighlightBatch: () => void;
   onOpenAiPanel: () => void;
   onOpenDanmakuDialog: () => void;
   onOpenRatingDialog: () => void;
@@ -49,7 +47,6 @@ export function PlayerMediaActionControls({
   canGenerateMontage,
   isHighlightAnalysisLoading,
   canAnalyzeHighlights,
-  canAnalyzeHighlightBatch,
   isSeriesMode,
   ladaDisabledReason,
   montageDisabledReason,
@@ -59,7 +56,6 @@ export function PlayerMediaActionControls({
   onChangeSubtitle,
   onGenerateMontage,
   onAnalyzeHighlights,
-  onAnalyzeHighlightBatch,
   onOpenAiPanel,
   onOpenDanmakuDialog,
   onOpenRatingDialog,
@@ -153,15 +149,6 @@ export function PlayerMediaActionControls({
             >
               <Brain size={17} aria-hidden="true" />
               <span><strong>{isHighlightAnalysisLoading ? "正在识别高能" : "智能识别高能"}</strong><small>{isHighlightAnalysisLoading ? "分析完成后自动保存片段" : "扫描当前影片并标记多个高能片段"}</small></span>
-            </button>
-            <button
-              type="button"
-              onClick={() => runToolAction(onAnalyzeHighlightBatch)}
-              disabled={!canAnalyzeHighlightBatch}
-              title="扫描当前特殊媒体库的全部影片"
-            >
-              <Brain size={17} aria-hidden="true" />
-              <span><strong>批量识别高能</strong><small>扫描当前特殊媒体库的影片</small></span>
             </button>
             <button
               className="lada-restoration-button"

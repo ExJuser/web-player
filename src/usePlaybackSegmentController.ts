@@ -114,6 +114,11 @@ export function usePlaybackSegmentController({
     else completePlayback(currentSegment);
   }, [completePlayback, jumpToSegment]);
 
+  const skipActiveSegment = useCallback(() => {
+    const activeSegment = segmentsRef.current.find((segment) => segment.id === activeSegmentIdRef.current);
+    if (activeSegment) advanceFromSegment(activeSegment);
+  }, [advanceFromSegment]);
+
   const handleTimeUpdate = useCallback((currentTime: number, mediaVideoId: string) => {
     const currentIndex = segmentsRef.current.findIndex((segment) => segment.id === activeSegmentIdRef.current);
     if (currentIndex < 0) return false;
@@ -183,6 +188,7 @@ export function usePlaybackSegmentController({
     isActive: activeSegmentIndex >= 0,
     playNext,
     playPrevious,
+    skipActiveSegment,
     startPlayback,
     stopPlayback,
   };

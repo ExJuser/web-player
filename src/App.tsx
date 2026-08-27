@@ -915,6 +915,15 @@ export default function App() {
   const [videoDeleteCandidate, setVideoDeleteCandidate] = useState<VideoItem | null>(null);
   const [videoDeleteError, setVideoDeleteError] = useState("");
   const [isVideoDeletePending, setIsVideoDeletePending] = useState(false);
+  const [playbackHighlightDeleteCandidate, setPlaybackHighlightDeleteCandidate] = useState<{
+    videoId: string;
+    highlightId: string;
+    videoName: string;
+    tag: string;
+    startTime: number;
+    endTime: number;
+  } | null>(null);
+  const [isPlaybackHighlightDeletePending, setIsPlaybackHighlightDeletePending] = useState(false);
   const {
     closeExistingMediaRootPrompt,
     closeMediaRootLabelPrompt,
@@ -2466,9 +2475,11 @@ export default function App() {
   });
   const {
     editCurrentSegment: editCurrentHighEnergySegment,
+    editSegment: editHighEnergySegment,
     markCurrentSegment: markCurrentHighEnergySegment,
     pendingStart: pendingHighEnergyStart,
     removeCurrentSegment: removeCurrentHighEnergySegment,
+    removeSegment: removeHighEnergySegment,
     saveTagPrompt: saveHighEnergyTagPrompt,
     setTagPrompt: setHighEnergyTagPrompt,
     tagPrompt: highEnergyTagPrompt,
@@ -2509,6 +2520,41 @@ export default function App() {
     videoId: currentVideoId,
     videoRef,
   });
+  const editPlaybackHighlight = useCallback((videoId: string, highlightId: string) => {
+    const video = videosRef.current.find((item) => item.id === videoId);
+    const highlight = videoHighlightsRef.current[videoId]?.find((item) => item.id === highlightId);
+    if (!video || !highlight) return;
+    editHighEnergySegment(videoId, video.name, highlight);
+  }, [editHighEnergySegment, videoHighlightsRef, videosRef]);
+  const requestPlaybackHighlightDelete = useCallback((videoId: string, highlightId: string) => {
+    const video = videosRef.current.find((item) => item.id === videoId);
+    const highlight = videoHighlightsRef.current[videoId]?.find((item) => item.id === highlightId);
+    if (!video || !highlight) return;
+    setPlaybackHighlightDeleteCandidate({
+      videoId,
+      highlightId,
+      videoName: video.name,
+      tag: highlight.tag ?? "未命名高能片段",
+      startTime: highlight.startTime,
+      endTime: highlight.endTime,
+    });
+  }, [videoHighlightsRef, videosRef]);
+  const confirmPlaybackHighlightDelete = useCallback(async () => {
+    if (!playbackHighlightDeleteCandidate || isPlaybackHighlightDeletePending) return;
+    const candidate = playbackHighlightDeleteCandidate;
+    setIsPlaybackHighlightDeletePending(true);
+    try {
+      const activeSegment = libraryPlaybackSegments.find((segment) => segment.id === segmentPlayback.activeSegmentId);
+      if (activeSegment?.videoId === candidate.videoId && activeSegment.highlightIds.includes(candidate.highlightId)) {
+        segmentPlayback.skipActiveSegment();
+      }
+      removeHighEnergySegment(candidate.videoId, candidate.highlightId);
+      setPlaybackHighlightDeleteCandidate(null);
+      setMessage(`已删除高能片段“${candidate.tag}”。`);
+    } finally {
+      setIsPlaybackHighlightDeletePending(false);
+    }
+  }, [isPlaybackHighlightDeletePending, libraryPlaybackSegments, playbackHighlightDeleteCandidate, removeHighEnergySegment, segmentPlayback, setMessage]);
   const selectedPhotoAlbum = useMemo(
     () => photoAlbums.find((album) => album.id === selectedPhotoAlbumId) ?? null,
     [photoAlbums, selectedPhotoAlbumId],
@@ -5751,25 +5797,6 @@ export default function App() {
     }
   }, [currentMediaRootId, currentVideo, fetchJson, isHighlightAnalysisLoading, mediaProcessingTask, setMessage]);
 
-  const startSpecialHighlightBatch = useCallback(async () => {
-    if (mediaProcessingTask) return;
-    const ids = playlistVideos
-      .filter((video) => {
-        const root = localConfig?.mediaRoots?.find((item) => item.id === video.mediaRootId);
-        return supportsServerFileAccess(root);
-      })
-      .map((video) => video.id);
-    if (!ids.length) {
-      setMessage("当前特殊媒体库没有可供服务端分析的影片。");
-      return;
-    }
-    try {
-      const response = await fetchJson<{ task: MediaProcessingTaskState }>("/api/highlights/batch", { method: "POST", body: JSON.stringify({ videoIds: ids, mode: "balanced" }) });
-      setMediaProcessingTask((current) => toMediaProcessingTaskState(response.task, current));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "无法启动高能批量识别。");
-    }
-  }, [localConfig?.mediaRoots, mediaProcessingTask, playlistVideos]);
 
   const openLadaRestorationConfirm = useCallback(async () => {
     if (!currentVideo || !currentMediaRootId || !canRestoreWithLada) return;
@@ -7370,7 +7397,6 @@ export default function App() {
             canGenerateMontage={canGenerateHighlightMontage}
             isHighlightAnalysisLoading={isHighlightAnalysisLoading || mediaProcessingTask?.kind === "highlight-analysis"}
             canAnalyzeHighlights={Boolean(!mediaProcessingTask && currentVideo && currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot))}
-            canAnalyzeHighlightBatch={Boolean(!mediaProcessingTask && playlistVideos.some((video) => supportsServerFileAccess(localConfig?.mediaRoots?.find((root) => root.id === video.mediaRootId))))}
             controlBarRef={controlBarRef}
             currentVideoHasCompatibleMedia={currentVideoHasCompatibleMedia}
             currentVideoHighlights={currentVideoHighlights}
@@ -7441,7 +7467,6 @@ export default function App() {
             onHideTimelinePreview={hideTimelinePreview}
             onGenerateMontage={openHighlightMontageConfirm}
             onAnalyzeHighlights={() => void analyzeCurrentHighlights()}
-            onAnalyzeHighlightBatch={() => void startSpecialHighlightBatch()}
             onKeepControlsVisible={keepControlsVisible}
             onMarkHighEnergySegment={markCurrentHighEnergySegment}
             onMarkEditSegment={markCurrentEditSegment}
@@ -7582,6 +7607,8 @@ export default function App() {
             if (segmentPlayback.isActive) segmentPlayback.stopPlayback();
             setPlaybackSegmentFilter(filter);
           }}
+          onEditPlaybackHighlight={editPlaybackHighlight}
+          onRemovePlaybackHighlight={requestPlaybackHighlightDelete}
           onChangePlaylistFilter={(nextFilter) => {
             setPlaylistPage(1);
             setPlaylistFilter(nextFilter);
@@ -7756,6 +7783,21 @@ export default function App() {
       previewMeta={photoMediaRootRemoveCandidate?.basename ?? ""}
       onClose={() => setPhotoMediaRootRemoveCandidate(null)}
       onConfirm={() => void confirmRemovePhotoLibraryRoot()}
+    />
+    <DeleteConfirmDialog
+      isOpen={Boolean(playbackHighlightDeleteCandidate)}
+      titleId="delete-playback-highlight-title"
+      title="删除高能片段？"
+      description="只会删除这个高能片段标记，不会删除视频文件。"
+      primaryText="删除片段"
+      pendingText="删除中"
+      isPending={isPlaybackHighlightDeletePending}
+      previewTitle={playbackHighlightDeleteCandidate?.tag ?? ""}
+      previewMeta={playbackHighlightDeleteCandidate
+        ? `${playbackHighlightDeleteCandidate.videoName} · ${formatTime(playbackHighlightDeleteCandidate.startTime)} - ${formatTime(playbackHighlightDeleteCandidate.endTime)}`
+        : ""}
+      onClose={() => setPlaybackHighlightDeleteCandidate(null)}
+      onConfirm={() => void confirmPlaybackHighlightDelete()}
     />
     <PhotoAlbumTagDialog
       activeSuggestionIndex={photoAlbumTagSuggestionIndex}

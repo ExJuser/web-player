@@ -91,11 +91,10 @@ export function useHighEnergySegmentController({
     });
   }, [setMessage, setVideoHighlights, tagPrompt, videoHighlightsRef]);
 
-  const editCurrentSegment = useCallback((highlight: VideoHighlightSegment) => {
-    if (!currentVideo) return;
+  const editSegment = useCallback((videoId: string, videoName: string, highlight: VideoHighlightSegment) => {
     setTagPrompt({
-      videoId: currentVideo.id,
-      videoName: currentVideo.name,
+      videoId,
+      videoName,
       startTime: highlight.startTime,
       endTime: highlight.endTime,
       highlightId: highlight.id,
@@ -103,28 +102,39 @@ export function useHighEnergySegmentController({
       source: highlight.source,
       detectedStartTime: highlight.detectedStartTime,
     });
-  }, [currentVideo]);
+  }, []);
+
+  const editCurrentSegment = useCallback((highlight: VideoHighlightSegment) => {
+    if (!currentVideo) return;
+    editSegment(currentVideo.id, currentVideo.name, highlight);
+  }, [currentVideo, editSegment]);
+
+  const removeSegment = useCallback((videoId: string, highlightId: string) => {
+    const nextVideoHighlights = (videoHighlightsRef.current[videoId] ?? []).filter((highlight) => highlight.id !== highlightId);
+    const nextHighlights = {
+      ...videoHighlightsRef.current,
+      [videoId]: nextVideoHighlights,
+    };
+    if (!nextVideoHighlights.length) delete nextHighlights[videoId];
+    videoHighlightsRef.current = nextHighlights;
+    setVideoHighlights(nextHighlights);
+    void savePlayerVideoHighlights(videoId, nextVideoHighlights).catch(() => {
+      setMessage("高能标记保存失败。");
+    });
+  }, [setMessage, setVideoHighlights, videoHighlightsRef]);
 
   const removeCurrentSegment = useCallback((highlightId: string) => {
     if (!currentVideo) return;
-    const nextVideoHighlights = (videoHighlightsRef.current[currentVideo.id] ?? []).filter((highlight) => highlight.id !== highlightId);
-    const nextHighlights = {
-      ...videoHighlightsRef.current,
-      [currentVideo.id]: nextVideoHighlights,
-    };
-    if (!nextVideoHighlights.length) delete nextHighlights[currentVideo.id];
-    videoHighlightsRef.current = nextHighlights;
-    setVideoHighlights(nextHighlights);
-    void savePlayerVideoHighlights(currentVideo.id, nextVideoHighlights).catch(() => {
-      setMessage("高能标记保存失败。");
-    });
-  }, [currentVideo, setMessage, setVideoHighlights, videoHighlightsRef]);
+    removeSegment(currentVideo.id, highlightId);
+  }, [currentVideo, removeSegment]);
 
   return {
     editCurrentSegment,
+    editSegment,
     markCurrentSegment,
     pendingStart,
     removeCurrentSegment,
+    removeSegment,
     saveTagPrompt,
     setTagPrompt,
     tagPrompt,

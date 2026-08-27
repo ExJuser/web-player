@@ -7,6 +7,7 @@ export type PlaybackSegment = {
   id: string;
   videoId: string;
   sourceIds: string[];
+  highlightIds: string[];
   sources: PlaybackSegmentSource[];
   startTime: number;
   endTime: number;
@@ -43,6 +44,7 @@ function normalizeSegment(
     id: `${videoId}:${source}:${segment.id}`,
     videoId,
     sourceIds: [segment.id],
+    highlightIds: source === "highlight" ? [segment.id] : [],
     sources: [source],
     startTime: segment.startTime,
     endTime,
@@ -61,6 +63,7 @@ function mergePlaybackSegments(segments: PlaybackSegment[]) {
     const sourceIds = [...previous.sourceIds, ...segment.sourceIds];
     previous.id = `${previous.videoId}:merged:${sourceIds.join("+")}`;
     previous.sourceIds = sourceIds;
+    previous.highlightIds = [...new Set([...previous.highlightIds, ...segment.highlightIds])];
     previous.sources = [...new Set([...previous.sources, ...segment.sources])];
     previous.tags = [...new Set([...previous.tags, ...segment.tags])];
     previous.endTime = Math.max(previous.endTime, segment.endTime);

@@ -80,7 +80,7 @@ export function useMediaProcessingTaskSync({
           setHighlightMontageResult(action.result);
           setMessage(`已生成剪辑版 ${action.result.fileName}。`);
         } else if (action.type === "highlight-analysis-completed") {
-          setMessage(`高能片段识别完成：${action.result.completed}/${action.result.videoCount} 部影片，生成 ${action.result.generated} 个片段${action.result.failed ? `，${action.result.failed} 部失败` : ""}。`);
+          setMessage(`高能片段识别完成，生成 ${action.result.generated} 个片段。`);
           void fetchJson<{ videoHighlights: VideoHighlightStore }>("/api/player-data/global?view=deferred")
             .then((deferred) => {
               videoHighlightsRef.current = deferred.videoHighlights;

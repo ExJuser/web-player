@@ -85,18 +85,18 @@ test("reports highlight analysis progress through the shared task snapshot", asy
   let finish;
   manager.start({
     kind: "highlight-analysis",
-    videoName: "3 部影片",
-    initialStatus: "正在准备批量识别 0/3",
+    videoName: "Movie.mp4",
+    initialStatus: "正在准备高能片段识别...",
     run: ({ onProgress }) => {
-      onProgress({ percent: 37.5, message: "正在分析 2/3 · 候选窗口 3/8" });
+      onProgress({ percent: 37.5, message: "正在分析候选窗口 3/8" });
       return new Promise((resolve) => { finish = resolve; });
     },
   });
   await flushPromises();
   assert.equal(manager.get().kind, "highlight-analysis");
   assert.equal(manager.get().progress, 37.5);
-  assert.equal(manager.get().status, "正在分析 2/3 · 候选窗口 3/8");
-  finish({ videoCount: 3, completed: 3, failed: 0, generated: 12 });
+  assert.equal(manager.get().status, "正在分析候选窗口 3/8");
+  finish({ generated: 4 });
   await flushPromises();
   assert.equal(manager.get().state, "completed");
 });

@@ -1,4 +1,4 @@
-import { Check, LoaderCircle, Play, Scissors, Square, Zap } from "lucide-react";
+import { Check, LoaderCircle, Pencil, Play, Scissors, Square, Trash2, Zap } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { PlaylistPagination } from "./PlaylistPagination";
@@ -20,6 +20,8 @@ type PlaybackSegmentPanelProps = {
   segments: PlaybackSegment[];
   videosById: ReadonlyMap<string, VideoItem>;
   onChangeFilter: (filter: PlaybackSegmentFilter) => void;
+  onEditHighlight: (videoId: string, highlightId: string) => void;
+  onRemoveHighlight: (videoId: string, highlightId: string) => void;
   onStart: (segmentId?: string) => void;
   onStop: () => void;
 };
@@ -42,6 +44,8 @@ export function PlaybackSegmentPanel({
   segments,
   videosById,
   onChangeFilter,
+  onEditHighlight,
+  onRemoveHighlight,
   onStart,
   onStop,
 }: PlaybackSegmentPanelProps) {
@@ -139,11 +143,19 @@ export function PlaybackSegmentPanel({
               : segment.sources[0] === "highlight" ? "source-highlight" : "source-edit";
             const video = videosById.get(segment.videoId);
             return (
-              <button
+              <div
                 key={segment.id}
                 className={`playback-segment-item ${sourceClass}${isCurrent ? " active" : ""}${isCompleted ? " completed" : ""}`}
-                type="button"
                 onClick={() => onStart(segment.id)}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onStart(segment.id);
+                  }
+                }}
+                role="button"
+                tabIndex={0}
                 aria-current={isCurrent ? "true" : undefined}
               >
                 {video ? (
@@ -171,7 +183,20 @@ export function PlaybackSegmentPanel({
                   </span>
                 </span>
                 <span className="playback-segment-progress" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>
-              </button>
+                {segment.sources.includes("highlight") ? (
+                  <span className="playback-segment-actions" onClick={(event) => event.stopPropagation()}>
+                    {segment.highlightIds.map((highlightId) => (
+                      <PlaybackHighlightAction
+                        key={highlightId}
+                        highlightId={highlightId}
+                        videoId={segment.videoId}
+                        onEdit={onEditHighlight}
+                        onRemove={onRemoveHighlight}
+                      />
+                    ))}
+                  </span>
+                ) : null}
+              </div>
             );
           })}
         </div>
@@ -198,6 +223,29 @@ export function PlaybackSegmentPanel({
         onRequestPage={requestPage}
       />
     </section>
+  );
+}
+
+function PlaybackHighlightAction({
+  highlightId,
+  videoId,
+  onEdit,
+  onRemove,
+}: {
+  highlightId: string;
+  videoId: string;
+  onEdit: (videoId: string, highlightId: string) => void;
+  onRemove: (videoId: string, highlightId: string) => void;
+}) {
+  return (
+    <>
+      <button type="button" className="playback-segment-action" aria-label="编辑高能片段" title="编辑高能片段" onClick={() => onEdit(videoId, highlightId)}>
+        <Pencil size={13} aria-hidden="true" />
+      </button>
+      <button type="button" className="playback-segment-action danger" aria-label="删除高能片段" title="删除高能片段" onClick={() => onRemove(videoId, highlightId)}>
+        <Trash2 size={13} aria-hidden="true" />
+      </button>
+    </>
   );
 }
 

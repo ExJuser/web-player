@@ -149,7 +149,7 @@ type MediaProcessingTaskSnapshotBase = {
 export type MediaProcessingTaskSnapshot = MediaProcessingTaskSnapshotBase & (
   | { kind: "montage"; result: HighlightMontageResult | null }
   | { kind: "lada"; result: LadaRestorationResult | null }
-  | { kind: "highlight-analysis"; result: { videoCount: number; completed: number; failed: number; generated: number } | null }
+  | { kind: "highlight-analysis"; result: { generated: number } | null }
 );
 
 export type MediaProbeResponse = {

@@ -8751,6 +8751,68 @@ button {
   text-align: left;
 }
 
+.playback-segment-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 3px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.playback-segment-item:hover .playback-segment-actions,
+.playback-segment-item:focus-within .playback-segment-actions {
+  opacity: 1;
+}
+
+.playback-segment-action {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border: 1px solid #41525e;
+  border-radius: 4px;
+  background: #18242d;
+  color: #b9c9cf;
+  cursor: pointer;
+}
+
+.playback-segment-action:hover,
+.playback-segment-action:focus-visible {
+  border-color: #8bcbd0;
+  color: #efffff;
+}
+
+.playback-segment-action.danger:hover,
+.playback-segment-action.danger:focus-visible {
+  border-color: #e58b8f;
+  color: #ffd5d7;
+}
+
+.app-shell.theme-light .playback-segment-action,
+:root[data-theme="light"] .playback-segment-action {
+  border-color: #bdcbd0;
+  background: #f6f9fa;
+  color: #52636b;
+}
+
+.app-shell.theme-light .playback-segment-action:hover,
+.app-shell.theme-light .playback-segment-action:focus-visible,
+:root[data-theme="light"] .playback-segment-action:hover,
+:root[data-theme="light"] .playback-segment-action:focus-visible {
+  border-color: #4d858a;
+  color: #1d4d51;
+}
+
+.app-shell.theme-light .playback-segment-action.danger:hover,
+.app-shell.theme-light .playback-segment-action.danger:focus-visible,
+:root[data-theme="light"] .playback-segment-action.danger:hover,
+:root[data-theme="light"] .playback-segment-action.danger:focus-visible {
+  border-color: #b85b61;
+  color: #922f36;
+}
+
 .playback-segment-item.source-highlight {
   --segment-accent: #d9a65a;
 }

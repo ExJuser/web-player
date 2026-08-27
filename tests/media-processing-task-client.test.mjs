@@ -88,11 +88,11 @@ test("resolves active and completed snapshots into ui actions", () => {
     kind: "highlight-analysis",
     progress: 100,
     state: "completed",
-    result: { videoCount: 5, completed: 4, failed: 1, generated: 18 },
+    result: { generated: 4 },
   };
   assert.deepEqual(client.resolveMediaProcessingTaskAction(completedHighlightAnalysis, null), {
     type: "highlight-analysis-completed",
-    result: { videoCount: 5, completed: 4, failed: 1, generated: 18 },
+    result: { generated: 4 },
   });
 });
 

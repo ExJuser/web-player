@@ -1059,7 +1059,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
             initialStatus: "正在准备高能片段识别...",
             run: async ({ signal, onProgress }) => {
               const result = await recommendationFeed.analyzeHighlights({ ...payload, signal, onProgress });
-              return { videoCount: 1, completed: 1, failed: 0, generated: result.generated };
+              return { generated: result.generated };
             },
           }));
         } catch (error) {
@@ -1068,47 +1068,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
-      if (url.pathname === "/api/highlights/batch" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        const videoIds = Array.from(new Set(Array.isArray(payload?.videoIds) ? payload.videoIds.filter((id) => typeof id === "string" && id.trim()) : []));
-        if (!videoIds.length) throw new Error("请至少选择一部影片。");
-        try {
-          sendJson(response, 202, mediaProcessingTaskApi.start({
-            kind: "highlight-analysis",
-            videoName: `${videoIds.length} 部影片`,
-            initialStatus: `正在准备批量识别 0/${videoIds.length}`,
-            run: async ({ signal, onProgress }) => {
-              let completed = 0;
-              let failed = 0;
-              let generated = 0;
-              for (let index = 0; index < videoIds.length; index += 1) {
-                if (signal.aborted) throw new Error("高能识别任务已取消。");
-                try {
-                  const result = await recommendationFeed.analyzeHighlights({
-                    videoId: videoIds[index],
-                    mode: payload?.mode,
-                    limit: payload?.limit,
-                    signal,
-                    onProgress: ({ percent, message }) => onProgress({
-                      percent: ((index + percent / 100) / videoIds.length) * 100,
-                      message: `正在分析 ${index + 1}/${videoIds.length} · ${message}`,
-                    }),
-                  });
-                  completed += 1;
-                  generated += result.generated;
-                } catch (error) {
-                  if (signal.aborted) throw error;
-                  failed += 1;
-                }
-              }
-              return { videoCount: videoIds.length, completed, failed, generated };
-            },
-          }));
-        } catch (error) {
-          sendJson(response, 409, { error: error instanceof Error ? error.message : "无法启动高能识别批量任务。" });
-        }
-        return;
-      }
 
       if (url.pathname === "/api/mosaics") {
         if (request.method === "GET") {

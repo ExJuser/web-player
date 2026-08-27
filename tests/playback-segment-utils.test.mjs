@@ -41,6 +41,7 @@ test("merges overlapping mixed segments and preserves their metadata", () => {
     id: "video-1:merged:highlight+edit-overlap",
     videoId: "video-1",
     sourceIds: ["highlight", "edit-overlap"],
+    highlightIds: ["highlight"],
     sources: ["highlight", "edit"],
     startTime: 10,
     endTime: 30,
