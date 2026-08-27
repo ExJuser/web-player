@@ -230,7 +230,7 @@ test("sqlite incremental writes keep unrelated player data", async () => {
     context.store.upsertProgress("global", "video1", { currentTime: 5, duration: 10, completed: false, updatedAt: 2000 });
     context.store.setVideoRating("global", "video1", 9);
     context.store.replaceVideoTags("global", "video1", ["New"]);
-    context.store.replaceVideoHighlights("global", "video1", [{ id: "h1", startTime: 8, endTime: 15, tag: " 高能 ", updatedAt: 2200 }]);
+    context.store.replaceVideoHighlights("global", "video1", [{ id: "h1", startTime: 8, endTime: 15, tag: " 高能 ", source: "auto", confidence: 0.82, detectedStartTime: 7.5, analyzerVersion: 2, adjustedAt: 2300, updatedAt: 2200 }]);
     context.store.replaceVideoEditSegments("global", "video1", [
       { id: "edit-2", startTime: 30, endTime: 40, updatedAt: 2400 },
       { id: "edit-1", startTime: 5, endTime: 20, updatedAt: 2350 },
@@ -252,7 +252,7 @@ test("sqlite incremental writes keep unrelated player data", async () => {
     assert.equal(store.items.video1.currentTime, 5);
     assert.deepEqual(store.videoRatings, { video1: 9 });
     assert.deepEqual(store.videoTags.video1, ["New"]);
-    assert.deepEqual(store.videoHighlights.video1, [{ id: "h1", startTime: 8, endTime: 15, tag: "高能", updatedAt: 2200 }]);
+    assert.deepEqual(store.videoHighlights.video1, [{ id: "h1", startTime: 8, endTime: 15, tag: "高能", source: "auto", confidence: 0.82, detectedStartTime: 7.5, analyzerVersion: 2, adjustedAt: 2300, updatedAt: 2200 }]);
     assert.deepEqual(store.videoEditSegments.video1, [
       { id: "edit-1", startTime: 5, endTime: 20, updatedAt: 2350 },
       { id: "edit-2", startTime: 30, endTime: 40, updatedAt: 2400 },
@@ -495,11 +495,11 @@ test("sqlite initialization migrates high energy highlight tags into existing da
 
     await context.store.initialize();
     context.store.replaceVideoHighlights("global", "video1", [
-      { id: "h1", startTime: 8, endTime: 15, tag: "名场面", updatedAt: 2200 },
+      { id: "h1", startTime: 8, endTime: 15, tag: "名场面", source: "auto", confidence: 0.82, detectedStartTime: 7.5, analyzerVersion: 2, adjustedAt: 2300, updatedAt: 2200 },
     ]);
 
     assert.deepEqual(context.store.loadPlayerDataStore("global").videoHighlights.video1, [
-      { id: "h1", startTime: 8, endTime: 15, tag: "名场面", updatedAt: 2200 },
+      { id: "h1", startTime: 8, endTime: 15, tag: "名场面", source: "auto", confidence: 0.82, detectedStartTime: 7.5, analyzerVersion: 2, adjustedAt: 2300, updatedAt: 2200 },
     ]);
   } finally {
     context.store.close();
@@ -743,7 +743,7 @@ test("sqlite initialization migrates the legacy photo album scan json", async ()
   try {
     await context.store.initialize();
     assert.equal(context.store.hasTable("photo_album_scan_caches"), false);
-    assert.equal(context.store.getMeta("schema_version"), "7");
+    assert.equal(context.store.getMeta("schema_version"), "8");
     assert.deepEqual(context.store.loadPhotoAlbumScanCacheImages("legacy-album"), [legacyImage]);
   } finally {
     context.store.close();

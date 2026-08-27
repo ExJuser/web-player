@@ -3,7 +3,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { readJsonFile } from "./jsonFiles.mjs";
 
-const schemaVersion = 7;
+const schemaVersion = 8;
 const playerStoreVersion = 6;
 const photoAlbumStoreVersion = 1;
 
@@ -244,6 +244,11 @@ export class LocalDataSqliteStore {
         start_time REAL NOT NULL,
         end_time REAL NOT NULL,
         tag_label TEXT,
+        source TEXT NOT NULL DEFAULT 'manual',
+        confidence REAL,
+        detected_start_time REAL,
+        analyzer_version INTEGER,
+        adjusted_at INTEGER,
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (library_id, video_id, highlight_id)
       );
@@ -476,6 +481,11 @@ export class LocalDataSqliteStore {
     this.migrateLegacyPhotoAlbumScanCache();
     this.ensureColumn("video_progress", "history_json", "TEXT");
     this.ensureColumn("video_highlights", "tag_label", "TEXT");
+    this.ensureColumn("video_highlights", "source", "TEXT NOT NULL DEFAULT 'manual'");
+    this.ensureColumn("video_highlights", "confidence", "REAL");
+    this.ensureColumn("video_highlights", "detected_start_time", "REAL");
+    this.ensureColumn("video_highlights", "analyzer_version", "INTEGER");
+    this.ensureColumn("video_highlights", "adjusted_at", "INTEGER");
     this.ensureColumn("photo_album_scan_albums", "folder_modified_at", "INTEGER");
     this.setMeta("schema_version", String(schemaVersion));
   }
@@ -801,8 +811,8 @@ export class LocalDataSqliteStore {
   replaceVideoHighlightsField(libraryId, videoHighlights) {
     this.db.prepare("DELETE FROM video_highlights WHERE library_id = ?").run(libraryId);
     const highlightInsert = this.db.prepare(`
-      INSERT INTO video_highlights (library_id, video_id, highlight_id, start_time, end_time, tag_label, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO video_highlights (library_id, video_id, highlight_id, start_time, end_time, tag_label, source, confidence, detected_start_time, analyzer_version, adjusted_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const [videoId, highlights] of Object.entries(asObject(videoHighlights))) {
       if (!Array.isArray(highlights)) continue;
@@ -824,7 +834,12 @@ export class LocalDataSqliteStore {
         const tagLabel = typeof highlight?.tag === "string" && highlight.tag.trim()
           ? highlight.tag.trim().slice(0, 40)
           : null;
-        highlightInsert.run(libraryId, videoId, highlight.id, startTime, endTime, tagLabel, updatedAt);
+        const source = highlight?.source === "auto" ? "auto" : "manual";
+        const confidence = Number.isFinite(Number(highlight?.confidence)) ? Math.min(1, Math.max(0, Number(highlight.confidence))) : null;
+        const detectedStartTime = Number.isFinite(Number(highlight?.detectedStartTime)) && Number(highlight.detectedStartTime) >= 0 ? Number(highlight.detectedStartTime) : null;
+        const analyzerVersion = Number.isInteger(Number(highlight?.analyzerVersion)) && Number(highlight.analyzerVersion) >= 0 ? Number(highlight.analyzerVersion) : null;
+        const adjustedAt = Number.isFinite(Number(highlight?.adjustedAt)) && Number(highlight.adjustedAt) >= 0 ? Number(highlight.adjustedAt) : null;
+        highlightInsert.run(libraryId, videoId, highlight.id, startTime, endTime, tagLabel, source, confidence, detectedStartTime, analyzerVersion, adjustedAt, updatedAt);
       }
     }
   }
@@ -1076,6 +1091,11 @@ export class LocalDataSqliteStore {
           startTime: row.start_time,
           endTime: row.end_time,
           ...(typeof row.tag_label === "string" && row.tag_label.trim() ? { tag: row.tag_label.trim() } : {}),
+          ...(row.source === "auto" ? { source: "auto" } : {}),
+          ...(Number.isFinite(row.confidence) ? { confidence: Math.min(1, Math.max(0, row.confidence)) } : {}),
+          ...(Number.isFinite(row.detected_start_time) && row.detected_start_time >= 0 ? { detectedStartTime: row.detected_start_time } : {}),
+          ...(Number.isInteger(row.analyzer_version) && row.analyzer_version >= 0 ? { analyzerVersion: row.analyzer_version } : {}),
+          ...(Number.isFinite(row.adjusted_at) && row.adjusted_at >= 0 ? { adjustedAt: row.adjusted_at } : {}),
           updatedAt: row.updated_at,
         });
       }
@@ -1418,7 +1438,7 @@ export class LocalDataSqliteStore {
   replaceVideoHighlights(libraryId, videoId, highlights) {
     return this.transaction(() => {
       this.db.prepare("DELETE FROM video_highlights WHERE library_id = ? AND video_id = ?").run(libraryId, videoId);
-      const insert = this.db.prepare("INSERT INTO video_highlights (library_id, video_id, highlight_id, start_time, end_time, tag_label, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+      const insert = this.db.prepare("INSERT INTO video_highlights (library_id, video_id, highlight_id, start_time, end_time, tag_label, source, confidence, detected_start_time, analyzer_version, adjusted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       for (const highlight of Array.isArray(highlights) ? highlights : []) {
         const startTime = Number(highlight?.startTime);
         const endTime = Number(highlight?.endTime);
@@ -1436,7 +1456,12 @@ export class LocalDataSqliteStore {
         const tagLabel = typeof highlight?.tag === "string" && highlight.tag.trim()
           ? highlight.tag.trim().slice(0, 40)
           : null;
-        insert.run(libraryId, videoId, highlight.id, startTime, endTime, tagLabel, updatedAt);
+        const source = highlight?.source === "auto" ? "auto" : "manual";
+        const confidence = Number.isFinite(Number(highlight?.confidence)) ? Math.min(1, Math.max(0, Number(highlight.confidence))) : null;
+        const detectedStartTime = Number.isFinite(Number(highlight?.detectedStartTime)) && Number(highlight.detectedStartTime) >= 0 ? Number(highlight.detectedStartTime) : null;
+        const analyzerVersion = Number.isInteger(Number(highlight?.analyzerVersion)) && Number(highlight.analyzerVersion) >= 0 ? Number(highlight.analyzerVersion) : null;
+        const adjustedAt = Number.isFinite(Number(highlight?.adjustedAt)) && Number(highlight.adjustedAt) >= 0 ? Number(highlight.adjustedAt) : null;
+        insert.run(libraryId, videoId, highlight.id, startTime, endTime, tagLabel, source, confidence, detectedStartTime, analyzerVersion, adjustedAt, updatedAt);
       }
     });
   }
@@ -1481,13 +1506,18 @@ export class LocalDataSqliteStore {
       }
 
       this.db.prepare("DELETE FROM video_highlights WHERE library_id = ? AND video_id = ?").run(libraryId, targetVideoId);
-      const insertHighlight = this.db.prepare("INSERT INTO video_highlights (library_id, video_id, highlight_id, start_time, end_time, tag_label, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+      const insertHighlight = this.db.prepare("INSERT INTO video_highlights (library_id, video_id, highlight_id, start_time, end_time, tag_label, source, confidence, detected_start_time, analyzer_version, adjusted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       for (const highlight of Array.isArray(metadata.highlights) ? metadata.highlights : []) {
         const startTime = Number(highlight?.startTime);
         const endTime = Number(highlight?.endTime);
         if (typeof highlight?.id !== "string" || !highlight.id || !Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime < 0 || endTime <= startTime) continue;
         const tagLabel = typeof highlight.tag === "string" && highlight.tag.trim() ? highlight.tag.trim().slice(0, 40) : null;
-        insertHighlight.run(libraryId, targetVideoId, highlight.id, startTime, endTime, tagLabel, Number(highlight.updatedAt) || timestamp);
+        const source = highlight?.source === "auto" ? "auto" : "manual";
+        const confidence = Number.isFinite(Number(highlight?.confidence)) ? Math.min(1, Math.max(0, Number(highlight.confidence))) : null;
+        const detectedStartTime = Number.isFinite(Number(highlight?.detectedStartTime)) && Number(highlight.detectedStartTime) >= 0 ? Number(highlight.detectedStartTime) : null;
+        const analyzerVersion = Number.isInteger(Number(highlight?.analyzerVersion)) && Number(highlight.analyzerVersion) >= 0 ? Number(highlight.analyzerVersion) : null;
+        const adjustedAt = Number.isFinite(Number(highlight?.adjustedAt)) && Number(highlight.adjustedAt) >= 0 ? Number(highlight.adjustedAt) : null;
+        insertHighlight.run(libraryId, targetVideoId, highlight.id, startTime, endTime, tagLabel, source, confidence, detectedStartTime, analyzerVersion, adjustedAt, Number(highlight.updatedAt) || timestamp);
       }
     });
   }

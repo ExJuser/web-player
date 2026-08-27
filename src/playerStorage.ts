@@ -320,6 +320,19 @@ export function parseVideoHighlights(source: unknown): VideoHighlightStore {
         startTime: highlight.startTime,
         endTime: highlight.endTime,
         ...(typeof highlight.tag === "string" && highlight.tag.trim() ? { tag: highlight.tag.trim().slice(0, 40) } : {}),
+        ...(highlight.source === "auto" ? { source: "auto" as const } : {}),
+        ...(typeof highlight.confidence === "number" && Number.isFinite(highlight.confidence)
+          ? { confidence: Math.min(1, Math.max(0, highlight.confidence)) }
+          : {}),
+        ...(typeof highlight.detectedStartTime === "number" && Number.isFinite(highlight.detectedStartTime) && highlight.detectedStartTime >= 0
+          ? { detectedStartTime: highlight.detectedStartTime }
+          : {}),
+        ...(Number.isInteger(highlight.analyzerVersion) && highlight.analyzerVersion >= 0
+          ? { analyzerVersion: highlight.analyzerVersion }
+          : {}),
+        ...(typeof highlight.adjustedAt === "number" && Number.isFinite(highlight.adjustedAt) && highlight.adjustedAt >= 0
+          ? { adjustedAt: highlight.adjustedAt }
+          : {}),
         updatedAt: highlight.updatedAt,
       }];
     });

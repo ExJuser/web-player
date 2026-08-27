@@ -216,6 +216,11 @@ export type VideoHighlightSegment = {
   startTime: number;
   endTime: number;
   tag?: string;
+  source?: "manual" | "auto";
+  confidence?: number;
+  detectedStartTime?: number;
+  analyzerVersion?: number;
+  adjustedAt?: number;
   updatedAt: number;
 };
 export type VideoHighlightStore = Record<string, VideoHighlightSegment[]>;
