@@ -327,7 +327,7 @@ export function parseVideoHighlights(source: unknown): VideoHighlightStore {
         ...(typeof highlight.detectedStartTime === "number" && Number.isFinite(highlight.detectedStartTime) && highlight.detectedStartTime >= 0
           ? { detectedStartTime: highlight.detectedStartTime }
           : {}),
-        ...(Number.isInteger(highlight.analyzerVersion) && highlight.analyzerVersion >= 0
+        ...(typeof highlight.analyzerVersion === "number" && Number.isInteger(highlight.analyzerVersion) && highlight.analyzerVersion >= 0
           ? { analyzerVersion: highlight.analyzerVersion }
           : {}),
         ...(typeof highlight.adjustedAt === "number" && Number.isFinite(highlight.adjustedAt) && highlight.adjustedAt >= 0
