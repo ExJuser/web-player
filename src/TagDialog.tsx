@@ -409,7 +409,8 @@ export function TagDialog({
             {allTags.length ? (
               <div className="tag-picker-all-group">
                 <button className="tag-all-toggle" type="button" aria-expanded={showAllTags} onClick={() => setShowAllTags((open) => !open)}>
-                  <span>全部标签</span><small>{showAllTags ? "收起" : `浏览 ${allTags.length} 个`}</small><ChevronDown size={15} aria-hidden="true" />
+                  <span className="tag-all-toggle-main"><Tags size={15} aria-hidden="true" /><span>全部标签</span></span>
+                  <span className="tag-all-toggle-meta"><small>{showAllTags ? "点击收起" : `查看 ${allTags.length} 个`}</small><ChevronDown size={16} aria-hidden="true" /></span>
                 </button>
                 {showAllTags ? (
                   <div className="common-tag-list expanded custom-scrollbar">

@@ -11780,10 +11780,11 @@ button {
 
 .tag-all-toggle {
   width: 100%;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid rgba(121, 223, 255, 0.17);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.035);
   color: #d8e4ef;
   cursor: pointer;
   text-align: left;
@@ -11791,16 +11792,49 @@ button {
 
 .tag-all-toggle:hover,
 .tag-all-toggle:focus-visible {
+  border-color: rgba(121, 223, 255, 0.5);
+  background: rgba(0, 161, 214, 0.14);
   color: #79dfff;
+}
+
+.tag-all-toggle:focus-visible {
+  outline: 2px solid rgba(121, 223, 255, 0.42);
+  outline-offset: 2px;
+}
+
+.tag-all-toggle-main,
+.tag-all-toggle-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-all-toggle-main {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tag-all-toggle-main svg {
+  color: #79dfff;
+}
+
+.tag-all-toggle-meta {
+  gap: 7px;
+}
+
+.tag-all-toggle-meta small {
+  color: var(--muted-text);
+  font-size: 11px;
 }
 
 .tag-all-toggle svg {
   flex: none;
-  color: var(--muted-text);
   transition: transform 160ms ease;
 }
 
-.tag-all-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.tag-all-toggle-meta svg { color: var(--muted-text); }
+
+.tag-all-toggle[aria-expanded="true"] .tag-all-toggle-meta svg { transform: rotate(180deg); }
 
 .common-tag-list .tag-editor-chip small {
   flex: none;
@@ -13397,6 +13431,8 @@ button {
 
 .app-shell.theme-light .tag-all-toggle,
 :root[data-theme="light"] .tag-all-toggle {
+  border-color: #d7e0ea;
+  background: #ffffff;
   color: #334155;
 }
 
@@ -13404,8 +13440,13 @@ button {
 .app-shell.theme-light .tag-all-toggle:focus-visible,
 :root[data-theme="light"] .tag-all-toggle:hover,
 :root[data-theme="light"] .tag-all-toggle:focus-visible {
+  border-color: rgba(0, 119, 168, 0.44);
+  background: #eaf7fb;
   color: #0077a8;
 }
+
+.app-shell.theme-light .tag-all-toggle-main svg,
+:root[data-theme="light"] .tag-all-toggle-main svg { color: #0077a8; }
 
 .app-shell.theme-light .tag-view-tabs button {
   border-color: #d7e0ea;
