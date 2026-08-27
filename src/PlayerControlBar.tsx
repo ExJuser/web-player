@@ -9,6 +9,7 @@ import { SpecialStatsControl } from "./SpecialStatsControl";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 import { createPlaybackHistoryGradient } from "./playbackHistory";
 import type { HomeMediaMode } from "./playerUiState";
+import type { HighlightBatchStatus } from "./recommendationFeedClient";
 import type { PlaybackHistory, PlaybackMode, SubtitleStylePreferences, VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
 
 type PlaybackSourceChoice = "compatible" | "original";
@@ -36,6 +37,10 @@ type PlayerControlBarProps = {
   canUseEmbeddedSubtitles: boolean;
   canRestoreWithLada: boolean;
   canGenerateMontage: boolean;
+  isHighlightAnalysisLoading: boolean;
+  canAnalyzeHighlights: boolean;
+  canAnalyzeHighlightBatch: boolean;
+  highlightBatchStatus: HighlightBatchStatus | null;
   controlBarRef: Ref<HTMLDivElement>;
   currentVideoHasCompatibleMedia: boolean;
   currentVideoHighlights: VideoHighlightSegment[];
@@ -95,6 +100,8 @@ type PlayerControlBarProps = {
   onEditHighlight: (highlight: VideoHighlightSegment) => void;
   onHideTimelinePreview: () => void;
   onGenerateMontage: () => void;
+  onAnalyzeHighlights: () => void;
+  onAnalyzeHighlightBatch: () => void;
   onKeepControlsVisible: () => void;
   onMarkHighEnergySegment: () => void;
   onMarkEditSegment: () => void;
@@ -154,6 +161,10 @@ export function PlayerControlBar({
   isCinemaMode,
   isDeletingCompatibleMedia,
   isEmbeddedSubtitleLoading,
+  isHighlightAnalysisLoading,
+  canAnalyzeHighlights,
+  canAnalyzeHighlightBatch,
+  highlightBatchStatus,
   isEditSegmentMarkDisabled,
   isEditSegmentMarkPending,
   editSegmentPendingStartTime,
@@ -193,6 +204,8 @@ export function PlayerControlBar({
   onEditHighlight,
   onHideTimelinePreview,
   onGenerateMontage,
+  onAnalyzeHighlights,
+  onAnalyzeHighlightBatch,
   onKeepControlsVisible,
   onMarkHighEnergySegment,
   onMarkEditSegment,
@@ -347,6 +360,10 @@ export function PlayerControlBar({
             isDanmakuActive={danmakuEnabled}
             isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
             canGenerateMontage={canGenerateMontage}
+            isHighlightAnalysisLoading={isHighlightAnalysisLoading}
+            canAnalyzeHighlights={canAnalyzeHighlights}
+            canAnalyzeHighlightBatch={canAnalyzeHighlightBatch}
+            highlightBatchStatus={highlightBatchStatus}
             isSeriesMode={isSeriesMode}
             ladaDisabledReason={ladaDisabledReason}
             montageDisabledReason={montageDisabledReason}
@@ -355,6 +372,8 @@ export function PlayerControlBar({
             videoTagCount={currentVideoTagsCount}
             onChangeSubtitle={onChangeSubtitle}
             onGenerateMontage={onGenerateMontage}
+            onAnalyzeHighlights={onAnalyzeHighlights}
+            onAnalyzeHighlightBatch={onAnalyzeHighlightBatch}
             onOpenAiPanel={onOpenAiPanel}
             onOpenDanmakuDialog={onOpenDanmakuDialog}
             onOpenRatingDialog={onOpenRatingDialog}

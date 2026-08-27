@@ -1055,6 +1055,25 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      if (url.pathname === "/api/highlights/batch" && request.method === "POST") {
+        try {
+          sendJson(response, 202, recommendationFeed.startHighlightBatch(await parseJsonBody(request)));
+        } catch (error) {
+          sendJson(response, 409, { error: error instanceof Error ? error.message : "无法启动高能识别批量任务。" });
+        }
+        return;
+      }
+
+      if (url.pathname === "/api/highlights/batch" && request.method === "GET") {
+        sendJson(response, 200, recommendationFeed.getHighlightBatchStatus());
+        return;
+      }
+
+      if (url.pathname === "/api/highlights/batch" && request.method === "DELETE") {
+        sendJson(response, 200, recommendationFeed.cancelHighlightBatch());
+        return;
+      }
+
       if (url.pathname === "/api/mosaics") {
         if (request.method === "GET") {
           sendJson(response, 200, await mosaicStore.listProjects());

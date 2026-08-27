@@ -1,8 +1,9 @@
-import { Scissors, Sparkles, Star, Subtitles, Tags, Wrench } from "lucide-react";
+import { Brain, Scissors, Sparkles, Star, Subtitles, Tags, Wrench } from "lucide-react";
 import { useRef } from "react";
 
 import { ControlSelect } from "./ControlSelect";
 import type { HomeMediaMode } from "./playerUiState";
+import type { HighlightBatchStatus } from "./recommendationFeedClient";
 
 type PlayerMediaActionControlsProps = {
   canUseEmbeddedSubtitles: boolean;
@@ -15,6 +16,10 @@ type PlayerMediaActionControlsProps = {
   isDanmakuActive: boolean;
   isEmbeddedSubtitleLoading: boolean;
   canGenerateMontage: boolean;
+  isHighlightAnalysisLoading: boolean;
+  canAnalyzeHighlights: boolean;
+  canAnalyzeHighlightBatch: boolean;
+  highlightBatchStatus: HighlightBatchStatus | null;
   isSeriesMode: boolean;
   ladaDisabledReason: string;
   montageDisabledReason: string;
@@ -23,6 +28,8 @@ type PlayerMediaActionControlsProps = {
   videoTagCount: number;
   onChangeSubtitle: (subtitleId: string) => void;
   onGenerateMontage: () => void;
+  onAnalyzeHighlights: () => void;
+  onAnalyzeHighlightBatch: () => void;
   onOpenAiPanel: () => void;
   onOpenDanmakuDialog: () => void;
   onOpenRatingDialog: () => void;
@@ -42,6 +49,10 @@ export function PlayerMediaActionControls({
   isDanmakuActive,
   isEmbeddedSubtitleLoading,
   canGenerateMontage,
+  isHighlightAnalysisLoading,
+  canAnalyzeHighlights,
+  canAnalyzeHighlightBatch,
+  highlightBatchStatus,
   isSeriesMode,
   ladaDisabledReason,
   montageDisabledReason,
@@ -50,6 +61,8 @@ export function PlayerMediaActionControls({
   videoTagCount,
   onChangeSubtitle,
   onGenerateMontage,
+  onAnalyzeHighlights,
+  onAnalyzeHighlightBatch,
   onOpenAiPanel,
   onOpenDanmakuDialog,
   onOpenRatingDialog,
@@ -135,6 +148,24 @@ export function PlayerMediaActionControls({
                 <Tags size={17} aria-hidden="true" />
                 <span><strong>管理标签</strong><small>{videoTagCount ? `${videoTagCount} 个标签` : "整理影片信息"}</small></span>
               </button>
+            <button
+              type="button"
+              onClick={() => runToolAction(onAnalyzeHighlights)}
+              disabled={!canAnalyzeHighlights || isHighlightAnalysisLoading}
+              title={canAnalyzeHighlights ? "识别当前影片的多个高能片段" : "当前影片无法进行服务端分析"}
+            >
+              <Brain size={17} aria-hidden="true" />
+              <span><strong>{isHighlightAnalysisLoading ? "正在识别高能" : "智能识别高能"}</strong><small>{isHighlightAnalysisLoading ? "分析完成后自动保存片段" : "扫描当前影片并标记多个高能片段"}</small></span>
+            </button>
+            <button
+              type="button"
+              onClick={() => runToolAction(onAnalyzeHighlightBatch)}
+              disabled={!canAnalyzeHighlightBatch}
+              title="扫描当前特殊媒体库的全部影片"
+            >
+              <Brain size={17} aria-hidden="true" />
+              <span><strong>{highlightBatchStatus && ["queued", "running"].includes(highlightBatchStatus.status) ? `取消批量识别 ${highlightBatchStatus.completed}/${highlightBatchStatus.total}` : "批量识别高能"}</strong><small>扫描当前特殊媒体库的影片</small></span>
+            </button>
             <button
               className="lada-restoration-button"
               type="button"

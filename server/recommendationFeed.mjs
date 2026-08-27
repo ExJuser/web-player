@@ -505,6 +505,7 @@ export function createRecommendationFeedService({
   let sortedSnapshot = null;
   let storeSnapshot = null;
   let storeSnapshotAt = 0;
+  let highlightBatchTask = null;
 
   const loadStoreSnapshot = async () => {
     if (storeSnapshot && Date.now() - storeSnapshotAt < STORE_SNAPSHOT_TTL_MS) return storeSnapshot;
@@ -689,6 +690,40 @@ export function createRecommendationFeedService({
   };
 
   return {
+    startHighlightBatch({ videoIds, mode = "balanced", limit = DEFAULT_HIGHLIGHT_LIMIT } = {}) {
+      if (highlightBatchTask && ["queued", "running"].includes(highlightBatchTask.status)) throw new Error("已有高能识别批量任务正在运行。");
+      const ids = Array.from(new Set(Array.isArray(videoIds) ? videoIds.filter((id) => typeof id === "string" && id.trim()) : []));
+      if (!ids.length) throw new Error("请至少选择一部影片。");
+      highlightBatchTask = { id: `highlight-batch-${Date.now().toString(36)}`, status: "queued", mode, total: ids.length, completed: 0, failed: 0, currentVideoId: null, errors: [], cancelRequested: false, startedAt: Date.now() };
+      void (async () => {
+        highlightBatchTask.status = "running";
+        for (const id of ids) {
+          if (!highlightBatchTask || highlightBatchTask.cancelRequested) break;
+          highlightBatchTask.currentVideoId = id;
+          try {
+            await this.analyzeHighlights({ videoId: id, mode, limit });
+            highlightBatchTask.completed += 1;
+          } catch (error) {
+            highlightBatchTask.failed += 1;
+            highlightBatchTask.errors.push({ videoId: id, message: String(error instanceof Error ? error.message : error).slice(0, 160) });
+          }
+        }
+        if (highlightBatchTask) {
+          highlightBatchTask.status = highlightBatchTask.cancelRequested ? "cancelled" : "completed";
+          highlightBatchTask.currentVideoId = null;
+          highlightBatchTask.finishedAt = Date.now();
+        }
+      })();
+      return { ...highlightBatchTask };
+    },
+    getHighlightBatchStatus() {
+      return highlightBatchTask ? { ...highlightBatchTask, errors: [...highlightBatchTask.errors] } : null;
+    },
+    cancelHighlightBatch() {
+      if (!highlightBatchTask || !["queued", "running"].includes(highlightBatchTask.status)) return this.getHighlightBatchStatus();
+      highlightBatchTask.cancelRequested = true;
+      return this.getHighlightBatchStatus();
+    },
     async analyzeHighlights({ videoId, mode = "balanced", limit = DEFAULT_HIGHLIGHT_LIMIT } = {}) {
       const normalizedVideoId = typeof videoId === "string" ? videoId.trim() : "";
       if (!normalizedVideoId) throw new Error("缺少影片 ID。");
@@ -718,8 +753,11 @@ export function createRecommendationFeedService({
       const existing = store?.videoHighlights?.[video.id] ?? [];
       const manual = existing.filter((highlight) => highlight.source !== "auto");
       const adjustedAuto = existing.filter((highlight) => highlight.source === "auto" && Number.isFinite(highlight.adjustedAt));
-      const generated = candidates.map((candidate, index) => ({
-        id: `auto-${Math.round(candidate.startTime * 10)}-${index.toString(36)}`,
+      const protectedHighlights = [...manual, ...adjustedAuto];
+      const generated = candidates
+        .filter((candidate) => !protectedHighlights.some((highlight) => candidate.startTime < highlight.endTime && candidate.endTime > highlight.startTime))
+        .map((candidate, index) => ({
+        id: `auto-v${ANALYZER_VERSION}-${Math.round(candidate.startTime * 10)}-${index.toString(36)}`,
         startTime: candidate.startTime,
         endTime: candidate.endTime,
         source: "auto",
@@ -727,7 +765,7 @@ export function createRecommendationFeedService({
         detectedStartTime: candidate.startTime,
         analyzerVersion: ANALYZER_VERSION,
         updatedAt: Date.now(),
-      }));
+        }));
       const nextHighlights = [...manual, ...adjustedAuto, ...generated]
         .sort((left, right) => left.startTime - right.startTime || left.endTime - right.endTime);
       const recommendationStore = await loadRecommendationStore();

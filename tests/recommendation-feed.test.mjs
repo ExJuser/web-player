@@ -41,6 +41,27 @@ test("parses SRT and hour-less VTT cues for local recommendation analysis", () =
   ]);
 });
 
+test("highlight batch processes each selected video and reports completion", async () => {
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({ loadRecommendationCache: () => ({ segments: {}, feedback: {} }) }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: () => "",
+    runProcess: async () => "",
+    scanMediaRoots: async () => ({ roots: [], videos: [], subtitles: [] }),
+  });
+  const analyzed = [];
+  service.analyzeHighlights = async ({ videoId }) => { analyzed.push(videoId); };
+  const started = service.startHighlightBatch({ videoIds: ["video-a", "video-b", "video-a"] });
+  assert.equal(started.total, 2);
+  await new Promise((resolve) => setImmediate(resolve));
+  const completed = service.getHighlightBatchStatus();
+  assert.equal(completed.status, "completed");
+  assert.equal(completed.completed, 2);
+  assert.deepEqual(analyzed, ["video-a", "video-b"]);
+});
+
 test("returns cold feed fallbacks without waiting for ffprobe and limits background probes", async () => {
   let probeCalls = 0;
   const videos = Array.from({ length: 3 }, (_, index) => ({
