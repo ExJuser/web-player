@@ -1050,6 +1050,11 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      if (url.pathname === "/api/highlights/analyze" && request.method === "POST") {
+        sendJson(response, 200, await recommendationFeed.analyzeHighlights(await parseJsonBody(request)));
+        return;
+      }
+
       if (url.pathname === "/api/mosaics") {
         if (request.method === "GET") {
           sendJson(response, 200, await mosaicStore.listProjects());

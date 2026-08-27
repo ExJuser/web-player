@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   createBehaviorWindows,
+  createHighlightCandidates,
   createRecommendationFeedService,
   diversify,
   interleaveChannels,
@@ -13,6 +14,7 @@ import {
   recallHot,
   recallRewatch,
   segmentFeedbackScore,
+  selectHighlightWindows,
 } from "../server/recommendationFeed.mjs";
 
 const makeVideo = (id, relativePath) => ({
@@ -199,6 +201,22 @@ test("createBehaviorWindows returns no windows without history or heat", () => {
   assert.deepEqual(createBehaviorWindows(3600, { duration: 3600, buckets: [] }), []);
   assert.deepEqual(createBehaviorWindows(0, { duration: 0, buckets: [1, 2] }), []);
   assert.deepEqual(createBehaviorWindows(3600, { duration: 3600, buckets: Array(200).fill(0) }), []);
+});
+
+test("highlight candidate selection produces bounded, separated windows by mode", () => {
+  assert.deepEqual(createHighlightCandidates(0), []);
+  const rich = createHighlightCandidates(600, "rich");
+  const precise = createHighlightCandidates(600, "precise");
+  assert.ok(rich.length > precise.length);
+  const selected = selectHighlightWindows([
+    { startTime: 100, endTime: 140, score: 0.9 },
+    { startTime: 108, endTime: 150, score: 0.8 },
+    { startTime: 300, endTime: 340, score: 0.7 },
+  ], { duration: 360, mode: "balanced", limit: 8 });
+  assert.deepEqual(selected.map(({ startTime, endTime }) => ({ startTime, endTime })), [
+    { startTime: 97, endTime: 140 },
+    { startTime: 297, endTime: 340 },
+  ]);
 });
 
 test("createBehaviorWindows picks the hottest window inside a hot run", () => {

@@ -12,6 +12,7 @@ const DEFAULT_SEGMENT_SECONDS = 52;
 const MIN_SEGMENT_SECONDS = 30;
 const MAX_SEGMENT_SECONDS = 90;
 const MAX_BEHAVIOR_WINDOWS = 2;
+const DEFAULT_HIGHLIGHT_LIMIT = 8;
 
 function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
@@ -116,6 +117,40 @@ function createCandidateWindows(duration, seed) {
     const startTime = clamp(usableDuration * position + jitter, 0, usableDuration);
     return { startTime, endTime: Math.min(duration, startTime + segmentDuration) };
   });
+}
+
+export function createHighlightCandidates(duration, mode = "balanced") {
+  if (!Number.isFinite(duration) || duration <= 0) return [];
+  const segmentDuration = clamp(duration * 0.06, 30, Math.min(75, duration));
+  const step = mode === "rich" ? Math.max(12, segmentDuration * 0.3) : mode === "precise" ? Math.max(20, segmentDuration * 0.65) : Math.max(15, segmentDuration * 0.45);
+  const candidates = [];
+  for (let startTime = 0; startTime < duration; startTime += step) {
+    const endTime = Math.min(duration, startTime + segmentDuration);
+    if (endTime - startTime >= 8) candidates.push({ startTime, endTime });
+    if (candidates.length >= 160) break;
+  }
+  return candidates;
+}
+
+export function selectHighlightWindows(candidates, {
+  duration,
+  mode = "balanced",
+  limit = DEFAULT_HIGHLIGHT_LIMIT,
+  minGap = 8,
+} = {}) {
+  const maxSegments = mode === "precise" ? Math.min(limit, 5) : mode === "rich" ? Math.max(limit, 12) : limit;
+  const sorted = (Array.isArray(candidates) ? candidates : [])
+    .filter((candidate) => Number.isFinite(candidate?.score) && Number.isFinite(candidate?.startTime) && Number.isFinite(candidate?.endTime) && candidate.endTime > candidate.startTime)
+    .sort((left, right) => right.score - left.score);
+  const selected = [];
+  for (const candidate of sorted) {
+    const startTime = clamp(candidate.startTime - 3, 0, Math.max(0, Number(duration) - 0.2));
+    const endTime = clamp(candidate.endTime, startTime + 0.2, Number(duration) || candidate.endTime);
+    if (selected.some((item) => startTime < item.endTime + minGap && endTime > item.startTime - minGap)) continue;
+    selected.push({ ...candidate, startTime, endTime });
+    if (selected.length >= maxSegments) break;
+  }
+  return selected.sort((left, right) => left.startTime - right.startTime);
 }
 
 function createFallbackSegment(video, duration) {
@@ -654,6 +689,62 @@ export function createRecommendationFeedService({
   };
 
   return {
+    async analyzeHighlights({ videoId, mode = "balanced", limit = DEFAULT_HIGHLIGHT_LIMIT } = {}) {
+      const normalizedVideoId = typeof videoId === "string" ? videoId.trim() : "";
+      if (!normalizedVideoId) throw new Error("缺少影片 ID。");
+      const [config, scan, store] = await Promise.all([loadConfig(), scanMediaRoots(), loadStoreSnapshot()]);
+      const video = scan.videos.find((item) => item.id === normalizedVideoId);
+      if (!video) throw new Error("影片不存在或尚未完成媒体库扫描。");
+      const root = scan.roots.find((item) => item.root.id === video.mediaRootId)?.root;
+      if (root?.source === "browser" && !root.localPath) throw new Error("浏览器目录尚未授权服务端路径，无法分析高能片段。");
+      const filePath = resolveVideoPath(config, video.mediaRootId, video.relativePath);
+      const mediaInfo = await probeMediaFile(runProcess, filePath);
+      const duration = Number(mediaInfo?.format?.duration);
+      if (!Number.isFinite(duration) || duration <= 0) throw new Error("无法读取影片时长。");
+      const hasAudio = mediaInfo?.streams?.some((stream) => stream.codec_type === "audio") ?? false;
+      const cues = await findSubtitleCues(config, scan, video);
+      const windows = createHighlightCandidates(duration, mode);
+      const stride = Math.max(1, Math.ceil(windows.length / 60));
+      const scored = [];
+      for (let index = 0; index < windows.length; index += stride) {
+        const candidate = windows[index];
+        const signals = await analyzeSignals(filePath, candidate, hasAudio);
+        const subtitles = subtitleScore(cues, candidate.startTime, candidate.endTime);
+        const score = signals.sceneScore * 0.38 + signals.audioScore * 0.30 + signals.speechRatio * 0.10 + subtitles.score * 0.22;
+        scored.push({ ...candidate, ...signals, score });
+      }
+      const threshold = mode === "precise" ? 0.5 : mode === "rich" ? 0.26 : 0.36;
+      const candidates = selectHighlightWindows(scored.filter((candidate) => candidate.score >= threshold), { duration, mode, limit });
+      const existing = store?.videoHighlights?.[video.id] ?? [];
+      const manual = existing.filter((highlight) => highlight.source !== "auto");
+      const adjustedAuto = existing.filter((highlight) => highlight.source === "auto" && Number.isFinite(highlight.adjustedAt));
+      const generated = candidates.map((candidate, index) => ({
+        id: `auto-${Math.round(candidate.startTime * 10)}-${index.toString(36)}`,
+        startTime: candidate.startTime,
+        endTime: candidate.endTime,
+        source: "auto",
+        confidence: Math.min(1, Math.max(0, candidate.score)),
+        detectedStartTime: candidate.startTime,
+        analyzerVersion: ANALYZER_VERSION,
+        updatedAt: Date.now(),
+      }));
+      const nextHighlights = [...manual, ...adjustedAuto, ...generated]
+        .sort((left, right) => left.startTime - right.startTime || left.endTime - right.endTime);
+      const recommendationStore = await loadRecommendationStore();
+      recommendationStore.saveRecommendationSegment(video.id, {
+        startTime: generated[0]?.startTime ?? existing[0]?.startTime ?? 0,
+        endTime: generated[0]?.endTime ?? existing[0]?.endTime ?? Math.min(duration, DEFAULT_SEGMENT_SECONDS),
+        duration,
+        source: generated.length ? "signals" : "fallback",
+        score: generated[0]?.confidence ?? 0,
+        reasons: generated.length ? ["全片画面、声音与字幕信号分析"] : ["未达到高能阈值"],
+        fingerprint: videoFingerprint(video),
+        analyzedAt: Date.now(),
+      });
+      recommendationStore.replaceVideoHighlights("global", video.id, nextHighlights);
+      storeSnapshot = null;
+      return { videoId: video.id, duration, generated: generated.length, preserved: manual.length + adjustedAuto.length, highlights: nextHighlights };
+    },
     async getFeed({ mode, cursor = 0, limit = 8, seed = "" }) {
       const normalizedMode = mode === "special" ? "special" : "anime";
       const [config, scan, cache, store] = await Promise.all([
