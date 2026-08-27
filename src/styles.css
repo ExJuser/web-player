@@ -8782,6 +8782,7 @@ button {
   border: 0;
   border-top: 1px solid #293743;
   border-left: 3px solid var(--segment-accent);
+  border-bottom: 1px solid #293743;
   border-radius: 0;
   background: #151f28;
   color: #aab6be;
@@ -8870,6 +8871,7 @@ button {
 .playback-segment-item:hover,
 .playback-segment-item:focus-visible {
   border-left-color: var(--segment-accent);
+  border-bottom-color: var(--segment-accent);
   background: #1b2832;
   box-shadow: inset 0 0 0 1px var(--segment-accent);
   outline: none;
@@ -15362,6 +15364,7 @@ button {
 .app-shell.theme-light .playback-segment-item,
 :root[data-theme="light"] .playback-segment-item {
   border-top-color: #d2dde2;
+  border-bottom-color: #d2dde2;
   background: #ffffff;
   color: #314650;
 }
@@ -15392,6 +15395,7 @@ button {
 .app-shell.theme-light .playback-segment-item:focus-visible,
 :root[data-theme="light"] .playback-segment-item:hover,
 :root[data-theme="light"] .playback-segment-item:focus-visible {
+  border-bottom-color: var(--segment-accent);
   background: #f8fbfc;
 }
 
