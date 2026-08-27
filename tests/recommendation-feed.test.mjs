@@ -135,7 +135,7 @@ test("feed pagination starts a new round with alternate segments after all video
     url: `/media/v${index}.mp4`,
   }));
   const segments = Object.fromEntries(videos.map((video) => [video.id, {
-    fingerprint: `${video.id}|1|1|1`,
+    fingerprint: `${video.id}|1|1|2`,
     startTime: 30,
     endTime: 82,
     duration: 120,
@@ -208,6 +208,9 @@ test("highlight candidate selection produces bounded, separated windows by mode"
   const rich = createHighlightCandidates(600, "rich");
   const precise = createHighlightCandidates(600, "precise");
   assert.ok(rich.length > precise.length);
+  const longVideo = createHighlightCandidates(3 * 60 * 60, "balanced");
+  assert.ok(longVideo.length <= 160);
+  assert.ok(longVideo.at(-1).endTime > 3 * 60 * 60 * 0.95, "长片候选应覆盖到影片末段");
   const selected = selectHighlightWindows([
     { startTime: 100, endTime: 140, score: 0.9 },
     { startTime: 108, endTime: 150, score: 0.8 },
@@ -217,6 +220,21 @@ test("highlight candidate selection produces bounded, separated windows by mode"
     { startTime: 97, endTime: 140 },
     { startTime: 297, endTime: 340 },
   ]);
+});
+
+test("long-video highlight selection expands clips and scales default coverage with duration", () => {
+  const duration = 3 * 60 * 60;
+  const candidates = Array.from({ length: 20 }, (_, index) => ({
+    startTime: 300 + index * 480,
+    endTime: 375 + index * 480,
+    score: 1 - index * 0.02,
+  }));
+
+  const selected = selectHighlightWindows(candidates, { duration, mode: "balanced" });
+
+  assert.equal(selected.length, 12, "三小时影片应提高默认片段数量上限");
+  assert.ok(selected.every((item) => item.endTime - item.startTime === 240), "长片中的高能片段应扩展到约四分钟");
+  assert.ok(selected.reduce((total, item) => total + item.endTime - item.startTime, 0) >= duration * 0.25, "高能片段总覆盖率不应过低");
 });
 
 test("createBehaviorWindows picks the hottest window inside a hot run", () => {
@@ -273,8 +291,8 @@ test("rankVideos prefers never-watched over in-progress over completed", () => {
 test("rankVideos prefers videos with an analyzed segment over cold fallbacks", () => {
   const videos = [makeVideo("cold", "c/a.mp4"), makeVideo("ready", "r/a.mp4")];
   const segments = {
-    ready: { fingerprint: `ready|1|1|1`, startTime: 100, endTime: 152, analysisPending: false },
-    cold: { fingerprint: `cold|1|1|1`, startTime: 0, analysisPending: true },
+    ready: { fingerprint: `ready|1|1|2`, startTime: 100, endTime: 152, analysisPending: false },
+    cold: { fingerprint: `cold|1|1|2`, startTime: 0, analysisPending: true },
   };
   for (let round = 0; round < 5; round += 1) {
     const order = rankVideos(videos, {}, {}, segments).map((video) => video.id);

@@ -4,7 +4,7 @@ import path from "node:path";
 import { probeMediaFile } from "./mediaCompatibility.mjs";
 
 const CACHE_VERSION = 1;
-const ANALYZER_VERSION = 1;
+const ANALYZER_VERSION = 2;
 const ANALYSIS_CONCURRENCY = 3;
 const ANALYSIS_RETRY_BACKOFF_MS = 60 * 60 * 1000;
 const STORE_SNAPSHOT_TTL_MS = 30_000;
@@ -13,6 +13,8 @@ const MIN_SEGMENT_SECONDS = 30;
 const MAX_SEGMENT_SECONDS = 90;
 const MAX_BEHAVIOR_WINDOWS = 2;
 const DEFAULT_HIGHLIGHT_LIMIT = 8;
+const MAX_HIGHLIGHT_LIMIT = 12;
+const LONG_VIDEO_SECONDS = 30 * 60;
 
 function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
@@ -123,11 +125,11 @@ export function createHighlightCandidates(duration, mode = "balanced") {
   if (!Number.isFinite(duration) || duration <= 0) return [];
   const segmentDuration = clamp(duration * 0.06, 30, Math.min(75, duration));
   const step = mode === "rich" ? Math.max(12, segmentDuration * 0.3) : mode === "precise" ? Math.max(20, segmentDuration * 0.65) : Math.max(15, segmentDuration * 0.45);
+  const analysisStep = Math.max(step, duration / 160);
   const candidates = [];
-  for (let startTime = 0; startTime < duration; startTime += step) {
+  for (let startTime = 0; startTime < duration; startTime += analysisStep) {
     const endTime = Math.min(duration, startTime + segmentDuration);
     if (endTime - startTime >= 8) candidates.push({ startTime, endTime });
-    if (candidates.length >= 160) break;
   }
   return candidates;
 }
@@ -135,17 +137,28 @@ export function createHighlightCandidates(duration, mode = "balanced") {
 export function selectHighlightWindows(candidates, {
   duration,
   mode = "balanced",
-  limit = DEFAULT_HIGHLIGHT_LIMIT,
+  limit,
   minGap = 8,
 } = {}) {
-  const maxSegments = mode === "precise" ? Math.min(limit, 5) : mode === "rich" ? Math.max(limit, 12) : limit;
+  const normalizedDuration = Number(duration) || 0;
+  const durationLimit = clamp(Math.ceil(normalizedDuration / (12 * 60)), DEFAULT_HIGHLIGHT_LIMIT, MAX_HIGHLIGHT_LIMIT);
+  const requestedLimit = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.floor(Number(limit)) : durationLimit;
+  const maxSegments = mode === "precise" ? Math.min(requestedLimit, 5) : mode === "rich" ? Math.max(requestedLimit, 12) : requestedLimit;
   const sorted = (Array.isArray(candidates) ? candidates : [])
     .filter((candidate) => Number.isFinite(candidate?.score) && Number.isFinite(candidate?.startTime) && Number.isFinite(candidate?.endTime) && candidate.endTime > candidate.startTime)
     .sort((left, right) => right.score - left.score);
   const selected = [];
   for (const candidate of sorted) {
-    const startTime = clamp(candidate.startTime - 3, 0, Math.max(0, Number(duration) - 0.2));
-    const endTime = clamp(candidate.endTime, startTime + 0.2, Number(duration) || candidate.endTime);
+    const candidateDuration = candidate.endTime - candidate.startTime;
+    const isLongVideo = normalizedDuration >= LONG_VIDEO_SECONDS;
+    const targetDuration = isLongVideo
+      ? clamp(normalizedDuration * 0.03, mode === "precise" ? 90 : 120, mode === "rich" ? 300 : mode === "precise" ? 180 : 240)
+      : candidateDuration;
+    const expandedDuration = Math.max(candidateDuration, targetDuration);
+    const startTime = clamp(candidate.startTime - (isLongVideo ? Math.max(3, (expandedDuration - candidateDuration) * 0.25) : 3), 0, Math.max(0, normalizedDuration - expandedDuration));
+    const endTime = isLongVideo
+      ? clamp(startTime + expandedDuration, startTime + 0.2, normalizedDuration || candidate.endTime)
+      : clamp(candidate.endTime, startTime + 0.2, normalizedDuration || candidate.endTime);
     if (selected.some((item) => startTime < item.endTime + minGap && endTime > item.startTime - minGap)) continue;
     selected.push({ ...candidate, startTime, endTime });
     if (selected.length >= maxSegments) break;
@@ -690,7 +703,7 @@ export function createRecommendationFeedService({
   };
 
   return {
-    async analyzeHighlights({ videoId, mode = "balanced", limit = DEFAULT_HIGHLIGHT_LIMIT, signal, onProgress } = {}) {
+    async analyzeHighlights({ videoId, mode = "balanced", limit, signal, onProgress } = {}) {
       const normalizedVideoId = typeof videoId === "string" ? videoId.trim() : "";
       if (!normalizedVideoId) throw new Error("缺少影片 ID。");
       if (signal?.aborted) throw new Error("高能识别任务已取消。");
@@ -722,7 +735,13 @@ export function createRecommendationFeedService({
         onProgress?.({ percent: 5 + ((index + 1) / Math.max(1, sampledWindows.length)) * 90, message: `正在分析候选窗口 ${index + 1}/${sampledWindows.length}` });
       }
       const threshold = mode === "precise" ? 0.5 : mode === "rich" ? 0.26 : 0.36;
-      const candidates = selectHighlightWindows(scored.filter((candidate) => candidate.score >= threshold), { duration, mode, limit });
+      const minimumThreshold = mode === "precise" ? 0.3 : mode === "rich" ? 0.14 : 0.18;
+      const targetLimit = Number.isFinite(Number(limit)) && Number(limit) > 0
+        ? Math.floor(Number(limit))
+        : clamp(Math.ceil(duration / (12 * 60)), DEFAULT_HIGHLIGHT_LIMIT, MAX_HIGHLIGHT_LIMIT);
+      const rankedScores = scored.map((candidate) => candidate.score).sort((left, right) => right - left);
+      const adaptiveThreshold = Math.max(minimumThreshold, Math.min(threshold, rankedScores[targetLimit - 1] ?? threshold));
+      const candidates = selectHighlightWindows(scored.filter((candidate) => candidate.score >= adaptiveThreshold), { duration, mode, limit });
       const existing = store?.videoHighlights?.[video.id] ?? [];
       const manual = existing.filter((highlight) => highlight.source !== "auto");
       const adjustedAuto = existing.filter((highlight) => highlight.source === "auto" && Number.isFinite(highlight.adjustedAt));
