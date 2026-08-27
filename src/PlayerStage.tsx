@@ -10,6 +10,7 @@ import { TimelinePreviewTargets } from "./TimelinePreviewTargets";
 import { getActiveDanmakuComments } from "./danmakuPresentationUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 import type { AutoNextPrompt, DanmakuComment, DanmakuPreferences, SubtitleItem, SubtitleStylePreferences } from "./playerTypes";
+import type { PlayerOverlayFeedback } from "./usePlayerFeedbackController";
 
 type DoubleClickFeedback = {
   side: "left" | "center" | "right";
@@ -32,7 +33,7 @@ type PlayerStageProps = {
   launchEffectKey: number;
   message: string;
   normalizedVideoRotation: number;
-  playerOverlayFeedback: string;
+  playerOverlayFeedback: PlayerOverlayFeedback | null;
   previewCanvasRef: Ref<HTMLCanvasElement>;
   previewVideoRef: Ref<HTMLVideoElement>;
   playbackRuntime: PlaybackRuntimeApi;

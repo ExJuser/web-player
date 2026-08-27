@@ -953,7 +953,6 @@ export default function App() {
     currentVideoId,
     hasLoadedPlayerDataStoreRef,
     initialVolume: initialVolumeRef.current,
-    isCinemaMode,
     playerSettingsRef,
     showPlayerOverlayFeedback,
     videoRef,
@@ -5689,12 +5688,16 @@ export default function App() {
         pendingSeekTimeRef.current = null;
         if (pendingTime !== null) seekTo(pendingTime);
       }, 200);
-      if (isCinemaMode) {
-        showPlayerOverlayFeedback(`${seconds > 0 ? "+" : ""}${seconds}s`);
-      }
+      showPlayerOverlayFeedback(`${seconds > 0 ? "+" : ""}${seconds}s`);
     },
-    [isCinemaMode, seekTo, showPlayerOverlayFeedback],
+    [seekTo, showPlayerOverlayFeedback],
   );
+
+  const handlePlaybackRateChange = useCallback((rate: number) => {
+    setPlaybackRate(rate);
+    const displayRate = Number.isInteger(rate) ? String(rate) : rate.toFixed(2).replace(/0+$/, "");
+    showPlayerOverlayFeedback(`倍速 ${displayRate}x`);
+  }, [showPlayerOverlayFeedback]);
 
   useEffect(() => {
     return () => {
@@ -6123,10 +6126,8 @@ export default function App() {
 
       if (ratio < 0.35) {
         seekBy(-seekStep);
-        showDoubleClickFeedback("left", `-${seekStep}s`);
       } else if (ratio > 0.65) {
         seekBy(seekStep);
-        showDoubleClickFeedback("right", `+${seekStep}s`);
       } else {
         void toggleFullscreen();
         showDoubleClickFeedback("center", document.fullscreenElement ? "退出全屏" : "全屏");
@@ -6154,6 +6155,10 @@ export default function App() {
     element.playbackRate = holdPlaybackRateRef.current;
     isHoldSpeedActiveRef.current = true;
     setIsHoldSpeedActive(true);
+    const displayRate = Number.isInteger(holdPlaybackRateRef.current)
+      ? String(holdPlaybackRateRef.current)
+      : holdPlaybackRateRef.current.toFixed(2).replace(/0+$/, "");
+    showPlayerOverlayFeedback(`倍速 ${displayRate}x`);
 
     if (element.paused) {
       didHoldSpeedStartPlaybackRef.current = true;
@@ -6162,7 +6167,7 @@ export default function App() {
         wasHoldSpeedPlaybackPausedRef.current = false;
       });
     }
-  }, []);
+  }, [showPlayerOverlayFeedback]);
 
   const stopHoldSpeed = useCallback(() => {
     const element = videoRef.current;
@@ -7446,7 +7451,7 @@ export default function App() {
             formatTime={formatTime}
             onChangeHoldPlaybackRate={updateHoldPlaybackRate}
             onChangePlaybackMode={updatePlaybackMode}
-            onChangePlaybackRate={setPlaybackRate}
+            onChangePlaybackRate={handlePlaybackRateChange}
             onChangeSeekStep={updateSeekStep}
             onChangeSourceChoice={(value) => {
               if (!currentVideo) return;

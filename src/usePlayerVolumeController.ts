@@ -8,7 +8,6 @@ type UsePlayerVolumeControllerOptions = {
   currentVideoId: string | null;
   hasLoadedPlayerDataStoreRef: MutableRefObject<boolean>;
   initialVolume: number;
-  isCinemaMode: boolean;
   playerSettingsRef: MutableRefObject<PlayerPersistentSettings>;
   showPlayerOverlayFeedback: (message: string) => void;
   videoRef: MutableRefObject<HTMLVideoElement | null>;
@@ -18,7 +17,6 @@ export function usePlayerVolumeController({
   currentVideoId,
   hasLoadedPlayerDataStoreRef,
   initialVolume,
-  isCinemaMode,
   playerSettingsRef,
   showPlayerOverlayFeedback,
   videoRef,
@@ -49,10 +47,8 @@ export function usePlayerVolumeController({
     if (normalizedVolume > 0) {
       setIsMuted(false);
     }
-    if (isCinemaMode) {
-      showPlayerOverlayFeedback(`音量 ${Math.round(normalizedVolume * 100)}%`);
-    }
-  }, [isCinemaMode, showPlayerOverlayFeedback]);
+    showPlayerOverlayFeedback(`音量 ${Math.round(normalizedVolume * 100)}%`);
+  }, [showPlayerOverlayFeedback]);
 
   const adjustVolume = useCallback((delta: number) => {
     changeVolume(volume + delta);
@@ -60,8 +56,10 @@ export function usePlayerVolumeController({
 
   const toggleMute = useCallback(() => {
     if (!currentVideoId) return;
-    setIsMuted((muted) => !muted);
-  }, [currentVideoId]);
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    showPlayerOverlayFeedback(nextMuted ? "音量 静音" : `音量 ${Math.round(volume * 100)}%`);
+  }, [currentVideoId, isMuted, showPlayerOverlayFeedback, volume]);
 
   return {
     adjustVolume,

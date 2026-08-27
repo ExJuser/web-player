@@ -7045,18 +7045,43 @@ button {
   z-index: 4;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 104px;
-  height: 48px;
-  padding: 0 18px;
-  border-radius: 999px;
-  background: rgba(5, 6, 7, 0.78);
+  gap: 10px;
+  min-width: 132px;
+  min-height: 54px;
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(12, 15, 20, 0.86);
   color: #f5f7fb;
-  font-size: 16px;
-  font-weight: 700;
   pointer-events: none;
   transform: translate(-50%, -50%);
   animation: feedback-pop 900ms ease forwards;
+}
+
+.player-overlay-feedback-icon {
+  flex: 0 0 auto;
+  color: #f4c95d;
+}
+
+.player-overlay-feedback-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.player-overlay-feedback-label {
+  color: #aeb8c6;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.player-overlay-feedback-value {
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 750;
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 @keyframes feedback-pop {

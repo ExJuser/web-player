@@ -7,11 +7,17 @@ type DoubleClickFeedback = {
   text: string;
 };
 
+export type PlayerOverlayFeedback = {
+  id: number;
+  text: string;
+};
+
 export function usePlayerFeedbackController() {
   const doubleClickFeedbackTimerRef = useRef<number | null>(null);
   const playerOverlayFeedbackTimerRef = useRef<number | null>(null);
+  const playerOverlayFeedbackIdRef = useRef(0);
   const [doubleClickFeedback, setDoubleClickFeedback] = useState<DoubleClickFeedback | null>(null);
-  const [playerOverlayFeedback, setPlayerOverlayFeedback] = useState("");
+  const [playerOverlayFeedback, setPlayerOverlayFeedback] = useState<PlayerOverlayFeedback | null>(null);
 
   const showDoubleClickFeedback = useCallback((side: DoubleClickFeedback["side"], text: string) => {
     if (doubleClickFeedbackTimerRef.current) {
@@ -28,9 +34,10 @@ export function usePlayerFeedbackController() {
     if (playerOverlayFeedbackTimerRef.current) {
       window.clearTimeout(playerOverlayFeedbackTimerRef.current);
     }
-    setPlayerOverlayFeedback(text);
+    playerOverlayFeedbackIdRef.current += 1;
+    setPlayerOverlayFeedback({ id: playerOverlayFeedbackIdRef.current, text });
     playerOverlayFeedbackTimerRef.current = window.setTimeout(() => {
-      setPlayerOverlayFeedback("");
+      setPlayerOverlayFeedback(null);
       playerOverlayFeedbackTimerRef.current = null;
     }, 900);
   }, []);
