@@ -60,6 +60,15 @@ export function PlaybackSegmentPanel({
   const visiblePage = Math.min(page, pageCount);
   const pageStartIndex = (visiblePage - 1) * pageSize;
   const pagedSegments = segments.slice(pageStartIndex, pageStartIndex + pageSize);
+  const pagedSegmentGroups = pagedSegments.reduce<Array<{ pageStartIndex: number; videoId: string; segments: PlaybackSegment[] }>>((groups, segment, index) => {
+    const previousGroup = groups.at(-1);
+    if (previousGroup?.videoId === segment.videoId) {
+      previousGroup.segments.push(segment);
+    } else {
+      groups.push({ pageStartIndex: index, videoId: segment.videoId, segments: [segment] });
+    }
+    return groups;
+  }, []);
   const requestPage = useCallback((requestedPage: number) => {
     const nextPage = Math.min(pageCount, Math.max(1, Math.trunc(requestedPage)));
     setPage(nextPage);
@@ -131,71 +140,78 @@ export function PlaybackSegmentPanel({
 
       {segments.length ? (
         <div className="playback-segment-list playlist" aria-label="可播放片段">
-          {pagedSegments.map((segment, pageIndex) => {
-            const index = pageStartIndex + pageIndex;
-            const isCurrent = segment.id === activeSegmentId;
-            const isCompleted = completedSegmentIds.has(segment.id);
-            const progress = isCurrent
-              ? Math.min(100, Math.max(0, ((currentTime - segment.startTime) / (segment.endTime - segment.startTime)) * 100))
-              : isCompleted ? 100 : 0;
-            const sourceClass = segment.sources.length > 1
-              ? "source-mixed"
-              : segment.sources[0] === "highlight" ? "source-highlight" : "source-edit";
-            const video = videosById.get(segment.videoId);
+          {pagedSegmentGroups.map((group) => {
+            const video = videosById.get(group.videoId);
             return (
-              <div
-                key={segment.id}
-                className={`playback-segment-item ${sourceClass}${isCurrent ? " active" : ""}${isCompleted ? " completed" : ""}`}
-                onClick={() => onStart(segment.id)}
-                onKeyDown={(event) => {
-                  if (event.target !== event.currentTarget) return;
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onStart(segment.id);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                aria-current={isCurrent ? "true" : undefined}
-              >
-                {video ? (
-                  <PlaybackSegmentThumbnail
-                    libraryId={libraryId}
-                    segment={segment}
-                    video={video}
-                    index={index}
-                    isCompleted={isCompleted}
-                    isCurrent={isCurrent}
-                  />
-                ) : (
-                  <span className="playback-segment-thumbnail fallback" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-                )}
-                <span className="playback-segment-copy">
-                  <span className="playback-segment-video" title={video?.name}>
-                    {video?.name || "未知影片"}
-                  </span>
-                  <strong>{getPlaybackSegmentLabel(segment, index)}</strong>
-                  <span className="playback-segment-time">
-                    {segment.sources.includes("highlight") ? <Zap size={12} aria-label="高能" /> : null}
-                    {segment.sources.includes("edit") ? <Scissors size={12} aria-label="剪辑" /> : null}
-                    {formatTime(segment.startTime)} - {formatTime(segment.endTime)}
-                    <small>{formatTime(segment.endTime - segment.startTime)}</small>
-                  </span>
-                </span>
-                <span className="playback-segment-progress" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>
-                {segment.sources.includes("highlight") ? (
-                  <span className="playback-segment-actions" onClick={(event) => event.stopPropagation()}>
-                    {segment.highlightIds.map((highlightId) => (
-                      <PlaybackHighlightAction
-                        key={highlightId}
-                        highlightId={highlightId}
-                        videoId={segment.videoId}
-                        onEdit={onEditHighlight}
-                        onRemove={onRemoveHighlight}
-                      />
-                    ))}
-                  </span>
-                ) : null}
+              <div className="playback-segment-group" key={`${group.videoId}:${group.segments[0].id}`}>
+                <div className="playback-segment-group-heading">
+                  <strong title={video?.name}>{video?.name || "未知影片"}</strong>
+                  <span>本页 {group.segments.length} 个片段</span>
+                </div>
+                {group.segments.map((segment, groupIndex) => {
+                  const index = pageStartIndex + group.pageStartIndex + groupIndex;
+                  const isCurrent = segment.id === activeSegmentId;
+                  const isCompleted = completedSegmentIds.has(segment.id);
+                  const progress = isCurrent
+                    ? Math.min(100, Math.max(0, ((currentTime - segment.startTime) / (segment.endTime - segment.startTime)) * 100))
+                    : isCompleted ? 100 : 0;
+                  const sourceClass = segment.sources.length > 1
+                    ? "source-mixed"
+                    : segment.sources[0] === "highlight" ? "source-highlight" : "source-edit";
+                  return (
+                    <div
+                      key={segment.id}
+                      className={`playback-segment-item ${sourceClass}${isCurrent ? " active" : ""}${isCompleted ? " completed" : ""}`}
+                      onClick={() => onStart(segment.id)}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return;
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onStart(segment.id);
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      aria-current={isCurrent ? "true" : undefined}
+                    >
+                      {video ? (
+                        <PlaybackSegmentThumbnail
+                          libraryId={libraryId}
+                          segment={segment}
+                          video={video}
+                          index={index}
+                          isCompleted={isCompleted}
+                          isCurrent={isCurrent}
+                        />
+                      ) : (
+                        <span className="playback-segment-thumbnail fallback" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                      )}
+                      <span className="playback-segment-copy">
+                        <strong>{getPlaybackSegmentLabel(segment, index)}</strong>
+                        <span className="playback-segment-time">
+                          {segment.sources.includes("highlight") ? <Zap size={12} aria-label="高能" /> : null}
+                          {segment.sources.includes("edit") ? <Scissors size={12} aria-label="剪辑" /> : null}
+                          {formatTime(segment.startTime)} - {formatTime(segment.endTime)}
+                          <small>{formatTime(segment.endTime - segment.startTime)}</small>
+                        </span>
+                      </span>
+                      <span className="playback-segment-progress" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>
+                      {segment.sources.includes("highlight") ? (
+                        <span className="playback-segment-actions" onClick={(event) => event.stopPropagation()}>
+                          {segment.highlightIds.map((highlightId) => (
+                            <PlaybackHighlightAction
+                              key={highlightId}
+                              highlightId={highlightId}
+                              videoId={segment.videoId}
+                              onEdit={onEditHighlight}
+                              onRemove={onRemoveHighlight}
+                            />
+                          ))}
+                        </span>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             );
           })}

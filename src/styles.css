@@ -8727,7 +8727,44 @@ button {
 }
 
 .playback-segment-list {
-  gap: 7px;
+  gap: 10px;
+}
+
+.playback-segment-group {
+  overflow: hidden;
+  flex: 0 0 auto;
+  border: 1px solid #293743;
+  border-radius: 6px;
+  background: #151f28;
+}
+
+.playback-segment-group-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #293743;
+  background: #1a2630;
+}
+
+.playback-segment-group-heading strong {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: #dbe8eb;
+  font-size: 13px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playback-segment-group-heading span {
+  flex: 0 0 auto;
+  color: #778894;
+  font-size: 12px;
+  line-height: 1.35;
 }
 
 .playback-segment-item {
@@ -8742,13 +8779,18 @@ button {
   gap: 10px;
   overflow: hidden;
   padding: 8px 9px 10px;
-  border: 1px solid #293743;
+  border: 0;
+  border-top: 1px solid #293743;
   border-left: 3px solid var(--segment-accent);
-  border-radius: 6px;
+  border-radius: 0;
   background: #151f28;
   color: #aab6be;
   cursor: pointer;
   text-align: left;
+}
+
+.playback-segment-group-heading + .playback-segment-item {
+  border-top: 0;
 }
 
 .playback-segment-actions {
@@ -8827,12 +8869,14 @@ button {
 
 .playback-segment-item:hover,
 .playback-segment-item:focus-visible {
-  border-color: var(--segment-accent);
+  border-left-color: var(--segment-accent);
   background: #1b2832;
+  box-shadow: inset 0 0 0 1px var(--segment-accent);
+  outline: none;
 }
 
 .playback-segment-item.active {
-  border-color: var(--segment-accent);
+  border-left-color: var(--segment-accent);
   background: #1c3036;
   color: #e7f3f4;
   box-shadow: inset 0 0 0 1px rgba(231, 238, 241, 0.08);
@@ -15205,17 +15249,36 @@ button {
 .app-shell.theme-light .playback-segment-item,
 :root[data-theme="light"] .playback-segment-item {
   border-top-color: #d2dde2;
-  border-right-color: #d2dde2;
-  border-bottom-color: #d2dde2;
   background: #ffffff;
   color: #314650;
+}
+
+.app-shell.theme-light .playback-segment-group,
+:root[data-theme="light"] .playback-segment-group {
+  border-color: #d2dde2;
+  background: #ffffff;
+}
+
+.app-shell.theme-light .playback-segment-group-heading,
+:root[data-theme="light"] .playback-segment-group-heading {
+  border-bottom-color: #d2dde2;
+  background: #edf3f5;
+}
+
+.app-shell.theme-light .playback-segment-group-heading strong,
+:root[data-theme="light"] .playback-segment-group-heading strong {
+  color: #263f49;
+}
+
+.app-shell.theme-light .playback-segment-group-heading span,
+:root[data-theme="light"] .playback-segment-group-heading span {
+  color: #647983;
 }
 
 .app-shell.theme-light .playback-segment-item:hover,
 .app-shell.theme-light .playback-segment-item:focus-visible,
 :root[data-theme="light"] .playback-segment-item:hover,
 :root[data-theme="light"] .playback-segment-item:focus-visible {
-  border-color: var(--segment-accent);
   background: #f8fbfc;
 }
 
