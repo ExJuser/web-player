@@ -251,7 +251,7 @@ export function PlayerTimelineControls({
                   onEditHighlight(selectedHighlight);
                   setSelectedMarker(null);
                 }}>
-                  <Pencil size={13} />修改标签
+                  <Pencil size={13} />编辑片段
                 </button>
               ) : null}
               <button

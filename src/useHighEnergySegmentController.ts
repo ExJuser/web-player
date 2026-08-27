@@ -59,7 +59,7 @@ export function useHighEnergySegmentController({
   const saveTagPrompt = useCallback(() => {
     if (!tagPrompt) return;
     const tag = tagPrompt.tagInput.trim().slice(0, 40);
-    if (!tag) {
+    if (!tag && tagPrompt.source !== "auto") {
       setMessage("请输入高能片段标签。");
       return;
     }
@@ -68,12 +68,15 @@ export function useHighEnergySegmentController({
       id: tagPrompt.highlightId ?? `${Math.round(tagPrompt.startTime * 10)}-${Math.round(tagPrompt.endTime * 10)}-${updatedAt.toString(36)}`,
       startTime: tagPrompt.startTime,
       endTime: tagPrompt.endTime,
-      tag,
+      ...(tag ? { tag } : {}),
+      ...(tagPrompt.source === "auto" ? { source: "auto" as const } : {}),
+      ...(typeof tagPrompt.detectedStartTime === "number" ? { detectedStartTime: tagPrompt.detectedStartTime } : {}),
+      ...(tagPrompt.source === "auto" && tagPrompt.startTime !== tagPrompt.detectedStartTime ? { adjustedAt: updatedAt } : {}),
       updatedAt,
     };
     const currentHighlights = videoHighlightsRef.current[tagPrompt.videoId] ?? [];
     const nextVideoHighlights = tagPrompt.highlightId
-      ? currentHighlights.map((highlight) => (highlight.id === tagPrompt.highlightId ? nextHighlight : highlight))
+      ? currentHighlights.map((highlight) => (highlight.id === tagPrompt.highlightId ? { ...highlight, ...nextHighlight } : highlight))
       : [...currentHighlights, nextHighlight];
     const nextHighlights = {
       ...videoHighlightsRef.current,
@@ -82,7 +85,7 @@ export function useHighEnergySegmentController({
     videoHighlightsRef.current = nextHighlights;
     setVideoHighlights(nextHighlights);
     setTagPrompt(null);
-    setMessage(tagPrompt.highlightId ? "已更新高能片段描述。" : `已标记高能片段 ${formatTime(tagPrompt.startTime)} - ${formatTime(tagPrompt.endTime)}：${tag}`);
+    setMessage(tagPrompt.highlightId ? "已更新高能片段。" : `已标记高能片段 ${formatTime(tagPrompt.startTime)} - ${formatTime(tagPrompt.endTime)}：${tag}`);
     void savePlayerVideoHighlights(tagPrompt.videoId, nextHighlights[tagPrompt.videoId]).catch(() => {
       setMessage("高能标记保存失败。");
     });
@@ -97,6 +100,8 @@ export function useHighEnergySegmentController({
       endTime: highlight.endTime,
       highlightId: highlight.id,
       tagInput: highlight.tag ?? "",
+      source: highlight.source,
+      detectedStartTime: highlight.detectedStartTime,
     });
   }, [currentVideo]);
 
