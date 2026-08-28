@@ -230,6 +230,35 @@ button,
 
   .top-actions {
     justify-content: flex-start;
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  .top-workspace-nav {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .top-workspace-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .top-management-tools,
+  .top-utility-tools {
+    flex: 0 0 auto;
+  }
+
+  .top-management-tools .top-add-library-button {
+    min-width: 44px;
+    width: 44px;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .top-management-tools .top-add-library-button svg {
+    margin: 0;
   }
 
   .top-actions button {
@@ -253,6 +282,14 @@ button,
   .app-shell:not(.home-view) .player-top-rail .top-actions {
     flex-wrap: nowrap;
     justify-content: flex-end;
+  }
+
+  .app-shell:not(.home-view) .player-top-rail .top-workspace-nav {
+    display: none;
+  }
+
+  .app-shell:not(.home-view) .player-top-rail .top-management-tools .top-add-library-button {
+    display: none;
   }
 
   .app-shell:not(.home-view) .player-top-rail .video-metadata-card {

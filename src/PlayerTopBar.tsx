@@ -214,69 +214,43 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
           <p className="current-video-title">{summaryFallbackText}</p>
         ) : null}
       </div>
-      <div className="top-actions">
-        {mediaProcessingTask ? (
-          <button className="secondary-button highlight-montage-top-status" type="button" onClick={onOpenMediaProcessingTask} title={mediaProcessingTask.status}>
-            {mediaProcessingTask.kind === "lada" ? <Sparkles size={16} className="spin-icon" /> : mediaProcessingTask.kind === "highlight-analysis" ? <Brain size={16} className="spin-icon" /> : <Scissors size={16} className="spin-icon" />}
-            <span>{Math.round(mediaProcessingTask.progress)}%</span>
-            <small>{mediaProcessingTask.videoName}</small>
+      <div className="top-actions" aria-label="工作区与工具">
+        <nav className="top-workspace-nav" aria-label="工作区">
+          {!isPrivacyMode && isHomeViewVisible && canShowExplore ? (
+            <button className="secondary-button top-home-button" type="button" onClick={onShowExplore} onFocus={onPreloadExplore} onMouseEnter={onPreloadExplore}>
+              <Compass size={17} />探索
+            </button>
+          ) : null}
+          {!isPrivacyMode && isHomeViewVisible && videoCount ? (
+            <button className="secondary-button top-home-button" type="button" onClick={onShowFeed}><Clapperboard size={17} />刷片</button>
+          ) : null}
+          {!isPrivacyMode && (videoCount || isExploreViewVisible) && !isHomeViewVisible ? (
+            <button className="secondary-button top-home-button" type="button" onClick={onShowHome}>首页</button>
+          ) : null}
+          {!isPrivacyMode && isHomeViewVisible ? (
+            <button className="secondary-button top-home-button" type="button" onClick={onShowPhotoAlbums} onFocus={onPreloadPhotoAlbums} onMouseEnter={onPreloadPhotoAlbums}>
+              <Images size={17} />看图
+            </button>
+          ) : null}
+        </nav>
+        <div className="top-management-tools" aria-label="媒体库与任务">
+          {mediaProcessingTask ? (
+            <button className="secondary-button highlight-montage-top-status" type="button" onClick={onOpenMediaProcessingTask} title={mediaProcessingTask.status}>
+              {mediaProcessingTask.kind === "lada" ? <Sparkles size={16} className="spin-icon" /> : mediaProcessingTask.kind === "highlight-analysis" ? <Brain size={16} className="spin-icon" /> : <Scissors size={16} className="spin-icon" />}
+              <span>{Math.round(mediaProcessingTask.progress)}%</span><small>{mediaProcessingTask.videoName}</small>
+            </button>
+          ) : null}
+          {!isPrivacyMode && isHomeViewVisible ? (
+            <button className="primary-button top-add-library-button" type="button" onClick={onAddMediaLibrary} disabled={isScanning}>
+              <FolderOpen size={18} />{isScanning ? "扫描中" : "新增媒体库"}
+            </button>
+          ) : null}
+        </div>
+        <div className="top-utility-tools" aria-label="外观工具">
+          <button className="icon-button theme-toggle" type="button" onClick={onToggleTheme} title={themeToggleLabel} aria-label={themeToggleLabel}>
+            {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-        ) : null}
-        {!isPrivacyMode && isHomeViewVisible ? (
-          <button
-            className="primary-button top-add-library-button"
-            type="button"
-            onClick={onAddMediaLibrary}
-            disabled={isScanning}
-          >
-            <FolderOpen size={18} />
-            {isScanning ? "扫描中" : "新增媒体库"}
-          </button>
-        ) : null}
-        {!isPrivacyMode && isHomeViewVisible && canShowExplore ? (
-          <button
-            className="secondary-button top-home-button"
-            type="button"
-            onClick={onShowExplore}
-            onFocus={onPreloadExplore}
-            onMouseEnter={onPreloadExplore}
-          >
-            <Compass size={17} />
-            探索
-          </button>
-        ) : null}
-        {!isPrivacyMode && isHomeViewVisible && videoCount ? (
-          <button className="secondary-button top-home-button" type="button" onClick={onShowFeed}>
-            <Clapperboard size={17} />
-            刷片
-          </button>
-        ) : null}
-        {!isPrivacyMode && (videoCount || isExploreViewVisible) && !isHomeViewVisible ? (
-          <button className="secondary-button top-home-button" type="button" onClick={onShowHome}>
-            首页
-          </button>
-        ) : null}
-        {!isPrivacyMode && isHomeViewVisible ? (
-          <button
-            className="secondary-button top-home-button"
-            type="button"
-            onClick={onShowPhotoAlbums}
-            onFocus={onPreloadPhotoAlbums}
-            onMouseEnter={onPreloadPhotoAlbums}
-          >
-            <Images size={17} />
-            看图
-          </button>
-        ) : null}
-        <button
-          className="icon-button theme-toggle"
-          type="button"
-          onClick={onToggleTheme}
-          title={themeToggleLabel}
-          aria-label={themeToggleLabel}
-        >
-          {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
-        </button>
+        </div>
       </div>
     </header>
   );

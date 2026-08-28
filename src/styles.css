@@ -1402,6 +1402,35 @@ button {
   flex-shrink: 0;
 }
 
+.top-workspace-nav,
+.top-management-tools,
+.top-utility-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.top-management-tools,
+.top-utility-tools {
+  padding-left: 8px;
+  border-left: 1px solid #303a46;
+}
+
+.top-management-tools:empty {
+  display: none;
+}
+
+.top-management-tools .highlight-montage-top-status {
+  max-width: 190px;
+}
+
+.top-management-tools .highlight-montage-top-status small {
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .app-shell:not(.home-view) .player-top-rail {
   min-height: 30px;
   gap: 8px;
@@ -1501,6 +1530,15 @@ button {
   gap: 5px;
   padding-left: 8px;
   border-left: 1px solid #303a46;
+}
+
+.app-shell:not(.home-view) .player-top-rail .top-actions {
+  border-left: 0;
+}
+
+.app-shell:not(.home-view) .player-top-rail .top-management-tools,
+.app-shell:not(.home-view) .player-top-rail .top-utility-tools {
+  padding-left: 5px;
 }
 
 .app-shell:not(.home-view) .player-top-rail .top-home-button,
@@ -12567,6 +12605,13 @@ button {
 :root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .player-top-current-title::before,
 .app-shell.theme-light:not(.home-view) .player-top-rail .top-actions,
 :root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .top-actions {
+  border-color: #d2dce4;
+}
+
+.app-shell.theme-light .top-management-tools,
+.app-shell.theme-light .top-utility-tools,
+:root[data-theme="light"] .top-management-tools,
+:root[data-theme="light"] .top-utility-tools {
   border-color: #d2dce4;
 }
 
