@@ -197,6 +197,7 @@ import {
 } from "./playbackRuntime";
 import { fallbackMediaRootLabelForVideo } from "./mediaPathUtils";
 import {
+  createGlobalVideoId,
   createLibraryMetadata,
   createLegacyVideoId,
   getSubtitlePathMatchPriority,
@@ -3825,30 +3826,58 @@ export default function App() {
     try {
       if (!video.mediaRootId) throw new Error("当前视频缺少媒体库信息，无法定位磁盘文件。");
       const result = await fetchJson<{ relativePath?: string }>("/api/media/video/rename", { method: "POST", body: JSON.stringify({ rootId: video.mediaRootId, relativePath: video.relativePath, newName: videoRenameValue }) });
-      if (result.relativePath) pendingRenamedVideoRef.current = { rootId: video.mediaRootId, relativePath: result.relativePath };
+      if (!result.relativePath) throw new Error("重命名结果缺少影片路径。");
+      const renamedAt = Date.now();
+      const renamedVideo: VideoItem = {
+        ...video,
+        id: createGlobalVideoId(video.mediaRootId, result.relativePath, video),
+        name: videoRenameValue.trim(),
+        relativePath: result.relativePath,
+        url: `/api/media/${encodeURIComponent(video.mediaRootId)}/${result.relativePath.split("/").map((segment) => encodeURIComponent(segment)).join("/")}`,
+      };
+      pendingRenamedVideoRef.current = { rootId: video.mediaRootId, relativePath: result.relativePath };
+      const nextVideos = videosRef.current.map((item) => item.id === video.id ? renamedVideo : item);
+      videosRef.current = nextVideos;
+      setVideos(nextVideos);
       setVideoRenameCandidate(null);
       setMessage(`已重命名为《${videoRenameValue.trim()}》`);
-      await loadGlobalMediaLibrary();
       if (skipNextPlaylistAutoScrollTimerRef.current !== null) window.clearTimeout(skipNextPlaylistAutoScrollTimerRef.current);
       skipNextPlaylistAutoScrollTimerRef.current = window.setTimeout(() => {
         skipNextPlaylistAutoScrollRef.current = false;
         skipNextPlaylistAutoScrollTimerRef.current = null;
       }, 1000);
-      const renamedVideo = videosRef.current.find((item) => item.mediaRootId === video.mediaRootId && item.relativePath === result.relativePath);
-      if (renamedVideo) {
-        const store = await loadGlobalPlayerDataStore();
-        const migratedStore = migrateVideoDataById(store, video.id, renamedVideo.id);
-        applyPlayerDataStore(migratedStore);
-        await saveGlobalPlayerDataStore(migratedStore);
-        if (wasPlayingBeforeRename || playbackTimeBeforeRename > 0) {
-          window.setTimeout(() => {
-            const element = videoRef.current;
-            if (!element || currentVideoIdRef.current !== renamedVideo.id) return;
-            if (playbackTimeBeforeRename > 0) element.currentTime = playbackTimeBeforeRename;
-            if (wasPlayingBeforeRename) element.play().catch(() => undefined);
-          }, 100);
-        }
+      const migratedStore = migrateVideoDataById(buildPlayerDataStore(), video.id, renamedVideo.id);
+      applyPlayerDataStore(migratedStore);
+      if (wasPlayingBeforeRename || playbackTimeBeforeRename > 0) {
+        window.setTimeout(() => {
+          const element = videoRef.current;
+          if (!element || currentVideoIdRef.current !== renamedVideo.id) return;
+          if (playbackTimeBeforeRename > 0) element.currentTime = playbackTimeBeforeRename;
+          if (wasPlayingBeforeRename) element.play().catch(() => undefined);
+        }, 100);
       }
+      await Promise.all([
+        saveCurrentPlayerDataStore(migratedStore),
+        loadCachedMediaRootScan()
+          .then((cache) => {
+            if (!cache?.videos.some((item) => item.id === video.id)) return undefined;
+            return saveCachedMediaRootScan({
+              ...cache,
+              videos: cache.videos.map((item) => item.id === video.id ? {
+                ...item,
+                id: renamedVideo.id,
+                legacyId: createLegacyVideoId(renamedVideo.relativePath, renamedVideo),
+                name: renamedVideo.name,
+                relativePath: renamedVideo.relativePath,
+                url: renamedVideo.url,
+              } : item),
+              subtitles: cache.subtitles.map((subtitle) => subtitle.videoId === video.id ? { ...subtitle, videoId: renamedVideo.id } : subtitle),
+              metadata: { ...cache.metadata, updatedAt: renamedAt },
+              updatedAt: renamedAt,
+            });
+          })
+          .catch(() => undefined),
+      ]);
       setPlaylistPage(playlistPageBeforeRename);
       setPlaylistPageInput(String(playlistPageBeforeRename));
       preservedPlaylistPageRef.current = null;
@@ -3863,7 +3892,7 @@ export default function App() {
     } finally {
       setIsVideoRenamePending(false);
     }
-  }, [applyPlayerDataStore, fetchJson, isPlaying, isVideoRenamePending, loadGlobalMediaLibrary, saveGlobalPlayerDataStore, videoRenameCandidate, videoRenameValue, visiblePlaylistPage]);
+  }, [applyPlayerDataStore, buildPlayerDataStore, fetchJson, isPlaying, isVideoRenamePending, saveCurrentPlayerDataStore, videoRenameCandidate, videoRenameValue, visiblePlaylistPage]);
 
   const clearPendingProgressSave = useCallback(() => {
     if (saveTimerRef.current) {

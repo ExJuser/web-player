@@ -1410,7 +1410,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
       if (url.pathname === "/api/media/video/rename" && request.method === "POST") {
         const payload = await parseJsonBody(request);
-        sendJson(response, 200, await renameMediaVideo(await loadAppConfig(), payload));
+        const result = await renameMediaVideo(await loadAppConfig(), payload);
+        invalidateMediaRootsScanSnapshot();
+        sendJson(response, 200, result);
         return;
       }
 
