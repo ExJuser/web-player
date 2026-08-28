@@ -203,6 +203,7 @@ import {
   hasStoredData,
   isObjectUrl,
   migrateMovedVideoData,
+  migrateVideoDataById,
 } from "./playerLibraryUtils";
 import { inferSeriesTitle, scopedSeriesKeyForVideo } from "./playerSeriesUtils";
 import {
@@ -3813,12 +3814,19 @@ export default function App() {
       setVideoRenameCandidate(null);
       setMessage(`已重命名为《${videoRenameValue.trim()}》`);
       await loadGlobalMediaLibrary();
+      const renamedVideo = videosRef.current.find((item) => item.mediaRootId === video.mediaRootId && item.relativePath === result.relativePath);
+      if (renamedVideo) {
+        const store = await loadGlobalPlayerDataStore();
+        const migratedStore = migrateVideoDataById(store, video.id, renamedVideo.id);
+        applyPlayerDataStore(migratedStore);
+        await saveGlobalPlayerDataStore(migratedStore);
+      }
     } catch (error) {
       setVideoRenameError(error instanceof Error ? error.message : "重命名失败。");
     } finally {
       setIsVideoRenamePending(false);
     }
-  }, [fetchJson, isVideoRenamePending, loadGlobalMediaLibrary, videoRenameCandidate, videoRenameValue]);
+  }, [applyPlayerDataStore, fetchJson, isVideoRenamePending, loadGlobalMediaLibrary, saveGlobalPlayerDataStore, videoRenameCandidate, videoRenameValue]);
 
   const clearPendingProgressSave = useCallback(() => {
     if (saveTimerRef.current) {

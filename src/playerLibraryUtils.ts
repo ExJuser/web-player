@@ -324,3 +324,26 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
       }
     : store;
 }
+
+export function migrateVideoDataById(store: PlayerDataStore, oldId: string, newId: string) {
+  if (!oldId || !newId || oldId === newId) return store;
+  const copy = <T extends Record<string, unknown>>(value: T) => ({ ...value, ...(value[oldId] !== undefined && value[newId] === undefined ? { [newId]: value[oldId] } : {}) });
+  const favorites = store.favorites.includes(oldId) && !store.favorites.includes(newId)
+    ? [...store.favorites, newId]
+    : store.favorites;
+  const watchActivity = Object.fromEntries(Object.entries(store.watchActivity).map(([key, item]) => [key, item.videoId === oldId ? { ...item, videoId: newId } : item]));
+  return {
+    ...store,
+    progress: copy(store.progress),
+    favorites,
+    videoTags: copy(store.videoTags),
+    videoActorOverrides: copy(store.videoActorOverrides),
+    videoRatings: copy(store.videoRatings),
+    videoComments: copy(store.videoComments),
+    videoHighlights: copy(store.videoHighlights),
+    videoEditSegments: copy(store.videoEditSegments),
+    danmakuSelections: copy(store.danmakuSelections),
+    watchActivity,
+    embeddedSubtitles: store.embeddedSubtitles.map((item) => item.videoId === oldId ? { ...item, videoId: newId } : item),
+  };
+}
