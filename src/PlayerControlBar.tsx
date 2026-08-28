@@ -321,7 +321,7 @@ export function PlayerControlBar({
           />
         </div>
 
-        <details className="control-tools-menu" data-dismiss-on-outside>
+        <details className="control-tools-menu">
           <summary aria-label="打开播放工具"><SlidersHorizontal size={17} aria-hidden="true" /><span>播放工具</span></summary>
           <div className="control-secondary-strip" role="group" aria-label="播放工具">
           <section className="control-tool-group" aria-labelledby="control-tool-playback">
