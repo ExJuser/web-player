@@ -9903,6 +9903,39 @@ button {
   background: var(--archive-amber);
 }
 
+.playlist-series-group {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--archive-amber) 35%, #293643);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--archive-card) 92%, var(--archive-amber));
+}
+
+.playlist-series-group-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 3px 2px;
+  color: var(--archive-paper);
+}
+
+.playlist-series-group-heading strong {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.playlist-series-group-heading span {
+  color: var(--archive-muted);
+  font-size: 11px;
+}
+
+.playlist-series-group > .playlist-item {
+  border-radius: 7px;
+}
+
 .playlist-select {
   display: grid;
   grid-template-columns: 144px minmax(0, 1fr);

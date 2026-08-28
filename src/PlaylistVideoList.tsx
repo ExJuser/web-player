@@ -15,6 +15,7 @@ import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import { joinLocalFilePath } from "./mediaPathUtils";
+import { extractFilenameSeriesCode } from "./playerSeriesUtils";
 
 type PlaylistVideoListProps = {
   currentVideoId: string | null;
@@ -121,7 +122,19 @@ export function PlaylistVideoList({
       aria-label="播放列表"
       onScroll={onScroll}
     >
-      {pagedPlaylistVideos.map((video) => {
+      {groupPlaylistVideos(pagedPlaylistVideos, playlistSortMode).map((group) => {
+        if (group.length > 1) {
+          const code = extractFilenameSeriesCode(group[0].name);
+          return (
+            <div className="playlist-series-group" key={`filename-series:${code}:${group[0].id}`} role="group" aria-label={`${code} 系列，共 ${group.length} 部影片`}>
+              <div className="playlist-series-group-heading"><strong>{code} 系列</strong><span>{group.length} 部影片</span></div>
+              {group.map((video) => renderVideo(video))}
+            </div>
+          );
+        }
+        return renderVideo(group[0]);
+
+        function renderVideo(video: VideoItem) {
         const isActive = video.id === currentVideoId;
         const progress = progressStore[video.id];
         const isCompleted = Boolean(progress?.completed);
@@ -172,6 +185,7 @@ export function PlaylistVideoList({
             onThumbnailError={onThumbnailError}
           />
         );
+        }
       })}
       <PlaylistEmptyState
         homeMediaModeLabel={homeMediaModeLabel}
@@ -188,4 +202,15 @@ export function PlaylistVideoList({
       />
     </div>
   );
+}
+
+function groupPlaylistVideos(videos: VideoItem[], sortMode: PlaylistSortMode) {
+  if (sortMode !== "name") return videos.map((video) => [video]);
+  return videos.reduce<VideoItem[][]>((groups, video) => {
+    const code = extractFilenameSeriesCode(video.name);
+    const previous = groups.at(-1);
+    if (code && previous && extractFilenameSeriesCode(previous[0].name) === code) previous.push(video);
+    else groups.push([video]);
+    return groups;
+  }, []);
 }
