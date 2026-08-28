@@ -922,6 +922,10 @@ export default function App() {
   const [videoRenameError, setVideoRenameError] = useState("");
   const [isVideoRenamePending, setIsVideoRenamePending] = useState(false);
   const pendingRenamedVideoRef = useRef<{ rootId: string; relativePath: string } | null>(null);
+  const preservedPlaylistPageRef = useRef<number | null>(null);
+  const preservePlaylistPageDuringDataApplyRef = useRef(false);
+  const skipNextPlaylistAutoScrollRef = useRef(false);
+  const skipNextPlaylistAutoScrollTimerRef = useRef<number | null>(null);
   const [playbackHighlightDeleteCandidate, setPlaybackHighlightDeleteCandidate] = useState<{
     videoId: string;
     highlightId: string;
@@ -2031,7 +2035,9 @@ export default function App() {
   );
   const visibleVideoIndexById = useMemo(() => createVideoIndexById(visibleVideos), [visibleVideos]);
   const playlistPageCount = Math.max(1, Math.ceil(visibleVideos.length / playlistPageSize));
-  const visiblePlaylistPage = Math.min(Math.max(playlistPage, 1), playlistPageCount);
+  const visiblePlaylistPage = preservedPlaylistPageRef.current !== null
+    ? preservedPlaylistPageRef.current
+    : Math.min(Math.max(playlistPage, 1), playlistPageCount);
   const pagedPlaylistStartIndex = visibleVideos.length ? (visiblePlaylistPage - 1) * playlistPageSize : 0;
   const pagedPlaylistVideos = useMemo(
     () => visibleVideos.slice(pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),
@@ -2070,6 +2076,7 @@ export default function App() {
     playlistItemIdsKey: pagedPlaylistVideoIdsKey,
     playlistPageSize,
     playlistRef,
+    skipNextAutoScrollRef: skipNextPlaylistAutoScrollRef,
     setPlaylistPage,
     visibleVideoIndexById,
   });
@@ -2095,6 +2102,7 @@ export default function App() {
     [currentVideoId, visibleVideos],
   );
   useEffect(() => {
+    if (preservedPlaylistPageRef.current !== null) return;
     setPlaylistPage((page) => Math.min(Math.max(page, 1), playlistPageCount));
   }, [playlistPageCount]);
   useEffect(() => {
@@ -3736,6 +3744,7 @@ export default function App() {
     setIsSeriesMode,
     setMessage,
     setPlaylistPage,
+    preservePlaylistPageRef: preservePlaylistPageDuringDataApplyRef,
     setPlaylistPageSize,
     setPlaylistSortMode,
     setPlaybackMode,
@@ -3810,6 +3819,9 @@ export default function App() {
     const playbackTimeBeforeRename = videoRef.current?.currentTime ?? 0;
     setVideoRenameError("");
     setIsVideoRenamePending(true);
+    preservedPlaylistPageRef.current = playlistPageBeforeRename;
+    preservePlaylistPageDuringDataApplyRef.current = true;
+    skipNextPlaylistAutoScrollRef.current = true;
     try {
       if (!video.mediaRootId) throw new Error("当前视频缺少媒体库信息，无法定位磁盘文件。");
       const result = await fetchJson<{ relativePath?: string }>("/api/media/video/rename", { method: "POST", body: JSON.stringify({ rootId: video.mediaRootId, relativePath: video.relativePath, newName: videoRenameValue }) });
@@ -3817,8 +3829,11 @@ export default function App() {
       setVideoRenameCandidate(null);
       setMessage(`已重命名为《${videoRenameValue.trim()}》`);
       await loadGlobalMediaLibrary();
-      setPlaylistPage(playlistPageBeforeRename);
-      setPlaylistPageInput(String(playlistPageBeforeRename));
+      if (skipNextPlaylistAutoScrollTimerRef.current !== null) window.clearTimeout(skipNextPlaylistAutoScrollTimerRef.current);
+      skipNextPlaylistAutoScrollTimerRef.current = window.setTimeout(() => {
+        skipNextPlaylistAutoScrollRef.current = false;
+        skipNextPlaylistAutoScrollTimerRef.current = null;
+      }, 1000);
       const renamedVideo = videosRef.current.find((item) => item.mediaRootId === video.mediaRootId && item.relativePath === result.relativePath);
       if (renamedVideo) {
         const store = await loadGlobalPlayerDataStore();
@@ -3834,8 +3849,17 @@ export default function App() {
           }, 100);
         }
       }
+      setPlaylistPage(playlistPageBeforeRename);
+      setPlaylistPageInput(String(playlistPageBeforeRename));
+      preservedPlaylistPageRef.current = null;
+      preservePlaylistPageDuringDataApplyRef.current = false;
     } catch (error) {
       setVideoRenameError(error instanceof Error ? error.message : "重命名失败。");
+      preservedPlaylistPageRef.current = null;
+      preservePlaylistPageDuringDataApplyRef.current = false;
+      skipNextPlaylistAutoScrollRef.current = false;
+      if (skipNextPlaylistAutoScrollTimerRef.current !== null) window.clearTimeout(skipNextPlaylistAutoScrollTimerRef.current);
+      skipNextPlaylistAutoScrollTimerRef.current = null;
     } finally {
       setIsVideoRenamePending(false);
     }

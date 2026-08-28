@@ -12,6 +12,7 @@ type UsePlaylistScrollControllerOptions = {
   playlistRef: RefObject<HTMLDivElement | null>;
   setPlaylistPage: Dispatch<SetStateAction<number>>;
   visibleVideoIndexById: Map<string, number>;
+  skipNextAutoScrollRef?: { current: boolean };
 };
 
 const playlistAutoScrollDurationMs = 700;
@@ -25,6 +26,7 @@ export function usePlaylistScrollController({
   playlistRef,
   setPlaylistPage,
   visibleVideoIndexById,
+  skipNextAutoScrollRef,
 }: UsePlaylistScrollControllerOptions) {
   const playlistAutoScrollTimerRef = useRef<number | null>(null);
   const playlistScrollFrameRef = useRef<number | null>(null);
@@ -118,13 +120,17 @@ export function usePlaylistScrollController({
   useEffect(() => {
     if (!currentVideoId || !playlistRef.current) return;
     if (isScanning) return;
+    if (skipNextAutoScrollRef?.current) {
+      lastPlaylistAutoScrollKeyRef.current = currentVideoId;
+      return;
+    }
     const autoScrollKey = currentVideoId;
     if (lastPlaylistAutoScrollKeyRef.current === autoScrollKey) return;
     lastPlaylistAutoScrollKeyRef.current = autoScrollKey;
     if (Date.now() - lastPlaylistUserScrollAtRef.current < playlistRecentUserScrollThresholdMs) return;
 
     scrollToCurrentPlaylistItem();
-  }, [currentVideoId, isScanning, playlistRef, scrollToCurrentPlaylistItem]);
+  }, [currentVideoId, isScanning, playlistRef, scrollToCurrentPlaylistItem, skipNextAutoScrollRef]);
 
   const markPlaylistUserScroll = useCallback((event?: React.UIEvent<HTMLDivElement>) => {
     const element = event?.currentTarget ?? playlistRef.current;

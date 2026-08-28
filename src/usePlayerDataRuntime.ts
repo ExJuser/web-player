@@ -158,6 +158,7 @@ type UseApplyPlayerDataStoreOptions = {
   setIsPlaylistSortReversed: Dispatch<SetStateAction<boolean>>;
   setIsSeriesMode: Dispatch<SetStateAction<boolean>>;
   setPlaylistPage: Dispatch<SetStateAction<number>>;
+  preservePlaylistPageRef?: { current: boolean };
   setPlaylistPageSize: Dispatch<SetStateAction<number>>;
   setPlaylistSortMode: Dispatch<SetStateAction<PlaylistSortMode>>;
   setPlaybackMode: Dispatch<SetStateAction<PlaybackMode>>;
@@ -214,6 +215,7 @@ export function useApplyPlayerDataStore({
   setIsPlaylistSortReversed,
   setIsSeriesMode,
   setPlaylistPage,
+  preservePlaylistPageRef,
   setPlaylistPageSize,
   setPlaylistSortMode,
   setPlaybackMode,
@@ -273,7 +275,7 @@ export function useApplyPlayerDataStore({
     setPlaybackMode(nextDataStore.preferences.playbackMode);
     setSeekStep(nextDataStore.preferences.seekStep);
     setHoldPlaybackRate(nextDataStore.preferences.holdPlaybackRate);
-    setPlaylistPage(1);
+    if (!preservePlaylistPageRef?.current) setPlaylistPage(1);
     setShortcuts(nextDataStore.preferences.shortcuts);
     setHomeMediaMode(nextDataStore.preferences.homeMediaMode);
     setIsSeriesMode(nextDataStore.preferences.isSeriesMode);
