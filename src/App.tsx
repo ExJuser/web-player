@@ -920,6 +920,7 @@ export default function App() {
   const [videoRenameValue, setVideoRenameValue] = useState("");
   const [videoRenameError, setVideoRenameError] = useState("");
   const [isVideoRenamePending, setIsVideoRenamePending] = useState(false);
+  const pendingRenamedVideoRef = useRef<{ rootId: string; relativePath: string } | null>(null);
   const [playbackHighlightDeleteCandidate, setPlaybackHighlightDeleteCandidate] = useState<{
     videoId: string;
     highlightId: string;
@@ -3808,11 +3809,10 @@ export default function App() {
     try {
       if (!video.mediaRootId) throw new Error("当前视频缺少媒体库信息，无法定位磁盘文件。");
       const result = await fetchJson<{ relativePath?: string }>("/api/media/video/rename", { method: "POST", body: JSON.stringify({ rootId: video.mediaRootId, relativePath: video.relativePath, newName: videoRenameValue }) });
+      if (result.relativePath) pendingRenamedVideoRef.current = { rootId: video.mediaRootId, relativePath: result.relativePath };
       setVideoRenameCandidate(null);
       setMessage(`已重命名为《${videoRenameValue.trim()}》`);
       await loadGlobalMediaLibrary();
-      const renamedVideo = videosRef.current.find((item) => item.mediaRootId === video.mediaRootId && item.relativePath === result.relativePath);
-      if (renamedVideo) setCurrentVideoId(renamedVideo.id);
     } catch (error) {
       setVideoRenameError(error instanceof Error ? error.message : "重命名失败。");
     } finally {
@@ -3939,6 +3939,16 @@ export default function App() {
   useEffect(() => {
     if (appRoute.kind !== "player" || !hasInitialMediaLoadSettled) return;
     if (!videos.some((video) => video.id === appRoute.videoId)) {
+      const pendingRename = pendingRenamedVideoRef.current;
+      const renamedVideo = pendingRename
+        ? videos.find((video) => video.mediaRootId === pendingRename.rootId && video.relativePath === pendingRename.relativePath)
+        : null;
+      if (renamedVideo) {
+        pendingRenamedVideoRef.current = null;
+        setCurrentVideoId(renamedVideo.id);
+        updateAppRoute({ kind: "player", videoId: renamedVideo.id }, { replace: true });
+        return;
+      }
       setCurrentVideoId(null);
       updateAppRoute({ kind: "home" }, { replace: true });
       return;
