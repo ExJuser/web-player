@@ -1355,6 +1355,95 @@ button {
   height: 34px;
 }
 
+/* 播放器顶部信息轨：把影片身份、详情入口和工具操作组织成一条独立的媒体控制带。 */
+.app-shell:not(.home-view) .player-top-rail {
+  position: relative;
+  min-height: 42px;
+  padding: 5px 6px 5px 10px;
+  gap: 12px;
+  border: 1px solid #2d3743;
+  border-radius: 8px;
+  background: #1a2027;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
+.app-shell:not(.home-view) .player-top-rail::before {
+  width: 3px;
+  height: 22px;
+  flex: none;
+  border-radius: 2px;
+  background: #23b8d8;
+  box-shadow: 0 0 12px rgba(35, 184, 216, 0.42);
+  content: "";
+}
+
+.app-shell:not(.home-view) .player-top-rail .video-summary {
+  align-items: center;
+  gap: 11px;
+}
+
+.app-shell:not(.home-view) .player-top-rail .video-metadata-card {
+  width: 108px;
+  min-height: 30px;
+  max-height: 30px;
+}
+
+.app-shell:not(.home-view) .player-top-rail .video-metadata-summary {
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 0 10px;
+  border-color: #384452;
+  border-radius: 5px;
+  background: #222a33;
+  color: #d7e0e8;
+  letter-spacing: 0.02em;
+}
+
+.app-shell:not(.home-view) .player-top-rail .video-metadata-summary svg {
+  color: #63c8de;
+}
+
+.app-shell:not(.home-view) .player-top-rail .player-top-current-title {
+  position: relative;
+  padding-left: 12px;
+  color: #f1f5f7;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.app-shell:not(.home-view) .player-top-rail .player-top-current-title::before {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 1px;
+  background: #3b4652;
+  content: "";
+}
+
+.app-shell:not(.home-view) .player-top-rail .top-actions {
+  gap: 5px;
+  padding-left: 8px;
+  border-left: 1px solid #303a46;
+}
+
+.app-shell:not(.home-view) .player-top-rail .top-home-button,
+.app-shell:not(.home-view) .player-top-rail .theme-toggle {
+  border-color: #384452;
+  background: #222a33;
+  color: #cbd5de;
+}
+
+.app-shell:not(.home-view) .player-top-rail .top-home-button:hover,
+.app-shell:not(.home-view) .player-top-rail .top-home-button:focus-visible,
+.app-shell:not(.home-view) .player-top-rail .theme-toggle:hover,
+.app-shell:not(.home-view) .player-top-rail .theme-toggle:focus-visible {
+  border-color: #4bbbd4;
+  background: #263743;
+  color: #e9fbff;
+}
+
 .icon-button.privacy-toggle.active {
   border-color: #00a1d6;
   background: #07394a;
@@ -12353,6 +12442,52 @@ button {
   border-color: #00a1d6;
   background: #e1f5fd;
   color: #005f86;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail {
+  border-color: #cbd6df;
+  background: #f3f6f8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 5px 16px rgba(37, 54, 68, 0.08);
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail::before,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail::before {
+  background: #008fb1;
+  box-shadow: none;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .video-metadata-summary,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .video-metadata-summary {
+  border-color: #c7d3dd;
+  background: #e8eef2;
+  color: #263746;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .video-metadata-summary svg,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .video-metadata-summary svg {
+  color: #007b9a;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .player-top-current-title,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .player-top-current-title {
+  color: #1e2b38;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .player-top-current-title::before,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .player-top-current-title::before,
+.app-shell.theme-light:not(.home-view) .player-top-rail .top-actions,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .top-actions {
+  border-color: #d2dce4;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .top-home-button,
+.app-shell.theme-light:not(.home-view) .player-top-rail .theme-toggle,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .top-home-button,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .theme-toggle {
+  border-color: #c7d3dd;
+  background: #ffffff;
+  color: #3a4a58;
 }
 
 @media (hover: hover) {
