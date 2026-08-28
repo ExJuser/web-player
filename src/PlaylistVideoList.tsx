@@ -50,6 +50,7 @@ type PlaylistVideoListProps = {
   createVideoTitle: (video: VideoItem) => string;
   onCopyPath: (video: VideoItem, localPath: string) => void;
   onDelete: (video: VideoItem) => void;
+  onRename: (video: VideoItem) => void;
   onClearSearch: () => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onOpenRating: (video: VideoItem) => void;
@@ -95,6 +96,7 @@ export function PlaylistVideoList({
   createVideoTitle,
   onCopyPath,
   onDelete,
+  onRename,
   onClearSearch,
   onFavoriteToggle,
   onOpenRating,
@@ -154,6 +156,7 @@ export function PlaylistVideoList({
             localPath={localPath}
             onCopyPath={onCopyPath}
             onDelete={onDelete}
+            onRename={onRename}
             onFavoriteToggle={onFavoriteToggle}
             onOpenRating={onOpenRating}
             onOpenTagEditor={onOpenTagEditor}

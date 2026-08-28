@@ -108,6 +108,7 @@ type PlaylistPanelProps = {
   onCommitPlaylistPageInput: () => void;
   onCopyPath: (video: VideoItem, localPath: string) => void;
   onDeleteVideo: (video: VideoItem) => void;
+  onRenameVideo: (video: VideoItem) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onOpenBangumiSubject: () => void;
   onOpenRating: (video: VideoItem) => void;
@@ -215,6 +216,7 @@ export function PlaylistPanel({
   onCommitPlaylistPageInput,
   onCopyPath,
   onDeleteVideo,
+  onRenameVideo,
   onFavoriteToggle,
   onOpenBangumiSubject,
   onOpenRating,
@@ -390,6 +392,7 @@ export function PlaylistPanel({
         onClearSearch={onClearPlaylistSearch}
         onCopyPath={onCopyPath}
         onDelete={onDeleteVideo}
+        onRename={onRenameVideo}
         onFavoriteToggle={onFavoriteToggle}
         onOpenRating={onOpenRating}
         onOpenTagEditor={onOpenTagEditor}

@@ -420,6 +420,7 @@ import { WatchActivitySection } from "./WatchActivitySection";
 import { ActorEditDialog } from "./ActorEditDialog";
 import { LazyFeatureBoundary } from "./LazyFeatureBoundary";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
+import { RenameVideoDialog } from "./RenameVideoDialog";
 
 const loadActorDashboard = () => import("./ActorDashboardSection");
 const loadMosaicStudio = () => import("./MosaicStudioSection");
@@ -915,6 +916,10 @@ export default function App() {
   const [videoDeleteCandidate, setVideoDeleteCandidate] = useState<VideoItem | null>(null);
   const [videoDeleteError, setVideoDeleteError] = useState("");
   const [isVideoDeletePending, setIsVideoDeletePending] = useState(false);
+  const [videoRenameCandidate, setVideoRenameCandidate] = useState<VideoItem | null>(null);
+  const [videoRenameValue, setVideoRenameValue] = useState("");
+  const [videoRenameError, setVideoRenameError] = useState("");
+  const [isVideoRenamePending, setIsVideoRenamePending] = useState(false);
   const [playbackHighlightDeleteCandidate, setPlaybackHighlightDeleteCandidate] = useState<{
     videoId: string;
     highlightId: string;
@@ -3788,6 +3793,32 @@ export default function App() {
     setVideoDeleteCandidate(video);
     setVideoDeleteError("");
   }, []);
+
+  const requestRenameVideo = useCallback((video: VideoItem) => {
+    setVideoRenameCandidate(video);
+    setVideoRenameValue(video.name);
+    setVideoRenameError("");
+  }, []);
+
+  const confirmRenameVideo = useCallback(async () => {
+    if (!videoRenameCandidate || isVideoRenamePending) return;
+    const video = videoRenameCandidate;
+    setVideoRenameError("");
+    setIsVideoRenamePending(true);
+    try {
+      if (!video.mediaRootId) throw new Error("当前视频缺少媒体库信息，无法定位磁盘文件。");
+      const result = await fetchJson<{ relativePath?: string }>("/api/media/video/rename", { method: "POST", body: JSON.stringify({ rootId: video.mediaRootId, relativePath: video.relativePath, newName: videoRenameValue }) });
+      setVideoRenameCandidate(null);
+      setMessage(`已重命名为《${videoRenameValue.trim()}》`);
+      await loadGlobalMediaLibrary();
+      const renamedVideo = videosRef.current.find((item) => item.mediaRootId === video.mediaRootId && item.relativePath === result.relativePath);
+      if (renamedVideo) setCurrentVideoId(renamedVideo.id);
+    } catch (error) {
+      setVideoRenameError(error instanceof Error ? error.message : "重命名失败。");
+    } finally {
+      setIsVideoRenamePending(false);
+    }
+  }, [fetchJson, isVideoRenamePending, loadGlobalMediaLibrary, videoRenameCandidate, videoRenameValue]);
 
   const clearPendingProgressSave = useCallback(() => {
     if (saveTimerRef.current) {
@@ -7653,6 +7684,7 @@ export default function App() {
             scrollPlaylistToTop("auto");
           }}
           onDeleteVideo={requestDeleteVideo}
+          onRenameVideo={requestRenameVideo}
           onFavoriteToggle={toggleFavorite}
           onOpenBangumiSubject={openBangumiSubject}
           onOpenRating={openVideoRatingDialog}
@@ -7775,6 +7807,20 @@ export default function App() {
         },
         onConfirm: () => void confirmDeletePhotoAlbum(),
       }}
+    />
+    <RenameVideoDialog
+      isOpen={Boolean(videoRenameCandidate)}
+      currentName={videoRenameCandidate?.name ?? ""}
+      value={videoRenameValue}
+      error={videoRenameError}
+      isPending={isVideoRenamePending}
+      onChange={setVideoRenameValue}
+      onClose={() => {
+        if (isVideoRenamePending) return;
+        setVideoRenameCandidate(null);
+        setVideoRenameError("");
+      }}
+      onConfirm={() => void confirmRenameVideo()}
     />
     <DeleteConfirmDialog
       isOpen={Boolean(photoMediaRootRemoveCandidate)}

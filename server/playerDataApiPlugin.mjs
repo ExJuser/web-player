@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
@@ -321,6 +321,8 @@ function classifyClientRequestError(error) {
     || message.startsWith("Unsupported video file.")
     || message.startsWith("Unsupported photo file.")
     || message.startsWith("Resolved video path is outside")
+    || message.startsWith("请输入有效的影片文件名")
+    || message.startsWith("目标文件名已存在")
     || message.startsWith("Resolved photo album path is outside")
     || message.startsWith("Browser media libraries need a configured local absolute path")
     || message.includes("需要先配置本机路径")
@@ -453,6 +455,32 @@ async function deleteMediaVideo(config, payload) {
   }
   await rm(videoPath, { force: false });
   return { deleted: true };
+}
+
+async function renameMediaVideo(config, payload) {
+  const root = findMediaRoot(config, payload?.rootId);
+  if (!root) throw new Error("Unknown media root.");
+  if (root.source === "browser" && !root.localPath) {
+    throw new Error("浏览器添加的媒体库需要配置本机路径后才能重命名磁盘文件。");
+  }
+  const relativePath = typeof payload?.relativePath === "string" ? payload.relativePath : "";
+  const newName = typeof payload?.newName === "string" ? payload.newName.trim() : "";
+  if (!newName || newName === "." || newName === ".." || /[\\/\0]/u.test(newName)) {
+    throw new Error("请输入有效的影片文件名。");
+  }
+  const sourcePath = resolveVideoPathFromConfig(config, payload?.rootId, relativePath);
+  await ensureFileExists(sourcePath);
+  const targetPath = path.join(path.dirname(sourcePath), newName);
+  if (targetPath === sourcePath) return { renamed: false, relativePath };
+  try {
+    await ensureFileExists(targetPath);
+    throw new Error("目标文件名已存在。");
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  await rename(sourcePath, targetPath);
+  const normalizedRelativePath = path.join(path.dirname(relativePath), newName).replace(/\\/gu, "/");
+  return { renamed: true, relativePath: normalizedRelativePath, name: newName };
 }
 
 async function deletePhotoImage(config, payload) {
@@ -1377,6 +1405,12 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       if (url.pathname === "/api/media/video" && request.method === "DELETE") {
         const payload = await parseJsonBody(request);
         sendJson(response, 200, await deleteMediaVideo(await loadAppConfig(), payload));
+        return;
+      }
+
+      if (url.pathname === "/api/media/video/rename" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        sendJson(response, 200, await renameMediaVideo(await loadAppConfig(), payload));
         return;
       }
 

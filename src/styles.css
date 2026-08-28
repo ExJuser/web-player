@@ -10376,6 +10376,19 @@ button {
   width: min(560px, 100%);
 }
 
+.dialog-text-input {
+  grid-column: 1 / -1;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid #46505e;
+  border-radius: 6px;
+  background: #101318;
+  color: #f2f5f8;
+  font: inherit;
+}
+
 .episode-duplicate-meta.severity-edit {
   border-color: rgba(243, 184, 71, 0.36);
   color: #ffd68a;

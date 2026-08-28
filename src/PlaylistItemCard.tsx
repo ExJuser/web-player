@@ -1,4 +1,4 @@
-import { CheckCircle2, Copy, Heart, MoreHorizontal, Play, RotateCcw, Star, Tags, Trash2 } from "lucide-react";
+import { CheckCircle2, Copy, FilePenLine, Heart, MoreHorizontal, Play, RotateCcw, Star, Tags, Trash2 } from "lucide-react";
 import { memo, useCallback, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
@@ -33,6 +33,7 @@ type PlaylistItemCardProps = {
   localPath?: string | null;
   onCopyPath: (video: VideoItem, localPath: string) => void;
   onDelete: (video: VideoItem) => void;
+  onRename: (video: VideoItem) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onOpenRating: (video: VideoItem) => void;
   onOpenTagEditor: (video: VideoItem) => void;
@@ -65,6 +66,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   localPath,
   onCopyPath,
   onDelete,
+  onRename,
   onFavoriteToggle,
   onOpenRating,
   onOpenTagEditor,
@@ -195,6 +197,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
         <summary aria-label="影片操作" title="影片操作"><MoreHorizontal size={17} /></summary>
         <div className="episode-action-menu-popover" onKeyDown={handlePopoverKeyDown}>
           <div className="episode-action-group">
+            <button type="button" onClick={() => onRename(video)}><FilePenLine size={15} />重命名影片</button>
             <button type="button" onClick={() => onFavoriteToggle(video)}>
               <Heart size={15} fill={isFavorite ? "currentColor" : "none"} />
               {isFavorite ? "取消收藏" : "收藏影片"}
