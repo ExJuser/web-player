@@ -8337,6 +8337,10 @@ button {
   flex: 1;
 }
 
+.control-tools-menu > summary {
+  list-style: none;
+}
+
 .player-options-menu {
   position: relative;
   flex: 0 0 auto;

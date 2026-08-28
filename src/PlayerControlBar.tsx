@@ -1,4 +1,5 @@
 import type { CSSProperties, FocusEventHandler, MouseEventHandler, PointerEventHandler, Ref } from "react";
+import { SlidersHorizontal } from "lucide-react";
 
 import { PlayerMediaActionControls } from "./PlayerMediaActionControls";
 import { PlayerOptionControls } from "./PlayerOptionControls";
@@ -320,7 +321,12 @@ export function PlayerControlBar({
           />
         </div>
 
-        <div className="control-secondary-strip">
+        <details className="control-tools-menu" data-dismiss-on-outside>
+          <summary aria-label="打开播放工具"><SlidersHorizontal size={17} aria-hidden="true" /><span>播放工具</span></summary>
+          <div className="control-secondary-strip" role="group" aria-label="播放工具">
+          <section className="control-tool-group" aria-labelledby="control-tool-playback">
+            <strong id="control-tool-playback">播放与字幕</strong>
+            <div>
           <PlayerOptionControls
             hasCompatibleMedia={currentVideoHasCompatibleMedia}
             hasCurrentVideo={hasCurrentVideo}
@@ -341,7 +347,6 @@ export function PlayerControlBar({
             onChangeSubtitleStyle={onChangeSubtitleStyle}
             onDeleteCompatibleMedia={onDeleteCompatibleMedia}
           />
-
           <PlayerMediaActionControls
             canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
             canRestoreWithLada={canRestoreWithLada}
@@ -371,7 +376,39 @@ export function PlayerControlBar({
             onOpenTagDialog={onOpenTagDialog}
             onProbeEmbeddedSubtitles={onProbeEmbeddedSubtitles}
           />
-        </div>
+            </div>
+          </section>
+          <section className="control-tool-group" aria-labelledby="control-tool-view">
+            <strong id="control-tool-view">画面与辅助</strong>
+            <div>
+          <PlayerViewControls
+            hasCurrentVideo={hasCurrentVideo}
+            isCinemaMode={isCinemaMode}
+            isPrivacyMode={isPrivacyMode}
+            normalizedVideoRotation={normalizedVideoRotation}
+            showStartFromHighEnergy={homeMediaMode === "special"}
+            startFromHighEnergy={startFromHighEnergy}
+            primaryOnly={false}
+            secondaryOnly={true}
+            onRotateVideo={onRotateVideo}
+            onToggleCinemaMode={onToggleCinemaMode}
+            onToggleFullscreen={onToggleFullscreen}
+            onToggleMultiView={onToggleMultiView}
+            onTogglePictureInPicture={onTogglePictureInPicture}
+            onTogglePrivacyMode={onTogglePrivacyMode}
+            onToggleShortcutDialog={onToggleShortcutDialog}
+            onToggleStartFromHighEnergy={onToggleStartFromHighEnergy}
+          />
+            </div>
+          </section>
+          {canRecordEmission ? (
+            <section className="control-tool-group" aria-labelledby="control-tool-record">
+              <strong id="control-tool-record">记录与统计</strong>
+              <div><SpecialStatsControl disabled={!hasCurrentVideo} stats={currentVideoSpecialStats} onRecordEmission={onRecordEmission} /></div>
+            </section>
+          ) : null}
+          </div>
+        </details>
         <span className="control-spacer" />
 
         <div className="control-primary-view">
@@ -390,12 +427,10 @@ export function PlayerControlBar({
             onTogglePrivacyMode={onTogglePrivacyMode}
             onToggleShortcutDialog={onToggleShortcutDialog}
             onToggleStartFromHighEnergy={onToggleStartFromHighEnergy}
+            primaryOnly={true}
+            secondaryOnly={false}
           />
         </div>
-
-        {canRecordEmission ? (
-          <SpecialStatsControl disabled={!hasCurrentVideo} stats={currentVideoSpecialStats} onRecordEmission={onRecordEmission} />
-        ) : null}
       </div>
     </div>
   );
