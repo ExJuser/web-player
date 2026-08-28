@@ -335,7 +335,7 @@ export function SpecialInsightsCard({
 
         <aside className="special-preference-panel" aria-labelledby="special-preference-title">
           <div className="special-preference-heading">
-            <div><span>Preference facets</span><h3 id="special-preference-title">偏好切面</h3></div>
+            <div><span>偏好维度</span><h3 id="special-preference-title">偏好切面</h3></div>
             <small>{insights.summary.taggedVideos} 个影片已打标签</small>
           </div>
           <section className="special-facet-card" aria-labelledby="special-actor-facet-title">

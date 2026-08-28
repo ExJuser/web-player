@@ -346,7 +346,7 @@ export function ActorDashboardSection({
             <StoredActorCover actorId={selected.actor.id} actorName={selected.actor.name} fallbackVideo={selected.representativeVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={selectedActorCoverVersion} />
           </div>
           <div className="actor-profile-copy">
-            <span className="actor-archive-eyebrow">Cast profile</span>
+            <span className="actor-archive-eyebrow">演员档案</span>
             <h1>{selected.actor.name}</h1>
             <p>由 {selected.videos.length} 部影片组成的个人放映档案。</p>
             <span className="actor-card-tags actor-profile-tags">
@@ -356,7 +356,7 @@ export function ActorDashboardSection({
           </div>
         </header>
         <div className="actor-section-heading">
-          <div><span className="actor-archive-eyebrow">Filmography ledger</span><h2>出演目录</h2></div>
+          <div><span className="actor-archive-eyebrow">影片目录</span><h2>出演目录</h2></div>
           <p>点击影片开始播放；维护操作保留在卡片底部。</p>
         </div>
         <div className="actor-video-grid actor-filmography-grid">
@@ -410,7 +410,7 @@ export function ActorDashboardSection({
       <section className="actor-dashboard actor-archive actor-unresolved" aria-label="待归档片目">
         <div className="actor-detail-toolbar"><button className="secondary-button" type="button" onClick={() => setShowUnresolved(false)}><ArrowLeft size={16} /> 返回演员档案</button></div>
         <header className="actor-archive-hero actor-unresolved-hero">
-          <div><span className="actor-archive-eyebrow">Unfiled titles</span><h1>待归档片目</h1><p>这些影片尚未关联演员，可逐一补全人物资料。</p></div>
+          <div><span className="actor-archive-eyebrow">待整理片目</span><h1>待归档片目</h1><p>这些影片尚未关联演员，可逐一补全人物资料。</p></div>
           <div className="actor-unresolved-count"><span>等待整理</span><strong>{unresolvedVideos.length}</strong><small>部影片</small></div>
         </header>
         <div className="actor-video-grid actor-unresolved-grid">
@@ -458,7 +458,7 @@ export function ActorDashboardSection({
         </div>
       </header>
       <div className="actor-toolbar">
-        <div className="actor-toolbar-copy"><span className="actor-archive-eyebrow">Directory search</span><strong>目录检索</strong></div>
+        <div className="actor-toolbar-copy"><span className="actor-archive-eyebrow">档案检索</span><strong>目录检索</strong></div>
         <label><Search size={16} /><input value={query} aria-label="搜索演员姓名或别名" placeholder="搜索演员姓名或别名" onChange={(event) => setQuery(event.target.value)} /></label>
         <div className="actor-sort-controls"><ControlSelect label="" ariaLabel="演员排序字段" value={sort} options={[{ value: "explore", label: "每日探索" }, { value: "count", label: "影片数" }, { value: "playCount", label: "播放次数" }, { value: "duration", label: "时长" }, { value: "emissionCount", label: "发射次数" }, { value: "name", label: "姓名" }, { value: "recent", label: "最近影片" }]} onChange={setSort} className="actor-sort-control" />{sort === "explore" ? <button className="secondary-button actor-shuffle-button" type="button" disabled={!visibleActorCards.length} title="更换演员顺序和自动封面" onClick={showNextActorBatch}><Shuffle size={15} /> 换一批</button> : <ControlSelect label="" ariaLabel="演员排序方向" value={sortDirection} options={[{ value: "desc", label: "降序" }, { value: "asc", label: "升序" }]} onChange={setSortDirection} className="actor-sort-direction-control" />}<ControlSelect label="" ariaLabel="演员每页数量" value={actorPageSize} options={actorPageSizeOptions.map((pageSize) => ({ value: pageSize, label: `每页 ${pageSize} 名` }))} onChange={setActorPageSize} className="actor-page-size-control" /></div>
       </div>
@@ -474,7 +474,7 @@ export function ActorDashboardSection({
             <ActorCreditStrip entry={entry} formatDuration={formatDuration} formatRelativeTime={formatRelativeTime} />
           </span>
         </button>;
-      })}</div> : <div className="actor-empty-state"><span className="actor-archive-eyebrow">No matching records</span><h2>没有找到演员</h2><p>尝试缩短关键词，或清空搜索后浏览全部档案。</p></div>}
+      })}</div> : <div className="actor-empty-state"><span className="actor-archive-eyebrow">暂无匹配档案</span><h2>没有找到演员</h2><p>尝试缩短关键词，或清空搜索后浏览全部档案。</p></div>}
       {actorPageCount > 1 ? <div className="pagination-controls actor-pagination"><button className="secondary-button" type="button" disabled={actorPage <= 1} onClick={() => setActorPage((value) => value - 1)}>上一页</button><span>第 {actorPage} / {actorPageCount} 页</span><button className="secondary-button" type="button" disabled={actorPage >= actorPageCount} onClick={() => setActorPage((value) => value + 1)}>下一页</button></div> : null}
     </section>
   );

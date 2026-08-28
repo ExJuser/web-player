@@ -34,7 +34,7 @@ export function CreativeWorkshopSection({ onOpenFeature, onPreloadFeature }: Cre
   return (
     <section className="creative-workshop">
       <header className="creative-workshop-hero">
-        <span>Creative cinema workshop</span>
+        <span>影像创作工作台</span>
         <h2>把私人片库变成创作材料</h2>
         <p>这里不是播放器的附属统计，而是一组会使用整座媒体库、生成意外结果的影像实验。</p>
       </header>
