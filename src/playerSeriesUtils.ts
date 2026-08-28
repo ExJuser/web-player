@@ -1,9 +1,9 @@
 import { baseNameWithoutExtension } from "./mediaPathUtils";
 
-/** 从文件名提取常见影片番号系列前缀，例如 ABCD-1234、1PONDO-123。 */
+/** 从文件名提取带明确连字符的常见番号前缀，例如 ABCD-1234、1PONDO-123。 */
 export function extractFilenameSeriesCode(name: string) {
   const baseName = baseNameWithoutExtension(name).toUpperCase();
-  const match = baseName.match(/(?:^|[^A-Z0-9])([A-Z0-9]{2,10})(?:[-_ ]?)(\d{2,5})(?=$|[^0-9])/u);
+  const match = baseName.match(/(?:^|[^A-Z0-9])([A-Z0-9]{2,10})-(\d{2,5})(?=$|[^0-9])/u);
   return match && /[A-Z]/u.test(match[1]) ? match[1] : null;
 }
 
