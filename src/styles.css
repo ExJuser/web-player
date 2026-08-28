@@ -1,8 +1,15 @@
 :root {
   color: #f5f7fb;
   background: #14161a;
-  font-family:
-    Inter, "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Typography roles: one stable Chinese UI face, one technical data face, one reading face. */
+  --font-ui: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-data: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  --font-reading: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --text-size-body: 14px;
+  --text-leading-body: 1.5;
+  font-family: var(--font-ui);
+  font-size: var(--text-size-body);
+  line-height: var(--text-leading-body);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -42,6 +49,8 @@ body {
   min-height: 100vh;
   overflow: hidden;
   background: #14161a;
+  font-family: var(--font-ui);
+  line-height: var(--text-leading-body);
 }
 
 .feature-loading,
@@ -81,6 +90,7 @@ button,
 input,
 select {
   font: inherit;
+  font-family: var(--font-ui);
 }
 
 button {
@@ -281,7 +291,7 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 19px;
   font-weight: 800;
   letter-spacing: 0.14em;
@@ -290,7 +300,7 @@ button {
 .recommendation-feed-header span,
 .recommendation-feed-header p {
   color: var(--feed-muted);
-  font-family: "Cascadia Mono", "SFMono-Regular", monospace;
+  font-family: var(--font-data);
   font-size: 11px;
 }
 
@@ -346,7 +356,7 @@ button {
   z-index: 1;
   left: 18px;
   color: rgba(223, 231, 230, 0.38);
-  font-family: "Cascadia Mono", "SFMono-Regular", monospace;
+  font-family: var(--font-data);
   font-size: 9px;
   letter-spacing: 0.14em;
   pointer-events: none;
@@ -457,7 +467,7 @@ button {
 
 .recommendation-feed-count strong {
   color: rgba(223, 231, 230, 0.22);
-  font-family: "Cascadia Mono", "SFMono-Regular", monospace;
+  font-family: var(--font-data);
   font-size: 34px;
   font-weight: 400;
   line-height: 0.8;
@@ -471,7 +481,7 @@ button {
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--feed-paper);
-  font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: clamp(22px, 2.2vw, 32px);
   font-weight: 800;
   line-height: 1.16;
@@ -567,7 +577,7 @@ button {
   border-color: transparent;
   background: transparent;
   color: var(--feed-muted);
-  font-family: "Cascadia Mono", "SFMono-Regular", monospace;
+  font-family: var(--font-data);
   font-size: 11px;
   padding-left: 2px;
   padding-right: 2px;
@@ -582,7 +592,7 @@ button {
 .recommendation-feed-shortcuts {
   margin: 2px 0 0;
   color: var(--feed-muted);
-  font-family: "Cascadia Mono", "SFMono-Regular", monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   line-height: 1.6;
   letter-spacing: 0.04em;
@@ -634,7 +644,7 @@ button {
 .recommendation-feed-volume span {
   min-width: 32px;
   color: var(--feed-muted);
-  font-family: "Cascadia Mono", "SFMono-Regular", monospace;
+  font-family: var(--font-data);
   font-size: 10px;
   text-align: right;
 }
@@ -1687,7 +1697,7 @@ button {
   background: transparent !important;
   background-color: transparent !important;
   color: #f8fafc !important;
-  font-family: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif !important;
+  font-family: var(--font-ui) !important;
   font-size: 16px !important;
   font-weight: 600 !important;
   line-height: 1.25 !important;
@@ -1706,15 +1716,15 @@ button {
 .video-element.subtitle-size-32::cue { font-size: 32px !important; }
 
 .video-element.subtitle-font-sans-serif::cue {
-  font-family: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif !important;
+  font-family: var(--font-ui) !important;
 }
 
 .video-element.subtitle-font-serif::cue {
-  font-family: Georgia, "Songti SC", SimSun, serif !important;
+  font-family: var(--font-reading) !important;
 }
 
 .video-element.subtitle-font-monospace::cue {
-  font-family: "Cascadia Mono", Consolas, "Microsoft YaHei", monospace !important;
+  font-family: var(--font-data) !important;
 }
 
 .video-element.subtitle-weight-400::cue { font-weight: 400 !important; }
@@ -3211,13 +3221,13 @@ button {
   background: rgba(10, 13, 17, 0.84);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   color: #f5f7fb;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-data);
   backdrop-filter: blur(8px);
 }
 
 .home-resume-frame-timecode span {
   color: #9aa5b3;
-  font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -3294,7 +3304,7 @@ button {
 
 .home-resume-copy .home-resume-identity h2 {
   overflow: hidden;
-  font-family: "Bahnschrift SemiCondensed", "Arial Narrow", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-ui);
   font-size: clamp(34px, 2.4vw, 42px);
   font-weight: 700;
   line-height: 1.08;
@@ -3439,7 +3449,7 @@ button {
 
 .home-resume-timeline-time {
   color: #7f8a99;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -3837,7 +3847,7 @@ button {
   gap: 6px;
   margin-bottom: 6px;
   color: #79dfff;
-  font-family: "Cascadia Code", "Consolas", monospace;
+  font-family: var(--font-data);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -3847,7 +3857,7 @@ button {
 .photo-empty-state h2 {
   margin: 0;
   color: #f5f7fb;
-  font-family: "Bahnschrift SemiCondensed", "Arial Narrow", sans-serif;
+  font-family: var(--font-ui);
   letter-spacing: -0.02em;
 }
 
@@ -3990,13 +4000,13 @@ button {
 }
 
 .photo-stats strong {
-  font-family: "Bahnschrift SemiCondensed", "Arial Narrow", sans-serif;
+  font-family: var(--font-ui);
   font-size: 23px;
   font-variant-numeric: tabular-nums;
 }
 
 .photo-stats span {
-  font-family: "Cascadia Code", "Consolas", monospace;
+  font-family: var(--font-data);
   font-size: 10px;
   letter-spacing: 0.06em;
 }
@@ -6982,7 +6992,7 @@ button {
   display: block;
   overflow: hidden;
   color: #aab1bd;
-  font-family: "Cascadia Code", "Consolas", monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -8593,7 +8603,7 @@ button {
 .playlist-archive-heading strong {
   margin-top: 0;
   color: var(--archive-paper);
-  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  font-family: var(--font-ui);
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -8649,7 +8659,7 @@ button {
   border-radius: 5px;
   background: var(--archive-amber);
   color: #1c140b;
-  font-family: "Noto Serif SC", "Source Han Serif SC", serif;
+  font-family: var(--font-ui);
   font-weight: 800;
 }
 
@@ -9069,7 +9079,7 @@ button {
   aspect-ratio: 16 / 9;
   background: #24313b;
   color: var(--segment-accent);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 13px;
   font-weight: 700;
 }
@@ -9122,7 +9132,7 @@ button {
   gap: 5px;
   margin-top: 4px;
   color: #778894;
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
@@ -9263,7 +9273,7 @@ button {
   border-radius: 4px;
   background: #263442;
   color: #aebbc5;
-  font-family: "Noto Serif SC", "Source Han Serif SC", serif;
+  font-family: var(--font-ui);
   font-size: 10px;
   font-weight: 800;
 }
@@ -10152,7 +10162,7 @@ button {
   justify-content: center;
   background: rgba(4, 7, 10, 0.78);
   color: #f4f6f5;
-  font-family: "IBM Plex Mono", "Cascadia Mono", "SFMono-Regular", monospace;
+  font-family: var(--font-data);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -11041,7 +11051,7 @@ button {
 .media-root-path-preview code {
   overflow: hidden;
   color: #dce2ec;
-  font-family: "Cascadia Code", "Consolas", monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -17903,7 +17913,7 @@ button {
 .home-cache-status-card .home-section-header h2,
 .rating-filter-card .home-section-header h2,
 .duplicate-video-card .home-section-header h2 {
-  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  font-family: var(--font-ui);
   font-weight: 700;
 }
 
@@ -18250,7 +18260,7 @@ button {
 .actor-archive-eyebrow,
 .actor-card-index {
   color: var(--archive-cyan);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.16em;
@@ -18284,7 +18294,7 @@ button {
 .actor-empty-state h2 {
   margin: 0;
   color: var(--archive-paper);
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+  font-family: var(--font-reading);
   font-weight: 700;
 }
 
@@ -18348,7 +18358,7 @@ button {
 .actor-archive-index strong,
 .actor-unresolved-count strong {
   color: var(--archive-amber);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 26px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -18379,7 +18389,7 @@ button {
 
 .actor-toolbar-copy strong {
   color: var(--archive-paper);
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+  font-family: var(--font-reading);
   font-size: 18px;
 }
 
@@ -18504,7 +18514,7 @@ button {
   border-color: color-mix(in srgb, var(--archive-paper) 22%, transparent);
   border-radius: 3px;
   color: var(--archive-paper);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   background: color-mix(in srgb, var(--archive-night) 86%, transparent);
   backdrop-filter: blur(8px);
@@ -18530,7 +18540,7 @@ button {
 
 .actor-archive .actor-card-heading strong {
   color: var(--archive-paper);
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+  font-family: var(--font-reading);
   font-size: clamp(21px, 1.7vw, 27px);
   letter-spacing: -0.025em;
   line-height: 1.1;
@@ -18538,7 +18548,7 @@ button {
 
 .actor-archive .actor-card-heading small {
   color: color-mix(in srgb, var(--archive-paper) 48%, transparent);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   letter-spacing: 0.06em;
 }
@@ -18582,7 +18592,7 @@ button {
 .actor-credit-strip small,
 .actor-credit-strip strong {
   overflow: hidden;
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -18744,7 +18754,7 @@ button {
 .actor-archive .actor-video-card > button > strong,
 .actor-video-copy > strong {
   color: var(--archive-paper);
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+  font-family: var(--font-reading);
   font-size: 18px;
   line-height: 1.35;
 }
@@ -18756,7 +18766,7 @@ button {
 .actor-archive .actor-video-playback-stats {
   gap: 6px 14px;
   color: color-mix(in srgb, var(--archive-paper) 50%, transparent);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 12px;
 }
 
@@ -18771,7 +18781,7 @@ button {
   border: 1px solid color-mix(in srgb, var(--archive-cyan) 28%, transparent);
   border-radius: 3px;
   color: var(--archive-cyan);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   background: color-mix(in srgb, var(--archive-cyan) 8%, transparent);
 }
 
@@ -18837,13 +18847,13 @@ button {
 
 .actor-pagination {
   padding-top: 4px;
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
 }
 
 .actor-archive .actor-infinite-loader {
   border-top: 1px solid color-mix(in srgb, var(--archive-paper) 10%, transparent);
   color: color-mix(in srgb, var(--archive-paper) 48%, transparent);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
 }
 
 .app-shell.theme-light .actor-archive .actor-card,
@@ -19196,7 +19206,7 @@ button {
 .explore-section-eyebrow,
 .special-preference-heading span {
   color: var(--archive-cyan);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-family: var(--font-data);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.18em;
@@ -19209,7 +19219,7 @@ button {
 .special-preference-heading h3 {
   margin: 0;
   color: var(--archive-paper);
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+  font-family: var(--font-reading);
   font-weight: 700;
 }
 
@@ -19234,7 +19244,7 @@ button {
   padding: 11px 14px;
   border: 1px dashed color-mix(in srgb, var(--archive-amber) 58%, transparent);
   color: color-mix(in srgb, var(--archive-paper) 64%, transparent);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -19328,7 +19338,7 @@ button {
   margin: 0;
   overflow: hidden;
   color: var(--archive-paper);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: clamp(20px, 1.8vw, 28px);
   font-variant-numeric: tabular-nums;
   font-weight: 750;
@@ -19354,7 +19364,7 @@ button {
   height: 36px;
   border-left-color: color-mix(in srgb, var(--archive-paper) 12%, transparent);
   color: color-mix(in srgb, var(--archive-paper) 56%, transparent);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   letter-spacing: 0.04em;
 }
@@ -19412,7 +19422,7 @@ button {
 
 .explore-overview .watch-activity-month-header {
   color: var(--archive-paper);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 13px;
   letter-spacing: 0.05em;
 }
@@ -19452,7 +19462,7 @@ button {
   border-radius: 1px;
   background: color-mix(in srgb, var(--archive-night) 78%, transparent);
   color: color-mix(in srgb, var(--archive-paper) 78%, transparent);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
 }
 
 .watch-activity-detail {
@@ -19472,7 +19482,7 @@ button {
   padding-bottom: 10px;
   border-bottom: 1px solid color-mix(in srgb, var(--archive-paper) 11%, transparent);
   color: color-mix(in srgb, var(--archive-paper) 54%, transparent);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -19485,7 +19495,7 @@ button {
 .watch-activity-detail h3 {
   margin: 0;
   color: var(--archive-paper);
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+  font-family: var(--font-reading);
   font-size: 23px;
 }
 
@@ -19560,7 +19570,7 @@ button {
 
 .explore-overview .special-insight-subtle {
   color: color-mix(in srgb, var(--archive-paper) 52%, transparent);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: 12px;
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -19654,7 +19664,7 @@ button {
   border-radius: 3px;
   background: color-mix(in srgb, var(--archive-amber) 14%, transparent);
   color: var(--archive-amber);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
 }
 
 .explore-overview .special-insight-row-copy strong {
@@ -19846,7 +19856,7 @@ button {
   margin: 0;
   overflow: hidden;
   color: var(--archive-paper);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-data);
   font-size: clamp(20px, 1.8vw, 28px);
   font-variant-numeric: tabular-nums;
   font-weight: 750;
