@@ -1,10 +1,53 @@
 import { baseNameWithoutExtension } from "./mediaPathUtils";
 
-/** 从文件名提取带明确连字符的常见番号前缀，例如 ABCD-1234、1PONDO-123。 */
+const ignoredIdPatterns = [
+  /(144|240|360|480|720|1080)P/giu,
+  /[24]K/giu,
+  /\w{3,10}\.(?:COM|NET|APP|XYZ)/giu,
+  /CARIB(?:BEANCOM)?/giu,
+  /[^A-Z\d](?:F?HD|LT)[^A-Z\d]/giu,
+];
+
+/** 按 JavSP avid.py 的优先级从文件名提取完整番号。 */
+export function extractFilenameAvid(name: string): string | null {
+  const original = baseNameWithoutExtension(name).toUpperCase();
+  const normalized = ignoredIdPatterns.reduce((value, pattern) => value.replace(pattern, " "), original);
+  const search = (pattern: RegExp, format: (match: RegExpExecArray) => string = (match) => match[0]) => {
+    const match = pattern.exec(normalized);
+    pattern.lastIndex = 0;
+    return match ? format(match) : null;
+  };
+
+  if (normalized.includes("FC2")) {
+    const match = search(/FC2[^A-Z\d]{0,5}(?:PPV[^A-Z\d]{0,5})?(\d{5,7})/u, (value) => `FC2-${value[1]}`);
+    if (match) return match;
+  }
+  const special = search(/HEYDOUGA[-_]*(\d{4})[-_]0?(\d{3,5})/u, (match) => `HEYDOUGA-${match[1]}-${match[2]}`)
+    ?? search(/(?:HEY)[-_]*(\d{4})[-_]0?(\d{3,5})/u, (match) => `HEYDOUGA-${match[1]}-${match[2]}`)
+    ?? search(/GETCHU[-_]*(\d+)/u, (match) => `GETCHU-${match[1]}`)
+    ?? search(/GYUTTO-(\d+)/u, (match) => `GYUTTO-${match[1]}`)
+    ?? search(/259LUXU-(\d+)/u, (match) => `259LUXU-${match[1]}`)
+    ?? search(/(MKB?D)[-_]*(S\d{2,3})|(MK3D2DBD|S2M|S2MBD)[-_]*(\d{2,3})/u, (match) => match[1] ? `${match[1]}-${match[2]}` : `${match[3]}-${match[4]}`)
+    ?? search(/IBW[-_](\d{2,5}Z)/u, (match) => `IBW-${match[1]}`)
+    ?? search(/([A-Z]{2,10})[-_](\d{2,5})/u, (match) => `${match[1]}-${match[2]}`);
+  if (special) return special;
+
+  return search(/(RED[01]\d\d|SKY[0-3]\d\d|EX00[01]\d)/u)
+    ?? search(/T[23]8[-_]\d{3}/u)
+    ?? search(/(?:N\d{4}|K\d{4})/u)
+    ?? search(/R18-?\d{3}/u)
+    ?? search(/\d{6}[-_]\d{2,3}/u)
+    ?? search(/(?:^|[^A-Z0-9])([A-Z]{2,})(\d{2,5})(?=$|[^A-Z0-9])/u, (match) => `${match[1]}-${match[2]}`)
+    ?? (normalized.includes(")(") ? extractFilenameAvid(normalized.replaceAll(")(", "-")) : null);
+}
+
+/** 返回番号的系列前缀；无法可靠识别时不参与系列分组。 */
 export function extractFilenameSeriesCode(name: string) {
-  const baseName = baseNameWithoutExtension(name).toUpperCase();
-  const match = baseName.match(/(?:^|[^A-Z0-9])([A-Z0-9]{2,10})-(\d{2,5})(?=$|[^0-9])/u);
-  return match && /[A-Z]/u.test(match[1]) ? match[1] : null;
+  const avid = extractFilenameAvid(name);
+  if (!avid) return null;
+  const match = avid.match(/^([A-Z][A-Z\d]{1,9})-/u);
+  if (match) return match[1];
+  return /^(?:RED|SKY|EX|N|K)\d/u.test(avid) ? avid.replace(/\d.*$/u, "") : null;
 }
 
 export type SeriesVideo = {
