@@ -4,6 +4,7 @@ import { PlaylistEmptyState } from "./PlaylistEmptyState";
 import { PlaylistItemCard } from "./PlaylistItemCard";
 import type {
   ProgressStore,
+  PlaylistSortMode,
   VideoCommentStore,
   VideoItem,
   VideoRatingStore,
@@ -31,7 +32,9 @@ type PlaylistVideoListProps = {
   modeFilteredVideoCount: number;
   pagedPlaylistVideos: VideoItem[];
   playlistIndexById: Map<string, number>;
+  playlistSortMode: PlaylistSortMode;
   playlistThumbnailStore: PlaylistThumbnailStore;
+  videoStats: import("./playerTypes").VideoStatsStore;
   playlistRef: Ref<HTMLDivElement>;
   playlistScopeVideoCount: number;
   progressStore: ProgressStore;
@@ -77,7 +80,9 @@ export function PlaylistVideoList({
   modeFilteredVideoCount,
   pagedPlaylistVideos,
   playlistIndexById,
+  playlistSortMode,
   playlistThumbnailStore,
+  videoStats,
   playlistRef,
   playlistScopeVideoCount,
   progressStore,
@@ -141,7 +146,9 @@ export function PlaylistVideoList({
             isDeletePending={isVideoDeletePending}
             isFavorite={isFavorite}
             playlistIndex={playlistIndex}
+            playlistSortMode={playlistSortMode}
             playlistThumbnailStore={playlistThumbnailStore}
+            videoStats={videoStats}
             rating={rating}
             ratingComment={ratingComment}
             searchMatch={searchMatchesByVideoId.get(video.id)}

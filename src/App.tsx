@@ -7640,6 +7640,7 @@ export default function App() {
           playlistPageStartLabel={playlistPageStartLabel}
           playlistRef={playlistRef}
           playlistThumbnailStore={playlistThumbnailStore}
+          videoStats={videoStatsRef.current}
           playlistScopeVideoCount={playlistScopeVideos.length}
           playlistSearchMatchesByVideoId={playlistSearchResult.matchesByVideoId}
           playlistSearchQuery={playlistSearchQuery}

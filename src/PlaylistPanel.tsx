@@ -20,6 +20,7 @@ import type {
   VideoCommentStore,
   VideoItem,
   VideoRatingStore,
+  VideoStatsStore,
   VideoTagStore,
 } from "./playerTypes";
 
@@ -64,6 +65,7 @@ type PlaylistPanelProps = {
   playlistPageStartLabel: number;
   playlistRef: RefObject<HTMLDivElement | null>;
   playlistThumbnailStore: PlaylistThumbnailStore;
+  videoStats: VideoStatsStore;
   playlistScopeVideoCount: number;
   playlistSearchMatchesByVideoId: ReadonlyMap<string, PlaylistSearchMatch>;
   playlistSearchQuery: string;
@@ -172,6 +174,7 @@ export function PlaylistPanel({
   playlistPageStartLabel,
   playlistRef,
   playlistThumbnailStore,
+  videoStats,
   playlistScopeVideoCount,
   playlistSearchMatchesByVideoId,
   playlistSearchQuery,
@@ -374,6 +377,8 @@ export function PlaylistPanel({
         playlistIndexById={playlistIndexById}
         playlistRef={playlistRef}
         playlistThumbnailStore={playlistThumbnailStore}
+        playlistSortMode={playlistSortMode}
+        videoStats={videoStats}
         playlistScopeVideoCount={playlistScopeVideoCount}
         progressStore={progressStore}
         seriesTitleByVideoId={seriesTitleByVideoId}

@@ -2,10 +2,10 @@ import { CheckCircle2, Copy, FilePenLine, Heart, MoreHorizontal, Play, RotateCcw
 import { memo, useCallback, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
-import { formatTime } from "./playerFormatUtils";
-import type { PlaybackProgress, VideoItem } from "./playerTypes";
+import { formatFileSize, formatModifiedTime, formatTime } from "./playerFormatUtils";
+import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore } from "./playerTypes";
 import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
-import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
+import { createVideoStatsKey, type DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 
@@ -18,7 +18,9 @@ type PlaylistItemCardProps = {
   isDeletePending: boolean;
   isFavorite: boolean;
   playlistIndex: number;
+  playlistSortMode: PlaylistSortMode;
   playlistThumbnailStore: PlaylistThumbnailStore;
+  videoStats: VideoStatsStore;
   rating?: number;
   ratingComment?: string;
   searchMatch?: PlaylistSearchMatch;
@@ -51,7 +53,9 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   isDeletePending,
   isFavorite,
   playlistIndex,
+  playlistSortMode,
   playlistThumbnailStore,
+  videoStats,
   rating,
   ratingComment,
   searchMatch,
@@ -94,6 +98,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   const versionLabel = versionMeta
     ? versionMeta.role === "original" ? "原版" : versionMeta.role === "edit" ? "剪辑版" : "修复版"
     : null;
+  const sortMeta = getPlaylistSortMeta(video, videoStats[createVideoStatsKey(video)], playlistSortMode);
 
   const handlePopoverKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const buttons = Array.from(
@@ -152,6 +157,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
             <small className="episode-parent-path">{parentPath}</small>
             {seriesTitle ? <small className="episode-series">{seriesTitle}</small> : null}
             {versionMeta ? <span className={`episode-version-badge version-${versionMeta.role}`}>{versionLabel}</span> : null}
+            {sortMeta ? <small className="episode-sort-meta">{sortMeta}</small> : null}
           </span>
           <TagChips tags={tags} actorTags={actorTags} systemTags={systemTags} compact adaptive />
           {searchMatch?.reasons.length ? <SearchMatchReasons match={searchMatch} /> : null}
@@ -228,6 +234,22 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
     </div>
   );
 });
+
+function getPlaylistSortMeta(video: VideoItem, stats: VideoStatsStore[string] | undefined, mode: PlaylistSortMode) {
+  if (mode === "size") return `大小 ${formatFileSize(video.size)}`;
+  if (mode === "name") return `文件名 ${video.name}`;
+  if (mode === "path") return `路径 ${video.relativePath}`;
+  if (mode === "modified") return `修改时间 ${formatModifiedTime(video.lastModified)}`;
+  if (mode === "playedDuration") return `播放时长 ${formatTime(stats?.totalPlayedSeconds ?? 0)}`;
+  if (mode === "playIntensity") {
+    const duration = stats?.durationSeconds || video.duration || 0;
+    const intensity = duration > 0 ? (stats?.totalPlayedSeconds ?? 0) / duration : 0;
+    return `播放强度 ${Math.round(intensity * 100)}%`;
+  }
+  if (mode === "playCount") return `播放次数 ${stats?.playCount ?? 0} 次`;
+  if (mode === "emissionCount") return `发射次数 ${stats?.emissionCount ?? 0} 次`;
+  return null;
+}
 
 function highlightSearchTerms(text: string, terms: string[]) {
   const escapedTerms = terms
