@@ -1,7 +1,7 @@
 import { collator, mediaScanBatchDelay, mediaScanBatchSize } from "./playerConstants";
 import type { MediaCollection, MediaScanBatch, PlaybackProgress, PlaylistSortMode, ProgressStore, SubtitleItem, VideoItem, VideoPlayability, VideoStatsStore } from "./playerTypes";
 import { createVideoStatsKey } from "./playerUiState";
-import { extractFilenameAvid } from "./playerSeriesUtils";
+import { extractFilenameSeriesCode } from "./playerSeriesUtils";
 
 const cjkNumberValues: Record<string, number> = {
   "\u96f6": 0,
@@ -138,8 +138,8 @@ function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, stats
   }
 
   if (mode === "name") {
-    const aRecognized = extractFilenameAvid(a.name) !== null;
-    const bRecognized = extractFilenameAvid(b.name) !== null;
+    const aRecognized = extractFilenameSeriesCode(a.name) !== null;
+    const bRecognized = extractFilenameSeriesCode(b.name) !== null;
     if (aRecognized !== bRecognized) return aRecognized ? -1 : 1;
   }
 
