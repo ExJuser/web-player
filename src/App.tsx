@@ -3805,6 +3805,9 @@ export default function App() {
   const confirmRenameVideo = useCallback(async () => {
     if (!videoRenameCandidate || isVideoRenamePending) return;
     const video = videoRenameCandidate;
+    const playlistPageBeforeRename = visiblePlaylistPage;
+    const wasPlayingBeforeRename = isPlaying;
+    const playbackTimeBeforeRename = videoRef.current?.currentTime ?? 0;
     setVideoRenameError("");
     setIsVideoRenamePending(true);
     try {
@@ -3814,19 +3817,29 @@ export default function App() {
       setVideoRenameCandidate(null);
       setMessage(`已重命名为《${videoRenameValue.trim()}》`);
       await loadGlobalMediaLibrary();
+      setPlaylistPage(playlistPageBeforeRename);
+      setPlaylistPageInput(String(playlistPageBeforeRename));
       const renamedVideo = videosRef.current.find((item) => item.mediaRootId === video.mediaRootId && item.relativePath === result.relativePath);
       if (renamedVideo) {
         const store = await loadGlobalPlayerDataStore();
         const migratedStore = migrateVideoDataById(store, video.id, renamedVideo.id);
         applyPlayerDataStore(migratedStore);
         await saveGlobalPlayerDataStore(migratedStore);
+        if (wasPlayingBeforeRename || playbackTimeBeforeRename > 0) {
+          window.setTimeout(() => {
+            const element = videoRef.current;
+            if (!element || currentVideoIdRef.current !== renamedVideo.id) return;
+            if (playbackTimeBeforeRename > 0) element.currentTime = playbackTimeBeforeRename;
+            if (wasPlayingBeforeRename) element.play().catch(() => undefined);
+          }, 100);
+        }
       }
     } catch (error) {
       setVideoRenameError(error instanceof Error ? error.message : "重命名失败。");
     } finally {
       setIsVideoRenamePending(false);
     }
-  }, [applyPlayerDataStore, fetchJson, isVideoRenamePending, loadGlobalMediaLibrary, saveGlobalPlayerDataStore, videoRenameCandidate, videoRenameValue]);
+  }, [applyPlayerDataStore, fetchJson, isPlaying, isVideoRenamePending, loadGlobalMediaLibrary, saveGlobalPlayerDataStore, videoRenameCandidate, videoRenameValue, visiblePlaylistPage]);
 
   const clearPendingProgressSave = useCallback(() => {
     if (saveTimerRef.current) {
