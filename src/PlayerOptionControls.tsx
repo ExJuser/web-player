@@ -90,7 +90,7 @@ export function PlayerOptionControls({
   }, [isOpen]);
 
   return (
-    <div className={`player-options-menu ${isOpen ? "open" : ""}`} ref={menuRef}>
+    <div className="player-options-menu" ref={menuRef}>
       <button
         className={`icon-button ${isOpen ? "active" : ""}`}
         type="button"
