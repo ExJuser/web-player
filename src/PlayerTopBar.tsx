@@ -114,6 +114,24 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
 
   return (
     <header className={`top-bar${isPlayerTopRail ? " player-top-rail" : ""}`} ref={ref}>
+      <nav className="top-workspace-nav" aria-label="当前工作区">
+        {!isPrivacyMode && isHomeViewVisible && canShowExplore ? (
+          <button className="secondary-button top-home-button" type="button" onClick={onShowExplore} onFocus={onPreloadExplore} onMouseEnter={onPreloadExplore}>
+            <Compass size={17} />探索
+          </button>
+        ) : null}
+        {!isPrivacyMode && isHomeViewVisible && videoCount ? (
+          <button className="secondary-button top-home-button" type="button" onClick={onShowFeed}><Clapperboard size={17} />刷片</button>
+        ) : null}
+        {!isPrivacyMode && (videoCount || isExploreViewVisible) && !isHomeViewVisible ? (
+          <button className="secondary-button top-home-button" type="button" onClick={onShowHome}>首页</button>
+        ) : null}
+        {!isPrivacyMode && isHomeViewVisible ? (
+          <button className="secondary-button top-home-button" type="button" onClick={onShowPhotoAlbums} onFocus={onPreloadPhotoAlbums} onMouseEnter={onPreloadPhotoAlbums}>
+            <Images size={17} />看图
+          </button>
+        ) : null}
+      </nav>
       <div className={`video-summary${shouldShowMetadata ? " has-metadata" : ""}`}>
         {shouldShowMetadata ? (
           <>
@@ -214,25 +232,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
           <p className="current-video-title">{summaryFallbackText}</p>
         ) : null}
       </div>
-      <div className="top-actions" aria-label="工作区与工具">
-        <nav className="top-workspace-nav" aria-label="工作区">
-          {!isPrivacyMode && isHomeViewVisible && canShowExplore ? (
-            <button className="secondary-button top-home-button" type="button" onClick={onShowExplore} onFocus={onPreloadExplore} onMouseEnter={onPreloadExplore}>
-              <Compass size={17} />探索
-            </button>
-          ) : null}
-          {!isPrivacyMode && isHomeViewVisible && videoCount ? (
-            <button className="secondary-button top-home-button" type="button" onClick={onShowFeed}><Clapperboard size={17} />刷片</button>
-          ) : null}
-          {!isPrivacyMode && (videoCount || isExploreViewVisible) && !isHomeViewVisible ? (
-            <button className="secondary-button top-home-button" type="button" onClick={onShowHome}>首页</button>
-          ) : null}
-          {!isPrivacyMode && isHomeViewVisible ? (
-            <button className="secondary-button top-home-button" type="button" onClick={onShowPhotoAlbums} onFocus={onPreloadPhotoAlbums} onMouseEnter={onPreloadPhotoAlbums}>
-              <Images size={17} />看图
-            </button>
-          ) : null}
-        </nav>
+      <div className="top-actions" aria-label="管理与外观工具">
         <div className="top-management-tools" aria-label="媒体库与任务">
           {mediaProcessingTask ? (
             <button className="secondary-button highlight-montage-top-status" type="button" onClick={onOpenMediaProcessingTask} title={mediaProcessingTask.status}>

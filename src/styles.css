@@ -933,6 +933,7 @@ button {
   border-left: 1px solid #303a46;
 }
 
+.app-shell.home-view:not(.feed-view) .top-workspace-nav .top-home-button,
 .app-shell.home-view:not(.feed-view) .top-actions .top-home-button,
 .app-shell.home-view:not(.feed-view) .top-actions .theme-toggle {
   border-color: #384452;
@@ -940,6 +941,8 @@ button {
   color: #cbd5de;
 }
 
+.app-shell.home-view:not(.feed-view) .top-workspace-nav .top-home-button:hover,
+.app-shell.home-view:not(.feed-view) .top-workspace-nav .top-home-button:focus-visible,
 .app-shell.home-view:not(.feed-view) .top-actions .top-home-button:hover,
 .app-shell.home-view:not(.feed-view) .top-actions .top-home-button:focus-visible,
 .app-shell.home-view:not(.feed-view) .top-actions .theme-toggle:hover,
@@ -952,7 +955,12 @@ button {
 @media (min-width: 1281px) {
   .app-shell.home-view .top-bar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1150px) minmax(max-content, 1fr);
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, 1150px) minmax(max-content, 1fr);
+  }
+
+  .app-shell.home-view .top-workspace-nav {
+    grid-column: 1;
+    justify-self: start;
   }
 
   .app-shell.home-view .video-summary {
@@ -12647,6 +12655,7 @@ button {
   border-color: #d2dce4;
 }
 
+.app-shell.theme-light.home-view:not(.feed-view) .top-workspace-nav .top-home-button,
 .app-shell.theme-light.home-view:not(.feed-view) .top-actions .top-home-button,
 .app-shell.theme-light.home-view:not(.feed-view) .top-actions .theme-toggle,
 :root[data-theme="light"] .app-shell.home-view:not(.feed-view) .top-actions .top-home-button,
