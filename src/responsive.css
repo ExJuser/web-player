@@ -582,7 +582,9 @@ button,
     left: max(12px, env(safe-area-inset-left));
     width: auto;
     max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-}
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 
   .control-tools-menu > summary {
     min-height: 44px;
@@ -623,17 +625,21 @@ button,
   }
 
   .control-tools-menu .player-options-popover {
-    position: static;
-    width: 100%;
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+    left: auto;
+    width: min(320px, calc(100vw - 24px));
     box-sizing: border-box;
-    max-height: none;
-    overflow: visible;
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .control-tools-menu .player-options-menu {
     position: relative;
-    flex: 1 1 100%;
-    min-width: 0;
+    width: 100%;
+    min-width: 220px;
   }
 
   .control-tools-menu .player-options-menu > .icon-button {
