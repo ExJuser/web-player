@@ -624,18 +624,6 @@ button,
     overscroll-behavior: contain;
   }
 
-  /* Nested in the player-tools panel: anchor to its trigger, not the viewport. */
-  .control-tools-menu .player-options-popover {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
-    left: auto;
-    width: min(320px, calc(100vw - 28px));
-    max-height: min(420px, calc(100dvh - 120px));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
   .control-select-list {
     max-height: min(280px, calc(100dvh - 112px));
   }
