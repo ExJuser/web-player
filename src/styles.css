@@ -10283,6 +10283,13 @@ button {
   white-space: nowrap;
 }
 
+.playlist-item > .episode-progress {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  margin-top: 8px;
+}
+
 .episode-progress.compact {
   display: none;
   margin-top: 6px;
@@ -12746,6 +12753,12 @@ button {
 .episode-action-menu {
   position: relative;
   align-self: start;
+}
+
+.playlist-item > .episode-action-menu {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
 }
 
 .episode-action-menu > summary {
