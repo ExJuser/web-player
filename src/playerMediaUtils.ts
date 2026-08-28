@@ -1,7 +1,7 @@
 import { collator, mediaScanBatchDelay, mediaScanBatchSize } from "./playerConstants";
 import type { MediaCollection, MediaScanBatch, PlaybackProgress, PlaylistSortMode, ProgressStore, SubtitleItem, VideoItem, VideoPlayability, VideoStatsStore } from "./playerTypes";
 import { createVideoStatsKey } from "./playerUiState";
-import { extractFilenameAvid } from "./playerSeriesUtils";
+import { extractFilenameSeriesCode } from "./playerSeriesUtils";
 
 const cjkNumberValues: Record<string, number> = {
   "\u96f6": 0,
@@ -120,7 +120,9 @@ function isStatsPlaylistSortMode(mode: PlaylistSortMode) {
   return mode === "playedDuration" || mode === "playIntensity" || mode === "playCount" || mode === "emissionCount";
 }
 
-function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, statsStore: VideoStatsStore) {
+type FilenameSeriesCounts = ReadonlyMap<string, number>;
+
+function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, statsStore: VideoStatsStore, filenameSeriesCounts?: FilenameSeriesCounts) {
   if (mode === "modified") {
     return b.lastModified - a.lastModified || compareNaturalRelativePath(a.relativePath, b.relativePath);
   }
@@ -138,8 +140,10 @@ function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, stats
   }
 
   if (mode === "name") {
-    const aRecognized = extractFilenameAvid(a.name) !== null;
-    const bRecognized = extractFilenameAvid(b.name) !== null;
+    const aSeries = extractFilenameSeriesCode(a.name);
+    const bSeries = extractFilenameSeriesCode(b.name);
+    const aRecognized = Boolean(aSeries && (filenameSeriesCounts?.get(aSeries) ?? 0) > 1);
+    const bRecognized = Boolean(bSeries && (filenameSeriesCounts?.get(bSeries) ?? 0) > 1);
     if (aRecognized !== bRecognized) return aRecognized ? -1 : 1;
   }
 
@@ -151,20 +155,34 @@ function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, stats
 }
 
 export function getSortedVideos(videos: VideoItem[], mode: PlaylistSortMode, isReversed: boolean, statsStore: VideoStatsStore = {}) {
-  const sorted = [...videos].sort((a, b) => compareVideos(a, b, mode, statsStore));
+  const filenameSeriesCounts = new Map<string, number>();
+  if (mode === "name") {
+    videos.forEach((video) => {
+      const series = extractFilenameSeriesCode(video.name);
+      if (series) filenameSeriesCounts.set(series, (filenameSeriesCounts.get(series) ?? 0) + 1);
+    });
+  }
+  const sorted = [...videos].sort((a, b) => compareVideos(a, b, mode, statsStore, filenameSeriesCounts));
   return isReversed ? sorted.reverse() : sorted;
 }
 
 // 只需要排序结果首元素时（如初始选中第 1 个视频），用 O(n) 单遍求最值代替 O(n log n) 全量排序。
 // 2 万视频规模下全量排序约 240-360ms，单遍求首元素只需约 1/14 的比较次数。
 export function getFirstSortedVideo(videos: VideoItem[], mode: PlaylistSortMode, isReversed: boolean, statsStore: VideoStatsStore = {}) {
+  const filenameSeriesCounts = new Map<string, number>();
+  if (mode === "name") {
+    videos.forEach((video) => {
+      const series = extractFilenameSeriesCode(video.name);
+      if (series) filenameSeriesCounts.set(series, (filenameSeriesCounts.get(series) ?? 0) + 1);
+    });
+  }
   let best: VideoItem | null = null;
   for (const video of videos) {
     if (!best) {
       best = video;
       continue;
     }
-    const comparison = compareVideos(video, best, mode, statsStore);
+    const comparison = compareVideos(video, best, mode, statsStore, filenameSeriesCounts);
     if (isReversed ? comparison > 0 : comparison < 0) best = video;
   }
   return best;
