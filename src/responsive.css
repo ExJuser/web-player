@@ -625,30 +625,16 @@ button,
   }
 
   .control-tools-menu .player-options-popover {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(76px + env(safe-area-inset-bottom));
     left: auto;
     width: min(320px, calc(100vw - 24px));
+    max-height: none;
     box-sizing: border-box;
     max-height: calc(100dvh - 100px);
     overflow-y: auto;
     overscroll-behavior: contain;
-  }
-
-  .control-tools-menu .player-options-menu {
-    position: relative;
-    width: 100%;
-    min-width: 220px;
-  }
-
-  .control-tools-menu .player-options-menu > .icon-button {
-    min-width: 44px;
-  }
-
-  .control-tools-menu .player-options-grid .control-group,
-  .control-tools-menu .player-options-grid .control-select {
-    min-width: 0;
   }
 
   .control-select-list {
