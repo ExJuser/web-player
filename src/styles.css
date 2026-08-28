@@ -1,6 +1,14 @@
 :root {
   color: #f5f7fb;
   background: #14161a;
+  /* Semantic color language: cyan is action/selection, other hues carry one state each. */
+  --accent-primary: #2bb8d6;
+  --accent-selected: #2bb8d6;
+  --accent-progress: #43c8df;
+  --state-warning: #d39a4b;
+  --state-success: #36c98f;
+  --state-danger: #e05d6f;
+  --accent-creative: #9a86d8;
   /* Typography roles: one stable Chinese UI face, one technical data face, one reading face. */
   --font-ui: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
   --font-data: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
@@ -19,7 +27,7 @@
 }
 
 * {
-  scrollbar-color: rgba(0, 161, 214, 0.72) rgba(15, 18, 23, 0.42);
+  scrollbar-color: color-mix(in srgb, var(--accent-primary) 72%, transparent) rgba(15, 18, 23, 0.42);
   scrollbar-width: thin;
 }
 
@@ -36,11 +44,11 @@
 *::-webkit-scrollbar-thumb {
   border: 2px solid rgba(15, 18, 23, 0.42);
   border-radius: 999px;
-  background: rgba(0, 161, 214, 0.72);
+  background: color-mix(in srgb, var(--accent-primary) 72%, transparent);
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 181, 235, 0.9);
+  background: color-mix(in srgb, var(--accent-progress) 90%, transparent);
 }
 
 body {
@@ -106,8 +114,9 @@ button {
   --archive-shelf: #151e29;
   --archive-card: #1c2733;
   --archive-paper: #dce2df;
-  --archive-amber: #d79a4a;
-  --archive-cyan: #78aeb5;
+  /* Legacy component aliases kept stable while sharing the global semantic language. */
+  --archive-amber: var(--accent-primary);
+  --archive-cyan: var(--accent-primary);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, var(--player-column-width)) minmax(280px, var(--playlist-width));
@@ -211,8 +220,8 @@ button {
   --feed-panel: #141c25;
   --feed-paper: #dfe7e6;
   --feed-muted: #91a0ae;
-  --feed-cue: #d9a65a;
-  --feed-beam: #78aeb5;
+  --feed-cue: var(--accent-primary);
+  --feed-beam: var(--accent-selected);
   padding: 0;
   background: var(--feed-ink);
 }
@@ -740,8 +749,8 @@ button {
   --feed-panel: #f7f8f7;
   --feed-paper: #17212a;
   --feed-muted: #63717d;
-  --feed-cue: #a96c20;
-  --feed-beam: #397985;
+  --feed-cue: var(--accent-primary);
+  --feed-beam: var(--accent-selected);
 }
 
 .app-shell.theme-light .recommendation-feed-header,
@@ -6697,21 +6706,21 @@ button {
   align-content: start;
   min-width: 0;
   gap: 8px;
-  --tag-accent: #39d6ff;
-  --tag-accent-soft: rgba(57, 214, 255, 0.14);
-  --tag-accent-line: rgba(57, 214, 255, 0.42);
+  --tag-accent: var(--accent-primary);
+  --tag-accent-soft: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+  --tag-accent-line: color-mix(in srgb, var(--accent-primary) 42%, transparent);
 }
 
 .special-tag-chart-played {
-  --tag-accent: #f7bf45;
-  --tag-accent-soft: rgba(247, 191, 69, 0.13);
-  --tag-accent-line: rgba(247, 191, 69, 0.42);
+  --tag-accent: var(--state-warning);
+  --tag-accent-soft: color-mix(in srgb, var(--state-warning) 13%, transparent);
+  --tag-accent-line: color-mix(in srgb, var(--state-warning) 42%, transparent);
 }
 
 .special-tag-chart-emission {
-  --tag-accent: #ff6f9f;
-  --tag-accent-soft: rgba(255, 111, 159, 0.13);
-  --tag-accent-line: rgba(255, 111, 159, 0.4);
+  --tag-accent: var(--accent-creative);
+  --tag-accent-soft: color-mix(in srgb, var(--accent-creative) 13%, transparent);
+  --tag-accent-line: color-mix(in srgb, var(--accent-creative) 40%, transparent);
 }
 
 .special-tag-group > span {
@@ -12359,6 +12368,13 @@ button {
 }
 
 :root[data-theme="light"] {
+  --accent-primary: #168aa5;
+  --accent-selected: #168aa5;
+  --accent-progress: #117f99;
+  --state-warning: #a96c20;
+  --state-success: #18794f;
+  --state-danger: #b64052;
+  --accent-creative: #7258ae;
   color: #172033;
   background: #eef3f8;
 }
@@ -12368,6 +12384,13 @@ button {
 }
 
 .app-shell.theme-light {
+  --accent-primary: #168aa5;
+  --accent-selected: #168aa5;
+  --accent-progress: #117f99;
+  --state-warning: #a96c20;
+  --state-success: #18794f;
+  --state-danger: #b64052;
+  --accent-creative: #7258ae;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.86), transparent 260px),
     #eef3f8;
@@ -15595,15 +15618,15 @@ button {
   --archive-shelf: #e7edf0;
   --archive-card: #ffffff;
   --archive-paper: #1a2630;
-  --archive-amber: #b86f24;
-  --archive-cyan: #467f86;
+  --archive-amber: var(--accent-primary);
+  --archive-cyan: var(--accent-primary);
 }
 
 .app-shell.theme-light .playlist-panel,
 :root[data-theme="light"] .playlist-panel {
   border-color: #cbd6dc;
   background: var(--archive-night);
-  box-shadow: inset 3px 0 0 rgba(184, 111, 36, 0.14);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent-primary) 14%, transparent);
 }
 
 .app-shell.theme-light .high-energy-start-adjust > span,
