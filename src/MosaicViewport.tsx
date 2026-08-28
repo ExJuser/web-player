@@ -357,6 +357,11 @@ export function MosaicViewport({ assignments, columns, rows, previewUrl, sources
   }, [drawDetails]);
 
   useEffect(() => {
+    draw();
+    drawDetails();
+  }, [draw, drawDetails, transform]);
+
+  useEffect(() => {
     detailGenerationRef.current += 1;
     detailBitmapsRef.current.forEach((lease) => lease.release());
     detailBitmapsRef.current.clear();

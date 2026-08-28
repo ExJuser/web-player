@@ -16473,9 +16473,9 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  min-height: 190px;
-  margin-bottom: 18px;
-  padding: 32px 36px;
+  min-height: 142px;
+  margin-bottom: 14px;
+  padding: 22px 28px;
   overflow: hidden;
   border: 1px solid rgba(180, 139, 255, 0.28);
   border-radius: 28px;
@@ -16499,10 +16499,10 @@ button {
 
 .mosaic-studio-hero > * { position: relative; z-index: 1; }
 .mosaic-eyebrow { display: inline-flex; align-items: center; gap: 7px; color: #b9f4ff; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.mosaic-studio-hero h2 { max-width: 750px; margin: 10px 0 8px; font-size: clamp(27px, 4vw, 47px); line-height: 1.03; letter-spacing: -.04em; }
-.mosaic-studio-hero p { max-width: 700px; margin: 0; color: rgba(241, 237, 255, .7); line-height: 1.7; }
-.mosaic-hero-stat { display: grid; min-width: 150px; padding: 21px; border: 1px solid rgba(255,255,255,.13); border-radius: 22px; text-align: center; backdrop-filter: blur(12px); background: rgba(255,255,255,.06); }
-.mosaic-hero-stat strong { font-size: 32px; color: #c8f7ff; }
+.mosaic-studio-hero h2 { max-width: 750px; margin: 7px 0 5px; font-size: clamp(24px, 3.2vw, 39px); line-height: 1.03; letter-spacing: -.04em; }
+.mosaic-studio-hero p { max-width: 700px; margin: 0; color: rgba(241, 237, 255, .7); font-size: 13px; line-height: 1.5; }
+.mosaic-hero-stat { display: grid; min-width: 132px; padding: 14px 17px; border: 1px solid rgba(255,255,255,.13); border-radius: 17px; text-align: center; backdrop-filter: blur(12px); background: rgba(255,255,255,.06); }
+.mosaic-hero-stat strong { font-size: 27px; color: #c8f7ff; }
 .mosaic-hero-stat span { color: rgba(255,255,255,.62); font-size: 12px; }
 
 .mosaic-studio-layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; min-height: 720px; }
