@@ -15,8 +15,6 @@ type PlayerViewControlsProps = {
   onTogglePrivacyMode: () => void;
   onToggleShortcutDialog: () => void;
   onToggleStartFromHighEnergy: () => void;
-  primaryOnly?: boolean;
-  secondaryOnly?: boolean;
 };
 
 export function PlayerViewControls({
@@ -34,12 +32,10 @@ export function PlayerViewControls({
   onTogglePrivacyMode,
   onToggleShortcutDialog,
   onToggleStartFromHighEnergy,
-  primaryOnly = false,
-  secondaryOnly = false,
 }: PlayerViewControlsProps) {
   return (
     <>
-      {!primaryOnly && showStartFromHighEnergy ? (
+      {showStartFromHighEnergy ? (
         <label className={`control-toggle ${startFromHighEnergy ? "active" : ""}`} title="播放视频默认从高能片段开始">
           <input
             type="checkbox"
@@ -52,10 +48,10 @@ export function PlayerViewControls({
         </label>
       ) : null}
 
-      {!primaryOnly && <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo} title="画中画">
+      <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo} title="画中画">
         <PictureInPicture2 size={20} />
-      </button>}
-      {!primaryOnly && <button
+      </button>
+      <button
         className={`icon-button rotate-toggle ${normalizedVideoRotation ? "active" : ""}`}
         type="button"
         onClick={onRotateVideo}
@@ -65,14 +61,14 @@ export function PlayerViewControls({
         aria-pressed={normalizedVideoRotation !== 0}
       >
         <RotateCw size={20} />
-      </button>}
-      {!primaryOnly && <button className="icon-button view-control-secondary" type="button" onClick={onToggleShortcutDialog} title="快捷键帮助">
+      </button>
+      <button className="icon-button view-control-secondary" type="button" onClick={onToggleShortcutDialog} title="快捷键帮助">
         <Keyboard size={20} />
-      </button>}
-      {!primaryOnly && <button className="icon-button view-control-secondary" type="button" onClick={onToggleMultiView} title="多路播放" aria-label="进入多路播放">
+      </button>
+      <button className="icon-button view-control-secondary" type="button" onClick={onToggleMultiView} title="多路播放" aria-label="进入多路播放">
         <Grid2X2 size={20} />
-      </button>}
-      {!primaryOnly && <button
+      </button>
+      <button
         className={`icon-button privacy-toggle view-control-secondary ${isPrivacyMode ? "active" : ""}`}
         type="button"
         onClick={onTogglePrivacyMode}
@@ -80,8 +76,8 @@ export function PlayerViewControls({
         aria-pressed={isPrivacyMode}
       >
         <EyeOff size={20} />
-      </button>}
-      {!primaryOnly && <button
+      </button>
+      <button
         className={`icon-button cinema-toggle view-control-secondary ${isCinemaMode ? "active" : ""}`}
         type="button"
         onClick={onToggleCinemaMode}
@@ -90,10 +86,10 @@ export function PlayerViewControls({
         aria-pressed={isCinemaMode}
       >
         T
-      </button>}
-      {!secondaryOnly && <button className="icon-button fullscreen-toggle" type="button" onClick={onToggleFullscreen} disabled={!hasCurrentVideo} title="全屏" aria-label="全屏播放">
+      </button>
+      <button className="icon-button fullscreen-toggle" type="button" onClick={onToggleFullscreen} disabled={!hasCurrentVideo} title="全屏" aria-label="全屏播放">
         <Maximize size={20} />
-      </button>}
+      </button>
     </>
   );
 }

@@ -25,75 +25,6 @@ button,
   display: contents;
 }
 
-.control-tools-menu {
-  position: relative;
-  flex: 0 0 auto;
-}
-
-.control-tools-menu > summary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 30px;
-  padding: 0 10px;
-  border: 1px solid #344050;
-  border-radius: 6px;
-  background: #171d25;
-  color: #dce2ec;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 700;
-  list-style: none;
-  white-space: nowrap;
-}
-
-.control-tools-menu > summary::-webkit-details-marker { display: none; }
-.control-tools-menu[open] > summary,
-.control-tools-menu > summary:hover,
-.control-tools-menu > summary:focus-visible { border-color: rgba(215, 154, 74, 0.72); color: #f2c47f; background: #2a231b; }
-
-.control-tools-menu .control-secondary-strip {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 10px);
-  z-index: 20;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  width: min(660px, calc(100vw - 28px));
-  padding: 10px;
-  border: 1px solid #3a4654;
-  border-radius: 10px;
-  background: #101720;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.46);
-}
-
-.control-tool-group {
-  display: grid;
-  min-width: 0;
-  gap: 7px;
-}
-
-.control-tool-group + .control-tool-group {
-  padding-left: 10px;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.control-tool-group > strong {
-  color: #8d9aa8;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.control-tool-group > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-}
-
 /* The home rail changes the card width independently from the viewport. */
 .app-shell.home-view .home-primary-column {
   container-name: home-primary;
@@ -585,33 +516,6 @@ button,
     max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
-  }
-
-  .control-tools-menu > summary {
-    min-height: 44px;
-    padding: 0 12px;
-  }
-
-  .control-tools-menu .control-secondary-strip {
-    position: fixed;
-    right: max(12px, env(safe-area-inset-right));
-    bottom: max(12px, env(safe-area-inset-bottom));
-    left: max(12px, env(safe-area-inset-left));
-    width: auto;
-    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .control-tool-group {
-    width: 100%;
-    padding: 2px 0 10px;
-  }
-
-  .control-tool-group + .control-tool-group {
-    padding: 10px 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    border-left: 0;
   }
 
   .player-options-popover {
