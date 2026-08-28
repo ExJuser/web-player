@@ -10055,6 +10055,10 @@ button {
 
 .episode-meta-row .episode-parent-path {
   flex: 0 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .episode-meta-row .episode-series {
