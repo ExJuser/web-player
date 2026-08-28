@@ -46,7 +46,10 @@ export function extractFilenameSeriesCode(name: string) {
   const avid = extractFilenameAvid(name);
   if (!avid) return null;
   const match = avid.match(/^([A-Z][A-Z\d]{1,9})-/u);
-  if (match) return match[1];
+  if (match) {
+    const explicit = new RegExp(`(?:^|[^A-Z0-9])${match[1]}[-_]\\d{2,5}(?=$|[^0-9])`, "u");
+    if (explicit.test(baseNameWithoutExtension(name).toUpperCase())) return match[1];
+  }
   return /^(?:RED|SKY|EX|N|K)\d/u.test(avid) ? avid.replace(/\d.*$/u, "") : null;
 }
 
