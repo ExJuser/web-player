@@ -10035,18 +10035,22 @@ button {
 .episode-meta-row {
   display: flex;
   align-items: center;
+  align-content: flex-start;
   min-width: 0;
   gap: 6px;
   margin-top: 3px;
-  overflow: hidden;
-  white-space: nowrap;
+  overflow: visible;
+  flex-wrap: wrap;
+  white-space: normal;
 }
 
 .episode-meta-row small {
   min-width: 0;
   margin-top: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .episode-meta-row .episode-parent-path {
@@ -10054,9 +10058,16 @@ button {
 }
 
 .episode-meta-row .episode-series {
-  flex: 0 0 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.episode-meta-row .episode-sort-meta {
+  flex: 1 1 100%;
+  max-width: 100%;
+  color: #aeb8c4;
 }
 
 .episode-meta-row .episode-version-badge {
@@ -10220,8 +10231,10 @@ button {
 
 .playlist-item .rating-chip {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .episode-progress {
