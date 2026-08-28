@@ -401,12 +401,6 @@ export function PlayerControlBar({
           />
             </div>
           </section>
-          {canRecordEmission ? (
-            <section className="control-tool-group" aria-labelledby="control-tool-record">
-              <strong id="control-tool-record">记录与统计</strong>
-              <div><SpecialStatsControl disabled={!hasCurrentVideo} stats={currentVideoSpecialStats} onRecordEmission={onRecordEmission} /></div>
-            </section>
-          ) : null}
           </div>
         </details>
         <span className="control-spacer" />
@@ -431,6 +425,9 @@ export function PlayerControlBar({
             secondaryOnly={false}
           />
         </div>
+        {canRecordEmission ? (
+          <SpecialStatsControl disabled={!hasCurrentVideo} stats={currentVideoSpecialStats} onRecordEmission={onRecordEmission} />
+        ) : null}
       </div>
     </div>
   );
