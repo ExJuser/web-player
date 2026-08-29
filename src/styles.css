@@ -1,20 +1,6 @@
 :root {
-  color: #f5f7fb;
-  background: #14161a;
-  /* Semantic color language: cyan is action/selection, other hues carry one state each. */
-  --accent-primary: #2bb8d6;
-  --accent-selected: #2bb8d6;
-  --accent-progress: #43c8df;
-  --state-warning: #d39a4b;
-  --state-success: #36c98f;
-  --state-danger: #e05d6f;
-  --accent-creative: #9a86d8;
-  /* Typography roles: one stable Chinese UI face, one technical data face, one reading face. */
-  --font-ui: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
-  --font-data: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
-  --font-reading: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
-  --text-size-body: 14px;
-  --text-leading-body: 1.5;
+  color: var(--color-text-primary);
+  background: var(--color-canvas);
   font-family: var(--font-ui);
   font-size: var(--text-size-body);
   line-height: var(--text-leading-body);
@@ -56,7 +42,7 @@ body {
   min-width: 320px;
   min-height: 100vh;
   overflow: hidden;
-  background: #14161a;
+  background: var(--color-canvas);
   font-family: var(--font-ui);
   line-height: var(--text-leading-body);
 }
@@ -12672,33 +12658,19 @@ button {
 }
 
 :root[data-theme="light"] {
-  --accent-primary: #168aa5;
-  --accent-selected: #168aa5;
-  --accent-progress: #117f99;
-  --state-warning: #a96c20;
-  --state-success: #18794f;
-  --state-danger: #b64052;
-  --accent-creative: #7258ae;
-  color: #172033;
-  background: #eef3f8;
+  color: var(--color-text-primary);
+  background: var(--color-canvas);
 }
 
 :root[data-theme="light"] body {
-  background: #eef3f8;
+  background: var(--color-canvas);
 }
 
 .app-shell.theme-light {
-  --accent-primary: #168aa5;
-  --accent-selected: #168aa5;
-  --accent-progress: #117f99;
-  --state-warning: #a96c20;
-  --state-success: #18794f;
-  --state-danger: #b64052;
-  --accent-creative: #7258ae;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.86), transparent 260px),
-    #eef3f8;
-  color: #172033;
+    var(--color-canvas);
+  color: var(--color-text-primary);
 }
 
 .app-shell.theme-light.privacy-mode {

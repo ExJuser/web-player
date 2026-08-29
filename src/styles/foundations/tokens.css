@@ -1,0 +1,73 @@
+:root {
+  /* Typography */
+  --font-ui: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-data: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  --font-reading: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --text-size-body: 14px;
+  --text-leading-body: 1.5;
+
+  /* Surfaces */
+  --color-canvas: #14161a;
+  --color-surface-1: #151f28;
+  --color-surface-2: #1a2630;
+  --color-surface-accent: #20383d;
+
+  /* Content */
+  --color-text-primary: #f5f7fb;
+  --color-text-secondary: #a9b3bd;
+  --color-text-muted: #7d8c97;
+  --color-border-subtle: #293743;
+
+  /* Actions and states */
+  --color-action-primary: #2bb8d6;
+  --color-action-hover: #43c8df;
+  --color-state-warning: #d39a4b;
+  --color-state-success: #36c98f;
+  --color-state-danger: #e05d6f;
+  --color-creative-accent: #9a86d8;
+
+  /* Shape and elevation */
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-pill: 999px;
+  --shadow-card: none;
+  --shadow-card-subtle: inset 3px 0 0 rgba(120, 174, 181, 0.1);
+
+  /* Compatibility aliases */
+  --accent-primary: var(--color-action-primary);
+  --accent-selected: var(--color-action-primary);
+  --accent-progress: var(--color-action-hover);
+  --state-warning: var(--color-state-warning);
+  --state-success: var(--color-state-success);
+  --state-danger: var(--color-state-danger);
+  --accent-creative: var(--color-creative-accent);
+}
+
+:root[data-theme="light"],
+.app-shell.theme-light {
+  --color-canvas: #eef3f8;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #f7f9fb;
+  --color-surface-accent: #e8f1f2;
+  --color-text-primary: #172033;
+  --color-text-secondary: #4f5d6e;
+  --color-text-muted: #667085;
+  --color-border-subtle: #d7e0ea;
+  --color-action-primary: #168aa5;
+  --color-action-hover: #117f99;
+  --color-state-warning: #a96c20;
+  --color-state-success: #18794f;
+  --color-state-danger: #b64052;
+  --color-creative-accent: #7258ae;
+  --shadow-card: 0 12px 28px rgba(15, 23, 42, 0.06);
+  --shadow-card-subtle: 0 12px 28px rgba(15, 23, 42, 0.06);
+
+  /* Compatibility aliases */
+  --accent-primary: var(--color-action-primary);
+  --accent-selected: var(--color-action-primary);
+  --accent-progress: var(--color-action-hover);
+  --state-warning: var(--color-state-warning);
+  --state-success: var(--color-state-success);
+  --state-danger: var(--color-state-danger);
+  --accent-creative: var(--color-creative-accent);
+}
