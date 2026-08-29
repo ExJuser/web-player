@@ -69,17 +69,6 @@ export function VideoVersionRelationDialog({ group, videosById, isSaving, error,
                     {roleOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                 </label>
-                {member.role === "original" ? (
-                  sourceVideoId === member.videoId ? (
-                    <span className="video-version-source-indicator" title="当前来源原版" aria-label="当前来源原版">
-                      <Link2 size={15} aria-hidden="true" />来源
-                    </span>
-                  ) : (
-                    <button className="icon-button video-version-source-button" type="button" title="设为来源原版" aria-label={`将${video?.name ?? "此影片"}设为来源原版`} onClick={() => setSourceVideoId(member.videoId)}>
-                      <Link2 size={16} />
-                    </button>
-                  )
-                ) : null}
                 <button className="icon-button danger" type="button" title="移除关系成员" aria-label={`移除${video?.name ?? "此影片"}`} onClick={() => onRemove(member.videoId)}>
                   <Unlink size={16} />
                 </button>

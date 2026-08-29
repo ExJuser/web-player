@@ -1685,7 +1685,7 @@ button {
 
 .video-version-relation-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   padding: 10px;
@@ -1735,27 +1735,6 @@ button {
 .video-version-relation-row .icon-button {
   width: 30px;
   height: 30px;
-}
-
-.video-version-relation-row > .icon-button.danger {
-  grid-column: 4;
-}
-
-.video-version-source-indicator {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 30px;
-  height: 30px;
-  padding: 0 6px;
-  box-sizing: border-box;
-  border: 1px solid rgba(0, 161, 214, 0.48);
-  border-radius: 6px;
-  background: rgba(0, 161, 214, 0.12);
-  color: #76d8f4;
-  font-size: 11px;
-  white-space: nowrap;
 }
 
 .icon-button.privacy-toggle.active {
@@ -12891,13 +12870,6 @@ button {
   border-color: #c7d3dd;
   background: #ffffff;
   color: #263746;
-}
-
-.app-shell.theme-light .video-version-source-indicator,
-:root[data-theme="light"] .video-version-source-indicator {
-  border-color: #8fcbdc;
-  background: #e8f7fb;
-  color: #12647a;
 }
 
 .app-shell.theme-light.home-view:not(.feed-view) .top-bar,
