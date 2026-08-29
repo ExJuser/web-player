@@ -1463,9 +1463,15 @@ button {
   }
 }
 
-.video-search-results {
+.video-search-results,
+.video-search-result-list {
   display: grid;
   align-content: start;
+  scrollbar-color: rgba(142, 151, 165, 0.58) rgba(20, 22, 26, 0.35);
+  scrollbar-width: thin;
+}
+
+.video-search-results {
   max-height: min(560px, calc(100vh - 80px));
   overflow-y: auto;
   padding: 5px;
@@ -1473,8 +1479,6 @@ button {
   border-radius: 8px;
   background: #171c22;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.44);
-  scrollbar-color: rgba(142, 151, 165, 0.58) rgba(20, 22, 26, 0.35);
-  scrollbar-width: thin;
 }
 
 .video-search-popup .video-search-results {
@@ -1489,15 +1493,27 @@ button {
 }
 
 .video-search-inline.has-results .video-search-results {
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
   max-height: none;
+  overflow: hidden;
 }
 
-.video-search-results::-webkit-scrollbar {
+.video-search-inline .video-search-result-list {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  align-content: start;
+  overflow-y: auto;
+}
+
+.video-search-results::-webkit-scrollbar,
+.video-search-result-list::-webkit-scrollbar {
   width: 10px;
 }
 
-.video-search-results::-webkit-scrollbar-thumb {
+.video-search-results::-webkit-scrollbar-thumb,
+.video-search-result-list::-webkit-scrollbar-thumb {
   border: 2px solid rgba(20, 22, 26, 0.35);
   border-radius: 999px;
   background: rgba(142, 151, 165, 0.58);

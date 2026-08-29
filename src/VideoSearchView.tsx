@@ -159,23 +159,25 @@ export function VideoSearchView({
             <span>{formatVideoSearchScopeLabel(scope)}</span>
             <span role="status" aria-live="polite">{isPending ? "正在搜索…" : `找到 ${resultCount} 个结果`}</span>
           </div>
-          {isPending ? null : results.length ? (
-            results.map((result, index) => (
-              <VideoSearchResultItem
-                key={result.video.id}
-                optionId={`${optionIdPrefix}-${index}`}
-                result={result}
-                isActive={index === activeIndex}
-                isCurrent={result.video.id === currentVideoId}
-                playlistThumbnailStore={playlistThumbnailStore}
-                onMouseEnter={() => setActiveIndex(index)}
-                onOpen={onOpenResult}
-                onThumbnailError={onThumbnailError}
-              />
-            ))
-          ) : (
-            <div className="video-search-status" role="note">在“{scope.label}”的 {scope.totalCount} 部影片中没有找到匹配“{query.trim()}”的结果。</div>
-          )}
+          <div className="video-search-result-list">
+            {isPending ? null : results.length ? (
+              results.map((result, index) => (
+                <VideoSearchResultItem
+                  key={result.video.id}
+                  optionId={`${optionIdPrefix}-${index}`}
+                  result={result}
+                  isActive={index === activeIndex}
+                  isCurrent={result.video.id === currentVideoId}
+                  playlistThumbnailStore={playlistThumbnailStore}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onOpen={onOpenResult}
+                  onThumbnailError={onThumbnailError}
+                />
+              ))
+            ) : (
+              <div className="video-search-status" role="note">在“{scope.label}”的 {scope.totalCount} 部影片中没有找到匹配“{query.trim()}”的结果。</div>
+            )}
+          </div>
           {!isPending ? (
             <VideoSearchPagination
               page={page}
