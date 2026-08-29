@@ -1675,6 +1675,7 @@ button {
 }
 
 .video-version-relation-list {
+  grid-column: 1 / -1;
   display: grid;
   gap: 8px;
   max-height: min(48vh, 420px);
@@ -1711,6 +1712,11 @@ button {
 .video-version-relation-confidence {
   color: #91a0ad;
   font-size: 11px;
+}
+
+.video-version-relation-confidence {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .video-version-relation-row label {
