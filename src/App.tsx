@@ -18,9 +18,9 @@ import { fetchLocalJson as fetchJson } from "./localApiClient";
 import { MultiViewPlayer } from "./MultiViewPlayer";
 import {
   activeViewForRoute,
-  parseAppRoute,
   serializeAppRoute,
   type AppRoute,
+  type ExploreRoute,
   type ExploreSection,
 } from "./appRoute";
 import { ROCKET_LAUNCH_EFFECT_DURATION_MS } from "./rocketLaunchParticles";
@@ -53,6 +53,7 @@ import { usePlaylistScrollController } from "./usePlaylistScrollController";
 import { usePhotoAlbumActionsController } from "./usePhotoAlbumActionsController";
 import { usePhotoAlbumRuntime } from "./usePhotoAlbumRuntime";
 import { usePhotoAlbumTagEditor } from "./usePhotoAlbumTagEditor";
+import { useAppRoute } from "./useAppRoute";
 import { usePlayerVolumeController } from "./usePlayerVolumeController";
 import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
@@ -96,7 +97,6 @@ import {
   type VideoGrowthRingSort,
 } from "./videoGrowthRings";
 import type {
-  ActiveView,
   ActorProfileStore,
   ActorTagDefinitionStore,
   DanmakuComment,
@@ -493,10 +493,7 @@ function isServerPhotoImage(image: PhotoAlbumImage) {
 }
 
 export default function App() {
-  const initialAppRouteRef = useRef<AppRoute | null>(null);
-  initialAppRouteRef.current ??= parseAppRoute(window.location.hash);
-  const initialAppRoute = initialAppRouteRef.current;
-  const appRouteRef = useRef<AppRoute>(initialAppRoute);
+  const { appRoute, getCurrentAppRoute, navigateAppRoute } = useAppRoute();
   const initialVolumeRef = useRef(readStoredVolume());
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -621,22 +618,12 @@ export default function App() {
   const duplicateVideoGroupsRef = useRef<DuplicateVideoGroup[]>([]);
   const duplicateDetectionResultScopeKeyRef = useRef("");
   const duplicateDetectionMessageRef = useRef("尚未检测重复视频。");
-  const [appRoute, setAppRoute] = useState<AppRoute>(initialAppRoute);
+  const lastExploreRouteRef = useRef<ExploreRoute>(
+    appRoute.kind === "explore" ? appRoute : { kind: "explore", section: "overview" },
+  );
   const [hasInitialMediaLoadSettled, setHasInitialMediaLoadSettled] = useState(false);
-  const [hasOpenedRecommendationFeed, setHasOpenedRecommendationFeed] = useState(initialAppRoute.kind === "feed");
+  const [hasOpenedRecommendationFeed, setHasOpenedRecommendationFeed] = useState(appRoute.kind === "feed");
   const [recommendationFeedTitle, setRecommendationFeedTitle] = useState("");
-
-  const updateAppRoute = useCallback((nextRoute: AppRoute, options?: { replace?: boolean }) => {
-    const nextHash = serializeAppRoute(nextRoute);
-    const nextUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
-    if (options?.replace) {
-      window.history.replaceState(window.history.state, "", nextUrl);
-    } else if (window.location.hash !== nextHash) {
-      window.history.pushState(window.history.state, "", nextUrl);
-    }
-    appRouteRef.current = nextRoute;
-    setAppRoute(nextRoute);
-  }, []);
 
   useEffect(() => {
     if (!shouldStartLegacyThumbnailMigration()) return;
@@ -718,20 +705,17 @@ export default function App() {
   const [ratingPlaylistMode, setRatingPlaylistMode] = useState<RatingPlaylistMode | null>(null);
   const [libraryId, setLibraryId] = useState<string | null>(null);
   const [currentVideoId, setCurrentVideoId] = useState<string | null>(
-    initialAppRoute.kind === "player" ? initialAppRoute.videoId : null,
+    appRoute.kind === "player" ? appRoute.videoId : null,
   );
   const [isMultiViewOpen, setIsMultiViewOpen] = useState(false);
   const [multiViewVideoIds, setMultiViewVideoIds] = useState<string[]>([]);
   currentVideoIdRef.current = currentVideoId;
-  const [activeView, setActiveView] = useState<ActiveView>(() => activeViewForRoute(initialAppRoute));
+  const activeView = activeViewForRoute(appRoute);
   const [photoAlbums, setPhotoAlbums] = useState<PhotoAlbum[]>([]);
   const [photoRootStatuses, setPhotoRootStatuses] = useState<PlayerMediaRootStatus[]>([]);
   const [photoLibraryRoots, setPhotoLibraryRoots] = useState<PhotoAlbumLibraryRoot[]>([]);
   const [selectedPhotoAlbumId, setSelectedPhotoAlbumId] = useState<string | null>(
-    initialAppRoute.kind === "photoViewer" ? initialAppRoute.albumId : null,
-  );
-  const photoViewerReturnRef = useRef<"photos" | "mosaic">(
-    initialAppRoute.kind === "photoViewer" ? initialAppRoute.returnTo : "photos",
+    appRoute.kind === "photoViewer" ? appRoute.albumId : null,
   );
   const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
   const [isPhotoImmersive, setIsPhotoImmersive] = useState(false);
@@ -812,37 +796,25 @@ export default function App() {
   const [actorProfiles, setActorProfiles] = useState<ActorProfileStore>({});
   const [actorTagDefinitions, setActorTagDefinitions] = useState<ActorTagDefinitionStore>({});
   const [videoActorOverrides, setVideoActorOverrides] = useState<VideoActorOverrideStore>({});
-  const [specialHomeSection, setSpecialHomeSection] = useState<ExploreSection>(
-    initialAppRoute.kind === "explore" ? initialAppRoute.section : "overview",
-  );
-  const [creativeFeature, setCreativeFeature] = useState<CreativeFeature | null>(
-    initialAppRoute.kind === "explore" && initialAppRoute.section === "creative"
-      ? initialAppRoute.feature ?? null
-      : null,
-  );
-  const [selectedActorId, setSelectedActorId] = useState<string | null>(
-    initialAppRoute.kind === "explore" && initialAppRoute.section === "actors"
-      ? initialAppRoute.actorId ?? null
-      : null,
-  );
+  const specialHomeSection: ExploreSection | null = appRoute.kind === "explore" ? appRoute.section : null;
+  const creativeFeature: CreativeFeature | null = appRoute.kind === "explore" && appRoute.section === "creative"
+    ? appRoute.feature ?? null
+    : null;
+  const selectedActorId = appRoute.kind === "explore" && appRoute.section === "actors"
+    ? appRoute.actorId ?? null
+    : null;
 
   useEffect(() => {
-    setActiveView(activeViewForRoute(appRoute));
-    if (appRoute.kind === "feed") setHasOpenedRecommendationFeed(true);
-    if (appRoute.kind === "explore") {
-      setSpecialHomeSection(appRoute.section);
-      setSelectedActorId(appRoute.section === "actors" ? appRoute.actorId ?? null : null);
-      setCreativeFeature(appRoute.section === "creative" ? appRoute.feature ?? null : null);
-    }
-    if (appRoute.kind === "photoViewer") {
-      photoViewerReturnRef.current = appRoute.returnTo;
-      setSelectedPhotoAlbumId(appRoute.albumId);
-    } else if (appRoute.kind === "photos") {
-      photoViewerReturnRef.current = "photos";
-      setSelectedPhotoAlbumId(null);
-    }
-    if (appRoute.kind !== "photoViewer") setIsPhotoImmersive(false);
+    if (appRoute.kind === "explore") lastExploreRouteRef.current = appRoute;
   }, [appRoute]);
+
+  useEffect(() => {
+    if (appRoute.kind === "feed") setHasOpenedRecommendationFeed(true);
+  }, [appRoute.kind]);
+
+  useEffect(() => {
+    if (appRoute.kind !== "photoViewer") setIsPhotoImmersive(false);
+  }, [appRoute.kind]);
 
   const [actorCoverVersions, setActorCoverVersions] = useState<Record<string, number>>({});
   const [actorCoverPendingAction, setActorCoverPendingAction] = useState<string | null>(null);
@@ -1551,8 +1523,7 @@ export default function App() {
       if (removedSelectedAlbum?.mediaRootId === removedRoot.id) {
         setSelectedPhotoAlbumId(null);
         setCurrentPhotoIndex(0);
-        setActiveView("photos");
-        updateAppRoute({ kind: "photos" }, { replace: true });
+        navigateAppRoute({ kind: "photos" }, { replace: true });
       }
       await saveCachedPhotoAlbumScan(createCachedPhotoAlbumLibraryScan(nextCachedAlbums)).catch(() => undefined);
       setPhotoMediaRootRemoveCandidate(null);
@@ -1569,7 +1540,7 @@ export default function App() {
     photoMediaRootRemoveCandidate,
     resetPhotoAlbumObjectUrls,
     selectedPhotoAlbumId,
-    updateAppRoute,
+    navigateAppRoute,
   ]);
 
   useEffect(() => {
@@ -2283,7 +2254,7 @@ export default function App() {
   const isHomeViewVisible = activeView === "home" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isExploreViewVisible = activeView === "explore" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isRecommendationFeedVisible = activeView === "feed" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
-  const shouldKeepMosaicExploreMounted = activeView === "photoViewer" && photoViewerReturnRef.current === "mosaic";
+  const shouldKeepMosaicExploreMounted = appRoute.kind === "photoViewer" && appRoute.returnTo === "mosaic";
   const shouldLoadWatchActivity = isExploreViewVisible
     && isRatingFilterEnabled
     && specialHomeSection === "overview";
@@ -2407,9 +2378,9 @@ export default function App() {
       return;
     }
     if (!actorInsights.actors.some((entry) => entry.actor.id === appRoute.actorId)) {
-      updateAppRoute({ kind: "explore", section: "actors" }, { replace: true });
+      navigateAppRoute({ kind: "explore", section: "actors" }, { replace: true });
     }
-  }, [actorInsights.actors, appRoute, hasInitialMediaLoadSettled, updateAppRoute]);
+  }, [actorInsights.actors, appRoute, hasInitialMediaLoadSettled, navigateAppRoute]);
   const growthRingForest = useMemo(
     () => shouldLoadGrowthRings
       ? buildVideoGrowthRingForest(watchActivityRef.current, modeFilteredVideos)
@@ -3263,6 +3234,7 @@ export default function App() {
     setMessage,
     videosRef,
   });
+
   const playNextInCurrentContext = useCallback(() => {
     if (segmentPlayback.isActive) segmentPlayback.playNext();
     else playNext();
@@ -3877,6 +3849,11 @@ export default function App() {
     videosRef,
   });
 
+  useEffect(() => {
+    if (appRoute.kind !== "explore" || homeMediaMode === "special") return;
+    updateHomeMediaMode("special");
+  }, [appRoute.kind, homeMediaMode, updateHomeMediaMode]);
+
   const updateSubtitleStyle = useCallback((nextStyle: SubtitleStylePreferences) => {
     replacePlayerPreferences({
       ...playerPreferencesRef.current,
@@ -4049,10 +4026,9 @@ export default function App() {
   }, []);
 
   const navigateToPlayerRoute = useCallback((videoId: string) => {
-    const replace = appRouteRef.current.kind === "player";
-    setActiveView("player");
-    updateAppRoute({ kind: "player", videoId }, { replace });
-  }, [updateAppRoute]);
+    const replace = getCurrentAppRoute().kind === "player";
+    navigateAppRoute({ kind: "player", videoId }, { replace });
+  }, [getCurrentAppRoute, navigateAppRoute]);
 
   const { selectVideo } = useVideoSelectionController({
     autoSubtitleSelectionVideoIdRef,
@@ -4210,7 +4186,7 @@ export default function App() {
     void saveVideoVersionRelation(nextGroup).catch(() => undefined);
   }, [highlightMontageResult, ladaRestorationResult, updateVideoVersionRelationGroups]);
 
-  const previousNavigationRouteRef = useRef<AppRoute>(initialAppRoute);
+  const previousNavigationRouteRef = useRef<AppRoute>(appRoute);
   useEffect(() => {
     const previousRoute = previousNavigationRouteRef.current;
     previousNavigationRouteRef.current = appRoute;
@@ -4232,11 +4208,11 @@ export default function App() {
       if (renamedVideo) {
         pendingRenamedVideoRef.current = null;
         setCurrentVideoId(renamedVideo.id);
-        updateAppRoute({ kind: "player", videoId: renamedVideo.id }, { replace: true });
+        navigateAppRoute({ kind: "player", videoId: renamedVideo.id }, { replace: true });
         return;
       }
       setCurrentVideoId(null);
-      updateAppRoute({ kind: "home" }, { replace: true });
+      navigateAppRoute({ kind: "home" }, { replace: true });
       return;
     }
     if (currentVideoId !== appRoute.videoId) {
@@ -4246,7 +4222,7 @@ export default function App() {
         updateRoute: false,
       });
     }
-  }, [appRoute, currentVideoId, hasInitialMediaLoadSettled, selectVideo, updateAppRoute, videos]);
+  }, [appRoute, currentVideoId, hasInitialMediaLoadSettled, navigateAppRoute, selectVideo, videos]);
 
   const removeDeletedVideoFromState = useCallback(
     async (video: VideoItem) => {
@@ -4495,8 +4471,7 @@ export default function App() {
 
       if (isDeletingCurrentVideo) {
         if (nextVideo) {
-          setActiveView("player");
-          updateAppRoute({ kind: "player", videoId: nextVideo.id }, { replace: true });
+          navigateAppRoute({ kind: "player", videoId: nextVideo.id }, { replace: true });
           pendingAutoPlayVideoIdRef.current = nextVideo.id;
           autoSubtitleSelectionVideoIdRef.current = nextVideo.id;
           isMainVideoLoadingRef.current = true;
@@ -4514,8 +4489,7 @@ export default function App() {
           setCurrentTime(0);
           setDuration(0);
           setIsPlaying(false);
-          setActiveView("home");
-          updateAppRoute({ kind: "home" }, { replace: true });
+          navigateAppRoute({ kind: "home" }, { replace: true });
         }
       }
     } catch (error) {
@@ -4532,7 +4506,7 @@ export default function App() {
     resetTimelinePreview,
     videoDeleteCandidate,
     playbackQueueVideos,
-    updateAppRoute,
+    navigateAppRoute,
     updateSelectedSubtitleId,
   ]);
 
@@ -4647,36 +4621,13 @@ export default function App() {
   }, [favoriteHomeCards, selectVideo]);
 
   const showHomeView = useCallback(() => {
-    setActiveView("home");
-    updateAppRoute({ kind: "home" });
-  }, [updateAppRoute]);
+    navigateAppRoute({ kind: "home" });
+  }, [navigateAppRoute]);
 
   const showRecommendationFeed = useCallback(() => {
     setHasOpenedRecommendationFeed(true);
-    setActiveView("feed");
-    updateAppRoute({ kind: "feed" });
-  }, [updateAppRoute]);
-
-  useEffect(() => {
-    const syncRouteFromLocation = () => {
-      const nextRoute = parseAppRoute(window.location.hash);
-      const canonicalHash = serializeAppRoute(nextRoute);
-      if (window.location.hash !== canonicalHash) {
-        const nextUrl = `${window.location.pathname}${window.location.search}${canonicalHash}`;
-        window.history.replaceState(window.history.state, "", nextUrl);
-      }
-      appRouteRef.current = nextRoute;
-      setAppRoute(nextRoute);
-    };
-
-    window.addEventListener("popstate", syncRouteFromLocation);
-    window.addEventListener("hashchange", syncRouteFromLocation);
-    syncRouteFromLocation();
-    return () => {
-      window.removeEventListener("popstate", syncRouteFromLocation);
-      window.removeEventListener("hashchange", syncRouteFromLocation);
-    };
-  }, []);
+    navigateAppRoute({ kind: "feed" });
+  }, [navigateAppRoute]);
 
   const updateVideoSearchQuery = useCallback((query: string) => {
     const wasSearching = Boolean(videoSearchQuery.trim());
@@ -4722,21 +4673,12 @@ export default function App() {
   }, []);
 
   const showExploreView = useCallback(() => {
-    setActiveView("explore");
-    updateAppRoute(
-      specialHomeSection === "actors"
-        ? { kind: "explore", section: "actors", ...(selectedActorId ? { actorId: selectedActorId } : {}) }
-        : specialHomeSection === "creative"
-          ? { kind: "explore", section: "creative", ...(creativeFeature ? { feature: creativeFeature } : {}) }
-          : { kind: "explore", section: "overview" },
-    );
-  }, [creativeFeature, selectedActorId, specialHomeSection, updateAppRoute]);
+    navigateAppRoute(lastExploreRouteRef.current);
+  }, [navigateAppRoute]);
 
   const showPhotoAlbumsView = useCallback(() => {
-    photoViewerReturnRef.current = "photos";
-    setActiveView("photos");
-    updateAppRoute({ kind: "photos" });
-  }, [updateAppRoute]);
+    navigateAppRoute({ kind: "photos" });
+  }, [navigateAppRoute]);
 
   const resolveCachedPhotoAlbum = useCallback((album: PhotoAlbum) => {
     if (album.images.length >= album.imageCount) return Promise.resolve(album);
@@ -4759,15 +4701,14 @@ export default function App() {
     return promise;
   }, []);
 
-  const openPhotoAlbumRoute = useCallback((album: PhotoAlbum, imageIndex: number) => {
-    setActiveView("photoViewer");
-    updateAppRoute({
+  const openPhotoAlbumRoute = useCallback((album: PhotoAlbum, imageIndex: number, returnTo: "photos" | "mosaic") => {
+    navigateAppRoute({
       kind: "photoViewer",
       albumId: album.id,
       imageId: album.images[imageIndex]?.id,
-      returnTo: photoViewerReturnRef.current,
+      returnTo,
     });
-  }, [updateAppRoute]);
+  }, [navigateAppRoute]);
 
   const {
     markSelectedPhotoAlbumCompleted,
@@ -4808,41 +4749,39 @@ export default function App() {
   });
 
   const openMosaicPhotoAlbum = useCallback((album: PhotoAlbum, imageIndex: number) => {
-    photoViewerReturnRef.current = "mosaic";
-    openPhotoAlbum(album, { imageIndex });
+    openPhotoAlbum(album, { imageIndex, returnTo: "mosaic" });
   }, [openPhotoAlbum]);
 
   const returnFromPhotoViewer = useCallback(() => {
-    if (photoViewerReturnRef.current === "mosaic") {
-      photoViewerReturnRef.current = "photos";
-      setHomeMediaMode("special");
-      setSpecialHomeSection("creative");
-      setCreativeFeature("mosaic");
-      setActiveView("explore");
-      updateAppRoute({ kind: "explore", section: "creative", feature: "mosaic" });
+    if (appRoute.kind === "photoViewer" && appRoute.returnTo === "mosaic") {
+      updateHomeMediaMode("special");
+      navigateAppRoute({ kind: "explore", section: "creative", feature: "mosaic" });
       return;
     }
-    photoViewerReturnRef.current = "photos";
     showPhotoAlbumList();
-  }, [showPhotoAlbumList, updateAppRoute]);
+  }, [appRoute, navigateAppRoute, showPhotoAlbumList, updateHomeMediaMode]);
 
   const appliedPhotoViewerRouteRef = useRef<string | null>(null);
   useEffect(() => {
     if (appRoute.kind !== "photoViewer") {
       appliedPhotoViewerRouteRef.current = null;
+      if (appRoute.kind === "photos") {
+        setSelectedPhotoAlbumId(null);
+        setCurrentPhotoIndex(0);
+      }
       return;
     }
     if (!hasLoadedPhotoAlbums) return;
     const routeKey = serializeAppRoute(appRoute);
     const album = photoAlbums.find((item) => item.id === appRoute.albumId);
     if (!album) {
-      updateAppRoute({ kind: "photos" }, { replace: true });
+      navigateAppRoute({ kind: "photos" }, { replace: true });
       return;
     }
 
     let isCancelled = false;
     void resolveCachedPhotoAlbum(album).then((resolvedAlbum) => {
-      if (isCancelled || serializeAppRoute(appRouteRef.current) !== routeKey) return;
+      if (isCancelled || serializeAppRoute(getCurrentAppRoute()) !== routeKey) return;
       const requestedIndex = appRoute.imageId
         ? resolvedAlbum.images.findIndex((image) => image.id === appRoute.imageId)
         : -1;
@@ -4852,13 +4791,12 @@ export default function App() {
         Math.max(resolvedAlbum.images.length - 1, 0),
       );
       const nextImageId = resolvedAlbum.images[nextIndex]?.id;
-      photoViewerReturnRef.current = appRoute.returnTo;
       setSelectedPhotoAlbumId(resolvedAlbum.id);
       setCurrentPhotoIndex(nextIndex);
       persistPhotoAlbumProgress(resolvedAlbum, nextIndex, false);
       appliedPhotoViewerRouteRef.current = routeKey;
       if (nextImageId !== appRoute.imageId) {
-        updateAppRoute({
+        navigateAppRoute({
           kind: "photoViewer",
           albumId: resolvedAlbum.id,
           ...(nextImageId ? { imageId: nextImageId } : {}),
@@ -4868,19 +4806,20 @@ export default function App() {
     }).catch(() => {
       if (isCancelled) return;
       setPhotoAlbumMessage(`《${album.title}》图片加载失败，请刷新后重试。`);
-      updateAppRoute({ kind: "photos" }, { replace: true });
+      navigateAppRoute({ kind: "photos" }, { replace: true });
     });
     return () => {
       isCancelled = true;
     };
   }, [
     appRoute,
+    getCurrentAppRoute,
     hasLoadedPhotoAlbums,
+    navigateAppRoute,
     persistPhotoAlbumProgress,
     photoAlbumProgressRef,
     photoAlbums,
     resolveCachedPhotoAlbum,
-    updateAppRoute,
   ]);
 
   useEffect(() => {
@@ -4889,13 +4828,13 @@ export default function App() {
     const album = photoAlbums.find((item) => item.id === selectedPhotoAlbumId);
     const image = album?.images[currentPhotoIndex];
     if (!album || !image || image.id === appRoute.imageId) return;
-    updateAppRoute({
+    navigateAppRoute({
       kind: "photoViewer",
       albumId: album.id,
       imageId: image.id,
-      returnTo: photoViewerReturnRef.current,
+      returnTo: appRoute.returnTo,
     }, { replace: true });
-  }, [activeView, appRoute, currentPhotoIndex, photoAlbums, selectedPhotoAlbumId, updateAppRoute]);
+  }, [activeView, appRoute, currentPhotoIndex, navigateAppRoute, photoAlbums, selectedPhotoAlbumId]);
 
   const clearPhotoAlbumAccessAfterWritePermissionDenied = useCallback(async (rootId: string) => {
     const deniedRoot = photoLibraryRoots.find((root) => root.id === rootId);
@@ -4923,12 +4862,11 @@ export default function App() {
     if (selectedPhotoAlbum?.mediaRootId === rootId) {
       setCurrentPhotoIndex(0);
       setSelectedPhotoAlbumId(null);
-      setActiveView("photos");
-      updateAppRoute({ kind: "photos" }, { replace: true });
+      navigateAppRoute({ kind: "photos" }, { replace: true });
     }
     await saveCachedPhotoAlbumScan(createCachedPhotoAlbumLibraryScan(nextCachedAlbums)).catch(() => undefined);
     setPhotoAlbumMessage(`“${deniedRoot?.label ?? "看图媒体库"}”没有写入权限，已清除目录授权；请重新授权。`);
-  }, [photoAlbumDirectoriesRef, photoLibraryRoots, resetPhotoAlbumObjectUrls, selectedPhotoAlbum, updateAppRoute]);
+  }, [navigateAppRoute, photoAlbumDirectoriesRef, photoLibraryRoots, resetPhotoAlbumObjectUrls, selectedPhotoAlbum]);
 
   const requestDeleteCurrentPhoto = useCallback(() => {
     if (!selectedPhotoAlbum) return;
@@ -5061,8 +4999,7 @@ export default function App() {
       setCurrentPhotoIndex(nextPhotoIndex);
       setSelectedPhotoAlbumId(nextSelectedAlbumId);
       if (!remainingImages.length) {
-        setActiveView("photos");
-        updateAppRoute({ kind: "photos" }, { replace: true });
+        navigateAppRoute({ kind: "photos" }, { replace: true });
       }
 
       await saveCurrentPhotoAlbumStore({
@@ -5092,7 +5029,7 @@ export default function App() {
     } finally {
       setIsPhotoDeletePending(false);
     }
-  }, [clearPhotoAlbumAccessAfterWritePermissionDenied, isPhotoDeletePending, photoDeleteCandidate, saveCurrentPhotoAlbumStore, updateAppRoute]);
+  }, [clearPhotoAlbumAccessAfterWritePermissionDenied, isPhotoDeletePending, navigateAppRoute, photoDeleteCandidate, saveCurrentPhotoAlbumStore]);
 
   const confirmDeletePhotoAlbum = useCallback(async () => {
     if (!photoAlbumDeleteCandidate || isPhotoDeletePending) return;
@@ -5226,8 +5163,7 @@ export default function App() {
       if (selectedPhotoAlbumId === album.id) {
         setSelectedPhotoAlbumId(null);
         setCurrentPhotoIndex(0);
-        setActiveView("photos");
-        updateAppRoute({ kind: "photos" }, { replace: true });
+        navigateAppRoute({ kind: "photos" }, { replace: true });
       }
       setPhotoAlbumPage(1);
       setPhotoAlbumDeleteCandidate(null);
@@ -5267,7 +5203,7 @@ export default function App() {
     resolveCachedPhotoAlbum,
     saveCurrentPhotoAlbumStore,
     selectedPhotoAlbumId,
-    updateAppRoute,
+    navigateAppRoute,
   ]);
 
   useEffect(() => {
@@ -5440,8 +5376,7 @@ export default function App() {
         updateSelectedSubtitleId("off");
         setPlaylistPage(1);
         setPlaylistFilter("all");
-        setActiveView("home");
-        updateAppRoute({ kind: "home" });
+        navigateAppRoute({ kind: "home" });
 
         // 进度消息节流：批次可能很密集（每 150 视频或 500ms 一批），
         // 避免每次 setMessage 触发整树重渲染。
@@ -5607,7 +5542,7 @@ export default function App() {
       resolveMediaRootId,
       revokeReplacedMediaRootVideoUrls,
       revokeVideoUrls,
-      updateAppRoute,
+      navigateAppRoute,
     ],
   );
 
@@ -5678,8 +5613,7 @@ export default function App() {
       updateSelectedSubtitleId("off");
       setPlaylistPage(1);
       setPlaylistFilter("all");
-      setActiveView("home");
-      updateAppRoute({ kind: "home" }, { replace: true });
+      navigateAppRoute({ kind: "home" }, { replace: true });
       setCurrentVideoId(getFirstSortedVideo(media.videos, playlistSortMode, isPlaylistSortReversed)?.id ?? null);
       setMessage(
         media.videos.length
@@ -5699,7 +5633,7 @@ export default function App() {
       selectedSeriesKey,
       shortcuts,
       subtitleStyle,
-      updateAppRoute,
+      navigateAppRoute,
     ],
   );
 
@@ -6961,30 +6895,24 @@ export default function App() {
   }, []);
 
   const navigateExploreSection = useCallback((section: ExploreSection) => {
-    setActiveView("explore");
-    setSpecialHomeSection(section);
-    setSelectedActorId(null);
-    setCreativeFeature(null);
-    updateAppRoute({ kind: "explore", section });
-  }, [updateAppRoute]);
+    navigateAppRoute({ kind: "explore", section });
+  }, [navigateAppRoute]);
 
   const selectActorRoute = useCallback((actorId: string | null) => {
-    setSelectedActorId(actorId);
-    updateAppRoute({
+    navigateAppRoute({
       kind: "explore",
       section: "actors",
       ...(actorId ? { actorId } : {}),
     });
-  }, [updateAppRoute]);
+  }, [navigateAppRoute]);
 
   const openCreativeFeatureRoute = useCallback((feature: CreativeFeature | null) => {
-    setCreativeFeature(feature);
-    updateAppRoute({
+    navigateAppRoute({
       kind: "explore",
       section: "creative",
       ...(feature ? { feature } : {}),
     });
-  }, [updateAppRoute]);
+  }, [navigateAppRoute]);
 
   const updateGrowthRingThumbnailVideos = useCallback((videoIds: string[]) => {
     setGrowthRingThumbnailVideoIds((currentVideoIds) => currentVideoIds.length === videoIds.length

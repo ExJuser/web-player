@@ -1,5 +1,6 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
+import type { PhotoViewerReturnTarget } from "./appRoute";
 import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import {
   savePhotoAlbumCoverPreference,
@@ -25,7 +26,7 @@ type UsePhotoAlbumActionsControllerOptions = {
   photoAlbumProgressRef: MutableRefObject<Record<string, PhotoAlbumProgress>>;
   saveCurrentPhotoAlbumStore: (overrides?: Partial<PhotoAlbumStore>) => Promise<void>;
   selectedPhotoAlbum: PhotoAlbum | null;
-  onOpenPhotoAlbumRoute: (album: PhotoAlbum, imageIndex: number) => void;
+  onOpenPhotoAlbumRoute: (album: PhotoAlbum, imageIndex: number, returnTo: PhotoViewerReturnTarget) => void;
   onShowPhotoAlbumListRoute: () => void;
   resolvePhotoAlbum?: (album: PhotoAlbum) => Promise<PhotoAlbum>;
   setCurrentPhotoIndex: Dispatch<SetStateAction<number>>;
@@ -85,7 +86,7 @@ export function usePhotoAlbumActionsController({
   );
 
   const openPhotoAlbum = useCallback(
-    (album: PhotoAlbum, options?: { fromBeginning?: boolean; imageId?: string; imageIndex?: number; updateRoute?: boolean }) => {
+    (album: PhotoAlbum, options?: { fromBeginning?: boolean; imageId?: string; imageIndex?: number; returnTo?: PhotoViewerReturnTarget; updateRoute?: boolean }) => {
       const applyOpen = (resolvedAlbum: PhotoAlbum) => {
         const storedIndex = photoAlbumProgressRef.current[resolvedAlbum.id]?.imageIndex ?? 0;
         const requestedImageIndex = options?.imageId
@@ -97,7 +98,7 @@ export function usePhotoAlbumActionsController({
         const nextIndex = Math.min(Math.max(requestedIndex, 0), Math.max(resolvedAlbum.images.length - 1, 0));
         setSelectedPhotoAlbumId(resolvedAlbum.id);
         setCurrentPhotoIndex(nextIndex);
-        if (options?.updateRoute !== false) onOpenPhotoAlbumRoute(resolvedAlbum, nextIndex);
+        if (options?.updateRoute !== false) onOpenPhotoAlbumRoute(resolvedAlbum, nextIndex, options?.returnTo ?? "photos");
         persistPhotoAlbumProgress(resolvedAlbum, nextIndex, false);
       };
       if (!resolvePhotoAlbum || album.images.length >= album.imageCount) {
