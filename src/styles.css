@@ -5867,27 +5867,19 @@ button {
   overflow: visible;
 }
 
-.favorite-home-section .home-compact-list {
-  grid-template-columns: none;
-  grid-auto-columns: calc(50% - 4px);
-  grid-auto-flow: column;
-  align-items: stretch;
-  max-height: none;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 0 0 6px;
-  scroll-snap-type: x proximity;
-}
-
-.favorite-home-section .home-list-card {
-  scroll-snap-align: start;
-}
-
+.favorite-home-section .home-list-grid,
 .home-recent-section .home-list-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
   max-height: none;
   overflow: visible;
   padding-right: 0;
+}
+
+.favorite-home-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .favorite-home-more {
@@ -16849,10 +16841,6 @@ button {
 
   .home-recent-section .home-list-grid {
     grid-template-columns: 1fr;
-  }
-
-  .favorite-home-section .home-compact-list {
-    grid-auto-columns: 100%;
   }
 
   .home-next-card {

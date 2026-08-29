@@ -470,6 +470,7 @@ const playlistResizeDefaultWidth = 460;
 const playlistResizeMaxWidth = 560;
 const playlistAutoFitMinWidth = 280;
 const serverPhotoAlbumCacheRootId = "server-photo-albums";
+const homeFavoriteBatchSize = 10;
 
 type PlaylistArchiveTabKind = "library" | "search" | "favorites" | "duplicate" | "version" | "rating" | "tag";
 
@@ -890,6 +891,7 @@ export default function App() {
   const [playbackSegmentFilter, setPlaybackSegmentFilter] = useState<PlaybackSegmentFilter>("all");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultPlayerPreferences.shortcuts);
   const [homeMediaMode, setHomeMediaMode] = useState<HomeMediaMode>(defaultPlayerPreferences.homeMediaMode);
+  const [favoriteHomeLimit, setFavoriteHomeLimit] = useState(homeFavoriteBatchSize);
   useEffect(() => {
     if (homeMediaMode !== "special" && playlistContentView === "segments") setPlaylistContentView("videos");
   }, [homeMediaMode, playlistContentView]);
@@ -2235,8 +2237,8 @@ export default function App() {
     [createHomeVideoCard, modeFilteredVideos, progressStore],
   );
   const favoriteHomeCards = useMemo(
-    () => getFavoriteHomeCandidateVideos(modeFilteredVideos, favoriteVideoIds, progressStore).map(createHomeVideoCard),
-    [createHomeVideoCard, favoriteVideoIds, modeFilteredVideos, progressStore],
+    () => getFavoriteHomeCandidateVideos(modeFilteredVideos, favoriteVideoIds, progressStore, favoriteHomeLimit).map(createHomeVideoCard),
+    [createHomeVideoCard, favoriteHomeLimit, favoriteVideoIds, modeFilteredVideos, progressStore],
   );
   const nextEpisodeCard = useMemo(
     () =>
@@ -4620,6 +4622,10 @@ export default function App() {
     setPlaylistFilter("favorites");
     selectVideo(firstVideo.id, { syncSeriesMode: false });
   }, [favoriteHomeCards, selectVideo]);
+
+  const loadMoreFavoriteHomeCards = useCallback(() => {
+    setFavoriteHomeLimit((currentLimit) => currentLimit + homeFavoriteBatchSize);
+  }, []);
 
   const showHomeView = useCallback(() => {
     navigateAppRoute({ kind: "home" });
@@ -7216,6 +7222,8 @@ export default function App() {
               <FavoriteHomeSection
                 cards={favoriteHomeCards}
                 totalCount={libraryStats!.favorites}
+                hasMore={favoriteHomeCards.length < libraryStats!.favorites}
+                onLoadMore={loadMoreFavoriteHomeCards}
                 onOpenAll={openFavoritePlaylist}
                 renderCard={renderHomeListCard}
               />
