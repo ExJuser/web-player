@@ -1465,6 +1465,7 @@ button {
 
 .video-search-results {
   display: grid;
+  align-content: start;
   max-height: min(560px, calc(100vh - 80px));
   overflow-y: auto;
   padding: 5px;
