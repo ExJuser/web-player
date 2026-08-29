@@ -122,7 +122,7 @@ export function PhotoAlbumSearchRow({ query, resultCount, results, onChange, onC
                 <small>{album.imageCount} 张图片</small>
               </span>
             </button>
-          )) : <div className="home-top-search-status" role="status" aria-live="polite">没有找到匹配图集</div>}
+          )) : <div className="photo-search-status" role="status" aria-live="polite">没有找到匹配图集</div>}
         </div>
       ) : null}
     </form>

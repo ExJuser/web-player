@@ -2,14 +2,12 @@ import type { RefObject } from "react";
 import { ChevronRight, Clapperboard, ListVideo } from "lucide-react";
 
 import { PlaybackSegmentPanel } from "./PlaybackSegmentPanel";
-import { PlayerSearchInput } from "./PlayerSearchInput";
 import { PlaylistArchiveTabs, type PlaylistArchiveTab } from "./PlaylistArchiveTabs";
 import { PlaylistPagination } from "./PlaylistPagination";
 import { PlaylistTools } from "./PlaylistTools";
 import { PlaylistVideoList } from "./PlaylistVideoList";
 import type { HomeMediaMode, SeriesOption, DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
-import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import type { PlaybackRuntimeApi } from "./playbackRuntime";
 import type { PlaybackSegment, PlaybackSegmentFilter } from "./playbackSegmentUtils";
@@ -24,6 +22,8 @@ import type {
   VideoTagStore,
   VideoVersionRelationMember,
 } from "./playerTypes";
+import { VideoSearchView } from "./VideoSearchView";
+import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearchModel";
 
 type PlaylistPanelProps = {
   activeSegmentId: string | null;
@@ -69,9 +69,12 @@ type PlaylistPanelProps = {
   playlistThumbnailStore: PlaylistThumbnailStore;
   videoStats: VideoStatsStore;
   playlistScopeVideoCount: number;
-  playlistSearchMatchesByVideoId: ReadonlyMap<string, PlaylistSearchMatch>;
-  playlistSearchQuery: string;
-  playlistSearchTerms: string[];
+  videoSearchPage: number;
+  videoSearchPageCount: number;
+  videoSearchResultCount: number;
+  videoSearchResults: readonly VideoSearchResultViewModel[];
+  videoSearchQuery: string;
+  videoSearchScope: VideoSearchScope;
   playlistScrollTop: number;
   playlistSortMode: PlaylistSortMode;
   playlistSortOptions: Array<{ value: PlaylistSortMode; label: string }>;
@@ -103,8 +106,10 @@ type PlaylistPanelProps = {
   onRemovePlaybackHighlight: (videoId: string, highlightId: string) => void;
   onChangePlaylistFilter: (filter: PlaylistFilter) => void;
   onChangePlaylistSortMode: (sortMode: PlaylistSortMode) => void;
-  onChangePlaylistSearch: (query: string) => void;
-  onClearPlaylistSearch: () => void;
+  onChangeVideoSearch: (query: string) => void;
+  onClearVideoSearch: () => void;
+  onOpenVideoSearchResult: (videoId: string) => void;
+  onRequestVideoSearchPage: (page: number) => void;
   onClearDuplicatePlaylist: () => void;
   onClearTagPlaylist: () => void;
   onClearVersionPlaylist: () => void;
@@ -180,9 +185,12 @@ export function PlaylistPanel({
   playlistThumbnailStore,
   videoStats,
   playlistScopeVideoCount,
-  playlistSearchMatchesByVideoId,
-  playlistSearchQuery,
-  playlistSearchTerms,
+  videoSearchPage,
+  videoSearchPageCount,
+  videoSearchResultCount,
+  videoSearchResults,
+  videoSearchQuery,
+  videoSearchScope,
   playlistScrollTop,
   playlistSortMode,
   playlistSortOptions,
@@ -214,8 +222,10 @@ export function PlaylistPanel({
   onRemovePlaybackHighlight,
   onChangePlaylistFilter,
   onChangePlaylistSortMode,
-  onChangePlaylistSearch,
-  onClearPlaylistSearch,
+  onChangeVideoSearch,
+  onClearVideoSearch,
+  onOpenVideoSearchResult,
+  onRequestVideoSearchPage,
   onClearDuplicatePlaylist,
   onClearTagPlaylist,
   onClearVersionPlaylist,
@@ -339,31 +349,25 @@ export function PlaylistPanel({
         />
       </div>
 
-      <PlayerSearchInput
+      <VideoSearchView
+        currentVideoId={currentVideoId}
         isPending={isSearchPending}
-        query={playlistSearchQuery}
-        resultCount={visibleVideoCount}
-        scopeCount={playlistScopeVideoCount}
-        onChange={onChangePlaylistSearch}
-        onClear={onClearPlaylistSearch}
-        onSubmit={() => {
-          const firstVideo = pagedPlaylistVideos[0];
-          if (!firstVideo) return;
-          if (visibleVideoCount === 1) {
-            onSelectVideo(firstVideo, firstVideo.id === currentVideoId);
-            return;
-          }
-          onRequestPage(1);
-          window.requestAnimationFrame(() => {
-            window.requestAnimationFrame(() => {
-              const firstResult = playlistRef.current?.querySelector<HTMLButtonElement>(".playlist-select");
-              firstResult?.focus();
-              firstResult?.scrollIntoView({ block: "nearest" });
-            });
-          });
-        }}
+        isVisible={Boolean(videoSearchQuery.trim())}
+        page={videoSearchPage}
+        pageCount={videoSearchPageCount}
+        query={videoSearchQuery}
+        resultCount={videoSearchResultCount}
+        results={videoSearchResults}
+        scope={videoSearchScope}
+        playlistThumbnailStore={playlistThumbnailStore}
+        onChangeQuery={onChangeVideoSearch}
+        onClear={onClearVideoSearch}
+        onOpenResult={onOpenVideoSearchResult}
+        onRequestPage={onRequestVideoSearchPage}
+        onThumbnailError={onThumbnailError}
       />
 
+      {!videoSearchQuery.trim() ? <>
       <PlaylistVideoList
         currentVideoId={currentVideoId}
         duplicatePlaylistMetaByVideoId={duplicatePlaylistMetaByVideoId}
@@ -389,9 +393,6 @@ export function PlaylistPanel({
         progressStore={progressStore}
         seriesTitleByVideoId={seriesTitleByVideoId}
         showVideoMetadata={homeMediaMode === "special"}
-        searchMatchesByVideoId={playlistSearchMatchesByVideoId}
-        searchQuery={playlistSearchQuery}
-        searchTerms={playlistSearchTerms}
         totalVideoCount={totalVideoCount}
         videoComments={videoComments}
         videoRatings={videoRatings}
@@ -400,7 +401,7 @@ export function PlaylistPanel({
         videoActorTags={videoActorTags}
         visibleVideoCount={visibleVideoCount}
         createVideoTitle={createVideoTitle}
-        onClearSearch={onClearPlaylistSearch}
+        onClearSearch={onClearVideoSearch}
         onCopyPath={onCopyPath}
         onDelete={onDeleteVideo}
         onRename={onRenameVideo}
@@ -427,6 +428,7 @@ export function PlaylistPanel({
         onPageSizeChange={onPageSizeChange}
         onRequestPage={onRequestPage}
       />
+      </> : null}
         </>
       )}
     </aside>

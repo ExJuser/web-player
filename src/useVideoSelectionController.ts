@@ -7,6 +7,7 @@ import { resolvePlayerEntrySeriesMode, type RatingPlaylistMode } from "./playerU
 type SelectVideoOptions = {
   autoPlay?: boolean;
   focus?: boolean;
+  preservePlaylistContext?: boolean;
   syncSeriesMode?: boolean;
   updateRoute?: boolean;
   keepDuplicatePlaylist?: boolean;
@@ -120,16 +121,18 @@ export function useVideoSelectionController({
       persistCurrentProgress();
       resetHoldSpeedState();
       if (options?.syncSeriesMode !== false) syncSeriesModeForPlayerEntry(videoId);
-      if (!options?.keepDuplicatePlaylist) {
-        setPlaylistPage(1);
-        setIsDuplicatePlaylistActive(false);
-      }
-      if (!options?.keepVersionPlaylist) {
-        setPlaylistPage(1);
-        setIsVersionPlaylistActive(false);
-      }
-      if (!options?.keepRatingPlaylist) {
-        setRatingPlaylistMode(null);
+      if (!options?.preservePlaylistContext) {
+        if (!options?.keepDuplicatePlaylist) {
+          setPlaylistPage(1);
+          setIsDuplicatePlaylistActive(false);
+        }
+        if (!options?.keepVersionPlaylist) {
+          setPlaylistPage(1);
+          setIsVersionPlaylistActive(false);
+        }
+        if (!options?.keepRatingPlaylist) {
+          setRatingPlaylistMode(null);
+        }
       }
       if (options?.updateRoute !== false) onNavigateToPlayer(videoId);
       pendingAutoPlayVideoIdRef.current = options?.autoPlay === false ? null : videoId;

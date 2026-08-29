@@ -12,7 +12,6 @@ import type {
   VideoVersionRelationMember,
 } from "./playerTypes";
 import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
-import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import { joinLocalFilePath } from "./mediaPathUtils";
@@ -43,9 +42,6 @@ type PlaylistVideoListProps = {
   progressStore: ProgressStore;
   seriesTitleByVideoId: Map<string, string>;
   showVideoMetadata: boolean;
-  searchMatchesByVideoId: ReadonlyMap<string, PlaylistSearchMatch>;
-  searchQuery: string;
-  searchTerms: string[];
   totalVideoCount: number;
   videoComments: VideoCommentStore;
   videoRatings: VideoRatingStore;
@@ -93,9 +89,6 @@ export function PlaylistVideoList({
   progressStore,
   seriesTitleByVideoId,
   showVideoMetadata,
-  searchMatchesByVideoId,
-  searchQuery,
-  searchTerms,
   totalVideoCount,
   videoComments,
   videoRatings,
@@ -170,8 +163,6 @@ export function PlaylistVideoList({
             videoStats={videoStats}
             rating={rating}
             ratingComment={ratingComment}
-            searchMatch={searchMatchesByVideoId.get(video.id)}
-            searchTerms={searchTerms}
             seriesTitle={seriesTitle}
             showVideoMetadata={showVideoMetadata}
             tags={tags}
@@ -202,7 +193,7 @@ export function PlaylistVideoList({
         message={message}
         modeFilteredVideoCount={modeFilteredVideoCount}
         playlistScopeVideoCount={playlistScopeVideoCount}
-        searchQuery={searchQuery}
+        searchQuery=""
         totalVideoCount={totalVideoCount}
         visibleVideoCount={visibleVideoCount}
         onClearSearch={onClearSearch}

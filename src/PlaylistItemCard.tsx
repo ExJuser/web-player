@@ -4,7 +4,6 @@ import { memo, useCallback, useSyncExternalStore, type KeyboardEvent as ReactKey
 import { RatingChip, TagChips } from "./MetadataChips";
 import { formatFileSize, formatModifiedTime, formatTime } from "./playerFormatUtils";
 import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore, VideoVersionRelationMember } from "./playerTypes";
-import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
 import { createVideoStatsKey, type DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
@@ -24,8 +23,6 @@ type PlaylistItemCardProps = {
   videoStats: VideoStatsStore;
   rating?: number;
   ratingComment?: string;
-  searchMatch?: PlaylistSearchMatch;
-  searchTerms: string[];
   seriesTitle?: string;
   showVideoMetadata: boolean;
   tags: string[];
@@ -61,8 +58,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   videoStats,
   rating,
   ratingComment,
-  searchMatch,
-  searchTerms,
   seriesTitle,
   showVideoMetadata,
   tags,
@@ -157,7 +152,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
           {isActive ? <span className="episode-playing-indicator"><Play size={12} fill="currentColor" /></span> : null}
         </span>
         <span className="episode-main">
-          <strong>{highlightSearchTerms(video.name, searchTerms)}</strong>
+          <strong>{video.name}</strong>
           <span className="episode-meta-row">
             <small className="episode-parent-path">{parentPath}</small>
             {seriesTitle ? <small className="episode-series">{seriesTitle}</small> : null}
@@ -165,7 +160,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
             {sortMeta ? <small className="episode-sort-meta">{sortMeta}</small> : null}
           </span>
           <TagChips tags={tags} actorTags={actorTags} systemTags={systemTags} compact adaptive />
-          {searchMatch?.reasons.length ? <SearchMatchReasons match={searchMatch} /> : null}
           {duplicateMeta ? (
             <small className={`episode-duplicate-meta severity-${duplicateMeta.severity}`}>
               第 {duplicateMeta.groupIndex} 组 · {duplicateMeta.severity === "duplicate" ? "高度重复" : "疑似重复"} · {duplicateMeta.groupSize} 个 · {duplicateMeta.reasons.join("、")}
@@ -263,30 +257,4 @@ function getPlaylistSortMeta(video: VideoItem, stats: VideoStatsStore[string] | 
   if (mode === "playCount") return `播放次数 ${stats?.playCount ?? 0} 次`;
   if (mode === "emissionCount") return `发射次数 ${stats?.emissionCount ?? 0} 次`;
   return null;
-}
-
-function highlightSearchTerms(text: string, terms: string[]) {
-  const escapedTerms = terms
-    .filter(Boolean)
-    .sort((left, right) => right.length - left.length)
-    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
-  if (!escapedTerms.length) return text;
-
-  const parts = text.split(new RegExp(`(${escapedTerms.join("|")})`, "giu"));
-  return parts.map((part, index) => index % 2 ? <mark key={`${part}:${index}`}>{part}</mark> : part);
-}
-
-function SearchMatchReasons({ match }: { match: PlaylistSearchMatch }) {
-  const visibleReasons = match.reasons.slice(0, 2);
-  const hiddenCount = match.reasons.length - visibleReasons.length;
-  const title = match.reasons.map((reason) => `${reason.label}：${reason.value}`).join("\n");
-
-  return (
-    <small className="playlist-search-reasons" title={title}>
-      {visibleReasons.map((reason) => (
-        <span key={`${reason.field}:${reason.value}`}><b>{reason.label}</b> · {reason.value}</span>
-      ))}
-      {hiddenCount ? <span>+{hiddenCount}</span> : null}
-    </small>
-  );
 }

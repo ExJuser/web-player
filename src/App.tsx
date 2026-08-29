@@ -437,6 +437,12 @@ import { LazyFeatureBoundary } from "./LazyFeatureBoundary";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
 import { RenameVideoDialog } from "./RenameVideoDialog";
 import { VideoVersionRelationDialog } from "./VideoVersionRelationDialog";
+import {
+  createVideoSearchPagination,
+  createVideoSearchScope,
+  paginateVideoSearchResults,
+  type VideoSearchResultViewModel,
+} from "./videoSearchModel";
 
 const loadActorDashboard = () => import("./ActorDashboardSection");
 const loadMosaicStudio = () => import("./MosaicStudioSection");
@@ -471,6 +477,9 @@ type PlaylistArchiveTabState = PlaylistArchiveTab & {
   filter: PlaylistFilter;
   isSeriesMode: boolean;
   page: number;
+  searchPage: number;
+  searchReturnPage?: number;
+  searchReturnScrollTop?: number;
   query: string;
   ratingMode: RatingPlaylistMode | null;
   reversed: boolean;
@@ -902,7 +911,8 @@ export default function App() {
   const [playlistPageSize, setPlaylistPageSize] = useState(defaultPlayerPreferences.playlistPageSize);
   const [playlistPage, setPlaylistPage] = useState(1);
   const [playlistPageInput, setPlaylistPageInput] = useState("1");
-  const [playlistSearchQuery, setPlaylistSearchQuery] = useState("");
+  const [videoSearchQuery, setVideoSearchQuery] = useState("");
+  const [videoSearchPage, setVideoSearchPage] = useState(1);
   const [playlistContentView, setPlaylistContentView] = useState<"videos" | "segments">("videos");
   const [playbackSegmentFilter, setPlaybackSegmentFilter] = useState<PlaybackSegmentFilter>("all");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultPlayerPreferences.shortcuts);
@@ -950,6 +960,7 @@ export default function App() {
   const [isVideoRenamePending, setIsVideoRenamePending] = useState(false);
   const pendingRenamedVideoRef = useRef<{ rootId: string; relativePath: string } | null>(null);
   const preservedPlaylistPageRef = useRef<number | null>(null);
+  const searchReturnSnapshotRef = useRef<{ page: number; scrollTop: number } | null>(null);
   const preservePlaylistPageDuringDataApplyRef = useRef(false);
   const skipNextPlaylistAutoScrollRef = useRef(false);
   const skipNextPlaylistAutoScrollTimerRef = useRef<number | null>(null);
@@ -1038,6 +1049,7 @@ export default function App() {
     filter: "all",
     isSeriesMode: defaultPlayerPreferences.isSeriesMode,
     page: 1,
+    searchPage: 1,
     query: "",
     ratingMode: null,
     reversed: defaultPlayerPreferences.isPlaylistSortReversed,
@@ -2021,23 +2033,23 @@ export default function App() {
 
   const videoActorSearchMetadata = useMemo(() => {
     const metadata: Record<string, VideoActorMetadata> = {};
-    playlistScopeVideos.forEach((video) => {
+    modeFilteredVideos.forEach((video) => {
       metadata[video.id] = resolveVideoActorMetadata(video);
     });
     return metadata;
-  }, [playlistScopeVideos, resolveVideoActorMetadata]);
+  }, [modeFilteredVideos, resolveVideoActorMetadata]);
   const videoActorTags = useMemo(
     () => Object.fromEntries(Object.entries(videoActorSearchMetadata).map(([videoId, metadata]) => [videoId, metadata.names])),
     [videoActorSearchMetadata],
   );
   // 搜索未激活时不构建搜索记录（避免每次依赖变化都全量重算并向 worker 推更新）；
   // 激活后构建并缓存，之后依赖变化只对变化视频重新解析。
-  const isPlaylistSearchActive = Boolean(playlistSearchQuery.trim());
+  const isVideoSearchActive = Boolean(videoSearchQuery.trim());
   const playlistSearchRecordsRef = useRef<PlaylistSearchRecord[]>([]);
   const playlistSearchRecords = useMemo<PlaylistSearchRecord[]>(
     () => {
-      if (!isPlaylistSearchActive) return playlistSearchRecordsRef.current;
-      const records = playlistScopeVideos.map((video) => {
+      if (!isVideoSearchActive) return playlistSearchRecordsRef.current;
+      const records = modeFilteredVideos.map((video) => {
         const actorMetadata = resolveVideoActorMetadata(video);
         const actorKeys = new Set([...actorMetadata.names, ...actorMetadata.aliases].map(normalizeTagKey));
         return {
@@ -2057,33 +2069,50 @@ export default function App() {
       playlistSearchRecordsRef.current = records;
       return records;
     },
-    [effectiveVideoTags, isPlaylistSearchActive, mediaRootLabelsById, playlistScopeVideos, resolveVideoActorMetadata, seriesTitleByVideoId, videoComments, videoHighlights, videoRatings],
+    [effectiveVideoTags, isVideoSearchActive, mediaRootLabelsById, modeFilteredVideos, resolveVideoActorMetadata, seriesTitleByVideoId, videoComments, videoHighlights, videoRatings],
   );
-  const deferredPlaylistSearchQuery = useDeferredValue(playlistSearchQuery);
-  const effectivePlaylistSearchQuery = tagPlaylistSelection
-    ? ""
-    : playlistSearchQuery.trim() ? deferredPlaylistSearchQuery : "";
-  const isDeferredPlaylistSearchPending = !tagPlaylistSelection
-    && Boolean(playlistSearchQuery.trim())
-    && deferredPlaylistSearchQuery !== playlistSearchQuery;
-  const playlistSearchResult = useLibrarySearch(
-    playlistScopeVideos,
+  const deferredVideoSearchQuery = useDeferredValue(videoSearchQuery);
+  const effectiveVideoSearchQuery = videoSearchQuery.trim() ? deferredVideoSearchQuery : "";
+  const isDeferredVideoSearchPending = Boolean(videoSearchQuery.trim())
+    && deferredVideoSearchQuery !== videoSearchQuery;
+  const videoSearchResult = useLibrarySearch(
+    modeFilteredVideos,
     playlistSearchRecords,
-    effectivePlaylistSearchQuery,
+    effectiveVideoSearchQuery,
   );
-  const isPlaylistSearchPending = isDeferredPlaylistSearchPending || playlistSearchResult.isPending;
-  const visibleVideos = playlistSearchResult.videos;
-  const homeSearchResultVideos = useMemo(
-    () => playlistSearchQuery.trim() && !isPlaylistSearchPending ? visibleVideos.slice(0, 8) : [],
-    [isPlaylistSearchPending, playlistSearchQuery, visibleVideos],
+  const isVideoSearchPending = isDeferredVideoSearchPending || videoSearchResult.isPending;
+  const searchResultVideos = isVideoSearchActive ? videoSearchResult.videos : [];
+  const visibleVideos = isVideoSearchActive ? searchResultVideos : playlistScopeVideos;
+  const videoSearchScope = useMemo(
+    () => createVideoSearchScope(homeMediaMode, homeMediaMode === "anime" ? "追番" : "特殊影片", modeFilteredVideos),
+    [homeMediaMode, modeFilteredVideos],
+  );
+  const videoSearchPagination = useMemo(
+    () => createVideoSearchPagination(searchResultVideos.length, videoSearchPage),
+    [searchResultVideos.length, videoSearchPage],
+  );
+  useEffect(() => {
+    setVideoSearchPage(1);
+  }, [homeMediaMode]);
+  const videoSearchResults = useMemo<VideoSearchResultViewModel[]>(
+    () => isVideoSearchPending
+      ? []
+      : paginateVideoSearchResults(searchResultVideos, videoSearchPagination.page).items.map((video) => ({
+          video,
+          tags: effectiveVideoTags[video.id] ?? [],
+          actorTags: videoActorTags[video.id] ?? [],
+          systemTags: systemVideoTags[video.id] ?? [],
+          rating: videoRatings[video.id],
+          comment: videoComments[video.id],
+          searchMatch: videoSearchResult.matchesByVideoId.get(video.id),
+        })),
+    [effectiveVideoTags, isVideoSearchPending, searchResultVideos, systemVideoTags, videoActorTags, videoComments, videoRatings, videoSearchPagination.page, videoSearchResult.matchesByVideoId],
   );
   const playbackQueueVideos = useMemo(
-    () => playbackMode === "favorites-only" ? getFavoritePlaylistVideos(visibleVideos, favoriteVideoIds) : visibleVideos,
-    [favoriteVideoIds, playbackMode, visibleVideos],
-  );
-  const playlistSearchTerms = useMemo(
-    () => playlistSearchResult.tokens.map((token) => token.raw),
-    [playlistSearchResult.tokens],
+    () => isVideoSearchActive
+      ? searchResultVideos
+      : playbackMode === "favorites-only" ? getFavoritePlaylistVideos(visibleVideos, favoriteVideoIds) : visibleVideos,
+    [favoriteVideoIds, isVideoSearchActive, playbackMode, searchResultVideos, visibleVideos],
   );
   const isRatingPlaylistActive = Boolean(ratingPlaylistMode);
   const isTagPlaylistActive = Boolean(
@@ -2105,18 +2134,18 @@ export default function App() {
     ),
     [duplicatePlaylistVideos, isDuplicatePlaylistActive, isRatingPlaylistActive, isTagPlaylistActive, isVersionPlaylistActive, playlistVideos, ratingPlaylistVideos, tagPlaylistVideos, versionPlaylistVideos],
   );
-  const visibleVideoIndexById = useMemo(() => createVideoIndexById(visibleVideos), [visibleVideos]);
-  const playlistPageCount = Math.max(1, Math.ceil(visibleVideos.length / playlistPageSize));
+  const visibleVideoIndexById = useMemo(() => createVideoIndexById(playlistScopeVideos), [playlistScopeVideos]);
+  const playlistPageCount = Math.max(1, Math.ceil(playlistScopeVideos.length / playlistPageSize));
   const visiblePlaylistPage = preservedPlaylistPageRef.current !== null
     ? preservedPlaylistPageRef.current
     : Math.min(Math.max(playlistPage, 1), playlistPageCount);
-  const pagedPlaylistStartIndex = visibleVideos.length ? (visiblePlaylistPage - 1) * playlistPageSize : 0;
+  const pagedPlaylistStartIndex = playlistScopeVideos.length ? (visiblePlaylistPage - 1) * playlistPageSize : 0;
   const pagedPlaylistVideos = useMemo(
-    () => visibleVideos.slice(pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),
-    [pagedPlaylistStartIndex, playlistPageSize, visibleVideos],
+    () => playlistScopeVideos.slice(pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),
+    [pagedPlaylistStartIndex, playlistPageSize, playlistScopeVideos],
   );
   const pagedPlaylistVideoIdsKey = useMemo(() => pagedPlaylistVideos.map((video) => video.id).join("\n"), [pagedPlaylistVideos]);
-  const { startLabel: playlistPageStartLabel, endLabel: playlistPageEndLabel } = createPlaylistPageLabels({ totalCount: visibleVideos.length, startIndex: pagedPlaylistStartIndex, pageCount: pagedPlaylistVideos.length });
+  const { startLabel: playlistPageStartLabel, endLabel: playlistPageEndLabel } = createPlaylistPageLabels({ totalCount: playlistScopeVideos.length, startIndex: pagedPlaylistStartIndex, pageCount: pagedPlaylistVideos.length });
   const syncPlaylistPageInput = useCallback((page: number) => {
     const nextPage = Math.min(Math.max(page, 1), playlistPageCount);
     setPlaylistPage(nextPage);
@@ -2130,7 +2159,7 @@ export default function App() {
     }
     syncPlaylistPageInput(parsedPage);
   }, [playlistPageInput, syncPlaylistPageInput, visiblePlaylistPage]);
-  const playlistVisibleCountLabel = formatPlaylistVisibleCountLabel({ totalCount: visibleVideos.length, pageSize: playlistPageSize, startLabel: playlistPageStartLabel, endLabel: playlistPageEndLabel });
+  const playlistVisibleCountLabel = formatPlaylistVisibleCountLabel({ totalCount: playlistScopeVideos.length, pageSize: playlistPageSize, startLabel: playlistPageStartLabel, endLabel: playlistPageEndLabel });
   const playlistPageSizeSelectOptions = useMemo(
     () => createPlaylistPageSizeSelectOptions(),
     [],
@@ -2161,14 +2190,14 @@ export default function App() {
         })
       : [];
     return createPlaylistThumbnailVideos({
-      visibleVideos,
+      visibleVideos: playlistScopeVideos,
       pageVideos: pagedPlaylistVideos,
       viewportVideos,
       visibleVideoIndexById,
       currentVideoId,
       activeRadius: playlistActiveThumbnailRadius,
     });
-  }, [currentVideoId, pagedPlaylistVideos, playlistThumbnailVideoIdsKey, visibleVideoIndexById, visibleVideos]);
+  }, [currentVideoId, pagedPlaylistVideos, playlistScopeVideos, playlistThumbnailVideoIdsKey, visibleVideoIndexById]);
   const isCurrentVideoVisible = useMemo(
     () => isVideoVisible(currentVideoId, visibleVideos),
     [currentVideoId, visibleVideos],
@@ -2203,7 +2232,7 @@ export default function App() {
   useEffect(() => {
     if (!tagPlaylistSelection || tagPlaylistVideos.length) return;
     setTagPlaylistSelection(null);
-    setPlaylistSearchQuery("");
+    setVideoSearchQuery("");
   }, [tagPlaylistSelection, tagPlaylistVideos.length]);
   const createHomeVideoCard = useCallback(
     (video: VideoItem): HomeVideoCard =>
@@ -2515,14 +2544,13 @@ export default function App() {
         playlistThumbnailVideos: isExploreViewVisible
           ? [...actorThumbnailVideos, ...growthRingThumbnailVideos]
           : isHomeViewVisible
-            ? [...homeSearchResultVideos, ...tagExplorerThumbnailVideos]
+            ? [...videoSearchResults.map((result) => result.video), ...tagExplorerThumbnailVideos]
             : playlistContentView === "segments" ? [] : playlistThumbnailVideos,
       }),
     [
       favoriteHomeCards,
       actorThumbnailVideos,
       growthRingThumbnailVideos,
-      homeSearchResultVideos,
       isHomeViewVisible,
       isExploreViewVisible,
       isThumbnailDashboardVisible,
@@ -2533,6 +2561,7 @@ export default function App() {
       primaryHomeCard,
       recentHomeCards,
       tagExplorerThumbnailVideos,
+      videoSearchResults,
       watchActivityCarouselVideoIds,
     ],
   );
@@ -3329,7 +3358,7 @@ export default function App() {
     setCurrentTime(0);
     setDuration(0);
     setIsPlaying(false);
-    setPlaylistSearchQuery("");
+    setVideoSearchQuery("");
   }, [cancelAutoNextPrompt, revokeVideoUrls, updateSelectedSubtitleId]);
 
   const importLegacyStoreForScannedRoot = useCallback(
@@ -3493,7 +3522,7 @@ export default function App() {
     if (!localConfigRef.current) return;
     performance.mark("startup:scan-start");
     setIsScanning(true);
-    setPlaylistSearchQuery("");
+    setVideoSearchQuery("");
     setMessage("正在扫描全局媒体库...");
     try {
       const [scan, storedData] = await Promise.all([
@@ -4054,7 +4083,9 @@ export default function App() {
 
   useEffect(() => {
     selectVideoRef.current = (videoId) => {
-      if (isDuplicatePlaylistActive) {
+      if (isVideoSearchActive) {
+        selectVideo(videoId, { preservePlaylistContext: true, syncSeriesMode: false });
+      } else if (isDuplicatePlaylistActive) {
         selectVideo(videoId, { keepDuplicatePlaylist: true, syncSeriesMode: false });
       } else if (isVersionPlaylistActive) {
         selectVideo(videoId, { keepVersionPlaylist: true, syncSeriesMode: false });
@@ -4064,7 +4095,15 @@ export default function App() {
         selectVideo(videoId);
       }
     };
-  }, [isDuplicatePlaylistActive, isRatingPlaylistActive, isVersionPlaylistActive, selectVideo]);
+  }, [isDuplicatePlaylistActive, isRatingPlaylistActive, isVideoSearchActive, isVersionPlaylistActive, selectVideo]);
+
+  const openVideoSearchResult = useCallback((videoId: string) => {
+    if (videoId === currentVideoId && !isHomeViewVisible) return;
+    selectVideo(videoId, {
+      preservePlaylistContext: true,
+      syncSeriesMode: false,
+    });
+  }, [currentVideoId, isHomeViewVisible, selectVideo]);
 
   const selectVideoVersion = useCallback((videoId: string) => {
     selectVideo(videoId, {
@@ -4497,7 +4536,7 @@ export default function App() {
   const openVideoFromHome = useCallback(
     (video: VideoItem, options?: { fromBeginning?: boolean }) => {
       setTagPlaylistSelection(null);
-      setPlaylistSearchQuery("");
+      setVideoSearchQuery("");
       startFromBeginningVideoIdRef.current = options?.fromBeginning ? video.id : null;
       selectVideo(video.id);
     },
@@ -4551,7 +4590,7 @@ export default function App() {
     const firstVideo = matchingVideos.find((video) => video.id === startVideoId) ?? matchingVideos[0];
     if (!firstVideo) return;
     setPlaylistPage(1);
-    setPlaylistSearchQuery(formatTagExplorerSearchQuery(selection));
+    setVideoSearchQuery("");
     setTagPlaylistSelection(selection);
     setIsDuplicatePlaylistActive(false);
     setIsVersionPlaylistActive(false);
@@ -4566,7 +4605,7 @@ export default function App() {
     const firstVideo = duplicatePlaylistVideos[0];
     if (!firstVideo) return;
     setPlaylistPage(1);
-    setPlaylistSearchQuery("");
+    setVideoSearchQuery("");
     setTagPlaylistSelection(null);
     setIsDuplicatePlaylistActive(true);
     setRatingPlaylistMode(null);
@@ -4579,7 +4618,7 @@ export default function App() {
     const firstVideo = versionPlaylistVideos[0];
     if (!firstVideo) return;
     setPlaylistPage(1);
-    setPlaylistSearchQuery("");
+    setVideoSearchQuery("");
     setTagPlaylistSelection(null);
     setIsDuplicatePlaylistActive(false);
     setIsVersionPlaylistActive(true);
@@ -4593,7 +4632,7 @@ export default function App() {
     const firstVideo = favoriteHomeCards[0]?.video;
     if (!firstVideo) return;
     setPlaylistPage(1);
-    setPlaylistSearchQuery("");
+    setVideoSearchQuery("");
     setTagPlaylistSelection(null);
     setIsDuplicatePlaylistActive(false);
     setIsVersionPlaylistActive(false);
@@ -4614,17 +4653,6 @@ export default function App() {
     setActiveView("feed");
     updateAppRoute({ kind: "feed" });
   }, [updateAppRoute]);
-
-  const resetHomeSearchScope = useCallback(() => {
-    setPlaylistPage(1);
-    setPlaylistFilter("all");
-    setTagPlaylistSelection(null);
-    setIsDuplicatePlaylistActive(false);
-    setIsVersionPlaylistActive(false);
-    setRatingPlaylistMode(null);
-    setIsSeriesMode(false);
-    setIsSeriesMenuOpen(false);
-  }, []);
 
   useEffect(() => {
     const syncRouteFromLocation = () => {
@@ -4647,10 +4675,39 @@ export default function App() {
     };
   }, []);
 
-  const changeHomeSearch = useCallback((query: string) => {
-    resetHomeSearchScope();
-    setPlaylistSearchQuery(query);
-  }, [resetHomeSearchScope]);
+  const updateVideoSearchQuery = useCallback((query: string) => {
+    const wasSearching = Boolean(videoSearchQuery.trim());
+    const isSearching = Boolean(query.trim());
+    if (!wasSearching && isSearching) {
+      searchReturnSnapshotRef.current = {
+        page: visiblePlaylistPage,
+        scrollTop: playlistRef.current?.scrollTop ?? playlistViewport.scrollTop,
+      };
+    }
+    if (wasSearching && !isSearching) {
+      const snapshot = searchReturnSnapshotRef.current;
+      if (snapshot) {
+        setPlaylistPage(snapshot.page);
+        setPlaylistPageInput(String(snapshot.page));
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            if (playlistRef.current) playlistRef.current.scrollTop = snapshot.scrollTop;
+          });
+        });
+      }
+      searchReturnSnapshotRef.current = null;
+    }
+    setVideoSearchPage(1);
+    setVideoSearchQuery(query);
+  }, [playlistRef, playlistViewport.scrollTop, videoSearchQuery, visiblePlaylistPage]);
+
+  const clearVideoSearch = useCallback(() => {
+    updateVideoSearchQuery("");
+  }, [updateVideoSearchQuery]);
+
+  const requestVideoSearchPage = useCallback((page: number) => {
+    setVideoSearchPage(createVideoSearchPagination(searchResultVideos.length, page).page);
+  }, [searchResultVideos.length]);
   const preloadExplore = useCallback(() => {
     void loadActorDashboard();
   }, []);
@@ -5365,7 +5422,7 @@ export default function App() {
           setMessage("无法匹配媒体根，请重新添加媒体库。");
           return;
         }
-        setPlaylistSearchQuery("");
+        setVideoSearchQuery("");
 
         let media = createEmptyMediaCollection();
         directoryRef.current = directory;
@@ -5555,7 +5612,7 @@ export default function App() {
     async (files: FileList | File[], messageSuffix = "播放进度仅在本次会话保留") => {
       setIsFolderDialogOpen(false);
       setIsScanning(true);
-      setPlaylistSearchQuery("");
+      setVideoSearchQuery("");
       setMessage("正在扫描媒体文件...");
       const media = collectVideosFromFiles(files);
       const nextSubtitles = await Promise.all(
@@ -7026,8 +7083,10 @@ export default function App() {
   }, [isFullscreen]);
 
   useEffect(() => {
-    const trimmedSearchQuery = playlistSearchQuery.trim();
-    const tabIdentity = isDuplicatePlaylistActive
+    const trimmedSearchQuery = videoSearchQuery.trim();
+    const tabIdentity = trimmedSearchQuery
+      ? { id: "search", kind: "search" as const, label: `搜索 · ${trimmedSearchQuery}`, marker: "搜" }
+      : isDuplicatePlaylistActive
       ? { id: "duplicate", kind: "duplicate" as const, label: "重复影片", marker: "重" }
       : isVersionPlaylistActive
         ? { id: "version", kind: "version" as const, label: "影片版本", marker: "版" }
@@ -7036,17 +7095,20 @@ export default function App() {
           : isTagPlaylistActive
             ? { id: "tag", kind: "tag" as const, label: `标签 · ${formatTagExplorerSearchQuery(tagPlaylistSelection!)}`, marker: "签" }
             : playlistFilter === "favorites"
-              ? { id: "favorites", kind: "favorites" as const, label: trimmedSearchQuery ? `收藏 · ${trimmedSearchQuery}` : "收藏影片", marker: "藏" }
-              : trimmedSearchQuery
-                ? { id: "search", kind: "search" as const, label: `搜索 · ${trimmedSearchQuery}`, marker: "搜" }
-                : { id: "library", kind: "library" as const, label: "全部片库", marker: "库" };
+            ? { id: "favorites", kind: "favorites" as const, label: "收藏影片", marker: "藏" }
+              : { id: "library", kind: "library" as const, label: "全部片库", marker: "库" };
     const nextTab: PlaylistArchiveTabState = {
       ...tabIdentity,
       closable: tabIdentity.id !== "library",
       filter: playlistFilter,
       isSeriesMode,
-      page: visiblePlaylistPage,
-      query: playlistSearchQuery,
+      page: trimmedSearchQuery ? videoSearchPage : visiblePlaylistPage,
+      searchPage: videoSearchPage,
+      ...(trimmedSearchQuery && searchReturnSnapshotRef.current ? {
+        searchReturnPage: searchReturnSnapshotRef.current.page,
+        searchReturnScrollTop: searchReturnSnapshotRef.current.scrollTop,
+      } : {}),
+      query: videoSearchQuery,
       ratingMode: ratingPlaylistMode,
       reversed: isPlaylistSortReversed,
       scrollTop: playlistViewport.scrollTop,
@@ -7075,7 +7137,8 @@ export default function App() {
     isTagPlaylistActive,
     isVersionPlaylistActive,
     playlistFilter,
-    playlistSearchQuery,
+    videoSearchPage,
+    videoSearchQuery,
     playlistSortMode,
     playlistViewport.scrollTop,
     ratingPlaylistMode,
@@ -7088,10 +7151,14 @@ export default function App() {
     const tab = playlistArchiveTabs.find((candidate) => candidate.id === tabId);
     if (!tab || tab.id === activePlaylistArchiveTabId) return;
 
+    searchReturnSnapshotRef.current = tab.kind === "search"
+      ? { page: tab.searchReturnPage ?? 1, scrollTop: tab.searchReturnScrollTop ?? 0 }
+      : null;
     setActivePlaylistArchiveTabId(tab.id);
     setPlaylistPage(tab.page);
     setPlaylistPageInput(String(tab.page));
-    setPlaylistSearchQuery(tab.query);
+    setVideoSearchQuery(tab.kind === "search" ? tab.query : "");
+    setVideoSearchPage(tab.kind === "search" ? tab.searchPage ?? 1 : 1);
     setPlaylistFilter(tab.filter);
     setPlaylistSortMode(tab.sortMode);
     setIsPlaylistSortReversed(tab.reversed);
@@ -7112,7 +7179,12 @@ export default function App() {
 
   const closePlaylistArchiveTab = (tabId: string) => {
     if (tabId === "library") return;
-    if (tabId === activePlaylistArchiveTabId) activatePlaylistArchiveTab("library");
+    if (tabId === activePlaylistArchiveTabId && tabId === "search") {
+      clearVideoSearch();
+      setActivePlaylistArchiveTabId("library");
+    } else if (tabId === activePlaylistArchiveTabId) {
+      activatePlaylistArchiveTab("library");
+    }
     setPlaylistArchiveTabs((previous) => previous.filter((tab) => tab.id !== tabId));
   };
 
@@ -7137,20 +7209,15 @@ export default function App() {
           ref={topBarRef}
           canShowExplore={homeMediaMode === "special"}
           currentVideoId={currentVideo?.id ?? null}
-          homeSearchQuery={playlistSearchQuery}
-          homeSearchResultCount={visibleVideos.length}
-          homeSearchResults={homeSearchResultVideos.map((video) => ({
-            video,
-            tags: effectiveVideoTags[video.id] ?? [],
-            actorTags: videoActorTags[video.id] ?? [],
-            systemTags: systemVideoTags[video.id] ?? [],
-            rating: videoRatings[video.id],
-            comment: videoComments[video.id],
-            searchMatch: playlistSearchResult.matchesByVideoId.get(video.id),
-          }))}
+          videoSearchQuery={videoSearchQuery}
+          videoSearchPage={videoSearchPagination.page}
+          videoSearchPageCount={videoSearchPagination.pageCount}
+          videoSearchResultCount={searchResultVideos.length}
+          videoSearchResults={videoSearchResults}
+          videoSearchScope={videoSearchScope}
           mediaProcessingTask={mediaProcessingTask}
           isExploreViewVisible={isExploreViewVisible}
-          isHomeSearchPending={isPlaylistSearchPending}
+          isVideoSearchPending={isVideoSearchPending}
           isHomeViewVisible={isHomeViewVisible}
           isNonPlayerViewVisible={isNonPlayerViewVisible}
           isPrivacyMode={isPrivacyMode}
@@ -7164,12 +7231,12 @@ export default function App() {
           videoCount={videos.length}
           versionItems={currentVersionSwitcherItems}
           onAddMediaLibrary={requestAddMediaLibrary}
-          onChangeHomeSearch={changeHomeSearch}
-          onClearHomeSearch={() => setPlaylistSearchQuery("")}
-          onFocusHomeSearch={resetHomeSearchScope}
+          onChangeVideoSearch={updateVideoSearchQuery}
+          onClearVideoSearch={clearVideoSearch}
           onOpenMediaProcessingTask={reopenMediaProcessingTask}
           onThumbnailError={markVideoThumbnailFailed}
-          onSelectHomeSearchResult={(videoId) => selectVideo(videoId, { syncSeriesMode: false })}
+          onOpenVideoSearchResult={openVideoSearchResult}
+          onRequestVideoSearchPage={requestVideoSearchPage}
           playlistThumbnailStore={playlistThumbnailStore}
           onShowExplore={showExploreView}
           onShowFeed={showRecommendationFeed}
@@ -7237,7 +7304,7 @@ export default function App() {
                   homeMediaModeLabel,
                   onModeChange: (nextMode) => {
                     setTagPlaylistSelection(null);
-                    setPlaylistSearchQuery("");
+                    setVideoSearchQuery("");
                     updateHomeMediaMode(nextMode);
                   },
                 }}
@@ -7813,7 +7880,7 @@ export default function App() {
           isPlaylistSeriesMode={isPlaylistSeriesMode}
           isPlaylistSortReversed={isPlaylistSortReversed}
           isRatingPlaylistActive={isRatingPlaylistActive}
-          isSearchPending={isPlaylistSearchPending}
+          isSearchPending={isVideoSearchPending}
           isSeriesMenuOpen={isSeriesMenuOpen}
           isVideoDeletePending={isVideoDeletePending}
           mediaRootLocalPathByRootId={mediaRootLocalPathByRootId}
@@ -7832,9 +7899,12 @@ export default function App() {
           playlistThumbnailStore={playlistThumbnailStore}
           videoStats={videoStatsRef.current}
           playlistScopeVideoCount={playlistScopeVideos.length}
-          playlistSearchMatchesByVideoId={playlistSearchResult.matchesByVideoId}
-          playlistSearchQuery={playlistSearchQuery}
-          playlistSearchTerms={playlistSearchTerms}
+          videoSearchPage={videoSearchPagination.page}
+          videoSearchPageCount={videoSearchPagination.pageCount}
+          videoSearchResultCount={searchResultVideos.length}
+          videoSearchResults={videoSearchResults}
+          videoSearchQuery={videoSearchQuery}
+          videoSearchScope={videoSearchScope}
           playlistScrollTop={playlistViewport.scrollTop}
           playlistSortMode={playlistSortMode}
           playlistSortOptions={playlistSortOptions}
@@ -7852,7 +7922,7 @@ export default function App() {
           seriesTitleByVideoId={seriesTitleByVideoId}
           totalVideoCount={videos.length}
           visiblePlaylistPage={visiblePlaylistPage}
-          visibleVideoCount={visibleVideos.length}
+          visibleVideoCount={playlistScopeVideos.length}
           videoComments={videoComments}
           videoRatings={videoRatings}
           videoTags={effectiveVideoTags}
@@ -7872,18 +7942,14 @@ export default function App() {
             setPlaylistFilter(nextFilter);
           }}
           onChangePlaylistSortMode={updatePlaylistSortMode}
-          onChangePlaylistSearch={(query) => {
-            setTagPlaylistSelection(null);
-            setPlaylistSearchQuery(query);
-            setPlaylistPage(1);
-            scrollPlaylistToTop("auto");
+          onChangeVideoSearch={(query) => {
+            updateVideoSearchQuery(query);
           }}
-          onClearPlaylistSearch={() => {
-            setTagPlaylistSelection(null);
-            setPlaylistSearchQuery("");
-            setPlaylistPage(1);
-            scrollPlaylistToTop("auto");
+          onClearVideoSearch={() => {
+            clearVideoSearch();
           }}
+          onOpenVideoSearchResult={openVideoSearchResult}
+          onRequestVideoSearchPage={requestVideoSearchPage}
           onClearDuplicatePlaylist={() => {
             setPlaylistPage(1);
             setIsDuplicatePlaylistActive(false);
@@ -7891,7 +7957,7 @@ export default function App() {
           onClearTagPlaylist={() => {
             setPlaylistPage(1);
             setTagPlaylistSelection(null);
-            setPlaylistSearchQuery("");
+            setVideoSearchQuery("");
           }}
           onClearVersionPlaylist={() => {
             setPlaylistPage(1);
