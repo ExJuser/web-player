@@ -22,6 +22,7 @@ import {
   type AppRoute,
   type ExploreRoute,
   type ExploreSection,
+  type PhotoViewerReturnTarget,
 } from "./appRoute";
 import { ROCKET_LAUNCH_EFFECT_DURATION_MS } from "./rocketLaunchParticles";
 import { useAiSubtitleController } from "./useAiSubtitleController";
@@ -4701,7 +4702,12 @@ export default function App() {
     return promise;
   }, []);
 
-  const openPhotoAlbumRoute = useCallback((album: PhotoAlbum, imageIndex: number, returnTo: "photos" | "mosaic") => {
+  const getCurrentAppRouteKey = useCallback(
+    () => serializeAppRoute(getCurrentAppRoute()),
+    [getCurrentAppRoute],
+  );
+
+  const openPhotoAlbumRoute = useCallback((album: PhotoAlbum, imageIndex: number, returnTo: PhotoViewerReturnTarget) => {
     navigateAppRoute({
       kind: "photoViewer",
       albumId: album.id,
@@ -4732,6 +4738,7 @@ export default function App() {
     photoAlbumProgressRef,
     saveCurrentPhotoAlbumStore,
     selectedPhotoAlbum,
+    getCurrentRouteKey: getCurrentAppRouteKey,
     onOpenPhotoAlbumRoute: openPhotoAlbumRoute,
     onShowPhotoAlbumListRoute: showPhotoAlbumsView,
     resolvePhotoAlbum: resolveCachedPhotoAlbum,

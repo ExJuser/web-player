@@ -26,6 +26,7 @@ type UsePhotoAlbumActionsControllerOptions = {
   photoAlbumProgressRef: MutableRefObject<Record<string, PhotoAlbumProgress>>;
   saveCurrentPhotoAlbumStore: (overrides?: Partial<PhotoAlbumStore>) => Promise<void>;
   selectedPhotoAlbum: PhotoAlbum | null;
+  getCurrentRouteKey: () => string;
   onOpenPhotoAlbumRoute: (album: PhotoAlbum, imageIndex: number, returnTo: PhotoViewerReturnTarget) => void;
   onShowPhotoAlbumListRoute: () => void;
   resolvePhotoAlbum?: (album: PhotoAlbum) => Promise<PhotoAlbum>;
@@ -50,6 +51,7 @@ export function usePhotoAlbumActionsController({
   photoAlbumProgressRef,
   saveCurrentPhotoAlbumStore,
   selectedPhotoAlbum,
+  getCurrentRouteKey,
   onOpenPhotoAlbumRoute,
   onShowPhotoAlbumListRoute,
   resolvePhotoAlbum,
@@ -87,7 +89,9 @@ export function usePhotoAlbumActionsController({
 
   const openPhotoAlbum = useCallback(
     (album: PhotoAlbum, options?: { fromBeginning?: boolean; imageId?: string; imageIndex?: number; returnTo?: PhotoViewerReturnTarget; updateRoute?: boolean }) => {
+      const routeKey = getCurrentRouteKey();
       const applyOpen = (resolvedAlbum: PhotoAlbum) => {
+        if (getCurrentRouteKey() !== routeKey) return;
         const storedIndex = photoAlbumProgressRef.current[resolvedAlbum.id]?.imageIndex ?? 0;
         const requestedImageIndex = options?.imageId
           ? resolvedAlbum.images.findIndex((image) => image.id === options.imageId)
@@ -106,10 +110,11 @@ export function usePhotoAlbumActionsController({
         return;
       }
       void resolvePhotoAlbum(album).then(applyOpen).catch(() => {
+        if (getCurrentRouteKey() !== routeKey) return;
         setPhotoAlbumMessage(`《${album.title}》图片加载失败，请刷新后重试。`);
       });
     },
-    [onOpenPhotoAlbumRoute, persistPhotoAlbumProgress, photoAlbumProgressRef, resolvePhotoAlbum, setCurrentPhotoIndex, setPhotoAlbumMessage, setSelectedPhotoAlbumId],
+    [getCurrentRouteKey, onOpenPhotoAlbumRoute, persistPhotoAlbumProgress, photoAlbumProgressRef, resolvePhotoAlbum, setCurrentPhotoIndex, setPhotoAlbumMessage, setSelectedPhotoAlbumId],
   );
 
   const openRandomPhotoAlbum = useCallback(() => {
