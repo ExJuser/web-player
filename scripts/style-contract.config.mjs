@@ -24,6 +24,13 @@ export const styleModules = [
     allowsForeign: [],
     hardcodedColorPolicy: "annotated-data-viz-only",
   },
+  {
+    id: "mosaic-studio",
+    file: "src/styles/features/mosaic-studio.css",
+    owns: [".mosaic-"],
+    allowsForeign: [],
+    hardcodedColorPolicy: "deny",
+  },
 ];
 
 export const styleContract = {
@@ -37,6 +44,7 @@ export const styleContract = {
     "./features/explore-shell.css",
     "./features/growth-rings.css",
     "./features/creative-workshop.css",
+    "./features/mosaic-studio.css",
   ],
   tokenFile: "src/styles/foundations/tokens.css",
 };

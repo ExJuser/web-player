@@ -11,27 +11,51 @@
   --color-surface-1: #151f28;
   --color-surface-2: #1a2630;
   --color-surface-accent: #20383d;
+  --color-surface-3: #20303a;
+  --color-overlay: #111820;
+  --color-media-stage: #07090c;
 
   /* Content */
   --color-text-primary: #f5f7fb;
   --color-text-secondary: #a9b3bd;
   --color-text-muted: #7d8c97;
   --color-border-subtle: #293743;
+  --color-border-strong: #3a4a58;
 
   /* Actions and states */
   --color-action-primary: #2bb8d6;
   --color-action-hover: #43c8df;
+  --color-focus-ring: #43c8df;
   --color-state-warning: #d39a4b;
   --color-state-success: #36c98f;
   --color-state-danger: #e05d6f;
-  --color-creative-accent: #9a86d8;
+  --color-topic-history: #d39a4b;
+  --color-topic-creative: #9a86d8;
+  --color-topic-person: #d18fb5;
+  --color-creative-accent: var(--color-topic-creative);
 
   /* Shape and elevation */
   --radius-control: 6px;
   --radius-card: 8px;
+  --radius-compact: 4px;
+  --radius-panel: 10px;
   --radius-pill: 999px;
   --shadow-card: none;
   --shadow-card-subtle: inset 3px 0 0 rgba(120, 174, 181, 0.1);
+  --shadow-overlay: 0 18px 42px rgba(0, 0, 0, 0.42);
+
+  --signal-rail-width: 3px;
+  --signal-rail-color: var(--color-action-primary);
+  --signal-rail-radius: 0 3px 3px 0;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 6px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
 
   /* Compatibility aliases */
   --accent-primary: var(--color-action-primary);
@@ -49,18 +73,27 @@
   --color-surface-1: #ffffff;
   --color-surface-2: #f7f9fb;
   --color-surface-accent: #e8f1f2;
+  --color-surface-3: #edf3f6;
+  --color-overlay: #ffffff;
+  --color-media-stage: #07090c;
   --color-text-primary: #172033;
   --color-text-secondary: #4f5d6e;
   --color-text-muted: #667085;
   --color-border-subtle: #d7e0ea;
+  --color-border-strong: #b7c5d1;
   --color-action-primary: #168aa5;
   --color-action-hover: #117f99;
+  --color-focus-ring: #117f99;
   --color-state-warning: #a96c20;
   --color-state-success: #18794f;
   --color-state-danger: #b64052;
-  --color-creative-accent: #7258ae;
+  --color-topic-history: #a96c20;
+  --color-topic-creative: #7258ae;
+  --color-topic-person: #a64d78;
+  --color-creative-accent: var(--color-topic-creative);
   --shadow-card: 0 12px 28px rgba(15, 23, 42, 0.06);
   --shadow-card-subtle: 0 12px 28px rgba(15, 23, 42, 0.06);
+  --shadow-overlay: 0 18px 42px rgba(15, 23, 42, 0.16);
 
   /* Compatibility aliases */
   --accent-primary: var(--color-action-primary);
