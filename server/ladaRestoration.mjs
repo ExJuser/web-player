@@ -164,6 +164,8 @@ export async function restoreVideoWithLada({
   sourcePath,
   rootId,
   relativePath,
+  sourceVideoId = null,
+  relationGroupId = null,
   sourceHighlights = [],
   highlightsOnly = false,
   highlightMontageMode = "lossless",
@@ -273,6 +275,10 @@ export async function restoreVideoWithLada({
       relativePath: outputRelativePath,
       size: outputStat.size,
       lastModified,
+      videoId,
+      sourceVideoId,
+      relationGroupId,
+      role: "restored",
     };
   } catch (error) {
     if (committedPath) await rm(committedPath, { force: true });

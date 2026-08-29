@@ -38,6 +38,7 @@ export function useLadaRestorationController({
           rootId: request.rootId,
           relativePath: request.relativePath,
           sourceVideoId: request.sourceVideoId,
+          relationGroupId: request.relationGroupId,
           highlights: request.highlights,
           highlightsOnly: request.highlightsOnly,
           highlightMontageMode: request.highlightMontageMode,

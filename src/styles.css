@@ -1565,6 +1565,172 @@ button {
   color: #e9fbff;
 }
 
+.player-version-switcher {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  max-width: min(42vw, 390px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.player-version-switcher::-webkit-scrollbar {
+  display: none;
+}
+
+.player-version-switcher-label {
+  flex: 0 0 auto;
+  color: #82909e;
+  font-size: 11px;
+}
+
+.player-version-button,
+.player-version-manage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 1px solid #384452;
+  border-radius: 5px;
+  background: #222a33;
+  color: #cbd5de;
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.player-version-button:hover,
+.player-version-button:focus-visible,
+.player-version-button.active,
+.player-version-manage:hover,
+.player-version-manage:focus-visible {
+  border-color: #5fc6dc;
+  color: #f1f5f7;
+}
+
+.player-version-button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.player-version-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.player-version-menu > summary {
+  list-style: none;
+}
+
+.player-version-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.player-version-menu-popover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: 220px;
+  padding: 5px;
+  border: 1px solid #3a4856;
+  border-radius: 7px;
+  background: #1b232b;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.28);
+}
+
+.player-version-menu-popover button {
+  display: grid;
+  gap: 2px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #dbe4eb;
+  cursor: pointer;
+  text-align: left;
+}
+
+.player-version-menu-popover button:hover,
+.player-version-menu-popover button:focus-visible,
+.player-version-menu-popover button.active {
+  background: #293744;
+}
+
+.player-version-menu-popover small {
+  max-width: 300px;
+  overflow: hidden;
+  color: #8e9ca8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.video-version-relation-dialog {
+  width: min(720px, calc(100vw - 28px));
+}
+
+.video-version-relation-list {
+  display: grid;
+  gap: 8px;
+  max-height: min(48vh, 420px);
+  overflow: auto;
+  padding: 4px 2px;
+}
+
+.video-version-relation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #34424f;
+  border-radius: 7px;
+  background: #202a33;
+}
+
+.video-version-relation-row > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.video-version-relation-row strong,
+.video-version-relation-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.video-version-relation-row small,
+.video-version-relation-row label span,
+.video-version-relation-confidence {
+  color: #91a0ad;
+  font-size: 11px;
+}
+
+.video-version-relation-row label {
+  display: grid;
+  gap: 3px;
+}
+
+.video-version-relation-row select {
+  min-height: 30px;
+  border: 1px solid #465666;
+  border-radius: 5px;
+  background: #182028;
+  color: #e4ebf0;
+}
+
+.video-version-relation-row .icon-button {
+  width: 30px;
+  height: 30px;
+}
+
 .icon-button.privacy-toggle.active {
   border-color: #00a1d6;
   background: #07394a;
@@ -12630,6 +12796,74 @@ button {
   border-color: #c7d3dd;
   background: #ffffff;
   color: #3a4a58;
+}
+
+.app-shell.theme-light .player-version-button,
+.app-shell.theme-light .player-version-manage,
+:root[data-theme="light"] .player-version-button,
+:root[data-theme="light"] .player-version-manage {
+  border-color: #c7d3dd;
+  background: #ffffff;
+  color: #3a4a58;
+}
+
+.app-shell.theme-light .player-version-button:hover,
+.app-shell.theme-light .player-version-button:focus-visible,
+.app-shell.theme-light .player-version-button.active,
+.app-shell.theme-light .player-version-manage:hover,
+.app-shell.theme-light .player-version-manage:focus-visible,
+:root[data-theme="light"] .player-version-button:hover,
+:root[data-theme="light"] .player-version-button:focus-visible,
+:root[data-theme="light"] .player-version-button.active,
+:root[data-theme="light"] .player-version-manage:hover,
+:root[data-theme="light"] .player-version-manage:focus-visible {
+  border-color: #168aa5;
+  color: #12647a;
+}
+
+.app-shell.theme-light .player-version-menu-popover,
+:root[data-theme="light"] .player-version-menu-popover {
+  border-color: #c7d3dd;
+  background: #ffffff;
+  box-shadow: 0 12px 26px rgba(37, 54, 68, 0.16);
+}
+
+.app-shell.theme-light .player-version-menu-popover button,
+:root[data-theme="light"] .player-version-menu-popover button {
+  color: #263746;
+}
+
+.app-shell.theme-light .player-version-menu-popover button:hover,
+.app-shell.theme-light .player-version-menu-popover button:focus-visible,
+.app-shell.theme-light .player-version-menu-popover button.active,
+:root[data-theme="light"] .player-version-menu-popover button:hover,
+:root[data-theme="light"] .player-version-menu-popover button:focus-visible,
+:root[data-theme="light"] .player-version-menu-popover button.active {
+  background: #e8f4f7;
+}
+
+.app-shell.theme-light .player-version-menu-popover small,
+:root[data-theme="light"] .player-version-menu-popover small,
+.app-shell.theme-light .video-version-relation-row small,
+.app-shell.theme-light .video-version-relation-row label span,
+.app-shell.theme-light .video-version-relation-confidence,
+:root[data-theme="light"] .video-version-relation-row small,
+:root[data-theme="light"] .video-version-relation-row label span,
+:root[data-theme="light"] .video-version-relation-confidence {
+  color: #667085;
+}
+
+.app-shell.theme-light .video-version-relation-row,
+:root[data-theme="light"] .video-version-relation-row {
+  border-color: #cbd6df;
+  background: #f3f6f8;
+}
+
+.app-shell.theme-light .video-version-relation-row select,
+:root[data-theme="light"] .video-version-relation-row select {
+  border-color: #c7d3dd;
+  background: #ffffff;
+  color: #263746;
 }
 
 .app-shell.theme-light.home-view:not(.feed-view) .top-bar,

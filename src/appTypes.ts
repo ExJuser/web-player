@@ -101,6 +101,9 @@ export type HighlightMontageResult = {
   videoId: string;
   size: number;
   lastModified: number;
+  sourceVideoId?: string | null;
+  relationGroupId?: string | null;
+  role?: "edit";
 };
 
 export type LadaRestorationResult = {
@@ -108,6 +111,10 @@ export type LadaRestorationResult = {
   relativePath: string;
   size: number;
   lastModified: number;
+  videoId?: string;
+  sourceVideoId?: string | null;
+  relationGroupId?: string | null;
+  role?: "restored";
 };
 
 export type MediaProcessingTaskRunState = "running" | "cancelling" | "completed" | "failed" | "cancelled";

@@ -32,6 +32,7 @@ export function useHighlightMontageController({ confirm, task, setConfirm, setRe
           rootId: request.rootId,
           relativePath: request.relativePath,
           sourceVideoId: request.sourceVideoId,
+          relationGroupId: request.relationGroupId,
           actorIds: request.actorIds,
           mode,
           segments: request.segments,

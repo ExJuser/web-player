@@ -3,6 +3,7 @@ import { forwardRef, useCallback, useEffect, useRef, useState, useSyncExternalSt
 
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { RatingChip, TagChips } from "./MetadataChips";
+import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import type { VideoItem } from "./playerTypes";
@@ -36,6 +37,7 @@ type PlayerTopBarProps = {
   summaryFallbackText: string;
   theme: "dark" | "light";
   videoCount: number;
+  versionItems: PlayerVersionSwitcherItem[];
   playabilityMessage: string;
   recommendationFeedTitle: string;
   onAddMediaLibrary: () => void;
@@ -52,6 +54,8 @@ type PlayerTopBarProps = {
   onPreloadExplore?: () => void;
   onPreloadPhotoAlbums?: () => void;
   onToggleTheme: () => void;
+  onManageVersions: () => void;
+  onSelectVersion: (videoId: string) => void;
 };
 
 export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function PlayerTopBar(
@@ -73,6 +77,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     summaryFallbackText,
     theme,
     videoCount,
+    versionItems,
     playabilityMessage,
     recommendationFeedTitle,
     onAddMediaLibrary,
@@ -89,6 +94,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onPreloadExplore,
     onPreloadPhotoAlbums,
     onToggleTheme,
+    onManageVersions,
+    onSelectVersion,
   },
   ref
 ) {
@@ -232,6 +239,9 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
           <p className="current-video-title">{summaryFallbackText}</p>
         ) : null}
       </div>
+      {isPlayerTopRail && currentVideoId && versionItems.length ? (
+        <PlayerVersionSwitcher currentVideoId={currentVideoId} items={versionItems} onManage={onManageVersions} onSelect={onSelectVersion} />
+      ) : null}
       <div className="top-actions" aria-label="管理与外观工具">
         <div className="top-management-tools" aria-label="媒体库与任务">
           {mediaProcessingTask ? (

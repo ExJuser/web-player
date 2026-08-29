@@ -181,6 +181,39 @@ test("favorite and tags writes round trip through the global store", async () =>
   assert.deepEqual(payload.videoTags[videoId], ["动作", "悬疑"]);
 });
 
+test("video version relation API round trips groups and supports member removal", async () => {
+  const originalId = "root|Movie.mkv|100|200";
+  const editId = "root|Movie-edit.mp4|120|220";
+  const group = {
+    id: "vvg-test",
+    sourceVideoId: originalId,
+    confidence: "manual",
+    createdAt: 10,
+    updatedAt: 20,
+    members: [
+      { videoId: originalId, role: "original", sequence: 1, source: "manual" },
+      { videoId: editId, role: "edit", sequence: 1, source: "manual" },
+    ],
+  };
+  const put = await requestJson(fixture.middleware, {
+    method: "PUT",
+    url: "/api/player-data/video-version-relations/vvg-test",
+    body: { group },
+  });
+  assert.equal(put.status, 200);
+  const get = await requestJson(fixture.middleware, { url: "/api/player-data/video-version-relations" });
+  assert.equal(get.status, 200);
+  assert.deepEqual(get.payload.groups, [group]);
+
+  const remove = await requestJson(fixture.middleware, {
+    method: "DELETE",
+    url: `/api/player-data/video-version-relations/vvg-test/members/${encodeURIComponent(editId)}`,
+  });
+  assert.equal(remove.status, 200);
+  const afterRemove = await requestJson(fixture.middleware, { url: "/api/player-data/video-version-relations" });
+  assert.deepEqual(afterRemove.payload.groups[0].members, [group.members[0]]);
+});
+
 test("startup view excludes deferred player-only data", async () => {
   const { status, payload } = await requestJson(fixture.middleware, { url: "/api/player-data/global?view=startup" });
   assert.equal(status, 200);

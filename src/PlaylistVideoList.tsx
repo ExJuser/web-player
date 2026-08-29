@@ -9,6 +9,7 @@ import type {
   VideoItem,
   VideoRatingStore,
   VideoTagStore,
+  VideoVersionRelationMember,
 } from "./playerTypes";
 import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
@@ -21,6 +22,7 @@ type PlaylistVideoListProps = {
   currentVideoId: string | null;
   duplicatePlaylistMetaByVideoId: Map<string, DuplicatePlaylistVideoMeta>;
   versionPlaylistMetaByVideoId: Map<string, VideoVersionPlaylistMeta>;
+  versionRelationMembersByVideoId: ReadonlyMap<string, VideoVersionRelationMember[]>;
   favoriteVideoIds: Set<string>;
   homeMediaModeLabel: string;
   isDuplicatePlaylistActive: boolean;
@@ -62,6 +64,7 @@ type PlaylistVideoListProps = {
   onResetProgress: (video: VideoItem) => void;
   onScroll: () => void;
   onSelect: (video: VideoItem, isActive: boolean) => void;
+  onSelectVersion?: (videoId: string) => void;
   onThumbnailError: (videoId: string) => void;
 };
 
@@ -69,6 +72,7 @@ export function PlaylistVideoList({
   currentVideoId,
   duplicatePlaylistMetaByVideoId,
   versionPlaylistMetaByVideoId,
+  versionRelationMembersByVideoId,
   favoriteVideoIds,
   homeMediaModeLabel,
   isDuplicatePlaylistActive,
@@ -110,6 +114,7 @@ export function PlaylistVideoList({
   onResetProgress,
   onScroll,
   onSelect,
+  onSelectVersion,
   onThumbnailError,
 }: PlaylistVideoListProps) {
   return (
@@ -153,6 +158,7 @@ export function PlaylistVideoList({
             key={video.id}
             duplicateMeta={duplicateMeta}
             versionMeta={versionMeta}
+            versionRelationMembers={versionRelationMembersByVideoId.get(video.id)}
             progress={progress}
             isActive={isActive}
             isCompleted={isCompleted}
@@ -182,6 +188,7 @@ export function PlaylistVideoList({
             onOpenTagEditor={onOpenTagEditor}
             onResetProgress={onResetProgress}
             onSelect={onSelect}
+            onSelectVersion={onSelectVersion}
             onThumbnailError={onThumbnailError}
           />
         );

@@ -8,6 +8,7 @@ export type LadaRestorationConfirmState = {
   rootId: string;
   relativePath: string;
   sourceVideoId: string;
+  relationGroupId?: string;
   videoName: string;
   highlights: VideoHighlightSegment[];
   highlightsOnly: boolean;
@@ -25,6 +26,10 @@ export type LadaRestorationResultState = {
   fileName: string;
   relativePath: string;
   size: number;
+  videoId?: string;
+  sourceVideoId?: string | null;
+  relationGroupId?: string | null;
+  role?: "restored";
 };
 
 type LadaRestorationDialogsProps = {

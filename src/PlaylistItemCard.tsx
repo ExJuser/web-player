@@ -3,7 +3,7 @@ import { memo, useCallback, useSyncExternalStore, type KeyboardEvent as ReactKey
 
 import { RatingChip, TagChips } from "./MetadataChips";
 import { formatFileSize, formatModifiedTime, formatTime } from "./playerFormatUtils";
-import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore } from "./playerTypes";
+import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore, VideoVersionRelationMember } from "./playerTypes";
 import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
 import { createVideoStatsKey, type DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
@@ -12,6 +12,7 @@ import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 type PlaylistItemCardProps = {
   duplicateMeta?: DuplicatePlaylistVideoMeta | null;
   versionMeta?: VideoVersionPlaylistMeta | null;
+  versionRelationMembers?: VideoVersionRelationMember[];
   progress?: PlaybackProgress;
   isActive: boolean;
   isCompleted: boolean;
@@ -41,12 +42,14 @@ type PlaylistItemCardProps = {
   onOpenTagEditor: (video: VideoItem) => void;
   onResetProgress: (video: VideoItem) => void;
   onSelect: (video: VideoItem, isActive: boolean) => void;
+  onSelectVersion?: (videoId: string) => void;
   onThumbnailError: (videoId: string) => void;
 };
 
 export const PlaylistItemCard = memo(function PlaylistItemCard({
   duplicateMeta,
   versionMeta,
+  versionRelationMembers,
   progress,
   isActive,
   isCompleted,
@@ -76,6 +79,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   onOpenTagEditor,
   onResetProgress,
   onSelect,
+  onSelectVersion,
   onThumbnailError,
 }: PlaylistItemCardProps) {
   const subscribeToThumbnail = useCallback(
@@ -99,6 +103,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
     ? versionMeta.role === "original" ? "原版" : versionMeta.role === "edit" ? "剪辑版" : "修复版"
     : null;
   const sortMeta = getPlaylistSortMeta(video, videoStats[createVideoStatsKey(video)], playlistSortMode);
+  const versionTargets = versionRelationMembers?.filter((member) => member.videoId !== video.id) ?? [];
 
   const handlePopoverKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const buttons = Array.from(
@@ -203,6 +208,15 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
         <summary aria-label="影片操作" title="影片操作"><MoreHorizontal size={17} /></summary>
         <div className="episode-action-menu-popover" onKeyDown={handlePopoverKeyDown}>
           <div className="episode-action-group">
+            {versionTargets.length && onSelectVersion ? (
+              <div className="episode-version-shortcuts" aria-label="同源版本快捷入口">
+                {versionTargets.map((member) => (
+                  <button type="button" key={member.videoId} onClick={() => onSelectVersion(member.videoId)}>
+                    <Play size={15} />跳转到{member.role === "original" ? "原版" : member.role === "edit" ? "剪辑版" : "修复版"}{member.sequence > 1 ? ` ${member.sequence}` : ""}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <button type="button" onClick={() => onRename(video)}><FilePenLine size={15} />重命名影片</button>
             <button type="button" onClick={() => onFavoriteToggle(video)}>
               <Heart size={15} fill={isFavorite ? "currentColor" : "none"} />

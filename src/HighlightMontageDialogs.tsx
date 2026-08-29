@@ -9,6 +9,7 @@ export type HighlightMontageConfirmState = {
   rootId: string;
   relativePath: string;
   sourceVideoId: string;
+  relationGroupId?: string;
   actorIds: string[];
   videoName: string;
   segments: VideoEditSegment[];
@@ -23,6 +24,10 @@ export type HighlightMontageResultState = {
   mode: HighlightMontageMode;
   relativePath: string;
   durationSeconds: number;
+  videoId?: string;
+  sourceVideoId?: string | null;
+  relationGroupId?: string | null;
+  role?: "edit";
 };
 
 type HighlightMontageDialogsProps = {

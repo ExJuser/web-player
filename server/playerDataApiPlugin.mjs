@@ -71,6 +71,13 @@ import { createVideoThumbnailService } from "./videoThumbnailService.mjs";
 import { createThumbnailMemoryCache } from "./thumbnailMemoryCache.mjs";
 import { createMosaicStore } from "./mosaicStore.mjs";
 import { createRecommendationFeedService } from "./recommendationFeed.mjs";
+import {
+  inferVideoVersionRelationGroups,
+  mergeVideoVersionRelationGroups,
+  normalizeVideoVersionRelationGroup,
+  createVideoVersionRelationGroupId,
+  parseVideoVersion,
+} from "./videoVersionRelations.mjs";
 
 // 参数化路由模式集中在模块顶层：正则只编译一次，且 middleware 中按需惰性匹配
 // （静态路径路由完全不执行正则；参数路由只执行到命中的那一条为止）。
@@ -94,6 +101,8 @@ const routePatterns = {
   preference: /^\/api\/player-data\/preferences\/([^/]+)$/,
   setting: /^\/api\/player-data\/settings\/([^/]+)$/,
   danmakuSelection: /^\/api\/player-data\/danmaku-selection\/(.+)$/,
+  videoVersionRelationGroup: /^\/api\/player-data\/video-version-relations\/([^/]+)$/,
+  videoVersionRelationMember: /^\/api\/player-data\/video-version-relations\/([^/]+)\/members\/(.+)$/,
   photoAlbumProgress: /^\/api\/photo-albums\/progress\/(.+)$/,
   photoAlbumFavorite: /^\/api\/photo-albums\/favorites\/(.+)$/,
   photoAlbumCover: /^\/api\/photo-albums\/cover\/(.+)$/,
@@ -455,6 +464,58 @@ async function deleteMediaVideo(config, payload) {
   }
   await rm(videoPath, { force: false });
   return { deleted: true };
+}
+
+function relationLibraryId(url, payload) {
+  const value = payload?.libraryId ?? url.searchParams.get("libraryId") ?? "global";
+  const libraryId = sanitizeStorageId(String(value));
+  if (!libraryId) throw createApiError(400, "Invalid library id.");
+  return libraryId;
+}
+
+async function validateVideoVersionRelationGroup(config, group) {
+  const configuredRootIds = new Set(normalizeMediaRootsFromConfig(config).map((root) => root.id));
+  for (const member of group.members) {
+    if (!/^[^|]+\|.+\|-?\d+(?:\.\d+)?\|-?\d+(?:\.\d+)?$/.test(member.videoId)) {
+      throw createApiError(400, "视频关系成员必须使用包含 mediaRootId 的全局视频 ID。");
+    }
+    const rootId = member.videoId.slice(0, member.videoId.indexOf("|"));
+    if (configuredRootIds.size && !configuredRootIds.has(rootId)) {
+      throw createApiError(400, "视频关系成员不属于当前媒体库。");
+    }
+  }
+}
+
+function resolveGeneratedRelationGroupId(rootId, relativePath, sourcePath, relationGroupId) {
+  if (typeof relationGroupId === "string" && sanitizeStorageId(relationGroupId)) return relationGroupId;
+  const name = path.basename(sourcePath);
+  const parsed = parseVideoVersion(name);
+  return createVideoVersionRelationGroupId({ mediaRootId: rootId, relativePath, name }, parsed?.baseName);
+}
+
+function persistGeneratedVideoVersionRelation(store, { groupId, sourceVideoId, targetVideoId, role }) {
+  if (!sourceVideoId || !targetVideoId || !["edit", "restored"].includes(role)) return;
+  const existing = store.loadVideoVersionRelationGroups("global").find((group) => group.id === groupId);
+  const members = existing?.members.slice() ?? [{ videoId: sourceVideoId, role: "original", sequence: 1, source: "generated" }];
+  if (!members.some((member) => member.videoId === sourceVideoId)) {
+    members.push({ videoId: sourceVideoId, role: "original", sequence: 1, source: "generated" });
+  }
+  if (!members.some((member) => member.videoId === targetVideoId)) {
+    members.push({
+      videoId: targetVideoId,
+      role,
+      sequence: 1 + members.filter((member) => member.role === role).length,
+      source: "generated",
+    });
+  }
+  store.upsertVideoVersionRelationGroup("global", {
+    id: groupId,
+    sourceVideoId: existing?.sourceVideoId ?? sourceVideoId,
+    members,
+    confidence: existing?.confidence === "manual" ? "manual" : "explicit",
+    createdAt: existing?.createdAt ?? Date.now(),
+    updatedAt: Date.now(),
+  });
 }
 
 async function renameMediaVideo(config, payload) {
@@ -1328,6 +1389,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const sourceHighlights = Array.isArray(payload?.highlights)
           ? payload.highlights
           : store.loadPlayerDataStore("global").videoHighlights[sourceVideoId] ?? [];
+        const relationGroupId = resolveGeneratedRelationGroupId(root.id, payload?.relativePath, sourcePath, payload?.relationGroupId);
         try {
           sendJson(response, 202, mediaProcessingTaskApi.start({
             kind: "montage",
@@ -1338,6 +1400,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
               sourcePath,
               rootId: root.id,
               relativePath: payload?.relativePath,
+              sourceVideoId,
+              relationGroupId,
               mode: payload?.mode === "lossless" ? "lossless" : "precise",
               segments: payload?.segments,
               sourceHighlights,
@@ -1347,6 +1411,14 @@ export function playerDataApiPlugin({ projectRoot, env }) {
                 actorIds: payload?.actorIds,
                 highlights,
               }),
+            }).then((result) => {
+              persistGeneratedVideoVersionRelation(store, {
+                groupId: relationGroupId,
+                sourceVideoId,
+                targetVideoId: result.videoId,
+                role: result.role,
+              });
+              return result;
             }),
           }));
         } catch (error) {
@@ -1368,6 +1440,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const sourceHighlights = Array.isArray(payload?.highlights)
           ? payload.highlights
           : store.loadPlayerDataStore("global").videoHighlights[sourceVideoId] ?? [];
+        const relationGroupId = resolveGeneratedRelationGroupId(root.id, payload?.relativePath, sourcePath, payload?.relationGroupId);
         try {
           sendJson(response, 202, mediaProcessingTaskApi.start({
             kind: "lada",
@@ -1378,6 +1451,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
               sourcePath,
               rootId: root.id,
               relativePath: payload?.relativePath,
+              sourceVideoId,
+              relationGroupId,
               sourceHighlights,
               highlightsOnly: payload?.highlightsOnly === true,
               highlightMontageMode: payload?.highlightMontageMode === "precise" ? "precise" : "lossless",
@@ -1388,6 +1463,14 @@ export function playerDataApiPlugin({ projectRoot, env }) {
               persistHighlights: (videoId, highlights) => payload?.highlightsOnly === true
                 ? store.copyVideoMetadata("global", sourceVideoId, videoId, { highlights: [] })
                 : store.replaceVideoHighlights("global", videoId, highlights),
+            }).then((result) => {
+              persistGeneratedVideoVersionRelation(store, {
+                groupId: relationGroupId,
+                sourceVideoId,
+                targetVideoId: result.videoId,
+                role: result.role,
+              });
+              return result;
             }),
           }));
         } catch (error) {
@@ -1524,6 +1607,63 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           const payload = await parseJsonBody(request);
           store.patchPlayerDataStore("global", payload);
           sendJson(response, 200, { ok: true });
+          return;
+        }
+      }
+
+      if (url.pathname === "/api/player-data/video-version-relations/infer" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const libraryId = relationLibraryId(url, payload);
+        const videos = Array.isArray(payload?.videos) ? payload.videos : store.loadMediaRootScanCache()?.videos ?? [];
+        const persistedGroups = store.loadVideoVersionRelationGroups(libraryId);
+        const groups = mergeVideoVersionRelationGroups(videos, persistedGroups);
+        if (payload?.dryRun !== true) {
+          const config = await loadAppConfig();
+          for (const group of groups) await validateVideoVersionRelationGroup(config, group);
+          store.replaceVideoVersionRelationGroups(libraryId, groups);
+        }
+        sendJson(response, 200, { libraryId, dryRun: payload?.dryRun === true, groups, candidates: inferVideoVersionRelationGroups(videos) });
+        return;
+      }
+
+      if (url.pathname === "/api/player-data/video-version-relations" && request.method === "GET") {
+        const libraryId = relationLibraryId(url);
+        sendJson(response, 200, { libraryId, groups: store.loadVideoVersionRelationGroups(libraryId) });
+        return;
+      }
+
+      const videoVersionRelationMemberMatch = match("videoVersionRelationMember");
+      if (videoVersionRelationMemberMatch) {
+        const groupId = sanitizeStorageId(decodeURIComponent(videoVersionRelationMemberMatch[1]));
+        const videoId = decodeURIComponent(videoVersionRelationMemberMatch[2]);
+        if (!groupId) {
+          sendJson(response, 400, { error: "Invalid video version relation group id." });
+          return;
+        }
+        if (request.method === "DELETE") {
+          const libraryId = relationLibraryId(url);
+          store.deleteVideoVersionRelationMember(libraryId, groupId, videoId);
+          sendJson(response, 200, { ok: true });
+          return;
+        }
+      }
+
+      const videoVersionRelationGroupMatch = match("videoVersionRelationGroup");
+      if (videoVersionRelationGroupMatch) {
+        const groupId = sanitizeStorageId(decodeURIComponent(videoVersionRelationGroupMatch[1]));
+        if (!groupId) {
+          sendJson(response, 400, { error: "Invalid video version relation group id." });
+          return;
+        }
+        if (request.method === "PUT") {
+          const payload = await parseJsonBody(request);
+          const libraryId = relationLibraryId(url, payload);
+          const group = normalizeVideoVersionRelationGroup(payload?.group ?? payload, groupId);
+          if (!group || group.id !== groupId) throw createApiError(400, "Invalid video version relation group.");
+          await validateVideoVersionRelationGroup(await loadAppConfig(), group);
+          store.upsertVideoVersionRelationGroup(libraryId, group);
+          const savedGroup = store.loadVideoVersionRelationGroups(libraryId).find((item) => item.id === groupId);
+          sendJson(response, 200, { group: savedGroup ?? group });
           return;
         }
       }

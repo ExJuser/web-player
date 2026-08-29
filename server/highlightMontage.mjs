@@ -271,6 +271,8 @@ export async function createHighlightMontage({
   sourcePath,
   rootId,
   relativePath,
+  sourceVideoId = null,
+  relationGroupId = null,
   segments,
   sourceHighlights = [],
   signal,
@@ -351,6 +353,9 @@ export async function createHighlightMontage({
       videoId,
       size: outputStat.size,
       lastModified,
+      sourceVideoId,
+      relationGroupId,
+      role: "edit",
     };
   } catch (error) {
     if (committedPath) await rm(committedPath, { force: true });

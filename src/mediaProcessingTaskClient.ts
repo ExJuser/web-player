@@ -4,8 +4,8 @@ import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 export type MediaProcessingTaskAction =
   | { type: "idle" }
   | { type: "active"; task: MediaProcessingTaskState }
-  | { type: "montage-completed"; result: Pick<HighlightMontageResult, "fileName" | "mode" | "relativePath" | "durationSeconds"> }
-  | { type: "lada-completed"; result: Pick<LadaRestorationResult, "fileName" | "relativePath" | "size"> }
+  | { type: "montage-completed"; result: Pick<HighlightMontageResult, "fileName" | "mode" | "relativePath" | "durationSeconds" | "videoId" | "sourceVideoId" | "relationGroupId" | "role"> }
+  | { type: "lada-completed"; result: Pick<LadaRestorationResult, "fileName" | "relativePath" | "size" | "videoId" | "sourceVideoId" | "relationGroupId" | "role"> }
   | { type: "highlight-analysis-completed"; result: { generated: number } }
   | { type: "message"; message: string };
 
@@ -38,6 +38,10 @@ export function resolveMediaProcessingTaskAction(
         fileName: task.result.fileName,
         relativePath: task.result.relativePath,
         size: task.result.size,
+        videoId: task.result.videoId,
+        sourceVideoId: task.result.sourceVideoId,
+        relationGroupId: task.result.relationGroupId,
+        role: task.result.role,
       },
     };
   }
@@ -49,6 +53,10 @@ export function resolveMediaProcessingTaskAction(
         mode: task.result.mode,
         relativePath: task.result.relativePath,
         durationSeconds: task.result.durationSeconds,
+        videoId: task.result.videoId,
+        sourceVideoId: task.result.sourceVideoId,
+        relationGroupId: task.result.relationGroupId,
+        role: task.result.role,
       },
     };
   }

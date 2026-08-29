@@ -743,7 +743,7 @@ test("sqlite initialization migrates the legacy photo album scan json", async ()
   try {
     await context.store.initialize();
     assert.equal(context.store.hasTable("photo_album_scan_caches"), false);
-    assert.equal(context.store.getMeta("schema_version"), "8");
+    assert.equal(context.store.getMeta("schema_version"), "9");
     assert.deepEqual(context.store.loadPhotoAlbumScanCacheImages("legacy-album"), [legacyImage]);
   } finally {
     context.store.close();
@@ -817,6 +817,32 @@ test("sqlite full save preserves favorite and tag created_at ordering", async ()
     const stored = context.store.loadPlayerDataStore("global");
     assert.deepEqual(stored.favorites, ["video-b", "video-a", "video-c"]);
     assert.deepEqual(stored.videoTags["video-a"], ["标签A", "标签B"]);
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
+test("sqlite stores video version relation groups and members independently", async () => {
+  const context = await createTempStore();
+  try {
+    await context.store.initialize();
+    const group = {
+      id: "vvg-movie",
+      sourceVideoId: "movies|Movie.mkv|100|200",
+      confidence: "explicit",
+      createdAt: 10,
+      updatedAt: 20,
+      members: [
+        { videoId: "movies|Movie.mkv|100|200", role: "original", sequence: 1, source: "generated" },
+        { videoId: "movies|Movie-edit.mp4|120|220", role: "edit", sequence: 1, source: "generated" },
+      ],
+    };
+    context.store.upsertVideoVersionRelationGroup("global", group);
+
+    assert.deepEqual(context.store.loadVideoVersionRelationGroups("global"), [group]);
+    context.store.deleteVideoVersionRelationMember("global", group.id, group.members[1].videoId);
+    assert.deepEqual(context.store.loadVideoVersionRelationGroups("global")[0].members, [group.members[0]]);
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });

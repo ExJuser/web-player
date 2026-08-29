@@ -22,6 +22,7 @@ import type {
   VideoRatingStore,
   VideoStatsStore,
   VideoTagStore,
+  VideoVersionRelationMember,
 } from "./playerTypes";
 
 type PlaylistPanelProps = {
@@ -35,6 +36,7 @@ type PlaylistPanelProps = {
   completedSegmentIds: Set<string>;
   duplicatePlaylistMetaByVideoId: Map<string, DuplicatePlaylistVideoMeta>;
   versionPlaylistMetaByVideoId: Map<string, VideoVersionPlaylistMeta>;
+  versionRelationMembersByVideoId: ReadonlyMap<string, VideoVersionRelationMember[]>;
   favoriteVideoIds: Set<string>;
   hasModeFilteredVideos: boolean;
   hasVisibleVideos: boolean;
@@ -124,6 +126,7 @@ type PlaylistPanelProps = {
   onScrollPlaylistToTop: () => void;
   onSelectSeries: (seriesKey: string) => void;
   onSelectVideo: (video: VideoItem, isActive: boolean) => void;
+  onSelectVersion?: (videoId: string) => void;
   onThumbnailError: (videoId: string) => void;
   onTogglePlaylistSortDirection: () => void;
   onToggleSeriesMenu: () => void;
@@ -144,6 +147,7 @@ export function PlaylistPanel({
   completedSegmentIds,
   duplicatePlaylistMetaByVideoId,
   versionPlaylistMetaByVideoId,
+  versionRelationMembersByVideoId,
   favoriteVideoIds,
   hasModeFilteredVideos,
   hasVisibleVideos,
@@ -233,6 +237,7 @@ export function PlaylistPanel({
   onScrollPlaylistToTop,
   onSelectSeries,
   onSelectVideo,
+  onSelectVersion,
   onThumbnailError,
   onTogglePlaylistSortDirection,
   onToggleSeriesMenu,
@@ -363,6 +368,7 @@ export function PlaylistPanel({
         currentVideoId={currentVideoId}
         duplicatePlaylistMetaByVideoId={duplicatePlaylistMetaByVideoId}
         versionPlaylistMetaByVideoId={versionPlaylistMetaByVideoId}
+        versionRelationMembersByVideoId={versionRelationMembersByVideoId}
         favoriteVideoIds={favoriteVideoIds}
         homeMediaModeLabel={homeMediaModeLabel}
         isDuplicatePlaylistActive={isDuplicatePlaylistActive}
@@ -404,6 +410,7 @@ export function PlaylistPanel({
         onResetProgress={onResetProgress}
         onScroll={onScrollPlaylist}
         onSelect={onSelectVideo}
+        onSelectVersion={onSelectVersion}
         onThumbnailError={onThumbnailError}
       />
       <PlaylistPagination

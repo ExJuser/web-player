@@ -10,11 +10,11 @@ function video(id, name, relativePath = name, mediaRootId = "movies") {
 }
 
 test("parses generated edit and restored video names", () => {
-  assert.deepEqual(versions.parseVideoVersion("Movie-edit.mkv"), { baseName: "Movie", kind: "edit" });
-  assert.deepEqual(versions.parseVideoVersion("Movie-edit-2.mp4"), { baseName: "Movie", kind: "edit" });
-  assert.deepEqual(versions.parseVideoVersion("Movie.restored.mp4"), { baseName: "Movie", kind: "restored" });
-  assert.deepEqual(versions.parseVideoVersion("Movie.restored-2.mp4"), { baseName: "Movie", kind: "restored" });
-  assert.deepEqual(versions.parseVideoVersion("Movie-edit.highlights.restored.mp4"), { baseName: "Movie", kind: "restored" });
+  assert.deepEqual(versions.parseVideoVersion("Movie-edit.mkv"), { baseName: "Movie", kind: "edit", role: "edit", sequence: 1 });
+  assert.deepEqual(versions.parseVideoVersion("Movie-edit-2.mp4"), { baseName: "Movie", kind: "edit", role: "edit", sequence: 2 });
+  assert.deepEqual(versions.parseVideoVersion("Movie.restored.mp4"), { baseName: "Movie", kind: "restored", role: "restored", sequence: 1 });
+  assert.deepEqual(versions.parseVideoVersion("Movie.restored-2.mp4"), { baseName: "Movie", kind: "restored", role: "restored", sequence: 2 });
+  assert.deepEqual(versions.parseVideoVersion("Movie-edit.highlights.restored.mp4"), { baseName: "Movie", kind: "restored", role: "restored", sequence: 1 });
   assert.equal(versions.parseVideoVersion("Movie.mkv"), null);
 });
 

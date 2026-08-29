@@ -137,6 +137,7 @@ import type {
   VideoCommentStore,
   VideoRatingStore,
   VideoTagStore,
+  VideoVersionRelationGroup,
 } from "./playerTypes";
 import {
   addActorNamesToSelection,
@@ -349,6 +350,17 @@ import {
   createVideoVersionPlaylistMetaByVideoId,
 } from "./videoVersionUtils";
 import {
+  createVideoVersionRelationGroupId,
+  createVideoVersionRelationIndex,
+  hasVideoVersionRelationChanges,
+  loadVideoVersionRelations,
+  mergeVideoVersionRelationGroups,
+  removeVideoVersionRelationMember,
+  removeVideoVersionRelationVideoId,
+  replaceVideoVersionRelationVideoId,
+  saveVideoVersionRelation,
+} from "./videoVersionRelations";
+import {
   clearRecentFolderHandle,
   createDefaultPlayerDataStore,
   deleteActorCover,
@@ -414,6 +426,7 @@ import { playlistThumbnailStore } from "./playlistThumbnailStore";
 import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
 import { PlayerTopBar } from "./PlayerTopBar";
+import type { PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
 import { RatingDialog } from "./RatingDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
@@ -423,6 +436,7 @@ import { ActorEditDialog } from "./ActorEditDialog";
 import { LazyFeatureBoundary } from "./LazyFeatureBoundary";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
 import { RenameVideoDialog } from "./RenameVideoDialog";
+import { VideoVersionRelationDialog } from "./VideoVersionRelationDialog";
 
 const loadActorDashboard = () => import("./ActorDashboardSection");
 const loadMosaicStudio = () => import("./MosaicStudioSection");
@@ -675,6 +689,18 @@ export default function App() {
   const [isDuplicateDetectionRunning, setIsDuplicateDetectionRunning] = useState(false);
   const [isDuplicatePlaylistActive, setIsDuplicatePlaylistActive] = useState(false);
   const [isVersionPlaylistActive, setIsVersionPlaylistActive] = useState(false);
+  const [videoVersionRelationGroups, setVideoVersionRelationGroups] = useState<VideoVersionRelationGroup[]>([]);
+  const [isVideoVersionRelationsReady, setIsVideoVersionRelationsReady] = useState(false);
+  const [videoVersionRelationDialogGroupId, setVideoVersionRelationDialogGroupId] = useState<string | null>(null);
+  const [videoVersionRelationError, setVideoVersionRelationError] = useState("");
+  const [isVideoVersionRelationSaving, setIsVideoVersionRelationSaving] = useState(false);
+  const videoVersionRelationGroupsRef = useRef<VideoVersionRelationGroup[]>([]);
+  const videoVersionRelationPersistedKeysRef = useRef(new Set<string>());
+  const handledGeneratedVersionIdsRef = useRef(new Set<string>());
+  const updateVideoVersionRelationGroups = useCallback((groups: VideoVersionRelationGroup[]) => {
+    videoVersionRelationGroupsRef.current = groups;
+    setVideoVersionRelationGroups(groups);
+  }, []);
   const [tagExplorerInitialKey, setTagExplorerInitialKey] = useState<string | null>(null);
   const [tagExplorerThumbnailVideoIds, setTagExplorerThumbnailVideoIds] = useState<string[]>([]);
   const [tagPlaylistSelection, setTagPlaylistSelection] = useState<TagExplorerSelection | null>(null);
@@ -1894,6 +1920,51 @@ export default function App() {
     () => createDuplicatePlaylistMetaByVideoId(activeDuplicateVideoGroups),
     [activeDuplicateVideoGroups],
   );
+  const resolvedVideoVersionRelationGroups = useMemo(
+    () => mergeVideoVersionRelationGroups(videos, videoVersionRelationGroups),
+    [videoVersionRelationGroups, videos],
+  );
+  const videoVersionRelationIndex = useMemo(
+    () => createVideoVersionRelationIndex(resolvedVideoVersionRelationGroups),
+    [resolvedVideoVersionRelationGroups],
+  );
+  const currentVideoVersionGroup = useMemo(() => {
+    if (!currentVideo) return null;
+    const groupId = videoVersionRelationIndex.groupIdByVideoId.get(currentVideo.id);
+    return groupId ? videoVersionRelationIndex.groupById.get(groupId) ?? null : null;
+  }, [currentVideo, videoVersionRelationIndex]);
+  const currentVersionSwitcherItems = useMemo<PlayerVersionSwitcherItem[]>(() => {
+    if (!currentVideoVersionGroup) return [];
+    return currentVideoVersionGroup.members
+      .map((member) => {
+        const video = videoById.get(member.videoId);
+        return video ? { ...member, name: video.name } : null;
+      })
+      .filter((item): item is PlayerVersionSwitcherItem => Boolean(item));
+  }, [currentVideoVersionGroup, videoById]);
+
+  useEffect(() => {
+    if (!isVideoVersionRelationsReady || !videos.length) return;
+    const nextGroups = mergeVideoVersionRelationGroups(videos, videoVersionRelationGroupsRef.current);
+    const isSame = nextGroups.length === videoVersionRelationGroupsRef.current.length
+      && nextGroups.every((group) => !hasVideoVersionRelationChanges(
+        videoVersionRelationGroupsRef.current.find((current) => current.id === group.id),
+        group,
+      ));
+    if (!isSame) updateVideoVersionRelationGroups(nextGroups);
+
+    nextGroups.forEach((group) => {
+      const key = JSON.stringify({
+        id: group.id,
+        sourceVideoId: group.sourceVideoId,
+        confidence: group.confidence,
+        members: group.members,
+      });
+      if (videoVersionRelationPersistedKeysRef.current.has(key)) return;
+      videoVersionRelationPersistedKeysRef.current.add(key);
+      void saveVideoVersionRelation(group).catch(() => undefined);
+    });
+  }, [isVideoVersionRelationsReady, updateVideoVersionRelationGroups, videoVersionRelationGroups, videos]);
   const videoVersionGroups = useMemo(
     () => homeMediaMode === "special" ? createVideoVersionGroups(modeFilteredVideos) : [],
     [homeMediaMode, modeFilteredVideos],
@@ -3194,6 +3265,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let isCancelled = false;
+    loadVideoVersionRelations()
+      .then((response) => {
+        if (isCancelled) return;
+        updateVideoVersionRelationGroups(response.groups);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!isCancelled) setIsVideoVersionRelationsReady(true);
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [updateVideoVersionRelationGroups]);
+
+  useEffect(() => {
     if (!localConfig || mediaRootId || !directoryRef.current) return;
     const nextMediaRootId = resolveMediaRootId(directoryRef.current.name);
     if (!nextMediaRootId) return;
@@ -3745,7 +3832,6 @@ export default function App() {
     setIsSeriesMode,
     setMessage,
     setPlaylistPage,
-    preservePlaylistPageRef: preservePlaylistPageDuringDataApplyRef,
     setPlaylistPageSize,
     setPlaylistSortMode,
     setPlaybackMode,
@@ -3837,6 +3923,8 @@ export default function App() {
       };
       pendingRenamedVideoRef.current = { rootId: video.mediaRootId, relativePath: result.relativePath };
       const nextVideos = videosRef.current.map((item) => item.id === video.id ? renamedVideo : item);
+      const nextVersionRelations = replaceVideoVersionRelationVideoId(videoVersionRelationGroupsRef.current, video.id, renamedVideo.id);
+      updateVideoVersionRelationGroups(nextVersionRelations);
       videosRef.current = nextVideos;
       setVideos(nextVideos);
       setVideoRenameCandidate(null);
@@ -3858,6 +3946,7 @@ export default function App() {
       }
       await Promise.all([
         saveCurrentPlayerDataStore(migratedStore),
+        ...nextVersionRelations.map((group) => saveVideoVersionRelation(group).catch(() => undefined)),
         loadCachedMediaRootScan()
           .then((cache) => {
             if (!cache?.videos.some((item) => item.id === video.id)) return undefined;
@@ -3892,7 +3981,7 @@ export default function App() {
     } finally {
       setIsVideoRenamePending(false);
     }
-  }, [applyPlayerDataStore, buildPlayerDataStore, fetchJson, isPlaying, isVideoRenamePending, saveCurrentPlayerDataStore, videoRenameCandidate, videoRenameValue, visiblePlaylistPage]);
+  }, [applyPlayerDataStore, buildPlayerDataStore, fetchJson, isPlaying, isVideoRenamePending, saveCurrentPlayerDataStore, updateVideoVersionRelationGroups, videoRenameCandidate, videoRenameValue, visiblePlaylistPage]);
 
   const clearPendingProgressSave = useCallback(() => {
     if (saveTimerRef.current) {
@@ -3998,6 +4087,108 @@ export default function App() {
     };
   }, [isDuplicatePlaylistActive, isRatingPlaylistActive, isVersionPlaylistActive, selectVideo]);
 
+  const selectVideoVersion = useCallback((videoId: string) => {
+    selectVideo(videoId, {
+      keepVersionPlaylist: isVersionPlaylistActive,
+      syncSeriesMode: false,
+    });
+  }, [isVersionPlaylistActive, selectVideo]);
+
+  const openVideoVersionRelationDialog = useCallback(() => {
+    if (!currentVideoVersionGroup) {
+      setMessage("当前影片没有可管理的同源版本关系。");
+      return;
+    }
+    setVideoVersionRelationError("");
+    setVideoVersionRelationDialogGroupId(currentVideoVersionGroup.id);
+  }, [currentVideoVersionGroup]);
+
+  const saveVideoVersionRelationGroup = useCallback(async (group: VideoVersionRelationGroup) => {
+    setIsVideoVersionRelationSaving(true);
+    setVideoVersionRelationError("");
+    try {
+      const response = await saveVideoVersionRelation(group);
+      const nextGroup = response.group ?? group;
+      const nextGroups = videoVersionRelationGroupsRef.current.map((current) => current.id === nextGroup.id ? nextGroup : current);
+      if (!nextGroups.some((current) => current.id === nextGroup.id)) nextGroups.push(nextGroup);
+      updateVideoVersionRelationGroups(nextGroups);
+      setVideoVersionRelationDialogGroupId(null);
+      setMessage("已保存影片版本关系。");
+    } catch (error) {
+      setVideoVersionRelationError(error instanceof Error ? error.message : "保存影片版本关系失败。");
+    } finally {
+      setIsVideoVersionRelationSaving(false);
+    }
+  }, [updateVideoVersionRelationGroups]);
+
+  const removeVideoVersionRelation = useCallback(async (videoId: string) => {
+    const groupId = videoVersionRelationDialogGroupId;
+    if (!groupId || isVideoVersionRelationSaving) return;
+    setIsVideoVersionRelationSaving(true);
+    setVideoVersionRelationError("");
+    try {
+      await removeVideoVersionRelationMember(groupId, videoId);
+      const nextGroups = videoVersionRelationGroupsRef.current
+        .map((group) => group.id === groupId
+          ? {
+              ...group,
+              sourceVideoId: group.sourceVideoId === videoId ? null : group.sourceVideoId,
+              members: group.members.filter((member) => member.videoId !== videoId),
+              confidence: "manual" as const,
+              updatedAt: Date.now(),
+            }
+          : group)
+        .filter((group) => group.members.length);
+      updateVideoVersionRelationGroups(nextGroups);
+      const savedGroup = nextGroups.find((group) => group.id === groupId);
+      if (savedGroup) void saveVideoVersionRelation(savedGroup).catch(() => undefined);
+      if (!nextGroups.some((group) => group.id === groupId)) setVideoVersionRelationDialogGroupId(null);
+      setMessage("已移除影片版本关系成员。");
+    } catch (error) {
+      setVideoVersionRelationError(error instanceof Error ? error.message : "移除影片版本关系成员失败。");
+    } finally {
+      setIsVideoVersionRelationSaving(false);
+    }
+  }, [isVideoVersionRelationSaving, updateVideoVersionRelationGroups, videoVersionRelationDialogGroupId]);
+
+  const videoVersionRelationDialogGroup = videoVersionRelationDialogGroupId
+    ? resolvedVideoVersionRelationGroups.find((group) => group.id === videoVersionRelationDialogGroupId) ?? null
+    : null;
+
+  useEffect(() => {
+    const result = highlightMontageResult ?? ladaRestorationResult;
+    const sourceVideoId = result?.sourceVideoId ?? null;
+    const targetVideoId = result?.videoId ?? null;
+    if (!result || !sourceVideoId || !targetVideoId || handledGeneratedVersionIdsRef.current.has(targetVideoId)) return;
+    const relationGroupId = result.relationGroupId
+      ?? videoVersionRelationGroupsRef.current.find((group) => group.sourceVideoId === sourceVideoId)?.id;
+    if (!relationGroupId) return;
+    handledGeneratedVersionIdsRef.current.add(targetVideoId);
+    const currentGroup = videoVersionRelationGroupsRef.current.find((group) => group.id === relationGroupId);
+    const role = result.role ?? (highlightMontageResult ? "edit" : "restored");
+    const members = currentGroup?.members.slice() ?? [{ videoId: sourceVideoId, role: "original" as const, sequence: 1, source: "generated" as const }];
+    if (!members.some((member) => member.videoId === sourceVideoId)) {
+      members.push({ videoId: sourceVideoId, role: "original", sequence: 1, source: "generated" });
+    }
+    if (!members.some((member) => member.videoId === targetVideoId)) {
+      const sequence = 1 + members.filter((member) => member.role === role).length;
+      members.push({ videoId: targetVideoId, role, sequence, source: "generated" });
+    }
+    const nextGroup: VideoVersionRelationGroup = {
+      id: relationGroupId,
+      sourceVideoId: currentGroup?.sourceVideoId ?? sourceVideoId,
+      members,
+      confidence: currentGroup?.confidence === "manual" ? "manual" : "explicit",
+      createdAt: currentGroup?.createdAt ?? Date.now(),
+      updatedAt: Date.now(),
+    };
+    updateVideoVersionRelationGroups([
+      ...videoVersionRelationGroupsRef.current.filter((group) => group.id !== relationGroupId),
+      nextGroup,
+    ]);
+    void saveVideoVersionRelation(nextGroup).catch(() => undefined);
+  }, [highlightMontageResult, ladaRestorationResult, updateVideoVersionRelationGroups]);
+
   const previousNavigationRouteRef = useRef<AppRoute>(initialAppRoute);
   useEffect(() => {
     const previousRoute = previousNavigationRouteRef.current;
@@ -4054,6 +4245,8 @@ export default function App() {
       const nextDanmakuSelections = { ...danmakuSelectionsRef.current };
       const nextFavorites = new Set(favoriteVideoIdsRef.current);
       const nextSubtitles = subtitlesRef.current.filter((subtitle) => subtitle.videoId !== video.id);
+      const affectedVersionRelationGroups = videoVersionRelationGroupsRef.current.filter((group) => group.members.some((member) => member.videoId === video.id));
+      const nextVersionRelations = removeVideoVersionRelationVideoId(videoVersionRelationGroupsRef.current, video.id);
 
       delete nextProgress[video.id];
       delete nextVideoTags[video.id];
@@ -4084,6 +4277,7 @@ export default function App() {
       danmakuSelectionsRef.current = nextDanmakuSelections;
       favoriteVideoIdsRef.current = nextFavorites;
       subtitlesRef.current = nextSubtitles;
+      updateVideoVersionRelationGroups(nextVersionRelations);
 
       setVideos(nextVideos);
       setProgressStore(nextProgress);
@@ -4153,6 +4347,8 @@ export default function App() {
       setMediaRootStatuses(nextMediaRootStatuses);
 
       await Promise.all([
+        ...affectedVersionRelationGroups
+          .map((group) => removeVideoVersionRelationMember(group.id, video.id).catch(() => undefined)),
         saveCurrentPlayerDataStore({
           ...(libraryMetadataRef.current ? { metadata: libraryMetadataRef.current } : {}),
           progress: nextProgress,
@@ -4205,7 +4401,7 @@ export default function App() {
         saveDanmakuSelection(video.id, null).catch(() => undefined),
       ]);
     },
-    [homeMediaMode, mediaRootStatuses, saveCurrentPlayerDataStore],
+    [homeMediaMode, mediaRootStatuses, saveCurrentPlayerDataStore, updateVideoVersionRelationGroups],
   );
 
   const deleteBrowserVideoFile = useCallback(async (video: VideoItem) => {
@@ -5888,6 +6084,7 @@ export default function App() {
       rootId: currentMediaRootId,
       relativePath: currentVideo.relativePath,
       sourceVideoId: currentVideo.id,
+      relationGroupId: currentVideoVersionGroup?.id ?? createVideoVersionRelationGroupId(currentVideo),
       actorIds: currentVideoResolvedActors.actorIds,
       videoName: currentVideo.name,
       segments: currentVideoEditSegments,
@@ -5896,7 +6093,7 @@ export default function App() {
       mergedSegmentCount: summary.mergedSegmentCount,
       durationSeconds: summary.durationSeconds,
     });
-  }, [canGenerateHighlightMontage, currentMediaRootId, currentVideo, currentVideoEditSegments, currentVideoHighlights, currentVideoResolvedActors.actorIds]);
+  }, [canGenerateHighlightMontage, currentMediaRootId, currentVideo, currentVideoEditSegments, currentVideoHighlights, currentVideoResolvedActors.actorIds, currentVideoVersionGroup]);
 
   const analyzeCurrentHighlights = useCallback(async () => {
     if (!currentVideo || !currentMediaRootId || isHighlightAnalysisLoading || mediaProcessingTask) return;
@@ -5924,6 +6121,7 @@ export default function App() {
       rootId: currentMediaRootId,
       relativePath: currentVideo.relativePath,
       sourceVideoId: currentVideo.id,
+      relationGroupId: currentVideoVersionGroup?.id ?? createVideoVersionRelationGroupId(currentVideo),
       videoName: currentVideo.name,
       highlights: currentVideoHighlights,
       highlightsOnly: false,
@@ -5946,7 +6144,7 @@ export default function App() {
         ? { ...current, isLoading: false, error: message }
         : current);
     }
-  }, [canRestoreWithLada, currentMediaRootId, currentVideo, currentVideoHighlights, localConfig?.ffmpeg.ffmpeg, localConfig?.ffmpeg.ffprobe]);
+  }, [canRestoreWithLada, currentMediaRootId, currentVideo, currentVideoHighlights, currentVideoVersionGroup, localConfig?.ffmpeg.ffmpeg, localConfig?.ffmpeg.ffprobe]);
 
   const updateLadaRestorationOptions = useCallback((options: LadaRestoreOptions) => {
     setLadaRestorationConfirm((current) => current ? { ...current, options } : current);
@@ -7029,6 +7227,7 @@ export default function App() {
           summaryFallbackText={currentVideoSummaryFallbackText}
           theme={theme}
           videoCount={videos.length}
+          versionItems={currentVersionSwitcherItems}
           onAddMediaLibrary={requestAddMediaLibrary}
           onChangeHomeSearch={changeHomeSearch}
           onClearHomeSearch={() => setPlaylistSearchQuery("")}
@@ -7044,6 +7243,8 @@ export default function App() {
           onPreloadExplore={preloadExplore}
           onPreloadPhotoAlbums={preloadPhotoAlbums}
           onToggleTheme={toggleTheme}
+          onManageVersions={openVideoVersionRelationDialog}
+          onSelectVersion={selectVideoVersion}
         />
 
         {isHomeViewVisible ? (
@@ -7663,6 +7864,7 @@ export default function App() {
           completedSegmentIds={segmentPlayback.completedSegmentIds}
           duplicatePlaylistMetaByVideoId={duplicatePlaylistMetaByVideoId}
           versionPlaylistMetaByVideoId={versionPlaylistMetaByVideoId}
+          versionRelationMembersByVideoId={videoVersionRelationIndex.membersByVideoId}
           favoriteVideoIds={favoriteVideoIds}
           hasModeFilteredVideos={Boolean(modeFilteredVideos.length)}
           hasVisibleVideos={Boolean(visibleVideos.length)}
@@ -7802,6 +8004,7 @@ export default function App() {
             }
             selectVideo(selectedVideo.id);
           }}
+          onSelectVersion={selectVideoVersion}
           onThumbnailError={markPlaylistThumbnailFailed}
           onTogglePlaylistSortDirection={togglePlaylistSortDirection}
           onToggleSeriesMenu={() => setIsSeriesMenuOpen((isOpen) => !isOpen)}
@@ -7989,6 +8192,19 @@ export default function App() {
         onSkipPromptChange: updateSkipFolderAccessPrompt,
         onContinue: chooseMediaLibraryDirectory,
       }}
+    />
+    <VideoVersionRelationDialog
+      group={videoVersionRelationDialogGroup}
+      videosById={videoById}
+      isSaving={isVideoVersionRelationSaving}
+      error={videoVersionRelationError}
+      onClose={() => {
+        if (isVideoVersionRelationSaving) return;
+        setVideoVersionRelationDialogGroupId(null);
+        setVideoVersionRelationError("");
+      }}
+      onRemove={(videoId) => void removeVideoVersionRelation(videoId)}
+      onSave={(group) => void saveVideoVersionRelationGroup(group)}
     />
     <PlayerUtilityDialogs
       highlightMontage={{

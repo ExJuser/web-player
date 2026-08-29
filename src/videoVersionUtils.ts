@@ -1,4 +1,6 @@
-export type VideoVersionKind = "edit" | "restored";
+import type { VideoVersionRole } from "./playerTypes";
+
+export type VideoVersionKind = Exclude<VideoVersionRole, "original">;
 
 type VersionedVideo = {
   id: string;
@@ -35,17 +37,29 @@ function getParentPath(relativePath: string) {
   return separatorIndex >= 0 ? normalized.slice(0, separatorIndex) : "";
 }
 
-export function parseVideoVersion(fileName: string): { baseName: string; kind: VideoVersionKind } | null {
+export function parseVideoVersion(fileName: string): { baseName: string; kind: VideoVersionKind; role: VideoVersionRole; sequence: number } | null {
   const { stem } = splitFileName(fileName);
-  const restoredMatch = stem.match(/^(.*?)\.restored(?:-\d+)?$/i);
+  const restoredMatch = stem.match(/^(.*?)\.restored(?:-(\d+))?$/i);
   if (restoredMatch?.[1]) {
     const restorationSource = restoredMatch[1].replace(/\.highlights$/i, "");
-    const sourceEditMatch = restorationSource.match(/^(.*?)-edit(?:-\d+)?$/i);
-    return { baseName: sourceEditMatch?.[1] || restorationSource, kind: "restored" };
+    const sourceEditMatch = restorationSource.match(/^(.*?)-edit(?:-(\d+))?$/i);
+    return {
+      baseName: sourceEditMatch?.[1] || restorationSource,
+      kind: "restored",
+      role: "restored",
+      sequence: Number(restoredMatch[2] || 1),
+    };
   }
 
-  const editMatch = stem.match(/^(.*?)-edit(?:-\d+)?$/i);
-  if (editMatch?.[1]) return { baseName: editMatch[1], kind: "edit" };
+  const editMatch = stem.match(/^(.*?)-edit(?:-(\d+))?$/i);
+  if (editMatch?.[1]) {
+    return {
+      baseName: editMatch[1],
+      kind: "edit",
+      role: "edit",
+      sequence: Number(editMatch[2] || 1),
+    };
+  }
   return null;
 }
 
