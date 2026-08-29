@@ -1,5 +1,6 @@
 import { Trash2, X } from "lucide-react";
 
+import { ModalDialog } from "./ModalDialog";
 import { danmakuSpeedMax, danmakuSpeedMin, danmakuSpeedStep } from "./playerConstants";
 import { formatDanmakuProviderLabel, formatDanmakuSpeedLevel } from "./danmakuPresentationUtils";
 import type { DanmakuPreferences, DanmakuSource, DanmakuSourceBreakdown } from "./playerTypes";
@@ -41,20 +42,11 @@ export function DanmakuDialog({
   onRemoveMatch,
   onReplacePreferences,
 }: DanmakuDialogProps) {
-  if (!isOpen) return null;
-
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section role="dialog" aria-modal="true" aria-labelledby="danmaku-title" className="danmaku-dialog">
+    <ModalDialog open={isOpen} labelledBy="danmaku-title" onClose={onClose} className="danmaku-dialog">
         <header className="danmaku-dialog-header">
           <h2 id="danmaku-title">追番弹幕</h2>
-          <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose} title="关闭弹幕设置">
+          <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose} title="关闭弹幕设置" data-dialog-initial-focus>
             <X size={18} />
           </button>
         </header>
@@ -222,7 +214,6 @@ export function DanmakuDialog({
         <span className={isDanmakuLoading ? "ai-loading" : "ai-empty-state"}>
           {danmakuMessage || "匹配或拉取 Bilibili / 巴哈姆特动画疯弹幕后显示在视频上方。"}
         </span>
-      </section>
-    </div>
+    </ModalDialog>
   );
 }

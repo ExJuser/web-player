@@ -6573,50 +6573,12 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       const activeShortcuts = playerPreferencesRef.current.shortcuts;
       const eventCode = shortcutCodeFromEvent(event);
       if (event.key === "Escape" && autoNextPrompt) {
         event.preventDefault();
         cancelAutoNextPrompt();
-        return;
-      }
-
-      if (event.key === "Escape" && photoDeleteCandidate && !isPhotoDeletePending) {
-        event.preventDefault();
-        setPhotoDeleteCandidate(null);
-        setPhotoDeleteError("");
-        return;
-      }
-
-      if (event.key === "Escape" && photoAlbumDeleteCandidate && !isPhotoDeletePending) {
-        event.preventDefault();
-        setPhotoAlbumDeleteCandidate(null);
-        setPhotoDeleteError("");
-        return;
-      }
-
-      if (event.key === "Escape" && videoDeleteCandidate && !isVideoDeletePending) {
-        event.preventDefault();
-        setVideoDeleteCandidate(null);
-        setVideoDeleteError("");
-        return;
-      }
-
-      if (event.key === "Escape" && isClearCacheConfirmOpen) {
-        event.preventDefault();
-        closeClearCacheConfirm();
-        return;
-      }
-
-      if (event.key === "Escape" && compatibleMediaConfirm) {
-        event.preventDefault();
-        setCompatibleMediaConfirm(null);
-        return;
-      }
-
-      if (event.key === "Escape" && isShortcutDialogOpen) {
-        event.preventDefault();
-        closeShortcutDialog();
         return;
       }
 
@@ -6807,9 +6769,7 @@ export default function App() {
     activeView,
     autoNextPrompt,
     cancelAutoNextPrompt,
-    closeShortcutDialog,
     clearRightKeyHoldTimer,
-    compatibleMediaConfirm,
     currentVideo,
     seekBy,
     seekStep,
@@ -6824,11 +6784,7 @@ export default function App() {
     exitPrivacyMode,
     photoAlbumDeleteCandidate,
     photoDeleteCandidate,
-    isPhotoDeletePending,
-    videoDeleteCandidate,
-    isVideoDeletePending,
     isCinemaMode,
-    isClearCacheConfirmOpen,
     isPrivacyMode,
     isPhotoContinuousReading,
     isPhotoImmersive,

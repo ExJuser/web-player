@@ -8,10 +8,10 @@ import {
 } from "./MediaRootPromptDialogs";
 
 type MediaRootDialogsGroupProps = {
-  existingRoot: ComponentProps<typeof ExistingMediaRootDialog> | null;
+  existingRoot: Omit<ComponentProps<typeof ExistingMediaRootDialog>, "isOpen"> | null;
   folderAccess: ComponentProps<typeof FolderAccessDialog>;
-  label: ComponentProps<typeof MediaRootLabelDialog> | null;
-  localPath: ComponentProps<typeof MediaRootLocalPathDialogView> | null;
+  label: Omit<ComponentProps<typeof MediaRootLabelDialog>, "isOpen"> | null;
+  localPath: Omit<ComponentProps<typeof MediaRootLocalPathDialogView>, "isOpen"> | null;
 };
 
 export function MediaRootDialogsGroup({
@@ -22,9 +22,33 @@ export function MediaRootDialogsGroup({
 }: MediaRootDialogsGroupProps) {
   return (
     <>
-      {label ? <MediaRootLabelDialog {...label} /> : null}
-      {existingRoot ? <ExistingMediaRootDialog {...existingRoot} /> : null}
-      {localPath ? <MediaRootLocalPathDialogView {...localPath} /> : null}
+      <MediaRootLabelDialog
+        isOpen={Boolean(label)}
+        directoryName={label?.directoryName ?? ""}
+        mediaKind={label?.mediaKind}
+        value={label?.value ?? ""}
+        onClose={label?.onClose ?? (() => undefined)}
+        onSubmit={label?.onSubmit ?? (() => undefined)}
+        onValueChange={label?.onValueChange ?? (() => undefined)}
+      />
+      <ExistingMediaRootDialog
+        isOpen={Boolean(existingRoot)}
+        directoryName={existingRoot?.directoryName ?? ""}
+        mediaRootLabel={existingRoot?.mediaRootLabel ?? ""}
+        mediaKind={existingRoot?.mediaKind}
+        onCancel={existingRoot?.onCancel ?? (() => undefined)}
+        onRescan={existingRoot?.onRescan ?? (() => undefined)}
+      />
+      <MediaRootLocalPathDialogView
+        isOpen={Boolean(localPath)}
+        root={localPath?.root ?? { id: "", label: "", basename: "", path: "" }}
+        value={localPath?.value ?? ""}
+        error={localPath?.error ?? ""}
+        isSaving={localPath?.isSaving ?? false}
+        onClose={localPath?.onClose ?? (() => undefined)}
+        onSubmit={localPath?.onSubmit ?? (() => undefined)}
+        onValueChange={localPath?.onValueChange ?? (() => undefined)}
+      />
       <FolderAccessDialog {...folderAccess} />
     </>
   );

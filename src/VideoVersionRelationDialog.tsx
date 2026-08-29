@@ -1,6 +1,7 @@
 import { Link2, Unlink } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { ModalDialog } from "./ModalDialog";
 import type { VideoItem, VideoVersionRelationGroup, VideoVersionRelationMember, VideoVersionRole } from "./playerTypes";
 
 type VideoVersionRelationDialogProps = {
@@ -32,7 +33,9 @@ export function VideoVersionRelationDialog({ group, videosById, isSaving, error,
     setSourceVideoId(group?.sourceVideoId ?? null);
   }, [group]);
 
-  if (!group) return null;
+  if (!group) {
+    return <ModalDialog open={false} labelledBy="video-version-relation-title" onClose={onClose}>{null}</ModalDialog>;
+  }
 
   const updateRole = (videoId: string, role: VideoVersionRole) => {
     setMembers((current) => current.map((member) => member.videoId === videoId ? { ...member, role, source: "manual" } : member));
@@ -48,12 +51,11 @@ export function VideoVersionRelationDialog({ group, videosById, isSaving, error,
   });
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section className="compatible-media-dialog video-version-relation-dialog" role="dialog" aria-modal="true" aria-labelledby="video-version-relation-title" onMouseDown={(event) => event.stopPropagation()}>
+    <ModalDialog open labelledBy="video-version-relation-title" describedBy="video-version-relation-description" onClose={onClose} busy={isSaving} closeOnBackdrop={!isSaving} className="compatible-media-dialog video-version-relation-dialog">
         <div className="dialog-icon"><Link2 size={28} /></div>
         <div className="dialog-copy">
           <h2 id="video-version-relation-title">管理影片版本关系</h2>
-          <p>关系组优先使用人工设置；每个版本仍保留独立的播放进度、评分和标签。</p>
+          <p id="video-version-relation-description">关系组优先使用人工设置；每个版本仍保留独立的播放进度、评分和标签。</p>
         </div>
         <div className="video-version-relation-list">
           {members.map((member) => {
@@ -79,11 +81,10 @@ export function VideoVersionRelationDialog({ group, videosById, isSaving, error,
         <small className="video-version-relation-confidence">当前来源：{group.confidence === "manual" ? "人工" : group.confidence === "explicit" ? "任务生成" : "文件名推断"}；{members.length} 个成员</small>
         {error ? <div className="lada-options-error" role="alert">{error}</div> : null}
         <div className="dialog-actions">
-          <button className="secondary-button" type="button" onClick={onClose} disabled={isSaving}>取消</button>
+          <button className="secondary-button" type="button" onClick={onClose} disabled={isSaving} data-dialog-initial-focus>取消</button>
           <button className="primary-button" type="button" onClick={save} disabled={isSaving || members.length < 2}>保存关系</button>
         </div>
-      </section>
-    </div>
+    </ModalDialog>
   );
 }
 

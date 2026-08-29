@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
+import { ModalDialog } from "./ModalDialog";
 
 export type AiSubtitleTab = "summary" | "qa" | "recap";
 
@@ -45,18 +46,9 @@ export function AiSubtitleDialog({
   formatTime,
 }: AiSubtitleDialogProps) {
   const { currentTime } = usePlaybackSnapshot(playbackRuntime);
-  if (!isOpen) return null;
-
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        aria-labelledby="ai-subtitle-title"
-        aria-modal="true"
-        className="ai-subtitle-dialog"
-        role="dialog"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose}>
+    <ModalDialog open={isOpen} labelledBy="ai-subtitle-title" onClose={onClose} className="ai-subtitle-dialog">
+        <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose} data-dialog-initial-focus>
           <X size={18} />
         </button>
         <div className="ai-dialog-header">
@@ -123,7 +115,6 @@ export function AiSubtitleDialog({
           </form>
         )}
         {isAiLoading ? <div className="ai-loading">处理中...</div> : null}
-      </section>
-    </div>
+    </ModalDialog>
   );
 }

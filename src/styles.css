@@ -10813,6 +10813,19 @@ button {
   backdrop-filter: blur(12px);
 }
 
+.modal-backdrop.nested {
+  z-index: 30;
+}
+
+.modal-backdrop.multi-view-picker-backdrop {
+  position: absolute;
+}
+
+.modal-dialog-surface:focus-visible {
+  outline: 2px solid #38c7ee;
+  outline-offset: 3px;
+}
+
 .tag-dialog-backdrop {
   align-items: safe center;
   overflow-y: auto;
@@ -14719,6 +14732,11 @@ button {
 
 :root[data-theme="light"] .modal-backdrop {
   background: rgba(15, 23, 42, 0.28);
+}
+
+.app-shell.theme-light .modal-dialog-surface:focus-visible,
+:root[data-theme="light"] .modal-dialog-surface:focus-visible {
+  outline-color: #0077a8;
 }
 
 :root[data-theme="light"] .folder-dialog,

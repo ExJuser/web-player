@@ -1,6 +1,7 @@
 import { RotateCcw, UserPlus, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { ModalDialog } from "./ModalDialog";
 import type { ActorProfileStore, ActorSource, VideoItem } from "./playerTypes";
 
 type ActorEditDialogProps = {
@@ -49,15 +50,16 @@ export function ActorEditDialog({
     if (next.has(actorId)) next.delete(actorId); else next.add(actorId);
     return next;
   });
-  if (!video) return null;
+  if (!video) {
+    return <ModalDialog open={false} labelledBy="actor-edit-title" onClose={onClose}>{null}</ModalDialog>;
+  }
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section className="actor-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="actor-edit-title" onMouseDown={(event) => event.stopPropagation()}>
+    <ModalDialog open labelledBy="actor-edit-title" describedBy="actor-edit-description" onClose={onClose} className="actor-edit-dialog">
         <button className="dialog-close" type="button" aria-label="关闭" onClick={onClose}><X size={18} /></button>
         <div className="dialog-copy">
           <h2 id="actor-edit-title">纠正影片演员</h2>
-          <p>{video.name} · 当前来源：{source === "manual" ? "人工" : source === "nfo" ? "NFO" : source === "tag" ? "演员标签" : "未识别"}</p>
+          <p id="actor-edit-description">{video.name} · 当前来源：{source === "manual" ? "人工" : source === "nfo" ? "NFO" : source === "tag" ? "演员标签" : "未识别"}</p>
         </div>
         <div className="actor-selected-section">
           <strong className="actor-edit-section-title">已选演员（{selectedActors.length}）</strong>
@@ -88,7 +90,7 @@ export function ActorEditDialog({
         </div>
         <label className="actor-new-field">
           <span>搜索或新增演员</span>
-          <input value={newActorName} maxLength={120} placeholder="筛选现有演员，或输入新姓名" onChange={(event) => setNewActorName(event.target.value)} />
+          <input data-dialog-initial-focus value={newActorName} maxLength={120} placeholder="筛选现有演员，或输入新姓名" onChange={(event) => setNewActorName(event.target.value)} />
           <small>存在匹配项时可直接在上方勾选。</small>
         </label>
         <div className="dialog-actions">
@@ -102,7 +104,6 @@ export function ActorEditDialog({
           ) : null}
           <button className="secondary-button" type="button" onClick={onClose}>取消</button>
         </div>
-      </section>
-    </div>
+    </ModalDialog>
   );
 }

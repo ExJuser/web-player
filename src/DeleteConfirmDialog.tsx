@@ -1,6 +1,8 @@
 import { Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { ModalDialog } from "./ModalDialog";
+
 type DeleteConfirmDialogProps = {
   isOpen: boolean;
   titleId: string;
@@ -30,23 +32,16 @@ export function DeleteConfirmDialog({
   onClose,
   onConfirm,
 }: DeleteConfirmDialogProps) {
-  if (!isOpen) return null;
-
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={() => {
-        if (!isPending) onClose();
-      }}
+    <ModalDialog
+      open={isOpen}
+      labelledBy={titleId}
+      describedBy={`${titleId}-description`}
+      onClose={onClose}
+      busy={isPending}
+      closeOnBackdrop={!isPending}
+      className="delete-dialog"
     >
-      <section
-        aria-labelledby={titleId}
-        aria-modal="true"
-        className="delete-dialog"
-        role="dialog"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
         <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose} disabled={isPending}>
           <X size={18} />
         </button>
@@ -55,7 +50,7 @@ export function DeleteConfirmDialog({
         </div>
         <div className="dialog-copy">
           <h2 id={titleId}>{title}</h2>
-          <p>{description}</p>
+          <p id={`${titleId}-description`}>{description}</p>
         </div>
         <div className="delete-file-preview">
           <strong>{previewTitle}</strong>
@@ -63,15 +58,14 @@ export function DeleteConfirmDialog({
         </div>
         {error ? <div className="dialog-inline-error">{error}</div> : null}
         <div className="dialog-actions">
-          <button className="secondary-button" type="button" onClick={onClose} disabled={isPending}>
-            取消
-          </button>
+        <button className="secondary-button" type="button" onClick={onClose} disabled={isPending} data-dialog-initial-focus>
+          取消
+        </button>
           <button className="danger-button" type="button" onClick={onConfirm} disabled={isPending}>
             <Trash2 size={18} />
             {isPending ? pendingText : primaryText}
           </button>
         </div>
-      </section>
-    </div>
+    </ModalDialog>
   );
 }

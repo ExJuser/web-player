@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CheckCircle2, Scissors } from "lucide-react";
 
+import { ModalDialog } from "./ModalDialog";
 import type { VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
 
 export type HighlightMontageMode = "lossless" | "precise";
@@ -59,13 +60,18 @@ export function HighlightMontageDialogs({
 
   return (
     <>
-      {confirm ? (
-        <div className="modal-backdrop" role="presentation" onMouseDown={closeConfirm}>
-          <section className="compatible-media-dialog highlight-montage-dialog" role="dialog" aria-modal="true" aria-labelledby="highlight-montage-confirm-title" onMouseDown={(event) => event.stopPropagation()}>
+      <ModalDialog
+        open={Boolean(confirm)}
+        labelledBy="highlight-montage-confirm-title"
+        describedBy="highlight-montage-confirm-description"
+        onClose={closeConfirm}
+        className="compatible-media-dialog highlight-montage-dialog"
+      >
+        {confirm ? <>
             <div className="dialog-icon"><Scissors size={28} /></div>
             <div className="dialog-copy">
               <h2 id="highlight-montage-confirm-title">生成剪辑版？</h2>
-              <p>按时间顺序拼接所有剪辑保留片段，原片不会被覆盖。</p>
+              <p id="highlight-montage-confirm-description">按时间顺序拼接所有剪辑保留片段，原片不会被覆盖。</p>
             </div>
             <fieldset className="highlight-montage-mode-picker">
               <legend>生成方式</legend>
@@ -84,28 +90,31 @@ export function HighlightMontageDialogs({
               <span>{mode === "lossless" ? "输出沿用原片格式" : "输出为兼容 MP4"}，命名为“原片名-edit”，重名时自动递增。</span>
             </div>
             <div className="dialog-actions">
-              <button className="secondary-button" type="button" onClick={closeConfirm}>取消</button>
+              <button className="secondary-button" type="button" onClick={closeConfirm} data-dialog-initial-focus>取消</button>
               <button className="primary-button" type="button" onClick={createMontage}><Scissors size={18} />开始生成</button>
             </div>
-          </section>
-        </div>
-      ) : null}
+        </> : null}
+      </ModalDialog>
 
-      {result ? (
-        <div className="modal-backdrop" role="presentation" onMouseDown={onCloseResult}>
-          <section className="compatible-media-dialog highlight-montage-dialog" role="dialog" aria-modal="true" aria-labelledby="highlight-montage-result-title" onMouseDown={(event) => event.stopPropagation()}>
+      <ModalDialog
+        open={Boolean(result)}
+        labelledBy="highlight-montage-result-title"
+        describedBy="highlight-montage-result-description"
+        onClose={onCloseResult}
+        className="compatible-media-dialog highlight-montage-dialog"
+      >
+        {result ? <>
             <div className="dialog-icon"><CheckCircle2 size={28} /></div>
             <div className="dialog-copy">
               <h2 id="highlight-montage-result-title">剪辑版已生成</h2>
-              <p>{result.mode === "lossless"
+              <p id="highlight-montage-result-description">{result.mode === "lossless"
                 ? "已按关键帧快速无损拼接；元数据和高能片段已迁移，实际时间可能有少量偏差。"
                 : "元数据和高能片段已映射到成片；下次刷新媒体库后即可在列表中看到。"}</p>
             </div>
             <div className="compatible-media-dialog-file"><strong>{result.fileName}</strong><span>{result.relativePath}</span><span>成片时长 {formatTime(result.durationSeconds)}</span></div>
             <div className="dialog-actions"><button className="primary-button" type="button" onClick={onCloseResult}>完成</button></div>
-          </section>
-        </div>
-      ) : null}
+        </> : null}
+      </ModalDialog>
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { CheckCircle2, LoaderCircle, Sparkles } from "lucide-react";
 
+import { ModalDialog } from "./ModalDialog";
 import { ControlSelect } from "./ControlSelect";
 import type { LadaCapabilities, LadaRestoreOptions } from "./ladaPreferences";
 import type { VideoHighlightSegment } from "./playerTypes";
@@ -61,13 +62,18 @@ export function LadaRestorationDialogs({
 
   return (
     <>
-      {confirm ? (
-        <div className="modal-backdrop" role="presentation" onMouseDown={onCloseConfirm}>
-          <section className="compatible-media-dialog highlight-montage-dialog lada-restoration-dialog" role="dialog" aria-modal="true" aria-labelledby="lada-restoration-confirm-title" onMouseDown={(event) => event.stopPropagation()}>
+      <ModalDialog
+        open={Boolean(confirm)}
+        labelledBy="lada-restoration-confirm-title"
+        describedBy="lada-restoration-confirm-description"
+        onClose={onCloseConfirm}
+        className="compatible-media-dialog highlight-montage-dialog lada-restoration-dialog"
+      >
+        {confirm ? <>
             <div className="dialog-icon"><Sparkles size={28} /></div>
             <div className="dialog-copy">
               <h2 id="lada-restoration-confirm-title">修复影片马赛克？</h2>
-              <p>{confirm.highlightsOnly
+              <p id="lada-restoration-confirm-description">{confirm.highlightsOnly
                 ? `将按时间顺序拼接并修复 ${confirm.highlights.length} 个高能片段，原片和已有修复结果不会被覆盖。`
                 : "将使用 LADA 处理整部原片，原片和已有修复结果不会被覆盖。"}</p>
             </div>
@@ -128,26 +134,29 @@ export function LadaRestorationDialogs({
             {!confirm.highlights.length ? <div className="lada-options-error">当前影片没有高能片段，无法使用片段修复。</div> : null}
             {confirm.highlights.length && !confirm.canCreateHighlightsOnly ? <div className="lada-options-error">仅修复高能片段需要 ffmpeg 和 ffprobe。</div> : null}
             <div className="dialog-actions">
-              <button className="secondary-button" type="button" onClick={onCloseConfirm}>取消</button>
+              <button className="secondary-button" type="button" onClick={onCloseConfirm} data-dialog-initial-focus>取消</button>
               <button className="primary-button" type="button" onClick={onCreate} disabled={confirm.isLoading || !confirm.options || Boolean(confirm.error)}><Sparkles size={18} />开始修复</button>
             </div>
-          </section>
-        </div>
-      ) : null}
+        </> : null}
+      </ModalDialog>
 
-      {result ? (
-        <div className="modal-backdrop" role="presentation" onMouseDown={onCloseResult}>
-          <section className="compatible-media-dialog highlight-montage-dialog" role="dialog" aria-modal="true" aria-labelledby="lada-restoration-result-title" onMouseDown={(event) => event.stopPropagation()}>
+      <ModalDialog
+        open={Boolean(result)}
+        labelledBy="lada-restoration-result-title"
+        describedBy="lada-restoration-result-description"
+        onClose={onCloseResult}
+        className="compatible-media-dialog highlight-montage-dialog"
+      >
+        {result ? <>
             <div className="dialog-icon"><CheckCircle2 size={28} /></div>
             <div className="dialog-copy">
               <h2 id="lada-restoration-result-title">马赛克修复已完成</h2>
-              <p>下次刷新媒体库后即可在列表中看到修复结果。</p>
+              <p id="lada-restoration-result-description">下次刷新媒体库后即可在列表中看到修复结果。</p>
             </div>
             <div className="compatible-media-dialog-file"><strong>{result.fileName}</strong><span>{result.relativePath}</span><span>{formatFileSize(result.size)}</span></div>
             <div className="dialog-actions"><button className="primary-button" type="button" onClick={onCloseResult}>完成</button></div>
-          </section>
-        </div>
-      ) : null}
+        </> : null}
+      </ModalDialog>
     </>
   );
 }

@@ -1,5 +1,7 @@
 import { Star, X } from "lucide-react";
 
+import { ModalDialog } from "./ModalDialog";
+
 type RatingDialogProps = {
   isOpen: boolean;
   videoName: string;
@@ -31,17 +33,15 @@ export function RatingDialog({
   onRatingHoverValueChange,
   onRatingMessageChange,
 }: RatingDialogProps) {
-  if (!isOpen) return null;
-
   return (
-    <div className="modal-backdrop tag-dialog-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        aria-labelledby="rating-dialog-title"
-        aria-modal="true"
-        className="tag-dialog rating-dialog"
-        role="dialog"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+    <ModalDialog
+      open={isOpen}
+      labelledBy="rating-dialog-title"
+      describedBy="rating-dialog-description"
+      onClose={onClose}
+      backdropClassName="tag-dialog-backdrop"
+      className="tag-dialog rating-dialog"
+    >
         <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose}>
           <X size={18} />
         </button>
@@ -51,7 +51,7 @@ export function RatingDialog({
           </div>
           <div className="dialog-copy">
             <h2 id="rating-dialog-title">视频评分</h2>
-            <p>{videoName || "未选择视频"}</p>
+            <p id="rating-dialog-description">{videoName || "未选择视频"}</p>
           </div>
         </div>
 
@@ -74,7 +74,7 @@ export function RatingDialog({
               const isActive = value <= selectedRating;
               return (
                 <button
-                  autoFocus={value === Math.max(1, Math.min(10, Math.round(selectedRating || 1)))}
+                  data-dialog-initial-focus={value === Math.max(1, Math.min(10, Math.round(selectedRating || 1))) ? "true" : undefined}
                   className={isActive ? "active" : ""}
                   key={value}
                   type="button"
@@ -88,9 +88,6 @@ export function RatingDialog({
                   }}
                   onBlur={() => onRatingHoverValueChange(null)}
                   onMouseEnter={() => onRatingHoverValueChange(value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") onClose();
-                  }}
                 >
                   <Star size={24} fill={isActive ? "currentColor" : "currentColor"} />
                 </button>
@@ -118,7 +115,6 @@ export function RatingDialog({
         </form>
 
         {ratingMessage ? <div className="ai-empty-state">{ratingMessage}</div> : null}
-      </section>
-    </div>
+    </ModalDialog>
   );
 }

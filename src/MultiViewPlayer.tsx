@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Component, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
+import { ModalDialog } from "./ModalDialog";
 import { formatTime } from "./playerFormatUtils";
 import type { VideoItem } from "./playerTypes";
 
@@ -272,9 +273,14 @@ function MultiViewPlayerContent({
         })}
       </div>
 
-      {pickerState ? (
-        <div className="multi-view-picker-backdrop" role="presentation" onMouseDown={() => setPickerState(null)}>
-          <section className="multi-view-picker" role="dialog" aria-modal="true" aria-label="选择多路播放影片" onMouseDown={(event) => event.stopPropagation()}>
+      <ModalDialog
+        open={Boolean(pickerState)}
+        ariaLabel="选择多路播放影片"
+        onClose={() => setPickerState(null)}
+        backdropClassName="multi-view-picker-backdrop"
+        className="multi-view-picker"
+      >
+        {pickerState ? <>
             <header>
               <div>
                 <strong>{pickerState.targetIndex === null ? "选择播放通道" : `选择通道 ${String(pickerState.targetIndex + 1).padStart(2, "0")}`}</strong>
@@ -284,7 +290,7 @@ function MultiViewPlayerContent({
             </header>
             <label className="multi-view-search">
               <Search size={16} />
-              <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="搜索片名或路径" autoFocus />
+              <input data-dialog-initial-focus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="搜索片名或路径" />
             </label>
             <div className="multi-view-picker-list">
               {filteredVideos.map((video) => {
@@ -307,9 +313,8 @@ function MultiViewPlayerContent({
               <span>最多同时保留 16 路</span>
               <button type="button" onClick={() => setPickerState(null)}>完成</button>
             </footer>
-          </section>
-        </div>
-      ) : null}
+        </> : null}
+      </ModalDialog>
     </section>
   );
 }

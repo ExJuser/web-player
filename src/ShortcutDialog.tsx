@@ -1,6 +1,7 @@
 import { Keyboard, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
+import { ModalDialog } from "./ModalDialog";
 import type { ShortcutAction, ShortcutMap } from "./playerTypes";
 
 type ShortcutGroup = {
@@ -33,25 +34,16 @@ export function ShortcutDialog({
   onReset,
   formatShortcutKey,
 }: ShortcutDialogProps) {
-  if (!isOpen) return null;
-
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        aria-labelledby="shortcut-help-title"
-        aria-modal="true"
-        className="shortcut-dialog"
-        role="dialog"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose}>
+    <ModalDialog open={isOpen} labelledBy="shortcut-help-title" describedBy="shortcut-help-description" onClose={onClose} className="shortcut-dialog">
+        <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose} data-dialog-initial-focus>
           <X size={18} />
         </button>
         <div className="shortcut-dialog-title">
           <Keyboard size={24} />
           <h2 id="shortcut-help-title">快捷键设置</h2>
         </div>
-        <p className="shortcut-dialog-note">
+        <p id="shortcut-help-description" className="shortcut-dialog-note">
           点击按键后按下新的快捷键。Esc 关闭录制，右方向默认同时用于短按快进和长按倍速。
         </p>
         <div className="shortcut-grid">
@@ -86,7 +78,6 @@ export function ShortcutDialog({
             恢复默认
           </button>
         </div>
-      </section>
-    </div>
+    </ModalDialog>
   );
 }

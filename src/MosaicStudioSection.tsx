@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { ModalDialog } from "./ModalDialog";
 import { analyzeMosaicSources, matchMosaic, readMosaicTargetGrid, renderMosaic } from "./mosaicImagePipeline";
 import { saveGeneratedMosaicProject } from "./mosaicProjectPersistence";
 import { deleteMosaicProject, loadMosaicProjects, saveMosaicProject } from "./mosaicStorage";
@@ -683,15 +684,20 @@ export function MosaicStudioSection({ albums, videos, onOpenAlbum, onOpenVideo }
         </div>
       </div>
 
-      {isPickerOpen ? (
-        <div className="modal-backdrop mosaic-picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeTargetPicker(); }}>
-          <section className="mosaic-picker" role="dialog" aria-modal="true" aria-labelledby="mosaic-picker-title">
-            <header><div><Sparkles size={24} /><span><h2 id="mosaic-picker-title">选择项目内目标图</h2><p>目标本身仍可出现在小图中，形成套娃效果。</p></span></div><button type="button" onClick={closeTargetPicker}><X size={20} /></button></header>
+      <ModalDialog
+        open={isPickerOpen}
+        labelledBy="mosaic-picker-title"
+        describedBy="mosaic-picker-description"
+        onClose={closeTargetPicker}
+        backdropClassName="mosaic-picker-backdrop"
+        className="mosaic-picker"
+      >
+            <header><div><Sparkles size={24} /><span><h2 id="mosaic-picker-title">选择项目内目标图</h2><p id="mosaic-picker-description">目标本身仍可出现在小图中，形成套娃效果。</p></span></div><button type="button" onClick={closeTargetPicker}><X size={20} /></button></header>
             <div className="mosaic-picker-toolbar">
               <div className="special-view-switch"><button className={pickerKind === "video" ? "active" : ""} type="button" onClick={() => { cancelTargetResolution(); setPickerKind("video"); setPickerAlbumId(null); setPickerSearch(""); setPickerPage(1); }}>影片缩略图</button><button className={pickerKind === "photo" ? "active" : ""} type="button" onClick={() => { cancelTargetResolution(); setPickerKind("photo"); setPickerAlbumId(null); setPickerSearch(""); setPickerPage(1); }}>图集图片</button></div>
               <label className="mosaic-picker-search">
                 <Search size={17} />
-                <input aria-label="搜索名称" type="search" value={pickerSearch} placeholder={selectedPickerAlbum ? "搜索照片名称" : pickerKind === "photo" ? "搜索图集名称" : "搜索影片名称"} onChange={(event) => { setPickerSearch(event.target.value); setPickerPage(1); }} />
+                <input data-dialog-initial-focus aria-label="搜索名称" type="search" value={pickerSearch} placeholder={selectedPickerAlbum ? "搜索照片名称" : pickerKind === "photo" ? "搜索图集名称" : "搜索影片名称"} onChange={(event) => { setPickerSearch(event.target.value); setPickerPage(1); }} />
               </label>
             </div>
             {pickerKind === "photo" && selectedPickerAlbum ? (
@@ -711,18 +717,14 @@ export function MosaicStudioSection({ albums, videos, onOpenAlbum, onOpenVideo }
               </div>
             ) : <div className="mosaic-picker-empty">{pickerKind === "video" ? "当前没有可选择的影片缩略图。" : selectedPickerAlbum ? "当前图集中没有可选择的照片。" : "当前没有可选择的图集。"}</div>}
             <footer><span>第 {pickerPage} / {pickerPageCount} 页 · {pickerResultCount} {pickerKind === "video" ? "项" : selectedPickerAlbum ? "张照片" : "个图集"}</span><div><button className="secondary-button" disabled={pickerPage <= 1} type="button" onClick={() => setPickerPage((page) => page - 1)}>上一页</button><button className="secondary-button" disabled={pickerPage >= pickerPageCount} type="button" onClick={() => setPickerPage((page) => page + 1)}>下一页</button></div></footer>
-          </section>
-        </div>
-      ) : null}
+      </ModalDialog>
 
-      {deleteCandidate ? (
-        <div className="modal-backdrop" role="presentation">
-          <section className="confirm-dialog mosaic-delete-dialog" role="dialog" aria-modal="true" aria-labelledby="mosaic-delete-title">
-            <Trash2 size={28} /><h2 id="mosaic-delete-title">删除千图作品？</h2><p>将删除《{deleteCandidate.name}》的方案、上传目标和预览封面，已导出的 PNG 不受影响。</p>
-            <div><button className="secondary-button" type="button" onClick={() => setDeleteCandidate(null)}>取消</button><button className="danger-button" type="button" onClick={() => void confirmDelete()}>确认删除</button></div>
-          </section>
-        </div>
-      ) : null}
+      <ModalDialog open={Boolean(deleteCandidate)} labelledBy="mosaic-delete-title" describedBy="mosaic-delete-description" onClose={() => setDeleteCandidate(null)} className="confirm-dialog mosaic-delete-dialog">
+        {deleteCandidate ? <>
+            <Trash2 size={28} /><h2 id="mosaic-delete-title">删除千图作品？</h2><p id="mosaic-delete-description">将删除《{deleteCandidate.name}》的方案、上传目标和预览封面，已导出的 PNG 不受影响。</p>
+            <div><button className="secondary-button" type="button" onClick={() => setDeleteCandidate(null)} data-dialog-initial-focus>取消</button><button className="danger-button" type="button" onClick={() => void confirmDelete()}>确认删除</button></div>
+        </> : null}
+      </ModalDialog>
     </section>
   );
 }

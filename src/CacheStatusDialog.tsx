@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, HardDrive, RefreshCw, Trash2, X } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 
+import { ModalDialog } from "./ModalDialog";
 import { cacheStatusPageSize, type CacheStatus, type CacheStatusItem } from "./cacheStatusUtils";
 
 type CacheStatusDialogProps = {
@@ -64,15 +65,8 @@ export function CacheStatusDialog({
 }: CacheStatusDialogProps) {
   return (
     <>
-      {isOpen ? (
-        <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-          <div
-            aria-labelledby="cache-status-title"
-            aria-modal="true"
-            className="cache-status-modal-shell"
-            role="dialog"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
+      <ModalDialog open={isOpen} labelledBy="cache-status-title" onClose={onClose} className="cache-status-modal-shell">
+        {isOpen ? <>
             <section className="cache-status-dialog">
               <div className="cache-status-dialog-header">
                 <div className="dialog-icon">
@@ -205,22 +199,22 @@ export function CacheStatusDialog({
                 <Trash2 size={17} />
                 清除选中缓存
               </button>
-              <button className="primary-button" type="button" onClick={onClose}>
+              <button className="primary-button" type="button" onClick={onClose} data-dialog-initial-focus>
                 关闭
               </button>
             </div>
-          </div>
-        </div>
-      ) : null}
-      {isClearConfirmOpen ? (
-        <div className="modal-backdrop nested" role="presentation" onMouseDown={onCloseClearConfirm}>
-          <section
-            aria-labelledby="clear-cache-title"
-            aria-modal="true"
-            className="delete-dialog"
-            role="dialog"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
+        </> : null}
+      </ModalDialog>
+      <ModalDialog
+        open={isClearConfirmOpen}
+        labelledBy="clear-cache-title"
+        onClose={onCloseClearConfirm}
+        nested
+        busy={isClearingCache}
+        closeOnBackdrop={!isClearingCache}
+        className="delete-dialog"
+      >
+        {isClearConfirmOpen ? <>
             <button
               aria-label="关闭"
               className="dialog-close"
@@ -242,7 +236,7 @@ export function CacheStatusDialog({
               <span>{selectedCacheFiles} 个文件</span>
             </div>
             <div className="dialog-actions">
-              <button className="secondary-button" type="button" onClick={onCloseClearConfirm} disabled={isClearingCache}>
+              <button className="secondary-button" type="button" onClick={onCloseClearConfirm} disabled={isClearingCache} data-dialog-initial-focus>
                 取消
               </button>
               <button className="danger-button" type="button" onClick={onConfirmClearSelectedCache} disabled={isClearingCache}>
@@ -250,9 +244,8 @@ export function CacheStatusDialog({
                 {isClearingCache ? "正在清除..." : "确认清除"}
               </button>
             </div>
-          </section>
-        </div>
-      ) : null}
+        </> : null}
+      </ModalDialog>
     </>
   );
 }

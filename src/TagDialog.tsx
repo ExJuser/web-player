@@ -1,6 +1,7 @@
 import { ChevronDown, RefreshCw, RotateCcw, Tags, UserPlus, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 
+import { ModalDialog } from "./ModalDialog";
 import type { ActorProfileStore, ActorSource } from "./playerTypes";
 import { normalizeTagKey, type TagInputSuggestion, type TagMergeSuggestion } from "./tagUtils";
 
@@ -21,7 +22,7 @@ type TagInputOption =
 
 type TagDialogProps = {
   isOpen: boolean;
-  dialogRef: Ref<HTMLElement>;
+  dialogRef: RefObject<HTMLElement | null>;
   isDragging: boolean;
   offset: DialogOffset;
   currentVideoId: string;
@@ -180,19 +181,17 @@ export function TagDialog({
     }
   };
   const actorSourceLabel = currentActorSource === "manual" ? "人工" : currentActorSource === "nfo" ? "NFO" : currentActorSource === "tag" ? "演员标签" : "未识别";
-  if (!isOpen) return null;
-
   return (
-    <div className="modal-backdrop tag-dialog-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        ref={dialogRef}
-        aria-labelledby="tag-dialog-title"
-        aria-modal="true"
-        className={`tag-dialog${isDragging ? " dragging" : ""}`}
-        role="dialog"
-        style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+    <ModalDialog
+      open={isOpen}
+      labelledBy="tag-dialog-title"
+      describedBy="tag-dialog-description"
+      onClose={onClose}
+      dialogRef={dialogRef}
+      backdropClassName="tag-dialog-backdrop"
+      className={`tag-dialog${isDragging ? " dragging" : ""}`}
+      surfaceProps={{ style: { transform: `translate(${offset.x}px, ${offset.y}px)` } }}
+    >
         <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose}>
           <X size={18} />
         </button>
@@ -208,7 +207,7 @@ export function TagDialog({
           </div>
           <div className="dialog-copy">
             <h2 id="tag-dialog-title">视频标签</h2>
-            <p>{currentVideoName || "未选择视频"}</p>
+            <p id="tag-dialog-description">{currentVideoName || "未选择视频"}</p>
           </div>
         </div>
 
@@ -277,7 +276,7 @@ export function TagDialog({
         >
           <div className="tag-editor-field">
             <input
-              autoFocus
+              data-dialog-initial-focus
               value={tagInput}
               placeholder="输入标签，可用空格、逗号、顿号分隔"
               onChange={(event) => onTagInputChange(event.target.value)}
@@ -301,8 +300,6 @@ export function TagDialog({
                   if (tagInput) {
                     event.preventDefault();
                     onTagInputChange("");
-                  } else {
-                    onClose();
                   }
                 }
               }}
@@ -452,7 +449,6 @@ export function TagDialog({
         ) : null}
 
         {tagMessage ? <div className="ai-empty-state">{tagMessage}</div> : null}
-      </section>
-    </div>
+    </ModalDialog>
   );
 }

@@ -1,6 +1,7 @@
 import { RefreshCw, Tags, X } from "lucide-react";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
+import { ModalDialog } from "./ModalDialog";
 import type { TagMergePrompt } from "./appTypes";
 import type { PhotoAlbum } from "./playerTypes";
 import { normalizeTagKey } from "./tagUtils";
@@ -66,7 +67,9 @@ export function PhotoAlbumTagDialog({
     suggestionsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [activeSuggestionIndex]);
 
-  if (!album) return null;
+  if (!album) {
+    return <ModalDialog open={false} labelledBy="photo-album-tag-dialog-title" onClose={onClose}>{null}</ModalDialog>;
+  }
 
   const submitActiveOption = () => {
     const suggestion = tagInputSuggestions[activeSuggestionIndex];
@@ -74,12 +77,11 @@ export function PhotoAlbumTagDialog({
   };
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section aria-labelledby="photo-album-tag-dialog-title" aria-modal="true" className="tag-dialog photo-album-tag-dialog" role="dialog" onMouseDown={(event) => event.stopPropagation()}>
+    <ModalDialog open labelledBy="photo-album-tag-dialog-title" describedBy="photo-album-tag-dialog-description" onClose={onClose} className="tag-dialog photo-album-tag-dialog">
         <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose}><X size={18} /></button>
         <div className="tag-dialog-header auto-tag-dialog-header">
           <div className="dialog-icon"><Tags size={28} /></div>
-          <div className="dialog-copy"><h2 id="photo-album-tag-dialog-title">图集标签</h2><p>{album.title}</p></div>
+          <div className="dialog-copy"><h2 id="photo-album-tag-dialog-title">图集标签</h2><p id="photo-album-tag-dialog-description">{album.title}</p></div>
         </div>
 
         <div className="tag-editor-current">
@@ -94,7 +96,7 @@ export function PhotoAlbumTagDialog({
         <form className="tag-editor-form" onSubmit={(event) => { event.preventDefault(); optionCount ? submitActiveOption() : onAddTags(); }}>
           <div className="tag-editor-field">
             <input
-              autoFocus
+              data-dialog-initial-focus
               value={tagInput}
               placeholder="输入标签，可用空格、逗号、顿号分隔"
               onChange={(event) => onTagInputChange(event.target.value)}
@@ -102,7 +104,7 @@ export function PhotoAlbumTagDialog({
                 if (optionCount && event.key === "ArrowDown") { event.preventDefault(); onActiveSuggestionIndexChange((index) => (index + 1) % optionCount); return; }
                 if (optionCount && event.key === "ArrowUp") { event.preventDefault(); onActiveSuggestionIndexChange((index) => (index - 1 + optionCount) % optionCount); return; }
                 if (optionCount && event.key === "Enter") { event.preventDefault(); submitActiveOption(); return; }
-                if (event.key === "Escape") { if (tagInput) { event.preventDefault(); onTagInputChange(""); } else onClose(); }
+                if (event.key === "Escape" && tagInput) { event.preventDefault(); onTagInputChange(""); }
               }}
               role="combobox"
               aria-autocomplete="list"
@@ -162,7 +164,6 @@ export function PhotoAlbumTagDialog({
           </div>
         ) : null}
         {message ? <div className="ai-empty-state">{message}</div> : null}
-      </section>
-    </div>
+    </ModalDialog>
   );
 }

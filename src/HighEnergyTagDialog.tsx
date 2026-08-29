@@ -1,5 +1,7 @@
 import { Minus, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 
+import { ModalDialog } from "./ModalDialog";
+
 export type HighEnergyTagPrompt = {
   videoId: string;
   videoName: string;
@@ -26,7 +28,9 @@ export function HighEnergyTagDialog({
   onPromptChange,
   formatTime,
 }: HighEnergyTagDialogProps) {
-  if (!prompt) return null;
+  if (!prompt) {
+    return <ModalDialog open={false} labelledBy="high-energy-tag-title" onClose={onClose}>{null}</ModalDialog>;
+  }
   const canAdjustStart = Boolean(prompt.highlightId);
   const adjustStart = (delta: number) => {
     onPromptChange((previous) => {
@@ -41,18 +45,20 @@ export function HighEnergyTagDialog({
   };
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <form
-        aria-labelledby="high-energy-tag-title"
-        aria-modal="true"
-        className="high-energy-tag-dialog"
-        role="dialog"
-        onSubmit={(event) => {
+    <ModalDialog
+      open
+      as="form"
+      labelledBy="high-energy-tag-title"
+      describedBy="high-energy-tag-description"
+      onClose={onClose}
+      className="high-energy-tag-dialog"
+      surfaceProps={{
+        onSubmit: (event) => {
           event.preventDefault();
           onSave();
-        }}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+        },
+      }}
+    >
         <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose}>
           <X size={18} />
         </button>
@@ -61,7 +67,7 @@ export function HighEnergyTagDialog({
         </div>
         <div className="dialog-copy">
           <h2 id="high-energy-tag-title">{prompt.highlightId ? "编辑高能片段" : "高能片段标签"}</h2>
-          <p>
+          <p id="high-energy-tag-description">
             {formatTime(prompt.startTime)} - {formatTime(prompt.endTime)} · {prompt.videoName}
           </p>
         </div>
@@ -84,7 +90,7 @@ export function HighEnergyTagDialog({
         <label className="high-energy-tag-field">
           <span>标签</span>
           <input
-            autoFocus={!canAdjustStart}
+            data-dialog-initial-focus
             maxLength={40}
             value={prompt.tagInput}
             onChange={(event) =>
@@ -103,7 +109,6 @@ export function HighEnergyTagDialog({
             保存
           </button>
         </div>
-      </form>
-    </div>
+    </ModalDialog>
   );
 }

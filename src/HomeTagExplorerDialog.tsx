@@ -1,6 +1,7 @@
 import { Film, Minus, Play, Plus, RefreshCw, Shuffle, Star, Tags, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { ModalDialog } from "./ModalDialog";
 import type { HomeVideoCard } from "./playerTypes";
 import { matchesTagExplorerSelection, type TagExplorerSelection } from "./tagExplorer";
 import { normalizeTagKey } from "./tagUtils";
@@ -69,19 +70,7 @@ export function HomeTagExplorerDialog({
     setIncludedKeys([initialTagKey]);
     setExcludedKeys([]);
     setPreviewBatch(0);
-    window.requestAnimationFrame(() => dialogRef.current?.focus());
   }, [initialTagKey]);
-
-  useEffect(() => {
-    if (!initialTagKey) return undefined;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      onClose();
-    };
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [initialTagKey, onClose]);
 
   const selection = useMemo<TagExplorerSelection>(() => ({
     included: includedKeys.flatMap((key) => {
@@ -140,7 +129,9 @@ export function HomeTagExplorerDialog({
     onRequestThumbnails(recommendedVideoIdsKey ? recommendedVideoIdsKey.split("\n") : []);
   }, [initialTagKey, onRequestThumbnails, recommendedVideoIdsKey]);
 
-  if (!initialTagKey) return null;
+  if (!initialTagKey) {
+    return <ModalDialog open={false} labelledBy="home-tag-explorer-title" onClose={onClose}>{null}</ModalDialog>;
+  }
 
   const resetPreview = () => setPreviewBatch((batch) => batch + 1);
   const addIncludedTag = (key: string) => {
@@ -172,23 +163,21 @@ export function HomeTagExplorerDialog({
   const criterionCount = selection.included.length + selection.excluded.length;
 
   return (
-    <div className="modal-backdrop tag-dialog-backdrop home-tag-explorer-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        ref={dialogRef}
-        className="home-tag-explorer-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="home-tag-explorer-title"
-        tabIndex={-1}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+    <ModalDialog
+      open
+      labelledBy="home-tag-explorer-title"
+      onClose={onClose}
+      dialogRef={dialogRef}
+      backdropClassName="tag-dialog-backdrop home-tag-explorer-backdrop"
+      className="home-tag-explorer-dialog"
+    >
         <header className="home-tag-explorer-header">
           <span className="home-tag-explorer-icon" aria-hidden="true"><Tags size={22} /></span>
           <div>
             <h2 id="home-tag-explorer-title">标签探索</h2>
             <span>{matchingVideos.length} 部匹配视频</span>
           </div>
-          <button className="dialog-close" type="button" onClick={onClose} title="关闭" aria-label="关闭标签探索">
+          <button className="dialog-close" type="button" onClick={onClose} title="关闭" aria-label="关闭标签探索" data-dialog-initial-focus>
             <X size={18} />
           </button>
         </header>
@@ -289,7 +278,6 @@ export function HomeTagExplorerDialog({
             进入组合片单
           </button>
         </footer>
-      </section>
-    </div>
+    </ModalDialog>
   );
 }

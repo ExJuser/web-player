@@ -1,5 +1,7 @@
 import { FolderOpen, ShieldCheck, X } from "lucide-react";
 
+import { ModalDialog } from "./ModalDialog";
+
 type FolderAccessDialogProps = {
   isOpen: boolean;
   skipPrompt: boolean;
@@ -15,17 +17,8 @@ export function FolderAccessDialog({
   onSkipPromptChange,
   onContinue,
 }: FolderAccessDialogProps) {
-  if (!isOpen) return null;
-
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        aria-labelledby="folder-access-title"
-        aria-modal="true"
-        className="folder-dialog"
-        role="dialog"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+    <ModalDialog open={isOpen} labelledBy="folder-access-title" describedBy="folder-access-description" onClose={onClose} className="folder-dialog">
         <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose}>
           <X size={18} />
         </button>
@@ -34,7 +27,7 @@ export function FolderAccessDialog({
         </div>
         <div className="dialog-copy">
           <h2 id="folder-access-title">添加媒体库</h2>
-          <p>播放器只会读取你选择的目录，用来加入全局媒体库、扫描可播放的视频并保存本地播放进度。</p>
+          <p id="folder-access-description">播放器只会读取你选择的目录，用来加入全局媒体库、扫描可播放的视频并保存本地播放进度。</p>
         </div>
         <div className="permission-notes">
           <span>不会上传文件</span>
@@ -50,7 +43,7 @@ export function FolderAccessDialog({
           不再提示，直接新增媒体库
         </label>
         <div className="dialog-actions">
-          <button className="secondary-button" type="button" onClick={onClose}>
+          <button className="secondary-button" type="button" onClick={onClose} data-dialog-initial-focus>
             取消
           </button>
           <button className="primary-button" type="button" onClick={onContinue}>
@@ -58,7 +51,6 @@ export function FolderAccessDialog({
             继续添加
           </button>
         </div>
-      </section>
-    </div>
+    </ModalDialog>
   );
 }
