@@ -1,13 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { styleContract, styleModules } from "./style-contract.config.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const featurePath = path.join(projectRoot, "src", "styles", "features", "creative-workshop.css");
-const tokenPath = path.join(projectRoot, "src", "styles", "foundations", "tokens.css");
-const mainPath = path.join(projectRoot, "src", "main.tsx");
-
+const tokenPath = resolveProjectPath(styleContract.tokenFile);
+const mainPath = resolveProjectPath(styleContract.mainFile);
+const styleEntryPath = resolveProjectPath(styleContract.styleEntryFile);
 const errors = [];
+
+function resolveProjectPath(relativePath) {
+  return path.join(projectRoot, relativePath);
+}
 
 function read(filePath) {
   return fs.readFileSync(filePath, "utf8");
@@ -38,43 +42,136 @@ function addError(filePath, source, index, message, value) {
   errors.push(`${path.relative(projectRoot, filePath)}:${lineNumber(source, index)} ${message}: ${value}`);
 }
 
-function checkFeatureStyles() {
-  const source = read(featurePath);
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
-  for (const match of source.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba)\s*\(/g)) {
-    addError(featurePath, source, match.index, "use a semantic or feature token instead of a hard-coded color", match[0]);
+function findMatches(source, value) {
+  return source.matchAll(new RegExp(escapeRegExp(value), "g"));
+}
+
+function normalizeSelector(selector) {
+  return selector.replace(/\/\*[^]*?\*\//g, "").replace(/\s+/g, " ").trim();
+}
+
+function selectorAt(source, index) {
+  const currentLine = normalizeSelector(lineAt(source, index));
+  const currentLineRuleEnd = currentLine.indexOf("{");
+  if (currentLineRuleEnd !== -1) {
+    return currentLine.slice(0, currentLineRuleEnd).trim();
+  }
+
+  const ruleStart = source.lastIndexOf("}", index) + 1;
+  const ruleEnd = source.indexOf("{", index);
+  if (ruleEnd === -1 || ruleEnd < index) {
+    return normalizeSelector(lineAt(source, index));
+  }
+  return normalizeSelector(source.slice(ruleStart, ruleEnd));
+}
+
+function selectorIsAllowed(module, source, index) {
+  const selector = selectorAt(source, index);
+  return module.allowsForeign.some((allowedSelector) => normalizeSelector(allowedSelector) === selector);
+}
+
+function collectCssFiles(directory) {
+  const files = [];
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectCssFiles(entryPath));
+    } else if (entry.isFile() && entry.name.endsWith(".css")) {
+      files.push(entryPath);
+    }
+  }
+  return files;
+}
+
+function validateConfig() {
+  const moduleIds = new Set();
+  const ownedPrefixes = new Map();
+
+  for (const module of styleModules) {
+    if (moduleIds.has(module.id)) {
+      errors.push(`style-contract.config.mjs duplicate module id: ${module.id}`);
+    }
+    moduleIds.add(module.id);
+
+    const ownerPath = resolveProjectPath(module.file);
+    if (!fs.existsSync(ownerPath)) {
+      errors.push(`style-contract.config.mjs missing owner file: ${module.file}`);
+    }
+
+    for (const prefix of module.owns) {
+      const existingOwner = ownedPrefixes.get(prefix);
+      if (existingOwner) {
+        errors.push(`style-contract.config.mjs prefix has multiple owners: ${prefix} (${existingOwner} and ${module.id})`);
+      }
+      ownedPrefixes.set(prefix, module.id);
+    }
+
+    if (!["deny", "annotated-data-viz-only"].includes(module.hardcodedColorPolicy)) {
+      errors.push(`style-contract.config.mjs unsupported hardcodedColorPolicy: ${module.hardcodedColorPolicy}`);
+    }
+  }
+}
+
+function checkModuleStyles(module) {
+  const filePath = resolveProjectPath(module.file);
+  if (!fs.existsSync(filePath)) {
+    return;
+  }
+  const source = read(filePath);
+
+  if (module.hardcodedColorPolicy === "deny" || module.hardcodedColorPolicy === "annotated-data-viz-only") {
+    for (const match of source.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba)\s*\(/g)) {
+      addError(filePath, source, match.index, "use a semantic or feature token instead of a hard-coded color", match[0]);
+    }
   }
 
   for (const match of source.matchAll(/^\s*(border-radius|box-shadow)\s*:\s*([^;]+);/gm)) {
     const value = match[2].trim();
     if (!value.includes("var(") && !/^(?:none|0|transparent|currentColor|inherit|initial|unset|revert)$/.test(value)) {
-      addError(featurePath, source, match.index, `${match[1]} must consume a token`, value);
+      addError(filePath, source, match.index, `${match[1]} must consume a token`, value);
     }
   }
 
   for (const match of source.matchAll(/!important\b/g)) {
-    addError(featurePath, source, match.index, "do not use !important in migrated feature styles", match[0]);
+    addError(filePath, source, match.index, "do not use !important in migrated feature styles", match[0]);
   }
 
-  for (const prefix of [".mosaic-", ".growth-ring-", ".growth-rings-"]) {
-    const pattern = new RegExp(`\\${prefix}`, "g");
-    for (const match of source.matchAll(pattern)) {
-      addError(featurePath, source, match.index, "feature stylesheet must not own another module prefix", prefix);
+  for (const otherModule of styleModules) {
+    if (otherModule.id === module.id) {
+      continue;
+    }
+    for (const prefix of otherModule.owns) {
+      for (const match of findMatches(source, prefix)) {
+        if (selectorIsAllowed(module, source, match.index)) {
+          continue;
+        }
+        addError(filePath, source, match.index, "feature stylesheet must not own another module prefix", prefix);
+      }
     }
   }
 }
 
-function checkLegacyOwnership() {
-  const legacyPaths = [path.join(projectRoot, "src", "styles.css"), path.join(projectRoot, "src", "styles", "legacy.css")];
-  for (const filePath of legacyPaths) {
-    if (!fs.existsSync(filePath)) {
-      continue;
+function checkSelectorOwnership() {
+  const stylePaths = collectCssFiles(path.join(projectRoot, "src"));
+  const ownersByPrefix = new Map();
+  for (const module of styleModules) {
+    for (const prefix of module.owns) {
+      ownersByPrefix.set(prefix, module);
     }
+  }
+
+  for (const filePath of stylePaths) {
     const source = read(filePath);
-    for (const prefix of [".creative-workshop", ".creative-feature-"]) {
-      const pattern = new RegExp(`\\${prefix}`, "g");
-      for (const match of source.matchAll(pattern)) {
-        addError(filePath, source, match.index, "migrated creative selector must be owned by creative-workshop.css", prefix);
+    for (const [prefix, owner] of ownersByPrefix) {
+      if (path.resolve(filePath) === path.resolve(resolveProjectPath(owner.file))) {
+        continue;
+      }
+      for (const match of findMatches(source, prefix)) {
+        addError(filePath, source, match.index, `selector prefix must be owned by ${owner.file}`, prefix);
       }
     }
   }
@@ -96,15 +193,24 @@ function checkTokenSelectors() {
 }
 
 function checkStyleEntry() {
-  const source = read(mainPath);
-  const imports = [...source.matchAll(/import\s+["']([^"']+\.css)["'];/g)];
-  if (imports.length !== 1 || imports[0][1] !== "./styles/index.css") {
-    errors.push("src/main.tsx: CSS imports must contain only ./styles/index.css");
+  const mainSource = read(mainPath);
+  const imports = [...mainSource.matchAll(/import\s+["']([^"']+\.css)["'];/g)];
+  if (imports.length !== 1 || imports[0][1] !== styleContract.styleEntryImport) {
+    errors.push(`${styleContract.mainFile}: CSS imports must contain only ${styleContract.styleEntryImport}`);
+  }
+
+  const entrySource = read(styleEntryPath);
+  const entryImports = [...entrySource.matchAll(/@import\s+["']([^"']+\.css)["'];/g)].map((match) => match[1]);
+  if (entryImports.length !== styleContract.orderedImports.length || entryImports.some((value, index) => value !== styleContract.orderedImports[index])) {
+    errors.push(`${styleContract.styleEntryFile}: @import declarations must match the configured order`);
   }
 }
 
-checkFeatureStyles();
-checkLegacyOwnership();
+validateConfig();
+for (const module of styleModules) {
+  checkModuleStyles(module);
+}
+checkSelectorOwnership();
 checkTokenSelectors();
 checkStyleEntry();
 

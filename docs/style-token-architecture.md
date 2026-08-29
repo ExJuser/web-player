@@ -22,9 +22,9 @@
 | 创意工坊唯一所有权 | 已落地 | `src/styles/features/creative-workshop.css` |
 | 创意工坊静态契约 | 已落地 | `scripts/check-style-contract.mjs`、`npm run check:styles` |
 | 其余模块 token 化 | 未完成 | 仍主要位于 `src/styles.css` / `src/responsive.css` |
-| 通用所有权清单与可扩展检查器 | 未完成 | 当前检查器只硬编码创意工坊契约 |
+| 通用所有权清单与可扩展检查器 | 已落地第一版 | `scripts/style-contract.config.mjs`、`scripts/check-style-contract.mjs` |
 
-因此本文同时承担两个用途：旧基线分支可按阶段 0-4 完成参考迁移；当前分支从阶段 5 开始扩展治理。若代码事实与文档状态冲突，以代码和 `git log` 为准，先更新本文状态再开发。
+因此本文同时承担两个用途：旧基线分支可按阶段 0-4 完成参考迁移；当前分支已完成阶段 5A，下一步从阶段 5B 开始迁移具体模块。若代码事实与文档状态冲突，以代码和 `git log` 为准，先更新本文状态再开发。
 
 ## 2. 现状调查
 
@@ -494,6 +494,8 @@ export const styleModules = [
 
 #### 5A：先泛化契约配置
 
+当前已完成：
+
 1. 新增 `scripts/style-contract.config.mjs`，把创意工坊路径、owned 前缀、外部前缀例外和颜色策略从检查器提取到清单。
 2. 保持 `npm run check:styles` 命令不变，确保现有调用者无感。
 3. 先只注册创意工坊，输出必须与当前脚本等价；不要在同一提交迁移新 CSS。
@@ -685,12 +687,15 @@ Luna 对每个模块严格按以下顺序执行：
 2. `refactor(styles): give creative workshop single style ownership`
 3. `chore(styles): enforce token and selector ownership`
 
-当前分支建议继续拆为：
+阶段 5A 已完成：
 
 1. `chore(styles): make style ownership contract configurable`
-2. `refactor(styles): give explore shell single style ownership`
-3. `refactor(styles): give growth rings single style ownership`
-4. `refactor(styles): give mosaic studio single style ownership`
+
+后续建议继续拆为：
+
+1. `refactor(styles): give explore shell single style ownership`
+2. `refactor(styles): give growth rings single style ownership`
+3. `refactor(styles): give mosaic studio single style ownership`
 
 不要把 growth rings、mosaic 或首页卡片等多个模块塞进同一个提交。每个提交都应保持应用可构建。
 

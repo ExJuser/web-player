@@ -191,7 +191,6 @@
 }
 
 @media (min-width: 901px) {
-  /* token-lint-allow: parent state controls workshop shell overflow, not mosaic styles */
   .explore-dashboard.mosaic-active .creative-feature-shell {
     overflow: hidden;
   }
