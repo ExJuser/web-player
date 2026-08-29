@@ -4,15 +4,15 @@ export type ExploreSection = "overview" | "actors" | "creative";
 export type ExploreFeature = "rings" | "mosaic";
 export type PhotoViewerReturnTarget = "photos" | "mosaic";
 
+export type ExploreRoute =
+  | { kind: "explore"; section: "overview" }
+  | { kind: "explore"; section: "actors"; actorId?: string }
+  | { kind: "explore"; section: "creative"; feature?: ExploreFeature };
+
 export type AppRoute =
   | { kind: "home" }
   | { kind: "feed" }
-  | {
-      kind: "explore";
-      section: ExploreSection;
-      feature?: ExploreFeature;
-      actorId?: string;
-    }
+  | ExploreRoute
   | { kind: "player"; videoId: string }
   | { kind: "photos" }
   | {
@@ -99,6 +99,9 @@ export function serializeAppRoute(route: AppRoute) {
       return `#/photos/viewer?${params}`;
   }
 }
+
+export type ActorRoute = Extract<ExploreRoute, { section: "actors" }>;
+export type CreativeRoute = Extract<ExploreRoute, { section: "creative" }>;
 
 export function activeViewForRoute(route: AppRoute): ActiveView {
   switch (route.kind) {
