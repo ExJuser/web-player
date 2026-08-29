@@ -2545,7 +2545,9 @@ export default function App() {
           ? [...actorThumbnailVideos, ...growthRingThumbnailVideos]
           : isHomeViewVisible
             ? [...videoSearchResults.map((result) => result.video), ...tagExplorerThumbnailVideos]
-            : playlistContentView === "segments" ? [] : playlistThumbnailVideos,
+            : videoSearchQuery.trim()
+              ? videoSearchResults.map((result) => result.video)
+              : playlistContentView === "segments" ? [] : playlistThumbnailVideos,
       }),
     [
       favoriteHomeCards,
@@ -2561,6 +2563,7 @@ export default function App() {
       primaryHomeCard,
       recentHomeCards,
       tagExplorerThumbnailVideos,
+      videoSearchQuery,
       videoSearchResults,
       watchActivityCarouselVideoIds,
     ],

@@ -108,7 +108,7 @@ export function VideoSearchView({
   };
 
   return (
-    <section className={`video-search ${isPopup ? "video-search-popup" : "video-search-inline"}${className ? ` ${className}` : ""}`} aria-label="影片搜索">
+    <section className={`video-search ${isPopup ? "video-search-popup" : "video-search-inline"}${shouldShowResults ? " has-results" : ""}${className ? ` ${className}` : ""}`} aria-label="影片搜索">
       <form
         className={`video-search-form ${hasQuery ? "has-query" : ""}`}
         role="search"
@@ -188,10 +188,9 @@ export function VideoSearchView({
           ) : null}
         </div>
       ) : null}
-      {!isPopup ? (
+      {!isPopup && !hasQuery ? (
         <p className="video-search-inline-summary">
           <span>{formatVideoSearchScopeLabel(scope)}</span>
-          {hasQuery ? <span role="status" aria-live="polite">{isPending ? "正在搜索…" : `找到 ${resultCount} 个结果`}</span> : null}
         </p>
       ) : null}
     </section>
