@@ -6,6 +6,17 @@ export const styleModules = [
     allowsForeign: [".explore-dashboard.mosaic-active .creative-feature-shell"],
     hardcodedColorPolicy: "deny",
   },
+  {
+    id: "explore-shell",
+    file: "src/styles/features/explore-shell.css",
+    owns: [".explore-", ".special-view-switch"],
+    allowsForeign: [
+      ".mosaic-picker-toolbar .special-view-switch",
+      ".explore-dashboard.mosaic-active .explore-content",
+      ".explore-dashboard.growth-rings-active .explore-content",
+    ],
+    hardcodedColorPolicy: "deny",
+  },
 ];
 
 export const styleContract = {
@@ -16,6 +27,7 @@ export const styleContract = {
     "./foundations/tokens.css",
     "../styles.css",
     "../responsive.css",
+    "./features/explore-shell.css",
     "./features/creative-workshop.css",
   ],
   tokenFile: "src/styles/foundations/tokens.css",

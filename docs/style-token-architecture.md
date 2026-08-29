@@ -20,11 +20,12 @@
 | 全局语义 token | 已落地第一批 | `src/styles/foundations/tokens.css` |
 | 唯一样式入口 | 已落地 | `src/styles/index.css`，由 `src/main.tsx` 单独导入 |
 | 创意工坊唯一所有权 | 已落地 | `src/styles/features/creative-workshop.css` |
+| 探索壳唯一所有权 | 已落地 | `src/styles/features/explore-shell.css` |
 | 创意工坊静态契约 | 已落地 | `scripts/check-style-contract.mjs`、`npm run check:styles` |
 | 其余模块 token 化 | 未完成 | 仍主要位于 `src/styles.css` / `src/responsive.css` |
 | 通用所有权清单与可扩展检查器 | 已落地第一版 | `scripts/style-contract.config.mjs`、`scripts/check-style-contract.mjs` |
 
-因此本文同时承担两个用途：旧基线分支可按阶段 0-4 完成参考迁移；当前分支已完成阶段 5A，下一步从阶段 5B 开始迁移具体模块。若代码事实与文档状态冲突，以代码和 `git log` 为准，先更新本文状态再开发。
+因此本文同时承担两个用途：旧基线分支可按阶段 0-4 完成参考迁移；当前分支已完成阶段 5A 和 `explore-shell` 迁移，下一步从影像年轮开始继续阶段 5B。若代码事实与文档状态冲突，以代码和 `git log` 为准，先更新本文状态再开发。
 
 ## 2. 现状调查
 
@@ -482,6 +483,8 @@ export const styleModules = [
 
 ### 阶段 5：按风险和收益迁移后续模块（Luna 当前入口）
 
+当前进度：`explore-shell` 已完成单一所有权迁移，后续从 `growth-rings.css` 开始。
+
 建议顺序：
 
 1. `explore-shell.css`：先明确探索页父布局所有权；
@@ -691,18 +694,21 @@ Luna 对每个模块严格按以下顺序执行：
 
 1. `chore(styles): make style ownership contract configurable`
 
-后续建议继续拆为：
+阶段 5B 已完成：
 
 1. `refactor(styles): give explore shell single style ownership`
-2. `refactor(styles): give growth rings single style ownership`
-3. `refactor(styles): give mosaic studio single style ownership`
+
+后续建议继续拆为：
+
+1. `refactor(styles): give growth rings single style ownership`
+2. `refactor(styles): give mosaic studio single style ownership`
 
 不要把 growth rings、mosaic 或首页卡片等多个模块塞进同一个提交。每个提交都应保持应用可构建。
 
 ## 12. 给 5.6 Luna 的执行约束
 
 1. 先读取本文件、根目录 `AGENTS.md`、`src/styles/index.css`、`tokens.css`、`creative-workshop.css` 和检查器，确认当前阶段；不要假设问题描述中的行号仍有效。
-2. 若当前文件已存在，不重建 token foundation、单一入口或创意工坊模块；从阶段 5A 开始。
+2. 若当前文件已存在，不重建 token foundation、单一入口或已迁移模块；当前分支从影像年轮的阶段 5B 工作包开始。
 3. 一次只选择一个明确模块。使用固定字符串搜索它的前缀，不做全仓颜色替换或无关格式化。
 4. 先输出迁移盘点与最终视觉裁决，再动 CSS；遇到远距离覆盖必须说明保留哪一套及原因。
 5. 不改 React DOM 和行为，除非 token 继承边界确实无法覆盖壳层；若需增加 class，只做最小语义标记。

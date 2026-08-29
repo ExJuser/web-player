@@ -74,6 +74,10 @@ function selectorIsAllowed(module, source, index) {
   return module.allowsForeign.some((allowedSelector) => normalizeSelector(allowedSelector) === selector);
 }
 
+function selectorIsAllowedByAnyModule(source, index) {
+  return styleModules.some((module) => selectorIsAllowed(module, source, index));
+}
+
 function collectCssFiles(directory) {
   const files = [];
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -171,6 +175,9 @@ function checkSelectorOwnership() {
         continue;
       }
       for (const match of findMatches(source, prefix)) {
+        if (selectorIsAllowedByAnyModule(source, match.index)) {
+          continue;
+        }
         addError(filePath, source, match.index, `selector prefix must be owned by ${owner.file}`, prefix);
       }
     }
