@@ -1087,6 +1087,12 @@ button {
   outline: none;
 }
 
+.home-top-search-result.is-active,
+.home-top-search-result[aria-selected="true"] {
+  background: #244c62;
+  box-shadow: inset 3px 0 0 #00a1d6;
+}
+
 .home-top-search-thumbnail {
   display: flex;
   width: 288px;
@@ -4835,6 +4841,12 @@ button {
   outline: none;
 }
 
+.photo-search-result.is-active,
+.photo-search-result[aria-selected="true"] {
+  background: #244c62;
+  box-shadow: inset 3px 0 0 #00a1d6;
+}
+
 .photo-search-thumbnail {
   display: flex;
   width: 180px;
@@ -8441,6 +8453,16 @@ button {
   color: white;
 }
 
+.control-select-list button.is-highlighted {
+  background: #244c62;
+  color: white;
+}
+
+.control-select-list button.active.is-highlighted {
+  background: #126bd6;
+  box-shadow: inset 3px 0 0 #79dfff;
+}
+
 .volume-control input {
   width: 112px;
   accent-color: #00a1d6;
@@ -9930,6 +9952,16 @@ button {
 .series-menu-list button.active {
   background: #126bd6;
   color: white;
+}
+
+.series-menu-list button.is-highlighted {
+  background: #244c62;
+  color: white;
+}
+
+.series-menu-list button.active.is-highlighted {
+  background: #126bd6;
+  box-shadow: inset 3px 0 0 #79dfff;
 }
 
 .playlist-sort-control {
@@ -13064,6 +13096,19 @@ button {
   color: #0077a8;
 }
 
+.app-shell.theme-light .control-select-list button.is-highlighted,
+:root[data-theme="light"] .control-select-list button.is-highlighted {
+  background: #d6eef6;
+  color: #006582;
+}
+
+.app-shell.theme-light .control-select-list button.active.is-highlighted,
+:root[data-theme="light"] .control-select-list button.active.is-highlighted {
+  background: #e1f5fd;
+  color: #0077a8;
+  box-shadow: inset 3px 0 0 #47b9df;
+}
+
 .app-shell.theme-light .subtitle-select:disabled,
 .app-shell.theme-light .control-select-trigger:disabled,
 .app-shell.theme-light .volume-toggle:disabled {
@@ -13413,6 +13458,14 @@ button {
 .app-shell.theme-light .photo-search-result:hover,
 .app-shell.theme-light .photo-search-result:focus-visible {
   background: #eef4fa;
+}
+
+.app-shell.theme-light .photo-search-result.is-active,
+.app-shell.theme-light .photo-search-result[aria-selected="true"],
+:root[data-theme="light"] .photo-search-result.is-active,
+:root[data-theme="light"] .photo-search-result[aria-selected="true"] {
+  background: #dff2f8;
+  box-shadow: inset 3px 0 0 #00a1d6;
 }
 
 .app-shell.theme-light .photo-tag-ranking button.active {
@@ -14197,6 +14250,14 @@ button {
   background: #edf4f8;
 }
 
+.app-shell.theme-light .home-top-search-result.is-active,
+.app-shell.theme-light .home-top-search-result[aria-selected="true"],
+:root[data-theme="light"] .home-top-search-result.is-active,
+:root[data-theme="light"] .home-top-search-result[aria-selected="true"] {
+  background: #dff2f8;
+  box-shadow: inset 3px 0 0 #00a1d6;
+}
+
 .app-shell.theme-light .home-top-search-actions button,
 .app-shell.theme-light .home-top-search-icon,
 .app-shell.theme-light .home-top-search-result-body > small,
@@ -14471,6 +14532,19 @@ button {
   color: #0077a8;
 }
 
+.app-shell.theme-light .series-menu-list button.is-highlighted,
+:root[data-theme="light"] .series-menu-list button.is-highlighted {
+  background: #d6eef6;
+  color: #006582;
+}
+
+.app-shell.theme-light .series-menu-list button.active.is-highlighted,
+:root[data-theme="light"] .series-menu-list button.active.is-highlighted {
+  background: #e1f5fd;
+  color: #0077a8;
+  box-shadow: inset 3px 0 0 #47b9df;
+}
+
 .app-shell.theme-light .empty-list {
   border-color: #cbd5e1;
 }
@@ -14723,6 +14797,12 @@ button {
 :root[data-theme="light"] .photo-search-result:hover,
 :root[data-theme="light"] .photo-search-result:focus-visible {
   background: #eef4fa;
+}
+
+:root[data-theme="light"] .photo-search-result.is-active,
+:root[data-theme="light"] .photo-search-result[aria-selected="true"] {
+  background: #dff2f8;
+  box-shadow: inset 3px 0 0 #00a1d6;
 }
 
 :root[data-theme="light"] .photo-tag-ranking button.active {

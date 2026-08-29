@@ -3866,27 +3866,6 @@ export default function App() {
     replacePlayerPreferences,
   });
 
-  useEffect(() => {
-    if (!isSeriesMenuOpen) return;
-
-    const closeSeriesMenu = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element) || !target.closest(".series-menu")) {
-        setIsSeriesMenuOpen(false);
-      }
-    };
-    const closeSeriesMenuOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsSeriesMenuOpen(false);
-    };
-
-    document.addEventListener("pointerdown", closeSeriesMenu);
-    document.addEventListener("keydown", closeSeriesMenuOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeSeriesMenu);
-      document.removeEventListener("keydown", closeSeriesMenuOnEscape);
-    };
-  }, [isSeriesMenuOpen]);
-
   const requestDeleteVideo = useCallback((video: VideoItem) => {
     setVideoDeleteCandidate(video);
     setVideoDeleteError("");

@@ -1,6 +1,8 @@
 import { Brain, Clapperboard, Compass, Film, FolderOpen, Images, Info, LoaderCircle, Moon, Scissors, Search, Sparkles, Sun, X } from "lucide-react";
-import { forwardRef, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { KeyboardEvent } from "react";
+import { forwardRef, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
+import { moveListboxIndex, type ListboxNavigationKey } from "./listboxNavigation";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { RatingChip, TagChips } from "./MetadataChips";
 import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
@@ -101,11 +103,27 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
 ) {
   const [isMetadataPinnedOpen, setIsMetadataPinnedOpen] = useState(false);
   const [isHomeSearchFocused, setIsHomeSearchFocused] = useState(false);
+  const [activeHomeSearchIndex, setActiveHomeSearchIndex] = useState(-1);
+  const isHomeSearchComposingRef = useRef(false);
   const metadataCardRef = useRef<HTMLButtonElement>(null);
+  const homeSearchOptionIdPrefix = `home-search-option-${useId().replace(/:/g, "")}`;
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
   const isPlayerTopRail = !isNonPlayerViewVisible;
   const hasHomeSearchQuery = Boolean(homeSearchQuery.trim());
+  const homeSearchResultIds = homeSearchResults.map((result) => result.video.id).join("\u0000");
+  const activeHomeSearchOptionId = !isHomeSearchPending && activeHomeSearchIndex >= 0 && activeHomeSearchIndex < homeSearchResults.length
+    ? `${homeSearchOptionIdPrefix}-${activeHomeSearchIndex}`
+    : undefined;
   const themeToggleLabel = theme === "dark" ? "切换到白天模式" : "切换到黑夜模式";
+
+  useEffect(() => {
+    setActiveHomeSearchIndex(-1);
+  }, [homeSearchQuery, homeSearchResultCount, homeSearchResultIds]);
+
+  useEffect(() => {
+    if (!activeHomeSearchOptionId) return;
+    document.getElementById(activeHomeSearchOptionId)?.scrollIntoView({ block: "nearest" });
+  }, [activeHomeSearchOptionId]);
 
   useEffect(() => {
     if (!isMetadataPinnedOpen) return;
@@ -118,6 +136,42 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [isMetadataPinnedOpen]);
+
+  const selectHomeSearchResult = useCallback((videoId: string) => {
+    setActiveHomeSearchIndex(-1);
+    setIsHomeSearchFocused(false);
+    onSelectHomeSearchResult(videoId);
+  }, [onSelectHomeSearchResult]);
+
+  const handleHomeSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || isHomeSearchComposingRef.current || event.key === "Process") return;
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!isHomeSearchPending && homeSearchResults.length) {
+        event.preventDefault();
+        setActiveHomeSearchIndex(moveListboxIndex(activeHomeSearchIndex, homeSearchResults.length, event.key as ListboxNavigationKey));
+      }
+      return;
+    }
+    if ((event.key === "Home" || event.key === "End") && activeHomeSearchIndex >= 0 && homeSearchResults.length) {
+      event.preventDefault();
+      setActiveHomeSearchIndex(moveListboxIndex(activeHomeSearchIndex, homeSearchResults.length, event.key as ListboxNavigationKey));
+      return;
+    }
+    if (event.key === "Enter") {
+      if (isHomeSearchPending) return;
+      const selectedResult = homeSearchResults[activeHomeSearchIndex] ?? homeSearchResults[0];
+      if (!selectedResult) return;
+      event.preventDefault();
+      selectHomeSearchResult(selectedResult.video.id);
+      return;
+    }
+    if (event.key === "Escape" && isHomeSearchFocused && hasHomeSearchQuery) {
+      event.preventDefault();
+      setActiveHomeSearchIndex(-1);
+      setIsHomeSearchFocused(false);
+    }
+  };
 
   return (
     <header className={`top-bar${isPlayerTopRail ? " player-top-rail" : ""}`} ref={ref}>
@@ -186,12 +240,15 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
               onFocusHomeSearch();
             }}
             onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setIsHomeSearchFocused(false);
+              if (!event.currentTarget.contains(event.relatedTarget)) {
+                setActiveHomeSearchIndex(-1);
+                setIsHomeSearchFocused(false);
+              }
             }}
             onSubmit={(event) => {
               event.preventDefault();
               const firstResult = homeSearchResults[0];
-              if (firstResult && !isHomeSearchPending) onSelectHomeSearchResult(firstResult.video.id);
+              if (firstResult && !isHomeSearchPending) selectHomeSearchResult(firstResult.video.id);
             }}
           >
             <Search className="home-top-search-icon" size={17} aria-hidden="true" />
@@ -199,15 +256,21 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
               type="search"
               value={homeSearchQuery}
               onChange={(event) => onChangeHomeSearch(event.target.value)}
+              onKeyDown={handleHomeSearchKeyDown}
+              onCompositionStart={() => { isHomeSearchComposingRef.current = true; }}
+              onCompositionEnd={() => { isHomeSearchComposingRef.current = false; }}
               placeholder="搜索片名、演员、标签或路径"
               aria-label="搜索影片"
+              role="combobox"
+              aria-autocomplete="list"
               aria-controls="home-search-results"
               aria-expanded={isHomeSearchFocused && hasHomeSearchQuery}
+              aria-activedescendant={activeHomeSearchOptionId}
               aria-busy={isHomeSearchPending}
             />
             {hasHomeSearchQuery ? (
               <span className="home-top-search-actions">
-                {isHomeSearchPending ? <LoaderCircle className="home-top-search-loading" size={15} aria-hidden="true" /> : <span>{homeSearchResultCount}</span>}
+                {isHomeSearchPending ? <LoaderCircle className="home-top-search-loading" size={15} aria-hidden="true" /> : <span role="status" aria-live="polite" aria-label={`${homeSearchResultCount} 个结果`}>{homeSearchResultCount}</span>}
                 <button type="button" onClick={onClearHomeSearch} title="清空搜索" aria-label="清空搜索">
                   <X size={15} />
                 </button>
@@ -216,19 +279,22 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             {isHomeSearchFocused && hasHomeSearchQuery ? (
               <div className="home-top-search-results" id="home-search-results" role="listbox" aria-label="影片搜索结果">
                 {isHomeSearchPending ? (
-                  <div className="home-top-search-status">正在搜索...</div>
+                  <div className="home-top-search-status" role="status" aria-live="polite">正在搜索...</div>
                 ) : homeSearchResults.length ? (
-                  homeSearchResults.map((result) => (
+                  homeSearchResults.map((result, index) => (
                     <HomeSearchResultItem
                       key={result.video.id}
+                      optionId={`${homeSearchOptionIdPrefix}-${index}`}
                       result={result}
+                      isActive={index === activeHomeSearchIndex}
                       playlistThumbnailStore={playlistThumbnailStore}
-                      onSelect={onSelectHomeSearchResult}
+                      onMouseEnter={() => setActiveHomeSearchIndex(index)}
+                      onSelect={selectHomeSearchResult}
                       onThumbnailError={onThumbnailError}
                     />
                   ))
                 ) : (
-                  <div className="home-top-search-status">没有找到匹配影片</div>
+                  <div className="home-top-search-status" role="status" aria-live="polite">没有找到匹配影片</div>
                 )}
               </div>
             ) : null}
@@ -267,14 +333,20 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
 });
 
 function HomeSearchResultItem({
+  optionId,
   result,
+  isActive,
   playlistThumbnailStore,
   onSelect,
+  onMouseEnter,
   onThumbnailError,
 }: {
+  optionId: string;
   result: HomeSearchResult;
+  isActive: boolean;
   playlistThumbnailStore: PlaylistThumbnailStore;
   onSelect: (videoId: string) => void;
+  onMouseEnter: () => void;
   onThumbnailError: (videoId: string) => void;
 }) {
   const { video } = result;
@@ -290,7 +362,17 @@ function HomeSearchResultItem({
   const thumbnailUrl = playlistThumbnail?.url ?? video.thumbnailUrl;
 
   return (
-    <button className="home-top-search-result" type="button" role="option" aria-selected="false" onClick={() => onSelect(video.id)}>
+    <button
+      className={`home-top-search-result${isActive ? " is-active" : ""}`}
+      id={optionId}
+      type="button"
+      role="option"
+      aria-selected={isActive}
+      tabIndex={-1}
+      onMouseDown={(event) => event.preventDefault()}
+      onMouseEnter={onMouseEnter}
+      onClick={() => onSelect(video.id)}
+    >
       <span className={`home-top-search-thumbnail ${thumbnailUrl ? "has-image" : ""}`} aria-hidden="true">
         {thumbnailUrl ? (
           <img src={thumbnailUrl} alt="" decoding="async" loading="lazy" draggable={false} onError={() => onThumbnailError(video.id)} />
