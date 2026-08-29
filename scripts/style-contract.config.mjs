@@ -17,6 +17,13 @@ export const styleModules = [
     ],
     hardcodedColorPolicy: "deny",
   },
+  {
+    id: "growth-rings",
+    file: "src/styles/features/growth-rings.css",
+    owns: [".growth-ring-", ".growth-rings-"],
+    allowsForeign: [],
+    hardcodedColorPolicy: "annotated-data-viz-only",
+  },
 ];
 
 export const styleContract = {
@@ -28,6 +35,7 @@ export const styleContract = {
     "../styles.css",
     "../responsive.css",
     "./features/explore-shell.css",
+    "./features/growth-rings.css",
     "./features/creative-workshop.css",
   ],
   tokenFile: "src/styles/foundations/tokens.css",
