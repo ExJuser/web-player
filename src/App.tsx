@@ -41,7 +41,7 @@ import { useLadaRestorationController } from "./useLadaRestorationController";
 import { useManualSubtitleController } from "./useManualSubtitleController";
 import { useMediaLibraryInputController } from "./useMediaLibraryInputController";
 import { useMediaProcessingTaskSync } from "./useMediaProcessingTaskSync";
-import { useMediaRootLocalPathDialog } from "./useMediaRootLocalPathDialog";
+import { useMediaRootEditDialog } from "./useMediaRootEditDialog";
 import { useMediaRootPrompts } from "./useMediaRootPrompts";
 import { useMediaProbeController } from "./useMediaProbeController";
 import { useApplyPlayerDataStore, usePlayerDataRuntime } from "./usePlayerDataRuntime";
@@ -982,14 +982,16 @@ export default function App() {
     videoRef,
   });
   const {
-    closeMediaRootLocalPathDialog,
-    mediaRootLocalPathDialog,
-    openMediaRootLocalPathDialog,
-    submitMediaRootLocalPath,
-    updateMediaRootLocalPathValue,
-  } = useMediaRootLocalPathDialog({
+    closeMediaRootEditDialog,
+    mediaRootEditDialog,
+    openMediaRootEditDialog,
+    submitMediaRootEdit,
+    updateMediaRootEditLabel,
+    updateMediaRootEditServerPath,
+  } = useMediaRootEditDialog({
     localConfigRef,
     setLocalConfig,
+    setMediaRootStatuses,
     setMessage,
   });
   const playbackRuntime = usePlaybackRuntime();
@@ -7268,7 +7270,7 @@ export default function App() {
                   mediaRootCount: localConfig?.mediaRoots.length ?? 0,
                   mediaRoots: homeModeMediaRoots,
                   mediaRootStatuses: modeFilteredMediaRootStatuses,
-                  onConfigureLocalPath: openMediaRootLocalPathDialog,
+                  onEdit: openMediaRootEditDialog,
                   onRefresh: () => void loadGlobalMediaLibrary(),
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),
                 }}
@@ -7289,7 +7291,7 @@ export default function App() {
                 homeProgressRecapVideoId,
                 isAiConfigured: Boolean(localConfig?.ai.configured),
                 isLoading: isHomeProgressRecapLoading,
-                onConfigureLocalPath: openMediaRootLocalPathDialog,
+                onConfigureLocalPath: openMediaRootEditDialog,
                 onLoadRecap: () => void loadHomeProgressRecap(),
               } : null}
               duplicateSummary={homeMediaMode === "special" ? {
@@ -8129,14 +8131,16 @@ export default function App() {
         onCancel: () => closeExistingMediaRootPrompt(false),
         onRescan: () => closeExistingMediaRootPrompt(true),
       } : null}
-      localPath={mediaRootLocalPathDialog ? {
-        root: mediaRootLocalPathDialog.root,
-        value: mediaRootLocalPathDialog.value,
-        error: mediaRootLocalPathDialog.error,
-        isSaving: mediaRootLocalPathDialog.isSaving,
-        onClose: closeMediaRootLocalPathDialog,
-        onSubmit: () => void submitMediaRootLocalPath(),
-        onValueChange: updateMediaRootLocalPathValue,
+      edit={mediaRootEditDialog ? {
+        root: mediaRootEditDialog.root,
+        label: mediaRootEditDialog.label,
+        serverPath: mediaRootEditDialog.serverPath,
+        error: mediaRootEditDialog.error,
+        isSaving: mediaRootEditDialog.isSaving,
+        onClose: closeMediaRootEditDialog,
+        onSubmit: () => void submitMediaRootEdit(),
+        onLabelChange: updateMediaRootEditLabel,
+        onServerPathChange: updateMediaRootEditServerPath,
       } : null}
       folderAccess={{
         isOpen: isFolderDialogOpen,

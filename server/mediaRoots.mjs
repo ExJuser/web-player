@@ -112,6 +112,13 @@ function normalizeAbsolutePath(value) {
   return rawPath && path.isAbsolute(rawPath) ? path.resolve(rawPath) : "";
 }
 
+export function inferMediaRootHomeMode(label) {
+  const normalizedLabel = typeof label === "string" ? label.trim() : "";
+  if (normalizedLabel.toLowerCase() === "anime") return "anime";
+  if (normalizedLabel.toUpperCase().endsWith("AV")) return "special";
+  return null;
+}
+
 export function normalizeMediaRoots(config) {
   const roots = Array.isArray(config?.media?.roots) ? config.media.roots : [];
   return roots
@@ -122,6 +129,9 @@ export function normalizeMediaRoots(config) {
       if (!id || !rootPath || !/^[A-Za-z0-9._~-]{1,80}$/.test(id)) return null;
       const basename = path.isAbsolute(rootPath) ? path.basename(rootPath) : rootPath;
       const localPath = normalizeAbsolutePath(root?.localPath);
+      const homeMode = root?.homeMode === "anime" || root?.homeMode === "special" || root?.homeMode === null
+        ? root.homeMode
+        : inferMediaRootHomeMode(root?.label);
       return {
         id,
         label: typeof root?.label === "string" && root.label.trim() ? root.label.trim() : basename,
@@ -129,6 +139,7 @@ export function normalizeMediaRoots(config) {
         basename,
         source: root?.source === "browser" ? "browser" : "local",
         ...(localPath ? { localPath } : {}),
+        homeMode,
       };
     })
     .filter(Boolean);
@@ -200,20 +211,53 @@ export async function updateMediaRootLocalPath(configPath, payload) {
   const id = typeof payload?.id === "string" ? payload.id.trim() : "";
   const rawLocalPath = typeof payload?.localPath === "string" ? payload.localPath.trim() : "";
   if (!id) throw new Error("Media library id is required.");
-  if (!rawLocalPath || !path.isAbsolute(rawLocalPath)) {
-    throw new Error("Local media path must be an absolute path.");
-  }
+  const config = await readJsonFile(configPath, { server: { port: 3001 }, media: { roots: [] } });
+  const normalizedRoots = normalizeMediaRoots(config);
+  const existing = normalizedRoots.find((root) => root.id === id);
+  if (!existing) throw new Error("Unknown media root.");
 
-  const localPath = path.resolve(rawLocalPath);
-  let entryStat;
   try {
-    entryStat = await stat(localPath);
-  } catch {
-    throw new Error("Local media path must be an existing directory.");
+    const result = await updateMediaRootInfo(configPath, {
+      id,
+      label: existing.label,
+      serverPath: rawLocalPath,
+    });
+    return {
+      config: result.config,
+      mediaRoot: result.mediaRoot,
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message === "本机真实路径必须是绝对路径。") {
+      throw new Error("Local media path must be an absolute path.");
+    }
+    if (error instanceof Error && error.message === "本机真实路径必须是已存在的目录。") {
+      throw new Error("Local media path must be an existing directory.");
+    }
+    throw error;
   }
-  if (!entryStat.isDirectory()) {
-    throw new Error("Local media path must be an existing directory.");
-  }
+}
+
+function normalizePathForComparison(value) {
+  const resolved = path.resolve(value);
+  const root = path.parse(resolved).root;
+  const normalized = resolved.length > root.length ? resolved.replace(/[\\/]+$/u, "") : root;
+  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+}
+
+function mediaRootPathsEqual(left, right) {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  if (!path.isAbsolute(left) || !path.isAbsolute(right)) return false;
+  return normalizePathForComparison(left) === normalizePathForComparison(right);
+}
+
+export async function updateMediaRootInfo(configPath, payload) {
+  const id = typeof payload?.id === "string" ? payload.id.trim() : "";
+  const label = typeof payload?.label === "string" ? payload.label.trim() : "";
+  const serverPathValue = typeof payload?.serverPath === "string" ? payload.serverPath.trim() : "";
+  if (!id) throw new Error("Media library id is required.");
+  if (!label) throw new Error("媒体库名称不能为空。");
+  if (Array.from(label).length > 80) throw new Error("媒体库名称不能超过 80 个字符。");
 
   const config = await readJsonFile(configPath, { server: { port: 3001 }, media: { roots: [] } });
   const media = config.media && typeof config.media === "object" ? config.media : {};
@@ -222,24 +266,68 @@ export async function updateMediaRootLocalPath(configPath, payload) {
   const existing = normalizedRoots.find((root) => root.id === id);
   if (!existing) throw new Error("Unknown media root.");
 
-  const nextRoot = {
+  let normalizedServerPath = "";
+  if (existing.source === "browser" && !serverPathValue) {
+    normalizedServerPath = "";
+  } else {
+    if (!serverPathValue || !path.isAbsolute(serverPathValue)) {
+      throw new Error("本机真实路径必须是绝对路径。");
+    }
+    normalizedServerPath = path.resolve(serverPathValue);
+    let entryStat;
+    try {
+      entryStat = await stat(normalizedServerPath);
+    } catch {
+      throw new Error("本机真实路径必须是已存在的目录。");
+    }
+    if (!entryStat.isDirectory()) {
+      throw new Error("本机真实路径必须是已存在的目录。");
+    }
+  }
+
+  if (normalizedServerPath) {
+    const conflictingRoot = normalizedRoots.find((root) =>
+      root.id !== existing.id && mediaRootPathsEqual(serverPathForRoot(root), normalizedServerPath));
+    if (conflictingRoot) {
+      throw new Error(`媒体库路径已被“${conflictingRoot.label}”使用。`);
+    }
+  }
+
+  const rawRoot = roots.find((root) => typeof root?.id === "string" && root.id.trim() === id);
+  if (!rawRoot) throw new Error("Unknown media root.");
+  const persistedHomeMode = rawRoot.homeMode === "anime" || rawRoot.homeMode === "special" || rawRoot.homeMode === null
+    ? rawRoot.homeMode
+    : inferMediaRootHomeMode(existing.label);
+  const nextRawRoot = {
+    ...rawRoot,
     id: existing.id,
-    label: existing.label,
-    path: existing.path,
+    label,
     source: existing.source,
-    localPath,
+    path: existing.source === "local" ? normalizedServerPath : rawRoot.path,
+    homeMode: persistedHomeMode,
   };
+  if (existing.source === "browser") {
+    if (normalizedServerPath) nextRawRoot.localPath = normalizedServerPath;
+    else delete nextRawRoot.localPath;
+  }
+
   const nextConfig = {
     ...config,
     media: {
       ...media,
-      roots: roots.map((root) => (root?.id === id ? nextRoot : root)),
+      roots: roots.map((root) => (root === rawRoot ? nextRawRoot : root)),
     },
   };
   await writeJsonFile(configPath, nextConfig);
+  const mediaRoot = normalizeMediaRoots(nextConfig).find((root) => root.id === existing.id);
   return {
     config: nextConfig,
-    mediaRoot: nextRoot,
+    mediaRoot,
+    changes: {
+      labelChanged: existing.label !== label,
+      serverPathChanged: !mediaRootPathsEqual(serverPathForRoot(existing), normalizedServerPath),
+      rescanRequired: !mediaRootPathsEqual(serverPathForRoot(existing), normalizedServerPath),
+    },
   };
 }
 

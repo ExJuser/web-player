@@ -37,6 +37,7 @@ test("public local config exposes safe media roots and service status", () => {
         path: "D:\\Media\\Anime",
         source: "local",
         localPath: undefined,
+        homeMode: "anime",
       },
       {
         id: "browser",
@@ -45,6 +46,7 @@ test("public local config exposes safe media roots and service status", () => {
         path: "Browser",
         source: "browser",
         localPath: "D:\\Media\\Browser",
+        homeMode: null,
       },
     ],
     ffmpeg: { ffmpeg: true, ffprobe: false },

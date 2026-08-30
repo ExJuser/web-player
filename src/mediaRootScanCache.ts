@@ -14,6 +14,7 @@ export type LocalMediaRoot = {
   path: string;
   source?: "browser" | "local";
   localPath?: string;
+  homeMode?: "anime" | "special" | null;
 };
 
 export type LocalConfig = {
@@ -77,8 +78,13 @@ export type UpsertMediaRootResponse = LocalConfig & {
   mediaRoot: LocalMediaRoot;
 };
 
-export type UpdateMediaRootLocalPathResponse = LocalConfig & {
+export type UpdateMediaRootInfoResponse = LocalConfig & {
   mediaRoot: LocalMediaRoot;
+  changes: {
+    labelChanged: boolean;
+    serverPathChanged: boolean;
+    rescanRequired: boolean;
+  };
 };
 
 export function createCachedMediaRootScan(scan: MediaRootsScanResponse, videos: VideoItem[], subtitles: SubtitleItem[]): CachedMediaRootScan {

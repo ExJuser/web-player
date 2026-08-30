@@ -7410,7 +7410,7 @@ button {
   white-space: nowrap;
 }
 
-.media-library-path-button {
+.media-library-edit-button {
   grid-column: 3;
   justify-self: end;
   min-height: 32px;
@@ -7463,7 +7463,7 @@ button {
   grid-column: 1;
 }
 
-.media-library-row .media-library-path-button {
+.media-library-row .media-library-edit-button {
   grid-column: 2;
   grid-row: 1 / span 3;
 }
@@ -10889,7 +10889,7 @@ button {
 .folder-dialog,
 .delete-dialog,
 .media-root-label-dialog,
-.media-root-local-path-dialog,
+.media-root-edit-dialog,
 .high-energy-tag-dialog,
 .compatible-media-dialog {
   position: relative;
@@ -11376,6 +11376,22 @@ button {
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.media-root-edit-help,
+.media-root-edit-hint {
+  grid-column: 2;
+  color: #9aa4b2;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.media-root-edit-hint {
+  padding: 10px 12px;
+  border: 1px solid rgba(0, 161, 214, 0.28);
+  border-radius: 6px;
+  background: rgba(0, 161, 214, 0.08);
+  color: #b9e9f8;
 }
 
 .dialog-inline-error {
@@ -13242,7 +13258,7 @@ button {
 .app-shell.theme-light .folder-dialog,
 .app-shell.theme-light .delete-dialog,
 .app-shell.theme-light .media-root-label-dialog,
-.app-shell.theme-light .media-root-local-path-dialog,
+.app-shell.theme-light .media-root-edit-dialog,
 .app-shell.theme-light .high-energy-tag-dialog,
 .app-shell.theme-light .shortcut-dialog,
 .app-shell.theme-light .embedded-subtitle-dialog,
@@ -13659,6 +13675,7 @@ button {
 .app-shell.theme-light .tag-merge-prompt,
 .app-shell.theme-light .media-root-label-field input,
 .app-shell.theme-light .media-root-path-preview,
+.app-shell.theme-light .media-root-edit-hint,
 .app-shell.theme-light .delete-file-preview {
   border-color: #d7e0ea;
   background: #f8fafc;
@@ -14288,6 +14305,16 @@ button {
   color: #c2410c;
 }
 
+.app-shell.theme-light .media-root-edit-help {
+  color: #64748b;
+}
+
+.app-shell.theme-light .media-root-edit-hint {
+  border-color: rgba(0, 119, 168, 0.24);
+  background: #eaf7fc;
+  color: #075985;
+}
+
 .app-shell.theme-light .media-root-label-field input {
   color: #172033;
 }
@@ -14836,7 +14863,7 @@ button {
 :root[data-theme="light"] .folder-dialog,
 :root[data-theme="light"] .delete-dialog,
 :root[data-theme="light"] .media-root-label-dialog,
-:root[data-theme="light"] .media-root-local-path-dialog,
+:root[data-theme="light"] .media-root-edit-dialog,
 :root[data-theme="light"] .high-energy-tag-dialog,
 :root[data-theme="light"] .compatible-media-dialog,
 :root[data-theme="light"] .shortcut-dialog,
@@ -14848,6 +14875,35 @@ button {
   background: #ffffff;
   box-shadow: 0 22px 60px rgba(15, 23, 42, 0.14);
   color: #172033;
+}
+
+:root[data-theme="light"] .media-root-edit-dialog .media-root-label-field {
+  color: #172033;
+}
+
+:root[data-theme="light"] .media-root-edit-dialog .media-root-label-field input,
+:root[data-theme="light"] .media-root-edit-dialog .media-root-path-preview {
+  border-color: #d7e0ea;
+  background: #f8fafc;
+}
+
+:root[data-theme="light"] .media-root-edit-dialog .media-root-label-field input {
+  color: #172033;
+}
+
+:root[data-theme="light"] .media-root-edit-dialog .media-root-path-preview span,
+:root[data-theme="light"] .media-root-edit-dialog .media-root-edit-help {
+  color: #64748b;
+}
+
+:root[data-theme="light"] .media-root-edit-dialog .media-root-path-preview code {
+  color: #243044;
+}
+
+:root[data-theme="light"] .media-root-edit-dialog .media-root-edit-hint {
+  border-color: rgba(0, 119, 168, 0.24);
+  background: #eaf7fc;
+  color: #075985;
 }
 
 :root[data-theme="light"] .dialog-copy h2,
@@ -17075,8 +17131,8 @@ button {
     grid-template-columns: 38px minmax(0, 1fr);
   }
 
-  .media-library-current .media-library-path-button,
-  .media-library-row .media-library-path-button {
+  .media-library-current .media-library-edit-button,
+  .media-library-row .media-library-edit-button {
     grid-column: 1 / -1;
     grid-row: auto;
     justify-self: stretch;

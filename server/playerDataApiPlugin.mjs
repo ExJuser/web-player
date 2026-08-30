@@ -26,6 +26,7 @@ import {
   resolveVideoPath as resolveVideoPathFromConfig,
   scanConfiguredPhotoAlbums,
   scanConfiguredMediaRoots,
+  updateMediaRootInfo as updateMediaRootInfoInConfig,
   updateMediaRootLocalPath as updateMediaRootLocalPathInConfig,
   upsertMediaRoot as upsertMediaRootInConfig,
 } from "./mediaRoots.mjs";
@@ -260,6 +261,10 @@ async function updateMediaRootLocalPath(payload) {
   return updateMediaRootLocalPathInConfig(appConfigPath, payload);
 }
 
+async function updateMediaRootInfo(payload) {
+  return updateMediaRootInfoInConfig(appConfigPath, payload);
+}
+
 // config/app.json 按 mtime 缓存：避免每个请求都全量读盘 + JSON.parse。
 // 文件被 upsertMediaRoot/updateMediaRootLocalPath 或外部编辑后 mtime 变化即自动失效。
 // 注意：调用方均只读 config（写方自己重新读盘并写新对象），共享缓存对象是安全的。
@@ -342,6 +347,20 @@ function classifyClientRequestError(error) {
     return 404;
   }
   return null;
+}
+
+function classifyMediaRootInfoError(error) {
+  if (!(error instanceof Error)) return error;
+  if (error.message === "Unknown media root.") return createApiError(404, error.message);
+  if (error.message.startsWith("媒体库路径已被")) return createApiError(409, error.message);
+  if (
+    error.message === "Media library id is required."
+    || error.message.startsWith("媒体库名称")
+    || error.message.startsWith("本机真实路径")
+  ) {
+    return createApiError(400, error.message);
+  }
+  return error;
 }
 
 async function probeMedia(config, payload, store) {
@@ -1304,6 +1323,26 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         sendJson(response, 200, {
           ...createPublicLocalConfig(await loadAppConfig(), await getTools(), env, await getLadaAvailable()),
           mediaRoot,
+        });
+        return;
+      }
+
+      if (url.pathname === "/api/local-config/media-root" && request.method === "PATCH") {
+        if (mediaRootsScanPromise) {
+          throw createApiError(409, "媒体库正在扫描，请扫描完成后再修改信息。");
+        }
+        const payload = await parseJsonBody(request);
+        let result;
+        try {
+          result = await updateMediaRootInfo(payload);
+        } catch (error) {
+          throw classifyMediaRootInfoError(error);
+        }
+        invalidateMediaRootsScanSnapshot();
+        sendJson(response, 200, {
+          ...createPublicLocalConfig(result.config, await getTools(), env, await getLadaAvailable()),
+          mediaRoot: result.mediaRoot,
+          changes: result.changes,
         });
         return;
       }

@@ -62,9 +62,10 @@ export type MediaRootLabelPrompt = {
   resolve: (value: string | null) => void;
 };
 
-export type MediaRootLocalPathDialog = {
+export type MediaRootEditDialog = {
   root: LocalMediaRoot;
-  value: string;
+  label: string;
+  serverPath: string;
   error: string;
   isSaving: boolean;
 };

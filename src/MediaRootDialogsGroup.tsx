@@ -4,21 +4,21 @@ import { FolderAccessDialog } from "./FolderAccessDialog";
 import {
   ExistingMediaRootDialog,
   MediaRootLabelDialog,
-  MediaRootLocalPathDialogView,
+  MediaRootEditDialogView,
 } from "./MediaRootPromptDialogs";
 
 type MediaRootDialogsGroupProps = {
   existingRoot: Omit<ComponentProps<typeof ExistingMediaRootDialog>, "isOpen"> | null;
   folderAccess: ComponentProps<typeof FolderAccessDialog>;
   label: Omit<ComponentProps<typeof MediaRootLabelDialog>, "isOpen"> | null;
-  localPath: Omit<ComponentProps<typeof MediaRootLocalPathDialogView>, "isOpen"> | null;
+  edit: Omit<ComponentProps<typeof MediaRootEditDialogView>, "isOpen"> | null;
 };
 
 export function MediaRootDialogsGroup({
   existingRoot,
   folderAccess,
   label,
-  localPath,
+  edit,
 }: MediaRootDialogsGroupProps) {
   return (
     <>
@@ -39,15 +39,17 @@ export function MediaRootDialogsGroup({
         onCancel={existingRoot?.onCancel ?? (() => undefined)}
         onRescan={existingRoot?.onRescan ?? (() => undefined)}
       />
-      <MediaRootLocalPathDialogView
-        isOpen={Boolean(localPath)}
-        root={localPath?.root ?? { id: "", label: "", basename: "", path: "" }}
-        value={localPath?.value ?? ""}
-        error={localPath?.error ?? ""}
-        isSaving={localPath?.isSaving ?? false}
-        onClose={localPath?.onClose ?? (() => undefined)}
-        onSubmit={localPath?.onSubmit ?? (() => undefined)}
-        onValueChange={localPath?.onValueChange ?? (() => undefined)}
+      <MediaRootEditDialogView
+        isOpen={Boolean(edit)}
+        root={edit?.root ?? { id: "", label: "", basename: "", path: "" }}
+        label={edit?.label ?? ""}
+        serverPath={edit?.serverPath ?? ""}
+        error={edit?.error ?? ""}
+        isSaving={edit?.isSaving ?? false}
+        onClose={edit?.onClose ?? (() => undefined)}
+        onSubmit={edit?.onSubmit ?? (() => undefined)}
+        onLabelChange={edit?.onLabelChange ?? (() => undefined)}
+        onServerPathChange={edit?.onServerPathChange ?? (() => undefined)}
       />
       <FolderAccessDialog {...folderAccess} />
     </>

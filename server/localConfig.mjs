@@ -10,6 +10,7 @@ export function createPublicLocalConfig(config, tools, env = {}, ladaAvailable =
     path: root.path,
     source: root.source,
     localPath: root.localPath,
+    homeMode: root.homeMode,
   }));
   return {
     mediaRoots: roots,

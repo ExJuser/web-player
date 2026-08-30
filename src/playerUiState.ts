@@ -35,6 +35,7 @@ type MediaRootForUi = {
   label?: string;
   source?: "browser" | "local";
   localPath?: string;
+  homeMode?: "anime" | "special" | null;
 };
 
 type SeriesVideoForUi = SeriesVideo & {
@@ -172,17 +173,8 @@ const playabilityStatusLabels: Record<NonNullable<VideoForCompatibilityUi["playa
   needsLocalPath: "需本机路径",
 };
 
-export function getMediaRootLocalPathAction(root: MediaRootForUi) {
-  if (root.source !== "browser") {
-    return { visible: false, disabled: true, label: "" };
-  }
-
-  const isConfigured = Boolean(root.localPath);
-  return {
-    visible: true,
-    disabled: isConfigured,
-    label: isConfigured ? "本机路径已配置" : "配置本机路径",
-  };
+export function getMediaRootEditAction(_root: MediaRootForUi) {
+  return { visible: true, disabled: false, label: "编辑信息" };
 }
 
 function formatRootStatus(status: MediaRootStatusForUi | undefined, readyUnit: string) {
@@ -290,6 +282,7 @@ export function getCompatibleMediaAction(video: VideoForCompatibilityUi | null |
 }
 
 export function isMediaRootInHomeMode(root: MediaRootForUi, mode: HomeMediaMode) {
+  if (root.homeMode !== undefined) return root.homeMode === mode;
   const normalizedLabel = (root.label ?? "").trim();
   if (mode === "anime") return normalizedLabel.toLowerCase() === "anime";
   return normalizedLabel.toUpperCase().endsWith("AV");

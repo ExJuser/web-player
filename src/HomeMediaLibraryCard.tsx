@@ -1,8 +1,8 @@
-import { ChevronDown, HardDrive, RefreshCw } from "lucide-react";
+import { ChevronDown, Pencil, RefreshCw } from "lucide-react";
 
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { PlayerMediaRootStatus } from "./playerTypes";
-import { formatMediaRootStatus, getMediaRootLocalPathAction } from "./playerUiState";
+import { formatMediaRootStatus, getMediaRootEditAction } from "./playerUiState";
 
 type HomeMediaLibraryCardProps = {
   homeMediaModeLabel: string;
@@ -12,7 +12,7 @@ type HomeMediaLibraryCardProps = {
   mediaRootCount: number;
   mediaRoots: LocalMediaRoot[];
   mediaRootStatuses: PlayerMediaRootStatus[];
-  onConfigureLocalPath: (root: LocalMediaRoot) => void;
+  onEdit: (root: LocalMediaRoot) => void;
   onRefresh: () => void;
   onToggle: () => void;
 };
@@ -25,7 +25,7 @@ export function HomeMediaLibraryCard({
   mediaRootCount,
   mediaRoots,
   mediaRootStatuses,
-  onConfigureLocalPath,
+  onEdit,
   onRefresh,
   onToggle,
 }: HomeMediaLibraryCardProps) {
@@ -67,29 +67,27 @@ export function HomeMediaLibraryCard({
           {mediaRoots.length ? (
             <div className={`media-library-list${mediaRoots.length > 2 ? " media-library-list-scrollable" : ""}`}>
               {mediaRoots.map((root) => {
-                const action = getMediaRootLocalPathAction(root);
+                const action = getMediaRootEditAction(root);
                 const status = statusByRootId.get(root.id);
                 return (
                   <div className="media-library-row" key={root.id}>
                     <strong>{root.label}</strong>
                     <code>{formatMediaRootStatus(status)}</code>
-                    <code>{root.source === "browser" ? `浏览器：${root.path}` : root.path}</code>
+                    <code>{root.source === "browser" ? `浏览器目录：${root.path}` : `本机路径：${root.path}`}</code>
                     {root.source === "browser" ? (
-                      <code title={root.localPath ? `本机：${root.localPath}` : undefined}>
-                        {root.localPath ? `本机：${root.localPath}` : "本机：未配置"}
+                      <code title={root.localPath ? `本机路径：${root.localPath}` : undefined}>
+                        {root.localPath ? `本机路径：${root.localPath}` : "本机路径：未配置"}
                       </code>
                     ) : null}
-                    {action.visible ? (
-                      <button
-                        className="secondary-button media-library-path-button"
-                        type="button"
-                        disabled={action.disabled}
-                        onClick={() => onConfigureLocalPath(root)}
-                      >
-                        <HardDrive size={16} />
-                        {action.label}
-                      </button>
-                    ) : null}
+                    <button
+                      className="secondary-button media-library-edit-button"
+                      type="button"
+                      disabled={isScanning || action.disabled}
+                      onClick={() => onEdit(root)}
+                    >
+                      <Pencil size={16} />
+                      {action.label}
+                    </button>
                   </div>
                 );
               })}

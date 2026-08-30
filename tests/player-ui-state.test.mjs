@@ -5,9 +5,9 @@ import { importTsModule } from "./importTsModule.mjs";
 
 const uiState = await importTsModule(new URL("../src/playerUiState.ts", import.meta.url));
 
-test("browser media root with localPath renders a disabled configured action", () => {
+test("media root renders an always-available edit action", () => {
   assert.deepEqual(
-    uiState.getMediaRootLocalPathAction({
+    uiState.getMediaRootEditAction({
       id: "anime",
       label: "Anime",
       basename: "Anime",
@@ -15,7 +15,7 @@ test("browser media root with localPath renders a disabled configured action", (
       source: "browser",
       localPath: "G:\\番剧",
     }),
-    { visible: true, disabled: true, label: "本机路径已配置" },
+    { visible: true, disabled: false, label: "编辑信息" },
   );
 });
 
@@ -680,6 +680,12 @@ test("series helpers derive options and filter selected series", () => {
 test("home recap card entry is shown only in anime mode", () => {
   assert.equal(uiState.shouldShowHomeRecapCard("anime"), true);
   assert.equal(uiState.shouldShowHomeRecapCard("special"), false);
+});
+
+test("explicit home mode keeps renamed media roots in their original mode", () => {
+  assert.equal(uiState.isMediaRootInHomeMode({ label: "我的番剧", homeMode: "anime" }, "anime"), true);
+  assert.equal(uiState.isMediaRootInHomeMode({ label: "日系影片", homeMode: "special" }, "special"), true);
+  assert.equal(uiState.isMediaRootInHomeMode({ label: "Anime", homeMode: null }, "anime"), false);
 });
 
 test("next episode card is hidden in special mode", () => {

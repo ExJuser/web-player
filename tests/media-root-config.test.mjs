@@ -7,12 +7,14 @@ import assert from "node:assert/strict";
 import {
   createGlobalVideoId,
   findTranslatedSubtitle,
+  inferMediaRootHomeMode,
   normalizeMediaRoots,
   resolveMediaPath,
   resolvePhotoPath,
   scanConfiguredPhotoAlbums,
   resolveVideoPath,
   scanConfiguredMediaRoots,
+  updateMediaRootInfo,
   updateMediaRootLocalPath,
 } from "../server/mediaRoots.mjs";
 
@@ -67,6 +69,82 @@ test("localPath must be an existing absolute directory", async () => {
     await assert.rejects(
       updateMediaRootLocalPath(configPath, { id: "anime", localPath: path.join(tmpdir(), "missing-web-player-dir") }),
       /directory/i,
+    );
+  });
+});
+
+test("editing media root info keeps identity, browser path, and inferred home mode", async () => {
+  await withTempConfig(async ({ directory, configPath }) => {
+    const localPath = path.join(directory, "Anime");
+    await mkdir(localPath);
+    await writeFile(configPath, JSON.stringify({
+      media: {
+        roots: [
+          { id: "anime", label: "Anime", path: "Anime", source: "browser", localPath, futureField: "keep" },
+        ],
+      },
+    }));
+
+    const result = await updateMediaRootInfo(configPath, {
+      id: "anime",
+      label: "我的番剧",
+      serverPath: localPath,
+    });
+    const config = JSON.parse(await import("node:fs/promises").then(({ readFile }) => readFile(configPath, "utf8")));
+
+    assert.equal(result.mediaRoot.id, "anime");
+    assert.equal(result.mediaRoot.path, "Anime");
+    assert.equal(result.mediaRoot.localPath, path.resolve(localPath));
+    assert.equal(result.mediaRoot.homeMode, "anime");
+    assert.deepEqual(result.changes, { labelChanged: true, serverPathChanged: false, rescanRequired: false });
+    assert.equal(config.media.roots[0].homeMode, "anime");
+    assert.equal(config.media.roots[0].futureField, "keep");
+    assert.equal(inferMediaRootHomeMode("JAV"), "special");
+  });
+});
+
+test("editing a browser media root can clear localPath without changing browser path", async () => {
+  await withTempConfig(async ({ configPath }) => {
+    await writeFile(configPath, JSON.stringify({
+      media: {
+        roots: [
+          { id: "browser", label: "Browser", path: "Browser", source: "browser", localPath: "D:\\Media\\Browser" },
+        ],
+      },
+    }));
+
+    const result = await updateMediaRootInfo(configPath, { id: "browser", label: "Browser", serverPath: "" });
+
+    assert.equal(result.mediaRoot.path, "Browser");
+    assert.equal(result.mediaRoot.localPath, undefined);
+    assert.deepEqual(result.changes, { labelChanged: false, serverPathChanged: true, rescanRequired: true });
+  });
+});
+
+test("editing a local media root updates path and rejects duplicate effective paths", async () => {
+  await withTempConfig(async ({ directory, configPath }) => {
+    const firstPath = path.join(directory, "First");
+    const secondPath = path.join(directory, "Second");
+    const thirdPath = path.join(directory, "Third");
+    await mkdir(firstPath);
+    await mkdir(secondPath);
+    await mkdir(thirdPath);
+    await writeFile(configPath, JSON.stringify({
+      media: {
+        roots: [
+          { id: "first", label: "First", path: firstPath },
+          { id: "second", label: "Second", path: secondPath },
+        ],
+      },
+    }));
+
+    const result = await updateMediaRootInfo(configPath, { id: "second", label: "Second renamed", serverPath: thirdPath });
+    assert.equal(result.mediaRoot.path, path.resolve(thirdPath));
+    assert.equal(result.changes.serverPathChanged, true);
+
+    await assert.rejects(
+      updateMediaRootInfo(configPath, { id: "second", label: "Second renamed", serverPath: firstPath }),
+      /媒体库路径已被/,
     );
   });
 });
