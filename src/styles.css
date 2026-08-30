@@ -12418,26 +12418,29 @@ button {
 }
 
 .rating-score-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
 .rating-star-picker {
   display: flex;
   align-items: center;
-  gap: 2px;
+  justify-content: space-between;
+  gap: 0;
   min-width: 0;
+  overflow: hidden;
 }
 
 .rating-star-picker button {
   display: inline-flex;
-  flex: 0 0 27px;
+  flex: 1 1 24px;
   align-items: center;
   justify-content: center;
-  width: 27px;
+  width: 24px;
+  min-width: 0;
   height: 36px;
   padding: 0;
   border: 0;
@@ -12496,6 +12499,14 @@ button {
   font: 700 16px/1 var(--font-data, ui-monospace, monospace);
   text-align: right;
   outline: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.rating-number-field input::-webkit-inner-spin-button,
+.rating-number-field input::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
 }
 
 .rating-number-field input:focus {
