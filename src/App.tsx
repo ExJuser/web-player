@@ -592,6 +592,11 @@ export default function App() {
   const isScanningRef = useRef(false);
   const isMainVideoLoadingRef = useRef(false);
   const pendingAutoPlayVideoIdRef = useRef<string | null>(null);
+  const pendingRenamePlaybackRestoreRef = useRef<{
+    videoId: string;
+    currentTime: number;
+    shouldResume: boolean;
+  } | null>(null);
   const privacyResumePlaybackRef = useRef<{ videoId: string; shouldResume: boolean } | null>(null);
   const clearedProgressVideoIdsRef = useRef(new Set<string>());
   const isRightKeyDownRef = useRef(false);
@@ -3980,12 +3985,28 @@ export default function App() {
     setVideoRenameError("");
   }, []);
 
+  const clearPendingProgressSave = useCallback(() => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    saveTimerVideoIdRef.current = null;
+  }, []);
+
+  const persistCurrentProgress = useCallback(
+    (completed = false) => {
+      const element = videoRef.current;
+      if (!element || !currentVideo) return;
+      clearPendingProgressSave();
+      updateProgress(currentVideo, element.currentTime, selectTrustedDuration([currentVideo.duration, element.duration, duration]) || 0, completed);
+    },
+    [clearPendingProgressSave, currentVideo, duration, updateProgress],
+  );
+
   const confirmRenameVideo = useCallback(async () => {
     if (!videoRenameCandidate || isVideoRenamePending) return;
     const video = videoRenameCandidate;
     const playlistPageBeforeRename = visiblePlaylistPage;
-    const wasPlayingBeforeRename = isPlaying;
-    const playbackTimeBeforeRename = videoRef.current?.currentTime ?? 0;
     setVideoRenameError("");
     setIsVideoRenamePending(true);
     preservedPlaylistPageRef.current = playlistPageBeforeRename;
@@ -3995,6 +4016,15 @@ export default function App() {
       if (!video.mediaRootId) throw new Error("当前视频缺少媒体库信息，无法定位磁盘文件。");
       const result = await fetchJson<{ relativePath?: string }>("/api/media/video/rename", { method: "POST", body: JSON.stringify({ rootId: video.mediaRootId, relativePath: video.relativePath, newName: videoRenameValue }) });
       if (!result.relativePath) throw new Error("重命名结果缺少影片路径。");
+      const isRenamingCurrentVideo = currentVideoIdRef.current === video.id;
+      const element = videoRef.current;
+      const playbackSnapshot = isRenamingCurrentVideo && element && Number.isFinite(element.currentTime)
+        ? {
+            currentTime: element.currentTime,
+            duration: selectTrustedDuration([video.duration, element.duration, duration]) || 0,
+            shouldResume: !element.paused && !element.ended,
+          }
+        : null;
       const renamedAt = Date.now();
       const renamedVideo: VideoItem = {
         ...video,
@@ -4004,11 +4034,30 @@ export default function App() {
         url: `/api/media/${encodeURIComponent(video.mediaRootId)}/${result.relativePath.split("/").map((segment) => encodeURIComponent(segment)).join("/")}`,
       };
       pendingRenamedVideoRef.current = { rootId: video.mediaRootId, relativePath: result.relativePath };
+      if (isRenamingCurrentVideo) {
+        if (playbackSnapshot) {
+          clearPendingProgressSave();
+          updateProgress(video, playbackSnapshot.currentTime, playbackSnapshot.duration);
+        }
+        pendingRenamePlaybackRestoreRef.current = playbackSnapshot
+          ? {
+              videoId: renamedVideo.id,
+              currentTime: playbackSnapshot.currentTime,
+              shouldResume: playbackSnapshot.shouldResume,
+            }
+          : null;
+        pendingAutoPlayVideoIdRef.current = playbackSnapshot?.shouldResume ? renamedVideo.id : null;
+      }
       const nextVideos = videosRef.current.map((item) => item.id === video.id ? renamedVideo : item);
       const nextVersionRelations = replaceVideoVersionRelationVideoId(videoVersionRelationGroupsRef.current, video.id, renamedVideo.id);
       updateVideoVersionRelationGroups(nextVersionRelations);
       videosRef.current = nextVideos;
       setVideos(nextVideos);
+      if (isRenamingCurrentVideo) {
+        currentVideoIdRef.current = renamedVideo.id;
+        setCurrentVideoId(renamedVideo.id);
+        navigateAppRoute({ kind: "player", videoId: renamedVideo.id }, { replace: true });
+      }
       setVideoRenameCandidate(null);
       setMessage(`已重命名为《${videoRenameValue.trim()}》`);
       if (skipNextPlaylistAutoScrollTimerRef.current !== null) window.clearTimeout(skipNextPlaylistAutoScrollTimerRef.current);
@@ -4018,14 +4067,6 @@ export default function App() {
       }, 1000);
       const migratedStore = migrateVideoDataById(buildPlayerDataStore(), video.id, renamedVideo.id);
       applyPlayerDataStore(migratedStore);
-      if (wasPlayingBeforeRename || playbackTimeBeforeRename > 0) {
-        window.setTimeout(() => {
-          const element = videoRef.current;
-          if (!element || currentVideoIdRef.current !== renamedVideo.id) return;
-          if (playbackTimeBeforeRename > 0) element.currentTime = playbackTimeBeforeRename;
-          if (wasPlayingBeforeRename) element.play().catch(() => undefined);
-        }, 100);
-      }
       await Promise.all([
         saveCurrentPlayerDataStore(migratedStore),
         ...nextVersionRelations.map((group) => saveVideoVersionRelation(group).catch(() => undefined)),
@@ -4063,25 +4104,7 @@ export default function App() {
     } finally {
       setIsVideoRenamePending(false);
     }
-  }, [applyPlayerDataStore, buildPlayerDataStore, fetchJson, isPlaying, isVideoRenamePending, saveCurrentPlayerDataStore, updateVideoVersionRelationGroups, videoRenameCandidate, videoRenameValue, visiblePlaylistPage]);
-
-  const clearPendingProgressSave = useCallback(() => {
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    saveTimerVideoIdRef.current = null;
-  }, []);
-
-  const persistCurrentProgress = useCallback(
-    (completed = false) => {
-      const element = videoRef.current;
-      if (!element || !currentVideo) return;
-      clearPendingProgressSave();
-      updateProgress(currentVideo, element.currentTime, selectTrustedDuration([currentVideo.duration, element.duration, duration]) || 0, completed);
-    },
-    [clearPendingProgressSave, currentVideo, duration, updateProgress],
-  );
+  }, [applyPlayerDataStore, buildPlayerDataStore, clearPendingProgressSave, duration, fetchJson, isVideoRenamePending, navigateAppRoute, saveCurrentPlayerDataStore, updateProgress, updateVideoVersionRelationGroups, videoRenameCandidate, videoRenameValue, visiblePlaylistPage]);
 
   const {
     hideTimelinePreview,
@@ -5903,7 +5926,10 @@ export default function App() {
       : null;
     if (recommendationSeek !== null) recommendationSeekRef.current = null;
     const progress = progressStoreRef.current[currentVideo.id];
-    const resumeAt = segmentPlaybackStartTime ?? recommendationSeek ?? resolveInitialPlaybackTime({
+    const renameRestore = pendingRenamePlaybackRestoreRef.current?.videoId === currentVideo.id
+      ? pendingRenamePlaybackRestoreRef.current
+      : null;
+    const resumeAt = renameRestore?.currentTime ?? segmentPlaybackStartTime ?? recommendationSeek ?? resolveInitialPlaybackTime({
       progressTime: progress?.currentTime,
       progressCompleted: progress?.completed,
       progressDuration: progress?.duration,
@@ -5916,6 +5942,7 @@ export default function App() {
 
     const handleLoadedMetadata = () => {
       const currentVideoId = currentVideo.id;
+      if (videoRef.current !== element || currentVideoIdRef.current !== currentVideoId) return;
       void getVideoElementMetadata(element, currentVideo).then((metadata) => {
         if (videoRef.current !== element || currentVideoIdRef.current !== currentVideoId) return;
         setDuration(metadata.duration || element.duration || 0);
@@ -5923,6 +5950,9 @@ export default function App() {
       });
       if (element.videoWidth > 0 && element.videoHeight > 0) {
         setVideoAspectRatio(getPlayerFrameAspectRatio(element.videoWidth, element.videoHeight));
+      }
+      if (renameRestore && pendingRenamePlaybackRestoreRef.current?.videoId === currentVideoId) {
+        pendingRenamePlaybackRestoreRef.current = null;
       }
       if (resumeAt > 0) {
         element.currentTime = resumeAt;
