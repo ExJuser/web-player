@@ -473,6 +473,13 @@ function createPinyinSearchText(label: string, pattern: "pinyin" | "first") {
   }));
 }
 
+export function createPinyinSearchVariants(label: string) {
+  return {
+    fullPinyin: createPinyinSearchText(label, "pinyin"),
+    initials: createPinyinSearchText(label, "first"),
+  };
+}
+
 export function createTagSearchIndex(
   allVideoTags: Record<string, string[] | undefined>,
   specialTags: TagInputSuggestion[] = [],

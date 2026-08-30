@@ -3,8 +3,9 @@ import { useCallback, useEffect, useMemo, useState, type Dispatch, type MutableR
 import type { AiTagMergeSuggestionResponse, TagMergePrompt } from "./appTypes";
 import { fetchLocalJson as fetchJson } from "./localApiClient";
 import type { LocalConfig } from "./mediaRootScanCache";
-import { savePlayerPreference, savePlayerVideoTags, saveTagMergeDecisions } from "./playerStorage";
+import { saveTagMergeDecisions } from "./playerStorage";
 import type { ActorProfileStore, PlayerPreferences, TagMergeDecisionStore, VideoItem, VideoTagStore } from "./playerTypes";
+import type { TagDraftSource } from "./useTagDialogDraft";
 import {
   createTagInputSuggestions,
   createTagSearchIndex,
@@ -28,6 +29,8 @@ type UseVideoTagControllerOptions = {
   isKnownActorName: (name: string) => boolean;
   localConfig: LocalConfig | null;
   onMarkActorTags: (tags: string[], force?: boolean) => void;
+  onRemoveDraftTag: (tag: string) => void;
+  onReplaceDraftTags: (nextTags: string[], addedTags: string[], addedFrom: TagDraftSource) => void;
   playerPreferencesRef: MutableRefObject<PlayerPreferences>;
   setActiveTagSuggestionIndex: Dispatch<SetStateAction<number>>;
   setIsTagSuggestionLoading: Dispatch<SetStateAction<boolean>>;
@@ -35,7 +38,6 @@ type UseVideoTagControllerOptions = {
   setTagMergeDecisions: Dispatch<SetStateAction<TagMergeDecisionStore>>;
   setTagMergePrompt: Dispatch<SetStateAction<TagMergePrompt | null>>;
   setTagMessage: Dispatch<SetStateAction<string>>;
-  setVideoTags: Dispatch<SetStateAction<VideoTagStore>>;
   tagInput: string;
   tagMergeDecisionsRef: MutableRefObject<TagMergeDecisionStore>;
   tagMergePrompt: TagMergePrompt | null;
@@ -55,6 +57,8 @@ export function useVideoTagController({
   isKnownActorName,
   localConfig,
   onMarkActorTags,
+  onRemoveDraftTag,
+  onReplaceDraftTags,
   playerPreferencesRef,
   setActiveTagSuggestionIndex,
   setIsTagSuggestionLoading,
@@ -62,7 +66,6 @@ export function useVideoTagController({
   setTagMergeDecisions,
   setTagMergePrompt,
   setTagMessage,
-  setVideoTags,
   tagInput,
   tagMergeDecisionsRef,
   tagMergePrompt,
@@ -125,47 +128,6 @@ export function useVideoTagController({
     ? `tag-input-suggestion-${resolvedActiveTagSuggestionIndex}`
     : undefined;
 
-  const replaceVideoTags = useCallback(async (nextVideoTags: VideoTagStore, successMessage?: string) => {
-    const previousVideoTags = videoTagsRef.current;
-    videoTagsRef.current = nextVideoTags;
-    setVideoTags(nextVideoTags);
-
-    const changedVideoIds = Array.from(new Set([...Object.keys(previousVideoTags), ...Object.keys(nextVideoTags)]))
-      .filter((videoId) => previousVideoTags[videoId] !== nextVideoTags[videoId]);
-    try {
-      await Promise.all(changedVideoIds.map((videoId) => savePlayerVideoTags(videoId, nextVideoTags[videoId] ?? [])));
-      if (successMessage) setTagMessage(successMessage);
-      return true;
-    } catch {
-      setTagMessage("无法写入项目数据目录，请确认通过 npm run dev 或 npm run preview 启动。");
-      return false;
-    }
-  }, [setTagMessage, setVideoTags, videoTagsRef]);
-
-  const recordRecentVideoTags = useCallback((tags: string[]) => {
-    const usedAt = Date.now();
-    const incomingKeys = new Set<string>();
-    const incoming = tags.flatMap((label, index) => {
-      const trimmedLabel = label.trim();
-      const key = normalizeTagKey(trimmedLabel);
-      if (!key || incomingKeys.has(key)) return [];
-      incomingKeys.add(key);
-      return key ? [{ key, label: trimmedLabel, usedAt: usedAt - index }] : [];
-    });
-    if (!incoming.length) return;
-    const recentVideoTags = [
-      ...incoming,
-      ...playerPreferencesRef.current.recentVideoTags.filter((entry) => !incomingKeys.has(entry.key)),
-    ].slice(0, 20);
-    playerPreferencesRef.current = {
-      ...playerPreferencesRef.current,
-      recentVideoTags,
-    };
-    savePlayerPreference("recentVideoTags", recentVideoTags).catch(() => {
-      setTagMessage("标签已保存，但最近使用记录保存失败。");
-    });
-  }, [playerPreferencesRef, setTagMessage]);
-
   const replaceTagMergeDecisions = useCallback((nextDecisions: TagMergeDecisionStore) => {
     tagMergeDecisionsRef.current = nextDecisions;
     setTagMergeDecisions(nextDecisions);
@@ -177,22 +139,22 @@ export function useVideoTagController({
   const getAllLibraryTags = useCallback(() => {
     const seen = new Set<string>();
     const tags: string[] = [];
-    Object.values(videoTagsRef.current).flat().forEach((tag) => {
+    [...Object.values(videoTagsRef.current).flat(), ...currentVideoTags].forEach((tag) => {
       const key = normalizeTagKey(tag);
       if (!key || seen.has(key)) return;
       seen.add(key);
       tags.push(tag);
     });
     return tags;
-  }, [videoTagsRef]);
+  }, [currentVideoTags, videoTagsRef]);
 
   const addTagsToCurrentVideo = useCallback(async (
     tags: string[],
-    options?: { skipActorMatch?: boolean; skipPrompt?: boolean; markAsActor?: boolean },
+    options?: { addedFrom?: TagDraftSource; skipActorMatch?: boolean; skipPrompt?: boolean; markAsActor?: boolean },
   ) => {
     if (!currentVideo) return;
-    const { markAsActor, skipActorMatch = false, skipPrompt = false } = options ?? {};
-    const existingVideoTags = videoTagsRef.current[currentVideo.id] ?? [];
+    const { addedFrom = "input", markAsActor, skipActorMatch = false, skipPrompt = false } = options ?? {};
+    const existingVideoTags = currentVideoTags;
     const allTags = getAllLibraryTags();
     const plan = createTagAdditionPlan({
       allTags,
@@ -245,24 +207,19 @@ export function useVideoTagController({
       }
     }
 
-    const nextVideoTags = {
-      ...videoTagsRef.current,
-      [currentVideo.id]: nextTags,
-    };
-    const didSave = await replaceVideoTags(nextVideoTags, `已保存 ${nextTags.length} 个标签。`);
-    if (!didSave) return;
-    recordRecentVideoTags(addedTags);
+    onReplaceDraftTags(nextTags, addedTags, addedFrom);
+    setTagMessage(addedTags.length ? `已加入本次更改：${addedTags.join("、")}` : "没有新的标签可添加。");
     if (!skipActorMatch) onMarkActorTags(resolvedTags, markAsActor);
     setTagInput("");
     setTagMergePrompt(null);
   }, [
     currentVideo,
+    currentVideoTags,
     getAllLibraryTags,
     isKnownActorName,
     localConfig,
     onMarkActorTags,
-    recordRecentVideoTags,
-    replaceVideoTags,
+    onReplaceDraftTags,
     setIsTagSuggestionLoading,
     setTagInput,
     setTagMergePrompt,
@@ -306,7 +263,7 @@ export function useVideoTagController({
     if (isTagSuggestionLoading) return;
     setIsTagSuggestionLoading(true);
     try {
-      await addTagsToCurrentVideo(tags, { skipActorMatch: true, markAsActor: false });
+      await addTagsToCurrentVideo(tags, { addedFrom: "nfo", skipActorMatch: true, markAsActor: false });
     } finally {
       setIsTagSuggestionLoading(false);
     }
@@ -318,16 +275,9 @@ export function useVideoTagController({
 
   const removeTagFromCurrentVideo = useCallback((tag: string) => {
     if (!currentVideo) return;
-    const tagKey = normalizeTagKey(tag);
-    const nextTags = (videoTagsRef.current[currentVideo.id] ?? []).filter((item) => normalizeTagKey(item) !== tagKey);
-    const nextVideoTags = { ...videoTagsRef.current };
-    if (nextTags.length) {
-      nextVideoTags[currentVideo.id] = nextTags;
-    } else {
-      delete nextVideoTags[currentVideo.id];
-    }
-    void replaceVideoTags(nextVideoTags, "标签已移除。");
-  }, [currentVideo, replaceVideoTags, videoTagsRef]);
+    onRemoveDraftTag(tag);
+    setTagMessage(`已移除标签“${tag}”，尚未保存。`);
+  }, [currentVideo, onRemoveDraftTag, setTagMessage]);
 
   const applyTagMergeSuggestion = useCallback(() => {
     if (!tagMergePrompt || !currentVideo) return;
@@ -380,7 +330,6 @@ export function useVideoTagController({
     keepTagMergeSuggestion,
     recentTags,
     removeTagFromCurrentVideo,
-    replaceVideoTags,
     resolvedActiveTagSuggestionIndex,
     submitActorNameAsNewTag,
     submitActorNameSuggestion,

@@ -69,6 +69,7 @@ import { usePlayerToolActions } from "./usePlayerToolActions";
 import { useVideoSelectionController } from "./useVideoSelectionController";
 import { useVideoEditSegmentController } from "./useVideoEditSegmentController";
 import { useVideoTagController } from "./useVideoTagController";
+import { useTagDialogDraft } from "./useTagDialogDraft";
 import { normalizeClientLocalConfig, shouldAutoScanGlobalMediaLibrary, supportsServerFileAccess } from "./localConfigClient";
 import { summarizeVideoEditSegments } from "./videoEditUtils";
 import { createLibraryPlaybackSegments, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
@@ -833,6 +834,7 @@ export default function App() {
   const [videoEditSegments, setVideoEditSegments] = useState<VideoEditSegmentStore>({});
   const [, setTagMergeDecisions] = useState<TagMergeDecisionStore>({});
   const [isTagDialogOpen, setIsTagDialogOpen] = useState(false);
+  const [isTagDialogSaving, setIsTagDialogSaving] = useState(false);
   const {
     dialogRef: tagDialogRef,
     isDragging: isTagDialogDragging,
@@ -1753,11 +1755,6 @@ export default function App() {
   const tagEditorVideo = tagEditorVideoId ? videoById.get(tagEditorVideoId) ?? null : currentVideo;
   const tagEditorTags = tagEditorVideo ? videoTags[tagEditorVideo.id] ?? [] : [];
   const tagEditorSystemTags = tagEditorVideo ? systemVideoTags[tagEditorVideo.id] ?? [] : [];
-  const nfoTagCandidates = useMemo(() => createNfoTagCandidates({
-    metadata: tagEditorVideo?.nfoMetadata,
-    currentTags: tagEditorTags,
-    systemTags: tagEditorSystemTags,
-  }), [tagEditorSystemTags, tagEditorTags, tagEditorVideo]);
   const tagEditorResolvedActors = useMemo(() => tagEditorVideo ? resolveVideoActors({
     video: tagEditorVideo,
     profiles: actorProfiles,
@@ -1765,7 +1762,41 @@ export default function App() {
     actorTagDefinitions,
     videoActorOverrides,
   }) : { actorIds: [], source: null }, [actorProfiles, actorTagDefinitions, tagEditorVideo, videoActorOverrides, videoTags]);
-  const currentActorAliasIndex = useMemo(() => createActorAliasIndex(actorProfiles), [actorProfiles]);
+  const tagEditorAutomaticActors = useMemo(() => tagEditorVideo ? resolveVideoActors({
+    video: tagEditorVideo,
+    profiles: actorProfiles,
+    videoTags,
+    actorTagDefinitions,
+    videoActorOverrides: {},
+  }) : { actorIds: [], source: null }, [actorProfiles, actorTagDefinitions, tagEditorVideo, videoTags]);
+  const tagDialogDraft = useTagDialogDraft({
+    actorProfiles,
+    actorTagDefinitions,
+    automaticActorIds: tagEditorAutomaticActors.actorIds,
+    currentActorIds: tagEditorResolvedActors.actorIds,
+    currentActorMode: tagEditorVideo && videoActorOverrides[tagEditorVideo.id] ? "manual" : "automatic",
+    currentTags: tagEditorTags,
+    isOpen: isTagDialogOpen,
+    systemTags: tagEditorSystemTags,
+    videoId: tagEditorVideo?.id ?? "",
+  });
+  const tagEditorDraftTags = useMemo(
+    () => tagDialogDraft.draftUserTags.map((tag) => tag.label),
+    [tagDialogDraft.draftUserTags],
+  );
+  const tagEditorNfoActorIds = useMemo(() => {
+    if (!tagEditorVideo) return [];
+    const aliasIndex = createActorAliasIndex(tagDialogDraft.draftActorProfiles);
+    return Array.from(new Set((tagEditorVideo.actorHints?.names ?? [])
+      .map((name) => aliasIndex.get(normalizeActorKey(name)))
+      .filter((actorId): actorId is string => Boolean(actorId))));
+  }, [tagDialogDraft.draftActorProfiles, tagEditorVideo]);
+  const nfoTagCandidates = useMemo(() => createNfoTagCandidates({
+    metadata: tagEditorVideo?.nfoMetadata,
+    currentTags: tagEditorDraftTags,
+    systemTags: tagEditorSystemTags,
+  }), [tagEditorDraftTags, tagEditorSystemTags, tagEditorVideo]);
+  const currentActorAliasIndex = useMemo(() => createActorAliasIndex(tagDialogDraft.draftActorProfiles), [tagDialogDraft.draftActorProfiles]);
   const isKnownActorName = useCallback(
     (name: string) => currentActorAliasIndex.has(normalizeActorKey(name)),
     [currentActorAliasIndex],
@@ -1793,44 +1824,8 @@ export default function App() {
       ? tags
       : tags.filter(isKnownActorName);
     if (!actorTags.length) return;
-    const nextDefinitions = { ...actorTagDefinitionsRef.current };
-    actorTags.forEach((tag) => {
-      const key = normalizeTagKey(tag);
-      if (!key) return;
-      nextDefinitions[key] = { key, label: tag.trim(), updatedAt: Date.now() };
-    });
-    const merged = addActorNamesToSelection({
-      profiles: actorProfilesRef.current,
-      actorIds: tagEditorResolvedActors.actorIds,
-      names: actorTags,
-    });
-    const nextOverrides = {
-      ...videoActorOverridesRef.current,
-      [tagEditorVideo.id]: { actorIds: merged.actorIds, updatedAt: Date.now() },
-    };
-    persistActorState(merged.profiles, nextDefinitions, nextOverrides);
-  }, [actorProfilesRef, actorTagDefinitionsRef, isKnownActorName, persistActorState, tagEditorResolvedActors.actorIds, tagEditorVideo, videoActorOverridesRef]);
-  const saveTagEditorActorOverride = useCallback((actorIds: string[], newActorName?: string) => {
-    if (!tagEditorVideo) return;
-    const merged = addActorNamesToSelection({
-      profiles: actorProfilesRef.current,
-      actorIds,
-      names: newActorName ? [newActorName] : [],
-    });
-    const nextOverrides = {
-      ...videoActorOverridesRef.current,
-      [tagEditorVideo.id]: { actorIds: merged.actorIds, updatedAt: Date.now() },
-    };
-    persistActorState(merged.profiles, actorTagDefinitionsRef.current, nextOverrides);
-    setTagMessage("影片演员已保存。");
-  }, [actorProfilesRef, actorTagDefinitionsRef, persistActorState, tagEditorVideo, videoActorOverridesRef]);
-  const restoreTagEditorActors = useCallback(() => {
-    if (!tagEditorVideo) return;
-    const nextOverrides = { ...videoActorOverridesRef.current };
-    delete nextOverrides[tagEditorVideo.id];
-    persistActorState(actorProfilesRef.current, actorTagDefinitionsRef.current, nextOverrides);
-    setTagMessage("已恢复自动识别演员。");
-  }, [actorProfilesRef, actorTagDefinitionsRef, persistActorState, tagEditorVideo, videoActorOverridesRef]);
+    tagDialogDraft.addActorNames(actorTags);
+  }, [isKnownActorName, tagDialogDraft, tagEditorVideo]);
   const {
     activeTagInputSegment,
     activeTagSuggestionId,
@@ -1851,15 +1846,17 @@ export default function App() {
     tagInputSuggestions,
   } = useVideoTagController({
     activeTagSuggestionIndex,
-    actorProfiles,
+    actorProfiles: tagDialogDraft.draftActorProfiles,
     currentVideo: tagEditorVideo,
-    currentVideoTags: tagEditorTags,
+    currentVideoTags: tagEditorDraftTags,
     isTagDialogOpen,
     isTagInputActor,
     isTagSuggestionLoading,
     isKnownActorName,
     localConfig,
     onMarkActorTags: addTagEditorActorTags,
+    onRemoveDraftTag: tagDialogDraft.removeTag,
+    onReplaceDraftTags: tagDialogDraft.replaceUserTags,
     playerPreferencesRef,
     setActiveTagSuggestionIndex,
     setIsTagSuggestionLoading,
@@ -1867,7 +1864,6 @@ export default function App() {
     setTagMergeDecisions,
     setTagMergePrompt,
     setTagMessage,
-    setVideoTags,
     tagInput,
     tagMergeDecisionsRef,
     tagMergePrompt,
@@ -1875,6 +1871,93 @@ export default function App() {
     videoTags,
     videoTagsRef,
   });
+  const saveTagDialogChanges = useCallback(async () => {
+    if (!tagEditorVideo || isTagDialogSaving || tagMergePrompt) {
+      if (tagMergePrompt) setTagMessage("请先处理相近标签建议，再保存更改。");
+      return;
+    }
+    const { diff } = tagDialogDraft;
+    if (!tagDialogDraft.dirty) return;
+    setIsTagDialogSaving(true);
+    try {
+      const nextVideoTags = { ...videoTagsRef.current };
+      const nextTags = tagDialogDraft.draftUserTags.map((tag) => tag.label);
+      if (nextTags.length) nextVideoTags[tagEditorVideo.id] = nextTags;
+      else delete nextVideoTags[tagEditorVideo.id];
+      const incomingRecentTags = diff.addedTags.map((tag, index) => ({
+        key: tag.key,
+        label: tag.label,
+        usedAt: Date.now() - index,
+      }));
+      const incomingRecentKeys = new Set(incomingRecentTags.map((tag) => tag.key));
+      const nextRecentVideoTags = [...incomingRecentTags, ...playerPreferencesRef.current.recentVideoTags
+        .filter((entry) => !incomingRecentKeys.has(entry.key))].slice(0, 20);
+      const nextPreferences = incomingRecentTags.length
+        ? { ...playerPreferencesRef.current, recentVideoTags: nextRecentVideoTags }
+        : playerPreferencesRef.current;
+      const hasTagChanges = diff.addedTags.length > 0 || diff.removedTags.length > 0;
+      if (hasTagChanges) {
+        await saveCurrentPlayerDataStore({ videoTags: nextVideoTags, preferences: nextPreferences });
+        videoTagsRef.current = nextVideoTags;
+        playerPreferencesRef.current = nextPreferences;
+        setVideoTags(nextVideoTags);
+        tagDialogDraft.commitTags();
+      }
+
+      const hasActorChanges = diff.addedActorIds.length > 0
+        || diff.removedActorIds.length > 0
+        || diff.actorModeChanged
+        || tagDialogDraft.actorDataDirty;
+      if (hasActorChanges) {
+        const nextOverrides = { ...videoActorOverridesRef.current };
+        if (tagDialogDraft.draftActorMode === "manual") {
+          nextOverrides[tagEditorVideo.id] = { actorIds: tagDialogDraft.draftActorIds, updatedAt: Date.now() };
+        } else {
+          delete nextOverrides[tagEditorVideo.id];
+        }
+        await saveCurrentPlayerDataStore({
+          actorProfiles: tagDialogDraft.draftActorProfiles,
+          actorTagDefinitions: tagDialogDraft.draftActorTagDefinitions,
+          videoActorOverrides: nextOverrides,
+        });
+        actorProfilesRef.current = tagDialogDraft.draftActorProfiles;
+        actorTagDefinitionsRef.current = tagDialogDraft.draftActorTagDefinitions;
+        videoActorOverridesRef.current = nextOverrides;
+        setActorProfiles(tagDialogDraft.draftActorProfiles);
+        setActorTagDefinitions(tagDialogDraft.draftActorTagDefinitions);
+        setVideoActorOverrides(nextOverrides);
+        tagDialogDraft.commitActors();
+      }
+      setTagMessage("");
+      setTagInput("");
+      setIsTagInputActor(false);
+      setTagMergePrompt(null);
+      setIsTagDialogOpen(false);
+    } catch {
+      setTagMessage("保存未完成，请检查项目数据目录后重试。已成功的更改已保留在草稿中。");
+    } finally {
+      setIsTagDialogSaving(false);
+    }
+  }, [
+    actorProfilesRef,
+    actorTagDefinitionsRef,
+    isTagDialogSaving,
+    playerPreferencesRef,
+    saveCurrentPlayerDataStore,
+    setActorProfiles,
+    setActorTagDefinitions,
+    setTagInput,
+    setTagMessage,
+    setTagMergePrompt,
+    setIsTagInputActor,
+    setVideoActorOverrides,
+    setVideoTags,
+    tagDialogDraft,
+    tagEditorVideo,
+    tagMergePrompt,
+    videoActorOverridesRef,
+    videoTagsRef,
+  ]);
   const seriesOptionsKey = useMemo(() => createSeriesOptionsKey(seriesOptions), [seriesOptions]);
   const currentSeriesKey = useMemo(
     () => getCurrentSeriesKey(currentVideo, seriesTitleByVideoId),
@@ -8260,16 +8343,19 @@ export default function App() {
       offset={tagDialogOffset}
       currentVideoId={tagEditorVideo?.id ?? ""}
       currentVideoName={tagEditorVideo?.name ?? ""}
-      currentVideoTags={tagEditorTags}
+      currentVideoTags={tagEditorDraftTags}
       systemTags={tagEditorSystemTags}
       nfoTagCandidates={nfoTagCandidates}
+      nfoActorIds={tagEditorNfoActorIds}
       commonTags={commonTags}
       allTags={allTags}
       recentTags={recentTags}
-      actorProfiles={actorProfiles}
-      currentActorIds={tagEditorResolvedActors.actorIds}
+      actorProfiles={tagDialogDraft.draftActorProfiles}
+      currentActorIds={tagDialogDraft.draftActorIds}
       currentActorSource={tagEditorResolvedActors.source}
-      isCurrentActorListManual={Boolean(tagEditorVideo && videoActorOverrides[tagEditorVideo.id])}
+      actorDraftMode={tagDialogDraft.draftActorMode}
+      tagDiff={tagDialogDraft.diff}
+      changeCount={tagDialogDraft.changeCount}
       isTagInputActor={isTagInputActor}
       tagInput={tagInput}
       tagInputSuggestions={tagInputSuggestions}
@@ -8281,12 +8367,31 @@ export default function App() {
       tagMergePrompt={tagMergePrompt}
       tagMessage={tagMessage}
       hasCurrentVideo={Boolean(tagEditorVideo)}
-      onClose={() => setIsTagDialogOpen(false)}
+      isSaving={isTagDialogSaving}
+      isDirty={tagDialogDraft.dirty}
+      onClose={() => {
+        setIsTagDialogOpen(false);
+        setTagInput("");
+        setIsTagInputActor(false);
+        setTagMergePrompt(null);
+        setTagMessage("");
+      }}
+      onResetDraft={() => {
+        tagDialogDraft.reset();
+        setTagInput("");
+        setIsTagInputActor(false);
+        setTagMergePrompt(null);
+        setTagMessage("");
+      }}
+      onSaveChanges={() => void saveTagDialogChanges()}
       onRemoveTag={removeTagFromCurrentVideo}
       onAddNfoTags={(tags) => void addNfoTagsToCurrentVideo(tags)}
-      onQuickAddTag={(tag) => void addTagsToCurrentVideo([tag])}
-      onSaveActors={saveTagEditorActorOverride}
-      onRestoreAutomaticActors={restoreTagEditorActors}
+      onQuickAddTag={(tag) => void addTagsToCurrentVideo([tag], { addedFrom: "quick" })}
+      onActorIdsChange={tagDialogDraft.setActorIds}
+      onCreateActor={(name) => tagDialogDraft.addActorNames([name])}
+      onRestoreAutomaticActors={tagDialogDraft.restoreAutomaticActors}
+      onUndoTag={tagDialogDraft.undoTag}
+      onUndoActor={tagDialogDraft.undoActor}
       onSubmitActorName={(name) => {
         submitActorNameSuggestion(name);
         setIsTagInputActor(false);
