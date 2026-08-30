@@ -8351,6 +8351,8 @@ export default function App() {
       allTags={allTags}
       recentTags={recentTags}
       actorProfiles={tagDialogDraft.draftActorProfiles}
+      selectedActorProfiles={tagDialogDraft.selectedActorProfiles}
+      missingActorIds={tagDialogDraft.missingActorIds}
       currentActorIds={tagDialogDraft.draftActorIds}
       currentActorSource={tagEditorResolvedActors.source}
       actorDraftMode={tagDialogDraft.draftActorMode}

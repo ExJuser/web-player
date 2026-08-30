@@ -226,6 +226,14 @@ export function useTagDialogDraft({
 
   const changeCount = diff.addedTags.length + diff.removedTags.length + diff.addedActorIds.length + diff.removedActorIds.length + (diff.actorModeChanged ? 1 : 0) + (actorDataDirty ? 1 : 0);
   const dirty = changeCount > 0;
+  const selectedActorProfiles = useMemo(
+    () => draftActorIds.map((actorId) => draftActorProfiles[actorId] ?? null),
+    [draftActorIds, draftActorProfiles],
+  );
+  const missingActorIds = useMemo(
+    () => draftActorIds.filter((actorId) => !draftActorProfiles[actorId]),
+    [draftActorIds, draftActorProfiles],
+  );
 
   const reset = useCallback(() => {
     setDraftTags(initialDraftTags);
@@ -263,6 +271,8 @@ export function useTagDialogDraft({
     replaceUserTags,
     reset,
     restoreAutomaticActors,
+    selectedActorProfiles,
+    missingActorIds,
     setActorIds,
     undoActor,
     undoTag,

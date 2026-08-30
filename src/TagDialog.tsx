@@ -1,8 +1,8 @@
-import { Check, ChevronDown, Eye, Plus, RefreshCw, RotateCcw, Search, Tags, UserRound, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Eye, Plus, RefreshCw, RotateCcw, Search, Tags, UserRound, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 
 import { ModalDialog } from "./ModalDialog";
-import type { ActorProfileStore, ActorSource } from "./playerTypes";
+import type { ActorProfile, ActorProfileStore, ActorSource } from "./playerTypes";
 import { NfoTagCandidatePicker } from "./NfoTagCandidatePicker";
 import type { TagDialogActorMode, TagDialogDiff } from "./useTagDialogDraft";
 import { normalizeActorKey } from "./actorNfoCore.mjs";
@@ -38,6 +38,8 @@ type TagDialogProps = {
   allTags: Array<{ label: string; count: number }>;
   recentTags: Array<{ label: string; count: number }>;
   actorProfiles: ActorProfileStore;
+  selectedActorProfiles: Array<ActorProfile | null>;
+  missingActorIds: string[];
   currentActorIds: string[];
   currentActorSource: ActorSource | null;
   actorDraftMode: TagDialogActorMode;
@@ -204,6 +206,8 @@ export function TagDialog({
   allTags,
   recentTags,
   actorProfiles,
+  selectedActorProfiles,
+  missingActorIds,
   currentActorIds,
   currentActorSource,
   actorDraftMode,
@@ -251,8 +255,8 @@ export function TagDialog({
   const [activeTask, setActiveTask] = useState<TagDialogTask>("tags");
   const [actorQuery, setActorQuery] = useState("");
   const [actorResultLimit, setActorResultLimit] = useState(20);
-  const [showSelectedActors, setShowSelectedActors] = useState(false);
   const [showAllTags, setShowAllTags] = useState(false);
+  const [allTagQuery, setAllTagQuery] = useState("");
   const [showCurrentTags, setShowCurrentTags] = useState(false);
   const [showCurrentTagSearch, setShowCurrentTagSearch] = useState(false);
   const [currentTagQuery, setCurrentTagQuery] = useState("");
@@ -273,6 +277,10 @@ export function TagDialog({
     const query = normalizeTagKey(currentTagQuery);
     return query ? visibleCurrentTags.filter((tag) => normalizeTagKey(tag).includes(query)) : visibleCurrentTags;
   }, [currentTagQuery, visibleCurrentTags]);
+  const filteredAllTags = useMemo(() => {
+    const query = normalizeTagKey(allTagQuery);
+    return query ? allTags.filter((tag) => normalizeTagKey(tag.label).includes(query)) : allTags;
+  }, [allTagQuery, allTags]);
   const hasExactTagSuggestion = visibleCurrentTags.some((tag) => normalizeTagKey(tag) === normalizedTagQuery)
     || tagInputSuggestions.some((tag) => tag.kind !== "actor" && tag.key === normalizedTagQuery);
   const shouldOfferCreateTag = !hasExactTagSuggestion && !hasActorTagSuggestions;
@@ -299,6 +307,7 @@ export function TagDialog({
   const actorMatches = useMemo(() => {
     if (!normalizedActorQuery) return [];
     const matches = actorSearchEntries.flatMap(({ actor, aliases, nameKey, nameTagKey, pinyin }) => {
+      if (currentActorIds.includes(actor.id)) return [];
       const exactName = nameKey === normalizedActorNameQuery || nameTagKey === normalizedActorQuery;
       const exactAlias = aliases.find((alias) => alias.actorKey === normalizedActorNameQuery || alias.tagKey === normalizedActorQuery);
       const prefixName = nameKey.startsWith(normalizedActorNameQuery) || nameTagKey.startsWith(normalizedActorQuery);
@@ -315,8 +324,7 @@ export function TagDialog({
       return [{ actor, reason, rank }];
     });
     return matches.sort((a, b) => a.rank - b.rank || a.actor.name.localeCompare(b.actor.name, undefined, { numeric: true, sensitivity: "base" }));
-  }, [actorSearchEntries, normalizedActorNameQuery, normalizedActorQuery]);
-  const selectedActors = currentActorIds.flatMap((actorId) => actorProfiles[actorId] ? [actorProfiles[actorId]] : []);
+  }, [actorSearchEntries, currentActorIds, normalizedActorNameQuery, normalizedActorQuery]);
   const nfoActors = nfoActorIds.flatMap((actorId) => actorProfiles[actorId] && !currentActorIds.includes(actorId) ? [actorProfiles[actorId]] : []);
   const recentActors = actorList
     .filter((actor) => !currentActorIds.includes(actor.id) && !nfoActorIds.includes(actor.id))
@@ -331,8 +339,8 @@ export function TagDialog({
     setActiveTask("tags");
     setActorQuery("");
     setActorResultLimit(20);
-    setShowSelectedActors(false);
     setShowAllTags(false);
+    setAllTagQuery("");
     setShowCurrentTags(false);
     setShowCurrentTagSearch(false);
     setCurrentTagQuery("");
@@ -356,9 +364,9 @@ export function TagDialog({
   }, [resolvedActiveTagSuggestionIndex]);
   useEffect(() => {
     if (!isOpen) return;
-    const selector = activeTask === "tags" ? '[data-dialog-initial-focus="true"]' : activeTask === "nfo" ? ".nfo-filter-button" : 'input[aria-label="搜索演员"]';
+    const selector = activeTask === "tags" ? (showAllTags ? ".all-tags-search-input" : '[data-dialog-initial-focus="true"]') : activeTask === "nfo" ? ".nfo-filter-button" : 'input[aria-label="搜索演员"]';
     window.requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
-  }, [activeTask, dialogRef, isOpen]);
+  }, [activeTask, dialogRef, isOpen, showAllTags]);
 
   const requestClose = () => {
     if (isSaving) return;
@@ -434,6 +442,7 @@ export function TagDialog({
             <main className="tag-workspace" id={`tag-task-panel-${activeTask}`} role="tabpanel" aria-labelledby={`tag-task-tab-${activeTask}`}>
               {activeTask === "tags" ? (
                 <section className="tag-task-panel" aria-labelledby="tag-panel-title">
+                  {showAllTags ? <AllTagsWorkspaceView allTags={filteredAllTags} hasCurrentVideo={hasCurrentVideo} isTagSuggestionLoading={isTagSuggestionLoading} query={allTagQuery} totalCount={allTags.length} onBack={() => { setShowAllTags(false); setAllTagQuery(""); }} onQueryChange={setAllTagQuery} onQuickAddTag={onQuickAddTag} /> : <>
                   <div className="tag-panel-heading"><div><span className="tag-section-kicker">人工输入</span><h3 id="tag-panel-title">添加标签</h3></div><span className="tag-panel-hint">按 Enter 确认</span></div>
                   <form
                     className="tag-composer"
@@ -460,17 +469,18 @@ export function TagDialog({
                   ) : null}
                   {tagMergePrompt ? <div className="tag-merge-prompt inline"><div><strong>发现相近标签</strong><p>“{tagMergePrompt.suggestion.newTag}” 和已有标签 “{tagMergePrompt.suggestion.existingTag}” 可能是{tagMergePrompt.suggestion.reason}。</p></div><div className="tag-merge-actions"><button className="primary-button" type="button" onClick={onApplyTagMergeSuggestion}>采用已有标签</button><button className="secondary-button" type="button" onClick={onKeepTagMergeSuggestion}>保留新标签</button><button className="secondary-button" type="button" onClick={onCancelTagMergeSuggestion}>取消</button></div></div> : null}
 
-                  <section className="tag-current-section" aria-labelledby="current-tag-title"><div className="tag-panel-subheading"><div><span className="tag-section-kicker">当前草稿</span><h3 id="current-tag-title">当前标签 <small>{systemTags.length + visibleCurrentTags.length}</small></h3></div><button className="text-button" type="button" disabled={!visibleCurrentTags.length} onClick={() => setShowCurrentTagSearch((open) => !open)}>{showCurrentTagSearch ? "关闭搜索" : "搜索当前标签"}</button></div>{showCurrentTagSearch ? <div className="inline-search-field"><Search size={14} aria-hidden="true" /><input value={currentTagQuery} placeholder="筛选当前标签" onChange={(event) => setCurrentTagQuery(event.target.value)} /></div> : null}<div className={`current-tag-list${showCurrentTags ? " expanded" : ""}`}>{systemTags.map((tag) => <div className="tag-editor-chip current-tag-chip system" key={`system:${tag}`}><span>{tag}</span><small>系统</small></div>)}{(showCurrentTags ? filteredCurrentTags : filteredCurrentTags.slice(0, 14)).map((tag) => <div className="tag-editor-chip current-tag-chip" key={normalizeTagKey(tag)}><span>{tag}</span><button className="tag-chip-remove" type="button" aria-label={`移除标签${tag}`} onClick={() => onRemoveTag(tag)}><X size={13} /></button></div>)}</div>{filteredCurrentTags.length > 14 && !showCurrentTags ? <button className="expand-inline-button" type="button" onClick={() => setShowCurrentTags(true)}>展开其余 {filteredCurrentTags.length - 14} 个</button> : null}{!systemTags.length && !visibleCurrentTags.length ? <div className="tag-panel-empty">当前视频还没有标签。</div> : null}{visibleCurrentTags.length > 0 && !filteredCurrentTags.length ? <div className="tag-panel-empty">没有匹配的当前标签。</div> : null}</section>
+                  <section className="tag-current-section" aria-labelledby="current-tag-title"><div className="tag-panel-subheading"><div><span className="tag-section-kicker">当前草稿</span><h3 id="current-tag-title">当前标签 <small>{systemTags.length + visibleCurrentTags.length}</small></h3></div><button className="text-button" type="button" disabled={!visibleCurrentTags.length} onClick={() => setShowCurrentTagSearch((open) => !open)}>{showCurrentTagSearch ? "关闭搜索" : "搜索当前标签"}</button></div>{showCurrentTagSearch ? <div className="inline-search-field"><Search size={14} aria-hidden="true" /><input value={currentTagQuery} placeholder="筛选当前标签" onChange={(event) => setCurrentTagQuery(event.target.value)} /></div> : null}<div className={`current-tag-list${showCurrentTags ? " expanded" : ""}`}>{systemTags.map((tag) => <div className="tag-editor-chip current-tag-chip system" key={`system:${tag}`}><span>{tag}</span><small>系统</small></div>)}{(showCurrentTags ? filteredCurrentTags : filteredCurrentTags.slice(0, 14)).map((tag) => <div className="tag-editor-chip current-tag-chip" key={normalizeTagKey(tag)}><span>{tag}</span><button className="tag-chip-remove" type="button" aria-label={`移除标签${tag}`} onClick={() => onRemoveTag(tag)}><X size={12} /></button></div>)}</div>{filteredCurrentTags.length > 14 && !showCurrentTags ? <button className="expand-inline-button" type="button" onClick={() => setShowCurrentTags(true)}>展开其余 {filteredCurrentTags.length - 14} 个</button> : null}{!systemTags.length && !visibleCurrentTags.length ? <div className="tag-panel-empty">当前视频还没有标签。</div> : null}{visibleCurrentTags.length > 0 && !filteredCurrentTags.length ? <div className="tag-panel-empty">没有匹配的当前标签。</div> : null}</section>
 
-                  {(recentTags.length || commonTags.length) ? <section className="quick-tag-section" aria-label="快捷标签"><div className="tag-panel-subheading"><div><span className="tag-section-kicker">快速归档</span><h3>快捷添加</h3></div><span className="tag-panel-hint">点击即可加入草稿</span></div>{recentTags.length ? <QuickTagGroup label="最近使用" tags={recentTags.slice(0, 8)} disabled={!hasCurrentVideo || isTagSuggestionLoading} onQuickAddTag={onQuickAddTag} /> : null}{commonTags.length ? <QuickTagGroup label="常用标签" tags={commonTags.slice(0, 12)} disabled={!hasCurrentVideo || isTagSuggestionLoading} onQuickAddTag={onQuickAddTag} /> : null}{allTags.length ? <div className="all-tags-browser"><button className="all-tags-toggle" type="button" onClick={() => setShowAllTags((open) => !open)}><span><Tags size={14} aria-hidden="true" />浏览全部标签</span><small>{showAllTags ? "收起" : `${allTags.length} 个`}<ChevronDown size={14} aria-hidden="true" /></small></button>{showAllTags ? <div className="all-tags-list custom-scrollbar">{allTags.map((tag) => <button className="quick-tag-chip" key={normalizeTagKey(tag.label)} type="button" disabled={!hasCurrentVideo || isTagSuggestionLoading} onClick={() => onQuickAddTag(tag.label)}><span>{tag.label}</span><small>{tag.count ? `${tag.count} 部` : "未统计"}</small></button>)}</div> : null}</div> : null}</section> : null}
+                  {(recentTags.length || commonTags.length || allTags.length) ? <section className="quick-tag-section" aria-label="快捷标签"><div className="tag-panel-subheading"><div><span className="tag-section-kicker">快速归档</span><h3>快捷添加</h3></div><span className="tag-panel-hint">点击即可加入草稿</span></div>{recentTags.length ? <QuickTagGroup label="最近使用" tags={recentTags.slice(0, 8)} disabled={!hasCurrentVideo || isTagSuggestionLoading} onQuickAddTag={onQuickAddTag} /> : null}{commonTags.length ? <QuickTagGroup label="常用标签" tags={commonTags.slice(0, 12)} disabled={!hasCurrentVideo || isTagSuggestionLoading} onQuickAddTag={onQuickAddTag} /> : null}{allTags.length ? <div className="all-tags-browser"><button className="all-tags-toggle" type="button" onClick={() => setShowAllTags(true)}><span><Tags size={14} aria-hidden="true" />浏览全部标签</span><small>{allTags.length} 个<ChevronRight size={14} aria-hidden="true" /></small></button></div> : null}</section> : null}
+                  </>}
                 </section>
               ) : activeTask === "nfo" ? <NfoTagCandidatePicker candidates={nfoTagCandidates} isPending={isTagSuggestionLoading} resetKey={`${currentVideoId}:${isOpen ? "open" : "closed"}`} onAdd={onAddNfoTags} /> : (
                 <section className="actor-workspace-panel" aria-labelledby="actor-panel-title">
-                  <div className="actor-panel-heading"><div><span className="tag-section-kicker">人物关联</span><h3 id="actor-panel-title">当前名单 · {actorSource}</h3><p>{actorDraftMode === "manual" ? "修改将在保存后作为人工名单使用" : "当前名单来自自动识别"}</p></div>{actorDraftMode === "manual" ? <button className="secondary-button compact-button" type="button" onClick={onRestoreAutomaticActors}><RotateCcw size={14} aria-hidden="true" />恢复自动</button> : null}</div>
-                  {selectedActors.length ? <div className={`selected-actor-tray${showSelectedActors ? " expanded" : ""}`}>{(showSelectedActors ? selectedActors : selectedActors.slice(0, 8)).map((actor) => <span className="actor-chip" key={actor.id}><UserRound size={13} aria-hidden="true" />{actor.name}<button type="button" aria-label={`移除演员 ${actor.name}`} onClick={() => changeActors(currentActorIds.filter((actorId) => actorId !== actor.id))}><X size={12} /></button></span>)}</div> : <div className="tag-panel-empty">暂未选择演员</div>}{selectedActors.length > 8 ? <button className="expand-inline-button" type="button" onClick={() => setShowSelectedActors((open) => !open)}>{showSelectedActors ? "收起名单" : `其余 ${selectedActors.length - 8} 位`}</button> : null}
+                  <div className="actor-panel-heading"><div><span className="tag-section-kicker">人物关联</span><h3 id="actor-panel-title">演员管理</h3><p>{actorDraftMode === "manual" ? "修改将在保存后作为人工名单使用" : "当前名单来自自动识别"}</p></div>{actorDraftMode === "manual" ? <button className="secondary-button compact-button" type="button" onClick={onRestoreAutomaticActors}><RotateCcw size={14} aria-hidden="true" />恢复自动</button> : null}</div>
+                  <section className="selected-actor-section" aria-labelledby="current-actors-title"><div className="selected-actor-heading"><div><span className="tag-section-kicker">当前名单</span><h3 id="current-actors-title">当前演员 <small>（{currentActorIds.length}）</small></h3></div><span className="actor-source-badge">{actorSource}</span></div>{missingActorIds.length ? <div className="actor-data-warning" role="alert">有 {missingActorIds.length} 个演员资料无法读取：{missingActorIds.join("、")}。请检查演员数据。</div> : null}{selectedActorProfiles.length ? <div className="selected-actor-tray">{selectedActorProfiles.map((actor, index) => actor ? <span className="actor-chip" key={actor.id}><UserRound size={13} aria-hidden="true" />{actor.name}<button type="button" aria-label={`移除演员 ${actor.name}`} onClick={() => changeActors(currentActorIds.filter((actorId) => actorId !== actor.id))}><X size={12} /></button></span> : <span className="actor-chip actor-chip-missing" key={`missing:${currentActorIds[index]}`}><UserRound size={13} aria-hidden="true" />资料缺失 · {currentActorIds[index]}</span>)}</div> : <div className="tag-panel-empty">暂未选择演员</div>}</section>
                   <form className="actor-search-composer" onSubmit={(event) => event.preventDefault()}><div className="tag-composer-input-wrap"><Search size={16} aria-hidden="true" /><input value={actorQuery} maxLength={120} placeholder="搜索姓名、别名或拼音" onChange={(event) => { setActorQuery(event.target.value); setActorResultLimit(20); }} disabled={!hasCurrentVideo} aria-label="搜索演员" /></div><button className="primary-button" type="button" onClick={createActor} disabled={!normalizedActorQuery || Boolean(actorMatches.length) || !hasCurrentVideo}><Plus size={15} aria-hidden="true" />新增</button></form>
                   {showActorNotice ? <div className="actor-mode-notice" role="status">修改后将改为人工维护，继续操作即可。</div> : null}
-                  {normalizedActorQuery ? <section className="actor-result-section" aria-label="演员搜索结果"><div className="tag-panel-subheading"><div><span className="tag-section-kicker">本地索引</span><h3>搜索结果 <small>{actorMatches.length}</small></h3></div></div>{actorMatches.length ? <div className="actor-result-list custom-scrollbar">{actorMatches.slice(0, actorResultLimit).map(({ actor, reason }) => <button className="actor-result-row" key={actor.id} type="button" onClick={() => { changeActors([...currentActorIds, actor.id]); setActorQuery(""); }}><span className="actor-result-main"><strong>{actor.name}</strong><small>{reason}</small></span><Plus size={15} aria-hidden="true" /></button>)}{actorMatches.length > actorResultLimit ? <button className="expand-inline-button" type="button" onClick={() => setActorResultLimit((limit) => limit + 20)}>继续显示 20 条</button> : null}</div> : <div className="actor-create-empty"><span>没有匹配演员</span><button className="secondary-button" type="button" onClick={createActor}>新增演员“{actorQuery.trim()}”</button></div>}</section> : <><ActorSuggestionGroup title="NFO 建议" actors={nfoActors} emptyText="当前 NFO 没有新的演员建议" onAdd={(actorId) => changeActors([...currentActorIds, actorId])} /><ActorSuggestionGroup title="最近使用" actors={recentActors} emptyText="暂无最近使用演员，请搜索姓名、别名或拼音" onAdd={(actorId) => changeActors([...currentActorIds, actorId])} /></>}
+                  {normalizedActorQuery ? <section className="actor-result-section" aria-label="演员搜索结果"><div className="tag-panel-subheading"><div><span className="tag-section-kicker">本地索引</span><h3>搜索结果 <small>{actorMatches.length}</small></h3></div></div>{actorMatches.length ? <div className="actor-result-list custom-scrollbar">{actorMatches.slice(0, actorResultLimit).map(({ actor, reason }) => <button className="actor-result-row" key={actor.id} type="button" onClick={() => { changeActors([...currentActorIds, actor.id]); setActorQuery(""); }}><span className="actor-result-main"><strong>{actor.name}</strong><small>{reason}</small></span><Plus size={15} aria-hidden="true" /></button>)}{actorMatches.length > actorResultLimit ? <button className="expand-inline-button" type="button" onClick={() => setActorResultLimit((limit) => limit + 20)}>继续显示 20 条</button> : null}</div> : <div className="actor-create-empty"><span>没有匹配演员</span><button className="secondary-button" type="button" onClick={createActor}>新增演员“{actorQuery.trim()}”</button></div>}</section> : <><ActorSuggestionGroup title="NFO 建议" actors={nfoActors} emptyText="当前 NFO 没有新的演员建议" onAdd={(actorId) => changeActors([...currentActorIds, actorId])} /><ActorSuggestionGroup title="近期更新" actors={recentActors} emptyText="暂无近期更新演员，请搜索姓名、别名或拼音" onAdd={(actorId) => changeActors([...currentActorIds, actorId])} /></>}
                 </section>
               )}
             </main>
@@ -490,6 +500,10 @@ export function TagDialog({
 
 function TaskTab({ active, count, id, label, onClick, onKeyDown, panelId }: { active: boolean; count: number; id: string; label: string; onClick: () => void; onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => void; panelId: string }) {
   return <button aria-controls={panelId} aria-selected={active} className={`tag-task-tab${active ? " active" : ""}`} id={id} role="tab" type="button" onClick={onClick} onKeyDown={onKeyDown}><span>{label}</span><b>{count}</b></button>;
+}
+
+function AllTagsWorkspaceView({ allTags, hasCurrentVideo, isTagSuggestionLoading, onBack, onQueryChange, onQuickAddTag, query, totalCount }: { allTags: Array<{ label: string; count: number }>; hasCurrentVideo: boolean; isTagSuggestionLoading: boolean; onBack: () => void; onQueryChange: (value: string) => void; onQuickAddTag: (tag: string) => void; query: string; totalCount: number }) {
+  return <div className="all-tags-workspace-view"><div className="all-tags-view-heading"><button className="text-button all-tags-back-button" type="button" onClick={onBack}><ArrowLeft size={14} aria-hidden="true" />返回标签工作台</button><div><span className="tag-section-kicker">全库索引</span><h3 id="tag-panel-title">全部标签 <small>{totalCount}</small></h3></div></div><label className="inline-search-field all-tags-search-field"><Search size={14} aria-hidden="true" /><input className="all-tags-search-input" value={query} placeholder="搜索全部标签" onChange={(event) => onQueryChange(event.target.value)} /></label>{allTags.length ? <div className="all-tags-list">{allTags.map((tag) => <button className="quick-tag-chip" key={normalizeTagKey(tag.label)} type="button" disabled={!hasCurrentVideo || isTagSuggestionLoading} onClick={() => onQuickAddTag(tag.label)}><span>{tag.label}</span><small>{tag.count ? `${tag.count} 部` : "未统计"}</small></button>)}</div> : <div className="tag-panel-empty">没有匹配的标签。</div>}</div>;
 }
 
 function QuickTagGroup({ disabled, label, onQuickAddTag, tags }: { disabled: boolean; label: string; onQuickAddTag: (tag: string) => void; tags: Array<{ label: string; count: number }> }) {
