@@ -4,7 +4,7 @@ import { memo, useCallback, useSyncExternalStore, type KeyboardEvent as ReactKey
 import { RatingChip, TagChips } from "./MetadataChips";
 import { formatFileSize, formatModifiedTime, formatTime } from "./playerFormatUtils";
 import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore, VideoVersionRelationMember } from "./playerTypes";
-import { createVideoStatsKey, type DuplicatePlaylistVideoMeta } from "./playerUiState";
+import { createVideoStatsKey, formatNfoReleaseDate, type DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 
@@ -248,6 +248,7 @@ function getPlaylistSortMeta(video: VideoItem, stats: VideoStatsStore[string] | 
   if (mode === "name") return `文件名 ${video.name}`;
   if (mode === "path") return `路径 ${video.relativePath}`;
   if (mode === "modified") return `修改时间 ${formatModifiedTime(video.lastModified)}`;
+  if (mode === "releaseDate") return `发行日期 ${formatNfoReleaseDate(video.nfoMetadata?.releaseDate) || "未知"}`;
   if (mode === "playedDuration") return `播放时长 ${formatTime(stats?.totalPlayedSeconds ?? 0)}`;
   if (mode === "playIntensity") {
     const duration = stats?.durationSeconds || video.duration || 0;
