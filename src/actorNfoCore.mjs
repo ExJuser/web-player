@@ -1,6 +1,9 @@
 export const maxActorNfoBytes = 2 * 1024 * 1024;
 export const maxActorsPerVideo = 100;
 export const maxActorNameLength = 120;
+export const maxNfoTags = 100;
+export const maxNfoGenres = 100;
+export const maxNfoTagLength = 120;
 
 const namedEntities = {
   amp: "&",
@@ -31,14 +34,21 @@ function decodeXmlEntities(value) {
     const normalized = entity.toLowerCase();
     if (normalized.startsWith("#x")) {
       const codePoint = Number.parseInt(normalized.slice(2), 16);
-      return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : match;
+      return isValidXmlCodePoint(codePoint) ? String.fromCodePoint(codePoint) : match;
     }
     if (normalized.startsWith("#")) {
       const codePoint = Number.parseInt(normalized.slice(1), 10);
-      return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : match;
+      return isValidXmlCodePoint(codePoint) ? String.fromCodePoint(codePoint) : match;
     }
     return namedEntities[normalized] ?? match;
   });
+}
+
+function isValidXmlCodePoint(codePoint) {
+  return Number.isInteger(codePoint)
+    && codePoint >= 0
+    && codePoint <= 0x10ffff
+    && !(codePoint >= 0xd800 && codePoint <= 0xdfff);
 }
 
 function readElementText(block, elementName) {
@@ -48,6 +58,32 @@ function readElementText(block, elementName) {
     .normalize("NFKC")
     .replace(/\s+/gu, " ")
     .trim();
+}
+
+function normalizeNfoTagKey(value) {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, "")
+    .trim();
+}
+
+function readElementTexts(block, elementName, limit) {
+  const values = [];
+  const seen = new Set();
+  const expression = new RegExp(String.raw`<${elementName}(?:\s[^>]*)?>([\s\S]*?)<\/${elementName}\s*>`, "giu");
+  for (const match of block.matchAll(expression)) {
+    const value = decodeXmlEntities(match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/giu, "$1").replace(/<[^>]+>/gu, ""))
+      .normalize("NFKC")
+      .replace(/\s+/gu, " ")
+      .trim();
+    const key = normalizeNfoTagKey(value);
+    if (!key || value.length > maxNfoTagLength || seen.has(key)) continue;
+    seen.add(key);
+    values.push(value);
+    if (values.length >= limit) break;
+  }
+  return values;
 }
 
 function decodeNfoBytes(bytes) {
@@ -65,17 +101,7 @@ function decodeNfoBytes(bytes) {
   return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 }
 
-export function parseActorNfoBytes(input, fileName = "") {
-  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input ?? 0);
-  if (bytes.byteLength > maxActorNfoBytes) {
-    return { fileName, names: [], status: "tooLarge" };
-  }
-
-  const xml = decodeNfoBytes(bytes).replace(/^\uFEFF/u, "");
-  if (!xml.trim() || /<!DOCTYPE|<!ENTITY/iu.test(xml)) {
-    return { fileName, names: [], status: "invalid" };
-  }
-
+function parseActorHintsFromXml(xml, fileName) {
   const blocks = Array.from(xml.matchAll(/<actor(?:\s[^>]*)?>([\s\S]*?)<\/actor\s*>/giu));
   if (!blocks.length) {
     return {
@@ -99,6 +125,107 @@ export function parseActorNfoBytes(input, fileName = "") {
   }
 
   return { fileName, names, status: names.length ? "parsed" : "noActors" };
+}
+
+function createNfoParseResult(fileName, status) {
+  return {
+    actorHints: { fileName, names: [], status },
+    metadata: { fileName, status, tags: [], genres: [] },
+  };
+}
+
+function readSupportedRootBody(xml) {
+  const rootMatch = xml.match(/<(movie|episodedetails|musicvideo)(?:\s[^>]*)?\/?\s*>/iu);
+  if (!rootMatch) return null;
+  if (/\/\s*>$/u.test(rootMatch[0])) return "";
+  const rootName = rootMatch[1];
+  const bodyMatch = xml.slice(rootMatch.index + rootMatch[0].length)
+    .match(new RegExp(String.raw`([\s\S]*)<\/${rootName}\s*>`, "iu"));
+  return bodyMatch ? bodyMatch[1] : null;
+}
+
+function removeActorBlocks(block) {
+  return block.replace(/<actor(?:\s[^>]*)?>[\s\S]*?<\/actor\s*>/giu, "");
+}
+
+function isLeapYear(year) {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+}
+
+function isValidDateParts(year, month, day) {
+  if (month < 1 || month > 12) return false;
+  if (day === undefined) return true;
+  const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day >= 1 && day <= daysInMonth[month - 1];
+}
+
+export function parseVideoNfoReleaseDate(value, source) {
+  const raw = String(value ?? "").trim();
+  if (!raw || !["releasedate", "release", "premiered", "year"].includes(source)) return undefined;
+  const match = raw.match(/^(\d{4})(?:[-\/.](\d{1,2})(?:[-\/.](\d{1,2}))?)?(?:(?:T|\s)\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/iu);
+  if (!match) return undefined;
+  const year = Number(match[1]);
+  const month = match[2] ? Number(match[2]) : undefined;
+  const day = match[3] ? Number(match[3]) : undefined;
+  if (year < 1000 || year > 9999 || (month !== undefined && !isValidDateParts(year, month, day))) return undefined;
+  if (day !== undefined && month === undefined) return undefined;
+  const precision = day !== undefined ? "day" : month !== undefined ? "month" : "year";
+  const normalizedValue = precision === "day"
+    ? `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+    : precision === "month"
+      ? `${year}-${String(month).padStart(2, "0")}`
+      : String(year);
+  return {
+    value: normalizedValue,
+    sortKey: year * 10000 + (month ?? 1) * 100 + (day ?? 1),
+    precision,
+    source,
+  };
+}
+
+export function parseVideoNfoBytes(input, fileName = "") {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input ?? 0);
+  if (bytes.byteLength > maxActorNfoBytes) return createNfoParseResult(fileName, "tooLarge");
+
+  const xml = decodeNfoBytes(bytes).replace(/^\uFEFF/u, "");
+  if (!xml.trim() || /<!DOCTYPE|<!ENTITY/iu.test(xml)) return createNfoParseResult(fileName, "invalid");
+
+  const actorHints = parseActorHintsFromXml(xml, fileName);
+  const movieBody = readSupportedRootBody(xml);
+  if (movieBody === null || actorHints.status === "invalid") {
+    return { actorHints, metadata: { fileName, status: "invalid", tags: [], genres: [] } };
+  }
+
+  const metadataBody = removeActorBlocks(movieBody);
+  const tags = readElementTexts(metadataBody, "tag", maxNfoTags);
+  const genres = readElementTexts(metadataBody, "genre", maxNfoGenres);
+  const dateFields = [
+    ["releasedate", "releasedate"],
+    ["release", "release"],
+    ["premiered", "premiered"],
+    ["year", "year"],
+  ];
+  let releaseDate;
+  for (const [fieldName, source] of dateFields) {
+    releaseDate = readElementTexts(metadataBody, fieldName, maxNfoTags)
+      .map((dateValue) => parseVideoNfoReleaseDate(dateValue, source))
+      .find(Boolean);
+    if (releaseDate) break;
+  }
+  return {
+    actorHints,
+    metadata: {
+      fileName,
+      status: "parsed",
+      tags,
+      genres,
+      ...(releaseDate ? { releaseDate } : {}),
+    },
+  };
+}
+
+export function parseActorNfoBytes(input, fileName = "") {
+  return parseVideoNfoBytes(input, fileName).actorHints;
 }
 
 function normalizeFileStem(fileName) {

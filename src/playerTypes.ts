@@ -51,6 +51,7 @@ export type VideoItem = {
   playbackSource?: "browser" | "server";
   playability?: VideoPlayability;
   actorHints?: VideoActorHints;
+  nfoMetadata?: VideoNfoMetadata;
 };
 
 export type VideoVersionRole = "original" | "edit" | "restored";
@@ -79,6 +80,24 @@ export type VideoActorHints = {
   fileName: string;
   names: string[];
   status: VideoActorNfoStatus;
+};
+
+export type VideoNfoStatus = "parsed" | "invalid" | "tooLarge";
+export type VideoNfoTagSource = "tag" | "genre";
+export type VideoNfoReleaseDateSource = "releasedate" | "release" | "premiered" | "year";
+export type VideoNfoDatePrecision = "day" | "month" | "year";
+export type VideoNfoReleaseDate = {
+  value: string;
+  sortKey: number;
+  precision: VideoNfoDatePrecision;
+  source: VideoNfoReleaseDateSource;
+};
+export type VideoNfoMetadata = {
+  fileName: string;
+  status: VideoNfoStatus;
+  tags: string[];
+  genres: string[];
+  releaseDate?: VideoNfoReleaseDate;
 };
 
 export type ActorAlias = {
@@ -392,6 +411,7 @@ export type PlaylistSortMode =
   | "name"
   | "path"
   | "modified"
+  | "releaseDate"
   | "size"
   | "playedDuration"
   | "playIntensity"

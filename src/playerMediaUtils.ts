@@ -120,6 +120,23 @@ function isStatsPlaylistSortMode(mode: PlaylistSortMode) {
   return mode === "playedDuration" || mode === "playIntensity" || mode === "playCount" || mode === "emissionCount";
 }
 
+function getReleaseDateSortKey(video: VideoItem) {
+  return video.nfoMetadata?.releaseDate?.sortKey ?? null;
+}
+
+export function sortVideosByReleaseDate(videos: VideoItem[], isReversed: boolean) {
+  const dated: VideoItem[] = [];
+  const undated: VideoItem[] = [];
+  videos.forEach((video) => (getReleaseDateSortKey(video) === null ? undated : dated).push(video));
+  dated.sort((a, b) => {
+    const aKey = getReleaseDateSortKey(a) ?? 0;
+    const bKey = getReleaseDateSortKey(b) ?? 0;
+    return (isReversed ? aKey - bKey : bKey - aKey) || compareNaturalRelativePath(a.relativePath, b.relativePath);
+  });
+  undated.sort((a, b) => compareNaturalRelativePath(a.relativePath, b.relativePath));
+  return [...dated, ...undated];
+}
+
 type FilenameSeriesCounts = ReadonlyMap<string, number>;
 
 function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, statsStore: VideoStatsStore, filenameSeriesCounts?: FilenameSeriesCounts) {
@@ -155,6 +172,7 @@ function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, stats
 }
 
 export function getSortedVideos(videos: VideoItem[], mode: PlaylistSortMode, isReversed: boolean, statsStore: VideoStatsStore = {}) {
+  if (mode === "releaseDate") return sortVideosByReleaseDate(videos, isReversed);
   const filenameSeriesCounts = new Map<string, number>();
   if (mode === "name") {
     videos.forEach((video) => {
@@ -169,6 +187,26 @@ export function getSortedVideos(videos: VideoItem[], mode: PlaylistSortMode, isR
 // 只需要排序结果首元素时（如初始选中第 1 个视频），用 O(n) 单遍求最值代替 O(n log n) 全量排序。
 // 2 万视频规模下全量排序约 240-360ms，单遍求首元素只需约 1/14 的比较次数。
 export function getFirstSortedVideo(videos: VideoItem[], mode: PlaylistSortMode, isReversed: boolean, statsStore: VideoStatsStore = {}) {
+  if (mode === "releaseDate") {
+    let bestDated: VideoItem | null = null;
+    let firstUndated: VideoItem | null = null;
+    for (const video of videos) {
+      if (getReleaseDateSortKey(video) === null) {
+        if (!firstUndated || compareNaturalRelativePath(video.relativePath, firstUndated.relativePath) < 0) firstUndated = video;
+        continue;
+      }
+      if (!bestDated) {
+        bestDated = video;
+        continue;
+      }
+      const comparison = compareNaturalRelativePath(video.relativePath, bestDated.relativePath);
+      const videoDate = getReleaseDateSortKey(video) ?? 0;
+      const bestDate = getReleaseDateSortKey(bestDated) ?? 0;
+      if ((isReversed ? videoDate < bestDate : videoDate > bestDate)
+        || (videoDate === bestDate && comparison < 0)) bestDated = video;
+    }
+    return bestDated ?? firstUndated;
+  }
   const filenameSeriesCounts = new Map<string, number>();
   if (mode === "name") {
     videos.forEach((video) => {

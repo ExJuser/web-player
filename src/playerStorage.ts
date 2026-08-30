@@ -37,7 +37,14 @@ import type {
   WatchActivityItem,
   WatchActivityStore
 } from "./playerTypes";
-import { isUnknownActorName, normalizeActorKey } from "./actorNfoCore.mjs";
+import {
+  isUnknownActorName,
+  maxNfoGenres,
+  maxNfoTagLength,
+  maxNfoTags,
+  normalizeActorKey,
+  parseVideoNfoReleaseDate,
+} from "./actorNfoCore.mjs";
 import { playbackHistoryBucketCount } from "./playbackHistory";
 import { normalizeTagKey as normalizeVideoTagKey } from "./tagUtils";
 
@@ -74,7 +81,7 @@ import { hashString, sanitizeLibraryName } from "./playerLibraryUtils";
 import { createWatchActivityKey, isValidWatchActivityDate } from "./watchActivityInsights";
 
 const LEGACY_THUMBNAIL_STORE_NAME = "thumbnails";
-export const mediaRootScanCacheVersion = 3;
+export const mediaRootScanCacheVersion = 4;
 
 export function createProgress(currentTime: number, duration: number, completed = false): PlaybackProgress | null {
   if (!Number.isFinite(currentTime) || !Number.isFinite(duration)) return null;
@@ -459,7 +466,6 @@ function parsePersistedDuplicatePair(source: unknown): PersistedDuplicateVideoPa
   ) {
     return null;
   }
-
   return {
     key: pair.key,
     aId: pair.aId,
@@ -840,6 +846,7 @@ function parseCachedServerVideo(source: unknown): VideoItem | null {
   ) {
     return null;
   }
+  const parsedNfoMetadata = parseVideoNfoMetadata(video.nfoMetadata);
 
   return {
     id: video.id,
@@ -854,12 +861,63 @@ function parseCachedServerVideo(source: unknown): VideoItem | null {
     ...(typeof video.fanartUrl === "string" && video.fanartUrl.trim() ? { fanartUrl: video.fanartUrl } : {}),
     ...(typeof video.thumbUrl === "string" && video.thumbUrl.trim() ? { thumbUrl: video.thumbUrl } : {}),
     ...(parseVideoActorHints(video.actorHints) ? { actorHints: parseVideoActorHints(video.actorHints)! } : {}),
+    ...(parsedNfoMetadata ? { nfoMetadata: parsedNfoMetadata } : {}),
     ...(parseFiniteNumber(video.duration) > 0 ? { duration: parseFiniteNumber(video.duration) } : {}),
     ...(parseFiniteNumber(video.width) > 0 ? { width: parseFiniteNumber(video.width) } : {}),
     ...(parseFiniteNumber(video.height) > 0 ? { height: parseFiniteNumber(video.height) } : {}),
     ...(video.playability && typeof video.playability === "object" && !Array.isArray(video.playability)
       ? { playability: video.playability as VideoItem["playability"] }
       : {}),
+  };
+}
+
+function parseCachedNfoLabels(source: unknown, limit: number) {
+  if (!Array.isArray(source) || source.length > limit) return null;
+  const labels: string[] = [];
+  const seen = new Set<string>();
+  for (const value of source) {
+    if (typeof value !== "string") continue;
+    const label = value.normalize("NFKC").replace(/\s+/gu, " ").trim();
+    const key = normalizeVideoTagKey(label);
+    if (!key || label.length > maxNfoTagLength || seen.has(key)) continue;
+    seen.add(key);
+    labels.push(label);
+  }
+  return labels;
+}
+
+export function parseVideoNfoMetadata(source: unknown): VideoItem["nfoMetadata"] | null {
+  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
+  const metadata = source as Partial<NonNullable<VideoItem["nfoMetadata"]>>;
+  if (
+    typeof metadata.fileName !== "string" ||
+    (metadata.status !== "parsed" && metadata.status !== "invalid" && metadata.status !== "tooLarge")
+  ) return null;
+  const tags = parseCachedNfoLabels(metadata.tags, maxNfoTags);
+  const genres = parseCachedNfoLabels(metadata.genres, maxNfoGenres);
+  if (!tags || !genres) return null;
+
+  let releaseDate: NonNullable<VideoItem["nfoMetadata"]>["releaseDate"];
+  if (metadata.releaseDate !== undefined) {
+    if (!metadata.releaseDate || typeof metadata.releaseDate !== "object" || Array.isArray(metadata.releaseDate)) return null;
+    const candidate = metadata.releaseDate;
+    if (
+      typeof candidate.value !== "string" ||
+      (candidate.precision !== "day" && candidate.precision !== "month" && candidate.precision !== "year") ||
+      (candidate.source !== "releasedate" && candidate.source !== "release" && candidate.source !== "premiered" && candidate.source !== "year") ||
+      !Number.isInteger(candidate.sortKey)
+    ) return null;
+    const normalized = parseVideoNfoReleaseDate(candidate.value, candidate.source);
+    if (!normalized || normalized.value !== candidate.value || normalized.precision !== candidate.precision || normalized.sortKey !== candidate.sortKey) return null;
+    releaseDate = normalized;
+  }
+
+  return {
+    fileName: metadata.fileName,
+    status: metadata.status,
+    tags,
+    genres,
+    ...(releaseDate ? { releaseDate } : {}),
   };
 }
 
@@ -996,6 +1054,7 @@ function serializeCachedMediaRootScan(scan: CachedMediaRootScan): CachedMediaRoo
       height: video.height,
       playability: video.playability,
       actorHints: video.actorHints,
+      nfoMetadata: video.nfoMetadata,
     })),
     subtitles: scan.subtitles.map((subtitle) => ({
       id: subtitle.id,

@@ -1,7 +1,7 @@
 import { access, readFile, readdir, realpath, rm, rmdir, stat } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import path from "node:path";
-import { createMatchingNfoNameLookup, maxActorNfoBytes, parseActorNfoBytes } from "../src/actorNfoCore.mjs";
+import { createMatchingNfoNameLookup, maxActorNfoBytes, parseVideoNfoBytes } from "../src/actorNfoCore.mjs";
 import { hashValue } from "./hashUtils.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 
@@ -14,7 +14,7 @@ const fileOperationConcurrency = Math.min(8, Math.max(2, availableParallelism())
 let activeFileOperations = 0;
 const pendingFileOperations = [];
 const ignoredVideoBasenames = new Set(["theme_video", "trailer"]);
-const mediaScanDirectoryCacheVersion = 2;
+const mediaScanDirectoryCacheVersion = 3;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。
@@ -403,11 +403,15 @@ export async function scanMediaRoot(root, options = {}) {
             const nfoPath = path.join(directory, nfoName);
             const nfoStat = fingerprintStatsByName.get(nfoName)?.value
               ?? await runWithFileOperationSlot(() => stat(nfoPath));
-            video.actorHints = nfoStat.size > maxActorNfoBytes
-              ? { fileName: nfoName, names: [], status: "tooLarge" }
-              : parseActorNfoBytes(await runWithFileOperationSlot(() => readFile(nfoPath)), nfoName);
+            const parsedNfo = nfoStat.size > maxActorNfoBytes
+              ? parseVideoNfoBytes(new Uint8Array(maxActorNfoBytes + 1), nfoName)
+              : parseVideoNfoBytes(await runWithFileOperationSlot(() => readFile(nfoPath)), nfoName);
+            video.actorHints = parsedNfo.actorHints;
+            video.nfoMetadata = parsedNfo.metadata;
           } catch {
-            video.actorHints = { fileName: nfoName, names: [], status: "invalid" };
+            const parsedNfo = parseVideoNfoBytes(new Uint8Array(), nfoName);
+            video.actorHints = parsedNfo.actorHints;
+            video.nfoMetadata = parsedNfo.metadata;
           }
         }
         if (typeof options.createVideoPlayability === "function") {

@@ -138,6 +138,12 @@ test("collects actors only from a same-basename browser nfo", async () => {
     const batches = [];
     for await (const batch of browserMediaScan.collectVideos(directory, "root-a")) batches.push(batch);
     assert.deepEqual(batches[0].videos[0].actorHints, { fileName: "movie.NFO", names: ["Actor A", "Actor B"], status: "parsed" });
+    assert.deepEqual(batches[0].videos[0].nfoMetadata, {
+      fileName: "movie.NFO",
+      status: "parsed",
+      tags: [],
+      genres: [],
+    });
   } finally {
     URL.createObjectURL = originalCreateObjectUrl;
   }

@@ -22,6 +22,23 @@ test("normalizes tags for stable matching without replacing display text", () =>
   assert.equal(tagUtils.normalizeTagKey("美 腿"), "美腿");
 });
 
+test("creates nfo tag candidates with cross-source deduplication and existing matches", () => {
+  assert.deepEqual(tagUtils.createNfoTagCandidates({
+    metadata: {
+      fileName: "movie.nfo",
+      status: "parsed",
+      tags: ["剧情", "收藏"],
+      genres: ["剧情", "动作"],
+    },
+    currentTags: ["收藏"],
+    systemTags: ["动作"],
+  }), [
+    { key: "剧情", label: "剧情", sources: ["tag", "genre"], isAlreadyAdded: false },
+    { key: "收藏", label: "收藏", sources: ["tag"], isAlreadyAdded: true },
+    { key: "动作", label: "动作", sources: ["genre"], isAlreadyAdded: true },
+  ]);
+});
+
 test("createTagCoverageStats dedupes per item and sorts by usage", () => {
   const items = [
     { id: "a", tags: ["动作", "悬疑", "动作"] },
@@ -182,6 +199,19 @@ test("tag addition plans handle empty input and skipped prompts", () => {
   assert.equal(plan.status, "ready");
   assert.equal(plan.offlineSuggestion, null);
   assert.deepEqual(plan.nextTags, ["长镜头感"]);
+});
+
+test("keeps spaces inside each incoming tag when creating an addition plan", () => {
+  const plan = tagUtils.createTagAdditionPlan({
+    allTags: [],
+    existingVideoTags: [],
+    incomingTags: ["Sci-Fi & Fantasy"],
+    isKnownActorName: () => false,
+    mergeDecisions: {},
+    skipPrompt: true,
+  });
+
+  assert.deepEqual(plan.nextTags, ["Sci-Fi & Fantasy"]);
 });
 
 test("sorts tag input suggestions by match quality, usage, and label", () => {

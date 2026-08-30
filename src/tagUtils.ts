@@ -1,5 +1,5 @@
 import { getSubtitlePathMatchPriority } from "./playerLibraryUtils";
-import type { RecentVideoTag, SubtitleItem, VideoItem, VideoTagStore } from "./playerTypes";
+import type { RecentVideoTag, SubtitleItem, VideoItem, VideoNfoMetadata, VideoNfoTagSource, VideoTagStore } from "./playerTypes";
 
 // pinyin-pro（约 550KB）按需加载：避免进入主包，仅在标签输入需要拼音匹配时
 // 动态 import 并缓存；未加载完成时拼音匹配降级为空（中文/文本匹配不受影响）。
@@ -55,6 +55,42 @@ export type TagSearchIndexEntry = TagInputSuggestion & {
   fullPinyin: string;
   initials: string;
 };
+
+export type NfoTagCandidate = {
+  key: string;
+  label: string;
+  sources: VideoNfoTagSource[];
+  isAlreadyAdded: boolean;
+};
+
+export function createNfoTagCandidates(input: {
+  metadata?: VideoNfoMetadata;
+  currentTags: string[];
+  systemTags: string[];
+}): NfoTagCandidate[] {
+  if (!input.metadata || input.metadata.status !== "parsed") return [];
+  const existingKeys = new Set([...input.currentTags, ...input.systemTags].map(normalizeTagKey).filter(Boolean));
+  const candidates = new Map<string, NfoTagCandidate>();
+  ([("tag" as const), ("genre" as const)] as const).forEach((source) => {
+    const values = source === "tag" ? input.metadata?.tags : input.metadata?.genres;
+    values?.forEach((label) => {
+      const key = normalizeTagKey(label);
+      if (!key) return;
+      const existing = candidates.get(key);
+      if (existing) {
+        if (!existing.sources.includes(source)) existing.sources.push(source);
+        return;
+      }
+      candidates.set(key, {
+        key,
+        label,
+        sources: [source],
+        isAlreadyAdded: existingKeys.has(key),
+      });
+    });
+  });
+  return Array.from(candidates.values());
+}
 
 export function createAvailableTagViews({
   currentTags,
@@ -269,7 +305,14 @@ export function createTagAdditionPlan({
   mergeDecisions: TagMergeDecisionStore;
   skipPrompt?: boolean;
 }) {
-  const parsedIncomingTags = parseTagInput(incomingTags.join(" "));
+  const seenIncomingKeys = new Set<string>();
+  const parsedIncomingTags = incomingTags.flatMap((tag) => {
+    const normalizedTag = tag.trim();
+    const key = normalizeTagKey(normalizedTag);
+    if (!key || seenIncomingKeys.has(key)) return [];
+    seenIncomingKeys.add(key);
+    return [normalizedTag];
+  });
   if (!parsedIncomingTags.length) return { status: "empty" as const };
 
   const { resolvedTags, unmatchedTags } = splitTagsByExistingMatch(parsedIncomingTags, allTags);

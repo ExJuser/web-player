@@ -302,6 +302,16 @@ export function useVideoTagController({
     void addTagsToCurrentVideo(parseTagInput(tagInput), { skipActorMatch: true, skipPrompt: true });
   }, [addTagsToCurrentVideo, isTagSuggestionLoading, tagInput]);
 
+  const addNfoTagsToCurrentVideo = useCallback(async (tags: string[]) => {
+    if (isTagSuggestionLoading) return;
+    setIsTagSuggestionLoading(true);
+    try {
+      await addTagsToCurrentVideo(tags, { skipActorMatch: true, markAsActor: false });
+    } finally {
+      setIsTagSuggestionLoading(false);
+    }
+  }, [addTagsToCurrentVideo, isTagSuggestionLoading, setIsTagSuggestionLoading]);
+
   useEffect(() => {
     setActiveTagSuggestionIndex(0);
   }, [activeTagInputSegment, setActiveTagSuggestionIndex, tagInputOptionCount]);
@@ -361,6 +371,7 @@ export function useVideoTagController({
     activeTagInputSegment,
     activeTagSuggestionId,
     addTagsToCurrentVideo,
+    addNfoTagsToCurrentVideo,
     allTags,
     applyTagMergeSuggestion,
     commonTags,

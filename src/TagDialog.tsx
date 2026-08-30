@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 
 import { ModalDialog } from "./ModalDialog";
 import type { ActorProfileStore, ActorSource } from "./playerTypes";
-import { normalizeTagKey, type TagInputSuggestion, type TagMergeSuggestion } from "./tagUtils";
+import { NfoTagCandidatePicker } from "./NfoTagCandidatePicker";
+import { normalizeTagKey, type NfoTagCandidate, type TagInputSuggestion, type TagMergeSuggestion } from "./tagUtils";
 
 type DialogOffset = {
   x: number;
@@ -29,6 +30,7 @@ type TagDialogProps = {
   currentVideoName: string;
   currentVideoTags: string[];
   systemTags: string[];
+  nfoTagCandidates: NfoTagCandidate[];
   commonTags: Array<{ label: string; count: number }>;
   allTags: Array<{ label: string; count: number }>;
   recentTags: Array<{ label: string; count: number }>;
@@ -49,6 +51,7 @@ type TagDialogProps = {
   hasCurrentVideo: boolean;
   onClose: () => void;
   onRemoveTag: (tag: string) => void;
+  onAddNfoTags: (tags: string[]) => void | Promise<void>;
   onQuickAddTag: (tag: string) => void;
   onSaveActors: (actorIds: string[], newActorName?: string) => void;
   onRestoreAutomaticActors: () => void;
@@ -77,6 +80,7 @@ export function TagDialog({
   currentVideoName,
   currentVideoTags,
   systemTags,
+  nfoTagCandidates,
   commonTags,
   allTags,
   recentTags,
@@ -97,6 +101,7 @@ export function TagDialog({
   hasCurrentVideo,
   onClose,
   onRemoveTag,
+  onAddNfoTags,
   onQuickAddTag,
   onSaveActors,
   onRestoreAutomaticActors,
@@ -228,6 +233,13 @@ export function TagDialog({
             <div className="ai-empty-state">当前视频还没有标签。</div>
           ) : null}
         </div>
+
+        <NfoTagCandidatePicker
+          candidates={nfoTagCandidates}
+          isPending={isTagSuggestionLoading}
+          resetKey={`${currentVideoId}:${isOpen ? "open" : "closed"}`}
+          onAdd={onAddNfoTags}
+        />
 
         <details className="tag-actor-editor">
           <summary className="tag-actor-editor-heading">

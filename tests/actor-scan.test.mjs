@@ -21,6 +21,12 @@ test("server media scan attaches actors from only the same-basename nfo", async 
     const result = await scanMediaRoot({ id: "special", label: "Test AV", path: root, source: "local" });
     assert.equal(result.videos.length, 1);
     assert.deepEqual(result.videos[0].actorHints, { fileName: "movie.NFO", names: ["Actor A"], status: "parsed" });
+    assert.deepEqual(result.videos[0].nfoMetadata, {
+      fileName: "movie.NFO",
+      status: "parsed",
+      tags: [],
+      genres: [],
+    });
     assert.equal(result.videos[0].posterUrl, "/api/media/special/movie-POSTER.jpg");
     assert.equal(result.videos[0].fanartUrl, "/api/media/special/movie-FANART.webp");
     assert.equal(result.videos[0].thumbUrl, "/api/media/special/movie-THUMB.png");

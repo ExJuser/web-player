@@ -342,7 +342,7 @@ import {
   type RatingFilterOperator,
   type RatingPlaylistMode,
 } from "./playerUiState";
-import { buildSubtitleSystemVideoTags, createTagCoverageStats, mergeVideoTagStores, normalizeTagKey } from "./tagUtils";
+import { buildSubtitleSystemVideoTags, createNfoTagCandidates, createTagCoverageStats, mergeVideoTagStores, normalizeTagKey } from "./tagUtils";
 import { formatTagExplorerSearchQuery, matchesTagExplorerSelection, type TagExplorerSelection } from "./tagExplorer";
 import type { PlaylistSearchRecord } from "./playerPlaylistSearch";
 import { useLibrarySearch } from "./useLibrarySearch";
@@ -1751,6 +1751,11 @@ export default function App() {
   const tagEditorVideo = tagEditorVideoId ? videoById.get(tagEditorVideoId) ?? null : currentVideo;
   const tagEditorTags = tagEditorVideo ? videoTags[tagEditorVideo.id] ?? [] : [];
   const tagEditorSystemTags = tagEditorVideo ? systemVideoTags[tagEditorVideo.id] ?? [] : [];
+  const nfoTagCandidates = useMemo(() => createNfoTagCandidates({
+    metadata: tagEditorVideo?.nfoMetadata,
+    currentTags: tagEditorTags,
+    systemTags: tagEditorSystemTags,
+  }), [tagEditorSystemTags, tagEditorTags, tagEditorVideo]);
   const tagEditorResolvedActors = useMemo(() => tagEditorVideo ? resolveVideoActors({
     video: tagEditorVideo,
     profiles: actorProfiles,
@@ -1828,6 +1833,7 @@ export default function App() {
     activeTagInputSegment,
     activeTagSuggestionId,
     addTagsToCurrentVideo,
+    addNfoTagsToCurrentVideo,
     allTags,
     applyTagMergeSuggestion,
     commonTags,
@@ -8252,6 +8258,7 @@ export default function App() {
       currentVideoName={tagEditorVideo?.name ?? ""}
       currentVideoTags={tagEditorTags}
       systemTags={tagEditorSystemTags}
+      nfoTagCandidates={nfoTagCandidates}
       commonTags={commonTags}
       allTags={allTags}
       recentTags={recentTags}
@@ -8272,6 +8279,7 @@ export default function App() {
       hasCurrentVideo={Boolean(tagEditorVideo)}
       onClose={() => setIsTagDialogOpen(false)}
       onRemoveTag={removeTagFromCurrentVideo}
+      onAddNfoTags={(tags) => void addNfoTagsToCurrentVideo(tags)}
       onQuickAddTag={(tag) => void addTagsToCurrentVideo([tag])}
       onSaveActors={saveTagEditorActorOverride}
       onRestoreAutomaticActors={restoreTagEditorActors}

@@ -51,6 +51,20 @@ test("sorts playlist entries by stats modes with path fallback", () => {
   );
 });
 
+test("sorts release dates with missing values always last and stable paths", () => {
+  const videos = [
+    createVideo({ id: "undated", relativePath: "Z/undated.mp4" }),
+    createVideo({ id: "old", relativePath: "B/old.mp4", nfoMetadata: { status: "parsed", fileName: "old.nfo", tags: [], genres: [], releaseDate: { value: "2024", sortKey: 20240101, precision: "year", source: "year" } } }),
+    createVideo({ id: "same-b", relativePath: "B/same-b.mp4", nfoMetadata: { status: "parsed", fileName: "same-b.nfo", tags: [], genres: [], releaseDate: { value: "2025-08", sortKey: 20250801, precision: "month", source: "release" } } }),
+    createVideo({ id: "same-a", relativePath: "A/same-a.mp4", nfoMetadata: { status: "parsed", fileName: "same-a.nfo", tags: [], genres: [], releaseDate: { value: "2025-08-30", sortKey: 20250830, precision: "day", source: "releasedate" } } }),
+  ];
+
+  assert.deepEqual(mediaUtils.getSortedVideos(videos, "releaseDate", false).map((video) => video.id), ["same-a", "same-b", "old", "undated"]);
+  assert.deepEqual(mediaUtils.getSortedVideos(videos, "releaseDate", true).map((video) => video.id), ["old", "same-b", "same-a", "undated"]);
+  assert.equal(mediaUtils.getFirstSortedVideo(videos, "releaseDate", false).id, "same-a");
+  assert.equal(mediaUtils.getFirstSortedVideo(videos, "releaseDate", true).id, "old");
+});
+
 test("getFirstSortedVideo matches the first element of getSortedVideos without sorting", () => {
   const videos = [
     createVideo({ id: "s10", name: "02.mp4", relativePath: "Show/S10/02.mp4", size: 300, lastModified: 30, duration: 100 }),

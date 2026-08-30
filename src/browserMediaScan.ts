@@ -15,7 +15,7 @@ import {
   shouldFilterLocalVideoFile,
 } from "./playerLibraryUtils";
 import { shouldFlushMediaScan } from "./playerMediaUtils";
-import { createMatchingNfoNameLookup, maxActorNfoBytes, parseActorNfoBytes } from "./actorNfoCore.mjs";
+import { createMatchingNfoNameLookup, maxActorNfoBytes, parseVideoNfoBytes } from "./actorNfoCore.mjs";
 
 export { collectVideosFromFiles } from "./browserFileMedia";
 
@@ -111,11 +111,15 @@ async function createBrowserDirectoryVideo(
   if (nfoEntry) {
     try {
       const nfoFile = await nfoEntry.getFile();
-      video.actorHints = nfoFile.size > maxActorNfoBytes
-        ? { fileName: nfoName ?? nfoEntry.name, names: [], status: "tooLarge" }
-        : parseActorNfoBytes(await nfoFile.arrayBuffer(), nfoName ?? nfoEntry.name);
+      const parsedNfo = nfoFile.size > maxActorNfoBytes
+        ? parseVideoNfoBytes(new Uint8Array(maxActorNfoBytes + 1), nfoName ?? nfoEntry.name)
+        : parseVideoNfoBytes(await nfoFile.arrayBuffer(), nfoName ?? nfoEntry.name);
+      video.actorHints = parsedNfo.actorHints;
+      video.nfoMetadata = parsedNfo.metadata;
     } catch {
-      video.actorHints = { fileName: nfoName ?? nfoEntry.name, names: [], status: "invalid" };
+      const parsedNfo = parseVideoNfoBytes(new Uint8Array(), nfoName ?? nfoEntry.name);
+      video.actorHints = parsedNfo.actorHints;
+      video.nfoMetadata = parsedNfo.metadata;
     }
   }
   return video;

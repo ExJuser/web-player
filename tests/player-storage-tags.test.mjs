@@ -571,6 +571,41 @@ test("player data stores persist duplicate detection results per media mode", ()
   assert.equal(parsed.duplicateDetections.all, undefined);
 });
 
+test("media root scan cache preserves and validates nfo metadata", () => {
+  const parsed = storage.parseCachedMediaRootScan(JSON.stringify({
+    version: storage.mediaRootScanCacheVersion,
+    videos: [{
+      id: "video",
+      name: "video.mp4",
+      relativePath: "video.mp4",
+      url: "/media/video",
+      size: 1,
+      lastModified: 1,
+      mediaRootId: "root",
+      nfoMetadata: {
+        fileName: "video.nfo",
+        status: "parsed",
+        tags: ["剧情", "剧情"],
+        genres: ["动作"],
+        releaseDate: { value: "2026-08", sortKey: 20260801, precision: "month", source: "release" },
+      },
+    }],
+    subtitles: [],
+    scannedFiles: 1,
+    filteredSmallVideos: 0,
+    metadata: { id: "global", name: "全局媒体库", videoCount: 1, scannedFiles: 1, updatedAt: 1, mediaRoots: [] },
+    updatedAt: 1,
+  }));
+
+  assert.deepEqual(parsed.videos[0].nfoMetadata, {
+    fileName: "video.nfo",
+    status: "parsed",
+    tags: ["剧情"],
+    genres: ["动作"],
+    releaseDate: { value: "2026-08", sortKey: 20260801, precision: "month", source: "release" },
+  });
+});
+
 test("duplicate detection parsing keeps valid pairs while normalizing bounded metadata", () => {
   const message = `  ${"完成".repeat(120)}  `;
   const parsed = storage.parseDuplicateDetectionResult({

@@ -8,7 +8,7 @@ import { fallbackMediaRootLabelForVideo } from "./mediaPathUtils";
 import { collator, playlistPageSizeOptions } from "./playerConstants";
 import { compareNaturalRelativePath } from "./playerMediaUtils";
 import { inferSeriesTitle, scopedSeriesKeyForVideo, type SeriesVideo } from "./playerSeriesUtils";
-import type { HomeMediaMode } from "./playerTypes";
+import type { HomeMediaMode, VideoNfoReleaseDate } from "./playerTypes";
 import { createWatchActivityKey, type WatchActivityDayInsight } from "./watchActivityInsights";
 
 export type { HomeMediaMode };
@@ -59,6 +59,7 @@ type VideoForCompatibilityUi = {
   width?: number;
   height?: number;
   lastModified?: number;
+  nfoMetadata?: { releaseDate?: VideoNfoReleaseDate };
   playbackSource?: "browser" | "server";
   playability?: {
     status: "direct" | "remuxRecommended" | "unsupported" | "unknown" | "needsLocalPath";
@@ -235,8 +236,17 @@ function formatBitRate(bitRate: number) {
   return `${Math.round(bitRate / 1000)}Kbps`;
 }
 
+export function formatNfoReleaseDate(date?: VideoNfoReleaseDate) {
+  if (!date) return "";
+  const parts = date.value.split("-").map(Number);
+  if (!parts[0]) return "";
+  if (date.precision === "day" && parts.length === 3) return `${parts[0]}年${parts[1]}月${parts[2]}日`;
+  if (date.precision === "month" && parts.length >= 2) return `${parts[0]}年${parts[1]}月`;
+  return `${parts[0]}年`;
+}
+
 export function createVideoMetadataRows(video: VideoForCompatibilityUi) {
-  return [
+  const rows: Array<readonly [string, string]> = [
     ["文件名", video.name ?? ""],
     ["大小", formatFileSize(video.size ?? Number.NaN)],
     ["时长", video.duration ? formatTime(video.duration) : "读取中"],
@@ -244,7 +254,10 @@ export function createVideoMetadataRows(video: VideoForCompatibilityUi) {
     ["播放兼容", formatPlayabilityStatus(video.playability)],
     ["编码", formatCodecSummary(video.playability)],
     ["修改", formatModifiedTime(video.lastModified ?? 0)],
-  ] as const;
+  ];
+  const releaseDate = formatNfoReleaseDate(video.nfoMetadata?.releaseDate);
+  if (releaseDate) rows.splice(3, 0, ["发行日期", releaseDate]);
+  return rows;
 }
 
 export function createVideoMetadataTitle(video: VideoForCompatibilityUi) {
