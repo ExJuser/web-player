@@ -856,8 +856,11 @@ export default function App() {
     ratingCommentInput,
     ratingDialogVideoName,
     ratingHoverValue,
+    ratingIsDirty,
+    ratingIsSaving,
     ratingInput,
     ratingMessage,
+    resetRatingDialogValue,
     saveRatingDialogValue,
     setRatingCommentInput,
     setRatingHoverValue,
@@ -8353,6 +8356,8 @@ export default function App() {
     />
     <RatingDialog
       isOpen={isRatingDialogOpen}
+      isDirty={ratingIsDirty}
+      isSaving={ratingIsSaving}
       videoName={ratingDialogVideoName}
       ratingInput={ratingInput}
       ratingCommentInput={ratingCommentInput}
@@ -8361,6 +8366,7 @@ export default function App() {
       onClose={closeRatingDialog}
       onSave={saveRatingDialogValue}
       onClear={clearRatingDialogValue}
+      onReset={resetRatingDialogValue}
       onRatingInputChange={setRatingInput}
       onRatingCommentInputChange={setRatingCommentInput}
       onRatingHoverValueChange={setRatingHoverValue}
