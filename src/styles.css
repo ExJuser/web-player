@@ -10356,7 +10356,10 @@ button {
   display: grid;
   flex-shrink: 0;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-areas:
+    "summary actions"
+    "details details";
+  align-items: start;
   gap: 8px;
   width: 100%;
   min-height: 104px;
@@ -10425,10 +10428,11 @@ button {
 }
 
 .playlist-select {
+  grid-area: summary;
   display: grid;
   grid-template-columns: 144px minmax(0, 1fr);
-  align-self: stretch;
-  align-items: center;
+  align-self: start;
+  align-items: start;
   gap: 11px;
   width: 100%;
   min-width: 0;
@@ -10444,12 +10448,13 @@ button {
 .episode-thumbnail {
   position: relative;
   display: flex;
-  align-self: center;
+  align-self: start;
   align-items: center;
   justify-content: center;
   width: 144px;
-  height: 81px;
-  min-height: 81px;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  min-height: 0;
   flex: 0 0 auto;
   overflow: hidden;
   border-radius: 6px;
@@ -10476,6 +10481,10 @@ button {
 }
 
 .episode-main {
+  min-width: 0;
+}
+
+.episode-summary {
   min-width: 0;
 }
 
@@ -10565,6 +10574,12 @@ button {
   white-space: normal;
 }
 
+.episode-primary-meta {
+  max-height: 20px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
 .episode-meta-row small {
   min-width: 0;
   margin-top: 0;
@@ -10587,6 +10602,12 @@ button {
   max-width: 100%;
   overflow: visible;
   text-overflow: clip;
+}
+
+.episode-primary-meta .episode-series {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .episode-meta-row .episode-sort-meta {
@@ -10730,10 +10751,22 @@ button {
 
 .playlist-item .rating-chip {
   max-width: 100%;
-  overflow: visible;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
-  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.episode-summary > .episode-sort-meta,
+.episode-summary > .episode-duplicate-meta {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.episode-summary > .episode-duplicate-meta {
+  color: #b8a18c;
 }
 
 .episode-progress {
@@ -10755,6 +10788,136 @@ button {
 .episode-progress.compact {
   display: none;
   margin-top: 6px;
+}
+
+.episode-card-actions {
+  grid-area: actions;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.episode-card-actions > .episode-progress {
+  margin-top: 0;
+}
+
+.episode-expand-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 30px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #8795a2;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.episode-expand-toggle:hover,
+.episode-expand-toggle:focus-visible {
+  border-color: #425364;
+  background: #263441;
+  color: var(--archive-paper);
+}
+
+.episode-expand-toggle svg {
+  transition: transform 180ms ease;
+}
+
+.playlist-item.expanded .episode-expand-toggle svg {
+  transform: rotate(180deg);
+}
+
+.episode-card-actions .episode-action-menu {
+  align-self: center;
+}
+
+.episode-details {
+  grid-area: details;
+  min-width: 0;
+  width: 100%;
+  margin-top: 1px;
+  padding: 9px 2px 2px;
+  border-top: 1px solid rgba(137, 157, 173, 0.2);
+  animation: playlist-details-reveal 180ms ease-out both;
+}
+
+.episode-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 14px;
+}
+
+.episode-detail-block {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.episode-detail-path {
+  grid-column: 1 / -1;
+}
+
+.episode-detail-label {
+  color: #8291a0;
+  font-family: var(--font-data);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.episode-detail-value {
+  min-width: 0;
+  color: #cbd5df;
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+.episode-details .tag-chip-row {
+  max-height: none;
+  flex-wrap: wrap;
+  gap: 4px;
+  overflow: visible;
+}
+
+.episode-details .rating-chip {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.episode-details .episode-duplicate-meta {
+  color: #c7b09c;
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+@keyframes playlist-details-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .episode-details,
+  .episode-expand-toggle svg {
+    animation: none;
+    transition: none;
+  }
 }
 
 .episode-actions {
@@ -13600,6 +13763,44 @@ button {
 .app-shell.theme-light .playlist-item.active .episode-thumbnail:not(.has-image) {
   background: #00a1d6;
   color: #ffffff;
+}
+
+.app-shell.theme-light .episode-expand-toggle,
+:root[data-theme="light"] .episode-expand-toggle {
+  border-color: transparent;
+  background: transparent;
+  color: #657782;
+}
+
+.app-shell.theme-light .episode-expand-toggle:hover,
+.app-shell.theme-light .episode-expand-toggle:focus-visible,
+:root[data-theme="light"] .episode-expand-toggle:hover,
+:root[data-theme="light"] .episode-expand-toggle:focus-visible {
+  border-color: #c3d0d6;
+  background: #edf3f5;
+  color: #243b47;
+}
+
+.app-shell.theme-light .episode-details,
+:root[data-theme="light"] .episode-details {
+  border-top-color: #d7e0e5;
+}
+
+.app-shell.theme-light .episode-detail-label,
+:root[data-theme="light"] .episode-detail-label {
+  color: #7b8798;
+}
+
+.app-shell.theme-light .episode-detail-value,
+:root[data-theme="light"] .episode-detail-value {
+  color: #344054;
+}
+
+.app-shell.theme-light .episode-summary > .episode-duplicate-meta,
+:root[data-theme="light"] .episode-summary > .episode-duplicate-meta,
+.app-shell.theme-light .episode-details .episode-duplicate-meta,
+:root[data-theme="light"] .episode-details .episode-duplicate-meta {
+  color: #89623f;
 }
 
 .app-shell.theme-light .photo-stage {
@@ -17168,13 +17369,13 @@ button {
 
   .episode-thumbnail {
     width: 112px;
-    height: 63px;
-    min-height: 63px;
+    aspect-ratio: 16 / 9;
+    height: auto;
+    min-height: 0;
   }
 
-  .episode-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
+  .episode-card-actions {
+    gap: 4px;
   }
 }
 
@@ -17561,21 +17762,34 @@ button {
 
   .episode-thumbnail {
     width: 82px;
-    height: 46px;
-    min-height: 46px;
+    aspect-ratio: 16 / 9;
+    height: auto;
+    min-height: 0;
   }
 
-  .playlist-item > .episode-progress {
+  .episode-card-actions {
+    gap: 2px;
+  }
+
+  .episode-card-actions > .episode-progress {
+    font-size: 11px;
+  }
+
+  .episode-expand-toggle {
+    width: 30px;
+    padding: 0;
+  }
+
+  .episode-expand-toggle span {
     display: none;
   }
 
-  .episode-progress.compact {
-    display: inline-flex;
+  .episode-details-grid {
+    grid-template-columns: 1fr;
   }
 
-  .episode-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
+  .episode-detail-path {
+    grid-column: auto;
   }
 
   .folder-dialog,

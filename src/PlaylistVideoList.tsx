@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { useCallback, useState, type Ref } from "react";
 
 import { PlaylistEmptyState } from "./PlaylistEmptyState";
 import { PlaylistItemCard } from "./PlaylistItemCard";
@@ -110,6 +110,11 @@ export function PlaylistVideoList({
   onSelectVersion,
   onThumbnailError,
 }: PlaylistVideoListProps) {
+  const [expandedVideoIds, setExpandedVideoIds] = useState<Set<string>>(new Set());
+  const toggleExpanded = useCallback((videoId: string) => {
+    setExpandedVideoIds((current) => current.has(videoId) ? new Set() : new Set([videoId]));
+  }, []);
+
   return (
     <div
       className="playlist"
@@ -155,6 +160,7 @@ export function PlaylistVideoList({
             progress={progress}
             isActive={isActive}
             isCompleted={isCompleted}
+            isExpanded={expandedVideoIds.has(video.id)}
             isDeletePending={isVideoDeletePending}
             isFavorite={isFavorite}
             playlistIndex={playlistIndex}
@@ -179,6 +185,7 @@ export function PlaylistVideoList({
             onOpenTagEditor={onOpenTagEditor}
             onResetProgress={onResetProgress}
             onSelect={onSelect}
+            onToggleExpanded={toggleExpanded}
             onSelectVersion={onSelectVersion}
             onThumbnailError={onThumbnailError}
           />
