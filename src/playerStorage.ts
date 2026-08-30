@@ -81,7 +81,7 @@ import { hashString, sanitizeLibraryName } from "./playerLibraryUtils";
 import { createWatchActivityKey, isValidWatchActivityDate } from "./watchActivityInsights";
 
 const LEGACY_THUMBNAIL_STORE_NAME = "thumbnails";
-export const mediaRootScanCacheVersion = 4;
+export const mediaRootScanCacheVersion = 5;
 
 export function createProgress(currentTime: number, duration: number, completed = false): PlaybackProgress | null {
   if (!Number.isFinite(currentTime) || !Number.isFinite(duration)) return null;

@@ -606,6 +606,20 @@ test("media root scan cache preserves and validates nfo metadata", () => {
   });
 });
 
+test("media root scan cache rejects the stale NFO metadata cache written before the parser fix", () => {
+  const parsed = storage.parseCachedMediaRootScan(JSON.stringify({
+    version: 4,
+    videos: [],
+    subtitles: [],
+    scannedFiles: 0,
+    filteredSmallVideos: 0,
+    metadata: { id: "global", name: "全局媒体库", videoCount: 0, scannedFiles: 0, updatedAt: 1, mediaRoots: [] },
+    updatedAt: 1,
+  }));
+
+  assert.equal(parsed, null);
+});
+
 test("duplicate detection parsing keeps valid pairs while normalizing bounded metadata", () => {
   const message = `  ${"完成".repeat(120)}  `;
   const parsed = storage.parseDuplicateDetectionResult({

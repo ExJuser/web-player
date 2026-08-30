@@ -14,7 +14,7 @@ const fileOperationConcurrency = Math.min(8, Math.max(2, availableParallelism())
 let activeFileOperations = 0;
 const pendingFileOperations = [];
 const ignoredVideoBasenames = new Set(["theme_video", "trailer"]);
-const mediaScanDirectoryCacheVersion = 3;
+const mediaScanDirectoryCacheVersion = 4;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。
