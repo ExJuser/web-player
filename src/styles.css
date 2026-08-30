@@ -15572,12 +15572,14 @@ button {
 
 .nfo-tag-candidate-picker {
   display: grid;
-  gap: 10px;
+  gap: 0;
   padding: 13px 14px 14px;
   border: 1px solid rgba(245, 158, 11, 0.24);
   border-radius: 8px;
   background: rgba(120, 74, 10, 0.12);
 }
+
+.nfo-tag-candidate-picker[open] { gap: 10px; }
 
 .nfo-tag-candidate-header,
 .nfo-tag-candidate-actions {
@@ -15586,6 +15588,13 @@ button {
   justify-content: space-between;
   gap: 10px;
 }
+
+.nfo-tag-candidate-header {
+  cursor: pointer;
+  list-style: none;
+}
+
+.nfo-tag-candidate-header::-webkit-details-marker { display: none; }
 
 .nfo-tag-candidate-header > div {
   display: grid;
@@ -15603,6 +15612,17 @@ button {
   color: #c7b78d;
   font-size: 11px;
 }
+
+.nfo-tag-candidate-summary-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.nfo-tag-candidate-chevron { transition: transform 160ms ease; }
+
+.nfo-tag-candidate-picker[open] .nfo-tag-candidate-chevron { transform: rotate(180deg); }
 
 .nfo-tag-candidate-actions {
   justify-content: flex-start;

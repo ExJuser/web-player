@@ -1,4 +1,4 @@
-import { Check, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { NfoTagCandidate } from "./tagUtils";
@@ -34,14 +34,17 @@ export function NfoTagCandidatePicker({ candidates, isPending, resetKey, onAdd }
     .join(" · ");
 
   return (
-    <section className="nfo-tag-candidate-picker" aria-labelledby="nfo-tag-candidate-title">
-      <div className="nfo-tag-candidate-header">
+    <details className="nfo-tag-candidate-picker">
+      <summary className="nfo-tag-candidate-header">
         <div>
-          <strong id="nfo-tag-candidate-title">NFO 标签候选</strong>
+          <strong id="nfo-tag-candidate-title">NFO 标签候选（{candidates.length}）</strong>
           <span>来自同名 NFO，可选择后添加</span>
         </div>
-        <small>{candidates.length} 项</small>
-      </div>
+        <span className="nfo-tag-candidate-summary-meta">
+          <small>{selectableCandidates.length ? `${selectableCandidates.length} 项未添加` : "均已添加"}</small>
+          <ChevronDown className="nfo-tag-candidate-chevron" aria-hidden="true" size={16} />
+        </span>
+      </summary>
       <div className="nfo-tag-candidate-actions">
         <button
           className="nfo-tag-candidate-action"
@@ -87,6 +90,6 @@ export function NfoTagCandidatePicker({ candidates, isPending, resetKey, onAdd }
           </label>
         ))}
       </div>
-    </section>
+    </details>
   );
 }
