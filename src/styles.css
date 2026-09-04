@@ -1182,6 +1182,7 @@ button {
 }
 
 .top-actions {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -16357,6 +16358,40 @@ button {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.background-tasks-entry {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.background-tasks-panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 30;
+  width: min(480px, calc(100vw - 40px));
+  padding-top: 6px;
+}
+
+.background-tasks-panel > .home-section {
+  padding: 10px;
+  border: 1px solid #303743;
+  border-radius: 8px;
+  background: #171c22;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.44);
+}
+
+.background-tasks-panel .media-download-list {
+  min-height: 0;
+  max-height: min(320px, calc(100dvh - 190px));
+}
+
+.app-shell.theme-light .background-tasks-panel > .home-section,
+:root[data-theme="light"] .background-tasks-panel > .home-section {
+  border-color: #cfd8e3;
+  background: #ffffff;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
 }
 
 .nfo-tag-candidate-chevron { transition: transform 160ms ease; }

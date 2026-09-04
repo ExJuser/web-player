@@ -231,7 +231,7 @@ button,
   .top-actions {
     justify-content: flex-start;
     gap: 6px;
-    overflow: hidden;
+    overflow: visible;
   }
 
   .top-workspace-nav {

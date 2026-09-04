@@ -2,7 +2,6 @@ import { Clapperboard, Compass, FolderOpen, Images, Info, ListTodo, Moon, Sun } 
 import { forwardRef, useEffect, useRef, useState } from "react";
 
 import { BackgroundTasksCard, type BackgroundTasksCardProps } from "./BackgroundTasksCard";
-import { ModalDialog } from "./ModalDialog";
 import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import { VideoSearchView } from "./VideoSearchView";
@@ -95,12 +94,23 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   ref
 ) {
   const [isTasksOpen, setIsTasksOpen] = useState(false);
+  const tasksRef = useRef<HTMLDivElement>(null);
+  const tasksButtonRef = useRef<HTMLButtonElement>(null);
   const taskCount = backgroundTasks.downloads.length + (backgroundTasks.task ? 1 : 0);
   const [isMetadataPinnedOpen, setIsMetadataPinnedOpen] = useState(false);
   const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
   const isPlayerTopRail = !isNonPlayerViewVisible;
   const themeToggleLabel = theme === "dark" ? "切换到白天模式" : "切换到黑夜模式";
+
+  useEffect(() => {
+    if (!isTasksOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!tasksRef.current?.contains(event.target as Node)) setIsTasksOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [isTasksOpen]);
 
   useEffect(() => {
     if (!isMetadataPinnedOpen) return;
@@ -201,16 +211,28 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
       ) : null}
       <div className="top-actions" aria-label="管理与外观工具">
         <div className="top-management-tools" aria-label="媒体库与任务">
-          <button className="secondary-button highlight-montage-top-status" type="button" onClick={() => setIsTasksOpen(true)}>
-            <ListTodo size={16} /><span>后台任务{taskCount ? `（${taskCount}）` : ""}</span>
-          </button>
-          <ModalDialog open={isTasksOpen} labelledBy="background-tasks-dialog-title" onClose={() => setIsTasksOpen(false)} className="compatible-media-dialog">
-            <h2 id="background-tasks-dialog-title">后台任务</h2>
-            <BackgroundTasksCard {...backgroundTasks} onOpenTask={() => { setIsTasksOpen(false); backgroundTasks.onOpenTask(); }} />
-            <div className="dialog-actions">
-              <button className="secondary-button" type="button" onClick={() => setIsTasksOpen(false)}>收起</button>
+          <div
+            className="background-tasks-entry"
+            ref={tasksRef}
+            onPointerEnter={(event) => { if (event.pointerType === "mouse") setIsTasksOpen(true); }}
+            onPointerLeave={(event) => {
+              if (event.pointerType === "mouse" && !tasksRef.current?.contains(document.activeElement)) setIsTasksOpen(false);
+            }}
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setIsTasksOpen(false); }}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.stopPropagation();
+              setIsTasksOpen(false);
+              tasksButtonRef.current?.focus();
+            }}
+          >
+            <button ref={tasksButtonRef} className="secondary-button highlight-montage-top-status" type="button" aria-expanded={isTasksOpen} aria-controls="background-tasks-panel" onClick={() => setIsTasksOpen((open) => !open)}>
+              <ListTodo size={16} /><span>后台任务{taskCount ? `（${taskCount}）` : ""}</span>
+            </button>
+            <div id="background-tasks-panel" className="background-tasks-panel" hidden={!isTasksOpen}>
+              <BackgroundTasksCard {...backgroundTasks} onOpenTask={() => { setIsTasksOpen(false); backgroundTasks.onOpenTask(); }} />
             </div>
-          </ModalDialog>
+          </div>
           {!isPrivacyMode && isHomeViewVisible ? (
             <button className="primary-button top-add-library-button" type="button" onClick={onAddMediaLibrary} disabled={isScanning}>
               <FolderOpen size={18} />{isScanning ? "扫描中" : "新增媒体库"}
