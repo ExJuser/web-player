@@ -2837,9 +2837,9 @@ button {
 }
 
 .home-library-stats-grid small {
-  position: absolute;
-  right: 10px;
-  bottom: 11px;
+  display: block;
+  margin-top: 4px;
+  line-height: 1.4;
   color: #687483;
   font-size: 9px;
 }
