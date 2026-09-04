@@ -346,11 +346,33 @@ export function createThunderDownloadMonitor({
           || Number(taskRow.Status) === THUNDER_COMPLETED_STATUS
           || allSelectedVideoFilesComplete;
         for (const candidate of selectedVideoCandidates) {
-          const finalPath = createCandidatePath(savePath, candidate.filePath, candidate.fileName);
+          const id = `thunder:${taskId}:${candidate.fileIndex}`;
+          if (confirmedIds.has(id)) continue;
+          let finalPath = createCandidatePath(savePath, candidate.filePath, candidate.fileName);
           if (!finalPath) continue;
+          // BT 的 FilePath 可能不包含迅雷按任务名创建的顶层目录。
+          const taskRelativePath = btFiles.length
+            ? normalizeThunderRelativePath(taskRow.Name, candidate.filePath)
+            : "";
+          const taskDirectoryPath = taskRelativePath
+            ? createCandidatePath(savePath, taskRelativePath, candidate.fileName)
+            : null;
+          if (taskDirectoryPath && taskDirectoryPath !== finalPath) {
+            try {
+              await statFile(finalPath);
+            } catch (error) {
+              if (error?.code === "ENOENT") {
+                try {
+                  await statFile(taskDirectoryPath);
+                  finalPath = taskDirectoryPath;
+                } catch {
+                  // 两种路径均未就绪时继续等待，不遍历媒体库猜测文件位置。
+                }
+              }
+            }
+          }
           const ownership = findOwningMediaRoot(finalPath, readable);
           if (!ownership) continue;
-          const id = `thunder:${taskId}:${candidate.fileIndex}`;
           const totalBytes = candidate.totalBytes;
           const receivedBytes = Math.min(candidate.receivedBytes, totalBytes || candidate.receivedBytes);
           const state = mapThunderTaskState({
@@ -365,7 +387,6 @@ export function createThunderDownloadMonitor({
             finalPath,
             relativePath: ownership.relativePath,
           };
-          if (confirmedIds.has(id)) continue;
           if (isComplete) {
             completedCandidates.push(commonCandidate);
             const confirmed = await confirmCompletedCandidate(commonCandidate, sampledAt);

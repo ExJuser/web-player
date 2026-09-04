@@ -178,6 +178,31 @@ test("returns finishing until the final file is stable for two three-second samp
   assert.deepEqual(completed, ["library-a"]);
 });
 
+test("confirms completed BT videos inside the task-name directory and refreshes only once", async () => {
+  const rootPath = path.resolve("fixture-bt-completed");
+  const finalPath = path.join(rootPath, "task-folder", "movie.mp4");
+  const database = createDatabase({
+    tasks: [{ TaskId: 14, Status: 8, SavePath: `${rootPath}\0`, Name: "task-folder\0", CompletionTime: 1 }],
+    btFiles: [{ BtTaskId: 14, FileIndex: 0, Status: 3, Download: 1, FilePath: "\0", FileName: "movie.mp4\0", FileSize: largeVideoSize, ReceivedSize: largeVideoSize }],
+  });
+  const completed = [];
+  const monitor = createMonitor({
+    database,
+    statFile: async (filePath) => {
+      if (filePath !== finalPath) throw Object.assign(new Error("Missing file"), { code: "ENOENT" });
+      return { size: largeVideoSize, mtimeMs: 123 };
+    },
+    onCompleted: async (rootId) => completed.push(rootId),
+  });
+  const roots = [createRoot(rootPath)];
+  const first = await monitor.listMediaDownloads({ roots, sampledAt: 0 });
+  assert.equal(first.items[0].relativePath, "task-folder/movie.mp4");
+  assert.equal(first.items[0].state, "finishing");
+  assert.deepEqual((await monitor.listMediaDownloads({ roots, sampledAt: 4_000 })).items, []);
+  assert.deepEqual((await monitor.listMediaDownloads({ roots, sampledAt: 8_000 })).items, []);
+  assert.deepEqual(completed, ["library-a"]);
+});
+
 test("keeps unknown total size indeterminate and classifies database failures safely", async () => {
   const rootPath = path.resolve("fixture-unknown");
   const database = createDatabase({

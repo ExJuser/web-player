@@ -41,7 +41,7 @@ export function HomeDownloadsCard({
       : item.state === "paused"
         ? "已暂停"
         : item.state === "finishing"
-          ? "正在整理文件"
+          ? "等待文件就绪"
           : item.state === "failed"
             ? "下载失败"
             : null;
@@ -63,7 +63,7 @@ export function HomeDownloadsCard({
         : item.state === "paused"
           ? "已暂停"
           : item.state === "finishing"
-            ? "正在整理文件"
+            ? "等待文件就绪"
             : "下载失败";
     return (
       <div
