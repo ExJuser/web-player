@@ -10931,7 +10931,8 @@ button {
 
 .episode-card-actions {
   grid-area: actions;
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: auto 30px;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
@@ -10939,16 +10940,20 @@ button {
 }
 
 .episode-card-actions > .episode-progress {
+  grid-column: 1;
+  grid-row: 1;
   margin-top: 0;
 }
 
 .episode-expand-toggle {
+  grid-column: 2;
+  grid-row: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  width: 30px;
   min-height: 30px;
-  padding: 0 7px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
@@ -10973,6 +10978,8 @@ button {
 }
 
 .episode-card-actions .episode-action-menu {
+  grid-column: 2;
+  grid-row: 1;
   align-self: center;
 }
 
@@ -18301,15 +18308,6 @@ button {
 
   .episode-card-actions > .episode-progress {
     font-size: 11px;
-  }
-
-  .episode-expand-toggle {
-    width: 30px;
-    padding: 0;
-  }
-
-  .episode-expand-toggle span {
-    display: none;
   }
 
   .episode-details-grid {

@@ -189,17 +189,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
             已看完
           </span>
         ) : null}
-        <button
-          className="episode-expand-toggle"
-          type="button"
-          aria-expanded={isExpanded}
-          aria-controls={detailsId}
-          aria-label={`${isExpanded ? "收起" : "展开"}${video.name}详情`}
-          onClick={() => onToggleExpanded(video.id)}
-        >
-          <ChevronDown size={15} />
-          <span>详情</span>
-        </button>
         <details
           className="episode-action-menu"
           data-dismiss-on-outside
@@ -259,6 +248,16 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
             </div>
           </div>
         </details>
+        <button
+          className="episode-expand-toggle"
+          type="button"
+          aria-expanded={isExpanded}
+          aria-controls={detailsId}
+          aria-label={`${isExpanded ? "收起" : "展开"}${video.name}详情`}
+          onClick={() => onToggleExpanded(video.id)}
+        >
+          <ChevronDown size={15} />
+        </button>
       </div>
       {isExpanded ? (
         <section className="episode-details" id={detailsId} aria-label="影片详细信息">
