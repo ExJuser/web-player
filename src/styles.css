@@ -14048,7 +14048,6 @@ button {
   display: none;
 }
 
-.playlist-item:hover .episode-action-menu > summary,
 .episode-action-menu[open] > summary,
 .episode-action-menu > summary:hover,
 .episode-action-menu > summary:focus-visible {
