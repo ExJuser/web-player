@@ -4596,11 +4596,6 @@ export default function App() {
         });
       }
 
-      await removeDeletedVideoFromState(video);
-      setVideoDeleteCandidate(null);
-      setVideoDeleteError("");
-      setMessage(`已删除《${video.name}》`);
-
       if (isDeletingCurrentVideo) {
         if (nextVideo) {
           navigateAppRoute({ kind: "player", videoId: nextVideo.id }, { replace: true });
@@ -4624,6 +4619,11 @@ export default function App() {
           navigateAppRoute({ kind: "home" }, { replace: true });
         }
       }
+
+      await removeDeletedVideoFromState(video);
+      setVideoDeleteCandidate(null);
+      setVideoDeleteError("");
+      setMessage(`已删除《${video.name}》`);
     } catch (error) {
       setVideoDeleteError(error instanceof Error ? error.message : "删除视频失败，请确认文件未被占用且仍在媒体库中。");
     } finally {
