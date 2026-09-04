@@ -15,6 +15,7 @@ type PlayerTopBarProps = {
   videoSearchQuery: string;
   videoSearchPage: number;
   videoSearchPageCount: number;
+  videoSearchPageSize: number;
   videoSearchResultCount: number;
   videoSearchResults: readonly VideoSearchResultViewModel[];
   videoSearchScope: VideoSearchScope;
@@ -57,6 +58,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     videoSearchQuery,
     videoSearchPage,
     videoSearchPageCount,
+    videoSearchPageSize,
     videoSearchResultCount,
     videoSearchResults,
     videoSearchScope,
@@ -189,6 +191,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             isVisible
             page={videoSearchPage}
             pageCount={videoSearchPageCount}
+            pageSize={videoSearchPageSize}
             query={videoSearchQuery}
             resultCount={videoSearchResultCount}
             results={videoSearchResults}

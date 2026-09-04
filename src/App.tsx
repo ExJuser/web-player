@@ -444,6 +444,7 @@ import {
   createVideoSearchPagination,
   createVideoSearchScope,
   paginateVideoSearchResults,
+  VIDEO_SEARCH_PAGE_SIZE,
   type VideoSearchResultViewModel,
 } from "./videoSearchModel";
 
@@ -898,6 +899,8 @@ export default function App() {
   const [playlistPageInput, setPlaylistPageInput] = useState("1");
   const [videoSearchQuery, setVideoSearchQuery] = useState("");
   const [videoSearchPage, setVideoSearchPage] = useState(1);
+  const [sidebarSearchPageSize, setSidebarSearchPageSize] = useState<number>(VIDEO_SEARCH_PAGE_SIZE);
+  const videoSearchPageSize = activeView === "home" ? VIDEO_SEARCH_PAGE_SIZE : sidebarSearchPageSize;
   const [playlistContentView, setPlaylistContentView] = useState<"videos" | "segments">("videos");
   const [playbackSegmentFilter, setPlaybackSegmentFilter] = useState<PlaybackSegmentFilter>("all");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultPlayerPreferences.shortcuts);
@@ -2162,16 +2165,16 @@ export default function App() {
     [homeMediaMode, modeFilteredVideos],
   );
   const videoSearchPagination = useMemo(
-    () => createVideoSearchPagination(searchResultVideos.length, videoSearchPage),
-    [searchResultVideos.length, videoSearchPage],
+    () => createVideoSearchPagination(searchResultVideos.length, videoSearchPage, videoSearchPageSize),
+    [searchResultVideos.length, videoSearchPage, videoSearchPageSize],
   );
   useEffect(() => {
     setVideoSearchPage(1);
-  }, [homeMediaMode]);
+  }, [homeMediaMode, videoSearchPageSize]);
   const videoSearchResults = useMemo<VideoSearchResultViewModel[]>(
     () => isVideoSearchPending
       ? []
-      : paginateVideoSearchResults(searchResultVideos, videoSearchPagination.page).items.map((video) => ({
+      : paginateVideoSearchResults(searchResultVideos, videoSearchPagination.page, videoSearchPageSize).items.map((video) => ({
           video,
           tags: effectiveVideoTags[video.id] ?? [],
           actorTags: videoActorTags[video.id] ?? [],
@@ -2180,7 +2183,7 @@ export default function App() {
           comment: videoComments[video.id],
           searchMatch: videoSearchResult.matchesByVideoId.get(video.id),
         })),
-    [effectiveVideoTags, isVideoSearchPending, searchResultVideos, systemVideoTags, videoActorTags, videoComments, videoRatings, videoSearchPagination.page, videoSearchResult.matchesByVideoId],
+    [effectiveVideoTags, isVideoSearchPending, searchResultVideos, systemVideoTags, videoActorTags, videoComments, videoRatings, videoSearchPagination.page, videoSearchPageSize, videoSearchResult.matchesByVideoId],
   );
   const playbackQueueVideos = useMemo(
     () => isVideoSearchActive
@@ -4796,8 +4799,8 @@ export default function App() {
   }, [updateVideoSearchQuery]);
 
   const requestVideoSearchPage = useCallback((page: number) => {
-    setVideoSearchPage(createVideoSearchPagination(searchResultVideos.length, page).page);
-  }, [searchResultVideos.length]);
+    setVideoSearchPage(createVideoSearchPagination(searchResultVideos.length, page, videoSearchPageSize).page);
+  }, [searchResultVideos.length, videoSearchPageSize]);
   const preloadExplore = useCallback(() => {
     void loadActorDashboard();
   }, []);
@@ -7292,6 +7295,7 @@ export default function App() {
           videoSearchQuery={videoSearchQuery}
           videoSearchPage={videoSearchPagination.page}
           videoSearchPageCount={videoSearchPagination.pageCount}
+          videoSearchPageSize={videoSearchPageSize}
           videoSearchResultCount={searchResultVideos.length}
           videoSearchResults={videoSearchResults}
           videoSearchScope={videoSearchScope}
@@ -7997,6 +8001,8 @@ export default function App() {
           playlistThumbnailStore={playlistThumbnailStore}
           videoStats={videoStatsRef.current}
           playlistScopeVideoCount={playlistScopeVideos.length}
+          videoSearchPageSize={videoSearchPageSize}
+          onChangeVideoSearchPageSize={setSidebarSearchPageSize}
           videoSearchPage={videoSearchPagination.page}
           videoSearchPageCount={videoSearchPagination.pageCount}
           videoSearchResultCount={searchResultVideos.length}

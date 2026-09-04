@@ -15,6 +15,8 @@ type VideoSearchViewProps = {
   isVisible: boolean;
   page: number;
   pageCount: number;
+  pageSize?: number;
+  onChangePageSize?: (pageSize: number) => void;
   query: string;
   resultCount: number;
   results: readonly VideoSearchResultViewModel[];
@@ -35,6 +37,8 @@ export function VideoSearchView({
   isVisible,
   page,
   pageCount,
+  pageSize = VIDEO_SEARCH_PAGE_SIZE,
+  onChangePageSize,
   query,
   resultCount,
   results,
@@ -47,6 +51,7 @@ export function VideoSearchView({
   onThumbnailError,
 }: VideoSearchViewProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const resultListRef = useRef<HTMLDivElement | null>(null);
   const isComposingRef = useRef(false);
   const [isFocused, setIsFocused] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -60,7 +65,29 @@ export function VideoSearchView({
   const resultIds = results.map((result) => result.video.id).join("\u0000");
 
   useEffect(() => {
+    const list = resultListRef.current;
+    const thumbnail = list?.querySelector<HTMLElement>(".video-search-thumbnail");
+    const card = list?.querySelector<HTMLElement>(".video-search-result");
+    if (isPopup || !shouldShowResults || !list || !thumbnail || !card || !onChangePageSize) return;
+    const updatePageSize = () => {
+      const style = getComputedStyle(card);
+      // Use the stable thumbnail footprint so varying tags do not make pagination oscillate.
+      const rowHeight = thumbnail.getBoundingClientRect().height
+        + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      if (list.clientHeight > 0 && rowHeight > 0) {
+        onChangePageSize(Math.max(1, Math.ceil(list.clientHeight / rowHeight)));
+      }
+    };
+    const observer = new ResizeObserver(updatePageSize);
+    observer.observe(list);
+    observer.observe(thumbnail);
+    updatePageSize();
+    return () => observer.disconnect();
+  }, [isPopup, shouldShowResults, isPending, resultIds, onChangePageSize]);
+
+  useEffect(() => {
     setActiveIndex(-1);
+    if (resultListRef.current) resultListRef.current.scrollTop = 0;
   }, [page, query, resultCount, resultIds]);
 
   useEffect(() => {
@@ -159,7 +186,7 @@ export function VideoSearchView({
             <span>{formatVideoSearchScopeLabel(scope)}</span>
             <span role="status" aria-live="polite">{isPending ? "正在搜索…" : `找到 ${resultCount} 个结果`}</span>
           </div>
-          <div className="video-search-result-list">
+          <div className="video-search-result-list" ref={resultListRef}>
             {isPending ? null : results.length ? (
               results.map((result, index) => (
                 <VideoSearchResultItem
@@ -182,8 +209,8 @@ export function VideoSearchView({
             <VideoSearchPagination
               page={page}
               pageCount={pageCount}
-              startLabel={resultCount ? (page - 1) * VIDEO_SEARCH_PAGE_SIZE + 1 : 0}
-              endLabel={resultCount ? Math.min(resultCount, page * VIDEO_SEARCH_PAGE_SIZE) : 0}
+              startLabel={resultCount ? (page - 1) * pageSize + 1 : 0}
+              endLabel={resultCount ? Math.min(resultCount, page * pageSize) : 0}
               total={resultCount}
               onRequestPage={onRequestPage}
             />
