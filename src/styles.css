@@ -1742,6 +1742,7 @@ button {
 
   .video-search-inline .video-search-thumbnail {
     width: 144px;
+    align-self: center;
   }
 
   .video-search-inline .video-search-result-body > strong,
