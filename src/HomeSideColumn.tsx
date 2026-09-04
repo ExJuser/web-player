@@ -5,6 +5,7 @@ import { GripVertical } from "lucide-react";
 
 import { DuplicateVideoSummaryCard } from "./DuplicateVideoSummaryCard";
 import { HomeCacheStatusCard } from "./HomeCacheStatusCard";
+import { HomeDownloadsCard } from "./HomeDownloadsCard";
 import { HomeLibraryStatsCard } from "./HomeLibraryStatsCard";
 import { HomeMediaLibraryCard } from "./HomeMediaLibraryCard";
 import { HomeModeCard } from "./HomeModeCard";
@@ -23,6 +24,7 @@ type HomeSideColumnProps = {
   libraryStats: ComponentProps<typeof HomeLibraryStatsCard>;
   duplicateSummary: ComponentProps<typeof DuplicateVideoSummaryCard> | null;
   mediaLibrary: ComponentProps<typeof HomeMediaLibraryCard>;
+  downloads: ComponentProps<typeof HomeDownloadsCard>;
   mode: ComponentProps<typeof HomeModeCard>;
   recap: ComponentProps<typeof HomeRecapCard> | null;
   recentAdds: ComponentProps<typeof HomeRecentAddsCard> | null;
@@ -50,6 +52,7 @@ export function HomeSideColumn({
   libraryStats,
   duplicateSummary,
   mediaLibrary,
+  downloads,
   mode,
   recap,
   recentAdds,
@@ -70,6 +73,9 @@ export function HomeSideColumn({
   const entries: SideCardEntry[] = [];
   entries.push({ key: "mode", label: "媒体模式", node: <HomeModeCard {...mode} /> });
   entries.push({ key: "mediaLibrary", label: "媒体库", node: <HomeMediaLibraryCard {...mediaLibrary} /> });
+  if (downloads.downloads.length || downloads.downloadMonitorStatus === "unavailable" || downloads.downloadMonitorStatus === "error") {
+    entries.push({ key: "downloads", label: "下载中", node: <HomeDownloadsCard {...downloads} /> });
+  }
   entries.push({ key: "libraryStats", label: "影片库统计", node: <HomeLibraryStatsCard {...libraryStats} /> });
   entries.push({ key: "cacheStatus", label: "本地缓存", node: <HomeCacheStatusCard {...cacheStatus} /> });
   if (recentAdds) {

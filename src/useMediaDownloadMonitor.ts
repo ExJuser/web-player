@@ -8,7 +8,6 @@ type MonitorStatus = "idle" | "loading" | "ready" | "unavailable" | "error";
 type UseMediaDownloadMonitorArgs = {
   enabled: boolean;
   mediaRoots: LocalMediaRoot[];
-  isPanelOpen: boolean;
   fetchJson: <T>(url: string, init?: RequestInit) => Promise<T>;
   onItemsCompleted?: () => void | Promise<void>;
 };
@@ -36,7 +35,6 @@ function isActiveDownload(item: MediaDownloadItem) {
 export function useMediaDownloadMonitor({
   enabled,
   mediaRoots,
-  isPanelOpen,
   fetchJson,
   onItemsCompleted,
 }: UseMediaDownloadMonitorArgs): UseMediaDownloadMonitorResult {
@@ -59,7 +57,7 @@ export function useMediaDownloadMonitor({
     () => mediaRoots.map((root) => root.id).sort().join("\u001f"),
     [mediaRoots],
   );
-  const canMonitor = enabled && isPanelOpen && mediaRoots.length > 0;
+  const canMonitor = enabled && mediaRoots.length > 0;
 
   const clearScheduledWork = useCallback(() => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -112,7 +110,8 @@ export function useMediaDownloadMonitor({
       setDownloads(nextItems);
       if (!readError) setLastUpdatedAt(Number.isFinite(payload.updatedAt) ? payload.updatedAt : Date.now());
       setMonitorStatus(payload.available ? "ready" : readError ? "error" : "unavailable");
-      if (!readError && hasCompletedItems) void onItemsCompletedRef.current?.();
+      if (!readError && hasCompletedItems) await onItemsCompletedRef.current?.();
+      if (runId !== runIdRef.current || controller.signal.aborted) return;
 
       const delay = readError
         ? failureCountRef.current >= 3 ? ERROR_POLL_INTERVAL_MS : INACTIVE_POLL_INTERVAL_MS

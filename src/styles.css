@@ -7472,9 +7472,6 @@ button {
   display: grid;
   min-width: 0;
   gap: 9px;
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 11%, transparent);
 }
 
 .media-library-downloads-heading {
@@ -7596,11 +7593,6 @@ button {
   .media-download-progress-fill {
     transition: none;
   }
-}
-
-.app-shell.theme-light .media-library-downloads,
-:root[data-theme="light"] .media-library-downloads {
-  border-top-color: #d7e0ea;
 }
 
 .app-shell.theme-light .media-download-row,

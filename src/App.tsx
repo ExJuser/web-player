@@ -3688,7 +3688,6 @@ export default function App() {
   const mediaDownloadMonitor = useMediaDownloadMonitor({
     enabled: isHomeViewVisible,
     mediaRoots: mediaDownloadRoots,
-    isPanelOpen: isMediaLibraryPanelOpen,
     fetchJson,
     onItemsCompleted: loadGlobalMediaLibrary,
   });
@@ -7399,12 +7398,15 @@ export default function App() {
                   mediaRootCount: localConfig?.mediaRoots.length ?? 0,
                   mediaRoots: homeModeMediaRoots,
                   mediaRootStatuses: modeFilteredMediaRootStatuses,
-                  downloads: mediaDownloadMonitor.downloads,
-                  downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
-                  downloadLastUpdatedAt: mediaDownloadMonitor.lastUpdatedAt,
                   onEdit: openMediaRootEditDialog,
                   onRefresh: () => void loadGlobalMediaLibrary(),
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),
+                }}
+                downloads={{
+                  mediaRoots: homeModeMediaRoots,
+                  downloads: mediaDownloadMonitor.downloads,
+                  downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
+                  downloadLastUpdatedAt: mediaDownloadMonitor.lastUpdatedAt,
                 }}
               tagStats={homeTagStats ? {
                 ...homeTagStats,
