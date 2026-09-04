@@ -62,7 +62,10 @@ export function BackgroundTasksCard({
       .join(" · ");
   }
 
-  const rows = downloads.map((item) => {
+  const sortedDownloads = [...downloads].sort((a, b) =>
+    (b.state === "finishing" ? 1 : b.progress ?? -1) - (a.state === "finishing" ? 1 : a.progress ?? -1),
+  );
+  const rows = sortedDownloads.map((item) => {
     const percent = item.progress === null
       ? null
       : item.state === "finishing" ? 100 : Math.min(99, Math.floor(item.progress * 100));
