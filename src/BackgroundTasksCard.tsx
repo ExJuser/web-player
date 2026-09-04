@@ -1,20 +1,30 @@
+import { useId } from "react";
+import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { MediaDownloadItem } from "./mediaDownloadTypes";
 import { formatFileSize, formatRelativeTime } from "./playerFormatUtils";
 
-type HomeDownloadsCardProps = {
+export type BackgroundTasksCardProps = {
+  task: MediaProcessingTaskState | null;
+  onOpenTask: () => void;
+  onCancelTask: () => void;
   mediaRoots: LocalMediaRoot[];
   downloads: MediaDownloadItem[];
   downloadMonitorStatus: "idle" | "loading" | "ready" | "unavailable" | "error";
   downloadLastUpdatedAt: number | null;
 };
 
-export function HomeDownloadsCard({
+export function BackgroundTasksCard({
+  task,
+  onOpenTask,
+  onCancelTask,
   mediaRoots,
   downloads,
   downloadMonitorStatus,
   downloadLastUpdatedAt,
-}: HomeDownloadsCardProps) {
+}: BackgroundTasksCardProps) {
+  const headingId = useId();
+  const taskCount = downloads.length + (task ? 1 : 0);
   const rootLabelById = new Map(mediaRoots.map((root) => [root.id, root.label]));
   const hasDownloadNotice = downloadMonitorStatus === "unavailable" || downloadMonitorStatus === "error";
   const downloadStatusText = downloadMonitorStatus === "error"
@@ -52,7 +62,7 @@ export function HomeDownloadsCard({
       .join(" · ");
   }
 
-  function renderDownloadRow(item: MediaDownloadItem) {
+  const rows = downloads.map((item) => {
     const percent = item.progress === null
       ? null
       : item.state === "finishing" ? 100 : Math.min(99, Math.floor(item.progress * 100));
@@ -65,46 +75,54 @@ export function HomeDownloadsCard({
           : item.state === "finishing"
             ? "等待文件就绪"
             : "下载失败";
-    return (
-      <div
-        className={`media-download-row is-${item.state}`}
-        key={item.id}
-        role="group"
-        aria-label={`${item.displayName}，${stateText}${percent === null ? "" : `，${percent}%`}`}
-      >
-        <div className="media-download-title-line">
-          <strong className="media-download-title">{item.displayName}</strong>
-          {percent === null ? null : <span className="media-download-percent">{percent}%</span>}
-        </div>
-        <div className="media-download-meta">{formatDownloadMeta(item)}</div>
-        {percent === null ? null : (
-          <div
-            className="media-download-progress-track"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            aria-label={`${item.displayName} 下载进度`}
-          >
-            <div className="media-download-progress-fill" style={{ width: `${percent}%` }} />
-          </div>
-        )}
-      </div>
-    );
+    return {
+      id: `download:${item.id}`, title: item.displayName, kind: "下载",
+      state: item.state, status: stateText, meta: formatDownloadMeta(item), percent, processing: false,
+    };
+  });
+  if (task) {
+    rows.unshift({
+      id: `processing:${task.id}`, title: task.videoName,
+      kind: task.kind === "lada" ? "马赛克修复" : task.kind === "highlight-analysis" ? "高能识别" : "剪辑拼接",
+      state: "downloading", status: task.status, meta: task.status,
+      percent: Math.min(100, Math.max(0, Math.round(task.progress))), processing: true,
+    });
   }
 
   return (
-    <section className="home-section media-library-downloads" aria-labelledby="home-media-downloads-title">
+    <section className="home-section media-library-downloads" aria-labelledby={headingId}>
       <div className="media-library-downloads-heading">
-        <h3 id="home-media-downloads-title">{downloads.length ? `下载中（${downloads.length}）` : "下载状态"}</h3>
+        <h3 id={headingId}>后台任务{taskCount ? `（${taskCount}）` : ""}</h3>
         {downloads.length ? <span>更新于 {formatRelativeTime(downloadLastUpdatedAt ?? Date.now())}</span> : null}
       </div>
+      {!taskCount && !hasDownloadNotice ? <p className="media-download-state">暂无后台任务</p> : null}
       {hasDownloadNotice ? (
         <p className="media-download-state" aria-live="polite">{downloadStatusText}</p>
       ) : null}
-      {downloads.length ? (
-        <div className={`media-download-list${downloads.length > 5 ? " custom-scrollbar" : ""}`}>
-          {downloads.map(renderDownloadRow)}
+      {taskCount ? (
+        <div className="media-download-list custom-scrollbar">
+          {rows.map((row) => (
+            <div className={`media-download-row is-${row.state}`} key={row.id} role="group" aria-label={`${row.kind}，${row.title}，${row.status}`}>
+              <div className="media-download-title-line">
+                <strong className="media-download-title">{row.title}</strong>
+                {row.percent === null ? null : <span className="media-download-percent">{row.percent}%</span>}
+              </div>
+              <div className="media-download-meta">{row.kind} · {row.meta}</div>
+              {row.percent === null ? null : (
+                <div className="media-download-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percent} aria-label={`${row.kind}进度`}>
+                  <div className="media-download-progress-fill" style={{ width: `${row.percent}%` }} />
+                </div>
+              )}
+              {row.processing ? (
+                <div className="dialog-actions">
+                  <button className="secondary-button" type="button" onClick={onOpenTask}>查看详情</button>
+                  <button className="secondary-button" type="button" onClick={onCancelTask} disabled={task?.state === "cancelling"}>
+                    {task?.state === "cancelling" ? "正在取消" : "取消任务"}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ))}
         </div>
       ) : null}
     </section>

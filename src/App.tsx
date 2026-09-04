@@ -3682,11 +3682,11 @@ export default function App() {
   }, [applyPlayerDataStore, importLegacyStoreForScannedRoot]);
 
   const mediaDownloadRoots = useMemo(
-    () => homeModeMediaRoots.filter((root) => supportsServerFileAccess(root)),
-    [homeModeMediaRoots],
+    () => (localConfig?.mediaRoots ?? []).filter((root) => supportsServerFileAccess(root)),
+    [localConfig?.mediaRoots],
   );
   const mediaDownloadMonitor = useMediaDownloadMonitor({
-    enabled: isHomeViewVisible,
+    enabled: Boolean(localConfig),
     mediaRoots: mediaDownloadRoots,
     fetchJson,
     onItemsCompleted: loadGlobalMediaLibrary,
@@ -7295,7 +7295,15 @@ export default function App() {
           videoSearchResultCount={searchResultVideos.length}
           videoSearchResults={videoSearchResults}
           videoSearchScope={videoSearchScope}
-          mediaProcessingTask={mediaProcessingTask}
+          backgroundTasks={{
+            task: mediaProcessingTask,
+            onOpenTask: reopenMediaProcessingTask,
+            onCancelTask: cancelMediaProcessingTask,
+            mediaRoots: mediaDownloadRoots,
+            downloads: mediaDownloadMonitor.downloads,
+            downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
+            downloadLastUpdatedAt: mediaDownloadMonitor.lastUpdatedAt,
+          }}
           isExploreViewVisible={isExploreViewVisible}
           isVideoSearchPending={isVideoSearchPending}
           isHomeViewVisible={isHomeViewVisible}
@@ -7313,7 +7321,6 @@ export default function App() {
           onAddMediaLibrary={requestAddMediaLibrary}
           onChangeVideoSearch={updateVideoSearchQuery}
           onClearVideoSearch={clearVideoSearch}
-          onOpenMediaProcessingTask={reopenMediaProcessingTask}
           onThumbnailError={markVideoThumbnailFailed}
           onOpenVideoSearchResult={openVideoSearchResult}
           onRequestVideoSearchPage={requestVideoSearchPage}
@@ -7403,7 +7410,10 @@ export default function App() {
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),
                 }}
                 downloads={{
-                  mediaRoots: homeModeMediaRoots,
+                  task: mediaProcessingTask,
+                  onOpenTask: reopenMediaProcessingTask,
+                  onCancelTask: cancelMediaProcessingTask,
+                  mediaRoots: mediaDownloadRoots,
                   downloads: mediaDownloadMonitor.downloads,
                   downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
                   downloadLastUpdatedAt: mediaDownloadMonitor.lastUpdatedAt,
@@ -8536,4 +8546,3 @@ export default function App() {
     </>
   );
 }
-

@@ -1,7 +1,8 @@
-import { Brain, Clapperboard, Compass, FolderOpen, Images, Info, Moon, Scissors, Sparkles, Sun } from "lucide-react";
+import { Clapperboard, Compass, FolderOpen, Images, Info, ListTodo, Moon, Sun } from "lucide-react";
 import { forwardRef, useEffect, useRef, useState } from "react";
 
-import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
+import { BackgroundTasksCard, type BackgroundTasksCardProps } from "./BackgroundTasksCard";
+import { ModalDialog } from "./ModalDialog";
 import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import { VideoSearchView } from "./VideoSearchView";
@@ -20,7 +21,7 @@ type PlayerTopBarProps = {
   videoSearchScope: VideoSearchScope;
   isExploreViewVisible: boolean;
   isVideoSearchPending: boolean;
-  mediaProcessingTask: MediaProcessingTaskState | null;
+  backgroundTasks: BackgroundTasksCardProps;
   isHomeViewVisible: boolean;
   isNonPlayerViewVisible: boolean;
   isPrivacyMode: boolean;
@@ -34,7 +35,6 @@ type PlayerTopBarProps = {
   playabilityMessage: string;
   recommendationFeedTitle: string;
   onAddMediaLibrary: () => void;
-  onOpenMediaProcessingTask: () => void;
   onThumbnailError: (videoId: string) => void;
   onChangeVideoSearch: (query: string) => void;
   onClearVideoSearch: () => void;
@@ -63,7 +63,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     videoSearchScope,
     isExploreViewVisible,
     isVideoSearchPending,
-    mediaProcessingTask,
+    backgroundTasks,
     isHomeViewVisible,
     isNonPlayerViewVisible,
     isPrivacyMode,
@@ -77,7 +77,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     playabilityMessage,
     recommendationFeedTitle,
     onAddMediaLibrary,
-    onOpenMediaProcessingTask,
     onThumbnailError,
     onChangeVideoSearch,
     onClearVideoSearch,
@@ -95,6 +94,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   },
   ref
 ) {
+  const [isTasksOpen, setIsTasksOpen] = useState(false);
+  const taskCount = backgroundTasks.downloads.length + (backgroundTasks.task ? 1 : 0);
   const [isMetadataPinnedOpen, setIsMetadataPinnedOpen] = useState(false);
   const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
@@ -200,12 +201,16 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
       ) : null}
       <div className="top-actions" aria-label="管理与外观工具">
         <div className="top-management-tools" aria-label="媒体库与任务">
-          {mediaProcessingTask ? (
-            <button className="secondary-button highlight-montage-top-status" type="button" onClick={onOpenMediaProcessingTask} title={mediaProcessingTask.status}>
-              {mediaProcessingTask.kind === "lada" ? <Sparkles size={16} className="spin-icon" /> : mediaProcessingTask.kind === "highlight-analysis" ? <Brain size={16} className="spin-icon" /> : <Scissors size={16} className="spin-icon" />}
-              <span>{Math.round(mediaProcessingTask.progress)}%</span><small>{mediaProcessingTask.videoName}</small>
-            </button>
-          ) : null}
+          <button className="secondary-button highlight-montage-top-status" type="button" onClick={() => setIsTasksOpen(true)}>
+            <ListTodo size={16} /><span>后台任务{taskCount ? `（${taskCount}）` : ""}</span>
+          </button>
+          <ModalDialog open={isTasksOpen} labelledBy="background-tasks-dialog-title" onClose={() => setIsTasksOpen(false)} className="compatible-media-dialog">
+            <h2 id="background-tasks-dialog-title">后台任务</h2>
+            <BackgroundTasksCard {...backgroundTasks} onOpenTask={() => { setIsTasksOpen(false); backgroundTasks.onOpenTask(); }} />
+            <div className="dialog-actions">
+              <button className="secondary-button" type="button" onClick={() => setIsTasksOpen(false)}>收起</button>
+            </div>
+          </ModalDialog>
           {!isPrivacyMode && isHomeViewVisible ? (
             <button className="primary-button top-add-library-button" type="button" onClick={onAddMediaLibrary} disabled={isScanning}>
               <FolderOpen size={18} />{isScanning ? "扫描中" : "新增媒体库"}
