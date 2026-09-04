@@ -125,7 +125,7 @@ function createPlaylistSearchDocument(record: PlaylistSearchRecord): PlaylistSea
   return {
     videoId: record.id,
     score: record.score,
-    normalizedTags: (record.tags ?? []).map(normalizePlaylistSearchText),
+    normalizedTags: [...(record.tags ?? []), ...(record.actors ?? []), ...(record.actorAliases ?? [])].map(normalizePlaylistSearchText),
     entries,
   };
 }

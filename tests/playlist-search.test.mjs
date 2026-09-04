@@ -101,6 +101,20 @@ test("excludes exact normalized tags with the minus syntax", () => {
   assert.deepEqual(search.searchPlaylistVideos(videos, documents, "Movie -科幻").videos, [videos[0], videos[1]]);
 });
 
+test("minus filters include actor tags and aliases removed from ordinary tags", () => {
+  const records = [
+    { id: "tag", tags: ["无码", "黑丝", "国产"] },
+    { id: "actor", tags: ["无码", "黑丝"], actors: ["國產"] },
+    { id: "alias", tags: ["无码", "黑丝"], actors: ["演员"], actorAliases: ["国产"] },
+    { id: "fc2", tags: ["无码", "黑丝"], actors: ["ＦＣ２"] },
+    { id: "keep", tags: ["无码", "黑丝", "国产电影"] },
+  ].map((record) => ({ title: "Movie", path: `${record.id}.mp4`, ...record }));
+  const documents = search.createPlaylistSearchDocuments(records);
+  const result = search.searchPlaylistVideos(records, documents, "无码 -FC2 黑丝 -国产");
+  assert.deepEqual(result.videos.map(({ id }) => id), ["keep"]);
+  assert.deepEqual(search.searchPlaylistVideos(records, documents, "-国产 -FC2").videos.map(({ id }) => id), ["keep"]);
+});
+
 test("filters user scores with comparison syntax and excludes unrated videos", () => {
   const videos = [{ id: "high" }, { id: "edge" }, { id: "low" }, { id: "unrated" }];
   const documents = search.createPlaylistSearchDocuments([
