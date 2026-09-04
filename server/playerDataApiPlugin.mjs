@@ -72,6 +72,7 @@ import { createVideoThumbnailService } from "./videoThumbnailService.mjs";
 import { createThumbnailMemoryCache } from "./thumbnailMemoryCache.mjs";
 import { createMosaicStore } from "./mosaicStore.mjs";
 import { createRecommendationFeedService } from "./recommendationFeed.mjs";
+import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
 import {
   inferVideoVersionRelationGroups,
   mergeVideoVersionRelationGroups,
@@ -1088,6 +1089,22 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     }
     return mediaRootsScanPromise;
   };
+  let pendingThunderRefreshRootIds = new Set();
+  let thunderRefreshTimer = null;
+  const scheduleThunderMediaRootRefresh = (rootIds) => {
+    rootIds.forEach((rootId) => pendingThunderRefreshRootIds.add(rootId));
+    if (thunderRefreshTimer !== null) return;
+    thunderRefreshTimer = setTimeout(() => {
+      thunderRefreshTimer = null;
+      pendingThunderRefreshRootIds = new Set();
+      void scanMediaRootsOnce({ force: true }).catch(() => undefined);
+    }, 10_000);
+  };
+  const thunderDownloadMonitor = createThunderDownloadMonitor({
+    onCompleted: async (rootId) => {
+      scheduleThunderMediaRootRefresh([rootId]);
+    },
+  });
   const scanPhotoAlbumsOnce = async () => {
     if (!photoAlbumsScanPromise) {
       photoAlbumsScanPromise = (async () => {
@@ -1265,6 +1282,14 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
       if (url.pathname === "/api/media-roots/scan" && request.method === "GET") {
         sendJson(response, 200, await scanMediaRootsOnce({ force: true }));
+        return;
+      }
+
+      if (url.pathname === "/api/media-roots/downloads" && request.method === "GET") {
+        const config = await loadAppConfig();
+        sendJson(response, 200, await thunderDownloadMonitor.listMediaDownloads({
+          roots: normalizeMediaRootsFromConfig(config),
+        }));
         return;
       }
 

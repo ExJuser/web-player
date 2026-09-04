@@ -44,6 +44,7 @@ import { useMediaProcessingTaskSync } from "./useMediaProcessingTaskSync";
 import { useMediaRootEditDialog } from "./useMediaRootEditDialog";
 import { useMediaRootPrompts } from "./useMediaRootPrompts";
 import { useMediaProbeController } from "./useMediaProbeController";
+import { useMediaDownloadMonitor } from "./useMediaDownloadMonitor";
 import { useApplyPlayerDataStore, usePlayerDataRuntime } from "./usePlayerDataRuntime";
 import { usePlaybackActivityController } from "./usePlaybackActivityController";
 import { usePlaybackSegmentController } from "./usePlaybackSegmentController";
@@ -3679,6 +3680,18 @@ export default function App() {
       setIsScanning(false);
     }
   }, [applyPlayerDataStore, importLegacyStoreForScannedRoot]);
+
+  const mediaDownloadRoots = useMemo(
+    () => homeModeMediaRoots.filter((root) => supportsServerFileAccess(root)),
+    [homeModeMediaRoots],
+  );
+  const mediaDownloadMonitor = useMediaDownloadMonitor({
+    enabled: isHomeViewVisible,
+    mediaRoots: mediaDownloadRoots,
+    isPanelOpen: isMediaLibraryPanelOpen,
+    fetchJson,
+    onItemsCompleted: loadGlobalMediaLibrary,
+  });
 
   useEffect(() => {
     if (!localConfig) return;
@@ -7386,6 +7399,9 @@ export default function App() {
                   mediaRootCount: localConfig?.mediaRoots.length ?? 0,
                   mediaRoots: homeModeMediaRoots,
                   mediaRootStatuses: modeFilteredMediaRootStatuses,
+                  downloads: mediaDownloadMonitor.downloads,
+                  downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
+                  downloadLastUpdatedAt: mediaDownloadMonitor.lastUpdatedAt,
                   onEdit: openMediaRootEditDialog,
                   onRefresh: () => void loadGlobalMediaLibrary(),
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),

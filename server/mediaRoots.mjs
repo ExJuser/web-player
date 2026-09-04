@@ -66,6 +66,12 @@ function shouldFilterVideoFile(fileName, size) {
   return size < smallVideoFileThresholdBytes || isIgnoredVideoFile(fileName);
 }
 
+export function isVideoFileEligibleForLibrary(fileName, size = null) {
+  const extension = path.extname(typeof fileName === "string" ? fileName : "").toLowerCase();
+  if (!videoExtensions.has(extension)) return false;
+  return size === null || !shouldFilterVideoFile(fileName, size);
+}
+
 function findVideoArtworkName(videoName, fileNames, suffix) {
   const videoExtension = path.extname(videoName);
   const baseName = path.basename(videoName, videoExtension);

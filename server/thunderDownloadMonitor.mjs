@@ -1,0 +1,438 @@
+import { DatabaseSync } from "node:sqlite";
+import { access, stat } from "node:fs/promises";
+import path from "node:path";
+
+import { isVideoFileEligibleForLibrary, normalizeMediaRoots } from "./mediaRoots.mjs";
+
+const DEFAULT_TASK_DB_PATHS = [
+  String.raw`D:\Thunder Network\Thunder\Profiles\TaskDb.dat`,
+  String.raw`C:\Thunder Network\Thunder\Profiles\TaskDb.dat`,
+];
+const THUNDER_COMPLETED_STATUS = 8;
+const THUNDER_ACTIVE_STATUS = 5;
+const THUNDER_PAUSED_STATUSES = new Set([3, 6]);
+const THUNDER_FAILED_STATUSES = new Set([7, 9, 10]);
+const THUNDER_TEMP_SUFFIX = /\.bt\.xltd$/iu;
+const MIN_SPEED_SAMPLE_INTERVAL_MS = 800;
+const STABLE_FILE_SAMPLE_INTERVAL_MS = 3_000;
+const SMALL_NUMBER_EPSILON = 0.000001;
+
+function finiteNonNegative(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric >= 0 ? numeric : 0;
+}
+
+function normalizeBytes(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : 0;
+}
+
+export function cleanThunderString(value) {
+  return typeof value === "string" ? value.replace(/\0/gu, "").trim() : "";
+}
+
+function looksLikeAbsolutePath(value) {
+  return path.isAbsolute(value) || /^[A-Za-z]:[\\/]/u.test(value) || /^[/\\]/u.test(value);
+}
+
+export function normalizeThunderRelativePath(...parts) {
+  const normalizedParts = parts
+    .map(cleanThunderString)
+    .filter(Boolean)
+    .map((part) => part.replace(/\\/gu, "/"));
+  if (!normalizedParts.length) return "";
+  if (normalizedParts.some((part) => looksLikeAbsolutePath(part))) return "";
+  const segments = normalizedParts.flatMap((part) => part.split("/").filter(Boolean));
+  if (!segments.length || segments.some((segment) => segment === "." || segment === "..")) return "";
+  return segments.join("/");
+}
+
+function normalizedPath(value) {
+  const resolved = path.resolve(value);
+  const root = path.parse(resolved).root;
+  const withoutTrailingSeparator = resolved.length > root.length ? resolved.replace(/[\\/]+$/u, "") : root;
+  return process.platform === "win32" ? withoutTrailingSeparator.toLowerCase() : withoutTrailingSeparator;
+}
+
+function isPathWithinRoot(candidatePath, rootPath) {
+  const candidate = normalizedPath(candidatePath);
+  const root = normalizedPath(rootPath);
+  if (candidate === root) return true;
+  const separator = root.endsWith(path.sep) ? "" : path.sep;
+  return candidate.startsWith(`${root}${separator}`);
+}
+
+function serverPathForRoot(root) {
+  if (root?.source === "browser") return cleanThunderString(root.localPath);
+  return cleanThunderString(root?.path);
+}
+
+function readableRoots(roots) {
+  return (Array.isArray(roots) ? roots : [])
+    .map((root) => {
+      const rootPath = serverPathForRoot(root);
+      if (!root?.id || !rootPath || !path.isAbsolute(rootPath)) return null;
+      return { ...root, rootPath: path.resolve(rootPath) };
+    })
+    .filter(Boolean)
+    .sort((left, right) => right.rootPath.length - left.rootPath.length);
+}
+
+export function findOwningMediaRoot(filePath, roots) {
+  const resolvedFilePath = path.resolve(filePath);
+  const matchingRoot = readableRoots(roots).find((root) => isPathWithinRoot(resolvedFilePath, root.rootPath));
+  if (!matchingRoot) return null;
+  const relativePath = path.relative(matchingRoot.rootPath, resolvedFilePath).replace(/\\/gu, "/");
+  if (!relativePath || relativePath.split("/").some((segment) => segment === "..")) return null;
+  return { root: matchingRoot, relativePath };
+}
+
+function stripThunderTempSuffix(value) {
+  return value.replace(THUNDER_TEMP_SUFFIX, "");
+}
+
+function createCandidatePath(savePath, filePath, fileName) {
+  const relativePath = normalizeThunderRelativePath(filePath, fileName);
+  if (!relativePath || !path.isAbsolute(savePath)) return null;
+  const cleanRelativePath = stripThunderTempSuffix(relativePath);
+  if (!cleanRelativePath) return null;
+  return path.resolve(savePath, ...cleanRelativePath.split("/"));
+}
+
+export function mapThunderTaskState({ status, receivedBytes = 0, totalBytes = 0, failureCode = 0, paused = false } = {}) {
+  const normalizedStatus = Number(status);
+  if (failureCode || THUNDER_FAILED_STATUSES.has(normalizedStatus)) return "failed";
+  if (paused || THUNDER_PAUSED_STATUSES.has(normalizedStatus)) return "paused";
+  if (normalizedStatus === THUNDER_ACTIVE_STATUS || receivedBytes > 0) return "downloading";
+  if (normalizedStatus === THUNDER_COMPLETED_STATUS) return "finishing";
+  if (totalBytes <= 0 || receivedBytes <= 0) return "queued";
+  return "downloading";
+}
+
+function createSpeedSampler() {
+  const samples = new Map();
+  return {
+    sample(id, receivedBytes, sampledAt, state, totalBytes = 0) {
+      const currentBytes = finiteNonNegative(receivedBytes);
+      const previous = samples.get(id);
+      if (
+        !previous
+        || sampledAt - previous.sampledAt < MIN_SPEED_SAMPLE_INTERVAL_MS
+        || currentBytes < previous.receivedBytes
+        || state === "paused"
+        || state === "queued"
+      ) {
+        samples.set(id, { receivedBytes: currentBytes, sampledAt, smoothedSpeed: previous?.smoothedSpeed ?? null });
+        return { speedBytesPerSecond: null, etaSeconds: null };
+      }
+      const elapsedSeconds = (sampledAt - previous.sampledAt) / 1000;
+      const rawSpeed = Math.max(0, currentBytes - previous.receivedBytes) / elapsedSeconds;
+      if (rawSpeed <= 0) {
+        samples.set(id, { receivedBytes: currentBytes, sampledAt, smoothedSpeed: previous.smoothedSpeed ?? null });
+        return { speedBytesPerSecond: null, etaSeconds: null };
+      }
+      const smoothedSpeed = previous.smoothedSpeed == null
+        ? rawSpeed
+        : 0.65 * previous.smoothedSpeed + 0.35 * rawSpeed;
+      samples.set(id, { receivedBytes: currentBytes, sampledAt, smoothedSpeed });
+      const normalizedTotalBytes = finiteNonNegative(totalBytes);
+      const etaSeconds = normalizedTotalBytes > currentBytes ? (normalizedTotalBytes - currentBytes) / smoothedSpeed : null;
+      return { speedBytesPerSecond: smoothedSpeed, etaSeconds: etaSeconds == null ? null : Math.max(0, etaSeconds) };
+    },
+    clearMissing(ids) {
+      const availableIds = new Set(ids);
+      samples.forEach((_, id) => {
+        if (!availableIds.has(id)) samples.delete(id);
+      });
+    },
+  };
+}
+
+function createStableFileTracker() {
+  const candidates = new Map();
+  return {
+    get(id) {
+      return candidates.get(id);
+    },
+    set(id, value) {
+      candidates.set(id, value);
+    },
+    delete(id) {
+      candidates.delete(id);
+    },
+    values() {
+      return candidates.values();
+    },
+  };
+}
+
+function createSchemaError() {
+  const error = new Error("Thunder task database schema is unsupported.");
+  error.code = "THUNDER_UNSUPPORTED_SCHEMA";
+  return error;
+}
+
+function validateSchema(database) {
+  const tables = new Set(
+    database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+      .map((row) => cleanThunderString(row.name).toLowerCase()),
+  );
+  if (!tables.has("taskbase") || !tables.has("btfile")) throw createSchemaError();
+}
+
+async function defaultTaskDbPathResolver() {
+  for (const candidate of DEFAULT_TASK_DB_PATHS) {
+    try {
+      await access(candidate);
+      return candidate;
+    } catch {
+      // Probe only known Thunder locations; an unavailable location is not an error.
+    }
+  }
+  return null;
+}
+
+function classifyReadError(error) {
+  if (error?.code === "THUNDER_UNSUPPORTED_SCHEMA" || /no such (?:table|column)/iu.test(error?.message ?? "")) {
+    return "unsupportedSchema";
+  }
+  return "notReadable";
+}
+
+function safeTaskId(value) {
+  const numeric = Number(value);
+  return Number.isSafeInteger(numeric) && numeric >= 0 ? numeric : null;
+}
+
+function safeFileIndex(value) {
+  const numeric = Number(value);
+  return Number.isSafeInteger(numeric) && numeric >= 0 ? numeric : 0;
+}
+
+function createResponse(available, items, updatedAt, error) {
+  return {
+    provider: "thunder",
+    available,
+    items,
+    updatedAt,
+    ...(error ? { error } : {}),
+  };
+}
+
+export function createThunderDownloadMonitor({
+  databaseFactory = (databasePath) => new DatabaseSync(databasePath, { readOnly: true }),
+  taskDbPathResolver = defaultTaskDbPathResolver,
+  statFile = stat,
+  now = () => Date.now(),
+  logger = console,
+  onCompleted = async () => {},
+} = {}) {
+  const speedSampler = createSpeedSampler();
+  const stableFileTracker = createStableFileTracker();
+  const confirmedIds = new Set();
+
+  async function confirmCompletedCandidate(candidate, sampledAt) {
+    const tracker = stableFileTracker.get(candidate.id) ?? {
+      firstCompletedAt: sampledAt,
+      lastObservedPath: candidate.finalPath,
+      stableSince: sampledAt,
+      lastSize: null,
+      lastMtimeMs: null,
+      stableSamples: 0,
+    };
+    const finalPath = candidate.finalPath;
+    let finalStat = null;
+    try {
+      finalStat = await statFile(finalPath);
+    } catch {
+      finalStat = null;
+    }
+    if (!finalStat || !isVideoFileEligibleForLibrary(candidate.relativePath, finalStat.size)) {
+      stableFileTracker.set(candidate.id, { ...tracker, lastObservedPath: finalPath, stableSince: sampledAt, lastSize: null, lastMtimeMs: null, stableSamples: 0 });
+      return false;
+    }
+    const unchanged = tracker.lastObservedPath === finalPath
+      && tracker.lastSize === finalStat.size
+      && tracker.lastMtimeMs === finalStat.mtimeMs;
+    const stableSince = unchanged ? tracker.stableSince : sampledAt;
+    const nextTracker = {
+      ...tracker,
+      lastObservedPath: finalPath,
+      stableSince,
+      lastSize: finalStat.size,
+      lastMtimeMs: finalStat.mtimeMs,
+      stableSamples: unchanged && sampledAt - stableSince >= STABLE_FILE_SAMPLE_INTERVAL_MS ? 2 : 1,
+    };
+    stableFileTracker.set(candidate.id, nextTracker);
+    if (nextTracker.stableSamples < 2) return false;
+    stableFileTracker.delete(candidate.id);
+    await onCompleted(candidate.rootId);
+    confirmedIds.add(candidate.id);
+    return true;
+  }
+
+  async function listMediaDownloads({ roots = [], sampledAt = now() } = {}) {
+    const normalizedRoots = normalizeMediaRoots({ media: { roots } });
+    const readable = readableRoots(normalizedRoots);
+    if (!readable.length) return createResponse(false, [], sampledAt);
+
+    let databasePath;
+    try {
+      databasePath = await taskDbPathResolver();
+    } catch (error) {
+      logger.warn?.("Thunder task monitor path lookup failed.", error?.code ?? "unknown");
+      return createResponse(false, [], sampledAt, "notReadable");
+    }
+    if (!databasePath) return createResponse(false, [], sampledAt, "notInstalled");
+
+    let database;
+    try {
+      database = databaseFactory(databasePath);
+      validateSchema(database);
+      const taskRows = database.prepare(
+        "SELECT TaskId, Type, Status, SavePath, TotalReceiveValidSize, ResourceSize, CompletionTime, Name FROM TaskBase",
+      ).all();
+      const taskIds = taskRows.map((row) => safeTaskId(row.TaskId)).filter((taskId) => taskId !== null);
+      const btRows = taskIds.length
+        ? database.prepare(
+          `SELECT BtTaskId, FileIndex, Status, Download, FilePath, FileName, FileSize, ReceivedSize
+           FROM BtFile WHERE BtTaskId IN (${taskIds.map(() => "?").join(",")})`,
+        ).all(...taskIds)
+        : [];
+      const btFilesByTaskId = new Map();
+      btRows.forEach((row) => {
+        const taskId = safeTaskId(row.BtTaskId);
+        if (taskId === null) return;
+        const files = btFilesByTaskId.get(taskId) ?? [];
+        files.push(row);
+        btFilesByTaskId.set(taskId, files);
+      });
+
+      const items = [];
+      const activeIds = [];
+      const completedCandidates = [];
+      for (const taskRow of taskRows) {
+        const taskId = safeTaskId(taskRow.TaskId);
+        const savePath = cleanThunderString(taskRow.SavePath);
+        if (taskId === null || !savePath || !path.isAbsolute(savePath)) continue;
+        const btFiles = btFilesByTaskId.get(taskId) ?? [];
+        const candidates = btFiles.length
+          ? btFiles
+            .filter((row) => Number(row.Download) === 1)
+            .map((row) => ({
+              fileIndex: safeFileIndex(row.FileIndex),
+              filePath: row.FilePath,
+              fileName: row.FileName,
+              totalBytes: normalizeBytes(row.FileSize),
+              receivedBytes: Math.min(normalizeBytes(row.ReceivedSize), normalizeBytes(row.FileSize) || normalizeBytes(row.ReceivedSize)),
+              status: row.Status,
+            }))
+          : [{
+            fileIndex: 0,
+            filePath: "",
+            fileName: taskRow.Name,
+            totalBytes: normalizeBytes(taskRow.ResourceSize),
+            receivedBytes: Math.min(normalizeBytes(taskRow.TotalReceiveValidSize), normalizeBytes(taskRow.ResourceSize) || normalizeBytes(taskRow.TotalReceiveValidSize)),
+            status: taskRow.Status,
+          }];
+
+        const selectedVideoCandidates = candidates.filter((candidate) => {
+          const relativeName = normalizeThunderRelativePath(candidate.filePath, candidate.fileName);
+          return relativeName && isVideoFileEligibleForLibrary(stripThunderTempSuffix(relativeName), candidate.totalBytes || null);
+        });
+        const allSelectedVideoFilesComplete = selectedVideoCandidates.length > 0
+          && selectedVideoCandidates.every((candidate) => candidate.totalBytes > 0 && candidate.receivedBytes >= candidate.totalBytes - SMALL_NUMBER_EPSILON);
+        const taskComplete = finiteNonNegative(taskRow.CompletionTime) > 0
+          || Number(taskRow.Status) === THUNDER_COMPLETED_STATUS
+          || allSelectedVideoFilesComplete;
+        for (const candidate of selectedVideoCandidates) {
+          const finalPath = createCandidatePath(savePath, candidate.filePath, candidate.fileName);
+          if (!finalPath) continue;
+          const ownership = findOwningMediaRoot(finalPath, readable);
+          if (!ownership) continue;
+          const id = `thunder:${taskId}:${candidate.fileIndex}`;
+          const totalBytes = candidate.totalBytes;
+          const receivedBytes = Math.min(candidate.receivedBytes, totalBytes || candidate.receivedBytes);
+          const state = mapThunderTaskState({
+            status: candidate.status ?? taskRow.Status,
+            receivedBytes,
+            totalBytes,
+          });
+          const isComplete = taskComplete || (totalBytes > 0 && receivedBytes >= totalBytes - SMALL_NUMBER_EPSILON);
+          const commonCandidate = {
+            id,
+            rootId: ownership.root.id,
+            finalPath,
+            relativePath: ownership.relativePath,
+          };
+          if (confirmedIds.has(id)) continue;
+          if (isComplete) {
+            completedCandidates.push(commonCandidate);
+            const confirmed = await confirmCompletedCandidate(commonCandidate, sampledAt);
+            if (!confirmed) {
+              items.push({
+                id,
+                provider: "thunder",
+                mediaRootId: ownership.root.id,
+                relativePath: ownership.relativePath,
+                displayName: path.posix.basename(ownership.relativePath),
+                state: "finishing",
+                receivedBytes,
+                totalBytes,
+                progress: totalBytes > 0 ? 1 : null,
+                speedBytesPerSecond: null,
+                etaSeconds: null,
+                updatedAt: sampledAt,
+              });
+              activeIds.push(id);
+            }
+            continue;
+          }
+          const speed = speedSampler.sample(id, receivedBytes, sampledAt, state, totalBytes);
+          items.push({
+            id,
+            provider: "thunder",
+            mediaRootId: ownership.root.id,
+            relativePath: ownership.relativePath,
+            displayName: path.posix.basename(ownership.relativePath),
+            state,
+            receivedBytes,
+            totalBytes,
+            progress: totalBytes > 0 ? Math.min(1, receivedBytes / totalBytes) : null,
+            speedBytesPerSecond: speed.speedBytesPerSecond,
+            etaSeconds: state === "downloading" ? speed.etaSeconds : null,
+            updatedAt: sampledAt,
+          });
+          activeIds.push(id);
+        }
+      }
+      speedSampler.clearMissing(activeIds);
+      const completedIds = new Set(completedCandidates.map((candidate) => candidate.id));
+      for (const candidate of stableFileTracker.values()) {
+        if (completedIds.has(candidate.id)) continue;
+        await confirmCompletedCandidate(candidate, sampledAt);
+      }
+      const observedIds = new Set(
+        taskRows.map((row) => safeTaskId(row.TaskId)).filter((taskId) => taskId !== null).map((taskId) => `thunder:${taskId}:`),
+      );
+      confirmedIds.forEach((id) => {
+        if (!Array.from(observedIds).some((prefix) => id.startsWith(prefix))) confirmedIds.delete(id);
+      });
+      return createResponse(true, items.sort((left, right) => left.displayName.localeCompare(right.displayName)), sampledAt);
+    } catch (error) {
+      const errorType = classifyReadError(error);
+      logger.warn?.("Thunder task monitor read failed.", error?.code ?? errorType);
+      return createResponse(false, [], sampledAt, errorType);
+    } finally {
+      try {
+        database?.close?.();
+      } catch {
+        // Closing a short-lived read-only connection is best effort.
+      }
+    }
+  }
+
+  return { listMediaDownloads };
+}
+
+export { defaultTaskDbPathResolver };

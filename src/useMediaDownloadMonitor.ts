@@ -1,0 +1,167 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type { LocalMediaRoot } from "./mediaRootScanCache";
+import type { MediaDownloadItem, MediaDownloadsResponse } from "./mediaDownloadTypes";
+
+type MonitorStatus = "idle" | "loading" | "ready" | "unavailable" | "error";
+
+type UseMediaDownloadMonitorArgs = {
+  enabled: boolean;
+  mediaRoots: LocalMediaRoot[];
+  isPanelOpen: boolean;
+  fetchJson: <T>(url: string, init?: RequestInit) => Promise<T>;
+  onItemsCompleted?: () => void | Promise<void>;
+};
+
+type UseMediaDownloadMonitorResult = {
+  downloads: MediaDownloadItem[];
+  monitorStatus: MonitorStatus;
+  lastUpdatedAt: number | null;
+  refreshNow: () => Promise<void>;
+};
+
+const ACTIVE_POLL_INTERVAL_MS = 2_000;
+const IDLE_POLL_INTERVAL_MS = 30_000;
+const INACTIVE_POLL_INTERVAL_MS = 15_000;
+const ERROR_POLL_INTERVAL_MS = 60_000;
+
+function isPageVisible() {
+  return typeof document === "undefined" || document.visibilityState === "visible";
+}
+
+function isActiveDownload(item: MediaDownloadItem) {
+  return item.state === "downloading" || item.state === "finishing";
+}
+
+export function useMediaDownloadMonitor({
+  enabled,
+  mediaRoots,
+  isPanelOpen,
+  fetchJson,
+  onItemsCompleted,
+}: UseMediaDownloadMonitorArgs): UseMediaDownloadMonitorResult {
+  const [downloads, setDownloads] = useState<MediaDownloadItem[]>([]);
+  const [monitorStatus, setMonitorStatus] = useState<MonitorStatus>("idle");
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const downloadsRef = useRef<MediaDownloadItem[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const runIdRef = useRef(0);
+  const failureCountRef = useRef(0);
+  const previousItemIdsRef = useRef<Set<string> | null>(null);
+  const refreshRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const fetchJsonRef = useRef(fetchJson);
+  const onItemsCompletedRef = useRef(onItemsCompleted);
+  fetchJsonRef.current = fetchJson;
+  onItemsCompletedRef.current = onItemsCompleted;
+
+  const rootIdsKey = useMemo(
+    () => mediaRoots.map((root) => root.id).sort().join("\u001f"),
+    [mediaRoots],
+  );
+  const canMonitor = enabled && isPanelOpen && mediaRoots.length > 0;
+
+  const clearScheduledWork = useCallback(() => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
+
+  const scheduleNext = useCallback((delayMs: number) => {
+    if (!canMonitor || !isPageVisible()) return;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      void refreshRef.current();
+    }, delayMs);
+  }, [canMonitor]);
+
+  const refreshNow = useCallback(async () => {
+    if (!canMonitor || !isPageVisible()) return;
+
+    clearScheduledWork();
+    const runId = runIdRef.current + 1;
+    runIdRef.current = runId;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setMonitorStatus((current) => current === "ready" ? current : "loading");
+
+    try {
+      const payload = await fetchJsonRef.current<MediaDownloadsResponse>("/api/media-roots/downloads", {
+        signal: controller.signal,
+      });
+      if (runId !== runIdRef.current || controller.signal.aborted) return;
+
+      const allowedRootIds = new Set(mediaRoots.map((root) => root.id));
+      const readError = payload.error && payload.error !== "notInstalled";
+      const nextItems = readError
+        ? downloadsRef.current
+        : Array.isArray(payload.items)
+          ? payload.items.filter((item) => item && allowedRootIds.has(item.mediaRootId))
+          : [];
+      const previousItemIds = readError ? null : previousItemIdsRef.current;
+      const nextItemIds = new Set(nextItems.map((item) => item.id));
+      const hasCompletedItems = Boolean(
+        previousItemIds && Array.from(previousItemIds).some((id) => !nextItemIds.has(id)),
+      );
+      if (!readError) previousItemIdsRef.current = nextItemIds;
+      if (readError) failureCountRef.current += 1;
+      else failureCountRef.current = 0;
+      downloadsRef.current = nextItems;
+      setDownloads(nextItems);
+      if (!readError) setLastUpdatedAt(Number.isFinite(payload.updatedAt) ? payload.updatedAt : Date.now());
+      setMonitorStatus(payload.available ? "ready" : readError ? "error" : "unavailable");
+      if (!readError && hasCompletedItems) void onItemsCompletedRef.current?.();
+
+      const delay = readError
+        ? failureCountRef.current >= 3 ? ERROR_POLL_INTERVAL_MS : INACTIVE_POLL_INTERVAL_MS
+        : nextItems.some(isActiveDownload)
+        ? ACTIVE_POLL_INTERVAL_MS
+        : nextItems.length
+          ? INACTIVE_POLL_INTERVAL_MS
+          : IDLE_POLL_INTERVAL_MS;
+      scheduleNext(delay);
+    } catch (error) {
+      if (controller.signal.aborted || runId !== runIdRef.current) return;
+      failureCountRef.current += 1;
+      setMonitorStatus("error");
+      scheduleNext(failureCountRef.current >= 3 ? ERROR_POLL_INTERVAL_MS : INACTIVE_POLL_INTERVAL_MS);
+    } finally {
+      if (runId === runIdRef.current && abortRef.current === controller) abortRef.current = null;
+    }
+  }, [canMonitor, clearScheduledWork, mediaRoots, scheduleNext]);
+
+  refreshRef.current = refreshNow;
+
+  useEffect(() => {
+    previousItemIdsRef.current = null;
+  }, [rootIdsKey]);
+
+  useEffect(() => {
+    if (!canMonitor) {
+      clearScheduledWork();
+      runIdRef.current += 1;
+      previousItemIdsRef.current = null;
+      downloadsRef.current = [];
+      setDownloads([]);
+      setLastUpdatedAt(null);
+      setMonitorStatus("idle");
+      return undefined;
+    }
+
+    void refreshNow();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void refreshRef.current();
+      else clearScheduledWork();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      clearScheduledWork();
+      runIdRef.current += 1;
+    };
+  }, [canMonitor, clearScheduledWork, refreshNow, rootIdsKey]);
+
+  return { downloads, monitorStatus, lastUpdatedAt, refreshNow };
+}
