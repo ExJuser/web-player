@@ -234,6 +234,7 @@ export function createThunderDownloadMonitor({
 
   async function confirmCompletedCandidate(candidate, sampledAt) {
     const tracker = stableFileTracker.get(candidate.id) ?? {
+      ...candidate,
       firstCompletedAt: sampledAt,
       lastObservedPath: candidate.finalPath,
       stableSince: sampledAt,
@@ -448,7 +449,7 @@ export function createThunderDownloadMonitor({
       return createResponse(true, items.sort((left, right) => left.displayName.localeCompare(right.displayName)), sampledAt);
     } catch (error) {
       const errorType = classifyReadError(error);
-      logger.warn?.("Thunder task monitor read failed.", error?.code ?? errorType);
+      logger.warn?.("Thunder task monitor read failed.", error?.code ?? errorType, error?.message ?? "Unknown error");
       return createResponse(false, [], sampledAt, errorType);
     } finally {
       try {

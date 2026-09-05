@@ -207,6 +207,38 @@ test("drops completed tasks whose final file stays missing after the grace perio
   assert.deepEqual(completed, []);
 });
 
+test("keeps missing-file tracking valid after the Thunder task record disappears", async () => {
+  const rootPath = path.resolve("fixture-removed-task");
+  const database = createDatabase({
+    tasks: [{
+      TaskId: 16,
+      Type: 1,
+      Status: 8,
+      SavePath: rootPath,
+      TotalReceiveValidSize: largeVideoSize,
+      ResourceSize: largeVideoSize,
+      CompletionTime: 1,
+      Name: "removed.mp4",
+    }],
+  });
+  const monitor = createMonitor({
+    database,
+    statFile: async () => { throw Object.assign(new Error("Missing file"), { code: "ENOENT" }); },
+  });
+  const roots = [createRoot(rootPath)];
+
+  assert.equal((await monitor.listMediaDownloads({ roots, sampledAt: 0 })).items.length, 1);
+  database.prepare = (sql) => ({
+    all() {
+      if (sql.includes("sqlite_master")) return [{ name: "TaskBase" }, { name: "BtFile" }];
+      return [];
+    },
+  });
+  const result = await monitor.listMediaDownloads({ roots, sampledAt: 30_000 });
+  assert.equal(result.available, true);
+  assert.deepEqual(result.items, []);
+});
+
 test("confirms completed BT videos inside the task-name directory and refreshes only once", async () => {
   const rootPath = path.resolve("fixture-bt-completed");
   const finalPath = path.join(rootPath, "task-folder", "movie.mp4");
