@@ -30,6 +30,12 @@ export function BackgroundTasksCard({
   const downloadStatusText = downloadMonitorStatus === "error"
     ? "暂时无法读取迅雷下载状态"
     : "未检测到迅雷下载任务";
+  const totalDownloadSpeed = downloads.reduce((total, item) => (
+    item.state === "downloading" && Number.isFinite(item.speedBytesPerSecond) && item.speedBytesPerSecond !== null
+      ? total + Math.max(0, item.speedBytesPerSecond)
+      : total
+  ), 0);
+  const hasActiveDownloads = downloads.some((item) => item.state === "downloading");
 
   function formatDownloadEta(seconds: number | null) {
     if (!Number.isFinite(seconds) || seconds === null || seconds < 0) return null;
@@ -96,7 +102,12 @@ export function BackgroundTasksCard({
     <section className="home-section media-library-downloads" aria-labelledby={headingId}>
       <div className="media-library-downloads-heading">
         <h3 id={headingId}>后台任务{taskCount ? `（${taskCount}）` : ""}</h3>
-        {downloads.length ? <span>更新于 {formatRelativeTime(downloadLastUpdatedAt ?? Date.now())}</span> : null}
+        {downloads.length ? (
+          <span>
+            {hasActiveDownloads ? `总下载速度 ${formatFileSize(totalDownloadSpeed)}/s · ` : ""}
+            更新于 {formatRelativeTime(downloadLastUpdatedAt ?? Date.now())}
+          </span>
+        ) : null}
       </div>
       {!taskCount && !hasDownloadNotice ? <p className="media-download-state">暂无后台任务</p> : null}
       {hasDownloadNotice ? (
