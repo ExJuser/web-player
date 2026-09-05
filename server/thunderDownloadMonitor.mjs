@@ -15,6 +15,7 @@ const THUNDER_FAILED_STATUSES = new Set([7, 9, 10]);
 const THUNDER_TEMP_SUFFIX = /\.bt\.xltd$/iu;
 const MIN_SPEED_SAMPLE_INTERVAL_MS = 800;
 const STABLE_FILE_SAMPLE_INTERVAL_MS = 3_000;
+const MISSING_COMPLETED_FILE_TIMEOUT_MS = 30_000;
 const SMALL_NUMBER_EPSILON = 0.000001;
 
 function finiteNonNegative(value) {
@@ -248,6 +249,11 @@ export function createThunderDownloadMonitor({
       finalStat = null;
     }
     if (!finalStat || !isVideoFileEligibleForLibrary(candidate.relativePath, finalStat.size)) {
+      if (sampledAt - tracker.firstCompletedAt >= MISSING_COMPLETED_FILE_TIMEOUT_MS) {
+        stableFileTracker.delete(candidate.id);
+        confirmedIds.add(candidate.id);
+        return true;
+      }
       stableFileTracker.set(candidate.id, { ...tracker, lastObservedPath: finalPath, stableSince: sampledAt, lastSize: null, lastMtimeMs: null, stableSamples: 0 });
       return false;
     }

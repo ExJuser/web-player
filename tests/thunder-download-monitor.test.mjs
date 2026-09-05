@@ -178,6 +178,35 @@ test("returns finishing until the final file is stable for two three-second samp
   assert.deepEqual(completed, ["library-a"]);
 });
 
+test("drops completed tasks whose final file stays missing after the grace period", async () => {
+  const rootPath = path.resolve("fixture-deleted-finish");
+  const database = createDatabase({
+    tasks: [{
+      TaskId: 15,
+      Type: 1,
+      Status: 8,
+      SavePath: rootPath,
+      TotalReceiveValidSize: largeVideoSize,
+      ResourceSize: largeVideoSize,
+      CompletionTime: 1,
+      Name: "deleted.mp4",
+    }],
+  });
+  const completed = [];
+  const monitor = createMonitor({
+    database,
+    statFile: async () => { throw Object.assign(new Error("Missing file"), { code: "ENOENT" }); },
+    onCompleted: async (rootId) => completed.push(rootId),
+  });
+  const roots = [createRoot(rootPath)];
+
+  assert.equal((await monitor.listMediaDownloads({ roots, sampledAt: 0 })).items[0].state, "finishing");
+  assert.deepEqual((await monitor.listMediaDownloads({ roots, sampledAt: 29_999 })).items.map((item) => item.id), ["thunder:15:0"]);
+  assert.deepEqual((await monitor.listMediaDownloads({ roots, sampledAt: 30_000 })).items, []);
+  assert.deepEqual((await monitor.listMediaDownloads({ roots, sampledAt: 60_000 })).items, []);
+  assert.deepEqual(completed, []);
+});
+
 test("confirms completed BT videos inside the task-name directory and refreshes only once", async () => {
   const rootPath = path.resolve("fixture-bt-completed");
   const finalPath = path.join(rootPath, "task-folder", "movie.mp4");
