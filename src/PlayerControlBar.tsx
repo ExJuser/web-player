@@ -1,4 +1,4 @@
-import type { CSSProperties, FocusEventHandler, MouseEventHandler, PointerEventHandler, Ref } from "react";
+import type { CSSProperties, FocusEventHandler, MouseEventHandler, PointerEventHandler, ReactNode, Ref } from "react";
 
 import { PlayerMediaActionControls } from "./PlayerMediaActionControls";
 import { PlayerOptionControls } from "./PlayerOptionControls";
@@ -33,12 +33,15 @@ type PlayerControlBarProps = {
   canPlayNext: boolean;
   canPlayPrevious: boolean;
   canRecordEmission: boolean;
+  canChangePlaybackRate: boolean;
+  canChangeVolume: boolean;
   canUseEmbeddedSubtitles: boolean;
   canRestoreWithLada: boolean;
   canGenerateMontage: boolean;
   isHighlightAnalysisLoading: boolean;
   canAnalyzeHighlights: boolean;
   controlBarRef: Ref<HTMLDivElement>;
+  castControl: ReactNode;
   currentVideoHasCompatibleMedia: boolean;
   currentVideoHighlights: VideoHighlightSegment[];
   currentVideoHistory?: PlaybackHistory;
@@ -56,6 +59,7 @@ type PlayerControlBarProps = {
   homeMediaMode: HomeMediaMode;
   isAiPanelOpen: boolean;
   isCinemaMode: boolean;
+  isCasting: boolean;
   isDeletingCompatibleMedia: boolean;
   isEmbeddedSubtitleLoading: boolean;
   isEditSegmentMarkDisabled: boolean;
@@ -134,10 +138,13 @@ export function PlayerControlBar({
   canPlayNext,
   canPlayPrevious,
   canRecordEmission,
+  canChangePlaybackRate,
+  canChangeVolume,
   canUseEmbeddedSubtitles,
   canRestoreWithLada,
   canGenerateMontage,
   controlBarRef,
+  castControl,
   currentVideoHasCompatibleMedia,
   currentVideoHighlights,
   currentVideoHistory,
@@ -155,6 +162,7 @@ export function PlayerControlBar({
   homeMediaMode,
   isAiPanelOpen,
   isCinemaMode,
+  isCasting,
   isDeletingCompatibleMedia,
   isEmbeddedSubtitleLoading,
   isHighlightAnalysisLoading,
@@ -305,6 +313,8 @@ export function PlayerControlBar({
           <PlayerPlaybackControls
             canPlayNext={canPlayNext}
             canPlayPrevious={canPlayPrevious}
+            canChangePlaybackRate={canChangePlaybackRate}
+            canChangeVolume={canChangeVolume}
             hasCurrentVideo={hasCurrentVideo}
             isMuted={isMuted}
             isPlaying={isPlaying}
@@ -376,8 +386,10 @@ export function PlayerControlBar({
 
         <div className="control-primary-view">
           <PlayerViewControls
+            castControl={castControl}
             hasCurrentVideo={hasCurrentVideo}
             isCinemaMode={isCinemaMode}
+            isCasting={isCasting}
             isPrivacyMode={isPrivacyMode}
             normalizedVideoRotation={normalizedVideoRotation}
             showStartFromHighEnergy={homeMediaMode === "special"}

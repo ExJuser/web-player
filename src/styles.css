@@ -8848,6 +8848,225 @@ button {
   flex: 0 0 auto;
 }
 
+.cast-control {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.cast-control-button.active {
+  background: #07506a;
+  color: #79dfff;
+  box-shadow: inset 0 0 0 1px rgba(121, 223, 255, 0.38);
+}
+
+.cast-spinner {
+  animation: tag-query-spin 0.9s linear infinite;
+}
+
+.cast-popover {
+  scrollbar-color: rgba(0, 161, 214, 0.82) rgba(15, 18, 23, 0.88);
+  scrollbar-width: thin;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 70;
+  display: grid;
+  width: min(360px, calc(100vw - 28px));
+  max-height: min(440px, calc(100vh - 140px));
+  gap: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border: 1px solid #36414d;
+  border-radius: 10px;
+  background: #101720;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.46);
+  color: #e8edf3;
+}
+
+.cast-popover::-webkit-scrollbar {
+  width: 9px;
+}
+
+.cast-popover::-webkit-scrollbar-thumb {
+  border: 2px solid #101720;
+  border-radius: 999px;
+  background: rgba(0, 161, 214, 0.82);
+}
+
+.cast-popover-header,
+.cast-active-device,
+.cast-device-list > button {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.cast-popover-header {
+  justify-content: space-between;
+}
+
+.cast-popover-header > div,
+.cast-active-device > span,
+.cast-device-list > button > span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.cast-popover strong,
+.cast-popover small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cast-popover strong {
+  font-size: 13px;
+}
+
+.cast-popover small {
+  color: #8d9aa8;
+  font-size: 11px;
+}
+
+.cast-device-list {
+  display: grid;
+  gap: 5px;
+}
+
+.cast-device-list > button,
+.cast-active-device {
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 1px solid #2f3b48;
+  border-radius: 8px;
+  background: #17212c;
+  color: #dce2ec;
+  text-align: left;
+}
+
+.cast-device-list > button {
+  cursor: pointer;
+}
+
+.cast-device-list > button:hover,
+.cast-device-list > button:focus-visible {
+  border-color: #38c7ee;
+  background: #1c3340;
+  color: #ffffff;
+}
+
+.cast-device-list > button:disabled,
+.cast-active-device button:disabled,
+.cast-popover-header button:disabled {
+  cursor: not-allowed;
+  background: #151a21;
+  color: #596574;
+}
+
+.cast-active-device > button {
+  display: inline-flex;
+  min-width: 72px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 6px;
+  background: #26323e;
+  color: #f5f7fb;
+  cursor: pointer;
+}
+
+.cast-status,
+.cast-error,
+.cast-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.cast-status,
+.cast-note {
+  background: #151d26;
+  color: #93a1b1;
+}
+
+.cast-error {
+  background: rgba(176, 65, 65, 0.16);
+  color: #ffb2b2;
+}
+
+.app-shell.theme-light .cast-popover,
+:root[data-theme="light"] .cast-popover {
+  border-color: #cfd8e3;
+  background: #ffffff;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.16);
+  color: #172033;
+  scrollbar-color: rgba(0, 119, 168, 0.72) #edf2f7;
+}
+
+.app-shell.theme-light .cast-device-list > button,
+:root[data-theme="light"] .cast-device-list > button,
+.app-shell.theme-light .cast-active-device,
+:root[data-theme="light"] .cast-active-device {
+  border-color: #d8e0e9;
+  background: #f6f8fb;
+  color: #243044;
+}
+
+.app-shell.theme-light .cast-device-list > button:hover,
+:root[data-theme="light"] .cast-device-list > button:hover,
+.app-shell.theme-light .cast-device-list > button:focus-visible,
+:root[data-theme="light"] .cast-device-list > button:focus-visible {
+  border-color: #00a1d6;
+  background: #e8f7fc;
+  color: #005f86;
+}
+
+.app-shell.theme-light .cast-status,
+:root[data-theme="light"] .cast-status,
+.app-shell.theme-light .cast-note,
+:root[data-theme="light"] .cast-note {
+  background: #f1f5f9;
+  color: #667085;
+}
+
+.app-shell.theme-light .cast-error,
+:root[data-theme="light"] .cast-error {
+  background: #fff0f0;
+  color: #a23333;
+}
+
+.app-shell.theme-light .cast-active-device > button,
+:root[data-theme="light"] .cast-active-device > button {
+  background: #e5edf5;
+  color: #243044;
+}
+
+.app-shell.theme-light .cast-active-device > button:disabled,
+:root[data-theme="light"] .cast-active-device > button:disabled,
+.app-shell.theme-light .cast-popover-header button:disabled,
+:root[data-theme="light"] .cast-popover-header button:disabled {
+  background: #edf1f5;
+  color: #98a2b3;
+}
+
+.app-shell.theme-light .cast-popover::-webkit-scrollbar-thumb,
+:root[data-theme="light"] .cast-popover::-webkit-scrollbar-thumb {
+  border-color: #ffffff;
+  background: rgba(0, 119, 168, 0.72);
+}
+
 .player-options-popover {
   position: absolute;
   right: 0;

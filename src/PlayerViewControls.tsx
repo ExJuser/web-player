@@ -1,8 +1,11 @@
 import { EyeOff, Grid2X2, Keyboard, Maximize, PictureInPicture2, RotateCw, Zap } from "lucide-react";
+import type { ReactNode } from "react";
 
 type PlayerViewControlsProps = {
   hasCurrentVideo: boolean;
+  castControl: ReactNode;
   isCinemaMode: boolean;
+  isCasting: boolean;
   isPrivacyMode: boolean;
   normalizedVideoRotation: number;
   showStartFromHighEnergy: boolean;
@@ -19,7 +22,9 @@ type PlayerViewControlsProps = {
 
 export function PlayerViewControls({
   hasCurrentVideo,
+  castControl,
   isCinemaMode,
+  isCasting,
   isPrivacyMode,
   normalizedVideoRotation,
   showStartFromHighEnergy,
@@ -48,14 +53,15 @@ export function PlayerViewControls({
         </label>
       ) : null}
 
-      <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo} title="画中画">
+      {castControl}
+      <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={isCasting ? "投屏时不能使用画中画" : "画中画"}>
         <PictureInPicture2 size={20} />
       </button>
       <button
         className={`icon-button rotate-toggle ${normalizedVideoRotation ? "active" : ""}`}
         type="button"
         onClick={onRotateVideo}
-        disabled={!hasCurrentVideo}
+        disabled={!hasCurrentVideo || isCasting}
         title={`旋转视频${normalizedVideoRotation ? ` (${normalizedVideoRotation}deg)` : ""}`}
         aria-label={`旋转视频${normalizedVideoRotation ? `, 当前 ${normalizedVideoRotation} 度` : ""}`}
         aria-pressed={normalizedVideoRotation !== 0}
@@ -65,7 +71,7 @@ export function PlayerViewControls({
       <button className="icon-button view-control-secondary" type="button" onClick={onToggleShortcutDialog} title="快捷键帮助">
         <Keyboard size={20} />
       </button>
-      <button className="icon-button view-control-secondary" type="button" onClick={onToggleMultiView} title="多路播放" aria-label="进入多路播放">
+      <button className="icon-button view-control-secondary" type="button" onClick={onToggleMultiView} disabled={isCasting} title={isCasting ? "请先停止投屏" : "多路播放"} aria-label="进入多路播放">
         <Grid2X2 size={20} />
       </button>
       <button

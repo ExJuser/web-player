@@ -14,6 +14,7 @@ test("normalizeClientLocalConfig adds default optional service configs", () => {
 
   assert.deepEqual(result.bangumi, { configured: false, proxyConfigured: false });
   assert.deepEqual(result.lada, { available: false });
+  assert.deepEqual(result.casting, { enabled: true, gatewayPort: 3002 });
 });
 
 test("normalizeClientLocalConfig preserves existing bangumi config", () => {
@@ -23,10 +24,12 @@ test("normalizeClientLocalConfig preserves existing bangumi config", () => {
     ai: { configured: true, model: "deepseek-chat" },
     bangumi: { configured: true, proxyConfigured: true },
     lada: { available: true },
+    casting: { enabled: false, gatewayPort: 4010 },
   });
 
   assert.deepEqual(result.bangumi, { configured: true, proxyConfigured: true });
   assert.deepEqual(result.lada, { available: true });
+  assert.deepEqual(result.casting, { enabled: false, gatewayPort: 4010 });
 });
 
 test("global media library does not auto-scan configured roots on page load", () => {

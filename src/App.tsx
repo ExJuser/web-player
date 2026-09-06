@@ -16,6 +16,10 @@ import {
 
 import { fetchLocalJson as fetchJson } from "./localApiClient";
 import { MultiViewPlayer } from "./MultiViewPlayer";
+import { CastControl } from "./casting/CastControl";
+import { useCastController } from "./casting/useCastController";
+import type { CastSession } from "./casting/castTypes";
+import { getCastDisabledReason } from "./casting/castUiState";
 import {
   activeViewForRoute,
   serializeAppRoute,
@@ -3363,6 +3367,7 @@ export default function App() {
         if (isCancelled) return;
         setLocalConfig({
           mediaRoots: [],
+          casting: { enabled: true, gatewayPort: 3002 },
           ffmpeg: { ffmpeg: false, ffprobe: false },
           lada: { available: false },
           ai: { configured: false, model: "deepseek-chat" },
@@ -3866,6 +3871,32 @@ export default function App() {
     videoRef,
   });
 
+  const handleRemoteCastProgress = useCallback((session: CastSession) => {
+    const video = videosRef.current.find((item) => item.id === session.videoId);
+    if (!video || isPrivacyMode) return;
+    const remoteDuration = session.duration || video.duration || 0;
+    updateProgress(video, session.currentTime, remoteDuration);
+    recordPlaybackProgressForActivity(video, session.currentTime);
+    recordPlaybackProgressForStats(video, session.currentTime, remoteDuration);
+  }, [isPrivacyMode, recordPlaybackProgressForActivity, recordPlaybackProgressForStats, updateProgress, videosRef]);
+
+  const castController = useCastController({
+    currentVideo,
+    currentMediaRootId,
+    sourceChoice: currentVideoSourceChoice,
+    playbackRuntime,
+    videoRef,
+    setMessage,
+    onRemoteProgress: handleRemoteCastProgress,
+  });
+
+  const castDisabledReason = getCastDisabledReason({
+    castingEnabled: localConfig?.casting?.enabled !== false,
+    hasCurrentVideo: Boolean(currentVideo),
+    isSegmentPlaybackActive: segmentPlayback.isActive,
+    hasServerMediaAccess: Boolean(currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot)),
+  });
+
   const mediaRootLocalPathByRootId = useMemo(() => {
     const map = new Map<string, string>();
     for (const root of localConfig?.mediaRoots ?? []) {
@@ -4014,11 +4045,18 @@ export default function App() {
   const persistCurrentProgress = useCallback(
     (completed = false) => {
       const element = videoRef.current;
-      if (!element || !currentVideo) return;
+      if (!currentVideo) return;
+      const remoteSession = castController.session?.videoId === currentVideo.id ? castController.session : null;
+      if (!element && !remoteSession) return;
       clearPendingProgressSave();
-      updateProgress(currentVideo, element.currentTime, selectTrustedDuration([currentVideo.duration, element.duration, duration]) || 0, completed);
+      updateProgress(
+        currentVideo,
+        remoteSession?.currentTime ?? element?.currentTime ?? 0,
+        selectTrustedDuration([remoteSession?.duration, currentVideo.duration, element?.duration, duration]) || 0,
+        completed,
+      );
     },
-    [clearPendingProgressSave, currentVideo, duration, updateProgress],
+    [castController.session, clearPendingProgressSave, currentVideo, duration, updateProgress],
   );
 
   const confirmRenameVideo = useCallback(async () => {
@@ -6053,6 +6091,10 @@ export default function App() {
   useEffect(() => clearPendingProgressSave, [clearPendingProgressSave]);
 
   const togglePlay = useCallback(() => {
+    if (castController.isActive) {
+      void castController.togglePlay();
+      return;
+    }
     const element = videoRef.current;
     if (!element || !currentVideo) return;
     if (element.paused) {
@@ -6060,7 +6102,7 @@ export default function App() {
     } else {
       element.pause();
     }
-  }, [currentVideo]);
+  }, [castController, currentVideo]);
 
   useEffect(() => {
     if (!currentVideo) {
@@ -6089,6 +6131,12 @@ export default function App() {
 
   const seekTo = useCallback(
     (value: number) => {
+      if (castController.isActive && castController.session) {
+        const nextTime = clamp(value, 0, castController.session.duration || duration || Number.MAX_SAFE_INTEGER);
+        void castController.seek(nextTime);
+        setCurrentTime(nextTime);
+        return;
+      }
       const element = videoRef.current;
       if (!element || !Number.isFinite(element.duration)) return;
       if (seekTimerRef.current) {
@@ -6102,7 +6150,7 @@ export default function App() {
       setCurrentTime(nextTime);
       persistCurrentProgress();
     },
-    [persistCurrentProgress, segmentPlayback.handleExternalSeek],
+    [castController, duration, persistCurrentProgress, segmentPlayback.handleExternalSeek],
   );
 
   const returnFocusToPlayer = useCallback(() => {
@@ -6130,10 +6178,32 @@ export default function App() {
   );
 
   const handlePlaybackRateChange = useCallback((rate: number) => {
+    if (castController.isActive) {
+      setMessage("投屏期间暂不支持倍速播放。");
+      return;
+    }
     setPlaybackRate(rate);
     const displayRate = Number.isInteger(rate) ? String(rate) : rate.toFixed(2).replace(/0+$/, "");
     showPlayerOverlayFeedback(`倍速 ${displayRate}x`);
-  }, [showPlayerOverlayFeedback]);
+  }, [castController.isActive, setMessage, showPlayerOverlayFeedback]);
+
+  const changePlaybackVolume = useCallback((nextVolume: number) => {
+    if (castController.isActive) {
+      if (castController.session?.canSetVolume) void castController.setVolume(nextVolume);
+      return;
+    }
+    changeVolume(nextVolume);
+  }, [castController, changeVolume]);
+
+  const togglePlaybackMute = useCallback(() => {
+    if (castController.isActive) {
+      if (!castController.session?.canSetVolume) return;
+      const remoteVolume = castController.session.volume ?? volume;
+      void castController.setVolume(remoteVolume > 0 ? 0 : Math.max(volume, 0.2));
+      return;
+    }
+    toggleMute();
+  }, [castController, toggleMute, volume]);
 
   useEffect(() => {
     return () => {
@@ -6492,7 +6562,8 @@ export default function App() {
     onClearRuntimeCache: clearCurrentLibraryRuntimeData,
   });
 
-  const enterPrivacyMode = useCallback(() => {
+  const enterPrivacyMode = useCallback(async () => {
+    if (castController.isActive) await castController.stop();
     const element = videoRef.current;
     privacyResumePlaybackRef.current = currentVideo
       ? {
@@ -6514,7 +6585,7 @@ export default function App() {
     }
     setIsPrivacyMode(true);
     setMessage("隐私模式已开启");
-  }, [closeShortcutDialog, currentVideo, persistCurrentProgress, resetHoldSpeedState, resetTimelinePreview]);
+  }, [castController, closeShortcutDialog, currentVideo, persistCurrentProgress, resetHoldSpeedState, resetTimelinePreview]);
 
   const exitPrivacyMode = useCallback(() => {
     const resumePlayback = privacyResumePlaybackRef.current;
@@ -6535,7 +6606,7 @@ export default function App() {
     if (isPrivacyMode) {
       exitPrivacyMode();
     } else {
-      enterPrivacyMode();
+      void enterPrivacyMode();
     }
   }, [enterPrivacyMode, exitPrivacyMode, isPrivacyMode]);
 
@@ -7798,10 +7869,12 @@ export default function App() {
             onDurationChange={handleDurationChange}
             onEnded={handleEnded}
             onPause={() => {
+              if (castController.isActive) return;
               setIsPlaying(false);
               persistCurrentProgress();
             }}
             onPlay={() => {
+              if (castController.isActive) return;
               segmentPlayback.handleMediaPlay();
               setIsPlaying(true);
               if (currentVideo) {
@@ -7817,12 +7890,21 @@ export default function App() {
             canPlayNext={segmentPlayback.isActive ? segmentPlayback.canPlayNext : canPlayNext}
             canPlayPrevious={segmentPlayback.isActive ? segmentPlayback.canPlayPrevious : canPlayPrevious}
             canRecordEmission={canRecordEmission}
+            canChangePlaybackRate={!castController.isActive}
+            canChangeVolume={!castController.isActive || Boolean(castController.session?.canSetVolume)}
             canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
             canRestoreWithLada={canRestoreWithLada}
             canGenerateMontage={canGenerateHighlightMontage}
             isHighlightAnalysisLoading={isHighlightAnalysisLoading || mediaProcessingTask?.kind === "highlight-analysis"}
             canAnalyzeHighlights={Boolean(!mediaProcessingTask && currentVideo && currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot))}
             controlBarRef={controlBarRef}
+            castControl={
+              <CastControl
+                controller={castController}
+                disabledReason={castDisabledReason}
+                hasLocalSubtitles={Boolean(selectedSubtitle || currentDanmakuSource)}
+              />
+            }
             currentVideoHasCompatibleMedia={currentVideoHasCompatibleMedia}
             currentVideoHighlights={currentVideoHighlights}
             currentVideoHistory={currentVideo ? progressStore[currentVideo.id]?.history : undefined}
@@ -7840,6 +7922,7 @@ export default function App() {
             homeMediaMode={homeMediaMode}
             isAiPanelOpen={isAiPanelOpen}
             isCinemaMode={isCinemaMode}
+            isCasting={castController.isActive}
             isDeletingCompatibleMedia={isDeletingCompatibleMedia}
             isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
             isEditSegmentMarkDisabled={!currentVideo || isPrivacyMode}
@@ -7848,7 +7931,7 @@ export default function App() {
             isHighEnergyMarkDisabled={!currentVideo || isPrivacyMode}
             isHighEnergyMarkPending={isCurrentHighEnergyMarkPending}
             highEnergyPendingStartTime={isCurrentHighEnergyMarkPending ? pendingHighEnergyStart?.time ?? null : null}
-            isMuted={isMuted}
+            isMuted={castController.isActive ? castController.session?.volume === 0 : isMuted}
             isPrivacyMode={isPrivacyMode}
             isSeriesMode={isSeriesMode}
             ladaDisabledReason={ladaRestorationDisabledReason}
@@ -7867,7 +7950,7 @@ export default function App() {
             subtitleStyle={subtitleStyle}
             timelinePreview={timelinePreview}
             timelineRef={timelineRef}
-            volume={volume}
+            volume={castController.isActive ? castController.session?.volume ?? volume : volume}
             formatTime={formatTime}
             onChangeHoldPlaybackRate={updateHoldPlaybackRate}
             onChangePlaybackMode={updatePlaybackMode}
@@ -7886,7 +7969,7 @@ export default function App() {
               updateSelectedSubtitleId(value);
             }}
             onChangeSubtitleStyle={updateSubtitleStyle}
-            onChangeVolume={changeVolume}
+            onChangeVolume={changePlaybackVolume}
             onDeleteCompatibleMedia={openCompatibleMediaDeleteConfirm}
             onEditHighlight={editCurrentHighEnergySegment}
             onHideTimelinePreview={hideTimelinePreview}
@@ -7921,7 +8004,7 @@ export default function App() {
             onStopTimelineDragPreview={stopTimelineDragPreview}
             onToggleCinemaMode={toggleCinemaMode}
             onToggleFullscreen={toggleFullscreen}
-            onToggleMute={toggleMute}
+            onToggleMute={togglePlaybackMute}
             onToggleMultiView={() => {
               persistCurrentProgress();
               videoRef.current?.pause();

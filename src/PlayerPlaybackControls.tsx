@@ -5,6 +5,8 @@ import { ControlSelect } from "./ControlSelect";
 type PlayerPlaybackControlsProps = {
   canPlayNext: boolean;
   canPlayPrevious: boolean;
+  canChangePlaybackRate: boolean;
+  canChangeVolume: boolean;
   hasCurrentVideo: boolean;
   isMuted: boolean;
   isPlaying: boolean;
@@ -22,6 +24,8 @@ type PlayerPlaybackControlsProps = {
 export function PlayerPlaybackControls({
   canPlayNext,
   canPlayPrevious,
+  canChangePlaybackRate,
+  canChangeVolume,
   hasCurrentVideo,
   isMuted,
   isPlaying,
@@ -53,7 +57,7 @@ export function PlayerPlaybackControls({
           className="volume-toggle"
           type="button"
           onClick={onToggleMute}
-          disabled={!hasCurrentVideo}
+          disabled={!hasCurrentVideo || !canChangeVolume}
           title={isMuted ? "取消静音" : "静音"}
         >
           {isMuted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
@@ -66,6 +70,7 @@ export function PlayerPlaybackControls({
           step={0.01}
           value={volume}
           onChange={(event) => onChangeVolume(Number(event.target.value))}
+          disabled={!hasCurrentVideo || !canChangeVolume}
         />
       </label>
 
@@ -76,6 +81,7 @@ export function PlayerPlaybackControls({
         options={playbackRateOptions}
         onChange={onChangePlaybackRate}
         className="rate-control"
+        disabled={!hasCurrentVideo || !canChangePlaybackRate}
       />
     </>
   );
