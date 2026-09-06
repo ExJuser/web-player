@@ -81,6 +81,19 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     assert.equal(stopped.remoteStopConfirmed, true);
     assert.deepEqual(revoked, ["token-id"]);
 
+    const pausedSession = await service.createSession({
+      deviceId: "uuid:tv",
+      videoId: "video-id",
+      rootId: "root",
+      relativePath: "movie.mp4",
+      sourceChoice: "original",
+      currentTime: 18,
+      autoplay: false,
+    });
+    assert.equal(pausedSession.state, "paused");
+    assert.deepEqual(calls.slice(-4).map((entry) => entry[0]), ["setMedia", "play", "seek", "pause"]);
+    await service.stopSession(pausedSession.id);
+
     const mediaToken = await service.createMediaToken({
       videoId: "video-id",
       rootId: "root",

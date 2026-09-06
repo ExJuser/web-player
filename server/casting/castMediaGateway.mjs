@@ -26,6 +26,8 @@ export function createCastMediaGateway(options = {}) {
         if (entry) tokens.delete(match[1]);
         return sendNotFound(response);
       }
+      response.setHeader("Access-Control-Allow-Origin", "*");
+      response.setHeader("Access-Control-Expose-Headers", "Accept-Ranges, Content-Length, Content-Range, contentFeatures.dlna.org, transferMode.dlna.org");
       if (request.method === "OPTIONS") {
         response.statusCode = 204;
         response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
@@ -92,11 +94,12 @@ export function createCastMediaGateway(options = {}) {
     register({ filePath, contentType, ttlMs = 10 * 60 * 1000 }) {
       const id = randomUUID();
       const secret = randomBytes(24).toString("base64url");
-      tokens.set(secret, { id, filePath, contentType, expiresAt: Date.now() + ttlMs });
+      const expiresAt = Date.now() + ttlMs;
+      tokens.set(secret, { id, filePath, contentType, expiresAt });
       return {
         id,
         secret,
-        expiresAt: Date.now() + ttlMs,
+        expiresAt,
         path: `/cast/media/${secret}`,
       };
     },

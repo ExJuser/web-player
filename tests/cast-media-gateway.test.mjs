@@ -19,7 +19,12 @@ test("serves tokenized media with HEAD and byte ranges, then revokes it", async 
     const head = await fetch(url, { method: "HEAD" });
     assert.equal(head.status, 200);
     assert.equal(head.headers.get("content-length"), "10");
+    assert.equal(head.headers.get("access-control-allow-origin"), "*");
     assert.equal(await head.text(), "");
+
+    const preflight = await fetch(url, { method: "OPTIONS" });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-methods"), "GET, HEAD, OPTIONS");
 
     const range = await fetch(url, { headers: { Range: "bytes=-4", "getcontentFeatures.dlna.org": "1" } });
     assert.equal(range.status, 206);

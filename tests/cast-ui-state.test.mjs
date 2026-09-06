@@ -13,3 +13,10 @@ test("casting availability reports the first actionable boundary", () => {
   assert.equal(castUiState.getCastDisabledReason({ ...base, isSegmentPlaybackActive: true }), "片段连播暂不支持投屏");
   assert.equal(castUiState.getCastDisabledReason({ ...base, hasServerMediaAccess: false }), "该媒体库需要先配置本机真实路径才能投屏");
 });
+
+test("relative seeking uses the remote timeline while casting", () => {
+  const local = { currentTime: 12, duration: 90 };
+  const remote = { currentTime: 48, duration: 120 };
+  assert.equal(castUiState.resolveRelativeSeekSnapshot(remote, local), remote);
+  assert.equal(castUiState.resolveRelativeSeekSnapshot(null, local), local);
+});

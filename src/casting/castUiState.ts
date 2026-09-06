@@ -10,3 +10,10 @@ export function getCastDisabledReason(options: {
   if (!options.hasServerMediaAccess) return "该媒体库需要先配置本机真实路径才能投屏";
   return "";
 }
+
+export function resolveRelativeSeekSnapshot(
+  remote: { currentTime: number; duration: number } | null,
+  local: { currentTime: number; duration: number },
+) {
+  return remote ?? local;
+}

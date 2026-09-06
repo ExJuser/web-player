@@ -19,7 +19,7 @@ import { MultiViewPlayer } from "./MultiViewPlayer";
 import { CastControl } from "./casting/CastControl";
 import { useCastController } from "./casting/useCastController";
 import type { CastSession } from "./casting/castTypes";
-import { getCastDisabledReason } from "./casting/castUiState";
+import { getCastDisabledReason, resolveRelativeSeekSnapshot } from "./casting/castUiState";
 import {
   activeViewForRoute,
   serializeAppRoute,
@@ -6160,8 +6160,14 @@ export default function App() {
   const seekBy = useCallback(
     (seconds: number) => {
       const element = videoRef.current;
-      if (!element || !Number.isFinite(element.duration)) return;
-      const nextTime = clamp((pendingSeekTimeRef.current ?? element.currentTime) + seconds, 0, element.duration);
+      const remoteSession = castController.isActive ? castController.session : null;
+      if (!element && !remoteSession) return;
+      const seekSnapshot = resolveRelativeSeekSnapshot(
+        remoteSession,
+        { currentTime: element?.currentTime ?? 0, duration: element?.duration ?? 0 },
+      );
+      if (!Number.isFinite(seekSnapshot.duration)) return;
+      const nextTime = clamp((pendingSeekTimeRef.current ?? seekSnapshot.currentTime) + seconds, 0, seekSnapshot.duration);
       pendingSeekTimeRef.current = nextTime;
       if (seekTimerRef.current) {
         window.clearTimeout(seekTimerRef.current);
@@ -6174,7 +6180,7 @@ export default function App() {
       }, 200);
       showPlayerOverlayFeedback(`${seconds > 0 ? "+" : ""}${seconds}s`);
     },
-    [seekTo, showPlayerOverlayFeedback],
+    [castController.isActive, castController.session, seekTo, showPlayerOverlayFeedback],
   );
 
   const handlePlaybackRateChange = useCallback((rate: number) => {

@@ -355,7 +355,11 @@ export function useCastController({
         const nextSession = await readCastSession(session.id);
         if (disposed) return;
         applySession(nextSession);
-        if (nextSession.state === "disconnected") setError("投屏设备已断开连接。");
+        if (nextSession.state === "disconnected") {
+          setError("远端播放已停止或投屏设备已断开连接。");
+          void stop({ announce: false });
+          return;
+        }
       } catch (reason) {
         if (!disposed) setError(reason instanceof Error ? reason.message : "无法读取投屏状态。");
       }
@@ -366,7 +370,7 @@ export function useCastController({
       disposed = true;
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [applySession, session?.id, session?.protocol, session?.state]);
+  }, [applySession, session?.id, session?.protocol, session?.state, stop]);
 
   useEffect(() => {
     if (session?.protocol !== "native") return;

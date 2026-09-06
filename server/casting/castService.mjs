@@ -146,8 +146,9 @@ export function createCastService(options) {
       try {
         await enqueue(session, async () => {
           await transport.setMedia({ title: String(payload?.title || payload?.relativePath || "影片"), url: mediaUrl, contentType: source.contentType });
-          if (payload?.autoplay !== false) await transport.play();
+          await transport.play();
           if (currentTime >= 1) await transport.seek(currentTime);
+          if (payload?.autoplay === false) await transport.pause();
           session.state = payload?.autoplay === false ? "paused" : "casting";
           session.lastUpdatedAt = Date.now();
         });
