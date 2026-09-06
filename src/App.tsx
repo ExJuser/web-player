@@ -7856,7 +7856,9 @@ export default function App() {
             danmakuLayerRef={danmakuLayerRef}
             danmakuPreferences={danmakuPreferences}
             doubleClickFeedback={doubleClickFeedback}
+            castDeviceName={castController.session?.deviceName ?? ""}
             hasCurrentVideo={Boolean(currentVideo)}
+            isCasting={castController.isActive}
             isDanmakuAvailable={isDanmakuAvailable}
             isPrivacyMode={isPrivacyMode}
             isVideoSideways={isVideoSideways}

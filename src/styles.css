@@ -2148,6 +2148,54 @@ button {
   cursor: pointer;
 }
 
+.player-viewport.casting .video-element {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.cast-playback-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+  background: #050607;
+  color: #f4f7fb;
+  text-align: center;
+}
+
+.cast-playback-indicator {
+  display: grid;
+  width: 68px;
+  height: 68px;
+  margin-bottom: 8px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 48%, #303740);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--accent-primary) 14%, #0b0e12);
+  color: var(--accent-primary);
+}
+
+.cast-playback-cover strong {
+  font-size: clamp(20px, 3cqh, 28px);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.cast-playback-cover small {
+  max-width: min(460px, 88%);
+  overflow: hidden;
+  color: #98a3b2;
+  font-size: 13px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .video-element::cue {
   background: transparent !important;
   background-color: transparent !important;

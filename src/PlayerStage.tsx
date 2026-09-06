@@ -1,3 +1,4 @@
+import { Cast } from "lucide-react";
 import { useMemo, type Ref, type SyntheticEvent } from "react";
 
 import { AutoNextPromptCard } from "./AutoNextPromptCard";
@@ -19,6 +20,7 @@ type DoubleClickFeedback = {
 
 type PlayerStageProps = {
   autoNextPrompt: AutoNextPrompt | null;
+  castDeviceName: string;
   currentVideoSourceAspectRatio: number;
   danmakuComments: DanmakuComment[];
   danmakuLaneCount: number;
@@ -27,6 +29,7 @@ type PlayerStageProps = {
   danmakuPreferences: DanmakuPreferences;
   doubleClickFeedback: DoubleClickFeedback | null;
   hasCurrentVideo: boolean;
+  isCasting: boolean;
   isDanmakuAvailable: boolean;
   isPrivacyMode: boolean;
   isVideoSideways: boolean;
@@ -54,6 +57,7 @@ type PlayerStageProps = {
 
 export function PlayerStage({
   autoNextPrompt,
+  castDeviceName,
   currentVideoSourceAspectRatio,
   danmakuComments,
   danmakuLaneCount,
@@ -62,6 +66,7 @@ export function PlayerStage({
   danmakuPreferences,
   doubleClickFeedback,
   hasCurrentVideo,
+  isCasting,
   isDanmakuAvailable,
   isPrivacyMode,
   isVideoSideways,
@@ -107,7 +112,7 @@ export function PlayerStage({
 
   return (
     <>
-      <div className="player-viewport">
+      <div className={`player-viewport ${isCasting ? "casting" : ""}`}>
         {hasCurrentVideo ? (
           <PlayerVideoElement
             currentVideoSourceAspectRatio={currentVideoSourceAspectRatio}
@@ -125,9 +130,17 @@ export function PlayerStage({
           />
         ) : null}
 
+        {isCasting ? (
+          <div className="cast-playback-cover" role="status" aria-live="polite">
+            <span className="cast-playback-indicator"><Cast size={34} aria-hidden="true" /></span>
+            <strong>正在投屏中</strong>
+            {castDeviceName ? <small>画面正在 {castDeviceName} 上播放</small> : null}
+          </div>
+        ) : null}
+
         <PlayerStagePlaceholders isPrivacyMode={isPrivacyMode} message={message} showEmptyState={!hasCurrentVideo} />
 
-        {isDanmakuAvailable ? (
+        {isDanmakuAvailable && !isCasting ? (
           <PlayerDanmakuLayer
             comments={activeDanmakuComments}
             currentTime={currentTime}
