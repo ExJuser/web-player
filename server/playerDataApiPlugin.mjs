@@ -73,6 +73,7 @@ import { createThumbnailMemoryCache } from "./thumbnailMemoryCache.mjs";
 import { createMosaicStore } from "./mosaicStore.mjs";
 import { createRecommendationFeedService } from "./recommendationFeed.mjs";
 import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
+import { createCastService, CastServiceError } from "./casting/castService.mjs";
 import {
   inferVideoVersionRelationGroups,
   mergeVideoVersionRelationGroups,
@@ -108,6 +109,8 @@ const routePatterns = {
   photoAlbumProgress: /^\/api\/photo-albums\/progress\/(.+)$/,
   photoAlbumFavorite: /^\/api\/photo-albums\/favorites\/(.+)$/,
   photoAlbumCover: /^\/api\/photo-albums\/cover\/(.+)$/,
+  castSession: /^\/api\/cast\/sessions\/([^/]+)$/,
+  castMediaToken: /^\/api\/cast\/media-tokens\/([^/]+)$/,
   photoAlbumTags: /^\/api\/photo-albums\/tags\/(.+)$/,
   photoAlbumScanImages: /^\/api\/photo-albums\/scan-cache\/albums\/(.+)\/images$/,
   photoAlbumScanAlbum: /^\/api\/photo-albums\/scan-cache\/albums\/(.+)$/,
@@ -976,6 +979,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   let mediaScanTaskSnapshot = null;
   let photoAlbumsScanPromise = null;
   let localDataStoreReadyPromise = null;
+  let castServicePromise = null;
   const getLocalDataStore = async () => {
     localDataStoreReadyPromise ??= localDataStore.initialize();
     await localDataStoreReadyPromise;
@@ -994,6 +998,23 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   const mediaRootsScanSnapshotTtlMs = 60_000;
   const invalidateMediaRootsScanSnapshot = () => {
     mediaRootsScanSnapshot = null;
+  };
+  const getCastService = async () => {
+    if (!castServicePromise) {
+      castServicePromise = loadAppConfig().then((config) => {
+        if (config?.casting?.enabled === false) throw createApiError(409, "投屏功能已在本机配置中禁用。");
+        const gatewayPort = Number.isInteger(config?.casting?.gatewayPort) ? config.casting.gatewayPort : 3002;
+        return createCastService({
+          compatibleMediaRoot,
+          gatewayPort,
+          loadConfig: loadAppConfig,
+        });
+      }).catch((error) => {
+        castServicePromise = null;
+        throw error;
+      });
+    }
+    return castServicePromise;
   };
   const scanMediaRootsOnce = async ({ force = false } = {}) => {
     if (!force && mediaRootsScanSnapshot && Date.now() - mediaRootsScanSnapshot.createdAt < mediaRootsScanSnapshotTtlMs) {
@@ -1154,6 +1175,44 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
     try {
       const store = await getLocalDataStore();
+
+      if (url.pathname === "/api/cast/dlna/discovery" && request.method === "POST") {
+        sendJson(response, 200, await (await getCastService()).discover());
+        return;
+      }
+
+      if (url.pathname === "/api/cast/sessions" && request.method === "POST") {
+        sendJson(response, 201, await (await getCastService()).createSession(await parseJsonBody(request)));
+        return;
+      }
+
+      const castSessionMatch = match("castSession");
+      if (castSessionMatch) {
+        const sessionId = decodeURIComponent(castSessionMatch[1]);
+        if (request.method === "GET") {
+          sendJson(response, 200, await (await getCastService()).getSession(sessionId));
+          return;
+        }
+        if (request.method === "PATCH") {
+          sendJson(response, 200, await (await getCastService()).command(sessionId, await parseJsonBody(request)));
+          return;
+        }
+        if (request.method === "DELETE") {
+          sendJson(response, 200, await (await getCastService()).stopSession(sessionId));
+          return;
+        }
+      }
+
+      if (url.pathname === "/api/cast/media-tokens" && request.method === "POST") {
+        sendJson(response, 201, await (await getCastService()).createMediaToken(await parseJsonBody(request)));
+        return;
+      }
+
+      const castMediaTokenMatch = match("castMediaToken");
+      if (castMediaTokenMatch && request.method === "DELETE") {
+        sendJson(response, 200, (await getCastService()).revokeMediaToken(decodeURIComponent(castMediaTokenMatch[1])));
+        return;
+      }
 
       if (url.pathname === "/api/recommendations/feed" && request.method === "GET") {
         sendJson(response, 200, await recommendationFeed.getFeed({
@@ -2183,10 +2242,13 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     } catch (error) {
       // 统一错误码：客户端可预期错误返回 400/404，其余视为服务端故障返回 500，
       // 避免同类错误在 probe/缩略图等路径口径不一致。
-      const status = error instanceof ApiError
+      const status = error instanceof ApiError || error instanceof CastServiceError
         ? error.status
         : classifyClientRequestError(error) ?? 500;
-      sendJson(response, status, { error: error instanceof Error ? error.message : "Internal server error." });
+      sendJson(response, status, {
+        error: error instanceof Error ? error.message : "Internal server error.",
+        ...(error instanceof CastServiceError ? { code: error.code } : {}),
+      });
     }
   };
 
@@ -2200,12 +2262,14 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         console.error(`[thumbnail-cache] 启动预热失败：${error?.message ?? error}`);
       });
       server.middlewares.use(middleware);
+      server.httpServer?.once("close", () => void castServicePromise?.then((service) => service.close()).catch(() => undefined));
     },
     async configurePreviewServer(server) {
       void thumbnailMemoryCache.warmDirectory({ cacheRoot: thumbnailsRoot }).catch((error) => {
         console.error(`[thumbnail-cache] 启动预热失败：${error?.message ?? error}`);
       });
       server.middlewares.use(middleware);
+      server.httpServer?.once("close", () => void castServicePromise?.then((service) => service.close()).catch(() => undefined));
     },
   };
 }

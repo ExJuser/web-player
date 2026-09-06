@@ -1,6 +1,11 @@
 import { normalizeMediaRoots } from "./mediaRoots.mjs";
 
-export const defaultAppConfig = { server: { port: 3001 }, media: { roots: [] }, photoAlbums: { roots: [] } };
+export const defaultAppConfig = {
+  server: { port: 3001 },
+  casting: { enabled: true, gatewayPort: 3002 },
+  media: { roots: [] },
+  photoAlbums: { roots: [] },
+};
 
 export function createPublicLocalConfig(config, tools, env = {}, ladaAvailable = false) {
   const roots = normalizeMediaRoots(config).map((root) => ({
@@ -14,6 +19,10 @@ export function createPublicLocalConfig(config, tools, env = {}, ladaAvailable =
   }));
   return {
     mediaRoots: roots,
+    casting: {
+      enabled: config?.casting?.enabled !== false,
+      gatewayPort: Number.isInteger(config?.casting?.gatewayPort) ? config.casting.gatewayPort : 3002,
+    },
     ffmpeg: tools,
     lada: { available: Boolean(ladaAvailable) },
     ai: {

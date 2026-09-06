@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { createCastMediaGateway } from "../server/casting/castMediaGateway.mjs";
+
+test("serves tokenized media with HEAD and byte ranges, then revokes it", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "cast-gateway-"));
+  const filePath = path.join(directory, "sample.mp4");
+  await writeFile(filePath, Buffer.from("0123456789"));
+  const gateway = createCastMediaGateway({ host: "127.0.0.1", port: 0 });
+  try {
+    const port = await gateway.start();
+    const token = gateway.register({ filePath, contentType: "video/mp4" });
+    const url = `http://127.0.0.1:${port}${token.path}`;
+
+    const head = await fetch(url, { method: "HEAD" });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get("content-length"), "10");
+    assert.equal(await head.text(), "");
+
+    const range = await fetch(url, { headers: { Range: "bytes=-4", "getcontentFeatures.dlna.org": "1" } });
+    assert.equal(range.status, 206);
+    assert.equal(range.headers.get("content-range"), "bytes 6-9/10");
+    assert.equal(range.headers.get("contentfeatures.dlna.org")?.startsWith("DLNA.ORG_OP=01"), true);
+    assert.equal(await range.text(), "6789");
+
+    gateway.revoke(token.id);
+    assert.equal((await fetch(url)).status, 404);
+  } finally {
+    await gateway.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

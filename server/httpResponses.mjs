@@ -51,9 +51,15 @@ export function sendBlob(response, status, buffer, options = {}) {
 
 export function parseHttpRange(range, fileSize) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(String(range || ""));
-  if (!match) return null;
+  if (!match || !Number.isFinite(fileSize) || fileSize <= 0 || (!match[1] && !match[2])) return null;
 
-  const start = match[1] ? Number(match[1]) : 0;
+  if (!match[1]) {
+    const suffixLength = Number(match[2]);
+    if (!Number.isFinite(suffixLength) || suffixLength <= 0) return null;
+    return { start: Math.max(0, fileSize - suffixLength), end: fileSize - 1 };
+  }
+
+  const start = Number(match[1]);
   const end = match[2] ? Number(match[2]) : fileSize - 1;
   if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start < 0 || end >= fileSize) {
     return null;
@@ -80,7 +86,8 @@ export async function sendMediaFile(request, response, filePath) {
     response.setHeader("Accept-Ranges", "bytes");
     response.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${fileSize}`);
     response.setHeader("Content-Length", String(range.end - range.start + 1));
-    createReadStream(filePath, { start: range.start, end: range.end }).pipe(response);
+    if (request.method === "HEAD") response.end();
+    else createReadStream(filePath, { start: range.start, end: range.end }).pipe(response);
     return;
   }
 
@@ -88,5 +95,6 @@ export async function sendMediaFile(request, response, filePath) {
   response.setHeader("Content-Type", contentType);
   response.setHeader("Accept-Ranges", "bytes");
   response.setHeader("Content-Length", String(fileSize));
-  createReadStream(filePath).pipe(response);
+  if (request.method === "HEAD") response.end();
+  else createReadStream(filePath).pipe(response);
 }

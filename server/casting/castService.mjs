@@ -1,0 +1,232 @@
+import { randomUUID } from "node:crypto";
+import { access, stat } from "node:fs/promises";
+import { createCompatibleMediaCacheId, mediaContentTypeForPath, resolveCompatibleMediaPath } from "../mediaCompatibility.mjs";
+import { resolveMediaPath } from "../mediaRoots.mjs";
+import { createCastMediaGateway } from "./castMediaGateway.mjs";
+import { discoverDlnaDevices } from "./dlnaDiscovery.mjs";
+import { createDlnaTransport } from "./dlnaTransport.mjs";
+import { selectLocalAddressForRemote } from "./networkInterfaces.mjs";
+
+export class CastServiceError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.name = "CastServiceError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function publicDevice(device) {
+  return {
+    id: device.id,
+    name: device.name,
+    modelName: device.modelName,
+    address: device.address,
+    expiresAt: device.expiresAt,
+    capabilities: {
+      pause: true,
+      seek: true,
+      volume: Boolean(device.renderingControl),
+    },
+  };
+}
+
+function mapTransportState(value) {
+  if (value === "PLAYING" || value === "TRANSITIONING") return "casting";
+  if (value === "PAUSED_PLAYBACK" || value === "PAUSED_RECORDING") return "paused";
+  if (value === "STOPPED" || value === "NO_MEDIA_PRESENT") return "disconnected";
+  return "casting";
+}
+
+function publicSession(session) {
+  return {
+    id: session.id,
+    protocol: "dlna",
+    state: session.state,
+    deviceId: session.device.id,
+    deviceName: session.device.name,
+    videoId: session.videoId,
+    currentTime: session.currentTime,
+    duration: session.duration,
+    volume: session.volume,
+    canSeek: true,
+    canPause: true,
+    canSetVolume: Boolean(session.device.renderingControl),
+    lastUpdatedAt: session.lastUpdatedAt,
+    ...(session.errorCode ? { errorCode: session.errorCode } : {}),
+  };
+}
+
+export function createCastService(options) {
+  const discover = options.discoverDevices ?? discoverDlnaDevices;
+  const gateway = options.gateway ?? createCastMediaGateway({ port: options.gatewayPort ?? 3002 });
+  const createTransport = options.createTransport ?? createDlnaTransport;
+  const devices = new Map();
+  const sessions = new Map();
+  let discoveryPromise = null;
+
+  const resolveSource = async (payload) => {
+    const config = await options.loadConfig();
+    let originalPath;
+    try {
+      originalPath = resolveMediaPath(config, payload.rootId, payload.relativePath);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "无法解析影片路径。";
+      if (message.startsWith("Browser media libraries")) {
+        throw new CastServiceError(409, "noServerPath", "该浏览器媒体库需要先配置本机真实路径才能投屏。");
+      }
+      if (message === "Unknown media root.") throw new CastServiceError(404, "mediaMissing", "媒体库不存在。");
+      throw new CastServiceError(400, "mediaMissing", message);
+    }
+    let originalStat;
+    try {
+      originalStat = await stat(originalPath);
+    } catch {
+      throw new CastServiceError(404, "mediaMissing", "影片文件不存在。");
+    }
+    if (!originalStat.isFile()) throw new CastServiceError(404, "mediaMissing", "影片文件不存在。");
+    if (payload.sourceChoice !== "compatible") {
+      return { filePath: originalPath, contentType: mediaContentTypeForPath(originalPath) };
+    }
+    const cacheId = createCompatibleMediaCacheId(payload.rootId, payload.relativePath, originalStat.size, Math.round(originalStat.mtimeMs));
+    const compatiblePath = resolveCompatibleMediaPath(options.compatibleMediaRoot, cacheId);
+    try {
+      await access(compatiblePath);
+    } catch {
+      throw new CastServiceError(409, "mediaUnsupported", "当前影片没有可用于投屏的兼容版。");
+    }
+    return { filePath: compatiblePath, contentType: "video/mp4" };
+  };
+
+  const enqueue = (session, operation) => {
+    const next = session.queue.catch(() => undefined).then(operation);
+    session.queue = next;
+    return next;
+  };
+
+  return {
+    async discover() {
+      if (!discoveryPromise) {
+        discoveryPromise = discover().then((found) => {
+          devices.clear();
+          found.forEach((device) => devices.set(device.id, device));
+          return found;
+        }).finally(() => {
+          discoveryPromise = null;
+        });
+      }
+      const found = await discoveryPromise;
+      return { devices: found.map(publicDevice), scannedAt: Date.now() };
+    },
+    async createSession(payload) {
+      const device = devices.get(String(payload?.deviceId || ""));
+      if (!device || device.expiresAt <= Date.now()) throw new CastServiceError(404, "deviceNotFound", "投屏设备已离线，请重新搜索。");
+      const currentTime = Math.max(0, Number(payload?.currentTime) || 0);
+      const source = await resolveSource(payload ?? {});
+      const localAddress = (options.selectLocalAddress ?? selectLocalAddressForRemote)(device.address);
+      if (!localAddress) throw new CastServiceError(409, "noNetworkInterface", "没有找到可连接该设备的本机局域网地址。");
+      await gateway.start();
+      const token = gateway.register(source);
+      const mediaUrl = gateway.getUrl(token, localAddress);
+      const transport = createTransport(device);
+      const session = {
+        id: randomUUID(),
+        device,
+        transport,
+        tokenId: token.id,
+        videoId: String(payload?.videoId || ""),
+        state: "connecting",
+        currentTime,
+        duration: 0,
+        volume: null,
+        lastUpdatedAt: Date.now(),
+        queue: Promise.resolve(),
+      };
+      sessions.set(session.id, session);
+      try {
+        await enqueue(session, async () => {
+          await transport.setMedia({ title: String(payload?.title || payload?.relativePath || "影片"), url: mediaUrl, contentType: source.contentType });
+          if (payload?.autoplay !== false) await transport.play();
+          if (currentTime >= 1) await transport.seek(currentTime);
+          session.state = payload?.autoplay === false ? "paused" : "casting";
+          session.lastUpdatedAt = Date.now();
+        });
+        return publicSession(session);
+      } catch (error) {
+        sessions.delete(session.id);
+        gateway.revoke(token.id);
+        throw new CastServiceError(502, "mediaUnsupported", error instanceof Error ? error.message : "设备无法播放当前影片。");
+      }
+    },
+    async getSession(id) {
+      const session = sessions.get(id);
+      if (!session) throw new CastServiceError(404, "deviceNotFound", "投屏会话不存在。");
+      await enqueue(session, async () => {
+        const state = await session.transport.getStatus();
+        const position = await session.transport.getPosition();
+        session.state = mapTransportState(state);
+        session.currentTime = position.currentTime;
+        session.duration = position.duration;
+        if (session.device.renderingControl) session.volume = await session.transport.getVolume().catch(() => session.volume);
+        session.lastUpdatedAt = Date.now();
+        session.failures = 0;
+      }).catch(() => {
+        session.failures = (session.failures ?? 0) + 1;
+        if (session.failures >= 3) session.state = "disconnected";
+      });
+      return publicSession(session);
+    },
+    async command(id, payload) {
+      const session = sessions.get(id);
+      if (!session) throw new CastServiceError(404, "deviceNotFound", "投屏会话不存在。");
+      const command = payload?.command;
+      await enqueue(session, async () => {
+        if (command === "play") await session.transport.play();
+        else if (command === "pause") await session.transport.pause();
+        else if (command === "seek") {
+          const time = Number(payload?.time);
+          if (!Number.isFinite(time) || time < 0) throw new CastServiceError(400, "seekUnsupported", "跳转时间无效。");
+          await session.transport.seek(time);
+          session.currentTime = time;
+        } else if (command === "setVolume") {
+          const volume = Number(payload?.volume);
+          if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new CastServiceError(400, "internalError", "音量值无效。");
+          await session.transport.setVolume(volume);
+          session.volume = volume;
+        } else throw new CastServiceError(400, "internalError", "未知投屏命令。");
+        session.state = command === "pause" ? "paused" : command === "play" ? "casting" : session.state;
+        session.lastUpdatedAt = Date.now();
+      });
+      return publicSession(session);
+    },
+    async stopSession(id) {
+      const session = sessions.get(id);
+      if (!session) return { ok: true, remoteStopConfirmed: false };
+      let remoteStopConfirmed = true;
+      await enqueue(session, () => session.transport.stop()).catch(() => {
+        remoteStopConfirmed = false;
+      });
+      sessions.delete(id);
+      gateway.revoke(session.tokenId);
+      return { ok: true, remoteStopConfirmed };
+    },
+    async createMediaToken(payload) {
+      const source = await resolveSource(payload ?? {});
+      const address = String(payload?.address || "");
+      const localAddress = (options.selectLocalAddress ?? selectLocalAddressForRemote)(address);
+      if (!localAddress) throw new CastServiceError(409, "noNetworkInterface", "没有找到可用的局域网地址。");
+      await gateway.start();
+      const token = gateway.register(source);
+      return { id: token.id, url: gateway.getUrl(token, localAddress), contentType: source.contentType, expiresAt: token.expiresAt };
+    },
+    revokeMediaToken(id) {
+      gateway.revoke(id);
+      return { ok: true };
+    },
+    async close() {
+      await Promise.allSettled(Array.from(sessions.values()).map((session) => session.transport.stop()));
+      sessions.clear();
+      await gateway.close();
+    },
+  };
+}

@@ -1,0 +1,122 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import http from "node:http";
+import { parseHttpRange } from "../httpResponses.mjs";
+
+function sendNotFound(response) {
+  response.statusCode = 404;
+  response.end();
+}
+
+export function createCastMediaGateway(options = {}) {
+  const tokens = new Map();
+  let server = null;
+  let listenPromise = null;
+  const port = options.port ?? 3002;
+  let listeningPort = port;
+
+  const handleRequest = async (request, response) => {
+    try {
+      const url = new URL(request.url || "/", "http://127.0.0.1");
+      const match = /^\/cast\/media\/([A-Za-z0-9_-]{32,})$/.exec(url.pathname);
+      if (!match) return sendNotFound(response);
+      const entry = tokens.get(match[1]);
+      if (!entry || entry.expiresAt <= Date.now()) {
+        if (entry) tokens.delete(match[1]);
+        return sendNotFound(response);
+      }
+      if (request.method === "OPTIONS") {
+        response.statusCode = 204;
+        response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+        response.setHeader("Access-Control-Allow-Headers", "Range, Accept-Encoding, Content-Type");
+        response.end();
+        return;
+      }
+      if (request.method !== "GET" && request.method !== "HEAD") return sendNotFound(response);
+
+      const fileStat = await stat(entry.filePath);
+      if (!fileStat.isFile()) return sendNotFound(response);
+      const range = request.headers.range ? parseHttpRange(request.headers.range, fileStat.size) : null;
+      if (request.headers.range && !range) {
+        response.statusCode = 416;
+        response.setHeader("Content-Range", `bytes */${fileStat.size}`);
+        response.end();
+        return;
+      }
+      response.setHeader("Content-Type", entry.contentType);
+      response.setHeader("Accept-Ranges", "bytes");
+      response.setHeader("transferMode.dlna.org", "Streaming");
+      if (request.headers["getcontentfeatures.dlna.org"] === "1") {
+        response.setHeader("contentFeatures.dlna.org", "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000");
+      }
+      if (range) {
+        response.statusCode = 206;
+        response.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${fileStat.size}`);
+        response.setHeader("Content-Length", String(range.end - range.start + 1));
+      } else {
+        response.statusCode = 200;
+        response.setHeader("Content-Length", String(fileStat.size));
+      }
+      if (request.method === "HEAD") {
+        response.end();
+        return;
+      }
+      const stream = createReadStream(entry.filePath, range ? { start: range.start, end: range.end } : undefined);
+      stream.on("error", () => response.destroy());
+      stream.pipe(response);
+    } catch {
+      if (!response.headersSent) response.statusCode = 500;
+      response.end();
+    }
+  };
+
+  return {
+    async start() {
+      if (server?.listening) return listeningPort;
+      if (!listenPromise) {
+        server = http.createServer((request, response) => void handleRequest(request, response));
+        listenPromise = new Promise((resolve, reject) => {
+          server.once("error", reject);
+          server.listen(port, options.host ?? "0.0.0.0", () => {
+            const address = server.address();
+            listeningPort = typeof address === "object" && address ? address.port : port;
+            resolve(listeningPort);
+          });
+        }).finally(() => {
+          listenPromise = null;
+        });
+      }
+      return listenPromise;
+    },
+    register({ filePath, contentType, ttlMs = 10 * 60 * 1000 }) {
+      const id = randomUUID();
+      const secret = randomBytes(24).toString("base64url");
+      tokens.set(secret, { id, filePath, contentType, expiresAt: Date.now() + ttlMs });
+      return {
+        id,
+        secret,
+        expiresAt: Date.now() + ttlMs,
+        path: `/cast/media/${secret}`,
+      };
+    },
+    revoke(id) {
+      for (const [secret, entry] of tokens) {
+        if (entry.id === id) tokens.delete(secret);
+      }
+    },
+    getUrl(token, address) {
+      return `http://${address}:${listeningPort}${token.path}`;
+    },
+    async close() {
+      tokens.clear();
+      if (!server) return;
+      const current = server;
+      server = null;
+      await new Promise((resolve) => current.close(() => resolve()));
+    },
+    get port() {
+      return listeningPort;
+    },
+  };
+}

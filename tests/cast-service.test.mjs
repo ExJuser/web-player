@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { createCastService } from "../server/casting/castService.mjs";
+
+test("creates, controls, polls, and stops a DLNA session", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "cast-service-"));
+  const filePath = path.join(directory, "movie.mp4");
+  await writeFile(filePath, "media");
+  const calls = [];
+  const revoked = [];
+  const gateway = {
+    async start() { return 3002; },
+    register(source) {
+      calls.push(["register", source.filePath]);
+      return { id: "token-id", path: "/cast/media/secret", expiresAt: Date.now() + 1000 };
+    },
+    getUrl(token, address) { return `http://${address}:3002${token.path}`; },
+    revoke(id) { revoked.push(id); },
+    async close() {},
+  };
+  const transport = {
+    async setMedia(media) { calls.push(["setMedia", media]); },
+    async play() { calls.push(["play"]); },
+    async pause() { calls.push(["pause"]); },
+    async stop() { calls.push(["stop"]); },
+    async seek(time) { calls.push(["seek", time]); },
+    async getStatus() { return "PLAYING"; },
+    async getPosition() { return { currentTime: 42, duration: 120 }; },
+    async getVolume() { return null; },
+    async setVolume() {},
+  };
+  const service = createCastService({
+    compatibleMediaRoot: directory,
+    gateway,
+    loadConfig: async () => ({ media: { roots: [{ id: "root", label: "Root", path: directory, source: "local" }] } }),
+    discoverDevices: async () => [{
+      id: "uuid:tv",
+      name: "TV",
+      modelName: "Fake",
+      address: "192.168.1.20",
+      expiresAt: Date.now() + 60_000,
+      avTransport: {},
+      renderingControl: null,
+    }],
+    createTransport: () => transport,
+    selectLocalAddress: () => "192.168.1.2",
+  });
+
+  try {
+    const discovery = await service.discover();
+    assert.equal(discovery.devices[0].name, "TV");
+    const session = await service.createSession({
+      deviceId: "uuid:tv",
+      videoId: "video-id",
+      rootId: "root",
+      relativePath: "movie.mp4",
+      sourceChoice: "original",
+      currentTime: 12,
+      autoplay: true,
+    });
+    assert.equal(session.state, "casting");
+    assert.deepEqual(calls.slice(0, 4).map((entry) => entry[0]), ["register", "setMedia", "play", "seek"]);
+    assert.equal(calls[1][1].url, "http://192.168.1.2:3002/cast/media/secret");
+
+    const paused = await service.command(session.id, { command: "pause" });
+    assert.equal(paused.state, "paused");
+    await service.command(session.id, { command: "seek", time: 30 });
+    const polled = await service.getSession(session.id);
+    assert.equal(polled.currentTime, 42);
+    assert.equal(polled.duration, 120);
+
+    const stopped = await service.stopSession(session.id);
+    assert.equal(stopped.remoteStopConfirmed, true);
+    assert.deepEqual(revoked, ["token-id"]);
+  } finally {
+    await service.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
