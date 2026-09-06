@@ -13,6 +13,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
   const calls = [];
   const revoked = [];
   const extended = [];
+  let remoteState = "STOPPED";
   const gateway = {
     async start() { return 3002; },
     register(source) {
@@ -30,7 +31,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     async pause() { calls.push(["pause"]); },
     async stop() { calls.push(["stop"]); },
     async seek(time) { calls.push(["seek", time]); },
-    async getStatus() { return "PLAYING"; },
+    async getStatus() { return remoteState; },
     async getPosition() { return { currentTime: 42, duration: 120 }; },
     async getVolume() { return null; },
     async setVolume() {},
@@ -69,13 +70,18 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     assert.deepEqual(calls.slice(0, 4).map((entry) => entry[0]), ["register", "setMedia", "play", "seek"]);
     assert.equal(calls[1][1].url, "http://192.168.1.2:3002/cast/media/secret");
 
+    const starting = await service.getSession(session.id);
+    assert.equal(starting.state, "connecting");
+    assert.deepEqual(revoked, []);
+    remoteState = "PLAYING";
+
     const paused = await service.command(session.id, { command: "pause" });
     assert.equal(paused.state, "paused");
     await service.command(session.id, { command: "seek", time: 30 });
     const polled = await service.getSession(session.id);
     assert.equal(polled.currentTime, 42);
     assert.equal(polled.duration, 120);
-    assert.deepEqual(extended, ["token-id"]);
+    assert.deepEqual(extended, ["token-id", "token-id"]);
 
     const stopped = await service.stopSession(session.id);
     assert.equal(stopped.remoteStopConfirmed, true);

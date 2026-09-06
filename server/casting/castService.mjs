@@ -61,6 +61,7 @@ export function createCastService(options) {
   const discover = options.discoverDevices ?? discoverDlnaDevices;
   const gateway = options.gateway ?? createCastMediaGateway({ port: options.gatewayPort ?? 3002 });
   const createTransport = options.createTransport ?? createDlnaTransport;
+  const startupGraceMs = options.startupGraceMs ?? 15_000;
   const devices = new Map();
   const sessions = new Map();
   let discoveryPromise = null;
@@ -140,6 +141,7 @@ export function createCastService(options) {
         duration: 0,
         volume: null,
         lastUpdatedAt: Date.now(),
+        startupDeadline: Date.now() + startupGraceMs,
         queue: Promise.resolve(),
       };
       sessions.set(session.id, session);
@@ -164,9 +166,15 @@ export function createCastService(options) {
       if (!session) throw new CastServiceError(404, "deviceNotFound", "投屏会话不存在。");
       gateway.extend(session.tokenId);
       await enqueue(session, async () => {
-        const state = await session.transport.getStatus();
+        const transportState = await session.transport.getStatus();
         const position = await session.transport.getPosition();
-        session.state = mapTransportState(state);
+        const nextState = mapTransportState(transportState);
+        if (nextState === "disconnected" && Date.now() < session.startupDeadline) {
+          session.state = "connecting";
+        } else {
+          session.state = nextState;
+          if (nextState === "casting" || nextState === "paused") session.startupDeadline = 0;
+        }
         session.currentTime = position.currentTime;
         session.duration = position.duration;
         if (session.device.renderingControl) session.volume = await session.transport.getVolume().catch(() => session.volume);
