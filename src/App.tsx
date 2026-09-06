@@ -1756,7 +1756,9 @@ export default function App() {
     () => mergeVideoTagStores(videoTags, systemVideoTags),
     [systemVideoTags, videoTags],
   );
-  const currentVideoSourceChoice = currentVideo ? playbackSourceChoices[currentVideo.id] ?? "compatible" : "compatible";
+  const currentVideoSourceChoice = currentVideo?.playability?.compatibleUrl
+    ? playbackSourceChoices[currentVideo.id] ?? "compatible"
+    : "original";
   const currentVideoPlaybackUrl = currentVideo ? getPlayableVideoUrl(currentVideo, currentVideoSourceChoice) : "";
   const currentVideoHasCompatibleMedia = Boolean(currentVideo?.playability?.compatibleUrl);
   const currentVideoEffectiveTags = currentVideo ? effectiveVideoTags[currentVideo.id] ?? [] : [];
