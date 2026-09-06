@@ -98,7 +98,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const [isTasksOpen, setIsTasksOpen] = useState(false);
   const tasksRef = useRef<HTMLDivElement>(null);
   const tasksButtonRef = useRef<HTMLButtonElement>(null);
-  const taskCount = backgroundTasks.downloads.length + (backgroundTasks.task ? 1 : 0);
+  const taskCount = backgroundTasks.downloads.length + (backgroundTasks.task ? 1 : 0) + (backgroundTasks.castSession ? 1 : 0);
   const [isMetadataPinnedOpen, setIsMetadataPinnedOpen] = useState(false);
   const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
@@ -233,7 +233,11 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
               <ListTodo size={16} /><span>后台任务{taskCount ? `（${taskCount}）` : ""}</span>
             </button>
             <div id="background-tasks-panel" className="background-tasks-panel" hidden={!isTasksOpen}>
-              <BackgroundTasksCard {...backgroundTasks} onOpenTask={() => { setIsTasksOpen(false); backgroundTasks.onOpenTask(); }} />
+              <BackgroundTasksCard
+                {...backgroundTasks}
+                onOpenCast={() => { setIsTasksOpen(false); backgroundTasks.onOpenCast(); }}
+                onOpenTask={() => { setIsTasksOpen(false); backgroundTasks.onOpenTask(); }}
+              />
             </div>
           </div>
           {!isPrivacyMode && isHomeViewVisible ? (

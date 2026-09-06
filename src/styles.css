@@ -7574,6 +7574,13 @@ button {
   background: var(--color-surface-2);
 }
 
+.media-cast-row {
+  border-color: color-mix(in srgb, var(--accent-primary) 34%, transparent);
+  background:
+    linear-gradient(110deg, color-mix(in srgb, var(--accent-primary) 9%, transparent), transparent 58%),
+    var(--color-surface-2);
+}
+
 .media-download-title-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -7601,6 +7608,22 @@ button {
   white-space: nowrap;
 }
 
+.media-cast-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 32%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+  color: var(--accent-primary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .media-download-meta {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -7623,6 +7646,14 @@ button {
   border-radius: inherit;
   background: var(--accent-progress);
   transition: width 0.3s ease;
+}
+
+.media-cast-row .media-download-progress-fill {
+  background: var(--accent-primary);
+}
+
+.media-download-actions {
+  margin-top: 2px;
 }
 
 .media-download-row.is-queued .media-download-progress-fill,
@@ -7649,6 +7680,14 @@ button {
 :root[data-theme="light"] .media-download-row {
   border-color: #d7e0ea;
   background: #f8fafc;
+}
+
+.app-shell.theme-light .media-cast-row,
+:root[data-theme="light"] .media-cast-row {
+  border-color: color-mix(in srgb, var(--accent-primary) 36%, #d7e0ea);
+  background:
+    linear-gradient(110deg, color-mix(in srgb, var(--accent-primary) 8%, transparent), transparent 58%),
+    #f8fafc;
 }
 
 .app-shell.theme-light .media-download-progress-track,

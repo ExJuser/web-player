@@ -4204,6 +4204,16 @@ export default function App() {
     const replace = getCurrentAppRoute().kind === "player";
     navigateAppRoute({ kind: "player", videoId }, { replace });
   }, [getCurrentAppRoute, navigateAppRoute]);
+  const backgroundCastSession = castController.isActive ? castController.session : null;
+  const backgroundCastTitle = backgroundCastSession
+    ? (videoById.get(backgroundCastSession.videoId)?.name ?? "当前影片").replace(/\.[^.]+$/, "")
+    : "";
+  const openBackgroundCast = useCallback(() => {
+    if (backgroundCastSession?.videoId) navigateToPlayerRoute(backgroundCastSession.videoId);
+  }, [backgroundCastSession?.videoId, navigateToPlayerRoute]);
+  const stopBackgroundCast = useCallback(() => {
+    void castController.stop();
+  }, [castController.stop]);
 
   const { selectVideo } = useVideoSelectionController({
     autoSubtitleSelectionVideoIdRef,
@@ -7379,7 +7389,11 @@ export default function App() {
           videoSearchResults={videoSearchResults}
           videoSearchScope={videoSearchScope}
           backgroundTasks={{
+            castSession: backgroundCastSession,
+            castTitle: backgroundCastTitle,
             task: mediaProcessingTask,
+            onOpenCast: openBackgroundCast,
+            onStopCast: stopBackgroundCast,
             onOpenTask: reopenMediaProcessingTask,
             onCancelTask: cancelMediaProcessingTask,
             mediaRoots: mediaDownloadRoots,
@@ -7493,7 +7507,11 @@ export default function App() {
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),
                 }}
                 downloads={{
+                  castSession: backgroundCastSession,
+                  castTitle: backgroundCastTitle,
                   task: mediaProcessingTask,
+                  onOpenCast: openBackgroundCast,
+                  onStopCast: stopBackgroundCast,
                   onOpenTask: reopenMediaProcessingTask,
                   onCancelTask: cancelMediaProcessingTask,
                   mediaRoots: mediaDownloadRoots,

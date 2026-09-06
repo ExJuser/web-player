@@ -1,11 +1,17 @@
+import { Cast } from "lucide-react";
 import { useId } from "react";
+import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { MediaDownloadItem } from "./mediaDownloadTypes";
-import { formatFileSize, formatRelativeTime } from "./playerFormatUtils";
+import { formatFileSize, formatRelativeTime, formatTime } from "./playerFormatUtils";
 
 export type BackgroundTasksCardProps = {
+  castSession: CastSession | null;
+  castTitle: string;
   task: MediaProcessingTaskState | null;
+  onOpenCast: () => void;
+  onStopCast: () => void;
   onOpenTask: () => void;
   onCancelTask: () => void;
   mediaRoots: LocalMediaRoot[];
@@ -15,7 +21,11 @@ export type BackgroundTasksCardProps = {
 };
 
 export function BackgroundTasksCard({
+  castSession,
+  castTitle,
   task,
+  onOpenCast,
+  onStopCast,
   onOpenTask,
   onCancelTask,
   mediaRoots,
@@ -24,7 +34,7 @@ export function BackgroundTasksCard({
   downloadLastUpdatedAt,
 }: BackgroundTasksCardProps) {
   const headingId = useId();
-  const taskCount = downloads.length + (task ? 1 : 0);
+  const taskCount = downloads.length + (task ? 1 : 0) + (castSession ? 1 : 0);
   const rootLabelById = new Map(mediaRoots.map((root) => [root.id, root.label]));
   const hasDownloadNotice = downloadMonitorStatus === "unavailable" || downloadMonitorStatus === "error";
   const downloadStatusText = downloadMonitorStatus === "error"
@@ -36,6 +46,16 @@ export function BackgroundTasksCard({
       : total
   ), 0);
   const hasActiveDownloads = downloads.some((item) => item.state === "downloading");
+  const castStateText = castSession?.state === "connecting"
+    ? "正在连接"
+    : castSession?.state === "paused"
+      ? "投屏已暂停"
+      : castSession?.state === "stopping"
+        ? "正在停止"
+        : "正在投屏";
+  const castPercent = castSession && castSession.duration > 0
+    ? Math.min(100, Math.max(0, Math.round((castSession.currentTime / castSession.duration) * 100)))
+    : null;
 
   function formatDownloadEta(seconds: number | null) {
     if (!Number.isFinite(seconds) || seconds === null || seconds < 0) return null;
@@ -115,6 +135,29 @@ export function BackgroundTasksCard({
       ) : null}
       {taskCount ? (
         <div className="media-download-list custom-scrollbar">
+          {castSession ? (
+            <div className={`media-download-row media-cast-row is-${castSession.state}`} role="group" aria-label={`投屏，${castTitle}，${castStateText}`}>
+              <div className="media-download-title-line">
+                <strong className="media-download-title">{castTitle}</strong>
+                <span className="media-cast-status"><Cast size={12} aria-hidden="true" />{castStateText}</span>
+              </div>
+              <div className="media-download-meta">
+                投屏 · {castSession.deviceName}
+                {castSession.duration > 0 ? ` · ${formatTime(castSession.currentTime)} / ${formatTime(castSession.duration)}` : ""}
+              </div>
+              {castPercent === null ? null : (
+                <div className="media-download-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={castPercent} aria-label="投屏进度">
+                  <div className="media-download-progress-fill" style={{ width: `${castPercent}%` }} />
+                </div>
+              )}
+              <div className="dialog-actions media-download-actions">
+                <button className="secondary-button" type="button" onClick={onOpenCast}>返回播放器</button>
+                <button className="secondary-button" type="button" onClick={onStopCast} disabled={castSession.state === "stopping"}>
+                  {castSession.state === "stopping" ? "正在停止" : "停止投屏"}
+                </button>
+              </div>
+            </div>
+          ) : null}
           {rows.map((row) => (
             <div className={`media-download-row is-${row.state}`} key={row.id} role="group" aria-label={`${row.kind}，${row.title}，${row.status}`}>
               <div className="media-download-title-line">
