@@ -33,6 +33,7 @@ export function PlayerVideoElement({
 }: PlayerVideoElementProps) {
   return (
     <video
+      {...({ "x-webkit-airplay": "allow" } as Record<string, string>)}
       ref={videoRef}
       className={`video-element subtitle-size-${subtitleStyle.fontSize} subtitle-font-${subtitleStyle.fontFamily} subtitle-weight-${subtitleStyle.fontWeight} ${normalizedVideoRotation ? "manual-rotated" : ""} ${isVideoSideways ? "sideways" : ""}`}
       style={

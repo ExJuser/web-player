@@ -12,6 +12,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
   await writeFile(filePath, "media");
   const calls = [];
   const revoked = [];
+  const extended = [];
   const gateway = {
     async start() { return 3002; },
     register(source) {
@@ -20,6 +21,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     },
     getUrl(token, address) { return `http://${address}:3002${token.path}`; },
     revoke(id) { revoked.push(id); },
+    extend(id) { extended.push(id); return Date.now() + 1000; },
     async close() {},
   };
   const transport = {
@@ -48,6 +50,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     }],
     createTransport: () => transport,
     selectLocalAddress: () => "192.168.1.2",
+    selectDefaultLocalAddress: () => "192.168.1.2",
   });
 
   try {
@@ -72,10 +75,21 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     const polled = await service.getSession(session.id);
     assert.equal(polled.currentTime, 42);
     assert.equal(polled.duration, 120);
+    assert.deepEqual(extended, ["token-id"]);
 
     const stopped = await service.stopSession(session.id);
     assert.equal(stopped.remoteStopConfirmed, true);
     assert.deepEqual(revoked, ["token-id"]);
+
+    const mediaToken = await service.createMediaToken({
+      videoId: "video-id",
+      rootId: "root",
+      relativePath: "movie.mp4",
+      sourceChoice: "original",
+    });
+    assert.equal(mediaToken.url, "http://192.168.1.2:3002/cast/media/secret");
+    assert.equal(service.refreshMediaToken(mediaToken.id).id, "token-id");
+    service.revokeMediaToken(mediaToken.id);
   } finally {
     await service.close();
     await rm(directory, { recursive: true, force: true });

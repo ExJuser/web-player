@@ -5,7 +5,7 @@ import { resolveMediaPath } from "../mediaRoots.mjs";
 import { createCastMediaGateway } from "./castMediaGateway.mjs";
 import { discoverDlnaDevices } from "./dlnaDiscovery.mjs";
 import { createDlnaTransport } from "./dlnaTransport.mjs";
-import { selectLocalAddressForRemote } from "./networkInterfaces.mjs";
+import { selectDefaultLocalAddress, selectLocalAddressForRemote } from "./networkInterfaces.mjs";
 
 export class CastServiceError extends Error {
   constructor(status, code, message) {
@@ -161,6 +161,7 @@ export function createCastService(options) {
     async getSession(id) {
       const session = sessions.get(id);
       if (!session) throw new CastServiceError(404, "deviceNotFound", "投屏会话不存在。");
+      gateway.extend(session.tokenId);
       await enqueue(session, async () => {
         const state = await session.transport.getStatus();
         const position = await session.transport.getPosition();
@@ -213,7 +214,9 @@ export function createCastService(options) {
     async createMediaToken(payload) {
       const source = await resolveSource(payload ?? {});
       const address = String(payload?.address || "");
-      const localAddress = (options.selectLocalAddress ?? selectLocalAddressForRemote)(address);
+      const localAddress = address
+        ? (options.selectLocalAddress ?? selectLocalAddressForRemote)(address)
+        : (options.selectDefaultLocalAddress ?? selectDefaultLocalAddress)();
       if (!localAddress) throw new CastServiceError(409, "noNetworkInterface", "没有找到可用的局域网地址。");
       await gateway.start();
       const token = gateway.register(source);
@@ -222,6 +225,11 @@ export function createCastService(options) {
     revokeMediaToken(id) {
       gateway.revoke(id);
       return { ok: true };
+    },
+    refreshMediaToken(id) {
+      const expiresAt = gateway.extend(id);
+      if (!expiresAt) throw new CastServiceError(404, "mediaMissing", "投屏媒体凭证已失效。");
+      return { id, expiresAt };
     },
     async close() {
       await Promise.allSettled(Array.from(sessions.values()).map((session) => session.transport.stop()));

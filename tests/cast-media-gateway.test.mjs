@@ -27,7 +27,9 @@ test("serves tokenized media with HEAD and byte ranges, then revokes it", async 
     assert.equal(range.headers.get("contentfeatures.dlna.org")?.startsWith("DLNA.ORG_OP=01"), true);
     assert.equal(await range.text(), "6789");
 
+    assert.equal(typeof gateway.extend(token.id, 60_000), "number");
     gateway.revoke(token.id);
+    assert.equal(gateway.extend(token.id), null);
     assert.equal((await fetch(url)).status, 404);
   } finally {
     await gateway.close();

@@ -1,5 +1,5 @@
 import { fetchLocalJson } from "../localApiClient";
-import type { CastDiscoveryResponse, CastSession, StartDlnaCastRequest } from "./castTypes";
+import type { CastDiscoveryResponse, CastMediaToken, CastSession, StartDlnaCastRequest } from "./castTypes";
 
 export function discoverDlnaDevices() {
   return fetchLocalJson<CastDiscoveryResponse>("/api/cast/dlna/discovery", { method: "POST" });
@@ -28,4 +28,23 @@ export function stopCastSession(sessionId: string) {
     `/api/cast/sessions/${encodeURIComponent(sessionId)}`,
     { method: "DELETE" },
   );
+}
+
+export function createCastMediaToken(request: Omit<StartDlnaCastRequest, "protocol" | "deviceId" | "currentTime" | "autoplay" | "title">) {
+  return fetchLocalJson<CastMediaToken>("/api/cast/media-tokens", {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export function refreshCastMediaToken(tokenId: string) {
+  return fetchLocalJson<{ id: string; expiresAt: number }>(`/api/cast/media-tokens/${encodeURIComponent(tokenId)}`, {
+    method: "PATCH",
+  });
+}
+
+export function revokeCastMediaToken(tokenId: string) {
+  return fetchLocalJson<{ ok: boolean }>(`/api/cast/media-tokens/${encodeURIComponent(tokenId)}`, {
+    method: "DELETE",
+  });
 }

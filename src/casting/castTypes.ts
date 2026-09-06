@@ -69,3 +69,10 @@ export type StartDlnaCastRequest = {
   currentTime: number;
   autoplay: boolean;
 };
+
+export type CastMediaToken = {
+  id: string;
+  url: string;
+  contentType: string;
+  expiresAt: number;
+};

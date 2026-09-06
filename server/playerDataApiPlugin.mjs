@@ -1209,9 +1209,16 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       }
 
       const castMediaTokenMatch = match("castMediaToken");
-      if (castMediaTokenMatch && request.method === "DELETE") {
-        sendJson(response, 200, (await getCastService()).revokeMediaToken(decodeURIComponent(castMediaTokenMatch[1])));
-        return;
+      if (castMediaTokenMatch) {
+        const tokenId = decodeURIComponent(castMediaTokenMatch[1]);
+        if (request.method === "PATCH") {
+          sendJson(response, 200, (await getCastService()).refreshMediaToken(tokenId));
+          return;
+        }
+        if (request.method === "DELETE") {
+          sendJson(response, 200, (await getCastService()).revokeMediaToken(tokenId));
+          return;
+        }
       }
 
       if (url.pathname === "/api/recommendations/feed" && request.method === "GET") {

@@ -8938,6 +8938,27 @@ button {
   gap: 5px;
 }
 
+.cast-device-section-label {
+  margin-top: 3px;
+  padding: 5px 2px 2px;
+  border-top: 1px solid #2f3b48;
+  color: #7f8d9d;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.native-cast-media {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .cast-device-list > button,
 .cast-active-device {
   width: 100%;
@@ -9038,6 +9059,12 @@ button {
 .app-shell.theme-light .cast-note,
 :root[data-theme="light"] .cast-note {
   background: #f1f5f9;
+  color: #667085;
+}
+
+.app-shell.theme-light .cast-device-section-label,
+:root[data-theme="light"] .cast-device-section-label {
+  border-color: #d8e0e9;
   color: #667085;
 }
 

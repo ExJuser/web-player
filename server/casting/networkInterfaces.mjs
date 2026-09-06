@@ -41,3 +41,14 @@ export function selectLocalAddressForRemote(remoteAddress, interfaces = networkI
     .sort((left, right) => prefixLength(right.netmask) - prefixLength(left.netmask));
   return candidates[0]?.address ?? null;
 }
+
+export function selectDefaultLocalAddress(interfaces = networkInterfaces()) {
+  const candidates = Object.values(interfaces)
+    .flatMap((entries) => entries ?? [])
+    .filter((entry) => entry.family === "IPv4" && !entry.internal && isLocalNetworkIpv4(entry.address));
+  candidates.sort((left, right) => {
+    const score = (address) => address.startsWith("192.168.") ? 3 : address.startsWith("10.") ? 2 : address.startsWith("172.") ? 1 : 0;
+    return score(right.address) - score(left.address);
+  });
+  return candidates[0]?.address ?? null;
+}

@@ -105,6 +105,15 @@ export function createCastMediaGateway(options = {}) {
         if (entry.id === id) tokens.delete(secret);
       }
     },
+    extend(id, ttlMs = 10 * 60 * 1000) {
+      for (const entry of tokens.values()) {
+        if (entry.id === id) {
+          entry.expiresAt = Date.now() + ttlMs;
+          return entry.expiresAt;
+        }
+      }
+      return null;
+    },
     getUrl(token, address) {
       return `http://${address}:${listeningPort}${token.path}`;
     },

@@ -1,4 +1,4 @@
-import { Cast, LoaderCircle, RefreshCw, Square, Tv } from "lucide-react";
+import { Airplay, Cast, LoaderCircle, RefreshCw, Square, Tv } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { CastController } from "./useCastController";
@@ -31,7 +31,10 @@ export function CastControl({ controller, disabledReason, hasLocalSubtitles }: C
 
   const open = () => {
     setIsOpen((value) => !value);
-    if (!isOpen && !controller.session && !controller.devices.length && !disabledReason) void controller.discover();
+    if (!isOpen && !controller.session && !disabledReason) {
+      if (!controller.devices.length) void controller.discover();
+      void controller.prepareNative();
+    }
   };
 
   return (
@@ -51,7 +54,7 @@ export function CastControl({ controller, disabledReason, hasLocalSubtitles }: C
       {isOpen ? (
         <div className="cast-popover" role="dialog" aria-label="影片投屏">
           <div className="cast-popover-header">
-            <div><strong>影片投屏</strong><small>同一局域网内的 DLNA 设备</small></div>
+            <div><strong>影片投屏</strong><small>系统投屏或同一局域网 DLNA 设备</small></div>
             <button
               type="button"
               className="icon-button"
@@ -75,6 +78,20 @@ export function CastControl({ controller, disabledReason, hasLocalSubtitles }: C
             </div>
           ) : (
             <div className="cast-device-list">
+              <button
+                className="cast-native-device"
+                type="button"
+                onClick={controller.startNative}
+                disabled={controller.nativeSupport === "none" || !controller.isNativePrepared || controller.isPreparingNative || controller.isConnecting}
+              >
+                <Airplay size={20} aria-hidden="true" />
+                <span>
+                  <strong>使用系统投屏</strong>
+                  <small>{controller.nativeSupport === "none" ? "当前浏览器不支持" : controller.isPreparingNative ? "正在准备媒体…" : "打开浏览器或 AirPlay 设备选择器"}</small>
+                </span>
+                {controller.isPreparingNative ? <LoaderCircle className="cast-spinner" size={17} /> : <Airplay size={17} />}
+              </button>
+              <span className="cast-device-section-label">DLNA 设备</span>
               {controller.devices.map((device) => (
                 <button key={device.id} type="button" onClick={() => void controller.startDlna(device.id)} disabled={controller.isConnecting}>
                   <Tv size={20} aria-hidden="true" />
@@ -83,7 +100,7 @@ export function CastControl({ controller, disabledReason, hasLocalSubtitles }: C
                 </button>
               ))}
               {controller.isDiscovering ? <p className="cast-status"><LoaderCircle className="cast-spinner" size={16} />正在搜索设备…</p> : null}
-              {!controller.isDiscovering && !controller.devices.length ? <p className="cast-status">暂无可用设备</p> : null}
+              {!controller.isDiscovering && !controller.devices.length ? <p className="cast-status">暂无可用 DLNA 设备</p> : null}
             </div>
           )}
 
