@@ -46,9 +46,11 @@ export type CastSession = {
   currentTime: number;
   duration: number;
   volume: number | null;
+  playbackRate: number;
   canSeek: boolean;
   canPause: boolean;
   canSetVolume: boolean;
+  canSetPlaybackRate: boolean;
   lastUpdatedAt: number;
   errorCode?: CastErrorCode;
 };

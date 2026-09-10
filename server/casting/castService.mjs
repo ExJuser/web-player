@@ -49,9 +49,11 @@ function publicSession(session) {
     currentTime: session.currentTime,
     duration: session.duration,
     volume: session.volume,
+    playbackRate: session.playbackRate,
     canSeek: true,
     canPause: true,
     canSetVolume: Boolean(session.device.renderingControl),
+    canSetPlaybackRate: true,
     lastUpdatedAt: session.lastUpdatedAt,
     ...(session.errorCode ? { errorCode: session.errorCode } : {}),
   };
@@ -140,6 +142,7 @@ export function createCastService(options) {
         currentTime,
         duration: 0,
         volume: null,
+        playbackRate: 1,
         lastUpdatedAt: Date.now(),
         startupDeadline: Date.now() + startupGraceMs,
         queue: Promise.resolve(),
@@ -148,7 +151,7 @@ export function createCastService(options) {
       try {
         await enqueue(session, async () => {
           await transport.setMedia({ title: String(payload?.title || payload?.relativePath || "影片"), url: mediaUrl, contentType: source.contentType });
-          await transport.play();
+          await transport.play(session.playbackRate);
           if (currentTime >= 1) await transport.seek(currentTime);
           if (payload?.autoplay === false) await transport.pause();
           session.state = payload?.autoplay === false ? "paused" : "casting";
@@ -203,6 +206,14 @@ export function createCastService(options) {
           if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new CastServiceError(400, "internalError", "音量值无效。");
           await session.transport.setVolume(volume);
           session.volume = volume;
+        } else if (command === "setPlaybackRate") {
+          const playbackRate = Number(payload?.playbackRate);
+          if (!Number.isFinite(playbackRate) || playbackRate < 0.25 || playbackRate > 4) {
+            throw new CastServiceError(400, "internalError", "倍速值无效。");
+          }
+          await session.transport.play(playbackRate);
+          session.playbackRate = playbackRate;
+          session.state = "casting";
         } else throw new CastServiceError(400, "internalError", "未知投屏命令。");
         session.state = command === "pause" ? "paused" : command === "play" ? "casting" : session.state;
         session.lastUpdatedAt = Date.now();

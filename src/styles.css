@@ -9090,6 +9090,51 @@ button {
   cursor: pointer;
 }
 
+.cast-remote-controls {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #2f3b48;
+  border-radius: 8px;
+  background: #151d26;
+}
+
+.cast-progress-label,
+.cast-remote-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cast-progress-label { color: #aab6c4; font-size: 11px; font-variant-numeric: tabular-nums; }
+
+.cast-progress-slider { width: 100%; accent-color: #38c7ee; cursor: pointer; }
+
+.cast-remote-action-row > button,
+.cast-rate-select select {
+  display: inline-flex;
+  min-width: 42px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid #3a4a5a;
+  border-radius: 6px;
+  background: #26323e;
+  color: #f5f7fb;
+  cursor: pointer;
+}
+
+.cast-remote-action-row > button:disabled,
+.cast-rate-select select:disabled { cursor: not-allowed; background: #151a21; color: #596574; }
+
+.cast-remote-play { color: #79dfff !important; }
+
+.cast-rate-select { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: #aab6c4; font-size: 11px; }
+
+.cast-rate-select select { min-width: 54px; padding: 0 5px; }
+
 .cast-status,
 .cast-error,
 .cast-note {
@@ -9131,6 +9176,24 @@ button {
   background: #f6f8fb;
   color: #243044;
 }
+
+.app-shell.theme-light .cast-remote-controls,
+:root[data-theme="light"] .cast-remote-controls { border-color: #d8e0e9; background: #f1f5f9; }
+
+.app-shell.theme-light .cast-progress-label,
+:root[data-theme="light"] .cast-progress-label,
+.app-shell.theme-light .cast-rate-select,
+:root[data-theme="light"] .cast-rate-select { color: #667085; }
+
+.app-shell.theme-light .cast-remote-action-row > button,
+:root[data-theme="light"] .cast-remote-action-row > button,
+.app-shell.theme-light .cast-rate-select select,
+:root[data-theme="light"] .cast-rate-select select { border-color: #d8e0e9; background: #e5edf5; color: #243044; }
+
+.app-shell.theme-light .cast-remote-action-row > button:disabled,
+:root[data-theme="light"] .cast-remote-action-row > button:disabled,
+.app-shell.theme-light .cast-rate-select select:disabled,
+:root[data-theme="light"] .cast-rate-select select:disabled { background: #edf1f5; color: #98a2b3; }
 
 .app-shell.theme-light .cast-device-list > button:hover,
 :root[data-theme="light"] .cast-device-list > button:hover,

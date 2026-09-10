@@ -279,9 +279,11 @@ export function useCastController({
         currentTime: startTime,
         duration: Number.isFinite(remoteElement.duration) ? remoteElement.duration : video.duration ?? 0,
         volume: remoteElement.volume,
+        playbackRate: remoteElement.playbackRate,
         canSeek: true,
         canPause: true,
         canSetVolume: true,
+        canSetPlaybackRate: true,
         lastUpdatedAt: Date.now(),
       };
       applySession(nextSession);
@@ -298,6 +300,7 @@ export function useCastController({
         currentTime: Number.isFinite(remoteElement.currentTime) ? remoteElement.currentTime : active.currentTime,
         duration: Number.isFinite(remoteElement.duration) ? remoteElement.duration : active.duration,
         volume: remoteElement.volume,
+        playbackRate: remoteElement.playbackRate,
         lastUpdatedAt: Date.now(),
       });
     };
@@ -305,11 +308,13 @@ export function useCastController({
     remoteElement.addEventListener("pause", sync);
     remoteElement.addEventListener("timeupdate", sync);
     remoteElement.addEventListener("durationchange", sync);
+    remoteElement.addEventListener("ratechange", sync);
     const removeMediaListeners = () => {
       remoteElement.removeEventListener("play", sync);
       remoteElement.removeEventListener("pause", sync);
       remoteElement.removeEventListener("timeupdate", sync);
       remoteElement.removeEventListener("durationchange", sync);
+      remoteElement.removeEventListener("ratechange", sync);
     };
     const removeRemoteListeners = subscribeNativeRemotePlayback(remoteElement, support, {
       onConnecting: () => setIsConnecting(true),
@@ -357,6 +362,7 @@ export function useCastController({
       else if (commandName === "pause") element.pause();
       else if (commandName === "seek" && Number.isFinite(Number(payload.time))) element.currentTime = Number(payload.time);
       else if (commandName === "setVolume" && Number.isFinite(Number(payload.volume))) element.volume = Number(payload.volume);
+      else if (commandName === "setPlaybackRate" && Number.isFinite(Number(payload.playbackRate))) element.playbackRate = Number(payload.playbackRate);
       return;
     }
     try {
@@ -497,6 +503,7 @@ export function useCastController({
     togglePlay: () => command({ command: sessionRef.current?.state === "paused" ? "play" : "pause" }),
     seek: (time: number) => command({ command: "seek", time }),
     setVolume: (volume: number) => command({ command: "setVolume", volume }),
+    setPlaybackRate: (playbackRate: number) => command({ command: "setPlaybackRate", playbackRate }),
     stop,
   };
 }

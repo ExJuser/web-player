@@ -6200,13 +6200,13 @@ export default function App() {
 
   const handlePlaybackRateChange = useCallback((rate: number) => {
     if (castController.isActive) {
-      setMessage("投屏期间暂不支持倍速播放。");
+      if (castController.session?.canSetPlaybackRate) void castController.setPlaybackRate(rate);
       return;
     }
     setPlaybackRate(rate);
     const displayRate = Number.isInteger(rate) ? String(rate) : rate.toFixed(2).replace(/0+$/, "");
     showPlayerOverlayFeedback(`倍速 ${displayRate}x`);
-  }, [castController.isActive, setMessage, showPlayerOverlayFeedback]);
+  }, [castController, setMessage, showPlayerOverlayFeedback]);
 
   const changePlaybackVolume = useCallback((nextVolume: number) => {
     if (castController.isActive) {
@@ -7926,7 +7926,7 @@ export default function App() {
             canPlayNext={segmentPlayback.isActive ? segmentPlayback.canPlayNext : canPlayNext}
             canPlayPrevious={segmentPlayback.isActive ? segmentPlayback.canPlayPrevious : canPlayPrevious}
             canRecordEmission={canRecordEmission}
-            canChangePlaybackRate={!castController.isActive}
+            canChangePlaybackRate={!castController.isActive || Boolean(castController.session?.canSetPlaybackRate)}
             canChangeVolume={!castController.isActive || Boolean(castController.session?.canSetVolume)}
             canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
             canRestoreWithLada={canRestoreWithLada}
@@ -7950,7 +7950,7 @@ export default function App() {
             currentVideoSourceChoice={currentVideoSourceChoice}
             currentVideoTagsCount={currentVideoEffectiveTags.length}
             danmakuEnabled={Boolean(danmakuPreferences.enabled && currentDanmakuSource)}
-            effectivePlaybackRate={effectivePlaybackRate}
+            effectivePlaybackRate={castController.isActive ? castController.session?.playbackRate ?? effectivePlaybackRate : effectivePlaybackRate}
             hasCurrentVideo={Boolean(currentVideo)}
             hasSelectedSubtitle={Boolean(selectedSubtitle)}
             holdPlaybackRate={holdPlaybackRate}

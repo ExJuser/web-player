@@ -27,7 +27,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
   };
   const transport = {
     async setMedia(media) { calls.push(["setMedia", media]); },
-    async play() { calls.push(["play"]); },
+    async play(rate) { calls.push(["play", rate]); },
     async pause() { calls.push(["pause"]); },
     async stop() { calls.push(["stop"]); },
     async seek(time) { calls.push(["seek", time]); },
@@ -77,6 +77,9 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
 
     const paused = await service.command(session.id, { command: "pause" });
     assert.equal(paused.state, "paused");
+    const faster = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1.5 });
+    assert.equal(faster.playbackRate, 1.5);
+    assert.equal(calls.at(-1)[1], 1.5);
     await service.command(session.id, { command: "seek", time: 30 });
     const polled = await service.getSession(session.id);
     assert.equal(polled.currentTime, 42);

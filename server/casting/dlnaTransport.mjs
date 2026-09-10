@@ -79,7 +79,7 @@ export function createDlnaTransport(device, options = {}) {
       CurrentURI: url,
       CurrentURIMetaData: createDidlLite({ title, url, contentType }),
     }),
-    play: () => action("Play", { Speed: "1" }),
+    play: (playbackRate = 1) => action("Play", { Speed: String(playbackRate) }),
     pause: () => action("Pause", {}),
     stop: () => action("Stop", {}),
     seek: (time) => action("Seek", { Unit: "REL_TIME", Target: formatDlnaTime(time) }),
