@@ -1,4 +1,4 @@
-import { Cast } from "lucide-react";
+import { Cast, Pause, Play } from "lucide-react";
 import { useId } from "react";
 import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
@@ -11,6 +11,7 @@ export type BackgroundTasksCardProps = {
   castTitle: string;
   task: MediaProcessingTaskState | null;
   onOpenCast: () => void;
+  onToggleCast: () => void;
   onStopCast: () => void;
   onOpenTask: () => void;
   onCancelTask: () => void;
@@ -25,6 +26,7 @@ export function BackgroundTasksCard({
   castTitle,
   task,
   onOpenCast,
+  onToggleCast,
   onStopCast,
   onOpenTask,
   onCancelTask,
@@ -56,6 +58,7 @@ export function BackgroundTasksCard({
   const castPercent = castSession && castSession.duration > 0
     ? Math.min(100, Math.max(0, Math.round((castSession.currentTime / castSession.duration) * 100)))
     : null;
+  const canToggleCast = Boolean(castSession && castSession.canPause && (castSession.state === "casting" || castSession.state === "paused"));
 
   function formatDownloadEta(seconds: number | null) {
     if (!Number.isFinite(seconds) || seconds === null || seconds < 0) return null;
@@ -152,6 +155,12 @@ export function BackgroundTasksCard({
               )}
               <div className="dialog-actions media-download-actions">
                 <button className="secondary-button" type="button" onClick={onOpenCast}>返回播放器</button>
+                {canToggleCast ? (
+                  <button className="secondary-button" type="button" onClick={onToggleCast}>
+                    {castSession?.state === "paused" ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+                    {castSession?.state === "paused" ? "继续投屏" : "暂停投屏"}
+                  </button>
+                ) : null}
                 <button className="secondary-button" type="button" onClick={onStopCast} disabled={castSession.state === "stopping"}>
                   {castSession.state === "stopping" ? "正在停止" : "停止投屏"}
                 </button>

@@ -4211,6 +4211,9 @@ export default function App() {
   const openBackgroundCast = useCallback(() => {
     if (backgroundCastSession?.videoId) navigateToPlayerRoute(backgroundCastSession.videoId);
   }, [backgroundCastSession?.videoId, navigateToPlayerRoute]);
+  const toggleBackgroundCast = useCallback(() => {
+    void castController.togglePlay();
+  }, [castController.togglePlay]);
   const stopBackgroundCast = useCallback(() => {
     void castController.stop();
   }, [castController.stop]);
@@ -7393,6 +7396,7 @@ export default function App() {
             castTitle: backgroundCastTitle,
             task: mediaProcessingTask,
             onOpenCast: openBackgroundCast,
+            onToggleCast: toggleBackgroundCast,
             onStopCast: stopBackgroundCast,
             onOpenTask: reopenMediaProcessingTask,
             onCancelTask: cancelMediaProcessingTask,
@@ -7511,6 +7515,7 @@ export default function App() {
                   castTitle: backgroundCastTitle,
                   task: mediaProcessingTask,
                   onOpenCast: openBackgroundCast,
+                  onToggleCast: toggleBackgroundCast,
                   onStopCast: stopBackgroundCast,
                   onOpenTask: reopenMediaProcessingTask,
                   onCancelTask: cancelMediaProcessingTask,
