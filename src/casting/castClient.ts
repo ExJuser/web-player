@@ -30,7 +30,7 @@ export function stopCastSession(sessionId: string) {
   );
 }
 
-export function createCastMediaToken(request: Omit<StartDlnaCastRequest, "protocol" | "deviceId" | "currentTime" | "autoplay" | "title">) {
+export function createCastMediaToken(request: Omit<StartDlnaCastRequest, "protocol" | "deviceId" | "currentTime" | "playbackRate" | "autoplay" | "title">) {
   return fetchLocalJson<CastMediaToken>("/api/cast/media-tokens", {
     method: "POST",
     body: JSON.stringify(request),

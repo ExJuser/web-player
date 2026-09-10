@@ -125,6 +125,10 @@ export function createCastService(options) {
       const device = devices.get(String(payload?.deviceId || ""));
       if (!device || device.expiresAt <= Date.now()) throw new CastServiceError(404, "deviceNotFound", "投屏设备已离线，请重新搜索。");
       const currentTime = Math.max(0, Number(payload?.currentTime) || 0);
+      const playbackRate = Number(payload?.playbackRate ?? 1);
+      if (!Number.isFinite(playbackRate) || playbackRate < 0.25 || playbackRate > 4) {
+        throw new CastServiceError(400, "internalError", "倍速值无效。");
+      }
       const source = await resolveSource(payload ?? {});
       const localAddress = (options.selectLocalAddress ?? selectLocalAddressForRemote)(device.address);
       if (!localAddress) throw new CastServiceError(409, "noNetworkInterface", "没有找到可连接该设备的本机局域网地址。");
@@ -142,7 +146,7 @@ export function createCastService(options) {
         currentTime,
         duration: 0,
         volume: null,
-        playbackRate: 1,
+        playbackRate,
         canSetPlaybackRate: true,
         lastUpdatedAt: Date.now(),
         startupDeadline: Date.now() + startupGraceMs,
@@ -195,7 +199,7 @@ export function createCastService(options) {
       if (!session) throw new CastServiceError(404, "deviceNotFound", "投屏会话不存在。");
       const command = payload?.command;
       await enqueue(session, async () => {
-        if (command === "play") await session.transport.play();
+        if (command === "play") await session.transport.play(session.playbackRate);
         else if (command === "pause") await session.transport.pause();
         else if (command === "seek") {
           const time = Number(payload?.time);

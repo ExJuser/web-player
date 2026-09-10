@@ -68,11 +68,14 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
       relativePath: "movie.mp4",
       sourceChoice: "original",
       currentTime: 12,
+      playbackRate: 1.5,
       autoplay: true,
     });
     assert.equal(session.state, "casting");
+    assert.equal(session.playbackRate, 1.5);
     assert.deepEqual(calls.slice(0, 4).map((entry) => entry[0]), ["register", "setMedia", "play", "seek"]);
     assert.equal(calls[1][1].url, "http://192.168.1.2:3002/cast/media/secret");
+    assert.equal(calls[2][1], 1.5);
 
     const starting = await service.getSession(session.id);
     assert.equal(starting.state, "connecting");
@@ -81,6 +84,8 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
 
     const paused = await service.command(session.id, { command: "pause" });
     assert.equal(paused.state, "paused");
+    await service.command(session.id, { command: "play" });
+    assert.equal(calls.at(-1)[1], 1.5);
     const faster = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1.5 });
     assert.equal(faster.playbackRate, 1.5);
     assert.equal(calls.at(-1)[1], 1.5);

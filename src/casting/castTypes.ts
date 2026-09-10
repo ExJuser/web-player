@@ -71,6 +71,7 @@ export type StartDlnaCastRequest = {
   sourceChoice: "compatible" | "original";
   duration: number;
   currentTime: number;
+  playbackRate: number;
   autoplay: boolean;
 };
 

@@ -198,6 +198,7 @@ export function useCastController({
     if (!currentVideo || !currentMediaRootId || isConnecting) return;
     const element = videoRef.current;
     const currentTime = Number.isFinite(element?.currentTime) ? element?.currentTime ?? 0 : playbackRuntime.getCurrentTime();
+    const playbackRate = Number.isFinite(element?.playbackRate) ? element?.playbackRate ?? 1 : 1;
     const autoplay = element ? !element.paused : playbackRuntime.getIsPlaying();
     lockCurrentLocalPlayback(element);
     playbackRuntime.setIsPlaying(false);
@@ -214,6 +215,7 @@ export function useCastController({
         sourceChoice,
         duration: resolveCastDuration(currentVideo, element, playbackRuntime),
         currentTime,
+        playbackRate,
         autoplay,
       });
       element?.pause();
@@ -259,6 +261,7 @@ export function useCastController({
     const localElement = videoRef.current;
     const startTime = Number.isFinite(localElement?.currentTime) ? localElement?.currentTime ?? 0 : playbackRuntime.getCurrentTime();
     const autoplay = localElement ? !localElement.paused : playbackRuntime.getIsPlaying();
+    remoteElement.playbackRate = Number.isFinite(localElement?.playbackRate) ? localElement?.playbackRate ?? 1 : 1;
     if (remoteElement.readyState >= HTMLMediaElement.HAVE_METADATA) remoteElement.currentTime = startTime;
     else remoteElement.addEventListener("loadedmetadata", () => { remoteElement.currentTime = startTime; }, { once: true });
     setIsConnecting(true);
