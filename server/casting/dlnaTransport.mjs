@@ -41,6 +41,16 @@ export function formatDlnaPlaybackRate(value) {
   return `${numerator}/${denominator}`;
 }
 
+export function parseDlnaPlaybackRate(value) {
+  const text = String(value ?? "").trim();
+  const match = /^(\d+)(?:\/(\d+))?$/.exec(text);
+  if (!match) return null;
+  const denominator = Number(match[2] ?? 1);
+  if (!denominator) return null;
+  const playbackRate = Number(match[1]) / denominator;
+  return Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : null;
+}
+
 function createEnvelope(serviceType, action, args) {
   const argumentsXml = Object.entries(args).map(([name, value]) => `<${name}>${escapeXml(value)}</${name}>`).join("");
   return `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:${action} xmlns:u="${escapeXml(serviceType)}">${argumentsXml}</u:${action}></s:Body></s:Envelope>`;
@@ -102,6 +112,10 @@ export function createDlnaTransport(device, options = {}) {
     async getStatus() {
       const response = await action("GetTransportInfo", {});
       return String(response.CurrentTransportState || "UNKNOWN");
+    },
+    async getPlaybackRate() {
+      const response = await action("GetTransportInfo", {});
+      return parseDlnaPlaybackRate(response.CurrentSpeed);
     },
     async getPosition() {
       const response = await action("GetPositionInfo", {});

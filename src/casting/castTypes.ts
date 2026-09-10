@@ -48,6 +48,7 @@ export type CastSession = {
   duration: number;
   volume: number | null;
   playbackRate: number;
+  playbackRateMode?: "device" | "server";
   canSeek: boolean;
   canPause: boolean;
   canSetVolume: boolean;

@@ -1007,6 +1007,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return createCastService({
           compatibleMediaRoot,
           gatewayPort,
+          hasFfmpeg: async () => (await getTools()).ffmpeg,
           loadConfig: loadAppConfig,
         });
       }).catch((error) => {

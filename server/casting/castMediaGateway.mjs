@@ -4,6 +4,7 @@ import { stat } from "node:fs/promises";
 import http from "node:http";
 import { Transform } from "node:stream";
 import { parseHttpRange } from "../httpResponses.mjs";
+import { createCastPlaybackTranscodeStream } from "./castPlaybackTranscoder.mjs";
 
 const mebibyte = 1024 * 1024;
 
@@ -49,12 +50,13 @@ export function createCastMediaGateway(options = {}) {
   let listenPromise = null;
   const port = options.port ?? 3002;
   const burstSeconds = options.burstSeconds ?? 1;
+  const createTranscodeStream = options.createTranscodeStream ?? createCastPlaybackTranscodeStream;
   let listeningPort = port;
 
   const handleRequest = async (request, response) => {
     try {
       const url = new URL(request.url || "/", "http://127.0.0.1");
-      const match = /^\/cast\/media\/([A-Za-z0-9_-]{32,})$/.exec(url.pathname);
+      const match = /^\/cast\/media\/([A-Za-z0-9_-]{32,})(?:\.ts)?$/.exec(url.pathname);
       if (!match) return sendNotFound(response);
       const entry = tokens.get(match[1]);
       if (!entry || entry.expiresAt <= Date.now()) {
@@ -72,20 +74,22 @@ export function createCastMediaGateway(options = {}) {
       }
       if (request.method !== "GET" && request.method !== "HEAD") return sendNotFound(response);
 
-      const fileStat = await stat(entry.filePath);
-      if (!fileStat.isFile()) return sendNotFound(response);
-      const range = request.headers.range ? parseHttpRange(request.headers.range, fileStat.size) : null;
-      if (request.headers.range && !range) {
+      const fileStat = entry.kind === "file" ? await stat(entry.filePath) : null;
+      if (fileStat && !fileStat.isFile()) return sendNotFound(response);
+      const range = fileStat && request.headers.range ? parseHttpRange(request.headers.range, fileStat.size) : null;
+      if (fileStat && request.headers.range && !range) {
         response.statusCode = 416;
-        response.setHeader("Content-Range", `bytes */${fileStat.size}`);
+        if (fileStat) response.setHeader("Content-Range", `bytes */${fileStat.size}`);
         response.end();
         return;
       }
       response.setHeader("Content-Type", entry.contentType);
-      response.setHeader("Accept-Ranges", "bytes");
+      if (fileStat) response.setHeader("Accept-Ranges", "bytes");
       response.setHeader("transferMode.dlna.org", "Streaming");
       if (request.headers["getcontentfeatures.dlna.org"] === "1") {
-        response.setHeader("contentFeatures.dlna.org", "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000");
+        response.setHeader("contentFeatures.dlna.org", entry.kind === "file"
+          ? "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+          : "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000");
       }
       if (range) {
         response.statusCode = 206;
@@ -93,20 +97,26 @@ export function createCastMediaGateway(options = {}) {
         response.setHeader("Content-Length", String(range.end - range.start + 1));
       } else {
         response.statusCode = 200;
-        response.setHeader("Content-Length", String(fileStat.size));
+        if (fileStat) response.setHeader("Content-Length", String(fileStat.size));
       }
       if (request.method === "HEAD") {
         response.end();
         return;
       }
-      const stream = createReadStream(entry.filePath, range ? { start: range.start, end: range.end } : undefined);
-      const bytesPerSecond = calculateCastPacingRate(fileStat.size, entry.durationSeconds, options);
+      const handle = entry.kind === "file"
+        ? (() => {
+            const stream = createReadStream(entry.filePath, range ? { start: range.start, end: range.end } : undefined);
+            return { stream, close: () => stream.destroy() };
+          })()
+        : createTranscodeStream(entry.transcode);
+      const stream = handle.stream;
+      const bytesPerSecond = fileStat ? calculateCastPacingRate(fileStat.size, entry.durationSeconds, options) : null;
       const pacingStream = bytesPerSecond ? createPacingStream(entry, bytesPerSecond, burstSeconds) : null;
-      entry.activeStreams.add(stream);
+      entry.activeStreams.add(handle);
       const cleanup = () => {
-        entry.activeStreams.delete(stream);
+        entry.activeStreams.delete(handle);
         if (!entry.activeStreams.size) entry.nextSendAt = performance.now();
-        stream.destroy();
+        handle.close();
         pacingStream?.destroy();
       };
       response.once("close", cleanup);
@@ -142,7 +152,7 @@ export function createCastMediaGateway(options = {}) {
       const id = randomUUID();
       const secret = randomBytes(24).toString("base64url");
       const expiresAt = Date.now() + ttlMs;
-      tokens.set(secret, { id, filePath, contentType, durationSeconds, expiresAt, activeStreams: new Set(), nextSendAt: 0 });
+      tokens.set(secret, { id, kind: "file", filePath, contentType, durationSeconds, expiresAt, activeStreams: new Set(), nextSendAt: 0 });
       return {
         id,
         secret,
@@ -150,10 +160,25 @@ export function createCastMediaGateway(options = {}) {
         path: `/cast/media/${secret}`,
       };
     },
+    registerTranscoded({ filePath, startTime, playbackRate, ttlMs = 10 * 60 * 1000 }) {
+      const id = randomUUID();
+      const secret = randomBytes(24).toString("base64url");
+      const expiresAt = Date.now() + ttlMs;
+      tokens.set(secret, {
+        id,
+        kind: "transcoded",
+        contentType: "video/mp2t",
+        expiresAt,
+        activeStreams: new Set(),
+        nextSendAt: 0,
+        transcode: { filePath, startTime, playbackRate },
+      });
+      return { id, secret, expiresAt, path: `/cast/media/${secret}.ts` };
+    },
     revoke(id) {
       for (const [secret, entry] of tokens) {
         if (entry.id === id) {
-          entry.activeStreams.forEach((stream) => stream.destroy());
+          entry.activeStreams.forEach((handle) => handle.close());
           tokens.delete(secret);
         }
       }
@@ -171,7 +196,7 @@ export function createCastMediaGateway(options = {}) {
       return `http://${address}:${listeningPort}${token.path}`;
     },
     async close() {
-      for (const entry of tokens.values()) entry.activeStreams.forEach((stream) => stream.destroy());
+      for (const entry of tokens.values()) entry.activeStreams.forEach((handle) => handle.close());
       tokens.clear();
       if (!server) return;
       const current = server;

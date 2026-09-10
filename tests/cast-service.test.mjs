@@ -14,12 +14,20 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
   const revoked = [];
   const extended = [];
   let remoteState = "STOPPED";
+  let reportedPlaybackRate = null;
   const playbackRateErrors = [];
+  let tokenIndex = 0;
   const gateway = {
     async start() { return 3002; },
     register(source) {
       calls.push(["register", source.filePath]);
-      return { id: "token-id", path: "/cast/media/secret", expiresAt: Date.now() + 1000 };
+      tokenIndex += 1;
+      return { id: `token-${tokenIndex}`, path: `/cast/media/secret-${tokenIndex}`, expiresAt: Date.now() + 1000 };
+    },
+    registerTranscoded(source) {
+      calls.push(["registerTranscoded", source]);
+      tokenIndex += 1;
+      return { id: `token-${tokenIndex}`, path: `/cast/media/secret-${tokenIndex}.ts`, expiresAt: Date.now() + 1000 };
     },
     getUrl(token, address) { return `http://${address}:3002${token.path}`; },
     revoke(id) { revoked.push(id); },
@@ -37,6 +45,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     async stop() { calls.push(["stop"]); },
     async seek(time) { calls.push(["seek", time]); },
     async getStatus() { return remoteState; },
+    async getPlaybackRate() { return reportedPlaybackRate; },
     async getPosition() { return { currentTime: 42, duration: 120 }; },
     async getVolume() { return null; },
     async setVolume() {},
@@ -55,6 +64,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
       renderingControl: null,
     }],
     createTransport: () => transport,
+    hasFfmpeg: async () => true,
     selectLocalAddress: () => "192.168.1.2",
     selectDefaultLocalAddress: () => "192.168.1.2",
   });
@@ -75,7 +85,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     assert.equal(session.state, "casting");
     assert.equal(session.playbackRate, 1.5);
     assert.deepEqual(calls.slice(0, 4).map((entry) => entry[0]), ["register", "setMedia", "play", "seek"]);
-    assert.equal(calls[1][1].url, "http://192.168.1.2:3002/cast/media/secret");
+    assert.equal(calls[1][1].url, "http://192.168.1.2:3002/cast/media/secret-1");
     assert.equal(calls[2][1], 1.5);
 
     const starting = await service.getSession(session.id);
@@ -94,20 +104,24 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     const retryRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 2 });
     assert.equal(retryRate.canSetPlaybackRate, true);
     assert.equal(retryRate.playbackRate, 2);
-    assert.deepEqual(calls.slice(-3).map((entry) => entry[0]), ["play", "pause", "play"]);
-    playbackRateErrors.push(Object.assign(new Error("Play speed not supported (717)"), { code: "717" }));
-    const unsupportedRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 2 });
-    assert.equal(unsupportedRate.canSetPlaybackRate, false);
-    assert.equal(unsupportedRate.errorCode, "playbackRateUnsupported");
+    assert.equal(retryRate.playbackRateMode, "server");
+    assert.equal(calls.findLast((entry) => entry[0] === "registerTranscoded")[1].startTime, 42);
+    const normalRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1 });
+    assert.equal(normalRate.playbackRateMode, "device");
+    reportedPlaybackRate = 1;
+    const ignoredRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1.5 });
+    assert.equal(ignoredRate.playbackRateMode, "server");
+    reportedPlaybackRate = null;
+    await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1 });
     await service.command(session.id, { command: "seek", time: 30 });
     const polled = await service.getSession(session.id);
     assert.equal(polled.currentTime, 42);
     assert.equal(polled.duration, 120);
-    assert.deepEqual(extended, ["token-id", "token-id"]);
+    assert.deepEqual(extended, ["token-1", "token-5"]);
 
     const stopped = await service.stopSession(session.id);
     assert.equal(stopped.remoteStopConfirmed, true);
-    assert.deepEqual(revoked, ["token-id"]);
+    assert.deepEqual(revoked.slice(0, 5), ["token-1", "token-2", "token-3", "token-4", "token-5"]);
 
     const pausedSession = await service.createSession({
       deviceId: "uuid:tv",
@@ -128,8 +142,8 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
       relativePath: "movie.mp4",
       sourceChoice: "original",
     });
-    assert.equal(mediaToken.url, "http://192.168.1.2:3002/cast/media/secret");
-    assert.equal(service.refreshMediaToken(mediaToken.id).id, "token-id");
+    assert.equal(mediaToken.url, "http://192.168.1.2:3002/cast/media/secret-7");
+    assert.equal(service.refreshMediaToken(mediaToken.id).id, "token-7");
     service.revokeMediaToken(mediaToken.id);
   } finally {
     await service.close();
