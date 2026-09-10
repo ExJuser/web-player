@@ -1,4 +1,4 @@
-import { Cast, Pause, Play } from "lucide-react";
+import { Cast, Gauge, Pause, Play } from "lucide-react";
 import { useId, useState } from "react";
 import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
@@ -135,9 +135,12 @@ export function BackgroundTasksCard({
       <div className="media-library-downloads-heading">
         <h3 id={headingId}>后台任务{taskCount ? `（${taskCount}）` : ""}</h3>
         {downloads.length ? (
-          <span>
-            {hasActiveDownloads ? `总下载速度 ${formatFileSize(totalDownloadSpeed)}/s · ` : ""}
-            更新于 {formatRelativeTime(downloadLastUpdatedAt ?? Date.now())}
+          <span aria-label={`${hasActiveDownloads ? `总下载速度 ${formatFileSize(totalDownloadSpeed)}/s，` : ""}更新于 ${formatRelativeTime(downloadLastUpdatedAt ?? Date.now())}`}>
+            {hasActiveDownloads ? <Gauge size={13} aria-hidden="true" /> : null}
+            <span className="media-library-downloads-summary-text">
+              {hasActiveDownloads ? `${formatFileSize(totalDownloadSpeed)}/s · ` : ""}
+              更新于 {formatRelativeTime(downloadLastUpdatedAt ?? Date.now())}
+            </span>
           </span>
         ) : null}
       </div>

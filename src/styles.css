@@ -7556,6 +7556,18 @@ button {
 }
 
 .media-library-downloads-heading > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.media-library-downloads-heading > span > svg {
+  flex: 0 0 auto;
+}
+
+.media-library-downloads-summary-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
