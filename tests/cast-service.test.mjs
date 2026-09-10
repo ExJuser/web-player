@@ -14,7 +14,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
   const revoked = [];
   const extended = [];
   let remoteState = "STOPPED";
-  let playbackRateError = null;
+  const playbackRateErrors = [];
   const gateway = {
     async start() { return 3002; },
     register(source) {
@@ -30,7 +30,8 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     async setMedia(media) { calls.push(["setMedia", media]); },
     async play(rate) {
       calls.push(["play", rate]);
-      if (playbackRateError) throw playbackRateError;
+      const error = playbackRateErrors.shift();
+      if (error) throw error;
     },
     async pause() { calls.push(["pause"]); },
     async stop() { calls.push(["stop"]); },
@@ -89,17 +90,15 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     const faster = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1.5 });
     assert.equal(faster.playbackRate, 1.5);
     assert.equal(calls.at(-1)[1], 1.5);
-    playbackRateError = Object.assign(new Error("Transition not available (701)"), { code: "701" });
-    await assert.rejects(service.command(session.id, { command: "setPlaybackRate", playbackRate: 2 }));
-    playbackRateError = null;
+    playbackRateErrors.push(Object.assign(new Error("Transition not available (701)"), { code: "701" }));
     const retryRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 2 });
     assert.equal(retryRate.canSetPlaybackRate, true);
     assert.equal(retryRate.playbackRate, 2);
-    playbackRateError = Object.assign(new Error("Play speed not supported (717)"), { code: "717" });
+    assert.deepEqual(calls.slice(-3).map((entry) => entry[0]), ["play", "pause", "play"]);
+    playbackRateErrors.push(Object.assign(new Error("Play speed not supported (717)"), { code: "717" }));
     const unsupportedRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 2 });
     assert.equal(unsupportedRate.canSetPlaybackRate, false);
     assert.equal(unsupportedRate.errorCode, "playbackRateUnsupported");
-    playbackRateError = null;
     await service.command(session.id, { command: "seek", time: 30 });
     const polled = await service.getSession(session.id);
     assert.equal(polled.currentTime, 42);

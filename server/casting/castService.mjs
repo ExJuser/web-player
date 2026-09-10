@@ -216,19 +216,29 @@ export function createCastService(options) {
           if (!Number.isFinite(playbackRate) || playbackRate < 0.25 || playbackRate > 4) {
             throw new CastServiceError(400, "internalError", "倍速值无效。");
           }
-          try {
-            await session.transport.play(playbackRate);
-          } catch (error) {
-            if (error?.code === "717") {
-              session.canSetPlaybackRate = false;
-              session.errorCode = "playbackRateUnsupported";
-              return;
+          if (session.state !== "paused") {
+            try {
+              await session.transport.play(playbackRate);
+            } catch (error) {
+              if (error?.code === "701") {
+                await session.transport.pause();
+                try {
+                  await session.transport.play(playbackRate);
+                } catch (retryError) {
+                  await session.transport.play(session.playbackRate).catch(() => undefined);
+                  throw retryError;
+                }
+              } else if (error?.code === "717") {
+                session.canSetPlaybackRate = false;
+                session.errorCode = "playbackRateUnsupported";
+                return;
+              } else {
+                throw error;
+              }
             }
-            throw error;
           }
           session.playbackRate = playbackRate;
           delete session.errorCode;
-          session.state = "casting";
         } else throw new CastServiceError(400, "internalError", "未知投屏命令。");
         session.state = command === "pause" ? "paused" : command === "play" ? "casting" : session.state;
         session.lastUpdatedAt = Date.now();
