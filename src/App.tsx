@@ -7902,7 +7902,10 @@ export default function App() {
               persistCurrentProgress();
             }}
             onPlay={() => {
-              if (castController.isActive) return;
+              if (castController.isActive) {
+                videoRef.current?.pause();
+                return;
+              }
               segmentPlayback.handleMediaPlay();
               setIsPlaying(true);
               if (currentVideo) {

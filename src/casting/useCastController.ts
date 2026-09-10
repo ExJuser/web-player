@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 
 import type { PlaybackRuntimeApi } from "../playbackRuntime";
 import type { VideoItem } from "../playerTypes";
+import { lockLocalPlayback } from "./castLocalPlayback";
 import {
   createCastMediaToken,
   discoverDlnaDevices,
@@ -64,6 +65,17 @@ export function useCastController({
   const nativePreparedKeyRef = useRef<string | null>(null);
   const nativeSubscriptionCleanupRef = useRef<(() => void) | null>(null);
   const nativeConnectTimeoutRef = useRef<number | null>(null);
+  const localPlaybackLockCleanupRef = useRef<(() => void) | null>(null);
+
+  const releaseLocalPlaybackLock = useCallback(() => {
+    localPlaybackLockCleanupRef.current?.();
+    localPlaybackLockCleanupRef.current = null;
+  }, []);
+
+  const lockCurrentLocalPlayback = useCallback((element: HTMLVideoElement | null) => {
+    releaseLocalPlaybackLock();
+    if (element) localPlaybackLockCleanupRef.current = lockLocalPlayback(element);
+  }, [releaseLocalPlaybackLock]);
 
   const applySession = useCallback((nextSession: CastSession) => {
     sessionRef.current = nextSession;
@@ -160,6 +172,8 @@ export function useCastController({
     const element = videoRef.current;
     const currentTime = Number.isFinite(element?.currentTime) ? element?.currentTime ?? 0 : playbackRuntime.getCurrentTime();
     const autoplay = element ? !element.paused : playbackRuntime.getIsPlaying();
+    lockCurrentLocalPlayback(element);
+    playbackRuntime.setIsPlaying(false);
     setIsConnecting(true);
     setError("");
     try {
@@ -180,13 +194,15 @@ export function useCastController({
       applySession(nextSession);
       setMessage(`正在投屏到 ${nextSession.deviceName}`);
     } catch (reason) {
+      releaseLocalPlaybackLock();
+      if (autoplay && videoRef.current === element) void element?.play().catch(() => undefined);
       const message = reason instanceof Error ? reason.message : "投屏连接失败。";
       setError(message);
       setMessage(message);
     } finally {
       setIsConnecting(false);
     }
-  }, [applySession, clearNativeElement, currentMediaRootId, currentVideo, isConnecting, playbackRuntime, setMessage, sourceChoice, videoRef]);
+  }, [applySession, clearNativeElement, currentMediaRootId, currentVideo, isConnecting, lockCurrentLocalPlayback, playbackRuntime, releaseLocalPlaybackLock, setMessage, sourceChoice, videoRef]);
 
   const finishNativeDisconnect = useCallback(() => {
     const active = sessionRef.current;
@@ -202,9 +218,10 @@ export function useCastController({
     playbackRuntime.setCurrentTime(finalTime);
     playbackRuntime.setIsPlaying(false);
     setIsConnecting(false);
+    releaseLocalPlaybackLock();
     clearNativeElement();
     setMessage("系统投屏已断开，影片已在本机暂停。");
-  }, [clearNativeElement, onRemoteProgress, playbackRuntime, setMessage, videoRef]);
+  }, [clearNativeElement, onRemoteProgress, playbackRuntime, releaseLocalPlaybackLock, setMessage, videoRef]);
 
   const startNative = useCallback(() => {
     const remoteElement = nativeElementRef.current;
@@ -224,7 +241,7 @@ export function useCastController({
       if (sessionRef.current?.protocol === "native") return;
       if (nativeConnectTimeoutRef.current !== null) window.clearTimeout(nativeConnectTimeoutRef.current);
       nativeConnectTimeoutRef.current = null;
-      localElement?.pause();
+      lockCurrentLocalPlayback(localElement);
       const nextSession: CastSession = {
         id: `native:${token.id}`,
         protocol: "native",
@@ -300,7 +317,7 @@ export function useCastController({
       setError(reason instanceof Error ? reason.message : "已取消系统投屏。");
       clearNativeElement();
     });
-  }, [applySession, clearNativeElement, currentVideo, finishNativeDisconnect, isConnecting, playbackRuntime, setMessage, videoRef]);
+  }, [applySession, clearNativeElement, currentVideo, finishNativeDisconnect, isConnecting, lockCurrentLocalPlayback, playbackRuntime, setMessage, videoRef]);
 
   const command = useCallback(async (payload: Record<string, unknown>) => {
     const active = sessionRef.current;
@@ -344,10 +361,11 @@ export function useCastController({
       setSession(null);
       playbackRuntime.setCurrentTime(finalTime);
       playbackRuntime.setIsPlaying(false);
+      releaseLocalPlaybackLock();
       if (active.protocol === "native") clearNativeElement();
       if (options.announce !== false) setMessage("已停止投屏，影片已在本机暂停。");
     }
-  }, [clearNativeElement, onRemoteProgress, playbackRuntime, setMessage, videoRef]);
+  }, [clearNativeElement, onRemoteProgress, playbackRuntime, releaseLocalPlaybackLock, setMessage, videoRef]);
 
   useEffect(() => {
     setNativeSupport(getNativeRemotePlaybackSupport(videoRef.current));
@@ -415,8 +433,9 @@ export function useCastController({
   useEffect(() => () => {
     const active = sessionRef.current;
     if (active?.protocol === "dlna") void stopCastSession(active.id);
+    releaseLocalPlaybackLock();
     clearNativeElement(true, false);
-  }, [clearNativeElement]);
+  }, [clearNativeElement, releaseLocalPlaybackLock]);
 
   return {
     devices,
