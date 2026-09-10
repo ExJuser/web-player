@@ -14,6 +14,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
   const revoked = [];
   const extended = [];
   let remoteState = "STOPPED";
+  let playbackRateError = null;
   const gateway = {
     async start() { return 3002; },
     register(source) {
@@ -27,7 +28,10 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
   };
   const transport = {
     async setMedia(media) { calls.push(["setMedia", media]); },
-    async play(rate) { calls.push(["play", rate]); },
+    async play(rate) {
+      calls.push(["play", rate]);
+      if (playbackRateError) throw playbackRateError;
+    },
     async pause() { calls.push(["pause"]); },
     async stop() { calls.push(["stop"]); },
     async seek(time) { calls.push(["seek", time]); },
@@ -80,6 +84,11 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     const faster = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1.5 });
     assert.equal(faster.playbackRate, 1.5);
     assert.equal(calls.at(-1)[1], 1.5);
+    playbackRateError = Object.assign(new Error("Invalid Name (701)"), { code: "701" });
+    const unsupportedRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 2 });
+    assert.equal(unsupportedRate.canSetPlaybackRate, false);
+    assert.equal(unsupportedRate.errorCode, "playbackRateUnsupported");
+    playbackRateError = null;
     await service.command(session.id, { command: "seek", time: 30 });
     const polled = await service.getSession(session.id);
     assert.equal(polled.currentTime, 42);

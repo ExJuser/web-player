@@ -366,7 +366,9 @@ export function useCastController({
       return;
     }
     try {
-      applySession(await sendCastCommand(active.id, payload));
+      const nextSession = await sendCastCommand(active.id, payload);
+      applySession(nextSession);
+      if (nextSession.errorCode === "playbackRateUnsupported") setMessage("当前投屏设备不支持倍速播放，已保留正常速度。");
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "远端控制失败。";
       setError(message);

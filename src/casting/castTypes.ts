@@ -18,6 +18,7 @@ export type CastErrorCode =
   | "deviceBusy"
   | "mediaUnsupported"
   | "seekUnsupported"
+  | "playbackRateUnsupported"
   | "connectionTimeout"
   | "remoteDisconnected"
   | "mediaMissing"

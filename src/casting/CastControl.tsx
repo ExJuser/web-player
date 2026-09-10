@@ -1,4 +1,4 @@
-import { Airplay, Cast, LoaderCircle, Pause, Play, RefreshCw, RotateCcw, RotateCw, Square, Tv } from "lucide-react";
+import { Airplay, Cast, LoaderCircle, RefreshCw, Square, Tv } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { CastController } from "./useCastController";
@@ -11,29 +11,7 @@ type CastControlProps = {
 
 export function CastControl({ controller, disabledReason, hasLocalSubtitles }: CastControlProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [seekPreview, setSeekPreview] = useState<number | null>(null);
-  const [isSeeking, setIsSeeking] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const session = controller.session;
-  const duration = session?.duration ?? 0;
-  const currentTime = seekPreview ?? session?.currentTime ?? 0;
-  const formatTime = (seconds: number) => {
-    const value = Math.max(0, Math.floor(seconds || 0));
-    const hours = Math.floor(value / 3600);
-    const minutes = Math.floor((value % 3600) / 60);
-    const remaining = value % 60;
-    return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remaining).padStart(2, "0")}` : `${minutes}:${String(remaining).padStart(2, "0")}`;
-  };
-
-  useEffect(() => {
-    if (!isSeeking) setSeekPreview(null);
-  }, [isSeeking, session?.currentTime]);
-
-  const commitSeek = () => {
-    if (seekPreview !== null) void controller.seek(seekPreview);
-    setIsSeeking(false);
-    setSeekPreview(null);
-  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -89,40 +67,15 @@ export function CastControl({ controller, disabledReason, hasLocalSubtitles }: C
             </button>
           </div>
 
-          {session ? (
-            <>
-              <div className="cast-active-device">
+          {controller.session ? (
+            <div className="cast-active-device">
               <Tv size={22} aria-hidden="true" />
-              <span><strong>{session.deviceName}</strong><small>{session.state === "paused" ? "远端已暂停" : "正在投屏"}</small></span>
-              <button type="button" onClick={() => void controller.stop()} disabled={session.state === "stopping"}>
+              <span><strong>{controller.session.deviceName}</strong><small>{controller.session.state === "paused" ? "远端已暂停" : "正在投屏"}</small></span>
+              <button type="button" onClick={() => void controller.stop()} disabled={controller.session.state === "stopping"}>
                 <Square size={15} aria-hidden="true" />
-                {session.state === "stopping" ? "停止中" : "停止"}
+                {controller.session.state === "stopping" ? "停止中" : "停止"}
               </button>
-              </div>
-              <section className="cast-remote-controls" aria-label="远端播放控制">
-                <div className="cast-progress-label"><span>{formatTime(currentTime)}</span><span>{duration ? formatTime(duration) : "--:--"}</span></div>
-                <input
-                  className="cast-progress-slider"
-                  type="range"
-                  min="0"
-                  max={duration || 0}
-                  step="1"
-                  value={Math.min(currentTime, duration || currentTime)}
-                  disabled={!session.canSeek || !duration}
-                  aria-label="投屏播放进度"
-                  onPointerDown={() => setIsSeeking(true)}
-                  onChange={(event) => setSeekPreview(Number(event.target.value))}
-                  onPointerUp={commitSeek}
-                  onKeyUp={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Home" || event.key === "End") commitSeek(); }}
-                />
-                <div className="cast-remote-action-row">
-                  <button type="button" onClick={() => void controller.seek(Math.max(0, (session.currentTime || 0) - 10))} disabled={!session.canSeek} title="后退 10 秒" aria-label="后退 10 秒"><RotateCcw size={17} />10</button>
-                  <button type="button" className="cast-remote-play" onClick={() => void controller.togglePlay()} disabled={!session.canPause} title={session.state === "paused" ? "播放" : "暂停"} aria-label={session.state === "paused" ? "播放" : "暂停"}>{session.state === "paused" ? <Play size={18} fill="currentColor" /> : <Pause size={18} fill="currentColor" />}</button>
-                  <button type="button" onClick={() => void controller.seek(Math.min(duration || Number.MAX_SAFE_INTEGER, (session.currentTime || 0) + 10))} disabled={!session.canSeek} title="前进 10 秒" aria-label="前进 10 秒"><RotateCw size={17} />10</button>
-                  <label className="cast-rate-select">倍速<select value={session.playbackRate} disabled={!session.canSetPlaybackRate} onChange={(event) => void controller.setPlaybackRate(Number(event.target.value))}><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
-                </div>
-              </section>
-            </>
+            </div>
           ) : (
             <div className="cast-device-list">
               <button

@@ -53,7 +53,7 @@ function publicSession(session) {
     canSeek: true,
     canPause: true,
     canSetVolume: Boolean(session.device.renderingControl),
-    canSetPlaybackRate: true,
+    canSetPlaybackRate: session.canSetPlaybackRate !== false,
     lastUpdatedAt: session.lastUpdatedAt,
     ...(session.errorCode ? { errorCode: session.errorCode } : {}),
   };
@@ -143,6 +143,7 @@ export function createCastService(options) {
         duration: 0,
         volume: null,
         playbackRate: 1,
+        canSetPlaybackRate: true,
         lastUpdatedAt: Date.now(),
         startupDeadline: Date.now() + startupGraceMs,
         queue: Promise.resolve(),
@@ -211,7 +212,16 @@ export function createCastService(options) {
           if (!Number.isFinite(playbackRate) || playbackRate < 0.25 || playbackRate > 4) {
             throw new CastServiceError(400, "internalError", "倍速值无效。");
           }
-          await session.transport.play(playbackRate);
+          try {
+            await session.transport.play(playbackRate);
+          } catch (error) {
+            if (error?.code === "701") {
+              session.canSetPlaybackRate = false;
+              session.errorCode = "playbackRateUnsupported";
+              return;
+            }
+            throw error;
+          }
           session.playbackRate = playbackRate;
           session.state = "casting";
         } else throw new CastServiceError(400, "internalError", "未知投屏命令。");
