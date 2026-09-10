@@ -66,6 +66,7 @@ export type StartDlnaCastRequest = {
   rootId: string;
   relativePath: string;
   sourceChoice: "compatible" | "original";
+  duration: number;
   currentTime: number;
   autoplay: boolean;
 };

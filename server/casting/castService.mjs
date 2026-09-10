@@ -127,7 +127,7 @@ export function createCastService(options) {
       const localAddress = (options.selectLocalAddress ?? selectLocalAddressForRemote)(device.address);
       if (!localAddress) throw new CastServiceError(409, "noNetworkInterface", "没有找到可连接该设备的本机局域网地址。");
       await gateway.start();
-      const token = gateway.register(source);
+      const token = gateway.register({ ...source, durationSeconds: Number(payload?.duration) || undefined });
       const mediaUrl = gateway.getUrl(token, localAddress);
       const transport = createTransport(device);
       const session = {
@@ -228,7 +228,7 @@ export function createCastService(options) {
         : (options.selectDefaultLocalAddress ?? selectDefaultLocalAddress)();
       if (!localAddress) throw new CastServiceError(409, "noNetworkInterface", "没有找到可用的局域网地址。");
       await gateway.start();
-      const token = gateway.register(source);
+      const token = gateway.register({ ...source, durationSeconds: Number(payload?.duration) || undefined });
       return { id: token.id, url: gateway.getUrl(token, localAddress), contentType: source.contentType, expiresAt: token.expiresAt };
     },
     revokeMediaToken(id) {

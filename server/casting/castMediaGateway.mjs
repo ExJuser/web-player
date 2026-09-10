@@ -2,7 +2,41 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import http from "node:http";
+import { Transform } from "node:stream";
 import { parseHttpRange } from "../httpResponses.mjs";
+
+const mebibyte = 1024 * 1024;
+
+export function calculateCastPacingRate(fileSize, durationSeconds, options = {}) {
+  if (!Number.isFinite(fileSize) || fileSize <= 0 || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
+  const minimum = options.minBytesPerSecond ?? 4 * mebibyte;
+  const maximum = options.maxBytesPerSecond ?? 16 * mebibyte;
+  const multiplier = options.bandwidthMultiplier ?? 2.5;
+  return Math.min(maximum, Math.max(minimum, (fileSize / durationSeconds) * multiplier));
+}
+
+function createPacingStream(entry, bytesPerSecond, burstSeconds) {
+  let timer = null;
+  return new Transform({
+    transform(chunk, encoding, callback) {
+      const now = performance.now();
+      const durationMs = (chunk.length / bytesPerSecond) * 1000;
+      const finishAt = Math.max(now, entry.nextSendAt ?? now) + durationMs;
+      entry.nextSendAt = finishAt;
+      const delayMs = Math.max(0, finishAt - now - burstSeconds * 1000);
+      if (delayMs < 1) callback(null, chunk);
+      else timer = setTimeout(() => {
+        timer = null;
+        callback(null, chunk);
+      }, delayMs);
+    },
+    destroy(error, callback) {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      callback(error);
+    },
+  });
+}
 
 function sendNotFound(response) {
   response.statusCode = 404;
@@ -14,6 +48,7 @@ export function createCastMediaGateway(options = {}) {
   let server = null;
   let listenPromise = null;
   const port = options.port ?? 3002;
+  const burstSeconds = options.burstSeconds ?? 1;
   let listeningPort = port;
 
   const handleRequest = async (request, response) => {
@@ -65,8 +100,20 @@ export function createCastMediaGateway(options = {}) {
         return;
       }
       const stream = createReadStream(entry.filePath, range ? { start: range.start, end: range.end } : undefined);
-      stream.on("error", () => response.destroy());
-      stream.pipe(response);
+      const bytesPerSecond = calculateCastPacingRate(fileStat.size, entry.durationSeconds, options);
+      const pacingStream = bytesPerSecond ? createPacingStream(entry, bytesPerSecond, burstSeconds) : null;
+      entry.activeStreams.add(stream);
+      const cleanup = () => {
+        entry.activeStreams.delete(stream);
+        if (!entry.activeStreams.size) entry.nextSendAt = performance.now();
+        stream.destroy();
+        pacingStream?.destroy();
+      };
+      response.once("close", cleanup);
+      stream.once("error", () => response.destroy());
+      pacingStream?.once("error", () => response.destroy());
+      if (pacingStream) stream.pipe(pacingStream).pipe(response);
+      else stream.pipe(response);
     } catch {
       if (!response.headersSent) response.statusCode = 500;
       response.end();
@@ -91,11 +138,11 @@ export function createCastMediaGateway(options = {}) {
       }
       return listenPromise;
     },
-    register({ filePath, contentType, ttlMs = 10 * 60 * 1000 }) {
+    register({ filePath, contentType, durationSeconds, ttlMs = 10 * 60 * 1000 }) {
       const id = randomUUID();
       const secret = randomBytes(24).toString("base64url");
       const expiresAt = Date.now() + ttlMs;
-      tokens.set(secret, { id, filePath, contentType, expiresAt });
+      tokens.set(secret, { id, filePath, contentType, durationSeconds, expiresAt, activeStreams: new Set(), nextSendAt: 0 });
       return {
         id,
         secret,
@@ -105,7 +152,10 @@ export function createCastMediaGateway(options = {}) {
     },
     revoke(id) {
       for (const [secret, entry] of tokens) {
-        if (entry.id === id) tokens.delete(secret);
+        if (entry.id === id) {
+          entry.activeStreams.forEach((stream) => stream.destroy());
+          tokens.delete(secret);
+        }
       }
     },
     extend(id, ttlMs = 10 * 60 * 1000) {
@@ -121,6 +171,7 @@ export function createCastMediaGateway(options = {}) {
       return `http://${address}:${listeningPort}${token.path}`;
     },
     async close() {
+      for (const entry of tokens.values()) entry.activeStreams.forEach((stream) => stream.destroy());
       tokens.clear();
       if (!server) return;
       const current = server;

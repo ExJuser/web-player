@@ -35,6 +35,11 @@ function isRemotePlaying(session: CastSession) {
   return session.state === "casting" || session.state === "connecting";
 }
 
+function resolveCastDuration(video: VideoItem, element: HTMLVideoElement | null, playbackRuntime: PlaybackRuntimeApi) {
+  return [element?.duration, video.duration, playbackRuntime.getDuration()]
+    .find((value) => Number.isFinite(value) && Number(value) > 0) ?? 0;
+}
+
 export function useCastController({
   currentVideo,
   currentMediaRootId,
@@ -122,6 +127,7 @@ export function useCastController({
         rootId: currentMediaRootId,
         relativePath: currentVideo.relativePath,
         sourceChoice,
+        duration: resolveCastDuration(currentVideo, videoRef.current, playbackRuntime),
       });
       const element = document.createElement("video") as NativeRemoteVideoElement;
       element.preload = "metadata";
@@ -147,7 +153,7 @@ export function useCastController({
     } finally {
       setIsPreparingNative(false);
     }
-  }, [clearNativeElement, currentMediaRootId, currentVideo, isPreparingNative, sourceChoice, videoRef]);
+  }, [clearNativeElement, currentMediaRootId, currentVideo, isPreparingNative, playbackRuntime, sourceChoice, videoRef]);
 
   const startDlna = useCallback(async (deviceId: string) => {
     if (!currentVideo || !currentMediaRootId || isConnecting) return;
@@ -165,6 +171,7 @@ export function useCastController({
         rootId: currentMediaRootId,
         relativePath: currentVideo.relativePath,
         sourceChoice,
+        duration: resolveCastDuration(currentVideo, element, playbackRuntime),
         currentTime,
         autoplay,
       });

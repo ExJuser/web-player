@@ -60,11 +60,11 @@ export function parseHttpRange(range, fileSize) {
   }
 
   const start = Number(match[1]);
-  const end = match[2] ? Number(match[2]) : fileSize - 1;
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start < 0 || end >= fileSize) {
+  const requestedEnd = match[2] ? Number(match[2]) : fileSize - 1;
+  if (!Number.isFinite(start) || !Number.isFinite(requestedEnd) || start > requestedEnd || start < 0 || start >= fileSize) {
     return null;
   }
-  return { start, end };
+  return { start, end: Math.min(requestedEnd, fileSize - 1) };
 }
 
 export async function sendMediaFile(request, response, filePath) {

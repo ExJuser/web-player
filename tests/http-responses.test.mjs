@@ -26,12 +26,13 @@ test("parseHttpRange accepts bounded byte ranges", () => {
   assert.deepEqual(parseHttpRange("bytes=0-9", 100), { start: 0, end: 9 });
   assert.deepEqual(parseHttpRange("bytes=10-", 100), { start: 10, end: 99 });
   assert.deepEqual(parseHttpRange("bytes=-9", 100), { start: 91, end: 99 });
+  assert.deepEqual(parseHttpRange("bytes=90-1000", 100), { start: 90, end: 99 });
 });
 
 test("parseHttpRange rejects invalid or out of bounds ranges", () => {
   assert.equal(parseHttpRange("items=0-9", 100), null);
   assert.equal(parseHttpRange("bytes=9-0", 100), null);
-  assert.equal(parseHttpRange("bytes=0-100", 100), null);
+  assert.equal(parseHttpRange("bytes=100-200", 100), null);
   assert.equal(parseHttpRange("bytes=-", 100), null);
   assert.equal(parseHttpRange("bytes=0-1,4-5", 100), null);
 });

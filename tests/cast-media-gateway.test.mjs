@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createCastMediaGateway } from "../server/casting/castMediaGateway.mjs";
+import { calculateCastPacingRate, createCastMediaGateway } from "../server/casting/castMediaGateway.mjs";
+
+test("paces casting above the media bitrate without saturating the LAN", () => {
+  assert.equal(calculateCastPacingRate(120 * 1024 * 1024, 60), 5 * 1024 * 1024);
+  assert.equal(calculateCastPacingRate(1024, 0), null);
+  assert.equal(calculateCastPacingRate(1024 * 1024 * 1024, 10), 16 * 1024 * 1024);
+});
 
 test("serves tokenized media with HEAD and byte ranges, then revokes it", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "cast-gateway-"));
