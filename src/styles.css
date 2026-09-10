@@ -1811,7 +1811,7 @@ button {
 .player-version-switcher-label {
   flex: 0 0 auto;
   color: #82909e;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .player-version-button,
@@ -1820,14 +1820,14 @@ button {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  min-height: 26px;
-  padding: 3px 8px;
+  min-height: 30px;
+  padding: 3px 9px;
   border: 1px solid #384452;
   border-radius: 5px;
   background: #222a33;
   color: #cbd5de;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 13px;
   white-space: nowrap;
 }
 

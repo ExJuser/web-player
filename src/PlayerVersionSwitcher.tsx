@@ -51,7 +51,7 @@ export function PlayerVersionSwitcher({ currentVideoId, items, onManage, onSelec
         return (
           <details className="player-version-menu" key={group.role} data-dismiss-on-outside>
             <summary className={`player-version-button${current ? " active" : ""}`} aria-label={`${roleLabel(group.role)}，${group.items.length} 个版本`} title={current ? `当前版本：${current.name}` : roleLabel(group.role)}>
-              {roleLabel(group.role)}<ChevronDown size={13} aria-hidden="true" />
+              {roleLabel(group.role)}<ChevronDown size={15} aria-hidden="true" />
             </summary>
             <div className="player-version-menu-popover" role="menu" aria-label={`${roleLabel(group.role)}版本`}>
               {group.items.map((item) => (
@@ -72,7 +72,7 @@ export function PlayerVersionSwitcher({ currentVideoId, items, onManage, onSelec
         );
       })}
       <button className="player-version-manage" type="button" aria-label="管理影片版本关系" title="管理影片版本关系" onClick={onManage}>
-        <Settings2 size={14} aria-hidden="true" />
+        <Settings2 size={16} aria-hidden="true" />
       </button>
     </div>
   );
