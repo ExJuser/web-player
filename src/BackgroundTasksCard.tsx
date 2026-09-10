@@ -1,5 +1,5 @@
 import { Cast, Pause, Play } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
@@ -19,6 +19,7 @@ export type BackgroundTasksCardProps = {
   downloads: MediaDownloadItem[];
   downloadMonitorStatus: "idle" | "loading" | "ready" | "unavailable" | "error";
   downloadLastUpdatedAt: number | null;
+  compactTaskLimit?: number;
 };
 
 export function BackgroundTasksCard({
@@ -34,8 +35,10 @@ export function BackgroundTasksCard({
   downloads,
   downloadMonitorStatus,
   downloadLastUpdatedAt,
+  compactTaskLimit,
 }: BackgroundTasksCardProps) {
   const headingId = useId();
+  const [isExpanded, setIsExpanded] = useState(false);
   const taskCount = downloads.length + (task ? 1 : 0) + (castSession ? 1 : 0);
   const rootLabelById = new Map(mediaRoots.map((root) => [root.id, root.label]));
   const hasDownloadNotice = downloadMonitorStatus === "unavailable" || downloadMonitorStatus === "error";
@@ -120,6 +123,12 @@ export function BackgroundTasksCard({
       percent: Math.min(100, Math.max(0, Math.round(task.progress))), processing: true,
     });
   }
+  const visibleRowCount = compactTaskLimit === undefined || isExpanded
+    ? rows.length
+    : Math.max(0, compactTaskLimit - (castSession ? 1 : 0));
+  const visibleRows = rows.slice(0, visibleRowCount);
+  const hiddenTaskCount = Math.max(0, taskCount - (castSession ? 1 : 0) - visibleRows.length);
+  const canCollapse = compactTaskLimit !== undefined && taskCount > compactTaskLimit;
 
   return (
     <section className="home-section media-library-downloads" aria-labelledby={headingId}>
@@ -167,7 +176,7 @@ export function BackgroundTasksCard({
               </div>
             </div>
           ) : null}
-          {rows.map((row) => (
+          {visibleRows.map((row) => (
             <div className={`media-download-row is-${row.state}`} key={row.id} role="group" aria-label={`${row.kind}，${row.title}，${row.status}`}>
               <div className="media-download-title-line">
                 <strong className="media-download-title">{row.title}</strong>
@@ -190,6 +199,11 @@ export function BackgroundTasksCard({
             </div>
           ))}
         </div>
+      ) : null}
+      {canCollapse ? (
+        <button className="media-download-expand-button" type="button" aria-expanded={isExpanded} onClick={() => setIsExpanded((expanded) => !expanded)}>
+          {isExpanded ? "收起任务" : `展开其余 ${hiddenTaskCount} 项任务`}
+        </button>
       ) : null}
     </section>
   );
