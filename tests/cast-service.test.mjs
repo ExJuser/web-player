@@ -89,7 +89,13 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     const faster = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1.5 });
     assert.equal(faster.playbackRate, 1.5);
     assert.equal(calls.at(-1)[1], 1.5);
-    playbackRateError = Object.assign(new Error("Invalid Name (701)"), { code: "701" });
+    playbackRateError = Object.assign(new Error("Transition not available (701)"), { code: "701" });
+    await assert.rejects(service.command(session.id, { command: "setPlaybackRate", playbackRate: 2 }));
+    playbackRateError = null;
+    const retryRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 2 });
+    assert.equal(retryRate.canSetPlaybackRate, true);
+    assert.equal(retryRate.playbackRate, 2);
+    playbackRateError = Object.assign(new Error("Play speed not supported (717)"), { code: "717" });
     const unsupportedRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 2 });
     assert.equal(unsupportedRate.canSetPlaybackRate, false);
     assert.equal(unsupportedRate.errorCode, "playbackRateUnsupported");

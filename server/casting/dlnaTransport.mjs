@@ -25,6 +25,22 @@ export function parseDlnaTime(value) {
   return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
 }
 
+export function formatDlnaPlaybackRate(value) {
+  const playbackRate = Number(value);
+  if (!Number.isFinite(playbackRate) || playbackRate <= 0) return "1";
+  if (Number.isInteger(playbackRate)) return String(playbackRate);
+  const decimal = playbackRate.toFixed(3).replace(/0+$/, "");
+  const decimalPlaces = decimal.length - decimal.indexOf(".") - 1;
+  let numerator = Math.round(playbackRate * (10 ** decimalPlaces));
+  let denominator = 10 ** decimalPlaces;
+  let left = numerator;
+  let right = denominator;
+  while (right) [left, right] = [right, left % right];
+  numerator /= left;
+  denominator /= left;
+  return `${numerator}/${denominator}`;
+}
+
 function createEnvelope(serviceType, action, args) {
   const argumentsXml = Object.entries(args).map(([name, value]) => `<${name}>${escapeXml(value)}</${name}>`).join("");
   return `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:${action} xmlns:u="${escapeXml(serviceType)}">${argumentsXml}</u:${action}></s:Body></s:Envelope>`;
@@ -79,7 +95,7 @@ export function createDlnaTransport(device, options = {}) {
       CurrentURI: url,
       CurrentURIMetaData: createDidlLite({ title, url, contentType }),
     }),
-    play: (playbackRate = 1) => action("Play", { Speed: String(playbackRate) }),
+    play: (playbackRate = 1) => action("Play", { Speed: formatDlnaPlaybackRate(playbackRate) }),
     pause: () => action("Pause", {}),
     stop: () => action("Stop", {}),
     seek: (time) => action("Seek", { Unit: "REL_TIME", Target: formatDlnaTime(time) }),

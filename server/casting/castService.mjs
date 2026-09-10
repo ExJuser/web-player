@@ -219,7 +219,7 @@ export function createCastService(options) {
           try {
             await session.transport.play(playbackRate);
           } catch (error) {
-            if (error?.code === "701") {
+            if (error?.code === "717") {
               session.canSetPlaybackRate = false;
               session.errorCode = "playbackRateUnsupported";
               return;
@@ -227,6 +227,7 @@ export function createCastService(options) {
             throw error;
           }
           session.playbackRate = playbackRate;
+          delete session.errorCode;
           session.state = "casting";
         } else throw new CastServiceError(400, "internalError", "未知投屏命令。");
         session.state = command === "pause" ? "paused" : command === "play" ? "casting" : session.state;
