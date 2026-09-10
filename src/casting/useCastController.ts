@@ -32,6 +32,32 @@ type UseCastControllerOptions = {
   onRemoteProgress: (session: CastSession) => void;
 };
 
+const dlnaSessionStorageKey = "local-web-player:dlna-cast-session";
+
+function getStoredDlnaSessionId() {
+  try {
+    return window.sessionStorage.getItem(dlnaSessionStorageKey);
+  } catch {
+    return null;
+  }
+}
+
+function storeDlnaSessionId(sessionId: string) {
+  try {
+    window.sessionStorage.setItem(dlnaSessionStorageKey, sessionId);
+  } catch {
+    // 会话恢复只是增强能力，存储不可用时不影响正在进行的投屏。
+  }
+}
+
+function clearStoredDlnaSessionId() {
+  try {
+    window.sessionStorage.removeItem(dlnaSessionStorageKey);
+  } catch {
+    // 忽略受限浏览器环境中的存储清理失败。
+  }
+}
+
 function isRemotePlaying(session: CastSession) {
   return session.state === "casting" || session.state === "connecting";
 }
@@ -80,6 +106,7 @@ export function useCastController({
   const applySession = useCallback((nextSession: CastSession) => {
     sessionRef.current = nextSession;
     setSession(nextSession);
+    if (nextSession.protocol === "dlna") storeDlnaSessionId(nextSession.id);
     playbackRuntime.setCurrentTime(nextSession.currentTime);
     if (nextSession.duration > 0) playbackRuntime.setDuration(nextSession.duration);
     playbackRuntime.setIsPlaying(isRemotePlaying(nextSession));
@@ -359,6 +386,7 @@ export function useCastController({
       if (options.restoreLocal !== false && element && Number.isFinite(finalTime)) element.currentTime = finalTime;
       sessionRef.current = null;
       setSession(null);
+      if (active.protocol === "dlna") clearStoredDlnaSessionId();
       playbackRuntime.setCurrentTime(finalTime);
       playbackRuntime.setIsPlaying(false);
       releaseLocalPlaybackLock();
@@ -370,6 +398,23 @@ export function useCastController({
   useEffect(() => {
     setNativeSupport(getNativeRemotePlaybackSupport(videoRef.current));
   }, [currentVideo?.id, videoRef]);
+
+  useEffect(() => {
+    const sessionId = getStoredDlnaSessionId();
+    if (!sessionId) return;
+    let disposed = false;
+    void readCastSession(sessionId).then((restoredSession) => {
+      if (disposed) return;
+      lockCurrentLocalPlayback(videoRef.current);
+      applySession(restoredSession);
+      setMessage(`已恢复与 ${restoredSession.deviceName} 的投屏连接。`);
+    }).catch(() => {
+      clearStoredDlnaSessionId();
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [applySession, lockCurrentLocalPlayback, setMessage, videoRef]);
 
   useEffect(() => {
     if (!session || session.protocol !== "dlna" || session.state === "stopping") return;
@@ -431,8 +476,6 @@ export function useCastController({
   }, [clearNativeElement, currentMediaRootId, currentVideo, sourceChoice]);
 
   useEffect(() => () => {
-    const active = sessionRef.current;
-    if (active?.protocol === "dlna") void stopCastSession(active.id);
     releaseLocalPlaybackLock();
     clearNativeElement(true, false);
   }, [clearNativeElement, releaseLocalPlaybackLock]);
