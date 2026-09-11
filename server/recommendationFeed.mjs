@@ -4,7 +4,9 @@ import path from "node:path";
 import { probeMediaFile } from "./mediaCompatibility.mjs";
 
 const CACHE_VERSION = 1;
-const ANALYZER_VERSION = 2;
+// 分析器升级到 3：候选窗口从 4 个固定相对位置改为全片均匀取样，并产出可轮换的片段池。
+// 版本号参与 videoFingerprint，旧缓存会因此失效并重新分析，才能拿到片段池。
+const ANALYZER_VERSION = 3;
 const ANALYSIS_CONCURRENCY = 3;
 const ANALYSIS_RETRY_BACKOFF_MS = 60 * 60 * 1000;
 const STORE_SNAPSHOT_TTL_MS = 30_000;
@@ -15,6 +17,15 @@ const MAX_BEHAVIOR_WINDOWS = 2;
 const DEFAULT_HIGHLIGHT_LIMIT = 8;
 const MAX_HIGHLIGHT_LIMIT = 12;
 const LONG_VIDEO_SECONDS = 30 * 60;
+// 每部影片后台分析 8~12 个均匀铺满全片的候选窗口，从中挑出片段池。
+const ANALYSIS_WINDOW_MIN = 8;
+const ANALYSIS_WINDOW_MAX = 12;
+// 片段池容量：池内片段互不重叠且至少相隔片长的 1/6，保证"换一段"看起来真的换了一段。
+const SEGMENT_POOL_SIZE = 5;
+const SEGMENT_POOL_SEPARATION_RATIO = 1 / 6;
+// 曝光回避：最近 30 天内播过的窗口优先不再播（含本会话刚播过的），池内全都播过时改选最久没播的那一段。
+const EXPOSURE_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
+const EXPOSURE_MIN_TOLERANCE_SECONDS = 20;
 
 function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
@@ -111,14 +122,149 @@ function parseSignalLog(log, durationSeconds) {
   return { sceneScore, audioScore, speechRatio };
 }
 
-function createCandidateWindows(duration, seed) {
-  const segmentDuration = clamp(duration * 0.09, MIN_SEGMENT_SECONDS, Math.min(MAX_SEGMENT_SECONDS, duration));
+/**
+ * 全片均匀取样的分析窗口。
+ *
+ * 旧实现只在 [0.18, 0.38, 0.58, 0.78] 四个固定相对位置取样，于是所有影片的片段都落在同样四个位置，
+ * 刷片时看起来"换汤不换药"。这里改为按片长均匀铺满整部影片，并为每个影片、每个槽位加各自的抖动，
+ * 让不同影片的片段既不集中在少数位置，也不会在同样的绝对时间点对齐。
+ */
+export function createAnalysisWindows(duration, seed = "") {
+  if (!Number.isFinite(duration) || duration <= 0) return [];
+  const segmentDuration = clamp(duration * 0.08, MIN_SEGMENT_SECONDS, Math.min(MAX_SEGMENT_SECONDS, duration));
   const usableDuration = Math.max(0, duration - segmentDuration);
-  const jitter = ((stableNumber(seed) % 1000) / 1000 - 0.5) * Math.min(18, usableDuration * 0.04);
-  return [0.18, 0.38, 0.58, 0.78].map((position) => {
-    const startTime = clamp(usableDuration * position + jitter, 0, usableDuration);
+  // 窗口中心按片长均匀铺开，但不能密到互相重叠：spacing >= segmentDuration 时才算"各自独立的一段"。
+  const fitCount = Math.max(1, Math.floor(duration / segmentDuration) - 1);
+  const windowCount = clamp(Math.round(duration / 240), ANALYSIS_WINDOW_MIN, Math.min(ANALYSIS_WINDOW_MAX, fitCount));
+  const spacing = usableDuration / windowCount;
+  // 抖动只在"窗口之间还有空隙"时启用，既打散不同影片的绝对时间点，也不会让窗口互相重叠。
+  const slack = Math.max(0, spacing - segmentDuration) * 0.3;
+  return Array.from({ length: windowCount }, (_unused, index) => {
+    const offset = slack > 0 ? ((stableNumber(`${seed}#${index}`) % 1000) / 1000 - 0.5) * 2 * slack : 0;
+    const startTime = clamp((index + 0.5) * spacing + offset, 0, usableDuration);
     return { startTime, endTime: Math.min(duration, startTime + segmentDuration) };
   });
+}
+
+/** 每个候选窗口各写一份推荐理由：片段池里被轮换到的可能是任意一段，理由必须跟着那一段走。 */
+function describeWindow(candidate) {
+  const reasons = [];
+  if (candidate.behavior) reasons.push("你反复回看的段落");
+  if (candidate.segmentHeat !== null && candidate.segmentHeat !== undefined && candidate.segmentHeat > 0.6) reasons.push("你标记过的精彩段落");
+  if (candidate.sceneScore > 0.42) reasons.push("镜头变化活跃");
+  if (candidate.audioScore > 0.45) reasons.push("声音张力较强");
+  if (candidate.subtitles?.score > 0.4) reasons.push("对白密集且语义完整");
+  if (!reasons.length) reasons.push("综合画面、声音与片段位置选出");
+  return reasons;
+}
+
+/**
+ * 从打分后的候选里选出片段池：按分数降序贪心，保证入选片段互不重叠且彼此至少相隔 minSeparationSeconds。
+ * 返回按时间升序排列，便于展示与按轮次轮换。
+ */
+export function selectSegmentPool(candidates, { duration, size = SEGMENT_POOL_SIZE, minSeparationSeconds } = {}) {
+  const normalizedDuration = Number(duration) || 0;
+  const separation = Number.isFinite(minSeparationSeconds) && minSeparationSeconds > 0
+    ? minSeparationSeconds
+    : Math.max(0, normalizedDuration * SEGMENT_POOL_SEPARATION_RATIO);
+  const sorted = (Array.isArray(candidates) ? candidates : [])
+    .filter((candidate) => Number.isFinite(candidate?.score) && Number.isFinite(candidate?.startTime) && Number.isFinite(candidate?.endTime) && candidate.endTime > candidate.startTime)
+    .sort((left, right) => right.score - left.score);
+  const selected = [];
+  for (const candidate of sorted) {
+    if (selected.some((item) => candidate.startTime < item.endTime + separation && candidate.endTime > item.startTime - separation)) continue;
+    selected.push(candidate);
+    if (selected.length >= Math.max(1, Math.floor(size))) break;
+  }
+  return selected.sort((left, right) => left.startTime - right.startTime || left.endTime - right.endTime);
+}
+
+/** 归一化人工/自动高能片段为片段池条目，并去掉彼此过近的重复段（保持顺序，pool[0] 为当前主片段）。 */
+export function buildHighlightPool(highlights, duration) {
+  const normalizedDuration = Number(duration) || 0;
+  const entries = (Array.isArray(highlights) ? highlights : [])
+    .filter((highlight) => Number.isFinite(Number(highlight?.startTime)))
+    .map((highlight) => {
+      const window = normalizedDuration > 0
+        ? normalizeManualSegment(highlight, normalizedDuration)
+        : { startTime: Math.max(0, Number(highlight.startTime)), endTime: Math.max(Number(highlight.startTime), Number(highlight.endTime) || Number(highlight.startTime)) };
+      const manual = highlight.source !== "auto";
+      return {
+        startTime: window.startTime,
+        endTime: window.endTime,
+        score: Number.isFinite(Number(highlight.confidence)) ? Number(highlight.confidence) : 1,
+        source: manual ? "manual" : "signals",
+        reasons: [highlight.tag
+          ? `${manual ? "人工标记" : "自动识别"}：${highlight.tag}`
+          : manual ? "人工标记的高能片段" : "全片画面、声音与字幕信号分析"],
+      };
+    })
+    .filter((entry) => entry.endTime > entry.startTime);
+  const separation = normalizedDuration > 0 ? normalizedDuration * SEGMENT_POOL_SEPARATION_RATIO : MIN_SEGMENT_SECONDS;
+  const kept = [];
+  for (const entry of entries) {
+    if (kept.some((item) => entry.startTime < item.endTime + separation && entry.endTime > item.startTime - separation)) continue;
+    kept.push(entry);
+  }
+  return kept.slice(0, MAX_HIGHLIGHT_LIMIT);
+}
+
+/** 该窗口是否命中某条刷片反馈事件（事件只记录起点，用片段时长的一半或 20 秒兜底做容差）。 */
+function windowMatchesEvent(entry, event) {
+  const eventTime = Number(event?.t);
+  if (!Number.isFinite(eventTime)) return false;
+  const tolerance = Math.max(EXPOSURE_MIN_TOLERANCE_SECONDS, (entry.endTime - entry.startTime) * 0.5);
+  return Math.abs(eventTime - entry.startTime) < tolerance;
+}
+
+/** 该窗口最近一次被播出的时间；从未播出过返回 -Infinity。 */
+function lastExposureAt(entry, exposedEvents) {
+  let newest = -Infinity;
+  for (const event of exposedEvents) {
+    if (!windowMatchesEvent(entry, event)) continue;
+    newest = Math.max(newest, Number(event.at) || 0);
+  }
+  return newest;
+}
+
+/**
+ * 片段池轮换：会话内同一影片每出现一轮就换池中下一段（occurrence 递增保证相邻两轮必不相同），
+ * 会话之间由 seed 决定起始偏移；再避开最近播过的窗口（含本会话刚播过的，它们的时间戳最新），
+ * 池内全都播过时选最久没播的那一段，形成跨会话的轮转。
+ */
+export function choosePoolEntry(pool, { rotation = 0, occurrence = 0, exposedEvents = [], now = Date.now() } = {}) {
+  const entries = (Array.isArray(pool) ? pool : []).filter((entry) => Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime));
+  if (!entries.length) return null;
+  if (entries.length === 1) return entries[0];
+  const start = ((Math.trunc(rotation) % entries.length) + entries.length) % entries.length;
+  const order = Array.from({ length: entries.length }, (_unused, step) => entries[(start + Math.trunc(occurrence) + step) % entries.length]);
+  let oldest = order[0];
+  let oldestAt = lastExposureAt(order[0], exposedEvents);
+  for (let index = 0; index < order.length; index += 1) {
+    const exposedAt = lastExposureAt(order[index], exposedEvents);
+    const isFresh = exposedAt < 0 || now - exposedAt >= EXPOSURE_LOOKBACK_MS;
+    if (isFresh) return order[index];
+    if (exposedAt < oldestAt) {
+      oldest = order[index];
+      oldestAt = exposedAt;
+    }
+  }
+  return oldest;
+}
+
+/** 生成某个影片本次可用的片段池：优先用分析产出的池，旧缓存回退到高能片段，最后才是单片段。 */
+function resolveFeedPool({ video, segment, store }) {
+  if (Array.isArray(segment?.pool) && segment.pool.length) return segment.pool;
+  const highlightPool = buildHighlightPool(store?.videoHighlights?.[video.id], Number(segment?.duration) || 0);
+  if (highlightPool.length) return highlightPool;
+  if (!segment) return [];
+  return [{
+    startTime: segment.startTime,
+    endTime: segment.endTime,
+    score: Number(segment.score) || 0,
+    source: segment.source ?? "fallback",
+    reasons: Array.isArray(segment.reasons) ? segment.reasons : [],
+  }];
 }
 
 export function createHighlightCandidates(duration, mode = "balanced") {
@@ -177,23 +323,6 @@ function createFallbackSegment(video, duration) {
     score: 0.25,
     source: "fallback",
     reasons: ["正在分析这部影片，先播放一个代表性片段"],
-  };
-}
-
-/** 同一影片再次进入推荐流时，按低差异序列选择不同位置，避免重复播放同一段。 */
-function createRepeatSegment(video, duration, occurrence) {
-  const segmentDuration = clamp(duration * 0.08, MIN_SEGMENT_SECONDS, Math.min(MAX_SEGMENT_SECONDS, duration));
-  const usableDuration = Math.max(0, duration - segmentDuration);
-  const base = (stableNumber(video.id) % 1000) / 1000;
-  const position = (base + occurrence * 0.61803398875) % 1;
-  const startTime = usableDuration * position;
-  return {
-    startTime,
-    endTime: Math.min(duration, startTime + segmentDuration),
-    duration,
-    score: 0.2,
-    source: "fallback",
-    reasons: ["同一影片的另一个代表性片段"],
   };
 }
 
@@ -588,14 +717,24 @@ export function createRecommendationFeedService({
     if (!Number.isFinite(duration) || duration <= 0) throw new Error("无法读取影片时长。");
     const highlights = store?.videoHighlights?.[video.id] ?? [];
     if (highlights.length) {
-      const chosen = highlights[stableNumber(video.id) % highlights.length];
-      return {
-        ...normalizeManualSegment(chosen, duration),
-        duration,
-        score: 1,
-        source: "manual",
-        reasons: [chosen.tag ? `人工标记：${chosen.tag}` : "人工标记的高能片段"],
-      };
+      // 人工/自动高能片段本身就是一份片段池，不再只用其中一段：主片段保持旧口径（按影片 id 稳定取一段），
+      // 其余片段按顺序进池，供刷片流按会话轮换。
+      const primaryIndex = stableNumber(video.id) % highlights.length;
+      const reordered = [highlights[primaryIndex], ...highlights.filter((_unused, index) => index !== primaryIndex)];
+      const pool = buildHighlightPool(reordered, duration);
+      // 高能片段全部不可用时（例如旧数据里区间不合法）回落到信号分析，而不是抛出。
+      if (pool.length) {
+        const primary = pool[0];
+        return {
+          startTime: primary.startTime,
+          endTime: primary.endTime,
+          duration,
+          score: primary.score,
+          source: primary.source,
+          reasons: primary.reasons,
+          pool,
+        };
+      }
     }
 
     const cues = await findSubtitleCues(config, scan, video);
@@ -606,7 +745,7 @@ export function createRecommendationFeedService({
       .slice(0, MAX_BEHAVIOR_WINDOWS);
     const candidates = [
       ...behaviorWindows.map((window) => ({ ...window, behavior: true })),
-      ...createCandidateWindows(duration, video.id).map((window) => ({ ...window, behavior: false })),
+      ...createAnalysisWindows(duration, video.id).map((window) => ({ ...window, behavior: false })),
     ];
     const scored = [];
     for (const candidate of candidates) {
@@ -620,15 +759,29 @@ export function createRecommendationFeedService({
       if (segmentHeat !== null) score = score * 0.75 + segmentHeat * 0.25;
       scored.push({ ...candidate, score, subtitles, ...signals, segmentHeat });
     }
-    const best = scored.sort((left, right) => right.score - left.score)[0] ?? createFallbackSegment(video, duration);
-    const reasons = [];
-    if (best.behavior) reasons.push("你反复回看的段落");
-    if (best.segmentHeat !== null && best.segmentHeat > 0.6) reasons.push("你标记过的精彩段落");
-    if (best.sceneScore > 0.42) reasons.push("镜头变化活跃");
-    if (best.audioScore > 0.45) reasons.push("声音张力较强");
-    if (best.subtitles?.score > 0.4) reasons.push("对白密集且语义完整");
-    if (!reasons.length) reasons.push("综合画面、声音与片段位置选出");
-    return { startTime: best.startTime, endTime: best.endTime, duration, score: best.score, source: best.behavior ? "behavior" : "signals", reasons };
+    // 片段池：互不重叠、彼此相隔至少片长 1/6 的多个候选，让同一部影片在不同会话/轮次能换出真正不同的片段。
+    const pool = selectSegmentPool(scored, { duration }).map((candidate) => ({
+      startTime: candidate.startTime,
+      endTime: candidate.endTime,
+      score: candidate.score,
+      source: candidate.behavior ? "behavior" : "signals",
+      reasons: describeWindow(candidate),
+    }));
+    if (!pool.length) {
+      const fallback = createFallbackSegment(video, duration);
+      return { ...fallback, duration, pool: [{ ...fallback }] };
+    }
+    // 顶层字段保持"分数最高的片段"语义，作为没有片段池时的主片段（旧数据、旧客户端）。
+    const best = pool.reduce((left, right) => (right.score > left.score ? right : left), pool[0]);
+    return {
+      startTime: best.startTime,
+      endTime: best.endTime,
+      duration,
+      score: best.score,
+      source: best.source,
+      reasons: best.reasons,
+      pool,
+    };
   };
 
   const drainQueue = async () => {
@@ -766,16 +919,21 @@ export function createRecommendationFeedService({
         }));
       const nextHighlights = [...manual, ...adjustedAuto, ...generated]
         .sort((left, right) => left.startTime - right.startTime || left.endTime - right.endTime);
+      // 深度分析一次就能算出多个高能片段，整批进片段池；否则刷片流只会用到 generated[0] 那一段。
+      const highlightPool = buildHighlightPool([...protectedHighlights, ...generated], duration);
       const recommendationStore = await loadRecommendationStore();
+      // 顶层片段与片段池首位保持一致，避免推荐流轮换口径和主片段口径各说各话。
+      const primary = highlightPool[0] ?? null;
       recommendationStore.saveRecommendationSegment(video.id, {
-        startTime: generated[0]?.startTime ?? existing[0]?.startTime ?? 0,
-        endTime: generated[0]?.endTime ?? existing[0]?.endTime ?? Math.min(duration, DEFAULT_SEGMENT_SECONDS),
+        startTime: primary?.startTime ?? generated[0]?.startTime ?? existing[0]?.startTime ?? 0,
+        endTime: primary?.endTime ?? generated[0]?.endTime ?? existing[0]?.endTime ?? Math.min(duration, DEFAULT_SEGMENT_SECONDS),
         duration,
-        source: generated.length ? "signals" : "fallback",
-        score: generated[0]?.confidence ?? 0,
-        reasons: generated.length ? ["全片画面、声音与字幕信号分析"] : ["未达到高能阈值"],
+        source: primary?.source ?? (generated.length ? "signals" : "fallback"),
+        score: primary?.score ?? generated[0]?.confidence ?? 0,
+        reasons: primary?.reasons ?? (generated.length ? ["全片画面、声音与字幕信号分析"] : ["未达到高能阈值"]),
         fingerprint: videoFingerprint(video),
         analyzedAt: Date.now(),
+        ...(highlightPool.length ? { pool: highlightPool } : {}),
       });
       recommendationStore.replaceVideoHighlights("global", video.id, nextHighlights);
       storeSnapshot = null;
@@ -842,9 +1000,17 @@ export function createRecommendationFeedService({
             segment = { startTime: 0, endTime: DEFAULT_SEGMENT_SECONDS, duration: 0, score: 0, source: "fallback", reasons: ["正在分析这部影片，先播放一个代表性片段"] };
           }
         }
-        if (occurrence > 0 && Number.isFinite(segment.duration) && segment.duration > 0) {
-          segment = createRepeatSegment(video, segment.duration, occurrence);
-        }
+        // 从片段池里轮换一段：同一影片每多刷一轮换池中下一段，会话之间由 seed 决定起始位置，
+        // 并避开最近播过的窗口——本会话刚播过的窗口时间戳最新，天然也在回避范围内，
+        // 因此同一会话内不会重复同一段，跨会话也会持续往后轮转。
+        const pool = resolveFeedPool({ video, segment, store });
+        const chosen = choosePoolEntry(pool, {
+          rotation: stableNumber(`${seed}|${video.id}`),
+          occurrence,
+          exposedEvents: cache.feedback[video.id]?.segmentEvents ?? [],
+          now,
+        }) ?? segment;
+        segment = { ...segment, ...chosen };
         return {
           id: `${video.id}@${sequence}`,
           videoId: video.id,
@@ -858,6 +1024,8 @@ export function createRecommendationFeedService({
           duration: segment.duration,
           source: segment.source,
           reasons: segment.reasons,
+          segmentCount: pool.length,
+          segmentIndex: Math.max(0, pool.indexOf(chosen)),
           tags: store.videoTags?.[video.id] ?? [],
           rating: store.videoRatings?.[video.id],
           isFavorite: favoriteIds.has(video.id),
@@ -921,7 +1089,7 @@ export function createRecommendationFeedService({
       else if (action === "skip") feedback.skipped = (feedback.skipped ?? 0) + 1;
       else if (action === "complete") feedback.completed = (feedback.completed ?? 0) + 1;
       else if (action === "replay") feedback.replayed = (feedback.replayed ?? 0) + 1;
-      // 记录片段级信号（刷片反馈发生在具体时间窗口上），供后续片段热力分析使用。
+      // 记录片段级信号（刷片反馈发生在具体时间窗口上），供片段热力分析与"这一段是不是刚播过"的曝光回避使用。
       const startTime = Number(payload?.startTime);
       if (Number.isFinite(startTime) && startTime >= 0) {
         const segmentEvents = feedback.segmentEvents ?? [];
@@ -961,4 +1129,5 @@ export {
   recallHot,
   recallRewatch,
   segmentFeedbackScore,
+  videoFingerprint,
 };

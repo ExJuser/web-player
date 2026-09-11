@@ -24,6 +24,9 @@ export type RecommendationFeedItem = {
   duration: number;
   source: "manual" | "signals" | "behavior" | "fallback";
   reasons: string[];
+  /** 该影片可用片段总数与本次轮换到的序号（从 0 开始），用于说明"同一部片换了另一段"。 */
+  segmentCount?: number;
+  segmentIndex?: number;
   tags: string[];
   rating?: number;
   isFavorite?: boolean;

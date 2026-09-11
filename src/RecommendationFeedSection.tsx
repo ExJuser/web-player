@@ -138,6 +138,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTit
       const response = await loadRecommendationFeed(mode, cursor, sessionSeedRef.current);
       if (requestId !== requestIdRef.current) return;
       setItems((current) => current.map((existing) => {
+        // 只升级仍是兜底的条目：已经拿到正式片段的条目保持不动。
+        // 服务端会避开"本会话已经播过的窗口"重新轮换，若不设这道闸，刷新会把看完/略过的条目换成另一段。
+        if (existing.duration > 0 && existing.source !== "fallback") return existing;
         const fresh = response.items.find((item) => item.id === existing.id);
         return fresh ?? existing;
       }));
@@ -428,6 +431,11 @@ export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTit
                     <span className={`recommendation-feed-meta-chip status-${item.viewState ?? "untouched"}`}>{viewStateLabel(item)}</span>
                     {typeof item.rating === "number" ? (
                       <span className="recommendation-feed-meta-chip rating"><Star size={12} fill="currentColor" />{item.rating}/10</span>
+                    ) : null}
+                    {typeof item.segmentCount === "number" && item.segmentCount > 1 ? (
+                      <span className="recommendation-feed-meta-chip segment" title={`这部影片共有 ${item.segmentCount} 段可用片段，下次刷到会换一段`}>
+                        第 {(item.segmentIndex ?? 0) + 1}/{item.segmentCount} 段
+                      </span>
                     ) : null}
                   </div>
                   <div className="recommendation-feed-reasons">

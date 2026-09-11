@@ -534,6 +534,12 @@ button {
   color: #d4bd94;
 }
 
+.recommendation-feed-meta-chip.segment {
+  border-color: rgba(140, 196, 170, 0.26);
+  background: rgba(140, 196, 170, 0.07);
+  color: #a9cdb9;
+}
+
 .recommendation-feed-reasons,
 .recommendation-feed-tags {
   display: flex;

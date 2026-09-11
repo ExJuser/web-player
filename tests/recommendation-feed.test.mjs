@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  buildHighlightPool,
+  choosePoolEntry,
+  createAnalysisWindows,
   createBehaviorWindows,
   createHighlightCandidates,
   createRecommendationFeedService,
@@ -15,6 +18,8 @@ import {
   recallRewatch,
   segmentFeedbackScore,
   selectHighlightWindows,
+  selectSegmentPool,
+  videoFingerprint,
 } from "../server/recommendationFeed.mjs";
 
 const makeVideo = (id, relativePath) => ({
@@ -134,13 +139,15 @@ test("feed pagination starts a new round with alternate segments after all video
     lastModified: 1,
     url: `/media/v${index}.mp4`,
   }));
+  // 每部影片都有 3 段互不相邻的片段池，第二轮的同一部影片必须换到池中另一段。
+  const windows = [{ startTime: 30, endTime: 82 }, { startTime: 300, endTime: 352 }, { startTime: 600, endTime: 652 }];
   const segments = Object.fromEntries(videos.map((video) => [video.id, {
-    fingerprint: `${video.id}|1|1|2`,
-    startTime: 30,
-    endTime: 82,
-    duration: 120,
+    fingerprint: videoFingerprint(video),
+    ...windows[0],
+    duration: 720,
     source: "signals",
-    reasons: [],
+    reasons: ["主片段"],
+    pool: windows.map((window, index) => ({ ...window, score: 1 - index * 0.1, source: "signals", reasons: [`第 ${index + 1} 段`] })),
   }]));
   const recommendationStore = {
     loadRecommendationCache: () => ({ segments, feedback: {} }),
@@ -168,7 +175,260 @@ test("feed pagination starts a new round with alternate segments after all video
   assert.equal(secondPage.items.length, 8);
   assert.equal(secondPage.nextCursor, "16");
   assert.equal(new Set(videoIds.slice(0, videos.length)).size, videos.length);
-  assert.ok(secondPage.items.slice(2).every((item) => item.reasons.includes("同一影片的另一个代表性片段")));
+  const firstRound = new Map(firstPage.items.map((item) => [item.videoId, item.startTime]));
+  for (const item of secondPage.items) {
+    const previousStart = firstRound.get(item.videoId);
+    if (previousStart === undefined) continue;
+    assert.notEqual(item.startTime, previousStart, "第二轮同一部影片必须换一段，不能重复上一轮的片段");
+  }
+  assert.ok([...firstPage.items, ...secondPage.items].every((item) => item.segmentCount === 3), "片段池大小应随条目下发");
+});
+
+test("feed rotates to another pool segment when the window was played before", async () => {
+  const now = Date.now();
+  const videos = [{
+    id: "root:v",
+    mediaRootId: "root",
+    relativePath: "v.mp4",
+    name: "v.mp4",
+    size: 1,
+    lastModified: 1,
+    url: "/media/v.mp4",
+  }];
+  const segments = {
+    "root:v": {
+      fingerprint: videoFingerprint(videos[0]),
+      startTime: 120,
+      endTime: 172,
+      duration: 600,
+      source: "signals",
+      reasons: [],
+      pool: [
+        { startTime: 120, endTime: 172, score: 0.9, source: "signals", reasons: ["A"] },
+        { startTime: 300, endTime: 352, score: 0.8, source: "signals", reasons: ["B"] },
+      ],
+    },
+  };
+  const feedback = {
+    // 两个候选里只有一个播过（300s 起）：无论 seed 把起始位置算到哪，都应改播没播过的第 1 段。
+    "root:v": { segmentEvents: [{ t: 300, a: "complete", at: now - 3600_000 }] },
+  };
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({ loadRecommendationCache: () => ({ segments, feedback }), saveRecommendationSegment: () => undefined }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: () => "",
+    runProcess: async () => "",
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  const feed = await service.getFeed({ mode: "anime", limit: 1, seed: "session-x" });
+  assert.equal(feed.items[0].startTime, 120, "最近播过的窗口应被避开");
+  assert.equal(feed.items[0].segmentIndex, 0);
+});
+
+test("feed never repeats a window already played in the same session", async () => {
+  const videos = [{
+    id: "root:v",
+    mediaRootId: "root",
+    relativePath: "v.mp4",
+    name: "v.mp4",
+    size: 1,
+    lastModified: 1,
+    url: "/media/v.mp4",
+  }];
+  const pool = [
+    { startTime: 120, endTime: 172, score: 0.9, source: "signals", reasons: ["A"] },
+    { startTime: 300, endTime: 352, score: 0.8, source: "signals", reasons: ["B"] },
+    { startTime: 480, endTime: 532, score: 0.7, source: "signals", reasons: ["C"] },
+  ];
+  const segments = {
+    "root:v": { fingerprint: videoFingerprint(videos[0]), startTime: 120, endTime: 172, duration: 600, source: "signals", reasons: [], pool },
+  };
+  const feedback = {};
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => ({ segments, feedback }),
+      saveRecommendationSegment: () => undefined,
+      saveRecommendationFeedback: () => undefined,
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: () => "",
+    runProcess: async () => "",
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  // 模拟一个影片少到会循环推荐的会话：每轮播出后按客户端行为登记反馈，下一轮必须换一段。
+  const seen = [];
+  for (let round = 0; round < 3; round += 1) {
+    const feed = await service.getFeed({ mode: "anime", limit: 1, cursor: String(round), seed: "session-y" });
+    const item = feed.items[0];
+    seen.push(item.startTime);
+    await service.recordFeedback({ videoId: item.videoId, action: "skip", startTime: item.startTime });
+  }
+  assert.equal(new Set(seen).size, 3, `同一会话内不应重复同一段: ${seen.join(",")}`);
+});
+
+test("createAnalysisWindows spreads candidates over the whole film instead of a few fixed positions", () => {
+  assert.deepEqual(createAnalysisWindows(0), []);
+  const duration = 1440;
+  const windows = createAnalysisWindows(duration, "root:v");
+  assert.ok(windows.length >= 8, `短集也应产出足够的候选窗口: ${windows.length}`);
+  assert.ok(windows.every((window) => window.endTime > window.startTime && window.endTime <= duration), "窗口不得越界");
+  const positions = windows.map((window) => window.startTime / duration);
+  for (let index = 1; index < positions.length; index += 1) {
+    assert.ok(positions[index] > positions[index - 1], "候选窗口应按时间升序且互不重叠");
+  }
+  for (let index = 1; index < windows.length; index += 1) {
+    assert.ok(windows[index].startTime >= windows[index - 1].endTime, "候选窗口之间不得重叠，否则白跑一遍 ffmpeg");
+  }
+  assert.ok(positions[0] < 0.15 && positions.at(-1) > 0.8, `候选应覆盖全片: ${positions.map((value) => value.toFixed(2)).join(",")}`);
+  // 短片同样不能出现窗口重叠（旧公式在短片里会让窗口互相覆盖）。
+  for (const shortDuration of [60, 120, 300, 600]) {
+    const shortWindows = createAnalysisWindows(shortDuration, "root:short");
+    assert.ok(shortWindows.length >= 1);
+    for (let index = 1; index < shortWindows.length; index += 1) {
+      assert.ok(shortWindows[index].startTime >= shortWindows[index - 1].endTime, `${shortDuration}s 影片的候选窗口不得重叠`);
+    }
+    assert.ok(shortWindows.every((window) => window.endTime <= shortDuration), `${shortDuration}s 影片的候选窗口不得越界`);
+  }
+  // 旧实现只有 4 个固定位置；这里要求不再出现"整片只有 4 个候选槽位"的退化。
+  const longFilm = createAnalysisWindows(3 * 60 * 60, "root:v");
+  assert.ok(longFilm.length > 4, "长片同样应有多于旧实现 4 个槽位的候选");
+  const other = createAnalysisWindows(duration, "root:other");
+  assert.notDeepEqual(
+    windows.map((window) => Math.round(window.startTime)),
+    other.map((window) => Math.round(window.startTime)),
+    "不同影片的候选窗口不应在同样的绝对时间点对齐",
+  );
+});
+
+test("selectSegmentPool keeps picked segments separated and marks nothing far too close", () => {
+  const duration = 1200;
+  const candidates = Array.from({ length: 24 }, (_unused, index) => ({
+    startTime: index * 50,
+    endTime: index * 50 + 60,
+    score: 1 - index * 0.01,
+  }));
+  const pool = selectSegmentPool(candidates, { duration });
+  assert.ok(pool.length >= 3, `应选出多个片段: ${pool.length}`);
+  const separation = duration / 6;
+  for (let left = 0; left < pool.length; left += 1) {
+    for (let right = left + 1; right < pool.length; right += 1) {
+      const gap = Math.max(pool[left].startTime, pool[right].startTime) - Math.min(pool[left].endTime, pool[right].endTime);
+      assert.ok(gap >= separation - 1e-6, `池内片段必须相隔至少 1/6 片长，实际 ${gap}`);
+    }
+  }
+  assert.deepEqual(selectSegmentPool([], { duration }), []);
+});
+
+test("buildHighlightPool turns human/auto highlights into a deduplicated pool", () => {
+  const pool = buildHighlightPool([
+    { startTime: 100, endTime: 160, tag: "名场面", confidence: 0.9, source: "manual" },
+    { startTime: 110, endTime: 170, source: "auto", confidence: 0.7 },
+    { startTime: 900, endTime: 960, source: "auto", confidence: 0.5 },
+  ], 1800);
+  assert.equal(pool.length, 2, "彼此过近的高能片段应合并，只保留靠前的一个");
+  assert.deepEqual(pool.map((entry) => entry.startTime), [100, 900]);
+  assert.equal(pool[0].source, "manual");
+  assert.ok(pool[0].reasons[0].includes("名场面"));
+  assert.deepEqual(buildHighlightPool(undefined, 600), []);
+});
+
+test("choosePoolEntry rotates by occurrence and avoids recently exposed windows", () => {
+  const pool = [
+    { startTime: 0, endTime: 60 },
+    { startTime: 300, endTime: 360 },
+    { startTime: 600, endTime: 660 },
+  ];
+  const now = Date.now();
+  const first = choosePoolEntry(pool, { rotation: 0, occurrence: 0, now });
+  const second = choosePoolEntry(pool, { rotation: 0, occurrence: 1, now });
+  const third = choosePoolEntry(pool, { rotation: 0, occurrence: 2, now });
+  assert.equal(new Set([first.startTime, second.startTime, third.startTime]).size, 3, "连续三轮必须换满池内所有片段");
+  assert.equal(choosePoolEntry(pool, { rotation: 0, occurrence: 0, now }).startTime, first.startTime, "同一轮次应给出稳定结果");
+
+  const exposed = [{ t: 300, a: "complete", at: now - 60_000 }];
+  const avoided = choosePoolEntry([pool[1], pool[2]], { rotation: 0, occurrence: 0, exposedEvents: exposed, now });
+  assert.equal(avoided.startTime, 600, "刚在别的会话播过的窗口应被避开");
+  const allStale = choosePoolEntry(pool, {
+    rotation: 0,
+    occurrence: 0,
+    now,
+    exposedEvents: pool.map((entry, index) => ({ t: entry.startTime, a: "complete", at: now - (index + 1) * 60_000 })),
+  });
+  assert.equal(allStale.startTime, 600, "池内全都播过时应选最久没播的那一段");
+  assert.equal(choosePoolEntry([], { now }), null);
+  assert.equal(choosePoolEntry([pool[0]], { now, occurrence: 5 }).startTime, 0);
+});
+
+test("background analysis stores a rotatable segment pool per video", async () => {
+  const video = {
+    id: "root:v",
+    mediaRootId: "root",
+    relativePath: "v.mp4",
+    name: "v.mp4",
+    size: 1,
+    lastModified: 1,
+    url: "/media/v.mp4",
+  };
+  const recommendationCache = { segments: {}, feedback: {} };
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: () => "",
+    runProcess: async (command, _args, options) => {
+      if (command === "ffprobe") {
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }, { codec_type: "audio" }] });
+      }
+      options?.onStderr?.(Buffer.from("frame:0 pts:0 pts_time:0\nlavfi.scene_score=0.600000\nmean_volume: -18.0 dB\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos: [video],
+      subtitles: [],
+    }),
+  });
+
+  await service.getFeed({ mode: "anime", limit: 1 });
+  for (let turn = 0; turn < 50 && !recommendationCache.segments[video.id]?.pool; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  const stored = recommendationCache.segments[video.id];
+  assert.ok(Array.isArray(stored?.pool), "后台分析必须写入片段池");
+  assert.ok(stored.pool.length >= 3, `片段池应有多个互不相邻的片段: ${stored.pool?.length}`);
+  for (let left = 0; left < stored.pool.length; left += 1) {
+    for (let right = left + 1; right < stored.pool.length; right += 1) {
+      assert.ok(
+        stored.pool[left].endTime <= stored.pool[right].startTime - 1440 / 6 + 1e-6
+        || stored.pool[right].endTime <= stored.pool[left].startTime - 1440 / 6 + 1e-6,
+        "池内片段必须真正分开，不能是同一段",
+      );
+    }
+  }
+  assert.ok(stored.pool.every((entry) => Array.isArray(entry.reasons) && entry.reasons.length), "池内每段都要有自己的推荐理由");
+
+  const feed = await service.getFeed({ mode: "anime", limit: 1 });
+  assert.equal(feed.items[0].segmentCount, stored.pool.length);
+  assert.ok(feed.items[0].startTime >= 0 && feed.items[0].endTime <= 1440);
 });
 
 test("diversify keeps adjacent series distinct unless unavoidable", () => {
@@ -291,8 +551,8 @@ test("rankVideos prefers never-watched over in-progress over completed", () => {
 test("rankVideos prefers videos with an analyzed segment over cold fallbacks", () => {
   const videos = [makeVideo("cold", "c/a.mp4"), makeVideo("ready", "r/a.mp4")];
   const segments = {
-    ready: { fingerprint: `ready|1|1|2`, startTime: 100, endTime: 152, analysisPending: false },
-    cold: { fingerprint: `cold|1|1|2`, startTime: 0, analysisPending: true },
+    ready: { fingerprint: videoFingerprint(makeVideo("ready", "r/a.mp4")), startTime: 100, endTime: 152, analysisPending: false },
+    cold: { fingerprint: videoFingerprint(makeVideo("cold", "c/a.mp4")), startTime: 0, analysisPending: true },
   };
   for (let round = 0; round < 5; round += 1) {
     const order = rankVideos(videos, {}, {}, segments).map((video) => video.id);
