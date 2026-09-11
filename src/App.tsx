@@ -215,7 +215,7 @@ import {
   migrateMovedVideoData,
   migrateVideoDataById,
 } from "./playerLibraryUtils";
-import { inferSeriesTitle, scopedSeriesKeyForVideo } from "./playerSeriesUtils";
+import { extractFilenameAvid, inferSeriesTitle, scopedSeriesKeyForVideo } from "./playerSeriesUtils";
 import {
   clamp,
   formatShortcutKey,
@@ -7289,6 +7289,20 @@ export default function App() {
           ? currentVideo.relativePath
           : message;
   const currentVideoPlayabilityMessage = currentVideo?.playability?.performanceWarning ?? "";
+  const copyCurrentVideoAvid = async () => {
+    if (!currentVideo) return;
+    const avid = extractFilenameAvid(currentVideo.name);
+    if (!avid) {
+      setMessage(`未能从《${currentVideo.name}》中识别番号。`);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(avid);
+      setMessage(`已复制番号：${avid}`);
+    } catch {
+      setMessage("复制番号失败，请检查浏览器剪贴板权限。");
+    }
+  };
   const isCurrentHighEnergyMarkPending = pendingHighEnergyStart?.videoId === currentVideo?.id;
   const isCurrentEditSegmentMarkPending = pendingEditSegmentStart?.videoId === currentVideo?.id;
   const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isVersionPlaylistActive, isRatingPlaylistActive, isPlaylistSeriesMode, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, versionGroupCount: videoVersionGroups.length, activeRatingPlaylistLabel, modeFilteredVideoCount: modeFilteredVideos.length, playlistFilter, homeMediaMode, homeMediaModeLabel, totalVideoCount: videos.length });
@@ -7474,6 +7488,7 @@ export default function App() {
           onClearVideoSearch={clearVideoSearch}
           onThumbnailError={markVideoThumbnailFailed}
           onOpenVideoSearchResult={openVideoSearchResult}
+          onCopyCurrentVideoAvid={copyCurrentVideoAvid}
           onRequestVideoSearchPage={requestVideoSearchPage}
           playlistThumbnailStore={playlistThumbnailStore}
           onShowExplore={showExploreView}

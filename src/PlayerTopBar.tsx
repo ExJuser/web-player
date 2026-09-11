@@ -39,6 +39,7 @@ type PlayerTopBarProps = {
   onChangeVideoSearch: (query: string) => void;
   onClearVideoSearch: () => void;
   onOpenVideoSearchResult: (videoId: string) => void;
+  onCopyCurrentVideoAvid: () => void;
   onRequestVideoSearchPage: (page: number) => void;
   onShowExplore: () => void;
   onShowFeed: () => void;
@@ -82,6 +83,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onChangeVideoSearch,
     onClearVideoSearch,
     onOpenVideoSearchResult,
+    onCopyCurrentVideoAvid,
     onRequestVideoSearchPage,
     onShowExplore,
     onShowFeed,
@@ -185,7 +187,15 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
                 {playabilityMessage ? <span className="compatible-media-status">{playabilityMessage}</span> : null}
               </span>
             </button>
-            <p className="player-top-current-title" title={summaryFallbackText}>{summaryFallbackText}</p>
+            <button
+              className="player-top-current-title"
+              type="button"
+              onClick={onCopyCurrentVideoAvid}
+              title={`${summaryFallbackText}\n点击提取并复制番号`}
+              aria-label="提取并复制当前影片番号"
+            >
+              {summaryFallbackText}
+            </button>
           </>
         ) : isHomeViewVisible ? (
           <VideoSearchView

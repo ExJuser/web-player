@@ -1240,9 +1240,18 @@ button {
 .player-top-current-title {
   min-width: 0;
   overflow: hidden;
+  border: 0;
+  background: transparent;
+  cursor: copy;
   padding-left: 2px;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.player-top-current-title:focus-visible {
+  outline: 2px solid #23b8d8;
+  outline-offset: 2px;
 }
 
 .top-home-button {
