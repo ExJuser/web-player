@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,6 +9,7 @@ import {
   findTranslatedSubtitle,
   inferMediaRootHomeMode,
   normalizeMediaRoots,
+  removeMediaRoot,
   resolveMediaPath,
   resolvePhotoPath,
   scanConfiguredPhotoAlbums,
@@ -149,8 +150,35 @@ test("editing a local media root updates path and rejects duplicate effective pa
   });
 });
 
-test("browser media root resolves videos through localPath without escaping root", async () => {
-  await withTempConfig(async ({ directory }) => {
+test("removing a media root only drops it from the config and keeps the others", async () => {
+  await withTempConfig(async ({ directory, configPath }) => {
+    const firstPath = path.join(directory, "First");
+    const secondPath = path.join(directory, "Second");
+    await mkdir(firstPath);
+    await mkdir(secondPath);
+    await writeFile(configPath, JSON.stringify({
+      media: {
+        roots: [
+          { id: "first", label: "First", path: firstPath },
+          { id: "second", label: "Second", path: secondPath },
+        ],
+      },
+    }));
+
+    const result = await removeMediaRoot(configPath, { id: "first" });
+    assert.equal(result.mediaRoot.id, "first");
+    assert.deepEqual(normalizeMediaRoots(result.config).map((root) => root.id), ["second"]);
+    // 配置确实落盘了，而且磁盘上的目录原样保留（只改配置，不动文件）。
+    const persisted = JSON.parse(await readFile(configPath, "utf8"));
+    assert.deepEqual(persisted.media.roots.map((root) => root.id), ["second"]);
+    assert.ok((await stat(firstPath)).isDirectory());
+
+    await assert.rejects(removeMediaRoot(configPath, { id: "first" }), /Unknown media root/);
+    await assert.rejects(removeMediaRoot(configPath, {}), /Media library id is required/);
+  });
+});
+
+test("browser media root resolves videos through localPath without escaping root", async () => {  await withTempConfig(async ({ directory }) => {
     const localPath = path.join(directory, "Anime");
     const config = {
       media: {

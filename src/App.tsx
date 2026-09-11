@@ -1023,6 +1023,8 @@ export default function App() {
   } | null>(null);
   const [photoMediaRootRemoveCandidate, setPhotoMediaRootRemoveCandidate] = useState<PhotoAlbumLibraryRoot | null>(null);
   const [isPhotoMediaRootRemovePending, setIsPhotoMediaRootRemovePending] = useState(false);
+  const [mediaRootRemoveCandidate, setMediaRootRemoveCandidate] = useState<LocalMediaRoot | null>(null);
+  const [isMediaRootRemovePending, setIsMediaRootRemovePending] = useState(false);
   const [photoDeleteError, setPhotoDeleteError] = useState("");
   const [isPhotoDeletePending, setIsPhotoDeletePending] = useState(false);
   const [videoDeleteCandidate, setVideoDeleteCandidate] = useState<VideoItem | null>(null);
@@ -3959,6 +3961,32 @@ export default function App() {
     }, delay);
     return () => window.clearTimeout(timer);
   }, [activeView, homeMediaMode, hydrateDeferredPlayerData, libraryId]);
+
+  const requestRemoveMediaRoot = useCallback((root: LocalMediaRoot) => {
+    setMediaRootRemoveCandidate(root);
+  }, []);
+  const confirmRemoveMediaRoot = useCallback(async () => {
+    const candidate = mediaRootRemoveCandidate;
+    if (!candidate || isMediaRootRemovePending) return;
+    setIsMediaRootRemovePending(true);
+    try {
+      const response = await fetchJson<LocalConfig & { mediaRoot: LocalMediaRoot }>("/api/local-config/media-root", {
+        method: "DELETE",
+        body: JSON.stringify({ id: candidate.id }),
+      });
+      const nextConfig = normalizeClientLocalConfig(response);
+      setLocalConfig(nextConfig);
+      localConfigRef.current = nextConfig;
+      setMediaRootRemoveCandidate(null);
+      setMessage(`已移除媒体库「${candidate.label}」，磁盘上的文件没有被改动。`);
+      // 媒体库内容变了，刷新一次让列表与服务端的根状态一致。
+      await loadGlobalMediaLibrary();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "移除媒体库失败。", "error");
+    } finally {
+      setIsMediaRootRemovePending(false);
+    }
+  }, [isMediaRootRemovePending, loadGlobalMediaLibrary, mediaRootRemoveCandidate, setMessage]);
 
   const updateVideoMetadata = useCallback(
     (videoId: string, metadata: VideoMetadata) => {
@@ -7776,6 +7804,9 @@ export default function App() {
     canDeleteCurrentPhoto: Boolean(currentPhoto),
     goHome: showHomeView,
     goRecommendationFeed: showRecommendationFeed,
+    removableMediaRoots: homeModeMediaRoots,
+    isLibraryScanning: isScanning,
+    requestRemoveMediaRoot,
     retryRecommendationAnalysis,
     failedRecommendationAnalysisCount: recommendationAnalysis?.failed ?? 0,
     startRecommendationUpgrade,
@@ -8045,6 +8076,7 @@ export default function App() {
                   mediaRootStatuses: modeFilteredMediaRootStatuses,
                   onEdit: openMediaRootEditDialog,
                   onRefresh: () => void loadGlobalMediaLibrary(),
+                  onRemove: requestRemoveMediaRoot,
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),
                 }}
                 downloads={{
@@ -8917,6 +8949,21 @@ export default function App() {
       previewMeta={photoMediaRootRemoveCandidate?.basename ?? ""}
       onClose={() => setPhotoMediaRootRemoveCandidate(null)}
       onConfirm={() => void confirmRemovePhotoLibraryRoot()}
+    />
+    <DeleteConfirmDialog
+      isOpen={Boolean(mediaRootRemoveCandidate)}
+      titleId="remove-media-root-title"
+      title="移除这个媒体库？"
+      description="只会把它从配置里移除，磁盘上的文件不会被删除；播放进度、评分和标签也保留，之后重新添加同一个目录仍能对上。"
+      primaryText="移除媒体库"
+      pendingText="移除中"
+      isPending={isMediaRootRemovePending}
+      previewTitle={mediaRootRemoveCandidate?.label ?? ""}
+      previewMeta={mediaRootRemoveCandidate
+        ? `${mediaRootRemoveCandidate.source === "browser" ? "浏览器目录" : "本机路径"}：${mediaRootRemoveCandidate.path}`
+        : ""}
+      onClose={() => setMediaRootRemoveCandidate(null)}
+      onConfirm={() => void confirmRemoveMediaRoot()}
     />
     <DeleteConfirmDialog
       isOpen={Boolean(playbackHighlightDeleteCandidate)}

@@ -58,6 +58,10 @@ export type CommandRegistryContext = {
   // —— 导航 ——
   goHome: () => void;
   goRecommendationFeed: () => void;
+  /** 当前模式下可移除的媒体库，用来为每个库注册一条移除命令。 */
+  removableMediaRoots: Array<{ id: string; label: string; basename: string; path: string; source?: "browser" | "local"; localPath?: string }>;
+  isLibraryScanning: boolean;
+  requestRemoveMediaRoot: (root: { id: string; label: string; basename: string; path: string; source?: "browser" | "local"; localPath?: string }) => void;
   /** 重新排队刷片分析失败项。没有失败项时命令保留但给出禁用原因。 */
   retryRecommendationAnalysis: () => void;
   failedRecommendationAnalysisCount: number;
@@ -236,7 +240,18 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   });
 
   // —— 媒体库偏好 ——
-  playlistSortOptions.forEach((option) => {
+  // 每个媒体库一个"移除"命令：媒体库卡片上的移除按钮与命令面板走同一条路，
+  // 选错目录/目录被删改名之后不必再去手改 config/app.json。
+  context.removableMediaRoots.forEach((root) => {
+    add({
+      id: `library.remove.${root.id}`,
+      title: `媒体库 · 移除「${root.label}」`,
+      group: "媒体库",
+      keywords: ["remove", "yichu", "shanchu", "media root"],
+      disabledReason: context.isLibraryScanning ? "媒体库正在扫描，请扫描完成后再移除" : undefined,
+      run: () => context.requestRemoveMediaRoot(root),
+    });
+  });  playlistSortOptions.forEach((option) => {
     add({
       id: `library.sort.${option.value}`,
       title: `排序：${option.label}`,

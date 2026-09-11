@@ -257,8 +257,38 @@ function mediaRootPathsEqual(left, right) {
   return normalizePathForComparison(left) === normalizePathForComparison(right);
 }
 
-export async function updateMediaRootInfo(configPath, payload) {
+/**
+ * 从配置里移除一个影片媒体库。
+ *
+ * 之前只有"编辑信息"，选错目录或目录被删/改名之后那一行会永久显示
+ * "需配置本机路径 / 扫描失败：…"，顶部"N / M 可用"被永久拉低，用户只能手改 config/app.json。
+ * 这里只改配置，不动磁盘上的任何文件；播放进度、评分、标签等影片数据也保留
+ * （影片 id 里带 mediaRootId，根回来时仍能对得上）。
+ */
+export async function removeMediaRoot(configPath, payload) {
   const id = typeof payload?.id === "string" ? payload.id.trim() : "";
+  if (!id) throw new Error("Media library id is required.");
+
+  const config = await readJsonFile(configPath, { server: { port: 3001 }, media: { roots: [] } });
+  const media = config.media && typeof config.media === "object" ? config.media : {};
+  const roots = Array.isArray(media.roots) ? media.roots : [];
+  const existing = normalizeMediaRoots(config).find((root) => root.id === id);
+  if (!existing) throw new Error("Unknown media root.");
+
+  // 按 id 过滤原始条目：normalizeMediaRoots 会丢掉非法条目，下标不一定对得上。
+  const nextRoots = roots.filter((root) => (typeof root?.id === "string" ? root.id.trim() : "") !== id);
+  const nextConfig = {
+    ...config,
+    media: {
+      ...media,
+      roots: nextRoots,
+    },
+  };
+  await writeJsonFile(configPath, nextConfig);
+  return { config: nextConfig, mediaRoot: existing };
+}
+
+export async function updateMediaRootInfo(configPath, payload) {  const id = typeof payload?.id === "string" ? payload.id.trim() : "";
   const label = typeof payload?.label === "string" ? payload.label.trim() : "";
   const serverPathValue = typeof payload?.serverPath === "string" ? payload.serverPath.trim() : "";
   if (!id) throw new Error("Media library id is required.");

@@ -1,4 +1,4 @@
-import { ChevronDown, Pencil, RefreshCw } from "lucide-react";
+import { ChevronDown, Pencil, RefreshCw, Trash2 } from "lucide-react";
 
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { PlayerMediaRootStatus } from "./playerTypes";
@@ -14,6 +14,7 @@ type HomeMediaLibraryCardProps = {
   mediaRootStatuses: PlayerMediaRootStatus[];
   onEdit: (root: LocalMediaRoot) => void;
   onRefresh: () => void;
+  onRemove: (root: LocalMediaRoot) => void;
   onToggle: () => void;
 };
 
@@ -27,6 +28,7 @@ export function HomeMediaLibraryCard({
   mediaRootStatuses,
   onEdit,
   onRefresh,
+  onRemove,
   onToggle,
 }: HomeMediaLibraryCardProps) {
   let readyRootCount = 0;
@@ -79,15 +81,28 @@ export function HomeMediaLibraryCard({
                         {root.localPath ? `本机路径：${root.localPath}` : "本机路径：未配置"}
                       </code>
                     ) : null}
-                    <button
-                      className="secondary-button media-library-edit-button"
-                      type="button"
-                      disabled={isScanning || action.disabled}
-                      onClick={() => onEdit(root)}
-                    >
-                      <Pencil size={16} />
-                      {action.label}
-                    </button>
+                    <div className="media-library-row-actions">
+                      <button
+                        className="secondary-button media-library-edit-button"
+                        type="button"
+                        disabled={isScanning || action.disabled}
+                        onClick={() => onEdit(root)}
+                      >
+                        <Pencil size={16} />
+                        {action.label}
+                      </button>
+                      {/* 选错目录或目录被删/改名后，这一行以前没有任何出口：只能手改 config/app.json。 */}
+                      <button
+                        className="secondary-button media-library-remove-button"
+                        type="button"
+                        disabled={isScanning}
+                        title={isScanning ? "媒体库正在扫描，请稍后再移除" : "从配置里移除这个媒体库（不会删除磁盘文件）"}
+                        onClick={() => onRemove(root)}
+                      >
+                        <Trash2 size={16} />
+                        移除
+                      </button>
+                    </div>
                   </div>
                 );
               })}

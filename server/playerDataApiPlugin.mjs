@@ -21,6 +21,7 @@ import {
   deleteConfiguredPhotoAlbum,
   findTranslatedSubtitle,
   normalizeMediaRoots as normalizeMediaRootsFromConfig,
+  removeMediaRoot as removeMediaRootFromConfig,
   resolveMediaPath as resolveMediaPathFromConfig,
   resolvePhotoPath as resolvePhotoPathFromConfig,
   resolveVideoPath as resolveVideoPathFromConfig,
@@ -268,6 +269,10 @@ async function updateMediaRootLocalPath(payload) {
 
 async function updateMediaRootInfo(payload) {
   return updateMediaRootInfoInConfig(appConfigPath, payload);
+}
+
+async function removeMediaRoot(payload) {
+  return removeMediaRootFromConfig(appConfigPath, payload);
 }
 
 // config/app.json 按 mtime 缓存：避免每个请求都全量读盘 + JSON.parse。
@@ -1460,6 +1465,20 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           ...createPublicLocalConfig(result.config, await getTools(), env, await getLadaAvailable()),
           mediaRoot: result.mediaRoot,
           changes: result.changes,
+        });
+        return;
+      }
+
+      if (url.pathname === "/api/local-config/media-root" && request.method === "DELETE") {
+        if (mediaRootsScanPromise) {
+          throw createApiError(409, "媒体库正在扫描，请扫描完成后再移除。");
+        }
+        const payload = await parseJsonBody(request);
+        const result = await removeMediaRoot(payload);
+        invalidateMediaRootsScanSnapshot();
+        sendJson(response, 200, {
+          ...createPublicLocalConfig(result.config, await getTools(), env, await getLadaAvailable()),
+          mediaRoot: result.mediaRoot,
         });
         return;
       }

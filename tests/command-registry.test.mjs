@@ -57,6 +57,9 @@ function createHarness(overrides = {}) {
     canDeleteCurrentPhoto: false,
     goHome: record("goHome"),
     goRecommendationFeed: record("goRecommendationFeed"),
+    removableMediaRoots: [{ id: "root-a", label: "待整理", basename: "待整理", path: "D:/media" }],
+    isLibraryScanning: false,
+    requestRemoveMediaRoot: record("requestRemoveMediaRoot"),
     retryRecommendationAnalysis: record("retryRecommendationAnalysis"),
     failedRecommendationAnalysisCount: 0,
     startRecommendationUpgrade: record("startRecommendationUpgrade"),
@@ -122,7 +125,7 @@ function createHarness(overrides = {}) {
     requestDeleteCurrentPhoto: record("requestDeleteCurrentPhoto"),
     ...overrides,
   };
-  return { context, calls, run: (id, payload) => {
+  return { context, calls, commands: createAppCommands(context), run: (id, payload) => {
     const command = findCommandById(createAppCommands(context), id);
     assert.ok(command, `命令 ${id} 应存在`);
     command.run(payload);
@@ -277,6 +280,23 @@ test("running a disabled command is a no-op and does not call its callback", () 
   harness.run("player.delete");
   harness.run("player.seekTo", { seconds: 100 });
   assert.deepEqual(harness.calls, []);
+});
+
+test("every removable media root gets its own command, disabled while scanning", () => {
+  const harness = createHarness();
+  const rootCommand = harness.commands.find((command) => command.id === "library.remove.root-a");
+  assert.ok(rootCommand, "可移除的媒体库应有对应命令（新增用户入口要同时进动作总线）");
+  assert.match(rootCommand.title, /待整理/);
+
+  harness.run("library.remove.root-a");
+  assert.deepEqual(harness.calls, [["requestRemoveMediaRoot", { id: "root-a", label: "待整理", basename: "待整理", path: "D:/media" }]]);
+
+  // 扫描期间服务端会拒绝（409），命令要提前给出禁用原因。
+  const scanning = createHarness({ isLibraryScanning: true });
+  const scanningCommand = scanning.commands.find((command) => command.id === "library.remove.root-a");
+  assert.equal(scanningCommand.disabledReason, "媒体库正在扫描，请扫描完成后再移除");
+  scanning.run("library.remove.root-a");
+  assert.deepEqual(scanning.calls, []);
 });
 
 test("AI intent candidates only include runnable commands", () => {

@@ -8042,6 +8042,26 @@ button {
   grid-row: 1 / span 3;
 }
 
+/* 编辑 + 移除两颗按钮竖排在信息右侧；外层容器占住第 2 列，
+   按钮自身的 grid-column/grid-row 在 flex 容器里不起作用，旧的单按钮规则因此失效。 */
+.media-library-row-actions {
+  grid-column: 2;
+  grid-row: 1 / span 4;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-self: end;
+  gap: 6px;
+}
+
+.media-library-row-actions .media-library-edit-button,
+.media-library-row-actions .media-library-remove-button {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .media-library-downloads {
   display: grid;
   min-width: 0;
@@ -19384,6 +19404,22 @@ button {
     grid-row: auto;
     justify-self: stretch;
     width: 100%;
+  }
+
+  /* 窄屏下按钮组占满整行并排显示，避免竖排把每行撑得太高。 */
+  .media-library-row-actions {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    flex-direction: row;
+    justify-self: stretch;
+    width: 100%;
+  }
+
+  .media-library-row-actions .media-library-edit-button,
+  .media-library-row-actions .media-library-remove-button {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
   }
 
   .media-library-row strong,
