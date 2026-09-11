@@ -54,7 +54,12 @@ export type RecommendationFeedResponse = {
   mode: HomeMediaMode;
   items: RecommendationFeedItem[];
   nextCursor: string | null;
-  analysis: { queued: number; analyzing: boolean };
+  analysis: {
+    analyzed: number;
+    queued: number;
+    analyzing: boolean;
+    active: Array<{ title: string; startedAt: number }>;
+  };
 };
 
 export type RecommendationAnalysisState = RecommendationFeedResponse["analysis"];
@@ -67,7 +72,7 @@ export function loadRecommendationFeed(mode: HomeMediaMode, cursor?: string | nu
 }
 
 export function loadRecommendationFeedStatus() {
-  return fetchLocalJson<{ analyzed: number; queued: number; analyzing: boolean }>("/api/recommendations/status");
+  return fetchLocalJson<RecommendationAnalysisState>("/api/recommendations/status");
 }
 
 export function sendRecommendationFeedback(

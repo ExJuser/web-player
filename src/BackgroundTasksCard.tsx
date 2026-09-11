@@ -1,17 +1,18 @@
-import { Cast, Gauge, Pause, Play } from "lucide-react";
+import { Cast, Gauge, Pause, Play, Sparkles } from "lucide-react";
 import { useId, useState } from "react";
 import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { MediaDownloadItem } from "./mediaDownloadTypes";
 import { formatFileSize, formatRelativeTime, formatTime } from "./playerFormatUtils";
+import type { RecommendationAnalysisState } from "./recommendationFeedClient";
 
 export type BackgroundTasksCardProps = {
   castSession: CastSession | null;
   castTitle: string;
   task: MediaProcessingTaskState | null;
   duplicateDetection: { progress: number; status: string; modeLabel: string } | null;
-  recommendationAnalysis: { queued: number; analyzing: boolean } | null;
+  recommendationAnalysis: RecommendationAnalysisState | null;
   onOpenCast: () => void;
   onToggleCast: () => void;
   onStopCast: () => void;
@@ -84,6 +85,15 @@ export function BackgroundTasksCard({
     return `约 ${Math.ceil(hours / 24)} 天`;
   }
 
+  function formatAnalysisElapsed(startedAt: number) {
+    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+    if (elapsedSeconds < 60) return "不足 1 分钟";
+    const minutes = Math.floor(elapsedSeconds / 60);
+    if (minutes < 60) return `${minutes} 分钟`;
+    const hours = Math.floor(minutes / 60);
+    return `${hours} 小时 ${minutes % 60} 分钟`;
+  }
+
   function formatDownloadMeta(item: MediaDownloadItem) {
     const sizeText = item.totalBytes > 0
       ? `${formatFileSize(item.receivedBytes)} / ${formatFileSize(item.totalBytes)}`
@@ -135,10 +145,15 @@ export function BackgroundTasksCard({
     };
   });
   if (recommendationAnalysis) {
+    const activeCount = recommendationAnalysis.active.length;
+    const waitingCount = Math.max(0, recommendationAnalysis.queued - activeCount);
     rows.unshift({
       id: "recommendation-analysis", title: "刷片推荐深度分析", kind: "刷片推荐",
-      state: "downloading", status: `剩余 ${recommendationAnalysis.queued} 部影片`,
-      meta: recommendationAnalysis.analyzing ? `正在分析 · 剩余 ${recommendationAnalysis.queued} 部` : `等待分析 · 剩余 ${recommendationAnalysis.queued} 部`,
+      state: recommendationAnalysis.analyzing ? "downloading" : "queued",
+      status: recommendationAnalysis.analyzing ? "深度分析中" : "等待分析",
+      meta: recommendationAnalysis.analyzing
+        ? `正在提取画面、声音与字幕信号 · ${activeCount} 部并行处理 · ${waitingCount} 部等待`
+        : `${recommendationAnalysis.queued} 部影片等待处理`,
       percent: null, taskType: "recommendation",
     });
   }
@@ -214,12 +229,29 @@ export function BackgroundTasksCard({
             </div>
           ) : null}
           {visibleRows.map((row) => (
-            <div className={`media-download-row is-${row.state}`} key={row.id} role="group" aria-label={`${row.kind}，${row.title}，${row.status}`}>
+            <div className={`media-download-row is-${row.state}${row.taskType === "recommendation" ? " media-recommendation-row" : ""}`} key={row.id} role="group" aria-label={`${row.kind}，${row.title}，${row.status}`}>
               <div className="media-download-title-line">
                 <strong className="media-download-title">{row.title}</strong>
-                {row.percent === null ? null : <span className="media-download-percent">{row.percent}%</span>}
+                {row.taskType === "recommendation" ? (
+                  <span className="media-recommendation-status"><Sparkles size={12} aria-hidden="true" />{row.status}</span>
+                ) : row.percent === null ? null : <span className="media-download-percent">{row.percent}%</span>}
               </div>
               <div className="media-download-meta">{row.kind} · {row.meta}</div>
+              {row.taskType === "recommendation" && recommendationAnalysis ? (
+                <div className="media-recommendation-detail">
+                  {recommendationAnalysis.active.length ? (
+                    <div className="media-recommendation-current" title={recommendationAnalysis.active.map((item) => item.title).join("、")}>
+                      <span>当前 · 已运行 {formatAnalysisElapsed(Math.min(...recommendationAnalysis.active.map((item) => item.startedAt)))}</span>
+                      <strong>{recommendationAnalysis.active.map((item) => item.title).join("、")}</strong>
+                    </div>
+                  ) : null}
+                  <div className="media-recommendation-stats" aria-label={`已完成 ${recommendationAnalysis.analyzed} 部，处理中 ${recommendationAnalysis.active.length} 部，待处理 ${Math.max(0, recommendationAnalysis.queued - recommendationAnalysis.active.length)} 部`}>
+                    <span><strong>{recommendationAnalysis.analyzed}</strong> 已完成</span>
+                    <span><strong>{recommendationAnalysis.active.length}</strong> 处理中</span>
+                    <span><strong>{Math.max(0, recommendationAnalysis.queued - recommendationAnalysis.active.length)}</strong> 待处理</span>
+                  </div>
+                </div>
+              ) : null}
               {row.percent === null ? null : (
                 <div className="media-download-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percent} aria-label={`${row.kind}进度`}>
                   <div className="media-download-progress-fill" style={{ width: `${row.percent}%` }} />

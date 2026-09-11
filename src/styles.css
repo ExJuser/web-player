@@ -7933,6 +7933,13 @@ button {
     var(--color-surface-2);
 }
 
+.media-recommendation-row {
+  border-color: color-mix(in srgb, var(--accent-primary) 26%, transparent);
+  background:
+    linear-gradient(112deg, color-mix(in srgb, var(--accent-primary) 7%, transparent), transparent 64%),
+    var(--color-surface-2);
+}
+
 .media-download-title-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -7974,6 +7981,71 @@ button {
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
+}
+
+.media-recommendation-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+  color: var(--accent-primary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.media-recommendation-detail {
+  display: grid;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+}
+
+.media-recommendation-current {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.media-recommendation-current strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-recommendation-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.media-recommendation-stats span {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.media-recommendation-stats strong {
+  color: var(--color-text-primary);
+  font-family: var(--font-data);
+  font-size: 13px;
 }
 
 .media-download-meta {
@@ -8039,6 +8111,14 @@ button {
   border-color: color-mix(in srgb, var(--accent-primary) 36%, #d7e0ea);
   background:
     linear-gradient(110deg, color-mix(in srgb, var(--accent-primary) 8%, transparent), transparent 58%),
+    #f8fafc;
+}
+
+.app-shell.theme-light .media-recommendation-row,
+:root[data-theme="light"] .media-recommendation-row {
+  border-color: color-mix(in srgb, var(--accent-primary) 28%, #d7e0ea);
+  background:
+    linear-gradient(112deg, color-mix(in srgb, var(--accent-primary) 7%, transparent), transparent 64%),
     #f8fafc;
 }
 

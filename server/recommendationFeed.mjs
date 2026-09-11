@@ -514,6 +514,7 @@ export function createRecommendationFeedService({
   let cachePromise;
   const queuedVideoIds = new Set();
   const analysisQueue = [];
+  const activeAnalyses = new Map();
   let isAnalyzing = false;
   let sortedSnapshot = null;
   let storeSnapshot = null;
@@ -637,6 +638,10 @@ export function createRecommendationFeedService({
       await Promise.all(Array.from({ length: ANALYSIS_CONCURRENCY }, async () => {
         while (analysisQueue.length) {
           const task = analysisQueue.shift();
+          activeAnalyses.set(task.video.id, {
+            title: path.basename(task.video.name, path.extname(task.video.name)),
+            startedAt: Date.now(),
+          });
           try {
             const cache = await loadCache();
             const fingerprint = videoFingerprint(task.video);
@@ -683,6 +688,7 @@ export function createRecommendationFeedService({
               // 失败标记写入失败不影响当前循环。
             }
           } finally {
+            activeAnalyses.delete(task.video.id);
             queuedVideoIds.delete(task.video.id);
           }
         }
@@ -877,7 +883,12 @@ export function createRecommendationFeedService({
         mode: normalizedMode,
         items,
         nextCursor: page.length ? String(start + page.length) : null,
-        analysis: { queued: queuedVideoIds.size, analyzing: isAnalyzing },
+        analysis: {
+          analyzed: Object.values(cache.segments).filter((segment) => !segment.analysisPending && !segment.analysisFailedAt).length,
+          queued: queuedVideoIds.size,
+          analyzing: isAnalyzing,
+          active: Array.from(activeAnalyses.values()),
+        },
       };
     },
 
@@ -929,7 +940,12 @@ export function createRecommendationFeedService({
     async getStatus() {
       const cache = await loadCache();
       const analyzed = Object.values(cache.segments).filter((segment) => !segment.analysisPending && !segment.analysisFailedAt).length;
-      return { analyzed, queued: queuedVideoIds.size, analyzing: isAnalyzing };
+      return {
+        analyzed,
+        queued: queuedVideoIds.size,
+        analyzing: isAnalyzing,
+        active: Array.from(activeAnalyses.values()),
+      };
     },
   };
 }
