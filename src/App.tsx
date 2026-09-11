@@ -145,6 +145,7 @@ import type {
   VideoRatingStore,
   VideoTagStore,
   VideoVersionRelationGroup,
+  VideoVersionRole,
 } from "./playerTypes";
 import {
   addActorNamesToSelection,
@@ -353,6 +354,7 @@ import { formatTagExplorerSearchQuery, matchesTagExplorerSelection, type TagExpl
 import type { PlaylistSearchRecord } from "./playerPlaylistSearch";
 import { useLibrarySearch } from "./useLibrarySearch";
 import {
+  createVideoVersionFileName,
   createVideoVersionGroups,
   createVideoVersionPlaylistMetaByVideoId,
 } from "./videoVersionUtils";
@@ -4082,9 +4084,10 @@ export default function App() {
     [castController.session, clearPendingProgressSave, currentVideo, duration, updateProgress],
   );
 
-  const confirmRenameVideo = useCallback(async () => {
-    if (!videoRenameCandidate || isVideoRenamePending) return;
-    const video = videoRenameCandidate;
+  const confirmRenameVideo = useCallback(async (override?: { video: VideoItem; value: string; roleLabel: string }) => {
+    const video = override?.video ?? videoRenameCandidate;
+    const nextName = (override?.value ?? videoRenameValue).trim();
+    if (!video || isVideoRenamePending || !nextName) return;
     const playlistPageBeforeRename = visiblePlaylistPage;
     setVideoRenameError("");
     setIsVideoRenamePending(true);
@@ -4093,7 +4096,7 @@ export default function App() {
     skipNextPlaylistAutoScrollRef.current = true;
     try {
       if (!video.mediaRootId) throw new Error("当前视频缺少媒体库信息，无法定位磁盘文件。");
-      const result = await fetchJson<{ relativePath?: string }>("/api/media/video/rename", { method: "POST", body: JSON.stringify({ rootId: video.mediaRootId, relativePath: video.relativePath, newName: videoRenameValue }) });
+      const result = await fetchJson<{ relativePath?: string }>("/api/media/video/rename", { method: "POST", body: JSON.stringify({ rootId: video.mediaRootId, relativePath: video.relativePath, newName: nextName }) });
       if (!result.relativePath) throw new Error("重命名结果缺少影片路径。");
       const isRenamingCurrentVideo = currentVideoIdRef.current === video.id;
       const element = videoRef.current;
@@ -4108,7 +4111,7 @@ export default function App() {
       const renamedVideo: VideoItem = {
         ...video,
         id: createGlobalVideoId(video.mediaRootId, result.relativePath, video),
-        name: videoRenameValue.trim(),
+        name: nextName,
         relativePath: result.relativePath,
         url: `/api/media/${encodeURIComponent(video.mediaRootId)}/${result.relativePath.split("/").map((segment) => encodeURIComponent(segment)).join("/")}`,
       };
@@ -4138,7 +4141,7 @@ export default function App() {
         navigateAppRoute({ kind: "player", videoId: renamedVideo.id }, { replace: true });
       }
       setVideoRenameCandidate(null);
-      setMessage(`已重命名为《${videoRenameValue.trim()}》`);
+      setMessage(override ? `已标记为${override.roleLabel}并重命名为《${nextName}》` : `已重命名为《${nextName}》`);
       if (skipNextPlaylistAutoScrollTimerRef.current !== null) window.clearTimeout(skipNextPlaylistAutoScrollTimerRef.current);
       skipNextPlaylistAutoScrollTimerRef.current = window.setTimeout(() => {
         skipNextPlaylistAutoScrollRef.current = false;
@@ -4174,7 +4177,12 @@ export default function App() {
       preservedPlaylistPageRef.current = null;
       preservePlaylistPageDuringDataApplyRef.current = false;
     } catch (error) {
-      setVideoRenameError(error instanceof Error ? error.message : "重命名失败。");
+      const message = error instanceof Error ? error.message : "重命名失败。";
+      if (override) {
+        setVideoRenameCandidate(video);
+        setVideoRenameValue(nextName);
+      }
+      setVideoRenameError(message);
       preservedPlaylistPageRef.current = null;
       preservePlaylistPageDuringDataApplyRef.current = false;
       skipNextPlaylistAutoScrollRef.current = false;
@@ -4184,6 +4192,16 @@ export default function App() {
       setIsVideoRenamePending(false);
     }
   }, [applyPlayerDataStore, buildPlayerDataStore, clearPendingProgressSave, duration, fetchJson, isVideoRenamePending, navigateAppRoute, saveCurrentPlayerDataStore, updateProgress, updateVideoVersionRelationGroups, videoRenameCandidate, videoRenameValue, visiblePlaylistPage]);
+
+  const markVideoVersion = useCallback((video: VideoItem, role: VideoVersionRole) => {
+    const nextName = createVideoVersionFileName(video.name, role);
+    const roleLabel = role === "edit" ? "剪辑版" : role === "restored" ? "修复版" : "原版";
+    if (nextName === video.name) {
+      setMessage(`《${video.name}》已经是${roleLabel}命名。`);
+      return;
+    }
+    void confirmRenameVideo({ video, value: nextName, roleLabel });
+  }, [confirmRenameVideo]);
 
   const {
     hideTimelinePreview,
@@ -8236,6 +8254,7 @@ export default function App() {
           }}
           onDeleteVideo={requestDeleteVideo}
           onRenameVideo={requestRenameVideo}
+          onMarkVideoVersion={markVideoVersion}
           onFavoriteToggle={toggleFavorite}
           onOpenBangumiSubject={openBangumiSubject}
           onOpenRating={openVideoRatingDialog}

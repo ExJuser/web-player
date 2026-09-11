@@ -21,6 +21,7 @@ import type {
   VideoStatsStore,
   VideoTagStore,
   VideoVersionRelationMember,
+  VideoVersionRole,
 } from "./playerTypes";
 import { VideoSearchView } from "./VideoSearchView";
 import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearchModel";
@@ -120,6 +121,7 @@ type PlaylistPanelProps = {
   onCopyPath: (video: VideoItem, localPath: string) => void;
   onDeleteVideo: (video: VideoItem) => void;
   onRenameVideo: (video: VideoItem) => void;
+  onMarkVideoVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onOpenBangumiSubject: () => void;
   onOpenRating: (video: VideoItem) => void;
@@ -238,6 +240,7 @@ export function PlaylistPanel({
   onCopyPath,
   onDeleteVideo,
   onRenameVideo,
+  onMarkVideoVersion,
   onFavoriteToggle,
   onOpenBangumiSubject,
   onOpenRating,
@@ -411,6 +414,7 @@ export function PlaylistPanel({
         onCopyPath={onCopyPath}
         onDelete={onDeleteVideo}
         onRename={onRenameVideo}
+        onMarkVersion={onMarkVideoVersion}
         onFavoriteToggle={onFavoriteToggle}
         onOpenRating={onOpenRating}
         onOpenTagEditor={onOpenTagEditor}

@@ -63,6 +63,15 @@ export function parseVideoVersion(fileName: string): { baseName: string; kind: V
   return null;
 }
 
+export function createVideoVersionFileName(fileName: string, role: VideoVersionRole) {
+  const extensionIndex = fileName.lastIndexOf(".");
+  const extension = extensionIndex > 0 ? fileName.slice(extensionIndex) : "";
+  const stem = extensionIndex > 0 ? fileName.slice(0, extensionIndex) : fileName;
+  const baseName = parseVideoVersion(fileName)?.baseName ?? stem;
+  const suffix = role === "edit" ? "-edit" : role === "restored" ? ".restored" : "";
+  return `${baseName}${suffix}${extension}`;
+}
+
 function createGroupKey(video: VersionedVideo, baseName: string) {
   return [video.mediaRootId ?? "", getParentPath(video.relativePath), baseName]
     .map((part) => part.toLocaleLowerCase())

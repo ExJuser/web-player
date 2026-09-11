@@ -1,9 +1,9 @@
-import { CheckCircle2, ChevronDown, Copy, FilePenLine, Heart, MoreHorizontal, Play, RotateCcw, Star, Tags, Trash2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, Copy, FilePenLine, Film, Heart, MoreHorizontal, Play, RotateCcw, Scissors, Star, Tags, Trash2, Wrench } from "lucide-react";
 import { memo, useCallback, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
 import { formatFileSize, formatModifiedTime, formatTime } from "./playerFormatUtils";
-import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore, VideoVersionRelationMember } from "./playerTypes";
+import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore, VideoVersionRelationMember, VideoVersionRole } from "./playerTypes";
 import { createVideoStatsKey, formatNfoReleaseDate, type DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
@@ -35,6 +35,7 @@ type PlaylistItemCardProps = {
   onCopyPath: (video: VideoItem, localPath: string) => void;
   onDelete: (video: VideoItem) => void;
   onRename: (video: VideoItem) => void;
+  onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onOpenRating: (video: VideoItem) => void;
   onOpenTagEditor: (video: VideoItem) => void;
@@ -72,6 +73,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   onCopyPath,
   onDelete,
   onRename,
+  onMarkVersion,
   onFavoriteToggle,
   onOpenRating,
   onOpenTagEditor,
@@ -216,6 +218,19 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
                 </div>
               ) : null}
               <button type="button" onClick={() => onRename(video)}><FilePenLine size={15} />重命名影片</button>
+            </div>
+            <div className="episode-action-group" aria-label="影片版本标记">
+              <button type="button" onClick={() => onMarkVersion(video, "edit")} disabled={versionMeta?.role === "edit"}>
+                <Scissors size={15} />标记为剪辑版
+              </button>
+              <button type="button" onClick={() => onMarkVersion(video, "restored")} disabled={versionMeta?.role === "restored"}>
+                <Wrench size={15} />标记为修复版
+              </button>
+              <button type="button" onClick={() => onMarkVersion(video, "original")} disabled={!versionMeta || versionMeta.role === "original"}>
+                <Film size={15} />恢复为原版
+              </button>
+            </div>
+            <div className="episode-action-group">
               <button type="button" onClick={() => onFavoriteToggle(video)}>
                 <Heart size={15} fill={isFavorite ? "currentColor" : "none"} />
                 {isFavorite ? "取消收藏" : "收藏影片"}

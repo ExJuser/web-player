@@ -10,6 +10,7 @@ import type {
   VideoRatingStore,
   VideoTagStore,
   VideoVersionRelationMember,
+  VideoVersionRole,
 } from "./playerTypes";
 import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
@@ -53,6 +54,7 @@ type PlaylistVideoListProps = {
   onCopyPath: (video: VideoItem, localPath: string) => void;
   onDelete: (video: VideoItem) => void;
   onRename: (video: VideoItem) => void;
+  onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onClearSearch: () => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onOpenRating: (video: VideoItem) => void;
@@ -100,6 +102,7 @@ export function PlaylistVideoList({
   onCopyPath,
   onDelete,
   onRename,
+  onMarkVersion,
   onClearSearch,
   onFavoriteToggle,
   onOpenRating,
@@ -193,6 +196,7 @@ export function PlaylistVideoList({
             onCopyPath={onCopyPath}
             onDelete={onDelete}
             onRename={onRename}
+            onMarkVersion={onMarkVersion}
             onFavoriteToggle={onFavoriteToggle}
             onOpenRating={onOpenRating}
             onOpenTagEditor={onOpenTagEditor}
