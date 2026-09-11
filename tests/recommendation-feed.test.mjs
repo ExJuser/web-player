@@ -604,6 +604,67 @@ test("startLibraryUpgrade analyzes the whole library after the current page is d
   assert.equal(status.upgrade, null, "升级跑完后不应再挂着升级列表");
 });
 
+test("upgrade progress counts finished videos instead of dispatched ones", async () => {
+  const videos = Array.from({ length: 7 }, (_unused, index) => ({
+    id: `root:v${index}`,
+    mediaRootId: "root",
+    relativePath: `v${index}.mp4`,
+    name: `v${index}.mp4`,
+    size: 1,
+    lastModified: 1,
+    url: `/media/v${index}.mp4`,
+  }));
+  const recommendationCache = { segments: {}, feedback: {} };
+  let releaseProbes = () => {};
+  const gate = new Promise((resolve) => { releaseProbes = resolve; });
+  let isGated = true;
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: (_config, _rootId, relativePath) => relativePath,
+    runProcess: async (command, _args, options) => {
+      if (command === "ffprobe") {
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }] });
+      }
+      // 把第一批探针停在半路，好在"正在分析、但一部都还没处理完"的时刻观察状态。
+      if (isGated) await gate;
+      options?.onStderr?.(Buffer.from("lavfi.scene_score=0.600000\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  const started = await service.startLibraryUpgrade({ mode: "anime" });
+  assert.equal(started.upgrade.total, videos.length);
+  for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+
+  const midFlight = await service.getStatus();
+  assert.equal(midFlight.analyzing, true);
+  assert.equal(midFlight.active.length, 2, "并发上限 2");
+  // 旧口径用"已派发数"当分子，这一刻会显示 done=6/7，看起来像已经做完 6 部，其实一部都没完成。
+  assert.equal(midFlight.upgrade.done, 0, "进度分子只能统计真正处理完的影片");
+  assert.ok(midFlight.queued > 0);
+
+  isGated = false;
+  releaseProbes();
+  for (let turn = 0; turn < 400 && countAnalyzed(recommendationCache) < videos.length; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  const finished = await service.getStatus();
+  assert.equal(finished.analyzed, videos.length);
+  assert.equal(finished.upgrade, null, "全部处理完才收起升级状态");
+});
+
 test("pausing interrupts in-flight probes without marking videos as failed, and resume finishes the sweep", async () => {
   const videos = Array.from({ length: 6 }, (_unused, index) => ({
     id: `root:v${index}`,

@@ -1008,6 +1008,9 @@ export function createRecommendationFeedService({
             // 只有"同一轮"的中断是暂停，要放回队首；取消会换 runId，此时不能再让它冒出来。
             if (interrupted && runId === analysisRunId) analysisQueue.unshift(task);
             else queuedVideoIds.delete(task.video.id);
+            // 升级进度按"真正处理完"计数：以前用 index（已派发数），批次入队时就 +6，
+            // 于是进度会卡住再跳 6 格，看起来像卡死；中断（暂停/取消）不算处理完，恢复后要重跑。
+            if (!interrupted) markSweepTaskFinished(task.video.id);
           }
         }
       }));
@@ -1101,11 +1104,36 @@ export function createRecommendationFeedService({
       .filter((video) => rootIds.has(video.mediaRootId))
       .filter((video) => !cache.feedback[video.id]?.dismissed)
       .filter((video) => needsAnalysis(video, cache.segments[video.id], unanalyzable));
-    upgradeSweep = { mode, config, scan, store, cache, videos, index: 0, startedAt: Date.now() };
+    // index = 下一个待派发；doneIds = 已处理完的影片（成功或失败都算处理完，中断不算）。
+    // 用 id 集合而不是计数器：升级列表里可能混着"当前页/重试"已经排过队的影片，
+    // 那些任务不是 background，收尾时也要算进来，否则进度永远差几部、升级行一旦挂上就消不掉。
+    upgradeSweep = {
+      mode,
+      config,
+      scan,
+      store,
+      cache,
+      videos,
+      index: 0,
+      doneIds: new Set(),
+      videoIds: new Set(videos.map((video) => video.id)),
+      startedAt: Date.now(),
+    };
     return videos.length;
   };
 
-  /** 队列空了就从升级列表继续补一批（标记 background：这批要在播放时让路）；列表取完则升级结束。 */
+  /** 一部升级影片处理完（成功或失败都算）：全部处理完才收起升级状态。 */
+  const markSweepTaskFinished = (videoId) => {
+    const sweep = upgradeSweep;
+    if (!sweep || !sweep.videoIds.has(videoId) || sweep.doneIds.has(videoId)) return;
+    sweep.doneIds.add(videoId);
+    // 不能只看 index：index 取完时最后一批可能还在跑，那时收起状态会让"全库升级 N/M"提前消失。
+    if (sweep.index >= sweep.videos.length && sweep.doneIds.size >= sweep.videos.length) {
+      upgradeSweep = null;
+    }
+  };
+
+  /** 队列空了就从升级列表继续补一批（标记 background：这批要在播放时让路）；列表取完则不再补。 */
   const refillAnalysisQueue = () => {
     if (!upgradeSweep) return;
     const { config, scan, store, cache, videos } = upgradeSweep;
@@ -1113,10 +1141,12 @@ export function createRecommendationFeedService({
     while (upgradeSweep.index < videos.length && batch.length < UPGRADE_BATCH_SIZE) {
       const video = videos[upgradeSweep.index];
       upgradeSweep.index += 1;
-      if (queuedVideoIds.has(video.id)) continue;
+      if (queuedVideoIds.has(video.id)) {
+        // 已经因为别的入口在队列里：不重复排队，但也不能算"处理完"，交给那一条任务收尾。
+        continue;
+      }
       batch.push({ config, scan, store, video, feedback: cache.feedback[video.id], background: true });
     }
-    if (upgradeSweep.index >= videos.length) upgradeSweep = null;
     if (batch.length) queueAnalysis(batch);
   };
 
@@ -1139,7 +1169,7 @@ export function createRecommendationFeedService({
       // 暂停/让路都必须让界面说得出原因，否则看起来就是"卡住了"。
       yieldReason: analysisPaused || !analysisQueue.length ? "" : yieldReasonFor(analysisQueue[0]),
       upgrade: upgradeSweep
-        ? { mode: upgradeSweep.mode, total: upgradeSweep.videos.length, done: upgradeSweep.index, startedAt: upgradeSweep.startedAt }
+        ? { mode: upgradeSweep.mode, total: upgradeSweep.videos.length, done: upgradeSweep.doneIds.size, startedAt: upgradeSweep.startedAt }
         : null,
     };
   };
