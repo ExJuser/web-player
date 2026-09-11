@@ -28,7 +28,7 @@ type UseCompatibleMediaControllerOptions = {
   setCompatibleMediaTask: Dispatch<SetStateAction<CompatibleMediaTaskState | null>>;
   setCompatibleMediaVideoId: Dispatch<SetStateAction<string | null>>;
   setIsDeletingCompatibleMedia: Dispatch<SetStateAction<boolean>>;
-  setMessage: Dispatch<SetStateAction<string>>;
+  setMessage: (message: string) => void;
   setPlaybackSourceChoices: Dispatch<SetStateAction<Record<string, PlaybackSourceChoice>>>;
   updateVideoPlayability: (videoId: string, playability: NonNullable<VideoItem["playability"]>) => void;
 };

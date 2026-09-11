@@ -2129,6 +2129,92 @@ button {
   display: none;
 }
 
+/* 全局提示条：挂在顶栏与视图内容之间的信息轨里，属于布局流，
+   因此任何视图（首页/看图/千图/刷片/播放器）都看得到，也不会覆盖视频画面。 */
+.app-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  margin: 0 0 4px;
+  border: 1px solid rgba(223, 231, 230, 0.16);
+  border-radius: 8px;
+  padding: 5px 8px 5px 12px;
+  background: rgba(223, 231, 230, 0.06);
+  color: var(--text-secondary, #c6d0d4);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.app-notice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.app-notice-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.app-notice-close:hover,
+.app-notice-close:focus-visible {
+  border-color: rgba(223, 231, 230, 0.24);
+  background: rgba(223, 231, 230, 0.1);
+}
+
+.app-notice.is-warning {
+  border-color: rgba(217, 166, 90, 0.4);
+  background: rgba(217, 166, 90, 0.1);
+  color: #e0c391;
+}
+
+.app-notice.is-error {
+  border-color: rgba(214, 122, 106, 0.45);
+  background: rgba(214, 122, 106, 0.12);
+  color: #ecb2a6;
+}
+
+.app-shell.theme-light .app-notice,
+:root[data-theme="light"] .app-notice {
+  border-color: rgba(23, 33, 42, 0.16);
+  background: rgba(23, 33, 42, 0.05);
+  color: #33424d;
+}
+
+.app-shell.theme-light .app-notice.is-warning,
+:root[data-theme="light"] .app-notice.is-warning {
+  border-color: rgba(169, 108, 32, 0.38);
+  background: rgba(169, 108, 32, 0.1);
+  color: #8a5a1d;
+}
+
+.app-shell.theme-light .app-notice.is-error,
+:root[data-theme="light"] .app-notice.is-error {
+  border-color: rgba(176, 74, 58, 0.42);
+  background: rgba(176, 74, 58, 0.1);
+  color: #9c3b2c;
+}
+
+.app-shell.theme-light .app-notice-close:hover,
+.app-shell.theme-light .app-notice-close:focus-visible,
+:root[data-theme="light"] .app-notice-close:hover,
+:root[data-theme="light"] .app-notice-close:focus-visible {
+  border-color: rgba(23, 33, 42, 0.24);
+  background: rgba(23, 33, 42, 0.08);
+}
+
 .app-shell.cinema-mode .player-frame {
   width: 100%;
   height: 100%;

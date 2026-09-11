@@ -1,5 +1,6 @@
 import {
   FolderOpen,
+  X,
 } from "lucide-react";
 import {
   lazy,
@@ -254,6 +255,7 @@ import {
   type DuplicateDetectionProgress,
   type DuplicateVideoGroup,
 } from "./playerMediaUtils";
+import { preserveUnreadableRootItems } from "./mediaLibraryMerge";
 import {
   createPersistedDuplicateDetectionResult,
   pruneDuplicateDetectionsForVideos,
@@ -493,6 +495,24 @@ const playlistResizeMaxWidth = 560;
 const playlistAutoFitMinWidth = 280;
 const serverPhotoAlbumCacheRootId = "server-photo-albums";
 const homeFavoriteBatchSize = 10;
+
+/** 无当前影片时顶部信息轨与播放器占位显示的默认文案，不属于"事件"，不弹全局提示条。 */
+const DEFAULT_APP_MESSAGE = "新增一个媒体库开始播放";
+
+type AppNoticeTone = "info" | "warning" | "error";
+
+type AppNotice = {
+  id: number;
+  text: string;
+  tone: AppNoticeTone;
+};
+
+/** 提示条自动消失时长：错误留久一点，让用户有机会读到原因。 */
+const noticeDismissDelayMs: Record<AppNoticeTone, number> = {
+  info: 5_000,
+  warning: 9_000,
+  error: 16_000,
+};
 
 type PlaylistArchiveTabKind = "library" | "search" | "favorites" | "duplicate" | "version" | "rating" | "tag";
 
@@ -1013,7 +1033,31 @@ export default function App() {
     updateMediaRootLabelPromptValue,
   } = useMediaRootPrompts();
   const [skipFolderAccessPrompt, setSkipFolderAccessPrompt] = useState(defaultPlayerSettings.skipFolderAccessPrompt);
-  const [message, setMessage] = useState("新增一个媒体库开始播放");
+  const [message, setMessageState] = useState<string>(DEFAULT_APP_MESSAGE);
+  const [appNotice, setAppNotice] = useState<AppNotice | null>(null);
+  /**
+   * 全局提示条状态。以前所有"扫描失败/保存失败/下载完成"都只写进 message，
+   * 而 message 只在播放器子树里渲染（首页视图会把整棵播放器子树 display:none），
+   * 于是首页上的一切成败都没有可见通道。现在事件型消息同时进这条提示条。
+   */
+  const appNoticeIdRef = useRef(0);
+  const notify = useCallback((text: string, tone: AppNoticeTone = "info") => {
+    if (!text) return;
+    appNoticeIdRef.current += 1;
+    setAppNotice({ id: appNoticeIdRef.current, text, tone });
+  }, []);
+  const setMessage = useCallback((text: string, tone: AppNoticeTone = "info") => {
+    setMessageState(text);
+    // 初始占位文案不是事件，不要弹提示条。
+    if (text && text !== DEFAULT_APP_MESSAGE) notify(text, tone);
+  }, [notify]);
+  useEffect(() => {
+    if (!appNotice) return;
+    const timerId = window.setTimeout(() => {
+      setAppNotice((current) => (current?.id === appNotice.id ? null : current));
+    }, noticeDismissDelayMs[appNotice.tone]);
+    return () => window.clearTimeout(timerId);
+  }, [appNotice]);
   const {
     doubleClickFeedback,
     playerOverlayFeedback,
@@ -1876,7 +1920,7 @@ export default function App() {
       actorProfiles: nextProfiles,
       actorTagDefinitions: nextDefinitions,
       videoActorOverrides: nextOverrides,
-    }).catch(() => setMessage("演员数据保存失败。"));
+    }).catch(() => setMessage("演员数据保存失败。", "error"));
   }, [actorProfilesRef, actorTagDefinitionsRef, saveCurrentPlayerDataStore, videoActorOverridesRef]);
   const addTagEditorActorTags = useCallback((tags: string[], force = false) => {
     if (!tagEditorVideo) return;
@@ -3089,7 +3133,7 @@ export default function App() {
         });
       })
       .catch(() => {
-        if (!isCancelled) setMessage("无法读取字幕文件，请确认字幕格式后重试。");
+        if (!isCancelled) setMessage("无法读取字幕文件，请确认字幕格式后重试。", "error");
       });
 
     return () => {
@@ -3691,9 +3735,13 @@ export default function App() {
         nextDataStore = migrateMovedVideoData(nextDataStore, rootResult.videos);
       }
 
-      const nextVideos = mergeVideoRuntimeState(scan.videos, videosRef.current);
+      // 读不到的媒体根本次返回 0 个视频：直接换成 scan.videos 会把用户正在用的媒体库静默清空，
+      // 所以保留这些媒体根的既有条目并说明原因。
+      const preservedVideos = preserveUnreadableRootItems(scan.videos, videosRef.current, scan.metadata.mediaRoots);
+      const preservedSubtitles = preserveUnreadableRootItems(scan.subtitles, subtitlesRef.current, scan.metadata.mediaRoots);
+      const nextVideos = mergeVideoRuntimeState([...scan.videos, ...preservedVideos], videosRef.current);
       const nextSubtitles = await Promise.all(
-        scan.subtitles.map(async (subtitle) => ({
+        [...scan.subtitles, ...preservedSubtitles].map(async (subtitle) => ({
           ...subtitle,
           url: await createSubtitleUrl(subtitle),
         })),
@@ -3742,12 +3790,15 @@ export default function App() {
         performance.measure("startup:home-interactive", "startup:scan-start", "startup:home-interactive");
       });
       setMessage(
-        nextVideos.length
-          ? `已加载全局媒体库 ${nextVideos.length} 个视频，已过滤 ${scan.filteredSmallVideos} 个小文件或特殊命名视频`
-          : "没有可自动扫描的媒体文件；浏览器媒体库可能需要配置本机路径或重新授权。",
+        preservedVideos.length
+          ? `已加载全局媒体库 ${nextVideos.length} 个视频；其中 ${preservedVideos.length} 个来自读不到的媒体库，已保留列表条目（需配置本机路径或重新授权）。`
+          : nextVideos.length
+            ? `已加载全局媒体库 ${nextVideos.length} 个视频，已过滤 ${scan.filteredSmallVideos} 个小文件或特殊命名视频`
+            : "没有可自动扫描的媒体文件；浏览器媒体库可能需要配置本机路径或重新授权。",
+        preservedVideos.length || nextVideos.length ? "info" : "warning",
       );
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "扫描全局媒体库失败。");
+      setMessage(error instanceof Error ? error.message : "扫描全局媒体库失败。", "error");
     } finally {
       setIsScanning(false);
     }
@@ -3846,7 +3897,7 @@ export default function App() {
       setActorCoverVersions((versions) => ({ ...versions, [actorId]: (versions[actorId] ?? 0) + 1 }));
       setMessage("演员独立封面已保存。");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "演员封面保存失败。");
+      setMessage(error instanceof Error ? error.message : "演员封面保存失败。", "error");
     } finally {
       setActorCoverPendingAction(null);
     }
@@ -3859,7 +3910,7 @@ export default function App() {
       setActorCoverVersions((versions) => ({ ...versions, [actorId]: (versions[actorId] ?? 0) + 1 }));
       setMessage("演员独立封面已移除。");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "演员封面移除失败。");
+      setMessage(error instanceof Error ? error.message : "演员封面移除失败。", "error");
     } finally {
       setActorCoverPendingAction(null);
     }
@@ -3872,7 +3923,7 @@ export default function App() {
       setActorCoverVersions((versions) => ({ ...versions, [actorId]: (versions[actorId] ?? 0) + 1 }));
       setMessage("上传的演员独立封面已保存。");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "演员封面上传失败。");
+      setMessage(error instanceof Error ? error.message : "演员封面上传失败。", "error");
     } finally {
       setActorCoverPendingAction(null);
     }
@@ -3979,7 +4030,7 @@ export default function App() {
       await navigator.clipboard.writeText(localPath);
       setMessage(`已复制《${video.name}》的完整路径：${localPath}`);
     } catch {
-      setMessage("复制路径失败，请检查浏览器剪贴板权限。");
+      setMessage("复制路径失败，请检查浏览器剪贴板权限。", "warning");
     }
   }, [setMessage]);
 
@@ -5620,7 +5671,7 @@ export default function App() {
           if (options?.remember) {
             await clearRecentFolderHandle().catch(() => undefined);
           }
-          setMessage("需要允许写入文件夹，才能在本地保存播放进度。");
+          setMessage("需要允许写入文件夹，才能在本地保存播放进度。", "warning");
           return;
         }
 
@@ -5635,7 +5686,7 @@ export default function App() {
           return;
         }
         if (!nextMediaRootId) {
-          setMessage("无法匹配媒体根，请重新添加媒体库。");
+          setMessage("无法匹配媒体根，请重新添加媒体库。", "error");
           return;
         }
         setVideoSearchQuery("");
@@ -6141,7 +6192,7 @@ export default function App() {
       isMainVideoLoadingRef.current = false;
       setIsMainVideoLoading(false);
       pendingAutoPlayVideoIdRef.current = null;
-      setMessage("视频加载失败，请确认文件仍可访问。");
+      setMessage("视频加载失败，请确认文件仍可访问。", "error");
     };
 
     element.addEventListener("loadedmetadata", handleLoadedMetadata, { once: true });
@@ -6401,7 +6452,7 @@ export default function App() {
       });
       setMediaProcessingTask((current) => toMediaProcessingTaskState(result.task, current));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "高能片段识别失败。");
+      setMessage(error instanceof Error ? error.message : "高能片段识别失败。", "error");
     } finally {
       setIsHighlightAnalysisLoading(false);
     }
@@ -7524,7 +7575,7 @@ export default function App() {
       await savePlayerVideoHighlights(video.id, nextHighlights);
       showPlayerOverlayFeedback("已调整高能片段边界");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "调整高能片段边界失败。");
+      setMessage(error instanceof Error ? error.message : "调整高能片段边界失败。", "error");
     }
   }, [currentVideo, setMessage, showPlayerOverlayFeedback]);
 
@@ -7546,7 +7597,7 @@ export default function App() {
       await savePlayerVideoEditSegments(video.id, nextSegments);
       showPlayerOverlayFeedback("已调整剪辑片段边界");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "调整剪辑片段边界失败。");
+      setMessage(error instanceof Error ? error.message : "调整剪辑片段边界失败。", "error");
     }
   }, [currentVideo, setMessage, showPlayerOverlayFeedback]);
 
@@ -7757,6 +7808,16 @@ export default function App() {
           onManageVersions={openVideoVersionRelationDialog}
           onSelectVersion={selectVideoVersion}
         />
+
+        {/* 全局提示条挂在顶栏与视图内容之间的信息轨里，属于布局流，不会覆盖视频画面。
+            只在非播放器视图渲染：播放器帧高度是固定值（--player-frame-height），
+            在它上面插一行会把画面挤出容器；看图沉浸式阅读也要求不保留额外占位。 */}
+        {appNotice && isNonPlayerViewVisible && !isPhotoImmersive ? (
+          <div className={`app-notice is-${appNotice.tone}`} role="status" aria-live="polite">
+            <span className="app-notice-text">{appNotice.text}</span>
+            <button type="button" className="app-notice-close" onClick={() => setAppNotice(null)} aria-label="关闭提示"><X size={14} /></button>
+          </div>
+        ) : null}
 
         {isHomeViewVisible ? (
           <section className="home-dashboard" aria-label="继续观看首页">

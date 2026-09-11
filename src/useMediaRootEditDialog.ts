@@ -20,7 +20,7 @@ type UseMediaRootEditDialogParams = {
   localConfigRef: MutableRefObject<LocalConfig | null>;
   setLocalConfig: Dispatch<SetStateAction<LocalConfig | null>>;
   setMediaRootStatuses: Dispatch<SetStateAction<PlayerMediaRootStatus[]>>;
-  setMessage: Dispatch<SetStateAction<string>>;
+  setMessage: (message: string) => void;
 };
 
 function serverPathForRoot(root: LocalMediaRoot) {
