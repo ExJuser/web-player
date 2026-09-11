@@ -64,6 +64,8 @@ export type RecommendationFeedResponse = {
     outdated: number;
     /** 分析失败并处于退避重试中的影片数。 */
     failed: number;
+    /** 所在目录服务端读不到（浏览器授权目录未绑定本机路径）、重试也不会成功的影片数。 */
+    unavailable: number;
     queued: number;
     analyzing: boolean;
     active: Array<{ title: string; startedAt: number }>;

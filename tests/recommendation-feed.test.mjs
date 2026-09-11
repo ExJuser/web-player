@@ -478,6 +478,109 @@ test("upgrade sweep keeps analyzing the whole library after the current page is 
   assert.equal(status.queued, 0, "升级完成后不应留下待处理项");
 });
 
+test("a video whose probes never produce picture data is failed, not marked analyzed", async () => {
+  const video = {
+    id: "root:v",
+    mediaRootId: "root",
+    relativePath: "v.mp4",
+    name: "v.mp4",
+    size: 1,
+    lastModified: 1,
+    url: "/media/v.mp4",
+  };
+  const recommendationCache = { segments: {}, feedback: {} };
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: () => "",
+    runProcess: async (command, _args, options) => {
+      if (command === "ffprobe") {
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }, { codec_type: "audio" }] });
+      }
+      // ffmpeg "跑完了"但没有任何 scene_score 样本：等价于解码失败/输出格式不符。
+      options?.onStderr?.(Buffer.from("some unrelated ffmpeg banner output\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos: [video],
+      subtitles: [],
+    }),
+  });
+
+  await service.getFeed({ mode: "anime", limit: 1 });
+  for (let turn = 0; turn < 50 && !recommendationCache.segments[video.id]?.analysisFailedAt; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  const stored = recommendationCache.segments[video.id];
+  assert.ok(stored?.analysisFailedAt, "拿不到画面数据的分析必须记失败，而不是产出一个零分片段池冒充'已完成'");
+  assert.ok(!stored.pool, "失败的分析不得留下片段池");
+  assert.match(stored.analysisError, /信号提取失败/);
+  const status = await service.getStatus();
+  assert.equal(status.analyzed, 0);
+  assert.equal(status.failed, 1);
+});
+
+test("videos in media roots the server cannot read are skipped and reported instead of retried forever", async () => {
+  const videos = [
+    { id: "root:a", mediaRootId: "root", relativePath: "a.mp4", name: "a.mp4", size: 1, lastModified: 1, url: "/media/a.mp4" },
+    { id: "browser:b", mediaRootId: "browser", relativePath: "b.mp4", name: "b.mp4", size: 1, lastModified: 1, url: "/media/b.mp4" },
+  ];
+  const recommendationCache = {
+    segments: {
+      "root:a": { fingerprint: "root:a|1|1|2", startTime: 100, endTime: 152, duration: 600, source: "signals", reasons: [] },
+      "browser:b": { fingerprint: "browser:b|1|1|2", startTime: 100, endTime: 152, duration: 600, source: "signals", reasons: [] },
+    },
+    feedback: {},
+  };
+  const probeCalls = [];
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: (_config, _rootId, relativePath) => relativePath,
+    runProcess: async (command, args, options) => {
+      if (command === "ffprobe") {
+        probeCalls.push(args.at(-1));
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }] });
+      }
+      options?.onStderr?.(Buffer.from("lavfi.scene_score=0.500000\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [
+        { root: { id: "root", label: "Anime" } },
+        // 浏览器授权目录没有绑定本机路径：服务端 resolveVideoPath 必然抛错。
+        { root: { id: "browser", label: "Anime", source: "browser" } },
+      ],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  const feed = await service.getFeed({ mode: "anime", limit: 2 });
+  for (let turn = 0; turn < 80 && !recommendationCache.segments["root:a"]?.pool; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  assert.ok(probeCalls.includes("a.mp4"), "可读媒体根应正常分析");
+  assert.ok(!probeCalls.includes("b.mp4"), "读不到的媒体根不应反复入队分析");
+  const status = await service.getStatus();
+  assert.equal(status.unavailable, 1, "读不到的媒体根要单独计数，让用户看到原因");
+  assert.equal(status.outdated, 0, "读不到的媒体根不该一直挂在'待升级'里空转");
+  assert.equal(feed.analysis.unavailable, 1);
+});
+
 test("selectSegmentPool keeps picked segments separated and marks nothing far too close", () => {
   const duration = 1200;
   const candidates = Array.from({ length: 24 }, (_unused, index) => ({

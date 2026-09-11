@@ -13,6 +13,13 @@ import {
   type RecommendationFeedItem,
   type RecommendationOpenVideo,
 } from "./recommendationFeedClient";
+import {
+  isPersonalReason,
+  originalEntryTime,
+  resolveSegmentWindow,
+  segmentDurationLabel,
+  viewStateLabel,
+} from "./recommendationFeedWindow";
 
 type RecommendationFeedSectionProps = {
   active: boolean;
@@ -27,57 +34,6 @@ type RecommendationFeedSectionProps = {
 const MAX_RETAINED_ITEMS = 40;
 const VIDEO_WINDOW_RADIUS = 2;
 const FEED_PAGE_SIZE = 8;
-
-/**
- * 解析条目实际播放窗口。服务端在影片尚未分析且时长未知时给出的兜底
- * （startTime=0、duration=0）会命中这里：等前端拿到真实时长后，把起点挪到
- * 片内 35% 处，避开通常没有有效内容的片头。
- */
-function resolveSegmentWindow(item: RecommendationFeedItem, videoDuration: number) {
-  if (
-    item.source === "fallback"
-    && item.duration <= 0
-    && item.startTime === 0
-    && Number.isFinite(videoDuration)
-    && videoDuration > 0
-  ) {
-    const span = Math.max(1, item.endTime - item.startTime);
-    const start = Math.min(Math.max(videoDuration * 0.35, 0), Math.max(0, videoDuration - 1));
-    return { start, end: Math.min(videoDuration, start + span) };
-  }
-  return { start: item.startTime, end: item.endTime };
-}
-
-/** 消费状态徽标文案：没看过 / 看到中途（带百分比）/ 已看完。 */
-function viewStateLabel(item: RecommendationFeedItem): string {
-  if (item.viewState === "completed") return "已看完";
-  if (item.viewState === "partial") {
-    const currentTime = item.progressCurrentTime;
-    const duration = item.progressDuration;
-    if (typeof currentTime === "number" && typeof duration === "number" && duration > 0) {
-      const percent = Math.max(0, Math.min(100, Math.round((currentTime / duration) * 100)));
-      return `看到 ${percent}%`;
-    }
-    return "看到中途";
-  }
-  return "未观看";
-}
-
-/** 片段时长预期文案：让用户一眼知道这段很快能刷完。 */
-function segmentDurationLabel(startTime: number, endTime: number): string {
-  const seconds = Math.max(0, Math.round(endTime - startTime));
-  if (seconds >= 60) {
-    const minutes = Math.floor(seconds / 60);
-    const rest = seconds % 60;
-    return rest > 0 ? `约 ${minutes} 分 ${rest} 秒` : `约 ${minutes} 分钟`;
-  }
-  return `约 ${seconds} 秒`;
-}
-
-/** 个人信号来源（行为回看 / 人工高能片段）的推荐理由需要视觉置顶。 */
-function isPersonalReason(item: RecommendationFeedItem, reasonIndex: number): boolean {
-  return reasonIndex === 0 && (item.source === "behavior" || item.source === "manual");
-}
 
 export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTitleChange, onAnalysisStateChange, onClose, onOpenOriginal }: RecommendationFeedSectionProps) {
   const [items, setItems] = useState<RecommendationFeedItem[]>([]);
@@ -500,7 +456,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTit
                       playbackUrl: item.playbackUrl,
                       thumbnailUrl: item.thumbnailUrl,
                       duration: item.duration,
-                    }, Math.max(0, item.startTime - 10))}><Play size={16} />看原片</button>
+                    }, originalEntryTime(item, index === activeIndex, currentTime))}><Play size={16} />看原片</button>
                     {openDismissId === item.id ? (
                       <>
                         <button type="button" className="recommendation-feed-ghost recommendation-feed-dismiss" title="不再推荐这部片" onClick={() => dismiss(item)}><X size={16} />这部片</button>

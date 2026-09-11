@@ -126,7 +126,9 @@ function parseSignalLog(log, durationSeconds) {
     : 0;
   const audioScore = Number.isFinite(meanVolume) ? clamp((meanVolume + 42) / 28, 0, 1) : 0;
   const speechRatio = clamp(1 - silenceSeconds / Math.max(1, durationSeconds), 0, 1);
-  return { sceneScore, audioScore, speechRatio };
+  // sceneSampleCount 用来区分"这个窗口画面确实平淡"和"这次探针根本没跑出数据"：
+  // 前者是有效的低分，后者必须当成失败，否则整部影片会拿一堆零分窗口冒充"选出来的片段"。
+  return { sceneScore, audioScore, speechRatio, sceneSampleCount: sceneScores.length };
 }
 
 /**
@@ -649,26 +651,41 @@ function fingerprintAnalyzerVersion(segment) {
   return Number.isFinite(version) ? version : 0;
 }
 
+/** 浏览器授权目录如果没绑定本机绝对路径，服务端根本读不到文件，分析必然失败。 */
+function unanalyzableVideoIds(scan) {
+  const blockedRootIds = new Set((scan?.roots ?? [])
+    .filter((item) => item.root?.source === "browser" && !item.root?.localPath)
+    .map((item) => item.root.id));
+  if (!blockedRootIds.size) return new Set();
+  return new Set((scan?.videos ?? []).filter((video) => blockedRootIds.has(video.mediaRootId)).map((video) => video.id));
+}
+
 /**
  * 分析进度口径：只有**当前分析器版本**产出的结果才算"已完成"。
  * 旧版本结果虽然不在排队，但用户拿不到片段池，必须算作"待升级"——否则升级期间进度看起来虚高且不动。
+ * `unanalyzable` 单独计数：这些影片不是"待升级"，而是缺条件，重试多少次都不会成功，必须让用户看到原因。
  */
-function summarizeAnalysis({ segments, queued, analyzing, active }) {
+function summarizeAnalysis({ segments, queued, analyzing, active, unanalyzable }) {
   let analyzed = 0;
   let outdated = 0;
   let failed = 0;
-  for (const segment of Object.values(segments ?? {})) {
+  let unavailable = 0;
+  for (const [videoId, segment] of Object.entries(segments ?? {})) {
+    // 失败必须先判：失败路径写的是"待分析行 + 失败标记"，先判 analysisPending 会把失败行算成进行中，
+    // 于是失败数永远不显示、卡片看起来一切正常。
+    if (segment?.analysisFailedAt) {
+      failed += 1;
+      continue;
+    }
     if (segment?.analysisPending) continue;
     if (fingerprintAnalyzerVersion(segment) !== ANALYZER_VERSION) {
-      // 失败标记带退避重试，单独计数，不混进"已完成"，也不无限拉高"待升级"。
-      if (segment?.analysisFailedAt) failed += 1;
+      if (unanalyzable?.has(videoId)) unavailable += 1;
       else outdated += 1;
       continue;
     }
-    if (segment?.analysisFailedAt) failed += 1;
-    else analyzed += 1;
+    analyzed += 1;
   }
-  return { analyzed, outdated, failed, queued, analyzing, active };
+  return { analyzed, outdated, failed, unavailable, queued, analyzing, active };
 }
 
 export function createRecommendationFeedService({
@@ -751,9 +768,13 @@ export function createRecommendationFeedService({
         stderrTailBytes: 2 * 1024 * 1024,
         onStderr(chunk) { log += chunk.toString("utf8"); },
       });
-      return parseSignalLog(log, probeSeconds);
+      const signals = parseSignalLog(log, probeSeconds);
+      // 正常解码一定会打出 scene_score 样本；一个都没有说明 ffmpeg 缺失、超时或文件解不开。
+      return signals.sceneSampleCount > 0
+        ? { ...signals, probeOk: true }
+        : { sceneScore: 0, audioScore: 0, speechRatio: 0, probeOk: false };
     } catch {
-      return { sceneScore: 0, audioScore: 0, speechRatio: 0 };
+      return { sceneScore: 0, audioScore: 0, speechRatio: 0, probeOk: false };
     }
   };
 
@@ -794,9 +815,17 @@ export function createRecommendationFeedService({
       ...createAnalysisWindows(duration, video.id).map((window) => ({ ...window, behavior: false })),
     ];
     const scored = [];
+    let failedProbes = 0;
     for (const candidate of candidates) {
       const subtitles = subtitleScore(cues, candidate.startTime, candidate.endTime);
       const signals = await analyzeSignals(filePath, candidate, hasAudio);
+      // 探针没拿到画面数据的窗口不进池：宁可少几段有依据的片段，
+      // 也不要让"零分窗口"冒充"综合分析选出来的片段"（那样用户会看到"已完成"却全是随便截的段落）。
+      // 回看窗口例外：它的价值来自用户自己的观看历史，不依赖这次探针。
+      if (!signals.probeOk && !candidate.behavior) {
+        failedProbes += 1;
+        continue;
+      }
       let score = signals.sceneScore * 0.34 + signals.audioScore * 0.24 + signals.speechRatio * 0.16 + subtitles.score * 0.26;
       // 用户反复回看的窗口获得行为信号加成。
       if (candidate.behavior) score = score * 0.6 + candidate.score * 0.4;
@@ -804,6 +833,9 @@ export function createRecommendationFeedService({
       const segmentHeat = segmentFeedbackScore(feedback?.segmentEvents, candidate.startTime, candidate.endTime);
       if (segmentHeat !== null) score = score * 0.75 + segmentHeat * 0.25;
       scored.push({ ...candidate, score, subtitles, ...signals, segmentHeat });
+    }
+    if (!scored.length) {
+      throw new Error(`画面与声音信号提取失败（${failedProbes}/${candidates.length} 个窗口），无法生成本片片段池。`);
     }
     // 片段池：互不重叠、彼此相隔至少片长 1/6 的多个候选，让同一部影片在不同会话/轮次能换出真正不同的片段。
     const pool = selectSegmentPool(scored, { duration }).map((candidate) => ({
@@ -900,7 +932,10 @@ export function createRecommendationFeedService({
   };
 
   /** 该影片是否还需要（重新）分析：缓存缺失、分析器版本不符、或上一次分析还在排队中。 */
-  const needsAnalysis = (video, cached) => {
+  const needsAnalysis = (video, cached, unanalyzable) => {
+    // 服务端读不到的媒体根（浏览器授权目录未绑定本机路径）直接跳过：重试多少次都不会成功，
+    // 只会每小时空转一轮并把失败数一直挂在任务卡片上。
+    if (unanalyzable?.has(video.id)) return false;
     if (cached?.analysisFailedAt) {
       // 退避期内不重排，避免本地工具不可用时反复空转。
       return Date.now() - Number(cached.analysisFailedAt) >= ANALYSIS_RETRY_BACKOFF_MS;
@@ -924,10 +959,11 @@ export function createRecommendationFeedService({
    */
   const refreshUpgradeSweep = ({ mode, config, scan, store, cache }) => {
     const rootIds = new Set(scan.roots.filter((item) => modeMatchesRoot(item.root, mode)).map((item) => item.root.id));
+    const unanalyzable = unanalyzableVideoIds(scan);
     const videos = scan.videos
       .filter((video) => rootIds.has(video.mediaRootId))
       .filter((video) => !cache.feedback[video.id]?.dismissed)
-      .filter((video) => needsAnalysis(video, cache.segments[video.id]));
+      .filter((video) => needsAnalysis(video, cache.segments[video.id], unanalyzable));
     upgradeSweep = { mode, config, scan, store, cache, videos, index: 0 };
     return videos.length;
   };
@@ -969,15 +1005,28 @@ export function createRecommendationFeedService({
       const stride = Math.max(1, Math.ceil(windows.length / 60));
       const sampledWindows = windows.filter((_candidate, index) => index % stride === 0);
       const scored = [];
+      let failedProbes = 0;
       onProgress?.({ percent: 5, message: `正在分析 ${sampledWindows.length} 个候选窗口...` });
       for (let index = 0; index < sampledWindows.length; index += 1) {
         if (signal?.aborted) throw new Error("高能识别任务已取消。");
         const candidate = sampledWindows[index];
         const signals = await analyzeSignals(filePath, candidate, hasAudio, signal);
+        // 探针没拿到画面数据的窗口不计分：否则全部失败时会得出"未达到高能阈值"，
+        // 让用户以为这部片本来就没有高能片段，而真实原因是 ffmpeg 没能解码。
+        if (!signals.probeOk) {
+          failedProbes += 1;
+          onProgress?.({ percent: 5 + ((index + 1) / Math.max(1, sampledWindows.length)) * 90, message: `正在分析候选窗口 ${index + 1}/${sampledWindows.length}` });
+          continue;
+        }
         const subtitles = subtitleScore(cues, candidate.startTime, candidate.endTime);
         const score = signals.sceneScore * 0.38 + signals.audioScore * 0.30 + signals.speechRatio * 0.10 + subtitles.score * 0.22;
         scored.push({ ...candidate, ...signals, score });
         onProgress?.({ percent: 5 + ((index + 1) / Math.max(1, sampledWindows.length)) * 90, message: `正在分析候选窗口 ${index + 1}/${sampledWindows.length}` });
+      }
+      if (!scored.length) {
+        throw new Error(failedProbes
+          ? `画面信号提取失败：${failedProbes}/${sampledWindows.length} 个候选窗口都没能解码，请确认 ffmpeg 可用且文件可正常播放。`
+          : "没有可分析的候选窗口。");
       }
       const threshold = mode === "precise" ? 0.5 : mode === "rich" ? 0.26 : 0.36;
       const minimumThreshold = mode === "precise" ? 0.3 : mode === "rich" ? 0.14 : 0.18;
@@ -1125,9 +1174,10 @@ export function createRecommendationFeedService({
         };
       });
       // 当前页优先立刻排队；同时确保全库升级在进行（不只是用户翻到的那一页）。
+      const unanalyzable = unanalyzableVideoIds(scan);
       queueAnalysis(page
         .map((item) => item.video)
-        .filter((video) => needsAnalysis(video, cache.segments[video.id]))
+        .filter((video) => needsAnalysis(video, cache.segments[video.id], unanalyzable))
         .map((video) => ({ config, scan, store, video, feedback: cache.feedback[video.id] })));
       if (!upgradeSweep || upgradeSweep.mode !== normalizedMode) {
         refreshUpgradeSweep({ mode: normalizedMode, config, scan, store, cache });
@@ -1142,6 +1192,7 @@ export function createRecommendationFeedService({
           queued: queuedVideoIds.size,
           analyzing: isAnalyzing,
           active: Array.from(activeAnalyses.values()),
+          unanalyzable,
         }),
       };
     },
@@ -1192,7 +1243,7 @@ export function createRecommendationFeedService({
     },
 
     async getStatus() {
-      const cache = await loadCache();
+      const [cache, scan] = await Promise.all([loadCache(), scanMediaRoots()]);
       // 升级列表里还没排进内存队列的部分也算"待处理"，否则进度会停在队列清空的那一瞬间。
       const sweepBacklog = upgradeSweep ? upgradeSweep.videos.length - upgradeSweep.index : 0;
       return summarizeAnalysis({
@@ -1200,6 +1251,7 @@ export function createRecommendationFeedService({
         queued: queuedVideoIds.size + sweepBacklog,
         analyzing: isAnalyzing,
         active: Array.from(activeAnalyses.values()),
+        unanalyzable: unanalyzableVideoIds(scan),
       });
     },
   };
