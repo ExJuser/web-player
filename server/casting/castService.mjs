@@ -279,7 +279,7 @@ export function createCastService(options) {
       await enqueue(session, async () => {
         const transportState = await session.transport.getStatus();
         const nextState = mapTransportState(transportState);
-        const position = await readLogicalPosition(session, transportState === "PLAYING");
+        const position = await readLogicalPosition(session, nextState === "casting");
         if (nextState === "disconnected" && Date.now() < session.startupDeadline) {
           session.state = "connecting";
         } else {

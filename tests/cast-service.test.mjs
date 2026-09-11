@@ -110,8 +110,10 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     assert.equal(retryRate.playbackRateMode, "server");
     assert.equal(calls.findLast((entry) => entry[0] === "registerTranscoded")[1].startTime, 42);
     reportedPosition = { currentTime: 0, duration: 0 };
+    remoteState = "TRANSITIONING";
     now += 2_000;
     const transcodedProgress = await service.getSession(session.id);
+    assert.equal(transcodedProgress.state, "casting");
     assert.equal(transcodedProgress.currentTime, 46);
     const normalRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1 });
     assert.equal(normalRate.playbackRateMode, "device");
