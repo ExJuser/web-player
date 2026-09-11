@@ -65,6 +65,22 @@ test("persists the highest duplicate pair score per key", () => {
   ]);
 });
 
+test("persists the video collection scope key", () => {
+  const result = duplicateRuntime.createPersistedDuplicateDetectionResult(
+    "special",
+    [{
+      id: "g1",
+      severity: "duplicate",
+      videos: [],
+      pairs: [{ key: "a:b", aId: "a", bId: "b", score: 120, severity: "duplicate", reasons: [] }],
+    }],
+    "cached",
+    "special\na|100|1",
+  );
+
+  assert.equal(result.scopeKey, "special\na|100|1");
+});
+
 test("prunes persisted duplicate pairs for deleted videos", () => {
   const result = duplicateRuntime.pruneDuplicateDetectionsForVideos(
     {

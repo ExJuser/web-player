@@ -235,6 +235,7 @@ import {
 } from "./playerFormatUtils";
 import {
   createEmptyMediaCollection,
+  createDuplicateDetectionScopeKey,
   getFirstSortedVideo,
   getLatestResumableVideo,
   getSortedVideos,
@@ -1115,12 +1116,18 @@ export default function App() {
   ) => {
     const persisted = resultsByMode?.[mode] ?? null;
     const modeVideos = getVideosForHomeMode(items, mode);
-    if (!persisted) {
+    const currentScopeKey = createDuplicateDetectionScopeKey(mode, modeVideos);
+    if (!persisted || persisted.scopeKey !== currentScopeKey) {
+      if (persisted) {
+        const nextResultsByMode = { ...(resultsByMode ?? {}) };
+        delete nextResultsByMode[mode];
+        duplicateDetectionResultsByModeRef.current = nextResultsByMode;
+      }
       duplicateVideoGroupsRef.current = [];
-      duplicateDetectionResultScopeKeyRef.current = mode;
+      duplicateDetectionResultScopeKeyRef.current = currentScopeKey;
       duplicateDetectionMessageRef.current = "尚未检测重复视频。";
       setDuplicateVideoGroups([]);
-      setDuplicateDetectionResultScopeKey(mode);
+      setDuplicateDetectionResultScopeKey(currentScopeKey);
       setDuplicateDetectionProgress(null);
       setPlaylistPage(1);
       setIsDuplicatePlaylistActive(false);
@@ -1142,10 +1149,10 @@ export default function App() {
       delete nextResultsByMode[mode];
       duplicateDetectionResultsByModeRef.current = nextResultsByMode;
       duplicateVideoGroupsRef.current = [];
-      duplicateDetectionResultScopeKeyRef.current = mode;
+      duplicateDetectionResultScopeKeyRef.current = currentScopeKey;
       duplicateDetectionMessageRef.current = "尚未检测重复视频。";
       setDuplicateVideoGroups([]);
-      setDuplicateDetectionResultScopeKey(mode);
+      setDuplicateDetectionResultScopeKey(currentScopeKey);
       setDuplicateDetectionProgress(null);
       setPlaylistPage(1);
       setIsDuplicatePlaylistActive(false);
@@ -1157,14 +1164,14 @@ export default function App() {
     const message = persisted.message || `已恢复上次重复检测结果，发现 ${restoredGroups.length} 组重复或疑似重复视频。`;
     const nextResultsByMode = {
       ...(resultsByMode ?? {}),
-      [mode]: createPersistedDuplicateDetectionResult(mode, restoredGroups, message),
+      [mode]: createPersistedDuplicateDetectionResult(mode, restoredGroups, message, currentScopeKey),
     };
     duplicateDetectionResultsByModeRef.current = nextResultsByMode;
     duplicateVideoGroupsRef.current = restoredGroups;
-    duplicateDetectionResultScopeKeyRef.current = mode;
+    duplicateDetectionResultScopeKeyRef.current = currentScopeKey;
     duplicateDetectionMessageRef.current = message;
     setDuplicateVideoGroups(restoredGroups);
-    setDuplicateDetectionResultScopeKey(mode);
+    setDuplicateDetectionResultScopeKey(currentScopeKey);
     setDuplicateDetectionProgress(null);
     setPlaylistPage(1);
     setIsDuplicatePlaylistActive(false);
@@ -1715,8 +1722,8 @@ export default function App() {
     [homeModeMediaRootIds, videos],
   );
   const currentDuplicateDetectionScopeKey = useMemo(
-    () => homeMediaMode,
-    [homeMediaMode],
+    () => createDuplicateDetectionScopeKey(homeMediaMode, modeFilteredVideos),
+    [homeMediaMode, modeFilteredVideos],
   );
   const isDuplicateDetectionResultCurrent = Boolean(
     duplicateDetectionResultScopeKey && duplicateDetectionResultScopeKey === currentDuplicateDetectionScopeKey,
@@ -4533,7 +4540,8 @@ export default function App() {
       if (duplicateDetectionResultScopeKeyRef.current) {
         const nextDuplicateGroups = rebuildDuplicateVideoGroups(nextDuplicateVideos, duplicateVideoGroupsRef.current);
         const nextMessage = nextDuplicateGroups.length ? "重复检测结果已根据删除操作更新。" : "重复列表已清空。";
-        const nextPersistedResult = createPersistedDuplicateDetectionResult(homeMediaMode, nextDuplicateGroups, nextMessage);
+        const nextScopeKey = createDuplicateDetectionScopeKey(homeMediaMode, nextDuplicateVideos);
+        const nextPersistedResult = createPersistedDuplicateDetectionResult(homeMediaMode, nextDuplicateGroups, nextMessage, nextScopeKey);
         if (nextPersistedResult) {
           nextResultsByMode[homeMediaMode] = nextPersistedResult;
         } else {
@@ -4541,10 +4549,10 @@ export default function App() {
         }
         duplicateDetectionResultsByModeRef.current = nextResultsByMode;
         duplicateVideoGroupsRef.current = nextDuplicateGroups;
-        duplicateDetectionResultScopeKeyRef.current = homeMediaMode;
+        duplicateDetectionResultScopeKeyRef.current = nextScopeKey;
         duplicateDetectionMessageRef.current = nextMessage;
         setDuplicateVideoGroups(nextDuplicateGroups);
-        setDuplicateDetectionResultScopeKey(homeMediaMode);
+        setDuplicateDetectionResultScopeKey(nextScopeKey);
         setDuplicateDetectionMessage(nextMessage);
       }
       duplicateDetectionResultsByModeRef.current = nextResultsByMode;

@@ -765,15 +765,17 @@ export function rebuildDuplicateVideoGroups(videos: VideoItem[], groups: Duplica
 export function createDuplicateDetectionScopeKey(mode: string, videos: VideoItem[]) {
   return [
     mode,
-    ...videos.map((video) =>
-      [
-        video.id,
-        video.mediaRootId ?? "",
-        video.relativePath,
-        Math.floor(video.size || 0),
-        Math.round(video.lastModified || 0),
-      ].join("|"),
-    ),
+    ...videos
+      .map((video) =>
+        [
+          video.id,
+          video.mediaRootId ?? "",
+          video.relativePath,
+          Math.floor(video.size || 0),
+          Math.round(video.lastModified || 0),
+        ].join("|"),
+      )
+      .sort(),
   ].join("\n");
 }
 
@@ -952,6 +954,7 @@ async function processContentFingerprintStage(
   for (const video of fingerprintCandidates) {
     if (options.signal?.aborted) throw new DOMException("Duplicate detection aborted.", "AbortError");
     const fingerprint = await options.getContentFingerprint(video, options.signal);
+    if (options.signal?.aborted) throw new DOMException("Duplicate detection aborted.", "AbortError");
     processedFingerprints += 1;
     if (fingerprint) fingerprintByVideoId.set(video.id, fingerprint);
     options.onProgress(processedFingerprints);
@@ -996,9 +999,11 @@ async function processNameSimilarityStage(
     try {
       similarityScores = await options.getNameSimilarityScores(pairs, options.signal);
     } catch (error) {
+      if (options.signal?.aborted || (error && typeof error === "object" && "name" in error && error.name === "AbortError")) throw error;
       options.onNameSimilarityError?.(error);
       break;
     }
+    if (options.signal?.aborted) throw new DOMException("Duplicate detection aborted.", "AbortError");
     processedNamePairs += batchCandidates.length;
     options.onProgress(processedNamePairs);
     applyDuplicateNameSimilarityScores(batchCandidates, pairs, similarityScores, pairScores);
@@ -1085,6 +1090,7 @@ export async function detectDuplicateVideosWithProgress(
     },
   });
 
+  if (options.signal?.aborted) throw new DOMException("Duplicate detection aborted.", "AbortError");
   reportProgress(100);
   return buildDuplicateVideoGroups(videos, pairScores);
 }

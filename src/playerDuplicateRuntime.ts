@@ -29,6 +29,7 @@ export function createPersistedDuplicateDetectionResult(
   mode: HomeMediaMode,
   groups: DuplicateVideoGroup[],
   message?: string,
+  scopeKey: string = mode,
 ): PlayerDataStore["duplicateDetection"] {
   const pairsByKey = new Map<string, DuplicateVideoGroup["pairs"][number]>();
   groups.forEach((group) => {
@@ -43,7 +44,7 @@ export function createPersistedDuplicateDetectionResult(
   if (!pairs.length) return null;
   return {
     mode,
-    scopeKey: mode,
+    scopeKey,
     pairs,
     updatedAt: Date.now(),
     message: message?.trim() || undefined,

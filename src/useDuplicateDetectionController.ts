@@ -3,6 +3,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { fetchLocalJson as fetchJson } from "./localApiClient";
 import type { LocalConfig } from "./mediaRootScanCache";
 import {
+  createDuplicateDetectionScopeKey,
   detectDuplicateVideosWithProgress,
   type DuplicateDetectionProgress,
   type DuplicateNameSimilarityPair,
@@ -70,9 +71,14 @@ export function useDuplicateDetectionController({
     const cached = duplicateFingerprintCacheRef.current.get(cacheKey);
     if (cached) return cached.fingerprint;
 
-    const fingerprint = await createDuplicateContentFingerprint(video, signal).catch(() => null);
-    duplicateFingerprintCacheRef.current.set(cacheKey, { fingerprint });
-    return fingerprint;
+    try {
+      const fingerprint = await createDuplicateContentFingerprint(video, signal);
+      if (fingerprint) duplicateFingerprintCacheRef.current.set(cacheKey, { fingerprint });
+      return fingerprint;
+    } catch (error) {
+      if (signal?.aborted || (error && typeof error === "object" && "name" in error && error.name === "AbortError")) throw error;
+      return null;
+    }
   }, [duplicateFingerprintCacheRef]);
 
   const getDuplicateNameSimilarityScores = useCallback(async (pairs: DuplicateNameSimilarityPair[], signal?: AbortSignal) => {
@@ -120,21 +126,11 @@ export function useDuplicateDetectionController({
     duplicateDetectionRunIdRef.current = runId;
     const targetVideos = modeFilteredVideos;
     const targetMode = homeMediaMode;
+    const targetScopeKey = createDuplicateDetectionScopeKey(targetMode, targetVideos);
     const isAiConfigured = Boolean(localConfigRef.current?.ai.configured);
     let didAiEnhancementFail = false;
-    const nextResultsByMode = { ...(duplicateDetectionResultsByModeRef.current ?? {}) };
-    delete nextResultsByMode[targetMode];
-    duplicateDetectionResultsByModeRef.current = nextResultsByMode;
-    void saveCurrentPlayerDataStore({
-      duplicateDetection: null,
-      duplicateDetections: nextResultsByMode,
-    }).catch(() => undefined);
 
     setIsDuplicateDetectionRunning(true);
-    duplicateVideoGroupsRef.current = [];
-    duplicateDetectionResultScopeKeyRef.current = targetMode;
-    setDuplicateVideoGroups([]);
-    setDuplicateDetectionResultScopeKey(targetMode);
     setDuplicateDetectionProgress({
       processedPairs: 0,
       totalPairs: 0,
@@ -176,15 +172,16 @@ export function useDuplicateDetectionController({
       const nextMessage = groups.length
         ? `检测完成，发现 ${groups.length} 组重复或疑似重复视频，可进入重复列表筛选删除${aiStatus}。`
         : `本地检测完成，未发现重复或疑似重复视频${aiStatus}。`;
-      const nextPersistedResult = createPersistedDuplicateDetectionResult(targetMode, groups, nextMessage);
-      duplicateDetectionResultsByModeRef.current = nextPersistedResult
-        ? { ...(duplicateDetectionResultsByModeRef.current ?? {}), [targetMode]: nextPersistedResult }
-        : { ...(duplicateDetectionResultsByModeRef.current ?? {}) };
+      const nextPersistedResult = createPersistedDuplicateDetectionResult(targetMode, groups, nextMessage, targetScopeKey);
+      const nextResultsByMode = { ...(duplicateDetectionResultsByModeRef.current ?? {}) };
+      if (nextPersistedResult) nextResultsByMode[targetMode] = nextPersistedResult;
+      else delete nextResultsByMode[targetMode];
+      duplicateDetectionResultsByModeRef.current = nextResultsByMode;
       duplicateVideoGroupsRef.current = groups;
-      duplicateDetectionResultScopeKeyRef.current = targetMode;
+      duplicateDetectionResultScopeKeyRef.current = targetScopeKey;
       duplicateDetectionMessageRef.current = nextMessage;
       setDuplicateVideoGroups(groups);
-      setDuplicateDetectionResultScopeKey(targetMode);
+      setDuplicateDetectionResultScopeKey(targetScopeKey);
       setPlaylistPage(1);
       setIsDuplicatePlaylistActive(false);
       setRatingPlaylistMode(null);
@@ -194,6 +191,7 @@ export function useDuplicateDetectionController({
         duplicateDetections: duplicateDetectionResultsByModeRef.current,
       }).catch(() => undefined);
     } catch (error) {
+      if (duplicateDetectionRunIdRef.current !== runId) return;
       if (abortController.signal.aborted) {
         setDuplicateDetectionProgress(null);
         setDuplicateDetectionMessage("已取消重复视频检测。");

@@ -621,7 +621,29 @@ test("reports fingerprint progress and stops before the next fingerprint after c
   );
 
   assert.equal(fingerprintCalls, 1);
-  assert.deepEqual(fingerprintUpdates, [0, 1]);
+  assert.deepEqual(fingerprintUpdates, [0]);
+});
+
+test("does not complete when cancellation happens during the final fingerprint", async () => {
+  const controller = new AbortController();
+  let fingerprintCalls = 0;
+  const videos = [
+    createVideo({ id: "first", relativePath: "A/movie.mp4", size: 1000, duration: 1200 }),
+    createVideo({ id: "second", relativePath: "B/movie-copy.mp4", size: 1000, duration: 1200 }),
+  ];
+
+  await assert.rejects(
+    mediaUtils.detectDuplicateVideosWithProgress(videos, {
+      signal: controller.signal,
+      getContentFingerprint: async () => {
+        fingerprintCalls += 1;
+        if (fingerprintCalls === 2) controller.abort();
+        return "same";
+      },
+    }),
+    (error) => error?.name === "AbortError",
+  );
+  assert.equal(fingerprintCalls, 2);
 });
 
 test("selects fingerprint candidates by pair score and distinct-video limit", () => {
@@ -734,7 +756,31 @@ test("reports AI name progress and stops before the next batch after cancellatio
   );
 
   assert.equal(aiCalls, 1);
-  assert.deepEqual(aiUpdates, [0, 1]);
+  assert.deepEqual(aiUpdates, [0]);
+});
+
+test("propagates cancellation errors from AI name scoring", async () => {
+  const controller = new AbortController();
+  let reportedError = false;
+  const videos = [
+    createVideo({ id: "first", name: "Alpha.mkv", relativePath: "A/Alpha.mkv", size: 1000, duration: 1200 }),
+    createVideo({ id: "second", name: "Beta.mkv", relativePath: "B/Beta.mkv", size: 1000, duration: 1200 }),
+  ];
+
+  await assert.rejects(
+    mediaUtils.detectDuplicateVideosWithProgress(videos, {
+      signal: controller.signal,
+      getNameSimilarityScores: async () => {
+        controller.abort();
+        throw new DOMException("aborted", "AbortError");
+      },
+      onNameSimilarityError: () => {
+        reportedError = true;
+      },
+    }),
+    (error) => error?.name === "AbortError",
+  );
+  assert.equal(reportedError, false);
 });
 
 test("rebuilds duplicate groups from remaining pair edges", () => {
@@ -797,5 +843,15 @@ test("duplicate detection scope key ignores playback-populated metadata", () => 
   assert.equal(
     mediaUtils.createDuplicateDetectionScopeKey("special", [video]),
     mediaUtils.createDuplicateDetectionScopeKey("special", [{ ...video, duration: 100, width: 1920, height: 1080 }]),
+  );
+});
+
+test("duplicate detection scope key is stable when scan order changes", () => {
+  const first = createVideo({ id: "first", relativePath: "A.mp4", size: 1000, lastModified: 1 });
+  const second = createVideo({ id: "second", relativePath: "B.mp4", size: 2000, lastModified: 2 });
+
+  assert.equal(
+    mediaUtils.createDuplicateDetectionScopeKey("special", [first, second]),
+    mediaUtils.createDuplicateDetectionScopeKey("special", [second, first]),
   );
 });
