@@ -357,11 +357,11 @@ import { useLibrarySearch } from "./useLibrarySearch";
 import {
   createVideoVersionFileName,
   createVideoVersionGroups,
-  createVideoVersionPlaylistMetaByVideoId,
 } from "./videoVersionUtils";
 import {
   createVideoVersionRelationGroupId,
   createVideoVersionRelationIndex,
+  createVideoVersionPlaylistMetaFromRelationGroups,
   hasVideoVersionRelationChanges,
   loadVideoVersionRelations,
   mergeVideoVersionRelationGroups,
@@ -2046,8 +2046,8 @@ export default function App() {
     [activeDuplicateVideoGroups],
   );
   const resolvedVideoVersionRelationGroups = useMemo(
-    () => mergeVideoVersionRelationGroups(videos, videoVersionRelationGroups),
-    [videoVersionRelationGroups, videos],
+    () => mergeVideoVersionRelationGroups(videos, videoVersionRelationGroups, activeDuplicateVideoGroups),
+    [activeDuplicateVideoGroups, videoVersionRelationGroups, videos],
   );
   const videoVersionRelationIndex = useMemo(
     () => createVideoVersionRelationIndex(resolvedVideoVersionRelationGroups),
@@ -2070,7 +2070,7 @@ export default function App() {
 
   useEffect(() => {
     if (!isVideoVersionRelationsReady || !videos.length) return;
-    const nextGroups = mergeVideoVersionRelationGroups(videos, videoVersionRelationGroupsRef.current);
+    const nextGroups = mergeVideoVersionRelationGroups(videos, videoVersionRelationGroupsRef.current, activeDuplicateVideoGroups);
     const isSame = nextGroups.length === videoVersionRelationGroupsRef.current.length
       && nextGroups.every((group) => !hasVideoVersionRelationChanges(
         videoVersionRelationGroupsRef.current.find((current) => current.id === group.id),
@@ -2089,7 +2089,7 @@ export default function App() {
       videoVersionRelationPersistedKeysRef.current.add(key);
       void saveVideoVersionRelation(group).catch(() => undefined);
     });
-  }, [isVideoVersionRelationsReady, updateVideoVersionRelationGroups, videoVersionRelationGroups, videos]);
+  }, [activeDuplicateVideoGroups, isVideoVersionRelationsReady, updateVideoVersionRelationGroups, videoVersionRelationGroups, videos]);
   const videoVersionGroups = useMemo(
     () => homeMediaMode === "special" ? createVideoVersionGroups(modeFilteredVideos) : [],
     [homeMediaMode, modeFilteredVideos],
@@ -2099,8 +2099,10 @@ export default function App() {
     [videoVersionGroups],
   );
   const versionPlaylistMetaByVideoId = useMemo(
-    () => createVideoVersionPlaylistMetaByVideoId(videoVersionGroups),
-    [videoVersionGroups],
+    () => homeMediaMode === "special"
+      ? createVideoVersionPlaylistMetaFromRelationGroups(resolvedVideoVersionRelationGroups)
+      : new Map(),
+    [homeMediaMode, resolvedVideoVersionRelationGroups],
   );
   const tagPlaylistVideos = useMemo(
     () => tagPlaylistSelection

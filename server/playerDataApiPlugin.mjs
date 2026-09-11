@@ -75,7 +75,7 @@ import { createRecommendationFeedService } from "./recommendationFeed.mjs";
 import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
 import { createCastService, CastServiceError } from "./casting/castService.mjs";
 import {
-  inferVideoVersionRelationGroups,
+  createInferredVideoVersionRelationGroups,
   mergeVideoVersionRelationGroups,
   normalizeVideoVersionRelationGroup,
   createVideoVersionRelationGroupId,
@@ -1753,7 +1753,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           for (const group of groups) await validateVideoVersionRelationGroup(config, group);
           store.replaceVideoVersionRelationGroups(libraryId, groups);
         }
-        sendJson(response, 200, { libraryId, dryRun: payload?.dryRun === true, groups, candidates: inferVideoVersionRelationGroups(videos) });
+        sendJson(response, 200, { libraryId, dryRun: payload?.dryRun === true, groups, candidates: createInferredVideoVersionRelationGroups(videos) });
         return;
       }
 

@@ -64,6 +64,13 @@ type VideoVersionRelationMember = {
 
 当目录或文件名不一致时，使用同 `mediaRootId`、去版本后缀文件名、父目录、时长、分辨率、文件大小、修改时间和任务来源记录计算匹配分数。高置信度可自动建立推断关系，中等置信度仅展示待确认候选，低置信度不合并。
 
+已实现的跨目录回接（`src/videoVersionRelations.ts` 与 `server/videoVersionRelations.mjs` 同步）：
+
+- 带版本后缀命名的影片（`.restored` / `-edit`）始终按自身目录成组，两个目录里的变体不会互相合并。
+- 未带版本后缀的原片先按“同库 + 同父目录 + 同名”成组（原有行为），失败后再尝试跨目录回接。
+- 跨目录回接要求：同 `mediaRootId`、去掉版本后缀后名字完全一致、目标目录里确实存在该版本影片，且重复检测已把两者归入同一重复组（`activeDuplicateVideoGroups` 作为推断输入；重复检测的同名判定同样忽略父目录）。同名但无重复证据时不回接，避免把两部独立影片合成一个版本组。
+- 播放列表徽标改用 `createVideoVersionPlaylistMetaFromRelationGroups` 从关系组派生，因此跨目录关系也能显示“原版 / 剪辑版 / 修复版”。
+
 ## 5. 前端状态与派生数据
 
 新建 `src/videoVersionRelations.ts`，生成以下索引：
