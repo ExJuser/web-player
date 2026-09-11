@@ -443,7 +443,7 @@ import { PhotoAlbumTagDialog } from "./PhotoAlbumTagDialog";
 import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import { PlaylistPanel } from "./PlaylistPanel";
 import type { PlaylistArchiveTab } from "./PlaylistArchiveTabs";
-import { createPlaylistVideoGroups, slicePlaylistGroupsForPage } from "./playlistGrouping";
+import { createPlaylistVideoGroups, resolvePlaylistGroupingSortMode, slicePlaylistGroupsForPage } from "./playlistGrouping";
 import { playlistThumbnailStore } from "./playlistThumbnailStore";
 import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
@@ -2273,9 +2273,15 @@ export default function App() {
   );
   // 分组在完整播放列表范围内计算，再按页切片：同系列/重复组不会被分页切线拆成两组，
   // 跨页的续段由 PlaylistVideoList 显示“（续）”和整组数量。
+  // 排序口径跟随 playlistVideos：系列模式强制文件名排序，因此分组也必须按文件名判定。
   const playlistVideoGroups = useMemo(
-    () => createPlaylistVideoGroups(playlistScopeVideos, playlistSortMode, isDuplicatePlaylistActive, duplicatePlaylistMetaByVideoId),
-    [duplicatePlaylistMetaByVideoId, isDuplicatePlaylistActive, playlistScopeVideos, playlistSortMode],
+    () => createPlaylistVideoGroups(
+      playlistScopeVideos,
+      resolvePlaylistGroupingSortMode(isSeriesMode, playlistSortMode),
+      isDuplicatePlaylistActive,
+      duplicatePlaylistMetaByVideoId,
+    ),
+    [duplicatePlaylistMetaByVideoId, isDuplicatePlaylistActive, isSeriesMode, playlistScopeVideos, playlistSortMode],
   );
   const pagedPlaylistGroupSegments = useMemo(
     () => slicePlaylistGroupsForPage(playlistVideoGroups, pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),

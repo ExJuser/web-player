@@ -49,6 +49,30 @@ test("非文件名排序不做系列分组，每个视频单独成组", () => {
   assert.deepEqual(groups.map((group) => group.code), [null, null]);
 });
 
+test("系列模式强制按文件名口径分组，其余模式沿用用户排序偏好", () => {
+  assert.equal(grouping.resolvePlaylistGroupingSortMode(true, "size"), "name");
+  assert.equal(grouping.resolvePlaylistGroupingSortMode(true, "path"), "name");
+  assert.equal(grouping.resolvePlaylistGroupingSortMode(true, "name"), "name");
+  assert.equal(grouping.resolvePlaylistGroupingSortMode(false, "size"), "size");
+  assert.equal(grouping.resolvePlaylistGroupingSortMode(false, "name"), "name");
+});
+
+test("系列模式下用户排序偏好不是文件名时仍能分组", () => {
+  // 系列模式的实际列表顺序由 App 强制为文件名，分组必须跟随同一口径。
+  const videos = [
+    video("a1", "ABP-100.mp4"),
+    video("a2", "ABP-101.mp4"),
+    video("b1", "XYZ-001.mp4"),
+  ];
+  const sortMode = grouping.resolvePlaylistGroupingSortMode(true, "size");
+
+  const groups = grouping.createPlaylistVideoGroups(videos, sortMode, false, new Map());
+
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].code, "ABP");
+  assert.deepEqual(groups[0].videos.map((item) => item.id), ["a1", "a2"]);
+});
+
 test("重复模式按重复组序号合并，非重复模式忽略重复元数据", () => {
   const videos = [
     video("a1", "ABP-100.mp4"),

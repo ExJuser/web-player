@@ -45,6 +45,8 @@ export const styleContract = {
     "./features/growth-rings.css",
     "./features/creative-workshop.css",
     "./features/mosaic-studio.css",
+    "./features/command-palette.css",
+    "./features/timeline-workbench.css",
   ],
   tokenFile: "src/styles/foundations/tokens.css",
 };
