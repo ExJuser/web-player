@@ -185,6 +185,10 @@ export function BackgroundTasksCard({
     const unavailable = recommendationAnalysis.unavailable ?? 0;
     const paused = Boolean(recommendationAnalysis.paused);
     const yieldReason = recommendationAnalysis.yieldReason ?? "";
+    // 全库升级是一条长尾（几百部），只报"N 部等待"看不出整体进度，把 done/total 一起说清。
+    const upgradeProgress = recommendationAnalysis.upgrade
+      ? `全库升级 ${recommendationAnalysis.upgrade.done}/${recommendationAnalysis.upgrade.total}`
+      : "";
     // 让路只说"原因"，不说"暂停"：用户没点过暂停，但 CPU 确实闲着，界面必须讲清楚是谁在占。
     const statusText = paused
       ? "已暂停"
@@ -201,13 +205,13 @@ export function BackgroundTasksCard({
       status: statusText,
       meta: [
         paused
-          ? `已暂停 · ${waitingCount} 部等待 · 点"继续分析"接着跑`
+          ? `${upgradeProgress ? `${upgradeProgress} · ` : ""}已暂停 · ${waitingCount} 部等待 · 点"继续分析"接着跑`
           : yieldReason === "playback"
             ? "正在播放，全库升级自动让路；停止播放后继续"
             : yieldReason === "other-task"
               ? "其他后台任务进行中，分析自动让路"
               : recommendationAnalysis.analyzing
-                ? `正在提取画面、声音与字幕信号 · ${activeCount} 部并行处理 · ${waitingCount} 部等待`
+                ? `${upgradeProgress ? `${upgradeProgress} · ` : ""}正在提取画面、声音与字幕信号 · ${activeCount} 部并行处理 · ${waitingCount} 部等待`
                 : `${waitingCount} 部影片等待处理`,
         !recommendationAnalysis.upgrade && outdated ? `${outdated} 部还没拿到片段池，可升级全库片段` : "",
         failed ? `${failed} 部失败待重试` : "",

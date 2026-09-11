@@ -689,7 +689,9 @@ export default function App() {
    */
   const showRecommendationAnalysis = Boolean(recommendationAnalysis) && (
     isRecommendationAnalysisActive
-    || Boolean(recommendationAnalysis?.paused)
+    // 暂停但已经没有任何待处理项时不要再挂着一行"已暂停 0 部等待"：那行只有"继续分析"可点，
+    // 点了也没事可做，用户没法把它清掉。刷片页头部仍会显示暂停态，需要恢复时从那里点。
+    || (Boolean(recommendationAnalysis?.paused) && Boolean(recommendationAnalysis?.queued || recommendationAnalysis?.upgrade))
     || Boolean(recommendationAnalysis?.failed)
     || (hasOpenedRecommendationFeed && Boolean(recommendationAnalysis?.outdated))
   );

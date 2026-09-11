@@ -258,14 +258,18 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
   const analysisHasWork = Boolean(analysis?.analyzing || analysis?.queued || analysis?.upgrade);
   const analysisYieldReason = analysis?.yieldReason ?? "";
   const canStartUpgrade = !analysisHasWork && !analysisPaused && (analysis?.outdated ?? 0) > 0;
+  // 全库升级是一条长尾：只说"后台分析 N 部"看不出还要多久，把 done/total 一起报出来。
+  const analysisUpgradeLabel = analysis?.upgrade
+    ? `全库升级 ${analysis.upgrade.done}/${analysis.upgrade.total}`
+    : "";
   const analysisState = analysisPaused
-    ? "分析已暂停"
+    ? `${analysisUpgradeLabel ? `${analysisUpgradeLabel} · ` : ""}分析已暂停`
     : analysisYieldReason === "playback"
       ? "正在播放，分析让路"
       : analysisYieldReason === "other-task"
         ? "其他任务进行中，分析让路"
         : analysisQueued
-          ? <><LoaderCircle className="spin-icon" size={14} /> 后台分析 {analysisQueued} 部</>
+          ? <><LoaderCircle className="spin-icon" size={14} /> {analysisUpgradeLabel || `后台分析 ${analysisQueued} 部`}{analysisUpgradeLabel ? ` · 剩余 ${analysisQueued} 部` : ""}</>
           : canStartUpgrade
             ? `${analysis?.outdated ?? 0} 部还没拿到片段池`
             : "片段已就绪";
