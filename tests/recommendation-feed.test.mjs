@@ -62,6 +62,64 @@ test("parses SRT and hour-less VTT cues for local recommendation analysis", () =
   ]);
 });
 
+test("blocked tags can be listed and restored instead of silently vanishing forever", async () => {
+  const videos = [{
+    id: "root:v",
+    mediaRootId: "root",
+    relativePath: "v.mp4",
+    name: "v.mp4",
+    size: 1,
+    lastModified: 1,
+    url: "/media/v.mp4",
+  }];
+  const settings = { recommendationDismissedTags: ["已屏蔽的标签", "另一个标签"] };
+  const segments = {
+    "root:v": {
+      fingerprint: videoFingerprint(videos[0]),
+      startTime: 100,
+      endTime: 152,
+      duration: 600,
+      source: "signals",
+      reasons: [],
+      pool: [{ startTime: 100, endTime: 152, score: 1, source: "signals", reasons: [] }],
+    },
+  };
+  const feedback = { "root:v": { dismissed: true, updatedAt: 1 } };
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => ({ segments, feedback }),
+      saveRecommendationSegment: () => undefined,
+      saveRecommendationFeedback: (videoId, value) => { feedback[videoId] = value; },
+      settings,
+      setSettingValue: (_scope, key, value) => { settings[key] = value; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: () => "",
+    runProcess: async () => "",
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  const blocked = await service.listBlocked();
+  assert.deepEqual(blocked.tags, ["已屏蔽的标签", "另一个标签"]);
+  assert.deepEqual(blocked.videoIds, ["root:v"], "单片屏蔽也要能列出来");
+
+  const restored = await service.restoreBlocked({ tags: ["已屏蔽的标签"], videoId: "root:v" });
+  assert.deepEqual(restored.restoredTags, ["已屏蔽的标签"]);
+  assert.deepEqual(settings.recommendationDismissedTags, ["另一个标签"]);
+  assert.equal(feedback["root:v"].dismissed, undefined, "恢复后不应再被当成屏蔽");
+  // 恢复后影片重新进入推荐流。
+  const feed = await service.getFeed({ mode: "anime", limit: 1 });
+  assert.equal(feed.items.length, 1);
+
+  await assert.rejects(service.restoreBlocked({}), /缺少要恢复的标签或影片/);
+});
+
 test("returns cold feed fallbacks without waiting for ffprobe and limits background probes", async () => {
   let probeCalls = 0;
   const videos = Array.from({ length: 3 }, (_, index) => ({

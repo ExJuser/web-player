@@ -33,13 +33,19 @@ type RecommendationFeedSectionProps = {
   onAnalysisStateChange: (state: RecommendationAnalysisState) => void;
   onControlAnalysis: (action: RecommendationAnalysisAction) => void;
   onOpenOriginal: (video: RecommendationOpenVideo, startTime: number) => void;
+  /** 当前被"不感兴趣：这类标签"屏蔽的标签（全局黑名单），用于就地管理。 */
+  blockedTags: string[];
+  onRestoreBlockedTags: (tags: string[]) => void;
+  /** "这类标签"生效后通知 App：弹一次带"撤销"的提示条。 */
+  onTagsDismissed: (tags: string[]) => void;
 };
 
 const MAX_RETAINED_ITEMS = 40;
 const VIDEO_WINDOW_RADIUS = 2;
 const FEED_PAGE_SIZE = 8;
 
-export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onClose, onOpenOriginal }: RecommendationFeedSectionProps) {
+export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onClose, onOpenOriginal, blockedTags, onRestoreBlockedTags, onTagsDismissed }: RecommendationFeedSectionProps) {
+  const [isBlockedPanelOpen, setIsBlockedPanelOpen] = useState(false);
   const [items, setItems] = useState<RecommendationFeedItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -286,7 +292,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     void sendRecommendationFeedback(item.videoId, "dismiss", undefined, { scope: "tags", tags }).catch(() => undefined);
     setOpenDismissId(null);
     setItems((current) => current.filter((candidate) => candidate.videoId !== item.videoId));
-  }, []);
+    // 这是写进 settings 的全局黑名单：必须让用户知道，并给一次就地撤销。
+    onTagsDismissed(tags);
+  }, [onTagsDismissed]);
 
   const toggleFavorite = useCallback((item: RecommendationFeedItem) => {
     const nextValue = !item.isFavorite;
@@ -330,8 +338,38 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
           {analysisHasWork ? (
             <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("cancel")}>取消分析</button>
           ) : null}
+          {/* "这类标签"写的是全局黑名单：屏蔽了什么必须看得见，也要能恢复。 */}
+          {blockedTags.length ? (
+            <button
+              type="button"
+              className="recommendation-feed-analysis-button"
+              aria-expanded={isBlockedPanelOpen}
+              onClick={() => setIsBlockedPanelOpen((isOpen) => !isOpen)}
+            >
+              已屏蔽 {blockedTags.length} 个标签
+            </button>
+          ) : null}
         </p>
       </header>
+
+      {isBlockedPanelOpen && blockedTags.length ? (
+        <div className="recommendation-feed-blocked-panel" role="group" aria-label="已屏蔽的标签">
+          <p>带这些标签的影片不会再进入推荐流（点击"恢复"即可重新推荐）：</p>
+          <div className="recommendation-feed-blocked-tags">
+            {blockedTags.map((tag) => (
+              <span key={tag} className="recommendation-feed-blocked-tag">
+                {tag}
+                <button type="button" onClick={() => onRestoreBlockedTags([tag])} aria-label={`恢复标签 ${tag}`}>恢复</button>
+              </span>
+            ))}
+          </div>
+          {blockedTags.length > 1 ? (
+            <button type="button" className="recommendation-feed-analysis-button" onClick={() => onRestoreBlockedTags(blockedTags)}>
+              全部恢复
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {error ? (
         <div className="recommendation-feed-state">

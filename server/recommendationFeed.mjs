@@ -1397,6 +1397,54 @@ export function createRecommendationFeedService({
       return { ok: true, feedback };
     },
 
+    /**
+     * 当前的负反馈屏蔽项。
+     *
+     * "不感兴趣：这类标签"是写进 settings 的**全局**黑名单，误点一次会让一批影片从推荐流里
+     * 静默消失，而此前既看不到屏蔽了什么、也没有任何恢复入口。这里把它暴露出来，配合
+     * restoreBlocked 提供撤销。
+     */
+    async listBlocked() {
+      const [cache, store] = await Promise.all([loadCache(), loadRecommendationStore()]);
+      const dismissedTags = Array.isArray(store?.settings?.recommendationDismissedTags)
+        ? store.settings.recommendationDismissedTags.filter((tag) => typeof tag === "string" && tag.trim())
+        : [];
+      const dismissedVideoIds = Object.entries(cache.feedback ?? {})
+        .filter(([, feedback]) => feedback?.dismissed)
+        .map(([videoId]) => videoId);
+      return { tags: dismissedTags, videoIds: dismissedVideoIds };
+    },
+
+    /** 撤销屏蔽：按标签恢复（全局黑名单）或按影片恢复（单片屏蔽）。 */
+    async restoreBlocked(payload) {
+      const tags = Array.isArray(payload?.tags)
+        ? Array.from(new Set(payload.tags.filter((tag) => typeof tag === "string" && tag.trim()))).slice(0, 50)
+        : [];
+      const videoId = typeof payload?.videoId === "string" ? payload.videoId.trim() : "";
+      if (!tags.length && !videoId) throw new Error("缺少要恢复的标签或影片。");
+      const [cache, store] = await Promise.all([loadCache(), loadRecommendationStore()]);
+      let restoredTags = [];
+      if (tags.length) {
+        const current = Array.isArray(store?.settings?.recommendationDismissedTags)
+          ? store.settings.recommendationDismissedTags
+          : [];
+        const remaining = current.filter((tag) => !tags.includes(tag));
+        restoredTags = current.filter((tag) => tags.includes(tag));
+        store.setSettingValue("global", "recommendationDismissedTags", remaining);
+        storeSnapshot = null;
+      }
+      if (videoId && cache.feedback[videoId]?.dismissed) {
+        const feedback = { ...cache.feedback[videoId] };
+        delete feedback.dismissed;
+        feedback.updatedAt = Date.now();
+        cache.feedback[videoId] = feedback;
+        store.saveRecommendationFeedback(videoId, feedback);
+      }
+      // 屏蔽集合变了，重新分页时要用新的候选集。
+      sortedSnapshot = null;
+      return { ok: true, restoredTags, restoredVideoId: videoId || null };
+    },
+
     async getStatus({ mode } = {}) {
       const normalizedMode = mode === "special" ? "special" : mode === "anime" ? "anime" : null;
       if (normalizedMode) activeMode = normalizedMode;

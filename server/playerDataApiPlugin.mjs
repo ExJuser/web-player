@@ -1272,6 +1272,16 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      if (url.pathname === "/api/recommendations/blocks" && request.method === "GET") {
+        sendJson(response, 200, await recommendationFeed.listBlocked());
+        return;
+      }
+
+      if (url.pathname === "/api/recommendations/restore" && request.method === "POST") {
+        sendJson(response, 200, await recommendationFeed.restoreBlocked(await parseJsonBody(request)));
+        return;
+      }
+
       if (url.pathname === "/api/highlights/analyze" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         try {

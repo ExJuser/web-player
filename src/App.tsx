@@ -91,7 +91,16 @@ import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestora
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { toMediaProcessingTaskState } from "./mediaProcessingTaskClient";
-import { controlRecommendationAnalysis as controlRecommendationAnalysisApi, loadRecommendationFeedStatus, retryRecommendationFailures, type RecommendationAnalysisAction, type RecommendationAnalysisState, type RecommendationOpenVideo } from "./recommendationFeedClient";
+import {
+  controlRecommendationAnalysis as controlRecommendationAnalysisApi,
+  loadRecommendationBlocks,
+  loadRecommendationFeedStatus,
+  restoreRecommendationBlock,
+  retryRecommendationFailures,
+  type RecommendationAnalysisAction,
+  type RecommendationAnalysisState,
+  type RecommendationOpenVideo,
+} from "./recommendationFeedClient";
 import {
   buildSpecialModeInsights,
   type SpecialInsightTab,
@@ -512,7 +521,12 @@ type AppNotice = {
   id: number;
   text: string;
   tone: AppNoticeTone;
+  /** 可选的就地操作（例如"撤销"刚刚的屏蔽）：只在提示条还挂着时可用。 */
+  action?: { label: string; run: () => void };
 };
+
+/** 带"撤销"这类操作的提示需要多留一会儿，给用户反应时间。 */
+const noticeActionDismissDelayMs = 12_000;
 
 /** 提示条自动消失时长：错误留久一点，让用户有机会读到原因。 */
 const noticeDismissDelayMs: Record<AppNoticeTone, number> = {
@@ -1074,10 +1088,10 @@ export default function App() {
    * 于是首页上的一切成败都没有可见通道。现在事件型消息同时进这条提示条。
    */
   const appNoticeIdRef = useRef(0);
-  const notify = useCallback((text: string, tone: AppNoticeTone = "info") => {
+  const notify = useCallback((text: string, tone: AppNoticeTone = "info", action?: AppNotice["action"]) => {
     if (!text) return;
     appNoticeIdRef.current += 1;
-    setAppNotice({ id: appNoticeIdRef.current, text, tone });
+    setAppNotice({ id: appNoticeIdRef.current, text, tone, ...(action ? { action } : {}) });
   }, []);
   const setMessage = useCallback((text: string, tone: AppMessageTone = "info") => {
     setMessageState(text);
@@ -1089,11 +1103,42 @@ export default function App() {
     if (!appNotice) return;
     const timerId = window.setTimeout(() => {
       setAppNotice((current) => (current?.id === appNotice.id ? null : current));
-    }, noticeDismissDelayMs[appNotice.tone]);
+    }, appNotice.action ? noticeActionDismissDelayMs : noticeDismissDelayMs[appNotice.tone]);
     return () => window.clearTimeout(timerId);
   }, [appNotice]);
-  /** 手动重试分析失败的影片（否则只能等 1 小时退避，且失败状态在队列跑完后会消失）。 */
-  const retryRecommendationAnalysis = useCallback(() => {
+  /**
+   * "不感兴趣：这类标签"写的是全局黑名单：误点一次就会让一批影片从推荐流里静默消失。
+   * 这里保留当前被屏蔽的标签，既给就地"撤销"，也在刷片页提供集中管理入口。
+   */
+  const [blockedRecommendationTags, setBlockedRecommendationTags] = useState<string[]>([]);
+  const refreshRecommendationBlocks = useCallback(() => {
+    void loadRecommendationBlocks()
+      .then((blocks) => setBlockedRecommendationTags(blocks.tags))
+      .catch(() => undefined);
+  }, []);
+  const restoreBlockedTags = useCallback((tags: string[]) => {
+    const clean = Array.from(new Set(tags.filter(Boolean)));
+    if (!clean.length) return;
+    void restoreRecommendationBlock({ tags: clean })
+      .then(() => {
+        setBlockedRecommendationTags((current) => current.filter((tag) => !clean.includes(tag)));
+        setMessage(`已恢复 ${clean.length} 个标签，带这些标签的影片会重新进入推荐流。`);
+      })
+      .catch((error) => setMessage(error instanceof Error ? error.message : "恢复屏蔽标签失败。", "error"));
+  }, [setMessage]);
+  const handleTagsDismissed = useCallback((tags: string[]) => {
+    const clean = Array.from(new Set(tags.filter(Boolean)));
+    if (!clean.length) return;
+    setBlockedRecommendationTags((current) => Array.from(new Set([...current, ...clean])));
+    // 误点是最常见的场景：提示条上直接给一次撤销，不必去找管理入口。
+    notify(
+      `已屏蔽这些标签：${clean.slice(0, 3).join("、")}${clean.length > 3 ? " 等" : ""}，带它们的影片不再进入推荐。`,
+      "warning",
+      { label: "撤销", run: () => restoreBlockedTags(clean) },
+    );
+  }, [notify, restoreBlockedTags]);
+
+  /** 手动重试分析失败的影片（否则只能等 1 小时退避，且失败状态在队列跑完后会消失）。 */  const retryRecommendationAnalysis = useCallback(() => {
     void retryRecommendationFailures()
       .then(async (result) => {
         setMessage(
@@ -8001,6 +8046,17 @@ export default function App() {
         {appNotice && isNonPlayerViewVisible && !isPhotoImmersive ? (
           <div className={`app-notice is-${appNotice.tone}`} role="status" aria-live="polite">
             <span className="app-notice-text">{appNotice.text}</span>
+            {appNotice.action ? (
+              <button
+                type="button"
+                className="app-notice-action"
+                onClick={() => {
+                  const action = appNotice.action;
+                  setAppNotice(null);
+                  action?.run();
+                }}
+              >{appNotice.action.label}</button>
+            ) : null}
             <button type="button" className="app-notice-close" onClick={() => setAppNotice(null)} aria-label="关闭提示"><X size={14} /></button>
           </div>
         ) : null}
@@ -8169,6 +8225,9 @@ export default function App() {
               onControlAnalysis={controlRecommendationAnalysis}
               onClose={showHomeView}
               onOpenOriginal={openVideoFromRecommendation}
+              blockedTags={blockedRecommendationTags}
+              onRestoreBlockedTags={restoreBlockedTags}
+              onTagsDismissed={handleTagsDismissed}
             />
           </LazyFeatureBoundary>
         ) : null}
