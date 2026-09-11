@@ -7293,14 +7293,14 @@ export default function App() {
     if (!currentVideo) return;
     const avid = extractFilenameAvid(currentVideo.name);
     if (!avid) {
-      setMessage(`未能从《${currentVideo.name}》中识别番号。`);
+      showPlayerOverlayFeedback("未识别到番号");
       return;
     }
     try {
       await navigator.clipboard.writeText(avid);
-      setMessage(`已复制番号：${avid}`);
+      showPlayerOverlayFeedback(`已复制番号：${avid}`);
     } catch {
-      setMessage("复制番号失败，请检查浏览器剪贴板权限。");
+      showPlayerOverlayFeedback("复制番号失败，请检查剪贴板权限");
     }
   };
   const isCurrentHighEnergyMarkPending = pendingHighEnergyStart?.videoId === currentVideo?.id;

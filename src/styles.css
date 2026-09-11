@@ -1242,7 +1242,6 @@ button {
   overflow: hidden;
   border: 0;
   background: transparent;
-  cursor: copy;
   padding-left: 2px;
   text-align: left;
   text-overflow: ellipsis;
