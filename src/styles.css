@@ -2907,6 +2907,188 @@ button {
   text-align: right;
 }
 
+/* Compact media-ledger layout for the home library overview. */
+.home-library-stats-card {
+  gap: 0;
+  padding: 15px;
+}
+
+.home-library-stats-header {
+  align-items: center;
+}
+
+.home-library-stats-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.home-library-stats-card .home-library-stats-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+}
+
+.home-library-stats-identity > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.home-library-stats-identity p {
+  overflow: hidden;
+  margin: 0;
+  color: #74808e;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-library-stats-mode {
+  flex: 0 0 auto;
+  border: 1px solid #354651;
+  border-radius: 999px;
+  padding: 4px 8px;
+  background: #192832;
+  color: #93a4b1 !important;
+  font-size: 10px !important;
+  line-height: 1.2 !important;
+}
+
+.home-library-stats-card .home-library-stats-total {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: initial;
+  gap: 7px;
+  margin: 0;
+  padding: 21px 0 18px;
+}
+
+.home-library-stats-count {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.home-library-stats-card .home-library-stats-count strong {
+  color: #f5f7fb;
+  font-family: var(--font-data);
+  font-size: 32px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.home-library-stats-count span {
+  color: #8e99a8;
+  font-size: 11px;
+}
+
+.home-library-stats-meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: #788694;
+  font-size: 10px;
+}
+
+.home-library-stats-meta span {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.home-library-stats-meta i {
+  width: 2px;
+  height: 2px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #52616e;
+}
+
+.home-library-stats-card .home-library-composition {
+  border: 0;
+  padding: 0 0 17px;
+  background: transparent;
+}
+
+.home-library-stats-card .home-library-composition-legend {
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.home-library-stats-card .home-library-composition-legend span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.home-library-composition-legend small {
+  color: #7e8a98;
+  font-size: 9px;
+}
+
+.home-library-stats-card .home-library-composition-legend strong {
+  margin-left: 0;
+  color: #dfe6ee;
+  font-family: var(--font-data);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-library-stats-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) repeat(2, minmax(0, 0.75fr));
+  margin: 0;
+  border-top: 1px solid #2c3944;
+  padding-top: 14px;
+}
+
+.home-library-stats-summary > div {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  padding: 0 10px;
+}
+
+.home-library-stats-summary > div:first-child {
+  padding-left: 0;
+}
+
+.home-library-stats-summary > div + div {
+  border-left: 1px solid #2c3944;
+}
+
+.home-library-stats-summary dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #7e8a98;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.home-library-stats-summary dd {
+  margin: 0;
+  overflow: hidden;
+  color: #eef3f8;
+  font-family: var(--font-data);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-library-stats-summary dd.is-recent {
+  color: #79dfff;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .home-library-composition-track i {
     transition: none;
@@ -14330,6 +14512,41 @@ button {
 .app-shell.theme-light .home-library-stats-grid > div:nth-child(n + 3),
 :root[data-theme="light"] .home-library-stats-grid > div:nth-child(n + 3) {
   border-color: #d7e0ea;
+}
+
+.app-shell.theme-light .home-library-stats-identity p,
+.app-shell.theme-light .home-library-stats-meta,
+.app-shell.theme-light .home-library-composition-legend small,
+.app-shell.theme-light .home-library-stats-summary dt,
+:root[data-theme="light"] .home-library-stats-identity p,
+:root[data-theme="light"] .home-library-stats-meta,
+:root[data-theme="light"] .home-library-composition-legend small,
+:root[data-theme="light"] .home-library-stats-summary dt {
+  color: #697485;
+}
+
+.app-shell.theme-light .home-library-stats-mode,
+:root[data-theme="light"] .home-library-stats-mode {
+  border-color: #cbd9e1;
+  background: #f3f8fa;
+  color: #58717e !important;
+}
+
+.app-shell.theme-light .home-library-stats-summary,
+.app-shell.theme-light .home-library-stats-summary > div + div,
+:root[data-theme="light"] .home-library-stats-summary,
+:root[data-theme="light"] .home-library-stats-summary > div + div {
+  border-color: #d7e0ea;
+}
+
+.app-shell.theme-light .home-library-stats-summary dd,
+:root[data-theme="light"] .home-library-stats-summary dd {
+  color: #243044;
+}
+
+.app-shell.theme-light .home-library-stats-summary dd.is-recent,
+:root[data-theme="light"] .home-library-stats-summary dd.is-recent {
+  color: #087fa5;
 }
 
 .app-shell.theme-light .home-cache-status-button:hover,

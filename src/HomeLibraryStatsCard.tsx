@@ -28,7 +28,6 @@ export function HomeLibraryStatsCard({
   formatFileSize,
   formatModifiedTime,
 }: HomeLibraryStatsCardProps) {
-  const total = Math.max(stats.total, 1);
   const segments = [
     { key: "unstarted", label: "未开始", value: stats.unstarted },
     { key: "unfinished", label: "观看中", value: stats.unfinished },
@@ -37,18 +36,27 @@ export function HomeLibraryStatsCard({
 
   return (
     <section className="home-section home-library-stats-card">
-      <div className="home-section-header">
-        <h2>影片库</h2>
-        <span>{homeMediaModeLabel}</span>
+      <div className="home-section-header home-library-stats-header">
+        <div className="home-library-stats-identity">
+          <span className="home-library-stats-mark" aria-hidden="true"><Film size={19} /></span>
+          <div>
+            <h2>影片库</h2>
+            <p>{stats.latestAddedAt ? `最近入库 ${formatModifiedTime(stats.latestAddedAt)}` : "暂无入库时间"}</p>
+          </div>
+        </div>
+        <span className="home-library-stats-mode">{homeMediaModeLabel}</span>
       </div>
 
       <div className="home-library-stats-total">
-        <span className="home-library-stats-mark" aria-hidden="true"><Film size={21} /></span>
-        <div>
+        <div className="home-library-stats-count">
           <strong>{stats.total.toLocaleString()}</strong>
           <span>部影片</span>
         </div>
-        <small>{stats.total ? `${stats.completed} 部已完成` : "当前模式暂无影片"}</small>
+        <div className="home-library-stats-meta">
+          <span><HardDrive size={12} />{formatFileSize(stats.totalBytes)}</span>
+          <i aria-hidden="true" />
+          <span>{stats.knownDurationVideos} 部可统计时长</span>
+        </div>
       </div>
 
       <div className="home-library-composition" aria-label="观看状态构成">
@@ -57,27 +65,22 @@ export function HomeLibraryStatsCard({
             <i
               className={segment.key}
               key={segment.key}
-              style={{ width: `${stats.total ? (segment.value / total) * 100 : segment.key === "unstarted" ? 100 : 0}%` }}
+              style={{ width: `${stats.total ? (segment.value / stats.total) * 100 : 0}%` }}
             />
           ))}
         </div>
         <div className="home-library-composition-legend">
           {segments.map((segment) => (
-            <span key={segment.key}><i className={segment.key} aria-hidden="true" />{segment.label}<strong>{segment.value}</strong></span>
+            <span className={segment.key} key={segment.key}><small>{segment.label}</small><strong>{segment.value}</strong></span>
           ))}
         </div>
       </div>
 
-      <dl className="home-library-stats-grid">
-        <div><dt><HardDrive size={13} />库容量</dt><dd>{formatFileSize(stats.totalBytes)}</dd></div>
-        <div><dt><Clock3 size={13} />影片时长</dt><dd>{formatDuration(stats.totalDurationSeconds)}</dd><small>{stats.knownDurationVideos} 部已知</small></div>
+      <dl className="home-library-stats-summary">
+        <div><dt><Clock3 size={13} />总片长</dt><dd>{formatDuration(stats.totalDurationSeconds)}</dd></div>
+        <div><dt><FolderClock size={13} />近 7 天</dt><dd className="is-recent">+{stats.recentlyAdded}</dd></div>
         <div><dt><Heart size={13} />收藏</dt><dd>{stats.favorites}</dd></div>
-        <div><dt><FolderClock size={13} />近 7 天新增</dt><dd>{stats.recentlyAdded}</dd></div>
       </dl>
-
-      <p className="home-library-stats-updated">
-        {stats.latestAddedAt ? `最近入库 ${formatModifiedTime(stats.latestAddedAt)}` : "暂无入库时间"}
-      </p>
     </section>
   );
 }
