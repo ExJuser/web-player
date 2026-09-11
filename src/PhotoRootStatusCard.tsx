@@ -60,13 +60,26 @@ export function PhotoRootStatusCard({
               {libraryIds.map((rootId) => {
                 const root = rootById.get(rootId);
                 const status = statusByRootId.get(rootId);
+                const statusName = status?.status === "ready"
+                  ? "已连接"
+                  : status?.status === "needsAccess"
+                    ? "待授权"
+                    : status?.status === "error"
+                      ? "扫描失败"
+                      : "尚未扫描";
                 return (
-                  <div className="media-library-row" key={rootId}>
+                  <div className={`media-library-row photo-root-library-row is-${status?.status ?? "pending"}`} key={rootId}>
+                    <span className="photo-root-row-icon" aria-hidden="true"><HardDrive size={17} /></span>
                     <div className="photo-root-row-copy">
-                      <strong>{root?.label ?? status?.label ?? "看图媒体库"}</strong>
-                      <code>{root?.basename ?? "本机媒体库"}</code>
-                      <code>{status ? formatPhotoRootStatus(status) : "尚未扫描"}</code>
-                      {status?.error ? <code>{status.error}</code> : null}
+                      <div className="photo-root-row-heading">
+                        <strong>{root?.label ?? status?.label ?? "看图媒体库"}</strong>
+                        <span className="photo-root-row-status">{statusName}</span>
+                      </div>
+                      <div className="photo-root-row-meta">
+                        <span>{root?.basename ?? "本机目录"}</span>
+                        <span>{status ? formatPhotoRootStatus(status) : "等待首次扫描"}</span>
+                      </div>
+                      {status?.error ? <span className="photo-root-row-error">{status.error}</span> : null}
                     </div>
                     {root ? (
                       <div className="photo-root-row-actions">
