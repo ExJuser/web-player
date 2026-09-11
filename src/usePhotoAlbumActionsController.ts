@@ -3,6 +3,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import type { PhotoViewerReturnTarget } from "./appRoute";
 import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import {
+  createNextPhotoAlbumProgress,
   savePhotoAlbumCoverPreference,
   savePhotoAlbumFavorite,
   savePhotoAlbumPreferences,
@@ -72,11 +73,8 @@ export function usePhotoAlbumActionsController({
       const safeIndex = Math.min(Math.max(imageIndex, 0), Math.max(album.images.length - 1, 0));
       const nextProgress = {
         ...photoAlbumProgressRef.current,
-        [album.id]: {
-          imageIndex: safeIndex,
-          updatedAt: Date.now(),
-          completed,
-        },
+        // "已读完"只增不减：打开图集或往回翻都不该抹掉它（要重置请用"清除阅读进度"）。
+        [album.id]: createNextPhotoAlbumProgress(photoAlbumProgressRef.current[album.id], safeIndex, completed),
       };
       photoAlbumProgressRef.current = nextProgress;
       setPhotoAlbumProgress(nextProgress);

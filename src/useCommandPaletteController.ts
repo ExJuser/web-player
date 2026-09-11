@@ -55,6 +55,7 @@ export function useCommandPaletteController({ commands, isAiConfigured, getInten
   const recentIdsRef = useRef(recentIds);
   const isIntentPendingRef = useRef(isIntentPending);
   const commandsRef = useRef(commands);
+  const queryRef = useRef(query);
 
   // 镜像到 ref，供事件回调读取最新值，避免把大量状态塞进 useCallback 依赖
   useEffect(() => {
@@ -62,6 +63,7 @@ export function useCommandPaletteController({ commands, isAiConfigured, getInten
     recentIdsRef.current = recentIds;
     isIntentPendingRef.current = isIntentPending;
     commandsRef.current = commands;
+    queryRef.current = query;
   });
 
   // 命令文档：拼音模块按需加载，未就绪时拼音匹配降级为空（标题/关键词匹配不受影响）
@@ -146,12 +148,17 @@ export function useCommandPaletteController({ commands, isAiConfigured, getInten
     isIntentPendingRef.current = true;
     setIsIntentPending(true);
     setMessage("");
+    // 意图解析是异步的：结果回来时用户可能已经改了输入或关掉了面板。
+    // 那样的旧结果绝不能设成当前意图——面板会把 AI 命中的那条命令盖到新输入上，
+    // 用户再按回车就会执行一条自己没选的命令。
+    const isStillCurrent = () => isOpenRef.current && queryRef.current.trim() === text;
     try {
       const result = await requestCommandIntent({
         query: text,
         commands: createCommandIntentCandidates(commandsRef.current),
         context: getIntentContext(),
       });
+      if (!isStillCurrent()) return;
       if (result.commandId) {
         setIntent(result);
         setActiveIndex(0);
@@ -160,9 +167,11 @@ export function useCommandPaletteController({ commands, isAiConfigured, getInten
         setMessage("AI 没有找到匹配的命令，换个说法或直接用关键词搜索。");
       }
     } catch (error) {
+      if (!isStillCurrent()) return;
       setIntent(null);
       setMessage(error instanceof Error ? error.message : "AI 解析失败。");
     } finally {
+      // 无论结果是否被采用都要解锁，否则过期请求会把后续解析永久挡住。
       isIntentPendingRef.current = false;
       setIsIntentPending(false);
     }

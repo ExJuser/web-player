@@ -90,7 +90,7 @@ import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestora
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { toMediaProcessingTaskState } from "./mediaProcessingTaskClient";
-import { loadRecommendationFeedStatus, type RecommendationAnalysisState, type RecommendationOpenVideo } from "./recommendationFeedClient";
+import { loadRecommendationFeedStatus, retryRecommendationFailures, type RecommendationAnalysisState, type RecommendationOpenVideo } from "./recommendationFeedClient";
 import {
   buildSpecialModeInsights,
   type SpecialInsightTab,
@@ -674,16 +674,18 @@ export default function App() {
   const [hasOpenedRecommendationFeed, setHasOpenedRecommendationFeed] = useState(appRoute.kind === "feed");
   const [recommendationFeedTitle, setRecommendationFeedTitle] = useState("");
   const [recommendationAnalysis, setRecommendationAnalysis] = useState<RecommendationAnalysisState | null>(null);
-  const updateRecommendationAnalysis = useCallback((state: RecommendationAnalysisState) => {
-    setRecommendationAnalysis(state.analyzing || state.queued ? state : null);
-  }, []);
+  // 有失败待重试时状态要保留下来：否则队列一跑完整条分析行就从界面上消失，
+  // 用户既看不到"有 N 部失败"，也没有地方点重试（只能干等 1 小时退避）。
+  const keepRecommendationAnalysis = useCallback((state: RecommendationAnalysisState) =>
+    state.analyzing || state.queued || state.failed ? state : null, []);
+  const updateRecommendationAnalysis = keepRecommendationAnalysis;
 
   const isRecommendationAnalysisActive = Boolean(recommendationAnalysis?.analyzing || recommendationAnalysis?.queued);
   useEffect(() => {
     let cancelled = false;
     const syncStatus = () => loadRecommendationFeedStatus()
       .then((status) => {
-        if (!cancelled) setRecommendationAnalysis(status.analyzing || status.queued ? status : null);
+        if (!cancelled) setRecommendationAnalysis(keepRecommendationAnalysis(status));
       })
       .catch(() => undefined);
     void syncStatus();
@@ -693,7 +695,7 @@ export default function App() {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [isRecommendationAnalysisActive]);
+  }, [isRecommendationAnalysisActive, keepRecommendationAnalysis]);
 
   useEffect(() => {
     if (!shouldStartLegacyThumbnailMigration()) return;
@@ -1058,6 +1060,20 @@ export default function App() {
     }, noticeDismissDelayMs[appNotice.tone]);
     return () => window.clearTimeout(timerId);
   }, [appNotice]);
+  /** 手动重试分析失败的影片（否则只能等 1 小时退避，且失败状态在队列跑完后会消失）。 */
+  const retryRecommendationAnalysis = useCallback(() => {
+    void retryRecommendationFailures()
+      .then(async (result) => {
+        setMessage(
+          result.cleared ? `已重新排队 ${result.cleared} 部影片的片段分析。` : "没有需要重试的影片。",
+          result.cleared ? "info" : "warning",
+        );
+        setRecommendationAnalysis(keepRecommendationAnalysis(await loadRecommendationFeedStatus()));
+      })
+      .catch((error) => {
+        setMessage(error instanceof Error ? error.message : "重试失败项失败。", "error");
+      });
+  }, [keepRecommendationAnalysis, setMessage]);
   const {
     doubleClickFeedback,
     playerOverlayFeedback,
@@ -1065,7 +1081,6 @@ export default function App() {
     showPlayerOverlayFeedback,
   } = usePlayerFeedbackController();
   const {
-    adjustVolume,
     changeVolume,
     isMuted,
     setVolume,
@@ -3260,7 +3275,15 @@ export default function App() {
         autoSubtitleSelectionVideoIdRef.current = currentVideo.id;
         setSubtitles(nextSubtitles);
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        // 同目录 -translated 字幕是即时检查出来的；失败必须说清楚，
+        // 否则用户只会看到"字幕下拉里没有中文字幕"，不知道是没有还是没读到。
+        if (isCancelled) return;
+        setMessage(
+          `未能加载同目录中文字幕（-translated）：${error instanceof Error ? error.message : "请求失败"}`,
+          "warning",
+        );
+      });
 
     return () => {
       isCancelled = true;
@@ -6356,6 +6379,16 @@ export default function App() {
     toggleMute();
   }, [castController, toggleMute, volume]);
 
+  /** 界面（控制条）正在显示的音量：投屏时是远端音量，否则是本机音量。 */
+  const displayedVolume = castController.isActive ? castController.session?.volume ?? volume : volume;
+  /**
+   * 键盘、滚轮调音量统一走这条路。之前它们直接调本机的 adjustVolume：
+   * 投屏时电视音量不动、控制条滑块也不动，画面却弹出"音量 90%"，界面自相矛盾。
+   */
+  const adjustPlaybackVolume = useCallback((delta: number) => {
+    changePlaybackVolume(clamp(displayedVolume + delta, 0, 1));
+  }, [changePlaybackVolume, displayedVolume]);
+
   useEffect(() => {
     return () => {
       if (seekTimerRef.current) {
@@ -6385,6 +6418,7 @@ export default function App() {
     currentVideoSubtitles,
     saveCurrentPlayerDataStore,
     selectedSubtitleIdRef,
+    setMessage,
     setSubtitles,
     subtitlesRef,
     updateSelectedSubtitleId,
@@ -6801,9 +6835,9 @@ export default function App() {
       if (!currentVideo || event.deltaY === 0 || event.target !== videoRef.current) return;
       event.preventDefault();
       revealControls();
-      adjustVolume(event.deltaY < 0 ? volumeStep : -volumeStep);
+      adjustPlaybackVolume(event.deltaY < 0 ? volumeStep : -volumeStep);
     },
-    [adjustVolume, currentVideo, revealControls],
+    [adjustPlaybackVolume, currentVideo, revealControls],
   );
 
   const startHoldSpeed = useCallback(() => {
@@ -7035,7 +7069,7 @@ export default function App() {
       if (playbackShortcutAction === "toggleMute") {
         event.preventDefault();
         if (!event.repeat) {
-          toggleMute();
+          togglePlaybackMute();
         }
         return;
       }
@@ -7091,10 +7125,10 @@ export default function App() {
         seekBy(seekStep);
       } else if (playbackShortcutAction === "volumeUp") {
         event.preventDefault();
-        adjustVolume(volumeStep);
+        adjustPlaybackVolume(volumeStep);
       } else if (playbackShortcutAction === "volumeDown") {
         event.preventDefault();
-        adjustVolume(-volumeStep);
+        adjustPlaybackVolume(-volumeStep);
       }
     };
 
@@ -7133,7 +7167,7 @@ export default function App() {
       window.removeEventListener("blur", handleBlur);
     };
   }, [
-    adjustVolume,
+    adjustPlaybackVolume,
     activeView,
     autoNextPrompt,
     cancelAutoNextPrompt,
@@ -7144,7 +7178,7 @@ export default function App() {
     stopHoldSpeed,
     startHoldSpeed,
     toggleFullscreen,
-    toggleMute,
+    togglePlaybackMute,
     togglePlay,
     toggleCurrentFavorite,
     toggleShortcutDialog,
@@ -7634,6 +7668,8 @@ export default function App() {
     canDeleteCurrentPhoto: Boolean(currentPhoto),
     goHome: showHomeView,
     goRecommendationFeed: showRecommendationFeed,
+    retryRecommendationAnalysis,
+    failedRecommendationAnalysisCount: recommendationAnalysis?.failed ?? 0,
     goExplore: showExploreView,
     goExploreSection: navigateExploreSection,
     goCreativeFeature: openCreativeFeatureRoute,
@@ -7657,7 +7693,7 @@ export default function App() {
     playNextInContext: playNextInCurrentContext,
     playPreviousInContext: playPreviousInCurrentContext,
     toggleCurrentFavorite,
-    toggleMute,
+    toggleMute: togglePlaybackMute,
     toggleFullscreen: () => { void toggleFullscreen(); },
     togglePictureInPicture: () => { void togglePictureInPicture(); },
     rotateVideoClockwise,
@@ -7762,7 +7798,7 @@ export default function App() {
               status: duplicateDetectionDisplayMessage,
               modeLabel: homeMediaModeLabel,
             } : null,
-            recommendationAnalysis: isRecommendationAnalysisActive ? recommendationAnalysis : null,
+            recommendationAnalysis: isRecommendationAnalysisActive || recommendationAnalysis?.failed ? recommendationAnalysis : null,
             onOpenCast: openBackgroundCast,
             onToggleCast: toggleBackgroundCast,
             onStopCast: stopBackgroundCast,
@@ -7771,6 +7807,7 @@ export default function App() {
             onCancelDuplicateDetection: cancelDuplicateVideoDetection,
             onOpenDuplicateDetection: showHomeView,
             onOpenRecommendationAnalysis: showRecommendationFeed,
+            onRetryRecommendationAnalysis: retryRecommendationAnalysis,
             mediaRoots: mediaDownloadRoots,
             downloads: mediaDownloadMonitor.downloads,
             downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
@@ -7901,7 +7938,7 @@ export default function App() {
                     status: duplicateDetectionDisplayMessage,
                     modeLabel: homeMediaModeLabel,
                   } : null,
-                  recommendationAnalysis: isRecommendationAnalysisActive ? recommendationAnalysis : null,
+                  recommendationAnalysis: isRecommendationAnalysisActive || recommendationAnalysis?.failed ? recommendationAnalysis : null,
                   onOpenCast: openBackgroundCast,
                   onToggleCast: toggleBackgroundCast,
                   onStopCast: stopBackgroundCast,
@@ -7910,6 +7947,7 @@ export default function App() {
                   onCancelDuplicateDetection: cancelDuplicateVideoDetection,
                   onOpenDuplicateDetection: showHomeView,
                   onOpenRecommendationAnalysis: showRecommendationFeed,
+            onRetryRecommendationAnalysis: retryRecommendationAnalysis,
                   mediaRoots: mediaDownloadRoots,
                   downloads: mediaDownloadMonitor.downloads,
                   downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
@@ -8200,6 +8238,7 @@ export default function App() {
               currentPhotoUrl={currentPhotoUrl}
               isCoverCurrent={Boolean(currentPhoto && photoAlbumCoverPreferences[selectedPhotoAlbum.id] === currentPhoto.id)}
               isContinuousReading={isPhotoContinuousReading}
+              isCompleted={Boolean(photoAlbumProgress[selectedPhotoAlbum.id]?.completed)}
               isFavorite={favoritePhotoAlbumIds.has(selectedPhotoAlbum.id)}
               isImmersive={isPhotoImmersive}
               pageGap={photoContinuousPageGap}

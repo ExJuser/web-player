@@ -22,6 +22,7 @@ type PhotoViewerHeaderProps = {
   album: PhotoAlbum;
   currentPhoto: PhotoAlbumImage | null;
   isCoverCurrent: boolean;
+  isCompleted: boolean;
   isContinuousReading: boolean;
   isFavorite: boolean;
   pageGap: PhotoContinuousPageGap;
@@ -50,6 +51,7 @@ export function PhotoViewerHeader({
   album,
   currentPhoto,
   isCoverCurrent,
+  isCompleted,
   isContinuousReading,
   isFavorite,
   pageGap,
@@ -219,9 +221,15 @@ export function PhotoViewerHeader({
           <Star size={16} fill={isFavorite ? "currentColor" : "none"} />
           {isFavorite ? "已收藏" : "收藏"}
         </button>
-        <button className="secondary-button" type="button" onClick={onMarkCompleted}>
+        <button
+          className={`secondary-button ${isCompleted ? "active" : ""}`}
+          type="button"
+          onClick={onMarkCompleted}
+          aria-pressed={isCompleted}
+          disabled={isCompleted}
+        >
           <CheckCircle2 size={16} />
-          标记已读
+          {isCompleted ? "已读完" : "标记已读"}
         </button>
         <button className="secondary-button" type="button" onClick={onResetProgress}>
           <RotateCcw size={16} />

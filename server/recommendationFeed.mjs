@@ -1254,6 +1254,37 @@ export function createRecommendationFeedService({
         unanalyzable: unanalyzableVideoIds(scan),
       });
     },
+
+    /**
+     * 手动重试失败项：清掉失败标记并直接把它们排进队列。
+     * 否则失败项只能等 1 小时退避期，而且整条分析状态在队列跑完后就从界面上消失了。
+     */
+    async retryFailedAnalyses() {
+      const cache = await loadCache();
+      const recommendationStore = await loadRecommendationStore();
+      const retriedVideoIds = new Set();
+      for (const [videoId, segment] of Object.entries(cache.segments)) {
+        if (!segment?.analysisFailedAt) continue;
+        // 只清失败标记，保留 analysisPending：needsAnalysis 靠它判断"这一行还没拿到结果"，
+        // 一起清掉的话指纹已经匹配的失败项就再也不会被重新排队了。
+        const next = { ...segment, analysisPending: true, retriedAt: Date.now() };
+        delete next.analysisFailedAt;
+        delete next.analysisError;
+        cache.segments[videoId] = next;
+        recommendationStore.saveRecommendationSegment(videoId, next);
+        retriedVideoIds.add(videoId);
+      }
+      // 丢弃旧升级列表，让下一次 getFeed 用最新缓存重建（其中不该再有这些影片）。
+      upgradeSweep = null;
+      if (retriedVideoIds.size) {
+        const [config, scan, store] = await Promise.all([loadConfig(), scanMediaRoots(), loadStoreSnapshot()]);
+        const unanalyzable = unanalyzableVideoIds(scan);
+        queueAnalysis(scan.videos
+          .filter((video) => retriedVideoIds.has(video.id) && !unanalyzable.has(video.id))
+          .map((video) => ({ config, scan, store, video, feedback: cache.feedback[video.id] })));
+      }
+      return { ok: true, cleared: retriedVideoIds.size };
+    },
   };
 }
 

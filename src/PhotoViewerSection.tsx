@@ -13,6 +13,7 @@ type PhotoViewerSectionProps = {
   currentPhoto: PhotoAlbumImage | null;
   currentPhotoUrl: string;
   isCoverCurrent: boolean;
+  isCompleted: boolean;
   isFavorite: boolean;
   isContinuousReading: boolean;
   isImmersive: boolean;
@@ -66,6 +67,7 @@ export function PhotoViewerSection({
   currentPhoto,
   currentPhotoUrl,
   isCoverCurrent,
+  isCompleted,
   isFavorite,
   isContinuousReading,
   isImmersive,
@@ -149,6 +151,7 @@ export function PhotoViewerSection({
           album={album}
           currentPhoto={currentPhoto}
           isCoverCurrent={isCoverCurrent}
+          isCompleted={isCompleted}
           isContinuousReading={isContinuousReading}
           isFavorite={isFavorite}
           hasNextAlbum={hasNextAlbum}

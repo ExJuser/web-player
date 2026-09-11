@@ -21,6 +21,7 @@ export type BackgroundTasksCardProps = {
   onCancelDuplicateDetection: () => void;
   onOpenDuplicateDetection: () => void;
   onOpenRecommendationAnalysis: () => void;
+  onRetryRecommendationAnalysis: () => void;
   mediaRoots: LocalMediaRoot[];
   downloads: MediaDownloadItem[];
   downloadMonitorStatus: "idle" | "loading" | "ready" | "unavailable" | "error";
@@ -42,6 +43,7 @@ export function BackgroundTasksCard({
   onCancelDuplicateDetection,
   onOpenDuplicateDetection,
   onOpenRecommendationAnalysis,
+  onRetryRecommendationAnalysis,
   mediaRoots,
   downloads,
   downloadMonitorStatus,
@@ -280,6 +282,9 @@ export function BackgroundTasksCard({
               ) : null}
               {row.taskType === "recommendation" ? (
                 <div className="dialog-actions">
+                  {recommendationAnalysis?.failed ? (
+                    <button className="secondary-button" type="button" onClick={onRetryRecommendationAnalysis}>重试失败项</button>
+                  ) : null}
                   <button className="secondary-button" type="button" onClick={onOpenRecommendationAnalysis}>进入刷片</button>
                 </div>
               ) : null}

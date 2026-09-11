@@ -66,6 +66,25 @@ export function formatPhotoAlbumProgress(album: PhotoAlbum, progressStore: Recor
   return `看到 ${Math.min(progress.imageIndex + 1, album.imageCount)} / ${album.imageCount}`;
 }
 
+/**
+ * 写入一条图集阅读进度。
+ *
+ * "已读完"只增不减：打开图集、往回翻一页都不该把它抹掉——否则列表里的"已读完"和
+ * "已读完"统计会因为一个只读动作静默变化。要重置请用"清除阅读进度"。
+ */
+export function createNextPhotoAlbumProgress(
+  previous: PhotoAlbumProgress | undefined,
+  imageIndex: number,
+  completed = false,
+  now = Date.now(),
+): PhotoAlbumProgress {
+  return {
+    imageIndex: Math.max(0, Math.floor(imageIndex)),
+    updatedAt: now,
+    completed: Boolean(completed) || Boolean(previous?.completed),
+  };
+}
+
 export function getVisiblePhotoAlbums(input: {
   albums: PhotoAlbum[];
   favoriteAlbumIds: ReadonlySet<string>;

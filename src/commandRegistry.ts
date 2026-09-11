@@ -58,6 +58,9 @@ export type CommandRegistryContext = {
   // —— 导航 ——
   goHome: () => void;
   goRecommendationFeed: () => void;
+  /** 重新排队刷片分析失败项。没有失败项时命令保留但给出禁用原因。 */
+  retryRecommendationAnalysis: () => void;
+  failedRecommendationAnalysisCount: number;
   goExplore: () => void;
   goExploreSection: (section: ExploreSection) => void;
   goCreativeFeature: (feature: ExploreFeature) => void;
@@ -178,6 +181,16 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   // —— 导航 ——
   add({ id: "view.home", title: "返回首页", group: "导航", keywords: ["home", "shouye"], run: () => context.goHome() });
   add({ id: "view.feed", title: "打开刷片模式", group: "导航", keywords: ["feed", "shuapian", "recommend"], run: () => context.goRecommendationFeed() });
+  add({
+    id: "feed.retry-failed-analysis",
+    title: "刷片 · 重试分析失败项",
+    group: "导航",
+    keywords: ["retry", "chongshi", "shuapian", "analysis"],
+    disabledReason: context.failedRecommendationAnalysisCount > 0
+      ? undefined
+      : "当前没有分析失败的影片",
+    run: () => context.retryRecommendationAnalysis(),
+  });
   add({ id: "view.explore", title: "打开探索视图", group: "导航", keywords: ["explore", "tansuo"], run: () => context.goExplore() });
   add({ id: "view.explore.overview", title: "探索 · 总览", group: "导航", keywords: ["overview"], run: () => context.goExploreSection("overview") });
   add({ id: "view.explore.actors", title: "探索 · 演员视图", group: "导航", keywords: ["actors", "yanyuan"], run: () => context.goExploreSection("actors") });

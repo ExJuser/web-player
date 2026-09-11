@@ -581,6 +581,73 @@ test("videos in media roots the server cannot read are skipped and reported inst
   assert.equal(feed.analysis.unavailable, 1);
 });
 
+test("retryFailedAnalyses clears failure markers and re-queues those videos immediately", async () => {
+  const videos = [
+    { id: "root:broken", mediaRootId: "root", relativePath: "broken.mp4", name: "broken.mp4", size: 1, lastModified: 1, url: "/media/broken.mp4" },
+    { id: "root:fine", mediaRootId: "root", relativePath: "fine.mp4", name: "fine.mp4", size: 1, lastModified: 1, url: "/media/fine.mp4" },
+  ];
+  const recommendationCache = {
+    segments: {
+      "root:broken": {
+        fingerprint: videoFingerprint(videos[0]),
+        analysisPending: true,
+        analysisFailedAt: Date.now(),
+        analysisError: "spawn EPERM",
+        duration: 1440,
+      },
+      "root:fine": {
+        fingerprint: videoFingerprint(videos[1]),
+        startTime: 100,
+        endTime: 152,
+        duration: 1440,
+        source: "signals",
+        reasons: [],
+        pool: [{ startTime: 100, endTime: 152, score: 1, source: "signals", reasons: [] }],
+      },
+    },
+    feedback: {},
+  };
+  const probed = [];
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: (_config, _rootId, relativePath) => relativePath,
+    runProcess: async (command, args, options) => {
+      if (command === "ffprobe") {
+        probed.push(args.at(-1));
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }] });
+      }
+      options?.onStderr?.(Buffer.from("lavfi.scene_score=0.500000\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  assert.equal((await service.getStatus()).failed, 1, "先确认失败项被计入");
+  const result = await service.retryFailedAnalyses();
+  assert.equal(result.cleared, 1, "只重试失败的那一部");
+
+  // 立刻重新排队并跑完：不能等 1 小时退避，也不能等下一次 getFeed。
+  // （时长已在缓存里，所以不会重新 ffprobe，直接进入片段分析。）
+  for (let turn = 0; turn < 80 && !recommendationCache.segments["root:broken"]?.pool; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.ok(recommendationCache.segments["root:broken"].pool?.length, "重试项应立即重新分析并拿到片段池");
+  assert.ok(recommendationCache.segments["root:broken"].pool?.length, "重试成功后应拿到片段池");
+  const status = await service.getStatus();
+  assert.equal(status.failed, 0);
+  assert.equal(status.analyzed, 2);
+});
+
 test("selectSegmentPool keeps picked segments separated and marks nothing far too close", () => {
   const duration = 1200;
   const candidates = Array.from({ length: 24 }, (_unused, index) => ({

@@ -1243,6 +1243,11 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      if (url.pathname === "/api/recommendations/retry-failed" && request.method === "POST") {
+        sendJson(response, 200, await recommendationFeed.retryFailedAnalyses());
+        return;
+      }
+
       if (url.pathname === "/api/highlights/analyze" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         try {

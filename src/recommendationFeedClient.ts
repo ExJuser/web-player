@@ -85,6 +85,11 @@ export function loadRecommendationFeedStatus() {
   return fetchLocalJson<RecommendationAnalysisState>("/api/recommendations/status");
 }
 
+/** 手动重试分析失败的影片：清掉失败标记并立刻重新排队。 */
+export function retryRecommendationFailures() {
+  return fetchLocalJson<{ ok: true; cleared: number }>("/api/recommendations/retry-failed", { method: "POST" });
+}
+
 export function sendRecommendationFeedback(
   videoId: string,
   action: "skip" | "complete" | "replay" | "dismiss",
