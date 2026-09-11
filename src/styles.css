@@ -11343,6 +11343,7 @@ button {
   gap: 8px;
   padding: 0 3px 2px;
   color: var(--archive-paper);
+  flex-wrap: wrap;
 }
 
 .playlist-series-group-heading strong {
@@ -11353,6 +11354,8 @@ button {
 .playlist-series-group-heading span {
   color: var(--archive-muted);
   font-size: 11px;
+  margin-left: auto;
+  text-align: right;
 }
 
 .playlist-series-group > .playlist-item {

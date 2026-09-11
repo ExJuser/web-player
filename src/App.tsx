@@ -443,6 +443,7 @@ import { PhotoAlbumTagDialog } from "./PhotoAlbumTagDialog";
 import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import { PlaylistPanel } from "./PlaylistPanel";
 import type { PlaylistArchiveTab } from "./PlaylistArchiveTabs";
+import { createPlaylistVideoGroups, slicePlaylistGroupsForPage } from "./playlistGrouping";
 import { playlistThumbnailStore } from "./playlistThumbnailStore";
 import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
@@ -2269,6 +2270,16 @@ export default function App() {
   const pagedPlaylistVideos = useMemo(
     () => playlistScopeVideos.slice(pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),
     [pagedPlaylistStartIndex, playlistPageSize, playlistScopeVideos],
+  );
+  // 分组在完整播放列表范围内计算，再按页切片：同系列/重复组不会被分页切线拆成两组，
+  // 跨页的续段由 PlaylistVideoList 显示“（续）”和整组数量。
+  const playlistVideoGroups = useMemo(
+    () => createPlaylistVideoGroups(playlistScopeVideos, playlistSortMode, isDuplicatePlaylistActive, duplicatePlaylistMetaByVideoId),
+    [duplicatePlaylistMetaByVideoId, isDuplicatePlaylistActive, playlistScopeVideos, playlistSortMode],
+  );
+  const pagedPlaylistGroupSegments = useMemo(
+    () => slicePlaylistGroupsForPage(playlistVideoGroups, pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),
+    [pagedPlaylistStartIndex, playlistPageSize, playlistVideoGroups],
   );
   const pagedPlaylistVideoIdsKey = useMemo(() => pagedPlaylistVideos.map((video) => video.id).join("\n"), [pagedPlaylistVideos]);
   const { startLabel: playlistPageStartLabel, endLabel: playlistPageEndLabel } = createPlaylistPageLabels({ totalCount: playlistScopeVideos.length, startIndex: pagedPlaylistStartIndex, pageCount: pagedPlaylistVideos.length });
@@ -8427,7 +8438,7 @@ export default function App() {
           mediaRootLocalPathByRootId={mediaRootLocalPathByRootId}
           message={message}
           modeFilteredVideoCount={modeFilteredVideos.length}
-          pagedPlaylistVideos={pagedPlaylistVideos}
+          pageGroupSegments={pagedPlaylistGroupSegments}
           playlistFilter={playlistFilter}
           playlistIndexById={playlistIndexById}
           playlistPageCount={playlistPageCount}

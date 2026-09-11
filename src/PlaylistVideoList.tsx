@@ -12,11 +12,11 @@ import type {
   VideoVersionRelationMember,
   VideoVersionRole,
 } from "./playerTypes";
+import { formatPlaylistGroupCountLabel, type PlaylistGroupSegment } from "./playlistGrouping";
 import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import { joinLocalFilePath } from "./mediaPathUtils";
-import { extractFilenameSeriesCode } from "./playerSeriesUtils";
 
 type PlaylistVideoListProps = {
   currentVideoId: string | null;
@@ -33,7 +33,7 @@ type PlaylistVideoListProps = {
   mediaRootLocalPathByRootId: ReadonlyMap<string, string>;
   message: string;
   modeFilteredVideoCount: number;
-  pagedPlaylistVideos: VideoItem[];
+  pageGroupSegments: PlaylistGroupSegment[];
   playlistIndexById: Map<string, number>;
   playlistSortMode: PlaylistSortMode;
   playlistThumbnailStore: PlaylistThumbnailStore;
@@ -81,7 +81,7 @@ export function PlaylistVideoList({
   mediaRootLocalPathByRootId,
   message,
   modeFilteredVideoCount,
-  pagedPlaylistVideos,
+  pageGroupSegments,
   playlistIndexById,
   playlistSortMode,
   playlistThumbnailStore,
@@ -123,35 +123,37 @@ export function PlaylistVideoList({
       className="playlist"
       id="player-playlist-results"
       ref={playlistRef}
-      role={pagedPlaylistVideos.length ? "list" : undefined}
+      role={pageGroupSegments.length ? "list" : undefined}
       aria-busy={isSearchPending}
       aria-label="播放列表"
       onScroll={onScroll}
     >
-      {groupPlaylistVideos(pagedPlaylistVideos, playlistSortMode, isDuplicatePlaylistActive, duplicatePlaylistMetaByVideoId).map((group) => {
-        const duplicateMeta = isDuplicatePlaylistActive ? duplicatePlaylistMetaByVideoId.get(group[0].id) : null;
+      {pageGroupSegments.map((segment) => {
+        const duplicateMeta = segment.group.duplicateMeta;
+        const continuationSuffix = segment.isContinuation ? "（续）" : "";
+        const countLabel = formatPlaylistGroupCountLabel(segment);
         if (duplicateMeta) {
           const severityLabel = duplicateMeta.severity === "duplicate" ? "高度重复" : "疑似重复";
           return (
-            <div className={`playlist-series-group playlist-duplicate-group severity-${duplicateMeta.severity}`} key={`duplicate-group:${duplicateMeta.groupIndex}:${group[0].id}`} role="group" aria-label={`重复组 ${duplicateMeta.groupIndex}，${severityLabel}，共 ${duplicateMeta.groupSize} 部影片`}>
+            <div className={`playlist-series-group playlist-duplicate-group severity-${duplicateMeta.severity}`} key={segment.key} role="group" aria-label={`重复组 ${duplicateMeta.groupIndex}${continuationSuffix}，${severityLabel}，${countLabel}`}>
               <div className="playlist-series-group-heading playlist-duplicate-group-heading">
-                <strong><span aria-hidden="true">{duplicateMeta.groupIndex}</span>重复组</strong>
-                <span>{severityLabel} · {duplicateMeta.groupSize} 部影片</span>
+                <strong><span aria-hidden="true">{duplicateMeta.groupIndex}</span>重复组{continuationSuffix}</strong>
+                <span>{severityLabel} · {countLabel}</span>
               </div>
-              {group.map((video) => renderVideo(video))}
+              {segment.videos.map((video) => renderVideo(video))}
             </div>
           );
         }
-        if (group.length > 1) {
-          const code = extractFilenameSeriesCode(group[0].name);
+        if (segment.group.videos.length > 1) {
+          const code = segment.group.code;
           return (
-            <div className="playlist-series-group" key={`filename-series:${code}:${group[0].id}`} role="group" aria-label={`${code} 系列，共 ${group.length} 部影片`}>
-              <div className="playlist-series-group-heading"><strong>{code} 系列</strong><span>{group.length} 部影片</span></div>
-              {group.map((video) => renderVideo(video))}
+            <div className="playlist-series-group" key={segment.key} role="group" aria-label={`${code} 系列${continuationSuffix}，${countLabel}`}>
+              <div className="playlist-series-group-heading"><strong>{code} 系列{continuationSuffix}</strong><span>{countLabel}</span></div>
+              {segment.videos.map((video) => renderVideo(video))}
             </div>
           );
         }
-        return renderVideo(group[0]);
+        return renderVideo(segment.videos[0]);
 
         function renderVideo(video: VideoItem) {
         const isActive = video.id === currentVideoId;
@@ -226,27 +228,3 @@ export function PlaylistVideoList({
   );
 }
 
-function groupPlaylistVideos(
-  videos: VideoItem[],
-  sortMode: PlaylistSortMode,
-  isDuplicatePlaylistActive: boolean,
-  duplicatePlaylistMetaByVideoId: Map<string, DuplicatePlaylistVideoMeta>,
-) {
-  if (isDuplicatePlaylistActive) {
-    return videos.reduce<VideoItem[][]>((groups, video) => {
-      const groupIndex = duplicatePlaylistMetaByVideoId.get(video.id)?.groupIndex;
-      const previous = groups.at(-1);
-      if (groupIndex && previous && duplicatePlaylistMetaByVideoId.get(previous[0].id)?.groupIndex === groupIndex) previous.push(video);
-      else groups.push([video]);
-      return groups;
-    }, []);
-  }
-  if (sortMode !== "name") return videos.map((video) => [video]);
-  return videos.reduce<VideoItem[][]>((groups, video) => {
-    const code = extractFilenameSeriesCode(video.name);
-    const previous = groups.at(-1);
-    if (code && previous && extractFilenameSeriesCode(previous[0].name) === code) previous.push(video);
-    else groups.push([video]);
-    return groups;
-  }, []);
-}

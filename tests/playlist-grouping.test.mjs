@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { importTsModule } from "./importTsModule.mjs";
+
+const grouping = await importTsModule(new URL("../src/playlistGrouping.ts", import.meta.url));
+
+function video(id, name, relativePath = name) {
+  return { id, name, relativePath };
+}
+
+function duplicateMeta(groupIndex, groupSize = 2, severity = "duplicate") {
+  return {
+    groupIndex,
+    groupSize,
+    severity,
+    reasons: ["fixture"],
+    videoId: `v${groupIndex}`,
+    key: `dup-${groupIndex}`,
+  };
+}
+
+test("按文件名番号在整个播放列表范围内分组，不再逐页拆组", () => {
+  const videos = [
+    video("a1", "ABP-100.mp4"),
+    video("a2", "ABP-101.mp4"),
+    video("a3", "ABP-102.mp4"),
+    video("b1", "XYZ-001.mp4"),
+  ];
+
+  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].code, "ABP");
+  assert.deepEqual(groups[0].videos.map((item) => item.id), ["a1", "a2", "a3"]);
+  assert.equal(groups[1].code, "XYZ");
+  assert.deepEqual(groups[1].videos.map((item) => item.id), ["b1"]);
+});
+
+test("非文件名排序不做系列分组，每个视频单独成组", () => {
+  const videos = [
+    video("a1", "ABP-100.mp4"),
+    video("a2", "ABP-101.mp4"),
+  ];
+
+  const groups = grouping.createPlaylistVideoGroups(videos, "size", false, new Map());
+
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.map((group) => group.code), [null, null]);
+});
+
+test("重复模式按重复组序号合并，非重复模式忽略重复元数据", () => {
+  const videos = [
+    video("a1", "ABP-100.mp4"),
+    video("a2", "ABP-101.mp4"),
+    video("b1", "XYZ-001.mp4"),
+  ];
+  const meta = new Map([
+    ["a1", duplicateMeta(1)],
+    ["a2", duplicateMeta(1)],
+    ["b1", duplicateMeta(2)],
+  ]);
+
+  const duplicateGroups = grouping.createPlaylistVideoGroups(videos, "name", true, meta);
+  assert.equal(duplicateGroups.length, 2);
+  assert.deepEqual(duplicateGroups[0].videos.map((item) => item.id), ["a1", "a2"]);
+  assert.equal(duplicateGroups[0].duplicateMeta.groupIndex, 1);
+
+  const plainGroups = grouping.createPlaylistVideoGroups(videos, "name", false, meta);
+  assert.equal(plainGroups.length, 2);
+  assert.deepEqual(plainGroups[0].videos.map((item) => item.id), ["a1", "a2"]);
+  assert.equal(plainGroups[0].duplicateMeta, null);
+});
+
+test("跨页的系列分成片段：前一段提示续见下页，后一段标记（续）并保留整组数量", () => {
+  const videos = [
+    video("r1", "ROYD-100.mp4"),
+    video("r2", "ROYD-110-cd3.mp4"),
+    video("r3", "ROYD-195-cd3.mp4"),
+    video("r4", "ROYD-200-破解-C.mp4"),
+    video("r5", "ROYD-244-cd3.mp4"),
+    video("r6", "ROYD-295-cd3.mp4"),
+    video("r7", "ROYD-314.mp4"),
+  ];
+  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+  assert.equal(groups.length, 1);
+
+  const firstPage = grouping.slicePlaylistGroupsForPage(groups, 0, 2);
+  assert.equal(firstPage.length, 1);
+  assert.equal(firstPage[0].isContinuation, false);
+  assert.equal(firstPage[0].continuesAfterPage, true);
+  assert.deepEqual(firstPage[0].videos.map((item) => item.id), ["r1", "r2"]);
+  assert.equal(grouping.formatPlaylistGroupCountLabel(firstPage[0]), "共 7 部影片 · 本页 2 部，续见下页");
+
+  const secondPage = grouping.slicePlaylistGroupsForPage(groups, 2, 7);
+  assert.equal(secondPage.length, 1);
+  assert.equal(secondPage[0].isContinuation, true);
+  assert.equal(secondPage[0].continuesAfterPage, false);
+  assert.deepEqual(secondPage[0].videos.map((item) => item.id), ["r3", "r4", "r5", "r6", "r7"]);
+  assert.equal(grouping.formatPlaylistGroupCountLabel(secondPage[0]), "共 7 部影片 · 本页 5 部");
+  // 组身份跨页稳定，片段 key 区分不同页
+  assert.equal(secondPage[0].group.key, firstPage[0].group.key);
+  assert.notEqual(secondPage[0].key, firstPage[0].key);
+});
+
+test("复刻 ROYD-100 的翻页场景：页尾孤立的同系列影片不再被排除在系列外", () => {
+  const videos = [
+    video("roe1", "ROE-392.mp4"),
+    video("roe2", "ROE-541.mp4"),
+    video("royd100", "ROYD-100.mp4"),
+    video("royd110", "ROYD-110-cd3.mp4"),
+    video("royd195", "ROYD-195-cd3.mp4"),
+    video("royd200", "ROYD-200-破解-C.mp4"),
+    video("royd244", "ROYD-244-cd3.mp4"),
+    video("royd295", "ROYD-295-cd3.mp4"),
+    video("royd314", "ROYD-314.mp4"),
+  ];
+  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+
+  const page30 = grouping.slicePlaylistGroupsForPage(groups, 0, 3);
+  assert.deepEqual(page30.map((segment) => segment.group.code), ["ROE", "ROYD"]);
+  assert.deepEqual(page30[1].videos.map((item) => item.id), ["royd100"]);
+  assert.equal(page30[1].continuesAfterPage, true);
+
+  const page31 = grouping.slicePlaylistGroupsForPage(groups, 3, 9);
+  assert.equal(page31.length, 1);
+  assert.equal(page31[0].group.code, "ROYD");
+  assert.equal(page31[0].group.videos.length, 7);
+  assert.equal(page31[0].isContinuation, true);
+  assert.equal(grouping.formatPlaylistGroupCountLabel(page31[0]), "共 7 部影片 · 本页 6 部");
+});
+
+test("跨页切片不丢项也不重复，覆盖整页区间", () => {
+  const videos = Array.from({ length: 9 }, (_, index) => video(`v${index}`, `ABP-10${index}.mp4`));
+  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+  assert.equal(groups.length, 1);
+
+  const pageSize = 4;
+  const seen = [];
+  for (let start = 0; start < videos.length; start += pageSize) {
+    const segments = grouping.slicePlaylistGroupsForPage(groups, start, Math.min(start + pageSize, videos.length));
+    const pageVideos = segments.flatMap((segment) => segment.videos);
+    assert.deepEqual(pageVideos.map((item) => item.id), videos.slice(start, start + pageSize).map((item) => item.id));
+    seen.push(...pageVideos.map((item) => item.id));
+  }
+  assert.deepEqual(seen, videos.map((item) => item.id));
+});

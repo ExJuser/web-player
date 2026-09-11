@@ -6,6 +6,7 @@ import { PlaylistArchiveTabs, type PlaylistArchiveTab } from "./PlaylistArchiveT
 import { PlaylistPagination } from "./PlaylistPagination";
 import { PlaylistTools } from "./PlaylistTools";
 import { PlaylistVideoList } from "./PlaylistVideoList";
+import type { PlaylistGroupSegment } from "./playlistGrouping";
 import type { HomeMediaMode, SeriesOption, DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
@@ -57,7 +58,7 @@ type PlaylistPanelProps = {
   mediaRootLocalPathByRootId: ReadonlyMap<string, string>;
   message: string;
   modeFilteredVideoCount: number;
-  pagedPlaylistVideos: VideoItem[];
+  pageGroupSegments: PlaylistGroupSegment[];
   playlistFilter: PlaylistFilter;
   playlistIndexById: Map<string, number>;
   playlistPageCount: number;
@@ -176,7 +177,7 @@ export function PlaylistPanel({
   mediaRootLocalPathByRootId,
   message,
   modeFilteredVideoCount,
-  pagedPlaylistVideos,
+  pageGroupSegments,
   playlistFilter,
   playlistIndexById,
   playlistPageCount,
@@ -392,7 +393,7 @@ export function PlaylistPanel({
         mediaRootLocalPathByRootId={mediaRootLocalPathByRootId}
         message={message}
         modeFilteredVideoCount={modeFilteredVideoCount}
-        pagedPlaylistVideos={pagedPlaylistVideos}
+        pageGroupSegments={pageGroupSegments}
         playlistIndexById={playlistIndexById}
         playlistRef={playlistRef}
         playlistThumbnailStore={playlistThumbnailStore}
