@@ -438,6 +438,17 @@ export function createThunderDownloadMonitor({
             continue;
           }
           const speed = speedSampler.sample(id, receivedBytes, sampledAt, state, totalBytes);
+          // 失败行要说清"文件到底在不在盘上"：这是能确认的事实，也是用户唯一能据以行动的线索。
+          // 不去猜迅雷内部的 failureCode 含义（各版本列都可能不存在），只带上原始状态码供参考。
+          let existingFileSizeBytes = null;
+          if (state === "failed") {
+            try {
+              const failedStat = await statFile(finalPath);
+              existingFileSizeBytes = normalizeBytes(failedStat?.size);
+            } catch {
+              existingFileSizeBytes = null;
+            }
+          }
           items.push({
             id,
             provider: "thunder",
@@ -450,6 +461,10 @@ export function createThunderDownloadMonitor({
             progress: totalBytes > 0 ? Math.min(1, receivedBytes / totalBytes) : null,
             speedBytesPerSecond: speed.speedBytesPerSecond,
             etaSeconds: state === "downloading" ? speed.etaSeconds : null,
+            ...(state === "failed" ? {
+              failureStatus: Number(candidate.status ?? taskRow.Status) || 0,
+              existingFileSizeBytes,
+            } : {}),
             updatedAt: sampledAt,
           });
           activeIds.push(id);

@@ -102,6 +102,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const tasksButtonRef = useRef<HTMLButtonElement>(null);
   const taskCount = backgroundTasks.downloads.length
     + (backgroundTasks.task ? 1 : 0)
+    + (backgroundTasks.mediaScan ? 1 : 0)
     + (backgroundTasks.duplicateDetection ? 1 : 0)
     + (backgroundTasks.recommendationAnalysis ? 1 : 0)
     + (backgroundTasks.castSession ? 1 : 0);

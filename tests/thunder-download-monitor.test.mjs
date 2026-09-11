@@ -336,6 +336,41 @@ test("confirms completed BT videos inside the task-name directory and refreshes 
   assert.deepEqual(completed, ["library-a"]);
 });
 
+test("failed downloads carry why-facts so the row can explain itself", async () => {
+  const rootPath = path.resolve("fixture-failed-download");
+  const database = createDatabase({
+    tasks: [{
+      TaskId: 19,
+      Type: 1,
+      Status: 7,
+      SavePath: rootPath,
+      TotalReceiveValidSize: largeVideoSize / 2,
+      ResourceSize: largeVideoSize,
+      CompletionTime: 0,
+      Name: "failed.mp4",
+    }],
+  });
+  const withFile = createMonitor({
+    database,
+    statFile: async () => ({ size: 2048, mtimeMs: 1 }),
+  });
+  const roots = [createRoot(rootPath)];
+
+  const result = await withFile.listMediaDownloads({ roots, sampledAt: 0 });
+  assert.equal(result.items[0].state, "failed");
+  assert.equal(result.items[0].failureStatus, 7, "带上原始状态码，不去猜它的含义");
+  assert.equal(result.items[0].existingFileSizeBytes, 2048, "磁盘上已有同名文件时要说清，用户才能手动入库");
+
+  // 文件确实不在盘上时不能编造大小。
+  const withoutFile = createMonitor({
+    database,
+    statFile: async () => { throw Object.assign(new Error("Missing file"), { code: "ENOENT" }); },
+  });
+  const missing = await withoutFile.listMediaDownloads({ roots, sampledAt: 0 });
+  assert.equal(missing.items[0].state, "failed");
+  assert.equal(missing.items[0].existingFileSizeBytes, null);
+});
+
 test("keeps unknown total size indeterminate and classifies database failures safely", async () => {
   const rootPath = path.resolve("fixture-unknown");
   const database = createDatabase({

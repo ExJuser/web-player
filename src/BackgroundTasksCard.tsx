@@ -4,7 +4,8 @@ import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { MediaDownloadItem } from "./mediaDownloadTypes";
-import { describeDownloadNotice } from "./mediaDownloadNotice";
+import { describeDownloadFailure, describeDownloadNotice } from "./mediaDownloadNotice";
+import type { MediaScanProgress } from "./mediaRootScanCache";
 import { formatFileSize, formatRelativeTime, formatTime } from "./playerFormatUtils";
 import type { RecommendationAnalysisState } from "./recommendationFeedClient";
 
@@ -13,6 +14,8 @@ export type BackgroundTasksCardProps = {
   castTitle: string;
   task: MediaProcessingTaskState | null;
   duplicateDetection: { progress: number; status: string; modeLabel: string } | null;
+  /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
+  mediaScan: MediaScanProgress | null;
   recommendationAnalysis: RecommendationAnalysisState | null;
   onOpenCast: () => void;
   onToggleCast: () => void;
@@ -37,6 +40,7 @@ export function BackgroundTasksCard({
   castTitle,
   task,
   duplicateDetection,
+  mediaScan,
   recommendationAnalysis,
   onOpenCast,
   onToggleCast,
@@ -56,7 +60,7 @@ export function BackgroundTasksCard({
 }: BackgroundTasksCardProps) {
   const headingId = useId();
   const [isExpanded, setIsExpanded] = useState(false);
-  const taskCount = downloads.length + (task ? 1 : 0) + (duplicateDetection ? 1 : 0) + (recommendationAnalysis ? 1 : 0) + (castSession ? 1 : 0);
+  const taskCount = downloads.length + (task ? 1 : 0) + (mediaScan ? 1 : 0) + (duplicateDetection ? 1 : 0) + (recommendationAnalysis ? 1 : 0) + (castSession ? 1 : 0);
   const rootLabelById = new Map(mediaRoots.map((root) => [root.id, root.label]));
   const hasDownloadNotice = downloadMonitorStatus === "unavailable" || downloadMonitorStatus === "error";
   const downloadStatusText = downloadMonitorStatus === "error"
@@ -116,9 +120,10 @@ export function BackgroundTasksCard({
               ? "下载失败"
               : null;
     const noticeText = item.notice ? describeDownloadNotice(item.notice, formatFileSize) : null;
+    const failureText = item.state === "failed" ? describeDownloadFailure(item, formatFileSize) : null;
     const speedText = item.speedBytesPerSecond == null ? null : `${formatFileSize(item.speedBytesPerSecond)}/s`;
     const etaText = formatDownloadEta(item.etaSeconds);
-    return [rootLabelById.get(item.mediaRootId) ?? "媒体库", sizeText, noticeText, statusText ?? speedText, statusText ? null : etaText]
+    return [rootLabelById.get(item.mediaRootId) ?? "媒体库", sizeText, failureText ?? noticeText, statusText ?? speedText, statusText ? null : etaText]
       .filter(Boolean)
       .join(" · ");
   }
@@ -156,6 +161,14 @@ export function BackgroundTasksCard({
       state: item.state, status: stateText, meta: formatDownloadMeta(item), percent, taskType: null,
     };
   });
+  if (mediaScan) {
+    rows.unshift({
+      id: "media-scan", title: "媒体库扫描", kind: "扫描",
+      state: mediaScan.statusText === "扫描失败" ? "failed" : "downloading",
+      status: mediaScan.statusText, meta: mediaScan.meta,
+      percent: mediaScan.percent, taskType: null,
+    });
+  }
   if (recommendationAnalysis) {
     const activeCount = recommendationAnalysis.active.length;
     const waitingCount = Math.max(0, recommendationAnalysis.queued - activeCount);

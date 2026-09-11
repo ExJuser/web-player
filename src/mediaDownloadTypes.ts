@@ -20,6 +20,10 @@ export type MediaDownloadItem = {
   speedBytesPerSecond: number | null;
   etaSeconds: number | null;
   notice?: MediaDownloadNotice;
+  /** 迅雷返回的原始状态码，失败时用于提示，不解释成具体含义。 */
+  failureStatus?: number;
+  /** 失败时磁盘上是否已有同名文件（有值即存在），据此判断能否手动入库。 */
+  existingFileSizeBytes?: number | null;
   updatedAt: number;
 };
 

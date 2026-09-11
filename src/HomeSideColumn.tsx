@@ -73,7 +73,7 @@ export function HomeSideColumn({
   const entries: SideCardEntry[] = [];
   entries.push({ key: "mode", label: "媒体模式", node: <HomeModeCard {...mode} /> });
   entries.push({ key: "mediaLibrary", label: "媒体库", node: <HomeMediaLibraryCard {...mediaLibrary} /> });
-  if (downloads.castSession || downloads.task || downloads.duplicateDetection || downloads.recommendationAnalysis || downloads.downloads.length || downloads.downloadMonitorStatus === "unavailable" || downloads.downloadMonitorStatus === "error") {
+  if (downloads.castSession || downloads.task || downloads.mediaScan || downloads.duplicateDetection || downloads.recommendationAnalysis || downloads.downloads.length || downloads.downloadMonitorStatus === "unavailable" || downloads.downloadMonitorStatus === "error") {
     entries.push({ key: "downloads", label: "后台任务", node: <BackgroundTasksCard {...downloads} compactTaskLimit={4} /> });
   }
   entries.push({ key: "libraryStats", label: "影片库统计", node: <HomeLibraryStatsCard {...libraryStats} /> });

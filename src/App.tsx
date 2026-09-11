@@ -295,9 +295,12 @@ import { parseSubtitleCues, type SubtitleCue } from "./subtitleUtils";
 import {
   alignCachedMediaRootScanWithConfig,
   createCachedMediaRootScan,
+  describeMediaScanProgress,
+  loadMediaScanStatus,
   type LocalConfig,
   type LocalMediaRoot,
   type MediaRootsScanResponse,
+  type MediaScanTaskSnapshot,
   type ScannedServerVideo,
   type UpsertMediaRootResponse,
 } from "./mediaRootScanCache";
@@ -981,6 +984,27 @@ export default function App() {
   const [startFromHighEnergy, setStartFromHighEnergy] = useState(defaultPlayerPreferences.startFromHighEnergy);
   const [subtitleStyle, setSubtitleStyle] = useState(defaultPlayerPreferences.subtitleStyle);
   const [isScanning, setIsScanning] = useState(false);
+  const [mediaScanStatus, setMediaScanStatus] = useState<MediaScanTaskSnapshot | null>(null);
+  // 扫描期间轮询服务端的逐库进度：以前界面只有"扫描中"+转圈，用户无法判断是不是卡住了。
+  useEffect(() => {
+    if (!isScanning) return undefined;
+    let cancelled = false;
+    const poll = () => loadMediaScanStatus()
+      .then((snapshot) => { if (!cancelled) setMediaScanStatus(snapshot); })
+      .catch(() => undefined);
+    void poll();
+    const intervalId = window.setInterval(poll, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [isScanning]);
+  // 扫描结束后把最后一次结果多留一会儿，让用户能看到"扫了多少个文件"。
+  useEffect(() => {
+    if (isScanning) return undefined;
+    const timerId = window.setTimeout(() => setMediaScanStatus(null), 8_000);
+    return () => window.clearTimeout(timerId);
+  }, [isScanning]);
   const [isMainVideoLoading, setIsMainVideoLoading] = useState(false);
   const [isSeriesMenuOpen, setIsSeriesMenuOpen] = useState(false);
   const [isMediaLibraryPanelOpen, setIsMediaLibraryPanelOpen] = useState(false);
@@ -7824,6 +7848,7 @@ export default function App() {
             castSession: backgroundCastSession,
             castTitle: backgroundCastTitle,
             task: mediaProcessingTask,
+            mediaScan: describeMediaScanProgress(mediaScanStatus),
             duplicateDetection: isDuplicateDetectionRunning ? {
               progress: duplicateDetectionPercent,
               status: duplicateDetectionDisplayMessage,
@@ -7965,7 +7990,8 @@ export default function App() {
                   castSession: backgroundCastSession,
                   castTitle: backgroundCastTitle,
                   task: mediaProcessingTask,
-                  duplicateDetection: isDuplicateDetectionRunning ? {
+                  mediaScan: describeMediaScanProgress(mediaScanStatus),
+            duplicateDetection: isDuplicateDetectionRunning ? {
                     progress: duplicateDetectionPercent,
                     status: duplicateDetectionDisplayMessage,
                     modeLabel: homeMediaModeLabel,
