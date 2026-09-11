@@ -2043,8 +2043,8 @@ export default function App() {
     [activeDuplicateVideoGroups, videos],
   );
   const duplicatePlaylistMetaByVideoId = useMemo(
-    () => createDuplicatePlaylistMetaByVideoId(activeDuplicateVideoGroups),
-    [activeDuplicateVideoGroups],
+    () => createDuplicatePlaylistMetaByVideoId(videos, activeDuplicateVideoGroups),
+    [activeDuplicateVideoGroups, videos],
   );
   const resolvedVideoVersionRelationGroups = useMemo(
     () => mergeVideoVersionRelationGroups(videos, videoVersionRelationGroups, activeDuplicateVideoGroups),
