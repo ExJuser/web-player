@@ -302,6 +302,8 @@ export type TagMergeDecisionStore = Record<string, TagMergeDecision>;
 
 export type PlayerPersistentSettings = {
   volume: number;
+  /** 静音状态要跟音量一起持久化：否则刷新页面后按音量恢复播放会突然出声。 */
+  muted: boolean;
   skipFolderAccessPrompt: boolean;
   theme?: "dark" | "light";
 };

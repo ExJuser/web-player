@@ -115,6 +115,7 @@ export const defaultPlayerPreferences: PlayerPreferences = {
 
 export const defaultPlayerSettings = {
   volume: 0.85,
+  muted: false,
   skipFolderAccessPrompt: false,
 };
 

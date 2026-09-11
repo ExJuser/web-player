@@ -177,6 +177,7 @@ type UseApplyPlayerDataStoreOptions = {
   setVideoRatings: Dispatch<SetStateAction<VideoRatingStore>>;
   setVideoTags: Dispatch<SetStateAction<VideoTagStore>>;
   setVideoActorOverrides: Dispatch<SetStateAction<VideoActorOverrideStore>>;
+  setMuted: (muted: boolean) => void;
   setVolume: Dispatch<SetStateAction<number>>;
   setWatchActivityRevision: Dispatch<SetStateAction<number>>;
   tagMergeDecisionsRef: MutableRefObject<TagMergeDecisionStore>;
@@ -234,6 +235,7 @@ export function useApplyPlayerDataStore({
   setVideoRatings,
   setVideoTags,
   setVideoActorOverrides,
+  setMuted,
   setVolume,
   setWatchActivityRevision,
   tagMergeDecisionsRef,
@@ -284,6 +286,8 @@ export function useApplyPlayerDataStore({
     setStartFromHighEnergy(nextDataStore.preferences.startFromHighEnergy);
     setSubtitleStyle(nextDataStore.preferences.subtitleStyle);
     setVolume(nextDataStore.settings.volume);
+    // 静音状态跟音量一起恢复：否则刷新后按已保存音量直接出声。
+    setMuted(nextDataStore.settings.muted);
     if (nextDataStore.settings.theme === "dark" || nextDataStore.settings.theme === "light") {
       setTheme(nextDataStore.settings.theme);
     }

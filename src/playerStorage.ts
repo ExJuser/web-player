@@ -725,6 +725,7 @@ export function parsePlayerSettings(source: unknown): PlayerPersistentSettings {
     volume: typeof settings.volume === "number" && Number.isFinite(settings.volume)
       ? Math.min(1, Math.max(0, settings.volume))
       : defaultPlayerSettings.volume,
+    muted: typeof settings.muted === "boolean" ? settings.muted : defaultPlayerSettings.muted,
     skipFolderAccessPrompt:
       typeof settings.skipFolderAccessPrompt === "boolean"
         ? settings.skipFolderAccessPrompt

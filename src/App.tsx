@@ -1052,6 +1052,12 @@ export default function App() {
     endTime: number;
   } | null>(null);
   const [isPlaybackHighlightDeletePending, setIsPlaybackHighlightDeletePending] = useState(false);
+  // 时间轴标记的删除也走确认：以前只有一个并排的"删除"按钮，误点即写库且无法撤销。
+  const [playbackEditSegmentDeleteCandidate, setPlaybackEditSegmentDeleteCandidate] = useState<{
+    segmentId: string;
+    startTime: number;
+    endTime: number;
+  } | null>(null);
   const {
     closeExistingMediaRootPrompt,
     closeMediaRootLabelPrompt,
@@ -1127,12 +1133,14 @@ export default function App() {
   const {
     changeVolume,
     isMuted,
+    setMuted,
     setVolume,
     toggleMute,
     volume,
   } = usePlayerVolumeController({
     currentVideoId,
     hasLoadedPlayerDataStoreRef,
+    initialMuted: playerSettingsRef.current.muted,
     initialVolume: initialVolumeRef.current,
     playerSettingsRef,
     showPlayerOverlayFeedback,
@@ -1402,6 +1410,7 @@ export default function App() {
     setVideoRatings,
     setVideoTags,
     setVideoActorOverrides,
+    setMuted,
     setVolume,
     setWatchActivityRevision,
     tagMergeDecisionsRef,
@@ -2892,8 +2901,7 @@ export default function App() {
     if (!video || !highlight) return;
     editHighEnergySegment(videoId, video.name, highlight);
   }, [editHighEnergySegment, videoHighlightsRef, videosRef]);
-  const requestPlaybackHighlightDelete = useCallback((videoId: string, highlightId: string) => {
-    const video = videosRef.current.find((item) => item.id === videoId);
+  const requestPlaybackHighlightDelete = useCallback((videoId: string, highlightId: string) => {    const video = videosRef.current.find((item) => item.id === videoId);
     const highlight = videoHighlightsRef.current[videoId]?.find((item) => item.id === highlightId);
     if (!video || !highlight) return;
     setPlaybackHighlightDeleteCandidate({
@@ -2921,6 +2929,24 @@ export default function App() {
       setIsPlaybackHighlightDeletePending(false);
     }
   }, [isPlaybackHighlightDeletePending, libraryPlaybackSegments, playbackHighlightDeleteCandidate, removeHighEnergySegment, segmentPlayback, setMessage]);
+  /** 时间轴上的剪辑保留片段：删除前先确认（与高能片段保持一致）。 */
+  const requestEditSegmentDelete = useCallback((segmentId: string) => {
+    const segment = currentVideo
+      ? (videoEditSegmentsRef.current[currentVideo.id] ?? []).find((item) => item.id === segmentId)
+      : null;
+    if (!segment) {
+      // 找不到区间就没法在弹窗里说明删的是哪一段，直接删（原行为）。
+      removeCurrentEditSegment(segmentId);
+      return;
+    }
+    setPlaybackEditSegmentDeleteCandidate({ segmentId, startTime: segment.startTime, endTime: segment.endTime });
+  }, [currentVideo, removeCurrentEditSegment, videoEditSegmentsRef]);
+  const confirmEditSegmentDelete = useCallback(() => {
+    if (!playbackEditSegmentDeleteCandidate) return;
+    removeCurrentEditSegment(playbackEditSegmentDeleteCandidate.segmentId);
+    setPlaybackEditSegmentDeleteCandidate(null);
+    setMessage("已删除剪辑保留片段。");
+  }, [playbackEditSegmentDeleteCandidate, removeCurrentEditSegment, setMessage]);
   const selectedPhotoAlbum = useMemo(
     () => photoAlbums.find((album) => album.id === selectedPhotoAlbumId) ?? null,
     [photoAlbums, selectedPhotoAlbumId],
@@ -8527,8 +8553,11 @@ export default function App() {
             onPlayPrevious={playPreviousInCurrentContext}
             onProbeEmbeddedSubtitles={probeEmbeddedSubtitles}
             onRecordEmission={recordEmissionForCurrentVideo}
-            onRemoveHighlight={removeCurrentHighEnergySegment}
-            onRemoveEditSegment={removeCurrentEditSegment}
+            onRemoveHighlight={(highlightId) => {
+              // 时间轴上的删除与片段面板保持一致：先确认再写库。
+              if (currentVideo) requestPlaybackHighlightDelete(currentVideo.id, highlightId);
+            }}
+            onRemoveEditSegment={requestEditSegmentDelete}
             onReturnFocusToPlayer={returnFocusToPlayer}
             onRotateVideo={rotateVideoClockwise}
             onScheduleControlsHide={scheduleControlsHide}
@@ -8863,6 +8892,21 @@ export default function App() {
         : ""}
       onClose={() => setPlaybackHighlightDeleteCandidate(null)}
       onConfirm={() => void confirmPlaybackHighlightDelete()}
+    />
+    <DeleteConfirmDialog
+      isOpen={Boolean(playbackEditSegmentDeleteCandidate)}
+      titleId="delete-playback-edit-segment-title"
+      title="删除剪辑保留片段？"
+      description="只会删除这个保留片段标记，不会删除或改动视频文件。"
+      primaryText="删除片段"
+      pendingText="删除中"
+      isPending={false}
+      previewTitle="剪辑保留片段"
+      previewMeta={playbackEditSegmentDeleteCandidate
+        ? `${formatTime(playbackEditSegmentDeleteCandidate.startTime)} - ${formatTime(playbackEditSegmentDeleteCandidate.endTime)}`
+        : ""}
+      onClose={() => setPlaybackEditSegmentDeleteCandidate(null)}
+      onConfirm={confirmEditSegmentDelete}
     />
     <PhotoAlbumTagDialog
       activeSuggestionIndex={photoAlbumTagSuggestionIndex}

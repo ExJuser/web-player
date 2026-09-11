@@ -8,6 +8,7 @@ type UsePlayerVolumeControllerOptions = {
   currentVideoId: string | null;
   hasLoadedPlayerDataStoreRef: MutableRefObject<boolean>;
   initialVolume: number;
+  initialMuted: boolean;
   playerSettingsRef: MutableRefObject<PlayerPersistentSettings>;
   showPlayerOverlayFeedback: (message: string) => void;
   videoRef: MutableRefObject<HTMLVideoElement | null>;
@@ -17,13 +18,15 @@ export function usePlayerVolumeController({
   currentVideoId,
   hasLoadedPlayerDataStoreRef,
   initialVolume,
+  initialMuted,
   playerSettingsRef,
   showPlayerOverlayFeedback,
   videoRef,
 }: UsePlayerVolumeControllerOptions) {
   const initialVolumeRef = useRef(initialVolume);
+  const initialMutedRef = useRef(initialMuted);
   const [volume, setVolume] = useState(initialVolumeRef.current);
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(initialMutedRef.current);
 
   useEffect(() => {
     const element = videoRef.current;
@@ -36,10 +39,14 @@ export function usePlayerVolumeController({
     playerSettingsRef.current = {
       ...playerSettingsRef.current,
       volume,
+      muted: isMuted,
     };
     if (!hasLoadedPlayerDataStoreRef.current) return;
     savePlayerSetting("volume", volume).catch(() => undefined);
-  }, [hasLoadedPlayerDataStoreRef, playerSettingsRef, volume]);
+    // 静音也必须落库：以前只存音量，刷新/重开页面后 isMuted 回到 false，
+    // 于是按已保存的音量直接出声。
+    savePlayerSetting("muted", isMuted).catch(() => undefined);
+  }, [hasLoadedPlayerDataStoreRef, isMuted, playerSettingsRef, volume]);
 
   const changeVolume = useCallback((nextVolume: number) => {
     const normalizedVolume = clamp(nextVolume, 0, 1);
@@ -61,10 +68,16 @@ export function usePlayerVolumeController({
     showPlayerOverlayFeedback(nextMuted ? "音量 静音" : `音量 ${Math.round(volume * 100)}%`);
   }, [currentVideoId, isMuted, showPlayerOverlayFeedback, volume]);
 
+  /** 供"应用已保存的设置"使用：把持久化的静音状态同步进播放器。 */
+  const setMuted = useCallback((nextMuted: boolean) => {
+    setIsMuted(Boolean(nextMuted));
+  }, []);
+
   return {
     adjustVolume,
     changeVolume,
     isMuted,
+    setMuted,
     setVolume,
     toggleMute,
     volume,
