@@ -24,6 +24,9 @@ type PhotoViewerHeaderProps = {
   isCoverCurrent: boolean;
   isCompleted: boolean;
   isContinuousReading: boolean;
+  /** 阅读器没有全局提示条（不能遮挡图片），所以在顶栏中部给一条就近状态。 */
+  statusMessage?: string;
+  statusTone?: "info" | "warning" | "error";
   isFavorite: boolean;
   pageGap: PhotoContinuousPageGap;
   readerBackground: PhotoReaderBackground;
@@ -54,6 +57,8 @@ export function PhotoViewerHeader({
   isCompleted,
   isContinuousReading,
   isFavorite,
+  statusMessage,
+  statusTone = "info",
   pageGap,
   readerBackground,
   singleFitMode,
@@ -144,6 +149,9 @@ export function PhotoViewerHeader({
           {isContinuousReading ? "单页阅读" : "竖向阅读"}
         </button>
       </div>
+      {statusMessage ? (
+        <p className={`photo-viewer-status is-${statusTone}`} role="status" aria-live="polite" title={statusMessage}>{statusMessage}</p>
+      ) : null}
       <div className="photo-viewer-actions">
         <div className="photo-action-menu" ref={readerSettingsRef}>
           <button

@@ -1078,6 +1078,21 @@ export default function App() {
         setMessage(error instanceof Error ? error.message : "重试失败项失败。", "error");
       });
   }, [keepRecommendationAnalysis, setMessage]);
+
+  /**
+   * 看图阅读页看不到图集列表工具栏的状态行，而阅读页又不允许浮层遮挡图片，
+   * 所以阅读中产生的图集状态（收藏/标记已读/进度保存失败）镜像到提示条，由阅读器顶栏中部显示。
+   * 只在阅读页生效，避免与列表页工具栏的状态行重复。
+   */
+  const lastReaderStatusRef = useRef<{ view: string; message: string }>({ view: "", message: "" });
+  useEffect(() => {
+    const previous = lastReaderStatusRef.current;
+    lastReaderStatusRef.current = { view: activeView, message: photoAlbumMessage };
+    // 只在阅读页内出现的新状态才提示：刚进入阅读页时不要把列表页留下的旧状态又弹一遍。
+    if (activeView !== "photoViewer" || previous.view !== "photoViewer") return;
+    if (!photoAlbumMessage || photoAlbumMessage === previous.message) return;
+    notify(photoAlbumMessage);
+  }, [activeView, notify, photoAlbumMessage]);
   const {
     doubleClickFeedback,
     playerOverlayFeedback,
@@ -7808,6 +7823,7 @@ export default function App() {
             onStopCast: stopBackgroundCast,
             onOpenTask: reopenMediaProcessingTask,
             onCancelTask: cancelMediaProcessingTask,
+              onDismissTask: () => setMediaProcessingTask(null),
             onCancelDuplicateDetection: cancelDuplicateVideoDetection,
             onOpenDuplicateDetection: showHomeView,
             onOpenRecommendationAnalysis: showRecommendationFeed,
@@ -7948,6 +7964,7 @@ export default function App() {
                   onStopCast: stopBackgroundCast,
                   onOpenTask: reopenMediaProcessingTask,
                   onCancelTask: cancelMediaProcessingTask,
+              onDismissTask: () => setMediaProcessingTask(null),
                   onCancelDuplicateDetection: cancelDuplicateVideoDetection,
                   onOpenDuplicateDetection: showHomeView,
                   onOpenRecommendationAnalysis: showRecommendationFeed,
@@ -8249,6 +8266,8 @@ export default function App() {
               readerBackground={isPhotoContinuousReading ? photoContinuousReaderBackground : photoSingleReaderBackground}
               zoom={isPhotoContinuousReading ? photoContinuousZoom : photoSingleZoom}
               singleFitMode={photoSingleFitMode}
+              statusMessage={appNotice?.text}
+              statusTone={appNotice?.tone}
               hasNextAlbum={selectedVisiblePhotoAlbumIndex >= 0 && selectedVisiblePhotoAlbumIndex < visiblePhotoAlbums.length - 1}
               hasPreviousAlbum={selectedVisiblePhotoAlbumIndex > 0}
               thumbnails={visiblePhotoThumbnails}

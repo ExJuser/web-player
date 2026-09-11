@@ -5743,7 +5743,8 @@ button {
 
 .photo-viewer-header {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  /* 第三列留给中部的就近状态；没有状态时操作区仍落在第 2 列并靠右（justify-self: end），外观不变。 */
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
   align-items: center;
   gap: 12px;
   border: 1px solid #242a31;
@@ -5792,6 +5793,46 @@ button {
   justify-content: flex-end;
   flex-wrap: nowrap;
   gap: 8px;
+}
+
+/* 阅读器顶栏中部的就近状态：这条通道替代全局提示条（阅读页不允许浮层遮挡图片）。
+   单行 + 省略号，不改变顶栏高度，也不会挤掉右侧操作按钮。 */
+.photo-viewer-status {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  justify-self: center;
+  overflow: hidden;
+  color: #9fb0bd;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-viewer-status.is-warning {
+  color: #d9bd8f;
+}
+
+.photo-viewer-status.is-error {
+  color: #e2a294;
+}
+
+.app-shell.theme-light .photo-viewer-status,
+:root[data-theme="light"] .photo-viewer-status {
+  color: #4d5b66;
+}
+
+.app-shell.theme-light .photo-viewer-status.is-warning,
+:root[data-theme="light"] .photo-viewer-status.is-warning {
+  color: #8a5a1d;
+}
+
+.app-shell.theme-light .photo-viewer-status.is-error,
+:root[data-theme="light"] .photo-viewer-status.is-error {
+  color: #9c3b2c;
 }
 
 .photo-viewer-navigation .secondary-button,

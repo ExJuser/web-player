@@ -37,7 +37,7 @@ type UseMediaProcessingTaskSyncOptions = {
   setTask: Dispatch<SetStateAction<MediaProcessingTaskState | null>>;
   setHighlightMontageResult: Dispatch<SetStateAction<HighlightMontageResultState | null>>;
   setLadaRestorationResult: Dispatch<SetStateAction<LadaRestorationResultState | null>>;
-  setMessage: (message: string) => void;
+  setMessage: (message: string, tone?: "info" | "warning" | "error") => void;
   setVideoHighlights: Dispatch<SetStateAction<VideoHighlightStore>>;
   videoHighlightsRef: MutableRefObject<VideoHighlightStore>;
 };
@@ -68,18 +68,23 @@ export function useMediaProcessingTaskSync({
           return;
         }
 
-        setTask(null);
-        if (!remoteTask || handledTaskIdRef.current === remoteTask.id) return;
+        if (!remoteTask || handledTaskIdRef.current === remoteTask.id) {
+          setTask(null);
+          return;
+        }
         handledTaskIdRef.current = remoteTask.id;
         writeHandledTaskId(remoteTask.id);
         const action = resolveMediaProcessingTaskAction(remoteTask, null);
         if (action.type === "lada-completed") {
+          setTask(null);
           setLadaRestorationResult(action.result);
           setMessage(`已完成马赛克修复 ${action.result.fileName}。`);
         } else if (action.type === "montage-completed") {
+          setTask(null);
           setHighlightMontageResult(action.result);
           setMessage(`已生成剪辑版 ${action.result.fileName}。`);
         } else if (action.type === "highlight-analysis-completed") {
+          setTask(null);
           setMessage(`高能片段识别完成，生成 ${action.result.generated} 个片段。`);
           void fetchJson<{ videoHighlights: VideoHighlightStore }>("/api/player-data/global?view=deferred")
             .then((deferred) => {
@@ -88,7 +93,15 @@ export function useMediaProcessingTaskSync({
             })
             .catch(() => undefined);
         } else if (action.type === "message") {
-          setMessage(action.message);
+          // 失败/取消不能把任务行直接清掉：那样用户既看不到原因也没有痕迹，
+          // 一次性的提示条一消失就什么都不剩。这里保留成"已结束"的任务交给卡片显示，直到用户关闭。
+          setTask((current) => ({
+            ...toMediaProcessingTaskState(remoteTask, current),
+            isDialogOpen: false,
+          }));
+          setMessage(action.message, remoteTask.state === "cancelled" ? "warning" : "error");
+        } else {
+          setTask(null);
         }
       } catch {
         if (!disposed) timerId = setTimeout(() => void poll(), 1000);

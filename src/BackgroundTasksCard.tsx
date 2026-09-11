@@ -18,6 +18,8 @@ export type BackgroundTasksCardProps = {
   onStopCast: () => void;
   onOpenTask: () => void;
   onCancelTask: () => void;
+  /** 关闭已结束（失败/取消/完成）的任务行。 */
+  onDismissTask: () => void;
   onCancelDuplicateDetection: () => void;
   onOpenDuplicateDetection: () => void;
   onOpenRecommendationAnalysis: () => void;
@@ -40,6 +42,7 @@ export function BackgroundTasksCard({
   onStopCast,
   onOpenTask,
   onCancelTask,
+  onDismissTask,
   onCancelDuplicateDetection,
   onOpenDuplicateDetection,
   onOpenRecommendationAnalysis,
@@ -174,11 +177,20 @@ export function BackgroundTasksCard({
     });
   }
   if (task) {
+    // 失败/取消的任务会一直留在卡片里直到用户关闭：否则任务行一消失，用户既看不到失败原因也没有痕迹。
+    const isFailedTask = task.state === "failed";
+    const isCancelledTask = task.state === "cancelled";
+    const isFinishedTask = isFailedTask || isCancelledTask || task.state === "completed";
     rows.unshift({
       id: `processing:${task.id}`, title: task.videoName,
       kind: task.kind === "lada" ? "马赛克修复" : task.kind === "highlight-analysis" ? "高能识别" : "剪辑拼接",
-      state: "downloading", status: task.status, meta: task.status,
-      percent: Math.min(100, Math.max(0, Math.round(task.progress))), taskType: "processing",
+      state: isFailedTask ? "failed" : isFinishedTask ? "paused" : "downloading",
+      status: isFailedTask ? "处理失败" : isCancelledTask ? "已取消" : isFinishedTask ? "已完成" : task.status,
+      meta: isFinishedTask
+        ? (task.error || task.status)
+        : task.status,
+      percent: isFinishedTask ? null : Math.min(100, Math.max(0, Math.round(task.progress))),
+      taskType: "processing",
     });
   }
   const visibleRowCount = compactTaskLimit === undefined || isExpanded
@@ -268,10 +280,16 @@ export function BackgroundTasksCard({
               )}
               {row.taskType === "processing" ? (
                 <div className="dialog-actions">
-                  <button className="secondary-button" type="button" onClick={onOpenTask}>查看详情</button>
-                  <button className="secondary-button" type="button" onClick={onCancelTask} disabled={task?.state === "cancelling"}>
-                    {task?.state === "cancelling" ? "正在取消" : "取消任务"}
-                  </button>
+                  {task && (task.state === "failed" || task.state === "cancelled" || task.state === "completed") ? (
+                    <button className="secondary-button" type="button" onClick={onDismissTask}>关闭</button>
+                  ) : (
+                    <>
+                      <button className="secondary-button" type="button" onClick={onOpenTask}>查看详情</button>
+                      <button className="secondary-button" type="button" onClick={onCancelTask} disabled={task?.state === "cancelling"}>
+                        {task?.state === "cancelling" ? "正在取消" : "取消任务"}
+                      </button>
+                    </>
+                  )}
                 </div>
               ) : null}
               {row.taskType === "duplicate" ? (

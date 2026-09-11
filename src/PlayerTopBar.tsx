@@ -253,6 +253,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
                 onOpenDuplicateDetection={() => { setIsTasksOpen(false); backgroundTasks.onOpenDuplicateDetection(); }}
                 onOpenRecommendationAnalysis={() => { setIsTasksOpen(false); backgroundTasks.onOpenRecommendationAnalysis(); }}
                 onOpenTask={() => { setIsTasksOpen(false); backgroundTasks.onOpenTask(); }}
+                onDismissTask={() => { setIsTasksOpen(false); backgroundTasks.onDismissTask(); }}
               />
             </div>
           </div>
