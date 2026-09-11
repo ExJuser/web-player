@@ -244,19 +244,38 @@ export function createThunderDownloadMonitor({
     };
     const finalPath = candidate.finalPath;
     let finalStat = null;
+    let statError = null;
     try {
       finalStat = await statFile(finalPath);
-    } catch {
-      finalStat = null;
+    } catch (error) {
+      statError = error;
     }
-    if (!finalStat || !isVideoFileEligibleForLibrary(candidate.relativePath, finalStat.size)) {
-      if (sampledAt - tracker.firstCompletedAt >= MISSING_COMPLETED_FILE_TIMEOUT_MS) {
-        stableFileTracker.delete(candidate.id);
-        confirmedIds.add(candidate.id);
-        return true;
-      }
-      stableFileTracker.set(candidate.id, { ...tracker, lastObservedPath: finalPath, stableSince: sampledAt, lastSize: null, lastMtimeMs: null, stableSamples: 0 });
-      return false;
+    const eligible = finalStat ? isVideoFileEligibleForLibrary(candidate.relativePath, finalStat.size) : false;
+    if (!finalStat || !eligible) {
+      // 文件还没就绪，或者落盘文件不符合入库规则。这里绝不能满 30 秒就把它标成"已确认"：
+      // 那样任务行会无声消失、媒体库也不会刷新，文件稍后真的出现也再不会被接进来
+      // （用户看到的就是"下载完成了，任务列表没影，媒体库里也没有"）。
+      // 所以超时后只把状态升级为"未能确认"，保留 tracker 继续等，并把原因交给界面显示。
+      const waitedMs = sampledAt - tracker.firstCompletedAt;
+      const notice = waitedMs >= MISSING_COMPLETED_FILE_TIMEOUT_MS
+        ? {
+          code: !finalStat
+            ? (statError && statError.code !== "ENOENT" ? "unreadable" : "missing")
+            : "ineligible",
+          path: finalPath,
+          sizeBytes: finalStat ? finalStat.size : null,
+        }
+        : null;
+      stableFileTracker.set(candidate.id, {
+        ...tracker,
+        lastObservedPath: finalPath,
+        stableSince: sampledAt,
+        lastSize: null,
+        lastMtimeMs: null,
+        stableSamples: 0,
+        notice,
+      });
+      return { status: notice ? "unconfirmed" : "pending", notice };
     }
     const unchanged = tracker.lastObservedPath === finalPath
       && tracker.lastSize === finalStat.size
@@ -271,11 +290,11 @@ export function createThunderDownloadMonitor({
       stableSamples: unchanged && sampledAt - stableSince >= STABLE_FILE_SAMPLE_INTERVAL_MS ? 2 : 1,
     };
     stableFileTracker.set(candidate.id, nextTracker);
-    if (nextTracker.stableSamples < 2) return false;
+    if (nextTracker.stableSamples < 2) return { status: "pending", notice: null };
     stableFileTracker.delete(candidate.id);
     await onCompleted(candidate.rootId);
     confirmedIds.add(candidate.id);
-    return true;
+    return { status: "confirmed", notice: null };
   }
 
   async function listMediaDownloads({ roots = [], sampledAt = now() } = {}) {
@@ -396,24 +415,26 @@ export function createThunderDownloadMonitor({
           };
           if (isComplete) {
             completedCandidates.push(commonCandidate);
-            const confirmed = await confirmCompletedCandidate(commonCandidate, sampledAt);
-            if (!confirmed) {
-              items.push({
-                id,
-                provider: "thunder",
-                mediaRootId: ownership.root.id,
-                relativePath: ownership.relativePath,
-                displayName: path.posix.basename(ownership.relativePath),
-                state: "finishing",
-                receivedBytes,
-                totalBytes,
-                progress: totalBytes > 0 ? 1 : null,
-                speedBytesPerSecond: null,
-                etaSeconds: null,
-                updatedAt: sampledAt,
-              });
-              activeIds.push(id);
-            }
+            const confirmation = await confirmCompletedCandidate(commonCandidate, sampledAt);
+            if (confirmation.status === "confirmed") continue;
+            items.push({
+              id,
+              provider: "thunder",
+              mediaRootId: ownership.root.id,
+              relativePath: ownership.relativePath,
+              displayName: path.posix.basename(ownership.relativePath),
+              // 超时仍未确认的条目不再丢弃，而是明确标成"未能确认文件"并继续等待：
+              // 行留在列表里、原因可读，文件稍后到位仍会被接进来。
+              state: confirmation.status === "unconfirmed" ? "unconfirmed" : "finishing",
+              receivedBytes,
+              totalBytes,
+              progress: totalBytes > 0 ? 1 : null,
+              speedBytesPerSecond: null,
+              etaSeconds: null,
+              ...(confirmation.notice ? { notice: confirmation.notice } : {}),
+              updatedAt: sampledAt,
+            });
+            activeIds.push(id);
             continue;
           }
           const speed = speedSampler.sample(id, receivedBytes, sampledAt, state, totalBytes);

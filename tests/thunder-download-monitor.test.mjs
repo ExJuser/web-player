@@ -178,7 +178,7 @@ test("returns finishing until the final file is stable for two three-second samp
   assert.deepEqual(completed, ["library-a"]);
 });
 
-test("drops completed tasks whose final file stays missing after the grace period", async () => {
+test("keeps a completed task visible as unconfirmed instead of silently dropping it", async () => {
   const rootPath = path.resolve("fixture-deleted-finish");
   const database = createDatabase({
     tasks: [{
@@ -202,9 +202,81 @@ test("drops completed tasks whose final file stays missing after the grace perio
 
   assert.equal((await monitor.listMediaDownloads({ roots, sampledAt: 0 })).items[0].state, "finishing");
   assert.deepEqual((await monitor.listMediaDownloads({ roots, sampledAt: 29_999 })).items.map((item) => item.id), ["thunder:15:0"]);
-  assert.deepEqual((await monitor.listMediaDownloads({ roots, sampledAt: 30_000 })).items, []);
-  assert.deepEqual((await monitor.listMediaDownloads({ roots, sampledAt: 60_000 })).items, []);
-  assert.deepEqual(completed, []);
+
+  // 宽限期结束后不能凭空消失：条目要留下来说明"没能确认文件"，并带上原因与实际路径，
+  // 否则用户看到的就是"下载完成了，任务列表没影，媒体库里也没有"。
+  const afterTimeout = await monitor.listMediaDownloads({ roots, sampledAt: 30_000 });
+  assert.equal(afterTimeout.items.length, 1, "超时后条目必须保留");
+  assert.equal(afterTimeout.items[0].state, "unconfirmed");
+  assert.equal(afterTimeout.items[0].notice.code, "missing");
+  assert.ok(afterTimeout.items[0].notice.path.endsWith("deleted.mp4"));
+  assert.deepEqual(completed, [], "没确认到文件就不该刷新媒体库");
+  assert.equal((await monitor.listMediaDownloads({ roots, sampledAt: 60_000 })).items[0].state, "unconfirmed");
+});
+
+test("stops waiting once the missing file finally lands so it can still be imported", async () => {
+  const rootPath = path.resolve("fixture-late-finish");
+  const database = createDatabase({
+    tasks: [{
+      TaskId: 17,
+      Type: 1,
+      Status: 8,
+      SavePath: rootPath,
+      TotalReceiveValidSize: largeVideoSize,
+      ResourceSize: largeVideoSize,
+      CompletionTime: 1,
+      Name: "late.mp4",
+    }],
+  });
+  let fileExists = false;
+  const completed = [];
+  const monitor = createMonitor({
+    database,
+    statFile: async () => {
+      if (!fileExists) throw Object.assign(new Error("Missing file"), { code: "ENOENT" });
+      return { size: largeVideoSize, mtimeMs: 500 };
+    },
+    onCompleted: async (rootId) => completed.push(rootId),
+  });
+  const roots = [createRoot(rootPath)];
+
+  assert.equal((await monitor.listMediaDownloads({ roots, sampledAt: 0 })).items[0].state, "finishing");
+  assert.equal((await monitor.listMediaDownloads({ roots, sampledAt: 60_000 })).items[0].state, "unconfirmed");
+
+  // 文件稍后才出现：之前"永久标已确认"的实现会让它再也不会被接进媒体库。
+  fileExists = true;
+  assert.equal((await monitor.listMediaDownloads({ roots, sampledAt: 61_000 })).items[0].state, "finishing");
+  const confirmed = await monitor.listMediaDownloads({ roots, sampledAt: 65_000 });
+  assert.deepEqual(confirmed.items, [], "文件稳定后条目才该消失");
+  assert.deepEqual(completed, ["library-a"], "确认到文件后要刷新媒体库");
+});
+
+test("labels a landed but ineligible file instead of pretending it was imported", async () => {
+  const rootPath = path.resolve("fixture-small-finish");
+  const database = createDatabase({
+    tasks: [{
+      TaskId: 18,
+      Type: 1,
+      Status: 8,
+      SavePath: rootPath,
+      TotalReceiveValidSize: largeVideoSize,
+      ResourceSize: largeVideoSize,
+      CompletionTime: 1,
+      Name: "tiny.mp4",
+    }],
+  });
+  const monitor = createMonitor({
+    database,
+    // 文件确实存在，但小于入库下限（50MB）。
+    statFile: async () => ({ size: 1024, mtimeMs: 500 }),
+  });
+  const roots = [createRoot(rootPath)];
+
+  assert.equal((await monitor.listMediaDownloads({ roots, sampledAt: 0 })).items[0].state, "finishing");
+  const result = await monitor.listMediaDownloads({ roots, sampledAt: 30_000 });
+  assert.equal(result.items[0].state, "unconfirmed");
+  assert.equal(result.items[0].notice.code, "ineligible");
+  assert.equal(result.items[0].notice.sizeBytes, 1024);
 });
 
 test("keeps missing-file tracking valid after the Thunder task record disappears", async () => {

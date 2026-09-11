@@ -30,6 +30,8 @@ function isPageVisible() {
 
 function isActiveDownload(item: MediaDownloadItem) {
   return item.state === "downloading" || item.state === "finishing";
+  // "unconfirmed"（已完成但没找到文件）故意不算活跃：它可能永远等不到文件，
+  // 不该一直按 2 秒轮询；按非活跃节奏继续轮询即可，文件稍后落盘仍会被接进媒体库。
 }
 
 export function useMediaDownloadMonitor({

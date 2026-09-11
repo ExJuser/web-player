@@ -4,6 +4,7 @@ import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { MediaDownloadItem } from "./mediaDownloadTypes";
+import { describeDownloadNotice } from "./mediaDownloadNotice";
 import { formatFileSize, formatRelativeTime, formatTime } from "./playerFormatUtils";
 import type { RecommendationAnalysisState } from "./recommendationFeedClient";
 
@@ -109,12 +110,15 @@ export function BackgroundTasksCard({
         ? "已暂停"
         : item.state === "finishing"
           ? "等待文件就绪"
-          : item.state === "failed"
-            ? "下载失败"
-            : null;
+          : item.state === "unconfirmed"
+            ? "未能确认文件"
+            : item.state === "failed"
+              ? "下载失败"
+              : null;
+    const noticeText = item.notice ? describeDownloadNotice(item.notice, formatFileSize) : null;
     const speedText = item.speedBytesPerSecond == null ? null : `${formatFileSize(item.speedBytesPerSecond)}/s`;
     const etaText = formatDownloadEta(item.etaSeconds);
-    return [rootLabelById.get(item.mediaRootId) ?? "媒体库", sizeText, statusText ?? speedText, statusText ? null : etaText]
+    return [rootLabelById.get(item.mediaRootId) ?? "媒体库", sizeText, noticeText, statusText ?? speedText, statusText ? null : etaText]
       .filter(Boolean)
       .join(" · ");
   }
@@ -132,7 +136,8 @@ export function BackgroundTasksCard({
     percent: number | null;
     taskType: "processing" | "duplicate" | "recommendation" | null;
   }> = sortedDownloads.map((item) => {
-    const percent = item.progress === null
+    // 未能确认文件的条目不给进度条：一条满格进度会暗示"已成功"。
+    const percent = item.progress === null || item.state === "unconfirmed"
       ? null
       : item.state === "finishing" ? 100 : Math.min(99, Math.floor(item.progress * 100));
     const stateText = item.state === "downloading"
@@ -143,7 +148,9 @@ export function BackgroundTasksCard({
           ? "已暂停"
           : item.state === "finishing"
             ? "等待文件就绪"
-            : "下载失败";
+            : item.state === "unconfirmed"
+              ? "未能确认文件"
+              : "下载失败";
     return {
       id: `download:${item.id}`, title: item.displayName, kind: "下载",
       state: item.state, status: stateText, meta: formatDownloadMeta(item), percent, taskType: null,
