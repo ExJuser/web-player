@@ -11332,6 +11332,70 @@ button {
   border-radius: 7px;
 }
 
+.playlist-duplicate-group {
+  position: relative;
+  gap: 5px;
+  padding: 7px 7px 7px 10px;
+  overflow: hidden;
+  border-color: color-mix(in srgb, #3aa8c5 58%, #293643);
+  background: linear-gradient(90deg, color-mix(in srgb, #2389a7 13%, var(--archive-card)) 0, var(--archive-card) 34%);
+  box-shadow: inset 3px 0 0 #3aa8c5;
+}
+
+.playlist-duplicate-group.severity-duplicate {
+  border-color: color-mix(in srgb, #d96a58 58%, #293643);
+  background: linear-gradient(90deg, color-mix(in srgb, #d96a58 13%, var(--archive-card)) 0, var(--archive-card) 34%);
+  box-shadow: inset 3px 0 0 #d96a58;
+}
+
+.playlist-duplicate-group-heading {
+  min-height: 27px;
+  padding: 0 4px 5px 2px;
+  border-bottom: 1px solid color-mix(in srgb, #3aa8c5 30%, transparent);
+}
+
+.playlist-duplicate-group.severity-duplicate .playlist-duplicate-group-heading {
+  border-bottom-color: color-mix(in srgb, #d96a58 30%, transparent);
+}
+
+.playlist-duplicate-group-heading strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  letter-spacing: 0.02em;
+}
+
+.playlist-duplicate-group-heading strong > span {
+  display: inline-grid;
+  width: 19px;
+  height: 19px;
+  place-items: center;
+  border-radius: 5px;
+  background: #3aa8c5;
+  color: #07171d;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.playlist-duplicate-group.severity-duplicate .playlist-duplicate-group-heading strong > span {
+  background: #d96a58;
+  color: #1e0906;
+}
+
+.app-shell.theme-light .playlist-duplicate-group,
+:root[data-theme="light"] .playlist-duplicate-group {
+  border-color: rgba(0, 119, 171, 0.38);
+  background: linear-gradient(90deg, rgba(0, 161, 214, 0.09) 0, var(--archive-card) 34%);
+  box-shadow: inset 3px 0 0 #008bb8;
+}
+
+.app-shell.theme-light .playlist-duplicate-group.severity-duplicate,
+:root[data-theme="light"] .playlist-duplicate-group.severity-duplicate {
+  border-color: rgba(199, 60, 44, 0.36);
+  background: linear-gradient(90deg, rgba(245, 99, 84, 0.09) 0, var(--archive-card) 34%);
+  box-shadow: inset 3px 0 0 #c94d3d;
+}
+
 .playlist-select {
   grid-area: summary;
   display: grid;

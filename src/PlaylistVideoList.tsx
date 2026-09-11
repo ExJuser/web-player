@@ -125,7 +125,20 @@ export function PlaylistVideoList({
       aria-label="播放列表"
       onScroll={onScroll}
     >
-      {groupPlaylistVideos(pagedPlaylistVideos, playlistSortMode).map((group) => {
+      {groupPlaylistVideos(pagedPlaylistVideos, playlistSortMode, isDuplicatePlaylistActive, duplicatePlaylistMetaByVideoId).map((group) => {
+        const duplicateMeta = isDuplicatePlaylistActive ? duplicatePlaylistMetaByVideoId.get(group[0].id) : null;
+        if (duplicateMeta) {
+          const severityLabel = duplicateMeta.severity === "duplicate" ? "高度重复" : "疑似重复";
+          return (
+            <div className={`playlist-series-group playlist-duplicate-group severity-${duplicateMeta.severity}`} key={`duplicate-group:${duplicateMeta.groupIndex}:${group[0].id}`} role="group" aria-label={`重复组 ${duplicateMeta.groupIndex}，${severityLabel}，共 ${duplicateMeta.groupSize} 部影片`}>
+              <div className="playlist-series-group-heading playlist-duplicate-group-heading">
+                <strong><span aria-hidden="true">{duplicateMeta.groupIndex}</span>重复组</strong>
+                <span>{severityLabel} · {duplicateMeta.groupSize} 部影片</span>
+              </div>
+              {group.map((video) => renderVideo(video))}
+            </div>
+          );
+        }
         if (group.length > 1) {
           const code = extractFilenameSeriesCode(group[0].name);
           return (
@@ -209,7 +222,21 @@ export function PlaylistVideoList({
   );
 }
 
-function groupPlaylistVideos(videos: VideoItem[], sortMode: PlaylistSortMode) {
+function groupPlaylistVideos(
+  videos: VideoItem[],
+  sortMode: PlaylistSortMode,
+  isDuplicatePlaylistActive: boolean,
+  duplicatePlaylistMetaByVideoId: Map<string, DuplicatePlaylistVideoMeta>,
+) {
+  if (isDuplicatePlaylistActive) {
+    return videos.reduce<VideoItem[][]>((groups, video) => {
+      const groupIndex = duplicatePlaylistMetaByVideoId.get(video.id)?.groupIndex;
+      const previous = groups.at(-1);
+      if (groupIndex && previous && duplicatePlaylistMetaByVideoId.get(previous[0].id)?.groupIndex === groupIndex) previous.push(video);
+      else groups.push([video]);
+      return groups;
+    }, []);
+  }
   if (sortMode !== "name") return videos.map((video) => [video]);
   return videos.reduce<VideoItem[][]>((groups, video) => {
     const code = extractFilenameSeriesCode(video.name);
