@@ -42,6 +42,13 @@
 
 `action` 支持 `like`、`unlike`、`skip`、`complete`、`replay`、`dismiss`。其中 `dismiss` 会从后续推荐中排除整部影片。
 
+`dismiss` 带 `scope: "tags"` 时写入的是**全局**黑名单（`settings.recommendationDismissedTags`），会同时排除所有带这些标签的影片，所以它必须可见、可撤销：
+
+- `GET /api/recommendations/blocks` → `{ tags: string[], videoIds: string[] }`：当前被屏蔽的标签与单片。
+- `POST /api/recommendations/restore`：`{ tags?: string[], videoId?: string }` 撤销屏蔽；恢复后会清掉候选快照，影片立即重新进入推荐流。两者都不给时报错。
+
+客户端在生效后立刻弹一条带"撤销"的提示条，刷片页头部另有"已屏蔽 N 个标签"入口可逐个或全部恢复。
+
 ## 分析节奏与控制
 
 **打开刷片页只分析当前页**（最多 8 部）：这几部是用户此刻在等结果的，优先级最高。
