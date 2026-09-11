@@ -147,13 +147,18 @@ export function BackgroundTasksCard({
   if (recommendationAnalysis) {
     const activeCount = recommendationAnalysis.active.length;
     const waitingCount = Math.max(0, recommendationAnalysis.queued - activeCount);
+    const outdated = recommendationAnalysis.outdated ?? 0;
+    const failed = recommendationAnalysis.failed ?? 0;
     rows.unshift({
       id: "recommendation-analysis", title: "刷片推荐深度分析", kind: "刷片推荐",
       state: recommendationAnalysis.analyzing ? "downloading" : "queued",
       status: recommendationAnalysis.analyzing ? "深度分析中" : "等待分析",
-      meta: recommendationAnalysis.analyzing
-        ? `正在提取画面、声音与字幕信号 · ${activeCount} 部并行处理 · ${waitingCount} 部等待`
-        : `${recommendationAnalysis.queued} 部影片等待处理`,
+      meta: [
+        recommendationAnalysis.analyzing
+          ? `正在提取画面、声音与字幕信号 · ${activeCount} 部并行处理 · ${waitingCount} 部等待`
+          : `${waitingCount} 部影片等待处理`,
+        failed ? `${failed} 部失败待重试` : "",
+      ].filter(Boolean).join(" · "),
       percent: null, taskType: "recommendation",
     });
   }
@@ -245,10 +250,10 @@ export function BackgroundTasksCard({
                       <strong>{recommendationAnalysis.active.map((item) => item.title).join("、")}</strong>
                     </div>
                   ) : null}
-                  <div className="media-recommendation-stats" aria-label={`已完成 ${recommendationAnalysis.analyzed} 部，处理中 ${recommendationAnalysis.active.length} 部，待处理 ${Math.max(0, recommendationAnalysis.queued - recommendationAnalysis.active.length)} 部`}>
+                  <div className="media-recommendation-stats" aria-label={`已完成 ${recommendationAnalysis.analyzed} 部，待升级 ${recommendationAnalysis.outdated} 部，处理中 ${recommendationAnalysis.active.length} 部，待处理 ${Math.max(0, recommendationAnalysis.queued - recommendationAnalysis.active.length)} 部`}>
                     <span><strong>{recommendationAnalysis.analyzed}</strong> 已完成</span>
+                    <span><strong>{recommendationAnalysis.outdated}</strong> 待升级</span>
                     <span><strong>{recommendationAnalysis.active.length}</strong> 处理中</span>
-                    <span><strong>{Math.max(0, recommendationAnalysis.queued - recommendationAnalysis.active.length)}</strong> 待处理</span>
                   </div>
                 </div>
               ) : null}

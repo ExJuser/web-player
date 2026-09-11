@@ -58,7 +58,12 @@ export type RecommendationFeedResponse = {
   items: RecommendationFeedItem[];
   nextCursor: string | null;
   analysis: {
+    /** 已按当前分析器口径产出片段池的影片数。 */
     analyzed: number;
+    /** 仍是旧分析口径、需要重新分析才能拿到片段池的影片数。 */
+    outdated: number;
+    /** 分析失败并处于退避重试中的影片数。 */
+    failed: number;
     queued: number;
     analyzing: boolean;
     active: Array<{ title: string; startedAt: number }>;

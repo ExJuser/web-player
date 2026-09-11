@@ -314,6 +314,170 @@ test("createAnalysisWindows spreads candidates over the whole film instead of a 
   );
 });
 
+test("createAnalysisWindows scales the candidate count to what the segment pool can hold", () => {
+  // 池内片段相隔片长 1/6，超长影片真正装得下的段数有限，候选窗口不必铺满上限——
+  // 每个候选窗口都要解码一次，这一步直接决定后台升级要跑多久。
+  for (const [testDuration, expectedMax] of [[1440, 8], [7200, 10], [4 * 60 * 60, 10]]) {
+    const windows = createAnalysisWindows(testDuration, "root:v");
+    assert.ok(windows.length <= expectedMax, `${testDuration}s 影片的候选窗口应控制在 ${expectedMax} 个以内，实际 ${windows.length}`);
+    assert.ok(windows.length >= 8, `${testDuration}s 影片的候选窗口不应少于 8 个，实际 ${windows.length}`);
+    assert.ok(windows.every((window) => window.endTime - window.startTime <= 90 + 1e-6), "单个候选窗口不应超过片段时长上限");
+  }
+});
+
+test("background analysis probes only the head of each candidate window", async () => {
+  const video = {
+    id: "root:v",
+    mediaRootId: "root",
+    relativePath: "v.mp4",
+    name: "v.mp4",
+    size: 1,
+    lastModified: 1,
+    url: "/media/v.mp4",
+  };
+  const ffmpegArgs = [];
+  const recommendationCache = { segments: {}, feedback: {} };
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: () => "",
+    runProcess: async (command, args, options) => {
+      if (command === "ffprobe") {
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }, { codec_type: "audio" }] });
+      }
+      ffmpegArgs.push(args);
+      options?.onStderr?.(Buffer.from("frame:0 pts:0 pts_time:0\nlavfi.scene_score=0.600000\nmean_volume: -18.0 dB\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos: [video],
+      subtitles: [],
+    }),
+  });
+
+  await service.getFeed({ mode: "anime", limit: 1 });
+  for (let turn = 0; turn < 50 && !recommendationCache.segments[video.id]?.pool; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  assert.ok(ffmpegArgs.length >= 8, `每个候选窗口各跑一次 ffmpeg: ${ffmpegArgs.length}`);
+  for (const args of ffmpegArgs) {
+    const probeSeconds = Number(args[args.indexOf("-t") + 1]);
+    assert.equal(probeSeconds, 30, "探针只解码窗口前 30 秒：fps/scale 过滤器在解码之后，窗口越长越贵");
+  }
+  const pool = recommendationCache.segments[video.id].pool;
+  assert.ok(pool.every((entry) => Math.abs(entry.endTime - entry.startTime - 90) < 1e-6), "实际播出的片段仍按完整窗口长度，不受探针截断影响");
+});
+
+test("analysis progress counts only results produced by the current analyzer", async () => {
+  const videos = ["root:current", "root:stale", "root:broken"].map((id) => ({
+    id,
+    mediaRootId: "root",
+    relativePath: `${id}.mp4`,
+    name: `${id}.mp4`,
+    size: 1,
+    lastModified: 1,
+    url: `/media/${id}.mp4`,
+  }));
+  const segments = {
+    "root:current": {
+      fingerprint: videoFingerprint(videos[0]),
+      startTime: 100,
+      endTime: 152,
+      duration: 600,
+      source: "signals",
+      reasons: [],
+      pool: [{ startTime: 100, endTime: 152, score: 1, source: "signals", reasons: [] }],
+    },
+    // 旧分析器版本产出的结果：没有片段池，用户拿不到本次修复的效果，必须算"待升级"。
+    "root:stale": { fingerprint: "root:stale|1|1|2", startTime: 200, endTime: 252, duration: 600, source: "signals", reasons: [] },
+    "root:broken": {
+      fingerprint: "root:broken|1|1|2",
+      analysisFailedAt: Date.now(),
+      analysisError: "spawn EPERM",
+    },
+  };
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({ loadRecommendationCache: () => ({ segments, feedback: {} }), saveRecommendationSegment: () => undefined }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: () => "",
+    runProcess: async () => { await new Promise(() => {}); return ""; },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  const status = await service.getStatus();
+  assert.equal(status.analyzed, 1, "只有当前分析器版本的结果算已完成");
+  assert.equal(status.outdated, 1, "旧版本结果必须算待升级，否则进度虚高且不动");
+  assert.equal(status.failed, 1, "失败待重试的影片单独计数");
+
+  const feed = await service.getFeed({ mode: "anime", limit: 3 });
+  assert.equal(feed.analysis.analyzed, 1);
+  assert.equal(feed.analysis.outdated, 1);
+  assert.equal(feed.analysis.failed, 1);
+});
+
+test("upgrade sweep keeps analyzing the whole library after the current page is done", async () => {
+  const videos = Array.from({ length: 7 }, (_unused, index) => ({
+    id: `root:v${index}`,
+    mediaRootId: "root",
+    relativePath: `v${index}.mp4`,
+    name: `v${index}.mp4`,
+    size: 1,
+    lastModified: 1,
+    url: `/media/v${index}.mp4`,
+  }));
+  const recommendationCache = { segments: {}, feedback: {} };
+  const probedPaths = new Set();
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: (_config, _rootId, relativePath) => relativePath,
+    runProcess: async (command, args, options) => {
+      if (command === "ffprobe") {
+        probedPaths.add(args.at(-1));
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }, { codec_type: "audio" }] });
+      }
+      options?.onStderr?.(Buffer.from("lavfi.scene_score=0.600000\nmean_volume: -18.0 dB\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  // 只请求 1 条（当前页只有一部），升级列表必须把剩下 6 部也分析完。
+  await service.getFeed({ mode: "anime", limit: 1 });
+  for (let turn = 0; turn < 400 && Object.keys(recommendationCache.segments).length < videos.length; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  assert.equal(probedPaths.size, videos.length, `全库都应被分析: ${probedPaths.size}/${videos.length}`);
+  assert.ok(videos.every((video) => recommendationCache.segments[video.id]?.pool?.length), "每部影片都应拿到片段池");
+  const status = await service.getStatus();
+  assert.equal(status.analyzed, videos.length);
+  assert.equal(status.outdated, 0);
+  assert.equal(status.queued, 0, "升级完成后不应留下待处理项");
+});
+
 test("selectSegmentPool keeps picked segments separated and marks nothing far too close", () => {
   const duration = 1200;
   const candidates = Array.from({ length: 24 }, (_unused, index) => ({

@@ -17,15 +17,22 @@ const MAX_BEHAVIOR_WINDOWS = 2;
 const DEFAULT_HIGHLIGHT_LIMIT = 8;
 const MAX_HIGHLIGHT_LIMIT = 12;
 const LONG_VIDEO_SECONDS = 30 * 60;
-// 每部影片后台分析 8~12 个均匀铺满全片的候选窗口，从中挑出片段池。
+// 每部影片后台分析的候选窗口数按"片段池能装下多少段"推导（见 createAnalysisWindows），
+// 上限 12、下限 8；超长影片不需要铺满上限，因为池内片段本来就要求相隔片长 1/6。
 const ANALYSIS_WINDOW_MIN = 8;
 const ANALYSIS_WINDOW_MAX = 12;
+const ANALYSIS_WINDOW_HEADROOM = 1.8;
+// 单个候选窗口的探针只解码前 30 秒：ffmpeg 的 fps/scale 过滤器在解码之后，窗口越长解码越贵，
+// 而画面/声音/静音统计用 30 秒已经足够代表这个窗口，真正播出的片段长度不受影响。
+const MAX_PROBE_SECONDS = 30;
 // 片段池容量：池内片段互不重叠且至少相隔片长的 1/6，保证"换一段"看起来真的换了一段。
 const SEGMENT_POOL_SIZE = 5;
 const SEGMENT_POOL_SEPARATION_RATIO = 1 / 6;
 // 曝光回避：最近 30 天内播过的窗口优先不再播（含本会话刚播过的），池内全都播过时改选最久没播的那一段。
 const EXPOSURE_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
 const EXPOSURE_MIN_TOLERANCE_SECONDS = 20;
+// 后台全库升级的批大小：每次从待升级列表取这么多部补进队列。
+const UPGRADE_BATCH_SIZE = 6;
 
 function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
@@ -133,9 +140,13 @@ export function createAnalysisWindows(duration, seed = "") {
   if (!Number.isFinite(duration) || duration <= 0) return [];
   const segmentDuration = clamp(duration * 0.08, MIN_SEGMENT_SECONDS, Math.min(MAX_SEGMENT_SECONDS, duration));
   const usableDuration = Math.max(0, duration - segmentDuration);
+  // 池内片段彼此至少相隔片长 1/6，所以一部影片真正能装下的段数是有限的；候选窗口只需比它略多。
+  // 这一步直接决定后台要解码多少素材：旧口径给 4 小时影片铺 12 个窗口纯属浪费。
+  const poolCapacity = duration / Math.max(1, segmentDuration + duration * SEGMENT_POOL_SEPARATION_RATIO);
+  const desiredCount = Math.round(poolCapacity * ANALYSIS_WINDOW_HEADROOM);
   // 窗口中心按片长均匀铺开，但不能密到互相重叠：spacing >= segmentDuration 时才算"各自独立的一段"。
   const fitCount = Math.max(1, Math.floor(duration / segmentDuration) - 1);
-  const windowCount = clamp(Math.round(duration / 240), ANALYSIS_WINDOW_MIN, Math.min(ANALYSIS_WINDOW_MAX, fitCount));
+  const windowCount = clamp(desiredCount, ANALYSIS_WINDOW_MIN, Math.min(ANALYSIS_WINDOW_MAX, fitCount));
   const spacing = usableDuration / windowCount;
   // 抖动只在"窗口之间还有空隙"时启用，既打散不同影片的绝对时间点，也不会让窗口互相重叠。
   const slack = Math.max(0, spacing - segmentDuration) * 0.3;
@@ -631,6 +642,35 @@ function varyRecommendationOrder(videos, seed) {
   return result;
 }
 
+/** 从片段缓存里读出它是由哪一版分析器产出的（指纹最后一段就是版本号）。 */
+function fingerprintAnalyzerVersion(segment) {
+  const fingerprint = typeof segment?.fingerprint === "string" ? segment.fingerprint : "";
+  const version = Number(fingerprint.slice(fingerprint.lastIndexOf("|") + 1));
+  return Number.isFinite(version) ? version : 0;
+}
+
+/**
+ * 分析进度口径：只有**当前分析器版本**产出的结果才算"已完成"。
+ * 旧版本结果虽然不在排队，但用户拿不到片段池，必须算作"待升级"——否则升级期间进度看起来虚高且不动。
+ */
+function summarizeAnalysis({ segments, queued, analyzing, active }) {
+  let analyzed = 0;
+  let outdated = 0;
+  let failed = 0;
+  for (const segment of Object.values(segments ?? {})) {
+    if (segment?.analysisPending) continue;
+    if (fingerprintAnalyzerVersion(segment) !== ANALYZER_VERSION) {
+      // 失败标记带退避重试，单独计数，不混进"已完成"，也不无限拉高"待升级"。
+      if (segment?.analysisFailedAt) failed += 1;
+      else outdated += 1;
+      continue;
+    }
+    if (segment?.analysisFailedAt) failed += 1;
+    else analyzed += 1;
+  }
+  return { analyzed, outdated, failed, queued, analyzing, active };
+}
+
 export function createRecommendationFeedService({
   loadConfig,
   loadPlayerStore,
@@ -648,6 +688,9 @@ export function createRecommendationFeedService({
   let sortedSnapshot = null;
   let storeSnapshot = null;
   let storeSnapshotAt = 0;
+  // 全库升级：打开刷片页时按当前媒体模式建立待升级列表，队列一空就继续补，
+  // 因此升级不再局限在用户翻到的那一页。
+  let upgradeSweep = null;
 
   const loadStoreSnapshot = async () => {
     if (storeSnapshot && Date.now() - storeSnapshotAt < STORE_SNAPSHOT_TTL_MS) return storeSnapshot;
@@ -691,9 +734,12 @@ export function createRecommendationFeedService({
 
   const analyzeSignals = async (filePath, candidate, hasAudio, signal) => {
     let log = "";
-    const duration = candidate.endTime - candidate.startTime;
+    // 只解码窗口的前 30 秒：fps/scale 过滤器在解码之后，窗口取得越长越贵，
+    // 而 30 秒的画面变化/音量/静音统计足以代表这个窗口；被选中的片段本身仍按完整窗口播出。
+    const windowSeconds = candidate.endTime - candidate.startTime;
+    const probeSeconds = clamp(windowSeconds, 1, MAX_PROBE_SECONDS);
     const args = [
-      "-hide_banner", "-nostats", "-ss", String(candidate.startTime), "-t", String(duration), "-i", filePath,
+      "-hide_banner", "-nostats", "-ss", String(candidate.startTime), "-t", String(probeSeconds), "-i", filePath,
       "-map", "0:v:0", "-vf", "fps=2,scale=320:-2,select='gte(scene,0)',metadata=print",
     ];
     if (hasAudio) args.push("-map", "0:a:0?", "-af", "silencedetect=noise=-35dB:d=0.45,volumedetect");
@@ -705,7 +751,7 @@ export function createRecommendationFeedService({
         stderrTailBytes: 2 * 1024 * 1024,
         onStderr(chunk) { log += chunk.toString("utf8"); },
       });
-      return parseSignalLog(log, duration);
+      return parseSignalLog(log, probeSeconds);
     } catch {
       return { sceneScore: 0, audioScore: 0, speechRatio: 0 };
     }
@@ -849,7 +895,17 @@ export function createRecommendationFeedService({
     } finally {
       isAnalyzing = false;
       if (analysisQueue.length) void drainQueue();
+      else refillAnalysisQueue();
     }
+  };
+
+  /** 该影片是否还需要（重新）分析：缓存缺失、分析器版本不符、或上一次分析还在排队中。 */
+  const needsAnalysis = (video, cached) => {
+    if (cached?.analysisFailedAt) {
+      // 退避期内不重排，避免本地工具不可用时反复空转。
+      return Date.now() - Number(cached.analysisFailedAt) >= ANALYSIS_RETRY_BACKOFF_MS;
+    }
+    return Boolean(cached?.analysisPending) || !cached || cached.fingerprint !== videoFingerprint(video);
   };
 
   const queueAnalysis = (tasks) => {
@@ -859,6 +915,36 @@ export function createRecommendationFeedService({
       analysisQueue.push(task);
     }
     void drainQueue();
+  };
+
+  /**
+   * 建立/刷新全库升级列表：把当前媒体模式下所有"还没拿到当前分析器结果"的影片排进待升级队列。
+   * 之前的实现只在 getFeed 里给当前页 8 部排队，队列一空就彻底停下，
+   * 于是版本升级后剩下的大部分影片永远不会被重算。
+   */
+  const refreshUpgradeSweep = ({ mode, config, scan, store, cache }) => {
+    const rootIds = new Set(scan.roots.filter((item) => modeMatchesRoot(item.root, mode)).map((item) => item.root.id));
+    const videos = scan.videos
+      .filter((video) => rootIds.has(video.mediaRootId))
+      .filter((video) => !cache.feedback[video.id]?.dismissed)
+      .filter((video) => needsAnalysis(video, cache.segments[video.id]));
+    upgradeSweep = { mode, config, scan, store, cache, videos, index: 0 };
+    return videos.length;
+  };
+
+  /** 队列空了就从升级列表继续补一批；列表取完则升级结束。 */
+  const refillAnalysisQueue = () => {
+    if (!upgradeSweep) return;
+    const { config, scan, store, cache, videos } = upgradeSweep;
+    const batch = [];
+    while (upgradeSweep.index < videos.length && batch.length < UPGRADE_BATCH_SIZE) {
+      const video = videos[upgradeSweep.index];
+      upgradeSweep.index += 1;
+      if (queuedVideoIds.has(video.id)) continue;
+      batch.push({ config, scan, store, video, feedback: cache.feedback[video.id] });
+    }
+    if (upgradeSweep.index >= videos.length) upgradeSweep = null;
+    if (batch.length) queueAnalysis(batch);
   };
 
   return {
@@ -1038,25 +1124,25 @@ export function createRecommendationFeedService({
           series: buildSeriesEntries(video, modeVideos, 4),
         };
       });
+      // 当前页优先立刻排队；同时确保全库升级在进行（不只是用户翻到的那一页）。
       queueAnalysis(page
         .map((item) => item.video)
-        .filter((video) => {
-          const cached = cache.segments[video.id];
-          if (cached?.analysisFailedAt && Date.now() - cached.analysisFailedAt < ANALYSIS_RETRY_BACKOFF_MS) return false;
-          return cached?.fingerprint !== videoFingerprint(video) || cached.analysisPending;
-        })
+        .filter((video) => needsAnalysis(video, cache.segments[video.id]))
         .map((video) => ({ config, scan, store, video, feedback: cache.feedback[video.id] })));
+      if (!upgradeSweep || upgradeSweep.mode !== normalizedMode) {
+        refreshUpgradeSweep({ mode: normalizedMode, config, scan, store, cache });
+      }
       return {
         version: 1,
         mode: normalizedMode,
         items,
         nextCursor: page.length ? String(start + page.length) : null,
-        analysis: {
-          analyzed: Object.values(cache.segments).filter((segment) => !segment.analysisPending && !segment.analysisFailedAt).length,
+        analysis: summarizeAnalysis({
+          segments: cache.segments,
           queued: queuedVideoIds.size,
           analyzing: isAnalyzing,
           active: Array.from(activeAnalyses.values()),
-        },
+        }),
       };
     },
 
@@ -1107,13 +1193,14 @@ export function createRecommendationFeedService({
 
     async getStatus() {
       const cache = await loadCache();
-      const analyzed = Object.values(cache.segments).filter((segment) => !segment.analysisPending && !segment.analysisFailedAt).length;
-      return {
-        analyzed,
-        queued: queuedVideoIds.size,
+      // 升级列表里还没排进内存队列的部分也算"待处理"，否则进度会停在队列清空的那一瞬间。
+      const sweepBacklog = upgradeSweep ? upgradeSweep.videos.length - upgradeSweep.index : 0;
+      return summarizeAnalysis({
+        segments: cache.segments,
+        queued: queuedVideoIds.size + sweepBacklog,
         analyzing: isAnalyzing,
         active: Array.from(activeAnalyses.values()),
-      };
+      });
     },
   };
 }
