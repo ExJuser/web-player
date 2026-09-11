@@ -11873,10 +11873,17 @@ button {
 }
 
 .episode-details .episode-duplicate-meta {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: #c7b09c;
   font-size: 12px;
   line-height: 17px;
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 @keyframes playlist-details-reveal {
@@ -16142,6 +16149,12 @@ button {
   border-color: rgba(199, 60, 44, 0.24);
   color: #a83b2e;
   background: rgba(245, 99, 84, 0.1);
+}
+
+.app-shell.theme-light .episode-details .episode-duplicate-meta,
+:root[data-theme="light"] .episode-details .episode-duplicate-meta {
+  border: 0;
+  background: transparent;
 }
 
 .app-shell.theme-light .highlight-chip,
