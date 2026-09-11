@@ -114,3 +114,88 @@ test("resolves failed and cancelled snapshots into messages", () => {
     message: "已取消媒体处理任务。",
   });
 });
+
+test("completed tasks forward video version relation fields only when reported", () => {
+  const base = {
+    id: "task-versioned",
+    videoName: "Movie.mp4",
+    progress: 100,
+    status: "已完成",
+    state: "completed",
+    error: null,
+  };
+
+  // 任务上报了同源版本信息时，四个字段必须原样转发（持久化版本关联依赖它们）
+  assert.deepEqual(
+    client.resolveMediaProcessingTaskAction({
+      ...base,
+      kind: "lada",
+      result: {
+        fileName: "Movie.restored.mp4",
+        relativePath: "Movie.restored.mp4",
+        size: 2048,
+        lastModified: 2,
+        videoId: "root|Movie.restored.mp4|1|2",
+        sourceVideoId: "root|Movie.mp4|1|2",
+        relationGroupId: "vvg-1",
+        role: "restored",
+      },
+    }, null),
+    {
+      type: "lada-completed",
+      result: {
+        fileName: "Movie.restored.mp4",
+        relativePath: "Movie.restored.mp4",
+        size: 2048,
+        videoId: "root|Movie.restored.mp4|1|2",
+        sourceVideoId: "root|Movie.mp4|1|2",
+        relationGroupId: "vvg-1",
+        role: "restored",
+      },
+    },
+  );
+
+  // null 表示“明确没有同源版本”，是有效值，不能被当成缺失字段剔除
+  assert.deepEqual(
+    client.resolveMediaProcessingTaskAction({
+      ...base,
+      kind: "montage",
+      result: {
+        fileName: "Movie-edit.mkv",
+        mode: "precise",
+        relativePath: "Movie-edit.mkv",
+        durationSeconds: 12.5,
+        sourceVideoId: null,
+        relationGroupId: null,
+      },
+    }, null),
+    {
+      type: "montage-completed",
+      result: {
+        fileName: "Movie-edit.mkv",
+        mode: "precise",
+        relativePath: "Movie-edit.mkv",
+        durationSeconds: 12.5,
+        sourceVideoId: null,
+        relationGroupId: null,
+      },
+    },
+  );
+});
+
+test("completed results do not carry undefined relation keys", () => {
+  // 缺失的可选字段必须整键省略，否则内存形状与 JSON 序列化后的形状不一致
+  const action = client.resolveMediaProcessingTaskAction({
+    id: "task-plain",
+    kind: "lada",
+    videoName: "Movie.mp4",
+    progress: 100,
+    status: "已完成",
+    state: "completed",
+    error: null,
+    result: { fileName: "Movie.restored.mp4", relativePath: "Movie.restored.mp4", size: 1024, lastModified: 1 },
+  }, null);
+  assert.equal(action.type, "lada-completed");
+  assert.deepEqual(Object.keys(action.result), ["fileName", "relativePath", "size"]);
+  assert.equal(JSON.stringify(action.result), JSON.stringify({ fileName: "Movie.restored.mp4", relativePath: "Movie.restored.mp4", size: 1024 }));
+});

@@ -13,6 +13,17 @@ export function isActiveMediaProcessingTask(task: Pick<MediaProcessingTaskSnapsh
   return task.state === "running" || task.state === "cancelling";
 }
 
+/**
+ * 只保留任务真实上报的字段：可选字段缺失时不写入 undefined。
+ * 否则内存里的 payload 形状与 JSON 序列化后的形状不一致（JSON 会丢掉 undefined 键），
+ * 版本关联结果流经多处拷贝时容易出现"键存在但为空"的噪声。
+ * 注意 null 是有效值（表示明确没有同源版本），不能一并剔除。
+ */
+function omitUndefinedKeys<T extends Record<string, unknown>>(value: T) {
+  const entries = Object.entries(value).filter(([, item]) => item !== undefined);
+  return Object.fromEntries(entries) as T;
+}
+
 export function toMediaProcessingTaskState(
   task: MediaProcessingTaskSnapshot,
   current: MediaProcessingTaskState | null,
@@ -34,7 +45,7 @@ export function resolveMediaProcessingTaskAction(
   if (task.state === "completed" && task.kind === "lada" && task.result) {
     return {
       type: "lada-completed",
-      result: {
+      result: omitUndefinedKeys({
         fileName: task.result.fileName,
         relativePath: task.result.relativePath,
         size: task.result.size,
@@ -42,13 +53,13 @@ export function resolveMediaProcessingTaskAction(
         sourceVideoId: task.result.sourceVideoId,
         relationGroupId: task.result.relationGroupId,
         role: task.result.role,
-      },
+      }),
     };
   }
   if (task.state === "completed" && task.kind === "montage" && task.result) {
     return {
       type: "montage-completed",
-      result: {
+      result: omitUndefinedKeys({
         fileName: task.result.fileName,
         mode: task.result.mode,
         relativePath: task.result.relativePath,
@@ -57,7 +68,7 @@ export function resolveMediaProcessingTaskAction(
         sourceVideoId: task.result.sourceVideoId,
         relationGroupId: task.result.relationGroupId,
         role: task.result.role,
-      },
+      }),
     };
   }
   if (task.state === "completed" && task.kind === "highlight-analysis" && task.result) {

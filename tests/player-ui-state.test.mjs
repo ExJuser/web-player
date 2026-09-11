@@ -572,31 +572,35 @@ test("playlist thumbnail helper excludes active neighbors outside the current pa
 });
 
 test("thumbnail queue ids prioritize home cards and dedupe playlist entries", () => {
-  const videos = ["primary", "next", "recent", "favorite", "activity", "page"].map((id) => ({ id }));
+  const videos = ["primary", "next", "recent", "added", "favorite", "activity", "page"].map((id) => ({ id }));
   const modeFilteredVideoById = new Map(videos.map((video) => [video.id, video]));
 
+  // 首页可见时顺序为：主推 → 下一集 → 最近观看 → 最近添加 → 收藏 → 观看活动 → 播放列表，逐项跳过空值并去重
   assert.deepEqual(
     uiState.createThumbnailQueueVideoIds({
       isHomeViewVisible: true,
       primaryHomeVideo: videos[0],
       nextEpisodeVideo: videos[1],
       recentHomeVideos: [videos[2], videos[0]],
-      favoriteHomeVideos: [videos[3], null],
+      recentlyAddedHomeVideos: [videos[3], null, videos[2]],
+      favoriteHomeVideos: [videos[4], null],
       watchActivityCarouselVideoIds: ["activity", "missing", "next"],
       modeFilteredVideoById,
-      playlistThumbnailVideos: [videos[5], videos[3]],
+      playlistThumbnailVideos: [videos[6], videos[4]],
     }),
-    ["primary", "next", "recent", "favorite", "activity", "page"],
+    ["primary", "next", "recent", "added", "favorite", "activity", "page"],
   );
 
+  // 首页不可见时只排播放列表缩略图，最近观看 / 最近添加 / 收藏 / 观看活动都不参与
   assert.deepEqual(
     uiState.createThumbnailQueueVideoIds({
       isHomeViewVisible: false,
       recentHomeVideos: [videos[2]],
-      favoriteHomeVideos: [videos[3]],
+      recentlyAddedHomeVideos: [videos[3]],
+      favoriteHomeVideos: [videos[4]],
       watchActivityCarouselVideoIds: ["activity"],
       modeFilteredVideoById,
-      playlistThumbnailVideos: [videos[5], videos[5]],
+      playlistThumbnailVideos: [videos[6], videos[6]],
     }),
     ["page"],
   );
