@@ -28,13 +28,16 @@ export function PhotoRootStatusCard({
 }: PhotoRootStatusCardProps) {
   const readyCount = statuses.reduce((count, status) => count + (status.status === "ready" ? 1 : 0), 0);
   const statusByRootId = new Map(statuses.map((status) => [status.id, status]));
+  const rootById = new Map(roots.map((root) => [root.id, root]));
+  const libraryIds = Array.from(new Set([...statuses.map((status) => status.id), ...roots.map((root) => root.id)]));
+  const libraryCount = libraryIds.length;
 
   return (
     <section className={`photo-root-status photo-utility-panel${isOpen ? " is-open" : ""}`}>
       <button className="photo-utility-toggle" type="button" aria-expanded={isOpen} aria-controls="photo-root-panel" onClick={onToggle}>
         <span className="photo-utility-toggle-icon"><HardDrive size={16} /></span>
-        <span className="photo-utility-toggle-copy"><strong>媒体库</strong><small>{isLoading ? "正在扫描" : `${readyCount} / ${roots.length} 可用`}</small></span>
-        <span className={`photo-utility-health${readyCount === roots.length && roots.length ? " is-ready" : ""}`}>{roots.length ? (readyCount === roots.length ? "全部在线" : `${roots.length - readyCount} 项待处理`) : "未连接"}</span>
+        <span className="photo-utility-toggle-copy"><strong>媒体库</strong><small>{isLoading ? "正在扫描" : `${readyCount} / ${libraryCount} 可用`}</small></span>
+        <span className={`photo-utility-health${readyCount === libraryCount && libraryCount ? " is-ready" : ""}`}>{libraryCount ? (readyCount === libraryCount ? "全部在线" : `${libraryCount - readyCount} 项待处理`) : "未连接"}</span>
         <ChevronDown className="photo-utility-chevron" size={16} />
       </button>
       {isOpen ? (
@@ -46,34 +49,37 @@ export function PhotoRootStatusCard({
                 <FolderPlus size={16} />
                 新增媒体库
               </button>
-              <button className="secondary-button" type="button" onClick={onRefresh} disabled={isLoading || !roots.length}>
+              <button className="secondary-button" type="button" onClick={onRefresh} disabled={isLoading || !libraryCount}>
                 <RefreshCw className={isLoading ? "spin-icon" : undefined} size={16} />
                 {isLoading ? "扫描中" : "刷新全部"}
               </button>
             </div>
           </div>
-          {roots.length ? (
-            <div className={`media-library-list custom-scrollbar${roots.length > 2 ? " media-library-list-scrollable" : ""}`}>
-              {roots.map((root) => {
-                const status = statusByRootId.get(root.id);
+          {libraryCount ? (
+            <div className={`media-library-list custom-scrollbar${libraryCount > 2 ? " media-library-list-scrollable" : ""}`}>
+              {libraryIds.map((rootId) => {
+                const root = rootById.get(rootId);
+                const status = statusByRootId.get(rootId);
                 return (
-                  <div className="media-library-row" key={root.id}>
+                  <div className="media-library-row" key={rootId}>
                     <div className="photo-root-row-copy">
-                      <strong>{root.label}</strong>
-                      <code>{root.basename}</code>
+                      <strong>{root?.label ?? status?.label ?? "看图媒体库"}</strong>
+                      <code>{root?.basename ?? "本机媒体库"}</code>
                       <code>{status ? formatPhotoRootStatus(status) : "尚未扫描"}</code>
                       {status?.error ? <code>{status.error}</code> : null}
                     </div>
-                    <div className="photo-root-row-actions">
-                      <button className="secondary-button" type="button" onClick={() => onReauthorize(root)} disabled={isLoading}>
-                        <KeyRound size={15} />
-                        重新授权
-                      </button>
-                      <button className="secondary-button" type="button" onClick={() => onRemove(root)} disabled={isLoading}>
-                        <Trash2 size={15} />
-                        移除
-                      </button>
-                    </div>
+                    {root ? (
+                      <div className="photo-root-row-actions">
+                        <button className="secondary-button" type="button" onClick={() => onReauthorize(root)} disabled={isLoading}>
+                          <KeyRound size={15} />
+                          重新授权
+                        </button>
+                        <button className="secondary-button" type="button" onClick={() => onRemove(root)} disabled={isLoading}>
+                          <Trash2 size={15} />
+                          移除
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
