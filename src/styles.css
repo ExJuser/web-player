@@ -2129,22 +2129,42 @@ button {
   display: none;
 }
 
-/* 全局提示条：挂在顶栏与视图内容之间的信息轨里，属于布局流，
-   因此任何视图（首页/看图/千图/刷片/播放器）都看得到，也不会覆盖视频画面。 */
+/* 全局提示条：固定浮层，不参与布局流。
+   之前把它放进顶栏下方的信息轨里，出现/消失会把整页内容推下去再弹回来，侵入性太强；
+   现在贴右下角浮在内容之上，既不位移页面，也不会覆盖视频画面（播放器视图本来就不渲染它）。 */
 .app-notice {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 60;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 30px;
-  margin: 0 0 4px;
-  border: 1px solid rgba(223, 231, 230, 0.16);
+  box-sizing: border-box;
+  max-width: min(420px, calc(100vw - 24px));
+  border: 1px solid rgba(223, 231, 230, 0.18);
   border-radius: 8px;
-  padding: 5px 8px 5px 12px;
-  background: rgba(223, 231, 230, 0.06);
+  padding: 7px 8px 7px 12px;
+  background: rgba(20, 28, 37, 0.96);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
   color: var(--text-secondary, #c6d0d4);
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.35;
+  /* 纯提示，不该挡住底下的按钮：只有关闭按钮接收点击。 */
+  pointer-events: none;
+  animation: app-notice-in 140ms ease-out;
+}
+
+@keyframes app-notice-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-notice {
+    animation: none;
+  }
 }
 
 .app-notice-text {
@@ -2166,6 +2186,7 @@ button {
   background: transparent;
   color: inherit;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .app-notice-close:hover,
@@ -2175,36 +2196,37 @@ button {
 }
 
 .app-notice.is-warning {
-  border-color: rgba(217, 166, 90, 0.4);
-  background: rgba(217, 166, 90, 0.1);
-  color: #e0c391;
+  border-color: rgba(217, 166, 90, 0.45);
+  background: rgba(42, 34, 21, 0.97);
+  color: #e6c894;
 }
 
 .app-notice.is-error {
-  border-color: rgba(214, 122, 106, 0.45);
-  background: rgba(214, 122, 106, 0.12);
-  color: #ecb2a6;
+  border-color: rgba(214, 122, 106, 0.5);
+  background: rgba(44, 26, 24, 0.97);
+  color: #f0b8ac;
 }
 
+/* 浮层压在任意内容之上，所以两种主题都用不透明底色，避免透出下方画面影响可读性。 */
 .app-shell.theme-light .app-notice,
 :root[data-theme="light"] .app-notice {
-  border-color: rgba(23, 33, 42, 0.16);
-  background: rgba(23, 33, 42, 0.05);
-  color: #33424d;
+  border-color: rgba(23, 33, 42, 0.14);
+  background: rgba(248, 250, 250, 0.98);
+  color: #23303a;
 }
 
 .app-shell.theme-light .app-notice.is-warning,
 :root[data-theme="light"] .app-notice.is-warning {
-  border-color: rgba(169, 108, 32, 0.38);
-  background: rgba(169, 108, 32, 0.1);
-  color: #8a5a1d;
+  border-color: rgba(169, 108, 32, 0.4);
+  background: rgba(253, 247, 235, 0.98);
+  color: #85571d;
 }
 
 .app-shell.theme-light .app-notice.is-error,
 :root[data-theme="light"] .app-notice.is-error {
-  border-color: rgba(176, 74, 58, 0.42);
-  background: rgba(176, 74, 58, 0.1);
-  color: #9c3b2c;
+  border-color: rgba(176, 74, 58, 0.44);
+  background: rgba(253, 243, 241, 0.98);
+  color: #97392b;
 }
 
 .app-shell.theme-light .app-notice-close:hover,

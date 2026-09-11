@@ -501,6 +501,9 @@ const DEFAULT_APP_MESSAGE = "新增一个媒体库开始播放";
 
 type AppNoticeTone = "info" | "warning" | "error";
 
+/** 消息色调：progress 只更新顶栏/占位文案，不弹提示条——进行中的状态不需要打断用户。 */
+type AppMessageTone = AppNoticeTone | "progress";
+
 type AppNotice = {
   id: number;
   text: string;
@@ -1048,10 +1051,11 @@ export default function App() {
     appNoticeIdRef.current += 1;
     setAppNotice({ id: appNoticeIdRef.current, text, tone });
   }, []);
-  const setMessage = useCallback((text: string, tone: AppNoticeTone = "info") => {
+  const setMessage = useCallback((text: string, tone: AppMessageTone = "info") => {
     setMessageState(text);
-    // 初始占位文案不是事件，不要弹提示条。
-    if (text && text !== DEFAULT_APP_MESSAGE) notify(text, tone);
+    // 初始占位文案不是事件，进行中的状态也不值得打断：这两种都不弹提示条。
+    if (!text || text === DEFAULT_APP_MESSAGE || tone === "progress") return;
+    notify(text, tone);
   }, [notify]);
   useEffect(() => {
     if (!appNotice) return;
@@ -3740,7 +3744,7 @@ export default function App() {
     performance.mark("startup:scan-start");
     setIsScanning(true);
     setVideoSearchQuery("");
-    setMessage("正在扫描全局媒体库...");
+    setMessage("正在扫描全局媒体库...", "progress");
     try {
       const [scan, storedData] = await Promise.all([
         fetchJson<MediaRootsScanResponse>("/api/media-roots/scan"),
@@ -5686,7 +5690,7 @@ export default function App() {
     ) => {
       setIsFolderDialogOpen(false);
       setIsScanning(true);
-      setMessage(options?.restored ? "正在恢复授权媒体库..." : "正在扫描媒体库...");
+      setMessage(options?.restored ? "正在恢复授权媒体库..." : "正在扫描媒体库...", "progress");
 
       try {
         const canReadDirectory = await ensureDirectoryReadPermission(directory);
@@ -5902,7 +5906,7 @@ export default function App() {
       setIsFolderDialogOpen(false);
       setIsScanning(true);
       setVideoSearchQuery("");
-      setMessage("正在扫描媒体文件...");
+      setMessage("正在扫描媒体文件...", "progress");
       const media = collectVideosFromFiles(files);
       const nextSubtitles = await Promise.all(
         media.subtitles.map(async (subtitle) => ({
@@ -6478,7 +6482,7 @@ export default function App() {
   const analyzeCurrentHighlights = useCallback(async () => {
     if (!currentVideo || !currentMediaRootId || isHighlightAnalysisLoading || mediaProcessingTask) return;
     setIsHighlightAnalysisLoading(true);
-    setMessage("正在扫描当前影片的高能片段...");
+    setMessage("正在扫描当前影片的高能片段...", "progress");
     try {
       const result = await fetchJson<{ task: MediaProcessingTaskState }>("/api/highlights/analyze", {
         method: "POST",
@@ -7846,9 +7850,9 @@ export default function App() {
           onSelectVersion={selectVideoVersion}
         />
 
-        {/* 全局提示条挂在顶栏与视图内容之间的信息轨里，属于布局流，不会覆盖视频画面。
-            只在非播放器视图渲染：播放器帧高度是固定值（--player-frame-height），
-            在它上面插一行会把画面挤出容器；看图沉浸式阅读也要求不保留额外占位。 */}
+        {/* 全局提示条是固定浮层（见 .app-notice），不参与布局流——之前挂在顶栏下方的信息轨里，
+            出现/消失会把整页内容推下去再弹回来。只在非播放器视图渲染：播放器帧高度是固定值
+            （--player-frame-height），看图沉浸式阅读也要求不保留额外占位。 */}
         {appNotice && isNonPlayerViewVisible && !isPhotoImmersive ? (
           <div className={`app-notice is-${appNotice.tone}`} role="status" aria-live="polite">
             <span className="app-notice-text">{appNotice.text}</span>
