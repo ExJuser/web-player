@@ -192,14 +192,16 @@
 }
 
 .command-palette-item-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* 上限必须用确定单位：这一列是 auto 轨道，用百分比 max-width 会与轨道尺寸形成循环，
+   Chrome 在内在尺寸计算时按极小值处理，整列会塌成两三个字符并提前出现省略号。 */
 .command-palette-item-meta {
-  flex: none;
-  max-width: 46%;
+  max-width: 180px;
   overflow: hidden;
   color: var(--color-text-muted);
   font-size: 11.5px;
@@ -272,7 +274,7 @@
   }
 
   .command-palette-item-meta {
-    max-width: 38%;
+    max-width: 112px;
   }
 }
 

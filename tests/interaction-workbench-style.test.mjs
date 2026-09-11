@@ -54,6 +54,19 @@ test("the palette loading spinner respects reduced motion", () => {
   assert.match(paletteStyles, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.command-palette-spinner\s*\{[^}]*animation:\s*none;/s);
 });
 
+test("command palette meta column is bounded by definite units, not percentages", () => {
+  // 该列是 auto 轨道：百分比 max-width 会与轨道尺寸形成循环，
+  // Chrome 内在尺寸计算时按极小值处理，整列会塌成两三个字符（曾出现的实际 UI 异常）。
+  assert.doesNotMatch(paletteStyles, /\.command-palette-item-meta\s*\{[^}]*max-width:\s*\d+%/s);
+  const meta = paletteStyles.match(/\n\.command-palette-item-meta\s*\{(?<body>[^}]+)\}/);
+  assert.match(meta?.groups?.body ?? "", /max-width:\s*180px;/);
+  assert.match(paletteStyles, /\.command-palette-item-meta\s*\{\s*max-width:\s*112px;/);
+
+  // 标题列必须允许收缩，否则长标题会把 meta 挤没
+  const title = paletteStyles.match(/\n\.command-palette-item-title\s*\{(?<body>[^}]+)\}/);
+  assert.match(title?.groups?.body ?? "", /min-width:\s*0;/);
+});
+
 test("workbench bands stay inside the existing track height", () => {
   const aiBand = workbenchStyles.match(/\.timeline-ai-anchors\s*\{(?<body>[^}]+)\}/);
   assert.match(aiBand?.groups?.body ?? "", /inset:\s*9px 0 auto;/);
