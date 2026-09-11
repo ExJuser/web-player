@@ -98,7 +98,11 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const [isTasksOpen, setIsTasksOpen] = useState(false);
   const tasksRef = useRef<HTMLDivElement>(null);
   const tasksButtonRef = useRef<HTMLButtonElement>(null);
-  const taskCount = backgroundTasks.downloads.length + (backgroundTasks.task ? 1 : 0) + (backgroundTasks.castSession ? 1 : 0);
+  const taskCount = backgroundTasks.downloads.length
+    + (backgroundTasks.task ? 1 : 0)
+    + (backgroundTasks.duplicateDetection ? 1 : 0)
+    + (backgroundTasks.recommendationAnalysis ? 1 : 0)
+    + (backgroundTasks.castSession ? 1 : 0);
   const [isMetadataPinnedOpen, setIsMetadataPinnedOpen] = useState(false);
   const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
@@ -236,6 +240,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
               <BackgroundTasksCard
                 {...backgroundTasks}
                 onOpenCast={() => { setIsTasksOpen(false); backgroundTasks.onOpenCast(); }}
+                onOpenDuplicateDetection={() => { setIsTasksOpen(false); backgroundTasks.onOpenDuplicateDetection(); }}
+                onOpenRecommendationAnalysis={() => { setIsTasksOpen(false); backgroundTasks.onOpenRecommendationAnalysis(); }}
                 onOpenTask={() => { setIsTasksOpen(false); backgroundTasks.onOpenTask(); }}
               />
             </div>

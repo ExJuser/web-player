@@ -10,11 +10,16 @@ export type BackgroundTasksCardProps = {
   castSession: CastSession | null;
   castTitle: string;
   task: MediaProcessingTaskState | null;
+  duplicateDetection: { progress: number; status: string; modeLabel: string } | null;
+  recommendationAnalysis: { queued: number; analyzing: boolean } | null;
   onOpenCast: () => void;
   onToggleCast: () => void;
   onStopCast: () => void;
   onOpenTask: () => void;
   onCancelTask: () => void;
+  onCancelDuplicateDetection: () => void;
+  onOpenDuplicateDetection: () => void;
+  onOpenRecommendationAnalysis: () => void;
   mediaRoots: LocalMediaRoot[];
   downloads: MediaDownloadItem[];
   downloadMonitorStatus: "idle" | "loading" | "ready" | "unavailable" | "error";
@@ -26,11 +31,16 @@ export function BackgroundTasksCard({
   castSession,
   castTitle,
   task,
+  duplicateDetection,
+  recommendationAnalysis,
   onOpenCast,
   onToggleCast,
   onStopCast,
   onOpenTask,
   onCancelTask,
+  onCancelDuplicateDetection,
+  onOpenDuplicateDetection,
+  onOpenRecommendationAnalysis,
   mediaRoots,
   downloads,
   downloadMonitorStatus,
@@ -39,7 +49,7 @@ export function BackgroundTasksCard({
 }: BackgroundTasksCardProps) {
   const headingId = useId();
   const [isExpanded, setIsExpanded] = useState(false);
-  const taskCount = downloads.length + (task ? 1 : 0) + (castSession ? 1 : 0);
+  const taskCount = downloads.length + (task ? 1 : 0) + (duplicateDetection ? 1 : 0) + (recommendationAnalysis ? 1 : 0) + (castSession ? 1 : 0);
   const rootLabelById = new Map(mediaRoots.map((root) => [root.id, root.label]));
   const hasDownloadNotice = downloadMonitorStatus === "unavailable" || downloadMonitorStatus === "error";
   const downloadStatusText = downloadMonitorStatus === "error"
@@ -97,7 +107,16 @@ export function BackgroundTasksCard({
   const sortedDownloads = [...downloads].sort((a, b) =>
     (b.state === "finishing" ? 1 : b.progress ?? -1) - (a.state === "finishing" ? 1 : a.progress ?? -1),
   );
-  const rows = sortedDownloads.map((item) => {
+  const rows: Array<{
+    id: string;
+    title: string;
+    kind: string;
+    state: string;
+    status: string;
+    meta: string;
+    percent: number | null;
+    taskType: "processing" | "duplicate" | "recommendation" | null;
+  }> = sortedDownloads.map((item) => {
     const percent = item.progress === null
       ? null
       : item.state === "finishing" ? 100 : Math.min(99, Math.floor(item.progress * 100));
@@ -112,15 +131,30 @@ export function BackgroundTasksCard({
             : "下载失败";
     return {
       id: `download:${item.id}`, title: item.displayName, kind: "下载",
-      state: item.state, status: stateText, meta: formatDownloadMeta(item), percent, processing: false,
+      state: item.state, status: stateText, meta: formatDownloadMeta(item), percent, taskType: null,
     };
   });
+  if (recommendationAnalysis) {
+    rows.unshift({
+      id: "recommendation-analysis", title: "刷片推荐深度分析", kind: "刷片推荐",
+      state: "downloading", status: `剩余 ${recommendationAnalysis.queued} 部影片`,
+      meta: recommendationAnalysis.analyzing ? `正在分析 · 剩余 ${recommendationAnalysis.queued} 部` : `等待分析 · 剩余 ${recommendationAnalysis.queued} 部`,
+      percent: null, taskType: "recommendation",
+    });
+  }
+  if (duplicateDetection) {
+    rows.unshift({
+      id: "duplicate-detection", title: `${duplicateDetection.modeLabel}重复视频检测`, kind: "重复检测",
+      state: "downloading", status: duplicateDetection.status, meta: duplicateDetection.status,
+      percent: Math.min(100, Math.max(0, Math.round(duplicateDetection.progress))), taskType: "duplicate",
+    });
+  }
   if (task) {
     rows.unshift({
       id: `processing:${task.id}`, title: task.videoName,
       kind: task.kind === "lada" ? "马赛克修复" : task.kind === "highlight-analysis" ? "高能识别" : "剪辑拼接",
       state: "downloading", status: task.status, meta: task.status,
-      percent: Math.min(100, Math.max(0, Math.round(task.progress))), processing: true,
+      percent: Math.min(100, Math.max(0, Math.round(task.progress))), taskType: "processing",
     });
   }
   const visibleRowCount = compactTaskLimit === undefined || isExpanded
@@ -191,12 +225,23 @@ export function BackgroundTasksCard({
                   <div className="media-download-progress-fill" style={{ width: `${row.percent}%` }} />
                 </div>
               )}
-              {row.processing ? (
+              {row.taskType === "processing" ? (
                 <div className="dialog-actions">
                   <button className="secondary-button" type="button" onClick={onOpenTask}>查看详情</button>
                   <button className="secondary-button" type="button" onClick={onCancelTask} disabled={task?.state === "cancelling"}>
                     {task?.state === "cancelling" ? "正在取消" : "取消任务"}
                   </button>
+                </div>
+              ) : null}
+              {row.taskType === "duplicate" ? (
+                <div className="dialog-actions">
+                  <button className="secondary-button" type="button" onClick={onOpenDuplicateDetection}>返回检测页</button>
+                  <button className="secondary-button" type="button" onClick={onCancelDuplicateDetection}>取消任务</button>
+                </div>
+              ) : null}
+              {row.taskType === "recommendation" ? (
+                <div className="dialog-actions">
+                  <button className="secondary-button" type="button" onClick={onOpenRecommendationAnalysis}>进入刷片</button>
                 </div>
               ) : null}
             </div>

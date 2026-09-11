@@ -83,7 +83,7 @@ import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestora
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { toMediaProcessingTaskState } from "./mediaProcessingTaskClient";
-import type { RecommendationOpenVideo } from "./recommendationFeedClient";
+import { loadRecommendationFeedStatus, type RecommendationAnalysisState, type RecommendationOpenVideo } from "./recommendationFeedClient";
 import {
   buildSpecialModeInsights,
   type SpecialInsightTab,
@@ -638,6 +638,27 @@ export default function App() {
   const [hasInitialMediaLoadSettled, setHasInitialMediaLoadSettled] = useState(false);
   const [hasOpenedRecommendationFeed, setHasOpenedRecommendationFeed] = useState(appRoute.kind === "feed");
   const [recommendationFeedTitle, setRecommendationFeedTitle] = useState("");
+  const [recommendationAnalysis, setRecommendationAnalysis] = useState<RecommendationAnalysisState | null>(null);
+  const updateRecommendationAnalysis = useCallback((state: RecommendationAnalysisState) => {
+    setRecommendationAnalysis(state.analyzing || state.queued ? state : null);
+  }, []);
+
+  const isRecommendationAnalysisActive = Boolean(recommendationAnalysis?.analyzing || recommendationAnalysis?.queued);
+  useEffect(() => {
+    let cancelled = false;
+    const syncStatus = () => loadRecommendationFeedStatus()
+      .then((status) => {
+        if (!cancelled) setRecommendationAnalysis(status.analyzing || status.queued ? status : null);
+      })
+      .catch(() => undefined);
+    void syncStatus();
+    if (!isRecommendationAnalysisActive) return () => { cancelled = true; };
+    const intervalId = window.setInterval(syncStatus, 3_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [isRecommendationAnalysisActive]);
 
   useEffect(() => {
     if (!shouldStartLegacyThumbnailMigration()) return;
@@ -2652,7 +2673,7 @@ export default function App() {
     ],
   );
   const thumbnailQueueVideoIdsKey = useMemo(() => thumbnailQueueVideoIds.join("\n"), [thumbnailQueueVideoIds]);
-  const { runDuplicateVideoDetection } = useDuplicateDetectionController({
+  const { cancelDuplicateVideoDetection, runDuplicateVideoDetection } = useDuplicateDetectionController({
     duplicateDetectionAbortRef,
     duplicateDetectionMessageRef,
     duplicateDetectionResultsByModeRef,
@@ -7395,11 +7416,20 @@ export default function App() {
             castSession: backgroundCastSession,
             castTitle: backgroundCastTitle,
             task: mediaProcessingTask,
+            duplicateDetection: isDuplicateDetectionRunning ? {
+              progress: duplicateDetectionPercent,
+              status: duplicateDetectionDisplayMessage,
+              modeLabel: homeMediaModeLabel,
+            } : null,
+            recommendationAnalysis: isRecommendationAnalysisActive ? recommendationAnalysis : null,
             onOpenCast: openBackgroundCast,
             onToggleCast: toggleBackgroundCast,
             onStopCast: stopBackgroundCast,
             onOpenTask: reopenMediaProcessingTask,
             onCancelTask: cancelMediaProcessingTask,
+            onCancelDuplicateDetection: cancelDuplicateVideoDetection,
+            onOpenDuplicateDetection: showHomeView,
+            onOpenRecommendationAnalysis: showRecommendationFeed,
             mediaRoots: mediaDownloadRoots,
             downloads: mediaDownloadMonitor.downloads,
             downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
@@ -7514,11 +7544,20 @@ export default function App() {
                   castSession: backgroundCastSession,
                   castTitle: backgroundCastTitle,
                   task: mediaProcessingTask,
+                  duplicateDetection: isDuplicateDetectionRunning ? {
+                    progress: duplicateDetectionPercent,
+                    status: duplicateDetectionDisplayMessage,
+                    modeLabel: homeMediaModeLabel,
+                  } : null,
+                  recommendationAnalysis: isRecommendationAnalysisActive ? recommendationAnalysis : null,
                   onOpenCast: openBackgroundCast,
                   onToggleCast: toggleBackgroundCast,
                   onStopCast: stopBackgroundCast,
                   onOpenTask: reopenMediaProcessingTask,
                   onCancelTask: cancelMediaProcessingTask,
+                  onCancelDuplicateDetection: cancelDuplicateVideoDetection,
+                  onOpenDuplicateDetection: showHomeView,
+                  onOpenRecommendationAnalysis: showRecommendationFeed,
                   mediaRoots: mediaDownloadRoots,
                   downloads: mediaDownloadMonitor.downloads,
                   downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
@@ -7579,6 +7618,7 @@ export default function App() {
               mode={homeMediaMode}
               modeLabel={homeMediaModeLabel}
               onActiveTitleChange={setRecommendationFeedTitle}
+              onAnalysisStateChange={updateRecommendationAnalysis}
               onClose={showHomeView}
               onOpenOriginal={openVideoFromRecommendation}
             />

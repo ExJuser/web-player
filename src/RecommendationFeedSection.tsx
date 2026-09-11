@@ -9,6 +9,7 @@ import {
   loadRecommendationFeed,
   loadRecommendationFeedStatus,
   sendRecommendationFeedback,
+  type RecommendationAnalysisState,
   type RecommendationFeedItem,
   type RecommendationOpenVideo,
 } from "./recommendationFeedClient";
@@ -19,6 +20,7 @@ type RecommendationFeedSectionProps = {
   modeLabel: string;
   onClose: () => void;
   onActiveTitleChange: (title: string) => void;
+  onAnalysisStateChange: (state: RecommendationAnalysisState) => void;
   onOpenOriginal: (video: RecommendationOpenVideo, startTime: number) => void;
 };
 
@@ -77,7 +79,7 @@ function isPersonalReason(item: RecommendationFeedItem, reasonIndex: number): bo
   return reasonIndex === 0 && (item.source === "behavior" || item.source === "manual");
 }
 
-export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTitleChange, onClose, onOpenOriginal }: RecommendationFeedSectionProps) {
+export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTitleChange, onAnalysisStateChange, onClose, onOpenOriginal }: RecommendationFeedSectionProps) {
   const [items, setItems] = useState<RecommendationFeedItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -116,6 +118,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTit
       setItems((current) => append ? [...current, ...nextItems] : nextItems);
       setNextCursor(response.nextCursor);
       setAnalysisQueued(response.analysis.queued);
+      onAnalysisStateChange(response.analysis);
       if (!append) setActiveIndex(0);
     } catch (loadError) {
       if (requestId === requestIdRef.current) {
@@ -124,7 +127,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTit
     } finally {
       if (requestId === requestIdRef.current) setIsLoading(false);
     }
-  }, [isLoading, mode]);
+  }, [isLoading, mode, onAnalysisStateChange]);
 
   // 后台分析完成后，把当前页里仍是兜底的条目按 videoId 原位替换为正式片段；
   // 不重置 activeIndex，也不改动列表长度，避免打断用户正在看的位置。
@@ -165,6 +168,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTit
         .then((status) => {
           if (cancelled) return;
           setAnalysisQueued(status.queued);
+          onAnalysisStateChange(status);
           const last = lastQueuedRef.current;
           lastQueuedRef.current = status.queued;
           // 队列从非空变为清空，说明本轮兜底条目基本都有正式片段了，刷新当前页替换。
@@ -176,7 +180,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTit
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [active, refreshCurrentPage]);
+  }, [active, onAnalysisStateChange, refreshCurrentPage]);
 
   useEffect(() => {
     onActiveTitleChange(active ? activeItem?.title ?? "刷片" : "");

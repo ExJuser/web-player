@@ -194,7 +194,11 @@ export function useDuplicateDetectionController({
         duplicateDetections: duplicateDetectionResultsByModeRef.current,
       }).catch(() => undefined);
     } catch (error) {
-      if (abortController.signal.aborted) return;
+      if (abortController.signal.aborted) {
+        setDuplicateDetectionProgress(null);
+        setDuplicateDetectionMessage("已取消重复视频检测。");
+        return;
+      }
       setDuplicateDetectionMessage(error instanceof Error ? error.message : "重复视频检测失败。");
     } finally {
       if (duplicateDetectionRunIdRef.current === runId) {
@@ -225,5 +229,11 @@ export function useDuplicateDetectionController({
     setRatingPlaylistMode,
   ]);
 
-  return { runDuplicateVideoDetection };
+  const cancelDuplicateVideoDetection = useCallback(() => {
+    if (!duplicateDetectionAbortRef.current) return;
+    setDuplicateDetectionMessage("正在取消重复视频检测...");
+    duplicateDetectionAbortRef.current.abort();
+  }, [duplicateDetectionAbortRef, setDuplicateDetectionMessage]);
+
+  return { cancelDuplicateVideoDetection, runDuplicateVideoDetection };
 }
