@@ -66,6 +66,7 @@ export function createCastService(options) {
   const createTransport = options.createTransport ?? createDlnaTransport;
   const hasFfmpeg = options.hasFfmpeg ?? (async () => true);
   const startupGraceMs = options.startupGraceMs ?? 15_000;
+  const now = options.now ?? Date.now;
   const devices = new Map();
   const sessions = new Map();
   let discoveryPromise = null;
@@ -109,13 +110,19 @@ export function createCastService(options) {
     return next;
   };
 
-  const readLogicalPosition = async (session) => {
+  const readLogicalPosition = async (session, isPlaying = session.state === "casting") => {
     const position = await session.transport.getPosition();
     if (!session.transcodedPlayback) return position;
+    const readAt = now();
+    const elapsedSeconds = Math.max(0, (readAt - session.transcodedPlayback.clockUpdatedAt) / 1000);
+    const clockTime = session.transcodedPlayback.clockTime + (isPlaying ? elapsedSeconds * session.playbackRate : 0);
+    const deviceTime = session.transcodedPlayback.sourceStartTime + position.currentTime * session.playbackRate;
+    session.transcodedPlayback.clockTime = Math.max(clockTime, deviceTime);
+    session.transcodedPlayback.clockUpdatedAt = readAt;
     return {
       currentTime: Math.min(
         session.sourceDuration || Number.POSITIVE_INFINITY,
-        session.transcodedPlayback.sourceStartTime + position.currentTime * session.playbackRate,
+        session.transcodedPlayback.clockTime,
       ),
       duration: session.sourceDuration || position.duration * session.playbackRate,
     };
@@ -163,7 +170,7 @@ export function createCastService(options) {
     }, {
       startTime,
       autoplay,
-      transcodedPlayback: { sourceStartTime: startTime },
+      transcodedPlayback: { sourceStartTime: startTime, clockTime: startTime, clockUpdatedAt: now() },
     });
     session.playbackRate = playbackRate;
     session.playbackRateMode = "server";
@@ -271,8 +278,8 @@ export function createCastService(options) {
       gateway.extend(session.tokenId);
       await enqueue(session, async () => {
         const transportState = await session.transport.getStatus();
-        const position = await readLogicalPosition(session);
         const nextState = mapTransportState(transportState);
+        const position = await readLogicalPosition(session, transportState === "PLAYING");
         if (nextState === "disconnected" && Date.now() < session.startupDeadline) {
           session.state = "connecting";
         } else {

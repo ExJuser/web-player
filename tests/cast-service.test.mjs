@@ -15,6 +15,8 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
   const extended = [];
   let remoteState = "STOPPED";
   let reportedPlaybackRate = null;
+  let reportedPosition = { currentTime: 42, duration: 120 };
+  let now = 1_000;
   const playbackRateErrors = [];
   let tokenIndex = 0;
   const gateway = {
@@ -46,7 +48,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     async seek(time) { calls.push(["seek", time]); },
     async getStatus() { return remoteState; },
     async getPlaybackRate() { return reportedPlaybackRate; },
-    async getPosition() { return { currentTime: 42, duration: 120 }; },
+    async getPosition() { return reportedPosition; },
     async getVolume() { return null; },
     async setVolume() {},
   };
@@ -65,6 +67,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     }],
     createTransport: () => transport,
     hasFfmpeg: async () => true,
+    now: () => now,
     selectLocalAddress: () => "192.168.1.2",
     selectDefaultLocalAddress: () => "192.168.1.2",
   });
@@ -106,6 +109,10 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     assert.equal(retryRate.playbackRate, 2);
     assert.equal(retryRate.playbackRateMode, "server");
     assert.equal(calls.findLast((entry) => entry[0] === "registerTranscoded")[1].startTime, 42);
+    reportedPosition = { currentTime: 0, duration: 0 };
+    now += 2_000;
+    const transcodedProgress = await service.getSession(session.id);
+    assert.equal(transcodedProgress.currentTime, 46);
     const normalRate = await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1 });
     assert.equal(normalRate.playbackRateMode, "device");
     reportedPlaybackRate = 1;
@@ -114,10 +121,11 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     reportedPlaybackRate = null;
     await service.command(session.id, { command: "setPlaybackRate", playbackRate: 1 });
     await service.command(session.id, { command: "seek", time: 30 });
+    reportedPosition = { currentTime: 42, duration: 120 };
     const polled = await service.getSession(session.id);
     assert.equal(polled.currentTime, 42);
     assert.equal(polled.duration, 120);
-    assert.deepEqual(extended, ["token-1", "token-5"]);
+    assert.deepEqual(extended, ["token-1", "token-2", "token-5"]);
 
     const stopped = await service.stopSession(session.id);
     assert.equal(stopped.remoteStopConfirmed, true);
