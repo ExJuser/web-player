@@ -4,6 +4,7 @@ import { PlayerMediaActionControls } from "./PlayerMediaActionControls";
 import { PlayerOptionControls } from "./PlayerOptionControls";
 import { PlayerPlaybackControls } from "./PlayerPlaybackControls";
 import { PlayerTimelineControls } from "./PlayerTimelineControls";
+import type { TimelineHeatStrip, TimelineMarker } from "./timelineMarkers";
 import { PlayerViewControls } from "./PlayerViewControls";
 import { SpecialStatsControl } from "./SpecialStatsControl";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
@@ -132,6 +133,13 @@ type PlayerControlBarProps = {
   onToggleStartFromHighEnergy: () => void;
   onUpdateTimelinePreview: (clientX: number, isDragging: boolean) => void;
   onUpdateTimelinePreviewFromTime: (time: number, isDragging: boolean) => void;
+  /** 时间轴工作台：AI 摘要锚点（时间由字幕推断） */
+  aiAnchorMarkers: TimelineMarker[];
+  /** 时间轴工作台：弹幕热区（固定桶数降采样） */
+  danmakuHeatStrip: TimelineHeatStrip;
+  danmakuHeatGradient: string;
+  onAdjustHighlightRange: (highlightId: string, range: { start: number; end: number }) => void;
+  onAdjustEditSegmentRange: (segmentId: string, range: { start: number; end: number }) => void;
 };
 
 export function PlayerControlBar({
@@ -237,6 +245,11 @@ export function PlayerControlBar({
   onToggleStartFromHighEnergy,
   onUpdateTimelinePreview,
   onUpdateTimelinePreviewFromTime,
+  aiAnchorMarkers,
+  danmakuHeatStrip,
+  danmakuHeatGradient,
+  onAdjustHighlightRange,
+  onAdjustEditSegmentRange,
 }: PlayerControlBarProps) {
   const { currentTime, duration, isPlaying } = usePlaybackSnapshot(playbackRuntime);
   const progressPercent = duration ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -295,6 +308,9 @@ export function PlayerControlBar({
         progressPercent={progressPercent}
         timelinePreview={timelinePreview}
         timelineRef={timelineRef}
+        aiAnchorMarkers={aiAnchorMarkers}
+        danmakuHeatStrip={danmakuHeatStrip}
+        danmakuHeatGradient={danmakuHeatGradient}
         onHideTimelinePreview={onHideTimelinePreview}
         onMarkEditSegment={onMarkEditSegment}
         onMarkHighEnergySegment={onMarkHighEnergySegment}
@@ -306,6 +322,8 @@ export function PlayerControlBar({
         onStopTimelineDragPreview={onStopTimelineDragPreview}
         onUpdateTimelinePreview={onUpdateTimelinePreview}
         onUpdateTimelinePreviewFromTime={onUpdateTimelinePreviewFromTime}
+        onAdjustHighlightRange={onAdjustHighlightRange}
+        onAdjustEditSegmentRange={onAdjustEditSegmentRange}
       />
 
       <div className="control-row">

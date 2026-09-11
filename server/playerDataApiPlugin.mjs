@@ -44,6 +44,7 @@ import {
   writeCachedAiStreamResult,
 } from "./aiStreamCache.mjs";
 import { scoreDuplicateNameSimilarityWithAi, suggestTagMergeWithAi } from "./aiLibraryService.mjs";
+import { resolveCommandIntentWithAi } from "./aiCommandService.mjs";
 import {
   createBangumiMatchResult,
   normalizeBangumiMatchPayload,
@@ -1708,6 +1709,12 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       if (url.pathname === "/api/ai/duplicate/name-similarity" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         sendJson(response, 200, await scoreDuplicateNameSimilarityWithAi(env, payload));
+        return;
+      }
+
+      if (url.pathname === "/api/ai/command/intent" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        sendJson(response, 200, await resolveCommandIntentWithAi(env, payload));
         return;
       }
 

@@ -15,6 +15,12 @@ import {
 } from "react";
 
 import { fetchLocalJson as fetchJson } from "./localApiClient";
+import { CommandPalette } from "./CommandPalette";
+import { createAppCommands, type CommandRegistryContext } from "./commandRegistry";
+import type { CommandIntentContext } from "./commandTypes";
+import { createDanmakuHeatGradient, createDanmakuHeatStrip } from "./timelineMarkers";
+import { createAiAnchorMarkers, createAiSummaryAnchors, createSubtitleTokenIndex } from "./timelineAiAnchors";
+import { useCommandPaletteController } from "./useCommandPaletteController";
 import { MultiViewPlayer } from "./MultiViewPlayer";
 import { CastControl } from "./casting/CastControl";
 import { useCastController } from "./casting/useCastController";
@@ -279,8 +285,10 @@ import {
 } from "./browserMediaScan";
 import {
   createSubtitleUrl,
+  readSubtitleText,
   restoreCachedEmbeddedSubtitles,
 } from "./subtitleMedia";
+import { parseSubtitleCues, type SubtitleCue } from "./subtitleUtils";
 import {
   alignCachedMediaRootScanWithConfig,
   createCachedMediaRootScan,
@@ -390,6 +398,8 @@ import {
   saveDanmakuSelection,
   saveCachedMediaRootScan,
   saveGlobalPlayerDataStore,
+  savePlayerVideoEditSegments,
+  savePlayerVideoHighlights,
   writePhotoAlbumLibraryRoots,
   writeRecentFolderHandle
 } from "./playerStorage";
@@ -7432,6 +7442,221 @@ export default function App() {
     setPlaylistArchiveTabs((previous) => previous.filter((tab) => tab.id !== tabId));
   };
 
+  // ——— 时间轴工作台：弹幕热区 + AI 摘要锚点 ———
+  // 弹幕热区固定 200 桶（绝不逐条渲染上万条弹幕）；仅追番剧集模式有弹幕时才计算。
+  const timelineDanmakuHeatStrip = useMemo(
+    () => createDanmakuHeatStrip(isDanmakuAvailable ? danmakuComments : [], duration),
+    [danmakuComments, duration, isDanmakuAvailable],
+  );
+  const timelineDanmakuHeatGradient = useMemo(
+    () => createDanmakuHeatGradient(timelineDanmakuHeatStrip),
+    [timelineDanmakuHeatStrip],
+  );
+
+  // AI 摘要是自由文本，没有可靠时间戳：这里用字幕文本反推时间点，落成带 inferred 标记的锚点。
+  const [timelineSubtitleCues, setTimelineSubtitleCues] = useState<SubtitleCue[]>([]);
+  const hasSubtitleSummary = Boolean(subtitleSummary.trim());
+  useEffect(() => {
+    if (!selectedSubtitle || !hasSubtitleSummary) {
+      setTimelineSubtitleCues([]);
+      return undefined;
+    }
+    let isCancelled = false;
+    readSubtitleText(selectedSubtitle)
+      .then((text) => {
+        if (isCancelled) return;
+        setTimelineSubtitleCues(parseSubtitleCues(text));
+      })
+      .catch(() => {
+        if (!isCancelled) setTimelineSubtitleCues([]);
+      });
+    return () => {
+      isCancelled = true;
+    };
+    // 只在字幕本体变化时重新读取；摘要流式追加不会重复解析字幕
+  }, [hasSubtitleSummary, selectedSubtitle?.id]);
+
+  const timelineSubtitleCueIndex = useMemo(
+    () => createSubtitleTokenIndex(timelineSubtitleCues),
+    [timelineSubtitleCues],
+  );
+  const timelineAiAnchorMarkers = useMemo(() => {
+    if (!hasSubtitleSummary || !timelineSubtitleCues.length) return [];
+    return createAiAnchorMarkers(createAiSummaryAnchors({
+      summaryText: subtitleSummary,
+      cues: timelineSubtitleCues,
+      tokenIndex: timelineSubtitleCueIndex,
+    }));
+  }, [hasSubtitleSummary, subtitleSummary, timelineSubtitleCues, timelineSubtitleCueIndex]);
+
+  const adjustCurrentVideoHighlightRange = useCallback(async (highlightId: string, range: { start: number; end: number }) => {
+    const video = currentVideo;
+    if (!video) return;
+    const existing = videoHighlightsRef.current[video.id] ?? [];
+    if (!existing.some((highlight) => highlight.id === highlightId)) return;
+    const now = Date.now();
+    const nextHighlights = existing.map((highlight) => (
+      highlight.id === highlightId
+        ? { ...highlight, startTime: range.start, endTime: range.end, adjustedAt: now, updatedAt: now }
+        : highlight
+    ));
+    const nextStore = { ...videoHighlightsRef.current, [video.id]: nextHighlights };
+    videoHighlightsRef.current = nextStore;
+    setVideoHighlights(nextStore);
+    try {
+      await savePlayerVideoHighlights(video.id, nextHighlights);
+      showPlayerOverlayFeedback("已调整高能片段边界");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "调整高能片段边界失败。");
+    }
+  }, [currentVideo, setMessage, showPlayerOverlayFeedback]);
+
+  const adjustCurrentVideoEditSegmentRange = useCallback(async (segmentId: string, range: { start: number; end: number }) => {
+    const video = currentVideo;
+    if (!video) return;
+    const existing = videoEditSegmentsRef.current[video.id] ?? [];
+    if (!existing.some((segment) => segment.id === segmentId)) return;
+    const now = Date.now();
+    const nextSegments = existing.map((segment) => (
+      segment.id === segmentId
+        ? { ...segment, startTime: range.start, endTime: range.end, updatedAt: now }
+        : segment
+    ));
+    const nextStore = { ...videoEditSegmentsRef.current, [video.id]: nextSegments };
+    videoEditSegmentsRef.current = nextStore;
+    setVideoEditSegments(nextStore);
+    try {
+      await savePlayerVideoEditSegments(video.id, nextSegments);
+      showPlayerOverlayFeedback("已调整剪辑片段边界");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "调整剪辑片段边界失败。");
+    }
+  }, [currentVideo, setMessage, showPlayerOverlayFeedback]);
+
+  // ——— 命令面板：把 80+ 个入口收敛成一份可检索的动作总线 ———
+  const commandContext: CommandRegistryContext = {
+    activeView,
+    hasCurrentVideo: Boolean(currentVideo),
+    currentVideoLabel: currentVideo?.name ?? "",
+    isCurrentVideoFavorite: Boolean(currentVideo && favoriteVideoIds.has(currentVideo.id)),
+    isAiConfigured: Boolean(localConfig?.ai.configured),
+    isPrivacyMode,
+    isCinemaMode,
+    theme,
+    mediaMode: homeMediaMode,
+    isSeriesMode,
+    playbackMode,
+    playbackRate,
+    seekStep,
+    holdPlaybackRate,
+    playlistSortMode,
+    isPlaylistSortReversed,
+    playlistPageSize,
+    isStartFromHighEnergy: startFromHighEnergy,
+    isDanmakuAvailable,
+    isDanmakuEnabled: danmakuPreferences.enabled,
+    hasSelectedSubtitle: Boolean(selectedSubtitle),
+    canGenerateHighlightMontage,
+    canRestoreWithLada,
+    canDeleteCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl) && !isDeletingCompatibleMedia,
+    hasMediaProcessingTask: Boolean(mediaProcessingTask),
+    hasRatingEntry: homeMediaMode === "special",
+    hasSelectedPhotoAlbum: Boolean(selectedPhotoAlbum),
+    isPhotoImmersive,
+    canDeleteCurrentPhoto: Boolean(currentPhoto),
+    goHome: showHomeView,
+    goRecommendationFeed: showRecommendationFeed,
+    goExplore: showExploreView,
+    goExploreSection: navigateExploreSection,
+    goCreativeFeature: openCreativeFeatureRoute,
+    goPhotos: showPhotoAlbumsView,
+    goPhotoAlbumList: showPhotoAlbumList,
+    updatePlaylistSortMode,
+    togglePlaylistSortDirection,
+    updatePlaylistPageSize,
+    updatePlaybackMode,
+    updateSeekStep,
+    updateHoldPlaybackRate,
+    updateHomeMediaMode,
+    toggleStartFromHighEnergy,
+    setPlaybackRate: handlePlaybackRateChange,
+    toggleTheme,
+    toggleCinemaMode,
+    togglePrivacyMode,
+    togglePlay: () => { void togglePlay(); },
+    seekBy,
+    seekTo,
+    playNextInContext: playNextInCurrentContext,
+    playPreviousInContext: playPreviousInCurrentContext,
+    toggleCurrentFavorite,
+    toggleMute,
+    toggleFullscreen: () => { void toggleFullscreen(); },
+    togglePictureInPicture: () => { void togglePictureInPicture(); },
+    rotateVideoClockwise,
+    openCurrentVideoTags: () => { if (currentVideo) openTagEditorFor(currentVideo); },
+    openCurrentVideoRating: () => { if (currentVideo) openVideoRatingDialog(currentVideo); },
+    requestRenameCurrentVideo: () => { if (currentVideo) requestRenameVideo(currentVideo); },
+    requestDeleteCurrentVideo: () => { if (currentVideo) requestDeleteVideo(currentVideo); },
+    chooseSubtitleFile,
+    probeEmbeddedSubtitles: () => { void probeEmbeddedSubtitles(); },
+    openAiSubtitlePanel: () => setIsAiPanelOpen(true),
+    loadSubtitleSummary: () => { void loadSubtitleSummary(); },
+    askSubtitleQuestion: () => { void askSubtitleQuestion(); },
+    loadProgressRecap: () => { void loadProgressRecap(); },
+    toggleDanmaku: () => replaceDanmakuPreferences({ ...danmakuPreferences, enabled: !danmakuPreferences.enabled }),
+    openDanmakuDialog: () => setIsDanmakuDialogOpen(true),
+    removeDanmakuMatch: () => { void removeDanmakuMatch(); },
+    markHighEnergySegment: () => { void markCurrentHighEnergySegment(); },
+    openHighlightMontage: openHighlightMontageConfirm,
+    openLadaRestoration: () => { void openLadaRestorationConfirm(); },
+    openCompatibleMediaDelete: openCompatibleMediaDeleteConfirm,
+    reopenMediaProcessingTask,
+    openShortcutDialog: toggleShortcutDialog,
+    openCacheStatusDialog,
+    requestAddMediaLibrary: () => { void requestAddMediaLibrary(); },
+    runDuplicateVideoDetection: () => { void runDuplicateVideoDetection(); },
+    openRandomPhotoAlbum: () => { void openRandomPhotoAlbum(); },
+    movePhoto,
+    togglePhotoAlbumFavorite: () => { if (selectedPhotoAlbum) togglePhotoAlbumFavorite(selectedPhotoAlbum); },
+    setPhotoImmersive: setIsPhotoImmersive,
+    markPhotoAlbumCompleted: markSelectedPhotoAlbumCompleted,
+    resetPhotoAlbumProgress: resetSelectedPhotoAlbumProgress,
+    requestDeleteCurrentPhoto,
+  };
+  const appCommands = createAppCommands(commandContext);
+
+  const getCommandIntentContext = useCallback((): CommandIntentContext => ({
+    view: activeView,
+    mediaMode: homeMediaMode,
+    ...(currentVideo
+      ? {
+          videoTitle: currentVideo.name,
+          isFavorite: favoriteVideoIds.has(currentVideo.id),
+          tags: videoTags[currentVideo.id] ?? [],
+        }
+      : {}),
+  }), [activeView, currentVideo, favoriteVideoIds, homeMediaMode, videoTags]);
+
+  const commandPalette = useCommandPaletteController({
+    commands: appCommands,
+    isAiConfigured: Boolean(localConfig?.ai.configured),
+    getIntentContext: getCommandIntentContext,
+  });
+  const toggleCommandPalette = commandPalette.toggle;
+
+  // Ctrl/Cmd+K：独立挂在 window 上，因此面板自身输入框内也能再次切换；
+  // 且早于播放器快捷键的 defaultPrevented 判定，首页/看图/feed 都能唤起。
+  useEffect(() => {
+    const handleCommandPaletteShortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.code !== "KeyK") return;
+      event.preventDefault();
+      toggleCommandPalette();
+    };
+    window.addEventListener("keydown", handleCommandPaletteShortcut);
+    return () => window.removeEventListener("keydown", handleCommandPaletteShortcut);
+  }, [toggleCommandPalette]);
+
   return (
     <>
     <main
@@ -8151,6 +8376,11 @@ export default function App() {
             onToggleStartFromHighEnergy={toggleStartFromHighEnergy}
             onUpdateTimelinePreview={updateTimelinePreview}
             onUpdateTimelinePreviewFromTime={updateTimelinePreviewFromTime}
+            aiAnchorMarkers={timelineAiAnchorMarkers}
+            danmakuHeatStrip={timelineDanmakuHeatStrip}
+            danmakuHeatGradient={timelineDanmakuHeatGradient}
+            onAdjustHighlightRange={(highlightId, range) => { void adjustCurrentVideoHighlightRange(highlightId, range); }}
+            onAdjustEditSegmentRange={(segmentId, range) => { void adjustCurrentVideoEditSegmentRange(segmentId, range); }}
           /> : null}
         </div>
       </section>
@@ -8758,6 +8988,22 @@ export default function App() {
       onCapture={handleShortcutCapture}
       onReset={resetShortcuts}
       formatShortcutKey={formatShortcutKey}
+    />
+    <CommandPalette
+      isOpen={commandPalette.isOpen}
+      rows={commandPalette.rows}
+      query={commandPalette.query}
+      activeIndex={commandPalette.activeIndex}
+      intent={commandPalette.intent}
+      isIntentPending={commandPalette.isIntentPending}
+      message={commandPalette.message}
+      isAiConfigured={commandPalette.isAiConfigured}
+      onQueryChange={commandPalette.setQuery}
+      onActiveIndexChange={commandPalette.setActiveIndex}
+      onKeyDown={commandPalette.handleKeyDown}
+      onRunIndex={commandPalette.runByIndex}
+      onResolveIntent={() => void commandPalette.resolveIntent()}
+      onClose={commandPalette.close}
     />
     </>
   );

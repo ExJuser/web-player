@@ -1,0 +1,283 @@
+/* 全局命令面板（Ctrl/Cmd+K 动作总线）
+   颜色全部走 foundations/tokens.css 的主题令牌，因此浅色/深色由 :root[data-theme] 与
+   .app-shell.theme-light 自动覆盖，无需再写一套 .theme-light 规则。 */
+.command-palette-backdrop {
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: max(18px, 7vh);
+  padding-bottom: max(18px, 4vh);
+}
+
+.command-palette {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(660px, 100%);
+  max-height: min(78vh, 720px);
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--color-overlay);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text-primary);
+}
+
+.command-palette-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.command-palette-description {
+  margin: var(--space-1) 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.command-palette-search {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-1);
+  color: var(--color-text-muted);
+}
+
+.command-palette-search:focus-within {
+  border-color: var(--color-focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-focus-ring) 16%, transparent);
+}
+
+.command-palette-input {
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-family: inherit;
+  outline: none;
+}
+
+.command-palette-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.command-palette-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.command-palette-close:hover,
+.command-palette-close:focus-visible {
+  background: var(--color-surface-3);
+  color: var(--color-text-primary);
+}
+
+.command-palette-intent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--color-state-success) 45%, transparent);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-state-success) 12%, transparent);
+  font-size: 12px;
+}
+
+.command-palette-intent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-state-success);
+  font-weight: 700;
+}
+
+.command-palette-intent-reason {
+  color: var(--color-text-secondary);
+}
+
+.command-palette-intent-payload {
+  color: var(--color-text-primary);
+  font-family: var(--font-data);
+}
+
+.command-palette-intent-hint {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+
+.command-palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-4);
+  min-height: 60px;
+  max-height: min(46vh, 380px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+
+.command-palette-list::-webkit-scrollbar {
+  width: 10px;
+}
+
+.command-palette-list::-webkit-scrollbar-track {
+  background: var(--color-surface-1);
+  border-radius: var(--radius-pill);
+}
+
+.command-palette-list::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+}
+
+.command-palette-list::-webkit-scrollbar-thumb:hover {
+  background: var(--color-action-primary);
+}
+
+.command-palette-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  padding: 9px var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-1);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.command-palette-item.is-ai {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  background: color-mix(in srgb, var(--color-action-primary) 12%, transparent);
+  color: var(--color-text-primary);
+}
+
+.command-palette-item:hover:not(.is-disabled),
+.command-palette-item.is-active:not(.is-disabled) {
+  background: var(--color-surface-3);
+  border-color: color-mix(in srgb, var(--color-action-primary) 55%, transparent);
+}
+
+.command-palette-item.is-disabled {
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.command-palette-item:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.command-palette-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-item-meta {
+  flex: none;
+  max-width: 46%;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-item.is-active:not(.is-disabled) .command-palette-item-meta {
+  color: var(--color-action-hover);
+}
+
+.command-palette-empty {
+  margin: 0;
+  padding: var(--space-6) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.command-palette-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+}
+
+.command-palette-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.command-palette-hint kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-compact);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-family: var(--font-data);
+  font-size: 11px;
+}
+
+.command-palette-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-spinner {
+  animation: command-palette-spin 900ms linear infinite;
+  color: var(--color-action-primary);
+}
+
+@keyframes command-palette-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 560px) {
+  .command-palette {
+    padding: var(--space-4) var(--space-4) var(--space-3);
+  }
+
+  .command-palette-item-meta {
+    max-width: 38%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .command-palette-spinner {
+    animation: none;
+  }
+}

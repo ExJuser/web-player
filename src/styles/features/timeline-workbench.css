@@ -1,0 +1,138 @@
+/* 时间轴工作台：在既有 34px 轨道内新增两条信息带，不改变轨道高度、不额外遮挡画面。
+   既有分层：高能带 inset 0 0 auto（0-9px）、剪辑带 inset auto 0 0（底部 0-9px）、
+   range 只占中间 5px（约 14.5-19.5px）。因此 9-14px 与 20-25px 两条空带可放新内容。
+   颜色走主题令牌，浅色/深色自动适配。 */
+
+.timeline-ai-anchors {
+  position: absolute;
+  inset: 9px 0 auto;
+  z-index: 2;
+  height: 5px;
+  pointer-events: none;
+}
+
+.timeline-ai-anchor {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  min-width: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.timeline-ai-anchor::before {
+  position: absolute;
+  inset: 1px 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-creative-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-media-stage) 40%, transparent);
+  content: "";
+  transition: inset 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+
+.timeline-ai-anchor:hover::before,
+.timeline-ai-anchor:focus-visible::before {
+  inset-block: 0;
+  background: color-mix(in srgb, var(--color-creative-accent) 70%, white);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-creative-accent) 32%, transparent);
+}
+
+.timeline-ai-anchor:focus-visible {
+  outline: none;
+}
+
+.timeline-danmaku-heat {
+  position: absolute;
+  inset: auto 0 9px;
+  z-index: 2;
+  height: 5px;
+  pointer-events: none;
+}
+
+.timeline-danmaku-heat-hit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: color-mix(in srgb, var(--color-border-subtle) 55%, transparent);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.timeline-danmaku-heat-hit:hover,
+.timeline-danmaku-heat-hit:focus-visible {
+  background-color: color-mix(in srgb, var(--color-action-primary) 20%, transparent);
+}
+
+.timeline-danmaku-heat-hit:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+/* 拖拽中的标记：给出明确的"正在被改动"状态 */
+.timeline-highlights button.is-dragging::before {
+  inset-block: 1px;
+  background: #ffe08a;
+  box-shadow: 0 0 0 2px rgba(255, 224, 138, 0.4);
+}
+
+.timeline-edit-segments button.is-dragging::before {
+  inset-block: 1px;
+  background: color-mix(in srgb, var(--color-state-success) 72%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-state-success) 32%, transparent);
+}
+
+.timeline-highlights button,
+.timeline-edit-segments button {
+  touch-action: none;
+}
+
+.timeline-highlights button.is-dragging,
+.timeline-edit-segments button.is-dragging {
+  cursor: grabbing;
+}
+
+.timeline-workbench-tip {
+  position: absolute;
+  bottom: 38px;
+  left: clamp(96px, var(--workbench-tip-left), calc(100% - 96px));
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 280px;
+  padding: 6px 9px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-overlay);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text-primary);
+  font-size: 11.5px;
+  line-height: 1.4;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.timeline-workbench-tip strong {
+  font-weight: 600;
+}
+
+.timeline-workbench-tip em {
+  color: var(--color-text-muted);
+  font-style: normal;
+}
+
+.timeline-segment-popover em {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-style: normal;
+}

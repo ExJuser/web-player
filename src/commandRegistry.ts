@@ -1,0 +1,538 @@
+import type { ExploreFeature, ExploreSection } from "./appRoute";
+import type { AppTheme } from "./appBrowserUtils";
+import type { AppCommand } from "./commandTypes";
+import {
+  holdRates,
+  playbackModeOptions,
+  playlistPageSizeOptions,
+  playlistSortOptions,
+  rates,
+  seekSteps,
+} from "./playerConstants";
+import type {
+  ActiveView,
+  HomeMediaMode,
+  PlaybackMode,
+  PlaylistSortMode,
+} from "./playerTypes";
+
+/**
+ * 动作总线：把分散在 App.tsx 与各 controller 里的入口收敛成一份可检索的命令清单。
+ *
+ * 这里是纯函数（不依赖 React），因此可以用假的 context 单测；App 只负责把
+ * 真实回调与状态塞进 CommandRegistryContext。
+ */
+export type CommandRegistryContext = {
+  activeView: ActiveView;
+
+  // —— 状态快照（用于守卫与 hint）——
+  hasCurrentVideo: boolean;
+  currentVideoLabel: string;
+  isCurrentVideoFavorite: boolean;
+  isAiConfigured: boolean;
+  isPrivacyMode: boolean;
+  isCinemaMode: boolean;
+  theme: AppTheme;
+  mediaMode: HomeMediaMode;
+  isSeriesMode: boolean;
+  playbackMode: PlaybackMode;
+  playbackRate: number;
+  seekStep: number;
+  holdPlaybackRate: number;
+  playlistSortMode: PlaylistSortMode;
+  isPlaylistSortReversed: boolean;
+  playlistPageSize: number;
+  isStartFromHighEnergy: boolean;
+  isDanmakuAvailable: boolean;
+  isDanmakuEnabled: boolean;
+  hasSelectedSubtitle: boolean;
+  canGenerateHighlightMontage: boolean;
+  canRestoreWithLada: boolean;
+  canDeleteCompatibleMedia: boolean;
+  hasMediaProcessingTask: boolean;
+  hasRatingEntry: boolean;
+  hasSelectedPhotoAlbum: boolean;
+  isPhotoImmersive: boolean;
+  canDeleteCurrentPhoto: boolean;
+
+  // —— 导航 ——
+  goHome: () => void;
+  goRecommendationFeed: () => void;
+  goExplore: () => void;
+  goExploreSection: (section: ExploreSection) => void;
+  goCreativeFeature: (feature: ExploreFeature) => void;
+  goPhotos: () => void;
+  goPhotoAlbumList: () => void;
+
+  // —— 偏好 ——
+  updatePlaylistSortMode: (mode: PlaylistSortMode) => void;
+  togglePlaylistSortDirection: () => void;
+  updatePlaylistPageSize: (size: number) => void;
+  updatePlaybackMode: (mode: PlaybackMode) => void;
+  updateSeekStep: (seconds: number) => void;
+  updateHoldPlaybackRate: (rate: number) => void;
+  updateHomeMediaMode: (mode: HomeMediaMode) => void;
+  toggleStartFromHighEnergy: () => void;
+  setPlaybackRate: (rate: number) => void;
+  toggleTheme: () => void;
+  toggleCinemaMode: () => void;
+  togglePrivacyMode: () => void;
+
+  // —— 播放器 ——
+  togglePlay: () => void;
+  seekBy: (seconds: number) => void;
+  seekTo: (seconds: number) => void;
+  playNextInContext: () => void;
+  playPreviousInContext: () => void;
+  toggleCurrentFavorite: () => void;
+  toggleMute: () => void;
+  toggleFullscreen: () => void;
+  togglePictureInPicture: () => void;
+  rotateVideoClockwise: () => void;
+  openCurrentVideoTags: () => void;
+  openCurrentVideoRating: () => void;
+  requestRenameCurrentVideo: () => void;
+  requestDeleteCurrentVideo: () => void;
+  chooseSubtitleFile: () => void;
+  probeEmbeddedSubtitles: () => void;
+  openAiSubtitlePanel: () => void;
+  loadSubtitleSummary: () => void;
+  askSubtitleQuestion: () => void;
+  loadProgressRecap: () => void;
+  toggleDanmaku: () => void;
+  openDanmakuDialog: () => void;
+  removeDanmakuMatch: () => void;
+  markHighEnergySegment: () => void;
+  openHighlightMontage: () => void;
+  openLadaRestoration: () => void;
+  openCompatibleMediaDelete: () => void;
+  reopenMediaProcessingTask: () => void;
+
+  // —— 系统与看图 ——
+  openShortcutDialog: () => void;
+  openCacheStatusDialog: () => void;
+  requestAddMediaLibrary: () => void;
+  runDuplicateVideoDetection: () => void;
+  openRandomPhotoAlbum: () => void;
+  movePhoto: (delta: number) => void;
+  togglePhotoAlbumFavorite: () => void;
+  setPhotoImmersive: (value: boolean) => void;
+  markPhotoAlbumCompleted: () => void;
+  resetPhotoAlbumProgress: () => void;
+  requestDeleteCurrentPhoto: () => void;
+};
+
+const needsVideoReason = "先打开一部影片";
+const needsSubtitleReason = "先在播放器里选择一条字幕";
+const needsAiReason = "未配置 DEEPSEEK_API_KEY";
+
+export function createAppCommands(context: CommandRegistryContext): AppCommand[] {
+  const {
+    activeView,
+    hasCurrentVideo,
+    currentVideoLabel,
+    isCurrentVideoFavorite,
+    isAiConfigured,
+    isPrivacyMode,
+    isCinemaMode,
+    theme,
+    mediaMode,
+    playbackMode,
+    playbackRate,
+    seekStep,
+    holdPlaybackRate,
+    playlistSortMode,
+    isPlaylistSortReversed,
+    playlistPageSize,
+    isStartFromHighEnergy,
+    isDanmakuAvailable,
+    isDanmakuEnabled,
+    hasSelectedSubtitle,
+    canGenerateHighlightMontage,
+    canRestoreWithLada,
+    canDeleteCompatibleMedia,
+    hasMediaProcessingTask,
+    hasRatingEntry,
+    hasSelectedPhotoAlbum,
+    isPhotoImmersive,
+    canDeleteCurrentPhoto,
+  } = context;
+
+  const commands: AppCommand[] = [];
+  const videoDisabled = hasCurrentVideo ? undefined : needsVideoReason;
+  const videoHint = hasCurrentVideo && currentVideoLabel ? currentVideoLabel : undefined;
+  const photoViewerDisabled = activeView === "photoViewer" && hasSelectedPhotoAlbum ? undefined : "先打开一本图集";
+
+  const add = (command: AppCommand) => {
+    // 统一兜底：不可用的命令即使被程序化调用（AI 意图、快捷键扩展等）也不会真正执行
+    const { disabledReason, run } = command;
+    commands.push({
+      ...command,
+      run: (payload) => {
+        if (disabledReason) return undefined;
+        return run(payload);
+      },
+    });
+  };
+
+  // —— 导航 ——
+  add({ id: "view.home", title: "返回首页", group: "导航", keywords: ["home", "shouye"], run: () => context.goHome() });
+  add({ id: "view.feed", title: "打开刷片模式", group: "导航", keywords: ["feed", "shuapian", "recommend"], run: () => context.goRecommendationFeed() });
+  add({ id: "view.explore", title: "打开探索视图", group: "导航", keywords: ["explore", "tansuo"], run: () => context.goExplore() });
+  add({ id: "view.explore.overview", title: "探索 · 总览", group: "导航", keywords: ["overview"], run: () => context.goExploreSection("overview") });
+  add({ id: "view.explore.actors", title: "探索 · 演员视图", group: "导航", keywords: ["actors", "yanyuan"], run: () => context.goExploreSection("actors") });
+  add({ id: "view.explore.creative", title: "探索 · 创作工坊", group: "导航", keywords: ["creative", "chuangzuo"], run: () => context.goExploreSection("creative") });
+  add({ id: "view.creative.rings", title: "创作 · 成长环", group: "导航", keywords: ["rings", "chengzhanghuan"], run: () => context.goCreativeFeature("rings") });
+  add({ id: "view.creative.mosaic", title: "创作 · 千图成像", group: "导航", keywords: ["mosaic", "qiantu"], run: () => context.goCreativeFeature("mosaic") });
+  add({ id: "view.photos", title: "打开看图模式", group: "导航", keywords: ["photos", "kantu", "album"], run: () => context.goPhotos() });
+  add({
+    id: "view.photos.list",
+    title: "看图 · 返回图集列表",
+    group: "导航",
+    keywords: ["album list"],
+    disabledReason: hasSelectedPhotoAlbum ? undefined : "先打开一本图集",
+    run: () => context.goPhotoAlbumList(),
+  });
+
+  // —— 媒体库偏好 ——
+  playlistSortOptions.forEach((option) => {
+    add({
+      id: `library.sort.${option.value}`,
+      title: `排序：${option.label}`,
+      group: "媒体库",
+      keywords: ["sort", "paixu", option.value],
+      hint: playlistSortMode === option.value ? "当前" : undefined,
+      run: () => context.updatePlaylistSortMode(option.value),
+    });
+  });
+  add({
+    id: "library.sort.reverse",
+    title: "反转排序方向",
+    group: "媒体库",
+    keywords: ["reverse", "fanzhuan"],
+    hint: isPlaylistSortReversed ? "当前：倒序" : "当前：正序",
+    run: () => context.togglePlaylistSortDirection(),
+  });
+  playlistPageSizeOptions.forEach((size) => {
+    add({
+      id: `library.pageSize.${size}`,
+      title: `每页显示 ${size} 条`,
+      group: "媒体库",
+      keywords: ["page size", "meiye"],
+      hint: playlistPageSize === size ? "当前" : undefined,
+      run: () => context.updatePlaylistPageSize(size),
+    });
+  });
+  add({
+    id: "library.mode.anime",
+    title: "媒体模式：追番",
+    group: "媒体库",
+    keywords: ["anime", "zhuifan", "bangumi"],
+    hint: mediaMode === "anime" ? "当前" : undefined,
+    run: () => context.updateHomeMediaMode("anime"),
+  });
+  add({
+    id: "library.mode.special",
+    title: "媒体模式：特殊",
+    group: "媒体库",
+    keywords: ["special", "teshu"],
+    hint: mediaMode === "special" ? "当前" : undefined,
+    run: () => context.updateHomeMediaMode("special"),
+  });
+
+  // —— 播放偏好 ——
+  playbackModeOptions.forEach((option) => {
+    add({
+      id: `playback.mode.${option.value}`,
+      title: `播放模式：${option.label}`,
+      group: "播放偏好",
+      keywords: ["playback mode", "bofang moshi", option.value],
+      hint: playbackMode === option.value ? "当前" : undefined,
+      run: () => context.updatePlaybackMode(option.value),
+    });
+  });
+  seekSteps.forEach((step) => {
+    add({
+      id: `playback.seekStep.${step}`,
+      title: `快进步长：${step} 秒`,
+      group: "播放偏好",
+      keywords: ["seek step", "kuaijin"],
+      hint: seekStep === step ? "当前" : undefined,
+      run: () => context.updateSeekStep(step),
+    });
+  });
+  holdRates.forEach((rate) => {
+    add({
+      id: `playback.holdRate.${rate}`,
+      title: `按住倍速：${rate}x`,
+      group: "播放偏好",
+      keywords: ["hold rate", "beisu"],
+      hint: holdPlaybackRate === rate ? "当前" : undefined,
+      run: () => context.updateHoldPlaybackRate(rate),
+    });
+  });
+  add({
+    id: "playback.startFromHighEnergy",
+    title: "从高能点开始播放",
+    group: "播放偏好",
+    keywords: ["high energy", "gaoneng"],
+    hint: isStartFromHighEnergy ? "已开启" : "已关闭",
+    run: () => context.toggleStartFromHighEnergy(),
+  });
+
+  // —— 播放控制 ——
+  add({ id: "player.togglePlay", title: "播放 / 暂停", group: "播放", keywords: ["play", "pause", "bofang"], disabledReason: videoDisabled, hint: videoHint, run: () => context.togglePlay() });
+  add({ id: "player.seekBackward", title: "快退一步", group: "播放", keywords: ["back", "kuaitui"], disabledReason: videoDisabled, run: () => context.seekBy(-seekStep) });
+  add({ id: "player.seekForward", title: "快进一步", group: "播放", keywords: ["forward", "kuaijin"], disabledReason: videoDisabled, run: () => context.seekBy(seekStep) });
+  add({
+    id: "player.seekTo",
+    title: "跳转到指定时间",
+    group: "播放",
+    keywords: ["seek to", "jump", "tiaozhuan"],
+    input: "seconds",
+    hint: "可以说「跳到 12:30」",
+    disabledReason: videoDisabled,
+    run: (payload) => context.seekTo(Math.max(0, payload?.seconds ?? 0)),
+  });
+  add({ id: "player.next", title: "下一集", group: "播放", keywords: ["next", "xiayiji"], disabledReason: videoDisabled, run: () => context.playNextInContext() });
+  add({ id: "player.previous", title: "上一集", group: "播放", keywords: ["previous", "shangyiji"], disabledReason: videoDisabled, run: () => context.playPreviousInContext() });
+  rates.forEach((rate) => {
+    add({
+      id: `player.rate.${rate}`,
+      title: `播放倍速：${rate}x`,
+      group: "播放",
+      keywords: ["rate", "beisu"],
+      hint: playbackRate === rate ? "当前" : undefined,
+      disabledReason: videoDisabled,
+      run: () => context.setPlaybackRate(rate),
+    });
+  });
+  add({
+    id: "player.favorite",
+    title: isCurrentVideoFavorite ? "取消收藏当前影片" : "收藏当前影片",
+    group: "播放",
+    keywords: ["favorite", "shoucang"],
+    hint: videoHint,
+    disabledReason: videoDisabled,
+    run: () => context.toggleCurrentFavorite(),
+  });
+  add({ id: "player.mute", title: "静音 / 取消静音", group: "播放", keywords: ["mute", "jingyin"], disabledReason: videoDisabled, run: () => context.toggleMute() });
+
+  // —— 播放器工具 ——
+  add({ id: "player.fullscreen", title: "进入 / 退出全屏", group: "播放器", keywords: ["fullscreen", "quanping"], disabledReason: videoDisabled, run: () => context.toggleFullscreen() });
+  add({ id: "player.pip", title: "画中画", group: "播放器", keywords: ["picture in picture", "huazhonghua"], disabledReason: videoDisabled, run: () => context.togglePictureInPicture() });
+  add({ id: "player.rotate", title: "旋转画面", group: "播放器", keywords: ["rotate", "xuanzhuan"], disabledReason: videoDisabled, run: () => context.rotateVideoClockwise() });
+  add({ id: "player.cinema", title: "影院模式", group: "播放器", keywords: ["cinema", "yingyuan"], hint: isCinemaMode ? "已开启" : "已关闭", run: () => context.toggleCinemaMode() });
+  add({ id: "player.privacy", title: "隐私模式", group: "播放器", keywords: ["privacy", "yinsi"], hint: isPrivacyMode ? "已开启" : "已关闭", disabledReason: videoDisabled, run: () => context.togglePrivacyMode() });
+  add({ id: "player.theme", title: theme === "dark" ? "切换到浅色主题" : "切换到深色主题", group: "播放器", keywords: ["theme", "zhuti", "dark", "light"], run: () => context.toggleTheme() });
+
+  // —— 当前影片的整理与创作 ——
+  add({ id: "player.tags.edit", title: "编辑当前影片标签", group: "整理", keywords: ["tag", "biaoqian"], disabledReason: videoDisabled, hint: videoHint, run: () => context.openCurrentVideoTags() });
+  add({
+    id: "player.rating",
+    title: "为当前影片评分",
+    group: "整理",
+    keywords: ["rating", "pingfen"],
+    disabledReason: videoDisabled ?? (hasRatingEntry ? undefined : "当前媒体模式不显示评分"),
+    run: () => context.openCurrentVideoRating(),
+  });
+  add({ id: "player.rename", title: "重命名当前影片", group: "整理", keywords: ["rename", "chongmingming"], disabledReason: videoDisabled, run: () => context.requestRenameCurrentVideo() });
+  add({ id: "player.delete", title: "删除当前影片", group: "整理", keywords: ["delete", "shanchu"], disabledReason: videoDisabled, run: () => context.requestDeleteCurrentVideo() });
+  add({
+    id: "player.highlight.mark",
+    title: "标记高能片段",
+    group: "整理",
+    keywords: ["highlight", "gaoneng", "mark"],
+    disabledReason: videoDisabled,
+    run: () => context.markHighEnergySegment(),
+  });
+  add({
+    id: "player.montage",
+    title: "精彩混剪",
+    group: "创造性输出",
+    keywords: ["montage", "hunji", "clip"],
+    disabledReason: videoDisabled ?? (canGenerateHighlightMontage ? undefined : "当前影片没有可混剪的片段"),
+    run: () => context.openHighlightMontage(),
+  });
+  add({
+    id: "player.lada",
+    title: "LADA 马赛克修复",
+    group: "创造性输出",
+    keywords: ["lada", "mosaic", "xiufu"],
+    disabledReason: videoDisabled ?? (canRestoreWithLada ? undefined : "本机没有可用的 lada-cli"),
+    run: () => context.openLadaRestoration(),
+  });
+  add({
+    id: "player.compatible.delete",
+    title: "删除兼容格式缓存",
+    group: "创造性输出",
+    keywords: ["compatible", "remux", "jianrong"],
+    disabledReason: videoDisabled ?? (canDeleteCompatibleMedia ? undefined : "当前影片没有兼容格式缓存"),
+    run: () => context.openCompatibleMediaDelete(),
+  });
+  add({
+    id: "player.task.reopen",
+    title: "重新打开后台任务",
+    group: "创造性输出",
+    keywords: ["task", "renwu", "progress"],
+    disabledReason: hasMediaProcessingTask ? undefined : "当前没有后台任务",
+    run: () => context.reopenMediaProcessingTask(),
+  });
+
+  // —— 字幕、AI 与弹幕 ——
+  add({ id: "player.subtitle.file", title: "手动选择字幕文件", group: "字幕与 AI", keywords: ["subtitle", "zimu"], disabledReason: videoDisabled, run: () => context.chooseSubtitleFile() });
+  add({
+    id: "player.subtitle.embedded",
+    title: "检测并提取内封字幕",
+    group: "字幕与 AI",
+    keywords: ["embedded subtitle", "neifeng"],
+    disabledReason: videoDisabled,
+    run: () => context.probeEmbeddedSubtitles(),
+  });
+  add({
+    id: "player.ai.panel",
+    title: "打开 AI 字幕面板",
+    group: "字幕与 AI",
+    keywords: ["ai", "zimu"],
+    disabledReason: videoDisabled ?? (hasSelectedSubtitle ? undefined : needsSubtitleReason) ?? (isAiConfigured ? undefined : needsAiReason),
+    run: () => context.openAiSubtitlePanel(),
+  });
+  add({
+    id: "player.ai.summary",
+    title: "生成字幕总结",
+    group: "字幕与 AI",
+    keywords: ["summary", "zongjie", "ai"],
+    disabledReason: (hasSelectedSubtitle ? undefined : needsSubtitleReason) ?? (isAiConfigured ? undefined : needsAiReason),
+    run: () => context.loadSubtitleSummary(),
+  });
+  add({
+    id: "player.ai.ask",
+    title: "基于字幕提问",
+    group: "字幕与 AI",
+    keywords: ["ask", "question", "tiwen", "ai"],
+    disabledReason: (hasSelectedSubtitle ? undefined : needsSubtitleReason) ?? (isAiConfigured ? undefined : needsAiReason),
+    run: () => context.askSubtitleQuestion(),
+  });
+  add({
+    id: "player.ai.recap",
+    title: "无剧透回顾",
+    group: "字幕与 AI",
+    keywords: ["recap", "huigu", "ai"],
+    disabledReason: (mediaMode === "anime" ? undefined : "只在追番模式可用") ?? (isAiConfigured ? undefined : needsAiReason),
+    run: () => context.loadProgressRecap(),
+  });
+  add({
+    id: "player.danmaku.toggle",
+    title: isDanmakuEnabled ? "关闭弹幕" : "开启弹幕",
+    group: "字幕与 AI",
+    keywords: ["danmaku", "danmu", "barrage"],
+    disabledReason: isDanmakuAvailable ? undefined : "当前影片没有匹配到弹幕",
+    run: () => context.toggleDanmaku(),
+  });
+  add({
+    id: "player.danmaku.dialog",
+    title: "弹幕设置",
+    group: "字幕与 AI",
+    keywords: ["danmaku", "shezhi"],
+    disabledReason: isDanmakuAvailable ? undefined : "当前影片没有匹配到弹幕",
+    run: () => context.openDanmakuDialog(),
+  });
+  add({
+    id: "player.danmaku.removeMatch",
+    title: "清除当前影片的弹幕匹配",
+    group: "字幕与 AI",
+    keywords: ["danmaku", "qingchu"],
+    disabledReason: isDanmakuAvailable ? undefined : "当前影片没有匹配到弹幕",
+    run: () => context.removeDanmakuMatch(),
+  });
+
+  // —— 系统 ——
+  add({ id: "system.shortcuts", title: "快捷键设置", group: "系统", keywords: ["shortcut", "kuaijiejian", "keymap"], run: () => context.openShortcutDialog() });
+  add({ id: "system.cache", title: "缓存状态", group: "系统", keywords: ["cache", "huancun"], run: () => context.openCacheStatusDialog() });
+  add({ id: "system.addLibrary", title: "新增媒体库", group: "系统", keywords: ["library", "meitiku", "folder"], run: () => context.requestAddMediaLibrary() });
+  add({ id: "system.duplicate", title: "检测重复视频", group: "系统", keywords: ["duplicate", "chongfu"], run: () => context.runDuplicateVideoDetection() });
+
+  // —— 看图 ——
+  add({ id: "photos.random", title: "随机打开一本图集", group: "看图", keywords: ["random", "suiji"], run: () => context.openRandomPhotoAlbum() });
+  add({
+    id: "photos.next",
+    title: "看图 · 下一张",
+    group: "看图",
+    keywords: ["next image", "xiayizhang"],
+    disabledReason: photoViewerDisabled,
+    run: () => context.movePhoto(1),
+  });
+  add({
+    id: "photos.previous",
+    title: "看图 · 上一张",
+    group: "看图",
+    keywords: ["previous image", "shangyizhang"],
+    disabledReason: photoViewerDisabled,
+    run: () => context.movePhoto(-1),
+  });
+  add({
+    id: "photos.favorite",
+    title: "收藏当前图集",
+    group: "看图",
+    keywords: ["favorite album", "shoucang"],
+    disabledReason: photoViewerDisabled,
+    run: () => context.togglePhotoAlbumFavorite(),
+  });
+  add({
+    id: "photos.immersive",
+    title: isPhotoImmersive ? "退出沉浸式阅读" : "进入沉浸式阅读",
+    group: "看图",
+    keywords: ["immersive", "chenjinshi"],
+    hint: isPhotoImmersive ? "已开启" : "已关闭",
+    disabledReason: photoViewerDisabled,
+    run: () => context.setPhotoImmersive(!isPhotoImmersive),
+  });
+  add({
+    id: "photos.markCompleted",
+    title: "看图 · 标记整本已读",
+    group: "看图",
+    keywords: ["completed", "yidu"],
+    disabledReason: photoViewerDisabled,
+    run: () => context.markPhotoAlbumCompleted(),
+  });
+  add({
+    id: "photos.resetProgress",
+    title: "看图 · 重读整本",
+    group: "看图",
+    keywords: ["reset", "chongdu"],
+    disabledReason: photoViewerDisabled,
+    run: () => context.resetPhotoAlbumProgress(),
+  });
+  add({
+    id: "photos.deleteCurrent",
+    title: "删除当前图片",
+    group: "看图",
+    keywords: ["delete image", "shanchu"],
+    disabledReason: canDeleteCurrentPhoto ? undefined : "当前没有可删除的图片",
+    run: () => context.requestDeleteCurrentPhoto(),
+  });
+
+  return commands;
+}
+
+export function findCommandById(commands: AppCommand[], id: string) {
+  return commands.find((command) => command.id === id) ?? null;
+}
+
+export function getRunnableCommands(commands: AppCommand[]) {
+  return commands.filter((command) => !command.disabledReason);
+}
+
+export function getCommandIds(commands: AppCommand[]) {
+  return commands.map((command) => command.id);
+}
+
+export function assertUniqueCommandIds(commands: AppCommand[]) {
+  const seen = new Set<string>();
+  const duplicates: string[] = [];
+  commands.forEach((command) => {
+    if (seen.has(command.id)) duplicates.push(command.id);
+    seen.add(command.id);
+  });
+  return duplicates;
+}

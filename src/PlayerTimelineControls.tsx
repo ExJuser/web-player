@@ -1,9 +1,12 @@
 import { Pencil, Scissors, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ChangeEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 
+import { TimelineWorkbenchBands } from "./TimelineWorkbenchBands";
 import { clamp } from "./playerInteractionUtils";
 import { createPlaybackHistoryGradient, createPlaybackHistoryWaveform, getPlaybackHistoryAtTime } from "./playbackHistory";
 import type { PlaybackHistory, VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
+import type { TimelineHeatStrip, TimelineMarker } from "./timelineMarkers";
+import { useTimelineMarkerDrag } from "./useTimelineMarkerDrag";
 
 type TimelinePreviewState = {
   time: number;
@@ -33,6 +36,11 @@ type PlayerTimelineControlsProps = {
   progressPercent: number;
   timelinePreview: TimelinePreviewState;
   timelineRef: Ref<HTMLInputElement>;
+  /** 工作台：AI 摘要锚点（时间由字幕推断） */
+  aiAnchorMarkers: TimelineMarker[];
+  /** 工作台：弹幕热区（固定桶数降采样） */
+  danmakuHeatStrip: TimelineHeatStrip;
+  danmakuHeatGradient: string;
   onHideTimelinePreview: () => void;
   onMarkEditSegment: () => void;
   onMarkHighEnergySegment: () => void;
@@ -44,6 +52,10 @@ type PlayerTimelineControlsProps = {
   onStopTimelineDragPreview: () => void;
   onUpdateTimelinePreview: (clientX: number, isDragging: boolean) => void;
   onUpdateTimelinePreviewFromTime: (time: number, isDragging: boolean) => void;
+  /** 拖拽调整高能片段边界后提交 */
+  onAdjustHighlightRange: (highlightId: string, range: { start: number; end: number }) => void;
+  /** 拖拽调整剪辑片段边界后提交 */
+  onAdjustEditSegmentRange: (segmentId: string, range: { start: number; end: number }) => void;
 };
 
 export function PlayerTimelineControls({
@@ -65,6 +77,9 @@ export function PlayerTimelineControls({
   progressPercent,
   timelinePreview,
   timelineRef,
+  aiAnchorMarkers,
+  danmakuHeatStrip,
+  danmakuHeatGradient,
   onHideTimelinePreview,
   onMarkEditSegment,
   onMarkHighEnergySegment,
@@ -76,10 +91,30 @@ export function PlayerTimelineControls({
   onStopTimelineDragPreview,
   onUpdateTimelinePreview,
   onUpdateTimelinePreviewFromTime,
+  onAdjustHighlightRange,
+  onAdjustEditSegmentRange,
 }: PlayerTimelineControlsProps) {
   const isPointerDraggingRef = useRef(false);
   const segmentPopoverRef = useRef<HTMLDivElement | null>(null);
   const [selectedMarker, setSelectedMarker] = useState<{ type: "highlight" | "edit"; id: string } | null>(null);
+
+  // 工作台：拖动标记两端调边界、拖动中段整体平移（松手才写库）
+  const {
+    preview: markerDragPreview,
+    startDrag: startMarkerDrag,
+    updateDrag: updateMarkerDrag,
+    endDrag: endMarkerDrag,
+    cancelDrag: cancelMarkerDrag,
+    consumeDragClick,
+    getRange: getMarkerRange,
+  } = useTimelineMarkerDrag({
+    duration,
+    onCommit: (kind, id, range) => {
+      if (kind === "highlight") onAdjustHighlightRange(id, range);
+      else onAdjustEditSegmentRange(id, range);
+    },
+    onPreviewTime: onUpdateTimelinePreviewFromTime,
+  });
   const displayTime = timelinePreview.isDragging ? timelinePreview.time : currentTime;
   const displayProgressPercent = duration ? clamp((displayTime / duration) * 100, 0, 100) : progressPercent;
   const historyGradient = createPlaybackHistoryGradient(history, duration);
@@ -187,19 +222,30 @@ export function PlayerTimelineControls({
         </output>
         {duration && highlights.length ? (
           <div className="timeline-highlights" aria-label="高能片段">
-            {highlights.map((highlight) => (
-              <button
-                key={highlight.id}
-                className={selectedHighlight?.id === highlight.id ? "active" : ""}
-                type="button"
-                aria-label={`高能片段 ${highlight.tag || "未命名"}，${formatTime(highlight.startTime)} 至 ${formatTime(highlight.endTime)}`}
-                onClick={() => setSelectedMarker((current) => current?.type === "highlight" && current.id === highlight.id ? null : { type: "highlight", id: highlight.id })}
-                style={{
-                  left: `${clamp((highlight.startTime / duration) * 100, 0, 100)}%`,
-                  width: `${clamp(((highlight.endTime - highlight.startTime) / duration) * 100, 0.5, 100)}%`,
-                }}
-              />
-            ))}
+            {highlights.map((highlight) => {
+              const range = getMarkerRange("highlight", highlight.id, highlight.startTime, highlight.endTime);
+              const isDraggingMarker = markerDragPreview?.kind === "highlight" && markerDragPreview.id === highlight.id;
+              return (
+                <button
+                  key={highlight.id}
+                  className={`${selectedHighlight?.id === highlight.id ? "active" : ""} ${isDraggingMarker ? "is-dragging" : ""}`}
+                  type="button"
+                  aria-label={`高能片段 ${highlight.tag || "未命名"}，${formatTime(range.start)} 至 ${formatTime(range.end)}。左右两端可拖动调整边界`}
+                  onPointerDown={(event) => startMarkerDrag(event, { kind: "highlight", id: highlight.id, start: highlight.startTime, end: highlight.endTime })}
+                  onPointerMove={updateMarkerDrag}
+                  onPointerUp={endMarkerDrag}
+                  onPointerCancel={cancelMarkerDrag}
+                  onClick={() => {
+                    if (consumeDragClick()) return;
+                    setSelectedMarker((current) => current?.type === "highlight" && current.id === highlight.id ? null : { type: "highlight", id: highlight.id });
+                  }}
+                  style={{
+                    left: `${clamp((range.start / duration) * 100, 0, 100)}%`,
+                    width: `${clamp(((range.end - range.start) / duration) * 100, 0.5, 100)}%`,
+                  }}
+                />
+              );
+            })}
           </div>
         ) : null}
         {showEditSegmentControls && duration && highEnergyPendingStartTime !== null ? (
@@ -211,19 +257,30 @@ export function PlayerTimelineControls({
         ) : null}
         {showEditSegmentControls && duration && editSegments.length ? (
           <div className="timeline-edit-segments" aria-label="剪辑保留片段">
-            {editSegments.map((segment) => (
-              <button
-                key={segment.id}
-                className={selectedEditSegment?.id === segment.id ? "active" : ""}
-                type="button"
-                aria-label={`剪辑保留片段，${formatTime(segment.startTime)} 至 ${formatTime(segment.endTime)}`}
-                onClick={() => setSelectedMarker((current) => current?.type === "edit" && current.id === segment.id ? null : { type: "edit", id: segment.id })}
-                style={{
-                  left: `${clamp((segment.startTime / duration) * 100, 0, 100)}%`,
-                  width: `${clamp(((segment.endTime - segment.startTime) / duration) * 100, 0.5, 100)}%`,
-                }}
-              />
-            ))}
+            {editSegments.map((segment) => {
+              const range = getMarkerRange("edit", segment.id, segment.startTime, segment.endTime);
+              const isDraggingMarker = markerDragPreview?.kind === "edit" && markerDragPreview.id === segment.id;
+              return (
+                <button
+                  key={segment.id}
+                  className={`${selectedEditSegment?.id === segment.id ? "active" : ""} ${isDraggingMarker ? "is-dragging" : ""}`}
+                  type="button"
+                  aria-label={`剪辑保留片段，${formatTime(range.start)} 至 ${formatTime(range.end)}。左右两端可拖动调整边界`}
+                  onPointerDown={(event) => startMarkerDrag(event, { kind: "edit", id: segment.id, start: segment.startTime, end: segment.endTime })}
+                  onPointerMove={updateMarkerDrag}
+                  onPointerUp={endMarkerDrag}
+                  onPointerCancel={cancelMarkerDrag}
+                  onClick={() => {
+                    if (consumeDragClick()) return;
+                    setSelectedMarker((current) => current?.type === "edit" && current.id === segment.id ? null : { type: "edit", id: segment.id });
+                  }}
+                  style={{
+                    left: `${clamp((range.start / duration) * 100, 0, 100)}%`,
+                    width: `${clamp(((range.end - range.start) / duration) * 100, 0.5, 100)}%`,
+                  }}
+                />
+              );
+            })}
           </div>
         ) : null}
         {showEditSegmentControls && duration && editSegmentPendingStartTime !== null ? (
@@ -241,6 +298,7 @@ export function PlayerTimelineControls({
           >
             <strong>{selectedHighlight ? selectedHighlight.tag || "高能片段" : "剪辑保留片段"}</strong>
             <span>{formatTime(selectedSegment.startTime)} - {formatTime(selectedSegment.endTime)}</span>
+            <em>拖动两端调整边界，拖动中段整体移动</em>
             <div>
               <button type="button" onClick={() => {
                 onSeek(selectedSegment.startTime);
@@ -268,6 +326,14 @@ export function PlayerTimelineControls({
             </div>
           </div>
         ) : null}
+        <TimelineWorkbenchBands
+          duration={duration}
+          formatTime={formatTime}
+          aiAnchors={aiAnchorMarkers}
+          heatStrip={danmakuHeatStrip}
+          heatGradient={danmakuHeatGradient}
+          onSeek={onSeek}
+        />
         {historyWaveform ? (
           <span
             className="timeline-history-wave"

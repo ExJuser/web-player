@@ -1,0 +1,267 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { importTsModule } from "./importTsModule.mjs";
+
+const {
+  assertUniqueCommandIds,
+  createAppCommands,
+  findCommandById,
+  getRunnableCommands,
+} = await importTsModule(new URL("../src/commandRegistry.ts", import.meta.url));
+const {
+  holdRates,
+  playbackModeOptions,
+  playlistPageSizeOptions,
+  playlistSortOptions,
+  rates,
+  seekSteps,
+} = await importTsModule(new URL("../src/playerConstants.ts", import.meta.url));
+const { createCommandIntentCandidates } = await importTsModule(new URL("../src/commandTypes.ts", import.meta.url));
+
+/** 记录所有被调用的动作，便于断言命令确实委派给了正确的回调 */
+function createHarness(overrides = {}) {
+  const calls = [];
+  const record = (name) => (...args) => {
+    calls.push([name, ...args]);
+  };
+  const context = {
+    activeView: "home",
+    hasCurrentVideo: false,
+    currentVideoLabel: "",
+    isCurrentVideoFavorite: false,
+    isAiConfigured: false,
+    isPrivacyMode: false,
+    isCinemaMode: false,
+    theme: "dark",
+    mediaMode: "anime",
+    isSeriesMode: false,
+    playbackMode: "sequential",
+    playbackRate: 1,
+    seekStep: 15,
+    holdPlaybackRate: 4,
+    playlistSortMode: "name",
+    isPlaylistSortReversed: false,
+    playlistPageSize: 50,
+    isStartFromHighEnergy: false,
+    isDanmakuAvailable: false,
+    isDanmakuEnabled: true,
+    hasSelectedSubtitle: false,
+    canGenerateHighlightMontage: false,
+    canRestoreWithLada: false,
+    canDeleteCompatibleMedia: false,
+    hasMediaProcessingTask: false,
+    hasRatingEntry: false,
+    hasSelectedPhotoAlbum: false,
+    isPhotoImmersive: false,
+    canDeleteCurrentPhoto: false,
+    goHome: record("goHome"),
+    goRecommendationFeed: record("goRecommendationFeed"),
+    goExplore: record("goExplore"),
+    goExploreSection: record("goExploreSection"),
+    goCreativeFeature: record("goCreativeFeature"),
+    goPhotos: record("goPhotos"),
+    goPhotoAlbumList: record("goPhotoAlbumList"),
+    updatePlaylistSortMode: record("updatePlaylistSortMode"),
+    togglePlaylistSortDirection: record("togglePlaylistSortDirection"),
+    updatePlaylistPageSize: record("updatePlaylistPageSize"),
+    updatePlaybackMode: record("updatePlaybackMode"),
+    updateSeekStep: record("updateSeekStep"),
+    updateHoldPlaybackRate: record("updateHoldPlaybackRate"),
+    updateHomeMediaMode: record("updateHomeMediaMode"),
+    toggleStartFromHighEnergy: record("toggleStartFromHighEnergy"),
+    setPlaybackRate: record("setPlaybackRate"),
+    toggleTheme: record("toggleTheme"),
+    toggleCinemaMode: record("toggleCinemaMode"),
+    togglePrivacyMode: record("togglePrivacyMode"),
+    togglePlay: record("togglePlay"),
+    seekBy: record("seekBy"),
+    seekTo: record("seekTo"),
+    playNextInContext: record("playNextInContext"),
+    playPreviousInContext: record("playPreviousInContext"),
+    toggleCurrentFavorite: record("toggleCurrentFavorite"),
+    toggleMute: record("toggleMute"),
+    toggleFullscreen: record("toggleFullscreen"),
+    togglePictureInPicture: record("togglePictureInPicture"),
+    rotateVideoClockwise: record("rotateVideoClockwise"),
+    openCurrentVideoTags: record("openCurrentVideoTags"),
+    openCurrentVideoRating: record("openCurrentVideoRating"),
+    requestRenameCurrentVideo: record("requestRenameCurrentVideo"),
+    requestDeleteCurrentVideo: record("requestDeleteCurrentVideo"),
+    chooseSubtitleFile: record("chooseSubtitleFile"),
+    probeEmbeddedSubtitles: record("probeEmbeddedSubtitles"),
+    openAiSubtitlePanel: record("openAiSubtitlePanel"),
+    loadSubtitleSummary: record("loadSubtitleSummary"),
+    askSubtitleQuestion: record("askSubtitleQuestion"),
+    loadProgressRecap: record("loadProgressRecap"),
+    toggleDanmaku: record("toggleDanmaku"),
+    openDanmakuDialog: record("openDanmakuDialog"),
+    removeDanmakuMatch: record("removeDanmakuMatch"),
+    markHighEnergySegment: record("markHighEnergySegment"),
+    openHighlightMontage: record("openHighlightMontage"),
+    openLadaRestoration: record("openLadaRestoration"),
+    openCompatibleMediaDelete: record("openCompatibleMediaDelete"),
+    reopenMediaProcessingTask: record("reopenMediaProcessingTask"),
+    openShortcutDialog: record("openShortcutDialog"),
+    openCacheStatusDialog: record("openCacheStatusDialog"),
+    requestAddMediaLibrary: record("requestAddMediaLibrary"),
+    runDuplicateVideoDetection: record("runDuplicateVideoDetection"),
+    openRandomPhotoAlbum: record("openRandomPhotoAlbum"),
+    movePhoto: record("movePhoto"),
+    togglePhotoAlbumFavorite: record("togglePhotoAlbumFavorite"),
+    setPhotoImmersive: record("setPhotoImmersive"),
+    markPhotoAlbumCompleted: record("markPhotoAlbumCompleted"),
+    resetPhotoAlbumProgress: record("resetPhotoAlbumProgress"),
+    requestDeleteCurrentPhoto: record("requestDeleteCurrentPhoto"),
+    ...overrides,
+  };
+  return { context, calls, run: (id, payload) => {
+    const command = findCommandById(createAppCommands(context), id);
+    assert.ok(command, `命令 ${id} 应存在`);
+    command.run(payload);
+    return command;
+  } };
+}
+
+/** 一部影片可用的完整上下文 */
+const withVideo = {
+  hasCurrentVideo: true,
+  currentVideoLabel: "第 03 集.mkv",
+  isCurrentVideoFavorite: true,
+  isAiConfigured: true,
+  hasSelectedSubtitle: true,
+  isDanmakuAvailable: true,
+  isDanmakuEnabled: true,
+  canGenerateHighlightMontage: true,
+  canRestoreWithLada: true,
+  canDeleteCompatibleMedia: true,
+  hasMediaProcessingTask: true,
+  hasRatingEntry: true,
+};
+
+test("registry exposes a large, unique, well-formed command set", () => {
+  const { context } = createHarness(withVideo);
+  const commands = createAppCommands(context);
+  assert.deepEqual(assertUniqueCommandIds(commands), [], "命令 id 必须唯一");
+  assert.ok(commands.length > 60, `命令数量应足够覆盖主要入口，实际 ${commands.length}`);
+  commands.forEach((command) => {
+    assert.ok(command.id && command.title.trim(), `命令缺少 id/标题：${command.id}`);
+    assert.ok(command.group.trim(), `命令缺少分组：${command.id}`);
+    assert.equal(typeof command.run, "function");
+  });
+});
+
+test("every option list from playerConstants is generated", () => {
+  const { context } = createHarness(withVideo);
+  const ids = new Set(createAppCommands(context).map((command) => command.id));
+  playlistSortOptions.forEach((option) => assert.ok(ids.has(`library.sort.${option.value}`), `缺少排序命令 ${option.value}`));
+  playbackModeOptions.forEach((option) => assert.ok(ids.has(`playback.mode.${option.value}`), `缺少播放模式 ${option.value}`));
+  playlistPageSizeOptions.forEach((size) => assert.ok(ids.has(`library.pageSize.${size}`), `缺少分页命令 ${size}`));
+  seekSteps.forEach((step) => assert.ok(ids.has(`playback.seekStep.${step}`), `缺少步长命令 ${step}`));
+  holdRates.forEach((rate) => assert.ok(ids.has(`playback.holdRate.${rate}`), `缺少按住倍速 ${rate}`));
+  rates.forEach((rate) => assert.ok(ids.has(`player.rate.${rate}`), `缺少倍速命令 ${rate}`));
+});
+
+test("commands requiring a video are disabled with an explicit reason until one is open", () => {
+  const { context } = createHarness();
+  const commands = createAppCommands(context);
+  const byId = new Map(commands.map((command) => [command.id, command]));
+  assert.equal(byId.get("player.togglePlay").disabledReason, "先打开一部影片");
+  assert.equal(byId.get("player.delete").disabledReason, "先打开一部影片");
+  assert.equal(byId.get("player.seekTo").disabledReason, "先打开一部影片");
+  assert.equal(byId.get("player.favorite").title, "收藏当前影片");
+  assert.equal(byId.get("view.home").disabledReason, undefined, "导航类命令与影片无关");
+
+  const withVideoCommands = createAppCommands(createHarness(withVideo).context);
+  const withVideoById = new Map(withVideoCommands.map((command) => [command.id, command]));
+  assert.equal(withVideoById.get("player.togglePlay").disabledReason, undefined);
+  assert.equal(withVideoById.get("player.favorite").title, "取消收藏当前影片");
+  assert.equal(withVideoById.get("player.favorite").hint, "第 03 集.mkv");
+});
+
+test("capability guards explain why a command is unavailable", () => {
+  const { context } = createHarness({ hasCurrentVideo: true });
+  const byId = new Map(createAppCommands(context).map((command) => [command.id, command]));
+  assert.equal(byId.get("player.montage").disabledReason, "当前影片没有可混剪的片段");
+  assert.equal(byId.get("player.lada").disabledReason, "本机没有可用的 lada-cli");
+  assert.equal(byId.get("player.compatible.delete").disabledReason, "当前影片没有兼容格式缓存");
+  assert.equal(byId.get("player.ai.summary").disabledReason, "先在播放器里选择一条字幕");
+  assert.equal(byId.get("player.task.reopen").disabledReason, "当前没有后台任务");
+  assert.equal(byId.get("system.shortcuts").disabledReason, undefined);
+
+  const aiOff = new Map(createAppCommands(createHarness({ ...withVideo, isAiConfigured: false }).context).map((command) => [command.id, command]));
+  assert.equal(aiOff.get("player.ai.summary").disabledReason, "未配置 DEEPSEEK_API_KEY");
+  assert.equal(aiOff.get("player.ai.panel").disabledReason, "未配置 DEEPSEEK_API_KEY");
+});
+
+test("photo commands follow the current album and viewing context", () => {
+  const viewer = createHarness({ activeView: "photoViewer", hasSelectedPhotoAlbum: true, canDeleteCurrentPhoto: true });
+  const byId = new Map(createAppCommands(viewer.context).map((command) => [command.id, command]));
+  assert.equal(byId.get("photos.next").disabledReason, undefined);
+  assert.equal(byId.get("photos.deleteCurrent").disabledReason, undefined);
+
+  const home = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
+  assert.equal(home.get("photos.next").disabledReason, "先打开一本图集");
+  assert.equal(home.get("photos.deleteCurrent").disabledReason, "当前没有可删除的图片");
+});
+
+test("running a command delegates to the matching callback", () => {
+  const harness = createHarness({ ...withVideo, activeView: "photoViewer", hasSelectedPhotoAlbum: true, canDeleteCurrentPhoto: true });
+  harness.run("view.home");
+  harness.run("view.explore.actors");
+  harness.run("view.creative.mosaic");
+  harness.run("library.sort.size");
+  harness.run("library.pageSize.100");
+  harness.run("playback.mode.shuffle");
+  harness.run("playback.holdRate.2.5");
+  harness.run("player.rate.1.5");
+  harness.run("player.seekForward");
+  harness.run("player.seekTo", { seconds: 750.6 });
+  harness.run("player.seekTo");
+  harness.run("player.favorite");
+  harness.run("player.danmaku.toggle");
+  harness.run("photos.next");
+  harness.run("photos.previous");
+  harness.run("photos.immersive");
+  assert.deepEqual(harness.calls, [
+    ["goHome"],
+    ["goExploreSection", "actors"],
+    ["goCreativeFeature", "mosaic"],
+    ["updatePlaylistSortMode", "size"],
+    ["updatePlaylistPageSize", 100],
+    ["updatePlaybackMode", "shuffle"],
+    ["updateHoldPlaybackRate", 2.5],
+    ["setPlaybackRate", 1.5],
+    ["seekBy", 15],
+    ["seekTo", 750.6],
+    ["seekTo", 0],
+    ["toggleCurrentFavorite"],
+    ["toggleDanmaku"],
+    ["movePhoto", 1],
+    ["movePhoto", -1],
+    ["setPhotoImmersive", true],
+  ]);
+});
+
+test("running a disabled command is a no-op and does not call its callback", () => {
+  const harness = createHarness();
+  harness.run("player.delete");
+  harness.run("player.seekTo", { seconds: 100 });
+  assert.deepEqual(harness.calls, []);
+});
+
+test("AI intent candidates only include runnable commands", () => {
+  const commands = createAppCommands(createHarness(withVideo).context);
+  const candidates = createCommandIntentCandidates(commands);
+  assert.equal(candidates.length, getRunnableCommands(commands).length);
+  assert.ok(candidates.length > 0);
+  assert.ok(candidates.every((candidate) => candidate.id && candidate.title && !("run" in candidate)));
+  assert.ok(candidates.some((candidate) => candidate.id === "player.seekTo" && candidate.input === "seconds"));
+  assert.ok(!createCommandIntentCandidates(createAppCommands(createHarness().context)).some((candidate) => candidate.id === "player.delete"));
+});
+
+test("findCommandById returns null for unknown ids", () => {
+  const commands = createAppCommands(createHarness(withVideo).context);
+  assert.equal(findCommandById(commands, "does.not.exist"), null);
+  assert.equal(findCommandById(commands, "view.home").title, "返回首页");
+});

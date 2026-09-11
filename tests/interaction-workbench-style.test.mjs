@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const paletteStyles = await readFile(new URL("../src/styles/features/command-palette.css", import.meta.url), "utf8");
+const workbenchStyles = await readFile(new URL("../src/styles/features/timeline-workbench.css", import.meta.url), "utf8");
+const styleEntry = await readFile(new URL("../src/styles/index.css", import.meta.url), "utf8");
+
+test("new interaction surfaces are registered in the style entry", () => {
+  assert.match(styleEntry, /@import "\.\/features\/command-palette\.css";/);
+  assert.match(styleEntry, /@import "\.\/features\/timeline-workbench\.css";/);
+});
+
+test("command palette is a top-anchored, bounded overlay", () => {
+  const backdrop = paletteStyles.match(/\.command-palette-backdrop\s*\{(?<body>[^}]+)\}/);
+  assert.match(backdrop?.groups?.body ?? "", /align-items:\s*flex-start;/);
+  assert.match(backdrop?.groups?.body ?? "", /padding-top:\s*max\(18px, 7vh\);/);
+
+  const surface = paletteStyles.match(/\n\.command-palette\s*\{(?<body>[^}]+)\}/);
+  assert.match(surface?.groups?.body ?? "", /width:\s*min\(660px, 100%\);/);
+  assert.match(surface?.groups?.body ?? "", /max-height:\s*min\(78vh, 720px\);/);
+});
+
+test("command palette result list scrolls with the project's custom scrollbar", () => {
+  const list = paletteStyles.match(/\.command-palette-list\s*\{(?<body>[^}]+)\}/);
+  assert.match(list?.groups?.body ?? "", /overflow-y:\s*auto;/);
+  assert.match(list?.groups?.body ?? "", /max-height:\s*min\(46vh, 380px\);/);
+  assert.match(list?.groups?.body ?? "", /overscroll-behavior:\s*contain;/);
+  assert.match(paletteStyles, /\.command-palette-list::-webkit-scrollbar\s*\{/);
+  assert.match(paletteStyles, /\.command-palette-list::-webkit-scrollbar-thumb\s*\{/);
+});
+
+test("command palette rows define explicit background, active, disabled, and focus states", () => {
+  const item = paletteStyles.match(/\n\.command-palette-item\s*\{(?<body>[^}]+)\}/);
+  assert.match(item?.groups?.body ?? "", /background:\s*var\(--color-surface-1\);/);
+  assert.match(paletteStyles, /\.command-palette-item\.is-active:not\(\.is-disabled\)/);
+  const disabled = paletteStyles.match(/\.command-palette-item\.is-disabled\s*\{(?<body>[^}]+)\}/);
+  assert.match(disabled?.groups?.body ?? "", /background:\s*var\(--color-surface-2\);/);
+  assert.match(disabled?.groups?.body ?? "", /cursor:\s*not-allowed;/);
+  assert.match(paletteStyles, /\.command-palette-item:focus-visible\s*\{/);
+  assert.match(paletteStyles, /\.command-palette-close:hover/);
+});
+
+test("command palette uses theme tokens so both light and dark themes are covered", () => {
+  const hexColors = paletteStyles.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+  assert.deepEqual(hexColors, [], "命令面板样式不应写死颜色，避免漏掉浅色主题");
+  assert.match(paletteStyles, /var\(--color-surface-1\)/);
+  assert.match(paletteStyles, /var\(--color-text-muted\)/);
+  assert.match(paletteStyles, /var\(--color-focus-ring\)/);
+});
+
+test("the palette loading spinner respects reduced motion", () => {
+  assert.match(paletteStyles, /\.command-palette-spinner\s*\{[^}]*animation:\s*command-palette-spin/s);
+  assert.match(paletteStyles, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.command-palette-spinner\s*\{[^}]*animation:\s*none;/s);
+});
+
+test("workbench bands stay inside the existing track height", () => {
+  const aiBand = workbenchStyles.match(/\.timeline-ai-anchors\s*\{(?<body>[^}]+)\}/);
+  assert.match(aiBand?.groups?.body ?? "", /inset:\s*9px 0 auto;/);
+  assert.match(aiBand?.groups?.body ?? "", /height:\s*5px;/);
+
+  const heatBand = workbenchStyles.match(/\.timeline-danmaku-heat\s*\{(?<body>[^}]+)\}/);
+  assert.match(heatBand?.groups?.body ?? "", /inset:\s*auto 0 9px;/);
+  assert.match(heatBand?.groups?.body ?? "", /height:\s*5px;/);
+});
+
+test("danmaku heat strip is painted as a single gradient element", () => {
+  const hit = workbenchStyles.match(/\.timeline-danmaku-heat-hit\s*\{(?<body>[^}]+)\}/);
+  assert.match(hit?.groups?.body ?? "", /background-repeat:\s*no-repeat;/);
+  assert.match(hit?.groups?.body ?? "", /background-size:\s*100% 100%;/);
+  assert.match(hit?.groups?.body ?? "", /pointer-events:\s*auto;/);
+});
+
+test("marker drag states and the tooltip are explicit", () => {
+  assert.match(workbenchStyles, /\.timeline-highlights button\.is-dragging::before\s*\{/);
+  assert.match(workbenchStyles, /\.timeline-edit-segments button\.is-dragging::before\s*\{/);
+  assert.match(workbenchStyles, /\.timeline-highlights button,\s*\.timeline-edit-segments button\s*\{[^}]*touch-action:\s*none;/s);
+
+  const tip = workbenchStyles.match(/\.timeline-workbench-tip\s*\{(?<body>[^}]+)\}/);
+  assert.match(tip?.groups?.body ?? "", /left:\s*clamp\(96px, var\(--workbench-tip-left\), calc\(100% - 96px\)\);/);
+  assert.match(tip?.groups?.body ?? "", /pointer-events:\s*none;/);
+});
+
+test("workbench bands keep the marker layers clickable", () => {
+  assert.match(workbenchStyles, /\.timeline-ai-anchor\s*\{[^}]*pointer-events:\s*auto;/s);
+  const bands = workbenchStyles.match(/\.timeline-ai-anchors\s*\{(?<body>[^}]+)\}/);
+  assert.match(bands?.groups?.body ?? "", /pointer-events:\s*none;/);
+});
