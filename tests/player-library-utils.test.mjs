@@ -237,3 +237,19 @@ test("does not migrate moved video data when filename fingerprints are ambiguous
   assert.equal(migrated, store);
   assert.equal(migrated.progress["root-b|New/E01.mkv|1024|1700000000000"], undefined);
 });
+
+test("merges watch activity when a renamed video id already has activity on the same day", () => {
+  const store = {
+    ...playerStorage.createDefaultPlayerDataStore(),
+    watchActivity: {
+      "2026-09-11::old": { date: "2026-09-11", videoId: "old", watchedSeconds: 80, playCount: 1, completedCount: 1, emissionCount: 0, updatedAt: 100 },
+      "2026-09-11::new": { date: "2026-09-11", videoId: "new", watchedSeconds: 120, playCount: 2, completedCount: 0, emissionCount: 3, updatedAt: 200 },
+    },
+  };
+
+  const migrated = libraryUtils.migrateVideoDataById(store, "old", "new");
+
+  assert.deepEqual(migrated.watchActivity, {
+    "2026-09-11::new": { date: "2026-09-11", videoId: "new", watchedSeconds: 120, playCount: 2, completedCount: 1, emissionCount: 3, updatedAt: 200 },
+  });
+});

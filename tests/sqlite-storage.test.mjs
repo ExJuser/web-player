@@ -403,6 +403,32 @@ test("sqlite imports legacy duplicate detection json", async () => {
   }
 });
 
+test("sqlite store merges duplicate watch activity identities during full replacement", async () => {
+  const context = await createTempStore();
+  try {
+    await context.store.initialize();
+    context.store.savePlayerDataStore("global", {
+      watchActivity: {
+        staleKey: { date: "2026-09-11", videoId: "video1", watchedSeconds: 80, playCount: 1, completedCount: 1, emissionCount: 0, updatedAt: 100 },
+        currentKey: { date: "2026-09-11", videoId: "video1", watchedSeconds: 120, playCount: 2, completedCount: 0, emissionCount: 3, updatedAt: 200 },
+      },
+    });
+
+    assert.deepEqual(context.store.loadPlayerDataStore("global").watchActivity["2026-09-11::video1"], {
+      date: "2026-09-11",
+      videoId: "video1",
+      watchedSeconds: 120,
+      playCount: 2,
+      completedCount: 1,
+      emissionCount: 3,
+      updatedAt: 200,
+    });
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
 test("sqlite stores recommendation segments and feedback by video", async () => {
   const context = await createTempStore();
   try {

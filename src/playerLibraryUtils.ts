@@ -331,7 +331,20 @@ export function migrateVideoDataById(store: PlayerDataStore, oldId: string, newI
   const favorites = store.favorites.includes(oldId) && !store.favorites.includes(newId)
     ? [...store.favorites, newId]
     : store.favorites;
-  const watchActivity = Object.fromEntries(Object.entries(store.watchActivity).map(([key, item]) => [key, item.videoId === oldId ? { ...item, videoId: newId } : item]));
+  const watchActivity = Object.values(store.watchActivity).reduce<PlayerDataStore["watchActivity"]>((activities, item) => {
+    const migratedItem = item.videoId === oldId ? { ...item, videoId: newId } : item;
+    const key = createWatchActivityKey(migratedItem.date, migratedItem.videoId);
+    const existing = activities[key];
+    activities[key] = existing ? {
+      ...migratedItem,
+      watchedSeconds: Math.max(existing.watchedSeconds, migratedItem.watchedSeconds),
+      playCount: Math.max(existing.playCount, migratedItem.playCount),
+      completedCount: Math.max(existing.completedCount, migratedItem.completedCount),
+      emissionCount: Math.max(existing.emissionCount, migratedItem.emissionCount),
+      updatedAt: Math.max(existing.updatedAt, migratedItem.updatedAt),
+    } : migratedItem;
+    return activities;
+  }, {});
   return {
     ...store,
     progress: copy(store.progress),

@@ -815,6 +815,12 @@ export class LocalDataSqliteStore {
     const activityInsert = this.db.prepare(`
       INSERT INTO watch_activity (library_id, activity_date, video_id, watched_seconds, play_count, completed_count, emission_count, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(library_id, activity_date, video_id) DO UPDATE SET
+        watched_seconds = MAX(watch_activity.watched_seconds, excluded.watched_seconds),
+        play_count = MAX(watch_activity.play_count, excluded.play_count),
+        completed_count = MAX(watch_activity.completed_count, excluded.completed_count),
+        emission_count = MAX(watch_activity.emission_count, excluded.emission_count),
+        updated_at = MAX(watch_activity.updated_at, excluded.updated_at)
     `);
     for (const activity of Object.values(asObject(watchActivity))) {
       if (!activity || typeof activity !== "object") continue;
