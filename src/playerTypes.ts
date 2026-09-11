@@ -341,6 +341,10 @@ export type PersistedDuplicateVideoPair = {
   score: number;
   severity: "duplicate" | "suspicious";
   reasons: string[];
+  /** 该候选对是否进入过内容指纹阶段；缺省表示旧数据或本次未运行指纹阶段。 */
+  fingerprintChecked?: boolean;
+  /** 仅当 fingerprintChecked 为 true 时有意义：抽样指纹是否完全一致。 */
+  fingerprintMatched?: boolean;
 };
 
 export type PersistedDuplicateDetectionResult = {

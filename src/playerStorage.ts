@@ -453,6 +453,8 @@ function parsePersistedDuplicatePair(source: unknown): PersistedDuplicateVideoPa
     score?: unknown;
     severity?: unknown;
     reasons?: unknown;
+    fingerprintChecked?: unknown;
+    fingerprintMatched?: unknown;
   };
   const severity: PersistedDuplicateVideoPair["severity"] | null =
     pair.severity === "duplicate" || pair.severity === "suspicious" ? pair.severity : null;
@@ -466,6 +468,7 @@ function parsePersistedDuplicatePair(source: unknown): PersistedDuplicateVideoPa
   ) {
     return null;
   }
+  const fingerprintChecked = pair.fingerprintChecked === true;
   return {
     key: pair.key,
     aId: pair.aId,
@@ -479,6 +482,7 @@ function parsePersistedDuplicatePair(source: unknown): PersistedDuplicateVideoPa
             .map((reason) => reason.trim()),
         ))
       : [],
+    ...(fingerprintChecked ? { fingerprintChecked: true, fingerprintMatched: pair.fingerprintMatched === true } : {}),
   };
 }
 

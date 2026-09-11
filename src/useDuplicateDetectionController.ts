@@ -5,6 +5,7 @@ import type { LocalConfig } from "./mediaRootScanCache";
 import {
   createDuplicateDetectionScopeKey,
   detectDuplicateVideosWithProgress,
+  formatDuplicateDetectionCoverageNote,
   type DuplicateDetectionProgress,
   type DuplicateNameSimilarityPair,
   type DuplicateVideoGroup,
@@ -129,6 +130,7 @@ export function useDuplicateDetectionController({
     const targetScopeKey = createDuplicateDetectionScopeKey(targetMode, targetVideos);
     const isAiConfigured = Boolean(localConfigRef.current?.ai.configured);
     let didAiEnhancementFail = false;
+    let coverageNote = "";
 
     setIsDuplicateDetectionRunning(true);
     setDuplicateDetectionProgress({
@@ -153,13 +155,14 @@ export function useDuplicateDetectionController({
         },
         onProgress: (progress) => {
           if (duplicateDetectionRunIdRef.current !== runId) return;
+          coverageNote = progress.coverage ? formatDuplicateDetectionCoverageNote(progress.coverage) : "";
           setDuplicateDetectionProgress(progress);
           setDuplicateDetectionMessage(
             progress.phase === "fingerprint"
               ? `正在比对内容指纹 ${progress.processedFingerprints ?? 0} / ${progress.totalFingerprints ?? 0} 个候选视频`
               : progress.phase === "aiName"
                 ? `正在调用 AI 比对名称 ${progress.processedNamePairs ?? 0} / ${progress.totalNamePairs ?? 0} 组候选`
-                : `已检查 ${progress.processedPairs} / ${progress.totalPairs} 组候选组合`,
+                : `已检查 ${progress.processedPairs} / ${progress.totalPairs} 组候选组合${coverageNote ? `（${coverageNote}）` : ""}`,
           );
         },
       });
@@ -169,9 +172,10 @@ export function useDuplicateDetectionController({
         : isAiConfigured
           ? ""
           : "；未配置 AI，已使用本地规则";
+      const coverageSuffix = coverageNote ? ` ${coverageNote}` : "";
       const nextMessage = groups.length
-        ? `检测完成，发现 ${groups.length} 组重复或疑似重复视频，可进入重复列表筛选删除${aiStatus}。`
-        : `本地检测完成，未发现重复或疑似重复视频${aiStatus}。`;
+        ? `检测完成，发现 ${groups.length} 组重复或疑似重复视频，可进入重复列表筛选删除${aiStatus}。${coverageSuffix}`
+        : `本地检测完成，未发现重复或疑似重复视频${aiStatus}。${coverageSuffix}`;
       const nextPersistedResult = createPersistedDuplicateDetectionResult(targetMode, groups, nextMessage, targetScopeKey);
       const nextResultsByMode = { ...(duplicateDetectionResultsByModeRef.current ?? {}) };
       if (nextPersistedResult) nextResultsByMode[targetMode] = nextPersistedResult;

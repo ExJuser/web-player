@@ -1,6 +1,7 @@
 import { Activity, Play, Sparkles } from "lucide-react";
 
 type DuplicateVideoSummaryCardProps = {
+  coverageNote?: string;
   detectionMessage: string;
   detectionPercent: number;
   duplicatePlaylistCount: number;
@@ -13,6 +14,7 @@ type DuplicateVideoSummaryCardProps = {
 };
 
 export function DuplicateVideoSummaryCard({
+  coverageNote,
   detectionMessage,
   detectionPercent,
   duplicatePlaylistCount,
@@ -33,6 +35,9 @@ export function DuplicateVideoSummaryCard({
         <Sparkles size={24} />
         <span>{detectionMessage}</span>
       </div>
+      {coverageNote ? (
+        <p className="duplicate-video-coverage" role="note">{coverageNote}</p>
+      ) : null}
       {progress ? (
         <div
           className="duplicate-detection-progress"

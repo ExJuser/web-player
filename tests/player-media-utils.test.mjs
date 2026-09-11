@@ -346,6 +346,130 @@ test("anime mode still detects same-episode copies", async () => {
   assert.equal(groups[0].severity, "duplicate");
 });
 
+test("requests content fingerprints for byte-identical renamed candidates without duration metadata", async () => {
+  const original = createVideo({
+    id: "root-a|Movies/Movie.2020.1080p.mkv|700000000|1",
+    name: "Movie.2020.1080p.mkv",
+    relativePath: "Movies/Movie.2020.1080p.mkv",
+    size: 700000000,
+  });
+  const renamed = createVideo({
+    id: "root-b|Backup/完全不同的名字.mkv|700000000|2",
+    name: "完全不同的名字.mkv",
+    relativePath: "Backup/完全不同的名字.mkv",
+    size: 700000000,
+  });
+
+  const fingerprintedIds = [];
+  const groups = await mediaUtils.detectDuplicateVideosWithProgress([original, renamed], {
+    mode: "special",
+    getContentFingerprint: async (video) => {
+      fingerprintedIds.push(video.id);
+      return "same-bytes";
+    },
+  });
+
+  assert.equal(fingerprintedIds.length, 2);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].severity, "duplicate");
+});
+
+test("downgrades high-confidence metadata pairs that content fingerprints did not confirm", async () => {
+  const first = createVideo({
+    id: "root-a|A/Show 01.mkv|1000000|1",
+    name: "Show 01.mkv",
+    relativePath: "A/Show 01.mkv",
+    size: 1000000,
+    duration: 1440,
+    width: 1920,
+    height: 1080,
+  });
+  const second = createVideo({
+    id: "root-b|B/Show 01 copy.mkv|1000000|2",
+    name: "Show 01 copy.mkv",
+    relativePath: "B/Show 01 copy.mkv",
+    size: 1000000,
+    duration: 1440,
+    width: 1920,
+    height: 1080,
+  });
+
+  let lastCoverage = null;
+  const groups = await mediaUtils.detectDuplicateVideosWithProgress([first, second], {
+    mode: "special",
+    getContentFingerprint: async (video) => `different-content-${video.id}`,
+    onProgress: (progress) => {
+      if (progress.coverage) lastCoverage = progress.coverage;
+    },
+  });
+
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].severity, "suspicious");
+  assert.ok(groups[0].reasons.includes("元数据高度重合但内容指纹未验证"));
+  assert.equal(lastCoverage?.downgradedPairs, 1);
+});
+
+test("parses bracketed anime episode numbers and keeps season identity separate", async () => {
+  const createEpisode = (id, name, size) =>
+    createVideo({
+      id,
+      name,
+      relativePath: `Anime/${name}`,
+      size,
+      duration: 1440,
+      width: 1920,
+      height: 1080,
+    });
+
+  const bracketedOne = createEpisode("root-a|01|1", "葬送的芙莉莲 [01][1080p].mkv", 1000000);
+  const bracketedTwo = createEpisode("root-b|02|2", "葬送的芙莉莲 [02][1080p].mkv", 1001000);
+  const seasonOne = createEpisode("root-c|s1e1|1", "Frieren.S01E01.1080p.mkv", 1000000);
+  const seasonTwo = createEpisode("root-d|s2e1|2", "Frieren.S02E01.1080p.mkv", 1001000);
+
+  const bracketedGroups = await mediaUtils.detectDuplicateVideosWithProgress([bracketedOne, bracketedTwo], {
+    mode: "anime",
+    getContentFingerprint: async () => "identical-sample",
+  });
+  const crossSeasonGroups = await mediaUtils.detectDuplicateVideosWithProgress([seasonOne, seasonTwo], {
+    mode: "anime",
+    getContentFingerprint: async () => "identical-sample",
+  });
+
+  // 方括号集数现在可被解析，同作品不同集即使抽样指纹一致也不合并。
+  assert.equal(bracketedGroups.length, 0);
+  // 季号进入作品身份，跨季同集号不属于“同一作品同一集”，按内容证据处理。
+  assert.equal(crossSeasonGroups.length, 1);
+});
+
+test("reports duplicate detection coverage when candidate limits truncate the scan", async () => {
+  const videos = Array.from({ length: 120 }, (_, index) =>
+    createVideo({
+      id: `bulk|${index}.mp4|${1000000 + index}|1`,
+      name: `影片 ${index}.mp4`,
+      relativePath: `Bulk/影片 ${index}.mp4`,
+      size: 1000000 + index,
+      duration: 600 + index,
+      width: 1920,
+      height: 1080,
+    }),
+  );
+
+  let lastCoverage = null;
+  await mediaUtils.detectDuplicateVideosWithProgress(videos, {
+    mode: "special",
+    maxFingerprintVideos: 4,
+    getContentFingerprint: async (video) => `fp-${video.id}`,
+    onProgress: (progress) => {
+      if (progress.coverage) lastCoverage = progress.coverage;
+    },
+  });
+
+  assert.ok(lastCoverage);
+  assert.equal(lastCoverage.truncated, true);
+  assert.ok(lastCoverage.fingerprintBudgetSkippedPairs > 0);
+  assert.match(mediaUtils.formatDuplicateDetectionCoverageNote(lastCoverage), /未做内容指纹验证/);
+});
+
 test("non-anime duplicate detection keeps existing similar-metadata behavior", () => {
   const first = createVideo({
     id: "special-a",

@@ -4168,6 +4168,25 @@ button {
   min-width: 0;
 }
 
+.duplicate-video-coverage {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid #3a4a56;
+  border-radius: 6px;
+  background: #1a2630;
+  color: #d0a75c;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.app-shell.theme-light .duplicate-video-coverage,
+:root[data-theme="light"] .duplicate-video-coverage {
+  border-color: #e3cf9f;
+  background: #fdf6e6;
+  color: #8a6316;
+}
+
 .duplicate-detection-progress {
   width: 100%;
   height: 8px;

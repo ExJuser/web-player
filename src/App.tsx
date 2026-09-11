@@ -236,6 +236,7 @@ import {
 import {
   createEmptyMediaCollection,
   createDuplicateDetectionScopeKey,
+  formatDuplicateDetectionCoverageNote,
   getFirstSortedVideo,
   getLatestResumableVideo,
   getSortedVideos,
@@ -1143,7 +1144,7 @@ export default function App() {
       reasons: [],
       videos: [],
       pairs: persisted.pairs,
-    }]);
+    }], { mode });
     if (!restoredGroups.length) {
       const nextResultsByMode = { ...(resultsByMode ?? {}) };
       delete nextResultsByMode[mode];
@@ -4540,7 +4541,7 @@ export default function App() {
       const nextDuplicateVideos = nextVideos.filter((item) => Boolean(item.mediaRootId && modeRootIds.has(item.mediaRootId)));
       let nextResultsByMode = pruneDuplicateDetectionsForVideos(duplicateDetectionResultsByModeRef.current ?? {}, nextVideos);
       if (duplicateDetectionResultScopeKeyRef.current) {
-        const nextDuplicateGroups = rebuildDuplicateVideoGroups(nextDuplicateVideos, duplicateVideoGroupsRef.current);
+        const nextDuplicateGroups = rebuildDuplicateVideoGroups(nextDuplicateVideos, duplicateVideoGroupsRef.current, { mode: homeMediaMode });
         const nextMessage = nextDuplicateGroups.length ? "重复检测结果已根据删除操作更新。" : "重复列表已清空。";
         const nextScopeKey = createDuplicateDetectionScopeKey(homeMediaMode, nextDuplicateVideos);
         const nextPersistedResult = createPersistedDuplicateDetectionResult(homeMediaMode, nextDuplicateGroups, nextMessage, nextScopeKey);
@@ -7280,6 +7281,9 @@ export default function App() {
     togglePhotoAlbumFavorite,
   ]);
   const duplicateDetectionPercent = duplicateDetectionProgress?.percent ?? 0;
+  const duplicateDetectionCoverageNote = duplicateDetectionProgress?.coverage
+    ? formatDuplicateDetectionCoverageNote(duplicateDetectionProgress.coverage)
+    : "";
   const duplicateDetectionDisplayMessage =
     duplicateVideoGroups.length && !isDuplicateDetectionResultCurrent && !isDuplicateDetectionRunning
       ? "媒体库或媒体模式已变化，请重新检测重复视频。"
@@ -7628,7 +7632,8 @@ export default function App() {
                 onConfigureLocalPath: openMediaRootEditDialog,
                 onLoadRecap: () => void loadHomeProgressRecap(),
               } : null}
-              duplicateSummary={homeMediaMode === "special" ? {
+              duplicateSummary={{
+                coverageNote: duplicateDetectionCoverageNote,
                 detectionMessage: duplicateDetectionDisplayMessage,
                 detectionPercent: duplicateDetectionPercent,
                 duplicatePlaylistCount: duplicatePlaylistVideos.length,
@@ -7638,7 +7643,7 @@ export default function App() {
                 onRunDetection: () => void runDuplicateVideoDetection(),
                 progress: duplicateDetectionProgress,
                 totalVideoCount: modeFilteredVideos.length,
-              } : null}
+              }}
               videoVersions={homeMediaMode === "special" ? {
                 editCount: videoVersionGroups.reduce((count, group) => count + group.edits.length, 0),
                 groupCount: videoVersionGroups.length,

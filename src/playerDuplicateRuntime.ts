@@ -40,7 +40,18 @@ export function createPersistedDuplicateDetectionResult(
       }
     });
   });
-  const pairs = Array.from(pairsByKey.values());
+  const pairs: NonNullable<PlayerDataStore["duplicateDetection"]>["pairs"] = Array.from(pairsByKey.values()).map((pair) => ({
+    key: pair.key,
+    aId: pair.aId,
+    bId: pair.bId,
+    score: Math.max(0, Math.round(pair.score)),
+    severity: pair.severity,
+    reasons: pair.reasons,
+    // 只在指纹阶段真正跑过时写入覆盖字段，保留旧数据“未验证”与“验证不一致”的区别。
+    ...(pair.coverage?.fingerprintChecked
+      ? { fingerprintChecked: true, fingerprintMatched: pair.coverage.fingerprintMatched === true }
+      : {}),
+  }));
   if (!pairs.length) return null;
   return {
     mode,
