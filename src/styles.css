@@ -11381,6 +11381,10 @@ button {
   color: #1e0906;
 }
 
+.playlist-duplicate-group .episode-thumbnail {
+  align-self: center;
+}
+
 .app-shell.theme-light .playlist-duplicate-group,
 :root[data-theme="light"] .playlist-duplicate-group {
   border-color: rgba(0, 119, 171, 0.38);

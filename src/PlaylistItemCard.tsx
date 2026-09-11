@@ -174,11 +174,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
           </span>
           <TagChips tags={tags} actorTags={actorTags} systemTags={systemTags} limit={3} compact />
           {sortMeta ? <small className="episode-sort-meta">{sortMeta}</small> : null}
-          {duplicateMeta ? (
-            <small className={`episode-duplicate-meta severity-${duplicateMeta.severity}`}>
-              {duplicateMeta.severity === "duplicate" ? "高度重复" : "疑似重复"} · {duplicateMeta.groupSize} 个
-            </small>
-          ) : null}
           {showVideoMetadata && typeof rating === "number" ? <RatingChip rating={rating} /> : null}
         </span>
       </button>
