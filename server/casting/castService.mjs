@@ -116,8 +116,7 @@ export function createCastService(options) {
     const readAt = now();
     const elapsedSeconds = Math.max(0, (readAt - session.transcodedPlayback.clockUpdatedAt) / 1000);
     const clockTime = session.transcodedPlayback.clockTime + (isPlaying ? elapsedSeconds * session.playbackRate : 0);
-    const deviceTime = session.transcodedPlayback.sourceStartTime + position.currentTime * session.playbackRate;
-    session.transcodedPlayback.clockTime = Math.max(clockTime, deviceTime);
+    session.transcodedPlayback.clockTime = clockTime;
     session.transcodedPlayback.clockUpdatedAt = readAt;
     return {
       currentTime: Math.min(

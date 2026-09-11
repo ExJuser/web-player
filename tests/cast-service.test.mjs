@@ -81,6 +81,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
       rootId: "root",
       relativePath: "movie.mp4",
       sourceChoice: "original",
+      duration: 120,
       currentTime: 12,
       playbackRate: 1.5,
       autoplay: true,
@@ -109,7 +110,7 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     assert.equal(retryRate.playbackRate, 2);
     assert.equal(retryRate.playbackRateMode, "server");
     assert.equal(calls.findLast((entry) => entry[0] === "registerTranscoded")[1].startTime, 42);
-    reportedPosition = { currentTime: 0, duration: 0 };
+    reportedPosition = { currentTime: 120, duration: 120 };
     remoteState = "TRANSITIONING";
     now += 2_000;
     const transcodedProgress = await service.getSession(session.id);
