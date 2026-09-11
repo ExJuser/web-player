@@ -1292,8 +1292,8 @@ export class LocalDataSqliteStore {
       if (Object.hasOwn(normalizedPatch, "duplicateDetections")) {
         this.replaceDuplicateDetectionsField(libraryId, { duplicateDetections: normalizedPatch.duplicateDetections });
         delete normalizedPatch.duplicateDetections;
-      }
-      if (Object.hasOwn(normalizedPatch, "duplicateDetection")) {
+        delete normalizedPatch.duplicateDetection;
+      } else if (Object.hasOwn(normalizedPatch, "duplicateDetection")) {
         this.replaceDuplicateDetectionsField(libraryId, { duplicateDetection: normalizedPatch.duplicateDetection });
         delete normalizedPatch.duplicateDetection;
       }

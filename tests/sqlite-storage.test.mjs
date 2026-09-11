@@ -314,23 +314,12 @@ test("sqlite montage metadata migration copies descriptive data without playback
   }
 });
 
-test("sqlite player data stores preserve duplicate detections", async () => {
+test("sqlite player data patches preserve duplicate detections when the legacy field is null", async () => {
   const context = await createTempStore();
   try {
     await context.store.initialize();
-    context.store.savePlayerDataStore("global", {
-      version: 5,
-      items: {},
-      favorites: [],
-      videoTags: {},
-      videoStats: {},
-      videoHighlights: {},
-      tagMergeDecisions: {},
-      embeddedSubtitles: [],
-      danmakuSelections: {},
-      danmakuPreferences: {},
-      preferences: { homeMediaMode: "special" },
-      settings: {},
+    context.store.patchPlayerDataStore("global", {
+      duplicateDetection: null,
       duplicateDetections: {
         special: {
           mode: "special",
