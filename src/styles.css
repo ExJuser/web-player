@@ -11336,7 +11336,6 @@ button {
   position: relative;
   gap: 5px;
   padding: 7px 7px 7px 10px;
-  overflow: hidden;
   border-color: color-mix(in srgb, #3aa8c5 58%, #293643);
   background: linear-gradient(90deg, color-mix(in srgb, #2389a7 13%, var(--archive-card)) 0, var(--archive-card) 34%);
   box-shadow: inset 3px 0 0 #3aa8c5;
