@@ -674,6 +674,7 @@ export function createThumbnailQueueVideoIds<Video extends IdentifiedVideoForUi>
   primaryHomeVideo?: Video | null;
   nextEpisodeVideo?: Video | null;
   recentHomeVideos: Array<Video | null | undefined>;
+  recentlyAddedHomeVideos: Array<Video | null | undefined>;
   favoriteHomeVideos: Array<Video | null | undefined>;
   watchActivityCarouselVideoIds: string[];
   modeFilteredVideoById: ReadonlyMap<string, Video>;
@@ -684,6 +685,7 @@ export function createThumbnailQueueVideoIds<Video extends IdentifiedVideoForUi>
         input.primaryHomeVideo,
         input.nextEpisodeVideo,
         ...input.recentHomeVideos,
+        ...input.recentlyAddedHomeVideos,
         ...input.favoriteHomeVideos,
         ...input.watchActivityCarouselVideoIds.map((videoId) => input.modeFilteredVideoById.get(videoId)),
         ...input.playlistThumbnailVideos,
