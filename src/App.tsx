@@ -91,7 +91,7 @@ import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestora
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { toMediaProcessingTaskState } from "./mediaProcessingTaskClient";
-import { loadRecommendationFeedStatus, retryRecommendationFailures, type RecommendationAnalysisState, type RecommendationOpenVideo } from "./recommendationFeedClient";
+import { controlRecommendationAnalysis as controlRecommendationAnalysisApi, loadRecommendationFeedStatus, retryRecommendationFailures, type RecommendationAnalysisAction, type RecommendationAnalysisState, type RecommendationOpenVideo } from "./recommendationFeedClient";
 import {
   buildSpecialModeInsights,
   type SpecialInsightTab,
@@ -681,28 +681,21 @@ export default function App() {
   const [hasOpenedRecommendationFeed, setHasOpenedRecommendationFeed] = useState(appRoute.kind === "feed");
   const [recommendationFeedTitle, setRecommendationFeedTitle] = useState("");
   const [recommendationAnalysis, setRecommendationAnalysis] = useState<RecommendationAnalysisState | null>(null);
-  // 有失败待重试时状态要保留下来：否则队列一跑完整条分析行就从界面上消失，
-  // 用户既看不到"有 N 部失败"，也没有地方点重试（只能干等 1 小时退避）。
-  const keepRecommendationAnalysis = useCallback((state: RecommendationAnalysisState) =>
-    state.analyzing || state.queued || state.failed ? state : null, []);
-  const updateRecommendationAnalysis = keepRecommendationAnalysis;
-
   const isRecommendationAnalysisActive = Boolean(recommendationAnalysis?.analyzing || recommendationAnalysis?.queued);
-  useEffect(() => {
-    let cancelled = false;
-    const syncStatus = () => loadRecommendationFeedStatus()
-      .then((status) => {
-        if (!cancelled) setRecommendationAnalysis(keepRecommendationAnalysis(status));
-      })
-      .catch(() => undefined);
-    void syncStatus();
-    if (!isRecommendationAnalysisActive) return () => { cancelled = true; };
-    const intervalId = window.setInterval(syncStatus, 3_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-    };
-  }, [isRecommendationAnalysisActive, keepRecommendationAnalysis]);
+  /**
+   * 后台任务卡片里那一行只在"有活儿或曾经开过刷片"时出现：
+   * 分析进行中/已暂停/有失败项要有地方控制，用户看过刷片后也要能看到"还有 N 部可以升级"的入口，
+   * 但从不看刷片的用户不该被一行常驻的"待升级"打扰。
+   */
+  const showRecommendationAnalysis = Boolean(recommendationAnalysis) && (
+    isRecommendationAnalysisActive
+    || Boolean(recommendationAnalysis?.paused)
+    || Boolean(recommendationAnalysis?.failed)
+    || (hasOpenedRecommendationFeed && Boolean(recommendationAnalysis?.outdated))
+  );
+  const updateRecommendationAnalysis = useCallback((state: RecommendationAnalysisState) => {
+    setRecommendationAnalysis(state);
+  }, []);
 
   useEffect(() => {
     if (!shouldStartLegacyThumbnailMigration()) return;
@@ -1103,12 +1096,44 @@ export default function App() {
           result.cleared ? `已重新排队 ${result.cleared} 部影片的片段分析。` : "没有需要重试的影片。",
           result.cleared ? "info" : "warning",
         );
-        setRecommendationAnalysis(keepRecommendationAnalysis(await loadRecommendationFeedStatus()));
+        setRecommendationAnalysis(await loadRecommendationFeedStatus(homeMediaMode));
       })
       .catch((error) => {
         setMessage(error instanceof Error ? error.message : "重试失败项失败。", "error");
       });
-  }, [keepRecommendationAnalysis, setMessage]);
+  }, [homeMediaMode, setMessage]);
+
+  /** 刷片分析的显式控制：全库升级 / 暂停 / 继续 / 取消。 */
+  const controlRecommendationAnalysis = useCallback((action: RecommendationAnalysisAction) => {
+    void controlRecommendationAnalysisApi(action, homeMediaMode)
+      .then((status) => setRecommendationAnalysis(status))
+      .catch((error) => {
+        setMessage(error instanceof Error ? error.message : "刷片分析操作失败。", "error");
+      });
+  }, [homeMediaMode, setMessage]);
+  const toggleRecommendationAnalysisPause = useCallback(() => {
+    controlRecommendationAnalysis(recommendationAnalysis?.paused ? "resume" : "pause");
+  }, [controlRecommendationAnalysis, recommendationAnalysis?.paused]);
+  const startRecommendationUpgrade = useCallback(() => {
+    controlRecommendationAnalysis("upgrade");
+  }, [controlRecommendationAnalysis]);
+
+  useEffect(() => {
+    let cancelled = false;
+    // 带上媒体模式：进度口径按模式过滤，切模式后"待升级"数量才是对的。
+    const syncStatus = () => loadRecommendationFeedStatus(homeMediaMode)
+      .then((status) => {
+        if (!cancelled) setRecommendationAnalysis(status);
+      })
+      .catch(() => undefined);
+    void syncStatus();
+    if (!isRecommendationAnalysisActive) return () => { cancelled = true; };
+    const intervalId = window.setInterval(syncStatus, 3_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [homeMediaMode, isRecommendationAnalysisActive]);
 
   /**
    * 看图阅读页看不到图集列表工具栏的状态行，而阅读页又不允许浮层遮挡图片，
@@ -7751,6 +7776,11 @@ export default function App() {
     goRecommendationFeed: showRecommendationFeed,
     retryRecommendationAnalysis,
     failedRecommendationAnalysisCount: recommendationAnalysis?.failed ?? 0,
+    startRecommendationUpgrade,
+    recommendationUpgradeCount: recommendationAnalysis?.outdated ?? 0,
+    toggleRecommendationAnalysisPause,
+    isRecommendationAnalysisPaused: Boolean(recommendationAnalysis?.paused),
+    hasRecommendationAnalysisWork: Boolean(recommendationAnalysis?.analyzing || recommendationAnalysis?.queued || recommendationAnalysis?.paused),
     goExplore: showExploreView,
     goExploreSection: navigateExploreSection,
     goCreativeFeature: openCreativeFeatureRoute,
@@ -7880,7 +7910,7 @@ export default function App() {
               status: duplicateDetectionDisplayMessage,
               modeLabel: homeMediaModeLabel,
             } : null,
-            recommendationAnalysis: isRecommendationAnalysisActive || recommendationAnalysis?.failed ? recommendationAnalysis : null,
+            recommendationAnalysis: showRecommendationAnalysis ? recommendationAnalysis : null,
             onOpenCast: openBackgroundCast,
             onToggleCast: toggleBackgroundCast,
             onStopCast: stopBackgroundCast,
@@ -7891,6 +7921,9 @@ export default function App() {
             onOpenDuplicateDetection: showHomeView,
             onOpenRecommendationAnalysis: showRecommendationFeed,
             onRetryRecommendationAnalysis: retryRecommendationAnalysis,
+            onStartRecommendationUpgrade: startRecommendationUpgrade,
+            onToggleRecommendationAnalysisPause: toggleRecommendationAnalysisPause,
+            onCancelRecommendationAnalysis: () => controlRecommendationAnalysis("cancel"),
             mediaRoots: mediaDownloadRoots,
             downloads: mediaDownloadMonitor.downloads,
             downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
@@ -8022,7 +8055,7 @@ export default function App() {
                     status: duplicateDetectionDisplayMessage,
                     modeLabel: homeMediaModeLabel,
                   } : null,
-                  recommendationAnalysis: isRecommendationAnalysisActive || recommendationAnalysis?.failed ? recommendationAnalysis : null,
+                  recommendationAnalysis: showRecommendationAnalysis ? recommendationAnalysis : null,
                   onOpenCast: openBackgroundCast,
                   onToggleCast: toggleBackgroundCast,
                   onStopCast: stopBackgroundCast,
@@ -8033,6 +8066,9 @@ export default function App() {
                   onOpenDuplicateDetection: showHomeView,
                   onOpenRecommendationAnalysis: showRecommendationFeed,
             onRetryRecommendationAnalysis: retryRecommendationAnalysis,
+                  onStartRecommendationUpgrade: startRecommendationUpgrade,
+                  onToggleRecommendationAnalysisPause: toggleRecommendationAnalysisPause,
+                  onCancelRecommendationAnalysis: () => controlRecommendationAnalysis("cancel"),
                   mediaRoots: mediaDownloadRoots,
                   downloads: mediaDownloadMonitor.downloads,
                   downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
@@ -8093,8 +8129,10 @@ export default function App() {
               active={isRecommendationFeedVisible}
               mode={homeMediaMode}
               modeLabel={homeMediaModeLabel}
+              analysis={recommendationAnalysis}
               onActiveTitleChange={setRecommendationFeedTitle}
               onAnalysisStateChange={updateRecommendationAnalysis}
+              onControlAnalysis={controlRecommendationAnalysis}
               onClose={showHomeView}
               onOpenOriginal={openVideoFromRecommendation}
             />

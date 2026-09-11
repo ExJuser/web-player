@@ -1147,6 +1147,10 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     }
     return photoAlbumsScanPromise;
   };
+  // 播放心跳：客户端播放中每 5 秒写一次进度（见 handleTimeUpdate）。刷片全库升级据此让路，
+  // 避免一边看片一边被 2 路 ffmpeg 抢 CPU；窗口取 20 秒，覆盖一次写盘间隔加网络抖动。
+  let lastPlaybackActivityAt = 0;
+  const playbackActivityWindowMs = 20_000;
   const recommendationFeed = createRecommendationFeedService({
     loadConfig: loadAppConfig,
     loadPlayerStore: async (view) => (await getLocalDataStore()).loadPlayerDataStore("global", view),
@@ -1155,6 +1159,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     resolveVideoPath: resolveVideoPathFromConfig,
     runProcess,
     scanMediaRoots: scanMediaRootsOnce,
+    isPlaybackActive: () => Date.now() - lastPlaybackActivityAt < playbackActivityWindowMs,
+    // 统一后台任务（高能识别、马赛克修复、剪辑拼接）同一时刻只有一个，正在跑就别再开刷片探针。
+    isOtherAnalysisRunning: () => mediaProcessingTaskApi.get()?.task?.state === "running",
   });
 
   const middleware = async (request, response, next) => {
@@ -1239,12 +1246,24 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       }
 
       if (url.pathname === "/api/recommendations/status" && request.method === "GET") {
-        sendJson(response, 200, await recommendationFeed.getStatus());
+        sendJson(response, 200, await recommendationFeed.getStatus({ mode: url.searchParams.get("mode") }));
         return;
       }
 
       if (url.pathname === "/api/recommendations/retry-failed" && request.method === "POST") {
         sendJson(response, 200, await recommendationFeed.retryFailedAnalyses());
+        return;
+      }
+
+      // 刷片分析的显式控制：打开刷片页只分析当前页，全库升级由这里发起，并可暂停/恢复/取消。
+      if (url.pathname === "/api/recommendations/analysis" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const action = typeof payload?.action === "string" ? payload.action : "";
+        if (action === "upgrade") sendJson(response, 200, await recommendationFeed.startLibraryUpgrade({ mode: payload?.mode }));
+        else if (action === "pause") sendJson(response, 200, await recommendationFeed.pauseAnalyses());
+        else if (action === "resume") sendJson(response, 200, await recommendationFeed.resumeAnalyses());
+        else if (action === "cancel") sendJson(response, 200, await recommendationFeed.cancelAnalyses());
+        else throw new Error("未知的刷片分析操作。");
         return;
       }
 
@@ -1831,6 +1850,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const videoId = decodeURIComponent(progressMatch[1]);
         if (request.method === "PUT") {
           const payload = await parseJsonBody(request);
+          // 播放中每 5 秒一次的心跳，作为"用户正在看片"的信号（刷片全库升级据此让路）。
+          lastPlaybackActivityAt = Date.now();
           store.upsertProgress("global", videoId, payload);
           sendJson(response, 200, { ok: true });
           return;

@@ -30,6 +30,22 @@ const makeVideo = (id, relativePath) => ({
   lastModified: 1,
 });
 
+/**
+ * 真定时器等待：让路/中断类流程里跑的是真实 setTimeout 的假探针，
+ * 光靠 setImmediate 自旋推不动定时器，会得出"什么都没发生"的假结论。
+ */
+async function waitFor(predicate, { attempts = 200, delayMs = 10 } = {}) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (await predicate()) return true;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  return Boolean(await predicate());
+}
+
+/** 真正"分析完成"的标志是拿到片段池：兜底行会先写入缓存，按缓存行数等待会提前放行。 */
+const countAnalyzed = (recommendationCache) =>
+  Object.values(recommendationCache.segments).filter((segment) => segment?.pool?.length).length;
+
 test("parses SRT and hour-less VTT cues for local recommendation analysis", () => {
   const cues = parseSubtitleCues(`WEBVTT
 
@@ -87,7 +103,7 @@ test("returns cold feed fallbacks without waiting for ffprobe and limits backgro
   assert.equal(feed.items.length, 3);
   assert.ok(feed.items.every((item) => item.source === "fallback" && item.duration === 0));
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(probeCalls, 3);
+  assert.equal(probeCalls, 2, "后台探针并发必须封顶在 2 路：刷片分析不该把整机 CPU 占满");
 });
 
 test("cold feed falls back to a mid-video window when progress records the duration", async () => {
@@ -428,7 +444,55 @@ test("analysis progress counts only results produced by the current analyzer", a
   assert.equal(feed.analysis.failed, 1);
 });
 
-test("upgrade sweep keeps analyzing the whole library after the current page is done", async () => {
+test("getFeed only queues the current page and never starts a library-wide upgrade", async () => {
+  const videos = Array.from({ length: 7 }, (_unused, index) => ({
+    id: `root:v${index}`,
+    mediaRootId: "root",
+    relativePath: `v${index}.mp4`,
+    name: `v${index}.mp4`,
+    size: 1,
+    lastModified: 1,
+    url: `/media/v${index}.mp4`,
+  }));
+  const recommendationCache = { segments: {}, feedback: {} };
+  const probedPaths = new Set();
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: (_config, _rootId, relativePath) => relativePath,
+    runProcess: async (command, args, options) => {
+      if (command === "ffprobe") {
+        probedPaths.add(args.at(-1));
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }, { codec_type: "audio" }] });
+      }
+      options?.onStderr?.(Buffer.from("lavfi.scene_score=0.600000\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  // 打开刷片页（limit 1 = 当前页只有一部）：只该分析这一部。
+  await service.getFeed({ mode: "anime", limit: 1 });
+  for (let turn = 0; turn < 200 && countAnalyzed(recommendationCache) < 1; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(probedPaths.size, 1, "打开刷片页不应触发全库分析（几百部影片的 ffmpeg 重算必须由用户显式发起）");
+  const status = await service.getStatus();
+  assert.equal(status.outdated, videos.length - 1, "没轮到的那几部仍应算作待升级，界面才能提示可以显式升级");
+  assert.equal(status.upgrade, null, "没有显式发起升级时不该存在升级列表");
+});
+
+test("startLibraryUpgrade analyzes the whole library after the current page is done", async () => {
   const videos = Array.from({ length: 7 }, (_unused, index) => ({
     id: `root:v${index}`,
     mediaRootId: "root",
@@ -464,9 +528,12 @@ test("upgrade sweep keeps analyzing the whole library after the current page is 
     }),
   });
 
-  // 只请求 1 条（当前页只有一部），升级列表必须把剩下 6 部也分析完。
+  // 只请求 1 条（当前页只有一部），显式升级后升级列表必须把剩下 6 部也分析完。
   await service.getFeed({ mode: "anime", limit: 1 });
-  for (let turn = 0; turn < 400 && Object.keys(recommendationCache.segments).length < videos.length; turn += 1) {
+  const started = await service.startLibraryUpgrade({ mode: "anime" });
+  // 当前页那一部可能还在分析中，因此也会出现在升级列表里；queuedVideoIds 会去重，不会重复分析。
+  assert.equal(started.total, videos.length, "显式升级应覆盖全库还没拿到结果的影片");
+  for (let turn = 0; turn < 400 && countAnalyzed(recommendationCache) < videos.length; turn += 1) {
     await new Promise((resolve) => setImmediate(resolve));
   }
 
@@ -476,6 +543,186 @@ test("upgrade sweep keeps analyzing the whole library after the current page is 
   assert.equal(status.analyzed, videos.length);
   assert.equal(status.outdated, 0);
   assert.equal(status.queued, 0, "升级完成后不应留下待处理项");
+  assert.equal(status.upgrade, null, "升级跑完后不应再挂着升级列表");
+});
+
+test("pausing interrupts in-flight probes without marking videos as failed, and resume finishes the sweep", async () => {
+  const videos = Array.from({ length: 6 }, (_unused, index) => ({
+    id: `root:v${index}`,
+    mediaRootId: "root",
+    relativePath: `v${index}.mp4`,
+    name: `v${index}.mp4`,
+    size: 1,
+    lastModified: 1,
+    url: `/media/v${index}.mp4`,
+  }));
+  const recommendationCache = { segments: {}, feedback: {} };
+  const startedProbes = [];
+  let abortedProbes = 0;
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: (_config, _rootId, relativePath) => relativePath,
+    runProcess: async (command, args, options) => {
+      if (command === "ffprobe") {
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }] });
+      }
+      startedProbes.push(args.at(-1));
+      // 每个探针都"跑很久"，好让测试在真正完成分析前按下暂停。
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 5);
+        options?.signal?.addEventListener("abort", () => {
+          abortedProbes += 1;
+          clearTimeout(timer);
+          resolve();
+        }, { once: true });
+      });
+      // 被中断的 ffmpeg 不会打出任何 scene_score，正是旧实现会把它记成"分析失败"的场景。
+      if (!options?.signal?.aborted) options?.onStderr?.(Buffer.from("lavfi.scene_score=0.600000\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  await service.startLibraryUpgrade({ mode: "anime" });
+  await waitFor(() => startedProbes.length >= 2);
+  const paused = await service.pauseAnalyses();
+  assert.equal(paused.paused, true, "暂停状态必须能在状态接口里看到");
+  assert.ok(abortedProbes > 0, "暂停必须中断正在跑的探针，而不是只不再开新的");
+
+  await waitFor(() => false, { attempts: 3, delayMs: 5 });
+  assert.equal((await service.getStatus()).failed, 0, "暂停造成的中断不能记成分析失败（否则会进 1 小时退避）");
+  const analyzedWhilePaused = Object.values(recommendationCache.segments).filter((segment) => segment?.pool?.length).length;
+  assert.equal(analyzedWhilePaused, 0, "暂停期间不应有影片被标成已分析");
+
+  await service.resumeAnalyses();
+  await waitFor(() => countAnalyzed(recommendationCache) >= videos.length);
+  const status = await service.getStatus();
+  assert.equal(status.paused, false);
+  assert.equal(status.outdated, 0, "恢复后升级列表应继续跑完");
+  assert.equal(status.analyzed, videos.length);
+});
+
+test("cancelling drops the queue and the upgrade list for good", async () => {
+  const videos = Array.from({ length: 6 }, (_unused, index) => ({
+    id: `root:v${index}`,
+    mediaRootId: "root",
+    relativePath: `v${index}.mp4`,
+    name: `v${index}.mp4`,
+    size: 1,
+    lastModified: 1,
+    url: `/media/v${index}.mp4`,
+  }));
+  const recommendationCache = { segments: {}, feedback: {} };
+  let ffmpegCalls = 0;
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: (_config, _rootId, relativePath) => relativePath,
+    runProcess: async (command, _args, options) => {
+      if (command === "ffprobe") {
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }] });
+      }
+      ffmpegCalls += 1;
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 5);
+        options?.signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      if (!options?.signal?.aborted) options?.onStderr?.(Buffer.from("lavfi.scene_score=0.600000\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  await service.startLibraryUpgrade({ mode: "anime" });
+  await waitFor(() => ffmpegCalls >= 1, { attempts: 50, delayMs: 5 });
+  const cancelled = await service.cancelAnalyses();
+  assert.equal(cancelled.queued, 0, "取消后不该再留着待处理项");
+  assert.equal(cancelled.upgrade, null, "取消后升级列表必须一并丢弃");
+  assert.equal(cancelled.analyzing, false);
+
+  const callsAtCancel = ffmpegCalls;
+  await waitFor(() => false, { attempts: 3, delayMs: 5 });
+  await waitFor(() => false, { attempts: 5, delayMs: 10 });
+  assert.equal(ffmpegCalls, callsAtCancel, "取消后被中断的影片不能自己再排回队列继续烧 CPU");
+  assert.equal((await service.getStatus()).queued, 0);
+  assert.equal((await service.getStatus()).outdated, videos.length, "取消的影片仍算待升级，用户重新发起时才有提示");
+});
+
+test("a playback heartbeat only defers the library-wide upgrade, not the current page", async () => {
+  const videos = Array.from({ length: 5 }, (_unused, index) => ({
+    id: `root:v${index}`,
+    mediaRootId: "root",
+    relativePath: `v${index}.mp4`,
+    name: `v${index}.mp4`,
+    size: 1,
+    lastModified: 1,
+    url: `/media/v${index}.mp4`,
+  }));
+  const recommendationCache = { segments: {}, feedback: {} };
+  const probedPaths = new Set();
+  let isPlaying = false;
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: (_config, _rootId, relativePath) => relativePath,
+    isPlaybackActive: () => isPlaying,
+    runProcess: async (command, args, options) => {
+      if (command === "ffprobe") {
+        probedPaths.add(args.at(-1));
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }] });
+      }
+      options?.onStderr?.(Buffer.from("lavfi.scene_score=0.600000\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  isPlaying = true;
+  // 正在播放：全库升级先让路……
+  const started = await service.startLibraryUpgrade({ mode: "anime" });
+  assert.equal(started.yieldReason, "playback", "播放中必须让路，并在状态里说明原因");
+  assert.equal(started.analyzing, false, "让路期间不该再开新的 ffmpeg");
+  await waitFor(() => false, { attempts: 3, delayMs: 5 });
+  assert.equal(probedPaths.size, 0, "播放中不该跑全库升级探针");
+
+  // ……但当前页是用户此刻在等的那几部，照常分析。
+  await service.getFeed({ mode: "anime", limit: 1 });
+  await waitFor(() => probedPaths.size >= 1);
+  assert.equal(probedPaths.size, 1, "播放中也要保证当前页能拿到正式片段");
+
+  // 停止播放后升级继续。
+  isPlaying = false;
+  await service.resumeAnalyses();
+  await waitFor(() => countAnalyzed(recommendationCache) >= videos.length);
+  assert.equal((await service.getStatus()).outdated, 0, "播放结束后升级应继续跑完");
 });
 
 test("a video whose probes never produce picture data is failed, not marked analyzed", async () => {

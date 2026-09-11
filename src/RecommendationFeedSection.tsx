@@ -9,6 +9,7 @@ import {
   loadRecommendationFeed,
   loadRecommendationFeedStatus,
   sendRecommendationFeedback,
+  type RecommendationAnalysisAction,
   type RecommendationAnalysisState,
   type RecommendationFeedItem,
   type RecommendationOpenVideo,
@@ -25,9 +26,12 @@ type RecommendationFeedSectionProps = {
   active: boolean;
   mode: HomeMediaMode;
   modeLabel: string;
+  /** 服务端分析状态（App 统一持有）：页面头部要显示暂停/让路原因与升级入口。 */
+  analysis: RecommendationAnalysisState | null;
   onClose: () => void;
   onActiveTitleChange: (title: string) => void;
   onAnalysisStateChange: (state: RecommendationAnalysisState) => void;
+  onControlAnalysis: (action: RecommendationAnalysisAction) => void;
   onOpenOriginal: (video: RecommendationOpenVideo, startTime: number) => void;
 };
 
@@ -35,7 +39,7 @@ const MAX_RETAINED_ITEMS = 40;
 const VIDEO_WINDOW_RADIUS = 2;
 const FEED_PAGE_SIZE = 8;
 
-export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTitleChange, onAnalysisStateChange, onClose, onOpenOriginal }: RecommendationFeedSectionProps) {
+export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onClose, onOpenOriginal }: RecommendationFeedSectionProps) {
   const [items, setItems] = useState<RecommendationFeedItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -249,6 +253,23 @@ export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTit
     : 0;
   const positionLabel = useMemo(() => items.length ? `${activeIndex + 1} / ${items.length}${nextCursor ? "+" : ""}` : "", [activeIndex, items.length, nextCursor]);
 
+  // 头部只报告真实状态：暂停、让路原因、待分析数量都要说得出为什么，不能只显示一句"片段已就绪"。
+  const analysisPaused = Boolean(analysis?.paused);
+  const analysisHasWork = Boolean(analysis?.analyzing || analysis?.queued || analysis?.upgrade);
+  const analysisYieldReason = analysis?.yieldReason ?? "";
+  const canStartUpgrade = !analysisHasWork && !analysisPaused && (analysis?.outdated ?? 0) > 0;
+  const analysisState = analysisPaused
+    ? "分析已暂停"
+    : analysisYieldReason === "playback"
+      ? "正在播放，分析让路"
+      : analysisYieldReason === "other-task"
+        ? "其他任务进行中，分析让路"
+        : analysisQueued
+          ? <><LoaderCircle className="spin-icon" size={14} /> 后台分析 {analysisQueued} 部</>
+          : canStartUpgrade
+            ? `${analysis?.outdated ?? 0} 部还没拿到片段池`
+            : "片段已就绪";
+
   const dismiss = useCallback((item: RecommendationFeedItem) => {
     void sendRecommendationFeedback(item.videoId, "dismiss").catch(() => undefined);
     setOpenDismissId(null);
@@ -290,7 +311,22 @@ export function RecommendationFeedSection({ active, mode, modeLabel, onActiveTit
           <strong title={activeItem?.title}>{activeItem?.title ?? "刷片"}</strong>
           <span>{modeLabel} · {positionLabel || "正在准备"}</span>
         </div>
-        <p>{analysisQueued ? <><LoaderCircle className="spin-icon" size={14} /> 后台分析 {analysisQueued} 部</> : "片段已就绪"}</p>
+        <p>
+          {analysisState}
+          {canStartUpgrade ? (
+            <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("upgrade")}>
+              升级全库片段（{analysis?.outdated ?? 0} 部）
+            </button>
+          ) : null}
+          {analysisPaused || analysisHasWork ? (
+            <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis(analysisPaused ? "resume" : "pause")}>
+              {analysisPaused ? "继续分析" : "暂停分析"}
+            </button>
+          ) : null}
+          {analysisHasWork ? (
+            <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("cancel")}>取消分析</button>
+          ) : null}
+        </p>
       </header>
 
       {error ? (

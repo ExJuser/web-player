@@ -7,8 +7,12 @@ const CACHE_VERSION = 1;
 // 分析器升级到 3：候选窗口从 4 个固定相对位置改为全片均匀取样，并产出可轮换的片段池。
 // 版本号参与 videoFingerprint，旧缓存会因此失效并重新分析，才能拿到片段池。
 const ANALYZER_VERSION = 3;
-const ANALYSIS_CONCURRENCY = 3;
+// 并发 2：刷片深度分析是"没人等着也照跑"的长尾任务，3 路 ffmpeg 会跟播放和其他任务抢 CPU。
+const ANALYSIS_CONCURRENCY = 2;
 const ANALYSIS_RETRY_BACKOFF_MS = 60 * 60 * 1000;
+// 让路（正在播放/已有其他 ffmpeg 任务）后的重试间隔：不能忙等轮询，也不该让升级停太久。
+const ANALYSIS_YIELD_RETRY_MS = 20_000;
+const ANALYSIS_INTERRUPTED_MESSAGE = "分析已暂停。";
 const STORE_SNAPSHOT_TTL_MS = 30_000;
 const DEFAULT_SEGMENT_SECONDS = 52;
 const MIN_SEGMENT_SECONDS = 30;
@@ -664,26 +668,43 @@ function unanalyzableVideoIds(scan) {
  * 分析进度口径：只有**当前分析器版本**产出的结果才算"已完成"。
  * 旧版本结果虽然不在排队，但用户拿不到片段池，必须算作"待升级"——否则升级期间进度看起来虚高且不动。
  * `unanalyzable` 单独计数：这些影片不是"待升级"，而是缺条件，重试多少次都不会成功，必须让用户看到原因。
+ *
+ * 计数以**媒体库扫描结果**为分母（当前模式的全部影片），而不是以缓存行：
+ * 从未分析过的影片压根没有缓存行，只遍历缓存会把它们漏掉，于是"待升级 0 部"却明显还有一堆没分析，
+ * 界面上也就没法告诉用户"还可以升级 N 部"。传了 `mode` 时按该模式过滤；没有 `mode` 时退回遍历缓存行。
  */
-function summarizeAnalysis({ segments, queued, analyzing, active, unanalyzable }) {
+function summarizeAnalysis({ segments, scan, mode, queued, analyzing, active, unanalyzable }) {
   let analyzed = 0;
   let outdated = 0;
   let failed = 0;
   let unavailable = 0;
-  for (const [videoId, segment] of Object.entries(segments ?? {})) {
-    // 失败必须先判：失败路径写的是"待分析行 + 失败标记"，先判 analysisPending 会把失败行算成进行中，
-    // 于是失败数永远不显示、卡片看起来一切正常。
-    if (segment?.analysisFailedAt) {
-      failed += 1;
-      continue;
-    }
-    if (segment?.analysisPending) continue;
-    if (fingerprintAnalyzerVersion(segment) !== ANALYZER_VERSION) {
-      if (unanalyzable?.has(videoId)) unavailable += 1;
+  // 失败必须先判：失败路径写的是"待分析行 + 失败标记"，先判 analysisPending 会把失败行算成进行中，
+  // 于是失败数永远不显示、卡片看起来一切正常。
+  const countSegment = (videoId, segment) => {
+    if (segment?.analysisFailedAt) return "failed";
+    if (fingerprintAnalyzerVersion(segment) === ANALYZER_VERSION && !segment?.analysisPending) return "analyzed";
+    return unanalyzable?.has(videoId) ? "unavailable" : "outdated";
+  };
+  const modeRootIds = mode && scan
+    ? new Set(scan.roots.filter((item) => modeMatchesRoot(item.root, mode)).map((item) => item.root.id))
+    : null;
+  if (modeRootIds) {
+    for (const video of scan.videos) {
+      if (!modeRootIds.has(video.mediaRootId)) continue;
+      const bucket = countSegment(video.id, segments?.[video.id]);
+      if (bucket === "failed") failed += 1;
+      else if (bucket === "analyzed") analyzed += 1;
+      else if (bucket === "unavailable") unavailable += 1;
       else outdated += 1;
-      continue;
     }
-    analyzed += 1;
+  } else {
+    for (const [videoId, segment] of Object.entries(segments ?? {})) {
+      const bucket = countSegment(videoId, segment);
+      if (bucket === "failed") failed += 1;
+      else if (bucket === "analyzed") analyzed += 1;
+      else if (bucket === "unavailable") unavailable += 1;
+      else outdated += 1;
+    }
   }
   return { analyzed, outdated, failed, unavailable, queued, analyzing, active };
 }
@@ -696,6 +717,10 @@ export function createRecommendationFeedService({
   resolveVideoPath,
   runProcess,
   scanMediaRoots,
+  /** 是否正在播放（客户端播放中每 5 秒写一次进度）：全库升级据此让路。 */
+  isPlaybackActive = () => false,
+  /** 是否已有其他 ffmpeg 任务（高能识别等）在跑：所有刷片分析都要让路。 */
+  isOtherAnalysisRunning = () => false,
 }) {
   let cachePromise;
   const queuedVideoIds = new Set();
@@ -705,9 +730,16 @@ export function createRecommendationFeedService({
   let sortedSnapshot = null;
   let storeSnapshot = null;
   let storeSnapshotAt = 0;
-  // 全库升级：打开刷片页时按当前媒体模式建立待升级列表，队列一空就继续补，
-  // 因此升级不再局限在用户翻到的那一页。
+  // 全库升级列表：只由 startLibraryUpgrade 显式建立，队列一空就继续补（见 refillAnalysisQueue）。
   let upgradeSweep = null;
+  let analysisPaused = false;
+  let drainRetryTimer = null;
+  let runController = null;
+  let runPromise = null;
+  // 取消时递增：被中断的在跑任务靠它判断"这次中断是暂停还是取消"，取消的不能自己塞回队列。
+  let analysisRunId = 0;
+  // 最近一次被请求/升级的媒体模式：进度口径按它过滤（没有它时退回遍历缓存行）。
+  let activeMode = null;
 
   const loadStoreSnapshot = async () => {
     if (storeSnapshot && Date.now() - storeSnapshotAt < STORE_SNAPSHOT_TTL_MS) return storeSnapshot;
@@ -774,11 +806,13 @@ export function createRecommendationFeedService({
         ? { ...signals, probeOk: true }
         : { sceneScore: 0, audioScore: 0, speechRatio: 0, probeOk: false };
     } catch {
+      // 暂停/取消会中断 ffmpeg：这不是"解码失败"，必须让上层按中断处理，不能记成失败项。
+      if (signal?.aborted) throw new Error(ANALYSIS_INTERRUPTED_MESSAGE);
       return { sceneScore: 0, audioScore: 0, speechRatio: 0, probeOk: false };
     }
   };
 
-  const analyzeVideo = async ({ config, scan, store, video, mediaInfo, feedback }) => {
+  const analyzeVideo = async ({ config, scan, store, video, mediaInfo, feedback, signal }) => {
     const filePath = resolveVideoPath(config, video.mediaRootId, video.relativePath);
     const duration = Number(mediaInfo?.duration);
     if (!Number.isFinite(duration) || duration <= 0) throw new Error("无法读取影片时长。");
@@ -817,8 +851,9 @@ export function createRecommendationFeedService({
     const scored = [];
     let failedProbes = 0;
     for (const candidate of candidates) {
+      if (signal?.aborted) throw new Error(ANALYSIS_INTERRUPTED_MESSAGE);
       const subtitles = subtitleScore(cues, candidate.startTime, candidate.endTime);
-      const signals = await analyzeSignals(filePath, candidate, hasAudio);
+      const signals = await analyzeSignals(filePath, candidate, hasAudio, signal);
       // 探针没拿到画面数据的窗口不进池：宁可少几段有依据的片段，
       // 也不要让"零分窗口"冒充"综合分析选出来的片段"（那样用户会看到"已完成"却全是随便截的段落）。
       // 回看窗口例外：它的价值来自用户自己的观看历史，不依赖这次探针。
@@ -862,17 +897,59 @@ export function createRecommendationFeedService({
     };
   };
 
-  const drainQueue = async () => {
-    if (isAnalyzing) return;
+  /**
+   * 让路口径：
+   * - 已有其他 ffmpeg 任务（高能识别等）在跑：**所有**刷片分析都让路，别跟用户显式发起的任务抢 CPU；
+   * - 正在播放：只让**全库升级**（`background`）让路。当前页/手动重试是用户此刻在等的那几部，
+   *   让路会变成"刷片页一直只有兜底片段"，代价比多跑两部探针更大。
+   */
+  const yieldReasonFor = (task) => {
+    if (isOtherAnalysisRunning()) return "other-task";
+    if (task?.background && isPlaybackActive()) return "playback";
+    return "";
+  };
+
+  /** 取下一部"现在可以分析"的影片：让路的任务留在队列里，不挡住排在它后面的当前页任务。 */
+  const takeRunnableTask = () => {
+    const index = analysisQueue.findIndex((candidate) => !yieldReasonFor(candidate));
+    return index < 0 ? null : analysisQueue.splice(index, 1)[0];
+  };
+
+  const clearDrainRetry = () => {
+    if (drainRetryTimer === null) return;
+    clearTimeout(drainRetryTimer);
+    drainRetryTimer = null;
+  };
+
+  const scheduleDrainRetry = (delayMs = ANALYSIS_YIELD_RETRY_MS) => {
+    if (drainRetryTimer !== null) return;
+    drainRetryTimer = setTimeout(() => {
+      drainRetryTimer = null;
+      void drainQueue();
+    }, delayMs);
+    // 让路定时器不该把进程钉在事件循环里。
+    drainRetryTimer.unref?.();
+  };
+
+  const runAnalysisPass = async () => {
+    const runId = analysisRunId;
+    const controller = new AbortController();
+    runController = controller;
     isAnalyzing = true;
     try {
       await Promise.all(Array.from({ length: ANALYSIS_CONCURRENCY }, async () => {
-        while (analysisQueue.length) {
-          const task = analysisQueue.shift();
+        for (;;) {
+          if (analysisPaused || controller.signal.aborted) return;
+          const task = takeRunnableTask();
+          if (!task) {
+            if (analysisQueue.length) scheduleDrainRetry();
+            return;
+          }
           activeAnalyses.set(task.video.id, {
             title: path.basename(task.video.name, path.extname(task.video.name)),
             startedAt: Date.now(),
           });
+          let interrupted = false;
           try {
             const cache = await loadCache();
             const fingerprint = videoFingerprint(task.video);
@@ -883,7 +960,7 @@ export function createRecommendationFeedService({
               : null;
             if (!mediaInfo) {
               const filePath = resolveVideoPath(task.config, task.video.mediaRootId, task.video.relativePath);
-              const probe = await probeMediaFile(runProcess, filePath);
+              const probe = await probeMediaFile(runProcess, filePath, { signal: controller.signal });
               mediaInfo = {
                 duration: Number(probe?.format?.duration),
                 hasAudio: probe?.streams?.some((stream) => stream.codec_type === "audio") ?? false,
@@ -898,37 +975,89 @@ export function createRecommendationFeedService({
               recommendationStore.saveRecommendationSegment(task.video.id, cache.segments[task.video.id]);
             }
 
-            const segment = await analyzeVideo({ ...task, mediaInfo });
+            const segment = await analyzeVideo({ ...task, mediaInfo, signal: controller.signal });
+            // 中断发生在最后一个窗口之后时结果其实已经算完，但宁可重来一次也不要把"暂停"当成"分析完成"。
+            if (controller.signal.aborted) throw new Error(ANALYSIS_INTERRUPTED_MESSAGE);
             cache.segments[task.video.id] = { ...segment, fingerprint, analyzedAt: Date.now() };
             recommendationStore.saveRecommendationSegment(task.video.id, cache.segments[task.video.id]);
           } catch (error) {
-            // Fast candidates remain usable when local tools or a media path are unavailable.
-            // 记录失败标记并带退避重试，避免每次刷页都重新入队空转。
-            try {
-              const cache = await loadCache();
-              const existing = cache.segments[task.video.id] ?? {};
-              cache.segments[task.video.id] = {
-                ...existing,
-                fingerprint: videoFingerprint(task.video),
-                analysisFailedAt: Date.now(),
-                analysisError: String(error instanceof Error ? error.message : error).slice(0, 160),
-              };
-              const recommendationStore = await loadRecommendationStore();
-              recommendationStore.saveRecommendationSegment(task.video.id, cache.segments[task.video.id]);
-            } catch {
-              // 失败标记写入失败不影响当前循环。
+            if (controller.signal.aborted || analysisPaused) {
+              // 暂停/取消造成的中断不算失败：缓存里留着 analysisPending，恢复后从队首继续；
+              // 否则用户点一次暂停就会把整批影片记成"分析失败"并进入 1 小时退避。
+              interrupted = true;
+            } else {
+              // Fast candidates remain usable when local tools or a media path are unavailable.
+              // 记录失败标记并带退避重试，避免每次刷页都重新入队空转。
+              try {
+                const cache = await loadCache();
+                const existing = cache.segments[task.video.id] ?? {};
+                cache.segments[task.video.id] = {
+                  ...existing,
+                  fingerprint: videoFingerprint(task.video),
+                  analysisFailedAt: Date.now(),
+                  analysisError: String(error instanceof Error ? error.message : error).slice(0, 160),
+                };
+                const recommendationStore = await loadRecommendationStore();
+                recommendationStore.saveRecommendationSegment(task.video.id, cache.segments[task.video.id]);
+              } catch {
+                // 失败标记写入失败不影响当前循环。
+              }
             }
           } finally {
             activeAnalyses.delete(task.video.id);
-            queuedVideoIds.delete(task.video.id);
+            // 只有"同一轮"的中断是暂停，要放回队首；取消会换 runId，此时不能再让它冒出来。
+            if (interrupted && runId === analysisRunId) analysisQueue.unshift(task);
+            else queuedVideoIds.delete(task.video.id);
           }
         }
       }));
     } finally {
       isAnalyzing = false;
+      runController = null;
+      if (analysisPaused) return;
+      if (analysisQueue.length && !analysisQueue.some((candidate) => !yieldReasonFor(candidate))) {
+        scheduleDrainRetry();
+        return;
+      }
       if (analysisQueue.length) void drainQueue();
       else refillAnalysisQueue();
     }
+  };
+
+  const drainQueue = async () => {
+    for (;;) {
+      if (analysisPaused) return;
+      if (runPromise) {
+        // 已经有一轮在跑：等它收尾。收尾后队列里可能又有了活儿（刚 resume、刚入队），循环再接手，
+        // 否则"暂停后恢复"这类刚好撞上收尾时刻的入队会永远没人处理。
+        await runPromise.catch(() => undefined);
+        continue;
+      }
+      if (!analysisQueue.length) return;
+      if (!analysisQueue.some((candidate) => !yieldReasonFor(candidate))) {
+        // 队列里全是该让路的任务（全库升级）：先停着，等播放/其他任务结束再看。
+        scheduleDrainRetry();
+        return;
+      }
+      clearDrainRetry();
+      const pass = runAnalysisPass();
+      runPromise = pass;
+      try {
+        await pass;
+      } finally {
+        if (runPromise === pass) runPromise = null;
+      }
+    }
+  };
+
+  /**
+   * 等当前这一轮收尾：被中断的探针要在自己的 finally 里决定"放回队列还是丢弃"，
+   * 等它走完再返回状态，暂停/取消的界面才不会显示成"还在分析"。
+   */
+  const settleRunningPass = async () => {
+    const pending = runPromise;
+    if (!pending) return;
+    await pending.catch(() => undefined);
   };
 
   /** 该影片是否还需要（重新）分析：缓存缺失、分析器版本不符、或上一次分析还在排队中。 */
@@ -945,7 +1074,15 @@ export function createRecommendationFeedService({
 
   const queueAnalysis = (tasks) => {
     for (const task of tasks) {
-      if (queuedVideoIds.has(task.video.id)) continue;
+      if (queuedVideoIds.has(task.video.id)) {
+        // 已经被全库升级排进队列的影片又被当前页/手动重试点名：提成前台，不再给播放让路，
+        // 否则正在播放时"刷片页当前这一部"会一直只有兜底片段。
+        if (!task.background) {
+          const queued = analysisQueue.find((candidate) => candidate.video.id === task.video.id);
+          if (queued) queued.background = false;
+        }
+        continue;
+      }
       queuedVideoIds.add(task.video.id);
       analysisQueue.push(task);
     }
@@ -954,8 +1091,8 @@ export function createRecommendationFeedService({
 
   /**
    * 建立/刷新全库升级列表：把当前媒体模式下所有"还没拿到当前分析器结果"的影片排进待升级队列。
-   * 之前的实现只在 getFeed 里给当前页 8 部排队，队列一空就彻底停下，
-   * 于是版本升级后剩下的大部分影片永远不会被重算。
+   * 只由 startLibraryUpgrade（用户在刷片页或后台任务卡片里显式点"升级全库片段"）调用：
+   * 全库重算是几百部影片 × 十几个 ffmpeg 探针的长尾任务，不能绑在"打开刷片页"上自动跑。
    */
   const refreshUpgradeSweep = ({ mode, config, scan, store, cache }) => {
     const rootIds = new Set(scan.roots.filter((item) => modeMatchesRoot(item.root, mode)).map((item) => item.root.id));
@@ -964,11 +1101,11 @@ export function createRecommendationFeedService({
       .filter((video) => rootIds.has(video.mediaRootId))
       .filter((video) => !cache.feedback[video.id]?.dismissed)
       .filter((video) => needsAnalysis(video, cache.segments[video.id], unanalyzable));
-    upgradeSweep = { mode, config, scan, store, cache, videos, index: 0 };
+    upgradeSweep = { mode, config, scan, store, cache, videos, index: 0, startedAt: Date.now() };
     return videos.length;
   };
 
-  /** 队列空了就从升级列表继续补一批；列表取完则升级结束。 */
+  /** 队列空了就从升级列表继续补一批（标记 background：这批要在播放时让路）；列表取完则升级结束。 */
   const refillAnalysisQueue = () => {
     if (!upgradeSweep) return;
     const { config, scan, store, cache, videos } = upgradeSweep;
@@ -977,10 +1114,34 @@ export function createRecommendationFeedService({
       const video = videos[upgradeSweep.index];
       upgradeSweep.index += 1;
       if (queuedVideoIds.has(video.id)) continue;
-      batch.push({ config, scan, store, video, feedback: cache.feedback[video.id] });
+      batch.push({ config, scan, store, video, feedback: cache.feedback[video.id], background: true });
     }
     if (upgradeSweep.index >= videos.length) upgradeSweep = null;
     if (batch.length) queueAnalysis(batch);
+  };
+
+  const buildStatus = async () => {
+    const [cache, scan] = await Promise.all([loadCache(), scanMediaRoots()]);
+    // 升级列表里还没排进内存队列的部分也算"待处理"，否则进度会停在队列清空的那一瞬间。
+    const sweepBacklog = upgradeSweep ? upgradeSweep.videos.length - upgradeSweep.index : 0;
+    const queued = queuedVideoIds.size + sweepBacklog;
+    return {
+      ...summarizeAnalysis({
+        segments: cache.segments,
+        scan,
+        mode: activeMode,
+        queued,
+        analyzing: isAnalyzing,
+        active: Array.from(activeAnalyses.values()),
+        unanalyzable: unanalyzableVideoIds(scan),
+      }),
+      paused: analysisPaused,
+      // 暂停/让路都必须让界面说得出原因，否则看起来就是"卡住了"。
+      yieldReason: analysisPaused || !analysisQueue.length ? "" : yieldReasonFor(analysisQueue[0]),
+      upgrade: upgradeSweep
+        ? { mode: upgradeSweep.mode, total: upgradeSweep.videos.length, done: upgradeSweep.index, startedAt: upgradeSweep.startedAt }
+        : null,
+    };
   };
 
   return {
@@ -1077,6 +1238,7 @@ export function createRecommendationFeedService({
     },
     async getFeed({ mode, cursor = 0, limit = 8, seed = "" }) {
       const normalizedMode = mode === "special" ? "special" : "anime";
+      activeMode = normalizedMode;
       const [config, scan, cache, store] = await Promise.all([
         loadConfig(), scanMediaRoots(), loadCache(), loadStoreSnapshot(),
       ]);
@@ -1173,27 +1335,20 @@ export function createRecommendationFeedService({
           series: buildSeriesEntries(video, modeVideos, 4),
         };
       });
-      // 当前页优先立刻排队；同时确保全库升级在进行（不只是用户翻到的那一页）。
+      // 当前页优先立刻排队。全库升级不在这里启动：那是一次几百部影片的长尾重算，
+      // 必须由用户显式发起（startLibraryUpgrade），否则"打开刷片页"就等于把整机 CPU 占满。
       const unanalyzable = unanalyzableVideoIds(scan);
       queueAnalysis(page
         .map((item) => item.video)
         .filter((video) => needsAnalysis(video, cache.segments[video.id], unanalyzable))
         .map((video) => ({ config, scan, store, video, feedback: cache.feedback[video.id] })));
-      if (!upgradeSweep || upgradeSweep.mode !== normalizedMode) {
-        refreshUpgradeSweep({ mode: normalizedMode, config, scan, store, cache });
-      }
       return {
         version: 1,
         mode: normalizedMode,
         items,
         nextCursor: page.length ? String(start + page.length) : null,
-        analysis: summarizeAnalysis({
-          segments: cache.segments,
-          queued: queuedVideoIds.size,
-          analyzing: isAnalyzing,
-          active: Array.from(activeAnalyses.values()),
-          unanalyzable,
-        }),
+        // 与 /api/recommendations/status 同一口径：暂停/让路/升级进度都要在刷片页头部看得到。
+        analysis: await buildStatus(),
       };
     },
 
@@ -1242,17 +1397,60 @@ export function createRecommendationFeedService({
       return { ok: true, feedback };
     },
 
-    async getStatus() {
-      const [cache, scan] = await Promise.all([loadCache(), scanMediaRoots()]);
-      // 升级列表里还没排进内存队列的部分也算"待处理"，否则进度会停在队列清空的那一瞬间。
-      const sweepBacklog = upgradeSweep ? upgradeSweep.videos.length - upgradeSweep.index : 0;
-      return summarizeAnalysis({
-        segments: cache.segments,
-        queued: queuedVideoIds.size + sweepBacklog,
-        analyzing: isAnalyzing,
-        active: Array.from(activeAnalyses.values()),
-        unanalyzable: unanalyzableVideoIds(scan),
-      });
+    async getStatus({ mode } = {}) {
+      const normalizedMode = mode === "special" ? "special" : mode === "anime" ? "anime" : null;
+      if (normalizedMode) activeMode = normalizedMode;
+      return buildStatus();
+    },
+
+    /**
+     * 显式启动全库片段升级（几百部影片的长尾重算，见 refreshUpgradeSweep）。
+     * 进入刷片页只分析当前页，全库升级必须由用户主动发起，这样才能暂停、取消、并在播放时让路。
+     */
+    async startLibraryUpgrade({ mode } = {}) {
+      const normalizedMode = mode === "special" ? "special" : "anime";
+      activeMode = normalizedMode;
+      const [config, scan, cache, store] = await Promise.all([
+        loadConfig(), scanMediaRoots(), loadCache(), loadStoreSnapshot(),
+      ]);
+      analysisPaused = false;
+      const total = refreshUpgradeSweep({ mode: normalizedMode, config, scan, store, cache });
+      refillAnalysisQueue();
+      return { ok: true, total, ...(await buildStatus()) };
+    },
+
+    /** 暂停：中断正在跑的探针，队列和升级列表原地保留，恢复后从队首继续。 */
+    async pauseAnalyses() {
+      if (!analysisPaused) {
+        analysisPaused = true;
+        clearDrainRetry();
+        // 只"不再开新的"不够：用户点暂停时 CPU 还在被 ffmpeg 占着，必须把当前探针中断掉。
+        runController?.abort();
+      }
+      await settleRunningPass();
+      return buildStatus();
+    },
+
+    async resumeAnalyses() {
+      analysisPaused = false;
+      void drainQueue();
+      return buildStatus();
+    },
+
+    /**
+     * 取消：丢掉内存队列与升级列表，并中断正在跑的探针。
+     * 与"暂停"的区别是这些影片之后要靠重新发起升级才会被分析（失败项仍走重试入口）。
+     */
+    async cancelAnalyses() {
+      analysisPaused = false;
+      clearDrainRetry();
+      // 换 runId：被中断的在跑任务不能把自己塞回队列，否则取消完又冒出来继续烧 CPU。
+      analysisRunId += 1;
+      runController?.abort();
+      for (const task of analysisQueue.splice(0, analysisQueue.length)) queuedVideoIds.delete(task.video.id);
+      upgradeSweep = null;
+      await settleRunningPass();
+      return buildStatus();
     },
 
     /**
@@ -1274,9 +1472,11 @@ export function createRecommendationFeedService({
         recommendationStore.saveRecommendationSegment(videoId, next);
         retriedVideoIds.add(videoId);
       }
-      // 丢弃旧升级列表，让下一次 getFeed 用最新缓存重建（其中不该再有这些影片）。
+      // 丢弃旧升级列表，让下一次显式升级用最新缓存重建（其中不该再有这些影片）。
       upgradeSweep = null;
       if (retriedVideoIds.size) {
+        // 用户既然点了重试，就不要再让"已暂停"把这次重试挡住。
+        analysisPaused = false;
         const [config, scan, store] = await Promise.all([loadConfig(), scanMediaRoots(), loadStoreSnapshot()]);
         const unanalyzable = unanalyzableVideoIds(scan);
         queueAnalysis(scan.videos

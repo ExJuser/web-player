@@ -57,6 +57,13 @@ function createHarness(overrides = {}) {
     canDeleteCurrentPhoto: false,
     goHome: record("goHome"),
     goRecommendationFeed: record("goRecommendationFeed"),
+    retryRecommendationAnalysis: record("retryRecommendationAnalysis"),
+    failedRecommendationAnalysisCount: 0,
+    startRecommendationUpgrade: record("startRecommendationUpgrade"),
+    recommendationUpgradeCount: 0,
+    toggleRecommendationAnalysisPause: record("toggleRecommendationAnalysisPause"),
+    isRecommendationAnalysisPaused: false,
+    hasRecommendationAnalysisWork: false,
     goExplore: record("goExplore"),
     goExploreSection: record("goExploreSection"),
     goCreativeFeature: record("goCreativeFeature"),
@@ -192,6 +199,28 @@ test("capability guards explain why a command is unavailable", () => {
   const aiOff = new Map(createAppCommands(createHarness({ ...withVideo, isAiConfigured: false }).context).map((command) => [command.id, command]));
   assert.equal(aiOff.get("player.ai.summary").disabledReason, "未配置 DEEPSEEK_API_KEY");
   assert.equal(aiOff.get("player.ai.panel").disabledReason, "未配置 DEEPSEEK_API_KEY");
+});
+
+test("feed analysis commands stay listed with a state-aware reason", () => {
+  const idle = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
+  assert.equal(idle.get("feed.retry-failed-analysis").disabledReason, "当前没有分析失败的影片");
+  assert.equal(idle.get("feed.upgrade-library").disabledReason, "当前媒体模式没有需要升级的影片");
+  assert.equal(idle.get("feed.toggle-analysis").title, "刷片 · 暂停片段分析");
+  assert.equal(idle.get("feed.toggle-analysis").disabledReason, "当前没有正在进行的片段分析");
+
+  const running = createHarness({
+    failedRecommendationAnalysisCount: 2,
+    recommendationUpgradeCount: 40,
+    isRecommendationAnalysisPaused: true,
+    hasRecommendationAnalysisWork: true,
+  });
+  const byId = new Map(createAppCommands(running.context).map((command) => [command.id, command]));
+  assert.equal(byId.get("feed.upgrade-library").disabledReason, undefined);
+  assert.equal(byId.get("feed.toggle-analysis").title, "刷片 · 继续片段分析");
+  assert.equal(byId.get("feed.toggle-analysis").disabledReason, undefined);
+  running.run("feed.upgrade-library");
+  running.run("feed.toggle-analysis");
+  assert.deepEqual(running.calls, [["startRecommendationUpgrade"], ["toggleRecommendationAnalysisPause"]]);
 });
 
 test("photo commands follow the current album and viewing context", () => {

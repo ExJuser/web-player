@@ -239,7 +239,8 @@ function createUnknownPlayability(reason = "尚未探测媒体兼容性。") {
   };
 }
 
-export async function probeMediaFile(runProcess, filePath) {
+/** `options` 透传给 runProcess（`signal` 用于让可暂停/可取消的后台分析中断这次探测）。 */
+export async function probeMediaFile(runProcess, filePath, options = {}) {
   const raw = await runProcess("ffprobe", [
     "-v",
     "error",
@@ -248,7 +249,7 @@ export async function probeMediaFile(runProcess, filePath) {
     "-show_format",
     "-show_streams",
     filePath,
-  ]);
+  ], options);
   return JSON.parse(raw || "{}");
 }
 

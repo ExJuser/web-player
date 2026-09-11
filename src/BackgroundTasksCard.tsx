@@ -28,6 +28,11 @@ export type BackgroundTasksCardProps = {
   onOpenDuplicateDetection: () => void;
   onOpenRecommendationAnalysis: () => void;
   onRetryRecommendationAnalysis: () => void;
+  /** 显式发起全库片段升级（打开刷片页只分析当前页）。 */
+  onStartRecommendationUpgrade: () => void;
+  /** 暂停/继续片段分析，按当前状态切换。 */
+  onToggleRecommendationAnalysisPause: () => void;
+  onCancelRecommendationAnalysis: () => void;
   mediaRoots: LocalMediaRoot[];
   downloads: MediaDownloadItem[];
   downloadMonitorStatus: "idle" | "loading" | "ready" | "unavailable" | "error";
@@ -52,6 +57,9 @@ export function BackgroundTasksCard({
   onOpenDuplicateDetection,
   onOpenRecommendationAnalysis,
   onRetryRecommendationAnalysis,
+  onStartRecommendationUpgrade,
+  onToggleRecommendationAnalysisPause,
+  onCancelRecommendationAnalysis,
   mediaRoots,
   downloads,
   downloadMonitorStatus,
@@ -175,14 +183,33 @@ export function BackgroundTasksCard({
     const outdated = recommendationAnalysis.outdated ?? 0;
     const failed = recommendationAnalysis.failed ?? 0;
     const unavailable = recommendationAnalysis.unavailable ?? 0;
+    const paused = Boolean(recommendationAnalysis.paused);
+    const yieldReason = recommendationAnalysis.yieldReason ?? "";
+    // 让路只说"原因"，不说"暂停"：用户没点过暂停，但 CPU 确实闲着，界面必须讲清楚是谁在占。
+    const statusText = paused
+      ? "已暂停"
+      : recommendationAnalysis.analyzing
+        ? "深度分析中"
+        : yieldReason
+          ? "让路中"
+          : recommendationAnalysis.queued
+            ? "等待分析"
+            : "待升级";
     rows.unshift({
       id: "recommendation-analysis", title: "刷片推荐深度分析", kind: "刷片推荐",
-      state: recommendationAnalysis.analyzing ? "downloading" : "queued",
-      status: recommendationAnalysis.analyzing ? "深度分析中" : "等待分析",
+      state: recommendationAnalysis.analyzing ? "downloading" : paused ? "paused" : "queued",
+      status: statusText,
       meta: [
-        recommendationAnalysis.analyzing
-          ? `正在提取画面、声音与字幕信号 · ${activeCount} 部并行处理 · ${waitingCount} 部等待`
-          : `${waitingCount} 部影片等待处理`,
+        paused
+          ? `已暂停 · ${waitingCount} 部等待 · 点"继续分析"接着跑`
+          : yieldReason === "playback"
+            ? "正在播放，全库升级自动让路；停止播放后继续"
+            : yieldReason === "other-task"
+              ? "其他后台任务进行中，分析自动让路"
+              : recommendationAnalysis.analyzing
+                ? `正在提取画面、声音与字幕信号 · ${activeCount} 部并行处理 · ${waitingCount} 部等待`
+                : `${waitingCount} 部影片等待处理`,
+        !recommendationAnalysis.upgrade && outdated ? `${outdated} 部还没拿到片段池，可升级全库片段` : "",
         failed ? `${failed} 部失败待重试` : "",
         unavailable ? `${unavailable} 部所在目录未绑定本机路径，无法分析` : "",
       ].filter(Boolean).join(" · "),
@@ -318,10 +345,23 @@ export function BackgroundTasksCard({
                   <button className="secondary-button" type="button" onClick={onCancelDuplicateDetection}>取消任务</button>
                 </div>
               ) : null}
-              {row.taskType === "recommendation" ? (
+              {row.taskType === "recommendation" && recommendationAnalysis ? (
                 <div className="dialog-actions">
-                  {recommendationAnalysis?.failed ? (
+                  {recommendationAnalysis.failed ? (
                     <button className="secondary-button" type="button" onClick={onRetryRecommendationAnalysis}>重试失败项</button>
+                  ) : null}
+                  {recommendationAnalysis.paused || recommendationAnalysis.analyzing || recommendationAnalysis.queued ? (
+                    <button className="secondary-button" type="button" onClick={onToggleRecommendationAnalysisPause}>
+                      {recommendationAnalysis.paused ? "继续分析" : "暂停分析"}
+                    </button>
+                  ) : null}
+                  {recommendationAnalysis.analyzing || recommendationAnalysis.queued || recommendationAnalysis.upgrade ? (
+                    <button className="secondary-button" type="button" onClick={onCancelRecommendationAnalysis}>取消分析</button>
+                  ) : null}
+                  {!recommendationAnalysis.upgrade && !recommendationAnalysis.paused && !recommendationAnalysis.analyzing && !recommendationAnalysis.queued && recommendationAnalysis.outdated > 0 ? (
+                    <button className="secondary-button" type="button" onClick={onStartRecommendationUpgrade}>
+                      升级全库片段（{recommendationAnalysis.outdated} 部）
+                    </button>
                   ) : null}
                   <button className="secondary-button" type="button" onClick={onOpenRecommendationAnalysis}>进入刷片</button>
                 </div>

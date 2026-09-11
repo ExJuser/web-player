@@ -306,6 +306,31 @@ button {
   margin: 0;
 }
 
+/* 刷片页头部的分析控制：小尺寸按钮挤进常驻信息轨，不覆盖视频画面、不新增一行。 */
+.recommendation-feed-header p .recommendation-feed-analysis-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 2px 9px;
+  border: 1px solid rgba(223, 231, 230, 0.16);
+  border-radius: var(--radius-pill);
+  background: rgba(120, 174, 181, 0.12);
+  color: var(--feed-paper);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.recommendation-feed-header p .recommendation-feed-analysis-button:hover,
+.recommendation-feed-header p .recommendation-feed-analysis-button:focus-visible {
+  border-color: var(--feed-beam);
+  background: rgba(120, 174, 181, 0.22);
+  outline: none;
+}
+
 .recommendation-feed-scroll {
   min-height: 0;
   overflow-x: hidden;
@@ -769,9 +794,11 @@ button {
 
 .app-shell.theme-light .recommendation-feed-actions button,
 .app-shell.theme-light .recommendation-feed-state button,
+.app-shell.theme-light .recommendation-feed-header p .recommendation-feed-analysis-button,
 .app-shell.theme-light .recommendation-feed-volume,
 :root[data-theme="light"] .recommendation-feed-actions button,
 :root[data-theme="light"] .recommendation-feed-state button,
+:root[data-theme="light"] .recommendation-feed-header p .recommendation-feed-analysis-button,
 :root[data-theme="light"] .recommendation-feed-volume {
   border-color: rgba(23, 33, 42, 0.14);
   background: #e9eeee;

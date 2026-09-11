@@ -52,27 +52,40 @@ export type RecommendationOpenVideo = {
   duration: number;
 };
 
+/**
+ * 刷片片段分析状态。分析拆成两档：
+ * - 打开刷片页只分析当前页的那几部（前台，只在已有其他 ffmpeg 任务时让路）；
+ * - 全库升级是几百部影片的长尾任务，必须由用户显式发起，可暂停/继续/取消，播放中自动让路。
+ */
+export type RecommendationAnalysisState = {
+  /** 已按当前分析器口径产出片段池的影片数（当前媒体模式内）。 */
+  analyzed: number;
+  /** 还需要（重新）分析才能拿到片段池的影片数，含从未分析过的影片。 */
+  outdated: number;
+  /** 分析失败并处于退避重试中的影片数。 */
+  failed: number;
+  /** 所在目录服务端读不到（浏览器授权目录未绑定本机路径）、重试也不会成功的影片数。 */
+  unavailable: number;
+  queued: number;
+  analyzing: boolean;
+  active: Array<{ title: string; startedAt: number }>;
+  /** 用户手动暂停：队列与升级列表原地保留，恢复后继续。 */
+  paused: boolean;
+  /** 非空表示正在给播放或其他后台任务让路，界面必须说明原因，否则看起来像卡住了。 */
+  yieldReason: "" | "playback" | "other-task";
+  /** 正在进行的全库升级；没有显式发起过（或已跑完/取消）时为 null。 */
+  upgrade: { mode: HomeMediaMode; total: number; done: number; startedAt: number } | null;
+};
+
 export type RecommendationFeedResponse = {
   version: number;
   mode: HomeMediaMode;
   items: RecommendationFeedItem[];
   nextCursor: string | null;
-  analysis: {
-    /** 已按当前分析器口径产出片段池的影片数。 */
-    analyzed: number;
-    /** 仍是旧分析口径、需要重新分析才能拿到片段池的影片数。 */
-    outdated: number;
-    /** 分析失败并处于退避重试中的影片数。 */
-    failed: number;
-    /** 所在目录服务端读不到（浏览器授权目录未绑定本机路径）、重试也不会成功的影片数。 */
-    unavailable: number;
-    queued: number;
-    analyzing: boolean;
-    active: Array<{ title: string; startedAt: number }>;
-  };
+  analysis: RecommendationAnalysisState;
 };
 
-export type RecommendationAnalysisState = RecommendationFeedResponse["analysis"];
+export type RecommendationAnalysisAction = "upgrade" | "pause" | "resume" | "cancel";
 
 export function loadRecommendationFeed(mode: HomeMediaMode, cursor?: string | null, sessionSeed?: string) {
   const params = new URLSearchParams({ mode, limit: "8" });
@@ -81,8 +94,23 @@ export function loadRecommendationFeed(mode: HomeMediaMode, cursor?: string | nu
   return fetchLocalJson<RecommendationFeedResponse>(`/api/recommendations/feed?${params}`);
 }
 
-export function loadRecommendationFeedStatus() {
-  return fetchLocalJson<RecommendationAnalysisState>("/api/recommendations/status");
+export function loadRecommendationFeedStatus(mode?: HomeMediaMode) {
+  const query = mode ? `?mode=${encodeURIComponent(mode)}` : "";
+  return fetchLocalJson<RecommendationAnalysisState>(`/api/recommendations/status${query}`);
+}
+
+/**
+ * 显式控制刷片分析：
+ * - upgrade：按当前媒体模式建立全库升级列表并开始分析；
+ * - pause/resume：中断/继续正在跑的探针，队列原地保留；
+ * - cancel：丢掉队列与升级列表（这些影片之后要重新发起升级才会被分析）。
+ * 返回控制后的最新状态，客户端据此直接刷新界面，不必等下一次轮询。
+ */
+export function controlRecommendationAnalysis(action: RecommendationAnalysisAction, mode?: HomeMediaMode) {
+  return fetchLocalJson<RecommendationAnalysisState>("/api/recommendations/analysis", {
+    method: "POST",
+    body: JSON.stringify({ action, ...(mode ? { mode } : {}) }),
+  });
 }
 
 /** 手动重试分析失败的影片：清掉失败标记并立刻重新排队。 */
