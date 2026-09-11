@@ -71,6 +71,7 @@ import { usePlayerVolumeController } from "./usePlayerVolumeController";
 import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
+import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
 import type { CacheStatusItem } from "./cacheStatusUtils";
 import { useProgressFavoritesController } from "./useProgressFavoritesController";
 import { useRatingDialog } from "./useRatingDialog";
@@ -3044,7 +3045,9 @@ export default function App() {
     () => getVisiblePhotoThumbnails(selectedPhotoAlbum, currentPhotoIndex, photoThumbnailWindowSize),
     [currentPhotoIndex, selectedPhotoAlbum],
   );
-  usePhotoObjectUrls({
+  // 每次自增都会让 usePhotoObjectUrls 重新读取当前图片：读不到时可以点"重新加载"，不必整页刷新。
+  const [photoUrlRetryToken, setPhotoUrlRetryToken] = useState(0);
+  const { photoImageLoadFailures } = usePhotoObjectUrls({
     activeView,
     currentPhotoIndex,
     decodedPhotoImageIdsRef,
@@ -3056,6 +3059,7 @@ export default function App() {
     photoObjectUrlMetadataRef,
     photoObjectUrls,
     photoObjectUrlsRef,
+    retryToken: photoUrlRetryToken,
     selectedPhotoAlbum,
     setPhotoObjectUrls,
     viewerScrollDirectionRef: photoViewerScrollDirectionRef,
@@ -6730,6 +6734,8 @@ export default function App() {
       setPhotoObjectUrls({});
     }
     if (ids.includes("photo-runtime-previews")) clearPhotoPreviewCache();
+    // 解码失败标记也是缓存的一部分：清运行时缓存时一并清掉，否则"图片可能已损坏"会一直粘着。
+    if (ids.includes("photo-runtime-object-urls") || ids.includes("photo-runtime-previews")) clearAllPhotoDecodeFailures();
   }, []);
 
   const {
@@ -7421,6 +7427,12 @@ export default function App() {
       : duplicateDetectionMessage;
   const currentPhoto = selectedPhotoAlbum?.images[currentPhotoIndex] ?? null;
   const currentPhotoUrl = getPhotoImageUrl(currentPhoto);
+  const isCurrentPhotoUnavailable = Boolean(currentPhoto && !currentPhotoUrl && photoImageLoadFailures.has(currentPhoto.id));
+  const retryCurrentPhotoLoad = useCallback(() => {
+    // 顺带清掉解码失败标记：重试时它不该继续把这张图钉成"已损坏"。
+    if (currentPhoto) clearPhotoDecodeFailure(currentPhoto);
+    setPhotoUrlRetryToken((token) => token + 1);
+  }, [currentPhoto]);
   const currentVideoMetadataRows = currentVideo ? createVideoMetadataRows(currentVideo) : [];
   const currentVideoSummaryFallbackText = isPrivacyMode
     ? "正在播放：推荐视频"
@@ -8257,6 +8269,9 @@ export default function App() {
               currentIndex={currentPhotoIndex}
               currentPhoto={currentPhoto}
               currentPhotoUrl={currentPhotoUrl}
+              currentPhotoLoadFailed={isCurrentPhotoUnavailable}
+              failedImageIds={photoImageLoadFailures}
+              onRetryLoad={retryCurrentPhotoLoad}
               isCoverCurrent={Boolean(currentPhoto && photoAlbumCoverPreferences[selectedPhotoAlbum.id] === currentPhoto.id)}
               isContinuousReading={isPhotoContinuousReading}
               isCompleted={Boolean(photoAlbumProgress[selectedPhotoAlbum.id]?.completed)}

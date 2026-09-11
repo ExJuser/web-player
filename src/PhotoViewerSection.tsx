@@ -12,6 +12,10 @@ type PhotoViewerSectionProps = {
   currentIndex: number;
   currentPhoto: PhotoAlbumImage | null;
   currentPhotoUrl: string;
+  /** 当前图片读取失败（不是"图集里没有图"）。 */
+  currentPhotoLoadFailed: boolean;
+  /** 读取失败的图片 id 集合，用于竖向阅读逐页如实显示。 */
+  failedImageIds: ReadonlySet<string>;
   isCoverCurrent: boolean;
   isCompleted: boolean;
   statusMessage?: string;
@@ -35,6 +39,7 @@ type PhotoViewerSectionProps = {
   onMarkCompleted: () => void;
   onMoveAlbum: (delta: number) => void;
   onMove: (delta: number) => void;
+  onRetryLoad: () => void;
   onReadingModeChange: (isContinuous: boolean) => void;
   onPageGapChange: (pageGap: PhotoContinuousPageGap) => void;
   onReaderBackgroundChange: (background: PhotoReaderBackground) => void;
@@ -68,6 +73,8 @@ export function PhotoViewerSection({
   currentIndex,
   currentPhoto,
   currentPhotoUrl,
+  currentPhotoLoadFailed,
+  failedImageIds,
   isCoverCurrent,
   isCompleted,
   statusMessage,
@@ -91,6 +98,7 @@ export function PhotoViewerSection({
   onMarkCompleted,
   onMoveAlbum,
   onMove,
+  onRetryLoad,
   onReadingModeChange,
   onPageGapChange,
   onReaderBackgroundChange,
@@ -186,6 +194,7 @@ export function PhotoViewerSection({
         <PhotoContinuousReader
           album={album}
           currentIndex={currentIndex}
+          failedImageIds={failedImageIds}
           getImageUrl={getImageUrl}
           key={album.id}
           onCurrentImageChange={onSelectImage}
@@ -198,6 +207,8 @@ export function PhotoViewerSection({
           currentIndex={currentIndex}
           currentPhoto={currentPhoto}
           currentPhotoUrl={currentPhotoUrl}
+          currentPhotoLoadFailed={currentPhotoLoadFailed}
+          onRetryLoad={onRetryLoad}
           imageCount={album.images.length}
           zoom={zoom}
           fitMode={singleFitMode}

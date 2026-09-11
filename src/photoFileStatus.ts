@@ -34,3 +34,19 @@ export function hasCachedPhotoDecodeFailure(image: PhotoAlbumImage) {
 export function cachePhotoDecodeFailure(image: PhotoAlbumImage) {
   failedPhotoKeys.add(getPhotoFailureKey(image));
 }
+
+/**
+ * 清掉某张图的解码失败标记。
+ *
+ * 这个标记是模块级缓存，拿到新的 object URL 时说明又读到了文件、值得重新尝试解码，
+ * 必须顺手清掉；否则一次瞬时失败会在这个会话里永久显示"图片文件可能已损坏"，
+ * 重新进入图集、刷新扫描都没用，只能整页 F5。
+ */
+export function clearPhotoDecodeFailure(image: PhotoAlbumImage) {
+  failedPhotoKeys.delete(getPhotoFailureKey(image));
+}
+
+/** 清掉全部解码失败标记（清缓存/重新扫描时调用）。 */
+export function clearAllPhotoDecodeFailures() {
+  failedPhotoKeys.clear();
+}

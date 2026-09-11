@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getPhotoImageFileFromDirectory } from "./photoAlbumScan";
+import { clearPhotoDecodeFailure } from "./photoFileStatus";
 import { prunePhotoObjectUrlCache, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import {
   buildPhotoViewerLoadPlan,
@@ -27,6 +28,8 @@ type UsePhotoObjectUrlsParams = {
   photoObjectUrlMetadataRef: MutableRef<PhotoObjectUrlCacheMetadata>;
   photoObjectUrls: Record<string, string>;
   photoObjectUrlsRef: MutableRef<Record<string, string>>;
+  /** 每次自增都会重跑读取：用于"重新加载"这类重试，不必整页刷新。 */
+  retryToken: number;
   selectedPhotoAlbum: PhotoAlbum | null;
   setPhotoObjectUrls: (urls: Record<string, string>) => void;
   viewerScrollDirectionRef: MutableRef<-1 | 0 | 1>;
@@ -44,6 +47,7 @@ export function usePhotoObjectUrls({
   photoObjectUrlMetadataRef,
   photoObjectUrls,
   photoObjectUrlsRef,
+  retryToken,
   selectedPhotoAlbum,
   setPhotoObjectUrls,
   viewerScrollDirectionRef,
@@ -51,6 +55,9 @@ export function usePhotoObjectUrls({
   const viewerPositionRef = useRef<PhotoViewerPosition | null>(null);
   const viewerObjectUrlIdsRef = useRef<{ albumId: string; imageIds: Set<string> } | null>(null);
   const loadRunIdRef = useRef(0);
+  // 读取失败的图片 id：阅读页/单页舞台据此把"加载中…"换成如实的"暂时无法读取"，
+  // 而不是永远转圈，也不是把"读不到"说成"没有可显示的图片"。
+  const [photoImageLoadFailures, setPhotoImageLoadFailures] = useState<ReadonlySet<string>>(() => new Set());
   const [isPageVisible, setIsPageVisible] = useState(() => document.visibilityState !== "hidden");
 
   useEffect(() => {
@@ -131,6 +138,14 @@ export function usePhotoObjectUrls({
       }
       if (image.file) {
         nextUrls[id] = URL.createObjectURL(image.file);
+        // 又有可用的 URL 了：清掉旧的解码失败标记，让它重新获得一次解码机会。
+        clearPhotoDecodeFailure(image);
+        setPhotoImageLoadFailures((current) => {
+          if (!current.has(image.id)) return current;
+          const next = new Set(current);
+          next.delete(image.id);
+          return next;
+        });
         const now = Date.now();
         photoObjectUrlAccessRef.current[id] = now;
         photoObjectUrlMetadataRef.current[id] = { bytes: image.file.size, createdAt: now, decoded: false, lastAccessedAt: now };
@@ -170,8 +185,26 @@ export function usePhotoObjectUrls({
       if (photoImageFilePromisesRef.current[image.id] === filePromise) {
         delete photoImageFilePromisesRef.current[image.id];
       }
-      if (isStaleRun() || !file || photoObjectUrlsRef.current[image.id]) return;
+      if (isStaleRun()) return;
+      if (!file) {
+        // 读不到就如实记下来：以前这里直接 return，界面只能一直显示"加载中…"。
+        setPhotoImageLoadFailures((current) => {
+          if (current.has(image.id)) return current;
+          const next = new Set(current);
+          next.add(image.id);
+          return next;
+        });
+        return;
+      }
+      if (photoObjectUrlsRef.current[image.id]) return;
       const url = URL.createObjectURL(file);
+      clearPhotoDecodeFailure(image);
+      setPhotoImageLoadFailures((current) => {
+        if (!current.has(image.id)) return current;
+        const next = new Set(current);
+        next.delete(image.id);
+        return next;
+      });
       if (isStaleRun()) {
         URL.revokeObjectURL(url);
         return;
@@ -223,6 +256,7 @@ export function usePhotoObjectUrls({
     photoObjectUrlMetadataRef,
     photoObjectUrlsRef,
     isPageVisible,
+    retryToken,
     selectedPhotoAlbum,
     setPhotoObjectUrls,
     viewerScrollDirectionRef,
@@ -271,4 +305,6 @@ export function usePhotoObjectUrls({
       decodedPhotoImageIdsRef.current.clear();
     };
   }, [decodedPhotoImageIdsRef, photoObjectUrlAccessRef, photoObjectUrlMetadataRef, photoObjectUrlsRef]);
+
+  return { photoImageLoadFailures };
 }

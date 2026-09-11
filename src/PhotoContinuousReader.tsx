@@ -13,6 +13,8 @@ import type { PhotoAlbum, PhotoAlbumImage } from "./playerTypes";
 type PhotoContinuousReaderProps = {
   album: PhotoAlbum;
   currentIndex: number;
+  /** 读取失败的图片 id：让对应页如实显示"暂时无法读取"，而不是一直"加载中…"。 */
+  failedImageIds: ReadonlySet<string>;
   getImageUrl: (image: PhotoAlbumImage) => string;
   onCurrentImageChange: (image: PhotoAlbumImage) => void;
   onScrollDirectionChange: (direction: -1 | 0 | 1) => void;
@@ -37,6 +39,8 @@ type ContinuousViewportAnchor = {
 type PhotoContinuousPageProps = {
   image: PhotoAlbumImage;
   imageUrl: string;
+  /** 这张图已经读取失败（不是"还在加载"）。 */
+  hasLoadFailed: boolean;
   isNearActive: boolean;
   pageRefCallback: (node: HTMLDivElement | null, index: number) => void;
   onContentChange: () => void;
@@ -47,6 +51,7 @@ type PhotoContinuousPageProps = {
 const PhotoContinuousPage = memo(function PhotoContinuousPage({
   image,
   imageUrl,
+  hasLoadFailed,
   isNearActive,
   pageRefCallback,
   onContentChange,
@@ -84,6 +89,12 @@ const PhotoContinuousPage = memo(function PhotoContinuousPage({
           <span>{getPhotoDecodeFailureMessage(image)}</span>
           <small>{image.name}</small>
         </div>
+      ) : hasLoadFailed ? (
+        // 读不到文件时如实说明；以前这里一直显示"加载中…"，用户只能干等。
+        <div className="photo-file-error" role="status">
+          <strong>图片暂时无法读取</strong>
+          <small>{image.name}</small>
+        </div>
       ) : !imageUrl ? (
         <span>加载中…</span>
       ) : !isLoaded && isLargeFile ? (
@@ -96,6 +107,7 @@ const PhotoContinuousPage = memo(function PhotoContinuousPage({
 export function PhotoContinuousReader({
   album,
   currentIndex,
+  failedImageIds,
   getImageUrl,
   onCurrentImageChange,
   onScrollDirectionChange,
@@ -319,6 +331,7 @@ export function PhotoContinuousReader({
               key={image.id}
               image={image}
               imageUrl={getImageUrl(image)}
+              hasLoadFailed={failedImageIds.has(image.id)}
               isNearActive={Math.abs(image.index - currentIndex) <= 2}
               pageRefCallback={registerPageRef}
               onContentChange={updateReadingProgress}

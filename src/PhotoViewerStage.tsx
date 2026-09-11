@@ -22,12 +22,15 @@ type PhotoViewerStageProps = {
   currentIndex: number;
   currentPhoto: PhotoAlbumImage | null;
   currentPhotoUrl: string;
+  currentPhotoLoadFailed: boolean;
   imageCount: number;
   zoom: number;
   fitMode: PhotoSingleFitMode;
   onZoomChange: (zoom: number) => void;
   onFitModeChange: (fitMode: PhotoSingleFitMode) => void;
   onMove: (delta: number) => void;
+  /** 重新读取当前图片：读不到时用户不必整页刷新。 */
+  onRetryLoad: () => void;
 };
 
 const minPhotoZoom = 1;
@@ -43,12 +46,14 @@ export function PhotoViewerStage({
   currentIndex,
   currentPhoto,
   currentPhotoUrl,
+  currentPhotoLoadFailed,
   imageCount,
   zoom,
   fitMode,
   onZoomChange,
   onFitModeChange,
   onMove,
+  onRetryLoad,
 }: PhotoViewerStageProps) {
   const [pan, setPan] = useState<PhotoPan>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -315,6 +320,16 @@ export function PhotoViewerStage({
             <span className="photo-load-status warning"><LoaderCircle size={15} className="spin-icon" />超大文件（{formatPhotoFileSize(currentPhoto.size)}），加载可能需要较长时间</span>
           ) : null}
         </div>
+      ) : currentPhotoLoadFailed && currentPhoto ? (
+        // 图集里有这张图、只是一直读不到：以前这里显示"没有可显示的图片"，把"读不到"说成"没有"，
+        // 也不给任何重试入口（只能整页 F5）。
+        <div className="photo-file-error" role="status">
+          <strong>图片暂时无法读取</strong>
+          <span>{currentPhoto.name}</span>
+          <button type="button" className="secondary-button" onClick={onRetryLoad}>重新加载</button>
+        </div>
+      ) : currentPhoto ? (
+        <div className="photo-empty-state">正在读取图片…</div>
       ) : (
         <div className="photo-empty-state">没有可显示的图片</div>
       )}
