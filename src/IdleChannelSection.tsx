@@ -1,4 +1,4 @@
-import { ArrowLeft, Cast, Pause, Play, Radio, RotateCcw, SkipForward, Star, Tag, UserRound, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Cast, Film, Pause, Play, Radio, RotateCcw, SkipForward, Star, Tag, UserRound } from "lucide-react";
 import type { IdleChannelController } from "./useIdleChannelController";
 import { idleQueueTarget } from "./idleChannelQueue";
 import { describeIdleFilmMeta, type IdleFilmMeta } from "./idleFilmMeta";
@@ -6,12 +6,11 @@ import { formatClock } from "./playerFormatUtils";
 import { PlayerFeedbackOverlays } from "./PlayerFeedbackOverlays";
 import "./idleChannel.css";
 
-export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onUpgrade }: { controller: IdleChannelController; filmMeta: IdleFilmMeta | null; modeLabel: string; onUpgrade: () => void }) {
+export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenVideo, onUpgrade }: { controller: IdleChannelController; filmMeta: IdleFilmMeta | null; modeLabel: string; onOpenVideo: () => void; onUpgrade: () => void }) {
   const preparing = c.phase === "preparing" || c.phase === "preparePaused";
   const source = c.current ? { manual: "人工高能 / 剪辑", signals: "信号分析", behavior: "回看行为", fallback: "预览" }[c.current.source] : "";
   const repeats = c.round > 1 || c.hasRepeats;
   const analysisText = c.analysis ? `待分析 ${c.analysis.outdated} 部 · 目录不可读 ${c.analysis.unavailable} 部 · 分析失败 ${c.analysis.failed} 部。挂机期间全库分析让路。` : "";
-  const volumeTitle = !c.canSetVolume ? "电视不支持音量控制" : `当前音量 ${Math.round(c.volume * 100)}%（点击静音 / 取消静音，滚轮或 ↑ ↓ 调节）`;
   return <section className="idle-channel" aria-label="挂机频道">
     <header className="idle-rail">
       <div className="idle-heading"><Radio size={20} /><strong>挂机频道</strong><span>{modeLabel}</span></div>
@@ -65,7 +64,8 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onUpgra
       <div className="idle-actions">
         <button type="button" className="secondary-button" disabled={c.castBusy || (!preparing && !c.current)} onClick={c.togglePause}>{c.paused || c.phase === "preparePaused" ? <Play size={18} /> : <Pause size={18} />}{preparing ? c.phase === "preparePaused" ? "继续准备" : "暂停准备" : c.paused ? "继续挂机" : "暂停挂机"}</button>
         <button type="button" className="secondary-button" disabled={!c.current || c.castBusy} onClick={c.skip}><SkipForward size={18} />跳过</button>
-        <button type="button" className="secondary-button" title={volumeTitle} disabled={!c.canSetVolume || c.castBusy || !c.current} onClick={() => c.changeVolume(c.volume ? 0 : 0.7)} aria-label={c.volume ? `静音（当前音量 ${Math.round(c.volume * 100)}%）` : "取消静音"}>{c.volume ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
+        {/* 回到当前片段所属影片：退出频道（投屏时同时收掉电视会话）再在播放器里续看，替代了原先的音量图标。 */}
+        <button type="button" className="secondary-button" title="回到这部影片（退出挂机，从当前片段续看）" aria-label="回到当前片段所属影片" disabled={!c.current || c.castBusy} onClick={onOpenVideo}><Film size={18} /></button>
         {c.session ? <button type="button" className="secondary-button" disabled={c.castBusy} onClick={() => void c.stopCast()}><Cast size={18} />停止投屏</button> : <button type="button" className="secondary-button" title={c.castDisabledReason} disabled={!!c.castDisabledReason || c.discovering || c.castBusy} onClick={() => void c.discover()}><Cast size={18} />{c.discovering ? "搜索电视中…" : "投屏到电视"}</button>}
         <button type="button" className="secondary-button" disabled={c.castBusy} onClick={onUpgrade}>退出并前往片段升级</button>
         {!preparing && <button type="button" className="secondary-button" disabled={c.castBusy} onClick={c.retry}><RotateCcw size={14} />重试</button>}

@@ -61,6 +61,7 @@ function createHarness(overrides = {}) {
     canDeleteCurrentPhoto: false,
     goHome: record("goHome"),
     goRecommendationFeed: record("goRecommendationFeed"),
+    openIdleCurrentVideo: record("openIdleCurrentVideo"),
     removableMediaRoots: [{ id: "root-a", label: "待整理", basename: "待整理", path: "D:/media" }],
     isLibraryScanning: false,
     requestRemoveMediaRoot: record("requestRemoveMediaRoot"),
@@ -172,6 +173,16 @@ test("idle commands guard inactive, preparing, casting and empty states", () => 
   const busy = createHarness({ activeView: "idle", idle: { ...idle, current: { id: "a" }, castBusy: true } });
   busy.run("idle.skip");
   assert.equal(skips, 1);
+
+  // "回到当前片段所属影片"共用同一套守卫：不在挂机 / 队列为空 / 正在控制电视时保留条目并给出原因。
+  assert.ok(findCommandById(createAppCommands(off.context), "idle.openVideo").disabledReason);
+  off.run("idle.openVideo");
+  assert.equal(off.calls.filter(([name]) => name === "openIdleCurrentVideo").length, 0);
+  playing.run("idle.openVideo");
+  assert.equal(playing.calls.filter(([name]) => name === "openIdleCurrentVideo").length, 1);
+  assert.ok(findCommandById(createAppCommands(busy.context), "idle.openVideo").disabledReason);
+  busy.run("idle.openVideo");
+  assert.equal(busy.calls.filter(([name]) => name === "openIdleCurrentVideo").length, 0, "正在控制电视时不应放行");
 });
 
 test("registry exposes a large, unique, well-formed command set", () => {

@@ -318,19 +318,27 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     changeVolume((sessionRef.current?.volume ?? volume) + delta);
   }, [canSetVolume, castBusy, changeVolume, current, volume]);
 
-  const adjustVolumeRef = useRef(adjustVolume);
-  useEffect(() => { adjustVolumeRef.current = adjustVolume; }, [adjustVolume]);
+  /** 音量图标已从操作行移除，静音靠快捷键（默认 M）与命令面板，口径与播放器、刷片一致。 */
+  const toggleMute = useCallback(() => {
+    if (!canSetVolume || castBusy || !current) return;
+    changeVolume((sessionRef.current?.volume ?? volume) > 0 ? 0 : 0.7);
+  }, [canSetVolume, castBusy, changeVolume, current, volume]);
 
-  // 挂机不留常驻滑块：音量快捷键（默认 ↑/↓，跟随用户配置）在画面里直接调音量并回显浮层。
+  const adjustVolumeRef = useRef(adjustVolume);
+  const toggleMuteRef = useRef(toggleMute);
+  useEffect(() => { adjustVolumeRef.current = adjustVolume; toggleMuteRef.current = toggleMute; }, [adjustVolume, toggleMute]);
+
+  // 挂机不留常驻滑块：音量快捷键（默认 ↑/↓）与静音键（默认 M）在画面里直接生效并回显浮层。
   useEffect(() => {
     if (!active) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-      // 命令面板等文本框里的 ↑/↓ 归它们自己，别抢。
+      // 命令面板等文本框里的按键归它们自己，别抢。
       if (isTextEntry(event.target)) return;
       const action = resolveShortcutAction(shortcuts, shortcutCodeFromEvent(event), "playback");
-      if (action !== "volumeUp" && action !== "volumeDown") return;
+      if (action !== "volumeUp" && action !== "volumeDown" && action !== "toggleMute") return;
       event.preventDefault();
+      if (action === "toggleMute") { toggleMuteRef.current(); return; }
       adjustVolumeRef.current(action === "volumeUp" ? volumeStep : -volumeStep);
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -357,7 +365,7 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     overlayFeedback: feedback.playerOverlayFeedback,
     remaining: remainingIdleSeconds(queue, index, currentTime),
     castDisabledReason: !queue.length ? "没有可用片段" : queue.some((item) => !item.mediaRootId) ? "媒体库缺少服务端路径，无法投屏" : undefined,
-    togglePause, retry, skip, discover, startCast, stopCast, changeVolume, adjustVolume, leave, exit: () => leave(onExit),
+    togglePause, retry, skip, discover, startCast, stopCast, changeVolume, adjustVolume, toggleMute, leave, exit: () => leave(onExit),
     onStageWheel(event: { deltaY: number }) {
       if (!event.deltaY) return;
       adjustVolumeRef.current(event.deltaY < 0 ? volumeStep : -volumeStep);

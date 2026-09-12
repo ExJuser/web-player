@@ -19,6 +19,7 @@ import { fetchLocalJson as fetchJson } from "./localApiClient";
 import { CommandPalette } from "./CommandPalette";
 import { useIdleChannelController } from "./useIdleChannelController";
 import { buildIdleFilmMeta } from "./idleFilmMeta";
+import { originalEntryTime } from "./recommendationFeedWindow";
 import { lockLocalPlayback } from "./casting/castLocalPlayback";
 import { createAppCommands, type CommandRegistryContext } from "./commandRegistry";
 import type { CommandIntentContext } from "./commandTypes";
@@ -7877,6 +7878,22 @@ export default function App() {
       actorTagDefinitions,
     });
   }, [actorAliasIndex, actorTagDefinitions, idleController.current, resolveVideoActorMetadata, videos]);
+  // 挂机里"回到影片"：退出频道（含停止投屏）后在播放器打开当前片段所属影片，
+  // 定位口径复用刷片"看原片"的 originalEntryTime——片段前 10 秒进，已经在片段里看了一会儿就往前 3 秒续上。
+  const openIdleCurrentVideo = () => {
+    const item = idleController.current;
+    if (!item || idleController.castBusy) return;
+    const startTime = originalEntryTime(item, true, idleController.currentTime);
+    void idleController.leave(() => openVideoFromRecommendation({
+      videoId: item.videoId,
+      title: item.title,
+      relativePath: item.relativePath,
+      mediaRootId: item.mediaRootId,
+      playbackUrl: item.playbackUrl,
+      thumbnailUrl: item.thumbnailUrl,
+      duration: item.duration,
+    }, startTime));
+  };
   const showIdle = () => {
     if (castController.isActive) { setMessage("请先停止当前影片投屏，再打开挂机频道。"); return; }
     videoRef.current?.pause();
@@ -7929,6 +7946,7 @@ export default function App() {
     goIdle: showIdle,
     idle: idleController,
     idleEntryDisabledReason: castController.isActive ? "请先停止当前影片投屏" : undefined,
+    openIdleCurrentVideo,
     removableMediaRoots: homeModeMediaRoots,
     isLibraryScanning: isScanning,
     requestRemoveMediaRoot,
@@ -8299,7 +8317,7 @@ export default function App() {
 
         {isIdleVisible ? (
           <LazyFeatureBoundary label="挂机频道">
-            {castController.isActive ? <section><p>请先停止当前影片投屏，再打开挂机频道。</p><button type="button" onClick={showHomeView}>返回首页</button></section> : <IdleChannelSection controller={idleController} filmMeta={idleFilmMeta} modeLabel={homeMediaModeLabel} onUpgrade={() => { void idleController.leave(showRecommendationFeed); }} />}
+            {castController.isActive ? <section><p>请先停止当前影片投屏，再打开挂机频道。</p><button type="button" onClick={showHomeView}>返回首页</button></section> : <IdleChannelSection controller={idleController} filmMeta={idleFilmMeta} modeLabel={homeMediaModeLabel} onOpenVideo={openIdleCurrentVideo} onUpgrade={() => { void idleController.leave(showRecommendationFeed); }} />}
           </LazyFeatureBoundary>
         ) : null}
 

@@ -68,6 +68,8 @@ export type CommandRegistryContext = {
   goIdle: () => void;
   idle?: IdleChannelController;
   idleEntryDisabledReason?: string;
+  /** 挂机里"回到当前片段所属影片"：退出频道并在播放器里续看。 */
+  openIdleCurrentVideo: () => void;
   /** 当前模式下可移除的媒体库，用来为每个库注册一条移除命令。 */
   removableMediaRoots: Array<{ id: string; label: string; basename: string; path: string; source?: "browser" | "local"; localPath?: string }>;
   isLibraryScanning: boolean;
@@ -224,6 +226,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "idle.volumeUp", title: "挂机 · 调高音量", group: "导航", keywords: ["volume", "yinliang", "shengyin", "loud"], disabledReason: idleVolumeDisabled, run: () => idle?.adjustVolume(volumeStep) });
   add({ id: "idle.volumeDown", title: "挂机 · 调低音量", group: "导航", keywords: ["volume", "yinliang", "shengyin", "quiet"], disabledReason: idleVolumeDisabled, run: () => idle?.adjustVolume(-volumeStep) });
   add({ id: "idle.upgrade", title: "挂机 · 退出并前往片段升级", group: "导航", disabledReason: idleDisabled, run: () => idle?.leave(context.goRecommendationFeed) });
+  add({ id: "idle.openVideo", title: "挂机 · 回到当前片段所属影片", group: "导航", keywords: ["open", "video", "film", "yuanpian", "huidao", "回到影片", "看原片"], disabledReason: idleQueueDisabled, run: () => context.openIdleCurrentVideo() });
   idle?.devices.forEach((device) => add({ id: `idle.cast.device.${device.id}`, title: `挂机 · 投屏到 ${device.name}`, group: "导航", disabledReason: idleQueueDisabled || (idle.session ? "已经在投屏" : undefined), run: () => idle.startCast(device.id) }));
   add({
     id: "feed.retry-failed-analysis",
