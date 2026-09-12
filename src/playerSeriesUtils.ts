@@ -6,6 +6,9 @@ const ignoredIdPatterns = [
   /\w{3,10}\.(?:COM|NET|APP|XYZ)/giu,
   /CARIB(?:BEANCOM)?/giu,
   /[^A-Z\d](?:F?HD|LT)[^A-Z\d]/giu,
+  // 编码/封装标记：`HEVC-10bit`、`X264-10bit_AAC` 里的 `HEVC-10` 会被当成番号，
+  // 抹掉标记后剩下的 `-10BIT` 不再构成“字母 + 分隔符 + 数字”，番号与分组键一起消失。
+  /\b(?:HEVC|AVC|X264|X265|H264|H265)\b/giu,
 ];
 
 /**
@@ -20,8 +23,31 @@ const brandAvidPatterns: ReadonlyArray<{ brand: string; pattern: RegExp }> = [
   { brand: "HEYZO", pattern: /HEYZO[\s._-]*(\d{3,5})(?=$|[^0-9])/u },
 ];
 
+/**
+ * 番号里的数字必须是独立 token。`HEVC-10bit`、`YYDM-11FANS` 的数字后面还粘着 bit/fans 这类技术词，
+ * 它们是编码标记和字幕组标记，不是番号；数字后跟 1~2 个字母的写法（`ABP-123C`、`MXGS-846UC`）仍算番号。
+ * 在原始文件名里找不到“前缀 + 数字”时返回 true，宁可保留也不误杀。
+ */
+function hasStandaloneAvidNumber(avid: string, original: string) {
+  const separatorIndex = avid.lastIndexOf("-");
+  if (separatorIndex <= 0) return true;
+  const prefix = avid.slice(0, separatorIndex);
+  const number = avid.slice(separatorIndex + 1);
+  if (!/^\d+$/u.test(number)) return true;
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const found = new RegExp(`${escapedPrefix}[\\s._-]*${number}`, "u").exec(original);
+  if (!found) return true;
+  return !/^[A-Z]{3}/u.test(original.slice(found.index + found[0].length));
+}
+
 /** 按 JavSP avid.py 的优先级从文件名提取完整番号。 */
 export function extractFilenameAvid(name: string): string | null {
+  const avid = resolveFilenameAvid(name);
+  if (!avid) return null;
+  return hasStandaloneAvidNumber(avid, baseNameWithoutExtension(name).toUpperCase()) ? avid : null;
+}
+
+function resolveFilenameAvid(name: string): string | null {
   const original = baseNameWithoutExtension(name).toUpperCase();
   const normalized = ignoredIdPatterns.reduce((value, pattern) => value.replace(pattern, " "), original);
   const search = (pattern: RegExp, format: (match: RegExpExecArray) => string = (match) => match[0]) => {
@@ -51,7 +77,7 @@ export function extractFilenameAvid(name: string): string | null {
     ?? search(/R18-?\d{3}/u)
     ?? search(/\d{6}[-_]\d{2,3}/u)
     ?? search(/(?:^|[^A-Z0-9])([A-Z]{2,})(\d{2,5})(?=$|[^A-Z0-9])/u, (match) => `${match[1]}-${match[2]}`)
-    ?? (normalized.includes(")(") ? extractFilenameAvid(normalized.replaceAll(")(", "-")) : null);
+    ?? (normalized.includes(")(") ? resolveFilenameAvid(normalized.replaceAll(")(", "-")) : null);
 }
 
 /**

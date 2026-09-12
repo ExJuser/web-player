@@ -85,6 +85,31 @@ test("keeps other series codes and still refuses to group names without an expli
   assert.equal(seriesUtils.extractFilenameSeriesCode("Movie.2019.1080p.mkv"), null);
 });
 
+test("不把编码/发布标记当成番号，也不因此错过同一文件名里的真番号", () => {
+  const releaseNames = [
+    "[SAIO-Raws] Koyomimonogatari 10 [BD 1920x1080 HEVC-10bit OPUSx2 ASSx4].mkv",
+    "[DBD-Raws][Perfect Blue][1080P][BDRip][HEVC-10bit][FLAC].mkv",
+    "[YYDM-11FANS][Durarara!!][01][BDrip][720P][X264-10bit_AAC][84559C1E].mp4",
+    "movie [HEVC-10] 4K.mkv",
+  ];
+  releaseNames.forEach((name) => {
+    assert.equal(seriesUtils.extractFilenameAvid(name), null, name);
+    assert.equal(seriesUtils.extractFilenameSeriesCode(name), null, name);
+  });
+
+  // 同一个发布命名里带真番号时必须照常识别
+  assert.equal(seriesUtils.extractFilenameAvid("[Group] ABP-123 [1080p HEVC-10bit].mkv"), "ABP-123");
+  assert.equal(seriesUtils.extractFilenameSeriesCode("[Group] ABP-123 [1080p HEVC-10bit].mkv"), "ABP");
+});
+
+test("番号数字后粘 1~2 个字母的字幕/无码标记仍算番号", () => {
+  assert.equal(seriesUtils.extractFilenameAvid("ABP-123C.mp4"), "ABP-123");
+  assert.equal(seriesUtils.extractFilenameAvid("ABP-123UC.mp4"), "ABP-123");
+  assert.equal(seriesUtils.extractFilenameAvid("ABP-123cd3.mp4"), "ABP-123");
+  assert.equal(seriesUtils.extractFilenameSeriesCode("ABP-123UC.mp4"), "ABP");
+  assert.equal(seriesUtils.extractFilenameSeriesCode("MXGS-846-UC.mp4"), "MXGS");
+});
+
 test("creates stable series keys with optional media-root scope", () => {
   assert.equal(seriesUtils.seriesKeyFromTitle("  My Show  "), "my show");
   assert.equal(seriesUtils.scopedSeriesKeyForVideo({ relativePath: "My Show/E01.mkv" }, "My Show"), "my show");
