@@ -65,7 +65,7 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
         <button type="button" className="secondary-button" disabled={c.castBusy || (!preparing && !c.current)} onClick={c.togglePause}>{c.paused || c.phase === "preparePaused" ? <Play size={18} /> : <Pause size={18} />}{preparing ? c.phase === "preparePaused" ? "继续准备" : "暂停准备" : c.paused ? "继续挂机" : "暂停挂机"}</button>
         <button type="button" className="secondary-button" disabled={!c.current || c.castBusy} onClick={c.skip}><SkipForward size={18} />跳过</button>
         {/* 回到当前片段所属影片：退出频道（投屏时同时收掉电视会话）再在播放器里续看，替代了原先的音量图标。 */}
-        <button type="button" className="secondary-button" title="回到这部影片（退出挂机，从当前片段续看）" aria-label="回到当前片段所属影片" disabled={!c.current || c.castBusy} onClick={onOpenVideo}><Film size={18} /></button>
+        <button type="button" className="secondary-button" title="退出挂机，在播放器里打开这部影片并定位到当前片段" disabled={!c.current || c.castBusy} onClick={onOpenVideo}><Film size={18} />回到影片</button>
         {c.session ? <button type="button" className="secondary-button" disabled={c.castBusy} onClick={() => void c.stopCast()}><Cast size={18} />停止投屏</button> : <button type="button" className="secondary-button" title={c.castDisabledReason} disabled={!!c.castDisabledReason || c.discovering || c.castBusy} onClick={() => void c.discover()}><Cast size={18} />{c.discovering ? "搜索电视中…" : "投屏到电视"}</button>}
         <button type="button" className="secondary-button" disabled={c.castBusy} onClick={onUpgrade}>退出并前往片段升级</button>
         {!preparing && <button type="button" className="secondary-button" disabled={c.castBusy} onClick={c.retry}><RotateCcw size={14} />重试</button>}
