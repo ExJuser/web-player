@@ -8431,6 +8431,8 @@ button {
 .media-recommendation-status {
   display: inline-flex;
   align-items: center;
+  justify-self: end;
+  max-width: 100%;
   gap: 5px;
   min-height: 22px;
   padding: 2px 7px;
@@ -8446,6 +8448,7 @@ button {
 
 .media-recommendation-detail {
   display: grid;
+  min-width: 0;
   gap: 7px;
   padding: 7px 8px;
   border-radius: calc(var(--radius-control) - 2px);
@@ -8495,6 +8498,7 @@ button {
 
 .media-download-meta {
   min-width: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
   color: var(--color-text-secondary);
   font-family: var(--font-data);
@@ -8523,6 +8527,23 @@ button {
 
 .media-download-actions {
   margin-top: 2px;
+  /* 后台任务浮层在窄屏只有两三百像素：动作行必须能换行，否则"暂停/取消/进入刷片"会横向溢出被裁掉。 */
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 窄屏：三个按钮按 92px 最小宽放不下，允许收缩并等分换行，同时避免长文案撑破按钮。 */
+@media (max-width: 480px) {
+  .media-download-actions .secondary-button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 10px;
+    height: 34px;
+  }
+
+  .media-download-actions .secondary-button:only-child {
+    flex: 0 1 auto;
+  }
 }
 
 .media-download-row.is-queued .media-download-progress-fill,
