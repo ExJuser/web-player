@@ -438,6 +438,24 @@ export function createContinuousCastStream(options) {
       const from = Math.max(0, Math.min(segments.length - 1, Math.floor(index) || 0));
       const first = await this.waitForSegment(from);
       if (!first.ok) return { failed: true, reason: first.reason, failedIndex: from };
+      // 给后台切段一个有限的合批窗口，避免首段刚就绪就封装成单片段文件。
+      // 慢转码不无限拖延起播；仍保留有限 MP4 的时长索引和 Range 能力。
+      if (asFile) {
+        const deadline = now() + (options.batchWaitMs ?? 1500);
+        void prepareNext();
+        while (!closed && now() < deadline) {
+          let seconds = 0;
+          let pending = false;
+          for (const segment of segments.slice(from)) {
+            if (seconds >= 300) break;
+            if (segment.state === "pending") { pending = true; break; }
+            if (segment.state === "ready") seconds += segment.durationSeconds || (segment.item.endTime - segment.item.startTime);
+          }
+          if (!pending) break;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        if (closed) return { failed: true, reason: "投屏已停止", failedIndex: from };
+      }
       const usable = [];
       const indices = [];
       let endIndex = segments.length;

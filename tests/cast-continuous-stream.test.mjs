@@ -78,7 +78,10 @@ function createGatedSpawn({ holdFrom = 1 } = {}) {
     calls.push({ command, args });
     const isConcat = args.includes("concat");
     setImmediate(async () => {
-      if (isConcat) { child.stdout.end(); child.emit("close", 0); return; }
+      if (isConcat) {
+        if (args.at(-1) !== "pipe:1") await writeFile(args.at(-1), "fake-mp4");
+        child.stdout.end(); child.emit("close", 0); return;
+      }
       cutIndex += 1;
       if (cutIndex > holdFrom) await gate;
       await writeFile(args.at(-1), "fake-segment");
@@ -97,6 +100,27 @@ const waitFor = async (predicate, timeoutMs = 3000) => {
   }
   return false;
 };
+
+test("indexed batches include a following segment that becomes ready during the bounded wait", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "cast-batch-"));
+  const fake = createGatedSpawn();
+  const stream = createContinuousCastStream({ segmentCacheRoot: directory, spawnImpl: fake.spawnImpl,
+    probeSegment: probeH264, batchWaitMs: 1000 });
+  try {
+    await stream.plan(items);
+    await stream.waitForSegment(0);
+    const pending = stream.prepareMedia();
+    setTimeout(() => fake.release(), 150);
+    const prepared = await pending;
+    assert.deepEqual(prepared.indices, [0, 1]);
+    assert.equal(prepared.endIndex, 2);
+    await prepared.stop();
+  } finally {
+    fake.release();
+    await stream.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 const waitForAsync = async (predicate, timeoutMs = 3000) => {
   const deadline = Date.now() + timeoutMs;

@@ -164,6 +164,8 @@ test("casts the prepared indexed file and advances using the actual prepared pre
     assert.deepEqual(harness.record.runs, [0], "探测与 Range 请求不能重开或重置媒体");
     await harness.report(19.5);
     assert.deepEqual(harness.record.runs, [0, 1]);
+    assert.equal(harness.calls.stop, 0, "正常换批次不主动停止电视");
+    assert.equal(harness.record.stops, 1, "新媒体切换成功后释放旧批次");
     const session = await harness.getSession();
     assert.equal(session.idle.index, 1);
     assert.equal(session.idle.failureCount, 0);

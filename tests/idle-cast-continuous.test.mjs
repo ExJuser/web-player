@@ -88,6 +88,7 @@ test("continuous idle cast serves the whole queue through one media URL", async 
     assert.equal(skipped.idle.index, 0);
     assert.equal(record.runs.at(-1), 0, "跳过时重开流，起点是队列里的下一段（此处回绕到第一段）");
     assert.equal(record.stops, 1, "重开前要停掉旧流");
+    assert.equal(calls.filter(([name]) => name === "stop").length, 0, "换媒体不能主动让电视退回停止状态");
 
     // 队列播完接着从头挂：电视端换了一条流，界面位置跟着新流归零，不会停在末尾。
     position.current = 24;

@@ -215,6 +215,7 @@ export function createCastService(options) {
       runner.runEndIndex = predicted.endIndex;
       rebuildTimeline(predicted.indices.length ? predicted.indices : [startIndex], startIndex);
       const previousTokenId = runner.tokenId;
+      const previousStop = runner.stop;
       runner.streamOpened = false;
       runner.streamFailed = false;
       runner.hasReportedPosition = false;
@@ -226,8 +227,6 @@ export function createCastService(options) {
       if (prepared) {
         runner.runEndIndex = prepared.endIndex;
         rebuildTimeline(prepared.indices, startIndex);
-        await runner.stop?.().catch(() => undefined);
-        runner.stop = prepared.stop;
         for (const entry of runner.stream.status?.() ?? []) {
           if (entry.state !== "failed" || entry.index < startIndex || entry.index >= runner.runEndIndex) continue;
           const key = `${entry.index}:${entry.detail}`;
@@ -299,13 +298,17 @@ export function createCastService(options) {
           url: gateway.getUrl(token, session.localAddress),
           contentType: prepared?.contentType || "video/mp2t",
           durationSeconds: prepared?.durationSeconds || runner.timeline.totalSeconds,
-        }, { startTime: 0, autoplay: !session.pausedByUser, transcodedPlayback: null, stopFirst: Boolean(previousTokenId) });
+        }, { startTime: 0, autoplay: !session.pausedByUser, transcodedPlayback: null });
       } catch (error) {
         gateway.revoke(token.id);
         if (prepared) await prepared.stop().catch(() => undefined);
         return { ok: false, reason: error instanceof Error ? error.message : "电视无法播放连续流" };
       }
       gateway.revoke(previousTokenId);
+      if (prepared) {
+        runner.stop = prepared.stop;
+        await previousStop?.().catch(() => undefined);
+      }
       const item = runner.items[startIndex];
       // 新流的电视位置从 0 开始：跳过/重开后流内位置要跟着归零，否则界面还停在上一段。
       runner.streamPosition = 0;
@@ -323,8 +326,10 @@ export function createCastService(options) {
 
     /** 换到下一段：整条流重开，从下一段接着播。 */
     runner.restart = async (targetIndex) => {
-      await runner.stop?.().catch(() => undefined);
-      runner.stop = null;
+      if (!runner.stream.prepareMedia) {
+        await runner.stop?.().catch(() => undefined);
+        runner.stop = null;
+      }
       const result = await runner.run(targetIndex);
       if (!result.ok) runner.fail(result.reason);
       return result;
@@ -335,8 +340,10 @@ export function createCastService(options) {
      * 一条流播到尽头有两种走法——队列还没走完就从下一段接着开，走完了才回绕到开头。
      */
     const switchStream = async (target, { wrap = false } = {}) => {
-      await runner.stop?.().catch(() => undefined);
-      runner.stop = null;
+      if (!runner.stream.prepareMedia) {
+        await runner.stop?.().catch(() => undefined);
+        runner.stop = null;
+      }
       const result = await runner.run(target);
       if (!result.ok) { runner.fail(result.reason); return result; }
       // 新流需要"忽略旧位置"的稳定窗口，且累计时间与新流位置不能重复计。
