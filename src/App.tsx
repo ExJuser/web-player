@@ -17,6 +17,8 @@ import {
 
 import { fetchLocalJson as fetchJson } from "./localApiClient";
 import { CommandPalette } from "./CommandPalette";
+import { useIdleChannelController } from "./useIdleChannelController";
+import { lockLocalPlayback } from "./casting/castLocalPlayback";
 import { createAppCommands, type CommandRegistryContext } from "./commandRegistry";
 import type { CommandIntentContext } from "./commandTypes";
 import { createDanmakuHeatGradient, createDanmakuHeatStrip } from "./timelineMarkers";
@@ -488,6 +490,7 @@ const loadVideoGrowthRings = () => import("./VideoGrowthRingsSection");
 const loadPhotoDashboard = () => import("./PhotoDashboardSection");
 const loadPhotoViewer = () => import("./PhotoViewerSection");
 const loadRecommendationFeed = () => import("./RecommendationFeedSection");
+const IdleChannelSection = lazy(() => import("./IdleChannelSection").then((module) => ({ default: module.IdleChannelSection })));
 
 const ActorDashboardSection = lazy(() =>
   loadActorDashboard().then((module) => ({ default: module.ActorDashboardSection })));
@@ -2626,7 +2629,8 @@ export default function App() {
   const isPhotoAlbumViewVisible =
     (activeView === "photos" || activeView === "photoViewer") && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isThumbnailDashboardVisible = isHomeViewVisible || isExploreViewVisible;
-  const isNonPlayerViewVisible = isHomeViewVisible || isExploreViewVisible || isRecommendationFeedVisible || isPhotoAlbumViewVisible;
+  const isIdleVisible = activeView === "idle";
+  const isNonPlayerViewVisible = isHomeViewVisible || isExploreViewVisible || isRecommendationFeedVisible || isPhotoAlbumViewVisible || isIdleVisible;
   const firstPlayableHomeCard = playlistVideos[0] ? createHomeVideoCard(playlistVideos[0]) : null;
   const primaryHomeCard = createPrimaryHomeCard(primaryResumeCard, firstPlayableHomeCard);
   // 仅首页可见时统计：播放器/看图视图下每次进度保存都会触发 O(20k) 统计重算，属于纯浪费
@@ -7155,6 +7159,7 @@ export default function App() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      if (activeView === "idle") return;
       const activeShortcuts = playerPreferencesRef.current.shortcuts;
       const eventCode = shortcutCodeFromEvent(event);
       if (event.key === "Escape" && autoNextPrompt) {
@@ -7853,6 +7858,19 @@ export default function App() {
     }
   }, [currentVideo, setMessage, showPlayerOverlayFeedback]);
 
+  const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, homeMediaMode, showHomeView);
+  const showIdle = () => {
+    if (castController.isActive) { setMessage("请先停止当前影片投屏，再打开挂机频道。"); return; }
+    videoRef.current?.pause();
+    setIsCinemaMode(false);
+    navigateAppRoute({ kind: "idle" });
+  };
+  useEffect(() => {
+    if (!isIdleVisible) return;
+    pendingAutoPlayVideoIdRef.current = null;
+    if (videoRef.current) return lockLocalPlayback(videoRef.current);
+  }, [isIdleVisible]);
+
   // ——— 命令面板：把 80+ 个入口收敛成一份可检索的动作总线 ———
   const commandContext: CommandRegistryContext = {
     activeView,
@@ -7890,6 +7908,9 @@ export default function App() {
     canDeleteCurrentPhoto: Boolean(currentPhoto),
     goHome: showHomeView,
     goRecommendationFeed: showRecommendationFeed,
+    goIdle: showIdle,
+    idle: idleController,
+    idleEntryDisabledReason: castController.isActive ? "请先停止当前影片投屏" : undefined,
     removableMediaRoots: homeModeMediaRoots,
     isLibraryScanning: isScanning,
     requestRemoveMediaRoot,
@@ -7995,7 +8016,7 @@ export default function App() {
   return (
     <>
     <main
-      className={`app-shell theme-${theme} ${isDragActive ? "drag-active" : ""} ${isPrivacyMode ? "privacy-mode" : ""} ${isCinemaMode ? "cinema-mode" : ""} ${isPhotoImmersive ? "photo-immersive" : ""} ${activeView === "photoViewer" ? "photo-viewer-view" : ""} ${isRecommendationFeedVisible ? "feed-view" : ""} ${isNonPlayerViewVisible ? "home-view" : ""} ${isPlaylistCollapsed && !isFullscreen ? "playlist-collapsed" : ""} ${isFullscreen ? "player-fullscreen" : ""} ${isFullscreenPlaylistOpen ? "fullscreen-playlist-open" : ""}`}
+      className={`app-shell theme-${theme} ${isDragActive ? "drag-active" : ""} ${isPrivacyMode ? "privacy-mode" : ""} ${isCinemaMode ? "cinema-mode" : ""} ${isPhotoImmersive ? "photo-immersive" : ""} ${activeView === "photoViewer" ? "photo-viewer-view" : ""} ${isIdleVisible ? "idle-view" : ""} ${isRecommendationFeedVisible ? "feed-view" : ""} ${isNonPlayerViewVisible ? "home-view" : ""} ${isPlaylistCollapsed && !isFullscreen ? "playlist-collapsed" : ""} ${isFullscreen ? "player-fullscreen" : ""} ${isFullscreenPlaylistOpen ? "fullscreen-playlist-open" : ""}`}
       ref={appShellRef}
       style={shellStyle}
       onDragOver={handleDragOver}
@@ -8075,6 +8096,7 @@ export default function App() {
           playlistThumbnailStore={playlistThumbnailStore}
           onShowExplore={showExploreView}
           onShowFeed={showRecommendationFeed}
+          onShowIdle={showIdle}
           onShowHome={showHomeView}
           onShowPhotoAlbums={showPhotoAlbumsView}
           onPreloadExplore={preloadExplore}
@@ -8255,6 +8277,12 @@ export default function App() {
               } : null}
             />
           </section>
+        ) : null}
+
+        {isIdleVisible ? (
+          <LazyFeatureBoundary label="挂机频道">
+            {castController.isActive ? <section><p>请先停止当前影片投屏，再打开挂机频道。</p><button type="button" onClick={showHomeView}>返回首页</button></section> : <IdleChannelSection controller={idleController} modeLabel={homeMediaModeLabel} onUpgrade={() => { void idleController.leave(showRecommendationFeed); }} />}
+          </LazyFeatureBoundary>
         ) : null}
 
         {hasOpenedRecommendationFeed ? (

@@ -1,6 +1,7 @@
 import type { ExploreFeature, ExploreSection } from "./appRoute";
 import type { AppTheme } from "./appBrowserUtils";
 import type { AppCommand } from "./commandTypes";
+import type { IdleChannelController } from "./useIdleChannelController";
 import {
   holdRates,
   playbackModeOptions,
@@ -63,6 +64,9 @@ export type CommandRegistryContext = {
   // —— 导航 ——
   goHome: () => void;
   goRecommendationFeed: () => void;
+  goIdle: () => void;
+  idle?: IdleChannelController;
+  idleEntryDisabledReason?: string;
   /** 当前模式下可移除的媒体库，用来为每个库注册一条移除命令。 */
   removableMediaRoots: Array<{ id: string; label: string; basename: string; path: string; source?: "browser" | "local"; localPath?: string }>;
   isLibraryScanning: boolean;
@@ -184,7 +188,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   } = context;
 
   const commands: AppCommand[] = [];
-  const videoDisabled = hasCurrentVideo ? undefined : needsVideoReason;
+  const videoDisabled = activeView === "idle" ? "挂机中请使用挂机控制命令" : hasCurrentVideo ? undefined : needsVideoReason;
   const videoHint = hasCurrentVideo && currentVideoLabel ? currentVideoLabel : undefined;
   const photoViewerDisabled = activeView === "photoViewer" && hasSelectedPhotoAlbum ? undefined : "先打开一本图集";
 
@@ -203,6 +207,19 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   // —— 导航 ——
   add({ id: "view.home", title: "返回首页", group: "导航", keywords: ["home", "shouye"], run: () => context.goHome() });
   add({ id: "view.feed", title: "打开刷片模式", group: "导航", keywords: ["feed", "shuapian", "recommend"], run: () => context.goRecommendationFeed() });
+  add({ id: "view.idle", title: "打开挂机频道", group: "导航", keywords: ["idle", "guaji", "gj", "挂机", "健身", "投屏"], disabledReason: context.idleEntryDisabledReason, run: () => context.goIdle() });
+  const idle = context.idle;
+  const idleDisabled = activeView !== "idle" ? "当前不在挂机模式" : undefined;
+  const idleQueueDisabled = idleDisabled || (!idle?.current ? "挂机队列为空" : idle.castBusy ? "正在连接或控制电视" : undefined);
+  add({ id: "idle.stop", title: "退出挂机", group: "导航", disabledReason: idleDisabled || (idle?.castBusy ? "正在连接或控制电视" : undefined), run: () => idle?.exit() });
+  add({ id: "idle.skip", title: "挂机 · 跳过当前片段", group: "导航", disabledReason: idleQueueDisabled, run: () => idle?.skip() });
+  add({ id: "idle.togglePause", title: idle?.phase === "preparing" ? "暂停挂机准备" : idle?.phase === "preparePaused" ? "继续挂机准备" : idle?.paused ? "继续挂机" : "暂停挂机", group: "导航", disabledReason: idleDisabled || (idle?.phase === "preparing" || idle?.phase === "preparePaused" ? undefined : idleQueueDisabled), run: () => idle?.togglePause() });
+  add({ id: "idle.retry", title: "挂机 · 重试", group: "导航", disabledReason: idleDisabled || (idle?.castBusy ? "正在控制电视" : idle?.phase === "preparing" ? "正在准备队列" : undefined), run: () => idle?.retry() });
+  add({ id: "idle.cast", title: "挂机 · 搜索投屏电视", group: "导航", disabledReason: idleQueueDisabled || idle?.castDisabledReason || (idle?.session ? "已经在投屏" : idle?.discovering ? "正在搜索电视" : undefined), run: () => idle?.discover() });
+  add({ id: "idle.cast.stop", title: "挂机 · 停止投屏", group: "导航", disabledReason: idleDisabled || (!idle?.session ? "当前没有挂机投屏" : idle.castBusy ? "正在控制电视" : undefined), run: () => idle?.stopCast() });
+  add({ id: "idle.mute", title: idle?.volume ? "挂机 · 静音" : "挂机 · 取消静音", group: "导航", disabledReason: idleQueueDisabled || (!idle?.canSetVolume ? "电视不支持音量控制" : undefined), run: () => idle?.changeVolume(idle.volume ? 0 : 0.7) });
+  add({ id: "idle.upgrade", title: "挂机 · 退出并前往片段升级", group: "导航", disabledReason: idleDisabled, run: () => idle?.leave(context.goRecommendationFeed) });
+  idle?.devices.forEach((device) => add({ id: `idle.cast.device.${device.id}`, title: `挂机 · 投屏到 ${device.name}`, group: "导航", disabledReason: idleQueueDisabled || (idle.session ? "已经在投屏" : undefined), run: () => idle.startCast(device.id) }));
   add({
     id: "feed.retry-failed-analysis",
     title: "刷片 · 重试分析失败项",

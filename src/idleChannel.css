@@ -1,0 +1,29 @@
+.app-shell.idle-view { --idle-surface: #172128; --idle-border: #35464d; --idle-text: #e7eff2; --idle-muted: #acbdc5; --idle-accent: #91c8d6; }
+.app-shell.idle-view.theme-light, :root[data-theme="light"] .app-shell.idle-view { --idle-surface: #edf3f5; --idle-border: #b7cbd2; --idle-text: #21343c; --idle-muted: #4d6772; --idle-accent: #276779; }
+.app-shell.idle-view .top-bar { display: none; }
+.idle-channel { position: fixed; inset: 16px; z-index: 35; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; background: var(--idle-surface); color: var(--idle-text); border: 1px solid var(--idle-border); border-radius: 12px; overflow: hidden; }
+.idle-rail { display: flex; align-items: center; gap: 20px; padding: 12px 18px; border-bottom: 1px solid var(--idle-border); }
+.idle-heading, .idle-stats, .idle-actions, .idle-devices, .idle-status { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; }
+.idle-heading { flex-shrink: 0; }
+.idle-heading svg, .idle-stats b { color: var(--idle-accent); }
+.idle-heading span, .idle-now span, .idle-status { color: var(--idle-muted); font-size: 12px; }
+.idle-stats { flex: 1; font-size: 13px; font-variant-numeric: tabular-nums; }
+.idle-stage { min-height: 0; min-width: 0; position: relative; display: grid; place-items: center; background: #080d10; color: #e7eff2; overflow: hidden; }
+.idle-stage video { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.idle-stage video.idle-local-hidden { display: none; }
+.idle-stage video.idle-preload { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.idle-empty { padding: 24px; text-align: center; max-width: 700px; max-height: 100%; overflow: auto; }
+.idle-empty h2 { font-size: clamp(20px, 3vw, 30px); font-weight: 600; }
+.idle-empty p { color: #acbdc5; overflow-wrap: anywhere; }
+.idle-empty progress { width: min(100%, 360px); accent-color: #91c8d6; }
+.idle-controls { padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; max-height: 40dvh; overflow: auto; border-top: 1px solid var(--idle-border); }
+.idle-now { flex: 1 1 200px; min-width: 0; display: grid; gap: 3px; }
+.idle-now strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.idle-actions input { width: 90px; accent-color: var(--idle-accent); }
+.idle-channel .secondary-button { width: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; color: var(--idle-text); background: var(--idle-surface); border: 1px solid var(--idle-border); }
+.idle-channel .secondary-button:disabled { opacity: .45; cursor: not-allowed; background: var(--idle-surface); }
+.idle-channel button:focus-visible { outline: 2px solid var(--idle-accent); outline-offset: 2px; }
+.idle-status, .idle-devices, .idle-message, .idle-failures { flex-basis: 100%; }
+.idle-message { margin: 0; color: var(--idle-accent); overflow-wrap: anywhere; }
+.idle-failures { font-size: 12px; max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .idle-channel { inset: 0; border-radius: 0; } .idle-rail { padding: 8px; gap: 8px; flex-wrap: wrap; } .idle-stats { order: 3; flex-basis: 100%; } .idle-heading { flex: 1; } .idle-controls { padding: 8px; } .idle-actions { gap: 6px; } .idle-actions input { width: 70px; } }

@@ -154,6 +154,26 @@ const withVideo = {
   hasRatingEntry: true,
 };
 
+test("idle commands guard inactive, preparing, casting and empty states", () => {
+  let skips = 0;
+  const idle = { current: null, devices: [], phase: "preparing", castBusy: false, volume: 0.7, canSetVolume: true, skip: () => { skips++; } };
+  const off = createHarness({ idle });
+  assert.ok(findCommandById(createAppCommands(off.context), "idle.skip").disabledReason);
+  off.run("idle.skip");
+  assert.equal(skips, 0);
+  const preparing = createHarness({ ...withVideo, activeView: "idle", idle });
+  const commands = createAppCommands(preparing.context);
+  assert.equal(findCommandById(commands, "idle.togglePause").disabledReason, undefined);
+  assert.ok(findCommandById(commands, "idle.skip").disabledReason);
+  assert.match(findCommandById(commands, "player.togglePlay").disabledReason, /挂机/);
+  const playing = createHarness({ activeView: "idle", idle: { ...idle, phase: "ready", current: { id: "a" } } });
+  playing.run("idle.skip");
+  assert.equal(skips, 1);
+  const busy = createHarness({ activeView: "idle", idle: { ...idle, current: { id: "a" }, castBusy: true } });
+  busy.run("idle.skip");
+  assert.equal(skips, 1);
+});
+
 test("registry exposes a large, unique, well-formed command set", () => {
   const { context } = createHarness(withVideo);
   const commands = createAppCommands(context);

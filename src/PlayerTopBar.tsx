@@ -46,6 +46,7 @@ type PlayerTopBarProps = {
   onRequestVideoSearchPage: (page: number) => void;
   onShowExplore: () => void;
   onShowFeed: () => void;
+  onShowIdle: () => void;
   onShowHome: () => void;
   onShowPhotoAlbums: () => void;
   onPreloadExplore?: () => void;
@@ -92,6 +93,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onRequestVideoSearchPage,
     onShowExplore,
     onShowFeed,
+    onShowIdle,
     onShowHome,
     onShowPhotoAlbums,
     onPreloadExplore,
@@ -141,6 +143,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   return (
     <header className={`top-bar${isPlayerTopRail ? " player-top-rail" : ""}`} ref={ref}>
       <nav className="top-workspace-nav" aria-label="当前工作区">
+        {!isPrivacyMode && isHomeViewVisible ? <button className="secondary-button top-home-button" type="button" onClick={onShowIdle}>挂机</button> : null}
         {!isPrivacyMode && isHomeViewVisible && canShowExplore ? (
           <button className="secondary-button top-home-button" type="button" onClick={onShowExplore} onFocus={onPreloadExplore} onMouseEnter={onPreloadExplore}>
             <Compass size={17} />探索

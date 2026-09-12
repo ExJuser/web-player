@@ -38,6 +38,7 @@ export type CastDevice = {
 };
 
 export type CastSession = {
+  idle?: { index: number; round: number; elapsed: number; paused: boolean; failureCount: number; consecutiveFailures: number; completedKeys: string[]; failures: Array<{ title: string; reason: string; at: number }> };
   id: string;
   protocol: CastProtocol;
   state: CastSessionState;
@@ -63,6 +64,8 @@ export type CastDiscoveryResponse = {
 };
 
 export type StartDlnaCastRequest = {
+  idleQueue?: Array<{ videoId: string; rootId: string; relativePath: string; title: string; startTime: number; endTime: number; duration: number; sourceChoice: "original" | "compatible" }>;
+  idleIndex?: number;
   protocol: "dlna";
   deviceId: string;
   videoId: string;

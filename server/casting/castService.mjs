@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createIdleCastQueue, validateIdleQueue } from "./idleCastQueue.mjs";
 import { access, stat } from "node:fs/promises";
 import { createCompatibleMediaCacheId, mediaContentTypeForPath, resolveCompatibleMediaPath } from "../mediaCompatibility.mjs";
 import { resolveMediaPath } from "../mediaRoots.mjs";
@@ -56,6 +57,7 @@ function publicSession(session) {
     canSetVolume: Boolean(session.device.renderingControl),
     canSetPlaybackRate: session.canSetPlaybackRate !== false,
     lastUpdatedAt: session.lastUpdatedAt,
+    ...(session.idle ? { idle: session.idle.state } : {}),
     ...(session.errorCode ? { errorCode: session.errorCode } : {}),
   };
 }
@@ -69,6 +71,7 @@ export function createCastService(options) {
   const now = options.now ?? Date.now;
   const devices = new Map();
   const sessions = new Map();
+  const stopIdleTimer = (session) => { if (session.idleTimer) clearInterval(session.idleTimer); session.idleTimer = null; };
   let discoveryPromise = null;
 
   const resolveSource = async (payload) => {
@@ -205,8 +208,17 @@ export function createCastService(options) {
       return { devices: found.map(publicDevice), scannedAt: Date.now() };
     },
     async createSession(payload) {
+      let idleItems;
+      try { idleItems = validateIdleQueue(payload?.idleQueue); }
+      catch (error) { throw new CastServiceError(400, "mediaMissing", error.message); }
+      const idleIndex = Math.max(0, Math.min(idleItems ? idleItems.length - 1 : 0, Math.floor(Number(payload?.idleIndex) || 0)));
+      if (idleItems) {
+        const item = idleItems[idleIndex];
+        payload = { ...payload, ...item, playbackRate: 1, currentTime: Math.max(item.startTime, Math.min(item.endTime - 0.1, Number(payload.currentTime) || item.startTime)) };
+      }
       const device = devices.get(String(payload?.deviceId || ""));
       if (!device || device.expiresAt <= Date.now()) throw new CastServiceError(404, "deviceNotFound", "投屏设备已离线，请重新搜索。");
+      if ([...sessions.values()].some((active) => active.device.id === device.id && (idleItems || active.idle))) throw new CastServiceError(409, "deviceBusy", "该设备已有投屏会话，请先停止原投屏。");
       const currentTime = Math.max(0, Number(payload?.currentTime) || 0);
       const playbackRate = Number(payload?.playbackRate ?? 1);
       if (!Number.isFinite(playbackRate) || playbackRate < 0.25 || playbackRate > 4) {
@@ -264,6 +276,45 @@ export function createCastService(options) {
           session.state = payload?.autoplay === false ? "paused" : "casting";
           session.lastUpdatedAt = Date.now();
         });
+        if (idleItems) {
+          session.idle = createIdleCastQueue({
+            items: idleItems, index: idleIndex, now,
+            heartbeat: options.onPlaybackActivity,
+            pause: async () => { await transport.pause(); session.state = "paused"; },
+            load: async (item, autoplay) => {
+              const source = await resolveSource(item);
+              const token = gateway.register({ ...source, durationSeconds: item.duration || undefined });
+              await replaceMediaToken(session, token, { title: item.title, url: gateway.getUrl(token, localAddress), contentType: source.contentType },
+                { startTime: item.startTime, autoplay, transcodedPlayback: null });
+              session.source = source;
+              session.sourceDuration = item.duration;
+              session.duration = item.duration;
+              session.title = item.title;
+              session.videoId = item.videoId;
+            },
+          });
+          session.idle.state.paused = payload.autoplay === false;
+          session.idleTimer = setInterval(() => {
+            if (session.idlePolling) return;
+            session.idlePolling = true;
+            void enqueue(session, async () => {
+              gateway.extend(session.tokenId);
+              if (!session.idle.state.paused) {
+                const status = mapTransportState(await transport.getStatus());
+                const position = await transport.getPosition();
+                session.state = status;
+                session.currentTime = position.currentTime;
+                session.duration = position.duration || session.sourceDuration;
+              }
+              await session.idle.tick(publicSession(session));
+              if (session.idle.state.paused) session.state = "paused";
+              session.lastUpdatedAt = Date.now();
+            }).catch(async (error) => {
+              await enqueue(session, () => session.idle.fail(error.message)).catch(() => undefined);
+            }).finally(() => { session.idlePolling = false; });
+          }, options.idlePollMs ?? 750);
+          session.idleTimer.unref?.();
+        }
         return publicSession(session);
       } catch (error) {
         sessions.delete(session.id);
@@ -275,6 +326,7 @@ export function createCastService(options) {
       const session = sessions.get(id);
       if (!session) throw new CastServiceError(404, "deviceNotFound", "投屏会话不存在。");
       gateway.extend(session.tokenId);
+      if (session.idle) { await session.queue; return publicSession(session); }
       await enqueue(session, async () => {
         const transportState = await session.transport.getStatus();
         const nextState = mapTransportState(transportState);
@@ -301,6 +353,11 @@ export function createCastService(options) {
       if (!session) throw new CastServiceError(404, "deviceNotFound", "投屏会话不存在。");
       const command = payload?.command;
       await enqueue(session, async () => {
+        if (session.idle && (command === "idleSkip" || command === "idleRetry")) {
+          await session.idle.command(command);
+          return;
+        }
+        if (session.idle && (command === "seek" || command === "setPlaybackRate")) throw new CastServiceError(409, "seekUnsupported", "挂机模式请使用跳过片段，或退出后自由播放。");
         if (command === "play") {
           try {
             await session.transport.play(session.transcodedPlayback ? 1 : session.playbackRate);
@@ -360,6 +417,7 @@ export function createCastService(options) {
           }
         } else throw new CastServiceError(400, "internalError", "未知投屏命令。");
         session.state = command === "pause" ? "paused" : command === "play" ? "casting" : session.state;
+        if (session.idle) await session.idle.command(command);
         session.lastUpdatedAt = Date.now();
       });
       return publicSession(session);
@@ -367,6 +425,7 @@ export function createCastService(options) {
     async stopSession(id) {
       const session = sessions.get(id);
       if (!session) return { ok: true, remoteStopConfirmed: false };
+      stopIdleTimer(session);
       let remoteStopConfirmed = true;
       await enqueue(session, () => session.transport.stop()).catch(() => {
         remoteStopConfirmed = false;
@@ -396,7 +455,8 @@ export function createCastService(options) {
       return { id, expiresAt };
     },
     async close() {
-      await Promise.allSettled(Array.from(sessions.values()).map((session) => session.transport.stop()));
+      sessions.forEach(stopIdleTimer);
+      await Promise.allSettled(Array.from(sessions.values()).map((session) => enqueue(session, () => session.transport.stop())));
       sessions.clear();
       await gateway.close();
     },

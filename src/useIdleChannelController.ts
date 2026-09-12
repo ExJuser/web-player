@@ -1,0 +1,328 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchLocalJson } from "./localApiClient";
+import type { HomeMediaMode } from "./playerTypes";
+import type { RecommendationAnalysisState, RecommendationFeedItem, RecommendationFeedResponse } from "./recommendationFeedClient";
+import { appendIdleItems, idleSegmentKey, readIdleHistory, remainingIdleSeconds, saveIdleHistory } from "./idleChannelQueue";
+import { discoverDlnaDevices, readCastSession, sendCastCommand, startDlnaCast, stopCastSession } from "./casting/castClient";
+import type { CastDevice, CastSession } from "./casting/castTypes";
+
+type Failure = { title: string; reason: string; at: number };
+type Phase = "preparing" | "preparePaused" | "ready" | "error";
+const errorText = (error: unknown) => error instanceof Error ? error.message : "操作失败，请重试";
+const castStorageKey = "local-web-player:idle-cast";
+function clearStoredCast() { try { sessionStorage.removeItem(castStorageKey); } catch { /* 可选恢复数据 */ } }
+
+export function useIdleChannelController(active: boolean, mode: HomeMediaMode, onExit: () => void) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
+  const attachVideo = useCallback((element: HTMLVideoElement | null) => { videoRef.current = element; setVideoElement(element); }, []);
+  const [queue, setQueue] = useState<RecommendationFeedItem[]>([]);
+  const [phase, setPhase] = useState<Phase>("preparing");
+  const [progress, setProgress] = useState({ done: 0, total: 0, collected: 0 });
+  const [analysis, setAnalysis] = useState<RecommendationAnalysisState | null>(null);
+  const [index, setIndex] = useState(0);
+  const [round, setRound] = useState(1);
+  const [paused, setPaused] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [volume, setVolume] = useState(0.7);
+  const [message, setMessage] = useState("");
+  const [failures, setFailures] = useState<Failure[]>([]);
+  const [failureCount, setFailureCount] = useState(0);
+  const [reload, setReload] = useState(0);
+  const [devices, setDevices] = useState<CastDevice[]>([]);
+  const [discovering, setDiscovering] = useState(false);
+  const [castBusy, setCastBusy] = useState(false);
+  const [session, setSession] = useState<CastSession | null>(null);
+  const [hasRepeats, setHasRepeats] = useState(false);
+  const prepareAbort = useRef<AbortController | null>(null);
+  const sessionRef = useRef<CastSession | null>(null);
+  const activeRef = useRef(active);
+  const sequence = useRef(0);
+  const failuresInRow = useRef(0);
+  const clock = useRef({ position: 0, movedAt: Date.now(), waitingAt: 0, seeking: false, startedAt: Date.now() });
+  const advanceRef = useRef<(reason?: string) => void>(() => {});
+  const pausedRef = useRef(paused);
+  const castBusyRef = useRef(false);
+  const advancing = useRef(false);
+  const castOffset = useRef({ elapsed: 0, round: 0 });
+  const current = queue[index];
+
+  useEffect(() => { pausedRef.current = paused; }, [paused]);
+  const applySession = useCallback((next: CastSession) => {
+    sessionRef.current = next;
+    setSession(next);
+    if (next.idle) {
+      setIndex(next.idle.index); setRound(next.idle.round + castOffset.current.round); setPaused(next.idle.paused || next.state === "paused");
+      setElapsed(next.idle.elapsed + castOffset.current.elapsed); setFailures(next.idle.failures); setFailureCount(next.idle.failureCount);
+      saveIdleHistory(next.idle.completedKeys);
+      if (next.idle.consecutiveFailures >= 3) setMessage("连续三段播放失败，挂机已暂停。可重试、跳过或退出。");
+    }
+    setCurrentTime(next.currentTime);
+  }, []);
+
+  useEffect(() => {
+    activeRef.current = active;
+    if (!active) return;
+    const controller = new AbortController();
+    prepareAbort.current = controller;
+    const run = ++sequence.current;
+    setQueue([]); setIndex(0); setRound(1); setElapsed(0); setFailures([]); setFailureCount(0);
+    setPhase("preparing"); setPaused(false); setMessage(""); setHasRepeats(false); setProgress({ done: 0, total: 0, collected: 0 });
+    failuresInRow.current = 0;
+    const seed = `${mode}:${Date.now()}`;
+    void (async () => {
+      let stored;
+      try { stored = JSON.parse(sessionStorage.getItem(castStorageKey) || "null"); } catch { /* 可选恢复数据 */ }
+      if (stored?.id && Array.isArray(stored.queue) && stored.queue.length) {
+        try {
+          const restored = await readCastSession(stored.id);
+          if (controller.signal.aborted || sequence.current !== run) return;
+          if (restored.idle && stored.mode === mode && restored.idle.index < stored.queue.length) {
+            castOffset.current = stored.offset || { elapsed: 0, round: 0 };
+            setQueue(stored.queue); applySession(restored); setPhase("ready");
+            setMessage("已恢复挂机投屏连接。");
+            void fetchLocalJson<RecommendationAnalysisState>(`/api/recommendations/status?mode=${mode}`, { signal: controller.signal })
+              .then((status) => { if (!controller.signal.aborted) setAnalysis(status); })
+              .catch(() => {});
+            return;
+          }
+          await stopCastSession(stored.id);
+        } catch (error) {
+          if (controller.signal.aborted || sequence.current !== run) return;
+          if (!errorText(error).includes("会话不存在")) {
+            setPhase("error"); setMessage(`恢复投屏连接失败：${errorText(error)}。可重试或退出。`); return;
+          }
+        }
+        clearStoredCast();
+      }
+      let cursor: string | null = "0";
+      let items: RecommendationFeedItem[] = [];
+      let repeatedItems: RecommendationFeedItem[] = [];
+      const history = readIdleHistory();
+      do {
+        const params: URLSearchParams = new URLSearchParams({ mode, purpose: "idle", cursor: cursor || "0", limit: "20", seed });
+        const response: RecommendationFeedResponse & { totalCandidates: number } = await fetchLocalJson(`/api/recommendations/feed?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
+        if (controller.signal.aborted || sequence.current !== run) return;
+        repeatedItems = appendIdleItems(repeatedItems, response.items);
+        items = appendIdleItems(items, appendIdleItems([], response.items).filter((item) => !history.has(idleSegmentKey(item))));
+        setAnalysis(response.analysis);
+        setProgress({ done: Math.min(Number(cursor) + response.items.length, response.totalCandidates), total: response.totalCandidates, collected: items.length });
+        cursor = response.nextCursor;
+      } while (cursor !== null && items.length < 120);
+      const chosen = items.length ? items : repeatedItems;
+      setHasRepeats(!items.length && repeatedItems.length > 0);
+      setQueue(chosen); setCurrentTime(chosen[0]?.startTime ?? 0); setPhase("ready");
+    })().catch((error) => {
+      if (!controller.signal.aborted && sequence.current === run) { setPhase("error"); setMessage(errorText(error)); }
+    });
+    return () => {
+      controller.abort(); ++sequence.current;
+      activeRef.current = false;
+      videoRef.current?.pause();
+      const remote = sessionRef.current;
+      sessionRef.current = null; setSession(null);
+      if (remote) { clearStoredCast(); void stopCastSession(remote.id).catch(() => {}); }
+    };
+  }, [active, mode, reload, applySession]);
+
+  const remoteCommand = useCallback(async (command: string, extra: Record<string, unknown> = {}) => {
+    const remote = sessionRef.current;
+    if (!remote || castBusyRef.current) return;
+    castBusyRef.current = true; setCastBusy(true);
+    try {
+      const next = await sendCastCommand(remote.id, { command, ...extra });
+      if (sessionRef.current?.id === remote.id) applySession(next);
+    } catch (error) { setMessage(errorText(error)); }
+    finally { castBusyRef.current = false; setCastBusy(false); }
+  }, [applySession]);
+
+  const advance = useCallback((reason?: string) => {
+    if (!current || sessionRef.current || castBusyRef.current || advancing.current) return;
+    advancing.current = true;
+    if (reason) {
+      failuresInRow.current += 1;
+      setFailureCount((value) => value + 1);
+      setFailures((values) => [...values, { title: current.title, reason, at: Date.now() }].slice(-50));
+      if (failuresInRow.current >= 3) { setPaused(true); pausedRef.current = true; videoRef.current?.pause(); setMessage("连续三段播放失败，挂机已暂停。可重试、跳过或退出。"); return; }
+    } else { saveIdleHistory([idleSegmentKey(current)]); }
+    if (index + 1 >= queue.length) { setIndex(0); setRound((value) => value + 1); }
+    else setIndex(index + 1);
+    setCurrentTime(queue[(index + 1) % queue.length].startTime);
+    clock.current = { position: 0, movedAt: Date.now(), waitingAt: 0, seeking: false, startedAt: Date.now() };
+  }, [current, index, queue]);
+  useEffect(() => { advanceRef.current = advance; }, [advance]);
+
+  useEffect(() => {
+    if (!active || !current || session || castBusy) return;
+    const video = videoRef.current;
+    if (!video) return;
+    advancing.current = false;
+    let disposed = false;
+    clock.current = { position: current.startTime, movedAt: Date.now(), waitingAt: 0, seeking: true, startedAt: Date.now() };
+    const start = () => {
+      if (disposed) return;
+      if (Number.isFinite(video.duration) && video.duration <= current.startTime) { advanceRef.current("片源时长已改变，片段超出范围"); return; }
+      if (Number.isFinite(video.duration) && video.duration < current.endTime) {
+        setQueue((items) => items.map((item, i) => i === index ? { ...item, endTime: video.duration, duration: video.duration } : item));
+        return;
+      }
+      clock.current.seeking = true;
+      video.currentTime = current.startTime;
+      setCurrentTime(current.startTime);
+      if (!pausedRef.current) void video.play().catch((error) => {
+        if (disposed || error.name === "AbortError") return;
+        if (error.name === "NotAllowedError") { setPaused(true); setMessage("浏览器阻止了自动播放，请点击继续挂机。"); }
+        else advanceRef.current(errorText(error));
+      });
+    };
+    video.addEventListener("loadedmetadata", start);
+    video.src = current.playbackUrl;
+    video.load();
+    return () => { disposed = true; video.removeEventListener("loadedmetadata", start); video.pause(); };
+  }, [active, current, index, round, session?.id, castBusy, videoElement]);
+
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.volume = volume;
+  }, [volume, current]);
+
+  useEffect(() => {
+    if (!active) return;
+    const beat = () => { void fetchLocalJson("/api/idle/heartbeat", { method: "POST" }).catch(() => {}); };
+    beat();
+    const timer = window.setInterval(beat, 5000);
+    return () => clearInterval(timer);
+  }, [active]);
+
+  useEffect(() => {
+    if (!active || !session) return;
+    let disposed = false;
+    let pending = false;
+    const timer = window.setInterval(() => {
+      if (pending) return;
+      pending = true;
+      void readCastSession(session.id).then((next) => {
+        if (!disposed) applySession(next);
+      }).catch((error) => { if (!disposed) setMessage(`无法读取电视状态：${errorText(error)}。可重试连接或停止投屏。`); })
+        .finally(() => { pending = false; });
+    }, 1500);
+    return () => { disposed = true; clearInterval(timer); };
+  }, [active, session?.id, applySession]);
+
+  useEffect(() => {
+    if (!active || !current || session || paused || castBusy) return;
+    const timer = window.setInterval(() => {
+      const video = videoRef.current;
+      if (!video) return;
+      const state = clock.current;
+      if (video.currentTime > state.position + 0.05) {
+        if (!video.paused) setElapsed((value) => value + Math.min(1, video.currentTime - state.position));
+        state.position = video.currentTime; state.movedAt = Date.now(); state.waitingAt = 0;
+        if (video.currentTime > current.startTime + 2) failuresInRow.current = 0;
+      }
+      if (state.waitingAt && Date.now() - state.waitingAt > 15000) advanceRef.current("缓冲超过 15 秒");
+      else if (Date.now() - state.movedAt > 20000) advanceRef.current("播放位置超过 20 秒未前进");
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [active, current, session, paused, castBusy, round]);
+
+  const togglePause = useCallback(() => {
+    if (phase === "preparing") { prepareAbort.current?.abort(); setPhase("preparePaused"); return; }
+    if (phase === "preparePaused") { setReload((value) => value + 1); return; }
+    if (sessionRef.current) { void remoteCommand(paused ? "play" : "pause"); return; }
+    const next = !paused;
+    setPaused(next); pausedRef.current = next; setMessage("");
+    if (!next) { advancing.current = false; failuresInRow.current = 0; }
+    clock.current.movedAt = Date.now(); clock.current.waitingAt = 0;
+    if (next) videoRef.current?.pause();
+    else void videoRef.current?.play().catch((error) => { setPaused(true); setMessage(errorText(error)); });
+  }, [paused, phase, remoteCommand]);
+
+  const retry = useCallback(() => {
+    setMessage("");
+    if (sessionRef.current) { void remoteCommand("idleRetry"); return; }
+    if (phase !== "ready" || !queue.length) { setReload((value) => value + 1); return; }
+    failuresInRow.current = 0; setPaused(false); pausedRef.current = false;
+    advancing.current = false;
+    clock.current.movedAt = Date.now(); clock.current.waitingAt = 0;
+    videoRef.current?.load();
+  }, [phase, queue.length, remoteCommand]);
+
+  const skip = useCallback(() => {
+    if (sessionRef.current) { void remoteCommand("idleSkip"); return; }
+    failuresInRow.current = 0; advancing.current = false; setPaused(false); pausedRef.current = false; setMessage(""); advance();
+  }, [advance, remoteCommand]);
+
+  const discover = useCallback(async () => {
+    setDiscovering(true); setMessage("");
+    try { const result = await discoverDlnaDevices(); setDevices(result.devices); if (!result.devices.length) setMessage("未发现电视，请确认电脑与电视在同一局域网，并已启用 DLNA。"); }
+    catch (error) { setMessage(errorText(error)); }
+    finally { setDiscovering(false); }
+  }, []);
+
+  const startCast = useCallback(async (deviceId: string) => {
+    if (!current || castBusyRef.current || sessionRef.current || queue.some((item) => !item.mediaRootId)) return;
+    castBusyRef.current = true; setCastBusy(true); setMessage(""); videoRef.current?.pause();
+    const run = sequence.current;
+    castOffset.current = { elapsed, round: round - 1 };
+    try {
+      const items = queue.map((item) => ({ ...item, rootId: item.mediaRootId!, sourceChoice: (item.playbackUrl.includes("compatible") ? "compatible" : "original") as "compatible" | "original" }));
+      const next = await startDlnaCast({ ...items[index], protocol: "dlna", deviceId, currentTime: Math.max(current.startTime, currentTime), playbackRate: 1, autoplay: !paused, idleQueue: items, idleIndex: index });
+      if (!activeRef.current || sequence.current !== run) { await stopCastSession(next.id); return; }
+      try { sessionStorage.setItem(castStorageKey, JSON.stringify({ id: next.id, queue, mode, offset: castOffset.current })); } catch { /* 投屏本身不依赖存储 */ }
+      applySession(next); setDevices([]);
+    } catch (error) { setMessage(errorText(error)); setPaused(true); pausedRef.current = true; }
+    finally { castBusyRef.current = false; setCastBusy(false); }
+  }, [current, currentTime, index, queue, paused, applySession, elapsed, round, mode]);
+
+  const stopCast = useCallback(async () => {
+    const remote = sessionRef.current;
+    if (!remote || castBusyRef.current) return;
+    castBusyRef.current = true; setCastBusy(true);
+    try {
+      const result = await stopCastSession(remote.id);
+      clearStoredCast();
+      sessionRef.current = null; setSession(null); setPaused(true); pausedRef.current = true;
+      setMessage(result.remoteStopConfirmed ? "已停止投屏，本机已暂停。" : "电视未确认停止，请检查电视状态；本机已暂停。");
+    } catch (error) { setMessage(`停止投屏失败：${errorText(error)}，请重试。`); }
+    finally { castBusyRef.current = false; setCastBusy(false); }
+  }, []);
+
+  const changeVolume = (value: number) => {
+    setVolume(value);
+    if (sessionRef.current) void remoteCommand("setVolume", { volume: value });
+  };
+  const leave = async (target: () => void) => {
+    if (castBusyRef.current) return;
+    if (sessionRef.current) { await stopCast(); if (sessionRef.current) return; }
+    else {
+      let storedId: string | undefined;
+      try { storedId = JSON.parse(sessionStorage.getItem(castStorageKey) || "null")?.id; } catch { /* 可选恢复数据 */ }
+      if (storedId) {
+        try { await stopCastSession(storedId); clearStoredCast(); }
+        catch (error) { setMessage(`停止电视失败：${errorText(error)}，请重试退出。`); return; }
+      }
+    }
+    target();
+  };
+  return {
+    videoRef, attachVideo, active, queue, current, index, round, paused, phase, progress, analysis, elapsed, currentTime, message,
+    failures, failureCount, session, devices, discovering, castBusy, hasRepeats,
+    volume: session?.volume ?? volume, canSetVolume: !session || session.canSetVolume,
+    remaining: remainingIdleSeconds(queue, index, currentTime),
+    castDisabledReason: !queue.length ? "没有可用片段" : queue.some((item) => !item.mediaRootId) ? "媒体库缺少服务端路径，无法投屏" : undefined,
+    togglePause, retry, skip, discover, startCast, stopCast, changeVolume, leave, exit: () => leave(onExit),
+    onTimeUpdate() {
+      const video = videoRef.current;
+      if (!video || !current || sessionRef.current || castBusyRef.current || clock.current.seeking) return;
+      setCurrentTime(video.currentTime);
+      if (video.currentTime >= Math.min(current.endTime, Number.isFinite(video.duration) ? video.duration : current.endTime) - 0.08) advanceRef.current();
+    },
+    onEnded() { if (!sessionRef.current && !castBusyRef.current) advanceRef.current(); },
+    onError() { if (!sessionRef.current && !castBusyRef.current) advanceRef.current("影片不可读或浏览器无法解码"); },
+    onWaiting() { if (!clock.current.waitingAt) clock.current.waitingAt = Date.now(); },
+    onSeeking() { if (!clock.current.seeking && !sessionRef.current && !castBusyRef.current) onExit(); },
+    onSeeked() { clock.current.seeking = false; clock.current.movedAt = Date.now(); },
+  };
+}
+export type IdleChannelController = ReturnType<typeof useIdleChannelController>;

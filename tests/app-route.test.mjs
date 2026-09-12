@@ -9,6 +9,7 @@ test("parses and serializes every supported route", () => {
   const cases = [
     [{ kind: "home" }, "#/home"],
     [{ kind: "feed" }, "#/feed"],
+    [{ kind: "idle" }, "#/idle"],
     [{ kind: "explore", section: "overview" }, "#/explore/overview"],
     [{ kind: "explore", section: "actors" }, "#/explore/actors"],
     [{ kind: "explore", section: "creative" }, "#/explore/creative"],

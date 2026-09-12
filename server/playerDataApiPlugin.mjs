@@ -1015,6 +1015,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           gatewayPort,
           hasFfmpeg: async () => (await getTools()).ffmpeg,
           loadConfig: loadAppConfig,
+          onPlaybackActivity: () => { lastPlaybackActivityAt = Date.now(); },
         });
       }).catch((error) => {
         castServicePromise = null;
@@ -1241,7 +1242,14 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           cursor: url.searchParams.get("cursor"),
           limit: url.searchParams.get("limit"),
           seed: url.searchParams.get("seed"),
+          purpose: url.searchParams.get("purpose"),
         }));
+        return;
+      }
+
+      if (url.pathname === "/api/idle/heartbeat" && request.method === "POST") {
+        lastPlaybackActivityAt = Date.now();
+        sendJson(response, 200, { ok: true });
         return;
       }
 
