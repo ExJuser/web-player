@@ -29,6 +29,7 @@ function createHarness(overrides = {}) {
     activeView: "home",
     hasCurrentVideo: false,
     currentVideoLabel: "",
+    currentVideoActorName: "",
     isCurrentVideoFavorite: false,
     isAiConfigured: false,
     isPrivacyMode: false,
@@ -96,6 +97,7 @@ function createHarness(overrides = {}) {
     rotateVideoClockwise: record("rotateVideoClockwise"),
     openCurrentVideoTags: record("openCurrentVideoTags"),
     openCurrentVideoRating: record("openCurrentVideoRating"),
+    copyCurrentVideoActorName: record("copyCurrentVideoActorName"),
     requestRenameCurrentVideo: record("requestRenameCurrentVideo"),
     requestDeleteCurrentVideo: record("requestDeleteCurrentVideo"),
     chooseSubtitleFile: record("chooseSubtitleFile"),
@@ -235,6 +237,25 @@ test("photo commands follow the current album and viewing context", () => {
   const home = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
   assert.equal(home.get("photos.next").disabledReason, "先打开一本图集");
   assert.equal(home.get("photos.deleteCurrent").disabledReason, "当前没有可删除的图片");
+});
+
+test("copy-actor command follows the current video's actor data", () => {
+  const noActor = createHarness({ hasCurrentVideo: true });
+  const noActorById = new Map(createAppCommands(noActor.context).map((command) => [command.id, command]));
+  assert.equal(noActorById.get("player.copyActorName").disabledReason, "当前影片没有唯一的演员数据");
+  noActor.run("player.copyActorName");
+  assert.deepEqual(noActor.calls, []);
+
+  const singleActor = createHarness({ hasCurrentVideo: true, currentVideoActorName: "演员甲" });
+  const singleById = new Map(createAppCommands(singleActor.context).map((command) => [command.id, command]));
+  assert.equal(singleById.get("player.copyActorName").disabledReason, undefined);
+  assert.equal(singleById.get("player.copyActorName").hint, "演员甲");
+  singleActor.run("player.copyActorName");
+  assert.deepEqual(singleActor.calls, [["copyCurrentVideoActorName"]]);
+
+  const videoClosed = createHarness({ currentVideoActorName: "演员甲" });
+  const closedById = new Map(createAppCommands(videoClosed.context).map((command) => [command.id, command]));
+  assert.equal(closedById.get("player.copyActorName").disabledReason, "先打开一部影片");
 });
 
 test("running a command delegates to the matching callback", () => {

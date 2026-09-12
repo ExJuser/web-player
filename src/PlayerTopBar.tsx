@@ -1,4 +1,4 @@
-import { Clapperboard, Compass, FolderOpen, Images, Info, ListTodo, Moon, Sun } from "lucide-react";
+import { Clapperboard, Compass, Copy, FolderOpen, Images, Info, ListTodo, Moon, Sun } from "lucide-react";
 import { forwardRef, useEffect, useRef, useState } from "react";
 
 import { BackgroundTasksCard, type BackgroundTasksCardProps } from "./BackgroundTasksCard";
@@ -11,6 +11,8 @@ type VideoMetadataRow = readonly [string, string];
 
 type PlayerTopBarProps = {
   currentVideoId: string | null;
+  /** 当前影片唯一一位演员的名字；没有演员或有多个演员时为空串（此时不提供复制入口）。 */
+  currentVideoActorName: string;
   canShowExplore: boolean;
   videoSearchQuery: string;
   videoSearchPage: number;
@@ -40,6 +42,7 @@ type PlayerTopBarProps = {
   onClearVideoSearch: () => void;
   onOpenVideoSearchResult: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
+  onCopyCurrentVideoActorName: () => void;
   onRequestVideoSearchPage: (page: number) => void;
   onShowExplore: () => void;
   onShowFeed: () => void;
@@ -55,6 +58,7 @@ type PlayerTopBarProps = {
 export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function PlayerTopBar(
   {
     currentVideoId,
+    currentVideoActorName,
     canShowExplore,
     videoSearchQuery,
     videoSearchPage,
@@ -84,6 +88,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onClearVideoSearch,
     onOpenVideoSearchResult,
     onCopyCurrentVideoAvid,
+    onCopyCurrentVideoActorName,
     onRequestVideoSearchPage,
     onShowExplore,
     onShowFeed,
@@ -197,6 +202,18 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             >
               {summaryFallbackText}
             </button>
+            {currentVideoActorName ? (
+              <button
+                className="player-top-current-actor"
+                type="button"
+                onClick={onCopyCurrentVideoActorName}
+                title={`演员：${currentVideoActorName}\n点击复制演员名`}
+                aria-label={`复制演员名：${currentVideoActorName}`}
+              >
+                <span>{currentVideoActorName}</span>
+                <Copy size={13} aria-hidden="true" />
+              </button>
+            ) : null}
           </>
         ) : isHomeViewVisible ? (
           <VideoSearchView

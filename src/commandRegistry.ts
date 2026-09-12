@@ -28,6 +28,8 @@ export type CommandRegistryContext = {
   // —— 状态快照（用于守卫与 hint）——
   hasCurrentVideo: boolean;
   currentVideoLabel: string;
+  /** 当前影片唯一一位演员的名字；没有演员或有多个演员时为空串。 */
+  currentVideoActorName: string;
   isCurrentVideoFavorite: boolean;
   isAiConfigured: boolean;
   isPrivacyMode: boolean;
@@ -106,6 +108,8 @@ export type CommandRegistryContext = {
   rotateVideoClockwise: () => void;
   openCurrentVideoTags: () => void;
   openCurrentVideoRating: () => void;
+  /** 复制当前影片的演员名（只在该影片恰好一位演员时可用，与顶栏演员标签同一入口）。 */
+  copyCurrentVideoActorName: () => void;
   requestRenameCurrentVideo: () => void;
   requestDeleteCurrentVideo: () => void;
   chooseSubtitleFile: () => void;
@@ -391,6 +395,15 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     keywords: ["rating", "pingfen"],
     disabledReason: videoDisabled ?? (hasRatingEntry ? undefined : "当前媒体模式不显示评分"),
     run: () => context.openCurrentVideoRating(),
+  });
+  add({
+    id: "player.copyActorName",
+    title: "复制当前影片演员名",
+    group: "整理",
+    keywords: ["copy", "actor", "fuzhi", "yanyuan"],
+    hint: context.currentVideoActorName || undefined,
+    disabledReason: videoDisabled ?? (context.currentVideoActorName ? undefined : "当前影片没有唯一的演员数据"),
+    run: () => context.copyCurrentVideoActorName(),
   });
   add({ id: "player.rename", title: "重命名当前影片", group: "整理", keywords: ["rename", "chongmingming"], disabledReason: videoDisabled, run: () => context.requestRenameCurrentVideo() });
   add({ id: "player.delete", title: "删除当前影片", group: "整理", keywords: ["delete", "shanchu"], disabledReason: videoDisabled, run: () => context.requestDeleteCurrentVideo() });

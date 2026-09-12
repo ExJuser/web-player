@@ -7584,6 +7584,12 @@ export default function App() {
     setPhotoUrlRetryToken((token) => token + 1);
   }, [currentPhoto]);
   const currentVideoMetadataRows = currentVideo ? createVideoMetadataRows(currentVideo) : [];
+  // 快速复制演员名只在"恰好一位演员"时可用（NFO 与用户添加的演员走同一份解析结果）。
+  const currentVideoActorName = useMemo(() => {
+    if (!currentVideo) return "";
+    const names = resolveVideoActorMetadata(currentVideo).names;
+    return names.length === 1 ? names[0] : "";
+  }, [currentVideo, resolveVideoActorMetadata]);
   const currentVideoSummaryFallbackText = isPrivacyMode
     ? "正在播放：推荐视频"
     : isExploreViewVisible
@@ -7608,6 +7614,18 @@ export default function App() {
       showPlayerOverlayFeedback(`已复制番号：${avid}`);
     } catch {
       showPlayerOverlayFeedback("复制番号失败，请检查剪贴板权限");
+    }
+  };
+  const copyCurrentVideoActorName = async () => {
+    if (!currentVideoActorName) {
+      showPlayerOverlayFeedback("当前影片没有唯一的演员数据");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(currentVideoActorName);
+      showPlayerOverlayFeedback(`已复制演员名：${currentVideoActorName}`);
+    } catch {
+      showPlayerOverlayFeedback("复制演员名失败，请检查剪贴板权限");
     }
   };
   const isCurrentHighEnergyMarkPending = pendingHighEnergyStart?.videoId === currentVideo?.id;
@@ -7821,6 +7839,7 @@ export default function App() {
     activeView,
     hasCurrentVideo: Boolean(currentVideo),
     currentVideoLabel: currentVideo?.name ?? "",
+    currentVideoActorName,
     isCurrentVideoFavorite: Boolean(currentVideo && favoriteVideoIds.has(currentVideo.id)),
     isAiConfigured: Boolean(localConfig?.ai.configured),
     isPrivacyMode,
@@ -7888,6 +7907,7 @@ export default function App() {
     rotateVideoClockwise,
     openCurrentVideoTags: () => { if (currentVideo) openTagEditorFor(currentVideo); },
     openCurrentVideoRating: () => { if (currentVideo) openVideoRatingDialog(currentVideo); },
+    copyCurrentVideoActorName: () => { void copyCurrentVideoActorName(); },
     requestRenameCurrentVideo: () => { if (currentVideo) requestRenameVideo(currentVideo); },
     requestDeleteCurrentVideo: () => { if (currentVideo) requestDeleteVideo(currentVideo); },
     chooseSubtitleFile,
@@ -8027,6 +8047,8 @@ export default function App() {
           onThumbnailError={markVideoThumbnailFailed}
           onOpenVideoSearchResult={openVideoSearchResult}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
+          currentVideoActorName={currentVideoActorName}
+          onCopyCurrentVideoActorName={copyCurrentVideoActorName}
           onRequestVideoSearchPage={requestVideoSearchPage}
           playlistThumbnailStore={playlistThumbnailStore}
           onShowExplore={showExploreView}
