@@ -115,7 +115,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     + (backgroundTasks.mediaScan ? 1 : 0)
     + (backgroundTasks.duplicateDetection ? 1 : 0)
     + (backgroundTasks.recommendationAnalysis ? 1 : 0)
-    + (backgroundTasks.castSession ? 1 : 0);
+    + (backgroundTasks.castSession ? 1 : 0)
+    + backgroundTasks.detachedCastSessions.length;
   const [isMetadataPinnedOpen, setIsMetadataPinnedOpen] = useState(false);
   const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;

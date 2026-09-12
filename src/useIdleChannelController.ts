@@ -8,11 +8,14 @@ import { collectIdleQueue, idleSegmentKey, readIdleHistory, remainingIdleSeconds
 import { idleElapsedSeconds, idlePositionMoved } from "./idleChannelClock";
 import { usePlayerFeedbackController } from "./usePlayerFeedbackController";
 import { discoverDlnaDevices, readCastSession, sendCastCommand, startDlnaCast, stopCastSession } from "./casting/castClient";
+import { withDetachedCastHint } from "./casting/castUiState";
 import type { CastDevice, CastSession } from "./casting/castTypes";
 
 type Failure = { title: string; reason: string; at: number };
 type Phase = "preparing" | "preparePaused" | "ready" | "error";
 const errorText = (error: unknown) => error instanceof Error ? error.message : "操作失败，请重试";
+/** 服务端已经没有这条投屏会话（后台任务里被断开、服务重启、异常中断）：这不是"读取失败"。 */
+const isMissingCastSession = (error: unknown) => errorText(error).includes("投屏会话不存在");
 const castStorageKey = "local-web-player:idle-cast";
 /** 挂机的音量入口是"滚轮 + 音量快捷键"，所以这里只认文本输入框，按钮聚焦时仍要能调音量。 */
 const isTextEntry = (target: EventTarget | null) => target instanceof HTMLElement
@@ -212,8 +215,19 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
       pending = true;
       void readCastSession(session.id).then((next) => {
         if (!disposed) applySession(next);
-      }).catch((error) => { if (!disposed) setMessage(`无法读取电视状态：${errorText(error)}。可重试连接或停止投屏。`); })
-        .finally(() => { pending = false; });
+      }).catch((error) => {
+        if (disposed) return;
+        // 电视会话在服务端已经不存在（被首页后台任务断开、服务重启、异常中断）：
+        // 一直报错刷屏没用，如实回到本机挂机，让用户能继续用这一页。
+        if (isMissingCastSession(error)) {
+          clearStoredCast();
+          sessionRef.current = null; setSession(null);
+          setPaused(true); pausedRef.current = true;
+          setMessage("电视投屏已经在别处停止，已回到本机挂机（已暂停）。可继续或跳过。");
+          return;
+        }
+        setMessage(`无法读取电视状态：${errorText(error)}。可重试连接或停止投屏。`);
+      }).finally(() => { pending = false; });
     }, 1500);
     return () => { disposed = true; clearInterval(timer); };
   }, [active, session?.id, applySession]);
@@ -288,7 +302,7 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
       if (!activeRef.current || sequence.current !== run) { await stopCastSession(next.id); return; }
       try { sessionStorage.setItem(castStorageKey, JSON.stringify({ id: next.id, queue, mode, offset: castOffset.current })); } catch { /* 投屏本身不依赖存储 */ }
       applySession(next); setDevices([]);
-    } catch (error) { setMessage(errorText(error)); setPaused(true); pausedRef.current = true; }
+    } catch (error) { setMessage(withDetachedCastHint(errorText(error))); setPaused(true); pausedRef.current = true; }
     finally { castBusyRef.current = false; setCastBusy(false); }
   }, [current, currentTime, index, queue, paused, applySession, elapsed, round, mode]);
 

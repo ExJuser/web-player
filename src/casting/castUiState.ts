@@ -17,3 +17,12 @@ export function resolveRelativeSeekSnapshot(
 ) {
   return remote ?? local;
 }
+
+/**
+ * 电视上还挂着一条界面已经失去掌控的旧投屏会话时，服务端只会回"该设备已有投屏会话"。
+ * 只报这句话等于把用户锁死：必须同时指出断开入口（顶栏「后台任务」）。
+ */
+export function withDetachedCastHint(message: string) {
+  if (!message.includes("该设备已有投屏会话")) return message;
+  return `${message}可在顶栏「后台任务」里断开这条旧会话。`;
+}

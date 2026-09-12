@@ -1196,6 +1196,17 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      if (url.pathname === "/api/cast/sessions" && request.method === "GET") {
+        // 投屏在本机配置里被禁用时清单就是空的：这不是错误，不该用 409 让首页后台任务一直报错。
+        const castConfig = await loadAppConfig();
+        if (castConfig?.casting?.enabled === false) {
+          sendJson(response, 200, { sessions: [], updatedAt: Date.now() });
+          return;
+        }
+        sendJson(response, 200, (await getCastService()).listSessions());
+        return;
+      }
+
       if (url.pathname === "/api/cast/sessions" && request.method === "POST") {
         sendJson(response, 201, await (await getCastService()).createSession(await parseJsonBody(request)));
         return;

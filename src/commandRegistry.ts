@@ -54,6 +54,12 @@ export type CommandRegistryContext = {
   canRestoreWithLada: boolean;
   canDeleteCompatibleMedia: boolean;
   hasMediaProcessingTask: boolean;
+  /**
+   * 界面已不掌控、但服务端仍在进行的投屏会话（挂机投屏最常见：网页异常中断后电视还在播）。
+   * 后台任务卡片给出断开按钮，命令面板走同一份清单，避免只做一个入口。
+   */
+  detachedCastSessions: Array<{ id: string; label: string }>;
+  stopDetachedCast: (sessionId: string) => void;
   hasRatingEntry: boolean;
   hasSelectedPhotoAlbum: boolean;
   hasAvailablePhotoAlbums: boolean;
@@ -551,6 +557,14 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "system.cache", title: "缓存状态", group: "系统", keywords: ["cache", "huancun"], run: () => context.openCacheStatusDialog() });
   add({ id: "system.addLibrary", title: "新增媒体库", group: "系统", keywords: ["library", "meitiku", "folder"], run: () => context.requestAddMediaLibrary() });
   add({ id: "system.duplicate", title: "检测重复视频", group: "系统", keywords: ["duplicate", "chongfu"], disabledReason: isDuplicateVideoDetectionRunning ? "重复视频检测正在进行" : duplicateVideoCandidateCount < 2 ? "当前模式视频不足 2 个" : undefined, run: () => context.runDuplicateVideoDetection() });
+  // 界面失去掌控的投屏会话（刷新、异常中断、服务重启）：不能在后台任务里点得到、命令面板里点不到。
+  context.detachedCastSessions.forEach((session) => add({
+    id: `cast.stop.${session.id}`,
+    title: `投屏 · 断开「${session.label}」`,
+    group: "系统",
+    keywords: ["cast", "dlna", "stop", "touping", "duankai", "断开投屏", "停止投屏"],
+    run: () => context.stopDetachedCast(session.id),
+  }));
 
   // —— 看图 ——
   add({ id: "photos.random", title: "随机打开一本图集", group: "看图", keywords: ["random", "suiji"], disabledReason: hasAvailablePhotoAlbums ? undefined : "当前没有可打开的图集", run: () => context.openRandomPhotoAlbum() });

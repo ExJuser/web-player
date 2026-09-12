@@ -21,6 +21,7 @@ import { useIdleChannelController } from "./useIdleChannelController";
 import { buildIdleFilmMeta } from "./idleFilmMeta";
 import { originalEntryTime } from "./recommendationFeedWindow";
 import { lockLocalPlayback } from "./casting/castLocalPlayback";
+import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { createAppCommands, type CommandRegistryContext } from "./commandRegistry";
 import type { CommandIntentContext } from "./commandTypes";
 import { createDanmakuHeatGradient, createDanmakuHeatStrip } from "./timelineMarkers";
@@ -29,6 +30,8 @@ import { useCommandPaletteController } from "./useCommandPaletteController";
 import { MultiViewPlayer } from "./MultiViewPlayer";
 import { CastControl } from "./casting/CastControl";
 import { useCastController } from "./casting/useCastController";
+import { useCastSessionsMonitor } from "./casting/useCastSessionsMonitor";
+import { detachedCastCommandLabel } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
 import { getCastDisabledReason, resolveRelativeSeekSnapshot } from "./casting/castUiState";
 import {
@@ -7862,6 +7865,23 @@ export default function App() {
 
   // 挂机不渲染常驻音量滑块，靠画面滚轮与音量快捷键（跟随用户配置，默认 ↑/↓）调节。
   const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, homeMediaMode, showHomeView, shortcuts);
+  // 服务端仍在进行的投屏会话清单：挂机投屏由服务端推进，网页异常中断后电视还在播，
+  // 只有这份清单能让首页后台任务把它显示出来并手动断开（否则同一台电视永远卡在 deviceBusy）。
+  const castSessionsMonitor = useCastSessionsMonitor({
+    enabled: Boolean(localConfig),
+    onStopped: (sessionId) => {
+      // 从后台任务里断开的正好是当前挂机投屏：立刻让挂机界面回到本机挂机，不要等下一次轮询报"会话不存在"。
+      if (idleController.session?.id === sessionId) void idleController.stopCast();
+    },
+  });
+  const detachedCastSessions = useMemo(
+    () => castSessionsMonitor.sessions.filter((session) => session.id !== backgroundCastSession?.id),
+    [castSessionsMonitor.sessions, backgroundCastSession?.id],
+  );
+  const detachedCastCommands = useMemo(
+    () => detachedCastSessions.map((session) => ({ id: session.id, label: detachedCastCommandLabel(session) })),
+    [detachedCastSessions],
+  );
   // 演员索引只为"标签里哪些其实是演员"服务：与演员视图 commonTags 同口径，避免同一个名字既算演员又算标签。
   const actorAliasIndex = useMemo(() => createActorAliasIndex(actorProfiles), [actorProfiles]);
   // 挂机当前片段的影片元信息：评分/标签直接来自推荐流条目，演员用与播放器、搜索同一份解析。
@@ -7934,6 +7954,8 @@ export default function App() {
     canRestoreWithLada,
     canDeleteCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl) && !isDeletingCompatibleMedia,
     hasMediaProcessingTask: Boolean(mediaProcessingTask),
+    detachedCastSessions: detachedCastCommands,
+    stopDetachedCast: (sessionId: string) => { void castSessionsMonitor.stopSession(sessionId); },
     hasRatingEntry: homeMediaMode === "special",
     hasSelectedPhotoAlbum: Boolean(selectedPhotoAlbum),
     hasAvailablePhotoAlbums: visiblePhotoAlbums.length > 0 && !isPhotoAlbumsLoading,
@@ -8049,6 +8071,42 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleCommandPaletteShortcut);
   }, [toggleCommandPalette]);
 
+  // 顶栏浮层与首页侧栏共用同一份后台任务 props：两边各写一份容易出现"一边能看到投屏会话、一边看不到"。
+  const backgroundTasksProps: BackgroundTasksCardProps = {
+    castSession: backgroundCastSession,
+    castTitle: backgroundCastTitle,
+    detachedCastSessions,
+    stoppingCastIds: castSessionsMonitor.stoppingIds,
+    castSessionsNotice: castSessionsMonitor.notice,
+    onRetryCastSessions: () => { void castSessionsMonitor.refreshNow(); },
+    task: mediaProcessingTask,
+    mediaScan: describeMediaScanProgress(mediaScanStatus),
+    duplicateDetection: isDuplicateDetectionRunning ? {
+      progress: duplicateDetectionPercent,
+      status: duplicateDetectionDisplayMessage,
+      modeLabel: homeMediaModeLabel,
+    } : null,
+    recommendationAnalysis: showRecommendationAnalysis ? recommendationAnalysis : null,
+    onOpenCast: openBackgroundCast,
+    onToggleCast: toggleBackgroundCast,
+    onStopCast: stopBackgroundCast,
+    onStopDetachedCast: (sessionId) => { void castSessionsMonitor.stopSession(sessionId); },
+    onOpenTask: reopenMediaProcessingTask,
+    onCancelTask: cancelMediaProcessingTask,
+    onDismissTask: () => setMediaProcessingTask(null),
+    onCancelDuplicateDetection: cancelDuplicateVideoDetection,
+    onOpenDuplicateDetection: showHomeView,
+    onOpenRecommendationAnalysis: showRecommendationFeed,
+    onRetryRecommendationAnalysis: retryRecommendationAnalysis,
+    onStartRecommendationUpgrade: startRecommendationUpgrade,
+    onToggleRecommendationAnalysisPause: toggleRecommendationAnalysisPause,
+    onCancelRecommendationAnalysis: () => controlRecommendationAnalysis("cancel"),
+    mediaRoots: mediaDownloadRoots,
+    downloads: mediaDownloadMonitor.downloads,
+    downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
+    downloadLastUpdatedAt: mediaDownloadMonitor.lastUpdatedAt,
+  };
+
   return (
     <>
     <main
@@ -8077,35 +8135,7 @@ export default function App() {
           videoSearchResultCount={searchResultVideos.length}
           videoSearchResults={videoSearchResults}
           videoSearchScope={videoSearchScope}
-          backgroundTasks={{
-            castSession: backgroundCastSession,
-            castTitle: backgroundCastTitle,
-            task: mediaProcessingTask,
-            mediaScan: describeMediaScanProgress(mediaScanStatus),
-            duplicateDetection: isDuplicateDetectionRunning ? {
-              progress: duplicateDetectionPercent,
-              status: duplicateDetectionDisplayMessage,
-              modeLabel: homeMediaModeLabel,
-            } : null,
-            recommendationAnalysis: showRecommendationAnalysis ? recommendationAnalysis : null,
-            onOpenCast: openBackgroundCast,
-            onToggleCast: toggleBackgroundCast,
-            onStopCast: stopBackgroundCast,
-            onOpenTask: reopenMediaProcessingTask,
-            onCancelTask: cancelMediaProcessingTask,
-              onDismissTask: () => setMediaProcessingTask(null),
-            onCancelDuplicateDetection: cancelDuplicateVideoDetection,
-            onOpenDuplicateDetection: showHomeView,
-            onOpenRecommendationAnalysis: showRecommendationFeed,
-            onRetryRecommendationAnalysis: retryRecommendationAnalysis,
-            onStartRecommendationUpgrade: startRecommendationUpgrade,
-            onToggleRecommendationAnalysisPause: toggleRecommendationAnalysisPause,
-            onCancelRecommendationAnalysis: () => controlRecommendationAnalysis("cancel"),
-            mediaRoots: mediaDownloadRoots,
-            downloads: mediaDownloadMonitor.downloads,
-            downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
-            downloadLastUpdatedAt: mediaDownloadMonitor.lastUpdatedAt,
-          }}
+          backgroundTasks={backgroundTasksProps}
           isExploreViewVisible={isExploreViewVisible}
           isVideoSearchPending={isVideoSearchPending}
           isHomeViewVisible={isHomeViewVisible}
@@ -8237,35 +8267,7 @@ export default function App() {
                   onRemove: requestRemoveMediaRoot,
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),
                 }}
-                downloads={{
-                  castSession: backgroundCastSession,
-                  castTitle: backgroundCastTitle,
-                  task: mediaProcessingTask,
-                  mediaScan: describeMediaScanProgress(mediaScanStatus),
-            duplicateDetection: isDuplicateDetectionRunning ? {
-                    progress: duplicateDetectionPercent,
-                    status: duplicateDetectionDisplayMessage,
-                    modeLabel: homeMediaModeLabel,
-                  } : null,
-                  recommendationAnalysis: showRecommendationAnalysis ? recommendationAnalysis : null,
-                  onOpenCast: openBackgroundCast,
-                  onToggleCast: toggleBackgroundCast,
-                  onStopCast: stopBackgroundCast,
-                  onOpenTask: reopenMediaProcessingTask,
-                  onCancelTask: cancelMediaProcessingTask,
-              onDismissTask: () => setMediaProcessingTask(null),
-                  onCancelDuplicateDetection: cancelDuplicateVideoDetection,
-                  onOpenDuplicateDetection: showHomeView,
-                  onOpenRecommendationAnalysis: showRecommendationFeed,
-            onRetryRecommendationAnalysis: retryRecommendationAnalysis,
-                  onStartRecommendationUpgrade: startRecommendationUpgrade,
-                  onToggleRecommendationAnalysisPause: toggleRecommendationAnalysisPause,
-                  onCancelRecommendationAnalysis: () => controlRecommendationAnalysis("cancel"),
-                  mediaRoots: mediaDownloadRoots,
-                  downloads: mediaDownloadMonitor.downloads,
-                  downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
-                  downloadLastUpdatedAt: mediaDownloadMonitor.lastUpdatedAt,
-                }}
+                downloads={backgroundTasksProps}
               tagStats={homeTagStats ? {
                 ...homeTagStats,
                 onExploreTag: setTagExplorerInitialKey,

@@ -8324,6 +8324,14 @@ button {
   margin: 0;
 }
 
+/* 投屏清单读取失败时的提示行：文案 + 重试按钮，读不到要有出口。 */
+.media-cast-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .media-download-list {
   display: grid;
   min-width: 0;

@@ -20,3 +20,10 @@ test("relative seeking uses the remote timeline while casting", () => {
   assert.equal(castUiState.resolveRelativeSeekSnapshot(remote, local), remote);
   assert.equal(castUiState.resolveRelativeSeekSnapshot(null, local), local);
 });
+
+test("设备被旧投屏会话占用时补上断开入口的提示", () => {
+  const busy = "该设备已有投屏会话，请先停止原投屏。";
+  assert.match(castUiState.withDetachedCastHint(busy), /后台任务/);
+  // 其它错误原样透传，不要给每条失败都塞一句无关提示。
+  assert.equal(castUiState.withDetachedCastHint("投屏设备已离线，请重新搜索。"), "投屏设备已离线，请重新搜索。");
+});

@@ -63,6 +63,8 @@ function publicSession(session) {
     canSetVolume: Boolean(session.device.renderingControl),
     canSetPlaybackRate: session.canSetPlaybackRate !== false,
     lastUpdatedAt: session.lastUpdatedAt,
+    // 会话建立时间：界面重开后靠它判断"这是刚建的还是上次异常中断留下的"。
+    startedAt: session.startedAt ?? session.lastUpdatedAt,
     ...(session.idle ? { idle: session.idle.state } : {}),
     ...(session.continuousReason ? { continuousReason: session.continuousReason } : {}),
     ...(session.errorCode ? { errorCode: session.errorCode } : {}),
@@ -589,6 +591,7 @@ export function createCastService(options) {
         transcodedPlayback: null,
         canSetPlaybackRate: true,
         continuous: null,
+        startedAt: Date.now(),
         lastUpdatedAt: Date.now(),
         startupDeadline: Date.now() + startupGraceMs,
         queue: Promise.resolve(),
@@ -753,6 +756,16 @@ export function createCastService(options) {
         gateway.revoke(token.id);
         throw new CastServiceError(502, "mediaUnsupported", error instanceof Error ? error.message : "设备无法播放当前影片。");
       }
+    },
+    /**
+     * 列出服务端仍在进行的投屏会话。
+     * 挂机投屏由服务端推进，网页关掉/异常中断后电视还在播，只有服务端知道它还在；
+     * 没有这份清单，首页后台任务就看不到这条会话，用户也没法手动断开（设备一直被 deviceBusy 挡着）。
+     */
+    listSessions() {
+      const active = [...sessions.values()];
+      active.forEach((session) => gateway.extend(session.tokenId));
+      return { sessions: active.map(publicSession), updatedAt: Date.now() };
     },
     async getSession(id) {
       const session = sessions.get(id);

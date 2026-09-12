@@ -52,6 +52,8 @@ function createHarness(overrides = {}) {
     canRestoreWithLada: false,
     canDeleteCompatibleMedia: false,
     hasMediaProcessingTask: false,
+    detachedCastSessions: [],
+    stopDetachedCast: record("stopDetachedCast"),
     hasRatingEntry: false,
     hasSelectedPhotoAlbum: false,
     hasAvailablePhotoAlbums: false,
@@ -367,6 +369,20 @@ test("every removable media root gets its own command, disabled while scanning",
   assert.equal(scanningCommand.disabledReason, "媒体库正在扫描，请扫描完成后再移除");
   scanning.run("library.remove.root-a");
   assert.deepEqual(scanning.calls, []);
+});
+
+test("每条失去界面掌控的投屏会话都有自己的断开命令", () => {
+  const harness = createHarness({
+    detachedCastSessions: [{ id: "session-a", label: "挂机连播（客厅电视）" }],
+  });
+  const command = findCommandById(harness.commands, "cast.stop.session-a");
+  assert.ok(command, "后台任务里的断开入口必须同时进动作总线");
+  assert.match(command.title, /客厅电视/);
+  harness.run("cast.stop.session-a");
+  assert.deepEqual(harness.calls, [["stopDetachedCast", "session-a"]]);
+
+  // 没有失去掌控的会话时不留一条永远禁用的死条目（条目按会话生成，与会话本身同生命周期）。
+  assert.equal(findCommandById(createHarness().commands, "cast.stop.session-a"), null);
 });
 
 test("AI intent candidates only include runnable commands", () => {

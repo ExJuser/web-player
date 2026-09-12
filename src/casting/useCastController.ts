@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import type { PlaybackRuntimeApi } from "../playbackRuntime";
 import type { VideoItem } from "../playerTypes";
 import { lockLocalPlayback } from "./castLocalPlayback";
+import { withDetachedCastHint } from "./castUiState";
 import {
   createCastMediaToken,
   discoverDlnaDevices,
@@ -225,7 +226,7 @@ export function useCastController({
     } catch (reason) {
       releaseLocalPlaybackLock();
       if (autoplay && videoRef.current === element) void element?.play().catch(() => undefined);
-      const message = reason instanceof Error ? reason.message : "投屏连接失败。";
+      const message = withDetachedCastHint(reason instanceof Error ? reason.message : "投屏连接失败。");
       setError(message);
       setMessage(message);
     } finally {

@@ -16,6 +16,10 @@ export function readCastSession(sessionId: string) {
   return fetchLocalJson<CastSession>(`/api/cast/sessions/${encodeURIComponent(sessionId)}`);
 }
 
+export function listCastSessions(signal?: AbortSignal) {
+  return fetchLocalJson<{ sessions: CastSession[]; updatedAt: number }>("/api/cast/sessions", { signal });
+}
+
 export function sendCastCommand(sessionId: string, command: Record<string, unknown>) {
   return fetchLocalJson<CastSession>(`/api/cast/sessions/${encodeURIComponent(sessionId)}`, {
     method: "PATCH",

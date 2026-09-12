@@ -48,6 +48,8 @@ export type CastSession = {
   deviceId: string | null;
   deviceName: string;
   videoId: string;
+  /** 服务端会话带影片名；浏览器原生投屏会话只在本机视频元素上播，标题由界面另给。 */
+  title?: string;
   currentTime: number;
   duration: number;
   volume: number | null;
@@ -57,6 +59,8 @@ export type CastSession = {
   canPause: boolean;
   canSetVolume: boolean;
   canSetPlaybackRate: boolean;
+  /** 会话建立时间：服务端投屏会话才有；界面重开后用来区分"刚建的"和"上次异常中断留下的"。 */
+  startedAt?: number;
   lastUpdatedAt: number;
   errorCode?: CastErrorCode;
 };

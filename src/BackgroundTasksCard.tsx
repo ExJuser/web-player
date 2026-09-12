@@ -1,5 +1,6 @@
 import { Cast, Gauge, Pause, Play, Sparkles } from "lucide-react";
 import { useId, useState } from "react";
+import { describeCastSessionRow, castSessionStateText } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
@@ -12,6 +13,17 @@ import type { RecommendationAnalysisState } from "./recommendationFeedClient";
 export type BackgroundTasksCardProps = {
   castSession: CastSession | null;
   castTitle: string;
+  /**
+   * 界面已不掌控、但服务端仍在进行的投屏会话（挂机投屏最常见：网页异常中断后电视还在播）。
+   * 没有这一行，用户就只剩 deviceBusy 报错，没法手动断开。
+   */
+  detachedCastSessions: CastSession[];
+  /** 正在断开中的会话 id：按钮显示"正在停止"并禁用，避免重复点。 */
+  stoppingCastIds: string[];
+  /** 投屏会话清单读取失败/断开失败的一句话说明。 */
+  castSessionsNotice: string;
+  /** 重新读取投屏会话清单：读不到要有出口，不能只留一句报错。 */
+  onRetryCastSessions: () => void;
   task: MediaProcessingTaskState | null;
   duplicateDetection: { progress: number; status: string; modeLabel: string } | null;
   /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
@@ -20,6 +32,8 @@ export type BackgroundTasksCardProps = {
   onOpenCast: () => void;
   onToggleCast: () => void;
   onStopCast: () => void;
+  /** 断开界面已不掌控的投屏会话（按会话 id）。 */
+  onStopDetachedCast: (sessionId: string) => void;
   onOpenTask: () => void;
   onCancelTask: () => void;
   /** 关闭已结束（失败/取消/完成）的任务行。 */
@@ -43,6 +57,10 @@ export type BackgroundTasksCardProps = {
 export function BackgroundTasksCard({
   castSession,
   castTitle,
+  detachedCastSessions,
+  stoppingCastIds,
+  castSessionsNotice,
+  onRetryCastSessions,
   task,
   duplicateDetection,
   mediaScan,
@@ -50,6 +68,7 @@ export function BackgroundTasksCard({
   onOpenCast,
   onToggleCast,
   onStopCast,
+  onStopDetachedCast,
   onOpenTask,
   onCancelTask,
   onDismissTask,
@@ -68,7 +87,10 @@ export function BackgroundTasksCard({
 }: BackgroundTasksCardProps) {
   const headingId = useId();
   const [isExpanded, setIsExpanded] = useState(false);
-  const taskCount = downloads.length + (task ? 1 : 0) + (mediaScan ? 1 : 0) + (duplicateDetection ? 1 : 0) + (recommendationAnalysis ? 1 : 0) + (castSession ? 1 : 0);
+  // 投屏行永远钉在列表最前（不参与"展开其余任务"的折叠），否则异常中断后要展开才看得到断开入口。
+  const pinnedCastRowCount = (castSession ? 1 : 0) + detachedCastSessions.length;
+  const taskCount = downloads.length + pinnedCastRowCount + (task ? 1 : 0) + (mediaScan ? 1 : 0) + (duplicateDetection ? 1 : 0) + (recommendationAnalysis ? 1 : 0);
+  const detachedCastRows = detachedCastSessions.map((session) => describeCastSessionRow(session, formatTime));
   const rootLabelById = new Map(mediaRoots.map((root) => [root.id, root.label]));
   const hasDownloadNotice = downloadMonitorStatus === "unavailable" || downloadMonitorStatus === "error";
   const downloadStatusText = downloadMonitorStatus === "error"
@@ -80,13 +102,7 @@ export function BackgroundTasksCard({
       : total
   ), 0);
   const hasActiveDownloads = downloads.some((item) => item.state === "downloading");
-  const castStateText = castSession?.state === "connecting"
-    ? "正在连接"
-    : castSession?.state === "paused"
-      ? "投屏已暂停"
-      : castSession?.state === "stopping"
-        ? "正在停止"
-        : "正在投屏";
+  const castStateText = castSession ? castSessionStateText(castSession.state) : "";
   const castPercent = castSession && castSession.duration > 0
     ? Math.min(100, Math.max(0, Math.round((castSession.currentTime / castSession.duration) * 100)))
     : null;
@@ -246,9 +262,9 @@ export function BackgroundTasksCard({
   }
   const visibleRowCount = compactTaskLimit === undefined || isExpanded
     ? rows.length
-    : Math.max(0, compactTaskLimit - (castSession ? 1 : 0));
+    : Math.max(0, compactTaskLimit - pinnedCastRowCount);
   const visibleRows = rows.slice(0, visibleRowCount);
-  const hiddenTaskCount = Math.max(0, taskCount - (castSession ? 1 : 0) - visibleRows.length);
+  const hiddenTaskCount = Math.max(0, taskCount - pinnedCastRowCount - visibleRows.length);
   const canCollapse = compactTaskLimit !== undefined && taskCount > compactTaskLimit;
 
   return (
@@ -265,9 +281,15 @@ export function BackgroundTasksCard({
           </span>
         ) : null}
       </div>
-      {!taskCount && !hasDownloadNotice ? <p className="media-download-state">暂无后台任务</p> : null}
+      {!taskCount && !hasDownloadNotice && !castSessionsNotice ? <p className="media-download-state">暂无后台任务</p> : null}
       {hasDownloadNotice ? (
         <p className="media-download-state" aria-live="polite">{downloadStatusText}</p>
+      ) : null}
+      {castSessionsNotice ? (
+        <p className="media-download-state media-cast-notice" aria-live="polite">
+          <span>{castSessionsNotice}</span>
+          <button className="secondary-button" type="button" onClick={onRetryCastSessions}>重试</button>
+        </p>
       ) : null}
       {taskCount ? (
         <div className="media-download-list custom-scrollbar">
@@ -300,6 +322,29 @@ export function BackgroundTasksCard({
               </div>
             </div>
           ) : null}
+          {detachedCastRows.map((row) => {
+            const isStopping = stoppingCastIds.includes(row.id);
+            return (
+              <div className={`media-download-row media-cast-row is-casting${isStopping ? " is-paused" : ""}`} key={row.id} role="group" aria-label={`投屏，${row.title}，${row.statusText}`}>
+                <div className="media-download-title-line">
+                  <strong className="media-download-title">{row.title}</strong>
+                  <span className="media-cast-status"><Cast size={12} aria-hidden="true" />{isStopping ? "正在停止" : row.statusText}</span>
+                </div>
+                <div className="media-download-meta">{row.kindLabel} · {row.meta}</div>
+                {row.percent === null ? null : (
+                  <div className="media-download-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percent} aria-label="投屏进度">
+                    <div className="media-download-progress-fill" style={{ width: `${row.percent}%` }} />
+                  </div>
+                )}
+                <div className="dialog-actions media-download-actions">
+                  {/* 这条会话的界面已经丢了（刷新/异常中断/服务重启）：唯一该给的出口就是手动断开。 */}
+                  <button className="secondary-button" type="button" onClick={() => onStopDetachedCast(row.id)} disabled={isStopping}>
+                    {isStopping ? "正在停止" : "停止投屏"}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
           {visibleRows.map((row) => (
             <div className={`media-download-row is-${row.state}${row.taskType === "recommendation" ? " media-recommendation-row" : ""}`} key={row.id} role="group" aria-label={`${row.kind}，${row.title}，${row.status}`}>
               <div className="media-download-title-line">
