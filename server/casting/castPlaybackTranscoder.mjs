@@ -1,5 +1,72 @@
 import { spawn } from "node:child_process";
+import path from "node:path";
 import { terminateChildProcess } from "../processRunner.mjs";
+
+const HDR_TRANSFERS = new Set(["arib-std-b67", "hlg", "smpte2084", "pq"]);
+const ENHANCEMENT_PROFILES = new Set(["anime", "general"]);
+
+function finitePositive(value, fallback) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : fallback;
+}
+
+export function createCastEnhancementPlan(input = {}) {
+  const profile = ENHANCEMENT_PROFILES.has(input.profile) ? input.profile : null;
+  if (!profile) return { available: false, reason: "enhanceUnsupported" };
+
+  const pixelFormat = String(input.pixelFormat || "").toLowerCase();
+  const colorTransfer = String(input.colorTransfer || "").toLowerCase();
+  const bitDepth = Number(input.bitDepth) || (/p(?:10|12|16)(?:le|be)?$/.test(pixelFormat) ? 10 : 8);
+  if (input.hdr === true || bitDepth > 8 || HDR_TRANSFERS.has(colorTransfer)) {
+    return { available: false, reason: "hdrUnsupported" };
+  }
+
+  const sourceWidth = finitePositive(input.displayWidth ?? input.width, 0);
+  const sourceHeight = finitePositive(input.displayHeight ?? input.height, 0);
+  if (!sourceWidth || !sourceHeight) return { available: false, reason: "mediaProbeRequired" };
+
+  const highFrameRate = finitePositive(input.fps, 0) > 40;
+  const targetWidth = highFrameRate ? 2560 : 3840;
+  const targetHeight = highFrameRate ? 1440 : 2160;
+  if (sourceWidth >= targetWidth || sourceHeight >= targetHeight) {
+    return { available: false, reason: "alreadyAtTarget" };
+  }
+
+  return {
+    available: true,
+    profile,
+    targetWidth,
+    targetHeight,
+    encoder: input.encoder === "h264" ? "h264" : "hevc",
+    maxrate: highFrameRate ? "15M" : "25M",
+    bufsize: highFrameRate ? "30M" : "50M",
+    shaderPath: input.shaderPath || null,
+  };
+}
+
+export function escapeLibplaceboPath(filePath) {
+  if (!path.isAbsolute(filePath)) throw new TypeError("Enhancement shader path must be absolute.");
+  return filePath.replaceAll("\\", "/").replace(/^([A-Za-z]):/, "$1\\:").replaceAll("'", "\\'");
+}
+
+function createEnhancementFilter(enhance, playbackRate) {
+  if (!enhance || enhance.available === false) return `setpts=(PTS-STARTPTS)/${playbackRate}`;
+  const width = Math.round(finitePositive(enhance.targetWidth, 0));
+  const height = Math.round(finitePositive(enhance.targetHeight, 0));
+  if (!width || !height || width % 2 || height % 2) throw new TypeError("Enhancement target dimensions must be positive even integers.");
+  const options = [
+    `w=${width}`,
+    `h=${height}`,
+    "force_original_aspect_ratio=decrease",
+    "force_divisible_by=2",
+    "normalize_sar=true",
+    "upscaler=ewa_lanczossharp",
+    "antiringing=0.5",
+    "deband=true",
+  ];
+  if (enhance.shaderPath) options.push(`custom_shader_path='${escapeLibplaceboPath(enhance.shaderPath)}'`);
+  return `format=yuv420p,hwupload,libplacebo=${options.join(":")},hwdownload,format=yuv420p,setpts=(PTS-STARTPTS)/${playbackRate}`;
+}
 
 export function createAtempoFilter(playbackRate) {
   const factors = [];
@@ -16,20 +83,44 @@ export function createAtempoFilter(playbackRate) {
   return factors.map((factor) => `atempo=${Number(factor.toFixed(6))}`).join(",");
 }
 
-export function createCastTranscodeArgs({ filePath, startTime, playbackRate }) {
-  return [
+export function createCastTranscodeArgs({ filePath, startTime, playbackRate, enhance = null }) {
+  const enhanced = enhance && enhance.available !== false;
+  const args = [
     "-hide_banner",
     "-loglevel", "error",
+    "-progress", "pipe:2",
+    "-stats_period", "1",
+  ];
+  if (enhanced) args.push("-init_hw_device", "vulkan=vk:0");
+  args.push(
     "-ss", String(Math.max(0, startTime)),
     "-i", filePath,
     "-map", "0:v:0",
     "-map", "0:a:0?",
-    "-vf", `setpts=(PTS-STARTPTS)/${playbackRate}`,
+    "-vf", createEnhancementFilter(enhance, playbackRate),
     "-af", createAtempoFilter(playbackRate),
-    "-c:v", "libx264",
-    "-preset", "veryfast",
-    "-tune", "zerolatency",
-    "-pix_fmt", "yuv420p",
+  );
+  if (enhanced) {
+    args.push(
+      "-c:v", enhance.encoder === "h264" ? "h264_nvenc" : "hevc_nvenc",
+      "-preset", "p5",
+      "-tune", "hq",
+      "-rc", "vbr",
+      "-cq", "24",
+      "-b:v", "0",
+      "-maxrate", enhance.maxrate || "25M",
+      "-bufsize", enhance.bufsize || "50M",
+      "-pix_fmt", "yuv420p",
+    );
+  } else {
+    args.push(
+      "-c:v", "libx264",
+      "-preset", "veryfast",
+      "-tune", "zerolatency",
+      "-pix_fmt", "yuv420p",
+    );
+  }
+  args.push(
     "-c:a", "aac",
     "-ac", "2",
     "-ar", "48000",
@@ -37,26 +128,96 @@ export function createCastTranscodeArgs({ filePath, startTime, playbackRate }) {
     "-muxpreload", "0",
     "-f", "mpegts",
     "pipe:1",
-  ];
+  );
+  return args;
+}
+
+function parseProgressNumber(value) {
+  const number = Number.parseFloat(String(value || "").replace(/x$|kbits\/s$/i, ""));
+  return Number.isFinite(number) ? number : undefined;
+}
+
+export function createFfmpegProgressParser({ onProgress = () => {}, onDiagnostic = () => {} } = {}) {
+  let buffered = "";
+  let progress = {};
+  const consumeLine = (rawLine) => {
+    const line = rawLine.trim();
+    if (!line) return;
+    const separator = line.indexOf("=");
+    if (separator < 1) {
+      onDiagnostic(line);
+      return;
+    }
+    const key = line.slice(0, separator);
+    const value = line.slice(separator + 1);
+    progress[key] = value;
+    if (key !== "progress") return;
+    onProgress({
+      frame: parseProgressNumber(progress.frame),
+      fps: parseProgressNumber(progress.fps),
+      bitrate: parseProgressNumber(progress.bitrate),
+      speed: parseProgressNumber(progress.speed),
+      outTimeSeconds: parseProgressNumber(progress.out_time_us) === undefined
+        ? undefined
+        : parseProgressNumber(progress.out_time_us) / 1_000_000,
+      state: value,
+    });
+    progress = {};
+  };
+  return {
+    push(chunk) {
+      buffered += String(chunk);
+      const lines = buffered.split(/\r?\n/);
+      buffered = lines.pop() ?? "";
+      lines.forEach(consumeLine);
+    },
+    end() {
+      if (buffered) consumeLine(buffered);
+      buffered = "";
+    },
+  };
 }
 
 export function createCastPlaybackTranscodeStream(input, options = {}) {
+  const diagnostics = [];
+  const progressParser = createFfmpegProgressParser({
+    onProgress: options.onProgress,
+    onDiagnostic: (line) => {
+      diagnostics.push(line);
+      if (diagnostics.length > 20) diagnostics.shift();
+      options.onDiagnostic?.(line);
+    },
+  });
   const child = (options.spawnImpl ?? spawn)(
     options.ffmpegPath ?? "ffmpeg",
     createCastTranscodeArgs(input),
     { windowsHide: true, shell: false, stdio: ["ignore", "pipe", "pipe"] },
   );
-  child.stderr?.resume();
-  let closed = false;
+  child.stderr?.setEncoding?.("utf8");
+  child.stderr?.on("data", (chunk) => progressParser.push(chunk));
+  let closeRequested = false;
+  let finished = false;
+  let exitReported = false;
+  const reportExit = (result) => {
+    if (exitReported) return;
+    exitReported = true;
+    options.onExit?.(result);
+  };
   const close = () => {
-    if (closed) return;
-    closed = true;
+    if (closeRequested || finished) return;
+    closeRequested = true;
     void terminateChildProcess(child, { killTree: true });
   };
-  child.once("error", (error) => child.stdout?.destroy(error));
-  child.once("close", (code) => {
-    if (code && !closed) child.stdout?.destroy(new Error(`ffmpeg exited with ${code}.`));
-    closed = true;
+  child.once("error", (error) => {
+    if (!closeRequested) reportExit({ expected: false, error, diagnostics: [...diagnostics] });
+    child.stdout?.destroy(error);
+  });
+  child.once("close", (code, signal) => {
+    progressParser.end();
+    const expected = closeRequested || code === 0;
+    if (!expected) child.stdout?.destroy(new Error(`ffmpeg exited with ${code}.`));
+    finished = true;
+    reportExit({ expected, code, signal, diagnostics: [...diagnostics] });
   });
   return { stream: child.stdout, close };
 }
