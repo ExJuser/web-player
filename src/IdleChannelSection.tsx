@@ -1,4 +1,4 @@
-import { ArrowLeft, Cast, Film, Pause, Play, Radio, RotateCcw, SkipForward, Star, Tag, UserRound } from "lucide-react";
+import { ArrowLeft, Cast, Clapperboard, Film, Pause, Play, Radio, RotateCcw, SkipForward, Star, Tag, UserRound } from "lucide-react";
 import type { IdleChannelController } from "./useIdleChannelController";
 import { idleQueueTarget } from "./idleChannelQueue";
 import { describeIdleFilmMeta, type IdleFilmMeta } from "./idleFilmMeta";
@@ -67,7 +67,7 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
         {/* 回到当前片段所属影片：退出频道（投屏时同时收掉电视会话）再在播放器里续看，替代了原先的音量图标。 */}
         <button type="button" className="secondary-button" title="退出挂机，在播放器里打开这部影片并定位到当前片段" disabled={!c.current || c.castBusy} onClick={onOpenVideo}><Film size={18} />回到影片</button>
         {c.session ? <button type="button" className="secondary-button" disabled={c.castBusy} onClick={() => void c.stopCast()}><Cast size={18} />停止投屏</button> : <button type="button" className="secondary-button" title={c.castDisabledReason} disabled={!!c.castDisabledReason || c.discovering || c.castBusy} onClick={() => void c.discover()}><Cast size={18} />{c.discovering ? "搜索电视中…" : "投屏到电视"}</button>}
-        <button type="button" className="secondary-button" disabled={c.castBusy} onClick={onUpgrade}>退出并前往片段升级</button>
+        <button type="button" className="secondary-button" disabled={c.castBusy} onClick={onUpgrade}><Clapperboard size={18} />退出并前往片段升级</button>
         {!preparing && <button type="button" className="secondary-button" disabled={c.castBusy} onClick={c.retry}><RotateCcw size={14} />重试</button>}
       </div>
       {c.devices.length > 0 && <div className="idle-devices" aria-label="可用电视">{c.devices.map((device) => <button type="button" className="secondary-button" disabled={c.castBusy} key={device.id} onClick={() => void c.startCast(device.id)}><Cast size={16} />{device.name}</button>)}</div>}
