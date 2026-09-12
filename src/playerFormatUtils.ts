@@ -13,6 +13,19 @@ export function formatTime(seconds: number) {
   return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+/**
+ * 固定 `H:MM:SS` 的计时读数，供**并排比较**的两个时长使用（挂机信息轨的"本轮剩余 / 已挂"）。
+ * `formatTime` 会按数值大小省略小时段，"1:50:03" 与 "00:00" 并排时形状不一致、容易被读成两套单位；
+ * 单个值展示（播放列表时长、影片卡片）仍然用 `formatTime`，不要全局替换。
+ */
+export function formatClock(seconds: number) {
+  const value = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const hours = Math.floor(value / 3600);
+  const minutes = Math.floor((value % 3600) / 60);
+  const secs = value % 60;
+  return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 export function formatFileSize(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "未知大小";
   const units = ["B", "KB", "MB", "GB", "TB"];

@@ -2,7 +2,7 @@ import { ArrowLeft, Cast, Pause, Play, Radio, RotateCcw, SkipForward, Star, Tag,
 import type { IdleChannelController } from "./useIdleChannelController";
 import { idleQueueTarget } from "./idleChannelQueue";
 import { describeIdleFilmMeta, type IdleFilmMeta } from "./idleFilmMeta";
-import { formatTime } from "./playerFormatUtils";
+import { formatClock } from "./playerFormatUtils";
 import { PlayerFeedbackOverlays } from "./PlayerFeedbackOverlays";
 import "./idleChannel.css";
 
@@ -16,7 +16,8 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onUpgra
     <header className="idle-rail">
       <div className="idle-heading"><Radio size={20} /><strong>挂机频道</strong><span>{modeLabel}</span></div>
       <div className="idle-stats" aria-live="off">
-        <span>本轮剩余 <b>{formatTime(c.remaining)}</b></span><span>已挂 <b>{formatTime(c.elapsed)}</b></span>
+        {/* 两个时长并排比较，必须同形：都用固定 H:MM:SS（formatTime 会在不足 1 小时时省略小时段）。 */}
+        <span>本轮剩余 <b>{formatClock(c.remaining)}</b></span><span>已挂 <b>{formatClock(c.elapsed)}</b></span>
         {c.queue.length > 0 && <span>第 {c.round} 轮 · {c.index + 1} / {c.queue.length} 段</span>}
         {/* 统计口径不缩水：三个计数按原名显示，只有单位与"让路"说明收进 title，不再单独占一行。 */}
         {c.analysis && <span className="idle-analysis" title={analysisText}>待分析 {c.analysis.outdated} · 不可读 {c.analysis.unavailable} · 失败 {c.analysis.failed}</span>}

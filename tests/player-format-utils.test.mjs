@@ -12,6 +12,17 @@ test("formats playback time with hour rollover and invalid fallback", () => {
   assert.equal(formatUtils.formatTime(3661), "1:01:01");
 });
 
+// 并排比较的两个时长（挂机"本轮剩余 / 已挂"）必须同形，不能一个省略小时段一个不省略。
+test("formatClock always keeps the hour segment so side-by-side clocks line up", () => {
+  assert.equal(formatUtils.formatClock(0), "0:00:00");
+  assert.equal(formatUtils.formatClock(-5), "0:00:00");
+  assert.equal(formatUtils.formatClock(Number.NaN), "0:00:00");
+  assert.equal(formatUtils.formatClock(65.9), "0:01:05");
+  assert.equal(formatUtils.formatClock(3661), "1:01:01");
+  assert.equal(formatUtils.formatClock(95 * 3600 + 62), "95:01:02");
+  assert.equal(formatUtils.formatClock(6603), formatUtils.formatTime(6603), "超过 1 小时时两者本就同形");
+});
+
 test("formats file sizes with compact units", () => {
   assert.equal(formatUtils.formatFileSize(-1), "未知大小");
   assert.equal(formatUtils.formatFileSize(Number.POSITIVE_INFINITY), "未知大小");
