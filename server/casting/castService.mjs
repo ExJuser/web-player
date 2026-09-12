@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { createContinuousCastStream } from "./castContinuousStream.mjs";
-import { createIdleCastQueue, createIdleTimeline, idleSegmentKey, validateIdleQueue } from "./idleCastQueue.mjs";
+import { createIdleCastQueue, createIdleTimeline, idleSegmentKey, idleSegmentLength, validateIdleQueue } from "./idleCastQueue.mjs";
 import { access, stat } from "node:fs/promises";
 import { createCompatibleMediaCacheId, mediaContentTypeForPath, resolveCompatibleMediaPath } from "../mediaCompatibility.mjs";
 import { resolveMediaPath } from "../mediaRoots.mjs";
@@ -101,7 +101,9 @@ export function createCastService(options) {
       failureCount: runner.failureCount,
       consecutiveFailures: runner.consecutiveFailures,
       completedKeys: [...runner.completedKeys],
-      paused: session.state === "paused",
+      // 连续三次失败后是服务端主动停下的：有些电视不认 pause，状态里仍报 PLAYING，
+      // 所以暂停口径要带上这个标记，界面上的"挂机已暂停"才不会说谎。
+      paused: session.state === "paused" || runner.pausedForFailures === true,
       continuous: true,
     };
   };
@@ -117,39 +119,82 @@ export function createCastService(options) {
         ffmpegPath: options.ffmpegPath,
         segmentCacheRoot: options.segmentCacheRoot,
         spawnImpl: options.spawnImpl,
+        probeSegment: options.probeSegment,
         lookahead: options.segmentLookahead,
       }),
       timeline: null,
+      /** 当前这条流覆盖的队列下标（都是切好的，切不出来的段已被跳过）。 */
+      runIndices: null,
+      /** 当前这条流的终点：队列里第一段还没切好的位置；等于队列长度说明这条流走到了队尾。 */
+      runEndIndex: null,
       items: [],
       round: 1,
       failures: [],
       failureCount: 0,
       consecutiveFailures: 0,
       completedKeys: [],
+      /** 已经报过的"片段准备失败"（按 下标+原因 去重），避免同一坏片段被反复记进失败列表。 */
+      noticedKeys: new Set(),
       tokenId: null,
       stop: null,
       lastPosition: 0,
       lastMovedAt: now(),
       recovering: false,
-      /** 队列回绕累计的秒数：每条新流的电视位置都要加上它才是"总已播"。 */
+      /** 连续三次失败后真的停住等用户处理；以前会立刻重开流，于是界面说"已暂停"而电视还在播。 */
+      pausedForFailures: false,
+      /** 换流累计的秒数：每条新流的电视位置都要加上它才是"总已播"。 */
       positionBase: 0,
-      /** 电视当前这条流里的位置，回绕时用它换算累计值。 */
+      /** 电视当前这条流里的位置，换流时用它换算累计值。 */
       streamPosition: 0,
       streamStartedAt: 0,
-      /** 上一次回绕时间：防止电视还报着末尾位置时反复回绕。 */
-      wrappedAt: 0,
-      /** 刚回绕、电视可能还在报上一条流的位置。 */
+      /** 上一次换流时间：防止电视还报着旧位置时反复换流。 */
+      switchAt: 0,
+      /** 刚换过流、电视可能还在报上一条流的位置。 */
       awaitingStreamRestart: false,
     };
 
-    const rebuildTimeline = (from) => {
+    const runEntries = (indices) => indices.map((index) => ({
+      index,
+      item: runner.items[index],
+      // 切片实际时长优先：copy 会回退到关键帧（比请求窗口长）、转码是精确时长。
+      length: runner.stream.durationOf?.(index) ?? idleSegmentLength(runner.items[index]),
+    }));
+
+    const rebuildTimeline = (indices, from) => {
       const previous = runner.timeline;
-      if (previous && (previous.from !== from || previous.items !== runner.items)) {
+      if (previous && previous.from !== from) {
         // 跳过/重开之后，把新流起点之前的段记为已播，避免用户看到进度倒退。
         const skipped = previous.boundaries.filter((boundary) => boundary.index < from).map((boundary) => idleSegmentKey(runner.items[boundary.index]));
         runner.completedKeys = [...new Set([...runner.completedKeys, ...skipped])].slice(-120);
       }
-      runner.timeline = createIdleTimeline(runner.items, { from });
+      runner.runIndices = indices;
+      runner.timeline = createIdleTimeline(runner.items, { from, entries: runEntries(indices) });
+    };
+
+    /** 切段/转码是异步的，段长稍后才测出来：每次心跳按当前已知段长重铺一遍时间轴。 */
+    runner.refreshTimeline = () => {
+      if (!runner.runIndices?.length) return;
+      runner.timeline = createIdleTimeline(runner.items, { from: runner.runIndices[0], entries: runEntries(runner.runIndices) });
+    };
+
+    /** 记一条"不算播放失败但要看得到"的异常：切不出来被跳过的片段。 */
+    const notice = (title, reason) => {
+      runner.failureCount += 1;
+      runner.failures = [...runner.failures, { title, reason, at: now() }].slice(-50);
+    };
+
+    /** 起流前先按"已经切好的前缀"预估这条流覆盖到哪儿；起流后再用真实结果对齐。 */
+    const readyPrefix = (from) => {
+      const indices = [];
+      let endIndex = runner.items.length;
+      for (let index = from; index < runner.items.length; index += 1) {
+        const state = runner.stream.segmentState?.(index) ?? "ready";
+        if (state === "ready") { indices.push(index); continue; }
+        if (state === "failed") continue;
+        endIndex = index;
+        break;
+      }
+      return { indices, endIndex };
     };
 
     /** 起一条流并把电视切过去。`from` 是队列下标，新流的第一段就是它。 */
@@ -158,17 +203,29 @@ export function createCastService(options) {
       // 先把起点段切出来：切不出来就直接换下一段，不要让电视起一条空流。
       const first = await runner.stream.waitForSegment(startIndex);
       if (!first.ok) return { ok: false, reason: first.reason, failedIndex: startIndex };
-      rebuildTimeline(startIndex);
-      const totalSeconds = runner.timeline.totalSeconds;
+      const predicted = readyPrefix(startIndex);
+      runner.runEndIndex = predicted.endIndex;
+      rebuildTimeline(predicted.indices.length ? predicted.indices : [startIndex], startIndex);
       const previousTokenId = runner.tokenId;
       // ffmpeg 在电视真正拉流时才启动（网关负责懒起流），避免"电视没请求"时白跑进程。
       const token = gateway.registerStream({
         contentType: "video/mp2t",
-        durationSeconds: totalSeconds,
-        paceSize: runner.items.slice(startIndex).reduce((sum, item) => sum + (Number(item.size) || 0), 0) || null,
+        durationSeconds: runner.timeline.totalSeconds,
         open: async () => {
           const started = await runner.stream.run({ index: startIndex });
           if (!started || started.failed) return null;
+          // 一条流只覆盖"已经切好的前缀"：真实范围以切段模块为准，起流前后就绪状态可能又前进了几段。
+          runner.runEndIndex = Number.isFinite(started.endIndex) ? started.endIndex : runner.items.length;
+          if (Array.isArray(started.indices) && started.indices.length) rebuildTimeline(started.indices, startIndex);
+          for (const entry of runner.stream.status?.() ?? []) {
+            if (entry.state !== "failed") continue;
+            if (entry.index < startIndex || entry.index >= runner.runEndIndex) continue;
+            // 同一条流以后还会被重建（跳过/重开），同一个坏片段只记一次，别把失败列表刷满。
+            const key = `${entry.index}:${entry.detail}`;
+            if (runner.noticedKeys.has(key)) continue;
+            runner.noticedKeys.add(key);
+            notice(runner.items[entry.index]?.title ?? `第 ${entry.index + 1} 段`, `片段无法准备，已跳过：${entry.detail || "未知原因"}`);
+          }
           // 先停旧流再记新的：避免"重开时停掉刚起的那条"。
           await runner.stop?.().catch(() => undefined);
           let stopped = false;
@@ -202,8 +259,8 @@ export function createCastService(options) {
       runner.streamStartedAt = now();
       runner.lastPosition = 0;
       session.currentTime = runner.positionBase;
-      session.sourceDuration = totalSeconds;
-      session.duration = totalSeconds;
+      session.sourceDuration = runner.timeline.totalSeconds;
+      session.duration = runner.positionBase + runner.timeline.totalSeconds;
       session.title = item.title;
       session.videoId = item.videoId;
       session.source = { filePath: item.filePath, contentType: mediaContentTypeForPath(item.filePath) };
@@ -221,31 +278,46 @@ export function createCastService(options) {
     };
 
     /**
-     * 队列播完接着从头挂：电视端看到的是"新的一条流"，位置归零，
-     * 因此把已播累计记进 positionBase，界面上的时间轴继续往前走而不是跳回去。
+     * 换流：电视端看到的是"新的一条流"，位置从 0 重新报，界面上的"本轮剩余"按新流的进度算。
+     * 一条流播到尽头有两种走法——队列还没走完就从下一段接着开，走完了才回绕到开头。
      */
-    runner.wrap = async () => {
+    const switchStream = async (target, { wrap = false } = {}) => {
       await runner.stop?.().catch(() => undefined);
       runner.stop = null;
-      const result = await runner.run(0);
+      const result = await runner.run(target);
       if (!result.ok) { runner.fail(result.reason); return result; }
-      runner.positionBase += runner.streamPosition;
-      runner.round += 1;
-      runner.consecutiveFailures = 0;
-      runner.wrappedAt = now();
-      // 回绕后的流需要"忽略旧位置"的稳定窗口，且累计时间与新流位置不能重复计。
+      // 新流需要"忽略旧位置"的稳定窗口，且累计时间与新流位置不能重复计。
       runner.awaitingStreamRestart = true;
+      runner.switchAt = now();
       runner.lastPosition = 0;
+      if (wrap) {
+        runner.round += 1;
+        runner.consecutiveFailures = 0;
+      }
+      session.currentTime = runner.positionBase;
       return result;
     };
 
+    /**
+     * 这条流播到了它的终点：队列还有内容（只是起流时那段还没切好/还在转码）就从 runEndIndex
+     * 接着开新流；走到队尾才回绕到开头挂第二轮。两种情况都只是换流，不算播放失败。
+     */
+    runner.advanceStream = async () => {
+      const target = Number.isFinite(runner.runEndIndex) ? runner.runEndIndex : runner.items.length;
+      if (target < runner.items.length) return switchStream(target);
+      return switchStream(0, { wrap: true });
+    };
+
     runner.fail = (reason) => {
-      const located = runner.timeline?.locate(session.currentTime);
+      // 归因必须用"这条流里的位置"：session.currentTime 是跨流累计值，
+      // 拿去查按新流从 0 重建的时间轴会把锅记到队列里毫不相干的影片上。
+      const located = runner.timeline?.locate(runner.streamPosition);
       const title = located?.item.title ?? session.title;
       runner.failureCount += 1;
       runner.consecutiveFailures += 1;
       runner.failures = [...runner.failures, { title, reason, at: now() }].slice(-50);
       if (runner.consecutiveFailures >= 3) {
+        runner.pausedForFailures = true;
         void session.transport.pause().catch(() => undefined);
         session.state = "paused";
       }
@@ -255,10 +327,12 @@ export function createCastService(options) {
     /**
      * 看门狗：位置长期不动说明这一段读不下去（源文件损坏 / 电视读不出该格式）。
      * 记一次失败，从下一段重开流继续挂，而不是让整晚停在这里。
+     * 但连续三次失败后不再自动重开：界面上那句"挂机已暂停"必须是真的暂停，
+     * 由用户点重试/跳过再恢复，否则就是"文案说停了、电视还在播"。
      */
     runner.watch = async (position) => {
       if (!Number.isFinite(position)) return;
-      if (session.pausedByUser || session.state === "paused") return;
+      if (session.pausedByUser || session.state === "paused" || runner.pausedForFailures) return;
       if (runner.recovering) return;
       if (position > runner.lastPosition + 0.05) {
         runner.lastPosition = position;
@@ -266,10 +340,16 @@ export function createCastService(options) {
         if (position > (runner.timeline?.locate(position)?.streamOffset ?? 0) + 2) runner.consecutiveFailures = 0;
         return;
       }
+      // 已经播到这条流的尽头、只是在等下一段切好/转码完：不算失败，等 advanceStream 接上。
+      if (runner.timeline?.totalSeconds > 0 && position >= runner.timeline.totalSeconds - 2) {
+        runner.lastMovedAt = now();
+        return;
+      }
       if (now() - runner.lastMovedAt < 25000) return;
       runner.recovering = true;
       try {
         const index = runner.fail(position > 0 ? "电视在超过 25 秒内没有推进播放位置" : "电视无法播放这一段的格式");
+        if (runner.pausedForFailures) return;
         await runner.restart(index + 1);
       } finally {
         runner.recovering = false;
@@ -566,8 +646,11 @@ export function createCastService(options) {
                 runner.streamPosition = reported;
                 if (reported < runner.lastPosition - 10) runner.positionBase += runner.lastPosition;
               }
+              // 切段是异步的（不兼容编码还要转码）：段长一旦测出来，时间轴要跟着重铺，
+              // 否则电视位置会映射到错的那一段，"正在播哪一段"和换流时机都会偏。
+              runner.refreshTimeline?.();
               session.currentTime = runner.positionBase + runner.streamPosition;
-              session.duration = runner.timeline.totalSeconds;
+              session.duration = runner.positionBase + runner.timeline.totalSeconds;
               // 单流连播：影片信息跟着流内位置走，客户端才能显示"正在播哪一段"。
               const located = runner.timeline.locate(runner.streamPosition);
               if (located && located.item.videoId !== session.videoId) {
@@ -576,14 +659,17 @@ export function createCastService(options) {
                 session.source = { filePath: located.item.filePath, contentType: mediaContentTypeForPath(located.item.filePath) };
               }
               session.idle.state = continuousIdleState(session);
-              // 队列播完：从头接上，不要停在流的末尾（极短队列刚起流时不触发，避免原地打转）。
-              if (!session.pausedByUser && !runner.recovering
-                && now() - runner.wrappedAt >= 5000
-                && runner.timeline.totalSeconds > 10
-                && runner.streamPosition >= runner.timeline.totalSeconds - 5
-                && runner.streamPosition > 5) {
+              // 一条流播到尽头：队列还有内容就从下一段接着开新流，走到队尾才回绕。
+              // 尽头常常是"后面那段还没切好/还在转码"，所以先确认它已就绪，别在心跳里干等。
+              const nextRunIndex = Number.isFinite(runner.runEndIndex) ? runner.runEndIndex : runner.items.length;
+              const nextRunReady = nextRunIndex >= runner.items.length || runner.stream.isReady?.(nextRunIndex) === true;
+              if (!session.pausedByUser && !runner.pausedForFailures && !runner.recovering && nextRunReady
+                && now() - runner.switchAt >= 5000
+                && runner.timeline.totalSeconds > 0
+                && runner.streamPosition >= runner.timeline.totalSeconds - 2
+                && runner.streamPosition > 1) {
                 runner.recovering = true;
-                try { await runner.wrap(); } finally { runner.recovering = false; }
+                try { await runner.advanceStream(); } finally { runner.recovering = false; }
               }
               await runner.watch(runner.streamPosition);
               session.lastUpdatedAt = Date.now();
@@ -685,11 +771,15 @@ export function createCastService(options) {
       const command = payload?.command;
       await enqueue(session, async () => {
         if (session.continuous && (command === "idleSkip" || command === "idleRetry")) {
-          const located = session.continuous.timeline?.locate(session.currentTime);
+          // 位置换算必须用"当前这条流里的秒数"：session.currentTime 是跨流累计值，
+          // 拿它去查按新流从 0 重建的时间轴会跳到别的片段上。
+          const located = session.continuous.timeline?.locate(session.continuous.streamPosition);
           const currentIndex = located?.index ?? 0;
           // idleRetry 原地重开当前段；idleSkip 换下一段。两者都是"重开一条流"。
           const target = command === "idleRetry" ? currentIndex : currentIndex + 1;
           session.continuous.consecutiveFailures = 0;
+          session.continuous.pausedForFailures = false;
+          session.pausedByUser = false;
           const restarted = await session.continuous.restart(target);
           if (!restarted.ok) throw new CastServiceError(502, "mediaUnsupported", `跳过失败：${restarted.reason}`);
           session.idle.state = continuousIdleState(session);

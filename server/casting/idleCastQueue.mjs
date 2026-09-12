@@ -31,16 +31,23 @@ export function idleSegmentLength(item) {
  * 这一段已经播了多少秒（判定片尾、失败重试、跳过都要用）。起点段的下标由
  * `from`/`baseSeconds` 给出：跳过之后流会从新的一段重新开一条，位置随之归零。
  */
-export function createIdleTimeline(items, { from = 0, baseSeconds = 0 } = {}) {
+export function createIdleTimeline(items, { from = 0, baseSeconds = 0, entries = null } = {}) {
+  const start = Math.max(0, from);
+  // 连续流只覆盖"已经切好"的那一段前缀，还会跳过切不出来的段，所以每一段的时长和队列下标
+  // 都得由调用方显式给出（`entries`）；没给时退回按整个队列的请求窗口铺开。
+  const rows = Array.isArray(entries)
+    ? entries
+    : items.slice(start).map((item, offset) => ({ index: start + offset, item, length: idleSegmentLength(item) }));
   const boundaries = [];
   let cursor = baseSeconds;
-  for (let index = Math.max(0, from); index < items.length; index += 1) {
-    const length = idleSegmentLength(items[index]);
-    boundaries.push({ index, start: cursor, end: cursor + length });
-    cursor += length;
+  for (const row of rows) {
+    // 切片实际时长：copy 会回退到关键帧（比请求窗口长）、转码是精确时长，缺席时退回请求窗口。
+    const length = Number(row.length);
+    boundaries.push({ index: row.index, start: cursor, end: cursor + (Number.isFinite(length) && length > 0 ? length : 0), length });
+    cursor = boundaries.at(-1).end;
   }
   return {
-    from: Math.max(0, from),
+    from: start,
     totalSeconds: cursor,
     boundaries,
     locate(seconds) {
@@ -56,7 +63,7 @@ export function createIdleTimeline(items, { from = 0, baseSeconds = 0 } = {}) {
         index: found.index,
         item,
         played: Math.max(0, Math.min(position, found.end) - found.start),
-        length: idleSegmentLength(item),
+        length: Number.isFinite(found.length) && found.length > 0 ? found.length : idleSegmentLength(item),
         streamOffset: found.start,
       };
     },
