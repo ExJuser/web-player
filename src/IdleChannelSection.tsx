@@ -60,7 +60,7 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
         <video ref={c.attachVideo} playsInline preload="auto" className={c.session || c.castBusy ? "idle-local-hidden" : ""}
           onTimeUpdate={c.onTimeUpdate} onEnded={c.onEnded} onError={c.onError} onWaiting={c.onWaiting} onStalled={c.onWaiting}
           onSeeking={c.onSeeking} onSeeked={c.onSeeked} />
-        {(c.session || c.castBusy) && <div className="idle-empty"><Cast size={44} /><h2>{c.castBusy ? "正在连接 / 控制电视…" : `正在投屏到 ${c.session?.deviceName}`}</h2><p>{c.current.title}</p><p>电视会自动切换片段。保持电脑与服务运行即可。</p></div>}
+        {(c.session || c.castBusy) && <div className="idle-empty"><Cast size={44} /><h2>{c.session ? `正在投屏到 ${c.session.deviceName}` : "正在连接电视…"}</h2><p>{c.current.title}</p><p>电视会自动切换片段。保持电脑与服务运行即可。</p></div>}
       </> : <div className="idle-empty">
         <Radio size={44} /><h2>{preparing ? (c.phase === "preparePaused" ? "准备已暂停" : "正在准备挂机频道") : c.phase === "error" ? "频道准备失败" : "当前模式还没有可用片段"}</h2>
         {preparing && <><p>已检查 {c.progress.done} / {c.progress.total || "待统计"} 个候选 · 已收集 {c.progress.collected} 段（最多 {idleQueueTarget} 段）</p>{c.progress.total > 0 && <progress value={c.progress.done} max={c.progress.total} />}</>}
