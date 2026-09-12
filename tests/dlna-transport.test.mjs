@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createDidlLite, escapeXml, formatDlnaPlaybackRate, formatDlnaTime, parseDlnaPlaybackRate, parseDlnaTime } from "../server/casting/dlnaTransport.mjs";
+import { createDidlLite, createDlnaTransport, escapeXml, formatDlnaPlaybackRate, formatDlnaTime, parseDlnaPlaybackRate, parseDlnaTime } from "../server/casting/dlnaTransport.mjs";
 
 test("formats and parses DLNA time values", () => {
   assert.equal(formatDlnaTime(3661.9), "01:01:01");
@@ -24,4 +24,16 @@ test("escapes user and media values in DIDL metadata", () => {
   const didl = createDidlLite({ title: "A&B", url: "http://192.168.1.2/a?x=1&y=2", contentType: "video/mp4" });
   assert.match(didl, /<dc:title>A&amp;B<\/dc:title>/);
   assert.match(didl, /x=1&amp;y=2/);
+});
+
+test("sends the continuous stream duration to the renderer in SOAP metadata", async () => {
+  let body;
+  const transport = createDlnaTransport({ avTransport: { controlUrl: "http://tv/control", serviceType: "AVTransport" } }, {
+    fetch: async (_url, options) => { body = options.body; return new Response(""); },
+  });
+  await transport.setMedia({ title: "挂机", url: "http://server/stream.ts", contentType: "video/mp2t", durationSeconds: 3661 });
+  assert.match(body, /duration=&quot;01:01:01&quot;/);
+  for (const durationSeconds of [undefined, 0, -1, Infinity, NaN]) {
+    assert.doesNotMatch(createDidlLite({ durationSeconds }), / duration=/);
+  }
 });

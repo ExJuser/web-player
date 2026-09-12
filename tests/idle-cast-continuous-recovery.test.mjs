@@ -15,7 +15,7 @@ const settle = (ms = 80) => new Promise((resolve) => setTimeout(resolve, ms));
  * 假连续流：`run` 只把 `indicesFor` 给出的那些下标交出去，
  * 用来模拟"后面那段还没切好/还在转码"时一条流只能覆盖已切好的前缀。
  */
-function createFakeStream(record, { indicesFor, segmentSeconds = 10, status = () => [] } = {}) {
+function createFakeStream(record, { indicesFor, segmentSeconds = 10, status = () => [], takeStreamErrors = () => [] } = {}) {
   return () => ({
     async plan(items) { record.items = items; },
     async waitForSegment() { return { ok: true }; },
@@ -37,25 +37,26 @@ function createFakeStream(record, { indicesFor, segmentSeconds = 10, status = ()
     isReady() { return true; },
     durationOf() { return segmentSeconds; },
     status,
+    takeStreamErrors,
   });
 }
 
 /** 电视端最小替身：只记命令，播放位置由用例直接摆。 */
 function createTransport(calls, position) {
   return {
-    async setMedia(media) { calls.media.push(media.url); },
+    async setMedia(media) { calls.media.push(media.url); calls.duration = media.durationSeconds; },
     async play() { calls.play += 1; },
     async pause() { calls.pause += 1; },
     async stop() { calls.stop += 1; },
     async seek() {},
-    async getStatus() { return "PLAYING"; },
+    async getStatus() { return position.status ?? "PLAYING"; },
     async getPosition() { return { currentTime: position.current, duration: 0 }; },
     async getVolume() { return null; },
     async setVolume() {},
   };
 }
 
-async function createHarness({ items, indicesFor, segmentSeconds = 10, status }) {
+async function createHarness({ items, indicesFor, segmentSeconds = 10, status, takeStreamErrors }) {
   const directory = await mkdtemp(path.join(tmpdir(), "cast-idle-recov-"));
   await Promise.all(mediaNames.map((name) => writeFile(path.join(directory, name), "media")));
   const record = { runs: [], runIndices: [], stops: 0, items: [] };
@@ -68,7 +69,7 @@ async function createHarness({ items, indicesFor, segmentSeconds = 10, status })
     gateway,
     idlePollMs: 20,
     now: () => clock,
-    createContinuousStream: createFakeStream(record, { indicesFor, segmentSeconds, status }),
+    createContinuousStream: createFakeStream(record, { indicesFor, segmentSeconds, status, takeStreamErrors }),
     loadConfig: async () => ({ media: { roots: [{ id: "root", path: directory, source: "local" }] } }),
     discoverDevices: async () => [{ id: "tv", name: "TV", address: "192.168.1.20", expiresAt: Date.now() + 60_000, renderingControl: {} }],
     selectLocalAddress: () => "127.0.0.1",
@@ -113,6 +114,63 @@ const queue = (count) => Array.from({ length: count }, (_unused, index) => ({
   videoId: `root:${mediaNames[index]}`, rootId: "root", relativePath: mediaNames[index], title: `第${index + 1}部`,
   duration: 1000, startTime: index * 10, endTime: index * 10 + 10,
 }));
+
+test("a playing TV that always reports zero uses an estimated server clock without format failures", async () => {
+  const harness = await createHarness({ items: queue(3), indicesFor: () => [0, 1, 2], segmentSeconds: 60 });
+  try {
+    assert.equal(harness.calls.duration, 180, "时长传到电视");
+    await harness.pump();
+    await harness.advance(30000);
+    let session = await harness.getSession();
+    assert.equal(session.currentTime, 30);
+    assert.equal(session.idle.failureCount, 0);
+    assert.match(session.continuousReason, /估算/);
+    assert.deepEqual(harness.record.runs, [0]);
+    harness.position.status = "PAUSED_PLAYBACK";
+    await harness.pump();
+    await harness.advance(30000);
+    assert.equal((await harness.getSession()).currentTime, 30, "暂停不累计");
+    harness.position.status = "PLAYING";
+    await harness.pump();
+    await harness.advance(35000);
+    session = await harness.getSession();
+    assert.equal(session.idle.index, 1, "按服务端进度跨片段");
+    assert.equal(session.idle.failureCount, 0);
+    await harness.report(15);
+    session = await harness.getSession();
+    assert.equal(session.currentTime, 15, "恢复回报后以设备进度为准，不把估算差值计入累计");
+    await harness.advance(30000);
+    assert.equal((await harness.getSession()).idle.failureCount, 1, "有效位置停滞仍能发现");
+  } finally { await harness.cleanup(); }
+});
+
+test("zero progress while stopped or transitioning is not treated as confirmed playback", async () => {
+  for (const status of ["STOPPED", "TRANSITIONING"]) {
+    const harness = await createHarness({ items: queue(2), indicesFor: (index) => [index], segmentSeconds: 60 });
+    try {
+      harness.position.status = status;
+      await harness.pump();
+      await harness.advance(30000);
+      const session = await harness.getSession();
+      assert.equal(session.idle.failureCount, 1);
+      assert.doesNotMatch(session.idle.failures[0].reason, /格式/);
+    } finally { await harness.cleanup(); }
+  }
+});
+
+test("a continuous stream error is recorded and disables the estimated clock", async () => {
+  let errors = [];
+  const harness = await createHarness({ items: queue(2), indicesFor: (index) => [index], segmentSeconds: 60,
+    takeStreamErrors: () => { const result = errors; errors = []; return result; } });
+  try {
+    await harness.pump();
+    errors.push({ index: 0, detail: "invalid input" });
+    await harness.pump();
+    assert.match((await harness.getSession()).idle.failures[0].reason, /连续流中断：invalid input/);
+    await harness.advance(30000);
+    assert.equal((await harness.getSession()).idle.failureCount, 2, "真实出流错误仍会触发恢复");
+  } finally { await harness.cleanup(); }
+});
 
 test("a run that ends before the queue does continues from the next segment without counting a failure", async () => {
   // 每条流只覆盖一段：模拟"后面那段还在转码"，服务端要换流接上，而不是判定播放失败。

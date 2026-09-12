@@ -153,6 +153,11 @@ export function createCastService(options) {
       switchAt: 0,
       /** 刚换过流、电视可能还在报上一条流的位置。 */
       awaitingStreamRestart: false,
+      streamOpened: false,
+      streamFailed: false,
+      hasReportedPosition: false,
+      positionClockAt: now(),
+      positionClockPlaying: false,
     };
 
     const runEntries = (indices) => indices.map((index) => ({
@@ -184,6 +189,7 @@ export function createCastService(options) {
       runner.failureCount += 1;
       runner.failures = [...runner.failures, { title, reason, at: now() }].slice(-50);
     };
+    runner.notice = notice;
 
     /** 起流前先按"已经切好的前缀"预估这条流覆盖到哪儿；起流后再用真实结果对齐。 */
     const readyPrefix = (from) => {
@@ -209,6 +215,11 @@ export function createCastService(options) {
       runner.runEndIndex = predicted.endIndex;
       rebuildTimeline(predicted.indices.length ? predicted.indices : [startIndex], startIndex);
       const previousTokenId = runner.tokenId;
+      runner.streamOpened = false;
+      runner.streamFailed = false;
+      runner.hasReportedPosition = false;
+      runner.positionClockAt = now();
+      runner.positionClockPlaying = false;
       // ffmpeg 在电视真正拉流时才启动（网关负责懒起流），避免"电视没请求"时白跑进程。
       const token = gateway.registerStream({
         contentType: "video/mp2t",
@@ -220,12 +231,21 @@ export function createCastService(options) {
             ? (runner.timeline?.locate(runner.streamPosition)?.index ?? startIndex)
             : startIndex;
           if (reconnected) {
+            runner.streamPosition = 0;
+            runner.lastPosition = 0;
+            runner.hasReportedPosition = false;
+            runner.positionClockAt = now();
+            runner.positionClockPlaying = false;
+            runner.lastMovedAt = now();
+            runner.streamStartedAt = now();
             runner.awaitingStreamRestart = true;
             runner.switchAt = now();
             notice(runner.items[resumeIndex]?.title ?? `第 ${resumeIndex + 1} 段`, "电视重新连接了媒体流，已从当前片段接着播");
           }
           const started = await runner.stream.run({ index: resumeIndex });
           if (!started || started.failed) return null;
+          runner.streamOpened = true;
+          runner.positionClockAt = now();
           // 一条流只覆盖"已经切好的前缀"：真实范围以切段模块为准，起流前后就绪状态可能又前进了几段。
           runner.runEndIndex = Number.isFinite(started.endIndex) ? started.endIndex : runner.items.length;
           if (Array.isArray(started.indices) && started.indices.length) rebuildTimeline(started.indices, resumeIndex);
@@ -248,6 +268,9 @@ export function createCastService(options) {
             await started.stop().catch(() => undefined);
           };
           runner.stop = stop;
+          started.stream.once("error", () => {
+            if (!stopped && runner.stop === stop) runner.streamFailed = true;
+          });
           return { stream: started.stream, stop };
         },
       });
@@ -259,6 +282,7 @@ export function createCastService(options) {
           title: session.title,
           url: gateway.getUrl(token, session.localAddress),
           contentType: "video/mp2t",
+          durationSeconds: runner.timeline.totalSeconds,
         }, { startTime: 0, autoplay: !session.pausedByUser, transcodedPlayback: null, stopFirst: Boolean(previousTokenId) });
       } catch (error) {
         gateway.revoke(token.id);
@@ -344,7 +368,10 @@ export function createCastService(options) {
      */
     runner.watch = async (position) => {
       if (!Number.isFinite(position)) return;
-      if (session.pausedByUser || session.state === "paused" || runner.pausedForFailures) return;
+      if (session.pausedByUser || session.state === "paused" || runner.pausedForFailures) {
+        runner.lastMovedAt = now();
+        return;
+      }
       if (runner.recovering) return;
       if (position > runner.lastPosition + 0.05) {
         runner.lastPosition = position;
@@ -360,7 +387,7 @@ export function createCastService(options) {
       if (now() - runner.lastMovedAt < 25000) return;
       runner.recovering = true;
       try {
-        const index = runner.fail(position > 0 ? "电视在超过 25 秒内没有推进播放位置" : "电视无法播放这一段的格式");
+        const index = runner.fail(position > 0 ? "电视在超过 25 秒内没有推进播放位置" : "电视超过 25 秒未确认播放进度，请检查电视播放状态或重试");
         if (runner.pausedForFailures) return;
         await runner.restart(index + 1);
       } finally {
@@ -644,20 +671,40 @@ export function createCastService(options) {
             session.idlePolling = true;
             void enqueue(session, async () => {
               gateway.extend(session.tokenId);
-              const status = mapTransportState(await transport.getStatus());
+              const transportState = await transport.getStatus();
+              const status = mapTransportState(transportState);
               const position = await transport.getPosition();
               session.state = session.pausedByUser ? "paused" : status;
               // 刚换过流时电视可能还在报上一条流的位置：位置明显超前就忽略，
               // 否则会被误判成"已到队列末尾"而反复回绕。
               const reported = Math.max(0, position.currentTime);
+              const clockTime = now();
+              const playing = transportState === "PLAYING" && !session.pausedByUser && !runner.pausedForFailures;
+              const clockDelta = playing && runner.positionClockPlaying ? Math.max(0, (clockTime - runner.positionClockAt) / 1000) : 0;
+              runner.positionClockAt = clockTime;
+              runner.positionClockPlaying = playing;
               const settling = runner.awaitingStreamRestart && now() - runner.streamStartedAt < 5000 && reported > 5;
               if (!settling) runner.awaitingStreamRestart = false;
               if (settling) {
                 // 回绕窗口内电视还在报上一条流的位置：忽略这次读数，累计时间继续由新流从头算。
                 runner.streamPosition = 0;
               } else {
-                runner.streamPosition = reported;
-                if (reported < runner.lastPosition - 10) runner.positionBase += runner.lastPosition;
+                // 部分电视能播放 TS，却始终回报 00:00:00。只在已拉流且明确 PLAYING 时
+                // 用服务端时钟估算；曾回报有效位置的设备仍保留原来的停滞检测。
+                const estimated = reported === 0 && !runner.hasReportedPosition && runner.streamOpened && !runner.streamFailed;
+                if (estimated) {
+                  runner.streamPosition = Math.min(runner.timeline.totalSeconds, runner.streamPosition + clockDelta);
+                  session.continuousReason = "连续流播放；电视未回报进度，当前进度由服务端估算";
+                } else {
+                  if (runner.hasReportedPosition && reported < runner.lastPosition - 10) runner.positionBase += runner.lastPosition;
+                  runner.streamPosition = reported;
+                }
+                if (reported > 0 && !runner.hasReportedPosition) {
+                  runner.hasReportedPosition = true;
+                  runner.lastPosition = reported;
+                  runner.lastMovedAt = clockTime;
+                  session.continuousReason = "连续流播放；当前进度由电视回报";
+                }
               }
               // 切段是异步的（不兼容编码还要转码）：段长一旦测出来，时间轴要跟着重铺，
               // 否则电视位置会映射到错的那一段，"正在播哪一段"和换流时机都会偏。
@@ -675,7 +722,8 @@ export function createCastService(options) {
               // 连续流被 ffmpeg 中断（列表里的文件读不到、码流拼接失败……）：如实记一条，
               // 别让电视端只剩"无法播放这一段的格式"这种猜出来的原因。
               for (const failure of runner.stream.takeStreamErrors?.() ?? []) {
-                notice(runner.items[failure.index]?.title ?? `第 ${failure.index + 1} 段`, `连续流中断：${failure.detail}`);
+                runner.streamFailed = true;
+                runner.notice(runner.items[failure.index]?.title ?? `第 ${failure.index + 1} 段`, `连续流中断：${failure.detail}`);
               }
               // 一条流播到尽头：队列还有内容就从下一段接着开新流，走到队尾才回绕。
               // 尽头常常是"后面那段还没切好/还在转码"，所以先确认它已就绪，别在心跳里干等。

@@ -94,16 +94,17 @@ export async function callDlnaAction(service, action, args, options = {}) {
   return findObjectByKey(document, `${action}Response`) ?? {};
 }
 
-export function createDidlLite({ title, url, contentType }) {
-  return `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>${escapeXml(title)}</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:${escapeXml(contentType)}:*">${escapeXml(url)}</res></item></DIDL-Lite>`;
+export function createDidlLite({ title, url, contentType, durationSeconds }) {
+  const duration = Number.isFinite(durationSeconds) && durationSeconds > 0 ? ` duration="${formatDlnaTime(durationSeconds)}"` : "";
+  return `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>${escapeXml(title)}</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:${escapeXml(contentType)}:*"${duration}>${escapeXml(url)}</res></item></DIDL-Lite>`;
 }
 
 export function createDlnaTransport(device, options = {}) {
   const action = (name, args) => callDlnaAction(device.avTransport, name, { InstanceID: 0, ...args }, options);
   return {
-    setMedia: ({ title, url, contentType }) => action("SetAVTransportURI", {
+    setMedia: ({ title, url, contentType, durationSeconds }) => action("SetAVTransportURI", {
       CurrentURI: url,
-      CurrentURIMetaData: createDidlLite({ title, url, contentType }),
+      CurrentURIMetaData: createDidlLite({ title, url, contentType, durationSeconds }),
     }),
     play: (playbackRate = 1) => action("Play", { Speed: formatDlnaPlaybackRate(playbackRate) }),
     pause: () => action("Pause", {}),
