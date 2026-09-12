@@ -18,6 +18,7 @@ import {
 import { fetchLocalJson as fetchJson } from "./localApiClient";
 import { CommandPalette } from "./CommandPalette";
 import { useIdleChannelController } from "./useIdleChannelController";
+import { buildIdleFilmMeta } from "./idleFilmMeta";
 import { lockLocalPlayback } from "./casting/castLocalPlayback";
 import { createAppCommands, type CommandRegistryContext } from "./commandRegistry";
 import type { CommandIntentContext } from "./commandTypes";
@@ -7860,6 +7861,22 @@ export default function App() {
 
   // 挂机不渲染常驻音量滑块，靠画面滚轮与音量快捷键（跟随用户配置，默认 ↑/↓）调节。
   const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, homeMediaMode, showHomeView, shortcuts);
+  // 演员索引只为"标签里哪些其实是演员"服务：与演员视图 commonTags 同口径，避免同一个名字既算演员又算标签。
+  const actorAliasIndex = useMemo(() => createActorAliasIndex(actorProfiles), [actorProfiles]);
+  // 挂机当前片段的影片元信息：评分/标签直接来自推荐流条目，演员用与播放器、搜索同一份解析。
+  const idleFilmMeta = useMemo(() => {
+    const item = idleController.current;
+    if (!item) return null;
+    const video = videos.find((entry) => entry.id === item.videoId) ?? null;
+    const actorMetadata = video ? resolveVideoActorMetadata(video) : { names: [], aliases: [] };
+    return buildIdleFilmMeta({
+      rating: item.rating,
+      tags: item.tags,
+      actorNames: actorMetadata.names,
+      actorAliasIndex,
+      actorTagDefinitions,
+    });
+  }, [actorAliasIndex, actorTagDefinitions, idleController.current, resolveVideoActorMetadata, videos]);
   const showIdle = () => {
     if (castController.isActive) { setMessage("请先停止当前影片投屏，再打开挂机频道。"); return; }
     videoRef.current?.pause();
@@ -8282,7 +8299,7 @@ export default function App() {
 
         {isIdleVisible ? (
           <LazyFeatureBoundary label="挂机频道">
-            {castController.isActive ? <section><p>请先停止当前影片投屏，再打开挂机频道。</p><button type="button" onClick={showHomeView}>返回首页</button></section> : <IdleChannelSection controller={idleController} modeLabel={homeMediaModeLabel} onUpgrade={() => { void idleController.leave(showRecommendationFeed); }} />}
+            {castController.isActive ? <section><p>请先停止当前影片投屏，再打开挂机频道。</p><button type="button" onClick={showHomeView}>返回首页</button></section> : <IdleChannelSection controller={idleController} filmMeta={idleFilmMeta} modeLabel={homeMediaModeLabel} onUpgrade={() => { void idleController.leave(showRecommendationFeed); }} />}
           </LazyFeatureBoundary>
         ) : null}
 

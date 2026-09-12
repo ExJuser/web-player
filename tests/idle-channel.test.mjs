@@ -5,6 +5,8 @@ import { createIdleCastQueue, validateIdleQueue } from "../server/casting/idleCa
 import { createRecommendationFeedService, videoFingerprint } from "../server/recommendationFeed.mjs";
 
 const { appendIdleItems, collectIdleQueue, idlePrefetchPageLimit, idleQueueTarget, idleSegmentKey, remainingIdleSeconds, readIdleHistory, saveIdleHistory } = await importTsModule(new URL("../src/idleChannelQueue.ts", import.meta.url));
+const { buildIdleFilmMeta, describeIdleFilmMeta, idleFilmMetaActorLimit, idleFilmMetaTagLimit } = await importTsModule(new URL("../src/idleFilmMeta.ts", import.meta.url));
+const { createActorAliasIndex } = await importTsModule(new URL("../src/actorUtils.ts", import.meta.url));
 const item = (videoId, startTime = 10, endTime = 20) => ({ id: videoId, videoId, startTime, endTime, duration: 100, source: "manual", rootId: "root", relativePath: `${videoId}.mp4`, title: videoId });
 
 test("idle queue removes fallbacks, invalid windows and sequence-ID duplicates, preserving real durations", () => {
@@ -133,6 +135,38 @@ test("idle prefetch stops on exhausted cursor without faking repeats, and is dis
   assert.equal(calls, 1, "调用方作废后立即停止，不再继续翻页");
   assert.equal(stopped.stopped, true);
   assert.deepEqual(stopped.chosen, []);
+});
+
+test("idle film meta keeps actor names out of tags and folds the overflow into +N", () => {
+  // 真实数据里 actor 的 name 与 alias 都会以 normalizeActorKey 的结果作为 key（见 playerStorage.parseActorProfiles），
+  // 所以别名同样能从标签里被识别出来。
+  const profiles = {
+    "actor:a": { id: "actor:a", name: "甲", aliases: [{ key: "甲", label: "甲" }, { key: "甲甲", label: "甲甲" }] },
+    "actor:b": { id: "actor:b", name: "乙", aliases: [{ key: "乙", label: "乙" }] },
+    "actor:c": { id: "actor:c", name: "丙", aliases: [{ key: "丙", label: "丙" }] },
+    "actor:d": { id: "actor:d", name: "丁", aliases: [{ key: "丁", label: "丁" }] },
+  };
+  const meta = buildIdleFilmMeta({
+    rating: 8.5,
+    tags: ["甲", "甲甲", "标签一", "标签二", "标签三", "标签四", "标签一"],
+    actorNames: ["甲", "乙", "丙", "丁", "未知演员"],
+    actorAliasIndex: createActorAliasIndex(profiles),
+    actorTagDefinitions: { "演员定义标签": { id: "x" } },
+  });
+  assert.equal(meta.rating, 8.5);
+  assert.deepEqual(meta.actors, ["甲", "乙"]);
+  assert.equal(meta.hiddenActorCount, 2, "丙/丁 折成 +N，未知演员不算演员");
+  assert.deepEqual(meta.tags, ["标签一", "标签二", "标签三"]);
+  assert.equal(meta.hiddenTagCount, 1);
+  assert.match(describeIdleFilmMeta(meta), /评分 8\.5 · 演员 甲、乙 等 4 人 · 标签 标签一 · 标签二 · 标签三 等 4 个/);
+
+  // 演员标签（人工定义的演员标签、演员别名）不算标签，同一个名字不能既当演员又当标签。
+  assert.equal(buildIdleFilmMeta({ tags: ["演员定义标签"], actorNames: [], actorAliasIndex: new Map(), actorTagDefinitions: { "演员定义标签": { id: "x" } } }), null);
+  assert.equal(buildIdleFilmMeta({ tags: ["  "], actorNames: [], actorAliasIndex: new Map(), actorTagDefinitions: {} }), null);
+  const ratingOnly = buildIdleFilmMeta({ rating: 0, tags: [], actorNames: [], actorAliasIndex: new Map(), actorTagDefinitions: {} });
+  assert.equal(ratingOnly, null, "什么都没有时不要留一个空壳");
+  assert.equal(idleFilmMetaActorLimit, 2);
+  assert.equal(idleFilmMetaTagLimit, 3);
 });
 
 test("idle feed terminates, includes manual edits alongside analyzed pool, and never runs analysis or writes exposure", async () => {

@@ -1,11 +1,12 @@
-import { ArrowLeft, Cast, Pause, Play, Radio, RotateCcw, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Cast, Pause, Play, Radio, RotateCcw, SkipForward, Star, Tag, UserRound, Volume2, VolumeX } from "lucide-react";
 import type { IdleChannelController } from "./useIdleChannelController";
 import { idleQueueTarget } from "./idleChannelQueue";
+import { describeIdleFilmMeta, type IdleFilmMeta } from "./idleFilmMeta";
 import { formatTime } from "./playerFormatUtils";
 import { PlayerFeedbackOverlays } from "./PlayerFeedbackOverlays";
 import "./idleChannel.css";
 
-export function IdleChannelSection({ controller: c, modeLabel, onUpgrade }: { controller: IdleChannelController; modeLabel: string; onUpgrade: () => void }) {
+export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onUpgrade }: { controller: IdleChannelController; filmMeta: IdleFilmMeta | null; modeLabel: string; onUpgrade: () => void }) {
   const preparing = c.phase === "preparing" || c.phase === "preparePaused";
   const source = c.current ? { manual: "人工高能 / 剪辑", signals: "信号分析", behavior: "回看行为", fallback: "预览" }[c.current.source] : "";
   const repeats = c.round > 1 || c.hasRepeats;
@@ -43,8 +44,22 @@ export function IdleChannelSection({ controller: c, modeLabel, onUpgrade }: { co
     <footer className="idle-controls">
       <div className="idle-now">
         <strong>{c.current?.title || "等待频道就绪"}</strong>
-        {/* 重复提示跟随"当前片段"信息轨，不再单独占行；原因仍然说清。 */}
-        <span>{source}{c.session ? " · DLNA 投屏" : ""}{repeats ? ` · 片段会重复出现${c.hasRepeats ? "（同日可用片段已看过）" : ""}` : ""}</span>
+        {/* 副标题一行装两件事：左边影片元信息（可截断），右边播放状态（不截断）。
+            元信息整体弱化成 12px 次要文字，做成纯文本不做按钮，不新增行高。 */}
+        <span className="idle-meta-row">
+          {filmMeta ? (
+            <span className="idle-meta" title={describeIdleFilmMeta(filmMeta)}>
+              {filmMeta.rating ? <span className="idle-meta-item is-rating"><Star size={12} fill="currentColor" />{filmMeta.rating}</span> : null}
+              {filmMeta.actors.length ? (
+                <span className="idle-meta-item"><UserRound size={12} />{filmMeta.actors.join("、")}{filmMeta.hiddenActorCount ? ` +${filmMeta.hiddenActorCount}` : ""}</span>
+              ) : null}
+              {filmMeta.tags.length ? (
+                <span className="idle-meta-item is-tags"><Tag size={12} />{filmMeta.tags.join(" · ")}{filmMeta.hiddenTagCount ? ` +${filmMeta.hiddenTagCount}` : ""}</span>
+              ) : null}
+            </span>
+          ) : null}
+          <span className="idle-meta-status">{source}{c.session ? " · DLNA 投屏" : ""}{repeats ? ` · 片段会重复出现${c.hasRepeats ? "（同日可用片段已看过）" : ""}` : ""}</span>
+        </span>
       </div>
       <div className="idle-actions">
         <button type="button" className="secondary-button" disabled={c.castBusy || (!preparing && !c.current)} onClick={c.togglePause}>{c.paused || c.phase === "preparePaused" ? <Play size={18} /> : <Pause size={18} />}{preparing ? c.phase === "preparePaused" ? "继续准备" : "暂停准备" : c.paused ? "继续挂机" : "暂停挂机"}</button>
