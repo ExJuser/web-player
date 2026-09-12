@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -19,8 +19,8 @@ const items = [
   { videoId: "root:b", filePath: "C:\\media\\b.mp4", startTime: 300, endTime: 312 },
 ];
 
-/** 假的 ffmpeg 进程：切段时真的写文件，concat 时立刻结束。 */
-function createFakeSpawn({ failOn = () => false } = {}) {
+/** 假的 ffmpeg 进程：切段时真的写文件（可指定大小），concat 时立刻结束。 */
+function createFakeSpawn({ failOn = () => false, segmentBytes = null } = {}) {
   const calls = [];
   const spawnImpl = (command, args) => {
     const child = new EventEmitter();
@@ -37,7 +37,7 @@ function createFakeSpawn({ failOn = () => false } = {}) {
         child.emit("close", 1);
         return;
       }
-      await writeFile(output, `fake-${path.basename(output)}`);
+      await writeFile(output, segmentBytes === null ? `fake-${path.basename(output)}` : Buffer.alloc(segmentBytes, 0x47));
       child.emit("close", 0);
     });
     return child;
@@ -50,6 +50,15 @@ const waitFor = async (predicate, timeoutMs = 3000) => {
   while (Date.now() < deadline) {
     if (predicate()) return true;
     await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return false;
+};
+
+const waitForAsync = async (predicate, timeoutMs = 3000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await predicate()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 20));
   }
   return false;
 };
@@ -100,6 +109,23 @@ test("cuts segments on demand, reuses cached files and concats from the requeste
     assert.equal(calls.filter((call) => !call.args.includes("concat")).length, cutCount, "复用缓存不应再切");
     await again.close();
   } finally {
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
+test("prunes the segment cache by total bytes so it cannot fill the disk", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
+  // 每段 2000 字节、上限 1500 字节：两段都切完之后必须只留得下一段。
+  const { spawnImpl } = createFakeSpawn({ segmentBytes: 2000 });
+  const stream = createContinuousCastStream({ segmentCacheRoot: cacheRoot, spawnImpl, readyTimeoutMs: 2000, maxCacheBytes: 1500 });
+  try {
+    await stream.plan(items);
+    assert.equal((await stream.waitForSegment(0)).ok, true);
+    assert.ok(await waitFor(() => stream.segmentState(1) === "ready"));
+    assert.ok(await waitForAsync(async () => (await readdir(cacheRoot)).length <= 1));
+    assert.ok((await readdir(cacheRoot)).length <= 1, "超出字节上限要清理最旧的段");
+  } finally {
+    await stream.close();
     await rm(cacheRoot, { recursive: true, force: true });
   }
 });

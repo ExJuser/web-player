@@ -16,9 +16,10 @@ import { terminateChildProcess } from "../processRunner.mjs";
  * 输出用 `-c copy`，不做编码，CPU 成本近似为零。
  */
 
-/** 提前切好的段数：够 ffmpeg 连续往下读，又不会把整队列都切出来。 */
-const defaultLookahead = 3;
-const segmentFileLimit = 4000;
+/** 切段缓存上限：按字节兜底（默认 6 GB），避免长时间挂机把磁盘吃满。 */
+const defaultMaxCacheBytes = 6 * 1024 * 1024 * 1024;
+/** 同时限制文件数，防止大量小文件把文件系统塞满。 */
+const defaultMaxCacheFiles = 2500;
 
 export function createCastSegmentCacheId(videoId, startTime, endTime) {
   const digest = createHash("sha1").update(`${videoId}|${startTime}|${endTime}`).digest("hex").slice(0, 12);
@@ -81,6 +82,8 @@ export function createContinuousCastStream(options) {
   const now = options.now ?? Date.now;
   const createId = options.createSegmentId ?? createCastSegmentCacheId;
   const readyTimeoutMs = options.readyTimeoutMs ?? 120000;
+  const maxCacheBytes = options.maxCacheBytes ?? defaultMaxCacheBytes;
+  const maxCacheFiles = options.maxCacheFiles ?? defaultMaxCacheFiles;
   const segmentCacheRoot = options.segmentCacheRoot ?? path.join(tmpdir(), "web-player-cast-segments");
   const segments = [];
   let preparing = false;
@@ -102,7 +105,12 @@ export function createContinuousCastStream(options) {
     child.once("error", (error) => { detail = error.message; });
     child.once("close", (code) => {
       if (code === 0) { segment.state = "ready"; segment.detail = ""; }
-      else { segment.state = "failed"; segment.detail = detail.trim() || `ffmpeg exited with ${code}.`; }
+      else {
+        segment.state = "failed";
+        segment.detail = detail.trim() || `ffmpeg exited with ${code}.`;
+        // 半截文件会被 concat 当有效输入读进去，必须删掉，下次重切。
+        void unlink(segment.filePath).catch(() => undefined);
+      }
       resolve();
     });
   });
@@ -118,6 +126,8 @@ export function createContinuousCastStream(options) {
         pending.started = true;
         pending.readyAt = now();
         await cutSegment(pending);
+        // 每切好一段就看一眼缓存上限：长时间挂机会一路切新段，只在开头清一次不够。
+        void pruneCache();
       }
     } finally {
       preparing = false;
@@ -125,25 +135,52 @@ export function createContinuousCastStream(options) {
   };
 
   const trim = () => {
-    if (segments.length <= segmentFileLimit) return;
-    const removable = segments.splice(0, segments.length - segmentFileLimit);
-    for (const segment of removable) void unlink(segment.filePath).catch(() => undefined);
+    if (segments.length <= maxCacheFiles) return;
+    const removable = segments.splice(0, segments.length - maxCacheFiles);
+    for (const segment of removable) removeFile(segment.filePath);
+  };
+
+  /** 正在播放的那条流用到哪一段为止：清理缓存时不能删它已经写进 concat 列表的文件。 */
+  let runStartIndex = null;
+  const isInActiveRun = (filePath) => {
+    if (runStartIndex === null) return false;
+    for (let index = runStartIndex; index < segments.length; index += 1) {
+      if (segments[index].filePath === filePath) return true;
+    }
+    return false;
+  };
+  const removeFile = (filePath) => {
+    if (isInActiveRun(filePath)) return;
+    void unlink(filePath).catch(() => undefined);
   };
 
   /**
-   * 切段缓存会随挂机场次一直堆积（每次挂机都可能命中新片段），
-   * 这里按容器总量兜底清理：超出上限就删最旧的，避免临时目录无限涨。
+   * 切段缓存会随挂机场次一直堆积（每次挂机的片段都不一样），
+   * 这里按「总字节数 + 文件数」双上限清理最旧的段，避免临时目录无限涨。
+   * 只删缓存文件、不动源片；被删的段下次挂机重新切一次即可。
    */
   const pruneCache = async () => {
     try {
       const names = (await readdir(segmentCacheRoot)).filter((name) => name.endsWith(".ts"));
-      if (names.length <= segmentFileLimit) return;
-      const stats = await Promise.all(names.map(async (name) => {
+      if (!names.length) return;
+      const entries = [];
+      let totalBytes = 0;
+      for (const name of names) {
         const target = path.join(segmentCacheRoot, name);
-        return { target, at: await stat(target).then((info) => info.mtimeMs, () => 0) };
-      }));
-      stats.sort((left, right) => left.at - right.at);
-      for (const entry of stats.slice(0, stats.length - segmentFileLimit)) void unlink(entry.target).catch(() => undefined);
+        const info = await stat(target).catch(() => null);
+        if (!info) continue;
+        entries.push({ target, at: info.mtimeMs, size: info.size });
+        totalBytes += info.size;
+      }
+      if (totalBytes <= maxCacheBytes && entries.length <= maxCacheFiles) return;
+      entries.sort((left, right) => left.at - right.at);
+      let removeCount = Math.max(0, entries.length - maxCacheFiles);
+      let remainingBytes = totalBytes;
+      while (removeCount < entries.length && remainingBytes > maxCacheBytes) {
+        remainingBytes -= entries[removeCount].size;
+        removeCount += 1;
+      }
+      for (const entry of entries.slice(0, removeCount)) removeFile(entry.target);
     } catch { /* 缓存清理失败不影响播放 */ }
   };
 
@@ -193,6 +230,8 @@ export function createContinuousCastStream(options) {
       if (!first.ok) return { failed: true, reason: first.reason };
       const usable = segments.slice(from).filter((segment) => segment.state !== "failed");
       if (!usable.length) return { failed: true, reason: "没有可切出的片段" };
+      // 这条流已经把 from 之后的段都写进 concat 列表了，期间不能被缓存清理删掉。
+      runStartIndex = from;
       const directory = await mkdtemp(path.join(tmpdir(), "web-player-cast-list-"));
       const listPath = path.join(directory, "segments.ffconcat");
       await writeFile(listPath, renderConcatList(usable.map((segment) => segment.filePath)));
