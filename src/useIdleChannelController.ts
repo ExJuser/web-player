@@ -5,6 +5,7 @@ import { clamp, resolveShortcutAction, shortcutCodeFromEvent } from "./playerInt
 import type { HomeMediaMode, ShortcutMap } from "./playerTypes";
 import type { RecommendationFeedItem, RecommendationAnalysisState, RecommendationFeedResponse } from "./recommendationFeedClient";
 import { collectIdleQueue, idleSegmentKey, readIdleHistory, remainingIdleSeconds, saveIdleHistory } from "./idleChannelQueue";
+import { idleElapsedSeconds, idlePositionMoved } from "./idleChannelClock";
 import { usePlayerFeedbackController } from "./usePlayerFeedbackController";
 import { discoverDlnaDevices, readCastSession, sendCastCommand, startDlnaCast, stopCastSession } from "./casting/castClient";
 import type { CastDevice, CastSession } from "./casting/castTypes";
@@ -46,12 +47,15 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
   const activeRef = useRef(active);
   const sequence = useRef(0);
   const failuresInRow = useRef(0);
-  const clock = useRef({ position: 0, movedAt: Date.now(), waitingAt: 0, seeking: false, startedAt: Date.now() });
+  // observed = 上一次观察到的播放位置；看门狗只认"位置有没有变化"，不认"是否超过片段起点"。
+  const clock = useRef<{ observed: number | null; movedAt: number; waitingAt: number; seeking: boolean; startedAt: number }>({ observed: null, movedAt: Date.now(), waitingAt: 0, seeking: false, startedAt: Date.now() });
   const advanceRef = useRef<(reason?: string) => void>(() => {});
   const pausedRef = useRef(paused);
   const castBusyRef = useRef(false);
   const advancing = useRef(false);
   const castOffset = useRef({ elapsed: 0, round: 0 });
+  // "已挂"是墙钟：只记一个起点时间戳，显示值永远由当前时间减它得出，不依赖播放有没有推进。
+  const elapsedStartedAt = useRef<number | null>(null);
   const feedback = usePlayerFeedbackController();
   const current = queue[index];
   const canSetVolume = !session || session.canSetVolume;
@@ -62,7 +66,7 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     setSession(next);
     if (next.idle) {
       setIndex(next.idle.index); setRound(next.idle.round + castOffset.current.round); setPaused(next.idle.paused || next.state === "paused");
-      setElapsed(next.idle.elapsed + castOffset.current.elapsed); setFailures(next.idle.failures); setFailureCount(next.idle.failureCount);
+      setFailures(next.idle.failures); setFailureCount(next.idle.failureCount);
       saveIdleHistory(next.idle.completedKeys);
       if (next.idle.consecutiveFailures >= 3) setMessage("连续三段播放失败，挂机已暂停。可重试、跳过或退出。");
     }
@@ -75,7 +79,7 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     const controller = new AbortController();
     prepareAbort.current = controller;
     const run = ++sequence.current;
-    setQueue([]); setIndex(0); setRound(1); setElapsed(0); setFailures([]); setFailureCount(0);
+    setQueue([]); setIndex(0); setRound(1); setFailures([]); setFailureCount(0);
     setPhase("preparing"); setPaused(false); setMessage(""); setHasRepeats(false); setProgress({ done: 0, total: 0, collected: 0 });
     failuresInRow.current = 0;
     const seed = `${mode}:${Date.now()}`;
@@ -88,6 +92,8 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
           if (controller.signal.aborted || sequence.current !== run) return;
           if (restored.idle && stored.mode === mode && restored.idle.index < stored.queue.length) {
             castOffset.current = stored.offset || { elapsed: 0, round: 0 };
+            // 恢复投屏时把"已挂"接到电视已经播的那段上：重新进页面不该让计时从头开始。
+            elapsedStartedAt.current = Date.now() - Math.max(0, (Number(stored.offset?.elapsed) || 0) + (Number(restored.idle.elapsed) || 0)) * 1000;
             setQueue(stored.queue); applySession(restored); setPhase("ready");
             setMessage("已恢复挂机投屏连接。");
             void fetchLocalJson<RecommendationAnalysisState>(`/api/recommendations/status?mode=${mode}`, { signal: controller.signal })
@@ -152,7 +158,7 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     if (index + 1 >= queue.length) { setIndex(0); setRound((value) => value + 1); }
     else setIndex(index + 1);
     setCurrentTime(queue[(index + 1) % queue.length].startTime);
-    clock.current = { position: 0, movedAt: Date.now(), waitingAt: 0, seeking: false, startedAt: Date.now() };
+    clock.current = { observed: null, movedAt: Date.now(), waitingAt: 0, seeking: false, startedAt: Date.now() };
   }, [current, index, queue]);
   useEffect(() => { advanceRef.current = advance; }, [advance]);
 
@@ -162,7 +168,7 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     if (!video) return;
     advancing.current = false;
     let disposed = false;
-    clock.current = { position: current.startTime, movedAt: Date.now(), waitingAt: 0, seeking: true, startedAt: Date.now() };
+    clock.current = { observed: null, movedAt: Date.now(), waitingAt: 0, seeking: true, startedAt: Date.now() };
     const start = () => {
       if (disposed) return;
       if (Number.isFinite(video.duration) && video.duration <= current.startTime) { advanceRef.current("片源时长已改变，片段超出范围"); return; }
@@ -213,14 +219,22 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
   }, [active, session?.id, applySession]);
 
   useEffect(() => {
+    if (!active) { elapsedStartedAt.current = null; setElapsed(0); return; }
+    if (elapsedStartedAt.current === null) elapsedStartedAt.current = Date.now();
+    const tick = () => setElapsed(idleElapsedSeconds(elapsedStartedAt.current ?? Date.now(), Date.now()));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+
+  useEffect(() => {
     if (!active || !current || session || paused || castBusy) return;
     const timer = window.setInterval(() => {
       const video = videoRef.current;
       if (!video) return;
       const state = clock.current;
-      if (video.currentTime > state.position + 0.05) {
-        if (!video.paused) setElapsed((value) => value + Math.min(1, video.currentTime - state.position));
-        state.position = video.currentTime; state.movedAt = Date.now(); state.waitingAt = 0;
+      if (idlePositionMoved(state.observed, video.currentTime)) {
+        state.observed = video.currentTime; state.movedAt = Date.now(); state.waitingAt = 0;
         if (video.currentTime > current.startTime + 2) failuresInRow.current = 0;
       }
       if (state.waitingAt && Date.now() - state.waitingAt > 15000) advanceRef.current("缓冲超过 15 秒");

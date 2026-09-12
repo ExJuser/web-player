@@ -6,6 +6,7 @@ import { createRecommendationFeedService, videoFingerprint } from "../server/rec
 
 const { appendIdleItems, collectIdleQueue, idlePrefetchPageLimit, idleQueueTarget, idleSegmentKey, remainingIdleSeconds, readIdleHistory, saveIdleHistory } = await importTsModule(new URL("../src/idleChannelQueue.ts", import.meta.url));
 const { buildIdleFilmMeta, describeIdleFilmMeta, idleFilmMetaActorLimit, idleFilmMetaTagLimit } = await importTsModule(new URL("../src/idleFilmMeta.ts", import.meta.url));
+const { idleElapsedSeconds, idlePositionMoved } = await importTsModule(new URL("../src/idleChannelClock.ts", import.meta.url));
 const { createActorAliasIndex } = await importTsModule(new URL("../src/actorUtils.ts", import.meta.url));
 const item = (videoId, startTime = 10, endTime = 20) => ({ id: videoId, videoId, startTime, endTime, duration: 100, source: "manual", rootId: "root", relativePath: `${videoId}.mp4`, title: videoId });
 
@@ -167,6 +168,24 @@ test("idle film meta keeps actor names out of tags and folds the overflow into +
   assert.equal(ratingOnly, null, "什么都没有时不要留一个空壳");
   assert.equal(idleFilmMetaActorLimit, 2);
   assert.equal(idleFilmMetaTagLimit, 3);
+});
+
+test("idle clock is wall-clock based and the watchdog only needs the position to change", () => {
+  // "已挂"按真实经过时间算：定时器晚到、缓冲、暂停都不影响显示值。
+  assert.equal(idleElapsedSeconds(1000, 61000), 60);
+  assert.equal(idleElapsedSeconds(1000, 1500), 0.5);
+  assert.equal(idleElapsedSeconds(Number.NaN, 61000), 0);
+  assert.equal(idleElapsedSeconds(61000, 1000), 0, "时钟倒退不能变成负时长");
+
+  // 看门狗只要求"位置变了"：首次观察算动了；位置落后于片段起点（还在定位/缓冲）也算动了——
+  // 旧口径是拿 currentTime 和片段 startTime 比，这种情况会让计时与看门狗一起失灵。
+  assert.equal(idlePositionMoved(null, 0), true);
+  assert.equal(idlePositionMoved(null, 600), true);
+  assert.equal(idlePositionMoved(600, 0.5), true);
+  assert.equal(idlePositionMoved(0, 0.02), false);
+  assert.equal(idlePositionMoved(0, 0.1), true);
+  assert.equal(idlePositionMoved(0.5, 0.5), false);
+  assert.equal(idlePositionMoved(10, Number.NaN), false);
 });
 
 test("idle feed terminates, includes manual edits alongside analyzed pool, and never runs analysis or writes exposure", async () => {
