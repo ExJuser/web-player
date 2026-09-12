@@ -21,11 +21,12 @@
 .idle-controls { padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; max-height: 40dvh; overflow: auto; border-top: 1px solid var(--idle-border); }
 .idle-now { flex: 1 1 200px; min-width: 0; display: grid; gap: 3px; }
 .idle-now strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
-.idle-actions input { width: 90px; accent-color: var(--idle-accent); }
+/* 音量浮层停在画面左下角：中间是内容，别用一个大药丸盖住。 */
+.idle-stage .player-overlay-feedback { top: auto; left: 24px; bottom: 24px; transform: none; }
 .idle-channel .secondary-button { width: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; color: var(--idle-text); background: var(--idle-surface); border: 1px solid var(--idle-border); }
 .idle-channel .secondary-button:disabled { opacity: .45; cursor: not-allowed; background: var(--idle-surface); }
 .idle-channel button:focus-visible { outline: 2px solid var(--idle-accent); outline-offset: 2px; }
 .idle-devices, .idle-message, .idle-failures { flex-basis: 100%; }
 .idle-message { margin: 0; color: var(--idle-accent); overflow-wrap: anywhere; }
 .idle-failures { font-size: 12px; max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
-@media (max-width: 700px) { .idle-channel { inset: 0; border-radius: 0; } .idle-rail { padding: 8px; gap: 8px; flex-wrap: wrap; } .idle-stats { order: 3; flex-basis: 100%; } .idle-heading { flex: 1; } .idle-controls { padding: 8px; } .idle-actions { gap: 6px; } .idle-actions input { width: 70px; } }
+@media (max-width: 700px) { .idle-channel { inset: 0; border-radius: 0; } .idle-rail { padding: 8px; gap: 8px; flex-wrap: wrap; } .idle-stats { order: 3; flex-basis: 100%; } .idle-heading { flex: 1; } .idle-controls { padding: 8px; } .idle-actions { gap: 6px; } .idle-stage .player-overlay-feedback { left: 12px; bottom: 12px; } }

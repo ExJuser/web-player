@@ -9,6 +9,7 @@ import {
   playlistSortOptions,
   rates,
   seekSteps,
+  volumeStep,
 } from "./playerConstants";
 import type {
   ActiveView,
@@ -218,6 +219,10 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "idle.cast", title: "挂机 · 搜索投屏电视", group: "导航", disabledReason: idleQueueDisabled || idle?.castDisabledReason || (idle?.session ? "已经在投屏" : idle?.discovering ? "正在搜索电视" : undefined), run: () => idle?.discover() });
   add({ id: "idle.cast.stop", title: "挂机 · 停止投屏", group: "导航", disabledReason: idleDisabled || (!idle?.session ? "当前没有挂机投屏" : idle.castBusy ? "正在控制电视" : undefined), run: () => idle?.stopCast() });
   add({ id: "idle.mute", title: idle?.volume ? "挂机 · 静音" : "挂机 · 取消静音", group: "导航", disabledReason: idleQueueDisabled || (!idle?.canSetVolume ? "电视不支持音量控制" : undefined), run: () => idle?.changeVolume(idle.volume ? 0 : 0.7) });
+  // 挂机没有常驻音量滑块，音量加减是"滚轮 / ↑↓"的等价命令入口，必须一起注册。
+  const idleVolumeDisabled = idleQueueDisabled || (!idle?.canSetVolume ? "电视不支持音量控制" : undefined);
+  add({ id: "idle.volumeUp", title: "挂机 · 调高音量", group: "导航", keywords: ["volume", "yinliang", "shengyin", "loud"], disabledReason: idleVolumeDisabled, run: () => idle?.adjustVolume(volumeStep) });
+  add({ id: "idle.volumeDown", title: "挂机 · 调低音量", group: "导航", keywords: ["volume", "yinliang", "shengyin", "quiet"], disabledReason: idleVolumeDisabled, run: () => idle?.adjustVolume(-volumeStep) });
   add({ id: "idle.upgrade", title: "挂机 · 退出并前往片段升级", group: "导航", disabledReason: idleDisabled, run: () => idle?.leave(context.goRecommendationFeed) });
   idle?.devices.forEach((device) => add({ id: `idle.cast.device.${device.id}`, title: `挂机 · 投屏到 ${device.name}`, group: "导航", disabledReason: idleQueueDisabled || (idle.session ? "已经在投屏" : undefined), run: () => idle.startCast(device.id) }));
   add({

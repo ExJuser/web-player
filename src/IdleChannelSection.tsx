@@ -2,6 +2,7 @@ import { ArrowLeft, Cast, Pause, Play, Radio, RotateCcw, SkipForward, Volume2, V
 import type { IdleChannelController } from "./useIdleChannelController";
 import { idleQueueTarget } from "./idleChannelQueue";
 import { formatTime } from "./playerFormatUtils";
+import { PlayerFeedbackOverlays } from "./PlayerFeedbackOverlays";
 import "./idleChannel.css";
 
 export function IdleChannelSection({ controller: c, modeLabel, onUpgrade }: { controller: IdleChannelController; modeLabel: string; onUpgrade: () => void }) {
@@ -9,6 +10,7 @@ export function IdleChannelSection({ controller: c, modeLabel, onUpgrade }: { co
   const source = c.current ? { manual: "人工高能 / 剪辑", signals: "信号分析", behavior: "回看行为", fallback: "预览" }[c.current.source] : "";
   const repeats = c.round > 1 || c.hasRepeats;
   const analysisText = c.analysis ? `待分析 ${c.analysis.outdated} 部 · 目录不可读 ${c.analysis.unavailable} 部 · 分析失败 ${c.analysis.failed} 部。挂机期间全库分析让路。` : "";
+  const volumeTitle = !c.canSetVolume ? "电视不支持音量控制" : `当前音量 ${Math.round(c.volume * 100)}%（点击静音 / 取消静音，滚轮或 ↑ ↓ 调节）`;
   return <section className="idle-channel" aria-label="挂机频道">
     <header className="idle-rail">
       <div className="idle-heading"><Radio size={20} /><strong>挂机频道</strong><span>{modeLabel}</span></div>
@@ -20,7 +22,8 @@ export function IdleChannelSection({ controller: c, modeLabel, onUpgrade }: { co
       </div>
       <button type="button" className="secondary-button" disabled={c.castBusy} onClick={c.exit}><ArrowLeft size={16} />退出</button>
     </header>
-    <div className="idle-stage">
+    {/* 挂机是"人在别处"的场景：画面区滚轮即音量，调完在左下角回显一下，不给操作行塞滑块。 */}
+    <div className="idle-stage" onWheel={c.onStageWheel}>
       {c.current ? <>
         <video ref={c.attachVideo} playsInline preload="auto" className={c.session || c.castBusy ? "idle-local-hidden" : ""}
           onTimeUpdate={c.onTimeUpdate} onEnded={c.onEnded} onError={c.onError} onWaiting={c.onWaiting} onStalled={c.onWaiting}
@@ -35,6 +38,7 @@ export function IdleChannelSection({ controller: c, modeLabel, onUpgrade }: { co
         key={`${c.queue[(c.index + 1) % c.queue.length].videoId}:${c.queue[(c.index + 1) % c.queue.length].startTime}`}
         src={c.queue[(c.index + 1) % c.queue.length].playbackUrl}
         onLoadedMetadata={(event) => { event.currentTarget.currentTime = c.queue[(c.index + 1) % c.queue.length].startTime; }} />}
+      <PlayerFeedbackOverlays doubleClickFeedback={null} playerOverlayFeedback={c.overlayFeedback} />
     </div>
     <footer className="idle-controls">
       <div className="idle-now">
@@ -45,8 +49,7 @@ export function IdleChannelSection({ controller: c, modeLabel, onUpgrade }: { co
       <div className="idle-actions">
         <button type="button" className="secondary-button" disabled={c.castBusy || (!preparing && !c.current)} onClick={c.togglePause}>{c.paused || c.phase === "preparePaused" ? <Play size={18} /> : <Pause size={18} />}{preparing ? c.phase === "preparePaused" ? "继续准备" : "暂停准备" : c.paused ? "继续挂机" : "暂停挂机"}</button>
         <button type="button" className="secondary-button" disabled={!c.current || c.castBusy} onClick={c.skip}><SkipForward size={18} />跳过</button>
-        <button type="button" className="secondary-button" disabled={!c.canSetVolume || c.castBusy || !c.current} onClick={() => c.changeVolume(c.volume ? 0 : 0.7)} aria-label={c.volume ? "静音" : "取消静音"}>{c.volume ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
-        <input aria-label="挂机音量" type="range" min="0" max="1" step="0.05" value={c.volume} disabled={!c.canSetVolume || c.castBusy || !c.current} onChange={(event) => c.changeVolume(Number(event.target.value))} />
+        <button type="button" className="secondary-button" title={volumeTitle} disabled={!c.canSetVolume || c.castBusy || !c.current} onClick={() => c.changeVolume(c.volume ? 0 : 0.7)} aria-label={c.volume ? `静音（当前音量 ${Math.round(c.volume * 100)}%）` : "取消静音"}>{c.volume ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
         {c.session ? <button type="button" className="secondary-button" disabled={c.castBusy} onClick={() => void c.stopCast()}><Cast size={18} />停止投屏</button> : <button type="button" className="secondary-button" title={c.castDisabledReason} disabled={!!c.castDisabledReason || c.discovering || c.castBusy} onClick={() => void c.discover()}><Cast size={18} />{c.discovering ? "搜索电视中…" : "投屏到电视"}</button>}
         <button type="button" className="secondary-button" disabled={c.castBusy} onClick={onUpgrade}>退出并前往片段升级</button>
         {!preparing && <button type="button" className="secondary-button" disabled={c.castBusy} onClick={c.retry}><RotateCcw size={14} />重试</button>}

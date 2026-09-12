@@ -7858,7 +7858,8 @@ export default function App() {
     }
   }, [currentVideo, setMessage, showPlayerOverlayFeedback]);
 
-  const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, homeMediaMode, showHomeView);
+  // 挂机不渲染常驻音量滑块，靠画面滚轮与音量快捷键（跟随用户配置，默认 ↑/↓）调节。
+  const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, homeMediaMode, showHomeView, shortcuts);
   const showIdle = () => {
     if (castController.isActive) { setMessage("请先停止当前影片投屏，再打开挂机频道。"); return; }
     videoRef.current?.pause();

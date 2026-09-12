@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchLocalJson } from "./localApiClient";
-import type { HomeMediaMode } from "./playerTypes";
+import { volumeStep } from "./playerConstants";
+import { clamp, resolveShortcutAction, shortcutCodeFromEvent } from "./playerInteractionUtils";
+import type { HomeMediaMode, ShortcutMap } from "./playerTypes";
 import type { RecommendationFeedItem, RecommendationAnalysisState, RecommendationFeedResponse } from "./recommendationFeedClient";
 import { collectIdleQueue, idleSegmentKey, readIdleHistory, remainingIdleSeconds, saveIdleHistory } from "./idleChannelQueue";
+import { usePlayerFeedbackController } from "./usePlayerFeedbackController";
 import { discoverDlnaDevices, readCastSession, sendCastCommand, startDlnaCast, stopCastSession } from "./casting/castClient";
 import type { CastDevice, CastSession } from "./casting/castTypes";
 
@@ -10,9 +13,12 @@ type Failure = { title: string; reason: string; at: number };
 type Phase = "preparing" | "preparePaused" | "ready" | "error";
 const errorText = (error: unknown) => error instanceof Error ? error.message : "操作失败，请重试";
 const castStorageKey = "local-web-player:idle-cast";
+/** 挂机的音量入口是"滚轮 + 音量快捷键"，所以这里只认文本输入框，按钮聚焦时仍要能调音量。 */
+const isTextEntry = (target: EventTarget | null) => target instanceof HTMLElement
+  && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
 function clearStoredCast() { try { sessionStorage.removeItem(castStorageKey); } catch { /* 可选恢复数据 */ } }
 
-export function useIdleChannelController(active: boolean, mode: HomeMediaMode, onExit: () => void) {
+export function useIdleChannelController(active: boolean, mode: HomeMediaMode, onExit: () => void, shortcuts: ShortcutMap) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const attachVideo = useCallback((element: HTMLVideoElement | null) => { videoRef.current = element; setVideoElement(element); }, []);
@@ -46,7 +52,9 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
   const castBusyRef = useRef(false);
   const advancing = useRef(false);
   const castOffset = useRef({ elapsed: 0, round: 0 });
+  const feedback = usePlayerFeedbackController();
   const current = queue[index];
+  const canSetVolume = !session || session.canSetVolume;
 
   useEffect(() => { pausedRef.current = paused; }, [paused]);
   const applySession = useCallback((next: CastSession) => {
@@ -283,10 +291,38 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     finally { castBusyRef.current = false; setCastBusy(false); }
   }, []);
 
-  const changeVolume = (value: number) => {
-    setVolume(value);
-    if (sessionRef.current) void remoteCommand("setVolume", { volume: value });
-  };
+  const changeVolume = useCallback((value: number) => {
+    const next = clamp(value, 0, 1);
+    setVolume(next);
+    feedback.showPlayerOverlayFeedback(next > 0 ? `音量 ${Math.round(next * 100)}%` : "音量 静音");
+    if (sessionRef.current) void remoteCommand("setVolume", { volume: next });
+  }, [feedback.showPlayerOverlayFeedback, remoteCommand]);
+
+  /** 滚轮与音量快捷键共用：投屏时按电视当前音量继续加减，本机按当前值加减。 */
+  const adjustVolume = useCallback((delta: number) => {
+    if (!canSetVolume || castBusy || !current) return;
+    changeVolume((sessionRef.current?.volume ?? volume) + delta);
+  }, [canSetVolume, castBusy, changeVolume, current, volume]);
+
+  const adjustVolumeRef = useRef(adjustVolume);
+  useEffect(() => { adjustVolumeRef.current = adjustVolume; }, [adjustVolume]);
+
+  // 挂机不留常驻滑块：音量快捷键（默认 ↑/↓，跟随用户配置）在画面里直接调音量并回显浮层。
+  useEffect(() => {
+    if (!active) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      // 命令面板等文本框里的 ↑/↓ 归它们自己，别抢。
+      if (isTextEntry(event.target)) return;
+      const action = resolveShortcutAction(shortcuts, shortcutCodeFromEvent(event), "playback");
+      if (action !== "volumeUp" && action !== "volumeDown") return;
+      event.preventDefault();
+      adjustVolumeRef.current(action === "volumeUp" ? volumeStep : -volumeStep);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [active, shortcuts]);
+
   const leave = async (target: () => void) => {
     if (castBusyRef.current) return;
     if (sessionRef.current) { await stopCast(); if (sessionRef.current) return; }
@@ -303,10 +339,15 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
   return {
     videoRef, attachVideo, active, queue, current, index, round, paused, phase, progress, analysis, elapsed, currentTime, message,
     failures, failureCount, session, devices, discovering, castBusy, hasRepeats,
-    volume: session?.volume ?? volume, canSetVolume: !session || session.canSetVolume,
+    volume: session?.volume ?? volume, canSetVolume,
+    overlayFeedback: feedback.playerOverlayFeedback,
     remaining: remainingIdleSeconds(queue, index, currentTime),
     castDisabledReason: !queue.length ? "没有可用片段" : queue.some((item) => !item.mediaRootId) ? "媒体库缺少服务端路径，无法投屏" : undefined,
-    togglePause, retry, skip, discover, startCast, stopCast, changeVolume, leave, exit: () => leave(onExit),
+    togglePause, retry, skip, discover, startCast, stopCast, changeVolume, adjustVolume, leave, exit: () => leave(onExit),
+    onStageWheel(event: { deltaY: number }) {
+      if (!event.deltaY) return;
+      adjustVolumeRef.current(event.deltaY < 0 ? volumeStep : -volumeStep);
+    },
     onTimeUpdate() {
       const video = videoRef.current;
       if (!video || !current || sessionRef.current || castBusyRef.current || clock.current.seeking) return;
