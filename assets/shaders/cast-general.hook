@@ -1,0 +1,21 @@
+// Edge-masked sharpening for live-action cast enhancement.
+// Project-owned shader; intentionally conservative to protect skin texture.
+//!DESC Cast-General-Edge-Masked-Sharpen
+//!HOOK MAIN
+//!BIND HOOKED
+//!WHEN OUTPUT.w HOOKED.w >
+
+vec4 hook() {
+    vec4 center = HOOKED_tex(HOOKED_pos);
+    vec3 crossBlur = (
+        HOOKED_texOff(vec2(-1.0, 0.0)).rgb +
+        HOOKED_texOff(vec2(1.0, 0.0)).rgb +
+        HOOKED_texOff(vec2(0.0, -1.0)).rgb +
+        HOOKED_texOff(vec2(0.0, 1.0)).rgb
+    ) * 0.25;
+    vec3 detail = center.rgb - crossBlur;
+    float edge = smoothstep(0.012, 0.075, length(detail));
+    vec3 sharpened = center.rgb + detail * (0.32 * edge);
+    return vec4(clamp(sharpened, 0.0, 1.0), center.a);
+}
+

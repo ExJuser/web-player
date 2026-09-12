@@ -4,7 +4,9 @@ import { escapeLibplaceboPath } from "./castPlaybackTranscoder.mjs";
 function probeArgs(kind, shaderPath) {
   const input = [
     "-hide_banner", "-loglevel", "error",
-    "-f", "lavfi", "-i", "color=size=64x64:rate=1:duration=0.1",
+    // Recent NVENC generations reject very small frames; 256x256 stays cheap while
+    // exercising actual encoder initialization instead of merely listing codecs.
+    "-f", "lavfi", "-i", "color=size=256x256:rate=1:duration=0.1",
   ];
   if (kind === "vulkan") {
     return [
@@ -45,12 +47,14 @@ export function createCastEnhancementCapabilitiesLoader({
   runProcess,
   ffmpegPath = "ffmpeg",
   shaderPaths = {},
+  prepareShaderPaths = null,
   accessImpl = access,
 } = {}) {
   let cached = null;
   return async function loadCastEnhancementCapabilities() {
     if (cached) return cached;
     cached = (async () => {
+      const resolvedShaderPaths = prepareShaderPaths ? await prepareShaderPaths() : shaderPaths;
       const vulkan = await canRun(runProcess, ffmpegPath, probeArgs("vulkan"));
       const [hevc, h264] = await Promise.all([
         canRun(runProcess, ffmpegPath, probeArgs("hevc_nvenc")),
@@ -59,7 +63,7 @@ export function createCastEnhancementCapabilitiesLoader({
       const encoders = { hevc, h264 };
       const profiles = {};
       for (const profile of ["general", "anime"]) {
-        const shaderPath = shaderPaths[profile];
+        const shaderPath = resolvedShaderPaths[profile];
         let assetAvailable = false;
         if (shaderPath) assetAvailable = await accessImpl(shaderPath).then(() => true, () => false);
         const shader = vulkan && assetAvailable

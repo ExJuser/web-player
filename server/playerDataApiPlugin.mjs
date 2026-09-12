@@ -77,6 +77,7 @@ import { createRecommendationFeedService } from "./recommendationFeed.mjs";
 import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
 import { createCastService, CastServiceError } from "./casting/castService.mjs";
 import { createCastEnhancementCapabilitiesLoader } from "./casting/castEnhancementCapabilities.mjs";
+import { prepareCastEnhancementShaders } from "./casting/castEnhancementShaders.mjs";
 import {
   createInferredVideoVersionRelationGroups,
   mergeVideoVersionRelationGroups,
@@ -1003,10 +1004,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   const loadLadaCapabilities = createLadaCapabilitiesLoader(runProcess);
   const loadCastEnhancementCapabilities = createCastEnhancementCapabilitiesLoader({
     runProcess,
-    shaderPaths: {
-      general: path.join(projectRoot, "assets", "shaders", "cast-general.hook"),
-      anime: path.join(projectRoot, "assets", "shaders", "cast-anime-s.hook"),
-    },
+    prepareShaderPaths: () => prepareCastEnhancementShaders({ projectRoot, cacheRoot: dataRoot }),
   });
   const mediaProcessingTaskApi = createMediaProcessingTaskApi(createMediaProcessingTaskManager());
   const mediaRootsScanSnapshotTtlMs = 60_000;
