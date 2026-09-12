@@ -37,6 +37,10 @@ export function resolvePlaylistGroupingSortMode(isSeriesMode: boolean, playlistS
  * 在**整个播放列表范围**内分组，而不是逐页分组。
  * 相邻规则与旧实现一致：重复模式按重复组序号，文件名排序按番号前缀，其余一个视频一组。
  * 跨页归属由 slicePlaylistGroupsForPage 处理，避免同系列被分页切线拆散。
+ *
+ * 这里只合并**相邻**影片，因此依赖 getSortedVideos 的 name 口径把同番号排成连续块
+ * （文件名开头的站点名/字幕组前缀不能把同番号拆开），否则一个系列会出现多个分组标题。
+ * 不要改成“全局收集同番号影片”：分组顺序必须与播放列表索引顺序一致，否则分页与序号会错位。
  */
 export function createPlaylistVideoGroups(
   videos: VideoItem[],

@@ -162,6 +162,13 @@ function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, stats
     const aRecognized = Boolean(aSeries && (filenameSeriesCounts?.get(aSeries) ?? 0) > 1);
     const bRecognized = Boolean(bSeries && (filenameSeriesCounts?.get(bSeries) ?? 0) > 1);
     if (aRecognized !== bRecognized) return aRecognized ? -1 : 1;
+    // 同番号必须连续：文件名开头的站点名/字幕组前缀会让 `489155.com@FC2PPV-...` 与
+    // `hhd800.com@FC2-PPV-...` 排到相隔很远的两个位置，而播放列表分组只合并相邻项，
+    // 同一个系列就会被拆成多个“FC2 系列”标题。先按番号聚块，块内仍按文件名排序，
+    // 因此集号、CD 顺序不受影响。
+    if (aRecognized && aSeries && bSeries && aSeries !== bSeries) {
+      return collator.compare(aSeries, bSeries) || compareNaturalRelativePath(a.relativePath, b.relativePath);
+    }
   }
 
   if (hasSeasonDirectory(a) || hasSeasonDirectory(b)) {

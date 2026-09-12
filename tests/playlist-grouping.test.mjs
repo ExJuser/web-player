@@ -4,6 +4,7 @@ import test from "node:test";
 import { importTsModule } from "./importTsModule.mjs";
 
 const grouping = await importTsModule(new URL("../src/playlistGrouping.ts", import.meta.url));
+const mediaUtils = await importTsModule(new URL("../src/playerMediaUtils.ts", import.meta.url));
 
 function video(id, name, relativePath = name) {
   return { id, name, relativePath };
@@ -76,6 +77,25 @@ test("FC2 分组跨页时前一段提示续见下页，后一段标记（续）�
   assert.equal(secondPage[0].isContinuation, true);
   assert.equal(secondPage[0].group.key, firstPage[0].group.key);
   assert.equal(grouping.formatPlaylistGroupCountLabel(secondPage[0]), "共 3 部影片 · 本页 2 部");
+});
+
+test("带不同站点前缀的 FC2 影片在真实排序链路下只产生一个系列标题", () => {
+  // 分组只合并相邻项，所以“同番号连续”是排序必须保证的契约：
+  // 真机上 489155.com@FC2PPV-... 与 hhd800.com@FC2-PPV-... 的站点前缀不同，
+  // 只按完整文件名排序会把 FC2 拆成两个分组标题。
+  const videos = [
+    video("h1", "hhd800.com@FC2-PPV-3111154.mp4"),
+    video("s1", "489155.com@FC2PPV-4802496-C.mp4"),
+    video("h2", "hhd800.com@FC2-PPV-3111155.mp4"),
+    video("s2", "489155.com@FC2PPV-4828968-C.mp4"),
+  ];
+
+  const sorted = mediaUtils.getSortedVideos(videos, "name", false);
+  const groups = grouping.createPlaylistVideoGroups(sorted, "name", false, new Map());
+
+  assert.equal(groups.filter((group) => group.code === "FC2").length, 1);
+  assert.equal(groups[0].code, "FC2");
+  assert.deepEqual(groups[0].videos.map((item) => item.id), ["s1", "s2", "h1", "h2"]);
 });
 
 test("非文件名排序不做系列分组，每个视频单独成组", () => {

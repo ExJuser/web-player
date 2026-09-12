@@ -33,6 +33,28 @@ test("sorts playlist paths with season-aware natural order", () => {
   );
 });
 
+test("sorts the same series code into one contiguous block under name sort", () => {
+  // 真实库里的 FC2 文件名带不同站点前缀，只按完整文件名比较会把同一番号拆成两段，
+  // 播放列表的相邻分组随之出现多个“FC2 系列”标题。
+  const videos = [
+    createVideo({ id: "h1", name: "hhd800.com@FC2-PPV-3111154.mp4" }),
+    createVideo({ id: "s1", name: "489155.com@FC2PPV-4802496-C.mp4" }),
+    createVideo({ id: "h2", name: "hhd800.com@FC2-PPV-3111155.mp4" }),
+    createVideo({ id: "s2", name: "489155.com@FC2PPV-4828968-C.mp4" }),
+    createVideo({ id: "a1", name: "ABP-100.mp4" }),
+    createVideo({ id: "a2", name: "ABP-101.mp4" }),
+    createVideo({ id: "lone", name: "Solo Movie 2020.mp4" }),
+  ];
+
+  const order = mediaUtils.getSortedVideos(videos, "name", false).map((video) => video.id);
+  assert.deepEqual(order, ["a1", "a2", "s1", "s2", "h1", "h2", "lone"]);
+  // 组内仍按文件名排序，番号顺序不会打乱同一系列内的集号/CD 顺序
+  assert.deepEqual(
+    mediaUtils.getSortedVideos([videos[0], videos[2]], "name", true).map((video) => video.id),
+    ["h2", "h1"],
+  );
+});
+
 test("sorts playlist entries by stats modes with path fallback", () => {
   const first = createVideo({ id: "a", name: "Same.mp4", relativePath: "A/01.mp4", size: 100, lastModified: 10, duration: 100 });
   const second = createVideo({ id: "b", name: "Same.mp4", relativePath: "B/01.mp4", size: 200, lastModified: 20, duration: 100 });
