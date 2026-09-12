@@ -31,7 +31,7 @@ const probeH264 = async (_filePath, { durationOnly = false } = {}) => (durationO
 });
 
 /** 假的 ffmpeg 进程：切段时真的写文件（可指定大小），concat 时立刻结束。 */
-function createFakeSpawn({ failOn = () => false, segmentBytes = null } = {}) {
+function createFakeSpawn({ failOn = () => false, segmentBytes = null, concatExitCode = 0, concatError = "" } = {}) {
   const calls = [];
   const spawnImpl = (command, args) => {
     const child = new EventEmitter();
@@ -41,7 +41,12 @@ function createFakeSpawn({ failOn = () => false, segmentBytes = null } = {}) {
     calls.push({ command, args });
     const isConcat = args.includes("concat");
     setImmediate(async () => {
-      if (isConcat) { child.stdout.end(); child.emit("close", 0); return; }
+      if (isConcat) {
+        if (concatError) child.stderr.write(concatError);
+        child.stdout.end();
+        child.emit("close", concatExitCode);
+        return;
+      }
       const output = args.at(-1);
       if (failOn(output)) {
         child.stderr.write("invalid data found");
@@ -266,6 +271,63 @@ test("keeps a failed cut out of the cache so it can never be reused as a segment
     await stream.plan([items[0]]);
     await stream.waitForSegment(0);
     assert.deepEqual(await readdir(cacheRoot), [], "没有产出就不能被当成缓存段复用");
+  } finally {
+    await stream.close();
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
+test("a hung cut times out instead of blocking the whole cutting pipeline", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
+  // 第一个切段进程永远不结束（挂住的转码/卡住的磁盘）：它必须被超时收掉，
+  // 后面的段照常切出来，否则整晚的队列都会停在"还没切好"。
+  let spawned = 0;
+  const spawnImpl = (command, args) => {
+    const child = new EventEmitter();
+    child.stderr = new PassThrough();
+    child.stdout = new PassThrough();
+    child.kill = () => { setImmediate(() => child.emit("close", 0)); return true; };
+    const isConcat = args.includes("concat");
+    spawned += 1;
+    const hang = !isConcat && spawned === 1;
+    setImmediate(async () => {
+      if (isConcat) { child.stdout.end(); child.emit("close", 0); return; }
+      if (hang) return;
+      await writeFile(args.at(-1), "fake-segment");
+      child.emit("close", 0);
+    });
+    return child;
+  };
+  const stream = createContinuousCastStream({
+    segmentCacheRoot: cacheRoot, spawnImpl, probeSegment: probeH264, readyTimeoutMs: 3000, cutTimeoutMs: 200,
+  });
+  try {
+    await stream.plan(items);
+    const hung = await stream.waitForSegment(0);
+    assert.equal(hung.ok, false, "挂住的切段不能算就绪");
+    assert.match(hung.reason, /切段超时/);
+    assert.equal(stream.segmentState(0), "failed");
+    assert.deepEqual(await readdir(cacheRoot), [], "超时留下的半截文件要被清掉");
+    assert.equal((await stream.waitForSegment(1)).ok, true, "流水线不能被挂住的进程卡死");
+  } finally {
+    await stream.close();
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
+test("keeps the reason ffmpeg gave when the continuous stream breaks, so it can be reported", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
+  const { spawnImpl } = createFakeSpawn({ concatExitCode: 1, concatError: "Impossible to open 'seg.ts'\n" });
+  const stream = createContinuousCastStream({ segmentCacheRoot: cacheRoot, spawnImpl, probeSegment: probeH264, readyTimeoutMs: 2000 });
+  try {
+    await stream.plan(items);
+    assert.equal((await stream.waitForSegment(0)).ok, true);
+    const run = await stream.run({ index: 0 });
+    run.stream.on("error", () => undefined);
+    let reported = [];
+    assert.ok(await waitFor(() => { reported = stream.takeStreamErrors(); return reported.length > 0; }), "中断原因要能被上层取走");
+    assert.match(reported[0].detail, /Impossible to open/);
+    assert.deepEqual(stream.takeStreamErrors(), [], "取走一次之后不要再重复上报");
   } finally {
     await stream.close();
     await rm(cacheRoot, { recursive: true, force: true });

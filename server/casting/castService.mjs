@@ -211,12 +211,22 @@ export function createCastService(options) {
       const token = gateway.registerStream({
         contentType: "video/mp2t",
         durationSeconds: runner.timeline.totalSeconds,
-        open: async () => {
-          const started = await runner.stream.run({ index: startIndex });
+        open: async ({ reconnected } = {}) => {
+          // 电视重连同一条 URL（探测/缓冲中断）：从它当前所在的那一段接着起流，
+          // 而不是把这条流从头再放一遍——一条流可能覆盖整晚的队列。
+          const resumeIndex = reconnected
+            ? (runner.timeline?.locate(runner.streamPosition)?.index ?? startIndex)
+            : startIndex;
+          if (reconnected) {
+            runner.awaitingStreamRestart = true;
+            runner.switchAt = now();
+            notice(runner.items[resumeIndex]?.title ?? `第 ${resumeIndex + 1} 段`, "电视重新连接了媒体流，已从当前片段接着播");
+          }
+          const started = await runner.stream.run({ index: resumeIndex });
           if (!started || started.failed) return null;
           // 一条流只覆盖"已经切好的前缀"：真实范围以切段模块为准，起流前后就绪状态可能又前进了几段。
           runner.runEndIndex = Number.isFinite(started.endIndex) ? started.endIndex : runner.items.length;
-          if (Array.isArray(started.indices) && started.indices.length) rebuildTimeline(started.indices, startIndex);
+          if (Array.isArray(started.indices) && started.indices.length) rebuildTimeline(started.indices, resumeIndex);
           for (const entry of runner.stream.status?.() ?? []) {
             if (entry.state !== "failed") continue;
             if (entry.index < startIndex || entry.index >= runner.runEndIndex) continue;
@@ -659,6 +669,11 @@ export function createCastService(options) {
                 session.source = { filePath: located.item.filePath, contentType: mediaContentTypeForPath(located.item.filePath) };
               }
               session.idle.state = continuousIdleState(session);
+              // 连续流被 ffmpeg 中断（列表里的文件读不到、码流拼接失败……）：如实记一条，
+              // 别让电视端只剩"无法播放这一段的格式"这种猜出来的原因。
+              for (const failure of runner.stream.takeStreamErrors?.() ?? []) {
+                notice(runner.items[failure.index]?.title ?? `第 ${failure.index + 1} 段`, `连续流中断：${failure.detail}`);
+              }
               // 一条流播到尽头：队列还有内容就从下一段接着开新流，走到队尾才回绕。
               // 尽头常常是"后面那段还没切好/还在转码"，所以先确认它已就绪，别在心跳里干等。
               const nextRunIndex = Number.isFinite(runner.runEndIndex) ? runner.runEndIndex : runner.items.length;

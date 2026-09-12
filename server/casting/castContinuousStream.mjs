@@ -208,11 +208,16 @@ export function createContinuousCastStream(options) {
     timeoutMs: options.probeTimeoutMs,
   });
   const readyTimeoutMs = options.readyTimeoutMs ?? 120000;
+  /** 切段的 ffmpeg 必须有上限：挂住的进程会把整条流水线卡死（见 cutSegment）。 */
+  const cutTimeoutMs = options.cutTimeoutMs ?? 2 * 60 * 1000;
+  const transcodeTimeoutMs = options.transcodeTimeoutMs ?? 10 * 60 * 1000;
   const maxCacheBytes = options.maxCacheBytes ?? defaultMaxCacheBytes;
   const maxCacheFiles = options.maxCacheFiles ?? defaultMaxCacheFiles;
   const segmentCacheRoot = options.segmentCacheRoot ?? path.join(tmpdir(), "web-player-cast-segments");
   const segments = [];
   const sourceProbes = new Map();
+  /** 最近几条"连续流被 ffmpeg 中断"的原因（取走后清空）。 */
+  let streamErrors = [];
   let preparing = false;
   let closed = false;
   let activeStop = null;
@@ -231,12 +236,24 @@ export function createContinuousCastStream(options) {
     return sourceProbes.get(filePath);
   };
 
-  const runFfmpeg = (args) => new Promise((resolve) => {
+  const runFfmpeg = (args, { timeoutMs = cutTimeoutMs, timeoutMessage = "ffmpeg 超时" } = {}) => new Promise((resolve) => {
     const child = spawnImpl(ffmpegPath, args, { windowsHide: true, shell: false, stdio: ["ignore", "ignore", "pipe"] });
     let detail = "";
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = setTimeout(() => {
+      void terminateChildProcess(child, { killTree: true }).catch(() => child.kill?.());
+      const seconds = timeoutMs / 1000;
+      finish({ ok: false, detail: `${timeoutMessage}（超过 ${seconds >= 10 ? Math.round(seconds) : Number(seconds.toFixed(1))} 秒）` });
+    }, timeoutMs);
     child.stderr?.on("data", (chunk) => { detail = `${detail}${chunk}`.slice(-400); });
-    child.once("error", (error) => { detail = error.message; });
-    child.once("close", (code) => resolve({ ok: code === 0, detail: detail.trim() || (code === 0 ? "" : `ffmpeg exited with ${code}.`) }));
+    child.once("error", (error) => finish({ ok: false, detail: error.message }));
+    child.once("close", (code) => finish({ ok: code === 0, detail: detail.trim() || (code === 0 ? "" : `ffmpeg exited with ${code}.`) }));
   });
 
   const measureSegment = async (segment) => {
@@ -250,6 +267,8 @@ export function createContinuousCastStream(options) {
   /**
    * 切一段：先探测源编码决定 copy 还是转码，再写 `.part` 后原子改名。
    * 半截文件绝不能出现在缓存里——它会被 concat 当有效输入读进去。
+   * ffmpeg 必须带超时：挂住的转码会把整条切段流水线卡死（`preparing` 一直是 true），
+   * 之后所有段都永远停在"还没切好"，挂机看起来就是"在播但再也不换段"。
    */
   const cutSegment = async (segment) => {
     const temporaryPath = `${segment.filePath}.part`;
@@ -265,7 +284,10 @@ export function createContinuousCastStream(options) {
       const args = decision.mode === "transcode"
         ? createCastSegmentTranscodeArgs({ ...shared, probe })
         : createCastSegmentCutArgs(shared);
-      const result = await runFfmpeg(args);
+      const result = await runFfmpeg(args, {
+        timeoutMs: decision.mode === "transcode" ? transcodeTimeoutMs : cutTimeoutMs,
+        timeoutMessage: decision.mode === "transcode" ? "转码超时" : "切段超时",
+      });
       if (!result.ok) throw new Error(result.detail || "ffmpeg 未能切出片段");
       await rename(temporaryPath, segment.filePath);
       segment.mode = decision.mode;
@@ -430,6 +452,10 @@ export function createContinuousCastStream(options) {
         shell: false,
         stdio: ["ignore", "pipe", "pipe"],
       });
+      // 连续流被中断的原因要留给上层如实上报：以前这里只 resume() 丢掉，
+      // 电视端只剩下"无法播放这一段的格式"这种猜出来的原因。
+      let concatDetail = "";
+      child.stderr?.on("data", (chunk) => { concatDetail = `${concatDetail}${chunk}`.slice(-400); });
       child.stderr?.resume?.();
       let stopped = false;
       const cleanup = () => {
@@ -450,7 +476,10 @@ export function createContinuousCastStream(options) {
           stopped = true;
           if (activeStop === stop) activeStop = null;
           cleanup();
-          if (code) child.stdout?.destroy(new Error(`连续流中断（ffmpeg ${code}）。`));
+          if (code) {
+            streamErrors = [...streamErrors, { index: from, detail: concatDetail.trim() || `ffmpeg exited with ${code}` }].slice(-10);
+            child.stdout?.destroy(new Error(`连续流中断（ffmpeg ${code}）。`));
+          }
         }
       });
       return { stream: child.stdout, stop, firstIndex: from, endIndex, indices };
@@ -467,6 +496,12 @@ export function createContinuousCastStream(options) {
     },
     segmentState(index) {
       return segments[index]?.state ?? "missing";
+    },
+    /** 取走"连续流被中断"的原因，供调用方记进失败列表（异常必须有出口）。 */
+    takeStreamErrors() {
+      const list = streamErrors;
+      streamErrors = [];
+      return list;
     },
     async close() {
       closed = true;

@@ -76,8 +76,20 @@ async function createHarness({ items, indicesFor, segmentSeconds = 10, status })
   });
   await service.discover();
   const session = await service.createSession({ deviceId: "tv", idleQueue: items });
-  /** 电视来拉流：网关懒起流，这里把最新一条媒体 URL 拉干，触发真正的 run()。 */
+  /**
+   * 电视来拉流：网关懒起流，这里把**新的**媒体 URL 拉干，触发真正的 run()。
+   * 同一个 URL 再拉一次会被当成"电视重连"（网关会重新起流），所以只拉新出现的 URL。
+   */
+  let drainedUrl = null;
   const drainMedia = async () => {
+    const url = calls.media.at(-1);
+    if (!url || url === drainedUrl) return;
+    drainedUrl = url;
+    const response = await fetch(url);
+    await response.arrayBuffer();
+  };
+  /** 同一 URL 再拉一次 = 电视重连，用来验证重连语义。 */
+  const reconnectMedia = async () => {
     const url = calls.media.at(-1);
     if (!url) return;
     const response = await fetch(url);
@@ -87,7 +99,7 @@ async function createHarness({ items, indicesFor, segmentSeconds = 10, status })
   /** 每次换流都会换一条媒体 URL；电视要真的来拉流才有 run()，所以每一步都得把新 URL 拉干。 */
   const pump = async () => { await settle(40); await drainMedia(); await settle(40); await drainMedia(); };
   return {
-    directory, record, calls, service, session, position, pump,
+    directory, record, calls, service, session, position, pump, reconnectMedia,
     /** 摆一个播放位置并让心跳跑几轮（用于产生"位置动了"）。 */
     report: async (nextPosition) => { position.current = nextPosition; await pump(); },
     /** 只推进时钟：位置不动，用来触发看门狗 / 越过换流冷却窗口。 */
@@ -162,6 +174,29 @@ test("a stall is attributed to the segment the TV is actually on, not to the cro
     await harness.advance(30000);
     session = await harness.getSession();
     assert.equal(session.idle.failures[1].title, "第2部", "重开流之后从下一段接着算");
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a device reconnect resumes the stream at the segment it was on and is reported, not hidden", async () => {
+  const harness = await createHarness({
+    items: queue(3),
+    // 一条流覆盖整条队列：重连时"从当前片段接着播"和"从头再播"才能区分开。
+    indicesFor: () => [0, 1, 2],
+  });
+  try {
+    assert.deepEqual(harness.record.runs, [0]);
+    // 播到第二段中间，然后电视重连同一条 URL。
+    await harness.report(15);
+    await harness.reconnectMedia();
+    await harness.pump();
+    assert.deepEqual(harness.record.runs, [0, 1], "重连要从当前所在的第二段接着起流，而不是回到第一段");
+    const session = await harness.getSession();
+    assert.equal(session.idle.consecutiveFailures, 0, "重连不是播放失败");
+    assert.equal(session.idle.failureCount, 1, "重连要有记录，别让电视端只剩一句猜出来的原因");
+    assert.match(session.idle.failures[0].reason, /重新连接/);
+    assert.equal(session.idle.failures[0].title, "第2部");
   } finally {
     await harness.cleanup();
   }

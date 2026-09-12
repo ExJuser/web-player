@@ -54,16 +54,23 @@ function sendNotFound(response) {
  * 连续流的实际起流点：只有电视真的来拉流时才启动 ffmpeg，
  * 避免"投屏了但电视没请求"时白跑一个编码进程。
  * `entry.open()` 返回 `{ stream, stop }`；同一个 token 只起一次流。
+ *
+ * 同一个 token 被再次请求 = 电视重连（很多电视会"先探一下再正式拉流"，或者缓冲中断后
+ * 重连同一个 URL）：旧响应关闭时 ffmpeg 已经被停掉，所以必须**重新起流**，
+ * 并把 `reconnected` 告诉上层。以前这里直接复用 `entry.opened`，重连拿到的是一个
+ * 已经死掉的响应（0 字节），电视端表现为位置停在 0、报"无法播放这一段的格式"。
  */
 async function openStream(entry) {
   if (entry.opened) return entry.opened;
   if (!entry.open) return null;
   if (!entry.opening) {
+    const reconnected = (entry.openedCount ?? 0) > 0;
     entry.opening = Promise.resolve()
-      .then(() => entry.open())
+      .then(() => entry.open({ reconnected }))
       .then((result) => {
         if (!result?.stream) return null;
         entry.opened = { stream: result.stream, close: result.stop ?? (() => undefined) };
+        entry.openedCount = (entry.openedCount ?? 0) + 1;
         return entry.opened;
       })
       .catch(() => null)
@@ -131,6 +138,8 @@ export function createCastMediaGateway(options = {}) {
         entry.activeStreams.add(opened);
         const cleanup = () => {
           entry.activeStreams.delete(opened);
+          // 别把已经关掉的流留在 token 上：下一次请求是"电视重连"，要重新起流。
+          if (entry.opened === opened) entry.opened = null;
           if (!entry.activeStreams.size) entry.nextSendAt = performance.now();
           opened.close?.();
           pacingStream?.destroy();
@@ -271,7 +280,7 @@ export function createCastMediaGateway(options = {}) {
       const expiresAt = Date.now() + ttlMs;
       tokens.set(secret, {
         id, kind: "stream", contentType, durationSeconds, paceSize, open,
-        expiresAt, activeStreams: new Set(), nextSendAt: 0, opened: null, opening: null,
+        expiresAt, activeStreams: new Set(), nextSendAt: 0, opened: null, opening: null, openedCount: 0,
       });
       return {
         id,
