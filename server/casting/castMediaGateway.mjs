@@ -50,6 +50,28 @@ function sendNotFound(response) {
   response.end();
 }
 
+/**
+ * 连续流的实际起流点：只有电视真的来拉流时才启动 ffmpeg，
+ * 避免"投屏了但电视没请求"时白跑一个编码进程。
+ * `entry.open()` 返回 `{ stream, stop }`；同一个 token 只起一次流。
+ */
+async function openStream(entry) {
+  if (entry.opened) return entry.opened;
+  if (!entry.open) return null;
+  if (!entry.opening) {
+    entry.opening = Promise.resolve()
+      .then(() => entry.open())
+      .then((result) => {
+        if (!result?.stream) return null;
+        entry.opened = { stream: result.stream, close: result.stop ?? (() => undefined) };
+        return entry.opened;
+      })
+      .catch(() => null)
+      .finally(() => { entry.opening = null; });
+  }
+  return entry.opening;
+}
+
 /** `TimeSeekRange.dlna.org` / `X-AvailableSeekRange` 里的 npt 起点（秒）。 */
 export function parseTimeSeekSeconds(value) {
   const match = /npt=([0-9:.]+)/i.exec(String(value || ""));
@@ -92,7 +114,34 @@ export function createCastMediaGateway(options = {}) {
       if (request.method !== "GET" && request.method !== "HEAD") return sendNotFound(response);
 
       const fileStat = entry.kind === "file" ? await stat(entry.filePath) : null;
-      if (fileStat && !fileStat.isFile()) return sendNotFound(response);
+      if (entry.kind === "file" && !fileStat?.isFile()) return sendNotFound(response);
+      // 连续流：挂机整条队列由 ffmpeg 串成一条流，这里只做转发与限速。
+      if (entry.kind === "stream") {
+        response.setHeader("Content-Type", entry.contentType);
+        response.setHeader("transferMode.dlna.org", "Streaming");
+        if (request.headers["getcontentfeatures.dlna.org"] === "1") {
+          response.setHeader("contentFeatures.dlna.org", "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000");
+        }
+        response.statusCode = 200;
+        if (request.method === "HEAD") { response.end(); return; }
+        const opened = await openStream(entry);
+        if (!opened) return sendNotFound(response);
+        const bytesPerSecond = calculateCastPacingRate(entry.paceSize ?? 0, entry.durationSeconds, options);
+        const pacingStream = bytesPerSecond ? createPacingStream(entry, bytesPerSecond, burstMs) : null;
+        entry.activeStreams.add(opened);
+        const cleanup = () => {
+          entry.activeStreams.delete(opened);
+          if (!entry.activeStreams.size) entry.nextSendAt = performance.now();
+          opened.close?.();
+          pacingStream?.destroy();
+        };
+        response.once("close", cleanup);
+        opened.stream.once("error", () => response.destroy());
+        pacingStream?.once("error", () => response.destroy());
+        if (pacingStream) opened.stream.pipe(pacingStream).pipe(response);
+        else opened.stream.pipe(response);
+        return;
+      }
       const timeSeekHeader = parseTimeSeekSeconds(request.headers["timeseekrange.dlna.org"]);
       // 挂机换段时起点直接写在 URL 里（?seg=N&t=秒）：电视只要按自己的时间语义请求字节范围，
       // 网关就直接从目标位置开始供流，省掉 SetAVTransportURI 之后那次 Seek REL_TIME。
@@ -212,10 +261,32 @@ export function createCastMediaGateway(options = {}) {
       });
       return { id, secret, expiresAt, path: `/cast/media/${secret}.ts` };
     },
+    /**
+     * 连续流 token：`open()` 在电视真正拉流时被调用一次，返回 `{ stream, stop }`。
+     * 同一个 token 生命周期内复用同一条流；`revoke` 会调 `stop()` 结束 ffmpeg。
+     */
+    registerStream({ contentType = "video/mp2t", durationSeconds = 0, paceSize = null, open, ttlMs = 10 * 60 * 1000 }) {
+      const id = randomUUID();
+      const secret = randomBytes(24).toString("base64url");
+      const expiresAt = Date.now() + ttlMs;
+      tokens.set(secret, {
+        id, kind: "stream", contentType, durationSeconds, paceSize, open,
+        expiresAt, activeStreams: new Set(), nextSendAt: 0, opened: null, opening: null,
+      });
+      return {
+        id,
+        secret,
+        expiresAt,
+        path: `/cast/media/${secret}.ts`,
+      };
+    },
     revoke(id) {
       for (const [secret, entry] of tokens) {
         if (entry.id === id) {
           entry.activeStreams.forEach((handle) => handle.close());
+          entry.activeStreams.clear();
+          entry.opened?.close?.();
+          entry.opened = null;
           tokens.delete(secret);
         }
       }

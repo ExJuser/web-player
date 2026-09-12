@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { createIdleCastQueue, validateIdleQueue } from "./idleCastQueue.mjs";
+import { createContinuousCastStream } from "./castContinuousStream.mjs";
+import { createIdleCastQueue, createIdleTimeline, idleSegmentKey, validateIdleQueue } from "./idleCastQueue.mjs";
 import { access, stat } from "node:fs/promises";
 import { createCompatibleMediaCacheId, mediaContentTypeForPath, resolveCompatibleMediaPath } from "../mediaCompatibility.mjs";
 import { resolveMediaPath } from "../mediaRoots.mjs";
@@ -51,17 +52,19 @@ function publicSession(session) {
     deviceId: session.device.id,
     deviceName: session.device.name,
     videoId: session.videoId,
+    title: session.title,
     currentTime: session.currentTime,
     duration: session.duration,
     volume: session.volume,
     playbackRate: session.playbackRate,
     playbackRateMode: session.playbackRateMode ?? "device",
-    canSeek: true,
+    canSeek: !session.continuous,
     canPause: true,
     canSetVolume: Boolean(session.device.renderingControl),
     canSetPlaybackRate: session.canSetPlaybackRate !== false,
     lastUpdatedAt: session.lastUpdatedAt,
     ...(session.idle ? { idle: session.idle.state } : {}),
+    ...(session.continuousReason ? { continuousReason: session.continuousReason } : {}),
     ...(session.errorCode ? { errorCode: session.errorCode } : {}),
   };
 }
@@ -77,6 +80,204 @@ export function createCastService(options) {
   const sessions = new Map();
   const stopIdleTimer = (session) => { if (session.idleTimer) clearInterval(session.idleTimer); session.idleTimer = null; };
   let discoveryPromise = null;
+  let ffmpegAvailable = null;
+
+  /** ffmpeg 探测只在第一次需要时做一次；连续流模式必须依赖它。 */
+  const ffmpegReady = async () => {
+    if (ffmpegAvailable === null) ffmpegAvailable = Promise.resolve(hasFfmpeg()).then(Boolean, () => false);
+    return ffmpegAvailable;
+  };
+
+  /** 连续流模式下推给客户端的挂机状态：队列位置由"本条流内的秒数"反推，口径与逐段模式一致。 */
+  const continuousIdleState = (session) => {
+    const runner = session.continuous;
+    const located = runner?.timeline?.locate(runner.streamPosition ?? 0);
+    if (!located) return { index: 0, round: 1, elapsed: 0, failures: [], failureCount: 0, consecutiveFailures: 0, completedKeys: [], paused: false };
+    return {
+      index: located.index,
+      round: runner.round,
+      elapsed: located.played,
+      failures: runner.failures,
+      failureCount: runner.failureCount,
+      consecutiveFailures: runner.consecutiveFailures,
+      completedKeys: [...runner.completedKeys],
+      paused: session.state === "paused",
+      continuous: true,
+    };
+  };
+
+  /**
+   * 挂机连续流：整条队列由服务端切成一条 MPEG-TS 连续供给，电视全程只 SetAVTransportURI 一次，
+   * 换段发生在流内部，因此没有"换段重新缓冲"。跳过/失败恢复靠从目标段重开一条流，
+   * 位置口径随之归零，所以每次重开都要把队列下标换算成新的起点。
+   */
+  const createContinuousRunner = (session) => {
+    const runner = {
+      stream: options.createContinuousStream?.() ?? createContinuousCastStream({
+        ffmpegPath: options.ffmpegPath,
+        segmentCacheRoot: options.segmentCacheRoot,
+        spawnImpl: options.spawnImpl,
+        lookahead: options.segmentLookahead,
+      }),
+      timeline: null,
+      items: [],
+      round: 1,
+      failures: [],
+      failureCount: 0,
+      consecutiveFailures: 0,
+      completedKeys: [],
+      tokenId: null,
+      stop: null,
+      lastPosition: 0,
+      lastMovedAt: now(),
+      recovering: false,
+      /** 队列回绕累计的秒数：每条新流的电视位置都要加上它才是"总已播"。 */
+      positionBase: 0,
+      /** 电视当前这条流里的位置，回绕时用它换算累计值。 */
+      streamPosition: 0,
+      streamStartedAt: 0,
+      /** 上一次回绕时间：防止电视还报着末尾位置时反复回绕。 */
+      wrappedAt: 0,
+      /** 刚回绕、电视可能还在报上一条流的位置。 */
+      awaitingStreamRestart: false,
+    };
+
+    const rebuildTimeline = (from) => {
+      const previous = runner.timeline;
+      if (previous && (previous.from !== from || previous.items !== runner.items)) {
+        // 跳过/重开之后，把新流起点之前的段记为已播，避免用户看到进度倒退。
+        const skipped = previous.boundaries.filter((boundary) => boundary.index < from).map((boundary) => idleSegmentKey(runner.items[boundary.index]));
+        runner.completedKeys = [...new Set([...runner.completedKeys, ...skipped])].slice(-120);
+      }
+      runner.timeline = createIdleTimeline(runner.items, { from });
+    };
+
+    /** 起一条流并把电视切过去。`from` 是队列下标，新流的第一段就是它。 */
+    runner.run = async (from) => {
+      const startIndex = ((from % runner.items.length) + runner.items.length) % runner.items.length;
+      // 先把起点段切出来：切不出来就直接换下一段，不要让电视起一条空流。
+      const first = await runner.stream.waitForSegment(startIndex);
+      if (!first.ok) return { ok: false, reason: first.reason, failedIndex: startIndex };
+      rebuildTimeline(startIndex);
+      const totalSeconds = runner.timeline.totalSeconds;
+      const previousTokenId = runner.tokenId;
+      // ffmpeg 在电视真正拉流时才启动（网关负责懒起流），避免"电视没请求"时白跑进程。
+      const token = gateway.registerStream({
+        contentType: "video/mp2t",
+        durationSeconds: totalSeconds,
+        paceSize: runner.items.slice(startIndex).reduce((sum, item) => sum + (Number(item.size) || 0), 0) || null,
+        open: async () => {
+          const started = await runner.stream.run({ index: startIndex });
+          if (!started || started.failed) return null;
+          // 先停旧流再记新的：避免"重开时停掉刚起的那条"。
+          await runner.stop?.().catch(() => undefined);
+          let stopped = false;
+          const stop = async () => {
+            if (stopped) return;
+            stopped = true;
+            if (runner.stop === stop) runner.stop = null;
+            await started.stop().catch(() => undefined);
+          };
+          runner.stop = stop;
+          return { stream: started.stream, stop };
+        },
+      });
+      runner.tokenId = token.id;
+      runner.lastPosition = 0;
+      runner.lastMovedAt = now();
+      try {
+        await replaceMediaToken(session, token, {
+          title: session.title,
+          url: gateway.getUrl(token, session.localAddress),
+          contentType: "video/mp2t",
+        }, { startTime: 0, autoplay: !session.pausedByUser, transcodedPlayback: null, stopFirst: Boolean(previousTokenId) });
+      } catch (error) {
+        gateway.revoke(token.id);
+        return { ok: false, reason: error instanceof Error ? error.message : "电视无法播放连续流" };
+      }
+      gateway.revoke(previousTokenId);
+      const item = runner.items[startIndex];
+      // 新流的电视位置从 0 开始：跳过/重开后流内位置要跟着归零，否则界面还停在上一段。
+      runner.streamPosition = 0;
+      runner.streamStartedAt = now();
+      runner.lastPosition = 0;
+      session.currentTime = runner.positionBase;
+      session.sourceDuration = totalSeconds;
+      session.duration = totalSeconds;
+      session.title = item.title;
+      session.videoId = item.videoId;
+      session.source = { filePath: item.filePath, contentType: mediaContentTypeForPath(item.filePath) };
+      session.lastUpdatedAt = now();
+      return { ok: true, index: startIndex };
+    };
+
+    /** 换到下一段：整条流重开，从下一段接着播。 */
+    runner.restart = async (targetIndex) => {
+      await runner.stop?.().catch(() => undefined);
+      runner.stop = null;
+      const result = await runner.run(targetIndex);
+      if (!result.ok) runner.fail(result.reason);
+      return result;
+    };
+
+    /**
+     * 队列播完接着从头挂：电视端看到的是"新的一条流"，位置归零，
+     * 因此把已播累计记进 positionBase，界面上的时间轴继续往前走而不是跳回去。
+     */
+    runner.wrap = async () => {
+      await runner.stop?.().catch(() => undefined);
+      runner.stop = null;
+      const result = await runner.run(0);
+      if (!result.ok) { runner.fail(result.reason); return result; }
+      runner.positionBase += runner.streamPosition;
+      runner.round += 1;
+      runner.consecutiveFailures = 0;
+      runner.wrappedAt = now();
+      // 回绕后的流需要"忽略旧位置"的稳定窗口，且累计时间与新流位置不能重复计。
+      runner.awaitingStreamRestart = true;
+      runner.lastPosition = 0;
+      return result;
+    };
+
+    runner.fail = (reason) => {
+      const located = runner.timeline?.locate(session.currentTime);
+      const title = located?.item.title ?? session.title;
+      runner.failureCount += 1;
+      runner.consecutiveFailures += 1;
+      runner.failures = [...runner.failures, { title, reason, at: now() }].slice(-50);
+      if (runner.consecutiveFailures >= 3) {
+        void session.transport.pause().catch(() => undefined);
+        session.state = "paused";
+      }
+      return located?.index ?? 0;
+    };
+
+    /**
+     * 看门狗：位置长期不动说明这一段读不下去（源文件损坏 / 电视读不出该格式）。
+     * 记一次失败，从下一段重开流继续挂，而不是让整晚停在这里。
+     */
+    runner.watch = async (position) => {
+      if (!Number.isFinite(position)) return;
+      if (session.pausedByUser || session.state === "paused") return;
+      if (runner.recovering) return;
+      if (position > runner.lastPosition + 0.05) {
+        runner.lastPosition = position;
+        runner.lastMovedAt = now();
+        if (position > (runner.timeline?.locate(position)?.streamOffset ?? 0) + 2) runner.consecutiveFailures = 0;
+        return;
+      }
+      if (now() - runner.lastMovedAt < 25000) return;
+      runner.recovering = true;
+      try {
+        const index = runner.fail(position > 0 ? "电视在超过 25 秒内没有推进播放位置" : "电视无法播放这一段的格式");
+        await runner.restart(index + 1);
+      } finally {
+        runner.recovering = false;
+      }
+    };
+
+    return runner;
+  };
 
   const resolveSource = async (payload) => {
     const config = await options.loadConfig();
@@ -251,15 +452,31 @@ export function createCastService(options) {
       const source = await resolveSource(payload ?? {});
       const localAddress = (options.selectLocalAddress ?? selectLocalAddressForRemote)(device.address);
       if (!localAddress) throw new CastServiceError(409, "noNetworkInterface", "没有找到可连接该设备的本机局域网地址。");
+      // 连续流模式：整条队列由服务端拼成一条流，电视全程只换一次 URI。
+      // 任何一段取不到本机路径、或服务端没有 ffmpeg 时，退回逐段投屏。
+      let continuousItems = null;
+      if (idleItems && options.continuousIdle !== false && await ffmpegReady()) {
+        try {
+          continuousItems = await Promise.all(idleItems.map(async (item) => ({ ...item, filePath: (await resolveSource(item)).filePath })));
+        } catch {
+          continuousItems = null;
+        }
+      }
+      const continuous = Boolean(continuousItems);
+      const continuousFallbackReason = idleItems && !continuous
+        ? (options.continuousIdle === false ? "连续投屏已关闭" : (!await ffmpegReady() ? "服务端未检测到 FFmpeg" : "有片段缺少本机真实路径"))
+        : null;
       await gateway.start();
       // 挂机首段也用"起点写进 URL"：有索引的容器直接由网关从起点出流，
       // 起播时不必再补一次 Seek（那次 Seek 正是电视端转圈的来源）。
-      const idleStartViaUrl = Boolean(idleItems && urlStartExtensions.has(path.extname(source.filePath).toLowerCase()));
-      const token = gateway.register({
-        ...source,
-        durationSeconds: Number(payload?.duration) || undefined,
-        ...(idleStartViaUrl ? { segmentIndex: idleIndex, seekableSeconds: currentTime } : {}),
-      });
+      const idleStartViaUrl = Boolean(idleItems && !continuous && urlStartExtensions.has(path.extname(source.filePath).toLowerCase()));
+      const token = continuous
+        ? gateway.registerStream({ contentType: "video/mp2t", open: () => null })
+        : gateway.register({
+          ...source,
+          durationSeconds: Number(payload?.duration) || undefined,
+          ...(idleStartViaUrl ? { segmentIndex: idleIndex, seekableSeconds: currentTime } : {}),
+        });
       const mediaUrl = gateway.getUrl(token, localAddress);
       const transport = createTransport(device);
       const title = String(payload?.title || payload?.relativePath || "影片");
@@ -281,6 +498,7 @@ export function createCastService(options) {
         playbackRateMode: "device",
         transcodedPlayback: null,
         canSetPlaybackRate: true,
+        continuous: null,
         lastUpdatedAt: Date.now(),
         startupDeadline: Date.now() + startupGraceMs,
         queue: Promise.resolve(),
@@ -288,6 +506,7 @@ export function createCastService(options) {
       sessions.set(session.id, session);
       try {
         await enqueue(session, async () => {
+          if (continuous) return;
           await transport.setMedia({
             title,
             url: idleStartViaUrl ? `${mediaUrl}?seg=${idleIndex}&t=${currentTime.toFixed(3)}` : mediaUrl,
@@ -312,7 +531,68 @@ export function createCastService(options) {
           session.state = payload?.autoplay === false ? "paused" : "casting";
           session.lastUpdatedAt = Date.now();
         });
-        if (idleItems) {
+        if (continuous) {
+          const runner = createContinuousRunner(session);
+          runner.items = continuousItems;
+          runner.timeline = createIdleTimeline(continuousItems, { from: idleIndex });
+          session.continuous = runner;
+          session.pausedByUser = payload?.autoplay === false;
+          await enqueue(session, () => runner.stream.plan(continuousItems));
+          const started = await enqueue(session, () => runner.run(idleIndex));
+          if (!started.ok) {
+            await runner.stop?.().catch(() => undefined);
+            throw new CastServiceError(502, "mediaUnsupported", `连续投屏起流失败：${started.reason}`);
+          }
+          session.continuousReason = "单流连播：整条队列只 SetAVTransportURI 一次，换段在服务端流内完成";
+          if (payload?.autoplay === false) await enqueue(session, () => transport.pause()).catch(() => undefined);
+          session.idle = { state: continuousIdleState(session) };
+          session.idleTimer = setInterval(() => {
+            if (session.idlePolling) return;
+            session.idlePolling = true;
+            void enqueue(session, async () => {
+              gateway.extend(session.tokenId);
+              const status = mapTransportState(await transport.getStatus());
+              const position = await transport.getPosition();
+              session.state = session.pausedByUser ? "paused" : status;
+              // 刚换过流时电视可能还在报上一条流的位置：位置明显超前就忽略，
+              // 否则会被误判成"已到队列末尾"而反复回绕。
+              const reported = Math.max(0, position.currentTime);
+              const settling = runner.awaitingStreamRestart && now() - runner.streamStartedAt < 5000 && reported > 5;
+              if (!settling) runner.awaitingStreamRestart = false;
+              if (settling) {
+                // 回绕窗口内电视还在报上一条流的位置：忽略这次读数，累计时间继续由新流从头算。
+                runner.streamPosition = 0;
+              } else {
+                runner.streamPosition = reported;
+                if (reported < runner.lastPosition - 10) runner.positionBase += runner.lastPosition;
+              }
+              session.currentTime = runner.positionBase + runner.streamPosition;
+              session.duration = runner.timeline.totalSeconds;
+              // 单流连播：影片信息跟着流内位置走，客户端才能显示"正在播哪一段"。
+              const located = runner.timeline.locate(runner.streamPosition);
+              if (located && located.item.videoId !== session.videoId) {
+                session.videoId = located.item.videoId;
+                session.title = located.item.title;
+                session.source = { filePath: located.item.filePath, contentType: mediaContentTypeForPath(located.item.filePath) };
+              }
+              session.idle.state = continuousIdleState(session);
+              // 队列播完：从头接上，不要停在流的末尾（极短队列刚起流时不触发，避免原地打转）。
+              if (!session.pausedByUser && !runner.recovering
+                && now() - runner.wrappedAt >= 5000
+                && runner.timeline.totalSeconds > 10
+                && runner.streamPosition >= runner.timeline.totalSeconds - 5
+                && runner.streamPosition > 5) {
+                runner.recovering = true;
+                try { await runner.wrap(); } finally { runner.recovering = false; }
+              }
+              await runner.watch(runner.streamPosition);
+              session.lastUpdatedAt = Date.now();
+            }).catch(() => undefined).finally(() => { session.idlePolling = false; });
+          }, options.idlePollMs ?? 750);
+          session.idleTimer.unref?.();
+        } else if (idleItems) {
+          // 逐段投屏（连续流的回退路径）：把回退原因带给客户端，便于排查为什么不是单流连播。
+          session.continuousReason = continuousFallbackReason;
           session.idle = createIdleCastQueue({
             items: idleItems, index: idleIndex, now,
             heartbeat: options.onPlaybackActivity,
@@ -404,12 +684,24 @@ export function createCastService(options) {
       if (!session) throw new CastServiceError(404, "deviceNotFound", "投屏会话不存在。");
       const command = payload?.command;
       await enqueue(session, async () => {
+        if (session.continuous && (command === "idleSkip" || command === "idleRetry")) {
+          const located = session.continuous.timeline?.locate(session.currentTime);
+          const currentIndex = located?.index ?? 0;
+          // idleRetry 原地重开当前段；idleSkip 换下一段。两者都是"重开一条流"。
+          const target = command === "idleRetry" ? currentIndex : currentIndex + 1;
+          session.continuous.consecutiveFailures = 0;
+          const restarted = await session.continuous.restart(target);
+          if (!restarted.ok) throw new CastServiceError(502, "mediaUnsupported", `跳过失败：${restarted.reason}`);
+          session.idle.state = continuousIdleState(session);
+          return;
+        }
         if (session.idle && (command === "idleSkip" || command === "idleRetry")) {
           await session.idle.command(command);
           return;
         }
         if (session.idle && (command === "seek" || command === "setPlaybackRate")) throw new CastServiceError(409, "seekUnsupported", "挂机模式请使用跳过片段，或退出后自由播放。");
         if (command === "play") {
+          session.pausedByUser = false;
           try {
             await session.transport.play(session.transcodedPlayback ? 1 : session.playbackRate);
           } catch (error) {
@@ -420,7 +712,7 @@ export function createCastService(options) {
             }
           }
         }
-        else if (command === "pause") await session.transport.pause();
+        else if (command === "pause") { session.pausedByUser = true; await session.transport.pause(); }
         else if (command === "seek") {
           const time = Number(payload?.time);
           if (!Number.isFinite(time) || time < 0) throw new CastServiceError(400, "seekUnsupported", "跳转时间无效。");
@@ -483,6 +775,9 @@ export function createCastService(options) {
       });
       sessions.delete(id);
       gateway.revoke(session.tokenId);
+      // 连续流是懒起的：电视可能还没来拉流，revoke 停不到它，必须显式收一次。
+      await session.continuous?.stop?.().catch(() => undefined);
+      await session.continuous?.stream?.close?.().catch(() => undefined);
       return { ok: true, remoteStopConfirmed };
     },
     async createMediaToken(payload) {
@@ -508,6 +803,7 @@ export function createCastService(options) {
     async close() {
       sessions.forEach(stopIdleTimer);
       await Promise.allSettled(Array.from(sessions.values()).map((session) => enqueue(session, () => session.transport.stop())));
+      await Promise.allSettled(Array.from(sessions.values()).map((session) => session.continuous?.stream?.close?.()));
       sessions.clear();
       await gateway.close();
     },

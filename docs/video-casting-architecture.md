@@ -299,7 +299,7 @@ GET  /cast/subtitle/:token   # 预留，首版不在 UI 承诺字幕
 - 对请求携带的 `getcontentFeatures.dlna.org: 1` 返回与资源匹配的 `contentFeatures.dlna.org`；
 - `transferMode.dlna.org: Streaming`。
 
-首版不支持带宽整形、实时转码或 HLS 切片。局域网吞吐不足时返回明确的缓冲/设备错误，不能自动降低画质。
+首版不支持 HLS 切片。网关会做带宽整形（按平均码率限量，允许数秒起播突发），并在挂机模式做服务端连续流；局域网吞吐不足时返回明确的缓冲/设备错误，不能自动降低画质。
 
 ### 7.5 端口与生命周期
 
@@ -354,6 +354,24 @@ urn:schemas-upnp-org:device:MediaRenderer:1
 所有 XML 文本必须转义；SOAPAction、serviceType 和 controlURL 只能来自已验证的设备描述，不接受前端提交。
 
 ### 8.3 控制与同步
+
+挂机模式的连播有两种投放方式（`server/casting/castService.mjs`）：
+
+**逐段投屏（回退路径）**：每段一次 `SetAVTransportURI`。起点写进媒体 URL
+（网关按容器索引从目标字节位置直接出流），因此不再补 `Seek`；设备报错时才回退到
+"Stop → SetURI → Play" 老序列。
+
+**单流连播（默认，需要服务端 FFmpeg）**：整条挂机队列由 `castContinuousStream.mjs`
+先按 `-ss/-t -c copy` 逐段切出来（按影片+时间窗缓存复用），再用 concat 解复用器
+串成一条 MPEG-TS 交给电视，全程只 `SetAVTransportURI` 一次。换段发生在服务端拼好的
+流内部，电视的缓冲不会被清掉，因此没有"换段重新缓冲"。
+
+- 切段串行执行，先切好起点段再起 `ffmpeg`，电视来拉流时才真正启动（网关懒起流）；
+- 电视只报"这条流里的秒数"，服务端用 `createIdleTimeline` 把它反推成队列下标与
+  "本片段已播秒数"，跳过/失败恢复靠从目标段重开一条流；
+- 位置长期不动（25 秒）判为该段读不下去，记一次失败并从下一段重开，不会卡死整晚；
+- 队列播完后从头回绕：电视端换了一条新流，位置归零，界面用累计基准保持时间轴单调；
+- 任何一段取不到本机路径或服务端没有 FFmpeg 时自动回退逐段投屏。
 
 首版使用：
 

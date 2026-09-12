@@ -17,6 +17,52 @@ export function idleSegmentKey(item) {
   return JSON.stringify([item.videoId, item.startTime, item.endTime]);
 }
 
+/** 片段在连续流里的时长：片源实际时长可能短于分析出来的窗口。 */
+export function idleSegmentLength(item) {
+  const sourceDuration = Number(item.duration);
+  const end = Number.isFinite(sourceDuration) && sourceDuration > 0 ? Math.min(item.endTime, sourceDuration) : item.endTime;
+  return Math.max(0, end - item.startTime);
+}
+
+/**
+ * 连续流模式下的"时间轴 → 队列位置"换算。
+ *
+ * 单流连播时电视只报"这一条流里的秒数"，服务端据此反推当前是哪一段、
+ * 这一段已经播了多少秒（判定片尾、失败重试、跳过都要用）。起点段的下标由
+ * `from`/`baseSeconds` 给出：跳过之后流会从新的一段重新开一条，位置随之归零。
+ */
+export function createIdleTimeline(items, { from = 0, baseSeconds = 0 } = {}) {
+  const boundaries = [];
+  let cursor = baseSeconds;
+  for (let index = Math.max(0, from); index < items.length; index += 1) {
+    const length = idleSegmentLength(items[index]);
+    boundaries.push({ index, start: cursor, end: cursor + length });
+    cursor += length;
+  }
+  return {
+    from: Math.max(0, from),
+    totalSeconds: cursor,
+    boundaries,
+    locate(seconds) {
+      const position = Number(seconds);
+      if (!Number.isFinite(position) || !boundaries.length) return null;
+      let found = boundaries[0];
+      for (const boundary of boundaries) {
+        if (position + timeEpsilon >= boundary.start) found = boundary;
+        else break;
+      }
+      const item = items[found.index];
+      return {
+        index: found.index,
+        item,
+        played: Math.max(0, Math.min(position, found.end) - found.start),
+        length: idleSegmentLength(item),
+        streamOffset: found.start,
+      };
+    },
+  };
+}
+
 /**
  * 时间比较容差。DLNA 的 RelTime 只报到整秒，加上浮点累加的尾差，
  * "已经播满这一段"必须允许几毫秒的误差，否则偶尔会差 1e-14 秒不换段。

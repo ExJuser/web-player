@@ -89,7 +89,7 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
               ) : null}
             </span>
           ) : null}
-          <span className="idle-meta-status">{source}{c.session ? " · DLNA 投屏" : ""}{repeats ? ` · 片段会重复出现${c.hasRepeats ? "（同日可用片段已看过）" : ""}` : ""}</span>
+          <span className="idle-meta-status" title={c.session?.continuousReason || undefined}>{source}{c.session ? ` · DLNA 投屏${c.session.idle?.continuous ? "（单流连播）" : ""}` : ""}{repeats ? ` · 片段会重复出现${c.hasRepeats ? "（同日可用片段已看过）" : ""}` : ""}</span>
         </span>
       </div>
       <div className="idle-actions">

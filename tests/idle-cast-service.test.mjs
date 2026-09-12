@@ -31,6 +31,8 @@ test("DLNA idle session advances on the server, seeks each source, pauses, retri
   };
   const service = createCastService({
     compatibleMediaRoot: directory, idlePollMs: 10, onPlaybackActivity: () => { beats++; },
+    // 逐段模式：本文件测的是"每段一次 SetAVTransportURI"的老路径。
+    continuousIdle: false,
     loadConfig: async () => ({ media: { roots: [{ id: "root", path: directory, source: "local" }] } }),
     discoverDevices: async () => [{ id: "tv", name: "客厅电视", address: "192.168.1.20", expiresAt: Date.now() + 60000, renderingControl: {} }],
     selectLocalAddress: () => "192.168.1.2", createTransport: () => transport,
