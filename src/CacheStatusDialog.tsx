@@ -2,7 +2,16 @@ import { ChevronLeft, ChevronRight, HardDrive, RefreshCw, Trash2, X } from "luci
 import type { Dispatch, SetStateAction } from "react";
 
 import { ModalDialog } from "./ModalDialog";
-import { cacheStatusPageSize, type CacheStatus, type CacheStatusItem } from "./cacheStatusUtils";
+import {
+  cacheStatusPageSize,
+  getCacheCountKind,
+  getCacheCountUnit,
+  getCacheStorageKind,
+  summarizeCacheStatusSources,
+  type CacheStatus,
+  type CacheStatusItem,
+  type CacheStorageKind,
+} from "./cacheStatusUtils";
 
 type CacheStatusDialogProps = {
   isOpen: boolean;
@@ -32,6 +41,8 @@ type CacheStatusDialogProps = {
   onConfirmClearSelectedCache: () => void;
   formatFileSize: (bytes: number) => string;
   formatModifiedTime: (time: number) => string;
+  /** 缓存落点的中文名（磁盘 / 数据库 / 浏览器内存）。 */
+  storageKindLabel: (kind: CacheStorageKind) => string;
 };
 
 export function CacheStatusDialog({
@@ -62,7 +73,14 @@ export function CacheStatusDialog({
   onConfirmClearSelectedCache,
   formatFileSize,
   formatModifiedTime,
+  storageKindLabel,
 }: CacheStatusDialogProps) {
+  const sourceSummary = summarizeCacheStatusSources(cacheStatusItems);
+  const sourceSummaryParts = (["disk", "database", "memory"] as CacheStorageKind[])
+    .map((kind) => ({ kind, ...sourceSummary[kind] }))
+    .filter((entry) => entry.bytes > 0 || entry.count > 0)
+    .map((entry) => `${storageKindLabel(entry.kind)} ${formatFileSize(entry.bytes)} · ${entry.items} 项`);
+
   return (
     <>
       <ModalDialog open={isOpen} labelledBy="cache-status-title" onClose={onClose} className="cache-status-modal-shell">
@@ -97,6 +115,13 @@ export function CacheStatusDialog({
                 </div>
               </div>
 
+              {sourceSummaryParts.length ? (
+                <p className="cache-status-sources">
+                  <span aria-hidden="true">分布</span>
+                  {sourceSummaryParts.map((part) => <span key={part}>{part}</span>)}
+                </p>
+              ) : null}
+
               {cacheStatusMessage ? <div className="ai-empty-state">{cacheStatusMessage}</div> : null}
               {isCacheStatusLoading && !cacheStatus ? <div className="ai-loading">正在读取缓存状态...</div> : null}
 
@@ -115,41 +140,58 @@ export function CacheStatusDialog({
               </div>
 
               <div className="cache-status-list">
-                {pagedCacheStatusItems.map((item) => (
-                  <label
-                    className={`cache-status-row ${selectedCacheItemIds.has(item.id) ? "selected" : ""} ${item.clearable === false ? "disabled" : ""}`}
-                    key={item.id}
-                  >
-                    <span className="cache-status-check">
-                      <input
-                        type="checkbox"
-                        checked={selectedCacheItemIds.has(item.id)}
-                        onChange={(event) => onToggleCacheItemSelection(item.id, event.target.checked)}
-                        disabled={isClearingCache || item.clearable === false}
-                      />
-                    </span>
-                    <span className="cache-status-row-main">
-                      <strong>{item.label}</strong>
-                      <span>{item.path}</span>
-                      {item.clearable === false ? <small>仅统计展示，不支持从这里清除。</small> : null}
-                      {item.error ? <small>{item.error}</small> : null}
-                    </span>
-                    <dl>
-                      <div>
-                        <dt>{item.memoryBytes === undefined ? "大小" : "磁盘 / 内存"}</dt>
-                        <dd>{formatFileSize(item.bytes)}{item.memoryBytes === undefined ? "" : ` / ${formatFileSize(item.memoryBytes)}`}</dd>
-                      </div>
-                      <div>
-                        <dt>{item.memoryEntries === undefined ? "数量" : "文件 / 内存"}</dt>
-                        <dd>{item.files}{item.memoryEntries === undefined ? "" : ` / ${item.memoryEntries} 张`}</dd>
-                      </div>
-                      <div>
-                        <dt>更新</dt>
-                        <dd>{item.updatedAt ? formatModifiedTime(item.updatedAt) : "暂无缓存"}</dd>
-                      </div>
-                    </dl>
-                  </label>
-                ))}
+                {pagedCacheStatusItems.map((item) => {
+                  const storageKind = getCacheStorageKind(item);
+                  const countKind = getCacheCountKind(item);
+                  const hasMemory = item.memoryBytes !== undefined;
+                  return (
+                    <label
+                      className={`cache-status-row ${selectedCacheItemIds.has(item.id) ? "selected" : ""} ${item.clearable === false ? "disabled" : ""}`}
+                      key={item.id}
+                    >
+                      <span className="cache-status-check">
+                        <input
+                          type="checkbox"
+                          checked={selectedCacheItemIds.has(item.id)}
+                          onChange={(event) => onToggleCacheItemSelection(item.id, event.target.checked)}
+                          disabled={isClearingCache || item.clearable === false}
+                        />
+                      </span>
+                      <span className="cache-status-row-main">
+                        <span className="cache-status-row-title">
+                          <strong>{item.label}</strong>
+                          <span className={`cache-status-badge is-${storageKind}`}>{storageKindLabel(storageKind)}</span>
+                          {item.clearable === false ? <span className="cache-status-badge is-readonly">只读</span> : null}
+                        </span>
+                        <span>{item.path}</span>
+                        {item.note ? <small className="cache-status-note">{item.note}</small> : null}
+                        {item.clearable === false ? <small>仅统计展示，不支持从这里清除。</small> : null}
+                        {item.error ? <small>{item.error}</small> : null}
+                      </span>
+                      <dl>
+                        <div>
+                          <dt>{hasMemory ? "磁盘 / 内存" : countKind === "rows" ? "体积" : "大小"}</dt>
+                          <dd>
+                            {countKind === "rows"
+                              ? "见应用持久化数据"
+                              : `${formatFileSize(item.bytes)}${hasMemory ? ` / ${formatFileSize(item.memoryBytes ?? 0)}` : ""}`}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{hasMemory ? "文件 / 内存" : countKind === "rows" ? "记录数" : "数量"}</dt>
+                          <dd title={`${item.files} ${getCacheCountUnit(countKind)}`}>
+                            {item.files}
+                            {hasMemory ? ` / ${item.memoryEntries ?? 0} 张` : countKind === "rows" ? " 条" : ""}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>更新</dt>
+                          <dd>{item.updatedAt ? formatModifiedTime(item.updatedAt) : "暂无缓存"}</dd>
+                        </div>
+                      </dl>
+                    </label>
+                  );
+                })}
                 {!cacheStatus?.items.length && !isCacheStatusLoading ? (
                   <div className="ai-empty-state">暂无缓存状态。</div>
                 ) : null}

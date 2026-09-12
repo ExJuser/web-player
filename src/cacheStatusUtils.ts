@@ -1,5 +1,10 @@
 export const cacheStatusPageSize = 10;
 
+/** 缓存的落点：磁盘文件、sqlite 数据库里的记录、浏览器内存。 */
+export type CacheStorageKind = "disk" | "database" | "memory";
+/** 数量口径：文件个数、数据库记录条数、内存条目数。 */
+export type CacheCountKind = "files" | "rows" | "entries";
+
 export type CacheStatusItem = {
   id: string;
   label: string;
@@ -7,6 +12,10 @@ export type CacheStatusItem = {
   bytes: number;
   files: number;
   updatedAt: number | null;
+  storage?: CacheStorageKind;
+  countKind?: CacheCountKind;
+  /** 一句话说明这块缓存是什么、清了会怎样，避免只给数字让人不敢动。 */
+  note?: string;
   memoryBytes?: number;
   memoryEntries?: number;
   error?: string;
@@ -51,6 +60,45 @@ export function getCacheStatusPageState(items: CacheStatusItem[], page: number, 
 
 export function getAvailableCacheItemIds(items: CacheStatusItem[]) {
   return new Set(getClearableCacheStatusItems(items).map((item) => item.id));
+}
+
+export function getCacheStorageKind(item: CacheStatusItem): CacheStorageKind {
+  if (item.storage) return item.storage;
+  return item.memoryBytes === undefined ? "disk" : "memory";
+}
+
+export function getCacheCountKind(item: CacheStatusItem): CacheCountKind {
+  if (item.countKind) return item.countKind;
+  return item.memoryEntries === undefined ? "files" : "entries";
+}
+
+export const cacheStorageKindLabels: Record<CacheStorageKind, string> = {
+  disk: "磁盘",
+  database: "数据库",
+  memory: "浏览器内存",
+};
+
+export function getCacheCountUnit(countKind: CacheCountKind) {
+  return countKind === "rows" ? "条记录" : countKind === "entries" ? "项" : "个文件";
+}
+
+/**
+ * 按落点汇总体积与数量：用户最关心的是"东西到底占在哪、清了大头是哪块"，
+ * 光有一个总大小看不出是磁盘、数据库还是浏览器内存。
+ */
+export function summarizeCacheStatusSources(items: CacheStatusItem[]) {
+  const sources: Record<CacheStorageKind, { bytes: number; count: number; items: number }> = {
+    disk: { bytes: 0, count: 0, items: 0 },
+    database: { bytes: 0, count: 0, items: 0 },
+    memory: { bytes: 0, count: 0, items: 0 },
+  };
+  for (const item of items) {
+    const kind = getCacheStorageKind(item);
+    sources[kind].bytes += item.bytes + (item.memoryBytes ?? 0);
+    sources[kind].count += kind === "memory" ? (item.memoryEntries ?? 0) : item.files;
+    sources[kind].items += 1;
+  }
+  return sources;
 }
 
 export function toggleCacheItemSelection(previous: ReadonlySet<string>, id: string, checked: boolean) {

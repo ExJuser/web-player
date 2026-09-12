@@ -67,7 +67,7 @@ import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "
 import { detectTools, runProcess } from "./processRunner.mjs";
 import { formatRemoteFetchError, requestExternalJson, requestExternalText } from "./remoteFetch.mjs";
 import { ApiError, createApiError, parseJsonBody, readBody, sanitizeStorageId } from "./requestUtils.mjs";
-import { LocalDataSqliteStore } from "./sqliteStorage.mjs";
+import { LocalDataSqliteStore, databaseCacheGroupDefinitions, photoAlbumScanCacheGroupDefinition } from "./sqliteStorage.mjs";
 import { BoundedLruCache } from "./boundedLruCache.mjs";
 import { createPlayerDeferredData, createPlayerStartupData } from "./playerDataViews.mjs";
 import { createVideoThumbnailService } from "./videoThumbnailService.mjs";
@@ -201,13 +201,23 @@ function createDanmakuSourcePath(sourceId, options = {}) {
 
 function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes: 0 }) {
   return [
-    { id: "bangumi-matches", label: "Bangumi 匹配", path: bangumiMatchesRoot },
-    { id: "global", label: "全局播放数据", path: globalDataPath, clearable: false },
-    { id: "libraries", label: "播放数据", path: librariesRoot, clearable: false },
+    {
+      id: "bangumi-matches",
+      label: "Bangumi 匹配",
+      path: bangumiMatchesRoot,
+      storage: "disk",
+      countKind: "files",
+      note: "追番模式里影片与 Bangumi 条目的匹配结果：清除后按需重新匹配。",
+    },
+    { id: "global", label: "全局播放数据", path: globalDataPath, clearable: false, storage: "disk", countKind: "files", note: "旧版全局数据文件：迁移进数据库后仅作后备，不清除。" },
+    { id: "libraries", label: "播放数据", path: librariesRoot, clearable: false, storage: "disk", countKind: "files", note: "旧版分库数据文件：迁移进数据库后仅作后备，不清除。" },
     {
       id: "thumbnails",
       label: "视频缩略图",
       path: thumbnailsRoot,
+      storage: "disk",
+      countKind: "files",
+      note: "影片卡片与继续观看的缩略图；同时占用服务端内存缓存，清除后下次浏览自动重建。",
       memoryBytes: thumbnailMemoryStats.bytes,
       memoryEntries: thumbnailMemoryStats.entries,
       memoryHits: thumbnailMemoryStats.hits ?? 0,
@@ -215,50 +225,139 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       memoryCoalesced: thumbnailMemoryStats.coalesced ?? 0,
       memoryDiskReads: thumbnailMemoryStats.diskReads ?? 0,
     },
-    { id: "actor-covers", label: "演员封面", path: actorCoversRoot, clearable: false },
-    { id: "mosaics", label: "千图作品", path: mosaicsRoot, clearable: false },
-    { id: "photo-albums", label: "看图数据", path: photoAlbumsRoot, clearable: false },
+    {
+      id: "actor-covers",
+      label: "演员封面",
+      path: actorCoversRoot,
+      storage: "disk",
+      countKind: "files",
+      clearable: false,
+      note: "从影片画面或同名图片生成的演员封面：只能在演员视图里单独更换，不支持整目录清除。",
+    },
+    {
+      id: "mosaics",
+      label: "千图作品",
+      path: mosaicsRoot,
+      storage: "disk",
+      countKind: "files",
+      clearable: false,
+      note: "已保存的千图成像作品与素材：属于用户作品，需在千图页逐个删除。",
+    },
+    {
+      id: "photo-albums",
+      label: "看图数据",
+      path: photoAlbumsRoot,
+      storage: "disk",
+      countKind: "files",
+      clearable: false,
+      note: "看图媒体库的封面与本地数据：清除需要在看图媒体库管理里操作。",
+    },
     {
       id: "photo-scan-cache",
       label: "看图扫描缓存",
-      path: path.join(photoAlbumsRoot, "scan-cache"),
+      path: photoAlbumsRoot,
+      storage: "disk",
+      countKind: "rows",
+      clearable: false,
+      note: `${photoAlbumScanCacheGroupDefinition.note} 没有独立文件可删，因此在看图媒体库管理里刷新重建。`,
       getStats: () => localDataStore.getPhotoAlbumScanCacheStats(),
     },
-    { id: "subtitles", label: "内封字幕", path: embeddedSubtitlesRoot },
-    { id: "compatible-media", label: "兼容播放缓存", path: compatibleMediaRoot },
-    { id: "danmaku-sources", label: "弹幕源", path: danmakuSourcesRoot, getStats: () => createDanmakuSourcesStats(danmakuSourcesRoot) },
-    { id: "ai-summaries", label: "AI 字幕总结", path: path.join(aiRoot, "summaries") },
-    { id: "ai-qa", label: "AI 字幕问答", path: path.join(aiRoot, "qa") },
-    { id: "ai-recaps", label: "AI 进度回顾", path: path.join(aiRoot, "recaps") },
-    { id: "index", label: "索引数据", path: indexPath },
+    {
+      id: "subtitles",
+      label: "内封字幕",
+      path: embeddedSubtitlesRoot,
+      storage: "disk",
+      countKind: "files",
+      note: "从视频里抽取的内封字幕文件：清除后再次播放时按需重新抽取。",
+    },
+    {
+      id: "compatible-media",
+      label: "兼容播放缓存",
+      path: compatibleMediaRoot,
+      storage: "disk",
+      countKind: "files",
+      note: "为浏览器无法直放的视频生成的转封装副本：清除后下次播放重新生成。",
+    },
+    {
+      id: "danmaku-sources",
+      label: "弹幕源",
+      path: danmakuSourcesRoot,
+      storage: "disk",
+      countKind: "files",
+      note: "从 B 站/巴哈抓取的弹幕原文：清除后再次打开弹幕时重新抓取。",
+      getStats: () => createDanmakuSourcesStats(danmakuSourcesRoot),
+    },
+    {
+      id: "cast-shaders",
+      label: "投屏画质着色器",
+      path: path.join(dataRoot, "casting", "shaders"),
+      storage: "disk",
+      countKind: "files",
+      note: "投屏增强用的 Anime4K 着色器拼接产物：清除后下次投屏自动重新生成。",
+    },
+    {
+      id: "ai-summaries",
+      label: "AI 字幕总结",
+      path: path.join(aiRoot, "summaries"),
+      storage: "disk",
+      countKind: "files",
+      note: "AI 生成的剧集总结：清除后需要重新发起生成。",
+    },
+    {
+      id: "ai-qa",
+      label: "AI 字幕问答",
+      path: path.join(aiRoot, "qa"),
+      storage: "disk",
+      countKind: "files",
+      note: "AI 问答的历史结果：清除后需要重新提问。",
+    },
+    {
+      id: "ai-recaps",
+      label: "AI 进度回顾",
+      path: path.join(aiRoot, "recaps"),
+      storage: "disk",
+      countKind: "files",
+      note: "无剧透回顾的生成结果：清除后可重新生成。",
+    },
+    {
+      id: "index",
+      label: "索引数据",
+      path: indexPath,
+      storage: "disk",
+      countKind: "files",
+      note: "媒体库索引文件：迁移进数据库后仅作后备，不清除。",
+    },
   ];
 }
 
 async function createCacheStatus(thumbnailMemoryStats) {
+  // 看图扫描缓存只在磁盘汇总里出现一次（photo-scan-cache，按"条记录"统计、只读）：
+  // 它没有独立文件可删，避免和数据库分组重复列出同一份数据。
+  const databaseGroups = localDataStore
+    .createDatabaseCacheGroupStats(databaseCacheGroupDefinitions)
+    .map((group) => ({
+      ...group,
+      path: `${path.basename(localDataStore.databasePath)} · ${group.tables.length} 张表`,
+    }));
   return createLocalCacheStatus({
     dataRoot,
     definitions: createCacheStatusDefinitions(thumbnailMemoryStats),
     createDatabaseStatusItem: () => localDataStore.createDatabaseStatusItem(),
+    databaseItems: databaseGroups,
   });
 }
 
 async function clearCacheItems(payload, thumbnailMemoryStats) {
   const ids = Array.isArray(payload?.ids) ? Array.from(new Set(payload.ids.filter((id) => typeof id === "string"))) : [];
   if (!ids.length) throw new Error("No cache items selected.");
-  const shouldClearPhotoScanCache = ids.includes("photo-scan-cache");
-  const fileCacheIds = ids.filter((id) => id !== "photo-scan-cache");
-  const result = fileCacheIds.length
-    ? await clearLocalCacheItems({ ids: fileCacheIds }, {
-        dataRoot,
-        createStatus: () => createCacheStatus(thumbnailMemoryStats),
-        clearCacheEntriesByKinds: (kinds) => localDataStore.clearCacheEntriesByKinds(kinds),
-      })
-    : { cleared: [] };
-  if (shouldClearPhotoScanCache) localDataStore.clearPhotoAlbumScanCache();
-  return {
-    cleared: shouldClearPhotoScanCache ? ["photo-scan-cache", ...result.cleared] : result.cleared,
-    status: await createCacheStatus(thumbnailMemoryStats),
-  };
+  return clearLocalCacheItems({ ids }, {
+    dataRoot,
+    createStatus: () => createCacheStatus(thumbnailMemoryStats),
+    clearCacheEntriesByKinds: (kinds) => localDataStore.clearCacheEntriesByKinds(kinds),
+    clearDatabaseCacheGroups: (groupIds) => {
+      for (const groupId of groupIds) localDataStore.clearDatabaseCacheGroup(groupId);
+    },
+  });
 }
 
 async function upsertMediaRoot(payload) {

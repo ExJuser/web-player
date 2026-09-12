@@ -75,7 +75,7 @@ async function createPluginFixture() {
     path.join(projectRoot, "config", "app.json"),
     JSON.stringify({ server: { port: 3001 }, media: { roots: [] }, photoAlbums: { roots: [] } }),
   );
-  // 缓存状态只展示有内容的项：预置一份缩略图，保证 /api/cache-status 包含 thumbnails。
+  // 缓存状态会列出全部缓存项（空项也列，0 条如实展示）：预置一份缩略图用于校验磁盘统计口径。
   const thumbnailsRoot = path.join(projectRoot, ".local-web-player-data", "thumbnails");
   await mkdir(thumbnailsRoot, { recursive: true });
   await writeFile(path.join(thumbnailsRoot, "seed.blob"), Buffer.from("seed"));
@@ -241,6 +241,71 @@ test("GET cache status returns item list including thumbnails", async () => {
   const thumbnails = payload.items.find((item) => item.id === "thumbnails");
   assert.ok(thumbnails);
   assert.equal(thumbnails.files, 1);
+});
+
+test("GET cache status breaks down database cache groups with row counts", async () => {
+  // 前面的进度写入已经落库，数据库分组必须能报出条数，而不是只统计磁盘文件。
+  const { status, payload } = await requestJson(fixture.middleware, { url: "/api/cache-status" });
+  assert.equal(status, 200);
+
+  const playback = payload.items.find((item) => item.id === "db-playback");
+  assert.ok(playback, "数据库播放数据分组应出现在缓存状态里");
+  assert.equal(playback.storage, "database");
+  assert.equal(playback.countKind, "rows");
+  assert.ok(playback.files > 0, "写入过的播放数据应报出记录条数");
+  assert.equal(playback.clearable, false);
+  assert.match(playback.path, /web-player\.sqlite/);
+  assert.ok(playback.note, "数据库分组需要说明用途与是否可清除");
+
+  const diskItem = payload.items.find((item) => item.id === "thumbnails");
+  assert.equal(diskItem.storage, "disk");
+  assert.ok(
+    payload.items.some((item) => item.id === "photo-scan-cache" && item.clearable === false),
+    "看图扫描缓存只做汇总展示",
+  );
+});
+
+test("POST cache clear deletes a clearable database group but keeps the database file", async () => {
+  // media_scan_runs 属于可清除的扫描历史分组：清完只剩空表也无所谓，
+  // 关键是别把 sqlite 文件本体删掉。空表分组同样要出现在列表里（0 条也要如实展示）。
+  const before = await requestJson(fixture.middleware, { url: "/api/cache-status" });
+  const target = before.payload.items.find((item) => item.id === "db-media-scan-runs");
+  assert.ok(target, "扫描历史分组应出现在缓存状态里");
+  assert.equal(target.clearable, true);
+  assert.equal(target.storage, "database");
+  assert.equal(target.files, 0);
+
+  const cleared = await requestJson(fixture.middleware, {
+    method: "POST",
+    url: "/api/cache-status/clear",
+    body: { ids: [target.id] },
+  });
+  assert.equal(cleared.status, 200);
+  assert.deepEqual(cleared.payload.cleared, [target.id]);
+
+  const database = cleared.payload.status.items.find((item) => item.id === "sqlite-database");
+  assert.ok(database, "数据库文件本身仍在统计列表里");
+  assert.ok(database.files > 0);
+});
+
+test("POST cache clear keeps read-only database groups untouched", async () => {
+  const before = await requestJson(fixture.middleware, { url: "/api/cache-status" });
+  const readonly = before.payload.items.find((item) => item.id === "db-playback");
+  assert.ok(readonly);
+  assert.equal(readonly.clearable, false);
+
+  const cleared = await requestJson(fixture.middleware, {
+    method: "POST",
+    url: "/api/cache-status/clear",
+    body: { ids: [readonly.id] },
+  });
+  assert.equal(cleared.status, 500);
+  assert.match(cleared.payload.error, /read-only/);
+
+  const after = await requestJson(fixture.middleware, { url: "/api/cache-status" });
+  const playback = after.payload.items.find((item) => item.id === "db-playback");
+  assert.ok(playback);
+  assert.ok(playback.files > 0, "只读分组被拒绝清除后记录必须原样保留");
 });
 
 test("GET mosaics lists an empty store", async () => {

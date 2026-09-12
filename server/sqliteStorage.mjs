@@ -1,4 +1,4 @@
-import { mkdir, readdir, stat } from "node:fs/promises";
+import { mkdir, readdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { readJsonFile } from "./jsonFiles.mjs";
@@ -69,6 +69,111 @@ function normalizeDuplicateDetections(store) {
 function allRows(statement, ...params) {
   return statement.all(...params);
 }
+
+// 本地缓存状态里的"数据库"部分：把 web-player.sqlite 里的表按用途分组，
+// 每组只报行数（不猜字节数，避免给出撒谎的体积），并说明能不能清、清了怎么重建。
+// 表名写死在常量里，不拼接外部输入。
+export const databaseCacheGroupDefinitions = [
+  {
+    id: "db-meta-index",
+    label: "元数据与索引",
+    tables: ["meta", "media_roots", "library_metadata", "cache_entries"],
+    updatedAtColumn: "updated_at",
+    clearable: false,
+    note: "应用索引与媒体根目录记录：影片列表就靠它，不清除。",
+  },
+  {
+    id: "db-playback",
+    label: "播放数据",
+    tables: ["video_progress", "video_favorites", "video_tags", "video_ratings", "video_comments", "video_stats", "watch_activity", "danmaku_selections"],
+    updatedAtColumn: "updated_at",
+    clearable: false,
+    note: "播放进度、收藏、标签、评分、评价、观看统计：持久化数据，不清除。",
+  },
+  {
+    id: "db-actor-organize",
+    label: "演员与整理数据",
+    tables: ["actors", "actor_aliases", "actor_tag_definitions", "video_actor_overrides", "video_actor_override_members", "tag_merge_decisions", "video_version_groups", "video_version_group_members", "duplicate_detections"],
+    updatedAtColumn: "updated_at",
+    clearable: false,
+    note: "演员档案、标签合并决定、版本关系与重复检测结果：持久化数据，不清除。",
+  },
+  {
+    id: "db-subtitle-danmaku",
+    label: "字幕与弹幕记录",
+    tables: ["embedded_subtitles", "danmaku_preferences"],
+    updatedAtColumn: "updated_at",
+    clearable: false,
+    note: "内封字幕索引与弹幕显示偏好：持久化数据，不清除。",
+  },
+  {
+    id: "db-photo-albums",
+    label: "看图持久化数据",
+    tables: ["photo_album_favorites", "photo_album_progress", "photo_album_cover_preferences", "photo_album_tags", "photo_album_preferences"],
+    updatedAtColumn: "updated_at",
+    clearable: false,
+    note: "看图收藏、进度、封面偏好与标签：持久化数据，不清除。",
+  },
+  {
+    id: "db-media-scan-index",
+    label: "媒体扫描目录索引",
+    tables: ["media_scan_directories", "media_scan_entries"],
+    updatedAtColumn: "updated_at",
+    clearable: true,
+    note: "上次扫描的目录指纹与文件清单：清除后下次扫描重建，只影响扫描速度。",
+  },
+  {
+    id: "db-media-scan-runs",
+    label: "媒体扫描历史",
+    tables: ["media_scan_runs"],
+    updatedAtColumn: "started_at",
+    clearable: true,
+    note: "每次媒体库扫描的运行记录（会随时间越积越多）：清除不影响媒体库，只丢失历史排查信息。",
+  },
+  {
+    id: "db-media-root-scan",
+    label: "媒体库扫描缓存",
+    tables: ["media_root_scan_caches"],
+    updatedAtColumn: "updated_at",
+    clearable: true,
+    note: "整库扫描结果快照：清除后首次打开媒体库需要重新扫描。",
+  },
+  {
+    id: "db-media-probe",
+    label: "兼容性探测缓存",
+    tables: ["media_probe_cache"],
+    updatedAtColumn: "updated_at",
+    clearable: true,
+    note: "播放前对文件做的兼容性探测结果：清除后按需重新探测。",
+  },
+  {
+    id: "db-recommendation-segments",
+    label: "刷片片段池",
+    tables: ["recommendation_segments"],
+    updatedAtColumn: "updated_at",
+    clearable: true,
+    note: "每部影片的推荐片段池：清除后需在刷片页重新分析全库片段。",
+  },
+  {
+    id: "db-recommendation-feedback",
+    label: "刷片曝光与反馈",
+    tables: ["recommendation_feedback"],
+    updatedAtColumn: "updated_at",
+    clearable: false,
+    note: "刷片曝光记录与喜欢/跳过反馈：推荐流的会话依据，不清除。",
+  },
+];
+
+// 看图扫描缓存存的是数据库里的三张表，但清空必须走 clearPhotoAlbumScanCache()（级联删除），
+// 所以它的分组定义交给外部组装。
+export const photoAlbumScanCacheGroupDefinition = {
+  id: "db-photo-album-scan",
+  label: "看图扫描缓存",
+  tables: ["photo_album_scan_roots", "photo_album_scan_albums", "photo_album_scan_images"],
+  updatedAtColumn: "updated_at",
+  clearable: true,
+  note: "看图目录的扫描结果：清除后下次进入看图模式重新扫描。",
+};
 
 export class LocalDataSqliteStore {
   constructor({ dataRoot, librariesRoot, photoAlbumsRoot, indexPath, globalDataPath }) {
@@ -609,6 +714,9 @@ export class LocalDataSqliteStore {
       }
       this.setMeta("legacy_recommendations_imported_at", String(importedAt));
     });
+    // 导入完成后这份旧 JSON 不再被读取：留在数据根目录只会被算进"其他本地数据"，
+    // 让用户以为自己有一份清不掉的缓存。删掉它（失败也不影响导入结果）。
+    if (legacy) await unlink(path.join(this.dataRoot, "recommendations.json")).catch(() => undefined);
   }
 
   saveMetadataSync(libraryId, metadata) {
@@ -2288,9 +2396,49 @@ export class LocalDataSqliteStore {
         files: stats.length,
         updatedAt: stats.reduce((latest, entryStat) => Math.max(latest, entryStat.mtimeMs), 0) || null,
         clearable: false,
+        note: "全部持久化数据所在的 sqlite 文件（含 -wal/-shm）：包含播放进度、标签、评分等，不从这里清除；体积偏大时可重装应用触发 WAL 回收。",
       };
     } catch {
       return null;
     }
+  }
+
+  /**
+   * 数据库部分的缓存分组统计：只报行数与最近更新时间。
+   * 文件体积已经由 sqlite-database 那一项按真实文件大小给出，按表拆字节数只能靠估算，
+   * 与其给一个会撒谎的数字，不如明确告诉用户这里数的是"条记录"。
+   */
+  createDatabaseCacheGroupStats(groups = databaseCacheGroupDefinitions) {
+    const result = [];
+    for (const group of groups) {
+      const tables = (group.tables ?? []).filter((table) => this.hasTable(table));
+      if (!tables.length) continue;
+      let entries = 0;
+      let updatedAt = null;
+      for (const table of tables) {
+        entries += Number(this.db.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get()?.count ?? 0);
+        if (!group.updatedAtColumn || !this.hasColumn(table, group.updatedAtColumn)) continue;
+        const row = this.db
+          .prepare(`SELECT MAX("${group.updatedAtColumn}") AS latest FROM "${table}"`)
+          .get();
+        updatedAt = Math.max(updatedAt ?? 0, Number(row?.latest) || 0) || null;
+      }
+      result.push({ ...group, entries, updatedAt });
+    }
+    return result;
+  }
+
+  clearDatabaseCacheGroup(id, groups = databaseCacheGroupDefinitions) {
+    const group = groups.find((candidate) => candidate.id === id);
+    if (!group) throw new Error("Unknown database cache group.");
+    if (group.clearable === false) throw new Error("This database cache group is read-only.");
+    const tables = (group.tables ?? []).filter((table) => this.hasTable(table));
+    return this.transaction(() => {
+      for (const table of tables) this.db.prepare(`DELETE FROM "${table}"`).run();
+    });
+  }
+
+  hasColumn(table, column) {
+    return allRows(this.db.prepare(`PRAGMA table_info("${table}")`)).some((row) => row.name === column);
   }
 }

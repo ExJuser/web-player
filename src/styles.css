@@ -13406,6 +13406,91 @@ button {
   min-width: 0;
 }
 
+/* 标签 + 落点/只读徽标同一行；标签过长时省略号截断，徽标不被压扁。 */
+.cache-status-row-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.cache-status-row-title strong {
+  min-width: 0;
+}
+
+.cache-status-badge {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.12);
+  color: #c3cbd6 !important;
+  font-size: 11px !important;
+  line-height: 1.5;
+}
+
+.cache-status-badge.is-disk {
+  border-color: rgba(0, 161, 214, 0.34);
+  background: rgba(0, 161, 214, 0.13);
+  color: #79dfff !important;
+}
+
+.cache-status-badge.is-database {
+  border-color: rgba(129, 199, 132, 0.34);
+  background: rgba(129, 199, 132, 0.13);
+  color: #a5e3a8 !important;
+}
+
+.cache-status-badge.is-memory {
+  border-color: rgba(186, 154, 255, 0.34);
+  background: rgba(186, 154, 255, 0.13);
+  color: #d0bcff !important;
+}
+
+.cache-status-badge.is-readonly {
+  border-style: dashed;
+}
+
+/* 路径与用途说明：说明文字允许换行，不再被强制单行省略。 */
+.cache-status-row-main > span:not(.cache-status-row-title):not(.cache-status-badge),
+.cache-status-row-main > small {
+  display: block;
+  margin-top: 5px;
+}
+
+.cache-status-note {
+  margin-top: 5px;
+  color: #98a3b3 !important;
+  line-height: 1.5;
+  white-space: normal !important;
+  overflow: visible !important;
+  overflow-wrap: anywhere;
+}
+
+/* 缓存分布：一眼看出体积落在磁盘、数据库还是浏览器内存。 */
+.cache-status-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #8e97a5;
+  font-size: 12px;
+}
+
+.cache-status-sources > span {
+  padding: 3px 9px;
+  border: 1px solid #2d3440;
+  border-radius: 999px;
+  background: #1d222c;
+}
+
+.cache-status-sources > span:first-child {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 .cache-status-row strong,
 .cache-status-row span,
 .cache-status-row small {
@@ -17021,6 +17106,51 @@ button {
 :root[data-theme="light"] .photo-search-row {
   border-color: #d7e0ea;
   background: #ffffff;
+}
+
+/* 缓存落点徽标与分布条：浅色主题下必须补一套配色，不能沿用深色底。 */
+.app-shell.theme-light .cache-status-badge,
+:root[data-theme="light"] .cache-status-badge {
+  border-color: #d7e0ea;
+  background: #eef2f7;
+  color: #4a5568 !important;
+}
+
+.app-shell.theme-light .cache-status-badge.is-disk,
+:root[data-theme="light"] .cache-status-badge.is-disk {
+  border-color: #9fd7e8;
+  background: #e6f6fb;
+  color: #0d6b8a !important;
+}
+
+.app-shell.theme-light .cache-status-badge.is-database,
+:root[data-theme="light"] .cache-status-badge.is-database {
+  border-color: #a9d8ab;
+  background: #ecf7ec;
+  color: #2f6b34 !important;
+}
+
+.app-shell.theme-light .cache-status-badge.is-memory,
+:root[data-theme="light"] .cache-status-badge.is-memory {
+  border-color: #cbbcf5;
+  background: #f2eefc;
+  color: #5b3fa8 !important;
+}
+
+.app-shell.theme-light .cache-status-sources,
+:root[data-theme="light"] .cache-status-sources {
+  color: #667085;
+}
+
+.app-shell.theme-light .cache-status-sources > span,
+:root[data-theme="light"] .cache-status-sources > span {
+  border-color: #d7e0ea;
+  background: #f6f9fc;
+}
+
+.app-shell.theme-light .cache-status-note,
+:root[data-theme="light"] .cache-status-note {
+  color: #6b7789 !important;
 }
 
 :root[data-theme="light"] .photo-search-results,

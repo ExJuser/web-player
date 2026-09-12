@@ -57,6 +57,7 @@ export function useCacheStatusDialog({
         updatedAt: Math.max(status.updatedAt ?? 0, ...clientItems.map((item) => item.updatedAt ?? 0)) || null,
         items: [...status.items, ...clientItems],
       });
+
     } catch (error) {
       setCacheStatusMessage(error instanceof Error ? error.message : "读取缓存状态失败。");
     } finally {
@@ -137,9 +138,12 @@ export function useCacheStatusDialog({
       onClearClientCache(clientIds);
       setSelectedCacheItemIds(new Set());
       setIsClearCacheConfirmOpen(false);
+      // 只有清掉装持久化数据的那几项才需要重置前端运行时副本（会顺带回到片头），
+      // 清缩略图之类的可再生成缓存不该打断当前播放。
       if (clearedServerIds.some((id) => id === "global" || id === "libraries" || id === "index")) {
         onClearRuntimeCache();
       }
+
       await loadCacheStatus();
       setCacheStatusMessage(`已清除 ${clearedServerIds.length + clientIds.length} 项缓存。`);
     } catch (error) {

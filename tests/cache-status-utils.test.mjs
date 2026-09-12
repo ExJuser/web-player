@@ -58,3 +58,27 @@ test("toggles all clearable cache items", () => {
   const previous = new Set(["a"]);
   assert.equal(cacheStatusUtils.toggleAllCacheItemSelection(previous, []), previous);
 });
+
+test("infers cache storage kind and count unit for legacy items", () => {
+  assert.equal(cacheStatusUtils.getCacheStorageKind(createItem("disk")), "disk");
+  assert.equal(cacheStatusUtils.getCacheStorageKind(createItem("db", { storage: "database" })), "database");
+  assert.equal(cacheStatusUtils.getCacheStorageKind(createItem("mem", { memoryBytes: 5 })), "memory");
+
+  assert.equal(cacheStatusUtils.getCacheCountKind(createItem("files")), "files");
+  assert.equal(cacheStatusUtils.getCacheCountKind(createItem("rows", { countKind: "rows" })), "rows");
+  assert.equal(cacheStatusUtils.getCacheCountKind(createItem("mem", { memoryEntries: 2 })), "entries");
+  assert.equal(cacheStatusUtils.getCacheCountUnit("rows"), "条记录");
+});
+
+test("summarizes cache volume by storage kind", () => {
+  const items = [
+    createItem("thumbnails", { bytes: 100, files: 3 }),
+    createItem("db-playback", { storage: "database", countKind: "rows", bytes: 0, files: 42 }),
+    createItem("photo-runtime", { storage: "memory", countKind: "entries", bytes: 0, files: 0, memoryBytes: 7, memoryEntries: 2 }),
+  ];
+
+  const sources = cacheStatusUtils.summarizeCacheStatusSources(items);
+  assert.deepEqual(sources.disk, { bytes: 100, count: 3, items: 1 });
+  assert.deepEqual(sources.database, { bytes: 0, count: 42, items: 1 });
+  assert.deepEqual(sources.memory, { bytes: 7, count: 2, items: 1 });
+});

@@ -79,7 +79,7 @@ import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
 import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
-import type { CacheStatusItem } from "./cacheStatusUtils";
+import { cacheStorageKindLabels, type CacheStatusItem } from "./cacheStatusUtils";
 import { useProgressFavoritesController } from "./useProgressFavoritesController";
 import { useRatingDialog } from "./useRatingDialog";
 import { useShortcutSettings } from "./useShortcutSettings";
@@ -6863,13 +6863,16 @@ export default function App() {
       0,
     ) || null;
     const previewStatus = getPhotoPreviewCacheStatus();
-    return [
+    const items: CacheStatusItem[] = [
       {
         id: "photo-runtime-object-urls",
         label: "看图原图内存",
         path: "浏览器内存 · 对象 URL",
         bytes: 0,
         files: 0,
+        storage: "memory",
+        countKind: "entries",
+        note: "已解码的看图原图与对象 URL：切换视图或刷新页面后自动释放。",
         memoryBytes: objectUrlBytes,
         memoryEntries: objectUrlIds.length,
         updatedAt: objectUrlUpdatedAt,
@@ -6880,11 +6883,15 @@ export default function App() {
         path: "浏览器内存 · 缩放预览图",
         bytes: 0,
         files: 0,
+        storage: "memory",
+        countKind: "entries",
+        note: "看图缩略图与预览图的浏览器内存副本：清除后翻页时重新解码。",
         memoryBytes: previewStatus.bytes,
         memoryEntries: previewStatus.entries,
         updatedAt: previewStatus.updatedAt,
       },
-    ].filter((item) => (item.memoryBytes ?? 0) > 0 || (item.memoryEntries ?? 0) > 0);
+    ];
+    return items.filter((item) => (item.memoryBytes ?? 0) > 0 || (item.memoryEntries ?? 0) > 0);
   }, []);
 
   const clearPhotoRuntimeCache = useCallback((ids: string[]) => {
@@ -9307,6 +9314,7 @@ export default function App() {
         onConfirmClearSelectedCache: () => void confirmClearSelectedCache(),
         formatFileSize,
         formatModifiedTime,
+        storageKindLabel: (kind) => cacheStorageKindLabels[kind],
       }}
     />
     <RatingDialog
