@@ -945,7 +945,8 @@ export function createCastService(options) {
           }
         } else throw new CastServiceError(400, "internalError", "未知投屏命令。");
         session.state = command === "pause" ? "paused" : command === "play" ? "casting" : session.state;
-        if (session.idle) await session.idle.command(command);
+        if (session.continuous) session.idle.state = continuousIdleState(session);
+        else if (session.idle && (command === "play" || command === "pause")) await session.idle.command(command);
         session.lastUpdatedAt = Date.now();
       });
       return publicSession(session);

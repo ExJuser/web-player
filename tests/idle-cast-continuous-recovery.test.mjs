@@ -52,7 +52,7 @@ function createTransport(calls, position) {
     async getStatus() { return position.status ?? "PLAYING"; },
     async getPosition() { return { currentTime: position.current, duration: 0 }; },
     async getVolume() { return null; },
-    async setVolume() {},
+    async setVolume(volume) { (calls.volumes ??= []).push(volume); },
   };
 }
 
@@ -122,6 +122,32 @@ const queue = (count) => Array.from({ length: count }, (_unused, index) => ({
   videoId: `root:${mediaNames[index]}`, rootId: "root", relativePath: mediaNames[index], title: `第${index + 1}部`,
   duration: 1000, startTime: index * 10, endTime: index * 10 + 10,
 }));
+
+test("continuous idle volume, pause and play commands do not call the per-segment queue controller", async () => {
+  for (const indexed of [false, true]) {
+    const harness = await createHarness({ items: queue(2), indicesFor: (index) => [index], segmentSeconds: 60, indexed });
+    try {
+      const command = (payload) => harness.service.command(harness.session.id, payload);
+      for (const volume of [0.6, 0.55, 0]) {
+        const session = await command({ command: "setVolume", volume });
+        assert.equal(session.volume, volume);
+        assert.equal(session.state, "casting");
+        assert.equal(session.idle.paused, false);
+      }
+      assert.equal((await command({ command: "pause" })).idle.paused, true);
+      const paused = await command({ command: "setVolume", volume: 0.4 });
+      assert.equal(paused.state, "paused", "调音量不能恢复播放");
+      assert.equal(paused.idle.paused, true);
+      assert.equal((await command({ command: "play" })).idle.paused, false);
+      await harness.pump();
+      const session = await harness.getSession();
+      assert.equal(session.state, "casting");
+      assert.equal(session.idle.failureCount, 0);
+      assert.deepEqual(harness.calls.volumes, [0.6, 0.55, 0, 0.4]);
+      assert.deepEqual(harness.record.runs, [0], "调音量及暂停/继续不能重开媒体");
+    } finally { await harness.cleanup(); }
+  }
+});
 
 test("casts the prepared indexed file and advances using the actual prepared prefix", async () => {
   const harness = await createHarness({ items: queue(3), indicesFor: (index) => [index], segmentSeconds: 20, indexed: true });
