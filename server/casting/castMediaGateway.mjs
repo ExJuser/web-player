@@ -5,6 +5,7 @@ import http from "node:http";
 import { Transform } from "node:stream";
 import { parseHttpRange } from "../httpResponses.mjs";
 import { createCastPlaybackTranscodeStream } from "./castPlaybackTranscoder.mjs";
+import { resolveMediaByteOffset } from "./mediaByteOffset.mjs";
 
 const mebibyte = 1024 * 1024;
 
@@ -16,7 +17,11 @@ export function calculateCastPacingRate(fileSize, durationSeconds, options = {})
   return Math.min(maximum, Math.max(minimum, (fileSize / durationSeconds) * multiplier));
 }
 
-function createPacingStream(entry, bytesPerSecond, burstSeconds) {
+/**
+ * 限速器：允许领先 `burstMs`，且至少领先 4 个 chunk，
+ * 保证换段/起播时电视能一次拿够启动缓冲，同时不会把整部片子灌进局域网。
+ */
+function createPacingStream(entry, bytesPerSecond, burstMs) {
   let timer = null;
   return new Transform({
     transform(chunk, encoding, callback) {
@@ -24,7 +29,8 @@ function createPacingStream(entry, bytesPerSecond, burstSeconds) {
       const durationMs = (chunk.length / bytesPerSecond) * 1000;
       const finishAt = Math.max(now, entry.nextSendAt ?? now) + durationMs;
       entry.nextSendAt = finishAt;
-      const delayMs = Math.max(0, finishAt - now - burstSeconds * 1000);
+      const allowedMs = Math.max(burstMs, durationMs * 4);
+      const delayMs = Math.max(0, finishAt - now - allowedMs);
       if (delayMs < 1) callback(null, chunk);
       else timer = setTimeout(() => {
         timer = null;
@@ -44,13 +50,24 @@ function sendNotFound(response) {
   response.end();
 }
 
+/** `TimeSeekRange.dlna.org` / `X-AvailableSeekRange` 里的 npt 起点（秒）。 */
+export function parseTimeSeekSeconds(value) {
+  const match = /npt=([0-9:.]+)/i.exec(String(value || ""));
+  if (!match) return null;
+  const parts = match[1].split(":").map((part) => Number(part));
+  if (!parts.length || parts.some((part) => !Number.isFinite(part))) return null;
+  const seconds = parts.reduce((total, part) => total * 60 + part, 0);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
+}
+
 export function createCastMediaGateway(options = {}) {
   const tokens = new Map();
   let server = null;
   let listenPromise = null;
   const port = options.port ?? 3002;
-  const burstSeconds = options.burstSeconds ?? 1;
+  const burstMs = options.burstMs ?? 4000;
   const createTranscodeStream = options.createTranscodeStream ?? createCastPlaybackTranscodeStream;
+  const readByteOffset = options.readByteOffset ?? resolveMediaByteOffset;
   let listeningPort = port;
 
   const handleRequest = async (request, response) => {
@@ -64,11 +81,11 @@ export function createCastMediaGateway(options = {}) {
         return sendNotFound(response);
       }
       response.setHeader("Access-Control-Allow-Origin", "*");
-      response.setHeader("Access-Control-Expose-Headers", "Accept-Ranges, Content-Length, Content-Range, contentFeatures.dlna.org, transferMode.dlna.org");
+      response.setHeader("Access-Control-Expose-Headers", "Accept-Ranges, Content-Length, Content-Range, contentFeatures.dlna.org, transferMode.dlna.org, TimeSeekRange.dlna.org");
       if (request.method === "OPTIONS") {
         response.statusCode = 204;
         response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Range, Accept-Encoding, Content-Type");
+        response.setHeader("Access-Control-Allow-Headers", "Range, Accept-Encoding, Content-Type, TimeSeekRange.dlna.org");
         response.end();
         return;
       }
@@ -76,6 +93,19 @@ export function createCastMediaGateway(options = {}) {
 
       const fileStat = entry.kind === "file" ? await stat(entry.filePath) : null;
       if (fileStat && !fileStat.isFile()) return sendNotFound(response);
+      const timeSeekHeader = parseTimeSeekSeconds(request.headers["timeseekrange.dlna.org"]);
+      // 挂机换段时起点直接写在 URL 里（?seg=N&t=秒）：电视只要按自己的时间语义请求字节范围，
+      // 网关就直接从目标位置开始供流，省掉 SetAVTransportURI 之后那次 Seek REL_TIME。
+      const urlSeconds = Number(url.searchParams.get("seg")) === entry.segmentIndex
+        ? Number(url.searchParams.get("t"))
+        : Number.NaN;
+      const wantedSeconds = timeSeekHeader ?? (Number.isFinite(urlSeconds) && urlSeconds > 0 ? urlSeconds : null);
+      const seekOffset = fileStat && wantedSeconds !== null
+        ? await readByteOffset(entry.filePath, fileStat.size, wantedSeconds).catch(() => null)
+        : null;
+      const forcedRange = fileStat && Number.isFinite(seekOffset) && seekOffset > 0
+        ? { start: seekOffset, end: fileStat.size - 1 }
+        : null;
       const range = fileStat && request.headers.range ? parseHttpRange(request.headers.range, fileStat.size) : null;
       if (fileStat && request.headers.range && !range) {
         response.statusCode = 416;
@@ -83,18 +113,25 @@ export function createCastMediaGateway(options = {}) {
         response.end();
         return;
       }
+      // 服务端认定的起点优先于设备请求的范围：电视换段时常常直接 `Range: bytes=0-`，
+      // 若让这个 0 覆盖掉起点，就又会从文件头开始播。设备要的范围更靠后时取交集。
+      const servedRange = forcedRange && range
+        ? (range.start <= forcedRange.end ? { start: Math.max(forcedRange.start, range.start), end: Math.min(forcedRange.end, range.end) } : null)
+        : (forcedRange ?? range);
       response.setHeader("Content-Type", entry.contentType);
       if (fileStat) response.setHeader("Accept-Ranges", "bytes");
       response.setHeader("transferMode.dlna.org", "Streaming");
       if (request.headers["getcontentfeatures.dlna.org"] === "1") {
+        // 有索引的文件声明支持按时间定位（OP=11），没有索引时仍只声明字节范围。
+        const seekable = (forcedRange && forcedRange.start > 0) || (entry.seekableSeconds ?? 0) > 0;
         response.setHeader("contentFeatures.dlna.org", entry.kind === "file"
-          ? "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+          ? `DLNA.ORG_OP=${seekable ? "11" : "01"};DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000`
           : "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000");
       }
-      if (range) {
+      if (servedRange) {
         response.statusCode = 206;
-        response.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${fileStat.size}`);
-        response.setHeader("Content-Length", String(range.end - range.start + 1));
+        response.setHeader("Content-Range", `bytes ${servedRange.start}-${servedRange.end}/${fileStat.size}`);
+        response.setHeader("Content-Length", String(servedRange.end - servedRange.start + 1));
       } else {
         response.statusCode = 200;
         if (fileStat) response.setHeader("Content-Length", String(fileStat.size));
@@ -105,13 +142,13 @@ export function createCastMediaGateway(options = {}) {
       }
       const handle = entry.kind === "file"
         ? (() => {
-            const stream = createReadStream(entry.filePath, range ? { start: range.start, end: range.end } : undefined);
+            const stream = createReadStream(entry.filePath, servedRange ? { start: servedRange.start, end: servedRange.end } : undefined);
             return { stream, close: () => stream.destroy() };
           })()
         : createTranscodeStream(entry.transcode);
       const stream = handle.stream;
       const bytesPerSecond = fileStat ? calculateCastPacingRate(fileStat.size, entry.durationSeconds, options) : null;
-      const pacingStream = bytesPerSecond ? createPacingStream(entry, bytesPerSecond, burstSeconds) : null;
+      const pacingStream = bytesPerSecond ? createPacingStream(entry, bytesPerSecond, burstMs) : null;
       entry.activeStreams.add(handle);
       const cleanup = () => {
         entry.activeStreams.delete(handle);
@@ -148,11 +185,11 @@ export function createCastMediaGateway(options = {}) {
       }
       return listenPromise;
     },
-    register({ filePath, contentType, durationSeconds, ttlMs = 10 * 60 * 1000 }) {
+    register({ filePath, contentType, durationSeconds, segmentIndex = null, seekableSeconds = null, ttlMs = 10 * 60 * 1000 }) {
       const id = randomUUID();
       const secret = randomBytes(24).toString("base64url");
       const expiresAt = Date.now() + ttlMs;
-      tokens.set(secret, { id, kind: "file", filePath, contentType, durationSeconds, expiresAt, activeStreams: new Set(), nextSendAt: 0 });
+      tokens.set(secret, { id, kind: "file", filePath, contentType, durationSeconds, segmentIndex, seekableSeconds, expiresAt, activeStreams: new Set(), nextSendAt: 0 });
       return {
         id,
         secret,

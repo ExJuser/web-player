@@ -17,13 +17,45 @@ export function idleSegmentKey(item) {
   return JSON.stringify([item.videoId, item.startTime, item.endTime]);
 }
 
+/**
+ * 时间比较容差。DLNA 的 RelTime 只报到整秒，加上浮点累加的尾差，
+ * "已经播满这一段"必须允许几毫秒的误差，否则偶尔会差 1e-14 秒不换段。
+ */
+const timeEpsilon = 0.01;
+
+/**
+ * 服务端挂机队列。
+ *
+ * 位置口径：`elapsed` 只累加"本片段已经播过的秒数"，不直接拿设备回报的绝对位置做比较。
+ * 原因是换段有两种起点方式，而电视回报位置的方式也跟着变：
+ * - 起点写进 URL（网关直接从该字节出流）时，多数设备把这一段当作独立媒体，RelTime 从 0 开始；
+ * - 退回到"播起来再 Seek"时，设备报的是文件内绝对时间。
+ * 因此这里对大幅回退做一次基线校准：把设备口径换算成"本片段已播秒数"，两种设备都能正确判定片尾。
+ */
 export function createIdleCastQueue({ items, index = 0, now = Date.now, load, pause, heartbeat = () => {} }) {
   const state = { index, round: 1, elapsed: 0, failures: [], failureCount: 0, consecutiveFailures: 0, completedKeys: [], paused: false };
   let lastPosition = items[index].startTime;
-  let lastMovementAt = now();
-  let lastTickAt = now();
-  let startedAt = now();
-  const resetClock = () => { lastMovementAt = now(); lastTickAt = now(); startedAt = now(); lastPosition = items[state.index].startTime; };
+  let relativeMode = false;
+  const createdAt = now();
+  let lastMovementAt = createdAt;
+  // 必须用注入的时钟初始化：若取真实时间，第一次心跳的 delta 会被算成 0，
+  // 之后"本片段已播秒数"就会整体偏小。
+  let lastTickAt = createdAt;
+  let startedAt = createdAt;
+  /**
+   * 重置本段计时。起点必须由调用方显式给出：换段时 `state.index` 可能已经前进过，
+   * 用 `items[state.index]` 兜底会拿到上一段的起点，把新段当成"大幅回退"。
+   * `carryElapsed` 用于中途恢复（暂停后继续）：那种场景已经播过的秒数不能清零。
+   */
+  const resetClock = (startPosition, carryElapsed = false) => {
+    const baseline = Number.isFinite(startPosition) ? startPosition : items[state.index].startTime;
+    lastMovementAt = now();
+    lastTickAt = lastMovementAt;
+    startedAt = lastMovementAt;
+    lastPosition = baseline;
+    relativeMode = false;
+    state.elapsed = carryElapsed ? Math.max(0, baseline - items[state.index].startTime) : 0;
+  };
   const remember = () => {
     state.completedKeys = [...new Set([...state.completedKeys, idleSegmentKey(items[state.index])])].slice(-120);
   };
@@ -33,8 +65,11 @@ export function createIdleCastQueue({ items, index = 0, now = Date.now, load, pa
       state.index += 1;
       if (state.index >= items.length) { state.index = 0; state.round += 1; }
     }
-    resetClock();
-    await load(items[state.index], !state.paused);
+    const target = items[state.index];
+    resetClock(target.startTime);
+    const loaded = await load(target, !state.paused);
+    // 起点写进 URL 时，设备的进度是从这一段开头算的，队列以片段起点为基线才能正确判定片尾。
+    if (loaded && Number.isFinite(loaded.startPosition)) resetClock(loaded.startPosition);
   };
   const fail = async (reason) => {
     state.failureCount += 1;
@@ -57,16 +92,30 @@ export function createIdleCastQueue({ items, index = 0, now = Date.now, load, pa
       if (state.paused) { lastMovementAt = time; return; }
       if (remote.state === "paused") { state.paused = true; return; }
       const item = items[state.index];
+      // 大幅回退不是播放抖动，而是设备用了另一套位置口径（URL 起点时从 0 开始）：
+      // 换算一次，随后就用"本片段已播秒数"判定片尾。
+      if (!relativeMode && lastPosition - remote.currentTime > 5) {
+        relativeMode = true;
+        state.elapsed = Math.max(0, lastPosition - item.startTime);
+      }
+      const position = relativeMode ? item.startTime + remote.currentTime : remote.currentTime;
       const end = remote.duration > 0 ? Math.min(remote.duration, item.endTime) : item.endTime;
-      if (remote.currentTime > lastPosition + 0.05) {
+      if (position > lastPosition + 0.05) {
         lastMovementAt = time;
-        if (remote.state === "casting") state.elapsed += Math.min(delta, remote.currentTime - lastPosition);
-        if (remote.currentTime > item.startTime + 2) state.consecutiveFailures = 0;
+        if (remote.state === "casting") state.elapsed += Math.min(delta, position - lastPosition);
+        if (position > item.startTime + 2) state.consecutiveFailures = 0;
       }
       const previousPosition = lastPosition;
-      lastPosition = remote.currentTime;
+      lastPosition = position;
+      const played = state.elapsed;
       if (end <= item.startTime) { await fail("片源时长已改变，片段超出范围"); return; }
-      if (remote.currentTime >= end - 0.08 || (remote.state === "disconnected" && previousPosition >= end - 2 && previousPosition > item.startTime)) {
+      const segmentLength = end - item.startTime;
+      // 两套判定都要有：位置越过片段末尾（设备端进度已经到片尾），或累计已播秒数播满片长
+      // （设备报的是绝对时间，位置与"已播秒数"不同源）。
+      const atSegmentEnd = position >= end - 0.08 - timeEpsilon;
+      if (atSegmentEnd
+        || played >= segmentLength - 0.08 - timeEpsilon
+        || (remote.state === "disconnected" && played >= segmentLength - 2 - timeEpsilon && played > timeEpsilon)) {
         try { await advance(); } catch (error) { await fail(error.message); }
       } else if ((remote.state === "disconnected" || remote.state === "error") && time - startedAt >= 15000) {
         await fail("投屏断开或电视无法读取影片");
@@ -83,7 +132,8 @@ export function createIdleCastQueue({ items, index = 0, now = Date.now, load, pa
       } else if (command === "pause" || command === "play") {
         state.paused = command === "pause";
         if (command === "play") state.consecutiveFailures = 0;
-        resetClock();
+        // 暂停/继续不换段：保留已经播过的秒数，否则每次暂停都会把这一段重新算一遍。
+        resetClock(items[state.index].startTime, true);
       }
     },
   };

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import { createIdleCastQueue, validateIdleQueue } from "./idleCastQueue.mjs";
 import { access, stat } from "node:fs/promises";
 import { createCompatibleMediaCacheId, mediaContentTypeForPath, resolveCompatibleMediaPath } from "../mediaCompatibility.mjs";
@@ -7,6 +8,9 @@ import { createCastMediaGateway } from "./castMediaGateway.mjs";
 import { discoverDlnaDevices } from "./dlnaDiscovery.mjs";
 import { createDlnaTransport } from "./dlnaTransport.mjs";
 import { selectDefaultLocalAddress, selectLocalAddressForRemote } from "./networkInterfaces.mjs";
+
+/** 容器有可靠索引、网关能从 URL 起点直接出流的扩展名；其它容器仍走"播起来再 Seek"。 */
+const urlStartExtensions = new Set([".mp4", ".m4v", ".mov"]);
 
 export class CastServiceError extends Error {
   constructor(status, code, message) {
@@ -136,13 +140,30 @@ export function createCastService(options) {
     return actualRate === null || Math.abs(actualRate - playbackRate) < 0.01;
   };
 
-  const replaceMediaToken = async (session, token, media, { startTime, autoplay, transcodedPlayback }) => {
+  /**
+   * 换媒体（含挂机跨段连播）。默认不再先发 Stop：
+   * Stop 会把设备打回"无媒体"状态，切段时多一次完整解码器重启；直接覆盖 URI 更快。
+   * `stopFirst` 保留给"重新初始化成服务端转码流"这种确实需要干净状态的场景。
+   */
+  const replaceMediaToken = async (session, token, media, { startTime = 0, autoplay = true, transcodedPlayback = null, stopFirst = false, skipSeek = false } = {}) => {
     const previousTokenId = session.tokenId;
-    try {
-      await session.transport.stop().catch(() => undefined);
+    const applyMedia = async () => {
       await session.transport.setMedia(media);
       await session.transport.play(1);
-      if (!transcodedPlayback && startTime >= 1) await session.transport.seek(startTime);
+    };
+    try {
+      if (stopFirst) await session.transport.stop().catch(() => undefined);
+      try {
+        await applyMedia();
+      } catch (error) {
+        // 有些设备不允许在播放中直接换 URI，报错后按老序列重试一次。
+        if (stopFirst) throw error;
+        await session.transport.stop().catch(() => undefined);
+        await applyMedia();
+      }
+      // 起点已经写进 URL、由网关直接从目标位置出流时，不再补一次 Seek REL_TIME：
+      // 设备此刻往往还没拿到时长，这一跳要么被忽略，要么在缓慢状态下执行，正是换段卡顿的来源。
+      if (!skipSeek && !transcodedPlayback && startTime >= 1) await session.transport.seek(startTime);
       if (!autoplay) await session.transport.pause();
     } catch (error) {
       gateway.revoke(token.id);
@@ -156,7 +177,7 @@ export function createCastService(options) {
     gateway.revoke(previousTokenId);
   };
 
-  const useServerPlaybackRate = async (session, playbackRate, startTime, autoplay) => {
+  const useServerPlaybackRate = async (session, playbackRate, startTime, autoplay, options = {}) => {
     if (!(await hasFfmpeg())) {
       throw new CastServiceError(409, "playbackRateUnsupported", "投屏设备不支持倍速，且 Windows 服务端未检测到 FFmpeg。");
     }
@@ -173,6 +194,7 @@ export function createCastService(options) {
       startTime,
       autoplay,
       transcodedPlayback: { sourceStartTime: startTime, clockTime: startTime, clockUpdatedAt: now() },
+      stopFirst: options.stopFirst ?? true,
     });
     session.playbackRate = playbackRate;
     session.playbackRateMode = "server";
@@ -180,13 +202,15 @@ export function createCastService(options) {
     delete session.errorCode;
   };
 
-  const useDirectPlayback = async (session, startTime, autoplay) => {
+  const useDirectPlayback = async (session, startTime, autoplay, options = {}) => {
     const token = gateway.register({ ...session.source, durationSeconds: session.sourceDuration || undefined });
+    const mediaUrl = gateway.getUrl(token, session.localAddress);
+    const viaUrl = options.viaUrl === true;
     await replaceMediaToken(session, token, {
       title: session.title,
-      url: gateway.getUrl(token, session.localAddress),
+      url: viaUrl ? `${mediaUrl}?seg=${options.segmentIndex ?? 0}&t=${startTime.toFixed(3)}` : mediaUrl,
       contentType: session.source.contentType,
-    }, { startTime, autoplay, transcodedPlayback: null });
+    }, { startTime, autoplay, transcodedPlayback: null, stopFirst: options.stopFirst ?? false, skipSeek: viaUrl });
     session.playbackRate = 1;
     session.playbackRateMode = "device";
     session.canSetPlaybackRate = true;
@@ -228,7 +252,14 @@ export function createCastService(options) {
       const localAddress = (options.selectLocalAddress ?? selectLocalAddressForRemote)(device.address);
       if (!localAddress) throw new CastServiceError(409, "noNetworkInterface", "没有找到可连接该设备的本机局域网地址。");
       await gateway.start();
-      const token = gateway.register({ ...source, durationSeconds: Number(payload?.duration) || undefined });
+      // 挂机首段也用"起点写进 URL"：有索引的容器直接由网关从起点出流，
+      // 起播时不必再补一次 Seek（那次 Seek 正是电视端转圈的来源）。
+      const idleStartViaUrl = Boolean(idleItems && urlStartExtensions.has(path.extname(source.filePath).toLowerCase()));
+      const token = gateway.register({
+        ...source,
+        durationSeconds: Number(payload?.duration) || undefined,
+        ...(idleStartViaUrl ? { segmentIndex: idleIndex, seekableSeconds: currentTime } : {}),
+      });
       const mediaUrl = gateway.getUrl(token, localAddress);
       const transport = createTransport(device);
       const title = String(payload?.title || payload?.relativePath || "影片");
@@ -257,7 +288,11 @@ export function createCastService(options) {
       sessions.set(session.id, session);
       try {
         await enqueue(session, async () => {
-          await transport.setMedia({ title, url: mediaUrl, contentType: source.contentType });
+          await transport.setMedia({
+            title,
+            url: idleStartViaUrl ? `${mediaUrl}?seg=${idleIndex}&t=${currentTime.toFixed(3)}` : mediaUrl,
+            contentType: source.contentType,
+          });
           try {
             await transport.play(session.playbackRate);
             if (session.playbackRate !== 1 && !(await deviceAppliedPlaybackRate(session, session.playbackRate))) {
@@ -271,7 +306,8 @@ export function createCastService(options) {
             }
             throw error;
           }
-          if (currentTime >= 1) await transport.seek(currentTime);
+          // URL 起点已经带上了播放位置，只有退回"整段供给"时才需要补 Seek。
+          if (currentTime >= 1 && !idleStartViaUrl) await transport.seek(currentTime);
           if (payload?.autoplay === false) await transport.pause();
           session.state = payload?.autoplay === false ? "paused" : "casting";
           session.lastUpdatedAt = Date.now();
@@ -283,14 +319,29 @@ export function createCastService(options) {
             pause: async () => { await transport.pause(); session.state = "paused"; },
             load: async (item, autoplay) => {
               const source = await resolveSource(item);
-              const token = gateway.register({ ...source, durationSeconds: item.duration || undefined });
-              await replaceMediaToken(session, token, { title: item.title, url: gateway.getUrl(token, localAddress), contentType: source.contentType },
-                { startTime: item.startTime, autoplay, transcodedPlayback: null });
+              // 有索引的容器（MP4/MOV）把片段起点写进 URL：网关直接从该位置出流，
+              // 换段就不用再补一次 Seek。其它容器回退到"播起来再 Seek"。
+              const viaUrl = urlStartExtensions.has(path.extname(source.filePath).toLowerCase());
+              const startPosition = viaUrl ? item.startTime : session.currentTime;
+              const token = gateway.register({
+                ...source,
+                durationSeconds: item.duration || undefined,
+                segmentIndex: session.idle.state.index,
+                seekableSeconds: viaUrl ? item.startTime : null,
+              });
+              await replaceMediaToken(session, token, {
+                title: item.title,
+                url: viaUrl
+                  ? `${gateway.getUrl(token, localAddress)}?seg=${session.idle.state.index}&t=${item.startTime.toFixed(3)}`
+                  : gateway.getUrl(token, localAddress),
+                contentType: source.contentType,
+              }, { startTime: item.startTime, autoplay, transcodedPlayback: null, skipSeek: viaUrl });
               session.source = source;
               session.sourceDuration = item.duration;
               session.duration = item.duration;
               session.title = item.title;
               session.videoId = item.videoId;
+              return { startPosition, urlStart: viaUrl };
             },
           });
           session.idle.state.paused = payload.autoplay === false;
