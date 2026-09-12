@@ -161,3 +161,91 @@ test("creates, controls, polls, and stops a DLNA session", async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("starts enhanced playback, preserves it across restarts, and keeps server speed when disabled", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "cast-enhanced-service-"));
+  await writeFile(path.join(directory, "movie.mp4"), "media");
+  const registrations = [];
+  const revoked = [];
+  let tokenIndex = 0;
+  let now = 1_000;
+  const gateway = {
+    async start() { return 3002; },
+    register() { tokenIndex += 1; return { id: `token-${tokenIndex}`, path: `/cast/media/${tokenIndex}` }; },
+    registerTranscoded(input) {
+      registrations.push(input);
+      tokenIndex += 1;
+      return { id: `token-${tokenIndex}`, path: `/cast/media/${tokenIndex}.ts` };
+    },
+    getUrl(token, address) { return `http://${address}:3002${token.path}`; },
+    revoke(id) { revoked.push(id); },
+    extend() {},
+    async close() {},
+  };
+  const transport = {
+    async setMedia() {}, async play() {}, async pause() {}, async stop() {}, async seek() {},
+    async getStatus() { return "PLAYING"; },
+    async getPosition() { return { currentTime: 0, duration: 120 }; },
+    async getVolume() { return null; },
+  };
+  const service = createCastService({
+    compatibleMediaRoot: directory,
+    gateway,
+    loadConfig: async () => ({ media: { roots: [{ id: "root", path: directory, source: "local" }] } }),
+    discoverDevices: async () => [{ id: "tv", name: "TV", address: "192.168.1.20", expiresAt: Date.now() + 60_000, avTransport: {} }],
+    createTransport: () => transport,
+    hasFfmpeg: async () => true,
+    loadEnhancementCapabilities: async () => ({
+      available: true,
+      encoders: { hevc: true, h264: true },
+      profiles: { general: { available: true }, anime: { available: true } },
+    }),
+    prepareEnhancementShaderPaths: async () => ({ general: "D:\\app\\general.hook", anime: "D:\\app\\anime.hook" }),
+    probeMedia: async () => ({ streams: [{ codec_type: "video", width: 1920, height: 1080, avg_frame_rate: "60/1", pix_fmt: "yuv420p" }] }),
+    now: () => now,
+    selectLocalAddress: () => "192.168.1.2",
+  });
+
+  try {
+    await service.discover();
+    const session = await service.createSession({
+      deviceId: "tv", rootId: "root", relativePath: "movie.mp4", videoId: "video", duration: 120,
+      currentTime: 12, playbackRate: 1, autoplay: true, mediaMode: "general", enhance: { mode: "auto" },
+    });
+    assert.equal(session.enhance.active, true);
+    assert.equal(session.enhance.profile, "general");
+    assert.equal(session.enhance.targetHeight, 1440);
+    assert.equal(registrations[0].enhance.encoder, "hevc");
+    assert.equal(registrations[0].startTime, 12);
+    registrations[0].onProgress({ speed: 2.1, bitrate: 13_500 });
+    assert.equal(service.listSessions().sessions[0].enhance.bitrate, 13.5);
+
+    now += 2_000;
+    await service.command(session.id, { command: "seek", time: 30 });
+    assert.equal(registrations.at(-1).enhance.profile, "general");
+    await service.command(session.id, { command: "setPlaybackRate", playbackRate: 2 });
+    assert.equal(registrations.at(-1).playbackRate, 2);
+    assert.equal(registrations.at(-1).enhance.profile, "general");
+
+    const disabled = await service.command(session.id, { command: "setEnhancement", mode: "off" });
+    assert.equal(disabled.enhance.active, false);
+    assert.equal(disabled.playbackRateMode, "server");
+    assert.equal(registrations.at(-1).playbackRate, 2);
+    assert.equal(registrations.at(-1).enhance, undefined);
+
+    const enabled = await service.command(session.id, { command: "setEnhancement", mode: "general" });
+    assert.equal(enabled.enhance.active, true);
+    assert.equal(registrations.at(-1).enhance.profile, "general");
+    assert.ok(revoked.length >= 4);
+
+    registrations.at(-1).onExit({ expected: false, code: 1, diagnostics: ["encoder failed"] });
+    await new Promise((resolve) => setImmediate(resolve));
+    const degraded = await service.getSession(session.id);
+    assert.equal(degraded.enhance.active, false);
+    assert.equal(degraded.enhance.degradedReason, "transcodeFailed");
+    assert.equal(degraded.errorCode, "enhanceDegraded");
+  } finally {
+    await service.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

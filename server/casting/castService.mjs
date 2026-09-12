@@ -9,9 +9,37 @@ import { createCastMediaGateway } from "./castMediaGateway.mjs";
 import { discoverDlnaDevices } from "./dlnaDiscovery.mjs";
 import { createDlnaTransport } from "./dlnaTransport.mjs";
 import { selectDefaultLocalAddress, selectLocalAddressForRemote } from "./networkInterfaces.mjs";
+import { createCastEnhancementPlan } from "./castPlaybackTranscoder.mjs";
 
 /** 容器有可靠索引、网关能从 URL 起点直接出流的扩展名；其它容器仍走"播起来再 Seek"。 */
 const urlStartExtensions = new Set([".mp4", ".m4v", ".mov"]);
+const enhancementModes = new Set(["off", "auto", "anime", "general"]);
+
+function parseFrameRate(value) {
+  const text = String(value || "");
+  const [numerator, denominator = "1"] = text.split("/");
+  const fps = Number(numerator) / Number(denominator);
+  return Number.isFinite(fps) && fps > 0 ? fps : 0;
+}
+
+function castVideoProbe(rawProbe) {
+  const video = rawProbe?.streams?.find((stream) => stream.codec_type === "video");
+  if (!video) return null;
+  return {
+    width: Number(video.width) || 0,
+    height: Number(video.height) || 0,
+    displayWidth: Number(video.width) || 0,
+    displayHeight: Number(video.height) || 0,
+    fps: parseFrameRate(video.avg_frame_rate || video.r_frame_rate),
+    pixelFormat: String(video.pix_fmt || ""),
+    colorTransfer: String(video.color_transfer || ""),
+  };
+}
+
+function requestedEnhancementMode(value) {
+  const mode = typeof value === "string" ? value : value?.mode;
+  return enhancementModes.has(mode) ? mode : "off";
+}
 
 export class CastServiceError extends Error {
   constructor(status, code, message) {
@@ -67,6 +95,7 @@ function publicSession(session) {
     startedAt: session.startedAt ?? session.lastUpdatedAt,
     ...(session.idle ? { idle: session.idle.state } : {}),
     ...(session.continuousReason ? { continuousReason: session.continuousReason } : {}),
+    ...(session.enhance ? { enhance: session.enhance } : {}),
     ...(session.errorCode ? { errorCode: session.errorCode } : {}),
   };
 }
@@ -76,6 +105,9 @@ export function createCastService(options) {
   const gateway = options.gateway ?? createCastMediaGateway({ port: options.gatewayPort ?? 3002 });
   const createTransport = options.createTransport ?? createDlnaTransport;
   const hasFfmpeg = options.hasFfmpeg ?? (async () => true);
+  const probeMedia = options.probeMedia ?? (async () => null);
+  const loadEnhancementCapabilities = options.loadEnhancementCapabilities ?? (async () => ({ available: false, reason: "enhanceUnsupported", encoders: {}, profiles: {} }));
+  const prepareEnhancementShaderPaths = options.prepareEnhancementShaderPaths ?? (async () => ({}));
   const startupGraceMs = options.startupGraceMs ?? 15_000;
   const now = options.now ?? Date.now;
   const devices = new Map();
@@ -83,11 +115,54 @@ export function createCastService(options) {
   const stopIdleTimer = (session) => { if (session.idleTimer) clearInterval(session.idleTimer); session.idleTimer = null; };
   let discoveryPromise = null;
   let ffmpegAvailable = null;
+  let enhancementOwnerSessionId = null;
 
   /** ffmpeg 探测只在第一次需要时做一次；连续流模式必须依赖它。 */
   const ffmpegReady = async () => {
     if (ffmpegAvailable === null) ffmpegAvailable = Promise.resolve(hasFfmpeg()).then(Boolean, () => false);
     return ffmpegAvailable;
+  };
+
+  const resolveEnhancement = async ({ sessionId, source, mode, mediaMode, mediaProbe = null }) => {
+    if (mode === "off") return { plan: null, state: { active: false, requestedMode: "off" }, mediaProbe };
+    if (enhancementOwnerSessionId && enhancementOwnerSessionId !== sessionId) {
+      return { plan: null, state: { active: false, requestedMode: mode, degradedReason: "enhanceBusy" }, mediaProbe };
+    }
+    const capabilities = await loadEnhancementCapabilities();
+    if (!capabilities.available) {
+      return { plan: null, state: { active: false, requestedMode: mode, degradedReason: capabilities.reason || "enhanceUnsupported" }, mediaProbe };
+    }
+    const profile = mode === "auto" ? (mediaMode === "anime" ? "anime" : "general") : mode;
+    if (!capabilities.profiles?.[profile]?.available) {
+      return { plan: null, state: { active: false, requestedMode: mode, profile, degradedReason: "enhanceUnsupported" }, mediaProbe };
+    }
+    const probe = mediaProbe ?? castVideoProbe(await probeMedia(source.filePath).catch(() => null));
+    const shaderPaths = await prepareEnhancementShaderPaths();
+    const plan = createCastEnhancementPlan({
+      ...probe,
+      profile,
+      encoder: capabilities.encoders?.hevc ? "hevc" : "h264",
+      shaderPath: shaderPaths[profile],
+    });
+    if (!plan.available) {
+      return { plan: null, state: { active: false, requestedMode: mode, profile, degradedReason: plan.reason }, mediaProbe: probe };
+    }
+    return {
+      plan,
+      mediaProbe: probe,
+      state: {
+        active: true,
+        requestedMode: mode,
+        profile: plan.profile,
+        targetWidth: plan.targetWidth,
+        targetHeight: plan.targetHeight,
+        encoder: plan.encoder,
+      },
+    };
+  };
+
+  const releaseEnhancement = (session) => {
+    if (enhancementOwnerSessionId === session.id) enhancementOwnerSessionId = null;
   };
 
   /** 连续流模式下推给客户端的挂机状态：队列位置由"本条流内的秒数"反推，口径与逐段模式一致。 */
@@ -521,29 +596,84 @@ export function createCastService(options) {
     gateway.revoke(previousTokenId);
   };
 
-  const useServerPlaybackRate = async (session, playbackRate, startTime, autoplay, options = {}) => {
+  const startServerTranscodedPlayback = async (session, {
+    playbackRate = 1,
+    startTime,
+    autoplay,
+    enhance = null,
+    stopFirst = true,
+  }) => {
     if (!(await hasFfmpeg())) {
       throw new CastServiceError(409, "playbackRateUnsupported", "投屏设备不支持倍速，且 Windows 服务端未检测到 FFmpeg。");
     }
-    const token = gateway.registerTranscoded({
-      filePath: session.source.filePath,
-      startTime,
-      playbackRate,
-    });
-    await replaceMediaToken(session, token, {
-      title: session.title,
-      url: gateway.getUrl(token, session.localAddress),
-      contentType: "video/mp2t",
-    }, {
-      startTime,
-      autoplay,
-      transcodedPlayback: { sourceStartTime: startTime, clockTime: startTime, clockUpdatedAt: now() },
-      stopFirst: options.stopFirst ?? true,
-    });
+    if (enhance) enhancementOwnerSessionId = session.id;
+    const processStartedAt = now();
+    let token;
+    try {
+      const transcodeInput = {
+        filePath: session.source.filePath,
+        startTime,
+        playbackRate,
+      };
+      if (enhance) Object.assign(transcodeInput, {
+        enhance,
+        onProgress: (progress) => {
+          if (!enhance || session.tokenId !== token?.id) return;
+          session.enhance = {
+            ...session.enhance,
+            active: true,
+            ...(progress.speed === undefined ? {} : { speed: progress.speed }),
+            ...(progress.bitrate === undefined ? {} : { bitrate: progress.bitrate / 1000 }),
+            elapsedSeconds: Math.max(0, (now() - processStartedAt) / 1000),
+          };
+          session.lastUpdatedAt = now();
+        },
+        onExit: (result) => {
+          if (result.expected || session.tokenId !== token?.id || !sessions.has(session.id)) return;
+          void enqueue(session, async () => {
+            const position = await readLogicalPosition(session).catch(() => ({ currentTime: session.currentTime }));
+            await useDirectPlayback(session, position.currentTime, session.state !== "paused");
+            session.enhance = { ...session.enhance, active: false, degradedReason: "transcodeFailed" };
+            session.errorCode = "enhanceDegraded";
+            session.lastUpdatedAt = now();
+          }).catch(() => {
+            releaseEnhancement(session);
+            session.state = "error";
+            session.errorCode = "enhanceDegraded";
+          });
+        },
+      });
+      token = gateway.registerTranscoded(transcodeInput);
+      await replaceMediaToken(session, token, {
+        title: session.title,
+        url: gateway.getUrl(token, session.localAddress),
+        contentType: "video/mp2t",
+      }, {
+        startTime,
+        autoplay,
+        transcodedPlayback: { sourceStartTime: startTime, clockTime: startTime, clockUpdatedAt: now() },
+        stopFirst,
+      });
+    } catch (error) {
+      if (enhance) releaseEnhancement(session);
+      throw error;
+    }
     session.playbackRate = playbackRate;
     session.playbackRateMode = "server";
     session.canSetPlaybackRate = true;
+    session.enhancementPlan = enhance;
+    if (enhance) session.enhance = { ...session.enhance, active: true, elapsedSeconds: 0 };
     delete session.errorCode;
+  };
+
+  const useServerPlaybackRate = async (session, playbackRate, startTime, autoplay, options = {}) => {
+    await startServerTranscodedPlayback(session, {
+      playbackRate,
+      startTime,
+      autoplay,
+      enhance: session.enhancementPlan,
+      stopFirst: options.stopFirst ?? true,
+    });
   };
 
   const useDirectPlayback = async (session, startTime, autoplay, options = {}) => {
@@ -558,6 +688,8 @@ export function createCastService(options) {
     session.playbackRate = 1;
     session.playbackRateMode = "device";
     session.canSetPlaybackRate = true;
+    session.enhancementPlan = null;
+    releaseEnhancement(session);
     delete session.errorCode;
   };
 
@@ -593,8 +725,31 @@ export function createCastService(options) {
         throw new CastServiceError(400, "internalError", "倍速值无效。");
       }
       const source = await resolveSource(payload ?? {});
+      const sessionId = randomUUID();
+      const enhanceMode = idleItems ? "off" : requestedEnhancementMode(payload?.enhance);
+      let resolvedEnhancement = await resolveEnhancement({
+        sessionId,
+        source,
+        mode: enhanceMode,
+        mediaMode: payload?.mediaMode,
+      });
+      // 检查与占用必须在同一个同步片段内完成：两个并发请求可能同时完成前面的异步能力探测。
+      if (resolvedEnhancement.plan) {
+        if (enhancementOwnerSessionId && enhancementOwnerSessionId !== sessionId) {
+          resolvedEnhancement = {
+            ...resolvedEnhancement,
+            plan: null,
+            state: { ...resolvedEnhancement.state, active: false, degradedReason: "enhanceBusy" },
+          };
+        } else {
+          enhancementOwnerSessionId = sessionId;
+        }
+      }
       const localAddress = (options.selectLocalAddress ?? selectLocalAddressForRemote)(device.address);
-      if (!localAddress) throw new CastServiceError(409, "noNetworkInterface", "没有找到可连接该设备的本机局域网地址。");
+      if (!localAddress) {
+        if (enhancementOwnerSessionId === sessionId) enhancementOwnerSessionId = null;
+        throw new CastServiceError(409, "noNetworkInterface", "没有找到可连接该设备的本机局域网地址。");
+      }
       // 连续流模式：整条队列由服务端拼成一条流，电视全程只换一次 URI。
       // 任何一段取不到本机路径、或服务端没有 ffmpeg 时，退回逐段投屏。
       let continuousItems = null;
@@ -624,7 +779,7 @@ export function createCastService(options) {
       const transport = createTransport(device);
       const title = String(payload?.title || payload?.relativePath || "影片");
       const session = {
-        id: randomUUID(),
+        id: sessionId,
         device,
         transport,
         tokenId: token.id,
@@ -640,17 +795,32 @@ export function createCastService(options) {
         playbackRate,
         playbackRateMode: "device",
         transcodedPlayback: null,
+        enhancementPlan: resolvedEnhancement.plan,
+        enhance: resolvedEnhancement.state,
+        enhancementMediaProbe: resolvedEnhancement.mediaProbe,
+        mediaMode: payload?.mediaMode === "anime" ? "anime" : "general",
         canSetPlaybackRate: true,
         continuous: null,
         startedAt: Date.now(),
         lastUpdatedAt: Date.now(),
         startupDeadline: Date.now() + startupGraceMs,
         queue: Promise.resolve(),
+        ...(enhanceMode !== "off" && !resolvedEnhancement.plan ? { errorCode: "enhanceDegraded" } : {}),
       };
       sessions.set(session.id, session);
       try {
         await enqueue(session, async () => {
           if (continuous) return;
+          if (session.enhancementPlan) {
+            await startServerTranscodedPlayback(session, {
+              playbackRate: session.playbackRate,
+              startTime: currentTime,
+              autoplay: payload?.autoplay !== false,
+              enhance: session.enhancementPlan,
+              stopFirst: false,
+            });
+            return;
+          }
           await transport.setMedia({
             title,
             url: idleStartViaUrl ? `${mediaUrl}?seg=${idleIndex}&t=${currentTime.toFixed(3)}` : mediaUrl,
@@ -827,6 +997,7 @@ export function createCastService(options) {
         return publicSession(session);
       } catch (error) {
         sessions.delete(session.id);
+        releaseEnhancement(session);
         gateway.revoke(token.id);
         throw new CastServiceError(502, "mediaUnsupported", error instanceof Error ? error.message : "设备无法播放当前影片。");
       }
@@ -892,7 +1063,57 @@ export function createCastService(options) {
           return;
         }
         if (session.idle && (command === "seek" || command === "setPlaybackRate")) throw new CastServiceError(409, "seekUnsupported", "挂机模式请使用跳过片段，或退出后自由播放。");
-        if (command === "play") {
+        if ((session.idle || session.continuous) && command === "setEnhancement") {
+          throw new CastServiceError(409, "enhanceUnsupported", "挂机投屏增强将在第二阶段接入。");
+        }
+        if (command === "setEnhancement") {
+          const mode = requestedEnhancementMode(payload?.mode);
+          if (mode !== payload?.mode) throw new CastServiceError(400, "enhanceUnsupported", "投屏增强档位无效。");
+          const position = await readLogicalPosition(session).catch(() => ({ currentTime: session.currentTime }));
+          const wasPlaying = session.state !== "paused";
+          if (mode === "off") {
+            session.enhancementPlan = null;
+            if (session.playbackRate === 1) await useDirectPlayback(session, position.currentTime, wasPlaying);
+            else await startServerTranscodedPlayback(session, {
+              playbackRate: session.playbackRate,
+              startTime: position.currentTime,
+              autoplay: wasPlaying,
+              enhance: null,
+            });
+            releaseEnhancement(session);
+            session.enhance = { active: false, requestedMode: "off" };
+            delete session.errorCode;
+          } else {
+            const previousPlan = session.enhancementPlan;
+            const previousState = session.enhance;
+            const resolved = await resolveEnhancement({
+              sessionId: session.id,
+              source: session.source,
+              mode,
+              mediaMode: session.mediaMode,
+              mediaProbe: session.enhancementMediaProbe,
+            });
+            if (!resolved.plan) {
+              throw new CastServiceError(409, "enhanceUnsupported", `当前影片无法启用投屏增强：${resolved.state.degradedReason}`);
+            }
+            enhancementOwnerSessionId = session.id;
+            session.enhance = resolved.state;
+            try {
+              await startServerTranscodedPlayback(session, {
+                playbackRate: session.playbackRate,
+                startTime: position.currentTime,
+                autoplay: wasPlaying,
+                enhance: resolved.plan,
+              });
+              session.enhancementMediaProbe = resolved.mediaProbe;
+            } catch (error) {
+              session.enhancementPlan = previousPlan;
+              session.enhance = previousState;
+              if (!previousPlan) releaseEnhancement(session);
+              throw error;
+            }
+          }
+        } else if (command === "play") {
           session.pausedByUser = false;
           try {
             await session.transport.play(session.transcodedPlayback ? 1 : session.playbackRate);
@@ -927,7 +1148,7 @@ export function createCastService(options) {
           const wasPlaying = session.state !== "paused";
           if (session.transcodedPlayback) {
             const position = await readLogicalPosition(session).catch(() => ({ currentTime: session.currentTime }));
-            if (playbackRate === 1) await useDirectPlayback(session, position.currentTime, wasPlaying);
+            if (playbackRate === 1 && !session.enhancementPlan) await useDirectPlayback(session, position.currentTime, wasPlaying);
             else await useServerPlaybackRate(session, playbackRate, position.currentTime, wasPlaying);
           } else if (session.state !== "paused") {
             try {
@@ -967,6 +1188,7 @@ export function createCastService(options) {
         remoteStopConfirmed = false;
       });
       sessions.delete(id);
+      releaseEnhancement(session);
       gateway.revoke(session.tokenId);
       // 连续流是懒起的：电视可能还没来拉流，revoke 停不到它，必须显式收一次。
       await session.continuous?.stop?.().catch(() => undefined);
@@ -998,6 +1220,7 @@ export function createCastService(options) {
       await Promise.allSettled(Array.from(sessions.values()).map((session) => enqueue(session, () => session.transport.stop())));
       await Promise.allSettled(Array.from(sessions.values()).map((session) => session.continuous?.stream?.close?.()));
       sessions.clear();
+      enhancementOwnerSessionId = null;
       await gateway.close();
     },
   };

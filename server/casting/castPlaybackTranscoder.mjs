@@ -179,13 +179,16 @@ export function createFfmpegProgressParser({ onProgress = () => {}, onDiagnostic
 }
 
 export function createCastPlaybackTranscodeStream(input, options = {}) {
+  const onProgress = options.onProgress ?? input.onProgress;
+  const onDiagnostic = options.onDiagnostic ?? input.onDiagnostic;
+  const onExit = options.onExit ?? input.onExit;
   const diagnostics = [];
   const progressParser = createFfmpegProgressParser({
-    onProgress: options.onProgress,
+    onProgress,
     onDiagnostic: (line) => {
       diagnostics.push(line);
       if (diagnostics.length > 20) diagnostics.shift();
-      options.onDiagnostic?.(line);
+      onDiagnostic?.(line);
     },
   });
   const child = (options.spawnImpl ?? spawn)(
@@ -201,7 +204,7 @@ export function createCastPlaybackTranscodeStream(input, options = {}) {
   const reportExit = (result) => {
     if (exitReported) return;
     exitReported = true;
-    options.onExit?.(result);
+    onExit?.(result);
   };
   const close = () => {
     if (closeRequested || finished) return;

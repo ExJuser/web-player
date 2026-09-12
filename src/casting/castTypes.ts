@@ -19,6 +19,8 @@ export type CastErrorCode =
   | "mediaUnsupported"
   | "seekUnsupported"
   | "playbackRateUnsupported"
+  | "enhanceUnsupported"
+  | "enhanceDegraded"
   | "connectionTimeout"
   | "remoteDisconnected"
   | "mediaMissing"
@@ -55,6 +57,19 @@ export type CastSession = {
   volume: number | null;
   playbackRate: number;
   playbackRateMode?: "device" | "server";
+  enhance?: {
+    active: boolean;
+    requestedMode: CastEnhancementMode;
+    profile?: "anime" | "general";
+    targetWidth?: number;
+    targetHeight?: number;
+    encoder?: "hevc" | "h264";
+    speed?: number;
+    /** FFmpeg 输出码率，单位 Mbps；不是链路可用带宽。 */
+    bitrate?: number;
+    elapsedSeconds?: number;
+    degradedReason?: string;
+  };
   canSeek: boolean;
   canPause: boolean;
   canSetVolume: boolean;
@@ -64,6 +79,8 @@ export type CastSession = {
   lastUpdatedAt: number;
   errorCode?: CastErrorCode;
 };
+
+export type CastEnhancementMode = "off" | "auto" | "anime" | "general";
 
 export type CastDiscoveryResponse = {
   devices: CastDevice[];
@@ -84,6 +101,8 @@ export type StartDlnaCastRequest = {
   currentTime: number;
   playbackRate: number;
   autoplay: boolean;
+  mediaMode?: "anime" | "general";
+  enhance?: { mode: CastEnhancementMode };
 };
 
 export type CastMediaToken = {

@@ -1002,9 +1002,10 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     return ladaAvailablePromise;
   };
   const loadLadaCapabilities = createLadaCapabilitiesLoader(runProcess);
+  const prepareEnhancementShaderPaths = () => prepareCastEnhancementShaders({ projectRoot, cacheRoot: dataRoot });
   const loadCastEnhancementCapabilities = createCastEnhancementCapabilitiesLoader({
     runProcess,
-    prepareShaderPaths: () => prepareCastEnhancementShaders({ projectRoot, cacheRoot: dataRoot }),
+    prepareShaderPaths: prepareEnhancementShaderPaths,
   });
   const mediaProcessingTaskApi = createMediaProcessingTaskApi(createMediaProcessingTaskManager());
   const mediaRootsScanSnapshotTtlMs = 60_000;
@@ -1020,6 +1021,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           compatibleMediaRoot,
           gatewayPort,
           hasFfmpeg: async () => (await getTools()).ffmpeg,
+          probeMedia: (filePath) => probeMediaFile(runProcess, filePath),
+          loadEnhancementCapabilities: loadCastEnhancementCapabilities,
+          prepareEnhancementShaderPaths,
           loadConfig: loadAppConfig,
           onPlaybackActivity: () => { lastPlaybackActivityAt = Date.now(); },
         });

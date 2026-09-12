@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const animeShaderFiles = [
-  "Anime4K_Upscale_Denoise_CNN_x2_S.glsl",
+  "Anime4K_Denoise_Bilateral_Mode.glsl",
   "Anime4K_Restore_CNN_S.glsl",
   "Anime4K_Upscale_CNN_x2_S.glsl",
 ];
@@ -33,4 +33,3 @@ export async function prepareCastEnhancementShaders({
     anime: animePath,
   };
 }
-

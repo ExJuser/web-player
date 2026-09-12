@@ -255,7 +255,7 @@ export function createCastMediaGateway(options = {}) {
         path: `/cast/media/${secret}`,
       };
     },
-    registerTranscoded({ filePath, startTime, playbackRate, ttlMs = 10 * 60 * 1000 }) {
+    registerTranscoded({ filePath, startTime, playbackRate, enhance = null, onProgress, onExit, ttlMs = 10 * 60 * 1000 }) {
       const id = randomUUID();
       const secret = randomBytes(24).toString("base64url");
       const expiresAt = Date.now() + ttlMs;
@@ -266,7 +266,14 @@ export function createCastMediaGateway(options = {}) {
         expiresAt,
         activeStreams: new Set(),
         nextSendAt: 0,
-        transcode: { filePath, startTime, playbackRate },
+        transcode: {
+          filePath,
+          startTime,
+          playbackRate,
+          ...(enhance ? { enhance } : {}),
+          ...(onProgress ? { onProgress } : {}),
+          ...(onExit ? { onExit } : {}),
+        },
       });
       return { id, secret, expiresAt, path: `/cast/media/${secret}.ts` };
     },

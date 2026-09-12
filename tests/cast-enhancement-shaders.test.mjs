@@ -6,7 +6,7 @@ import { prepareCastEnhancementShaders } from "../server/casting/castEnhancement
 
 test("builds the Anime4K S chain in the documented order and reuses an identical cache", async () => {
   const files = new Map([
-    [path.join("project", "assets", "shaders", "anime4k", "Anime4K_Upscale_Denoise_CNN_x2_S.glsl"), "denoise\n"],
+    [path.join("project", "assets", "shaders", "anime4k", "Anime4K_Denoise_Bilateral_Mode.glsl"), "denoise\n"],
     [path.join("project", "assets", "shaders", "anime4k", "Anime4K_Restore_CNN_S.glsl"), "restore\n"],
     [path.join("project", "assets", "shaders", "anime4k", "Anime4K_Upscale_CNN_x2_S.glsl"), "upscale\n"],
   ]);
@@ -32,4 +32,3 @@ test("builds the Anime4K S chain in the documented order and reuses an identical
   assert.equal(writes[0][1], "denoise\n\nrestore\n\nupscale\n");
   assert.equal(renames.length, 1);
 });
-
