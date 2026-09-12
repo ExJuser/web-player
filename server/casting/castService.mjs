@@ -220,8 +220,24 @@ export function createCastService(options) {
       runner.hasReportedPosition = false;
       runner.positionClockAt = now();
       runner.positionClockPlaying = false;
-      // ffmpeg 在电视真正拉流时才启动（网关负责懒起流），避免"电视没请求"时白跑进程。
-      const token = gateway.registerStream({
+      // 电视进度条需要媒体文件自身的时长索引与 Range；DIDL duration 无法替代它们。
+      const prepared = runner.stream.prepareMedia ? await runner.stream.prepareMedia({ index: startIndex }) : null;
+      if (prepared?.failed) return { ok: false, reason: prepared.reason, failedIndex: startIndex };
+      if (prepared) {
+        runner.runEndIndex = prepared.endIndex;
+        rebuildTimeline(prepared.indices, startIndex);
+        await runner.stop?.().catch(() => undefined);
+        runner.stop = prepared.stop;
+        for (const entry of runner.stream.status?.() ?? []) {
+          if (entry.state !== "failed" || entry.index < startIndex || entry.index >= runner.runEndIndex) continue;
+          const key = `${entry.index}:${entry.detail}`;
+          if (runner.noticedKeys.has(key)) continue;
+          runner.noticedKeys.add(key);
+          notice(runner.items[entry.index]?.title, `片段无法准备，已跳过：${entry.detail || "未知原因"}`);
+        }
+      }
+      const token = prepared ? gateway.register({ filePath: prepared.filePath, contentType: prepared.contentType,
+        durationSeconds: prepared.durationSeconds || runner.timeline.totalSeconds }) : gateway.registerStream({
         contentType: "video/mp2t",
         durationSeconds: runner.timeline.totalSeconds,
         open: async ({ reconnected } = {}) => {
@@ -281,11 +297,12 @@ export function createCastService(options) {
         await replaceMediaToken(session, token, {
           title: session.title,
           url: gateway.getUrl(token, session.localAddress),
-          contentType: "video/mp2t",
-          durationSeconds: runner.timeline.totalSeconds,
+          contentType: prepared?.contentType || "video/mp2t",
+          durationSeconds: prepared?.durationSeconds || runner.timeline.totalSeconds,
         }, { startTime: 0, autoplay: !session.pausedByUser, transcodedPlayback: null, stopFirst: Boolean(previousTokenId) });
       } catch (error) {
         gateway.revoke(token.id);
+        if (prepared) await prepared.stop().catch(() => undefined);
         return { ok: false, reason: error instanceof Error ? error.message : "电视无法播放连续流" };
       }
       gateway.revoke(previousTokenId);
@@ -663,7 +680,9 @@ export function createCastService(options) {
             await runner.stop?.().catch(() => undefined);
             throw new CastServiceError(502, "mediaUnsupported", `连续投屏起流失败：${started.reason}`);
           }
-          session.continuousReason = "单流连播：整条队列只 SetAVTransportURI 一次，换段在服务端流内完成";
+          session.continuousReason = runner.stream.prepareMedia
+            ? "分批连播：已就绪片段封装为带时长索引的 MP4，批次内连续播放"
+            : "单流连播：整条队列只 SetAVTransportURI 一次，换段在服务端流内完成";
           if (payload?.autoplay === false) await enqueue(session, () => transport.pause()).catch(() => undefined);
           session.idle = { state: continuousIdleState(session) };
           session.idleTimer = setInterval(() => {

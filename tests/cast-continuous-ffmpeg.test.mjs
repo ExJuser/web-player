@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import { createContinuousCastStream } from "../server/casting/castContinuousStream.mjs";
+import { createCastMediaGateway } from "../server/casting/castMediaGateway.mjs";
 
 const runFfmpeg = (args) => new Promise((resolve, reject) => {
   const child = spawn("ffmpeg", args, { windowsHide: true, shell: false, stdio: ["ignore", "ignore", "pipe"] });
@@ -13,6 +14,47 @@ const runFfmpeg = (args) => new Promise((resolve, reject) => {
   child.stderr?.on("data", (chunk) => { detail = `${detail}${chunk}`.slice(-400); });
   child.once("error", reject);
   child.once("close", (code) => (code === 0 ? resolve() : reject(new Error(detail || `ffmpeg exited with ${code}`))));
+});
+
+test("idle cast prepares an indexed MP4 with a real duration and byte-range access", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "cast-indexed-"));
+  const gateway = createCastMediaGateway({ host: "127.0.0.1", port: 0 });
+  const stream = createContinuousCastStream({ segmentCacheRoot: path.join(directory, "segments"), readyTimeoutMs: 30000 });
+  try {
+    const source = path.join(directory, "source.mp4");
+    await runFfmpeg(sourceArgs(source, 440, "h264"));
+    await stream.plan([cut(source, 0, 3), cut(source, 3, 6)]);
+    for (const index of [0, 1]) assert.equal((await stream.waitForSegment(index)).ok, true);
+    const prepared = await stream.prepareMedia({ index: 0 });
+    assert.equal(prepared.failed, undefined, prepared.reason);
+    assert.deepEqual(prepared.indices, [0, 1]);
+    const bytes = await readFile(prepared.filePath);
+    assert.equal(bytes.toString("ascii", 4, 8), "ftyp");
+    assert.ok(bytes.indexOf("moov") > 0 && bytes.indexOf("moov") < bytes.indexOf("mdat"), "时长和索引必须位于文件头");
+    assert.ok(prepared.durationSeconds >= 5.5 && prepared.durationSeconds < 8);
+    const decoded = await captureFfmpeg(["-v", "error", "-i", prepared.filePath, "-f", "null", "-"]);
+    assert.equal(decoded.code, 0, decoded.detail);
+    assert.equal(decoded.detail.trim(), "");
+    await gateway.start();
+    const token = gateway.register(prepared);
+    const url = gateway.getUrl(token, "127.0.0.1");
+    const head = await fetch(url, { method: "HEAD" });
+    assert.equal(head.headers.get("content-type"), "video/mp4");
+    assert.equal(Number(head.headers.get("content-length")), bytes.length);
+    assert.equal(head.headers.get("accept-ranges"), "bytes");
+    for (const range of [`bytes=0-63`, `bytes=${bytes.length - 64}-`]) {
+      const response = await fetch(url, { headers: { Range: range } });
+      assert.equal(response.status, 206);
+      assert.equal((await response.arrayBuffer()).byteLength, 64);
+    }
+    gateway.revoke(token.id);
+    await prepared.stop();
+    await assert.rejects(stat(prepared.filePath), { code: "ENOENT" });
+  } finally {
+    await gateway.close();
+    await stream.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 /** 保留 ffmpeg 的完整错误输出：解码检查要靠它判断码流有没有坏。 */

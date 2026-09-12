@@ -152,6 +152,13 @@ export function createCastConcatStreamArgs({ listPath }) {
   ];
 }
 
+export function createCastConcatFileArgs({ listPath, outputPath }) {
+  return ["-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts",
+    "-f", "concat", "-safe", "0", "-i", listPath,
+    "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
+    "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", "-f", "mp4", outputPath];
+}
+
 const concatQuote = (value) => String(value).replaceAll("'", "'\\''");
 
 export function renderConcatList(paths) {
@@ -424,16 +431,26 @@ export function createContinuousCastStream(options) {
      * 返回 `{ stream, stop, firstIndex, endIndex, indices }`；起点段切不出来时返回
      * `{ failed: true, reason }`，调用方应换下一段重试。
      */
-    async run({ index = 0 } = {}) {
+    async prepareMedia({ index = 0 } = {}) {
+      return this.run({ index, asFile: true });
+    },
+    async run({ index = 0, asFile = false } = {}) {
       const from = Math.max(0, Math.min(segments.length - 1, Math.floor(index) || 0));
       const first = await this.waitForSegment(from);
       if (!first.ok) return { failed: true, reason: first.reason, failedIndex: from };
       const usable = [];
       const indices = [];
       let endIndex = segments.length;
+      let preparedSeconds = 0;
       for (let cursor = from; cursor < segments.length; cursor += 1) {
         const segment = segments[cursor];
-        if (segment.state === "ready") { usable.push(segment); indices.push(cursor); continue; }
+        // 有限文件分批封装，避免已缓存整晚队列时复制出一个巨大的临时文件。
+        if (asFile && preparedSeconds >= 300) { endIndex = cursor; break; }
+        if (segment.state === "ready") {
+          usable.push(segment); indices.push(cursor);
+          preparedSeconds += segment.durationSeconds || (segment.item.endTime - segment.item.startTime);
+          continue;
+        }
         // 确定失败（切不出/编码转不动）的段直接排除，别让它挡住后面的段。
         if (segment.state === "failed") continue;
         // 还没切好：这一条流到这里为止，就绪后从它接着开新流。
@@ -447,6 +464,26 @@ export function createContinuousCastStream(options) {
       const listPath = path.join(directory, "segments.ffconcat");
       await writeFile(listPath, renderConcatList(usable.map((segment) => segment.filePath)));
       void prepareNext();
+      if (asFile) {
+        const filePath = path.join(directory, "queue.mp4");
+        const cleanup = async () => { await rm(directory, { recursive: true, force: true }); };
+        try {
+          const result = await runFfmpeg(createCastConcatFileArgs({ listPath, outputPath: filePath }), { timeoutMessage: "投屏文件封装超时" });
+          if (!result.ok || closed) throw new Error(closed ? "投屏已停止" : result.detail);
+          const fileStat = await stat(filePath);
+          if (!fileStat.size) throw new Error("投屏文件为空");
+          const durationSeconds = await measureSegment({ filePath });
+          const stop = async () => {
+            if (activeStop === stop) activeStop = null;
+            await cleanup();
+          };
+          activeStop = stop;
+          return { filePath, contentType: "video/mp4", durationSeconds, stop, firstIndex: from, endIndex, indices };
+        } catch (error) {
+          await cleanup().catch(() => undefined);
+          return { failed: true, reason: error.message, failedIndex: from };
+        }
+      }
       const child = spawnImpl(ffmpegPath, createCastConcatStreamArgs({ listPath }), {
         windowsHide: true,
         shell: false,

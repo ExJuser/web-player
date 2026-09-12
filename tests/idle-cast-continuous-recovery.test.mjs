@@ -44,7 +44,7 @@ function createFakeStream(record, { indicesFor, segmentSeconds = 10, status = ()
 /** 电视端最小替身：只记命令，播放位置由用例直接摆。 */
 function createTransport(calls, position) {
   return {
-    async setMedia(media) { calls.media.push(media.url); calls.duration = media.durationSeconds; },
+    async setMedia(media) { calls.media.push(media.url); calls.duration = media.durationSeconds; calls.contentType = media.contentType; },
     async play() { calls.play += 1; },
     async pause() { calls.pause += 1; },
     async stop() { calls.stop += 1; },
@@ -56,7 +56,7 @@ function createTransport(calls, position) {
   };
 }
 
-async function createHarness({ items, indicesFor, segmentSeconds = 10, status, takeStreamErrors }) {
+async function createHarness({ items, indicesFor, segmentSeconds = 10, status, takeStreamErrors, indexed = false }) {
   const directory = await mkdtemp(path.join(tmpdir(), "cast-idle-recov-"));
   await Promise.all(mediaNames.map((name) => writeFile(path.join(directory, name), "media")));
   const record = { runs: [], runIndices: [], stops: 0, items: [] };
@@ -69,7 +69,15 @@ async function createHarness({ items, indicesFor, segmentSeconds = 10, status, t
     gateway,
     idlePollMs: 20,
     now: () => clock,
-    createContinuousStream: createFakeStream(record, { indicesFor, segmentSeconds, status, takeStreamErrors }),
+    createContinuousStream: () => {
+      const stream = createFakeStream(record, { indicesFor, segmentSeconds, status, takeStreamErrors })();
+      if (indexed) stream.prepareMedia = async ({ index }) => {
+        record.runs.push(index);
+        return { filePath: path.join(directory, mediaNames[index]), contentType: "video/mp4", durationSeconds: segmentSeconds,
+          indices: [index], endIndex: index + 1, stop: async () => { record.stops += 1; } };
+      };
+      return stream;
+    },
     loadConfig: async () => ({ media: { roots: [{ id: "root", path: directory, source: "local" }] } }),
     discoverDevices: async () => [{ id: "tv", name: "TV", address: "192.168.1.20", expiresAt: Date.now() + 60_000, renderingControl: {} }],
     selectLocalAddress: () => "127.0.0.1",
@@ -114,6 +122,27 @@ const queue = (count) => Array.from({ length: count }, (_unused, index) => ({
   videoId: `root:${mediaNames[index]}`, rootId: "root", relativePath: mediaNames[index], title: `第${index + 1}部`,
   duration: 1000, startTime: index * 10, endTime: index * 10 + 10,
 }));
+
+test("casts the prepared indexed file and advances using the actual prepared prefix", async () => {
+  const harness = await createHarness({ items: queue(3), indicesFor: (index) => [index], segmentSeconds: 20, indexed: true });
+  try {
+    assert.equal(harness.calls.contentType, "video/mp4");
+    assert.equal(harness.calls.duration, 20);
+    const url = harness.calls.media.at(-1);
+    const head = await fetch(url, { method: "HEAD" });
+    assert.equal(head.headers.get("content-length"), "5");
+    assert.equal(head.headers.get("accept-ranges"), "bytes");
+    const range = await fetch(url, { headers: { Range: "bytes=1-3" } });
+    assert.equal(range.status, 206);
+    assert.equal(await range.text(), "edi");
+    assert.deepEqual(harness.record.runs, [0], "探测与 Range 请求不能重开或重置媒体");
+    await harness.report(19.5);
+    assert.deepEqual(harness.record.runs, [0, 1]);
+    const session = await harness.getSession();
+    assert.equal(session.idle.index, 1);
+    assert.equal(session.idle.failureCount, 0);
+  } finally { await harness.cleanup(); }
+});
 
 test("a playing TV that always reports zero uses an estimated server clock without format failures", async () => {
   const harness = await createHarness({ items: queue(3), indicesFor: () => [0, 1, 2], segmentSeconds: 60 });
