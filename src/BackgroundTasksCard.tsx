@@ -395,7 +395,7 @@ export function BackgroundTasksCard({
                 </div>
               ) : null}
               {row.taskType === "recommendation" && recommendationAnalysis ? (
-                <div className="dialog-actions">
+                <div className="dialog-actions media-download-actions">
                   {recommendationAnalysis.failed ? (
                     <button className="secondary-button" type="button" onClick={onRetryRecommendationAnalysis}>重试失败项</button>
                   ) : null}
