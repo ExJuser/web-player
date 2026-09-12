@@ -57,6 +57,26 @@ test("extracts the FC2 series code from every common FC2 file name form", () => 
   assert.equal(seriesUtils.extractFilenameAvid("FC2-PPV-1234567.mp4"), "FC2-1234567");
 });
 
+test("extracts the HEYZO series code from hyphen, underscore, space and glued forms", () => {
+  const heyzoNames = [
+    "HEYZO-1234.mp4",
+    "heyzo-1234.mp4",
+    "HEYZO_1234.mp4",
+    "HEYZO 1234.mp4",
+    "HEYZO1234.mp4",
+    "3xplanet-heyzo_0356.mp4",
+    "hhd800.com@HEYZO-2833.mp4",
+    "HEYZO-1048-C.mp4",
+  ];
+  heyzoNames.forEach((name) => assert.equal(seriesUtils.extractFilenameSeriesCode(name), "HEYZO", name));
+  // 官方 heyzo_hd_XXXX_full 命名：`_HD_` 会被当作画质 token 抹掉，番号仍必须能认出来
+  assert.equal(seriesUtils.extractFilenameAvid("heyzo_hd_0474_full.mp4"), "HEYZO-0474");
+  assert.equal(seriesUtils.extractFilenameSeriesCode("heyzo_hd_0474_full.mp4"), "HEYZO");
+  // 没有番号本体的写法不要硬凑
+  assert.equal(seriesUtils.extractFilenameAvid("HEYZO123456.mp4"), null);
+  assert.equal(seriesUtils.extractFilenameSeriesCode("HEYZO COLLECTION.mp4"), null);
+});
+
 test("keeps other series codes and still refuses to group names without an explicit prefix separator", () => {
   assert.equal(seriesUtils.extractFilenameSeriesCode("ABP-100.mp4"), "ABP");
   assert.equal(seriesUtils.extractFilenameSeriesCode("ROYD-110-cd3.mp4"), "ROYD");

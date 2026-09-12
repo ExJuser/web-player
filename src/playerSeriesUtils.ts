@@ -8,6 +8,18 @@ const ignoredIdPatterns = [
   /[^A-Z\d](?:F?HD|LT)[^A-Z\d]/giu,
 ];
 
+/**
+ * “厂牌即番号”的编号体系：号码本身就是作品身份，没有“系列前缀 + 集号”层级。
+ * 这类番号的分组键直接取厂牌名（见 extractFilenameSeriesCode）。
+ * pattern 只跑在去掉画质/编码噪声后的 normalized 上，捕获组必须是号码本体。
+ */
+const brandAvidPatterns: ReadonlyArray<{ brand: string; pattern: RegExp }> = [
+  { brand: "FC2", pattern: /FC2[^A-Z\d]{0,5}(?:PPV[^A-Z\d]{0,5})?(\d{5,7})/u },
+  // HEYZO 同时存在 `HEYZO-1234`、`heyzo_1234`、`HEYZO 1234`、`3xplanet-heyzo1234` 等写法，
+  // 分隔符可有可无；数字后要求非数字边界，避免把 `HEYZO123456` 之类误当番号。
+  { brand: "HEYZO", pattern: /HEYZO[\s._-]*(\d{3,5})(?=$|[^0-9])/u },
+];
+
 /** 按 JavSP avid.py 的优先级从文件名提取完整番号。 */
 export function extractFilenameAvid(name: string): string | null {
   const original = baseNameWithoutExtension(name).toUpperCase();
@@ -18,8 +30,9 @@ export function extractFilenameAvid(name: string): string | null {
     return match ? format(match) : null;
   };
 
-  if (normalized.includes("FC2")) {
-    const match = search(/FC2[^A-Z\d]{0,5}(?:PPV[^A-Z\d]{0,5})?(\d{5,7})/u, (value) => `FC2-${value[1]}`);
+  for (const { brand, pattern } of brandAvidPatterns) {
+    if (!normalized.includes(brand)) continue;
+    const match = search(pattern, (value) => `${brand}-${value[1]}`);
     if (match) return match;
   }
   const special = search(/HEYDOUGA[-_]*(\d{4})[-_]0?(\d{3,5})/u, (match) => `HEYDOUGA-${match[1]}-${match[2]}`)
@@ -42,18 +55,21 @@ export function extractFilenameAvid(name: string): string | null {
 }
 
 /**
- * FC2 番号没有“前缀 + 集号”层级：号码本身就是作品身份，且 FC2 / FC2-PPV 的写法在 avid 里
- * 统一归一为 `FC2-<数字>`。这里显式给出分组键，避免落进下面那条要求“前缀紧邻分隔符 + 数字”的
- * 通用校验（6~7 位号码与 `FC2PPV-1234567` 这类连写形式都过不了该校验，导致 FC2 从不分组）。
+ * “厂牌即番号”的番号（FC2、HEYZO）没有“前缀 + 集号”层级，号码本身就是作品身份，
+ * 且各种写法在 avid 里都归一为 `<厂牌>-<数字>`。这里直接取厂牌作为分组键，不落进下面那条
+ * 要求“前缀紧邻分隔符 + 数字”的通用校验——6~7 位号码、`FC2PPV-1234567`、`HEYZO1234`
+ * 这类写法都过不了该校验，会导致这些番号能复制却从不分组。
  */
-const fc2SeriesCode = "FC2";
-const fc2AvidPattern = /^FC2-\d{5,7}$/u;
+function brandSeriesCodeFromAvid(avid: string) {
+  return brandAvidPatterns.find(({ brand }) => avid.startsWith(`${brand}-`))?.brand ?? null;
+}
 
 /** 返回番号的系列前缀；无法可靠识别时不参与系列分组。 */
 export function extractFilenameSeriesCode(name: string) {
   const avid = extractFilenameAvid(name);
   if (!avid) return null;
-  if (fc2AvidPattern.test(avid)) return fc2SeriesCode;
+  const brand = brandSeriesCodeFromAvid(avid);
+  if (brand) return brand;
   const match = avid.match(/^([A-Z][A-Z\d]{1,9})-/u);
   if (match) {
     const explicit = new RegExp(`(?:^|[^A-Z0-9])${match[1]}[-_]\\d{2,5}(?=$|[^0-9])`, "u");

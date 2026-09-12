@@ -98,6 +98,24 @@ test("带不同站点前缀的 FC2 影片在真实排序链路下只产生一个
   assert.deepEqual(groups[0].videos.map((item) => item.id), ["s1", "s2", "h1", "h2"]);
 });
 
+test("带站点前缀与官方命名混用的 HEYZO 影片在真实排序链路下只产生一个系列标题", () => {
+  const videos = [
+    video("h1", "hhd800.com@HEYZO-2833.mp4"),
+    video("x1", "3xplanet-heyzo_0356.mp4"),
+    video("o1", "heyzo_hd_0474_full.mp4"),
+    video("p1", "HEYZO-0109.mp4"),
+    video("h2", "hhd800.com@HEYZO-3754.mp4"),
+  ];
+
+  const sorted = mediaUtils.getSortedVideos(videos, "name", false);
+  const groups = grouping.createPlaylistVideoGroups(sorted, "name", false, new Map());
+
+  // 站点前缀、官方 heyzo_hd_XXXX_full、纯番号三种写法必须合成一组而不是各成一段
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].code, "HEYZO");
+  assert.deepEqual([...groups[0].videos.map((item) => item.id)].sort(), ["h1", "h2", "o1", "p1", "x1"]);
+});
+
 test("非文件名排序不做系列分组，每个视频单独成组", () => {
   const videos = [
     video("a1", "ABP-100.mp4"),
