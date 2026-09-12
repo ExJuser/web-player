@@ -76,6 +76,7 @@ import { createMosaicStore } from "./mosaicStore.mjs";
 import { createRecommendationFeedService } from "./recommendationFeed.mjs";
 import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
 import { createCastService, CastServiceError } from "./casting/castService.mjs";
+import { createCastEnhancementCapabilitiesLoader } from "./casting/castEnhancementCapabilities.mjs";
 import {
   createInferredVideoVersionRelationGroups,
   mergeVideoVersionRelationGroups,
@@ -1000,6 +1001,13 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     return ladaAvailablePromise;
   };
   const loadLadaCapabilities = createLadaCapabilitiesLoader(runProcess);
+  const loadCastEnhancementCapabilities = createCastEnhancementCapabilitiesLoader({
+    runProcess,
+    shaderPaths: {
+      general: path.join(projectRoot, "assets", "shaders", "cast-general.hook"),
+      anime: path.join(projectRoot, "assets", "shaders", "cast-anime-s.hook"),
+    },
+  });
   const mediaProcessingTaskApi = createMediaProcessingTaskApi(createMediaProcessingTaskManager());
   const mediaRootsScanSnapshotTtlMs = 60_000;
   const invalidateMediaRootsScanSnapshot = () => {
@@ -1190,6 +1198,11 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
     try {
       const store = await getLocalDataStore();
+
+      if (url.pathname === "/api/cast/enhancement" && request.method === "GET") {
+        sendJson(response, 200, await loadCastEnhancementCapabilities());
+        return;
+      }
 
       if (url.pathname === "/api/cast/dlna/discovery" && request.method === "POST") {
         sendJson(response, 200, await (await getCastService()).discover());
