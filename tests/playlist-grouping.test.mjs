@@ -37,6 +37,47 @@ test("按文件名番号在整个播放列表范围内分组，不再逐页拆�
   assert.deepEqual(groups[1].videos.map((item) => item.id), ["b1"]);
 });
 
+test("FC2 影片按文件名排序时归入同一个 FC2 分组，写法差异不再拆组", () => {
+  const videos = [
+    video("f1", "[FC2-PPV-1234567] title.mp4"),
+    video("f2", "FC2-PPV-987654.mp4"),
+    video("f3", "FC2PPV 1234567 高清.mp4"),
+    video("f4", "FC2-12345.mp4"),
+    video("a1", "ABP-100.mp4"),
+  ];
+
+  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+  const fc2Group = groups.find((group) => group.code === "FC2");
+  assert.ok(fc2Group, "FC2 影片应形成分组");
+  assert.deepEqual(fc2Group.videos.map((item) => item.id), ["f1", "f2", "f3", "f4"]);
+  assert.equal(groups.filter((group) => group.code === "FC2").length, 1);
+
+  // 只有 1 部时 list 组件不渲染系列标题，但组身份仍然是 FC2，便于跨页延续
+  const single = grouping.createPlaylistVideoGroups([videos[2]], "name", false, new Map());
+  assert.equal(single.length, 1);
+  assert.equal(single[0].code, "FC2");
+});
+
+test("FC2 分组跨页时前一段提示续见下页，后一段标记（续）并保留整组数量", () => {
+  const videos = [
+    video("f1", "FC2-PPV-1234561.mp4"),
+    video("f2", "FC2-PPV-1234562.mp4"),
+    video("f3", "FC2-PPV-1234563.mp4"),
+  ];
+  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].code, "FC2");
+
+  const firstPage = grouping.slicePlaylistGroupsForPage(groups, 0, 1);
+  assert.equal(firstPage[0].continuesAfterPage, true);
+  assert.equal(grouping.formatPlaylistGroupCountLabel(firstPage[0]), "共 3 部影片 · 本页 1 部，续见下页");
+
+  const secondPage = grouping.slicePlaylistGroupsForPage(groups, 1, 3);
+  assert.equal(secondPage[0].isContinuation, true);
+  assert.equal(secondPage[0].group.key, firstPage[0].group.key);
+  assert.equal(grouping.formatPlaylistGroupCountLabel(secondPage[0]), "共 3 部影片 · 本页 2 部");
+});
+
 test("非文件名排序不做系列分组，每个视频单独成组", () => {
   const videos = [
     video("a1", "ABP-100.mp4"),

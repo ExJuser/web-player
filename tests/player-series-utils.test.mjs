@@ -42,6 +42,29 @@ test("falls back to base file name when cleaning removes all content", () => {
   );
 });
 
+test("extracts the FC2 series code from every common FC2 file name form", () => {
+  const fc2Names = [
+    "FC2-PPV-1234567.mp4",
+    "FC2PPV-1234567.mp4",
+    "FC2PPV 1234567 高清.mp4",
+    "FC2-1234567.mp4",
+    "FC2-12345.mp4",
+    "FC2-987654.mp4",
+    "[FC2-PPV-1234567] title.mp4",
+    "FC2PPV-1234567-1.mp4",
+  ];
+  fc2Names.forEach((name) => assert.equal(seriesUtils.extractFilenameSeriesCode(name), "FC2", name));
+  assert.equal(seriesUtils.extractFilenameAvid("FC2-PPV-1234567.mp4"), "FC2-1234567");
+});
+
+test("keeps other series codes and still refuses to group names without an explicit prefix separator", () => {
+  assert.equal(seriesUtils.extractFilenameSeriesCode("ABP-100.mp4"), "ABP");
+  assert.equal(seriesUtils.extractFilenameSeriesCode("ROYD-110-cd3.mp4"), "ROYD");
+  // 番号是从“字母紧跟数字”的兜底规则推出来的，文件名里并没有系列分隔符，不能据此分组。
+  assert.equal(seriesUtils.extractFilenameSeriesCode("ABC123.mp4"), null);
+  assert.equal(seriesUtils.extractFilenameSeriesCode("Movie.2019.1080p.mkv"), null);
+});
+
 test("creates stable series keys with optional media-root scope", () => {
   assert.equal(seriesUtils.seriesKeyFromTitle("  My Show  "), "my show");
   assert.equal(seriesUtils.scopedSeriesKeyForVideo({ relativePath: "My Show/E01.mkv" }, "My Show"), "my show");

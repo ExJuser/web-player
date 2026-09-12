@@ -41,10 +41,19 @@ export function extractFilenameAvid(name: string): string | null {
     ?? (normalized.includes(")(") ? extractFilenameAvid(normalized.replaceAll(")(", "-")) : null);
 }
 
+/**
+ * FC2 番号没有“前缀 + 集号”层级：号码本身就是作品身份，且 FC2 / FC2-PPV 的写法在 avid 里
+ * 统一归一为 `FC2-<数字>`。这里显式给出分组键，避免落进下面那条要求“前缀紧邻分隔符 + 数字”的
+ * 通用校验（6~7 位号码与 `FC2PPV-1234567` 这类连写形式都过不了该校验，导致 FC2 从不分组）。
+ */
+const fc2SeriesCode = "FC2";
+const fc2AvidPattern = /^FC2-\d{5,7}$/u;
+
 /** 返回番号的系列前缀；无法可靠识别时不参与系列分组。 */
 export function extractFilenameSeriesCode(name: string) {
   const avid = extractFilenameAvid(name);
   if (!avid) return null;
+  if (fc2AvidPattern.test(avid)) return fc2SeriesCode;
   const match = avid.match(/^([A-Z][A-Z\d]{1,9})-/u);
   if (match) {
     const explicit = new RegExp(`(?:^|[^A-Z0-9])${match[1]}[-_]\\d{2,5}(?=$|[^0-9])`, "u");
