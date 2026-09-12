@@ -54,6 +54,9 @@ export type CommandRegistryContext = {
   hasMediaProcessingTask: boolean;
   hasRatingEntry: boolean;
   hasSelectedPhotoAlbum: boolean;
+  hasAvailablePhotoAlbums: boolean;
+  duplicateVideoCandidateCount: number;
+  isDuplicateVideoDetectionRunning: boolean;
   isPhotoImmersive: boolean;
   canDeleteCurrentPhoto: boolean;
 
@@ -173,6 +176,9 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     hasMediaProcessingTask,
     hasRatingEntry,
     hasSelectedPhotoAlbum,
+    hasAvailablePhotoAlbums,
+    duplicateVideoCandidateCount,
+    isDuplicateVideoDetectionRunning,
     isPhotoImmersive,
     canDeleteCurrentPhoto,
   } = context;
@@ -382,7 +388,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "player.fullscreen", title: "进入 / 退出全屏", group: "播放器", keywords: ["fullscreen", "quanping"], disabledReason: videoDisabled, run: () => context.toggleFullscreen() });
   add({ id: "player.pip", title: "画中画", group: "播放器", keywords: ["picture in picture", "huazhonghua"], disabledReason: videoDisabled, run: () => context.togglePictureInPicture() });
   add({ id: "player.rotate", title: "旋转画面", group: "播放器", keywords: ["rotate", "xuanzhuan"], disabledReason: videoDisabled, run: () => context.rotateVideoClockwise() });
-  add({ id: "player.cinema", title: "影院模式", group: "播放器", keywords: ["cinema", "yingyuan"], hint: isCinemaMode ? "已开启" : "已关闭", run: () => context.toggleCinemaMode() });
+  add({ id: "player.cinema", title: "影院模式", group: "播放器", keywords: ["cinema", "yingyuan"], hint: isCinemaMode ? "已开启" : "已关闭", disabledReason: videoDisabled, run: () => context.toggleCinemaMode() });
   add({ id: "player.privacy", title: "隐私模式", group: "播放器", keywords: ["privacy", "yinsi"], hint: isPrivacyMode ? "已开启" : "已关闭", disabledReason: videoDisabled, run: () => context.togglePrivacyMode() });
   add({ id: "player.theme", title: theme === "dark" ? "切换到浅色主题" : "切换到深色主题", group: "播放器", keywords: ["theme", "zhuti", "dark", "light"], run: () => context.toggleTheme() });
 
@@ -519,10 +525,10 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "system.shortcuts", title: "快捷键设置", group: "系统", keywords: ["shortcut", "kuaijiejian", "keymap"], run: () => context.openShortcutDialog() });
   add({ id: "system.cache", title: "缓存状态", group: "系统", keywords: ["cache", "huancun"], run: () => context.openCacheStatusDialog() });
   add({ id: "system.addLibrary", title: "新增媒体库", group: "系统", keywords: ["library", "meitiku", "folder"], run: () => context.requestAddMediaLibrary() });
-  add({ id: "system.duplicate", title: "检测重复视频", group: "系统", keywords: ["duplicate", "chongfu"], run: () => context.runDuplicateVideoDetection() });
+  add({ id: "system.duplicate", title: "检测重复视频", group: "系统", keywords: ["duplicate", "chongfu"], disabledReason: isDuplicateVideoDetectionRunning ? "重复视频检测正在进行" : duplicateVideoCandidateCount < 2 ? "当前模式视频不足 2 个" : undefined, run: () => context.runDuplicateVideoDetection() });
 
   // —— 看图 ——
-  add({ id: "photos.random", title: "随机打开一本图集", group: "看图", keywords: ["random", "suiji"], run: () => context.openRandomPhotoAlbum() });
+  add({ id: "photos.random", title: "随机打开一本图集", group: "看图", keywords: ["random", "suiji"], disabledReason: hasAvailablePhotoAlbums ? undefined : "当前没有可打开的图集", run: () => context.openRandomPhotoAlbum() });
   add({
     id: "photos.next",
     title: "看图 · 下一张",

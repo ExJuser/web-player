@@ -2078,7 +2078,10 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
       if (url.pathname === "/api/photo-albums/scan-cache") {
         if (request.method === "GET") {
-          const payload = store.loadLatestPhotoAlbumScanCache({ includeImages: url.searchParams.get("includeImages") === "true" });
+          const payload = store.loadLatestPhotoAlbumScanCache({
+            includeImages: url.searchParams.get("includeImages") === "true",
+            rootId: url.searchParams.get("rootId") ?? undefined,
+          });
           sendJson(response, payload ? 200 : 404, payload ?? { error: "Photo album scan cache not found." });
           return;
         }
@@ -2098,7 +2101,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       const photoAlbumScanImagesMatch = match("photoAlbumScanImages");
       if (photoAlbumScanImagesMatch && request.method === "GET") {
         const albumId = decodeURIComponent(photoAlbumScanImagesMatch[1]);
-        const images = store.loadPhotoAlbumScanCacheImages(albumId);
+        const images = store.loadPhotoAlbumScanCacheImages(albumId, url.searchParams.get("rootId") ?? undefined);
         sendJson(response, images ? 200 : 404, images ?? { error: "Photo album scan cache images not found." });
         return;
       }

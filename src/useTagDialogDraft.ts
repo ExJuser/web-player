@@ -38,21 +38,28 @@ type UseTagDialogDraftOptions = {
   videoId: string;
 };
 
-function createDraftTags(currentTags: string[], systemTags: string[]): DraftTag[] {
-  const seen = new Set<string>();
+export function createDraftTags(currentTags: string[], systemTags: string[]): DraftTag[] {
+  const seenSystem = new Set<string>();
   const system = systemTags.flatMap((label) => {
     const key = normalizeTagKey(label);
-    if (!key || seen.has(key)) return [];
-    seen.add(key);
+    if (!key || seenSystem.has(key)) return [];
+    seenSystem.add(key);
     return [{ key, label, kind: "system" as const, readOnly: true }];
   });
+  const seenUser = new Set<string>();
   const user = currentTags.flatMap((label) => {
     const key = normalizeTagKey(label);
-    if (!key || seen.has(key)) return [];
-    seen.add(key);
+    if (!key || seenUser.has(key)) return [];
+    seenUser.add(key);
     return [{ key, label, kind: "user" as const, readOnly: false }];
   });
   return [...system, ...user];
+}
+
+export function removeDraftTag(tags: DraftTag[], keyOrLabel: string, kind: DraftTag["kind"] = "user") {
+  const key = normalizeTagKey(keyOrLabel);
+  if (!key) return tags;
+  return tags.filter((tag) => tag.kind !== kind || tag.key !== key);
 }
 
 function getUserTags(tags: DraftTag[]) {
@@ -178,9 +185,7 @@ export function useTagDialogDraft({
   }, [automaticIds]);
 
   const removeTag = useCallback((keyOrLabel: string) => {
-    const key = normalizeTagKey(keyOrLabel);
-    if (!key) return;
-    setDraftTags((current) => current.filter((tag) => tag.readOnly || tag.key !== key));
+    setDraftTags((current) => removeDraftTag(current, keyOrLabel));
   }, []);
 
   const undoTag = useCallback((key: string, kind: "added" | "removed") => {
@@ -190,7 +195,7 @@ export function useTagDialogDraft({
     }
     const original = initialDraftTags.find((tag) => tag.kind === "user" && tag.key === key);
     if (!original) return;
-    setDraftTags((current) => current.some((tag) => tag.key === key) ? current : [...current, original]);
+    setDraftTags((current) => current.some((tag) => tag.kind === "user" && tag.key === key) ? current : [...current, original]);
   }, [initialDraftTags]);
 
   const undoActor = useCallback((actorId: string, kind: "added" | "removed") => {

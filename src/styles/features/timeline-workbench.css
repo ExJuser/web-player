@@ -18,7 +18,7 @@
   min-width: 5px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-timeline-marker);
   background: transparent;
   cursor: pointer;
   pointer-events: auto;
@@ -81,8 +81,8 @@
 /* 拖拽中的标记：给出明确的"正在被改动"状态 */
 .timeline-highlights button.is-dragging::before {
   inset-block: 1px;
-  background: #ffe08a;
-  box-shadow: 0 0 0 2px rgba(255, 224, 138, 0.4);
+  background: var(--color-timeline-drag-highlight);
+  box-shadow: var(--shadow-timeline-drag-highlight);
 }
 
 .timeline-edit-segments button.is-dragging::before {

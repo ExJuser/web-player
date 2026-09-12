@@ -156,9 +156,10 @@ export async function selectVideoArtworkThumbnail(
       try {
         size = await withAbort(readSize(url), signal);
       } catch {
-        revokeObjectUrl(url);
         throwIfAborted(signal);
         continue;
+      } finally {
+        if (candidate.file) revokeObjectUrl(url);
       }
       if (candidate.file) artworkSizeByFile.set(candidate.file, size);
     }

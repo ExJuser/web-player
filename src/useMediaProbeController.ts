@@ -1,4 +1,4 @@
-import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import { fetchLocalJson as fetchJson } from "./localApiClient";
 import type { MediaProbeResponse } from "./appTypes";
@@ -14,6 +14,20 @@ type UseMediaProbeControllerOptions = {
   updateVideoPlayability: (videoId: string, playability: NonNullable<VideoItem["playability"]>) => void;
 };
 
+export type MediaProbeRequestEntry = {
+  key: string;
+  promise: Promise<MediaProbeResponse>;
+};
+
+export function reuseOrCreateMediaProbeRequest(
+  current: MediaProbeRequestEntry | null,
+  key: string,
+  load: () => Promise<MediaProbeResponse>,
+) {
+  if (current?.key === key) return current;
+  return { key, promise: load() };
+}
+
 export function useMediaProbeController({
   canUseServerMediaTools,
   currentMediaRootId,
@@ -23,21 +37,31 @@ export function useMediaProbeController({
   updateVideoMetadata,
   updateVideoPlayability,
 }: UseMediaProbeControllerOptions) {
+  const requestRef = useRef<MediaProbeRequestEntry | null>(null);
+
   useEffect(() => {
     if (!currentVideo || !currentMediaRootId || !canUseServerMediaTools) return;
-    if (currentVideo.playability || mediaProbeVideoIdRef.current === currentVideo.id) return;
+    if (currentVideo.playability) return;
 
     let isCancelled = false;
     const videoId = currentVideo.id;
-    mediaProbeVideoIdRef.current = videoId;
-    setMediaProbeVideoId(videoId);
-    fetchJson<MediaProbeResponse>("/api/media/probe", {
-      method: "POST",
-      body: JSON.stringify({
-        rootId: currentMediaRootId,
-        relativePath: currentVideo.relativePath,
-      }),
-    })
+    const requestKey = `${currentMediaRootId}\u0000${videoId}\u0000${currentVideo.relativePath}`;
+    const previousRequest = requestRef.current;
+    const request = reuseOrCreateMediaProbeRequest(previousRequest, requestKey, () => (
+      fetchJson<MediaProbeResponse>("/api/media/probe", {
+        method: "POST",
+        body: JSON.stringify({
+          rootId: currentMediaRootId,
+          relativePath: currentVideo.relativePath,
+        }),
+      })
+    ));
+    requestRef.current = request;
+    if (request !== previousRequest) {
+      mediaProbeVideoIdRef.current = videoId;
+      setMediaProbeVideoId(videoId);
+    }
+    request.promise
       .then((payload) => {
         if (isCancelled) return;
         updateVideoPlayability(videoId, payload.playability);
@@ -52,8 +76,15 @@ export function useMediaProbeController({
           reason: error instanceof Error ? `媒体探测失败：${error.message}` : "媒体探测失败。",
         });
       })
-      .finally(() => {
-        if (mediaProbeVideoIdRef.current === videoId) {
+      .then(() => {
+        if (requestRef.current === request) {
+          requestRef.current = null;
+          mediaProbeVideoIdRef.current = null;
+          setMediaProbeVideoId((currentId) => (currentId === videoId ? null : currentId));
+        }
+      }, () => {
+        if (requestRef.current === request) {
+          requestRef.current = null;
           mediaProbeVideoIdRef.current = null;
           setMediaProbeVideoId((currentId) => (currentId === videoId ? null : currentId));
         }

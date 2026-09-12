@@ -100,7 +100,15 @@ test("stops selecting artwork when thumbnail loading is aborted", async () => {
 
 test("caches artwork size per file object across lookups", async () => {
   const originalCreateObjectUrl = URL.createObjectURL;
-  URL.createObjectURL = (file) => `blob:${file.name}`;
+  const originalRevokeObjectUrl = URL.revokeObjectURL;
+  const createdUrls = [];
+  const revokedUrls = [];
+  URL.createObjectURL = (file) => {
+    const url = `blob:${file.name}:${createdUrls.length + 1}`;
+    createdUrls.push(url);
+    return url;
+  };
+  URL.revokeObjectURL = (url) => revokedUrls.push(url);
   try {
     const posterFile = { name: "poster.jpg", size: 1, lastModified: 1 };
     let readCount = 0;
@@ -113,11 +121,14 @@ test("caches artwork size per file object across lookups", async () => {
     const first = await thumbnail.selectVideoArtworkThumbnail(video, readSize);
     const second = await thumbnail.selectVideoArtworkThumbnail(video, readSize);
 
-    assert.equal(first, "blob:poster.jpg");
-    assert.equal(second, "blob:poster.jpg");
+    assert.equal(first, "blob:poster.jpg:2");
+    assert.equal(second, "blob:poster.jpg:3");
     // 同一 File 对象的尺寸只解码一次
     assert.equal(readCount, 1);
+    assert.deepEqual(createdUrls, ["blob:poster.jpg:1", "blob:poster.jpg:2", "blob:poster.jpg:3"]);
+    assert.deepEqual(revokedUrls, ["blob:poster.jpg:1"]);
   } finally {
     URL.createObjectURL = originalCreateObjectUrl;
+    URL.revokeObjectURL = originalRevokeObjectUrl;
   }
 });

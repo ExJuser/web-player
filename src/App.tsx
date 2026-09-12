@@ -6076,6 +6076,7 @@ export default function App() {
       setIsScanning(true);
       setVideoSearchQuery("");
       setMessage("正在扫描媒体文件...", "progress");
+      try {
       const media = collectVideosFromFiles(files);
       const nextSubtitles = await Promise.all(
         media.subtitles.map(async (subtitle) => ({
@@ -6144,6 +6145,9 @@ export default function App() {
           ? `已加载 ${media.videos.length} 个视频，已过滤 ${media.filteredSmallVideos} 个小文件或特殊命名视频，${messageSuffix}`
           : "没有找到可播放的视频文件",
       );
+      } finally {
+        setIsScanning(false);
+      }
     },
     [
       activateDuplicateDetectionForMode,
@@ -7218,7 +7222,16 @@ export default function App() {
         }
       }
 
-      if (!currentVideo || isShortcutDialogOpen || photoDeleteCandidate || photoAlbumDeleteCandidate || isFormControl(event.target)) return;
+      if (
+        !currentVideo
+        || isShortcutDialogOpen
+        || photoDeleteCandidate
+        || photoAlbumDeleteCandidate
+        || videoDeleteCandidate
+        || isClearCacheConfirmOpen
+        || compatibleMediaConfirm
+        || isFormControl(event.target)
+      ) return;
 
       if (isPrivacyMode) {
         const privacyShortcutAction = resolveShortcutAction(activeShortcuts, eventCode, "privacy");
@@ -7347,6 +7360,7 @@ export default function App() {
     autoNextPrompt,
     cancelAutoNextPrompt,
     clearRightKeyHoldTimer,
+    compatibleMediaConfirm,
     currentVideo,
     seekBy,
     seekStep,
@@ -7359,9 +7373,13 @@ export default function App() {
     toggleShortcutDialog,
     stopRightMouseHoldSpeed,
     exitPrivacyMode,
+    compatibleMediaConfirm,
     photoAlbumDeleteCandidate,
     photoDeleteCandidate,
+    videoDeleteCandidate,
+    isClearCacheConfirmOpen,
     isCinemaMode,
+    isClearCacheConfirmOpen,
     isPrivacyMode,
     isPhotoContinuousReading,
     isPhotoImmersive,
@@ -7375,6 +7393,7 @@ export default function App() {
     togglePhotoAlbumFavorite,
     togglePhotoFullscreen,
     togglePrivacyMode,
+    videoDeleteCandidate,
   ]);
 
   useEffect(() => {
@@ -7864,6 +7883,9 @@ export default function App() {
     hasMediaProcessingTask: Boolean(mediaProcessingTask),
     hasRatingEntry: homeMediaMode === "special",
     hasSelectedPhotoAlbum: Boolean(selectedPhotoAlbum),
+    hasAvailablePhotoAlbums: visiblePhotoAlbums.length > 0 && !isPhotoAlbumsLoading,
+    duplicateVideoCandidateCount: modeFilteredVideos.length,
+    isDuplicateVideoDetectionRunning: isDuplicateDetectionRunning,
     isPhotoImmersive,
     canDeleteCurrentPhoto: Boolean(currentPhoto),
     goHome: showHomeView,

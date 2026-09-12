@@ -8,6 +8,18 @@
 >
 > 结论：功能与测试基线是健康的（823 个测试全绿、`tsc --noEmit` 干净），但**上次重构定下的结构性目标已经明显回退**，并在快速迭代中积累了 4 类必须先修的问题：用户数据静默丢失、可复现的功能死锁、长期任务缺少出口、以及前后端各写一份的"口径代码"。
 
+## 0. 审阅与执行记录
+
+2026-09-12 复核结论：分阶段顺序、先补测试再搬迁、共享口径单一实现等原则合理；以下口径已修正：
+
+- D-C1、D-C2 本身属于维护性 P1，只有其中已单列的正确性或安全缺陷按 P0 处理。
+- 阶段 0 包含真实 bug 修复，不应称为“无行为变更”，改称“低风险止血与清理”。
+- G2 中带 `?.groups?.body ?? ""` 的 CSS 断言实数为 46 处，不是 48 处。
+- 阶段 0.9 所称“13 个真死导出”只列出 8 个名称，其中删除扫描缓存接口还与“不改 `/api/` 路径”的非目标冲突；在补齐引用/契约证据前不执行该项。
+- 阶段 1 的演员归一化需要先确认产品口径；阶段 2 的数据库迁移必须作为带备份与回滚脚本的独立整改，不并入止血提交。
+
+本轮已完成阶段 0.1—0.8、0.10—0.12；新增回归测试后基线为 830 项全绿，`npm run build` 与 `npm run check:styles` 通过。阶段 0.9 按上述原因暂缓。
+
 ---
 
 ## 1. 审计口径
@@ -417,7 +429,7 @@ AGENTS.md 明确要求"新增用户入口时同时注册到 `src/commandRegistry
 
 ## 4. 分阶段整改计划
 
-### 阶段 0：止血与零风险清理（无行为变更）
+### 阶段 0：低风险止血与清理
 
 **目标**：把"数据会丢、仓库在漏、检查有盲区"的问题先解决，建立干净的基线。
 
@@ -432,7 +444,7 @@ AGENTS.md 明确要求"新增用户入口时同时注册到 `src/commandRegistry
 | 0.7 | 仓库止血：`.gitignore` 加 `logs/*` + `!logs/.gitkeep`；`git rm --cached` 4 个 `logs/dup-verify/*.mjs`（迁到 `scripts/audit/` 或删除）；**把 `AGENTS.md` 从 `.gitignore` 移除并纳入版本控制** | `.gitignore`、`logs/` | `git ls-files logs` 只剩 `.gitkeep`；`git ls-files AGENTS.md` 有输出 |
 | 0.8 | 补风格契约盲区：把 `command-palette`、`timeline-workbench` 登记进 `styleModules` | `scripts/style-contract.config.mjs:1-34` | `npm run check:styles` 通过（若不通过，先用 `token-lint-allow` 标注既有豁免并登记待办） |
 | 0.9 | 删死代码：5 个孤立组件 + 13 个真死导出 + 4 个 `App.tsx` 内未用符号（`:168`、`:1114-1118`、`:2930`、`:3709-3726`） | §2 G 列出的文件 | `npx tsc --noEmit` + `npm test` 通过 |
-| 0.10 | 修 48 条 CSS 空值断言：先 `assert.ok(rule?.groups?.body)` 再 `assert.match` | `tests/interaction-workbench-style.test.mjs`、`special-stats-style.test.mjs`、`tag-dialog-style.test.mjs`、`cast-ui-style.test.mjs` | `npm test` 通过；**并确认修正后有断言真的失败过**（否则说明正则本身也需要修） |
+| 0.10 | 修 46 处 CSS 空值断言：先 `assert.ok(rule?.groups?.body)` 再 `assert.match` | `tests/interaction-workbench-style.test.mjs`、`special-stats-style.test.mjs`、`tag-dialog-style.test.mjs`、`cast-ui-style.test.mjs` | `npm test` 通过；**并确认修正后有断言真的失败过**（否则说明正则本身也需要修） |
 | 0.11 | 修 D-C7 的快捷键守卫回退：`src/App.tsx:7221` 补回 `videoDeleteCandidate`/`isClearCacheConfirmOpen`/`compatibleMediaConfirm` | `src/App.tsx:7221` | 新增测试或源码契约：守卫列表包含全部确认弹窗状态 |
 | 0.12 | 给 3 条命令补 `disabledReason`：`photos.random`、`system.duplicate`、`player.cinema` | `src/commandRegistry.ts:385,522,525` | 扩展 `tests/command-registry.test.mjs`：这三条在无前置条件时给出禁用原因 |
 

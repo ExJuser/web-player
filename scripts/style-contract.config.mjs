@@ -1,5 +1,12 @@
 export const styleModules = [
   {
+    id: "command-palette",
+    file: "src/styles/features/command-palette.css",
+    owns: [".command-palette"],
+    allowsForeign: [],
+    hardcodedColorPolicy: "deny",
+  },
+  {
     id: "creative-workshop",
     file: "src/styles/features/creative-workshop.css",
     owns: [".creative-workshop", ".creative-feature-"],
@@ -28,6 +35,13 @@ export const styleModules = [
     id: "mosaic-studio",
     file: "src/styles/features/mosaic-studio.css",
     owns: [".mosaic-"],
+    allowsForeign: [],
+    hardcodedColorPolicy: "deny",
+  },
+  {
+    id: "timeline-workbench",
+    file: "src/styles/features/timeline-workbench.css",
+    owns: [".timeline-ai-", ".timeline-danmaku-", ".timeline-workbench-"],
     allowsForeign: [],
     hardcodedColorPolicy: "deny",
   },

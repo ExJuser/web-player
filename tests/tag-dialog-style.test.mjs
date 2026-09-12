@@ -8,12 +8,17 @@ test("tag editor input and add button use the same control height", () => {
   const inputRule = styles.match(/\.tag-editor-form input\s*\{(?<body>[^}]+)\}/);
   const buttonRule = styles.match(/\.tag-editor-form \.primary-button\s*\{(?<body>[^}]+)\}/);
 
+  assert.ok(inputRule?.groups?.body, "缺少样式规则：.tag-editor-form input");
+  assert.ok(buttonRule?.groups?.body, "缺少样式规则：.tag-editor-form .primary-button");
+
   assert.match(inputRule?.groups?.body ?? "", /height:\s*38px;/);
   assert.match(buttonRule?.groups?.body ?? "", /height:\s*38px;/);
 });
 
 test("tag search results stay in normal flow and use a bounded custom list", () => {
   const listRule = styles.match(/\.tag-input-suggestions\s*\{(?<body>[^}]+)\}/);
+
+  assert.ok(listRule?.groups?.body, "缺少样式规则：.tag-input-suggestions");
 
   assert.doesNotMatch(listRule?.groups?.body ?? "", /position:\s*absolute;/);
   assert.match(listRule?.groups?.body ?? "", /max-height:\s*188px;/);
@@ -33,6 +38,9 @@ test("tag chips have explicit light theme colors in app and root theme scopes", 
   const rootRule = styles.match(
     /:root\[data-theme="light"\] \.tag-chip,\s*:root\[data-theme="light"\] \.tag-editor-chip\s*\{(?<body>[^}]+)\}/,
   );
+
+  assert.ok(appShellRule?.groups?.body, "缺少浅色样式规则：.app-shell.theme-light 标签芯片");
+  assert.ok(rootRule?.groups?.body, "缺少浅色样式规则：:root[data-theme=light] 标签芯片");
 
   for (const body of [appShellRule?.groups?.body ?? "", rootRule?.groups?.body ?? ""]) {
     assert.match(body, /background:\s*#e1f5fd;/);
@@ -67,6 +75,8 @@ test("watch activity controls have responsive and light theme coverage", () => {
 test("media library refresh button keeps the sidebar control compact", () => {
   const rule = styles.match(/\.media-library-refresh-button\s*\{(?<body>[^}]+)\}/);
 
+  assert.ok(rule?.groups?.body, "缺少样式规则：.media-library-refresh-button");
+
   assert.match(rule?.groups?.body ?? "", /min-height:\s*36px;/);
   assert.match(rule?.groups?.body ?? "", /width:\s*100%;/);
   assert.match(rule?.groups?.body ?? "", /white-space:\s*nowrap;/);
@@ -79,6 +89,7 @@ test("duplicate detection progress has light theme coverage", () => {
 
 test("duplicate detection coverage note keeps readable long text and light theme", () => {
   const darkRule = styles.match(/\.duplicate-video-coverage\s*\{(?<body>[^}]+)\}/);
+  assert.ok(darkRule?.groups?.body, "缺少样式规则：.duplicate-video-coverage");
   assert.match(darkRule?.groups?.body ?? "", /overflow-wrap:\s*anywhere;/);
   assert.match(darkRule?.groups?.body ?? "", /font-size:\s*0\.82rem;/);
   assert.match(styles, /\.app-shell\.theme-light \.duplicate-video-coverage,/);

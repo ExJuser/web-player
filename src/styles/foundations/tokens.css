@@ -43,6 +43,9 @@
   --shadow-card: none;
   --shadow-card-subtle: inset 3px 0 0 rgba(120, 174, 181, 0.1);
   --shadow-overlay: 0 18px 42px rgba(0, 0, 0, 0.42);
+  --color-timeline-drag-highlight: #ffe08a;
+  --radius-timeline-marker: 3px;
+  --shadow-timeline-drag-highlight: 0 0 0 2px rgba(255, 224, 138, 0.4);
 
   --signal-rail-width: 3px;
   --signal-rail-color: var(--color-action-primary);

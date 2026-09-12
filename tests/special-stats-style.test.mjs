@@ -11,6 +11,12 @@ test("expanded special stats use a full-width time row above three compact metri
   const metricRule = styles.match(/\.special-stats-details > \.special-stat-pill:nth-child\(n \+ 2\)\s*\{(?<body>[^}]+)\}/);
   const timeValueRule = styles.match(/\.special-stats-details > \.special-stat-pill:first-child strong\s*\{(?<body>[^}]+)\}/);
 
+  assert.ok(cardRule?.groups?.body, "缺少样式规则：.special-stats-card");
+  assert.ok(detailsRule?.groups?.body, "缺少样式规则：.special-stats-details");
+  assert.ok(timeRule?.groups?.body, "缺少样式规则：.special-stats-details > .special-stat-pill:first-child");
+  assert.ok(metricRule?.groups?.body, "缺少样式规则：.special-stats-details > .special-stat-pill:nth-child(n + 2)");
+  assert.ok(timeValueRule?.groups?.body, "缺少样式规则：.special-stats-details > .special-stat-pill:first-child strong");
+
   assert.match(cardRule?.groups?.body ?? "", /overflow:\s*visible;/);
   assert.match(detailsRule?.groups?.body ?? "", /position:\s*absolute;/);
   assert.match(detailsRule?.groups?.body ?? "", /right:\s*0;/);

@@ -54,6 +54,9 @@ function createHarness(overrides = {}) {
     hasMediaProcessingTask: false,
     hasRatingEntry: false,
     hasSelectedPhotoAlbum: false,
+    hasAvailablePhotoAlbums: false,
+    duplicateVideoCandidateCount: 0,
+    isDuplicateVideoDetectionRunning: false,
     isPhotoImmersive: false,
     canDeleteCurrentPhoto: false,
     goHome: record("goHome"),
@@ -199,11 +202,26 @@ test("capability guards explain why a command is unavailable", () => {
   assert.equal(byId.get("player.compatible.delete").disabledReason, "当前影片没有兼容格式缓存");
   assert.equal(byId.get("player.ai.summary").disabledReason, "先在播放器里选择一条字幕");
   assert.equal(byId.get("player.task.reopen").disabledReason, "当前没有后台任务");
+  assert.equal(byId.get("player.cinema").disabledReason, undefined);
+  assert.equal(byId.get("system.duplicate").disabledReason, "当前模式视频不足 2 个");
+  assert.equal(byId.get("photos.random").disabledReason, "当前没有可打开的图集");
   assert.equal(byId.get("system.shortcuts").disabledReason, undefined);
+
+  const withoutVideo = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
+  assert.equal(withoutVideo.get("player.cinema").disabledReason, "先打开一部影片");
 
   const aiOff = new Map(createAppCommands(createHarness({ ...withVideo, isAiConfigured: false }).context).map((command) => [command.id, command]));
   assert.equal(aiOff.get("player.ai.summary").disabledReason, "未配置 DEEPSEEK_API_KEY");
   assert.equal(aiOff.get("player.ai.panel").disabledReason, "未配置 DEEPSEEK_API_KEY");
+
+  const available = new Map(createAppCommands(createHarness({
+    ...withVideo,
+    hasAvailablePhotoAlbums: true,
+    duplicateVideoCandidateCount: 2,
+  }).context).map((command) => [command.id, command]));
+  assert.equal(available.get("player.cinema").disabledReason, undefined);
+  assert.equal(available.get("system.duplicate").disabledReason, undefined);
+  assert.equal(available.get("photos.random").disabledReason, undefined);
 });
 
 test("feed analysis commands stay listed with a state-aware reason", () => {

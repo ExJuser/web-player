@@ -44,6 +44,16 @@ const MAX_RETAINED_ITEMS = 40;
 const VIDEO_WINDOW_RADIUS = 2;
 const FEED_PAGE_SIZE = 8;
 
+export function trackPendingRequest(pending: Set<number>, requestId: number) {
+  pending.add(requestId);
+  return pending.size;
+}
+
+export function finishPendingRequest(pending: Set<number>, requestId: number) {
+  pending.delete(requestId);
+  return pending.size;
+}
+
 export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onClose, onOpenOriginal, blockedTags, onRestoreBlockedTags, onTagsDismissed }: RecommendationFeedSectionProps) {
   const [isBlockedPanelOpen, setIsBlockedPanelOpen] = useState(false);
   const [items, setItems] = useState<RecommendationFeedItem[]>([]);
@@ -59,6 +69,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
   const scrollRef = useRef<HTMLDivElement>(null);
   const videoRefs = useRef(new Map<string, HTMLVideoElement>());
   const requestIdRef = useRef(0);
+  const pendingLoadRequestIdsRef = useRef(new Set<number>());
   const lastQueuedRef = useRef<number | null>(null);
   const completedItemIdsRef = useRef(new Set<string>());
   const skippedItemIdsRef = useRef(new Set<string>());
@@ -68,9 +79,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
   const activeItem = items[activeIndex] ?? null;
 
   const loadPage = useCallback(async (cursor?: string | null, append = false) => {
-    if (isLoading) return;
+    if (pendingLoadRequestIdsRef.current.size) return;
     const requestId = ++requestIdRef.current;
-    setIsLoading(true);
+    setIsLoading(trackPendingRequest(pendingLoadRequestIdsRef.current, requestId) > 0);
     setError("");
     try {
       const response = await loadRecommendationFeed(mode, cursor, sessionSeedRef.current);
@@ -91,9 +102,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
         setError(loadError instanceof Error ? loadError.message : "推荐流加载失败。");
       }
     } finally {
-      if (requestId === requestIdRef.current) setIsLoading(false);
+      setIsLoading(finishPendingRequest(pendingLoadRequestIdsRef.current, requestId) > 0);
     }
-  }, [isLoading, mode, onAnalysisStateChange]);
+  }, [mode, onAnalysisStateChange]);
 
   // 后台分析完成后，把当前页里仍是兜底的条目按 videoId 原位替换为正式片段；
   // 不重置 activeIndex，也不改动列表长度，避免打断用户正在看的位置。
@@ -117,6 +128,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
 
   useEffect(() => {
     if (!active) return;
+    requestIdRef.current += 1;
+    pendingLoadRequestIdsRef.current.clear();
+    setIsLoading(false);
     sessionSeedRef.current = crypto.randomUUID();
     seenItemIdsRef.current.clear();
     setItems([]);

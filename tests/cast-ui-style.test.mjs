@@ -6,6 +6,7 @@ const styles = await readFile(new URL("../src/styles.css", import.meta.url), "ut
 
 test("casting popover is bounded and uses a custom scrollbar", () => {
   const rule = styles.match(/\.cast-popover\s*\{(?<body>[^}]+)\}/);
+  assert.ok(rule?.groups?.body, "缺少样式规则：.cast-popover");
   assert.match(rule?.groups?.body ?? "", /max-height:\s*min\(440px,/);
   assert.match(rule?.groups?.body ?? "", /overflow-y:\s*auto;/);
   assert.match(styles, /\.cast-popover::-webkit-scrollbar-thumb\s*\{/);

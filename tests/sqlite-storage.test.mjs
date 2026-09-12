@@ -838,6 +838,47 @@ test("sqlite full save preserves favorite and tag created_at ordering", async ()
   }
 });
 
+test("sqlite photo album scan cache can load each root independently", async () => {
+  const context = await createTempStore();
+  try {
+    await context.store.initialize();
+    for (const [rootId, updatedAt] of [["browser-photo-libraries", 300], ["server-photo-albums", 400]]) {
+      context.store.savePhotoAlbumScanCache({
+        rootId,
+        rootName: rootId,
+        scannedFiles: 1,
+        updatedAt,
+        albums: [{
+          id: `${rootId}-album`,
+          title: rootId,
+          relativePath: rootId,
+          mediaRootId: rootId,
+          images: [{
+            id: `${rootId}-image`,
+            name: "cover.jpg",
+            relativePath: `${rootId}/cover.jpg`,
+            url: `/${rootId}/cover.jpg`,
+            size: 1,
+            lastModified: updatedAt,
+            mediaRootId: rootId,
+            index: 0,
+          }],
+        }],
+      });
+    }
+
+    const browserCache = context.store.loadLatestPhotoAlbumScanCache({ rootId: "browser-photo-libraries" });
+    const serverCache = context.store.loadLatestPhotoAlbumScanCache({ rootId: "server-photo-albums" });
+    assert.equal(browserCache.rootId, "browser-photo-libraries");
+    assert.equal(serverCache.rootId, "server-photo-albums");
+    assert.equal(context.store.loadPhotoAlbumScanCacheImages("browser-photo-libraries-album", "server-photo-albums"), null);
+    assert.equal(context.store.loadPhotoAlbumScanCacheImages("browser-photo-libraries-album", "browser-photo-libraries")[0].id, "browser-photo-libraries-image");
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
 test("sqlite stores video version relation groups and members independently", async () => {
   const context = await createTempStore();
   try {

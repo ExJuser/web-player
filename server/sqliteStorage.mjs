@@ -1881,8 +1881,11 @@ export class LocalDataSqliteStore {
     });
   }
 
-  loadLatestPhotoAlbumScanCache({ includeImages = true } = {}) {
-    const root = this.db.prepare("SELECT * FROM photo_album_scan_roots ORDER BY updated_at DESC LIMIT 1").get();
+  loadLatestPhotoAlbumScanCache({ includeImages = true, rootId } = {}) {
+    const normalizedRootId = String(rootId ?? "").trim();
+    const root = normalizedRootId
+      ? this.db.prepare("SELECT * FROM photo_album_scan_roots WHERE root_id = ?").get(normalizedRootId)
+      : this.db.prepare("SELECT * FROM photo_album_scan_roots ORDER BY updated_at DESC LIMIT 1").get();
     if (!root) return null;
     const albumRows = allRows(this.db.prepare("SELECT * FROM photo_album_scan_albums WHERE root_id = ? ORDER BY position"), root.root_id);
     const imagesByAlbumId = new Map();
@@ -1931,8 +1934,11 @@ export class LocalDataSqliteStore {
     };
   }
 
-  loadPhotoAlbumScanCacheImages(albumId) {
-    const root = this.db.prepare("SELECT root_id FROM photo_album_scan_roots ORDER BY updated_at DESC LIMIT 1").get();
+  loadPhotoAlbumScanCacheImages(albumId, rootId) {
+    const normalizedRootId = String(rootId ?? "").trim();
+    const root = normalizedRootId
+      ? this.db.prepare("SELECT root_id FROM photo_album_scan_roots WHERE root_id = ?").get(normalizedRootId)
+      : this.db.prepare("SELECT root_id FROM photo_album_scan_roots ORDER BY updated_at DESC LIMIT 1").get();
     if (!root) return null;
     const album = this.db.prepare("SELECT 1 FROM photo_album_scan_albums WHERE root_id = ? AND album_id = ?").get(root.root_id, albumId);
     if (!album) return null;
