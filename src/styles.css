@@ -13201,41 +13201,59 @@ button {
 
 .cache-status-modal-shell {
   display: grid;
-  gap: 12px;
-  width: min(760px, calc(100vw - 32px));
-  max-height: min(860px, calc(100vh - 32px));
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: min(920px, calc(100vw - 32px));
+  height: min(720px, calc(100dvh - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  border: 1px solid #2d3440;
+  border-radius: 14px;
+  background: #151922;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.48);
+  color: #f5f7fb;
 }
 
 .cache-status-dialog {
   position: relative;
-  display: grid;
-  gap: 16px;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
   width: 100%;
-  padding: 24px;
-  border: 1px solid #2d3440;
-  border-radius: 8px;
-  background: #151922;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
-  color: #f5f7fb;
+  padding: 20px 20px 0;
 }
 
 .cache-status-dialog-header {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-columns: 42px minmax(0, 1fr) 32px;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+}
+
+.cache-status-dialog-header .dialog-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+}
+
+.cache-status-dialog-heading {
+  min-width: 0;
+}
+
+.cache-status-dialog-header .dialog-close {
+  position: static;
 }
 
 .cache-status-dialog-header h2 {
   margin: 0;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1.2;
 }
 
 .cache-status-dialog-header span {
   display: block;
   overflow: hidden;
-  margin-top: 6px;
+  margin-top: 4px;
   color: #9aa4b2;
   font-size: 13px;
   text-overflow: ellipsis;
@@ -13244,25 +13262,32 @@ button {
 
 .cache-status-overview {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(180px, 1.25fr);
-  gap: 1px;
-  min-height: 96px;
+  grid-template-columns: minmax(190px, 1.35fr) repeat(2, minmax(110px, 0.8fr)) minmax(190px, 1.2fr);
+  min-height: 72px;
   overflow: hidden;
   border: 1px solid #242a31;
-  border-radius: 8px;
-  background: #242a31;
+  border-radius: 10px;
+  background: #1b2029;
 }
 
 .cache-status-overview div {
   display: flex;
-  flex-direction: column;
   justify-content: center;
-  gap: 5px;
+  flex-direction: column;
+  gap: 3px;
   min-width: 0;
-  min-height: 96px;
-  padding: 16px;
-  overflow: visible;
-  background: #1d222c;
+  min-height: 72px;
+  padding: 12px 18px;
+  border-left: 1px solid #2b313b;
+}
+
+.cache-status-overview div:first-child {
+  border-left: 0;
+}
+
+.cache-status-overview .cache-status-overview-primary {
+  gap: 1px;
+  background: linear-gradient(115deg, rgba(0, 161, 214, 0.14), transparent 72%);
 }
 
 .cache-status-overview strong {
@@ -13275,13 +13300,14 @@ button {
 
 .cache-status-overview strong {
   color: #f5f7fb;
-  font-size: 18px;
-  line-height: 24px;
+  font-size: 16px;
+  line-height: 22px;
 }
 
-.cache-status-overview div:last-child strong {
-  white-space: normal;
-  overflow-wrap: anywhere;
+.cache-status-overview-primary strong {
+  color: #79dfff;
+  font-size: 24px;
+  letter-spacing: -0.03em;
 }
 
 .cache-status-overview span {
@@ -13295,7 +13321,30 @@ button {
 
 .cache-status-list {
   display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
   gap: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0 6px 2px 0;
+  scrollbar-color: rgba(121, 223, 255, 0.46) transparent;
+  scrollbar-width: thin;
+}
+
+.cache-status-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.cache-status-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cache-status-list::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(121, 223, 255, 0.42);
+  background-clip: padding-box;
 }
 
 .cache-status-pagination {
@@ -13327,7 +13376,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 34px;
+  min-height: 32px;
 }
 
 .cache-status-toolbar span {
@@ -13367,15 +13416,40 @@ button {
 }
 
 .cache-status-row {
+  position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) minmax(350px, 46%);
-  align-items: start;
-  gap: 12px;
-  padding: 12px;
+  grid-template-columns: 22px minmax(260px, 1fr) minmax(310px, 0.9fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  overflow: hidden;
   border: 1px solid #2d3440;
-  border-radius: 8px;
-  background: #1d222c;
+  border-radius: 9px;
+  background: #1b2029;
   cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+
+.cache-status-row::before {
+  position: absolute;
+  inset: 10px auto 10px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #57cdf5;
+  content: "";
+}
+
+.cache-status-row.is-database::before {
+  background: #81c784;
+}
+
+.cache-status-row.is-memory::before {
+  background: #ba9aff;
+}
+
+.cache-status-row:hover {
+  border-color: #46505e;
+  background: #202631;
 }
 
 .cache-status-row.selected {
@@ -13392,8 +13466,8 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 
 .cache-status-check input {
@@ -13411,11 +13485,14 @@ button {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .cache-status-row-title strong {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cache-status-badge {
@@ -13455,16 +13532,27 @@ button {
 .cache-status-row-main > span:not(.cache-status-row-title):not(.cache-status-badge),
 .cache-status-row-main > small {
   display: block;
-  margin-top: 5px;
+  margin-top: 3px;
+}
+
+.cache-status-path {
+  opacity: 0.72;
 }
 
 .cache-status-note {
-  margin-top: 5px;
+  margin-top: 3px;
   color: #98a3b3 !important;
-  line-height: 1.5;
+  line-height: 1.35;
   white-space: normal !important;
   overflow: visible !important;
   overflow-wrap: anywhere;
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cache-status-warning {
+  color: #ffb3b3 !important;
 }
 
 /* 缓存分布：一眼看出体积落在磁盘、数据库还是浏览器内存。 */
@@ -13479,7 +13567,7 @@ button {
 }
 
 .cache-status-sources > span {
-  padding: 3px 9px;
+  padding: 2px 8px;
   border: 1px solid #2d3440;
   border-radius: 999px;
   background: #1d222c;
@@ -13512,19 +13600,34 @@ button {
   font-size: 12px;
 }
 
+.cache-status-row .cache-status-row-title {
+  display: flex;
+  margin-top: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.cache-status-row .cache-status-badge {
+  display: inline-block;
+  margin-top: 0;
+}
+
 .cache-status-row small {
   color: #ffb3b3;
 }
 
 .cache-status-row dl {
   display: grid;
-  grid-template-columns: minmax(76px, 0.85fr) minmax(58px, 0.65fr) minmax(160px, 1.5fr);
-  gap: 6px;
+  grid-template-columns: minmax(90px, 1fr) minmax(70px, 0.75fr) minmax(130px, 1.25fr);
+  gap: 12px;
   margin: 0;
 }
 
 .cache-status-row dl div {
   min-width: 0;
+  padding-left: 12px;
+  border-left: 1px solid #2b313b;
 }
 
 .cache-status-row dt,
@@ -13550,6 +13653,9 @@ button {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+  padding: 12px 20px;
+  border-top: 1px solid #2b313b;
+  background: #171b23;
 }
 
 .cache-status-dialog-actions .primary-button,
@@ -13560,6 +13666,17 @@ button {
 .cache-status-dialog-actions .secondary-button {
   gap: 12px;
   padding: 0 16px;
+}
+
+@media (max-width: 720px) {
+  .cache-status-row {
+    grid-template-columns: 22px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .cache-status-row dl {
+    grid-column: 1 / -1;
+  }
 }
 
 .ai-subtitle-dialog {
@@ -18656,7 +18773,57 @@ button {
 
 :root[data-theme="light"] .cache-status-overview {
   border-color: #d7e0ea;
-  background: #d7e0ea;
+  background: #f8fafc;
+}
+
+.app-shell.theme-light .cache-status-modal-shell,
+:root[data-theme="light"] .cache-status-modal-shell {
+  border-color: #d7e0ea;
+  background: #ffffff;
+  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.14);
+  color: #172033;
+}
+
+.app-shell.theme-light .cache-status-dialog,
+:root[data-theme="light"] .cache-status-dialog {
+  background: transparent;
+  box-shadow: none;
+}
+
+.app-shell.theme-light .cache-status-overview div,
+:root[data-theme="light"] .cache-status-overview div,
+.app-shell.theme-light .cache-status-row dl div,
+:root[data-theme="light"] .cache-status-row dl div,
+.app-shell.theme-light .cache-status-dialog-actions,
+:root[data-theme="light"] .cache-status-dialog-actions {
+  border-color: #e3e8ef;
+}
+
+.app-shell.theme-light .cache-status-overview-primary,
+:root[data-theme="light"] .cache-status-overview-primary {
+  background: linear-gradient(115deg, rgba(0, 161, 214, 0.1), transparent 72%);
+}
+
+.app-shell.theme-light .cache-status-overview-primary strong,
+:root[data-theme="light"] .cache-status-overview-primary strong {
+  color: #0077a8;
+}
+
+.app-shell.theme-light .cache-status-row:hover,
+:root[data-theme="light"] .cache-status-row:hover {
+  border-color: #b8c5d4;
+  background: #f3f7fa;
+}
+
+.app-shell.theme-light .cache-status-row.selected,
+:root[data-theme="light"] .cache-status-row.selected {
+  border-color: rgba(0, 119, 168, 0.52);
+  background: #edf8fc;
+}
+
+.app-shell.theme-light .cache-status-dialog-actions,
+:root[data-theme="light"] .cache-status-dialog-actions {
+  background: #f8fafc;
 }
 
 :root[data-theme="light"] .dialog-icon,
@@ -19902,20 +20069,35 @@ button {
   }
 
   .cache-status-dialog {
-    padding: 18px;
+    padding: 14px 14px 0;
   }
 
   .cache-status-dialog-actions {
-    flex-direction: column-reverse;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px 14px;
   }
 
-  .cache-status-dialog-actions .primary-button,
-  .cache-status-dialog-actions .secondary-button {
+  .cache-status-dialog-actions .secondary-button,
+  .cache-status-dialog-actions .danger-button {
     width: 100%;
   }
 
   .cache-status-overview {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cache-status-overview div {
+    min-height: 58px;
+    padding: 9px 12px;
+  }
+
+  .cache-status-overview div:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .cache-status-overview div:nth-child(n + 3) {
+    border-top: 1px solid #2b313b;
   }
 
   .cache-status-row {

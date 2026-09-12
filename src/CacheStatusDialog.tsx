@@ -88,30 +88,33 @@ export function CacheStatusDialog({
             <section className="cache-status-dialog">
               <div className="cache-status-dialog-header">
                 <div className="dialog-icon">
-                  <HardDrive size={28} />
+                  <HardDrive size={22} />
                 </div>
-                <div>
+                <div className="cache-status-dialog-heading">
                   <h2 id="cache-status-title">本地缓存状态</h2>
                   <span>{cacheStatus?.rootPath || ".local-web-player-data"}</span>
                 </div>
+                <button className="dialog-close" type="button" aria-label="关闭" onClick={onClose}>
+                  <X size={18} />
+                </button>
               </div>
 
               <div className="cache-status-overview">
-                <div>
+                <div className="cache-status-overview-primary">
+                  <span>本地缓存总量</span>
                   <strong>{cacheStatus ? formatFileSize(cacheStatus.totalBytes) : "0 B"}</strong>
-                  <span>总大小</span>
                 </div>
                 <div>
-                  <strong>{cacheStatus?.totalFiles ?? 0}</strong>
                   <span>文件数</span>
+                  <strong>{cacheStatus?.totalFiles ?? 0}</strong>
                 </div>
                 <div>
-                  <strong>{cacheStatus?.items.length ?? 0}</strong>
                   <span>数据项目</span>
+                  <strong>{cacheStatus?.items.length ?? 0}</strong>
                 </div>
                 <div>
-                  <strong>{cacheStatus?.updatedAt ? formatModifiedTime(cacheStatus.updatedAt) : "暂无缓存"}</strong>
                   <span>最近更新</span>
+                  <strong>{cacheStatus?.updatedAt ? formatModifiedTime(cacheStatus.updatedAt) : "暂无缓存"}</strong>
                 </div>
               </div>
 
@@ -146,7 +149,7 @@ export function CacheStatusDialog({
                   const hasMemory = item.memoryBytes !== undefined;
                   return (
                     <label
-                      className={`cache-status-row ${selectedCacheItemIds.has(item.id) ? "selected" : ""} ${item.clearable === false ? "disabled" : ""}`}
+                      className={`cache-status-row is-${storageKind} ${selectedCacheItemIds.has(item.id) ? "selected" : ""} ${item.clearable === false ? "disabled" : ""}`}
                       key={item.id}
                     >
                       <span className="cache-status-check">
@@ -163,10 +166,10 @@ export function CacheStatusDialog({
                           <span className={`cache-status-badge is-${storageKind}`}>{storageKindLabel(storageKind)}</span>
                           {item.clearable === false ? <span className="cache-status-badge is-readonly">只读</span> : null}
                         </span>
-                        <span>{item.path}</span>
+                        <span className="cache-status-path" title={item.path}>{item.path}</span>
                         {item.note ? <small className="cache-status-note">{item.note}</small> : null}
-                        {item.clearable === false ? <small>仅统计展示，不支持从这里清除。</small> : null}
-                        {item.error ? <small>{item.error}</small> : null}
+                        {item.clearable === false ? <small className="cache-status-warning">仅统计展示，不支持从这里清除。</small> : null}
+                        {item.error ? <small className="cache-status-warning">{item.error}</small> : null}
                       </span>
                       <dl>
                         <div>
@@ -240,9 +243,6 @@ export function CacheStatusDialog({
               >
                 <Trash2 size={17} />
                 清除选中缓存
-              </button>
-              <button className="primary-button" type="button" onClick={onClose} data-dialog-initial-focus>
-                关闭
               </button>
             </div>
         </> : null}
