@@ -1,4 +1,5 @@
-import { ArrowLeft, Cast, Clapperboard, Film, Pause, Play, Radio, RotateCcw, SkipForward, Star, Tag, UserRound } from "lucide-react";
+import { ArrowLeft, Cast, Clapperboard, Film, LoaderCircle, Pause, Play, Radio, RefreshCw, RotateCcw, SkipForward, Star, Tag, Tv, UserRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { IdleChannelController } from "./useIdleChannelController";
 import { idleQueueTarget } from "./idleChannelQueue";
 import { describeIdleFilmMeta, type IdleFilmMeta } from "./idleFilmMeta";
@@ -11,6 +12,36 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
   const source = c.current ? { manual: "人工高能 / 剪辑", signals: "信号分析", behavior: "回看行为", fallback: "预览" }[c.current.source] : "";
   const repeats = c.round > 1 || c.hasRepeats;
   const analysisText = c.analysis ? `待分析 ${c.analysis.outdated} 部 · 目录不可读 ${c.analysis.unavailable} 部 · 分析失败 ${c.analysis.failed} 部。挂机期间全库分析让路。` : "";
+  // 设备列表向上弹出（与主播放器投屏浮层同一套 .cast-popover），不再在页脚单独占一行。
+  const [isCastMenuOpen, setIsCastMenuOpen] = useState(false);
+  const castEntryRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isCastMenuOpen) return;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Node && !castEntryRef.current?.contains(event.target)) setIsCastMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsCastMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isCastMenuOpen]);
+
+  // 连上电视或正在控制电视时收起浮层：这一刻按钮已经变成"停止投屏"。
+  useEffect(() => {
+    if (c.session || c.castBusy) setIsCastMenuOpen(false);
+  }, [c.session, c.castBusy]);
+
+  const toggleCastMenu = () => {
+    const next = !isCastMenuOpen;
+    setIsCastMenuOpen(next);
+    if (next && !c.devices.length) void c.discover();
+  };
   return <section className="idle-channel" aria-label="挂机频道">
     <header className="idle-rail">
       <div className="idle-heading"><Radio size={20} /><strong>挂机频道</strong><span>{modeLabel}</span></div>
@@ -66,11 +97,35 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
         <button type="button" className="secondary-button" disabled={!c.current || c.castBusy} onClick={c.skip}><SkipForward size={18} />跳过</button>
         {/* 回到当前片段所属影片：退出频道（投屏时同时收掉电视会话）再在播放器里续看，替代了原先的音量图标。 */}
         <button type="button" className="secondary-button" title="退出挂机，在播放器里打开这部影片并定位到当前片段" disabled={!c.current || c.castBusy} onClick={onOpenVideo}><Film size={18} />回到影片</button>
-        {c.session ? <button type="button" className="secondary-button" disabled={c.castBusy} onClick={() => void c.stopCast()}><Cast size={18} />停止投屏</button> : <button type="button" className="secondary-button" title={c.castDisabledReason} disabled={!!c.castDisabledReason || c.discovering || c.castBusy} onClick={() => void c.discover()}><Cast size={18} />{c.discovering ? "搜索电视中…" : "投屏到电视"}</button>}
+        {c.session ? <button type="button" className="secondary-button" disabled={c.castBusy} onClick={() => void c.stopCast()}><Cast size={18} />停止投屏</button> : (
+          <div className="idle-cast-entry" ref={castEntryRef}>
+            <button type="button" className="secondary-button" title={c.castDisabledReason} aria-haspopup="dialog" aria-expanded={isCastMenuOpen} disabled={!!c.castDisabledReason || c.castBusy} onClick={toggleCastMenu}><Cast size={18} />{c.discovering ? "搜索电视中…" : "投屏到电视"}</button>
+            {isCastMenuOpen ? (
+              <div className="cast-popover" role="dialog" aria-label="挂机投屏设备">
+                <div className="cast-popover-header">
+                  <div><strong>投屏到电视</strong><small>同一局域网内的 DLNA 设备</small></div>
+                  <button type="button" className="icon-button" onClick={() => void c.discover()} disabled={c.discovering} title="重新搜索设备" aria-label="重新搜索投屏设备">
+                    <RefreshCw className={c.discovering ? "cast-spinner" : ""} size={17} />
+                  </button>
+                </div>
+                <div className="cast-device-list">
+                  {c.devices.map((device) => (
+                    <button key={device.id} type="button" disabled={c.castBusy} onClick={() => { setIsCastMenuOpen(false); void c.startCast(device.id); }}>
+                      <Tv size={20} aria-hidden="true" />
+                      <span><strong>{device.name}</strong><small>{device.modelName || device.address}</small></span>
+                      {c.castBusy ? <LoaderCircle className="cast-spinner" size={17} /> : <Cast size={17} />}
+                    </button>
+                  ))}
+                  {c.discovering ? <p className="cast-status"><LoaderCircle className="cast-spinner" size={16} />正在搜索设备…</p> : null}
+                  {!c.discovering && !c.devices.length ? <p className="cast-status">暂无可用 DLNA 设备</p> : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
         <button type="button" className="secondary-button" disabled={c.castBusy} onClick={onUpgrade}><Clapperboard size={18} />退出并前往片段升级</button>
         {!preparing && <button type="button" className="secondary-button" disabled={c.castBusy} onClick={c.retry}><RotateCcw size={14} />重试</button>}
       </div>
-      {c.devices.length > 0 && <div className="idle-devices" aria-label="可用电视">{c.devices.map((device) => <button type="button" className="secondary-button" disabled={c.castBusy} key={device.id} onClick={() => void c.startCast(device.id)}><Cast size={16} />{device.name}</button>)}</div>}
       {c.message && <p className="idle-message" role="status">{c.message}</p>}
       {c.failureCount > 0 && <details className="idle-failures"><summary>播放异常 {c.failureCount} 次（保留最近 50 条，可重试当前片段）</summary><ul>{c.failures.map((failure, i) => <li key={`${failure.at}:${i}`}><strong>{failure.title}</strong>：{failure.reason}</li>)}</ul></details>}
     </footer>
