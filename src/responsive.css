@@ -234,15 +234,11 @@ button,
     overflow: visible;
   }
 
+  /* 模式入口已收成单个下拉：不再需要横向滚动，且 overflow 必须可见，否则下拉菜单被裁掉。 */
   .top-workspace-nav {
     min-width: 0;
     flex: 1 1 auto;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .top-workspace-nav::-webkit-scrollbar {
-    display: none;
+    overflow: visible;
   }
 
   .top-management-tools,

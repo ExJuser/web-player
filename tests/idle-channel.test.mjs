@@ -4,7 +4,7 @@ import { importTsModule } from "./importTsModule.mjs";
 import { createIdleCastQueue, validateIdleQueue } from "../server/casting/idleCastQueue.mjs";
 import { createRecommendationFeedService, videoFingerprint } from "../server/recommendationFeed.mjs";
 
-const { appendIdleItems, idleSegmentKey, remainingIdleSeconds, readIdleHistory, saveIdleHistory } = await importTsModule(new URL("../src/idleChannelQueue.ts", import.meta.url));
+const { appendIdleItems, collectIdleQueue, idlePrefetchPageLimit, idleQueueTarget, idleSegmentKey, remainingIdleSeconds, readIdleHistory, saveIdleHistory } = await importTsModule(new URL("../src/idleChannelQueue.ts", import.meta.url));
 const item = (videoId, startTime = 10, endTime = 20) => ({ id: videoId, videoId, startTime, endTime, duration: 100, source: "manual", rootId: "root", relativePath: `${videoId}.mp4`, title: videoId });
 
 test("idle queue removes fallbacks, invalid windows and sequence-ID duplicates, preserving real durations", () => {
@@ -72,6 +72,67 @@ test("TV queue rejects malformed input and bounds total work", () => {
   assert.throws(() => validateIdleQueue([item("a", -1)]));
   assert.throws(() => validateIdleQueue(Array.from({ length: 121 }, () => item("a"))));
   assert.equal(validateIdleQueue([item("a")])[0].sourceChoice, "original");
+});
+
+test("idle prefetch stops at the page limit and honestly pads with same-day repeats", async () => {
+  // 每页 20 段都"当日看过"：不设上限就会一路翻到游标耗尽（几百部影片 = 几千个候选）。
+  const history = new Set(Array.from({ length: 300 }, (_unused, index) => idleSegmentKey(item(`played-${index}`))));
+  const pages = [];
+  const result = await collectIdleQueue({
+    history,
+    fetchPage: async (cursor) => {
+      const offset = Number(cursor) || 0;
+      pages.push(offset);
+      return { version: 1, mode: "anime", totalCandidates: 10000, analysis: null,
+        items: Array.from({ length: 20 }, (_unused, index) => item(`played-${offset + index}`)),
+        nextCursor: String(offset + 20) };
+    },
+  });
+  assert.equal(pages.length, idlePrefetchPageLimit);
+  assert.equal(result.pages, idlePrefetchPageLimit);
+  assert.equal(result.stopped, false);
+  assert.equal(result.capped, true, "触到上限必须如实标记");
+  assert.equal(result.items.length, 0);
+  assert.equal(result.chosen.length, idleQueueTarget, "新片段不足时用当日看过的片段补足队列");
+  assert.equal(result.hasRepeats, true);
+  assert.ok(result.chosen.every((entry) => entry.videoId.startsWith("played-")));
+});
+
+test("idle prefetch stops at the target without padding and reports real progress", async () => {
+  const progress = [];
+  const result = await collectIdleQueue({
+    history: new Set(),
+    fetchPage: async (cursor) => {
+      const offset = Number(cursor) || 0;
+      return { version: 1, mode: "anime", totalCandidates: 1000, analysis: null,
+        items: Array.from({ length: 20 }, (_unused, index) => item(`fresh-${offset + index}`)),
+        nextCursor: offset + 20 < 1000 ? String(offset + 20) : null };
+    },
+    onPage: (_page, value) => progress.push(value),
+  });
+  assert.equal(result.pages, idleQueueTarget / 20);
+  assert.equal(result.capped, false);
+  assert.equal(result.chosen.length, idleQueueTarget);
+  assert.equal(result.hasRepeats, false, "全是新片段时不能谎报重复");
+  assert.deepEqual(progress.at(-1), { done: idleQueueTarget, total: 1000, collected: idleQueueTarget });
+});
+
+test("idle prefetch stops on exhausted cursor without faking repeats, and is discardable", async () => {
+  const exhausted = await collectIdleQueue({
+    history: new Set(),
+    fetchPage: async () => ({ version: 1, mode: "anime", totalCandidates: 5, analysis: null,
+      items: Array.from({ length: 5 }, (_unused, index) => item(`only-${index}`)), nextCursor: null }),
+  });
+  assert.equal(exhausted.pages, 1);
+  assert.equal(exhausted.capped, false);
+  assert.equal(exhausted.chosen.length, 5);
+  assert.equal(exhausted.hasRepeats, false);
+
+  let calls = 0;
+  const stopped = await collectIdleQueue({ history: new Set(), fetchPage: async () => { calls += 1; return null; } });
+  assert.equal(calls, 1, "调用方作废后立即停止，不再继续翻页");
+  assert.equal(stopped.stopped, true);
+  assert.deepEqual(stopped.chosen, []);
 });
 
 test("idle feed terminates, includes manual edits alongside analyzed pool, and never runs analysis or writes exposure", async () => {

@@ -1,5 +1,5 @@
-import { Clapperboard, Compass, Copy, FolderOpen, Images, Info, ListTodo, Moon, Sun } from "lucide-react";
-import { forwardRef, useEffect, useRef, useState } from "react";
+import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, ListTodo, Moon, Radio, Sun } from "lucide-react";
+import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BackgroundTasksCard, type BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
@@ -107,6 +107,9 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const [isTasksOpen, setIsTasksOpen] = useState(false);
   const tasksRef = useRef<HTMLDivElement>(null);
   const tasksButtonRef = useRef<HTMLButtonElement>(null);
+  const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
+  const modeMenuRef = useRef<HTMLDivElement>(null);
+  const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
   const taskCount = backgroundTasks.downloads.length
     + (backgroundTasks.task ? 1 : 0)
     + (backgroundTasks.mediaScan ? 1 : 0)
@@ -118,6 +121,15 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
   const isPlayerTopRail = !isNonPlayerViewVisible;
   const themeToggleLabel = theme === "dark" ? "切换到白天模式" : "切换到黑夜模式";
+  // 特殊模式入口收成一个下拉：每个入口的显示条件、预加载与原来逐个按钮时完全一致，
+  // 新增模式只加一条菜单项，左上角宽度不再随模式数量增长。
+  const modeMenuItems: { id: string; label: string; icon: ReactNode; available: boolean; run: () => void; preload?: () => void }[] = [
+    { id: "explore", label: "探索", icon: <Compass size={17} />, available: canShowExplore, run: onShowExplore, preload: onPreloadExplore },
+    { id: "feed", label: "刷片", icon: <Clapperboard size={17} />, available: Boolean(videoCount), run: onShowFeed },
+    { id: "photos", label: "看图", icon: <Images size={17} />, available: true, run: onShowPhotoAlbums, preload: onPreloadPhotoAlbums },
+    { id: "idle", label: "挂机", icon: <Radio size={17} />, available: true, run: onShowIdle },
+  ];
+  const availableModeItems = modeMenuItems.filter((item) => item.available);
 
   useEffect(() => {
     if (!isTasksOpen) return;
@@ -127,6 +139,20 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [isTasksOpen]);
+
+  // 切走首页时收起模式菜单：菜单只会挂在首页顶栏上，返回时不应该还是展开状态。
+  useEffect(() => {
+    if (!isHomeViewVisible) setIsModeMenuOpen(false);
+  }, [isHomeViewVisible]);
+
+  useEffect(() => {
+    if (!isModeMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!modeMenuRef.current?.contains(event.target as Node)) setIsModeMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [isModeMenuOpen]);
 
   useEffect(() => {
     if (!isMetadataPinnedOpen) return;
@@ -143,22 +169,40 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   return (
     <header className={`top-bar${isPlayerTopRail ? " player-top-rail" : ""}`} ref={ref}>
       <nav className="top-workspace-nav" aria-label="当前工作区">
-        {!isPrivacyMode && isHomeViewVisible ? <button className="secondary-button top-home-button" type="button" onClick={onShowIdle}>挂机</button> : null}
-        {!isPrivacyMode && isHomeViewVisible && canShowExplore ? (
-          <button className="secondary-button top-home-button" type="button" onClick={onShowExplore} onFocus={onPreloadExplore} onMouseEnter={onPreloadExplore}>
-            <Compass size={17} />探索
-          </button>
-        ) : null}
-        {!isPrivacyMode && isHomeViewVisible && videoCount ? (
-          <button className="secondary-button top-home-button" type="button" onClick={onShowFeed}><Clapperboard size={17} />刷片</button>
+        {!isPrivacyMode && isHomeViewVisible ? (
+          <div
+            className="mode-menu-entry"
+            ref={modeMenuRef}
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setIsModeMenuOpen(false); }}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.stopPropagation();
+              setIsModeMenuOpen(false);
+              modeMenuButtonRef.current?.focus();
+            }}
+          >
+            <button ref={modeMenuButtonRef} className="secondary-button top-home-button" type="button" aria-haspopup="menu" aria-expanded={isModeMenuOpen} aria-controls="top-mode-menu" onClick={() => setIsModeMenuOpen((isOpen) => !isOpen)}>
+              <LayoutGrid size={17} />模式<ChevronDown size={14} aria-hidden="true" />
+            </button>
+            <div id="top-mode-menu" className="mode-menu-panel" role="menu" hidden={!isModeMenuOpen}>
+              {availableModeItems.map((item) => (
+                <button
+                  key={item.id}
+                  className="mode-menu-item"
+                  type="button"
+                  role="menuitem"
+                  onFocus={item.preload}
+                  onMouseEnter={item.preload}
+                  onClick={() => { setIsModeMenuOpen(false); item.run(); }}
+                >
+                  {item.icon}<span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         ) : null}
         {!isPrivacyMode && (videoCount || isExploreViewVisible) && !isHomeViewVisible ? (
-          <button className="secondary-button top-home-button" type="button" onClick={onShowHome}>首页</button>
-        ) : null}
-        {!isPrivacyMode && isHomeViewVisible ? (
-          <button className="secondary-button top-home-button" type="button" onClick={onShowPhotoAlbums} onFocus={onPreloadPhotoAlbums} onMouseEnter={onPreloadPhotoAlbums}>
-            <Images size={17} />看图
-          </button>
+          <button className="secondary-button top-home-button" type="button" onClick={onShowHome}><Home size={17} />首页</button>
         ) : null}
       </nav>
       <div className={`video-summary${shouldShowMetadata ? " has-metadata" : ""}`}>

@@ -3,11 +3,13 @@
 .app-shell.idle-view .top-bar { display: none; }
 .idle-channel { position: fixed; inset: 16px; z-index: 35; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; background: var(--idle-surface); color: var(--idle-text); border: 1px solid var(--idle-border); border-radius: 12px; overflow: hidden; }
 .idle-rail { display: flex; align-items: center; gap: 20px; padding: 12px 18px; border-bottom: 1px solid var(--idle-border); }
-.idle-heading, .idle-stats, .idle-actions, .idle-devices, .idle-status { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; }
+.idle-heading, .idle-stats, .idle-actions, .idle-devices { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; }
 .idle-heading { flex-shrink: 0; }
 .idle-heading svg, .idle-stats b { color: var(--idle-accent); }
-.idle-heading span, .idle-now span, .idle-status { color: var(--idle-muted); font-size: 12px; }
+.idle-heading span, .idle-now span, .idle-analysis { color: var(--idle-muted); font-size: 12px; }
 .idle-stats { flex: 1; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* 分析计数压成信息轨里的一项：完整口径放 title，省掉专门的一整行。 */
+.idle-analysis { white-space: nowrap; }
 .idle-stage { min-height: 0; min-width: 0; position: relative; display: grid; place-items: center; background: #080d10; color: #e7eff2; overflow: hidden; }
 .idle-stage video { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .idle-stage video.idle-local-hidden { display: none; }
@@ -23,7 +25,7 @@
 .idle-channel .secondary-button { width: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; color: var(--idle-text); background: var(--idle-surface); border: 1px solid var(--idle-border); }
 .idle-channel .secondary-button:disabled { opacity: .45; cursor: not-allowed; background: var(--idle-surface); }
 .idle-channel button:focus-visible { outline: 2px solid var(--idle-accent); outline-offset: 2px; }
-.idle-status, .idle-devices, .idle-message, .idle-failures { flex-basis: 100%; }
+.idle-devices, .idle-message, .idle-failures { flex-basis: 100%; }
 .idle-message { margin: 0; color: var(--idle-accent); overflow-wrap: anywhere; }
 .idle-failures { font-size: 12px; max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
 @media (max-width: 700px) { .idle-channel { inset: 0; border-radius: 0; } .idle-rail { padding: 8px; gap: 8px; flex-wrap: wrap; } .idle-stats { order: 3; flex-basis: 100%; } .idle-heading { flex: 1; } .idle-controls { padding: 8px; } .idle-actions { gap: 6px; } .idle-actions input { width: 70px; } }

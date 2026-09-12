@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchLocalJson } from "./localApiClient";
 import type { HomeMediaMode } from "./playerTypes";
-import type { RecommendationAnalysisState, RecommendationFeedItem, RecommendationFeedResponse } from "./recommendationFeedClient";
-import { appendIdleItems, idleSegmentKey, readIdleHistory, remainingIdleSeconds, saveIdleHistory } from "./idleChannelQueue";
+import type { RecommendationFeedItem, RecommendationAnalysisState, RecommendationFeedResponse } from "./recommendationFeedClient";
+import { collectIdleQueue, idleSegmentKey, readIdleHistory, remainingIdleSeconds, saveIdleHistory } from "./idleChannelQueue";
 import { discoverDlnaDevices, readCastSession, sendCastCommand, startDlnaCast, stopCastSession } from "./casting/castClient";
 import type { CastDevice, CastSession } from "./casting/castTypes";
 
@@ -96,23 +96,18 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
         }
         clearStoredCast();
       }
-      let cursor: string | null = "0";
-      let items: RecommendationFeedItem[] = [];
-      let repeatedItems: RecommendationFeedItem[] = [];
-      const history = readIdleHistory();
-      do {
-        const params: URLSearchParams = new URLSearchParams({ mode, purpose: "idle", cursor: cursor || "0", limit: "20", seed });
-        const response: RecommendationFeedResponse & { totalCandidates: number } = await fetchLocalJson(`/api/recommendations/feed?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
-        if (controller.signal.aborted || sequence.current !== run) return;
-        repeatedItems = appendIdleItems(repeatedItems, response.items);
-        items = appendIdleItems(items, appendIdleItems([], response.items).filter((item) => !history.has(idleSegmentKey(item))));
-        setAnalysis(response.analysis);
-        setProgress({ done: Math.min(Number(cursor) + response.items.length, response.totalCandidates), total: response.totalCandidates, collected: items.length });
-        cursor = response.nextCursor;
-      } while (cursor !== null && items.length < 120);
-      const chosen = items.length ? items : repeatedItems;
-      setHasRepeats(!items.length && repeatedItems.length > 0);
-      setQueue(chosen); setCurrentTime(chosen[0]?.startTime ?? 0); setPhase("ready");
+      const collected = await collectIdleQueue({
+        history: readIdleHistory(),
+        fetchPage: async (cursor) => {
+          const params: URLSearchParams = new URLSearchParams({ mode, purpose: "idle", cursor, limit: "20", seed });
+          const response: RecommendationFeedResponse & { totalCandidates: number } = await fetchLocalJson(`/api/recommendations/feed?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
+          return controller.signal.aborted || sequence.current !== run ? null : response;
+        },
+        onPage: (response, pageProgress) => { setAnalysis(response.analysis); setProgress(pageProgress); },
+      });
+      if (collected.stopped) return;
+      setHasRepeats(collected.hasRepeats);
+      setQueue(collected.chosen); setCurrentTime(collected.chosen[0]?.startTime ?? 0); setPhase("ready");
     })().catch((error) => {
       if (!controller.signal.aborted && sequence.current === run) { setPhase("error"); setMessage(errorText(error)); }
     });
