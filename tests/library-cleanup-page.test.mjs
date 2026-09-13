@@ -50,6 +50,28 @@ test("身份键包含 rootId / 路径 / 大小 / mtime 四要素", () => {
   assert.equal(cleanup.cleanupItemKey(item), "root|a/x.mp4");
 });
 
+test("取消最后一个勾选回到「没有选择」，不再拿空选择去问服务端", () => {
+  const a = createItem({ relativePath: "a/fanart1.mp4" });
+  const b = createItem({ relativePath: "b/trailer.mp4" });
+
+  let selection = cleanup.applyExplicitCleanupToggle(null, a, true);
+  assert.equal(selection.mode, "explicit");
+  assert.equal(selection.items.length, 1);
+
+  selection = cleanup.applyExplicitCleanupToggle(selection, b, true);
+  assert.equal(selection.items.length, 2);
+
+  selection = cleanup.applyExplicitCleanupToggle(selection, a, false);
+  assert.equal(selection.items.length, 1, "取消其中一个仍然是有选择");
+
+  // 取消最后一个 → null：空选择会被服务端判成「选中的文件都不可删除」，不该发出去。
+  selection = cleanup.applyExplicitCleanupToggle(selection, b, false);
+  assert.equal(selection, null);
+
+  // 退格键式地取消一个没选中的文件也不会产生空壳选择
+  assert.equal(cleanup.applyExplicitCleanupToggle(null, a, false), null);
+});
+
 test("查询选择保存筛选条件与排除项，跨页不要求下载全部路径", () => {
   const filter = { category: "metadata-material", rootId: "root", query: "fanart", sort: "size-desc" };
   const selection = cleanup.createQueryCleanupSelection(filter, [

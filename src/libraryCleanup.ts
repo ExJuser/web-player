@@ -199,6 +199,22 @@ export function isCleanupItemSelected(items: CleanupItemIdentity[], item: Cleanu
 }
 
 /**
+ * 勾选/取消勾选一格之后的选择状态。
+ *
+ * 取消最后一个勾选 = 回到「没有选择」（null）：空选择既不该发 `/cleanup/prepare`
+ * （服务端会把它当成「选中的文件都不可删除」），也不该让动作条停在「已选 0 个」。
+ */
+export function applyExplicitCleanupToggle(
+  previous: CleanupSelectionState,
+  item: CleanupItem,
+  selected: boolean,
+): CleanupSelectionState {
+  const explicitItems: CleanupItemIdentity[] = previous?.mode === "explicit" ? previous.items : [];
+  const nextItems = toggleExplicitCleanupSelection(explicitItems, item, selected);
+  return nextItems.length ? { mode: "explicit", items: nextItems } : null;
+}
+
+/**
  * 查询选择（跨页全选）：保存筛选条件与排除项。
  * 不能把当前页 50 条当成"全部"——这是分页页面最容易撒谎的地方。
  */

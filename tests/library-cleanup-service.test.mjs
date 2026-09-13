@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { buildCleanupInventory, createCleanupDownloadStateResolver, isEntryInActiveDownload } from "../server/libraryCleanup.mjs";
+import { buildCleanupInventory, createCleanupDownloadStateResolver, isEntryInActiveDownload, shouldRejectCleanupSelection } from "../server/libraryCleanup.mjs";
 import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
 
 function createStore(root) {
@@ -100,6 +100,16 @@ test("清单按类别聚合、逐行标出可试看与试看不可用的项", as
   assert.equal(category.count, 1);
   assert.equal(inventory.summary.byCategory.length, 12, "12 个类别即使为 0 也要列出来");
   assert.equal(inventory.summary.byCategory.find((item) => item.id === "archive").count, 0);
+});
+
+test("空选择不算「都不可删除」，只有真的选了却全被拦才报错", async () => {
+  // 取消最后一个勾选、「当前筛选」一条都没匹配到：解析结果为空，不该报错。
+  assert.equal(shouldRejectCleanupSelection([]), false);
+  assert.equal(shouldRejectCleanupSelection(null), false);
+  assert.equal(shouldRejectCleanupSelection(undefined), false);
+  // 选了但全被拦（正在下载/清单过期）：这才值得报错。
+  assert.equal(shouldRejectCleanupSelection([{ selectable: false }]), true);
+  assert.equal(shouldRejectCleanupSelection([{ selectable: true }, { selectable: false }]), false);
 });
 
 test("下载监控可读时只禁用命中活动任务的临时文件", async (t) => {

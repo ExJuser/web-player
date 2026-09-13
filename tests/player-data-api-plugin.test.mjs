@@ -462,13 +462,24 @@ test("库外文件清理：扫描后有清单，prepare 后的删除会真的删
   assert.equal(byPath.get("behind the scenes/shot.jpg").selectionRisk, "low");
   assert.equal(byPath.get("behind the scenes/shot.jpg").previewable, true, "常见图片可就地预览");
 
-  // 空筛选结果：给出可读错误，而不是返回一个删不了任何东西的确认
+  // 空筛选结果不是错误：回一份 0 的汇总即可（统计已选会照常请求这个接口），
+  // 不能弹「选中的文件都不可删除」——用户什么都没选。
   const emptyPrepare = await requestJson(cleanupFixture.middleware, {
     method: "POST",
     url: "/api/media-roots/cleanup/prepare",
     body: { inventoryId: inventory.payload.inventoryId, selection: { mode: "query", filter: { category: "audio" }, excluded: [] } },
   });
-  assert.equal(emptyPrepare.status, 400);
+  assert.equal(emptyPrepare.status, 200);
+  assert.equal(emptyPrepare.payload.summary.count, 0);
+  assert.deepEqual(emptyPrepare.payload.summary.samples, []);
+
+  // 拿这份空确认去删：必须拒绝，不能起一个「已完成 0/0」的空任务。
+  const emptyDelete = await requestJson(cleanupFixture.middleware, {
+    method: "POST",
+    url: "/api/media-roots/cleanup",
+    body: { confirmationId: emptyPrepare.payload.confirmationId },
+  });
+  assert.equal(emptyDelete.status, 400);
 
   // 换一个不存在的 inventoryId：必须冲突，不能删到别的东西
   const stalePrepare = await requestJson(cleanupFixture.middleware, {

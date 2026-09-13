@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchLocalJson, readLocalApiStream } from "./localApiClient";
 import {
+  applyExplicitCleanupToggle,
   cleanupPageSizeOptions,
   cleanupPaginationBounds,
   cleanupTriggerDisabledReason,
@@ -18,7 +19,6 @@ import {
   formatCleanupBytes,
   formatCleanupCount,
   isCleanupItemSelected,
-  toggleExplicitCleanupSelection,
   type CleanupFilter,
   type CleanupInventory,
   type CleanupItem,
@@ -283,10 +283,7 @@ export function useLibraryCleanupPage(options: {
   }, []);
 
   const toggleItem = useCallback((item: CleanupItem, selected: boolean) => {
-    setSelection((previous) => {
-      const explicitItems: CleanupItemIdentity[] = previous?.mode === "explicit" ? previous.items : [];
-      return { mode: "explicit", items: toggleExplicitCleanupSelection(explicitItems, item, selected) };
-    });
+    setSelection((previous) => applyExplicitCleanupToggle(previous, item, selected));
   }, []);
 
   const selectFiltered = useCallback(() => {

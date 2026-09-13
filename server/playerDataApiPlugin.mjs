@@ -19,6 +19,7 @@ import {
   createCleanupDownloadStateResolver,
   matchesInventoryId,
   resolveCleanupSelection,
+  shouldRejectCleanupSelection,
   summarizeCleanupSelection,
   verifyCleanupEntry,
 } from "./libraryCleanup.mjs";
@@ -1721,7 +1722,10 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           downloadState: await resolveCleanupDownloadState(config),
         });
         const selectableItems = items.filter((item) => item.selectable);
-        if (!selectableItems.length) {
+        // 空选择不是错误：取消最后一个勾选、或「当前筛选」一条都没匹配到都会走到这里。
+        // 这类请求回一份 0 的汇总（页面用它显示「已选 0 个」）即可，不要让界面弹
+        // 「选中的文件都不可删除」——用户什么都没选，那不是问题。
+        if (shouldRejectCleanupSelection(items)) {
           sendJson(response, 400, { error: "选中的文件都不可删除（可能是正在下载的任务或清单已过期）。" });
           return;
         }
@@ -1748,6 +1752,11 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const confirmation = cleanupConfirmations.read(confirmationId);
         if (!confirmation) {
           sendJson(response, 409, { error: "确认信息已过期，请重新确认。", code: "confirmationExpired" });
+          return;
+        }
+        if (!confirmation.items.length) {
+          // 空确认（prepare 时空选择会给出 0 的汇总）不该启动一个什么都不删的任务。
+          sendJson(response, 400, { error: "这份确认里没有可删除的文件。" });
           return;
         }
         if (!await requireCleanupInventory(confirmation.inventoryId)) {

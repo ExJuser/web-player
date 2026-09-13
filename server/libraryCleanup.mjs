@@ -379,6 +379,18 @@ export function resolveCleanupSelection({
   });
 }
 
+/**
+ * 选择解析结果是否要按「一个都删不了」报错。
+ *
+ * 空选择（取消最后一个勾选、「当前筛选」一条都没匹配到）不是错误：统计已选会照常请求
+ * prepare，拿一份 0 的汇总就行。只有「确实选到了文件、但全都不可删除」（正在下载、
+ * 清单已过期）才值得报错。
+ */
+export function shouldRejectCleanupSelection(items) {
+  const list = Array.isArray(items) ? items : [];
+  return list.length > 0 && !list.some((item) => item.selectable);
+}
+
 export function summarizeCleanupSelection(items) {
   const byCategory = new Map();
   let bytes = 0;
