@@ -180,6 +180,23 @@ export type CommandRegistryContext = {
   markPhotoAlbumCompleted: () => void;
   resetPhotoAlbumProgress: () => void;
   requestDeleteCurrentPhoto: () => void;
+
+  // —— 库外文件清理 ——
+  /** 有没有可扫描的媒体库（没有时清理页也没有意义）。 */
+  hasMediaRoots: boolean;
+  goCleanup: () => void;
+  rescanCleanupMediaRoots: () => void;
+  cleanupState: {
+    phase: "idle" | "preparing" | "running" | "paused" | "completed" | "failed";
+    isStale: boolean;
+    suggestedCount: number;
+    failedCount: number;
+  };
+  pauseCleanup: () => void;
+  resumeCleanup: () => void;
+  cancelCleanup: () => void;
+  retryCleanupFailed: () => void;
+  selectCleanupSuggested: () => void;
 };
 
 const needsVideoReason = "先打开一部影片";
@@ -664,6 +681,67 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "system.cache", title: "本地缓存状态", group: "系统", keywords: ["cache", "huancun", "bendihuancun", "本地缓存"], run: () => context.openCacheStatusDialog() });
   add({ id: "system.addLibrary", title: "新增媒体库", group: "系统", keywords: ["library", "meitiku", "folder"], run: () => context.requestAddMediaLibrary() });
   add({ id: "system.duplicate", title: "检测重复视频", group: "系统", keywords: ["duplicate", "chongfu"], disabledReason: isDuplicateVideoDetectionRunning ? "重复视频检测正在进行" : duplicateVideoCandidateCount < 2 ? "当前模式视频不足 2 个" : undefined, run: () => context.runDuplicateVideoDetection() });
+  // 库外文件清理：入口、重新扫描、暂停/继续/取消、重试失败项、选择低风险项都要能在命令面板里跑。
+  add({
+    id: "system.cleanup",
+    title: "影片批量清理（库外文件）",
+    group: "系统",
+    keywords: ["cleanup", "qingli", "kuwai", "库外文件", "批量删除", "垃圾清理"],
+    disabledReason: context.hasMediaRoots ? undefined : "还没有可扫描的媒体库",
+    run: () => context.goCleanup(),
+  });
+  add({
+    id: "cleanup.rescan",
+    title: "清理 · 重新扫描媒体库",
+    group: "系统",
+    keywords: ["cleanup", "rescan", "chongxin saomiao", "qingli"],
+    disabledReason: !context.hasMediaRoots ? "还没有可扫描的媒体库" : context.cleanupState.phase === "preparing" ? "媒体库正在扫描" : undefined,
+    run: () => context.rescanCleanupMediaRoots(),
+  });
+  add({
+    id: "cleanup.pause",
+    title: "清理 · 暂停",
+    group: "系统",
+    keywords: ["cleanup", "pause", "zanting", "qingli"],
+    disabledReason: context.cleanupState.phase === "running" ? undefined : "清理任务没有在运行",
+    run: () => context.pauseCleanup(),
+  });
+  add({
+    id: "cleanup.resume",
+    title: "清理 · 继续",
+    group: "系统",
+    keywords: ["cleanup", "resume", "jixu", "qingli"],
+    disabledReason: context.cleanupState.phase === "paused" ? undefined : "清理任务没有暂停",
+    run: () => context.resumeCleanup(),
+  });
+  add({
+    id: "cleanup.cancel",
+    title: "清理 · 取消",
+    group: "系统",
+    keywords: ["cleanup", "cancel", "quxiao", "qingli"],
+    disabledReason: context.cleanupState.phase === "running" || context.cleanupState.phase === "paused"
+      ? undefined
+      : "清理任务没有在运行",
+    run: () => context.cancelCleanup(),
+  });
+  add({
+    id: "cleanup.retryFailed",
+    title: "清理 · 重试失败项",
+    group: "系统",
+    keywords: ["cleanup", "retry", "chongshi", "shibai", "qingli"],
+    disabledReason: context.cleanupState.failedCount > 0 ? undefined : "没有失败项",
+    run: () => context.retryCleanupFailed(),
+  });
+  add({
+    id: "cleanup.selectSuggested",
+    title: "清理 · 选择低风险项",
+    group: "系统",
+    keywords: ["cleanup", "suggested", "dixianfeng", "qingli"],
+    disabledReason: context.cleanupState.isStale
+      ? "清单已过期，请先重新扫描媒体库"
+      : context.cleanupState.suggestedCount > 0 ? undefined : "没有低风险项",
+    run: () => context.selectCleanupSuggested(),
+  });
   // 界面失去掌控的投屏会话（刷新、异常中断、服务重启）：不能在后台任务里点得到、命令面板里点不到。
   context.detachedCastSessions.forEach((session) => add({
     id: `cast.stop.${session.id}`,

@@ -136,6 +136,47 @@ test("player preferences validate modes, booleans, subtitle style, and legacy se
   assert.deepEqual(invalid.subtitleStyle, { fontSize: 16, fontFamily: "sans-serif", fontWeight: 600 });
 });
 
+test("media root scan cache keeps out-of-library summary across a reload", () => {
+  const parsed = storage.parseCachedMediaRootScan(JSON.stringify({
+    version: storage.mediaRootScanCacheVersion,
+    videos: [],
+    subtitles: [],
+    scannedFiles: 3,
+    filteredSmallVideos: 1,
+    metadata: {
+      id: "global",
+      name: "全局媒体库",
+      videoCount: 0,
+      scannedFiles: 3,
+      updatedAt: 1000,
+      outOfLibrary: { count: 13678, bytes: 50_570_000_000, issueCount: 2 },
+      mediaRoots: [
+        {
+          id: "anime",
+          label: "Anime",
+          source: "local",
+          status: "ready",
+          videoCount: 0,
+          scannedFiles: 2,
+          updatedAt: 1000,
+          outOfLibrary: { count: 4490, bytes: 31_100_000_000 },
+          scanIssueCount: 3,
+        },
+        // 旧缓存没有这个字段：不能当成"0 个库外文件"
+        { id: "old", label: "旧库", source: "local", status: "ready", videoCount: 0, scannedFiles: 1, updatedAt: 900 },
+      ],
+    },
+    updatedAt: 1000,
+  }));
+
+  assert.deepEqual(parsed.metadata.outOfLibrary, { count: 13678, bytes: 50_570_000_000, issueCount: 2 });
+  const anime = parsed.metadata.mediaRoots.find((root) => root.id === "anime");
+  assert.deepEqual(anime.outOfLibrary, { count: 4490, bytes: 31_100_000_000 });
+  assert.equal(anime.scanIssueCount, 3);
+  const legacy = parsed.metadata.mediaRoots.find((root) => root.id === "old");
+  assert.equal(legacy.outOfLibrary, undefined, "没有该字段的旧缓存不能伪造 0");
+});
+
 test("media root scan cache keeps valid server entries and drops invalid records", () => {
   const parsed = storage.parseCachedMediaRootScan(JSON.stringify({
     version: storage.mediaRootScanCacheVersion,

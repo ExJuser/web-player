@@ -16,6 +16,8 @@ export type BackgroundTaskPresence = {
   duplicateDetection: unknown;
   recommendationAnalysis: unknown;
   pictureInPicture: unknown;
+  /** 库外文件清理：运行中/已暂停各占一行；没有任务或已结束都不占位（结果留在清理页里）。 */
+  libraryCleanup: { statusText: string } | null;
   downloads: { length: number };
   downloadMonitorStatus: string;
 };
@@ -30,7 +32,8 @@ export function countBackgroundTasks(tasks: BackgroundTaskPresence): number {
     + (tasks.mediaScan ? 1 : 0)
     + (tasks.duplicateDetection ? 1 : 0)
     + (tasks.recommendationAnalysis ? 1 : 0)
-    + (tasks.pictureInPicture ? 1 : 0);
+    + (tasks.pictureInPicture ? 1 : 0)
+    + (tasks.libraryCleanup ? 1 : 0);
 }
 
 /** 首页侧栏要不要出这张卡：没内容就不占位置，但下载检测不可用/出错时必须有出口。 */
@@ -45,8 +48,17 @@ export function hasBackgroundTasksCardContent(tasks: BackgroundTaskPresence): bo
     || tasks.duplicateDetection
     || tasks.recommendationAnalysis
     || tasks.pictureInPicture
+    || tasks.libraryCleanup
     || tasks.downloads.length
     || tasks.downloadMonitorStatus === "unavailable"
     || tasks.downloadMonitorStatus === "error",
   );
+}
+
+/**
+ * 库外文件清理在后台任务里的唯一门槛：只有"运行中/已暂停"才出行。
+ * 已完成的结果留在清理页的结果面板里——用户可能已经看过，再挂一行只会让后台任务越来越长。
+ */
+export function cleanupBackgroundTaskRowCount(status: string | undefined): number {
+  return status === "running" || status === "paused" ? 1 : 0;
 }

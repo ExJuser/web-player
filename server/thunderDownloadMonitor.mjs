@@ -496,7 +496,88 @@ export function createThunderDownloadMonitor({
     }
   }
 
-  return { listMediaDownloads };
+  /**
+   * 未完成下载任务的「最终文件路径」集合，以及监控本身是否可信。
+   *
+   * 库外文件清理需要它做两件事：把 `<库>/<目录>/<文件>.bt.xltd` 这类下载器临时文件
+   * 和进行中的任务对上号，并在读不到任务库时 **fail closed**（不把"没查到任务"
+   * 当成"任务已结束"）。这里只复用同一张任务库的读取口径，不做完成确认、不写任何状态。
+   */
+  async function listActiveTaskPaths({ roots = [], sampledAt = now() } = {}) {
+    const normalizedRoots = normalizeMediaRoots({ media: { roots } });
+    const readable = readableRoots(normalizedRoots);
+    if (!readable.length) return { readable: false, provider: "thunder", reason: "noRoots", paths: [], sampledAt };
+
+    let databasePath;
+    try {
+      databasePath = await taskDbPathResolver();
+    } catch (error) {
+      logger.warn?.("Thunder task monitor path lookup failed.", error?.code ?? "unknown");
+      return { readable: false, provider: "thunder", reason: "notReadable", paths: [], sampledAt };
+    }
+    if (!databasePath) return { readable: false, provider: "thunder", reason: "notInstalled", paths: [], sampledAt };
+
+    let database;
+    try {
+      database = databaseFactory(databasePath);
+      validateSchema(database);
+      const taskRows = database
+        .prepare("SELECT TaskId, Type, Status, SavePath, TotalReceiveValidSize, ResourceSize, CompletionTime, Name FROM TaskBase")
+        .all();
+      const taskIds = taskRows.map((row) => safeTaskId(row.TaskId)).filter((taskId) => taskId !== null);
+      const btRows = taskIds.length
+        ? database.prepare(
+          `SELECT BtTaskId, FileIndex, Status, Download, FilePath, FileName, FileSize, ReceivedSize
+           FROM BtFile WHERE BtTaskId IN (${taskIds.map(() => "?").join(",")})`,
+        ).all(...taskIds)
+        : [];
+      const btFilesByTaskId = new Map();
+      btRows.forEach((row) => {
+        const taskId = safeTaskId(row.BtTaskId);
+        if (taskId === null) return;
+        const files = btFilesByTaskId.get(taskId) ?? [];
+        files.push(row);
+        btFilesByTaskId.set(taskId, files);
+      });
+
+      const paths = new Set();
+      for (const taskRow of taskRows) {
+        const taskId = safeTaskId(taskRow.TaskId);
+        const savePath = cleanThunderString(taskRow.SavePath);
+        if (taskId === null || !savePath || !path.isAbsolute(savePath)) continue;
+        const taskComplete = finiteNonNegative(taskRow.CompletionTime) > 0
+          || Number(taskRow.Status) === THUNDER_COMPLETED_STATUS;
+        if (taskComplete) continue;
+        const btFiles = btFilesByTaskId.get(taskId) ?? [];
+        const candidates = btFiles.length
+          ? btFiles.filter((row) => Number(row.Download) === 1)
+          : [{ FilePath: "", FileName: taskRow.Name }];
+        for (const candidate of candidates) {
+          const relativePath = normalizeThunderRelativePath(candidate.FilePath, candidate.FileName);
+          if (!relativePath) continue;
+          const finalPath = createCandidatePath(savePath, candidate.FilePath, candidate.FileName);
+          if (!finalPath) continue;
+          const ownership = findOwningMediaRoot(finalPath, readable);
+          if (!ownership) continue;
+          // 盘上的临时文件带 `.bt.xltd` 尾巴，这里存的是去掉尾巴的最终路径，调用方按前缀匹配。
+          paths.add(finalPath.toLowerCase());
+        }
+      }
+      return { readable: true, provider: "thunder", reason: null, paths: [...paths], sampledAt };
+    } catch (error) {
+      const errorType = classifyReadError(error);
+      logger.warn?.("Thunder task monitor read failed.", error?.code ?? errorType, error?.message ?? "Unknown error");
+      return { readable: false, provider: "thunder", reason: errorType, paths: [], sampledAt };
+    } finally {
+      try {
+        database?.close?.();
+      } catch {
+        // Closing a short-lived read-only connection is best effort.
+      }
+    }
+  }
+
+  return { listMediaDownloads, listActiveTaskPaths };
 }
 
 export { defaultTaskDbPathResolver };

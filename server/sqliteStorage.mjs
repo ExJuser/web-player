@@ -136,7 +136,15 @@ export const databaseCacheGroupDefinitions = [
     tables: ["media_scan_directories", "media_scan_entries"],
     updatedAtColumn: "updated_at",
     clearable: true,
-    note: "上次扫描的目录指纹与文件清单：清除后下次扫描重建，只影响扫描速度。",
+    note: "上次扫描的目录指纹与文件清单（含库外文件清单）：清除后下次扫描重建，只影响扫描速度。",
+  },
+  {
+    id: "db-media-scan-commits",
+    label: "媒体扫描提交标记",
+    tables: ["media_scan_root_commits"],
+    updatedAtColumn: "committed_at",
+    clearable: true,
+    note: "每个媒体库最近一次成功扫描提交的 run_id：库外文件清单靠它判断新鲜度。清除后清单会显示为陈旧，重新扫描即恢复。",
   },
   {
     id: "db-media-scan-runs",
@@ -578,6 +586,17 @@ export class LocalDataSqliteStore {
 
       CREATE INDEX IF NOT EXISTS media_scan_entries_run_idx
       ON media_scan_entries(last_scan_run);
+
+      CREATE INDEX IF NOT EXISTS media_scan_entries_type_root_idx
+      ON media_scan_entries(entry_type, root_id);
+
+      -- 每个媒体库最近一次**成功**提交扫描的 run_id。
+      -- 不能只从 media_scan_entries 推断：合法空库没有 entry，仍需要成功提交标识。
+      CREATE TABLE IF NOT EXISTS media_scan_root_commits (
+        root_id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        committed_at INTEGER NOT NULL
+      ) WITHOUT ROWID;
 
       CREATE TABLE IF NOT EXISTS media_scan_runs (
         run_id TEXT PRIMARY KEY,
@@ -2185,7 +2204,11 @@ export class LocalDataSqliteStore {
           runId,
           updatedAt,
         );
-        for (const [entryType, entries] of [["video", directory.videos], ["subtitle", directory.subtitles]]) {
+        for (const [entryType, entries] of [
+          ["video", directory.videos],
+          ["subtitle", directory.subtitles],
+          ["out-of-library", directory.outOfLibraryEntries],
+        ]) {
           for (const entry of Array.isArray(entries) ? entries : []) {
             saveEntry.run(
               rootId,
@@ -2202,6 +2225,219 @@ export class LocalDataSqliteStore {
       }
       this.db.prepare("DELETE FROM media_scan_directories WHERE root_id = ? AND last_scan_run <> ?").run(rootId, runId);
       this.db.prepare("DELETE FROM media_scan_entries WHERE root_id = ? AND last_scan_run <> ?").run(rootId, runId);
+      // 提交标记与目录行、条目行同事务写入：事务完成前不会有半份清单被当成新快照。
+      this.db.prepare(`
+        INSERT INTO media_scan_root_commits (root_id, run_id, committed_at) VALUES (?, ?, ?)
+        ON CONFLICT(root_id) DO UPDATE SET run_id = excluded.run_id, committed_at = excluded.committed_at
+      `).run(rootId, runId, updatedAt);
+      return runId;
+    });
+  }
+
+  /** 每个媒体库最近一次成功扫描的 run_id（库外文件清单的新鲜度边界）。 */
+  loadMediaScanRootCommits() {
+    const commits = new Map();
+    for (const row of allRows(
+      this.db.prepare("SELECT root_id, run_id, committed_at FROM media_scan_root_commits"),
+    )) {
+      commits.set(row.root_id, { runId: row.run_id, committedAt: row.committed_at });
+    }
+    return commits;
+  }
+
+  loadMediaScanRootCommit(rootId) {
+    const row = this.db
+      .prepare("SELECT root_id, run_id, committed_at FROM media_scan_root_commits WHERE root_id = ?")
+      .get(rootId);
+    return row ? { runId: row.run_id, committedAt: row.committed_at } : null;
+  }
+
+  /**
+   * 库外文件清单：聚合与分页都在 SQL 里做，绝不把上万行发给前端。
+   * 只读「当前配置中的 rootId + 该根最近一次成功提交的 runId」的行；
+   * 已移除、失权或本轮失败的根的历史行不会混进可删除清单。
+   */
+  listOutOfLibraryEntries({ rootIds, commits, rootId = "", category = "", query = "", sort = "size-desc", page = 1, pageSize = 50 } = {}) {
+    const scopes = [];
+    for (const id of Array.isArray(rootIds) ? rootIds : []) {
+      const commit = commits?.get?.(id);
+      if (commit?.runId) scopes.push({ rootId: id, runId: commit.runId });
+    }
+    if (rootId) {
+      const index = scopes.findIndex((scope) => scope.rootId === rootId);
+      if (index === -1) return { items: [], total: 0, summary: null };
+      scopes.splice(0, scopes.length, scopes[index]);
+    }
+    if (!scopes.length) return { items: [], total: 0, summary: null };
+
+    const scopeClause = scopes.map(() => "(root_id = ? AND last_scan_run = ?)").join(" OR ");
+    const scopeParams = scopes.flatMap((scope) => [scope.rootId, scope.runId]);
+    const filters = [`entry_type = 'out-of-library'`, `(${scopeClause})`];
+    const filterParams = [...scopeParams];
+    if (category) {
+      filters.push("json_extract(scan_record_json, '$.category') = ?");
+      filterParams.push(category);
+    }
+    if (query) {
+      filters.push("(relative_path LIKE ? ESCAPE '\\' OR lower(json_extract(scan_record_json, '$.name')) LIKE ? ESCAPE '\\')");
+      const pattern = `%${String(query).replace(/[\\%_]/gu, (match) => `\\${match}`)}%`;
+      filterParams.push(pattern, pattern.toLowerCase());
+    }
+    const where = filters.join(" AND ");
+
+    const orderBy = {
+      "size-desc": "size DESC, relative_path ASC",
+      "size-asc": "size ASC, relative_path ASC",
+      "mtime-desc": "mtime DESC, relative_path ASC",
+      "path": "root_id ASC, relative_path ASC",
+    }[sort] ?? "size DESC, relative_path ASC";
+
+    const pageSizeValue = Math.min(200, Math.max(1, Number(pageSize) || 50));
+    const total = Number(this.db.prepare(`SELECT COUNT(*) AS total FROM media_scan_entries WHERE ${where}`).get(...filterParams)?.total) || 0;
+    const pageCount = Math.max(1, Math.ceil(total / pageSizeValue));
+    const pageValue = Math.min(pageCount, Math.max(1, Number(page) || 1));
+    const rows = allRows(
+      this.db.prepare(`
+        SELECT root_id, relative_path, size, mtime, scan_record_json
+        FROM media_scan_entries
+        WHERE ${where}
+        ORDER BY ${orderBy}
+        LIMIT ? OFFSET ?
+      `),
+      ...filterParams,
+      pageSizeValue,
+      (pageValue - 1) * pageSizeValue,
+    );
+
+    const items = rows.map((row) => {
+      const record = parseJson(row.scan_record_json, {}) ?? {};
+      return {
+        rootId: row.root_id,
+        relativePath: row.relative_path,
+        name: typeof record.name === "string" && record.name ? record.name : row.relative_path.split("/").pop() || row.relative_path,
+        size: Number(row.size) || 0,
+        lastModified: Number(row.mtime) || 0,
+        category: typeof record.category === "string" ? record.category : "other",
+        selectionRisk: typeof record.selectionRisk === "string" ? record.selectionRisk : "medium",
+      };
+    });
+
+    // 分类聚合覆盖全部命中行（不只是当前页），客户端首屏就能画出分类导航。
+    const byCategory = allRows(
+      this.db.prepare(`
+        SELECT json_extract(scan_record_json, '$.category') AS category,
+               COUNT(*) AS count,
+               SUM(size) AS bytes,
+               SUM(CASE WHEN json_extract(scan_record_json, '$.selectionRisk') = 'low' THEN 1 ELSE 0 END) AS suggested_count,
+               SUM(CASE WHEN json_extract(scan_record_json, '$.selectionRisk') = 'low' THEN size ELSE 0 END) AS suggested_bytes
+        FROM media_scan_entries
+        WHERE ${where}
+        GROUP BY category
+      `),
+      ...filterParams,
+    ).map((row) => ({
+      id: typeof row.category === "string" ? row.category : "other",
+      count: Number(row.count) || 0,
+      bytes: Number(row.bytes) || 0,
+      suggestedCount: Number(row.suggested_count) || 0,
+      suggestedBytes: Number(row.suggested_bytes) || 0,
+    }));
+
+    const scopedByRoot = allRows(
+      this.db.prepare(`
+        SELECT root_id, COUNT(*) AS count, SUM(size) AS bytes
+        FROM media_scan_entries
+        WHERE ${where}
+        GROUP BY root_id
+      `),
+      ...filterParams,
+    ).map((row) => ({
+      rootId: row.root_id,
+      count: Number(row.count) || 0,
+      bytes: Number(row.bytes) || 0,
+    }));
+
+    return {
+      items,
+      total,
+      pageCount,
+      page: pageValue,
+      pageSize: pageSizeValue,
+      byCategory,
+      byRoot: scopedByRoot,
+    };
+  }
+
+  /** 最近一轮成功扫描记下的目录/文件读取问题（不可勾选，只能重试）。 */
+  listMediaScanIssues({ rootIds, commits, rootId = "", limit = 200 } = {}) {
+    const issues = [];
+    for (const id of Array.isArray(rootIds) ? rootIds : []) {
+      if (rootId && id !== rootId) continue;
+      const runId = commits?.get?.(id)?.runId;
+      if (!runId) continue;
+      for (const row of allRows(
+        this.db.prepare("SELECT relative_directory, record_json FROM media_scan_directories WHERE root_id = ? AND last_scan_run = ? ORDER BY relative_directory ASC"),
+        id,
+        runId,
+      )) {
+        const record = parseJson(row.record_json, null);
+        for (const issue of Array.isArray(record?.scanIssues) ? record.scanIssues : []) {
+          issues.push({ rootId: id, ...issue });
+          if (issues.length >= limit) return issues;
+        }
+      }
+    }
+    return issues;
+  }
+
+  /** 精确取一条库外文件清单行（逐行勾选时用，不走分页查询）。 */
+  getOutOfLibraryEntry({ rootIds, commits, rootId, relativePath } = {}) {
+    const runId = commits?.get?.(rootId)?.runId;
+    if (!runId || !(Array.isArray(rootIds) ? rootIds : []).includes(rootId)) return null;
+    const row = this.db.prepare(`
+      SELECT root_id, relative_path, size, mtime, scan_record_json
+      FROM media_scan_entries
+      WHERE entry_type = 'out-of-library' AND root_id = ? AND last_scan_run = ? AND relative_path = ?
+    `).get(rootId, runId, relativePath);
+    if (!row) return null;
+    const record = parseJson(row.scan_record_json, {}) ?? {};
+    return {
+      rootId: row.root_id,
+      relativePath: row.relative_path,
+      name: typeof record.name === "string" && record.name ? record.name : row.relative_path.split("/").pop() || row.relative_path,
+      size: Number(row.size) || 0,
+      lastModified: Number(row.mtime) || 0,
+      category: typeof record.category === "string" ? record.category : "other",
+      selectionRisk: typeof record.selectionRisk === "string" ? record.selectionRisk : "medium",
+    };
+  }
+
+  /** 删除单个库外文件清单行（删除成功后调用，避免留下幽灵项）。 */
+  deleteMediaScanEntry(rootId, relativePath) {
+    if (!rootId || !relativePath) return 0;
+    return this.transaction(() => {
+      return this.db
+        .prepare("DELETE FROM media_scan_entries WHERE root_id = ? AND relative_path = ? AND entry_type = 'out-of-library'")
+        .run(rootId, relativePath).changes;
+    });
+  }
+
+  /** 清理已从配置中移除的媒体根的历史扫描行（自愈入口，不影响仍有效的根）。 */
+  pruneMediaScanRowsForRemovedRoots(configuredRootIds) {
+    const keep = new Set((Array.isArray(configuredRootIds) ? configuredRootIds : []).filter(Boolean));
+    return this.transaction(() => {
+      const rootIds = new Set();
+      for (const table of ["media_scan_directories", "media_scan_entries", "media_scan_root_commits"]) {
+        for (const row of allRows(this.db.prepare(`SELECT DISTINCT root_id FROM ${table}`))) {
+          if (!keep.has(row.root_id)) rootIds.add(row.root_id);
+        }
+      }
+      for (const id of rootIds) {
+        this.db.prepare("DELETE FROM media_scan_directories WHERE root_id = ?").run(id);
+        this.db.prepare("DELETE FROM media_scan_entries WHERE root_id = ?").run(id);
+        this.db.prepare("DELETE FROM media_scan_root_commits WHERE root_id = ?").run(id);
+      }
+      return rootIds.size;
     });
   }
 
@@ -2247,6 +2483,19 @@ export class LocalDataSqliteStore {
             updated_at = excluded.updated_at
         `)
         .run(rootId, relativePath, fileIdentity.size, fileIdentity.lastModified, stringifyJson(result), now());
+    });
+  }
+
+  /**
+   * 精确清掉一条试看探测缓存。文件被删除后这一行就是孤儿：
+   * 留着不会被读到（getMediaProbeCache 会比对 size/mtime），但会一直算进缓存统计。
+   */
+  deleteMediaProbeCache(rootId, relativePath) {
+    if (!rootId || !relativePath) return 0;
+    return this.transaction(() => {
+      return this.db
+        .prepare("DELETE FROM media_probe_cache WHERE root_id = ? AND relative_path = ?")
+        .run(rootId, relativePath).changes;
     });
   }
 

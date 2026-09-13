@@ -1,0 +1,67 @@
+import { CheckCircle2, RotateCcw, X } from "lucide-react";
+
+import { formatCleanupBytes, formatCleanupCount, type CleanupTaskResult } from "./libraryCleanup";
+
+type LibraryCleanupResultPanelProps = {
+  result: CleanupTaskResult;
+  onRetryFailed: () => void;
+  onCopyPath: (item: { rootId: string; relativePath: string }) => void;
+  onDismiss: () => void;
+};
+
+/** 结果面板：成功 / 已消失 / 失败分开显示，失败项留痕、可重试、可复制路径。 */
+export function LibraryCleanupResultPanel({
+  result,
+  onRetryFailed,
+  onCopyPath,
+  onDismiss,
+}: LibraryCleanupResultPanelProps) {
+  return (
+    <section className="library-cleanup-result" aria-label="清理结果">
+      <header className="library-cleanup-result-head">
+        <CheckCircle2 size={18} aria-hidden="true" />
+        <strong>{result.aborted ? "清理已取消" : "清理完成"}</strong>
+        <span>
+          已删除 {formatCleanupCount(result.deleted)} 个 · 已消失 {formatCleanupCount(result.missing)} 个 ·
+          失败 {formatCleanupCount(result.failed)} 个 · 释放 {formatCleanupBytes(result.deletedBytes)}
+        </span>
+        <button className="icon-button" type="button" aria-label="关闭结果面板" onClick={onDismiss}>
+          <X size={16} />
+        </button>
+      </header>
+
+      {result.missing > 0 ? (
+        <p className="library-cleanup-result-note">
+          「已消失」表示扫描之后文件已经不在磁盘上（比如你自己删过），这类按已清理计，不是失败。
+        </p>
+      ) : null}
+
+      {result.failedItems.length ? (
+        <div className="library-cleanup-result-failures">
+          <div className="library-cleanup-result-failure-head">
+            <span>失败 {formatCleanupCount(result.failedItems.length)} 项</span>
+            <button className="secondary-button" type="button" onClick={onRetryFailed}>
+              <RotateCcw size={16} />
+              重试失败项
+            </button>
+          </div>
+          <ul>
+            {result.failedItems.map((item) => (
+              <li key={`${item.rootId}|${item.relativePath}`}>
+                <span className="library-cleanup-result-failure-name" title={item.relativePath}>{item.name}</span>
+                <span className="library-cleanup-result-failure-reason">{item.reason} · {item.message}</span>
+                <button
+                  className="link-button"
+                  type="button"
+                  onClick={() => onCopyPath({ rootId: item.rootId, relativePath: item.relativePath })}
+                >
+                  复制路径
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}

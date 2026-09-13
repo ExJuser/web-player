@@ -37,6 +37,20 @@ export type BackgroundTasksCardProps = {
   /** 正在浏览器画中画小窗里播放的影片；没有小窗时为 null（那一行也就不存在）。 */
   pictureInPicture: PictureInPictureTaskInfo | null;
   /**
+   * 库外文件清理任务。状态来自 App 级状态源（服务端 taskId 持有任务），
+   * 所以离开清理页之后这一行还在，暂停/继续/取消也就有落点。
+   */
+  libraryCleanup: {
+    phase: "preparing" | "running" | "paused" | "completed" | "failed";
+    statusText: string;
+    meta: string;
+    percent: number | null;
+  } | null;
+  onOpenCleanup: () => void;
+  onPauseCleanup: () => void;
+  onResumeCleanup: () => void;
+  onCancelCleanup: () => void;
+  /**
    * 画中画行的进度来源。订阅只发生在那一行内部：提到 App 或整张卡片上会让
    * 每次 timeupdate（约 4 次/秒）都重渲染整张后台任务清单。
    */
@@ -147,6 +161,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     mediaScan,
     recommendationAnalysis,
     pictureInPicture,
+    libraryCleanup,
     playbackRuntime,
     onOpenCast,
     onToggleCast,
@@ -171,6 +186,10 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onStartRecommendationUpgrade,
     onToggleRecommendationAnalysisPause,
     onCancelRecommendationAnalysis,
+    onOpenCleanup,
+    onPauseCleanup,
+    onResumeCleanup,
+    onCancelCleanup,
     mediaRoots,
     downloads,
     downloadMonitorStatus,
@@ -256,7 +275,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     status: string;
     meta: string;
     percent: number | null;
-    taskType: "processing" | "compatible" | "duplicate" | "recommendation" | null;
+    taskType: "processing" | "compatible" | "duplicate" | "recommendation" | "cleanup" | null;
   }> = sortedDownloads.map((item) => {
     // 未能确认文件的条目不给进度条：一条满格进度会暗示"已成功"。
     const percent = item.progress === null || item.state === "unconfirmed"
@@ -284,6 +303,18 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
       state: mediaScan.statusText === "扫描失败" ? "failed" : "downloading",
       status: mediaScan.statusText, meta: mediaScan.meta,
       percent: mediaScan.percent, taskType: null,
+    });
+  }
+  if (libraryCleanup) {
+    rows.unshift({
+      id: "library-cleanup",
+      title: "库外文件清理",
+      kind: "库外文件",
+      state: libraryCleanup.phase === "paused" ? "paused" : libraryCleanup.phase === "failed" ? "failed" : "downloading",
+      status: libraryCleanup.statusText,
+      meta: libraryCleanup.meta,
+      percent: libraryCleanup.percent,
+      taskType: "cleanup",
     });
   }
   if (recommendationAnalysis) {
@@ -548,6 +579,18 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                 <div className="dialog-actions">
                   <button className="secondary-button" type="button" onClick={onOpenDuplicateDetection}>返回检测页</button>
                   <button className="secondary-button" type="button" onClick={onCancelDuplicateDetection}>取消任务</button>
+                </div>
+              ) : null}
+              {row.taskType === "cleanup" ? (
+                <div className="dialog-actions media-download-actions">
+                  <button className="secondary-button" type="button" onClick={onOpenCleanup}>打开清理页</button>
+                  {libraryCleanup?.phase === "running" ? (
+                    <button className="secondary-button" type="button" onClick={onPauseCleanup}>暂停</button>
+                  ) : null}
+                  {libraryCleanup?.phase === "paused" ? (
+                    <button className="secondary-button" type="button" onClick={onResumeCleanup}>继续</button>
+                  ) : null}
+                  <button className="secondary-button" type="button" onClick={onCancelCleanup}>取消剩余</button>
                 </div>
               ) : null}
               {row.taskType === "recommendation" && recommendationAnalysis ? (

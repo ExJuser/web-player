@@ -54,6 +54,14 @@ export const styleModules = [
     allowsForeign: [],
     hardcodedColorPolicy: "deny",
   },
+  {
+    id: "library-cleanup",
+    file: "src/styles/features/library-cleanup.css",
+    owns: [".library-cleanup"],
+    // 首页媒体库卡片里那一行清理入口属于这个功能，但挂在媒体库卡片的 DOM 上。
+    allowsForeign: [".media-library-cleanup-entry"],
+    hardcodedColorPolicy: "deny",
+  },
 ];
 
 export const styleContract = {
@@ -71,6 +79,7 @@ export const styleContract = {
     "./features/command-palette.css",
     "./features/timeline-workbench.css",
     "./features/document-pip.css",
+    "./features/library-cleanup.css",
   ],
   tokenFile: "src/styles/foundations/tokens.css",
 };

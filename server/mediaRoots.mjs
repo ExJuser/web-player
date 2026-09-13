@@ -1,7 +1,12 @@
-import { access, readFile, readdir, realpath, rm, rmdir, stat } from "node:fs/promises";
+import { access, lstat, readFile, readdir, realpath, rm, rmdir, stat } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { createMatchingNfoNameLookup, maxActorNfoBytes, parseVideoNfoBytes } from "../src/actorNfoCore.mjs";
+import {
+  classifyOutOfLibraryEntry,
+  isProtectedLibraryFile,
+  OUT_OF_LIBRARY_CATEGORIES,
+} from "../src/libraryCleanupCore.mjs";
 import { hashValue } from "./hashUtils.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 
@@ -102,18 +107,38 @@ async function statSupportedFiles(entries, directory, isSupported) {
   return new Map(supportedEntries.map((entry, index) => [entry.name, results[index]]));
 }
 
-function isDirectoryFingerprintFile(fileName) {
-  const extension = path.extname(fileName).toLowerCase();
-  if (videoExtensions.has(extension) || subtitleExtensions.has(extension) || extension === ".nfo") return true;
-  if (!photoExtensions.has(extension)) return false;
-  const baseName = path.basename(fileName, extension).toLowerCase();
-  return /-(?:poster|fanart|thumb)$/u.test(baseName);
+/**
+ * 目录指纹取全部普通文件（旧实现只 stat 白名单视频/字幕/nfo/在用封面图）。
+ * 不这样做的后果：用户手动删掉一个 .xltd/.rar/.ass 不会改变指纹 → 目录缓存被复用 →
+ * 清理清单里留下幽灵项。
+ *
+ * 单个 stat 失败不再让整棵扫描抛错：失败项没有可信的 size/mtime，不能伪造为可删除条目，
+ * 交给调用方记进 scanIssues，页面可见、可重试、不可勾选。
+ * 符号链接只 lstat 记类型，既不跟随遍历也不进指纹内容。
+ */
+async function statAllFiles(entries, directory) {
+  const candidates = entries.filter((entry) => entry.isFile() || entry.isSymbolicLink());
+  const results = await Promise.all(candidates.map(async (entry) => {
+    if (entry.isSymbolicLink()) return { symbolicLink: true };
+    try {
+      return { value: await runWithFileOperationSlot(() => stat(path.join(directory, entry.name))) };
+    } catch (error) {
+      return { error };
+    }
+  }));
+  return new Map(candidates.map((entry, index) => [entry.name, results[index]]));
+}
+
+function isDirectoryFingerprintFile() {
+  // 全部普通文件都进指纹，见 statAllFiles 的说明。
+  return true;
 }
 
 function createDirectoryFingerprint(fileStatsByName) {
   return hashValue(Array.from(fileStatsByName.entries())
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([name, result]) => {
+      if (result?.symbolicLink) return `${name}|link`;
       if (result?.error) return `${name}|error`;
       return `${name}|${result?.value?.size ?? 0}|${Math.round(result?.value?.mtimeMs ?? 0)}`;
     })
@@ -405,6 +430,9 @@ function createRootStatus(root, status, overrides = {}) {
     videoCount: 0,
     scannedFiles: 0,
     updatedAt: Date.now(),
+    // 库外文件汇总：首页媒体库卡片那一行入口就看它，旧缓存没有这个字段也是合法的。
+    outOfLibrary: { count: 0, bytes: 0 },
+    scanIssueCount: 0,
     ...overrides,
   };
 }
@@ -428,6 +456,9 @@ export async function scanMediaRoot(root, options = {}) {
       videos: [],
       subtitles: [],
       filteredSmallVideos: 0,
+      outOfLibraryEntries: [],
+      scanIssues: [],
+      outOfLibrary: buildOutOfLibrarySummary([], []),
     };
     await options.onRootComplete?.(result, []);
     return result;
@@ -441,15 +472,40 @@ export async function scanMediaRoot(root, options = {}) {
   let reusedDirectories = 0;
   let changedDirectories = 0;
   const directoryRecords = [];
+  const outOfLibraryEntries = [];
+  const scanIssues = [];
+
+  function recordIssue(issue) {
+    scanIssues.push({
+      relativePath: issue.relativePath,
+      phase: issue.phase,
+      code: issue.code,
+      message: issue.message,
+      relativeDirectory: issue.relativeDirectory,
+    });
+  }
 
   async function walk(directory, segments) {
-    const entries = await readdir(directory, { withFileTypes: true });
     const relativeDirectory = segments.join("/");
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      // 目录读不了：单独记一条目录级问题，不让整棵扫描抛错（否则一个坏目录会让整个库变成 error）。
+      recordIssue({
+        relativePath: relativeDirectory,
+        relativeDirectory,
+        phase: "readdir",
+        code: error?.code || "EUNKNOWN",
+        message: error instanceof Error ? error.message : "读取目录失败。",
+      });
+      return;
+    }
     const fileEntryNames = [];
     for (const entry of entries) {
       if (entry.isFile()) fileEntryNames.push(entry.name);
     }
-    const fingerprintStatsByName = await statSupportedFiles(entries, directory, isDirectoryFingerprintFile);
+    const fingerprintStatsByName = await statAllFiles(entries, directory);
     const fingerprint = createDirectoryFingerprint(fingerprintStatsByName);
     const cachedDirectory = options.getDirectoryRecord?.(root.id, relativeDirectory);
     if (
@@ -465,7 +521,18 @@ export async function scanMediaRoot(root, options = {}) {
       scannedFiles += Number.isFinite(cachedScannedFiles) ? cachedScannedFiles : cachedVideos.length + cachedSubtitles.length;
       filteredSmallVideos += Number(cachedDirectory.filteredSmallVideos) || 0;
       reusedDirectories += 1;
-      const record = { ...cachedDirectory, rootId: root.id, relativeDirectory, fingerprint };
+      // 清单与问题必须跟着缓存记录一起重新提交本轮 runId，
+      // 否则 commitMediaScanRoot 会把没重建的清单行当成旧行删掉（幽灵项/丢项）。
+      const record = {
+        ...cachedDirectory,
+        rootId: root.id,
+        relativeDirectory,
+        fingerprint,
+        outOfLibraryEntries: Array.isArray(cachedDirectory.outOfLibraryEntries) ? cachedDirectory.outOfLibraryEntries : [],
+        scanIssues: Array.isArray(cachedDirectory.scanIssues) ? cachedDirectory.scanIssues : [],
+      };
+      outOfLibraryEntries.push(...record.outOfLibraryEntries);
+      record.scanIssues.forEach(recordIssue);
       directoryRecords.push(record);
       options.onDirectoryScanned?.({ rootId: root.id, relativeDirectory, reused: true, record });
       for (const entry of entries) {
@@ -477,28 +544,72 @@ export async function scanMediaRoot(root, options = {}) {
     changedDirectories += 1;
     const directoryVideos = [];
     const directorySubtitles = [];
+    const directoryOutOfLibraryEntries = [];
+    const directoryScanIssues = [];
     let directoryScannedFiles = 0;
     let directoryFilteredSmallVideos = 0;
     const findMatchingNfoName = createMatchingNfoNameLookup(fileEntryNames);
     const fileStatsByName = fingerprintStatsByName;
+    const collectIssue = (issue) => {
+      directoryScanIssues.push(issue);
+      recordIssue(issue);
+    };
     // 先处理本目录文件、再递归子目录：计数必须是「本目录」口径。
     // 原实现在循环内递归，子目录累加的计数被算进父目录 delta，每条目录记录存的是整棵子树。
     for (const entry of entries) {
       const nextSegments = [...segments, entry.name];
       const entryPath = path.join(directory, entry.name);
+      const relativePath = nextSegments.join("/");
+      if (entry.isSymbolicLink()) {
+        // 不跟随链接遍历，也不作为可删除项：只记一条问题让人知道这里有个链接。
+        collectIssue({
+          relativePath,
+          relativeDirectory,
+          phase: "lstat",
+          code: "SYMLINK",
+          message: "符号链接或 junction，已跳过（清理不会删除链接本身）。",
+        });
+        continue;
+      }
       if (!entry.isFile()) continue;
 
+      const fileStatResult = fileStatsByName.get(entry.name);
+      if (fileStatResult?.error || !fileStatResult?.value) {
+        collectIssue({
+          relativePath,
+          relativeDirectory,
+          phase: "stat",
+          code: fileStatResult?.error?.code || "EUNKNOWN",
+          message: fileStatResult?.error instanceof Error ? fileStatResult.error.message : "无法读取文件状态。",
+        });
+        continue;
+      }
+      const fileStat = fileStatResult.value;
+
       const extension = path.extname(entry.name).toLowerCase();
-      if (!videoExtensions.has(extension) && !subtitleExtensions.has(extension)) continue;
+      const isLibraryCandidate = videoExtensions.has(extension) || subtitleExtensions.has(extension);
+      if (!isLibraryCandidate) {
+        // 库看不见的东西：受保护的（在用封面/nfo/srt…）直接跳过，其余进清理清单。
+        const protection = isProtectedLibraryFile({ name: entry.name, relativePath, size: fileStat.size });
+        if (!protection) {
+          const classified = classifyOutOfLibraryEntry({ name: entry.name, relativePath, size: fileStat.size });
+          const outOfLibraryEntry = {
+            relativePath,
+            name: entry.name,
+            size: fileStat.size,
+            lastModified: Math.round(fileStat.mtimeMs),
+            category: classified.category,
+            selectionRisk: classified.selectionRisk,
+          };
+          directoryOutOfLibraryEntries.push(outOfLibraryEntry);
+          outOfLibraryEntries.push(outOfLibraryEntry);
+        }
+        continue;
+      }
+
       scannedFiles += 1;
       directoryScannedFiles += 1;
-
-      const fileStatResult = fileStatsByName.get(entry.name);
-      if (fileStatResult?.error) throw fileStatResult.error;
-      const fileStat = fileStatResult?.value;
-      if (!fileStat) continue;
       const lastModified = Math.round(fileStat.mtimeMs);
-      const relativePath = nextSegments.join("/");
       if (videoExtensions.has(extension)) {
         if (shouldFilterVideoFile(entry.name, fileStat.size)) {
           filteredSmallVideos += 1;
@@ -574,6 +685,8 @@ export async function scanMediaRoot(root, options = {}) {
       subtitles: directorySubtitles,
       scannedFiles: directoryScannedFiles,
       filteredSmallVideos: directoryFilteredSmallVideos,
+      outOfLibraryEntries: directoryOutOfLibraryEntries,
+      scanIssues: directoryScanIssues,
     };
     directoryRecords.push(record);
     options.onDirectoryScanned?.({
@@ -599,10 +712,15 @@ export async function scanMediaRoot(root, options = {}) {
         scannedFiles,
         reusedDirectories,
         changedDirectories,
+        outOfLibraryCount: outOfLibraryEntries.length,
+        scanIssueCount: scanIssues.length,
       }),
       videos,
       subtitles,
       filteredSmallVideos,
+      outOfLibraryEntries,
+      scanIssues,
+      outOfLibrary: buildOutOfLibrarySummary(outOfLibraryEntries, scanIssues),
     };
     await options.onRootComplete?.(result, directoryRecords);
     return result;
@@ -618,10 +736,36 @@ export async function scanMediaRoot(root, options = {}) {
       videos,
       subtitles,
       filteredSmallVideos,
+      outOfLibraryEntries,
+      scanIssues,
+      outOfLibrary: buildOutOfLibrarySummary(outOfLibraryEntries, scanIssues),
     };
     await options.onRootComplete?.(result, directoryRecords);
     return result;
   }
+}
+
+/**
+ * 扫描结果里的库外文件汇总。分类计数与体积都按逐文件行算，不读目录级计数。
+ * 顺序与 OUT_OF_LIBRARY_CATEGORIES 一致，客户端可以直接当导航用。
+ */
+export function buildOutOfLibrarySummary(entries, issues = []) {
+  const list = Array.isArray(entries) ? entries : [];
+  const buckets = new Map(OUT_OF_LIBRARY_CATEGORIES.map((category) => [category.id, { count: 0, bytes: 0 }]));
+  let bytes = 0;
+  for (const entry of list) {
+    const bucket = buckets.get(entry?.category);
+    if (!bucket) continue;
+    bucket.count += 1;
+    bucket.bytes += Number(entry?.size) || 0;
+    bytes += Number(entry?.size) || 0;
+  }
+  return {
+    count: list.length,
+    bytes,
+    byCategory: Object.fromEntries(buckets),
+    issueCount: Array.isArray(issues) ? issues.length : 0,
+  };
 }
 
 export async function scanConfiguredMediaRoots(config, options = {}) {
@@ -631,24 +775,35 @@ export async function scanConfiguredMediaRoots(config, options = {}) {
   const subtitles = [];
   let scannedFiles = 0;
   let filteredSmallVideos = 0;
+  const outOfLibraryEntries = [];
+  const scanIssues = [];
   for (const result of rootsResult) {
     videos.push(...result.videos);
     subtitles.push(...result.subtitles);
     scannedFiles += result.status.scannedFiles;
     filteredSmallVideos += result.filteredSmallVideos;
+    outOfLibraryEntries.push(...(result.outOfLibraryEntries ?? []));
+    scanIssues.push(...(result.scanIssues ?? []));
   }
+  const metadataOutOfLibrary = buildOutOfLibrarySummary(outOfLibraryEntries, scanIssues);
   return {
     roots: rootsResult,
     videos,
     subtitles,
     scannedFiles,
     filteredSmallVideos,
+    outOfLibraryEntries,
+    scanIssues,
+    outOfLibrary: metadataOutOfLibrary,
     metadata: {
       id: "global",
       name: "全局媒体库",
       videoCount: videos.length,
       scannedFiles,
+      filteredSmallVideos,
+      outOfLibrary: metadataOutOfLibrary,
       updatedAt: Date.now(),
+      // scanMediaRoot 已经把每个根的库外汇总写进 status 了（需要本机路径的失败根是 0）。
       mediaRoots: rootsResult.map((result) => result.status),
     },
   };

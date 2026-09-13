@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -325,6 +326,15 @@ import {
   type ScannedServerVideo,
   type UpsertMediaRootResponse,
 } from "./mediaRootScanCache";
+import type { CleanupTaskResult } from "./libraryCleanup";
+import { describeCleanupTaskRow, formatCleanupBytes } from "./libraryCleanup";
+import {
+  getCleanupConsoleActions,
+  getCleanupConsoleState,
+  getCleanupTaskSnapshot,
+  subscribeCleanupConsole,
+  subscribeCleanupTask,
+} from "./libraryCleanupTaskStore";
 import {
   photoAlbumPageRowCount,
   photoThumbnailWindowSize,
@@ -503,6 +513,8 @@ const loadPhotoDashboard = () => import("./PhotoDashboardSection");
 const loadPhotoViewer = () => import("./PhotoViewerSection");
 const loadRecommendationFeed = () => import("./RecommendationFeedSection");
 const IdleChannelSection = lazy(() => import("./IdleChannelSection").then((module) => ({ default: module.IdleChannelSection })));
+const LibraryCleanupSection = lazy(() =>
+  import("./LibraryCleanupSection").then((module) => ({ default: module.LibraryCleanupSection })));
 
 const ActorDashboardSection = lazy(() =>
   loadActorDashboard().then((module) => ({ default: module.ActorDashboardSection })));
@@ -1967,6 +1979,20 @@ export default function App() {
     () => filterMediaRootStatusesByHomeMediaMode(mediaRootStatuses, homeModeMediaRootIds),
     [homeModeMediaRootIds, mediaRootStatuses],
   );
+  // 首页媒体库卡片那一行「库外文件 N 个」：数字来自最近一次扫描结果。
+  // 没扫过就没有这个字段——显示「扫描后可见」，不能拿 0 冒充"没有库外文件"。
+  const cleanupEntry = useMemo(() => {
+    const statuses = modeFilteredMediaRootStatuses.filter((status) => typeof status.outOfLibrary?.count === "number");
+    if (!statuses.length) return null;
+    const count = statuses.reduce((sum, status) => sum + (status.outOfLibrary?.count ?? 0), 0);
+    const bytes = statuses.reduce((sum, status) => sum + (status.outOfLibrary?.bytes ?? 0), 0);
+    return {
+      count,
+      bytes,
+      isComplete: statuses.every((status) => status.status === "ready"),
+      formattedBytes: formatCleanupBytes(bytes),
+    };
+  }, [modeFilteredMediaRootStatuses]);
   const homeMediaModeLabel = getHomeMediaModeLabel(homeMediaMode);
   const isRatingFilterEnabled = homeMediaMode === "special";
   // 演员元数据逐视频缓存：大媒体库上每次收藏/标签变化都会触发全量重算
@@ -2675,7 +2701,8 @@ export default function App() {
     (activeView === "photos" || activeView === "photoViewer") && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isThumbnailDashboardVisible = isHomeViewVisible || isExploreViewVisible;
   const isIdleVisible = activeView === "idle";
-  const isNonPlayerViewVisible = isHomeViewVisible || isExploreViewVisible || isRecommendationFeedVisible || isPhotoAlbumViewVisible || isIdleVisible;
+  const isCleanupViewVisible = activeView === "cleanup" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
+  const isNonPlayerViewVisible = isHomeViewVisible || isExploreViewVisible || isRecommendationFeedVisible || isPhotoAlbumViewVisible || isIdleVisible || isCleanupViewVisible;
   const firstPlayableHomeCard = playlistVideos[0] ? createHomeVideoCard(playlistVideos[0]) : null;
   const primaryHomeCard = createPrimaryHomeCard(primaryResumeCard, firstPlayableHomeCard);
   // 仅首页可见时统计：播放器/看图视图下每次进度保存都会触发 O(20k) 统计重算，属于纯浪费
@@ -8311,6 +8338,16 @@ export default function App() {
   const isDocumentPictureInPictureOpen = documentPictureInPicture.isWindowOpen;
 
   // ——— 命令面板：把 80+ 个入口收敛成一份可检索的动作总线 ———
+  // 清理任务的状态源不在页面组件里：离开 #/cleanup 后命令面板与后台任务卡片仍要能操作它。
+  const cleanupTaskSnapshot = useSyncExternalStore(subscribeCleanupTask, getCleanupTaskSnapshot, getCleanupTaskSnapshot);
+  const cleanupConsoleState = useSyncExternalStore(subscribeCleanupConsole, getCleanupConsoleState, getCleanupConsoleState);
+  const showCleanupView = useCallback(() => {
+    navigateAppRoute({ kind: "cleanup" });
+  }, [navigateAppRoute]);
+  const cleanupTaskRow = useMemo(
+    () => describeCleanupTaskRow(cleanupTaskSnapshot),
+    [cleanupTaskSnapshot],
+  );
   const commandContext: CommandRegistryContext = {
     activeView,
     hasCurrentVideo: Boolean(currentVideo),
@@ -8439,6 +8476,23 @@ export default function App() {
     markPhotoAlbumCompleted: markSelectedPhotoAlbumCompleted,
     resetPhotoAlbumProgress: resetSelectedPhotoAlbumProgress,
     requestDeleteCurrentPhoto,
+    hasMediaRoots: (localConfig?.mediaRoots.length ?? 0) > 0,
+    goCleanup: showCleanupView,
+    rescanCleanupMediaRoots: () => {
+      const actions = getCleanupConsoleActions();
+      if (actions) actions.rescan();
+      else void loadGlobalMediaLibrary();
+    },
+    cleanupState: cleanupConsoleState,
+    pauseCleanup: () => getCleanupConsoleActions()?.pause(),
+    resumeCleanup: () => getCleanupConsoleActions()?.resume(),
+    cancelCleanup: () => getCleanupConsoleActions()?.cancel(),
+    retryCleanupFailed: () => getCleanupConsoleActions()?.retryFailed(),
+    selectCleanupSuggested: () => {
+      // 命令面板里"选择低风险项"要先把用户带到清单页，否则没有任何可见反馈。
+      showCleanupView();
+      window.setTimeout(() => getCleanupConsoleActions()?.selectSuggested(), 0);
+    },
   };
   const appCommands = createAppCommands(commandContext);
 
@@ -8500,6 +8554,19 @@ export default function App() {
           mode: isDocumentPictureInPictureOpen ? "document" as const : "native" as const,
         }
       : null,
+    // 清理任务由服务端 taskId 持有，状态来自 App 级状态源：离开清理页这一行还在。
+    libraryCleanup: cleanupTaskRow
+      ? {
+          phase: cleanupTaskSnapshot.phase as "preparing" | "running" | "paused" | "completed" | "failed",
+          statusText: cleanupTaskRow.statusText,
+          meta: cleanupTaskRow.meta,
+          percent: cleanupTaskRow.percent,
+        }
+      : null,
+    onOpenCleanup: showCleanupView,
+    onPauseCleanup: () => getCleanupConsoleActions()?.pause(),
+    onResumeCleanup: () => getCleanupConsoleActions()?.resume(),
+    onCancelCleanup: () => getCleanupConsoleActions()?.cancel(),
     playbackRuntime,
     onOpenCast: openBackgroundCast,
     onToggleCast: toggleBackgroundCast,
@@ -8529,6 +8596,17 @@ export default function App() {
     downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
     downloadLastUpdatedAt: mediaDownloadMonitor.lastUpdatedAt,
   };
+
+  // 清理任务结束后统一收口：清单页自己会重新拉清单，这里负责首页统计与提示条，
+  // 避免"清单少了几千个文件，首页还显示旧数字"。
+  const handleCleanupTaskFinished = useCallback((result: CleanupTaskResult) => {
+    if (result.deleted > 0 || result.missing > 0) {
+      void loadGlobalMediaLibrary().catch(() => undefined);
+    }
+    if (result.deleted > 0) {
+      setMessage(`已清理 ${result.deleted} 个库外文件，释放 ${(result.deletedBytes / (1024 ** 3)).toFixed(2)} GB`);
+    }
+  }, [loadGlobalMediaLibrary, setMessage]);
 
   return (
     <>
@@ -8685,7 +8763,9 @@ export default function App() {
                   mediaRootCount: localConfig?.mediaRoots.length ?? 0,
                   mediaRoots: homeModeMediaRoots,
                   mediaRootStatuses: modeFilteredMediaRootStatuses,
+                  cleanupEntry,
                   onEdit: openMediaRootEditDialog,
+                  onOpenCleanup: showCleanupView,
                   onRefresh: () => void loadGlobalMediaLibrary(),
                   onRemove: requestRemoveMediaRoot,
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),
@@ -8743,6 +8823,16 @@ export default function App() {
         {isIdleVisible ? (
           <LazyFeatureBoundary label="挂机频道">
             {castController.isActive ? <section><p>请先停止当前影片投屏，再打开挂机频道。</p><button type="button" onClick={showHomeView}>返回首页</button></section> : <IdleChannelSection controller={idleController} filmMeta={idleFilmMeta} modeLabel={homeMediaModeLabel} onOpenVideo={openIdleCurrentVideo} onUpgrade={() => { void idleController.leave(showRecommendationFeed); }} />}
+          </LazyFeatureBoundary>
+        ) : null}
+
+        {isCleanupViewVisible ? (
+          <LazyFeatureBoundary label="库外文件清理">
+            <LibraryCleanupSection
+              onRescanMediaRoots={loadGlobalMediaLibrary}
+              onTaskFinished={handleCleanupTaskFinished}
+              onGoHome={showHomeView}
+            />
           </LazyFeatureBoundary>
         ) : null}
 

@@ -1,0 +1,164 @@
+import { useEffect, useRef, useState } from "react";
+import { Copy, Film, TriangleAlert } from "lucide-react";
+
+import { fetchLocalJson } from "./localApiClient";
+import { isUsableCachedPlayability } from "./mediaPlayabilityCache";
+import {
+  formatCleanupBytes,
+  formatCleanupTimestamp,
+  cleanupCategoryLabel,
+  cleanupCategoryRiskNote,
+  type CleanupItem,
+} from "./libraryCleanup";
+import type { MediaProbeResponse } from "./appTypes";
+import type { VideoPlayability } from "./playerTypes";
+
+type LibraryCleanupPreviewProps = {
+  item: CleanupItem | null;
+  onCopyPath: (item: { rootId: string; relativePath: string }) => void;
+};
+
+function encodeCleanupMediaUrl(rootId: string, relativePath: string) {
+  return `/api/media/${encodeURIComponent(rootId)}/${relativePath
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => encodeURIComponent(segment))
+    .join("/")}`;
+}
+
+/**
+ * 就地试看。
+ *
+ * 可播性**不按扩展名猜**：首次试看按需调用 /api/media/probe（单文件、结果进 media_probe_cache），
+ * 按返回的 containerUndemuxable / unsupported / canRemux 给文案，口径与播放器画面区提示卡一致。
+ * 只有白名单内的小视频能试看——/api/media 与 /api/media/probe 本来就不接受其他后缀。
+ */
+export function LibraryCleanupPreview({ item, onCopyPath }: LibraryCleanupPreviewProps) {
+  const [playability, setPlayability] = useState<VideoPlayability | null>(null);
+  const [probeError, setProbeError] = useState<string | null>(null);
+  const [isProbing, setIsProbing] = useState(false);
+  const [mediaError, setMediaError] = useState(false);
+  const requestSeq = useRef(0);
+
+  useEffect(() => {
+    setPlayability(null);
+    setProbeError(null);
+    setMediaError(false);
+    if (!item || !item.previewable) {
+      setIsProbing(false);
+      return undefined;
+    }
+    const seq = requestSeq.current + 1;
+    requestSeq.current = seq;
+    setIsProbing(true);
+    void fetchLocalJson<MediaProbeResponse>("/api/media/probe", {
+      method: "POST",
+      body: JSON.stringify({ rootId: item.rootId, relativePath: item.relativePath }),
+    }).then((payload) => {
+      if (requestSeq.current !== seq) return;
+      setPlayability(payload.playability ?? null);
+      setProbeError(null);
+    }).catch((error) => {
+      if (requestSeq.current !== seq) return;
+      setProbeError(error instanceof Error ? error.message : "媒体探测失败。");
+    }).finally(() => {
+      if (requestSeq.current === seq) setIsProbing(false);
+    });
+    return () => {
+      requestSeq.current += 1;
+    };
+  }, [item]);
+
+  if (!item) {
+    return (
+      <aside className="library-cleanup-preview" aria-label="试看">
+        <div className="library-cleanup-preview-empty">
+          <Film size={28} aria-hidden="true" />
+          <strong>选择左侧的「试看」开始预览</strong>
+          <span>只有媒体库白名单内的小视频能就地预览；其他文件只提供复制路径。</span>
+        </div>
+      </aside>
+    );
+  }
+
+  const usablePlayability = isUsableCachedPlayability(playability) ? playability : null;
+  const isUndemuxable = usablePlayability?.containerUndemuxable === true;
+  const isUnsupported = usablePlayability?.status === "unsupported";
+  const canRemux = usablePlayability?.canRemux === true;
+
+  return (
+    <aside className="library-cleanup-preview" aria-label="试看">
+      <div className="library-cleanup-preview-head">
+        <strong title={item.relativePath}>{item.name}</strong>
+        <span className="library-cleanup-badge">{cleanupCategoryLabel(item.category)}</span>
+      </div>
+      <div className="library-cleanup-preview-stage">
+        {item.previewable && !isUndemuxable ? (
+          <video
+            key={`${item.rootId}|${item.relativePath}`}
+            className="library-cleanup-preview-video"
+            controls
+            preload="metadata"
+            src={encodeCleanupMediaUrl(item.rootId, item.relativePath)}
+            onError={() => setMediaError(true)}
+          />
+        ) : (
+          <div className="library-cleanup-preview-notice" role="status">
+            {isProbing ? (
+              <span>正在探测这个文件能不能在浏览器里播放…</span>
+            ) : probeError ? (
+              <>
+                <TriangleAlert size={18} aria-hidden="true" />
+                <span>探测失败：{probeError}</span>
+                <span className="library-cleanup-preview-hint">可以点「复制路径」后确认文件，或稍后重试。</span>
+              </>
+            ) : isUndemuxable ? (
+              <>
+                <TriangleAlert size={18} aria-hidden="true" />
+                <span>浏览器不解封装这个容器，无法直接预览。</span>
+                {canRemux ? (
+                  <span className="library-cleanup-preview-hint">可以在播放器里对它使用「生成兼容 MP4」后再播放。</span>
+                ) : null}
+              </>
+            ) : isUnsupported ? (
+              <>
+                <TriangleAlert size={18} aria-hidden="true" />
+                <span>这个文件的编码可能无法在浏览器里解码。</span>
+                <span className="library-cleanup-preview-hint">如果本机有硬解，播放器里仍可能播放；试看面板只能给出复制路径。</span>
+              </>
+            ) : !item.previewable ? (
+              <>
+                <Film size={18} aria-hidden="true" />
+                <span>这个格式不在试看范围内（媒体库与试看入口只支持白名单视频格式）。</span>
+              </>
+            ) : mediaError ? (
+              <>
+                <TriangleAlert size={18} aria-hidden="true" />
+                <span>浏览器无法播放这个文件。</span>
+                <span className="library-cleanup-preview-hint">可能是容器或编码不受支持，请确认后再清理。</span>
+              </>
+            ) : null}
+          </div>
+        )}
+      </div>
+      <dl className="library-cleanup-preview-meta">
+        <div><dt>大小</dt><dd>{formatCleanupBytes(item.size)}</dd></div>
+        <div><dt>修改时间</dt><dd>{formatCleanupTimestamp(item.lastModified)}</dd></div>
+        <div><dt>相对路径</dt><dd title={item.relativePath}>{item.relativePath}</dd></div>
+        <div><dt>风险提示</dt><dd>{cleanupCategoryRiskNote(item.category)}</dd></div>
+      </dl>
+      <button
+        className="secondary-button library-cleanup-preview-copy"
+        type="button"
+        onClick={() => onCopyPath({ rootId: item.rootId, relativePath: item.relativePath })}
+      >
+        <Copy size={16} />
+        复制路径
+      </button>
+      <p className="library-cleanup-preview-footnote">
+        试看不会写播放进度、不进播放队列、也不写刷片曝光。
+      </p>
+    </aside>
+  );
+}

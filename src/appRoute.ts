@@ -13,6 +13,7 @@ export type AppRoute =
   | { kind: "home" }
   | { kind: "feed" }
   | { kind: "idle" }
+  | { kind: "cleanup" }
   | ExploreRoute
   | { kind: "player"; videoId: string }
   | { kind: "photos" }
@@ -38,6 +39,7 @@ export function parseAppRoute(hash: string): AppRoute {
   if (path === "/home") return homeRoute;
   if (path === "/feed") return { kind: "feed" };
   if (path === "/idle") return { kind: "idle" };
+  if (path === "/cleanup") return { kind: "cleanup" };
   if (path === "/explore/overview") return { kind: "explore", section: "overview" };
   if (path === "/explore/actors") {
     const actorId = params.get("actor")?.trim();
@@ -82,6 +84,8 @@ export function serializeAppRoute(route: AppRoute) {
       return "#/feed";
     case "idle":
       return "#/idle";
+    case "cleanup":
+      return "#/cleanup";
     case "explore":
       if (route.section === "overview") return "#/explore/overview";
       if (route.section === "actors") {
@@ -115,6 +119,8 @@ export function activeViewForRoute(route: AppRoute): ActiveView {
       return "feed";
     case "idle":
       return "idle";
+    case "cleanup":
+      return "cleanup";
     case "explore":
       return "explore";
     case "player":

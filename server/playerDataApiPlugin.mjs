@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile, lstat, realpath } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
@@ -13,6 +13,16 @@ import {
   resolveCompatibleMediaPath,
 } from "./mediaCompatibility.mjs";
 import { assertMontageMediaRoot, createHighlightMontage } from "./highlightMontage.mjs";
+import {
+  buildCleanupInventory,
+  createCleanupConfirmationStore,
+  createCleanupDownloadStateResolver,
+  matchesInventoryId,
+  resolveCleanupSelection,
+  summarizeCleanupSelection,
+  verifyCleanupEntry,
+} from "./libraryCleanup.mjs";
+import { createCleanupTaskController } from "./libraryCleanupTask.mjs";
 import {
   assertLadaMediaRoot,
   createLadaCapabilitiesLoader,
@@ -1345,6 +1355,45 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       scheduleThunderMediaRootRefresh([rootId]);
     },
   });
+  // 库外文件清理要判断「这个临时文件是不是正在下载的任务」：监控读不到时 fail closed，
+  // 同一份采样在 5 秒内复用，避免清单列表和预览各查一次迅雷任务库。
+  const resolveCleanupDownloadState = createCleanupDownloadStateResolver({
+    listActiveTaskPaths: (options) => thunderDownloadMonitor.listActiveTaskPaths(options),
+  });
+  const cleanupConfirmations = createCleanupConfirmationStore();
+  const cleanupTask = createCleanupTaskController({
+    verifyEntry: async (entry) => {
+      const config = await loadAppConfig();
+      const root = normalizeMediaRootsFromConfig(config).find((item) => item.id === entry.rootId);
+      if (!root) return { ok: false, status: "failed", reason: "UNKNOWN_ROOT", message: "媒体库已经不在配置里。" };
+      return verifyCleanupEntry({
+        config,
+        root,
+        entry,
+        downloadState: await resolveCleanupDownloadState(config),
+        lstat,
+        realpath,
+      });
+    },
+    removeFile: (filePath) => rm(filePath, { force: false }),
+    onEntryRemoved: async (entry) => {
+      const store = await getLocalDataStore();
+      store.deleteMediaScanEntry(entry.rootId, entry.relativePath);
+      // 用户可能试看过这个文件，probe 缓存留着就是孤儿行。
+      store.deleteMediaProbeCache?.(entry.rootId, entry.relativePath);
+      invalidateMediaRootsScanSnapshot();
+    },
+  });
+  const resolveCleanupRootIds = async () => {
+    const config = await loadAppConfig();
+    const roots = normalizeMediaRootsFromConfig(config);
+    const store = await getLocalDataStore();
+    return { config, roots, store, commits: store.loadMediaScanRootCommits() };
+  };
+  const requireCleanupInventory = async (inventoryId) => {
+    const { roots, commits } = await resolveCleanupRootIds();
+    return matchesInventoryId(inventoryId, { rootIds: roots.map((root) => root.id), commits });
+  };
   const scanPhotoAlbumsOnce = async () => {
     if (!photoAlbumsScanPromise) {
       photoAlbumsScanPromise = (async () => {
@@ -1633,6 +1682,134 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         sendJson(response, 200, await thunderDownloadMonitor.listMediaDownloads({
           roots: normalizeMediaRootsFromConfig(config),
         }));
+        return;
+      }
+
+      if (url.pathname === "/api/media-roots/cleanup-inventory" && request.method === "GET") {
+        const config = await loadAppConfig();
+        sendJson(response, 200, await buildCleanupInventory({
+          config,
+          store,
+          downloadState: await resolveCleanupDownloadState(config),
+          category: url.searchParams.get("category") ?? "",
+          rootId: url.searchParams.get("rootId") ?? "",
+          query: url.searchParams.get("query") ?? "",
+          sort: url.searchParams.get("sort") ?? "size-desc",
+          page: url.searchParams.get("page") ?? 1,
+          pageSize: url.searchParams.get("pageSize") ?? 50,
+          isScanRunning: Boolean(mediaRootsScanPromise),
+        }));
+        return;
+      }
+
+      if (url.pathname === "/api/media-roots/cleanup/prepare" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const inventoryId = typeof payload?.inventoryId === "string" ? payload.inventoryId : "";
+        const { config, roots, store: cleanupStore, commits } = await resolveCleanupRootIds();
+        if (!inventoryId || !matchesInventoryId(inventoryId, { rootIds: roots.map((root) => root.id), commits })) {
+          sendJson(response, 409, {
+            error: "清单已经变化，请刷新清单后重新确认。",
+            code: "inventoryStale",
+          });
+          return;
+        }
+        const items = resolveCleanupSelection({
+          store: cleanupStore,
+          commits,
+          rootIds: roots.map((root) => root.id),
+          selection: payload?.selection,
+          downloadState: await resolveCleanupDownloadState(config),
+        });
+        const selectableItems = items.filter((item) => item.selectable);
+        if (!selectableItems.length) {
+          sendJson(response, 400, { error: "选中的文件都不可删除（可能是正在下载的任务或清单已过期）。" });
+          return;
+        }
+        const summary = summarizeCleanupSelection(selectableItems);
+        const confirmationId = cleanupConfirmations.create({
+          inventoryId,
+          items: selectableItems.map((item) => ({
+            rootId: item.rootId,
+            relativePath: item.relativePath,
+            name: item.name,
+            size: item.size,
+            lastModified: item.lastModified,
+            category: item.category,
+          })),
+          summary,
+        });
+        sendJson(response, 200, { confirmationId, summary, blockedCount: items.length - selectableItems.length });
+        return;
+      }
+
+      if (url.pathname === "/api/media-roots/cleanup" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const confirmationId = typeof payload?.confirmationId === "string" ? payload.confirmationId : "";
+        const confirmation = cleanupConfirmations.read(confirmationId);
+        if (!confirmation) {
+          sendJson(response, 409, { error: "确认信息已过期，请重新确认。", code: "confirmationExpired" });
+          return;
+        }
+        if (!await requireCleanupInventory(confirmation.inventoryId)) {
+          sendJson(response, 409, { error: "清单已经变化，请刷新清单后重新确认。", code: "inventoryStale" });
+          return;
+        }
+        if (cleanupTask.isRunning()) {
+          sendJson(response, 409, { error: "已经有一个清理任务在进行中。", code: "taskBusy" });
+          return;
+        }
+        const consumed = cleanupConfirmations.consume(confirmationId);
+        if (!consumed) {
+          sendJson(response, 409, { error: "确认信息已经被使用，请重新确认。", code: "confirmationConsumed" });
+          return;
+        }
+        sendNdjson(response, 200);
+        const unsubscribe = cleanupTask.subscribe((event) => {
+          writeStreamEvent(response, event);
+        });
+        response.on("close", () => unsubscribe());
+        try {
+          await cleanupTask.start({ ...consumed, confirmationId });
+        } catch (error) {
+          // 任务还没真正开始就把确认还回去，别让用户重新点一遍「准备」。
+          cleanupConfirmations.release(confirmationId);
+          writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "清理任务启动失败。" });
+        } finally {
+          unsubscribe();
+          response.end();
+        }
+        return;
+      }
+
+      if (url.pathname === "/api/media-roots/cleanup-task" && request.method === "GET") {
+        sendJson(response, 200, cleanupTask.getState(true));
+        return;
+      }
+
+      if (url.pathname === "/api/media-roots/cleanup-task/pause" && request.method === "POST") {
+        try {
+          sendJson(response, 200, cleanupTask.pause());
+        } catch (error) {
+          sendJson(response, 409, { error: error instanceof Error ? error.message : "清理任务没有在运行。" });
+        }
+        return;
+      }
+
+      if (url.pathname === "/api/media-roots/cleanup-task/resume" && request.method === "POST") {
+        try {
+          sendJson(response, 200, cleanupTask.resume());
+        } catch (error) {
+          sendJson(response, 409, { error: error instanceof Error ? error.message : "清理任务没有暂停。" });
+        }
+        return;
+      }
+
+      if (url.pathname === "/api/media-roots/cleanup-task" && request.method === "DELETE") {
+        try {
+          sendJson(response, 200, cleanupTask.cancel());
+        } catch (error) {
+          sendJson(response, 409, { error: error instanceof Error ? error.message : "清理任务没有在运行。" });
+        }
         return;
       }
 

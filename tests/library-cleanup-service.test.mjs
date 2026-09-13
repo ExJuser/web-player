@@ -1,0 +1,246 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { buildCleanupInventory, createCleanupDownloadStateResolver, isEntryInActiveDownload } from "../server/libraryCleanup.mjs";
+import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
+
+function createStore(root) {
+  const dataRoot = path.join(root, "data");
+  return new LocalDataSqliteStore({
+    dataRoot,
+    librariesRoot: path.join(dataRoot, "libraries"),
+    photoAlbumsRoot: path.join(dataRoot, "photo-albums"),
+    indexPath: path.join(dataRoot, "index.json"),
+    globalDataPath: path.join(dataRoot, "global.json"),
+  });
+}
+
+const outOfLibraryEntry = (relativePath, size, category, selectionRisk = "medium") => ({
+  relativePath,
+  name: relativePath.split("/").pop(),
+  size,
+  lastModified: 1_700_000_000_000,
+  category,
+  selectionRisk,
+});
+
+async function createFixture(t, { roots, entriesByRoot }) {
+  const rootPath = await mkdtemp(path.join(os.tmpdir(), "web-player-cleanup-service-"));
+  const mediaPath = path.join(rootPath, "media");
+  await mkdir(path.join(mediaPath, "data"), { recursive: true });
+  const store = createStore(mediaPath);
+  await store.initialize();
+  t.after(async () => {
+    store.close();
+    await rm(rootPath, { recursive: true, force: true });
+  });
+  for (const [rootId, entries] of Object.entries(entriesByRoot)) {
+    const runId = `run-${rootId}`;
+    store.startMediaScanRun({
+      runId,
+      status: "running",
+      rootsTotal: 1,
+      rootsCompleted: 0,
+      visitedFiles: 0,
+      reusedFiles: 0,
+      changedFiles: 0,
+      startedAt: 1,
+      roots: [],
+    });
+    store.commitMediaScanRoot({
+      runId,
+      rootId,
+      directories: [{ relativeDirectory: "", fingerprint: `f-${rootId}`, outOfLibraryEntries: entries, scanIssues: [] }],
+    });
+  }
+  return { store, mediaRootPath: path.join(rootPath, "library") };
+}
+
+test("清单按类别聚合、逐行标出可试看与试看不可用的项", async (t) => {
+  const { store, mediaRootPath } = await createFixture(t, {
+    roots: ["anime"],
+    entriesByRoot: {
+      anime: [
+        outOfLibraryEntry("behind the scenes/a.jpg", 10, "metadata-material", "low"),
+        outOfLibraryEntry("menu.mp4", 20, "anime-extras"),
+        outOfLibraryEntry("clip.rmvb", 30, "unsupported-video"),
+        outOfLibraryEntry("sub.ass", 40, "subtitle-unsupported"),
+      ],
+    },
+  });
+  const config = { media: { roots: [{ id: "anime", label: "Anime", path: mediaRootPath, source: "local" }] } };
+
+  const inventory = await buildCleanupInventory({
+    config,
+    store,
+    downloadState: { readable: true, paths: [], rootPathById: new Map([["anime", mediaRootPath]]) },
+  });
+
+  assert.equal(inventory.page.total, 4);
+  assert.equal(inventory.summary.count, 4);
+  assert.equal(inventory.summary.bytes, 100);
+  assert.deepEqual(inventory.summary.suggested, { count: 1, bytes: 10 });
+  assert.equal(inventory.isStale, false);
+  assert.equal(inventory.scan.rootsCompleted, 1);
+  assert.equal(inventory.scan.rootsTotal, 1);
+  assert.equal(inventory.scan.status, "completed");
+
+  const byId = new Map(inventory.items.map((item) => [item.relativePath, item]));
+  assert.equal(byId.get("menu.mp4").previewable, true, "白名单视频可试看");
+  assert.equal(byId.get("clip.rmvb").previewable, false, "库外后缀不承诺试看");
+  assert.equal(byId.get("sub.ass").previewable, false);
+  assert.equal(byId.get("behind the scenes/a.jpg").selectable, true);
+
+  const category = inventory.summary.byCategory.find((item) => item.id === "anime-extras");
+  assert.equal(category.label, "影片周边");
+  assert.ok(category.note.length > 0);
+  assert.equal(category.count, 1);
+  assert.equal(inventory.summary.byCategory.length, 12, "12 个类别即使为 0 也要列出来");
+  assert.equal(inventory.summary.byCategory.find((item) => item.id === "archive").count, 0);
+});
+
+test("下载监控可读时只禁用命中活动任务的临时文件", async (t) => {
+  const { store, mediaRootPath } = await createFixture(t, {
+    roots: ["root"],
+    entriesByRoot: {
+      root: [
+        outOfLibraryEntry("downloading/movie.mp4.bt.xltd", 100, "ephemeral-download", "blocked"),
+        outOfLibraryEntry("other/old.mp4.bt.xltd", 200, "ephemeral-download", "blocked"),
+      ],
+    },
+  });
+  const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
+  const downloadState = {
+    readable: true,
+    activePaths: [`${mediaRootPath.replace(/\\/g, "/")}/downloading/movie.mp4`.toLowerCase()],
+    rootPathById: new Map([["root", mediaRootPath]]),
+  };
+
+  const inventory = await buildCleanupInventory({ config, store, downloadState });
+  const byPath = new Map(inventory.items.map((item) => [item.relativePath, item]));
+  assert.equal(byPath.get("downloading/movie.mp4.bt.xltd").activeDownload, true);
+  assert.equal(byPath.get("downloading/movie.mp4.bt.xltd").selectable, false);
+  assert.match(byPath.get("downloading/movie.mp4.bt.xltd").blockedReason, /正在下载/);
+  assert.equal(byPath.get("other/old.mp4.bt.xltd").activeDownload, false);
+  assert.equal(byPath.get("other/old.mp4.bt.xltd").selectable, true);
+});
+
+test("读不到下载任务时下载临时文件全部禁用（fail closed）", async (t) => {
+  const { store, mediaRootPath } = await createFixture(t, {
+    roots: ["root"],
+    entriesByRoot: {
+      root: [
+        outOfLibraryEntry("a/movie.mp4.bt.xltd", 100, "ephemeral-download", "blocked"),
+        outOfLibraryEntry("b/clip.rar", 200, "archive"),
+      ],
+    },
+  });
+  const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
+
+  const inventory = await buildCleanupInventory({
+    config,
+    store,
+    downloadState: { readable: false, reason: "notReadable", paths: [], rootPathById: new Map([["root", mediaRootPath]]) },
+  });
+  const byPath = new Map(inventory.items.map((item) => [item.relativePath, item]));
+  assert.equal(byPath.get("a/movie.mp4.bt.xltd").selectable, false);
+  assert.match(byPath.get("a/movie.mp4.bt.xltd").blockedReason, /读不到下载任务状态/);
+  assert.equal(byPath.get("b/clip.rar").selectable, true, "非下载类别不受影响");
+});
+
+test("下载状态解析器在监控不可读时保持 fail closed，并缓存结果", async () => {
+  let calls = 0;
+  let sampledAt = 1000;
+  const resolve = createCleanupDownloadStateResolver({
+    listActiveTaskPaths: async () => {
+      calls += 1;
+      return { readable: false, reason: "notInstalled", paths: [] };
+    },
+    normalizeMediaRoots: () => [{ id: "root", label: "Root", path: "D:/media", source: "local" }],
+    now: () => sampledAt,
+    ttlMs: 5000,
+  });
+  const first = await resolve({});
+  const second = await resolve({});
+  assert.equal(calls, 1, "TTL 内复用同一份采样");
+  assert.equal(first.readable, false);
+  assert.equal(second.readable, false);
+  sampledAt += 6000;
+  await resolve({});
+  assert.equal(calls, 2, "超过 TTL 重新采样");
+});
+
+test("活动下载路径匹配：临时后缀与最终路径都能命中，且不跨库误伤", () => {
+  const downloadState = {
+    readable: true,
+    activePaths: ["d:/media/show/movie.mp4"],
+    rootPathById: new Map([["root", "D:\\media"], ["other", "E:\\media"]]),
+  };
+  assert.equal(isEntryInActiveDownload(downloadState, "root", "show/movie.mp4.bt.xltd"), true);
+  assert.equal(isEntryInActiveDownload(downloadState, "root", "show/movie.mp4"), true);
+  assert.equal(isEntryInActiveDownload(downloadState, "root", "show/other.mp4.bt.xltd"), false);
+  assert.equal(isEntryInActiveDownload(downloadState, "other", "show/movie.mp4.bt.xltd"), false);
+});
+
+test("未配置本机路径的媒体库显式报出，不静默跳过", async (t) => {
+  const { store, mediaRootPath } = await createFixture(t, {
+    roots: ["local"],
+    entriesByRoot: { local: [outOfLibraryEntry("a.rar", 10, "archive")] },
+  });
+  const config = {
+    media: {
+      roots: [
+        { id: "local", label: "本机库", path: mediaRootPath, source: "local" },
+        { id: "browser", label: "浏览器库", path: "browser-handle", source: "browser" },
+      ],
+    },
+  };
+  const inventory = await buildCleanupInventory({ config, store, downloadState: { readable: true, paths: [], rootPathById: new Map() } });
+  assert.deepEqual(inventory.scan.missingLocalPathRoots, [{ rootId: "browser", label: "浏览器库" }]);
+  assert.equal(inventory.isStale, true, "有库没本机路径算陈旧，页面要能说明原因");
+  assert.equal(inventory.scan.rootsTotal, 2);
+  assert.equal(inventory.summary.count, 1);
+});
+
+test("从未扫描过的库标为 pending，清单数字保持为 0 而不是假数据", async (t) => {
+  const { store, mediaRootPath } = await createFixture(t, { roots: [], entriesByRoot: {} });
+  const config = {
+    media: {
+      roots: [
+        { id: "never", label: "没扫过", path: mediaRootPath, source: "local" },
+      ],
+    },
+  };
+  const inventory = await buildCleanupInventory({ config, store, downloadState: { readable: true, paths: [], rootPathById: new Map() } });
+  assert.equal(inventory.summary.count, 0);
+  assert.equal(inventory.scannedAt, null);
+  assert.deepEqual(inventory.scan.pendingRoots, [{ rootId: "never", label: "没扫过" }]);
+  assert.equal(inventory.isStale, true);
+  assert.equal(inventory.scan.status, "partial");
+});
+
+test("筛选参数被规范化，非法值回落到默认", async (t) => {
+  const { store, mediaRootPath } = await createFixture(t, {
+    roots: ["root"],
+    entriesByRoot: { root: [outOfLibraryEntry("a.rar", 10, "archive")] },
+  });
+  const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
+  const inventory = await buildCleanupInventory({
+    config,
+    store,
+    downloadState: { readable: true, paths: [], rootPathById: new Map() },
+    category: "不存在的类别",
+    rootId: "不存在的库",
+    sort: "乱写的排序",
+    page: -3,
+    pageSize: 99999,
+  });
+  assert.equal(inventory.filter.category, "");
+  assert.equal(inventory.filter.rootId, "");
+  assert.equal(inventory.filter.sort, "size-desc");
+  assert.equal(inventory.page.pageSize, 200);
+  assert.equal(inventory.page.page, 1);
+});

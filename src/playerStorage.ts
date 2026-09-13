@@ -999,6 +999,11 @@ function parseCachedMediaRootStatus(source: unknown): PlayerGlobalMetadata["medi
     scannedFiles: parseFiniteNumber(status.scannedFiles),
     updatedAt: parseFiniteNumber(status.updatedAt),
     ...(typeof status.error === "string" && status.error.trim() ? { error: status.error } : {}),
+    // 库外汇总要在缓存里活下来：不保留的话，刷新页面后首页那一行「库外文件 N 个」会变回「扫描后可见」。
+    ...(typeof status.outOfLibrary?.count === "number"
+      ? { outOfLibrary: { count: parseFiniteNumber(status.outOfLibrary.count), bytes: parseFiniteNumber(status.outOfLibrary.bytes) } }
+      : {}),
+    ...(typeof status.scanIssueCount === "number" ? { scanIssueCount: parseFiniteNumber(status.scanIssueCount) } : {}),
   };
 }
 
@@ -1015,6 +1020,15 @@ function parseCachedGlobalMetadata(source: unknown): PlayerGlobalMetadata | null
     mediaRoots: metadata.mediaRoots
       .map((status) => parseCachedMediaRootStatus(status))
       .filter((status): status is PlayerGlobalMetadata["mediaRoots"][number] => Boolean(status)),
+    ...(typeof metadata.outOfLibrary?.count === "number"
+      ? {
+          outOfLibrary: {
+            count: parseFiniteNumber(metadata.outOfLibrary.count),
+            bytes: parseFiniteNumber(metadata.outOfLibrary.bytes),
+            issueCount: parseFiniteNumber(metadata.outOfLibrary.issueCount),
+          },
+        }
+      : {}),
   };
 }
 

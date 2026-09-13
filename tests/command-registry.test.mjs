@@ -145,6 +145,15 @@ function createHarness(overrides = {}) {
     markPhotoAlbumCompleted: record("markPhotoAlbumCompleted"),
     resetPhotoAlbumProgress: record("resetPhotoAlbumProgress"),
     requestDeleteCurrentPhoto: record("requestDeleteCurrentPhoto"),
+    hasMediaRoots: true,
+    goCleanup: record("goCleanup"),
+    rescanCleanupMediaRoots: record("rescanCleanupMediaRoots"),
+    cleanupState: { phase: "idle", isStale: false, suggestedCount: 0, failedCount: 0 },
+    pauseCleanup: record("pauseCleanup"),
+    resumeCleanup: record("resumeCleanup"),
+    cancelCleanup: record("cancelCleanup"),
+    retryCleanupFailed: record("retryCleanupFailed"),
+    selectCleanupSuggested: record("selectCleanupSuggested"),
     ...overrides,
   };
   return { context, calls, commands: createAppCommands(context), run: (id, payload) => {
@@ -525,4 +534,62 @@ test("findCommandById returns null for unknown ids", () => {
   const commands = createAppCommands(createHarness(withVideo).context);
   assert.equal(findCommandById(commands, "does.not.exist"), null);
   assert.equal(findCommandById(commands, "view.home").title, "返回首页");
+});
+
+test("库外文件清理命令按状态给 disabledReason，且不可用时不会真的执行", () => {
+  const idle = createHarness();
+  assert.equal(findCommandById(idle.commands, "system.cleanup").disabledReason, undefined);
+  assert.equal(findCommandById(idle.commands, "cleanup.rescan").disabledReason, undefined);
+  assert.equal(findCommandById(idle.commands, "cleanup.pause").disabledReason, "清理任务没有在运行");
+  assert.equal(findCommandById(idle.commands, "cleanup.resume").disabledReason, "清理任务没有暂停");
+  assert.equal(findCommandById(idle.commands, "cleanup.cancel").disabledReason, "清理任务没有在运行");
+  assert.equal(findCommandById(idle.commands, "cleanup.retryFailed").disabledReason, "没有失败项");
+  assert.equal(findCommandById(idle.commands, "cleanup.selectSuggested").disabledReason, "没有低风险项");
+
+  // 不可用时 run 由注册表统一兜底：被 AI 意图或程序化调用也不会执行
+  idle.run("cleanup.pause");
+  idle.run("cleanup.selectSuggested");
+  assert.deepEqual(idle.calls, []);
+
+  const running = createHarness({
+    cleanupState: { phase: "running", isStale: false, suggestedCount: 12, failedCount: 0 },
+  });
+  assert.equal(findCommandById(running.commands, "cleanup.pause").disabledReason, undefined);
+  assert.equal(findCommandById(running.commands, "cleanup.cancel").disabledReason, undefined);
+  assert.equal(findCommandById(running.commands, "cleanup.resume").disabledReason, "清理任务没有暂停");
+  assert.equal(findCommandById(running.commands, "cleanup.selectSuggested").disabledReason, undefined);
+  running.run("cleanup.pause");
+  running.run("cleanup.cancel");
+  running.run("cleanup.selectSuggested");
+  assert.deepEqual(running.calls, [["pauseCleanup"], ["cancelCleanup"], ["selectCleanupSuggested"]]);
+
+  const paused = createHarness({
+    cleanupState: { phase: "paused", isStale: false, suggestedCount: 0, failedCount: 2 },
+  });
+  assert.equal(findCommandById(paused.commands, "cleanup.resume").disabledReason, undefined);
+  assert.equal(findCommandById(paused.commands, "cleanup.pause").disabledReason, "清理任务没有在运行");
+  assert.equal(findCommandById(paused.commands, "cleanup.retryFailed").disabledReason, undefined);
+
+  const stale = createHarness({
+    cleanupState: { phase: "idle", isStale: true, suggestedCount: 50, failedCount: 3 },
+  });
+  assert.match(findCommandById(stale.commands, "cleanup.selectSuggested").disabledReason, /重新扫描/);
+  assert.equal(findCommandById(stale.commands, "cleanup.retryFailed").disabledReason, undefined);
+
+  const noRoots = createHarness({ hasMediaRoots: false });
+  assert.equal(findCommandById(noRoots.commands, "system.cleanup").disabledReason, "还没有可扫描的媒体库");
+  assert.equal(findCommandById(noRoots.commands, "cleanup.rescan").disabledReason, "还没有可扫描的媒体库");
+  noRoots.run("system.cleanup");
+  assert.deepEqual(noRoots.calls, []);
+
+  // 全部 id 唯一、标题可检索
+  const ids = idle.commands.filter((command) => command.id.startsWith("cleanup.")).map((command) => command.id);
+  assert.deepEqual(ids, ["cleanup.rescan", "cleanup.pause", "cleanup.resume", "cleanup.cancel", "cleanup.retryFailed", "cleanup.selectSuggested"]);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of [...ids, "system.cleanup"]) {
+    const command = findCommandById(idle.commands, id);
+    assert.ok(command.title.length > 0, `${id} 要有标题`);
+    assert.equal(command.group, "系统");
+    assert.ok((command.keywords ?? []).length > 0, `${id} 要有检索关键字`);
+  }
 });
