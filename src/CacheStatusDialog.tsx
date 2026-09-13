@@ -142,7 +142,7 @@ export function CacheStatusDialog({
                 </span>
               </div>
 
-              <div className="cache-status-list">
+              <div className="cache-status-list" key={visibleCacheStatusPage}>
                 {pagedCacheStatusItems.map((item) => {
                   const storageKind = getCacheStorageKind(item);
                   const countKind = getCacheCountKind(item);
