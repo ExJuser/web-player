@@ -207,6 +207,24 @@ test("cuts segments on demand, reuses cached files and concats the ready prefix"
   }
 });
 
+test("cache pruning does not delete a segment claimed by a starting cast run", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
+  const { spawnImpl } = createFakeSpawn({ segmentBytes: 2000 });
+  const stream = createContinuousCastStream({ segmentCacheRoot: cacheRoot, spawnImpl,
+    probeSegment: probeH264, maxCacheBytes: 1500 });
+  try {
+    await stream.plan([items[0]]);
+    const run = await stream.run({ index: 0 });
+    const currentPath = path.join(cacheRoot, createCastSegmentCacheId(items[0].videoId, items[0].startTime, items[0].endTime));
+    assert.equal(await readFile(currentPath).then(() => true, () => false), true,
+      "清理不能在 concat 起流期间删除已经声明使用的片段");
+    await run.stop();
+  } finally {
+    await stream.close();
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
 test("a run stops at the first segment that is not cut yet instead of listing a missing file", async () => {
   const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
   const { spawnImpl, release } = createGatedSpawn({ holdFrom: 1 });

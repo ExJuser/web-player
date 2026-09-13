@@ -368,13 +368,15 @@ export function createContinuousCastStream(options) {
       }
       if (totalBytes <= maxCacheBytes && entries.length <= maxCacheFiles) return;
       entries.sort((left, right) => left.at - right.at);
-      let removeCount = Math.max(0, entries.length - maxCacheFiles);
       let remainingBytes = totalBytes;
-      while (removeCount < entries.length && remainingBytes > maxCacheBytes) {
-        remainingBytes -= entries[removeCount].size;
-        removeCount += 1;
+      let remainingFiles = entries.length;
+      for (const entry of entries) {
+        if (remainingBytes <= maxCacheBytes && remainingFiles <= maxCacheFiles) break;
+        if (isInActiveRun(entry.target)) continue;
+        remainingBytes -= entry.size;
+        remainingFiles -= 1;
+        removeFile(entry.target);
       }
-      for (const entry of entries.slice(0, removeCount)) removeFile(entry.target);
     } catch { /* 缓存清理失败不影响播放 */ }
   };
 
@@ -436,6 +438,9 @@ export function createContinuousCastStream(options) {
     },
     async run({ index = 0, asFile = false } = {}) {
       const from = Math.max(0, Math.min(segments.length - 1, Math.floor(index) || 0));
+      // 从等待首段开始就保护本次流会用到的缓存；否则异步清理可能在合批期间删掉
+      // 已标记为 ready、但 concat ffmpeg 还没来得及打开的片段。
+      runStartIndex = from;
       const first = await this.waitForSegment(from);
       if (!first.ok) return { failed: true, reason: first.reason, failedIndex: from };
       // 给后台切段一个有限的合批窗口，避免首段刚就绪就封装成单片段文件。
@@ -476,8 +481,6 @@ export function createContinuousCastStream(options) {
         break;
       }
       if (!usable.length) return { failed: true, reason: "没有可切出的片段", failedIndex: from };
-      // 这条流已经把 from 之后的段都写进 concat 列表了，期间不能被缓存清理删掉。
-      runStartIndex = from;
       const directory = await mkdtemp(path.join(tmpdir(), "web-player-cast-list-"));
       const listPath = path.join(directory, "segments.ffconcat");
       await writeFile(listPath, renderConcatList(usable.map((segment) => segment.filePath)));
