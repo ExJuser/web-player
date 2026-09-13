@@ -231,12 +231,18 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .library-cleanup-search {
   display: flex;
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
+}
+
+/* 排序属于右侧清单的工具，跟搜索框同一行；窄屏时整组换行到下一行。 */
+.library-cleanup-sort-control {
+  flex: none;
 }
 
 .library-cleanup-search input {

@@ -7,6 +7,7 @@ import { LibraryCleanupConfirmDialog } from "./LibraryCleanupConfirmDialog";
 import { LibraryCleanupList } from "./LibraryCleanupList";
 import { LibraryCleanupPreview } from "./LibraryCleanupPreview";
 import { LibraryCleanupResultPanel } from "./LibraryCleanupResultPanel";
+import { ControlSelect } from "./ControlSelect";
 import { describeMediaScanProgress } from "./mediaRootScanCache";
 import {
   cleanupSortOptions,
@@ -157,29 +158,35 @@ export function LibraryCleanupSection({
             byRoot={summary?.byRoot ?? []}
             category={filter.category}
             rootId={filter.rootId}
-            sort={filter.sort}
-            sortOptions={cleanupSortOptions}
             totalCount={summary?.count ?? 0}
             totalBytes={summary?.bytes ?? 0}
             suggestedCount={summary?.suggested.count ?? 0}
             suggestedBytes={summary?.suggested.bytes ?? 0}
             onCategoryChange={(category) => actions.setFilter({ category })}
             onRootChange={(rootId) => actions.setFilter({ rootId })}
-            onSortChange={(sort) => actions.setFilter({ sort: sort as typeof filter.sort })}
           />
         ) : null}
 
         <div className="library-cleanup-main">
           <div className="library-cleanup-toolbar">
             <label className="library-cleanup-search">
-              <span className="visually-hidden">搜索文件名或路径</span>
               <input
                 type="search"
                 value={filter.query}
                 placeholder="搜索文件名或路径…"
+                aria-label="搜索文件名或路径"
                 onChange={(event) => actions.setFilter({ query: event.target.value })}
               />
             </label>
+            {/* 排序作用于右侧清单，跟搜索框同一行；不要塞回左侧分类导航。 */}
+            <ControlSelect
+              label="排序"
+              ariaLabel="库外文件排序方式"
+              value={filter.sort}
+              options={cleanupSortOptions}
+              onChange={(sort) => actions.setFilter({ sort })}
+              className="library-cleanup-sort-control"
+            />
             {isLoading ? <span className="library-cleanup-toolbar-note">正在加载清单…</span> : null}
             {selectedSummary.loading ? <span className="library-cleanup-toolbar-note">正在统计已选…</span> : null}
           </div>

@@ -5,22 +5,18 @@ import {
   type CleanupCategorySummary,
   type CleanupRootSummary,
 } from "./libraryCleanup";
-import { ControlSelect } from "./ControlSelect";
 
 type LibraryCleanupCategoryNavProps = {
   byCategory: CleanupCategorySummary[];
   byRoot: CleanupRootSummary[];
   category: string;
   rootId: string;
-  sort: string;
-  sortOptions: Array<{ value: string; label: string }>;
   totalCount: number;
   totalBytes: number;
   suggestedCount: number;
   suggestedBytes: number;
   onCategoryChange: (category: string) => void;
   onRootChange: (rootId: string) => void;
-  onSortChange: (sort: string) => void;
 };
 
 export function LibraryCleanupCategoryNav({
@@ -28,15 +24,12 @@ export function LibraryCleanupCategoryNav({
   byRoot,
   category,
   rootId,
-  sort,
-  sortOptions,
   totalCount,
   totalBytes,
   suggestedCount,
   suggestedBytes,
   onCategoryChange,
   onRootChange,
-  onSortChange,
 }: LibraryCleanupCategoryNavProps) {
   return (
     <aside className="library-cleanup-nav" aria-label="库外文件分类">
@@ -101,18 +94,6 @@ export function LibraryCleanupCategoryNav({
           ))}
         </div>
       ) : null}
-
-      <div className="library-cleanup-nav-group">
-        <span className="library-cleanup-nav-title">排序</span>
-        <ControlSelect
-          label="排序"
-          ariaLabel="库外文件排序方式"
-          value={sort}
-          options={sortOptions}
-          onChange={onSortChange}
-          className="library-cleanup-sort-control"
-        />
-      </div>
 
       <div className="library-cleanup-nav-note library-cleanup-nav-note-muted">
         本页只处理媒体库目录里「库看不见」的文件；库内影片请走播放器的「删除影片」，应用自己生成的缩略图/分片请在「本地缓存」里清理。
