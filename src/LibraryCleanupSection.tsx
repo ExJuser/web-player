@@ -194,6 +194,7 @@ export function LibraryCleanupSection({
               options={cleanupSortOptions}
               onChange={(sort) => actions.setFilter({ sort })}
               className="library-cleanup-sort-control"
+              placement="down"
             />
             {isLoading ? <span className="library-cleanup-toolbar-note">正在加载清单…</span> : null}
             {selectedSummary.loading ? <span className="library-cleanup-toolbar-note">正在统计已选…</span> : null}

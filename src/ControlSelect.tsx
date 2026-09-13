@@ -19,6 +19,11 @@ type ControlSelectProps<T extends ControlSelectValue> = {
   onChange: (value: T) => void;
   className?: string;
   disabled?: boolean;
+  /**
+   * 展开方向：默认向上（播放器控制条、列表底部那些控件需要它）。
+   * 工具栏里的控件必须传 `"down"`——向上弹会盖住上面的页头/状态条。
+   */
+  placement?: "up" | "down";
 };
 
 export function ControlSelect<T extends ControlSelectValue>({
@@ -29,6 +34,7 @@ export function ControlSelect<T extends ControlSelectValue>({
   onChange,
   className = "",
   disabled = false,
+  placement = "up",
 }: ControlSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -146,7 +152,7 @@ export function ControlSelect<T extends ControlSelectValue>({
           <ChevronDown className="control-select-chevron" size={15} aria-hidden="true" />
         </button>
         {isOpen ? (
-          <div className="control-select-list" id={listboxId} role="listbox" aria-label={ariaLabel}>
+          <div className={`control-select-list${placement === "down" ? " is-below" : ""}`} id={listboxId} role="listbox" aria-label={ariaLabel}>
             {options.map((option, index) => (
               <button
                 key={String(option.value)}
