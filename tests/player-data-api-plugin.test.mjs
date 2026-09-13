@@ -268,7 +268,7 @@ test("GET cache status breaks down database cache groups with row counts", async
   const diskItem = payload.items.find((item) => item.id === "thumbnails");
   assert.equal(diskItem.storage, "disk");
   assert.ok(
-    payload.items.some((item) => item.id === "photo-scan-cache" && item.clearable === false),
+    payload.items.some((item) => item.id === "db-photo-album-scan" && item.storage === "database" && item.clearable === false),
     "看图扫描缓存只做汇总展示",
   );
 });

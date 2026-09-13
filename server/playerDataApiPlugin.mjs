@@ -259,10 +259,9 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       note: "看图媒体库的封面与本地数据：清除需要在看图媒体库管理里操作。",
     },
     {
-      id: "photo-scan-cache",
-      label: "看图扫描缓存",
-      path: photoAlbumsRoot,
-      storage: "disk",
+      ...photoAlbumScanCacheGroupDefinition,
+      path: `${path.basename(localDataStore.databasePath)} · ${photoAlbumScanCacheGroupDefinition.tables.length} 张表`,
+      storage: "database",
       countKind: "rows",
       clearable: false,
       note: `${photoAlbumScanCacheGroupDefinition.note} 没有独立文件可删，因此在看图媒体库管理里刷新重建。`,
@@ -354,8 +353,8 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
 }
 
 async function createCacheStatus(thumbnailMemoryStats) {
-  // 看图扫描缓存只在磁盘汇总里出现一次（photo-scan-cache，按"条记录"统计、只读）：
-  // 它没有独立文件可删，避免和数据库分组重复列出同一份数据。
+  // 看图扫描缓存由 definitions 以数据库落点列出一次（按"条记录"统计、只读）：
+  // 它需要走看图媒体库的级联刷新逻辑，因此不并入可直接清除的数据库分组。
   const databaseGroups = localDataStore
     .createDatabaseCacheGroupStats(databaseCacheGroupDefinitions)
     .map((group) => ({

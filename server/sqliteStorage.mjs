@@ -91,6 +91,22 @@ export const databaseCacheGroupDefinitions = [
     note: "播放进度、收藏、标签、评分、评价、观看统计：持久化数据，不清除。",
   },
   {
+    id: "db-player-settings",
+    label: "播放器设置",
+    tables: ["player_preferences", "player_settings"],
+    updatedAtColumn: "updated_at",
+    clearable: false,
+    note: "各媒体库的播放器偏好与设置：持久化数据，不清除。",
+  },
+  {
+    id: "db-timeline-markers",
+    label: "时间轴片段数据",
+    tables: ["video_highlights", "video_edit_segments"],
+    updatedAtColumn: "updated_at",
+    clearable: false,
+    note: "高能片段与剪辑片段的时间轴标记：持久化数据，不清除。",
+  },
+  {
     id: "db-actor-organize",
     label: "演员与整理数据",
     tables: ["actors", "actor_aliases", "actor_tag_definitions", "video_actor_overrides", "video_actor_override_members", "tag_merge_decisions", "video_version_groups", "video_version_group_members", "duplicate_detections"],
@@ -2058,33 +2074,11 @@ export class LocalDataSqliteStore {
   }
 
   getPhotoAlbumScanCacheStats() {
-    const root = this.db.prepare(`
-      SELECT COUNT(*) AS entries,
-        COALESCE(SUM(LENGTH(root_id) + LENGTH(root_name) + 16), 0) AS bytes,
-        MAX(updated_at) AS updated_at
-      FROM photo_album_scan_roots
-    `).get();
-    const albums = this.db.prepare(`
-      SELECT COUNT(*) AS entries,
-        COALESCE(SUM(
-          LENGTH(root_id) + LENGTH(album_id) + LENGTH(title) + LENGTH(relative_path)
-          + LENGTH(media_root_id) + LENGTH(media_root_label) + LENGTH(cover_image_url)
-          + LENGTH(COALESCE(first_image_json, '')) + 48
-        ), 0) AS bytes
-      FROM photo_album_scan_albums
-    `).get();
-    const images = this.db.prepare(`
-      SELECT COUNT(*) AS entries,
-        COALESCE(SUM(
-          LENGTH(root_id) + LENGTH(album_id) + LENGTH(image_id) + LENGTH(name)
-          + LENGTH(relative_path) + LENGTH(url) + LENGTH(media_root_id) + 32
-        ), 0) AS bytes
-      FROM photo_album_scan_images
-    `).get();
+    const stats = this.createDatabaseCacheGroupStats([photoAlbumScanCacheGroupDefinition])[0];
     return {
-      bytes: Number(root?.bytes ?? 0) + Number(albums?.bytes ?? 0) + Number(images?.bytes ?? 0),
-      files: Number(root?.entries ?? 0) + Number(albums?.entries ?? 0) + Number(images?.entries ?? 0),
-      updatedAt: Number(root?.updated_at) || null,
+      bytes: 0,
+      files: stats?.entries ?? 0,
+      updatedAt: stats?.updatedAt ?? null,
     };
   }
 

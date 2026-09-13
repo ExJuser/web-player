@@ -38,6 +38,8 @@ test("database cache groups report row counts from the real tables", async () =>
     const byId = new Map(store.createDatabaseCacheGroupStats().map((group) => [group.id, group]));
     assert.equal(byId.get("db-playback").entries, 1);
     assert.equal(byId.get("db-playback").updatedAt, 1700000002000);
+    assert.equal(byId.get("db-player-settings").entries, 0);
+    assert.equal(byId.get("db-timeline-markers").entries, 0);
     assert.equal(byId.get("db-recommendation-segments").entries, 2);
     assert.equal(byId.get("db-recommendation-segments").updatedAt, 1700000001000);
     assert.equal(byId.get("db-media-scan-runs").entries, 1);
@@ -50,6 +52,10 @@ test("database cache groups report row counts from the real tables", async () =>
     for (const group of databaseCacheGroupDefinitions) {
       assert.ok(group.note, `${group.id} 缺少用途说明`);
       assert.equal(typeof group.clearable, "boolean");
+    }
+    const groupedTables = new Set(databaseCacheGroupDefinitions.flatMap((group) => group.tables));
+    for (const table of ["player_preferences", "player_settings", "video_highlights", "video_edit_segments"]) {
+      assert.ok(groupedTables.has(table), `${table} 未加入本地缓存状态分组`);
     }
   } finally {
     store.close();
@@ -120,6 +126,7 @@ test("photo album scan cache group counts albums and images", async () => {
     assert.equal(group.clearable, true);
     const stats = store.getPhotoAlbumScanCacheStats();
     assert.equal(stats.files, 1 + 1 + 2);
+    assert.equal(stats.bytes, 0, "数据库分组不估算字节数");
   } finally {
     store.close();
     await rm(root, { recursive: true, force: true });
