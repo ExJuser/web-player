@@ -47,7 +47,6 @@ export function LibraryCleanupSection({
     phase,
     progress,
     result,
-    deletedNotice,
   } = controller;
   const { actions } = controller;
 
@@ -120,21 +119,25 @@ export function LibraryCleanupSection({
             {formatCleanupCount(summary.issueCount)} 处读取问题（不可删除，可重新扫描重试）
           </span>
         ) : null}
+        {/* 扫描范围不完整属于「状态」：放进这条常驻状态条里，出现/消失都不会推动页面。 */}
+        {readinessNotice ? (
+          <span className="library-cleanup-status-item library-cleanup-status-warning">{readinessNotice}</span>
+        ) : null}
       </div>
 
-      {readinessNotice ? <p className="library-cleanup-notice">{readinessNotice}</p> : null}
-      {loadError ? <p className="library-cleanup-error">清单加载失败：{loadError}</p> : null}
-      {actionError ? <p className="library-cleanup-error">{actionError}</p> : null}
-      {deletedNotice && !result ? <p className="library-cleanup-success">{deletedNotice}</p> : null}
-
-      {result ? (
-        <LibraryCleanupResultPanel
-          result={result}
-          onRetryFailed={() => { void actions.retryFailed(); }}
-          onCopyPath={(item) => { void actions.copyPath(item); }}
-          onDismiss={actions.dismissResult}
-        />
-      ) : null}
+      {/* 「出现又消失」的错误与结果一律走右下角固定浮层：放进布局流会把下面的清单推下去再弹回来。 */}
+      <div className="library-cleanup-alerts">
+        {loadError ? <p className="library-cleanup-error">清单加载失败：{loadError}</p> : null}
+        {actionError ? <p className="library-cleanup-error">{actionError}</p> : null}
+        {result ? (
+          <LibraryCleanupResultPanel
+            result={result}
+            onRetryFailed={() => { void actions.retryFailed(); }}
+            onCopyPath={(item) => { void actions.copyPath(item); }}
+            onDismiss={actions.dismissResult}
+          />
+        ) : null}
+      </div>
 
       <div className="library-cleanup-body">
         {inventory ? (

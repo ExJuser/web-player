@@ -4,6 +4,7 @@ import test from "node:test";
 
 const sectionSource = await readFile(new URL("../src/LibraryCleanupSection.tsx", import.meta.url), "utf8");
 const topBarSource = await readFile(new URL("../src/PlayerTopBar.tsx", import.meta.url), "utf8");
+const cleanupStyles = await readFile(new URL("../src/styles/features/library-cleanup.css", import.meta.url), "utf8");
 
 test("清理页头不再自己放「返回首页」——整页视图的回家入口由顶栏统一提供", () => {
   const headerStart = sectionSource.indexOf('<header className="library-cleanup-head">');
@@ -18,4 +19,30 @@ test("清理页头不再自己放「返回首页」——整页视图的回家�
 
   // 顶栏那一个必须还在：它一没，整页视图（看图/探索/清理…）就都没有回家的入口了。
   assert.match(topBarSource, /className="secondary-button top-home-button"[\s\S]{0,160}onClick=\{onShowHome\}/);
+});
+
+test("结果与错误提示是右下角固定浮层，不再占一行把清单推下去", () => {
+  assert.match(cleanupStyles, /\.library-cleanup-alerts\s*\{[^}]*position:\s*fixed;[^}]*\}/s);
+  assert.match(
+    cleanupStyles,
+    /\.library-cleanup-alerts\s*\{[^}]*pointer-events:\s*none;[^}]*\}/s,
+    "一行式提示默认不吃点击，别挡住底下的按钮",
+  );
+  assert.match(
+    cleanupStyles,
+    /\.library-cleanup-alerts > \.library-cleanup-result\s*\{[^}]*pointer-events:\s*auto;[^}]*\}/s,
+    "结果面板里有真按钮，必须能点",
+  );
+
+  const alertsStart = sectionSource.indexOf('<div className="library-cleanup-alerts">');
+  const alertsEnd = sectionSource.indexOf("</div>", alertsStart);
+  assert.ok(alertsStart !== -1, "缺少提示浮层容器");
+  const alerts = sectionSource.slice(alertsStart, alertsEnd);
+  assert.match(alerts, /LibraryCleanupResultPanel/, "结果面板要放进浮层里");
+  assert.match(alerts, /library-cleanup-error/);
+
+  // 扫描范围不完整这种「页面状态」进常驻状态条：出现/消失都不会推动正文。
+  assert.match(sectionSource, /library-cleanup-status-item library-cleanup-status-warning">\{readinessNotice\}/);
+  assert.doesNotMatch(sectionSource, /library-cleanup-notice/, "旧的流内提示块已经并入浮层/状态条");
+  assert.doesNotMatch(sectionSource, /deletedNotice/, "「已清理 N 个」由 App 的全局提示条负责，页面不再另存一份");
 });

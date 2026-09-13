@@ -59,31 +59,57 @@
   color: var(--library-cleanup-warning);
 }
 
-.library-cleanup-notice,
-.library-cleanup-error,
-.library-cleanup-success {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--library-cleanup-line);
-  background: var(--library-cleanup-card);
-  font-size: 12.5px;
-  line-height: 1.5;
+/* —— 结果 / 错误浮层 ——
+   这些提示「出现又消失」，放进布局流会把下面的清单推下去再弹回来（上下抖动）。
+   固定贴在右下角，并往上让出全局提示条（.app-notice，bottom: 18px）那一格。
+   默认 pointer-events: none：一行式提示不该挡住底下的按钮；
+   只有带真按钮的结果面板自己恢复点击。 */
+.library-cleanup-alerts {
+  position: fixed;
+  right: 18px;
+  bottom: 84px;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, calc(100vw - 24px));
+  pointer-events: none;
+  animation: library-cleanup-alert-in 140ms ease-out;
 }
 
-.library-cleanup-notice {
-  border-left: 3px solid var(--library-cleanup-warning);
-  color: var(--color-text-primary);
+@keyframes library-cleanup-alert-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-cleanup-alerts {
+    animation: none;
+  }
+}
+
+.library-cleanup-alerts > * {
+  box-shadow: var(--shadow-overlay);
+}
+
+.library-cleanup-alerts > .library-cleanup-result {
+  pointer-events: auto;
+  max-height: min(46vh, 380px);
+  overflow: auto;
+  scrollbar-color: color-mix(in srgb, var(--color-text-muted) 58%, transparent) color-mix(in srgb, var(--color-canvas) 35%, transparent);
+  scrollbar-width: thin;
 }
 
 .library-cleanup-error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--library-cleanup-line);
   border-left: 3px solid var(--library-cleanup-danger);
+  border-radius: var(--radius-card);
+  background: var(--library-cleanup-card);
   color: var(--library-cleanup-danger);
-}
-
-.library-cleanup-success {
-  border-left: 3px solid var(--library-cleanup-success);
-  color: var(--library-cleanup-success);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 
 .library-cleanup-body {

@@ -108,7 +108,6 @@ export type CleanupPageState = {
   isPreparing: boolean;
   progress: CleanupTaskProgress | null;
   result: CleanupTaskResult | null;
-  deletedNotice: string | null;
   isItemSelected: (item: CleanupItem) => boolean;
 };
 
@@ -146,7 +145,6 @@ export function useLibraryCleanupPage(options: {
   const [phase, setPhase] = useState<CleanupTaskPhase>("idle");
   const [progress, setProgress] = useState<CleanupTaskProgress | null>(null);
   const [result, setResult] = useState<CleanupTaskResult | null>(null);
-  const [deletedNotice, setDeletedNotice] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<CleanupItem | null>(null);
   const requestSeq = useRef(0);
   const inventoryRef = useRef<CleanupInventory | null>(null);
@@ -448,12 +446,10 @@ export function useLibraryCleanupPage(options: {
     setPreparation(null);
     const finished = await runDeletion(prepared.confirmationId);
     if (!finished) return;
-    // 删除后清单与首页统计同时收敛。
+    // 删除后清单与首页统计同时收敛。「已清理 N 个」的提示由 App 侧的全局提示条负责，
+    // 这里不再另存一份（那行 <p> 从来不会显示：有 deletedNotice 时 result 一定已经有值）。
     setSelection(null);
     await loadInventory(filter, page, pageSize, { silent: true });
-    if (finished.deleted > 0) {
-      setDeletedNotice(`已清理 ${formatCleanupCount(finished.deleted)} 个文件，释放 ${formatCleanupBytes(finished.deletedBytes)}`);
-    }
     onTaskFinished?.(finished);
   }, [filter, loadInventory, onTaskFinished, page, pageSize, runDeletion]);
 
@@ -515,7 +511,6 @@ export function useLibraryCleanupPage(options: {
   const dismissResult = useCallback(() => {
     setResult(null);
     setPhase("idle");
-    setDeletedNotice(null);
     resetCleanupTask();
   }, []);
 
@@ -628,7 +623,6 @@ export function useLibraryCleanupPage(options: {
     isPreparing,
     progress,
     result,
-    deletedNotice,
     canDelete,
     deleteDisabledReason,
     isScanning,
