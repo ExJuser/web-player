@@ -616,6 +616,9 @@ export function createContinuousCastStream(options) {
     async plan(queueItems, { enhance = null, overrides = null } = {}) {
       segments.length = 0;
       sourceProbes.clear();
+      // 登记之后、起流之前，整条队列都不能被清理动到：`run()` 里还会按 startIndex 再收窄一次范围。
+      // 增强片段的体积约为源片段的 4 倍，挂机切段比过去更容易触到字节上限，这个窗口不能留空。
+      runStartIndex = 0;
       enhanceTemplate = enhance && enhance.available !== false ? enhance : null;
       enhanceKey = createCastSegmentEnhancementKey(enhanceTemplate);
       const planned = queueItems.map((item, index) => {

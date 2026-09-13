@@ -354,4 +354,54 @@ enhance: {
 
 ## 8. 实施更新
 
-（各阶段完成后在此追加：提交号、实测数字、与设计的偏差及原因。）
+按阶段实施完成，提交如下：
+
+| 提交 | 内容 |
+| --- | --- |
+| `db77fce` | 冻结本设计文档 |
+| `96a73a5` | 阶段 A：`castContinuousStream` 的增强切段、队列探测定档、缓存签名 v3、切段进度上报 |
+| `b857e9a` | 阶段 B：`castService` 分叉、`setEnhancement` 支持连续流挂机、降级状态机、租约与可观测字段 |
+| `5e4823a` | 阶段 C：客户端（共享设置组件、挂机控制器、命令注册、实时状态展示） |
+| 阶段 D | 文档与缓存清 note 更新、全量测试 |
+
+### 8.1 与设计的偏差
+
+| 设计 | 实际实现 | 原因 |
+| --- | --- | --- |
+| `enhance.ineligibleSegments` 由客户端错误码映射 | 只在增强文案表（`castEnhancementUi`）里加 `idleContinuousRequired` / `noEligibleSegments` | 这两个原因是**降级说明**而不是新错误码，服务端仍返回 `enhanceUnsupported`/`enhanceDegraded`，不扩错误码集合 |
+| `plan()` 每次清空探测缓存 | 保持原样（清空）；设备记忆需要二次登记时重新探测 | 探测有界并发且仅在增强开启时发生，重探代价可接受，避免改动既有语义 |
+| 目标包围盒"按最高帧率" | 额外支持模板显式指定 1440p/2160p | 设备记忆与降级阶梯要能把档位**钉死**，否则降级后又被 fps 规则顶回 2160p |
+| 逐段回退"若保留则复用阶段一入口" | 明确不支持，返回 `idleContinuousRequired` | 见 §2.2：依赖相同、代价相反 |
+
+实现中确认的两个事实（供后续排查参考）：
+
+1. `replaceMediaToken` 对"播放中直接换 URI 失败"会重试一次并回退到 `Stop → SetURI → Play`，
+   所以**单次 701 不等于设备拒绝了增强流**；测设备拒绝要连续两次 701 才算；
+2. 阶段一的 `alreadyAtTarget` 在连续流里必须放行（`createCastEnhancementPlan({ allowAlreadyAtTarget: true })`）：
+   否则队列里的 4K 源会因为没有"放大"这一步而被整段排除，白白少播内容。
+
+### 8.2 本机实测（RTX 5070 / ffmpeg 8.0.1-full，均为自动化测试里的真实链路）
+
+| 验证 | 结果 |
+| --- | --- |
+| 两段各自 libplacebo + NVENC 重出后 concat `-c copy` | 一条 MPEG-TS 干净解码（`-f null -` 无输出）、`hevc` 单一编码、SAR 1:1、2560×1440 包围盒内按 4:3 出 1920×1440（`tests/cast-continuous-ffmpeg.test.mjs`，整例约 4.1s） |
+| 端到端（真实能力探测 + 队列探测 + 首段增强 + 切档关闭 + 再开增强） | 全部通过；`已备 N/M 段`、`本段耗时`、租约占用/释放都来自真实切段进程（`tests/idle-cast-enhancement-ffmpeg.test.mjs`，整例约 10.1s） |
+| 缓存签名 | 档位/编码器/尺寸/着色器任一不同即落到不同缓存文件；未增强片段不可能被拼进增强流（单测） |
+
+仍未标定的项同阶段一：2160p/1440p 的 `-maxrate` 上限、`CAST_RCAS_SHARPNESS` 取值，以及真机电视对
+4K HEVC in MPEG-TS（分批连播时是带索引的 MP4，内含 HEVC）的接受度——这些需要在真机上跑一次
+"投一集 1080p 真人 → 观察首字节、卡顿、降级原因"，本机测试只能证明链路正确，证明不了电视端体验。
+
+### 8.3 验收自检（AGENTS 长任务四问）
+
+- **看得到在动**：`enhance.preparedSegments / plannedSegments`（当前档下已切好的段 / 队列段数）+ 每次切段的
+  `speed` / `bitrate` / `segmentSeconds` + 会话运行时长；准备阶段由 `createSession` 的"正在连接电视"承载，
+  起播前至少切好首段（`waitForSegment` 门槛）。
+- **能自己退出**：挂机面板开关与档位、`idle.cast.enhance.*` 命令（按能力/队列/会话状态给 `disabledReason`）、
+  停止投屏与退出挂机都会释放租约并收掉切段 ffmpeg；首页「后台任务」仍可断开挂机会话。
+- **数字不撒谎**：`bitrate` 是编码器输出（不等于 Wi-Fi 带宽，界面明说）；吞吐判据用切段实测比值；
+  `preparedSegments` 只统计**当前签名**的产物（换档后从 0 重新计数）；降级后 `active:false` 且不再显示"增强中"；
+  被排除的 HDR/10-bit 片段以"跳过 N 段"显式暴露。
+- **异常有出口**：不可增强片段跳过并可见、增强切段失败进失败列表并可重试、吞吐不足/设备拒绝/接收端停滞/
+  转码失败四条降级路径都有明确原因与文案；降级不写退避、不算分析失败；最终都能退回无增强连续流继续挂机。
+

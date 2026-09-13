@@ -277,17 +277,32 @@ test("transcodes a segment whose codec the TV cannot decode", async () => {
 
 test("prunes the segment cache by total bytes so it cannot fill the disk", async () => {
   const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
-  // 每段 2000 字节、上限 1500 字节：两段都切完之后必须只留得下一段。
-  const { spawnImpl } = createFakeSpawn({ segmentBytes: 2000 });
-  const stream = createContinuousCastStream({ segmentCacheRoot: cacheRoot, spawnImpl, probeSegment: probeH264, readyTimeoutMs: 2000, maxCacheBytes: 1500 });
+  // 每段 2000 字节、上限 1500 字节：上一次投屏留下的缓存必须被清掉，正在用的段不能被清掉。
+  const first = createContinuousCastStream({
+    segmentCacheRoot: cacheRoot, spawnImpl: createFakeSpawn({ segmentBytes: 2000 }).spawnImpl,
+    probeSegment: probeH264, readyTimeoutMs: 2000, maxCacheBytes: 1500,
+  });
   try {
-    await stream.plan(items);
-    assert.equal((await stream.waitForSegment(0)).ok, true);
-    assert.ok(await waitFor(() => stream.segmentState(1) === "ready"));
-    assert.ok(await waitForAsync(async () => (await readdir(cacheRoot)).length <= 1));
-    assert.ok((await readdir(cacheRoot)).length <= 1, "超出字节上限要清理最旧的段");
+    await first.plan(items);
+    assert.equal((await first.waitForSegment(0)).ok, true);
+    assert.ok(await waitFor(() => first.segmentState(1) === "ready"));
+    await first.close();
+    assert.ok(await waitForAsync(async () => (await readdir(cacheRoot)).length === 0), "会话结束后超上限的旧缓存要被清掉");
+
+    const second = createContinuousCastStream({
+      segmentCacheRoot: cacheRoot, spawnImpl: createFakeSpawn({ segmentBytes: 2000 }).spawnImpl,
+      probeSegment: probeH264, readyTimeoutMs: 2000, maxCacheBytes: 1500,
+    });
+    try {
+      await second.plan([items[0]]);
+      assert.equal((await second.waitForSegment(0)).ok, true);
+      // 正在投屏的段被清理删掉的话，concat 列表里就会出现读不到的文件，整条流会直接结束。
+      const currentPath = path.join(cacheRoot, createCastSegmentCacheId(items[0].videoId, items[0].startTime, items[0].endTime));
+      assert.equal(await readFile(currentPath).then(() => true, () => false), true, "正在使用的段不能被清理删掉");
+    } finally {
+      await second.close();
+    }
   } finally {
-    await stream.close();
     await rm(cacheRoot, { recursive: true, force: true });
   }
 });
@@ -353,7 +368,9 @@ test("a hung cut times out instead of blocking the whole cutting pipeline", asyn
     assert.equal(hung.ok, false, "挂住的切段不能算就绪");
     assert.match(hung.reason, /切段超时/);
     assert.equal(stream.segmentState(0), "failed");
-    assert.deepEqual(await readdir(cacheRoot), [], "超时留下的半截文件要被清掉");
+    // 只认这一段自己的半截文件：流水线此刻正在切后面那一段，它的 `.part` 存在是正常的。
+    const hungPart = path.join(cacheRoot, `${createCastSegmentCacheId(items[0].videoId, items[0].startTime, items[0].endTime)}.part`);
+    assert.equal(await readFile(hungPart).then(() => true, () => false), false, "超时留下的半截文件要被清掉");
     assert.equal((await stream.waitForSegment(1)).ok, true, "流水线不能被挂住的进程卡死");
   } finally {
     await stream.close();

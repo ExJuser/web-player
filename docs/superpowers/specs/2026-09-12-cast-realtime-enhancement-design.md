@@ -241,6 +241,10 @@ enhance: {
 
 ### 阶段二：挂机模式
 
+> 已于 2026-09-13 实施完成（提交 `96a73a5`、`b857e9a`、`5e4823a`）。
+> 冻结后的方案与实测见 `docs/superpowers/specs/2026-09-13-idle-cast-realtime-enhancement-design.md`；
+> 结论要点：增强进入 `castContinuousStream` 的切段阶段、整条流统一口径、逐段回退路径明确不支持。
+
 1. 单独冻结连续流增强方案：增强应进入 `castContinuousStream` 的片段标准化阶段，还是接受逐段回退；明确缓存、磁盘与启动延迟取舍。
 2. 连续流内统一视频编码、目标包围盒、像素格式、帧率和音频参数，不能让不同增强档片段直接 concat。
 3. 复用既有 `createIdleTimeline` 的流内坐标、切片实际时长、重连与失败恢复；增强不得退回按片源绝对时间猜测电视位置。

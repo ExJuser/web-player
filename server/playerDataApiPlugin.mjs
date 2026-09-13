@@ -298,7 +298,7 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       path: castSegmentsRoot,
       storage: "disk",
       countKind: "files",
-      note: "连续投屏按时间窗切出的可再生成片段；超过容量上限或清除后会在下次投屏时重新生成。",
+      note: "连续投屏按时间窗切出的可再生成片段（含挂机增强重出的片段，体积约为源片段的 4 倍）；超过容量上限或清除后会在下次投屏时重新生成。",
     },
     {
       id: "cast-work",
