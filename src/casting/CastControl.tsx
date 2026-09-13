@@ -119,6 +119,7 @@ export function CastControl({ controller, disabledReason, hasLocalSubtitles }: C
           <CastEnhancementSettings
             capabilities={controller.enhancementCapabilities}
             mode={controller.enhancementPreference.mode}
+            resumeMode={controller.enhancementPreference.resumeMode}
             disabled={enhancementDisabled}
             isChanging={controller.isEnhancementChanging}
             session={controller.session}

@@ -414,6 +414,8 @@ const generalTemplate = {
 
 /** 已定档的增强计划（切段参数与缓存键测试用）。 */
 const generalPlan = { ...generalTemplate, targetWidth: 2560, targetHeight: 1440 };
+/** 2160p 档：缓存键要按"真正会用的计划"算，码率上限也属于签名的一部分。 */
+const general4kPlan = { ...generalTemplate, targetWidth: 3840, targetHeight: 2160, maxrate: "25M", bufsize: "50M" };
 
 /** 可指定每部影片参数的假探测：默认 1080p30 H.264 + AAC。 */
 function createProbeByFile(overrides = {}) {
@@ -431,11 +433,15 @@ test("an enhancement profile changes the segment cache key so a plain segment ca
   assert.equal(createCastSegmentCacheId("root:a", 0, 10, "none"), createCastSegmentCacheId("root:a", 0, 10));
   const hevc = createCastSegmentEnhancementKey(generalPlan);
   const h264 = createCastSegmentEnhancementKey({ ...generalPlan, encoder: "h264" });
-  const fourK = createCastSegmentEnhancementKey({ ...generalPlan, targetWidth: 3840, targetHeight: 2160 });
+  const fourK = createCastSegmentEnhancementKey(general4kPlan);
   const shader = createCastSegmentEnhancementKey({ ...generalPlan, shaderPath: "C:\\s\\a.hook" });
   assert.equal(new Set([hevc, h264, fourK, shader]).size, 4, "档位/编码器/尺寸/着色器都要进签名");
   assert.notEqual(createCastSegmentCacheId("root:a", 0, 10, hevc), createCastSegmentCacheId("root:a", 0, 10, "none"));
   assert.notEqual(createCastSegmentCacheId("root:a", 0, 10, hevc), createCastSegmentCacheId("root:a", 0, 10, h264));
+  // 签名从真正的切段参数里派生：改码率上限（或滤镜/预设/cq/GOP）就必须换签名，
+  // 否则旧口径的片段会被复用进新的增强流——这正是最难查的一类坏流。
+  assert.notEqual(createCastSegmentEnhancementKey({ ...generalPlan, maxrate: "25M", bufsize: "50M" }), hevc, "码率上限变了，缓存键也要变");
+  assert.equal(createCastSegmentEnhancementKey({ ...generalPlan }), hevc, "同一份计划必须得到同一个签名");
 });
 
 test("enhanced cuts share codec, GOP, SAR and audio so one TS stays decodable", () => {
@@ -567,7 +573,7 @@ test("an override shifts the cut window of one segment without moving the queue 
     assert.equal(stream.status().length, 2, "队列下标与队列项仍一一对应");
     assert.equal(enhanceArgsOf(fake.calls, 1)[enhanceArgsOf(fake.calls, 1).indexOf("-ss") + 1], "300", "改起点只作用于被指定的那一段");
     const overriddenFiles = await readdir(cacheRoot);
-    const overrideKey = createCastSegmentEnhancementKey({ ...generalTemplate, targetWidth: 3840, targetHeight: 2160 });
+    const overrideKey = createCastSegmentEnhancementKey(general4kPlan);
     assert.ok(
       overriddenFiles.includes(createCastSegmentCacheId(items[0].videoId, 6.5, items[0].endTime, overrideKey)),
       "改写后的起点要落到自己的缓存产物上",
@@ -581,6 +587,34 @@ test("an override shifts the cut window of one segment without moving the queue 
     const plainFiles = await readdir(plainRoot);
     await plain.close();
     assert.ok(!plainFiles.includes(createCastSegmentCacheId(items[0].videoId, 6.5, items[0].endTime, overrideKey)), "起点不同必须落到不同的缓存文件");
+  } finally {
+    await stream.close();
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
+test("a flaky queue probe is retried once instead of silently dropping the segment", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
+  const probe = createProbeByFile();
+  const attempts = new Map();
+  const stream = createContinuousCastStream({
+    segmentCacheRoot: cacheRoot, spawnImpl: createFakeSpawn().spawnImpl, readyTimeoutMs: 3000,
+    probeSegment: async (filePath, options) => {
+      const count = (attempts.get(filePath) ?? 0) + 1;
+      attempts.set(filePath, count);
+      // 单次 ffprobe 抖动：第一次失败、重试成功。被判出局的段在本会话里不会再被切到，
+      // 所以这里不重试就等于把一个能播的片段永久丢掉。
+      if (filePath === items[0].filePath && count === 1) throw new Error("ffprobe 超时");
+      return probe(filePath, options);
+    },
+  });
+  try {
+    const summary = await stream.plan(items, { enhance: generalTemplate });
+    assert.equal(summary.enhanceActive, true);
+    assert.deepEqual(summary.ineligible, [], "一次探测抖动不该让整段被排除");
+    assert.equal(stream.status()[0].state, "pending", "重试成功后这一段要照常切");
+    assert.equal((await stream.waitForSegment(0)).ok, true);
+    assert.equal(attempts.get(items[0].filePath), 2, "同一个文件只重试一次");
   } finally {
     await stream.close();
     await rm(cacheRoot, { recursive: true, force: true });

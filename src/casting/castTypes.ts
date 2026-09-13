@@ -72,10 +72,11 @@ export type CastSession = {
     segmentSeconds?: number;
     /** 挂机口径：当前档下已切好的段数（分子）。 */
     preparedSegments?: number;
-    /** 挂机口径：本会话登记的队列段数（分母）。 */
+    /** 挂机口径：本会话登记的队列段数（含被排除的段，用于说明"可增强多少"）。 */
     plannedSegments?: number;
     /** 队列里因为色彩管线不安全（HDR/10-bit）被排除的段数。 */
     ineligibleSegments?: number;
+    /** 挂机口径：可以进入增强流的段数（"已备 N/M"的分母，排除掉的段不算）。 */
     eligibleSegments?: number;
     elapsedSeconds?: number;
     degradedReason?: string;

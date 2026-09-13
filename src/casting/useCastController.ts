@@ -16,6 +16,7 @@ import {
   stopCastSession,
 } from "./castClient";
 import {
+  castEnhancementObservationKey,
   readCastDeviceEnhancementProfile,
   readCastEnhancementPreference,
   recordCastEnhancementObservation,
@@ -495,12 +496,9 @@ export function useCastController({
   }, [session, setMessage]);
 
   useEffect(() => {
-    const enhance = session?.enhance;
-    const sessionId = session?.id;
-    const deviceId = session?.protocol === "dlna" ? session.deviceId : null;
-    if (!sessionId || !deviceId || !enhance?.encoder || !enhance.targetHeight) return;
-    const observationKey = `${sessionId}:${enhance.encoder}:${enhance.targetHeight}:${enhance.active ? "ok" : "pending"}:${JSON.stringify(enhance.attempts ?? [])}`;
-    if (observationKey === recordedEnhancementObservationRef.current) return;
+    if (!session) return;
+    const observationKey = castEnhancementObservationKey(session);
+    if (!observationKey || observationKey === recordedEnhancementObservationRef.current) return;
     recordedEnhancementObservationRef.current = observationKey;
     // 设备画像的写入口径由 castEnhancementStorage 统一持有，挂机投屏用的是同一份实现。
     recordCastEnhancementObservation(session);

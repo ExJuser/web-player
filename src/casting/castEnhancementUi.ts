@@ -34,9 +34,11 @@ export function formatCastEnhancementStatus(enhance: CastSession["enhance"]) {
   if (!enhance.active) return `已降级为原画 · ${describeCastEnhancementReason(enhance.degradedReason)}`;
   const details = ["增强中"];
   if (enhance.targetHeight) details.push(enhance.targetHeight >= 2160 ? "4K" : `${enhance.targetHeight}p`);
-  // 挂机口径：实时播放没有"总量"，用"已切好的段数 / 队列段数"表达进展，再给出本段编码速度。
+  // 挂机口径：实时播放没有"总量"，用"已切好的段数 / 可增强段数"表达进展，再给出本段编码速度。
+  // 分母必须是**可增强**的段数：被 HDR/10-bit 排除的段永远切不出来，拿队列总数当分母就是一个到不了的数字。
   if (Number.isFinite(enhance.preparedSegments) && Number.isFinite(enhance.plannedSegments)) {
-    details.push(`已备 ${enhance.preparedSegments}/${enhance.plannedSegments} 段`);
+    const total = Number.isFinite(enhance.eligibleSegments) ? enhance.eligibleSegments : enhance.plannedSegments;
+    details.push(`已备 ${enhance.preparedSegments}/${total} 段`);
     if (Number.isFinite(enhance.segmentSeconds)) details.push(`本段 ${Math.max(0, Math.round(enhance.segmentSeconds ?? 0))}s`);
   } else if (Number.isFinite(enhance.speed)) {
     details.push(`${enhance.speed?.toFixed(1)}x`);

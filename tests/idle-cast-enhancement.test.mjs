@@ -15,27 +15,50 @@ const settle = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
  * 增强挂机用的假连续流：`plan()` 记录每次登记的增强模板与 override，
  * `enhanceInfo()` 按 `summaryFor` 给出"队列探测+定档"的结果，
  * 并把切段回调（进度/结果）暴露出来给用例直接驱动。
+ *
+ * 关键：真实实现会把"不可增强"的段标成 failed（HDR/10-bit、探测读不到），
+ * 假流也必须让这些段在 `waitForSegment` / `run` 上失败——只让 `segmentState` 变 failed
+ * 是测不出"降级为无增强连续流"这条路的（那正是漏掉线上 502 的原因）。
  */
-function createFakeEnhancedStream(record, { summaryFor, runResult = () => null, segmentSeconds = 10 } = {}) {
+function createFakeEnhancedStream(record, { summaryFor, runResult = () => null, segmentSeconds = 10, planDelayMs = 0 } = {}) {
   return (streamOptions) => {
     record.streamOptions = streamOptions;
     const stream = {
       async plan(items, planOptions = {}) {
+        // 队列探测/定档是真实实现里最耗时的一步：延迟它就能把"两条会话都过了租约前置检查、
+        // 然后同时来认领"的窗口摆出来（并发建会话的单路增强就是在这个窗口里被破坏的）。
+        if (planDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, planDelayMs));
         record.items = items;
         record.plans.push({ enhance: planOptions.enhance ?? null, overrides: planOptions.overrides ?? null });
         record.summary = summaryFor(planOptions.enhance ?? null, planOptions);
+        record.excluded = planOptions.enhance
+          ? new Set((record.summary.ineligible ?? []).map((entry) => entry.index))
+          : new Set();
         return record.summary;
       },
       enhanceInfo() { return record.summary; },
-      usableIndex(index = 0) { return record.resumeIndex ?? index; },
-      async waitForSegment() { return record.segmentFailure ? { ok: false, reason: record.segmentFailure } : { ok: true }; },
-      isReady() { return true; },
+      usableIndex(index = 0) {
+        if (record.excluded?.size) {
+          for (let offset = 0; offset < record.items.length; offset += 1) {
+            const cursor = (index + offset) % record.items.length;
+            if (!record.excluded.has(cursor)) return cursor;
+          }
+        }
+        return index;
+      },
+      async waitForSegment(index) {
+        if (record.segmentFailure) return { ok: false, reason: record.segmentFailure };
+        if (record.excluded?.has(index)) return { ok: false, reason: "片源是 HDR/10-bit，无法进入增强流" };
+        return { ok: true };
+      },
+      isReady(index) { return !record.excluded?.has(index); },
       durationOf() { return segmentSeconds; },
-      segmentState() { return "ready"; },
+      segmentState(index) { return record.excluded?.has(index) ? "failed" : "ready"; },
       status() { return record.status; },
       takeStreamErrors() { return []; },
       async run({ index }) {
         record.runs.push(index);
+        if (record.excluded?.has(index)) return { failed: true, reason: "片源是 HDR/10-bit，无法进入增强流", failedIndex: index };
         const failure = runResult(record.runs.length, index);
         if (failure) return failure;
         const body = new PassThrough();
@@ -115,7 +138,7 @@ function createTransport(calls, position, { rejectStreams = 0 } = {}) {
   };
 }
 
-async function createHarness({ items, summaryFor = summaryFromTemplate, runResult, hasFfmpeg = true, deviceProfile = null, mode = "auto", mediaMode = "general", capabilities, rejectStreams = 0, mediaModeOverride } = {}) {
+async function createHarness({ items, summaryFor = summaryFromTemplate, runResult, hasFfmpeg = true, deviceProfile = null, mode = "auto", mediaMode = "general", capabilities, rejectStreams = 0, devices = null, planDelayMs = 0, autoCreate = true } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "cast-idle-enh-"));
   await Promise.all(mediaNames.map((name) => writeFile(path.join(directory, name), "media")));
   const record = { plans: [], runs: [], stops: 0, closed: 0, items: [], summary: null, status: [] };
@@ -130,7 +153,7 @@ async function createHarness({ items, summaryFor = summaryFromTemplate, runResul
     idlePollMs: 20,
     now: () => clock,
     hasFfmpeg: async () => hasFfmpeg,
-    createContinuousStream: createFakeEnhancedStream(record, { summaryFor, runResult }),
+    createContinuousStream: createFakeEnhancedStream(record, { summaryFor, runResult, planDelayMs }),
     loadEnhancementCapabilities: async () => capabilities ?? ({
       available: true,
       encoders: { hevc: true, h264: true },
@@ -139,17 +162,17 @@ async function createHarness({ items, summaryFor = summaryFromTemplate, runResul
     prepareEnhancementShaderPaths: async () => ({ general: "D:\\app\\general.hook", anime: "D:\\app\\anime.hook" }),
     onEnhancementActivityChange: (active) => enhancementActivity.push(active),
     loadConfig: async () => ({ media: { roots: [{ id: "root", path: directory, source: "local" }] } }),
-    discoverDevices: async () => [{ id: "tv", name: "TV", address: "192.168.1.20", expiresAt: Date.now() + 60_000, renderingControl: {} }],
+    discoverDevices: async () => devices ?? [{ id: "tv", name: "TV", address: "192.168.1.20", expiresAt: Date.now() + 60_000, renderingControl: {} }],
     selectLocalAddress: () => "127.0.0.1",
     createTransport: () => createTransport(calls, position, { rejectStreams }),
   });
   await service.discover();
-  const session = await service.createSession({
+  const session = autoCreate ? await service.createSession({
     deviceId: "tv",
     idleQueue: items,
     mediaMode,
     enhance: { mode, deviceProfile },
-  });
+  }) : null;
   let drainedUrl = null;
   const drainMedia = async () => {
     const url = calls.media.at(-1);
@@ -228,7 +251,13 @@ test("逐段回退的挂机投屏明确说清不能增强，而不是假装支�
 test("队列里没有可增强的片段时降级为无增强连续流，挂机照常播", async () => {
   const harness = await createHarness({
     items: twoItems,
-    summaryFor: () => generalSummary({ enhanceActive: false, enhanceReason: "hdrUnsupported", plan: null, eligible: 0, ineligible: [{ index: 0, title: "第1部", reason: "hdrUnsupported" }] }),
+    // 真实实现在"全队列都不可增强"时会把每一段都标成 failed：不重新登记就一段都起不来。
+    summaryFor: (enhance) => (enhance
+      ? generalSummary({
+        enhanceActive: false, enhanceReason: "hdrUnsupported", plan: null, eligible: 0,
+        ineligible: twoItems.map((_item, index) => ({ index, title: `第${index + 1}部`, reason: "hdrUnsupported" })),
+      })
+      : generalSummary({ enhanceActive: false, enhanceReason: null, plan: null, eligible: 0, ineligible: [] })),
   });
   try {
     const created = await harness.getSession();
@@ -237,6 +266,7 @@ test("队列里没有可增强的片段时降级为无增强连续流，挂机�
     assert.equal(created.enhance.degradedReason, "hdrUnsupported");
     assert.equal(created.errorCode, "enhanceDegraded");
     assert.deepEqual(harness.enhancementActivity, [], "没有真正增强就不能占租约");
+    assert.equal(harness.record.plans.at(-1).enhance, null, "增强没生效必须按无增强口径重新登记整条队列");
     assert.ok(harness.record.runs.length >= 1, "连续流仍然要起来");
   } finally {
     await harness.cleanup();
@@ -368,6 +398,68 @@ test("增强租约是单路的：另一条投屏会话拿不到显卡增强", as
     // 同一台设备不能再开一条挂机会话，所以这里直接验证租约状态与释放路径。
     await harness.service.stopSession(harness.session.id);
     assert.equal(harness.enhancementActivity.at(-1), false, "停止投屏必须释放增强租约");
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("两条会话并发创建时只有一条真的增强，另一条降级为无增强连续流", async () => {
+  const harness = await createHarness({
+    items: twoItems,
+    autoCreate: false,
+    // 队列探测慢一点：两条会话都会先通过"租约前置检查"，再一起走到真正认领的那一步。
+    planDelayMs: 80,
+    devices: [
+      { id: "tv", name: "TV", address: "192.168.1.20", expiresAt: Date.now() + 60_000, renderingControl: {} },
+      { id: "tv2", name: "TV2", address: "192.168.1.21", expiresAt: Date.now() + 60_000, renderingControl: {} },
+    ],
+  });
+  try {
+    const results = await Promise.allSettled([
+      harness.service.createSession({ deviceId: "tv", idleQueue: twoItems, mediaMode: "general", enhance: { mode: "auto" } }),
+      harness.service.createSession({ deviceId: "tv2", idleQueue: twoItems, mediaMode: "general", enhance: { mode: "auto" } }),
+    ]);
+    const sessions = results.map((result) => (result.status === "fulfilled" ? result.value : null));
+    assert.ok(sessions.every(Boolean), `两条会话都该建起来：${results.map((result) => result.reason?.message ?? "").join(" / ")}`);
+    assert.equal(sessions.filter((session) => session.enhance.active).length, 1, "单路增强：只能有一条会话真的占住显卡");
+    const busy = sessions.find((session) => !session.enhance.active);
+    assert.equal(busy.enhance.degradedReason, "enhanceBusy");
+    assert.equal(busy.idle.continuous, true, "拿不到租约也要按无增强连续流继续挂机");
+    assert.equal(harness.enhancementActivity.filter(Boolean).length, 1, "让路只该被占一次");
+    for (const session of sessions) await harness.service.stopSession(session.id);
+    assert.equal(harness.enhancementActivity.at(-1), false, "两条都停掉后租约必须释放");
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("从关闭状态打开增强失败时，队列要按无增强口径回滚登记，而不是留在被拒档位上", async () => {
+  const harness = await createHarness({
+    items: twoItems,
+    mode: "off",
+    summaryFor: (enhance) => (enhance
+      ? generalSummary({
+        enhanceActive: false, enhanceReason: "hdrUnsupported", plan: null, eligible: 0,
+        ineligible: twoItems.map((_item, index) => ({ index, title: `第${index + 1}部`, reason: "hdrUnsupported" })),
+      })
+      : generalSummary({ enhanceActive: false, enhanceReason: null, plan: null, eligible: 0, ineligible: [] })),
+  });
+  try {
+    assert.equal(harness.record.plans.length, 1);
+    assert.equal(harness.record.plans[0].enhance, null, "关闭增强时按无增强登记");
+    await assert.rejects(
+      harness.service.command(harness.session.id, { command: "setEnhancement", mode: "auto" }),
+      (error) => error?.code === "enhanceUnsupported" && /HDR/.test(error.message),
+    );
+    // plan() 是整份覆盖的：失败后不重新按旧口径登记，队列就会停在被拒模板上——
+    // 后面每个批次要么全被判 failed（挂机停摆），要么界面说"没增强"却按增强出流。
+    assert.equal(harness.record.plans.at(-1).enhance, null, "失败必须回滚成无增强登记");
+    assert.equal(harness.record.plans.at(-1).overrides, null, "回滚要按当前这条流的口径，不能带上失败尝试的起点");
+    const after = await harness.getSession();
+    assert.equal(after.enhance.active, false);
+    assert.equal(after.enhance.requestedMode, "auto");
+    assert.equal(after.idle.continuous, true);
+    assert.deepEqual(harness.enhancementActivity, [true, false], "切换期间占住租约，失败后必须释放");
   } finally {
     await harness.cleanup();
   }

@@ -43,6 +43,26 @@ test("挂机投屏行说明段/轮与异常，而不是给一条会误导的进�
   assert.equal(row.percent, null, "挂机是服务端推进的长任务，进度条只会误导");
 });
 
+test("后台任务行要带出增强状态：网页异常中断后这是唯一的入口", () => {
+  const enhancing = describeCastSessionRow({
+    ...base,
+    idle: { index: 0, round: 1, elapsed: 0, paused: false, failureCount: 0, consecutiveFailures: 0, completedKeys: [], failures: [], continuous: true },
+    enhance: { active: true, requestedMode: "auto", targetHeight: 2160, preparedSegments: 4, plannedSegments: 9, eligibleSegments: 8, segmentSeconds: 12 },
+  }, formatTime);
+  assert.match(enhancing.meta, /增强中 · 4K · 已备 4\/8 段/);
+
+  const degraded = describeCastSessionRow({
+    ...base,
+    idle: { index: 0, round: 1, elapsed: 0, paused: false, failureCount: 0, consecutiveFailures: 0, completedKeys: [], failures: [], continuous: true },
+    enhance: { active: false, requestedMode: "auto", degradedReason: "hdrUnsupported" },
+  }, formatTime);
+  assert.match(degraded.meta, /已降级为原画/);
+
+  // 没请求过增强的普通投屏行不该多一句"增强已关闭"。
+  assert.doesNotMatch(describeCastSessionRow({ ...base, enhance: { active: false, requestedMode: "off" } }, formatTime).meta, /增强/);
+  assert.doesNotMatch(describeCastSessionRow(base, formatTime).meta, /增强/);
+});
+
 test("普通影片投屏行保留进度，标题缺失时有明确占位", () => {
   const row = describeCastSessionRow({ ...base, title: "   " }, formatTime);
   assert.equal(row.title, "投屏影片");

@@ -285,6 +285,15 @@ export function createCastService(options) {
     if (enhancementOwnerSessionId === session.id) setEnhancementOwner(null);
   };
 
+  /**
+   * 连续流的来源说明：生产路径恒为"分批连播"（`prepareMedia` 存在，已就绪前缀被封装成带索引的 MP4），
+   * 所以这句话不能写成"整条队列只 SetAVTransportURI 一次"——那是单流分支的口径，
+   * 写错了会让用户按错误的预期去理解换批时的黑屏。
+   */
+  const continuousReasonText = (runner) => (runner?.stream?.prepareMedia
+    ? "分批连播：已就绪片段封装为带时长索引的 MP4，批次内连续播放"
+    : "单流连播：整条队列只 SetAVTransportURI 一次，换段在服务端流内完成");
+
   /** 连续流模式下推给客户端的挂机状态：队列位置由"本条流内的秒数"反推，口径与逐段模式一致。 */
   const continuousIdleState = (session) => {
     const runner = session.continuous;
@@ -404,6 +413,8 @@ export function createCastService(options) {
       /** 本会话当前的增强计划（null = 无增强连续流）。 */
       enhancePlan: null,
       enhanceTemplate: null,
+      /** 当前这条流的登记用过的续播起点（换档失败回滚时要按同一份口径重登记）。 */
+      enhanceOverrides: null,
       enhanceStartedAt: 0,
       /** 最近几次增强切段的"耗时/播放窗口"比：均值 ≥1 就是跟不上播放。 */
       enhanceSamples: [],
@@ -592,35 +603,49 @@ export function createCastService(options) {
     /**
      * 换档/降级：按新模板重新登记整条队列，然后从**观众当前所在位置**重开一条流。
      *
-     * 两条硬要求：
+     * 三条硬要求：
      * 1. **先切后停**——旧流继续播，等新档首段真的切好再换 URI，不把换档做成"停住等重切"；
      * 2. 续播位置写进 `overrides`，队列下标与 `runner.items` 的对齐关系不变，
-     *    时间轴/跳段/失败归因全部沿用既有口径。
+     *    时间轴/跳段/失败归因全部沿用既有口径；
+     * 3. **失败必须回滚登记**——`plan()` 是"整份覆盖"的（每段的 enhancePlan/cacheId 都按新模板重算），
+     *    中途任何一步失败都得按当前这条流的模板重新登记一次，否则队列会停在一个与自己状态不符的
+     *    口径上：轻则后面每个批次都被判 failed（挂机停摆），重则界面说"没增强"而实际按被拒档位出流。
      */
     runner.applyEnhance = async (template, resume = { index: 0, played: 0 }) => {
       if (!runner.items.length) return { ok: false, reason: "挂机队列为空" };
+      const previousTemplate = runner.enhanceTemplate ?? null;
       const from = Math.max(0, Math.min(runner.items.length - 1, Math.floor(resume.index) || 0));
       const item = runner.items[from];
       const played = Math.max(0, Number(resume.played) || 0);
       const cutStart = item.startTime + played;
       const overrides = cutStart < item.endTime - minimumResumeWindowSeconds ? { [from]: { startTime: cutStart } } : null;
+      const restorePrevious = () => runner.stream.plan(runner.items, {
+        enhance: previousTemplate,
+        overrides: runner.enhanceOverrides ?? null,
+      }).catch(() => undefined);
       const summary = await runner.stream.plan(runner.items, { enhance: template, overrides });
       if (template && !summary.enhanceActive) {
+        await restorePrevious();
         return { ok: false, reason: summary.enhanceReason ?? "noEligibleSegments", ...summary };
       }
       // 起点可能落在被增强排除的段上（HDR/10-bit）：顺延到能用的那一段。
       const target = runner.stream.usableIndex?.(from) ?? from;
       const ready = await runner.stream.waitForSegment(target);
-      if (!ready.ok) return { ok: false, reason: ready.reason, ...summary };
+      if (!ready.ok) {
+        await restorePrevious();
+        return { ok: false, reason: ready.reason, ...summary };
+      }
       // 续播位置要补进累计基准（新流的电视位置从 0 起），否则界面进度会倒退。
       const bump = overrides && target === from ? played : 0;
       if (bump) runner.positionBase += bump;
       const result = await runner.run(target);
       if (!result.ok) {
         if (bump) runner.positionBase -= bump;
+        await restorePrevious();
         return { ok: false, reason: result.reason, code: result.code, ...summary };
       }
       runner.enhanceTemplate = template ?? null;
+      runner.enhanceOverrides = overrides;
       runner.enhancePlan = summary.enhanceActive ? summary.plan ?? null : null;
       runner.enhanceSamples = [];
       runner.enhanceFailures = 0;
@@ -1038,6 +1063,18 @@ export function createCastService(options) {
   };
 
   /**
+   * 增强没生效时，队列必须按**无增强口径**重新登记一次。
+   *
+   * 登记阶段会把不可增强的段标成 `failed`（HDR/10-bit、探测读不到），
+   * 只写一句"已降级"就留在那个状态上，`run()` 连首段都起不来（`usableIndex` 全是 failed），
+   * createSession 会抛 502——"挂机必须能播"和设计里"降级为无增强连续流"都会落空。
+   */
+  const registerWithoutEnhancement = async (runner) => {
+    if (!runner?.items?.length) return;
+    await runner.stream.plan(runner.items, { enhance: null }).catch(() => undefined);
+  };
+
+  /**
    * 登记完成后确认增强是否真的生效：档位、编码器、能不能进流都由队列探测决定。
    * 设备画像记忆里这一档已经失败过时，先按记忆降一档再来，而不是让电视再失败一次。
    */
@@ -1053,6 +1090,7 @@ export function createCastService(options) {
         degradedReason: reason,
       };
       if (reason) session.errorCode = "enhanceDegraded";
+      await registerWithoutEnhancement(runner);
       return { ok: false, reason };
     }
     const gated = applyDeviceEnhancementMemory(
@@ -1064,6 +1102,7 @@ export function createCastService(options) {
       const reason = session.deviceEnhancementProfile?.failureReasons?.[`${summary.encoder}${summary.targetHeight}`] || "deviceRejected";
       session.enhance = { active: false, requestedMode: resolved.state.requestedMode, profile: summary.profile, degradedReason: reason };
       session.errorCode = "enhanceDegraded";
+      await registerWithoutEnhancement(runner);
       return { ok: false, reason };
     }
     if (gated.encoder !== summary.encoder || gated.targetHeight !== summary.targetHeight) {
@@ -1071,11 +1110,23 @@ export function createCastService(options) {
       await runner.stream.plan(runner.items, { enhance: template });
       summary = runner.stream.enhanceInfo?.() ?? summary;
     }
+    // 租约只能在"真的要占用"的这一步同步认领：解析能力、准备着色器、探测整条队列之间
+    // 隔着好几次 await，别的会话可能已经把显卡租约拿走了（单路增强是硬约束）。
+    if (enhancementOwnerSessionId && enhancementOwnerSessionId !== session.id) {
+      const reason = "enhanceBusy";
+      session.enhance = { active: false, requestedMode: resolved.state.requestedMode, profile: summary.profile, degradedReason: reason };
+      session.errorCode = "enhanceDegraded";
+      await registerWithoutEnhancement(runner);
+      return { ok: false, reason };
+    }
     session.continuousEnhanceTemplate = template;
     session.continuousEnhancePlan = summary.plan ?? template;
     session.enhancementCapabilities = resolved.capabilities;
     setEnhancementOwner(session.id);
     runner.enhancePlan = session.continuousEnhancePlan;
+    // 换档回滚要靠这两个字段才知道"当前这条流是按什么登记的"。
+    runner.enhanceTemplate = template;
+    runner.enhanceOverrides = null;
     runner.enhanceStartedAt = now();
     runner.enhanceSamples = [];
     runner.enhanceFailures = 0;
@@ -1364,9 +1415,7 @@ export function createCastService(options) {
             await runner.stop?.().catch(() => undefined);
             throw new CastServiceError(502, "mediaUnsupported", `连续投屏起流失败：${started.reason}`);
           }
-          session.continuousReason = runner.stream.prepareMedia
-            ? "分批连播：已就绪片段封装为带时长索引的 MP4，批次内连续播放"
-            : "单流连播：整条队列只 SetAVTransportURI 一次，换段在服务端流内完成";
+          session.continuousReason = continuousReasonText(runner);
           if (payload?.autoplay === false) await enqueue(session, () => transport.pause()).catch(() => undefined);
           session.idle = { state: continuousIdleState(session) };
           session.idleTimer = setInterval(() => {
@@ -1531,7 +1580,11 @@ export function createCastService(options) {
       const session = sessions.get(id);
       if (!session) throw new CastServiceError(404, "deviceNotFound", "投屏会话不存在。");
       gateway.extend(session.tokenId);
-      if (session.idle) { await session.queue; return publicSession(session); }
+      // 读会话状态不能被"上一次命令失败"连坐：命令（例如 setEnhancement 拿到 409）会让
+      // `session.queue` 停在 rejected 上，直接 await 就会把同一个旧错误当成读取失败报给客户端，
+      // 于是界面上会多出一条莫名其妙的"无法读取电视状态"。心跳很快会换掉这条队列，
+      // 这里只需把读取本身和它解耦。
+      if (session.idle) { await session.queue.catch(() => undefined); return publicSession(session); }
       await enqueue(session, async () => {
         const transportState = await session.transport.getStatus();
         const nextState = mapTransportState(transportState);
@@ -1611,13 +1664,25 @@ export function createCastService(options) {
           if (mode !== payload?.mode) throw new CastServiceError(400, "enhanceUnsupported", "投屏增强档位无效。");
           const resume = idleResumePoint(session.continuous);
           if (mode === "off") {
+            // 本来就没有在增强（从未开启，或已经降到无增强）：只对齐状态，不做一次无谓的换流
+            // ——换流对电视就是一次重新 SetURI 的黑屏。
+            if (!session.continuousEnhancePlan) {
+              session.continuousEnhanceTemplate = null;
+              releaseEnhancement(session);
+              session.enhance = { active: false, requestedMode: "off" };
+              session.continuousReason = continuousReasonText(session.continuous);
+              delete session.errorCode;
+              session.idle.state = continuousIdleState(session);
+              session.lastUpdatedAt = Date.now();
+              return;
+            }
             const stopped = await session.continuous.applyEnhance(null, resume);
             if (!stopped.ok) throw new CastServiceError(502, "mediaUnsupported", `关闭增强后重开连续流失败：${stopped.reason}`);
             session.continuousEnhancePlan = null;
             session.continuousEnhanceTemplate = null;
             releaseEnhancement(session);
             session.enhance = { active: false, requestedMode: "off" };
-            session.continuousReason = "单流连播：整条队列只 SetAVTransportURI 一次，换段在服务端流内完成";
+            session.continuousReason = continuousReasonText(session.continuous);
             delete session.errorCode;
             session.idle.state = continuousIdleState(session);
             session.lastUpdatedAt = Date.now();
@@ -1641,6 +1706,23 @@ export function createCastService(options) {
               enhancementFailureCode(resolved.state.degradedReason),
               enhancementFailureMessage(resolved.state.degradedReason),
             );
+          }
+          // 改成同一档、且当前确实在增强：不动流（换档对电视就是一次黑屏）。
+          // 已降级的会话不算"同一档"：用户重新点一次就是想重试高一档。
+          if (session.enhance?.active && previous.template
+            && previous.template.profile === resolved.template.profile
+            && previous.template.encoder === resolved.template.encoder
+            && previous.template.targetHeight === resolved.template.targetHeight
+            && previous.template.shaderPath === resolved.template.shaderPath) {
+            session.enhance = { ...session.enhance, requestedMode: mode };
+            session.idle.state = continuousIdleState(session);
+            session.lastUpdatedAt = Date.now();
+            return;
+          }
+          // 租约在这里同步认领：resolveContinuousEnhancement 里隔着能力探测/着色器准备的 await，
+          // 那期间别的会话可能已经把显卡租约拿走（单路增强是硬约束）。
+          if (enhancementOwnerSessionId && enhancementOwnerSessionId !== session.id) {
+            throw new CastServiceError(409, enhancementFailureCode("enhanceBusy"), enhancementFailureMessage("enhanceBusy"));
           }
           setEnhancementOwner(session.id);
           const applied = await session.continuous.applyEnhance(resolved.template, resume);

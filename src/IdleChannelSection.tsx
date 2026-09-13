@@ -133,6 +133,7 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
                 <CastEnhancementSettings
                   capabilities={c.enhancementCapabilities}
                   mode={c.enhancementMode}
+                  resumeMode={c.enhancementResumeMode}
                   disabled={!!c.enhancementDisabledReason || c.castBusy}
                   disabledReason={c.enhancementDisabledReason}
                   idle
@@ -164,6 +165,7 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
                 <CastEnhancementSettings
                   capabilities={c.enhancementCapabilities}
                   mode={c.enhancementMode}
+                  resumeMode={c.enhancementResumeMode}
                   disabled={!!c.enhancementDisabledReason || c.castBusy}
                   disabledReason={c.enhancementDisabledReason}
                   isChanging={c.isEnhancementChanging}

@@ -11,6 +11,7 @@ import { discoverDlnaDevices, readCastSession, readSharedCastEnhancementCapabili
 import { withDetachedCastHint } from "./casting/castUiState";
 import { describeCastEnhancementReason } from "./casting/castEnhancementUi";
 import {
+  castEnhancementObservationKey,
   readCastDeviceEnhancementProfile,
   readCastEnhancementPreference,
   recordCastEnhancementObservation,
@@ -57,6 +58,8 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
   const [isEnhancementChanging, setIsEnhancementChanging] = useState(false);
   const enhancementChangingRef = useRef(false);
   const announcedEnhancementDegradeRef = useRef("");
+  /** 已经写进设备画像的那次观测（按签名去重，避免每 1.5s 轮询都重写 localStorage）。 */
+  const recordedEnhancementObservationRef = useRef("");
   const prepareAbort = useRef<AbortController | null>(null);
   const sessionRef = useRef<CastSession | null>(null);
   const activeRef = useRef(active);
@@ -164,26 +167,35 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
   /**
    * 挂机画质增强：偏好与播放器投屏共用一份（`local-web-player:cast-enhancement`），
    * 有活动会话时同时切当前会话，没会话时只改偏好。
+   *
+   * 落盘只在**命令成功之后**做（与播放器同口径）：409（显卡被占/队列不可增强）时
+   * 如果先把偏好写成"已开启"，开关会显示开启而服务端其实没增强——那就是状态撒谎。
    */
   const setEnhancementMode = useCallback(async (mode: CastEnhancementMode) => {
     if (enhancementChangingRef.current) return;
     const remote = sessionRef.current;
-    const next = { mode, prompted: true };
-    try { writeCastEnhancementPreference(next); } catch { /* localStorage 受限时仍保留当前页面内的偏好 */ }
+    const previous = enhancementPreference;
+    const next = { ...previous, mode, prompted: true };
+    const persist = (preference: typeof next) => {
+      try { writeCastEnhancementPreference(preference); } catch { /* localStorage 受限时仍保留当前页面内的偏好 */ }
+    };
+    // 先乐观地反映点击（否则按钮在等服务端的那几秒里毫无反馈），失败再退回去。
     setEnhancementPreference(next);
-    if (!remote) return;
+    if (!remote) { persist(next); return; }
     enhancementChangingRef.current = true; setIsEnhancementChanging(true);
     setMessage(mode === "off" ? "正在关闭挂机画质增强，电视会从当前位置重新起流…" : "正在切换挂机画质增强，电视会从当前位置重新起流…");
     try {
       const updated = await sendCastCommand(remote.id, { command: "setEnhancement", mode });
       if (sessionRef.current?.id === remote.id) applySession(updated);
+      persist(next);
       setMessage(mode === "off" ? "挂机画质增强已关闭。" : "挂机画质增强已开启。");
     } catch (error) {
+      setEnhancementPreference(previous);
       setMessage(errorText(error));
     } finally {
       enhancementChangingRef.current = false; setIsEnhancementChanging(false);
     }
-  }, [applySession]);
+  }, [applySession, enhancementPreference]);
 
   const dismissEnhancementPrompt = useCallback(() => {
     const next = { ...enhancementPreference, prompted: true };
@@ -301,8 +313,12 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
   }, []);
 
   // 设备能力记忆：挂机与普通投屏共用同一份写入口径（档位、编码器、失败原因）。
+  // 挂机的会话快照每 1.5s 就是新对象，所以必须按"观测签名"去重，否则整晚都在重写 localStorage。
   useEffect(() => {
-    if (!session || session.protocol !== "dlna") return;
+    if (!session) return;
+    const observationKey = castEnhancementObservationKey(session);
+    if (!observationKey || observationKey === recordedEnhancementObservationRef.current) return;
+    recordedEnhancementObservationRef.current = observationKey;
     recordCastEnhancementObservation(session);
   }, [session]);
 
@@ -461,6 +477,7 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     castDisabledReason: !queue.length ? "没有可用片段" : queue.some((item) => !item.mediaRootId) ? "媒体库缺少服务端路径，无法投屏" : undefined,
     enhancementCapabilities,
     enhancementMode: enhancementPreference.mode,
+    enhancementResumeMode: enhancementPreference.resumeMode ?? "auto",
     enhancementPrompted: enhancementPreference.prompted,
     isEnhancementChanging,
     // 入口一律按能力与当前会话状态决定可用性，而不是"点了才报错"。

@@ -6,6 +6,8 @@ import type { CastEnhancementCapabilities, CastEnhancementMode, CastSession } fr
 type CastEnhancementSettingsProps = {
   capabilities: CastEnhancementCapabilities | null;
   mode: CastEnhancementMode;
+  /** 上次非 off 的档位：开关重新打开时续上它，而不是一律回落到"自动匹配"。 */
+  resumeMode?: CastEnhancementMode;
   /** 开关与档位是否禁用。 */
   disabled?: boolean;
   /** 禁用原因（会直接显示出来；能力不可用时可以只靠下面的能力说明）。 */
@@ -32,6 +34,7 @@ type CastEnhancementSettingsProps = {
 export function CastEnhancementSettings({
   capabilities,
   mode,
+  resumeMode = "auto",
   disabled = false,
   disabledReason,
   isChanging = false,
@@ -72,7 +75,7 @@ export function CastEnhancementSettings({
             aria-checked={enabled}
             disabled={isDisabled}
             title={disabledReason}
-            onClick={() => onChange(enabled ? "off" : "auto")}
+            onClick={() => onChange(enabled ? "off" : resumeMode)}
           >
             <span aria-hidden="true" />
             {isChanging ? "切换中…" : enabled ? "已开启" : "已关闭"}

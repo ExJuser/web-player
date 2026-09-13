@@ -30,7 +30,9 @@
 .idle-meta-item svg { flex: 0 0 auto; margin-right: 4px; color: var(--idle-accent); vertical-align: -2px; }
 .idle-meta-item.is-rating svg { color: var(--idle-accent); }
 .idle-meta-item.is-tags { flex: 0 1 auto; min-width: 0; }
-.idle-meta-status { flex: 0 0 auto; margin-left: auto; color: var(--idle-muted); font-size: 12px; white-space: nowrap; }
+/* 副标题这行现在还要装增强状态（"已备 24/60 段 · 本段 22s · 18.4 Mbps · 运行 3600s…"），
+   状态本身不许被压缩，但也不能靠 nowrap 直接溢出容器：允许换行（换行 ≠ 截断/压缩）。 */
+.idle-meta-status { flex: 0 0 auto; margin-left: auto; color: var(--idle-muted); font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
 /* 音量浮层停在画面左下角：中间是内容，别用一个大药丸盖住。 */
 .idle-stage .player-overlay-feedback { top: auto; left: 24px; bottom: 24px; transform: none; }
 .idle-channel .secondary-button { width: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; color: var(--idle-text); background: var(--idle-surface); border: 1px solid var(--idle-border); }

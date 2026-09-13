@@ -1,3 +1,4 @@
+import { formatCastEnhancementStatus } from "./castEnhancementUi";
 import type { CastSession, CastSessionState } from "./castTypes";
 
 /**
@@ -43,6 +44,8 @@ function clampPercent(currentTime: number, duration: number) {
 /**
  * 后台任务里的独立投屏会话行（界面已不掌控的那条）。
  * 挂机会话优先说清"第几段、第几轮、失败几次"，普通影片投屏才用进度条。
+ * 画质增强也要带上：网页异常中断后这里就是唯一的入口，
+ * "到底在不在增强、备了几段、为什么降级"不能只留在已经丢掉的那个界面里。
  */
 export function describeCastSessionRow(session: CastSession, formatTime: (seconds: number) => string): CastSessionRow {
   const idle = session.idle;
@@ -57,6 +60,8 @@ export function describeCastSessionRow(session: CastSession, formatTime: (second
     idle?.paused ? "挂机已暂停" : "",
     idle?.consecutiveFailures ? `连续 ${idle.consecutiveFailures} 段异常` : "",
     idle?.failureCount ? `片段异常 ${idle.failureCount} 次` : "",
+    // 没请求过增强的会话不写"增强已关闭"：那是每个投屏行都会出现的噪音。
+    session.enhance && session.enhance.requestedMode !== "off" ? formatCastEnhancementStatus(session.enhance) : "",
   ];
   return {
     id: session.id,

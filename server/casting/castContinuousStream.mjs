@@ -42,9 +42,35 @@ const transcodeFrameRateTolerance = 5;
 const defaultEnhanceProbeConcurrency = 3;
 
 /**
+ * 增强片段的"配方签名"：从**真正的参数拼装**里取，而不是手写一份字段清单。
+ *
+ * 这样改滤镜、preset、cq、码率上限、GOP 公式都会自动换签名——不会出现"改了切段参数、
+ * 忘了升 `castSegmentCacheVersion`，于是复用了旧口径的片段"这种最难查的坏流。
+ * 帧率用固定占位（GOP 是逐段按源帧率算的，不该进会话级签名）。
+ * 还没有定档（没有目标尺寸）的模板返回 null：那只是登记阶段的占位键，定档后会被重算。
+ */
+function createEnhancementRecipe(enhance) {
+  const targetWidth = Math.round(Number(enhance?.targetWidth) || 0);
+  const targetHeight = Math.round(Number(enhance?.targetHeight) || 0);
+  if (!targetWidth || !targetHeight) return null;
+  try {
+    return createCastSegmentEnhancementArgs({
+      filePath: "<source>",
+      startTime: 0,
+      endTime: 1,
+      outputPath: "<output>",
+      enhance: { ...enhance, targetWidth, targetHeight },
+      fps: 0,
+    }).join(" ");
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 增强签名：同一条队列在不同档位下切出来的片段**绝不能互相复用**。
  * 一条 MPEG-TS 只能有一种编码，拿未增强的片段去拼增强流会直接得到坏流，
- * 所以档位（档位名/编码器/目标尺寸/着色器）必须进缓存键。
+ * 所以档位（档位名/编码器/目标尺寸/着色器）与切段配方都必须进缓存键。
  */
 export function createCastSegmentEnhancementKey(enhance) {
   if (!enhance || enhance.available === false) return "none";
@@ -54,6 +80,7 @@ export function createCastSegmentEnhancementKey(enhance) {
     `${Math.round(Number(enhance.targetWidth) || 0)}x${Math.round(Number(enhance.targetHeight) || 0)}`,
     enhance.shaderPath ? path.basename(enhance.shaderPath) : "plain",
     enhance.shaderCachePath ? "cached" : "uncached",
+    createEnhancementRecipe(enhance) ?? "undimensioned",
   ].join("|")).digest("hex").slice(0, 8);
 }
 
@@ -345,6 +372,20 @@ export function createContinuousCastStream(options) {
     return sourceProbes.get(filePath);
   };
 
+  /**
+   * 队列探测（决定"这一段能不能进增强流"）：
+   * 单次 ffprobe 抖动不该让整段在本次会话里永久消失——`plan()` 只在换档/降级时才会重来，
+   * 而被判出局的段永远不会进 `cutSegment`（那里才有第二次探测机会），
+   * 所以这里先重试一次；仍然读不到才算真的读不到，交给上层按原因排除。
+   */
+  const probeQueueSource = async (filePath) => {
+    try {
+      return await probeSource(filePath);
+    } catch {
+      return probeSource(filePath).catch(() => null);
+    }
+  };
+
   const runFfmpeg = (args, { timeoutMs = cutTimeoutMs, timeoutMessage = "ffmpeg 超时", onProgress = null } = {}) => new Promise((resolve) => {
     const child = spawnImpl(ffmpegPath, args, { windowsHide: true, shell: false, stdio: ["ignore", "ignore", "pipe"] });
     let detail = "";
@@ -524,7 +565,7 @@ export function createContinuousCastStream(options) {
     const probes = new Map();
     let done = 0;
     await mapWithConcurrency(uniqueFiles, enhanceProbeConcurrency, async (filePath) => {
-      probes.set(filePath, await probeSource(filePath).catch(() => null));
+      probes.set(filePath, await probeQueueSource(filePath));
       done += 1;
       options.onEnhancePrepare?.({ phase: "probe", done, total: uniqueFiles.length });
     });

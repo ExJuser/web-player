@@ -55,6 +55,17 @@ test("idle enhancement status counts cut segments instead of pretending a realti
     ineligibleSegments: 2,
   }), /跳过 2 段/);
 
+  // 分母是"可增强段数"：被排除的段永远切不出来，用队列总数会得到一个到不了的分子/分母。
+  assert.match(enhancementUi.formatCastEnhancementStatus({
+    active: true,
+    requestedMode: "general",
+    targetHeight: 1440,
+    preparedSegments: 8,
+    plannedSegments: 10,
+    eligibleSegments: 8,
+    ineligibleSegments: 2,
+  }), /已备 8\/8 段/);
+
   assert.equal(enhancementUi.describeCastEnhancementReason("idleContinuousRequired"), "挂机连续流不可用，无法启用增强");
   assert.equal(enhancementUi.describeCastEnhancementReason("noEligibleSegments"), "队列里没有可以进入增强流的片段");
 });
