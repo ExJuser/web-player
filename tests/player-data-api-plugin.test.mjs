@@ -462,6 +462,14 @@ test("库外文件清理：扫描后有清单，prepare 后的删除会真的删
   assert.equal(byPath.get("behind the scenes/shot.jpg").selectionRisk, "low");
   assert.equal(byPath.get("behind the scenes/shot.jpg").previewable, true, "常见图片可就地预览");
 
+  // 媒体库筛选支持多选：同名参数可以重复出现，非法 id 丢掉后不影响已选中的库。
+  const multiRoot = await requestJson(cleanupFixture.middleware, {
+    url: `/api/media-roots/cleanup-inventory?rootId=${encodeURIComponent(rootId)}&rootId=missing`,
+  });
+  assert.equal(multiRoot.status, 200);
+  assert.deepEqual(multiRoot.payload.filter.rootIds, [rootId]);
+  assert.equal(multiRoot.payload.page.total, inventory.payload.page.total);
+
   // 空筛选结果不是错误：回一份 0 的汇总即可（统计已选会照常请求这个接口），
   // 不能弹「选中的文件都不可删除」——用户什么都没选。
   const emptyPrepare = await requestJson(cleanupFixture.middleware, {

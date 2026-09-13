@@ -15,6 +15,7 @@ import {
   formatCleanupBytes,
   formatCleanupCount,
   joinCleanupAbsolutePath,
+  toggleCleanupRootFilter,
   type CleanupTaskResult,
 } from "./libraryCleanup";
 import { useLibraryCleanupPage } from "./useLibraryCleanupPage";
@@ -154,13 +155,15 @@ export function LibraryCleanupSection({
             byCategory={summary?.byCategory ?? []}
             byRoot={summary?.byRoot ?? []}
             category={filter.category}
-            rootId={filter.rootId}
+            rootIds={filter.rootIds}
             totalCount={summary?.count ?? 0}
             totalBytes={summary?.bytes ?? 0}
             suggestedCount={summary?.suggested.count ?? 0}
             suggestedBytes={summary?.suggested.bytes ?? 0}
             onCategoryChange={(category) => actions.setFilter({ category })}
-            onRootChange={(rootId) => actions.setFilter({ rootId })}
+            onToggleRoot={(rootId) => actions.setFilter({
+              rootIds: rootId ? toggleCleanupRootFilter(filter.rootIds, rootId) : [],
+            })}
           />
         ) : null}
 

@@ -98,7 +98,7 @@ export async function buildCleanupInventory({
   store,
   downloadState,
   category = "",
-  rootId = "",
+  rootIds = [],
   query = "",
   sort = "size-desc",
   page = 1,
@@ -115,7 +115,10 @@ export async function buildCleanupInventory({
   const localRootIds = localRoots.map((root) => root.id);
   const localRootIdSet = new Set(localRootIds);
   const normalizedCategory = isOutOfLibraryCategoryId(category) ? category : "";
-  const normalizedRootId = localRootIdSet.has(rootId) ? rootId : "";
+  // 媒体库筛选是多选：只保留真实的本地媒体库，去重后空数组就是「全部媒体库」。
+  const normalizedRootIds = [...new Set(
+    (Array.isArray(rootIds) ? rootIds : []).filter((rootId) => localRootIdSet.has(rootId)),
+  )];
   const normalizedSort = defaultSortOptions.includes(sort) ? sort : "size-desc";
   const normalizedPageSize = parsePositiveInt(pageSize, 50, cleanupPageSizeMax);
   const normalizedQuery = normalizeCleanupQuery(query);
@@ -123,7 +126,7 @@ export async function buildCleanupInventory({
   const result = store.listOutOfLibraryEntries({
     rootIds: localRootIds,
     commits,
-    rootId: normalizedRootId,
+    filterRootIds: normalizedRootIds,
     category: normalizedCategory,
     query: normalizedQuery,
     sort: normalizedSort,
@@ -229,7 +232,7 @@ export async function buildCleanupInventory({
     scanIssues: scanIssues.slice(0, 50),
     filter: {
       category: normalizedCategory,
-      rootId: normalizedRootId,
+      rootIds: normalizedRootIds,
       query: normalizedQuery,
       sort: normalizedSort,
     },
@@ -338,12 +341,15 @@ export function resolveCleanupSelection({
     );
     const pageSize = cleanupPageSizeMax;
     let page = 1;
-    const scopedRootIds = rootIds.filter((rootId) => !filter.rootId || rootId === filter.rootId);
+    const filterRootIds = [...new Set(
+      (Array.isArray(filter.rootIds) ? filter.rootIds : []).filter((rootId) => rootIds.includes(rootId)),
+    )];
+    const scopedRootIds = filterRootIds.length ? filterRootIds : rootIds;
     for (;;) {
       const result = store.listOutOfLibraryEntries({
         rootIds: scopedRootIds,
         commits,
-        rootId: typeof filter.rootId === "string" ? filter.rootId : "",
+        filterRootIds,
         category: isOutOfLibraryCategoryId(filter.category) ? filter.category : "",
         query: normalizeCleanupQuery(filter.query),
         sort: defaultSortOptions.includes(filter.sort) ? filter.sort : "size-desc",

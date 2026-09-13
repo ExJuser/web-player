@@ -90,7 +90,7 @@ test("取消最后一个勾选回到「没有选择」，不再拿空选择去�
 });
 
 test("查询选择保存筛选条件与排除项，跨页不要求下载全部路径", () => {
-  const filter = { category: "metadata-material", rootId: "root", query: "fanart", sort: "size-desc" };
+  const filter = { category: "metadata-material", rootIds: ["root", "other"], query: "fanart", sort: "size-desc" };
   const selection = cleanup.createQueryCleanupSelection(filter, [
     { rootId: "root", relativePath: "a/fanart9.mp4", size: 1, mtime: 2 },
   ]);
@@ -99,18 +99,26 @@ test("查询选择保存筛选条件与排除项，跨页不要求下载全部�
   assert.equal(selection.excluded.length, 1);
 });
 
+test("媒体库筛选是多选开关：同一个库再点一次取消，空数组回到全部", () => {
+  assert.deepEqual(cleanup.toggleCleanupRootFilter([], "a"), ["a"]);
+  assert.deepEqual(cleanup.toggleCleanupRootFilter(["a"], "b"), ["a", "b"], "多选是加选，不是替换");
+  assert.deepEqual(cleanup.toggleCleanupRootFilter(["a", "b"], "a"), ["b"], "再点一次取消这个库");
+  assert.deepEqual(cleanup.toggleCleanupRootFilter(["a"], "a"), []);
+  assert.deepEqual(cleanup.toggleCleanupRootFilter(["a", "b"], ""), [], "「全部媒体库」清空选择");
+});
+
 test("「选择低风险项」等于素材类别 + 当前媒体库/关键字筛选", () => {
-  const selection = cleanup.createSuggestedCleanupSelection({ category: "archive", rootId: "root", query: "x", sort: "path" });
+  const selection = cleanup.createSuggestedCleanupSelection({ category: "archive", rootIds: ["root", "other"], query: "x", sort: "path" });
   assert.equal(selection.mode, "query");
   assert.equal(selection.filter.category, "metadata-material", "低风险项固定是 material 类别，不继承当前分类");
-  assert.equal(selection.filter.rootId, "root");
+  assert.deepEqual(selection.filter.rootIds, ["root", "other"], "多选的媒体库要原样带上");
   assert.equal(selection.filter.query, "x");
   assert.deepEqual(selection.excluded, []);
 });
 
 test("重新建立选择会整体替换旧选择（重新扫描后必须清空，不能套用旧路径）", () => {
-  const before = cleanup.createQueryCleanupSelection({ category: "", rootId: "", query: "", sort: "size-desc" });
-  const after = cleanup.createSuggestedCleanupSelection({ category: "", rootId: "", query: "", sort: "size-desc" });
+  const before = cleanup.createQueryCleanupSelection({ category: "", rootIds: [], query: "", sort: "size-desc" });
+  const after = cleanup.createSuggestedCleanupSelection({ category: "", rootIds: [], query: "", sort: "size-desc" });
   assert.notDeepEqual(before.filter, after.filter);
   // 页面的约定：新 inventoryId 到手时 selection 直接置 null，由 UI 决定要不要再选一次。
   assert.equal(cleanup.defaultCleanupFilter.category, "");
@@ -247,5 +255,5 @@ test("类别标签与风险文案来自共享常量，不在页面里另写一�
 test("排序与每页数量选项稳定", () => {
   assert.deepEqual(cleanup.cleanupSortOptions.map((option) => option.value), ["size-desc", "size-asc", "mtime-desc", "path"]);
   assert.deepEqual(cleanup.cleanupPageSizeOptions.map((option) => option.value), [25, 50, 100, 200]);
-  assert.deepEqual(cleanup.defaultCleanupFilter, { category: "", rootId: "", query: "", sort: "size-desc" });
+  assert.deepEqual(cleanup.defaultCleanupFilter, { category: "", rootIds: [], query: "", sort: "size-desc" });
 });

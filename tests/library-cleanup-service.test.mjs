@@ -270,13 +270,13 @@ test("筛选参数被规范化，非法值回落到默认", async (t) => {
     store,
     downloadState: { readable: true, paths: [], rootPathById: new Map() },
     category: "不存在的类别",
-    rootId: "不存在的库",
+    rootIds: ["不存在的库"],
     sort: "乱写的排序",
     page: -3,
     pageSize: 99999,
   });
   assert.equal(inventory.filter.category, "");
-  assert.equal(inventory.filter.rootId, "");
+  assert.deepEqual(inventory.filter.rootIds, []);
   assert.equal(inventory.filter.sort, "size-desc");
   assert.equal(inventory.page.pageSize, 200);
   assert.equal(inventory.page.page, 1);
@@ -314,8 +314,51 @@ test("选中某个分类后「全部」仍是全部文件的合计，其他分�
   assert.equal(material.summary.byRoot.reduce((sum, bucket) => sum + bucket.count, 0), 2, "媒体库分面跟随分类筛选");
 
   // 反过来：选中媒体库时分类分面仍然给出该库内各分类的数字，媒体库清单不被自己清空。
-  const scoped = await buildCleanupInventory({ config, store, downloadState, rootId: "anime" });
+  const scoped = await buildCleanupInventory({ config, store, downloadState, rootIds: ["anime"] });
   assert.equal(scoped.page.total, 4);
   assert.equal(scoped.summary.byRoot.length, 1);
   assert.equal(scoped.summary.byCategory.reduce((sum, bucket) => sum + bucket.count, 0), 4);
+  assert.deepEqual(scoped.filter.rootIds, ["anime"]);
+});
+
+test("媒体库筛选支持多选：并集计数、去重、非法 id 被丢掉", async (t) => {
+  const { store, mediaRootPath } = await createFixture(t, {
+    roots: ["a", "b", "c"],
+    entriesByRoot: {
+      a: [outOfLibraryEntry("a/art.jpg", 10, "metadata-material", "low"), outOfLibraryEntry("a/pack.rar", 100, "archive")],
+      b: [outOfLibraryEntry("b/pack2.rar", 200, "archive")],
+      c: [outOfLibraryEntry("c/menu.mp4", 30, "anime-extras")],
+    },
+  });
+  const config = {
+    media: {
+      roots: [
+        { id: "a", label: "A", path: mediaRootPath, source: "local" },
+        { id: "b", label: "B", path: mediaRootPath, source: "local" },
+        { id: "c", label: "C", path: mediaRootPath, source: "local" },
+      ],
+    },
+  };
+  const downloadState = { readable: true, paths: [], rootPathById: new Map() };
+
+  const all = await buildCleanupInventory({ config, store, downloadState });
+  assert.equal(all.page.total, 4);
+  assert.deepEqual(all.filter.rootIds, []);
+
+  const union = await buildCleanupInventory({ config, store, downloadState, rootIds: ["a", "b"] });
+  assert.equal(union.page.total, 3, "两个库的并集");
+  assert.deepEqual(union.filter.rootIds, ["a", "b"]);
+  // 分类分面跟着多选收窄（只看 a+b），媒体库分面仍然列出全部三个库，才能继续加选。
+  assert.equal(union.summary.byCategory.reduce((sum, bucket) => sum + bucket.count, 0), 3);
+  assert.deepEqual(union.summary.byRoot.map((bucket) => bucket.rootId).sort(), ["a", "b", "c"]);
+
+  // 重复 id 只算一次；不存在的 id 丢掉后不影响剩下的选择。
+  const deduped = await buildCleanupInventory({ config, store, downloadState, rootIds: ["a", "a", "missing"] });
+  assert.equal(deduped.page.total, 2);
+  assert.deepEqual(deduped.filter.rootIds, ["a"]);
+
+  // 只有非法 id = 没选中任何库：不能静默退化成「全部」。
+  const onlyInvalid = await buildCleanupInventory({ config, store, downloadState, rootIds: ["missing"] });
+  assert.equal(onlyInvalid.page.total, 4);
+  assert.deepEqual(onlyInvalid.filter.rootIds, []);
 });

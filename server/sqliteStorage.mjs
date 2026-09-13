@@ -2265,7 +2265,7 @@ export class LocalDataSqliteStore {
   listOutOfLibraryEntries({
     rootIds,
     commits,
-    rootId = "",
+    filterRootIds = [],
     category = "",
     query = "",
     sort = "size-desc",
@@ -2278,7 +2278,11 @@ export class LocalDataSqliteStore {
       const commit = commits?.get?.(id);
       if (commit?.runId) allScopes.push({ rootId: id, runId: commit.runId });
     }
-    const scopes = rootId ? allScopes.filter((scope) => scope.rootId === rootId) : allScopes;
+    // 媒体库筛选可多选：先按选中集合收窄 scopes，未选中任何一个就是全部。
+    const filterRootIdSet = new Set((Array.isArray(filterRootIds) ? filterRootIds : []).filter(Boolean));
+    const scopes = filterRootIdSet.size
+      ? allScopes.filter((scope) => filterRootIdSet.has(scope.rootId))
+      : allScopes;
     if (!scopes.length) return { items: [], total: 0, summary: null, byCategory: [], byRoot: [] };
 
     const buildFilter = ({ scopedRoot, withCategory }) => {
@@ -2303,7 +2307,8 @@ export class LocalDataSqliteStore {
     const filterParams = primary.params;
     // 分类/媒体库那一维没筛选时，分面条件与行条件完全相同，直接复用同一份 SQL 参数。
     const categoryFacet = category ? buildFilter({ scopedRoot: true, withCategory: false }) : primary;
-    const rootFacet = rootId ? buildFilter({ scopedRoot: false, withCategory: true }) : primary;
+    // 媒体库分面不看媒体库筛选：已选中的库保留自己的数字，未选中的库也能看到有多少（多选时要能继续加）。
+    const rootFacet = filterRootIdSet.size ? buildFilter({ scopedRoot: false, withCategory: true }) : primary;
 
     const orderBy = {
       "size-desc": "size DESC, relative_path ASC",

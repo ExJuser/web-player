@@ -354,15 +354,22 @@ test("分面聚合：按分类筛选时分类合计保持全量、媒体库合�
     assert.equal(byId.get("metadata-material").bytes, 60);
     assert.equal(archives.byRoot.reduce((sum, bucket) => sum + bucket.count, 0), 2, "媒体库分面跟随分类筛选");
 
-    // 选中某个媒体库：媒体库分面仍然列出两个库，分类分面跟随 rootId。
-    const scopedToA = store.listOutOfLibraryEntries({ rootIds: ["a", "b"], commits, rootId: "a" });
+    // 选中某个媒体库（可多选）：媒体库分面仍然列出两个库，分类分面跟随筛选。
+    const scopedToA = store.listOutOfLibraryEntries({ rootIds: ["a", "b"], commits, filterRootIds: ["a"] });
     assert.equal(scopedToA.total, 3);
     assert.deepEqual(
       scopedToA.byRoot.map((bucket) => [bucket.rootId, bucket.count]).sort(),
       [["a", 3], ["b", 2]],
-      "媒体库分面不看 rootId 筛选，否则选中一个库后其他库会消失",
+      "媒体库分面不看媒体库筛选，否则选中一个库后其他库会消失（多选时就加不上第二个库）",
     );
-    assert.equal(scopedToA.byCategory.reduce((sum, bucket) => sum + bucket.count, 0), 3, "分类分面跟随 rootId");
+    assert.equal(scopedToA.byCategory.reduce((sum, bucket) => sum + bucket.count, 0), 3, "分类分面跟随媒体库筛选");
+
+    // 多选两个库 = 两个库的并集。
+    const scopedToBoth = store.listOutOfLibraryEntries({ rootIds: ["a", "b"], commits, filterRootIds: ["a", "b"] });
+    assert.equal(scopedToBoth.total, 5);
+    assert.equal(scopedToBoth.byCategory.reduce((sum, bucket) => sum + bucket.count, 0), 5);
+    // 选了不存在的库：收窄成空集合，不静默退化成「全部」。
+    assert.equal(store.listOutOfLibraryEntries({ rootIds: ["a", "b"], commits, filterRootIds: ["missing"] }).total, 0);
 
     // 关键字同时作用于行清单与两个分面。
     const queried = store.listOutOfLibraryEntries({ rootIds: ["a", "b"], commits, query: "pack" });

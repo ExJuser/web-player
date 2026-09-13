@@ -122,7 +122,7 @@ test("端到端：列出 → prepare → 删除 → 清单收敛", async (t) => 
     store,
     commits,
     rootIds: ["root"],
-    selection: { mode: "query", filter: { category: "metadata-material", rootId: "", query: "", sort: "size-desc" }, excluded: [] },
+    selection: { mode: "query", filter: { category: "metadata-material", rootIds: [], query: "", sort: "size-desc" }, excluded: [] },
     downloadState,
   });
   assert.equal(selection.length, 1);

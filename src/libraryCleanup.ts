@@ -90,12 +90,13 @@ export type CleanupInventory = {
   page: { page: number; pageSize: number; total: number; pageCount: number };
   items: CleanupItem[];
   scanIssues: CleanupScanIssue[];
-  filter: { category: string; rootId: string; query: string; sort: CleanupSortMode };
+  filter: { category: string; rootIds: string[]; query: string; sort: CleanupSortMode };
 };
 
 export type CleanupFilter = {
   category: string;
-  rootId: string;
+  /** 选中的媒体库；多选，空数组 = 全部媒体库。 */
+  rootIds: string[];
   query: string;
   sort: CleanupSortMode;
 };
@@ -160,10 +161,16 @@ export const cleanupSortOptions: Array<{ value: CleanupSortMode; label: string }
 
 export const defaultCleanupFilter: CleanupFilter = {
   category: "",
-  rootId: "",
+  rootIds: [],
   query: "",
   sort: "size-desc",
 };
+
+/** 媒体库筛选是多选：同一个库再点一次就取消，空数组回到「全部媒体库」。 */
+export function toggleCleanupRootFilter(rootIds: readonly string[], rootId: string): string[] {
+  if (!rootId) return [];
+  return rootIds.includes(rootId) ? rootIds.filter((id) => id !== rootId) : [...rootIds, rootId];
+}
 
 /** 显式选择项的身份键：根 + 相对路径 + 大小 + mtime，四者一致才算同一个文件。 */
 export function cleanupItemKey(item: { rootId: string; relativePath: string }): string {
@@ -245,7 +252,7 @@ export function createQueryCleanupSelection(
 ): CleanupSelection {
   return {
     mode: "query",
-    filter: { ...filter, category: filter.category, rootId: filter.rootId, query: filter.query },
+    filter: { ...filter, category: filter.category, rootIds: [...filter.rootIds], query: filter.query },
     excluded,
   };
 }
@@ -254,7 +261,7 @@ export function createQueryCleanupSelection(
 export function createSuggestedCleanupSelection(filter: CleanupFilter): CleanupSelection {
   return createQueryCleanupSelection({
     category: "metadata-material",
-    rootId: filter.rootId,
+    rootIds: filter.rootIds,
     query: filter.query,
     sort: filter.sort,
   });

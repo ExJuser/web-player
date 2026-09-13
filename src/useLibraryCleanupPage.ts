@@ -44,7 +44,8 @@ type CleanupInventoryResponse = CleanupInventory;
 function createInventoryQuery(filter: CleanupFilter, page: number, pageSize: number) {
   const params = new URLSearchParams();
   if (filter.category) params.set("category", filter.category);
-  if (filter.rootId) params.set("rootId", filter.rootId);
+  // 媒体库可多选：同名参数重复出现，服务端用 getAll 读。
+  for (const rootId of filter.rootIds) params.append("rootId", rootId);
   if (filter.query) params.set("query", filter.query);
   params.set("sort", filter.sort);
   params.set("page", String(page));

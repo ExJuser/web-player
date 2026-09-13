@@ -228,7 +228,7 @@ outOfLibrary?: {
 
 | 参数 | 说明 |
 |---|---|
-| `rootId` | 可选,限定媒体库 |
+| `rootId` | 可选,**可多选**:同名参数重复出现即取并集(服务端 `getAll`);一个都没有 = 全部媒体库。非法/非本机的 id 被丢掉,全部非法视同没选,不静默退化成全部 |
 | `category` | 可选,限定类别 |
 | `query` | 可选,文件名/路径子串 |
 | `sort` | `size-desc`(默认)/`size-asc`/`mtime-desc`/`path` |
@@ -380,7 +380,7 @@ type CleanupPhase = "idle" | "loading" | "ready" | "running" | "paused" | "compl
 
 useLibraryCleanupPage(): {
   phase; inventory;            // summary + 当前页 items
-  filter: { category; rootId; query; sort; page; pageSize };
+  filter: { category; rootIds; query; sort; page; pageSize };  // rootIds 多选,空数组 = 全部媒体库
   selection: ExplicitSelection | QuerySelection; // 对齐 §6.2,不能假定所有候选都已加载到前端
   selectedSummary: { count; bytes };
   progress: { done; total; deletedBytes; failedCount; current } | null;

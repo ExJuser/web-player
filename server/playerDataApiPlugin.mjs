@@ -1693,7 +1693,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           store,
           downloadState: await resolveCleanupDownloadState(config),
           category: url.searchParams.get("category") ?? "",
-          rootId: url.searchParams.get("rootId") ?? "",
+          // 媒体库筛选是多选：同名参数可以重复出现。
+          rootIds: url.searchParams.getAll("rootId"),
           query: url.searchParams.get("query") ?? "",
           sort: url.searchParams.get("sort") ?? "size-desc",
           page: url.searchParams.get("page") ?? 1,

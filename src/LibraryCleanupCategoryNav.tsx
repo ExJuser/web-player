@@ -10,26 +10,27 @@ type LibraryCleanupCategoryNavProps = {
   byCategory: CleanupCategorySummary[];
   byRoot: CleanupRootSummary[];
   category: string;
-  rootId: string;
+  /** 选中的媒体库（多选）：空数组 = 全部媒体库。 */
+  rootIds: readonly string[];
   totalCount: number;
   totalBytes: number;
   suggestedCount: number;
   suggestedBytes: number;
   onCategoryChange: (category: string) => void;
-  onRootChange: (rootId: string) => void;
+  onToggleRoot: (rootId: string) => void;
 };
 
 export function LibraryCleanupCategoryNav({
   byCategory,
   byRoot,
   category,
-  rootId,
+  rootIds,
   totalCount,
   totalBytes,
   suggestedCount,
   suggestedBytes,
   onCategoryChange,
-  onRootChange,
+  onToggleRoot,
 }: LibraryCleanupCategoryNavProps) {
   return (
     <aside className="library-cleanup-nav" aria-label="库外文件分类">
@@ -69,29 +70,36 @@ export function LibraryCleanupCategoryNav({
 
       {byRoot.length > 1 ? (
         <div className="library-cleanup-nav-group">
-          <span className="library-cleanup-nav-title">媒体库</span>
+          <span className="library-cleanup-nav-title">媒体库（可多选）</span>
           <button
-            className={`library-cleanup-nav-item${rootId === "" ? " is-active" : ""}`}
+            className={`library-cleanup-nav-item${rootIds.length === 0 ? " is-active" : ""}`}
             type="button"
-            onClick={() => onRootChange("")}
+            aria-pressed={rootIds.length === 0}
+            onClick={() => onToggleRoot("")}
           >
             <span className="library-cleanup-nav-label">全部媒体库</span>
           </button>
-          {byRoot.map((bucket) => (
-            <button
-              key={bucket.rootId}
-              className={`library-cleanup-nav-item${rootId === bucket.rootId ? " is-active" : ""}`}
-              type="button"
-              disabled={!bucket.hasLocalPath}
-              title={bucket.hasLocalPath ? undefined : "这个媒体库没有配置本机路径，服务端读不到它的文件"}
-              onClick={() => onRootChange(bucket.rootId)}
-            >
-              <span className="library-cleanup-nav-label">{bucket.label}</span>
-              <span className="library-cleanup-nav-meta">
-                {formatCleanupCount(bucket.count)} · {formatCleanupBytes(bucket.bytes)}
-              </span>
-            </button>
-          ))}
+          {byRoot.map((bucket) => {
+            const isSelected = rootIds.includes(bucket.rootId);
+            return (
+              <button
+                key={bucket.rootId}
+                className={`library-cleanup-nav-item${isSelected ? " is-active" : ""}`}
+                type="button"
+                aria-pressed={isSelected}
+                disabled={!bucket.hasLocalPath}
+                title={bucket.hasLocalPath
+                  ? `${bucket.serverPath || bucket.label}\n${isSelected ? "再点一次取消选择这个媒体库" : "点一下把这个媒体库加入筛选（可多选）"}`
+                  : "这个媒体库没有配置本机路径，服务端读不到它的文件"}
+                onClick={() => onToggleRoot(bucket.rootId)}
+              >
+                <span className="library-cleanup-nav-label">{bucket.label}</span>
+                <span className="library-cleanup-nav-meta">
+                  {formatCleanupCount(bucket.count)} · {formatCleanupBytes(bucket.bytes)}
+                </span>
+              </button>
+            );
+          })}
         </div>
       ) : null}
 
