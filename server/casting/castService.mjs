@@ -150,6 +150,36 @@ export function createCastService(options) {
   const loadEnhancementCapabilities = options.loadEnhancementCapabilities ?? (async () => ({ available: false, reason: "enhanceUnsupported", encoders: {}, profiles: {} }));
   const prepareEnhancementShaderPaths = options.prepareEnhancementShaderPaths ?? (async () => ({}));
   const startupGraceMs = options.startupGraceMs ?? 15_000;
+  /** 数值型配置统一走这里：`0` 也是合法值，不能用 `??` 让 NaN 漏过去。 */
+  const numberOption = (value, fallback) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
+  /**
+   * 电视连续多少次读不到状态才算"失联"。挂机心跳以前把 SOAP 异常整段吞掉，
+   * 电视拔网/退出投屏后会话会一直显示"正在投屏"——这里必须按普通投屏同一口径计数。
+   */
+  const idleStatusFailureCount = Math.max(1, numberOption(options.idleStatusFailureCount, 3));
+  /** 失联多久之后结束这条挂机会话：否则它会一直占着设备，同一台电视再也投不上（deviceBusy）。 */
+  const idleUnreachableStopMs = Math.max(0, numberOption(options.idleUnreachableStopMs, 90_000));
+  /** 提前多久把下一批封装好（离片尾还有这么多秒就开始预取）。 */
+  const prefetchLeadSeconds = Math.max(0, numberOption(options.prefetchLeadSeconds, 45));
+  /**
+   * 预取就绪后，离片尾还有多少秒就切换。
+   * 电视的 RelTime 只有整秒精度、心跳是 750ms，等到"片尾 2 秒内"再动手，切换必然落在
+   * 电视看到文件结束之后——那正是"播完一段大屏就断开"的直接原因。留够轮询+SOAP 的余量。
+   *
+   * 代价要说清楚：这一批最后这 3.5 秒不会再播（约每 300 秒丢 3.5 秒）。这是"绝不让电视
+   * 看到文件结束"和"不丢内容"之间唯一的选择——两个独立 MP4 之间没有真正无缝的换棒办法。
+   */
+  const boundarySwitchLeadSeconds = Math.max(0.5, numberOption(options.boundarySwitchLeadSeconds, 3.5));
+  /** 换批发生在旧批次还在播的时候：旧媒体 URL/旧批次文件要留一段宽限期再撤。 */
+  const previousReleaseDelayMs = Math.max(0, numberOption(options.previousReleaseDelayMs, 20_000));
+  /** 换棒后电视仍报上一条流位置的最长忽略时间（提前换棒时旧读数就在新批次"片尾附近"，要认出来）。 */
+  const streamRestartGraceMs = Math.max(0, numberOption(options.streamRestartGraceMs, 15_000));
+  /** 到换棒时机但预取还在封装时，最多等多久（封装挂住不能把心跳一起卡住）。 */
+  const prefetchWaitMs = Math.max(1000, numberOption(options.prefetchWaitMs, 8000));
+  /** `Promise.race` 的超时哨兵：与"预取失败返回 null"区分开。 */
+  const prefetchWaitTimedOut = Symbol("prefetchWaitTimedOut");
+  /** 预取失败后的冷却：失败就每个心跳重试会把 ffmpeg 打满。 */
+  const prefetchRetryMs = Math.max(1000, numberOption(options.prefetchRetryMs, 30_000));
   const now = options.now ?? Date.now;
   const devices = new Map();
   const sessions = new Map();
@@ -298,7 +328,7 @@ export function createCastService(options) {
   const continuousIdleState = (session) => {
     const runner = session.continuous;
     const located = runner?.timeline?.locate(runner.streamPosition ?? 0);
-    if (!located) return { index: 0, round: 1, elapsed: 0, failures: [], failureCount: 0, consecutiveFailures: 0, completedKeys: [], paused: false };
+    if (!located) return { index: 0, round: 1, elapsed: 0, failures: [], failureCount: 0, consecutiveFailures: 0, completedKeys: [], paused: false, waitingForNextBatch: runner?.waitingForNextBatch === true };
     return {
       index: located.index,
       round: runner.round,
@@ -310,6 +340,9 @@ export function createCastService(options) {
       // 连续三次失败后是服务端主动停下的：有些电视不认 pause，状态里仍报 PLAYING，
       // 所以暂停口径要带上这个标记，界面上的"挂机已暂停"才不会说谎。
       paused: session.state === "paused" || runner.pausedForFailures === true,
+      // 这一批已经播完、下一段/下一批还没准备好：界面要说"正在准备下一段"，
+      // 既不能说"正在投屏"（电视那边其实已经停了），也不能说"电视已断开"（电视是好的）。
+      waitingForNextBatch: runner.waitingForNextBatch === true,
       continuous: true,
     };
   };
@@ -391,6 +424,17 @@ export function createCastService(options) {
       noticedKeys: new Set(),
       tokenId: null,
       stop: null,
+      /** 已经封装好、等着接下一棒的批次：`{ target, wrap, media, ready }`。 */
+      prefetch: null,
+      /** 预取失败的冷却时间点：失败就每个心跳重试会把 ffmpeg 打满。 */
+      prefetchRetryAt: 0,
+      /** 换批时被延后释放的旧媒体（token + 旧批次临时目录）。 */
+      pendingReleases: new Set(),
+      /** 连续读不到电视状态的次数与起点（失联判定）。 */
+      statusFailures: 0,
+      unreachableSince: null,
+      /** 电视已经播完这一批、下一段还没切好：界面要说"正在准备下一段"，不能说"正在投屏"。 */
+      waitingForNextBatch: false,
       lastPosition: 0,
       lastMovedAt: now(),
       recovering: false,
@@ -469,9 +513,108 @@ export function createCastService(options) {
       return { indices, endIndex };
     };
 
+    /**
+     * 这条流播完之后该接哪一段。终点段（`runEndIndex`）可能已经被永久排除
+     * （增强排除的 HDR/10-bit、切段失败），必须按 `usableIndex` 顺延：
+     * 旧实现直接用裸 `isReady(终点段)` 当闸门，遇到 failed 段就永远打不开，
+     * 电视那边已经播完停下，服务端却一直显示"正在投屏"。
+     */
+    runner.nextStreamTarget = () => {
+      const raw = Number.isFinite(runner.runEndIndex) ? runner.runEndIndex : runner.items.length;
+      const wrap = raw >= runner.items.length;
+      const target = runner.stream.usableIndex?.(wrap ? 0 : raw) ?? (wrap ? 0 : raw);
+      // 逐段流（真实连续流的回退实现）没有"切好没有"这个概念，就按"随时可用"处理。
+      const ready = typeof runner.stream.isReady !== "function" || runner.stream.isReady(target) === true;
+      return { raw, target, wrap, ready };
+    };
+
+    /**
+     * 预取下一批：换批要现切、现封装（400MB 一批实测接近 1 秒，机械盘更久），
+     * 等电视播到片尾再动手，电视早就看到文件结束（STOPPED）并退出投屏了。
+     * 所以提前把下一批封好，到点只做一次 URI 切换；这一步不阻塞心跳。
+     */
+    runner.ensurePrefetch = () => {
+      if (runner.prefetch || runner.streamFailed || !runner.stream.prepareMedia) return;
+      if (runner.pausedForFailures || session.pausedByUser || runner.recovering) return;
+      // 刚换过流时电视还在报上一条流的位置，别按旧位置误判"快到片尾"。
+      if (runner.awaitingStreamRestart) return;
+      if (now() < runner.prefetchRetryAt) return;
+      if (!runner.timeline?.totalSeconds) return;
+      const remaining = runner.timeline.totalSeconds - runner.streamPosition;
+      if (remaining > prefetchLeadSeconds || remaining <= 0) return;
+      const next = runner.nextStreamTarget();
+      if (!next.ready) return;
+      const pending = { target: next.target, wrap: next.wrap, ready: false, cancelled: false, media: null };
+      runner.prefetch = pending;
+      pending.media = Promise.resolve()
+        .then(() => runner.stream.prepareMedia({ index: next.target }))
+        .then((media) => {
+          // 预取过程中这条流被换掉/会话停了：把已经落地的临时文件收掉，别留在磁盘上。
+          if (pending.cancelled || runner.prefetch !== pending) {
+            void media?.stop?.().catch(() => undefined);
+            return null;
+          }
+          if (!media || media.failed) {
+            runner.prefetchRetryAt = now() + prefetchRetryMs;
+            runner.prefetch = null;
+            return null;
+          }
+          pending.ready = true;
+          return media;
+        })
+        .catch(() => {
+          runner.prefetchRetryAt = now() + prefetchRetryMs;
+          if (runner.prefetch === pending) runner.prefetch = null;
+          return null;
+        });
+    };
+
+    /** 丢掉预取（跳过、换档、停止、换流时都要调）：已经落地的临时目录由 stop 收掉。 */
+    runner.discardPrefetch = () => {
+      const pending = runner.prefetch;
+      if (!pending) return;
+      runner.prefetch = null;
+      pending.cancelled = true;
+      void Promise.resolve(pending.media).then((media) => media?.stop?.()).catch(() => undefined);
+    };
+
+    /**
+     * 换批发生在旧批次还在播的时候：旧媒体 URL 与旧批次临时目录留一段宽限期再撤。
+     * 立刻 revoke 会把电视正在读的那点尾巴连同连接一起掐断，大屏端表现为播放错误、直接退出投屏。
+     */
+    runner.holdPrevious = (tokenId, stop) => {
+      if (!tokenId && !stop) return;
+      const entry = { tokenId, stop, timer: null };
+      entry.release = () => {
+        if (!runner.pendingReleases.delete(entry)) return undefined;
+        if (entry.timer) clearTimeout(entry.timer);
+        if (tokenId) gateway.revoke(tokenId);
+        return stop?.().catch(() => undefined);
+      };
+      runner.pendingReleases.add(entry);
+      entry.timer = setTimeout(() => { void entry.release(); }, previousReleaseDelayMs);
+      entry.timer.unref?.();
+    };
+
+    /** 会话停止/关闭时把宽限期里等着的旧媒体立刻收干净。 */
+    runner.flushReleases = async () => {
+      await Promise.allSettled([...runner.pendingReleases].map((entry) => entry.release()));
+    };
+
+    /** 会话停止/关闭的统一出口：在播的批次、预取、宽限期里的旧媒体一起收。 */
+    runner.shutdown = async () => {
+      runner.discardPrefetch();
+      const stops = [runner.stop?.()];
+      runner.stop = null;
+      await Promise.allSettled(stops);
+      await runner.flushReleases();
+    };
+
     /** 起一条流并把电视切过去。`from` 是队列下标，新流的第一段就是它。 */
-    runner.run = async (from) => {
+    runner.run = async (from, { prepared: adopted = null, holdPrevious = false } = {}) => {
       const startIndex = ((from % runner.items.length) + runner.items.length) % runner.items.length;
+      // 非预取路径（跳过/换档/重试/首播）先丢掉预取，避免它和这条新流抢同一批缓存文件。
+      if (!adopted) runner.discardPrefetch();
       // 先把起点段切出来：切不出来就直接换下一段，不要让电视起一条空流。
       const first = await runner.stream.waitForSegment(startIndex);
       if (!first.ok) return { ok: false, reason: first.reason, failedIndex: startIndex };
@@ -486,7 +629,7 @@ export function createCastService(options) {
       runner.positionClockAt = now();
       runner.positionClockPlaying = false;
       // 电视进度条需要媒体文件自身的时长索引与 Range；DIDL duration 无法替代它们。
-      const prepared = runner.stream.prepareMedia ? await runner.stream.prepareMedia({ index: startIndex }) : null;
+      const prepared = adopted ?? (runner.stream.prepareMedia ? await runner.stream.prepareMedia({ index: startIndex }) : null);
       if (prepared?.failed) return { ok: false, reason: prepared.reason, failedIndex: startIndex };
       if (prepared) {
         runner.runEndIndex = prepared.endIndex;
@@ -562,17 +705,18 @@ export function createCastService(options) {
           url: gateway.getUrl(token, session.localAddress),
           contentType: prepared?.contentType || "video/mp2t",
           durationSeconds: prepared?.durationSeconds || runner.timeline.totalSeconds,
-        }, { startTime: 0, autoplay: !session.pausedByUser, transcodedPlayback: null });
+        }, { startTime: 0, autoplay: !session.pausedByUser, transcodedPlayback: null, keepPreviousToken: holdPrevious });
       } catch (error) {
         gateway.revoke(token.id);
         if (prepared) await prepared.stop().catch(() => undefined);
         // 把设备的错误码一起带出去：增强流被拒（701/717）与普通失败要走不同的降级阶梯。
         return { ok: false, reason: error instanceof Error ? error.message : "电视无法播放连续流", code: error?.code };
       }
-      gateway.revoke(previousTokenId);
+      if (!holdPrevious) gateway.revoke(previousTokenId);
       if (prepared) {
         runner.stop = prepared.stop;
-        await previousStop?.().catch(() => undefined);
+        if (holdPrevious) runner.holdPrevious(previousTokenId, previousStop);
+        else await previousStop?.().catch(() => undefined);
       }
       const item = runner.items[startIndex];
       // 新流的电视位置从 0 开始：跳过/重开后流内位置要跟着归零，否则界面还停在上一段。
@@ -595,7 +739,8 @@ export function createCastService(options) {
         await runner.stop?.().catch(() => undefined);
         runner.stop = null;
       }
-      const result = await runner.run(targetIndex);
+      // 文件批次换棒时电视还在读旧文件：旧媒体延后释放（与预取换棒同一口径）。
+      const result = await runner.run(targetIndex, { holdPrevious: Boolean(runner.stream.prepareMedia) });
       if (!result.ok) runner.fail(result.reason);
       return result;
     };
@@ -638,7 +783,8 @@ export function createCastService(options) {
       // 续播位置要补进累计基准（新流的电视位置从 0 起），否则界面进度会倒退。
       const bump = overrides && target === from ? played : 0;
       if (bump) runner.positionBase += bump;
-      const result = await runner.run(target);
+      // 换档时电视还在播旧档那条流：旧媒体同样要延后释放，别把电视正在读的文件抽走。
+      const result = await runner.run(target, { holdPrevious: Boolean(runner.stream.prepareMedia) });
       if (!result.ok) {
         if (bump) runner.positionBase -= bump;
         await restorePrevious();
@@ -660,17 +806,19 @@ export function createCastService(options) {
      * 换流：电视端看到的是"新的一条流"，位置从 0 重新报，界面上的"本轮剩余"按新流的进度算。
      * 一条流播到尽头有两种走法——队列还没走完就从下一段接着开，走完了才回绕到开头。
      */
-    const switchStream = async (target, { wrap = false } = {}) => {
-      if (!runner.stream.prepareMedia) {
+    const switchStream = async (target, { wrap = false, prepared = null } = {}) => {
+      if (!runner.stream.prepareMedia && !prepared) {
         await runner.stop?.().catch(() => undefined);
         runner.stop = null;
       }
-      const result = await runner.run(target);
+      // 用预取好的批次换棒：切换发生在电视还在播上一批的时候，旧媒体要延后释放（run 内部处理）。
+      const result = await runner.run(target, { prepared, holdPrevious: Boolean(prepared) });
       if (!result.ok) { runner.fail(result.reason); return result; }
       // 新流需要"忽略旧位置"的稳定窗口，且累计时间与新流位置不能重复计。
       runner.awaitingStreamRestart = true;
       runner.switchAt = now();
       runner.lastPosition = 0;
+      runner.waitingForNextBatch = false;
       if (wrap) {
         runner.round += 1;
         runner.consecutiveFailures = 0;
@@ -680,13 +828,28 @@ export function createCastService(options) {
     };
 
     /**
-     * 这条流播到了它的终点：队列还有内容（只是起流时那段还没切好/还在转码）就从 runEndIndex
-     * 接着开新流；走到队尾才回绕到开头挂第二轮。两种情况都只是换流，不算播放失败。
+     * 这条流播到了它的终点：队列还有内容（只是起流时那段还没切好/还在转码）就从终点接着开新流；
+     * 走到队尾才回绕到开头挂第二轮。两种情况都只是换流，不算播放失败。
+     * 预取好的下一批优先——只有它能让电视在**看不到文件结束**的情况下换棒。
      */
     runner.advanceStream = async () => {
-      const target = Number.isFinite(runner.runEndIndex) ? runner.runEndIndex : runner.items.length;
-      if (target < runner.items.length) return switchStream(target);
-      return switchStream(0, { wrap: true });
+      const pending = runner.prefetch;
+      if (pending) {
+        // 预取可能还在封装（批次比预取提前量还短、或电视位置一次跳很多时会发生）：
+        // 等它落地再用，别把同一批再封一遍（两份临时文件、两次磁盘写）。
+        // 等待有上限：封装万一挂住，不能把心跳（以及挂机界面的状态读取）一起卡住。
+        const waited = await Promise.race([
+          pending.media,
+          new Promise((resolve) => { const timer = setTimeout(() => resolve(prefetchWaitTimedOut), prefetchWaitMs); timer.unref?.(); }),
+        ]);
+        if (waited === prefetchWaitTimedOut) return { ok: false, reason: "下一批还在封装" };
+        if (waited && runner.prefetch === pending) {
+          runner.prefetch = null;
+          return switchStream(pending.target, { wrap: pending.wrap, prepared: waited });
+        }
+      }
+      const next = runner.nextStreamTarget();
+      return switchStream(next.target, { wrap: next.wrap });
     };
 
     runner.fail = (reason) => {
@@ -815,7 +978,7 @@ export function createCastService(options) {
    * Stop 会把设备打回"无媒体"状态，切段时多一次完整解码器重启；直接覆盖 URI 更快。
    * `stopFirst` 保留给"重新初始化成服务端转码流"这种确实需要干净状态的场景。
    */
-  const replaceMediaToken = async (session, token, media, { startTime = 0, autoplay = true, transcodedPlayback = null, stopFirst = false, skipSeek = false } = {}) => {
+  const replaceMediaToken = async (session, token, media, { startTime = 0, autoplay = true, transcodedPlayback = null, stopFirst = false, skipSeek = false, keepPreviousToken = false } = {}) => {
     const previousTokenId = session.tokenId;
     const previousMedia = session.currentMedia;
     const previousState = session.state;
@@ -854,7 +1017,10 @@ export function createCastService(options) {
     session.currentTime = startTime;
     session.state = autoplay ? "casting" : "paused";
     session.startupDeadline = now() + startupGraceMs;
-    gateway.revoke(previousTokenId);
+    // 换批发生在旧批次还在播的时候（预取路径）：撤销必须交给调用方延后做，
+    // 否则电视正在读的那点尾巴会连同连接一起被掐断。
+    if (!keepPreviousToken) gateway.revoke(previousTokenId);
+    return { previousTokenId };
   };
 
   const startServerTranscodedPlayback = async (session, {
@@ -1203,6 +1369,27 @@ export function createCastService(options) {
     });
   };
 
+  /**
+   * 挂机会话的服务端收尾（电视已经不可用，不再向它发 Stop）：清心跳、撤媒体 token、
+   * 收掉在播批次/预取/宽限期里的旧媒体，最后从会话表里删掉。
+   *
+   * 不删的话，这条"其实已经不在播"的会话会一直占着设备：同一台电视再投只会拿到 deviceBusy，
+   * 用户必须自己去后台任务里手动断开（AGENTS.md 里"报 deviceBusy 必须留断开入口"的另一半——
+   * 电视都失联了，服务端应当自己收干净）。
+   */
+  const closeIdleSession = async (session, reason) => {
+    if (!sessions.has(session.id)) return;
+    stopIdleTimer(session);
+    sessions.delete(session.id);
+    releaseEnhancement(session);
+    gateway.revoke(session.tokenId);
+    session.state = "disconnected";
+    session.endedReason = reason;
+    session.lastUpdatedAt = now();
+    await session.continuous?.shutdown?.().catch(() => undefined);
+    await session.continuous?.stream?.close?.().catch(() => undefined);
+  };
+
   return {
     async discover() {
       if (!discoveryPromise) {
@@ -1423,9 +1610,35 @@ export function createCastService(options) {
             session.idlePolling = true;
             void enqueue(session, async () => {
               gateway.extend(session.tokenId);
-              const transportState = await transport.getStatus();
+              // 电视读不到状态（SOAP 超时/拒绝：多半是它已经掉出投屏、退出播放器或掉线）：
+              // 以前这里整段吞掉，会话会一直显示"正在投屏"，用户既看不到断开，也没法重投
+              // （会话还在，同一台电视会被 deviceBusy 挡住）。
+              let transportState;
+              let position;
+              try {
+                transportState = await transport.getStatus();
+                position = await transport.getPosition();
+              } catch (error) {
+                runner.statusFailures += 1;
+                runner.unreachableSince ??= now();
+                const detail = error instanceof Error ? error.message : "无法读取电视状态";
+                if (runner.statusFailures === idleStatusFailureCount) {
+                  session.state = "disconnected";
+                  runner.notice(session.title, `电视已失联（连续 ${runner.statusFailures} 次读不到状态）：${detail}`);
+                }
+                const silentSeconds = Math.round((now() - runner.unreachableSince) / 1000);
+                if (now() - runner.unreachableSince >= idleUnreachableStopMs) {
+                  await closeIdleSession(session, `电视已失联 ${silentSeconds} 秒，挂机投屏已停止`);
+                  return;
+                }
+                session.idle.state = continuousIdleState(session);
+                return;
+              }
+              if (runner.statusFailures) {
+                runner.statusFailures = 0;
+                runner.unreachableSince = null;
+              }
               const status = mapTransportState(transportState);
-              const position = await transport.getPosition();
               session.state = session.pausedByUser ? "paused" : status;
               // 刚换过流时电视可能还在报上一条流的位置：位置明显超前就忽略，
               // 否则会被误判成"已到队列末尾"而反复回绕。
@@ -1435,7 +1648,13 @@ export function createCastService(options) {
               const clockDelta = playing && runner.positionClockPlaying ? Math.max(0, (clockTime - runner.positionClockAt) / 1000) : 0;
               runner.positionClockAt = clockTime;
               runner.positionClockPlaying = playing;
-              const settling = runner.awaitingStreamRestart && now() - runner.streamStartedAt < 5000 && reported > 5;
+              const staleGraceMs = now() - runner.streamStartedAt;
+              // 提前换棒后有些电视要好几秒才报新媒体的位置，这期间报的仍是上一条流的片尾位置；
+              // 若照那个读数判定，会被当成"新批次也播完了"而连着往下换批次，所以片尾附近的旧读数多忽略一会儿。
+              const staleNearStreamEnd = runner.timeline.totalSeconds > 0
+                && reported >= runner.timeline.totalSeconds - boundarySwitchLeadSeconds;
+              const settling = runner.awaitingStreamRestart && reported > 5
+                && (staleGraceMs < 5000 || (staleNearStreamEnd && staleGraceMs < streamRestartGraceMs));
               if (!settling) runner.awaitingStreamRestart = false;
               if (settling) {
                 // 回绕窗口内电视还在报上一条流的位置：忽略这次读数，累计时间继续由新流从头算。
@@ -1485,19 +1704,33 @@ export function createCastService(options) {
                 runner.streamFailed = true;
                 runner.notice(runner.items[failure.index]?.title ?? `第 ${failure.index + 1} 段`, `连续流中断：${failure.detail}`);
               }
-              // 一条流播到尽头：队列还有内容就从下一段接着开新流，走到队尾才回绕。
-              // 尽头常常是"后面那段还没切好/还在转码"，所以先确认它已就绪，别在心跳里干等。
-              const nextRunIndex = Number.isFinite(runner.runEndIndex) ? runner.runEndIndex : runner.items.length;
-              const nextRunReady = nextRunIndex >= runner.items.length || runner.stream.isReady?.(nextRunIndex) === true;
-              if (!session.pausedByUser && !runner.pausedForFailures && !runner.recovering && nextRunReady
+              // 一条流播到尽头前的处理。两件事按顺序做：
+              // 1. 预取下一批（封装要花时间，等电视播到片尾再动手就来不及了）；
+              // 2. 预取就绪时**提前**换棒，让电视始终看不到文件结束（换批黑屏的根因）。
+              // 尽头常常是"后面那段还没切好/还在转码"：没就绪就等，等到了自然就换。
+              const remainingSeconds = runner.timeline.totalSeconds - runner.streamPosition;
+              runner.ensurePrefetch();
+              // 预取已经在做（哪怕还没封装完）也按"提前换棒"的口径走：切换时会等它落地。
+              const prefetchPending = Boolean(runner.prefetch);
+              const next = runner.nextStreamTarget();
+              const switchLead = prefetchPending ? boundarySwitchLeadSeconds : 2;
+              if (!session.pausedByUser && !runner.pausedForFailures && !runner.recovering
                 && now() - runner.switchAt >= 5000
                 && runner.timeline.totalSeconds > 0
-                && runner.streamPosition >= runner.timeline.totalSeconds - 2
-                && runner.streamPosition > 1) {
+                && remainingSeconds <= switchLead
+                && runner.streamPosition > 1
+                && (prefetchPending || next.ready)) {
                 runner.recovering = true;
                 try { await runner.advanceStream(); } finally { runner.recovering = false; }
               }
+              // 电视已经播完这一批、下一批还没就绪：界面要说"正在准备下一段"，
+              // 既不能说"正在投屏"（电视那边已经停了），也不能说"电视已断开"（电视是好的）。
+              const atStreamEnd = runner.timeline.totalSeconds > 0
+                && runner.streamPosition >= runner.timeline.totalSeconds - boundarySwitchLeadSeconds;
+              runner.waitingForNextBatch = !session.pausedByUser && !runner.pausedForFailures
+                && atStreamEnd && !prefetchPending && !runner.nextStreamTarget().ready;
               await runner.watch(runner.streamPosition);
+              session.idle.state = continuousIdleState(session);
               session.lastUpdatedAt = Date.now();
             }).catch(() => undefined).finally(() => { session.idlePolling = false; });
           }, options.idlePollMs ?? 750);
@@ -1899,7 +2132,8 @@ export function createCastService(options) {
       releaseEnhancement(session);
       gateway.revoke(session.tokenId);
       // 连续流是懒起的：电视可能还没来拉流，revoke 停不到它，必须显式收一次。
-      await session.continuous?.stop?.().catch(() => undefined);
+      // shutdown 一起收掉在播批次、预取批次与宽限期里等着的旧媒体（预取会留下临时目录）。
+      await session.continuous?.shutdown?.().catch(() => undefined);
       await session.continuous?.stream?.close?.().catch(() => undefined);
       return { ok: true, remoteStopConfirmed };
     },
@@ -1926,6 +2160,7 @@ export function createCastService(options) {
     async close() {
       sessions.forEach(stopIdleTimer);
       await Promise.allSettled(Array.from(sessions.values()).map((session) => enqueue(session, () => session.transport.stop())));
+      await Promise.allSettled(Array.from(sessions.values()).map((session) => session.continuous?.shutdown?.()));
       await Promise.allSettled(Array.from(sessions.values()).map((session) => session.continuous?.stream?.close?.()));
       sessions.clear();
       setEnhancementOwner(null);

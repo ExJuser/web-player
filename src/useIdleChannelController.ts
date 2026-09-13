@@ -60,6 +60,8 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
   const announcedEnhancementDegradeRef = useRef("");
   /** 已经写进设备画像的那次观测（按签名去重，避免每 1.5s 轮询都重写 localStorage）。 */
   const recordedEnhancementObservationRef = useRef("");
+  /** 电视断开只提示一次：快照每 1.5s 就是新对象，不去重会刷屏。 */
+  const announcedDisconnectRef = useRef("");
   const prepareAbort = useRef<AbortController | null>(null);
   const sessionRef = useRef<CastSession | null>(null);
   const activeRef = useRef(active);
@@ -277,7 +279,7 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
           clearStoredCast();
           sessionRef.current = null; setSession(null);
           setPaused(true); pausedRef.current = true;
-          setMessage("电视投屏已经在别处停止，已回到本机挂机（已暂停）。可继续或跳过。");
+          setMessage("电视投屏已结束（电视断开或已在别处停止），已回到本机挂机（已暂停）。可继续或跳过。");
           return;
         }
         setMessage(`无法读取电视状态：${errorText(error)}。可重试连接或停止投屏。`);
@@ -329,6 +331,15 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     if (!key || key === announcedEnhancementDegradeRef.current) return;
     announcedEnhancementDegradeRef.current = key;
     setMessage(`挂机画质增强未生效：${describeCastEnhancementReason(enhance?.degradedReason)}。挂机仍在继续，可在投屏面板查看。`);
+  }, [session]);
+
+  // 电视断开（服务端已确认 STOPPED/失联）：画面区会换成"连接已断开"，
+  // 这里再给一句就近提示说清出口，别让用户对着一条其实已经不在播的投屏干等。
+  useEffect(() => {
+    const key = session && session.state === "disconnected" ? session.id : "";
+    if (!key || key === announcedDisconnectRef.current) return;
+    announcedDisconnectRef.current = key;
+    setMessage("电视投屏已断开（电视退出投屏或掉线）。可停止投屏重来，服务端持续失联后也会自动收掉这条投屏。");
   }, [session]);
 
   useEffect(() => {

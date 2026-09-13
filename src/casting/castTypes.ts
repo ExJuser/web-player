@@ -42,7 +42,7 @@ export type CastDevice = {
 
 export type CastSession = {
   /** `continuous` = 单流连播：电视只换一次 URI，换段发生在服务端拼好的流内部。 */
-  idle?: { index: number; round: number; elapsed: number; paused: boolean; failureCount: number; consecutiveFailures: number; completedKeys: string[]; failures: Array<{ title: string; reason: string; at: number }>; continuous?: boolean };
+  idle?: { index: number; round: number; elapsed: number; paused: boolean; failureCount: number; consecutiveFailures: number; completedKeys: string[]; failures: Array<{ title: string; reason: string; at: number }>; continuous?: boolean; waitingForNextBatch?: boolean };
   /** 连续流模式或回退原因的一句话说明，用于挂机界面显示"为什么这样投"。 */
   continuousReason?: string;
   id: string;

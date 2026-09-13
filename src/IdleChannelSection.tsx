@@ -7,10 +7,12 @@ import { formatClock } from "./playerFormatUtils";
 import { PlayerFeedbackOverlays } from "./PlayerFeedbackOverlays";
 import { CastEnhancementSettings } from "./casting/CastEnhancementSettings";
 import { formatCastEnhancementStatus } from "./casting/castEnhancementUi";
+import { describeIdleCastStage } from "./casting/castUiState";
 import "./idleChannel.css";
 
 export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenVideo, onUpgrade }: { controller: IdleChannelController; filmMeta: IdleFilmMeta | null; modeLabel: string; onOpenVideo: () => void; onUpgrade: () => void }) {
   const preparing = c.phase === "preparing" || c.phase === "preparePaused";
+  const castStage = describeIdleCastStage(c.session);
   const source = c.current ? { manual: "人工高能 / 剪辑", signals: "信号分析", behavior: "回看行为", fallback: "预览" }[c.current.source] : "";
   const repeats = c.round > 1 || c.hasRepeats;
   const analysisText = c.analysis ? `待分析 ${c.analysis.outdated} 部 · 目录不可读 ${c.analysis.unavailable} 部 · 分析失败 ${c.analysis.failed} 部。挂机期间全库分析让路。` : "";
@@ -70,7 +72,7 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
         <video ref={c.attachVideo} playsInline preload="auto" className={c.session || c.castBusy ? "idle-local-hidden" : ""}
           onTimeUpdate={c.onTimeUpdate} onEnded={c.onEnded} onError={c.onError} onWaiting={c.onWaiting} onStalled={c.onWaiting}
           onSeeking={c.onSeeking} onSeeked={c.onSeeked} />
-        {(c.session || c.castBusy) && <div className="idle-empty"><Cast size={44} /><h2>{c.session ? `正在投屏到 ${c.session.deviceName}` : "正在连接电视…"}</h2><p>{c.current.title}</p><p>电视会自动切换片段。保持电脑与服务运行即可。</p></div>}
+        {(c.session || c.castBusy) && <div className={`idle-empty is-cast-${castStage?.tone ?? "casting"}`}><Cast size={44} /><h2>{castStage?.title ?? "正在连接电视…"}</h2><p>{c.current.title}</p><p>{castStage?.detail ?? "正在把当前片段发送到电视。"}</p></div>}
       </> : <div className="idle-empty">
         <Radio size={44} /><h2>{preparing ? (c.phase === "preparePaused" ? "准备已暂停" : "正在准备挂机频道") : c.phase === "error" ? "频道准备失败" : "当前模式还没有可用片段"}</h2>
         {preparing && <><p>已检查 {c.progress.done} / {c.progress.total || "待统计"} 个候选 · 已收集 {c.progress.collected} 段（最多 {idleQueueTarget} 段）</p>{c.progress.total > 0 && <progress value={c.progress.done} max={c.progress.total} />}</>}

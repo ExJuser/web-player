@@ -27,3 +27,31 @@ test("设备被旧投屏会话占用时补上断开入口的提示", () => {
   // 其它错误原样透传，不要给每条失败都塞一句无关提示。
   assert.equal(castUiState.withDetachedCastHint("投屏设备已离线，请重新搜索。"), "投屏设备已离线，请重新搜索。");
 });
+
+/**
+ * 挂机画面区的状态口径：会话存在 ≠ 电视还在播。
+ * 电视断开/失联时必须如实说断开，准备下一段时要说在准备，只有真在播才说"正在投屏"。
+ */
+test("挂机画面区按服务端状态说明电视到底在做什么", () => {
+  assert.equal(castUiState.describeIdleCastStage(null), null);
+
+  const casting = castUiState.describeIdleCastStage({ state: "casting", deviceName: "客厅电视" });
+  assert.equal(casting.tone, "casting");
+  assert.match(casting.title, /正在投屏到 客厅电视/);
+
+  for (const state of ["disconnected", "error"]) {
+    const offline = castUiState.describeIdleCastStage({ state, deviceName: "客厅电视" });
+    assert.equal(offline.tone, "offline");
+    assert.match(offline.title, /连接已断开/);
+    assert.match(offline.detail, /后台任务/);
+    assert.doesNotMatch(offline.title, /正在投屏/);
+  }
+
+  // 这一批播完、下一段还在切：既不能说"正在投屏"，也不能说"电视已断开"（电视是好的）。
+  const preparing = castUiState.describeIdleCastStage({ state: "disconnected", deviceName: "客厅电视", idle: { waitingForNextBatch: true } });
+  assert.equal(preparing.tone, "preparing");
+  assert.match(preparing.title, /正在准备下一段/);
+
+  const paused = castUiState.describeIdleCastStage({ state: "paused", deviceName: "客厅电视" });
+  assert.match(paused.title, /已在 客厅电视 暂停/);
+});

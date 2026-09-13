@@ -352,7 +352,11 @@ export function createContinuousCastStream(options) {
   let streamErrors = [];
   let preparing = false;
   let closed = false;
-  let activeStop = null;
+  /**
+   * 正在占用临时目录的批次/流。换批现在会在旧的一批还在播的时候就把下一批封好（预取），
+   * 所以这里必须记集合而不是"最后一个"：`close()` 要把两批都收干净。
+   */
+  const activeStops = new Set();
   /** 本会话的增强模板与登记摘要，`plan()` 会重算。 */
   let enhanceTemplate = null;
   let enhanceKey = "none";
@@ -830,10 +834,10 @@ export function createContinuousCastStream(options) {
           if (!fileStat.size) throw new Error("投屏文件为空");
           const durationSeconds = await measureSegment({ filePath });
           const stop = async () => {
-            if (activeStop === stop) activeStop = null;
+            activeStops.delete(stop);
             await cleanup();
           };
-          activeStop = stop;
+          activeStops.add(stop);
           return { filePath, contentType: "video/mp4", durationSeconds, stop, firstIndex: from, endIndex, indices };
         } catch (error) {
           await cleanup().catch(() => undefined);
@@ -858,16 +862,16 @@ export function createContinuousCastStream(options) {
       const stop = async () => {
         if (stopped) return;
         stopped = true;
-        if (activeStop === stop) activeStop = null;
+        activeStops.delete(stop);
         await terminateChildProcess(child, { killTree: true }).catch(() => undefined);
         cleanup();
       };
-      activeStop = stop;
+      activeStops.add(stop);
       child.once("error", (error) => child.stdout?.destroy(error));
       child.once("close", (code) => {
         if (!stopped) {
           stopped = true;
-          if (activeStop === stop) activeStop = null;
+          activeStops.delete(stop);
           cleanup();
           if (code) {
             streamErrors = [...streamErrors, { index: from, detail: concatDetail.trim() || `ffmpeg exited with ${code}` }].slice(-10);
@@ -902,7 +906,9 @@ export function createContinuousCastStream(options) {
     },
     async close() {
       closed = true;
-      await activeStop?.().catch(() => undefined);
+      // 预取的批次与在播的批次同时存在：两个都要收，否则预取那份临时目录会留在磁盘上。
+      await Promise.allSettled([...activeStops].map((stop) => stop()));
+      activeStops.clear();
       runStartIndex = null;
       await pruneCache();
     },

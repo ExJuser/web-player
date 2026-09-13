@@ -18,6 +18,10 @@
 .idle-empty h2 { font-size: clamp(20px, 3vw, 30px); font-weight: 600; }
 .idle-empty p { color: #acbdc5; overflow-wrap: anywhere; }
 .idle-empty progress { width: min(100%, 360px); accent-color: #91c8d6; }
+/* 电视断开/正在准备下一段时只改强调色与图标，不改布局：这块面板是"画面区"的替代，不是新的常驻行。 */
+.idle-empty.is-cast-offline svg { color: #e0a06a; }
+.idle-empty.is-cast-offline h2 { color: #f0c9a4; }
+.idle-empty.is-cast-preparing svg { color: #91c8d6; }
 /* 页脚不设 max-height/overflow：投屏设备浮层要从按钮上方弹出，一旦裁切就会被切掉。
    唯一会长高的列表 .idle-failures 自己有 max-height + 内部滚动。 */
 .idle-controls { padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; overflow: visible; border-top: 1px solid var(--idle-border); }
