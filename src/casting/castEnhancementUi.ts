@@ -1,0 +1,35 @@
+import type { CastEnhancementCapabilities, CastSession } from "./castTypes";
+
+const reasonLabels: Record<string, string> = {
+  alreadyAtTarget: "片源已达到目标分辨率",
+  capabilityProbeFailed: "无法完成本机能力检测",
+  enhanceBusy: "另一投屏会话正在使用显卡增强",
+  enhanceUnsupported: "当前环境不支持实时增强",
+  hdrUnsupported: "HDR 或 10-bit 片源暂不启用增强",
+  mediaProbeRequired: "无法读取片源分辨率",
+  nvencUnavailable: "未检测到可用的 NVIDIA 硬件编码器",
+  shaderUnavailable: "增强着色器无法运行",
+  transcodeFailed: "实时增强转码异常",
+  vulkanUnavailable: "未检测到可用的 Vulkan 图形能力",
+};
+
+export function describeCastEnhancementReason(reason?: string | null) {
+  if (!reason) return "未知原因";
+  return reasonLabels[reason] ?? reason;
+}
+
+export function describeCastEnhancementCapability(capabilities: CastEnhancementCapabilities | null) {
+  if (!capabilities) return "正在检测本机显卡能力…";
+  if (capabilities.available) return "由本机 NVIDIA 显卡实时处理，仅影响 DLNA 投屏。";
+  return `当前不可用：${describeCastEnhancementReason(capabilities.reason)}`;
+}
+
+export function formatCastEnhancementStatus(enhance: CastSession["enhance"]) {
+  if (!enhance || enhance.requestedMode === "off") return "增强已关闭";
+  if (!enhance.active) return `已降级为原画 · ${describeCastEnhancementReason(enhance.degradedReason)}`;
+  const details = ["增强中"];
+  if (enhance.targetHeight) details.push(enhance.targetHeight >= 2160 ? "4K" : `${enhance.targetHeight}p`);
+  if (Number.isFinite(enhance.speed)) details.push(`${enhance.speed?.toFixed(1)}x`);
+  if (Number.isFinite(enhance.bitrate)) details.push(`${enhance.bitrate?.toFixed(1)} Mbps`);
+  return details.join(" · ");
+}

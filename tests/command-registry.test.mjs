@@ -54,6 +54,10 @@ function createHarness(overrides = {}) {
     hasMediaProcessingTask: false,
     detachedCastSessions: [],
     stopDetachedCast: record("stopDetachedCast"),
+    castEnhancementMode: "off",
+    castEnhancementDisabledReason: undefined,
+    castEnhancementProfiles: { anime: true, general: true },
+    setCastEnhancementMode: record("setCastEnhancementMode"),
     hasRatingEntry: false,
     hasSelectedPhotoAlbum: false,
     hasAvailablePhotoAlbums: false,
@@ -383,6 +387,27 @@ test("每条失去界面掌控的投屏会话都有自己的断开命令", () =>
 
   // 没有失去掌控的会话时不留一条永远禁用的死条目（条目按会话生成，与会话本身同生命周期）。
   assert.equal(findCommandById(createHarness().commands, "cast.stop.session-a"), null);
+});
+
+test("投屏画质增强命令保留入口并按能力守卫", () => {
+  const harness = createHarness();
+  harness.run("cast.enhancement.toggle");
+  harness.run("cast.enhancement.anime");
+  assert.deepEqual(harness.calls, [
+    ["setCastEnhancementMode", "auto"],
+    ["setCastEnhancementMode", "anime"],
+  ]);
+
+  const unsupported = createHarness({
+    castEnhancementDisabledReason: "画质增强不可用：未检测到 NVIDIA 硬件编码器",
+  });
+  const toggle = findCommandById(unsupported.commands, "cast.enhancement.toggle");
+  assert.match(toggle.disabledReason, /不可用/);
+  unsupported.run("cast.enhancement.toggle");
+  assert.deepEqual(unsupported.calls, []);
+
+  const noAnime = createHarness({ castEnhancementProfiles: { anime: false, general: true } });
+  assert.equal(findCommandById(noAnime.commands, "cast.enhancement.anime").disabledReason, "本机不支持该画质增强档位");
 });
 
 test("AI intent candidates only include runnable commands", () => {

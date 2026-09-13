@@ -20,3 +20,13 @@ test("casting menu buttons define dark, disabled, and both light theme states", 
   assert.match(styles, /\.app-shell\.theme-light \.cast-active-device > button,/);
   assert.match(styles, /:root\[data-theme="light"\] \.cast-active-device > button/);
 });
+
+test("casting enhancement controls define explicit dark, disabled, and light states", () => {
+  assert.match(styles, /\.cast-enhancement-switch\s*\{[^}]*background:\s*#202a34;/s);
+  assert.match(styles, /\.cast-enhancement-settings > select\s*\{[^}]*background:\s*#151f29;/s);
+  assert.match(styles, /\.cast-enhancement-switch:disabled,/);
+  assert.match(styles, /\.app-shell\.theme-light \.cast-enhancement-switch,/);
+  assert.match(styles, /:root\[data-theme="light"\] \.cast-enhancement-switch/);
+  assert.match(styles, /\.app-shell\.theme-light \.cast-enhancement-settings > select,/);
+  assert.match(styles, /:root\[data-theme="light"\] \.cast-enhancement-settings > select/);
+});

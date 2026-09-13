@@ -87,6 +87,14 @@ export type CastDiscoveryResponse = {
   scannedAt: number;
 };
 
+export type CastEnhancementCapabilities = {
+  available: boolean;
+  vulkan: boolean;
+  encoders: { hevc: boolean; h264: boolean };
+  profiles: Record<"anime" | "general", { available: boolean; shader: boolean }>;
+  reason: string | null;
+};
+
 export type StartDlnaCastRequest = {
   idleQueue?: Array<{ videoId: string; rootId: string; relativePath: string; title: string; startTime: number; endTime: number; duration: number; sourceChoice: "original" | "compatible" }>;
   idleIndex?: number;

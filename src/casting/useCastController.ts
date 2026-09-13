@@ -7,6 +7,7 @@ import { withDetachedCastHint } from "./castUiState";
 import {
   createCastMediaToken,
   discoverDlnaDevices,
+  readCastEnhancementCapabilities,
   readCastSession,
   refreshCastMediaToken,
   revokeCastMediaToken,
@@ -14,7 +15,9 @@ import {
   startDlnaCast,
   stopCastSession,
 } from "./castClient";
-import type { CastDevice, CastMediaToken, CastSession } from "./castTypes";
+import { readCastEnhancementPreference, writeCastEnhancementPreference, type CastEnhancementPreference } from "./castEnhancementStorage";
+import type { CastDevice, CastEnhancementCapabilities, CastEnhancementMode, CastMediaToken, CastSession } from "./castTypes";
+import { describeCastEnhancementReason } from "./castEnhancementUi";
 import {
   getNativeRemotePlaybackSupport,
   promptNativeRemotePlayback,
@@ -27,6 +30,7 @@ type UseCastControllerOptions = {
   currentVideo: VideoItem | null;
   currentMediaRootId: string | null;
   sourceChoice: "compatible" | "original";
+  mediaMode: "anime" | "general";
   playbackRuntime: PlaybackRuntimeApi;
   videoRef: MutableRefObject<HTMLVideoElement | null>;
   setMessage: (message: string) => void;
@@ -72,6 +76,7 @@ export function useCastController({
   currentVideo,
   currentMediaRootId,
   sourceChoice,
+  mediaMode,
   playbackRuntime,
   videoRef,
   setMessage,
@@ -85,6 +90,9 @@ export function useCastController({
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState("");
+  const [enhancementCapabilities, setEnhancementCapabilities] = useState<CastEnhancementCapabilities | null>(null);
+  const [enhancementPreference, setEnhancementPreference] = useState<CastEnhancementPreference>(() => readCastEnhancementPreference());
+  const [isEnhancementChanging, setIsEnhancementChanging] = useState(false);
   const sessionRef = useRef<CastSession | null>(null);
   const lastProgressSaveAtRef = useRef(0);
   const nativeElementRef = useRef<NativeRemoteVideoElement | null>(null);
@@ -93,6 +101,16 @@ export function useCastController({
   const nativeSubscriptionCleanupRef = useRef<(() => void) | null>(null);
   const nativeConnectTimeoutRef = useRef<number | null>(null);
   const localPlaybackLockCleanupRef = useRef<(() => void) | null>(null);
+  const announcedEnhancementStateRef = useRef("");
+
+  const persistEnhancementPreference = useCallback((nextPreference: CastEnhancementPreference) => {
+    setEnhancementPreference(nextPreference);
+    try {
+      writeCastEnhancementPreference(nextPreference);
+    } catch {
+      // localStorage 受限时仍保留当前页面内的偏好。
+    }
+  }, []);
 
   const releaseLocalPlaybackLock = useCallback(() => {
     localPlaybackLockCleanupRef.current?.();
@@ -218,6 +236,8 @@ export function useCastController({
         currentTime,
         playbackRate,
         autoplay,
+        mediaMode,
+        enhance: { mode: enhancementPreference.mode },
       });
       element?.pause();
       clearNativeElement();
@@ -232,7 +252,7 @@ export function useCastController({
     } finally {
       setIsConnecting(false);
     }
-  }, [applySession, clearNativeElement, currentMediaRootId, currentVideo, isConnecting, lockCurrentLocalPlayback, playbackRuntime, releaseLocalPlaybackLock, setMessage, sourceChoice, videoRef]);
+  }, [applySession, clearNativeElement, currentMediaRootId, currentVideo, enhancementPreference.mode, isConnecting, lockCurrentLocalPlayback, mediaMode, playbackRuntime, releaseLocalPlaybackLock, setMessage, sourceChoice, videoRef]);
 
   const finishNativeDisconnect = useCallback(() => {
     const active = sessionRef.current;
@@ -367,7 +387,7 @@ export function useCastController({
       else if (commandName === "seek" && Number.isFinite(Number(payload.time))) element.currentTime = Number(payload.time);
       else if (commandName === "setVolume" && Number.isFinite(Number(payload.volume))) element.volume = Number(payload.volume);
       else if (commandName === "setPlaybackRate" && Number.isFinite(Number(payload.playbackRate))) element.playbackRate = Number(payload.playbackRate);
-      return;
+      return active;
     }
     try {
       const nextSession = await sendCastCommand(active.id, payload);
@@ -376,12 +396,36 @@ export function useCastController({
       else if (payload.command === "setPlaybackRate" && nextSession.playbackRateMode === "server") {
         setMessage("电视不支持原生倍速，已切换 Windows 实时变速。");
       }
+      return nextSession;
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "远端控制失败。";
       setError(message);
       setMessage(message);
     }
   }, [applySession, setMessage]);
+
+  const setEnhancementMode = useCallback(async (mode: CastEnhancementMode) => {
+    if (isEnhancementChanging) return;
+    const active = sessionRef.current;
+    if (active?.protocol === "native") return;
+    if (!active) {
+      persistEnhancementPreference({ mode, prompted: true });
+      return;
+    }
+    setIsEnhancementChanging(true);
+    try {
+      const nextSession = await command({ command: "setEnhancement", mode });
+      if (!nextSession) return;
+      persistEnhancementPreference({ mode, prompted: true });
+      setMessage(mode === "off" ? "投屏画质增强已关闭。" : "正在切换投屏画质增强，电视会从当前位置继续播放。");
+    } finally {
+      setIsEnhancementChanging(false);
+    }
+  }, [command, isEnhancementChanging, persistEnhancementPreference, setMessage]);
+
+  const dismissEnhancementPrompt = useCallback(() => {
+    persistEnhancementPreference({ ...enhancementPreference, prompted: true });
+  }, [enhancementPreference, persistEnhancementPreference]);
 
   const stop = useCallback(async (options: { restoreLocal?: boolean; announce?: boolean } = {}) => {
     const active = sessionRef.current;
@@ -413,6 +457,32 @@ export function useCastController({
   useEffect(() => {
     setNativeSupport(getNativeRemotePlaybackSupport(videoRef.current));
   }, [currentVideo?.id, videoRef]);
+
+  useEffect(() => {
+    let disposed = false;
+    void readCastEnhancementCapabilities().then((capabilities) => {
+      if (!disposed) setEnhancementCapabilities(capabilities);
+    }).catch(() => {
+      if (!disposed) setEnhancementCapabilities({
+        available: false,
+        vulkan: false,
+        encoders: { hevc: false, h264: false },
+        profiles: { anime: { available: false, shader: false }, general: { available: false, shader: false } },
+        reason: "capabilityProbeFailed",
+      });
+    });
+    return () => {
+      disposed = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const degradedReason = session?.enhance?.degradedReason;
+    const announcementKey = session && degradedReason ? `${session.id}:${degradedReason}` : "";
+    if (!announcementKey || announcementKey === announcedEnhancementStateRef.current) return;
+    announcedEnhancementStateRef.current = announcementKey;
+    setMessage("投屏画质增强已自动降级为原画，可在投屏面板查看原因。");
+  }, [session, setMessage]);
 
   useEffect(() => {
     const sessionId = getStoredDlnaSessionId();
@@ -495,6 +565,16 @@ export function useCastController({
     clearNativeElement(true, false);
   }, [clearNativeElement, releaseLocalPlaybackLock]);
 
+  const enhancementDisabledReason = session?.protocol === "native"
+    ? "系统投屏暂不支持本机画质增强"
+    : isEnhancementChanging
+      ? "正在切换投屏画质增强"
+      : !enhancementCapabilities
+        ? "正在检测本机画质增强能力"
+        : !enhancementCapabilities.available
+          ? `画质增强不可用：${describeCastEnhancementReason(enhancementCapabilities.reason)}`
+          : undefined;
+
   return {
     devices,
     session,
@@ -505,6 +585,10 @@ export function useCastController({
     isDiscovering,
     isConnecting,
     error,
+    enhancementCapabilities,
+    enhancementPreference,
+    isEnhancementChanging,
+    enhancementDisabledReason,
     discover,
     prepareNative,
     startNative,
@@ -513,6 +597,8 @@ export function useCastController({
     seek: (time: number) => command({ command: "seek", time }),
     setVolume: (volume: number) => command({ command: "setVolume", volume }),
     setPlaybackRate: (playbackRate: number) => command({ command: "setPlaybackRate", playbackRate }),
+    setEnhancementMode,
+    dismissEnhancementPrompt,
     stop,
   };
 }

@@ -2,6 +2,7 @@ import type { ExploreFeature, ExploreSection } from "./appRoute";
 import type { AppTheme } from "./appBrowserUtils";
 import type { AppCommand } from "./commandTypes";
 import type { IdleChannelController } from "./useIdleChannelController";
+import type { CastEnhancementMode } from "./casting/castTypes";
 import {
   holdRates,
   playbackModeOptions,
@@ -60,6 +61,10 @@ export type CommandRegistryContext = {
    */
   detachedCastSessions: Array<{ id: string; label: string }>;
   stopDetachedCast: (sessionId: string) => void;
+  castEnhancementMode: CastEnhancementMode;
+  castEnhancementDisabledReason?: string;
+  castEnhancementProfiles: { anime: boolean; general: boolean };
+  setCastEnhancementMode: (mode: CastEnhancementMode) => void;
   hasRatingEntry: boolean;
   hasSelectedPhotoAlbum: boolean;
   hasAvailablePhotoAlbums: boolean;
@@ -564,6 +569,23 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     group: "系统",
     keywords: ["cast", "dlna", "stop", "touping", "duankai", "断开投屏", "停止投屏"],
     run: () => context.stopDetachedCast(session.id),
+  }));
+  add({
+    id: "cast.enhancement.toggle",
+    title: context.castEnhancementMode === "off" ? "投屏 · 开启实时画质增强" : "投屏 · 关闭实时画质增强",
+    group: "系统",
+    keywords: ["cast", "enhance", "upscale", "touping", "huazhizengqiang", "chaofen", "投屏增强", "超分"],
+    disabledReason: context.castEnhancementDisabledReason,
+    run: () => context.setCastEnhancementMode(context.castEnhancementMode === "off" ? "auto" : "off"),
+  });
+  (["auto", "anime", "general"] as const).forEach((mode) => add({
+    id: `cast.enhancement.${mode}`,
+    title: `投屏 · 画质增强档位：${mode === "auto" ? "自动" : mode === "anime" ? "动画 / 线稿" : "通用实拍"}`,
+    group: "系统",
+    keywords: ["cast", "enhance", "upscale", "touping", "huazhizengqiang", "chaofen"],
+    disabledReason: context.castEnhancementDisabledReason
+      || (mode !== "auto" && !context.castEnhancementProfiles[mode] ? "本机不支持该画质增强档位" : undefined),
+    run: () => context.setCastEnhancementMode(mode),
   }));
 
   // —— 看图 ——

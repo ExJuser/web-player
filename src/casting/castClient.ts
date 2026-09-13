@@ -1,5 +1,9 @@
 import { fetchLocalJson } from "../localApiClient";
-import type { CastDiscoveryResponse, CastMediaToken, CastSession, StartDlnaCastRequest } from "./castTypes";
+import type { CastDiscoveryResponse, CastEnhancementCapabilities, CastMediaToken, CastSession, StartDlnaCastRequest } from "./castTypes";
+
+export function readCastEnhancementCapabilities() {
+  return fetchLocalJson<CastEnhancementCapabilities>("/api/cast/enhancement");
+}
 
 export function discoverDlnaDevices() {
   return fetchLocalJson<CastDiscoveryResponse>("/api/cast/dlna/discovery", { method: "POST" });
