@@ -104,6 +104,4 @@ test("mode labels keep the custom window distinguishable from the native one", (
   assert.match(pip.describePictureInPictureModeLabel("document"), /定制小窗/);
   assert.match(pip.describePictureInPictureModeLabel("native"), /画中画窗口/);
   assert.notEqual(pip.describePictureInPictureModeLabel("document"), pip.describePictureInPictureModeLabel("native"));
-  assert.equal(pip.describePictureInPictureWindowBadge("document"), "定制小窗");
-  assert.equal(pip.describePictureInPictureWindowBadge("native"), "浏览器小窗");
 });

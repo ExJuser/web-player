@@ -6,6 +6,8 @@ type PlayerViewControlsProps = {
   castControl: ReactNode;
   isCinemaMode: boolean;
   isCasting: boolean;
+  /** 画面是否正在定制画中画小窗里（见下面的提示文案说明）。 */
+  isDocumentPictureInPicture: boolean;
   isPrivacyMode: boolean;
   normalizedVideoRotation: number;
   showStartFromHighEnergy: boolean;
@@ -23,18 +25,18 @@ type PlayerViewControlsProps = {
 /**
  * 画中画按钮的悬浮提示按当前真实状态给。
  *
- * 定制画中画小窗不是 `document.pictureInPictureElement`，只看后者会把"正在定制小窗里播"
- * 显示成还能再进一次；这里两种小窗都认。
+ * 定制画中画小窗不是 `document.pictureInPictureElement`（那个元素此时已经离开主窗口的 DOM），
+ * 只看后者会把"正在定制小窗里播"显示成还能再进一次，所以状态由调用方传进来。
  */
-function describePictureInPictureButtonTitle(isCasting: boolean, normalizedVideoRotation: number): string {
+function describePictureInPictureButtonTitle(
+  isCasting: boolean,
+  isDocumentPictureInPicture: boolean,
+  isNativePictureInPicture: boolean,
+  normalizedVideoRotation: number,
+): string {
   if (isCasting) return "投屏时不能使用画中画";
-  const host = window as Window & {
-    documentPictureInPicture?: { window?: unknown } | null;
-    pictureInPictureEnabled?: boolean;
-  };
-  if (host.documentPictureInPicture?.window) return "退出定制画中画小窗";
-  if (document.pictureInPictureElement) return "退出画中画";
-  if (host.pictureInPictureEnabled === false) return "当前浏览器不支持画中画";
+  if (isDocumentPictureInPicture) return "退出定制画中画小窗";
+  if (isNativePictureInPicture) return "退出画中画";
   return normalizedVideoRotation ? "画中画（画面当前是旋转后的角度）" : "画中画";
 }
 
@@ -43,6 +45,7 @@ export function PlayerViewControls({
   castControl,
   isCinemaMode,
   isCasting,
+  isDocumentPictureInPicture,
   isPrivacyMode,
   normalizedVideoRotation,
   showStartFromHighEnergy,
@@ -72,7 +75,7 @@ export function PlayerViewControls({
       ) : null}
 
       {castControl}
-      <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={describePictureInPictureButtonTitle(isCasting, normalizedVideoRotation)}>
+      <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={describePictureInPictureButtonTitle(isCasting, isDocumentPictureInPicture, Boolean(document.pictureInPictureElement), normalizedVideoRotation)}>
         <PictureInPicture2 size={20} />
       </button>
       <button

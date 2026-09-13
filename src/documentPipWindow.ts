@@ -96,14 +96,9 @@ export function describePictureInPictureUnavailable(host: unknown): string {
   return "当前浏览器不支持定制画中画小窗";
 }
 
-/** 小窗里的模式标签，同时用于后台任务行与提示卡，避免三处各写一句话。 */
+/** 小窗里的模式标签，同时用于提示卡与命令面板，避免各处各写一句话。 */
 export function describePictureInPictureModeLabel(mode: PictureInPictureWindowMode): string {
   return mode === "document" ? "独立的定制小窗" : "独立的画中画窗口";
-}
-
-/** 定制小窗标题右侧的短标签。 */
-export function describePictureInPictureWindowBadge(mode: PictureInPictureWindowMode): string {
-  return mode === "document" ? "定制小窗" : "浏览器小窗";
 }
 
 /**

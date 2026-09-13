@@ -13,7 +13,14 @@ const playerVideoElementSource = fs.readFileSync(new URL("../src/PlayerVideoElem
 test("App 把画中画入口接到定制小窗，并保留原生回退", () => {
   assert.match(appSource, /useDocumentPictureInPicture\(\{/);
   // 回退链：定制小窗不可用时必须还能要求浏览器原生画中画。
-  assert.match(appSource, /requestNativePictureInPicture: \(\) => \{ void togglePictureInPicture\(\); \}/);
+  assert.match(appSource, /requestNativePictureInPicture: \(\) => \{ void toggleNativePictureInPicture\(\); \}/);
+  // 曾经踩过的坑：hook 挂上了、页面入口却还直连原生画中画，表现和改造前一样。
+  // 所有界面入口必须走这一层包装，包装内部必须调 hook 的 toggle（而不是 usePlayerToolActions 的同名函数）。
+  assert.match(
+    appSource,
+    /const togglePictureInPicture = useCallback\(\(\) => \{\s*documentPictureInPicture\.toggle\(\);\s*\}, \[documentPictureInPicture\]\);/,
+  );
+  assert.match(appSource, /togglePictureInPicture: toggleNativePictureInPicture,/);
   // 定制小窗不是 document.pictureInPictureElement，提示卡与后台任务行要按两者之或来判断。
   assert.match(appSource, /isPictureInPicture = isNativePictureInPicture \|\| documentPictureInPicture\.isWindowOpen/);
   assert.match(appSource, /isDocumentPictureInPicture=\{isDocumentPictureInPictureOpen\}/);
@@ -54,6 +61,8 @@ test("小窗画面复用主窗口已有规则，不重复定义容器查询上�
 
 test("画中画小窗样式随样式入口加载，且没有额外塞进 main.tsx", () => {
   assert.match(stylesEntrySource, /@import "\.\/features\/document-pip\.css";/);
+  // 小窗 document 没有主窗口的全局重置：body 默认 8px 外边距会把画面挤出可视区。
+  assert.match(pipStylesSource, /\.document-pip-body \{\s*margin: 0;/);
   // 样式契约要求 main.tsx 只允许一个 CSS import，PiP 样式必须走 styles/index.css。
   const mainCssImports = [...mainSource.matchAll(/import\s+["'][^"']+\.css["'];/g)];
   assert.equal(mainCssImports.length, 1);

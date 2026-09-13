@@ -7087,7 +7087,8 @@ export default function App() {
   const {
     rotateVideoClockwise,
     toggleFullscreen,
-    togglePictureInPicture,
+    // 原生画中画只作为定制小窗的回退，页面入口统一接下面包装过的 togglePictureInPicture。
+    togglePictureInPicture: toggleNativePictureInPicture,
   } = usePlayerToolActions({
     currentVideo,
     fullscreenRef: appShellRef,
@@ -7666,7 +7667,7 @@ export default function App() {
     onReturnToPlayer: () => openPlayerView(),
     onPause: () => handlePause(),
     getIsNativePictureInPicture: () => isVideoInPictureInPicture(document, videoRef.current),
-    requestNativePictureInPicture: () => { void togglePictureInPicture(); },
+    requestNativePictureInPicture: () => { void toggleNativePictureInPicture(); },
     onNotice: (notice) => setMessage(notice),
   });
 
@@ -7699,6 +7700,18 @@ export default function App() {
   });
 
   closeDocumentPictureInPictureRef.current = documentPictureInPicture.close;
+
+  /**
+   * 画中画的唯一页面入口。
+   *
+   * 以前这里是 `usePlayerToolActions` 的 `togglePictureInPicture`，也就是直接调浏览器原生画中画；
+   * 定制小窗只是多了一个 hook 却没人调用，界面表现和改造前完全一样（小窗里还是没有进度条与换集）。
+   * 所以这里必须包一层：能开定制小窗就走定制，只有环境不支持或浏览器拒绝时才回退原生。
+   */
+  const togglePictureInPicture = useCallback(() => {
+    documentPictureInPicture.toggle();
+  }, [documentPictureInPicture]);
+
   // 小窗开着时把"当前画面"固定到专用引用上：React 已经把 `<video>` 卸载，`videoRef` 会是 null，
   // 主窗口的每一处播放动作都要靠它。小窗关了立刻清掉，回到正常 ref 口径。
   const setDetachedPipVideo = useCallback((element: HTMLVideoElement | null) => {
@@ -9027,6 +9040,7 @@ export default function App() {
             isHighEnergyMarkPending={isCurrentHighEnergyMarkPending}
             highEnergyPendingStartTime={isCurrentHighEnergyMarkPending ? pendingHighEnergyStart?.time ?? null : null}
             isMuted={castController.isActive ? castController.session?.volume === 0 : isMuted}
+            isDocumentPictureInPicture={isDocumentPictureInPictureOpen}
             isPrivacyMode={isPrivacyMode}
             isSeriesMode={isSeriesMode}
             ladaDisabledReason={ladaRestorationDisabledReason}

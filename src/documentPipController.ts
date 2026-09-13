@@ -14,7 +14,6 @@
 
 import documentPipStyles from "./styles/features/document-pip.css?raw";
 import {
-  describePictureInPictureWindowBadge,
   formatPictureInPictureClock,
   resolveProgressPercent,
   resolveSeekTarget,
@@ -108,11 +107,24 @@ function createIcon(name: keyof typeof iconPaths) {
 function createButton(targetDocument: Document, className: string, label: string, icon: keyof typeof iconPaths) {
   const button = targetDocument.createElement("button");
   button.type = "button";
+  // 小窗里没有页面的全局按钮样式兜底，`title` 也会被系统画成原生提示，所以只用 aria-label 表达含义。
   button.className = className;
-  button.title = label;
   button.setAttribute("aria-label", label);
   button.append(createIcon(icon));
   return button;
+}
+
+/**
+ * 按当前状态更新按钮的图标与无障碍名称。
+ * 只在文字真的变了才动 DOM：这两个函数在进度心跳里被反复调用，无谓的 DOM 写入会让小窗里的
+ * 按钮出现闪烁一样的重排。
+ */
+function syncButton(button: HTMLButtonElement, label: string, icon: keyof typeof iconPaths) {
+  if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+  if (button.dataset.icon !== icon) {
+    button.dataset.icon = icon;
+    replaceButtonIcon(button, icon);
+  }
 }
 
 function replaceButtonIcon(button: HTMLButtonElement, icon: keyof typeof iconPaths) {
@@ -169,10 +181,9 @@ export async function openDocumentPictureInPictureWindow(
   topbar.className = "document-pip-topbar";
   const titleLabel = targetDocument.createElement("span");
   titleLabel.className = "document-pip-title";
-  const badge = targetDocument.createElement("span");
-  badge.className = "document-pip-badge";
-  badge.textContent = describePictureInPictureWindowBadge("document");
-  topbar.append(titleLabel, badge);
+  // 小窗顶部只放影片名：窗口比主界面窄得多，模式标签挤在同一行会吃掉标题宽度。
+  // 是定制小窗还是原生小窗，由主窗口的提示卡与后台任务行说明。
+  topbar.append(titleLabel);
 
   const media = targetDocument.createElement("div");
   media.className = "document-pip-media";
@@ -207,7 +218,6 @@ export async function openDocumentPictureInPictureWindow(
   const speedButton = targetDocument.createElement("button");
   speedButton.type = "button";
   speedButton.className = "document-pip-button wide";
-  speedButton.title = "切换倍速";
   speedButton.setAttribute("aria-label", "切换倍速");
   const volumeGroup = targetDocument.createElement("div");
   volumeGroup.className = "document-pip-volume";
@@ -246,8 +256,6 @@ export async function openDocumentPictureInPictureWindow(
   let playingMessage = "";
   let pausedMessage = "";
 
-  const playButtonIcon = () => (options.getIsPlaying() ? "pause" : "play");
-
   const renderTimeline = () => {
     const duration = video.duration;
     const hasDuration = Number.isFinite(duration) && duration > 0;
@@ -261,21 +269,11 @@ export async function openDocumentPictureInPictureWindow(
 
   const renderControls = () => {
     const isPlaying = options.getIsPlaying();
-    const playLabel = isPlaying ? "暂停" : "播放";
-    if (playButton.title !== playLabel) {
-      playButton.title = playLabel;
-      playButton.setAttribute("aria-label", playLabel);
-    }
-    replaceButtonIcon(playButton, playButtonIcon());
+    syncButton(playButton, isPlaying ? "暂停" : "播放", isPlaying ? "pause" : "play");
     previousButton.disabled = !options.getHasPrevious();
     nextButton.disabled = !options.getHasNext();
     const isMuted = options.getIsMuted();
-    const muteLabel = isMuted ? "取消静音" : "静音";
-    if (muteButton.title !== muteLabel) {
-      muteButton.title = muteLabel;
-      muteButton.setAttribute("aria-label", muteLabel);
-    }
-    replaceButtonIcon(muteButton, isMuted ? "muted" : "volume");
+    syncButton(muteButton, isMuted ? "取消静音" : "静音", isMuted ? "muted" : "volume");
     const volume = options.getVolume();
     volumeSlider.value = String(Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1);
     speedButton.textContent = `${String(options.getPlaybackRate())}x`;

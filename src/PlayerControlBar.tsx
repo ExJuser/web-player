@@ -73,6 +73,8 @@ type PlayerControlBarProps = {
   isHighEnergyMarkPending: boolean;
   highEnergyPendingStartTime: number | null;
   isMuted: boolean;
+  /** 画面是否正在定制画中画小窗里；它不影响原生 `document.pictureInPictureElement`。 */
+  isDocumentPictureInPicture: boolean;
   isPrivacyMode: boolean;
   isSeriesMode: boolean;
   ladaDisabledReason: string;
@@ -189,6 +191,7 @@ export function PlayerControlBar({
   isHighEnergyMarkPending,
   highEnergyPendingStartTime,
   isMuted,
+  isDocumentPictureInPicture,
   isPrivacyMode,
   isSeriesMode,
   ladaDisabledReason,
@@ -420,6 +423,7 @@ export function PlayerControlBar({
             hasCurrentVideo={hasCurrentVideo}
             isCinemaMode={isCinemaMode}
             isCasting={isCasting}
+            isDocumentPictureInPicture={isDocumentPictureInPicture}
             isPrivacyMode={isPrivacyMode}
             normalizedVideoRotation={normalizedVideoRotation}
             showStartFromHighEnergy={homeMediaMode === "special"}

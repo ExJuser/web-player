@@ -12,6 +12,13 @@
  * 它们与主题无关，作用是保证按钮和状态字在任何画面上都读得清。
  */
 
+/* 小窗自己的 document 没有主窗口的全局重置：默认 body 有 8px 外边距，会把画面挤出可视区。 */
+.document-pip-body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-canvas);
+}
+
 .document-pip-shell {
   /*
    * 画面叠层的固定配色（不跟主题走，因为视频画面本身与主题无关）。
