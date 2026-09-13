@@ -327,12 +327,33 @@ export async function openDocumentPictureInPictureWindow(
     }
   };
 
+  /**
+   * 小窗留在画面元素上的原生监听器。
+   *
+   * 这块 `<video>` 不是"窗口关掉就跟小窗一起消失"的东西：关窗后它会被还给主窗口继续用。
+   * 监听器若留着，主窗口的 React `onClick` 之外还会再触发一次这里的 `onTogglePlay`，
+   * 一次点击 toggle 两次（`play()` 又把 `paused` 置回 true），表现正是
+   * "退出画中画、回到播放器后点画面恢复不了播放"；`play`/`pause`/`volumechange`
+   * 那几个还会往已经关掉的窗口 DOM 上写状态。所以收尾时必须逐个拆掉，
+   * 重开小窗时再重新挂一份（否则每开关一次就多叠一层，问题随次数放大）。
+   */
+  const videoListeners: Array<[string, EventListener]> = [];
+  const listenVideo = (type: string, handler: EventListener) => {
+    video.addEventListener(type, handler);
+    videoListeners.push([type, handler]);
+  };
+  const releaseVideoListeners = () => {
+    for (const [type, handler] of videoListeners) video.removeEventListener(type, handler);
+    videoListeners.length = 0;
+  };
+
   /** 收尾只做一次：把画面还给主窗口，并让 React 复位状态（pagehide 与主动关窗都会走到这里）。 */
   const finalize = (reason: "manual" | "unmounted") => {
     if (finalized) return;
     finalized = true;
     closed = true;
     stopTimers();
+    releaseVideoListeners();
     restoreVideo();
     options.onClose(reason);
   };
@@ -389,11 +410,12 @@ export async function openDocumentPictureInPictureWindow(
   muteButton.addEventListener("click", () => options.onToggleMute());
   returnButton.addEventListener("click", () => options.onReturnToPlayer());
   closeButton.addEventListener("click", () => close());
-  video.addEventListener("click", () => options.onTogglePlay());
-  video.addEventListener("play", renderControls);
-  video.addEventListener("pause", renderControls);
-  video.addEventListener("ended", renderControls);
-  video.addEventListener("volumechange", renderControls);
+  // 挂在画面元素上的监听器统一走 `listenVideo`：关窗时只有注册过的那些能被拆掉。
+  listenVideo("click", () => options.onTogglePlay());
+  listenVideo("play", renderControls);
+  listenVideo("pause", renderControls);
+  listenVideo("ended", renderControls);
+  listenVideo("volumechange", renderControls);
   volumeSlider.addEventListener("input", () => options.onVolumeChange(Number(volumeSlider.value)));
   progress.addEventListener("input", () => {
     const duration = video.duration;

@@ -106,6 +106,34 @@ test("MediaSession 补齐浏览器侧的画中画动作", () => {
 });
 
 test("控制器状态与宿主窗口消失时会复位，避免留下过期状态", () => {
-  assert.match(controllerHookSource, /if \(isWindowOpen && !host\.documentPictureInPicture\?\.window\)/);
+  // 窗口是在"打开之后"才被关掉的，只在打开那一刻查一次等于没查：小窗开着期间要持续复查。
+  assert.match(controllerHookSource, /if \(!isWindowOpen\) return;/);
+  assert.match(
+    controllerHookSource,
+    /const teardownIfWindowGone = \(\) => \{\s*if \(host\.documentPictureInPicture\?\.window\) return;/,
+  );
+  assert.match(controllerHookSource, /window\.setInterval\(teardownIfWindowGone, documentWindowWatchIntervalMilliseconds\)/);
+  assert.match(controllerHookSource, /window\.clearInterval\(timer\)/);
+  // 复位不能只是把控制器丢掉：画面那会儿还在小窗的 document 里，丢掉引用就没人把它还给
+  // 主窗口，播放器这侧永远没有画面、点播放也恢复不了。
+  assert.match(
+    controllerHookSource,
+    /controllerRef\.current = null;\s*isOpeningRef\.current = false;\s*setIsWindowOpen\(false\);\s*controller\?\.teardown\(\);/,
+  );
   assert.match(controllerHookSource, /if \(resolvePictureInPictureWindowMode\(window\) !== "document"\) return false;/);
+});
+
+test("小窗关掉后必须拆掉挂在画面元素上的监听器", () => {
+  // 这块 <video> 关窗后会被还给主窗口继续用，不是"跟小窗一起消失"的东西：监听器留着就是
+  // 第二份点击/播放处理，和主窗口的 React onClick 叠成"一次点击 toggle 两次"——
+  // 表现正是"退出画中画、回到播放器后点画面无法恢复播放"，而且每开关一次小窗就多叠一层。
+  assert.match(controllerSource, /const listenVideo = \(type: string, handler: EventListener\) => \{/);
+  assert.match(controllerSource, /const releaseVideoListeners = \(\) => \{/);
+  assert.match(controllerSource, /listenVideo\("click", \(\) => options\.onTogglePlay\(\)\)/);
+  assert.match(controllerSource, /listenVideo\("play", renderControls\)/);
+  // 所有挂在 video 上的监听器都必须经过 listenVideo，否则收尾拆不掉。
+  assert.equal((controllerSource.match(/video\.addEventListener\(/g) ?? []).length, 1);
+  assert.equal((controllerSource.match(/video\.removeEventListener\(/g) ?? []).length, 1);
+  // 收尾顺序：先拆监听器，再把画面还给主窗口（还回去之后元素就回到 React 的事件体系里）。
+  assert.match(controllerSource, /stopTimers\(\);\s*releaseVideoListeners\(\);\s*restoreVideo\(\);/);
 });

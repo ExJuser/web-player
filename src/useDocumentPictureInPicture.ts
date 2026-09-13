@@ -22,6 +22,14 @@ export type DocumentPictureInPictureOptions = Omit<
   onNotice: (message: string) => void;
 };
 
+/**
+ * 小窗开着时复查"宿主窗口还在不在"的间隔。
+ *
+ * `pagehide` 是主路径，这个复查只是兜底（浏览器直接收走窗口时页面可能收不到事件），
+ * 因此间隔取一个"用户察觉不到、又不至于长时间卡在过期状态"的值。
+ */
+const documentWindowWatchIntervalMilliseconds = 1000;
+
 export type DocumentPictureInPictureApi = {
   isWindowOpen: boolean;
   /** 主窗口主题变化时同步到小窗；页面只在切换主题时调用。 */
@@ -55,14 +63,26 @@ export function useDocumentPictureInPicture(
   optionsRef.current = options;
 
   useEffect(() => {
+    if (!isWindowOpen) return;
     const host = window as Window & { documentPictureInPicture?: { window?: unknown } | null };
     // 用户从浏览器界面直接关掉小窗（或窗口被系统收走）时页面未必收到 pagehide，
     // 用"宿主里的 window 没了"做兜底复位，避免留下"状态显示还在画中画、按一下却没反应"。
-    if (isWindowOpen && !host.documentPictureInPicture?.window) {
+    //
+    // 两处讲究：一是窗口是在"打开之后"才被关掉的，只在打开那一刻查一次等于没查，得持续复查；
+    // 二是复位不能只是把控制器丢掉——画面那会儿还在小窗的 document 里（搬回主窗口是收尾做的），
+    // 丢掉引用就再没人把它还回来，播放器这侧永远没有画面、点播放也恢复不了。
+    // 所以照 teardown 走一遍：拆掉挂在画面上的监听器、把画面送回主窗口、由 React 复位状态。
+    const teardownIfWindowGone = () => {
+      if (host.documentPictureInPicture?.window) return;
+      const controller = controllerRef.current;
       controllerRef.current = null;
       isOpeningRef.current = false;
       setIsWindowOpen(false);
-    }
+      controller?.teardown();
+    };
+    teardownIfWindowGone();
+    const timer = window.setInterval(teardownIfWindowGone, documentWindowWatchIntervalMilliseconds);
+    return () => window.clearInterval(timer);
   }, [isWindowOpen]);
 
   const close = useCallback(() => {
