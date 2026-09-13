@@ -20,7 +20,8 @@ test("清理页头不再自己放「返回首页」——整页视图的回家�
   assert.match(header, /重新扫描媒体库/);
   assert.doesNotMatch(header, /<p[ >]/, "页头不要再加解释段落：会删什么、不会删什么已经由分类名、风险提示和确认弹窗说清楚了");
   assert.doesNotMatch(sectionSource, /onGoHome/, "没人用的回家 prop 不要留在组件签名里");
-  assert.doesNotMatch(sectionSource, /ArrowLeft/, "返回按钮的图标导入也要一起清掉");
+  // 只查图标导入：键盘方向键也写着 "ArrowLeft"，不能整文件匹配这个词。
+  assert.doesNotMatch(sectionSource, /import \{[^}]*ArrowLeft[^}]*\} from "lucide-react"/, "返回按钮的图标导入也要一起清掉");
 
   // 顶栏那一个必须还在：它一没，整页视图（看图/探索/清理…）就都没有回家的入口了。
   assert.match(topBarSource, /className="secondary-button top-home-button"[\s\S]{0,160}onClick=\{onShowHome\}/);
@@ -124,4 +125,29 @@ test("预览画面区吃满面板高度，并提供整屏放大", () => {
   assert.match(previewSource, /\{canShowMedia \? \(/);
   assert.match(previewSource, /className="library-cleanup-zoom-dialog"/);
   assert.match(cleanupStyles, /\.library-cleanup-zoom-media\s*\{[^}]*object-fit:\s*contain;[^}]*\}/s);
+});
+
+test("清单 / 预览可拖拽分栏：宽度走 CSS 变量，窄屏隐藏分隔条", () => {
+  assert.match(
+    cleanupStyles,
+    /\.library-cleanup-content\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 12px minmax\(0, var\(--cleanup-preview-width/s,
+    "三列：清单 / 拖拽列 / 预览",
+  );
+  assert.match(sectionSource, /"--cleanup-preview-width": `\$\{previewWidth\}px`/);
+  assert.match(sectionSource, /className=\{`library-cleanup-preview-resizer\$\{isPreviewResizing \? " is-dragging" : ""\}`\}/);
+  assert.match(sectionSource, /onPointerDown=\{handlePreviewResizePointerDown\}/);
+  assert.match(sectionSource, /onKeyDown=\{handlePreviewResizeKeyDown\}/, "键盘也要能调宽度");
+  assert.match(sectionSource, /writeCleanupPreviewWidth\(typeof window === "undefined" \? null : window\.localStorage, current\)/, "松手才落盘");
+  assert.match(
+    cleanupStyles,
+    /@media \(max-width: 1080px\)\s*\{[\s\S]*?\.library-cleanup-preview-resizer\s*\{\s*display:\s*none;\s*\}/,
+    "上下堆叠时没有分栏可拖",
+  );
+  assert.match(cleanupStyles, /@media \(max-width: 1080px\)\s*\{[\s\S]*?\.library-cleanup-content\s*\{[^}]*row-gap:\s*12px;[^}]*\}/);
+});
+
+test("预览面板两个动作按钮均分一行并居中", () => {
+  assert.match(cleanupStyles, /\.library-cleanup-preview-actions\s*\{[^}]*justify-content:\s*center;[^}]*\}/s);
+  assert.match(cleanupStyles, /\.library-cleanup-preview-actions > button\s*\{[^}]*flex:\s*1 1 0;[^}]*\}/s);
+  assert.match(previewSource, /<div className="library-cleanup-preview-actions">/);
 });

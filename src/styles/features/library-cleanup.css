@@ -289,12 +289,46 @@
   color: var(--color-text-muted);
 }
 
+/* 三列：清单 / 拖拽分隔条 / 预览。预览宽度由 --cleanup-preview-width 控制（拖拽时只改它）。 */
 .library-cleanup-content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) 12px minmax(0, var(--cleanup-preview-width, 380px));
+  gap: 0;
   min-height: 0;
   flex: 1;
+}
+
+/* 拖拽分隔条：平时只有一条细线，悬停/聚焦/拖动时才显形。 */
+.library-cleanup-preview-resizer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+}
+
+.library-cleanup-preview-resizer::before {
+  content: "";
+  width: 2px;
+  height: 56px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  transition: background 120ms ease-out;
+}
+
+.library-cleanup-preview-resizer:hover::before,
+.library-cleanup-preview-resizer:focus-visible::before,
+.library-cleanup-preview-resizer.is-dragging::before {
+  background: var(--library-cleanup-line-strong);
+}
+
+.library-cleanup-preview-resizer:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--radius-pill);
 }
 
 .library-cleanup-list {
@@ -580,10 +614,17 @@
   word-break: break-all;
 }
 
+/* 两个动作均分一行并居中：既不靠左堆一起，也不一个宽一个窄。 */
 .library-cleanup-preview-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
+}
+
+.library-cleanup-preview-actions > button {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .library-cleanup-preview-copy {
@@ -1001,6 +1042,13 @@
 
   .library-cleanup-content {
     grid-template-columns: minmax(0, 1fr);
+    /* 桌面端的列间距由中间的拖拽列提供，堆叠后要自己补回来。 */
+    row-gap: 12px;
+  }
+
+  /* 上下堆叠后没有左右分栏可拖，宽度偏好也不再生效。 */
+  .library-cleanup-preview-resizer {
+    display: none;
   }
 
   .library-cleanup-nav {

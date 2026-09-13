@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { RefreshCw } from "lucide-react";
 
 import { LibraryCleanupActionBar } from "./LibraryCleanupActionBar";
@@ -8,6 +8,14 @@ import { LibraryCleanupList } from "./LibraryCleanupList";
 import { LibraryCleanupPreview } from "./LibraryCleanupPreview";
 import { LibraryCleanupResultPanel } from "./LibraryCleanupResultPanel";
 import { ControlSelect } from "./ControlSelect";
+import {
+  clampCleanupPreviewWidth,
+  cleanupPreviewWidthDefault,
+  cleanupPreviewWidthFromDrag,
+  cleanupPreviewWidthLimit,
+  readCleanupPreviewWidth,
+  writeCleanupPreviewWidth,
+} from "./cleanupPreviewWidth";
 import { describeMediaScanProgress } from "./mediaRootScanCache";
 import {
   cleanupSortOptions,
@@ -65,6 +73,68 @@ export function LibraryCleanupSection({
   }, [previewItem]);
 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+
+  // 「清单 / 预览」的分栏宽度：拖中间那条分隔条，松手存 localStorage（纯 UI 便利数据）。
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const [previewWidth, setPreviewWidth] = useState(
+    () => readCleanupPreviewWidth(typeof window === "undefined" ? null : window.localStorage)
+      ?? cleanupPreviewWidthDefault,
+  );
+  const previewWidthRef = useRef(previewWidth);
+  useEffect(() => { previewWidthRef.current = previewWidth; }, [previewWidth]);
+  const [isPreviewResizing, setIsPreviewResizing] = useState(false);
+
+  const previewWidthLimit = () => cleanupPreviewWidthLimit(
+    contentRef.current?.getBoundingClientRect().width ?? 0,
+  );
+
+  // 窗口变窄后旧宽度可能把清单挤没：按当前容器重新夹一次（不写回偏好，用户拖回去就行）。
+  useEffect(() => {
+    const handleResize = () => {
+      const limit = previewWidthLimit();
+      setPreviewWidth((previous) => Math.min(previous, limit));
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  const handlePreviewResizePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    // 窄屏是上下堆叠，没有左右分栏可拖。
+    if (event.button !== 0 || window.innerWidth <= 1080) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const startWidth = previewWidthRef.current;
+    const startX = event.clientX;
+    const limit = previewWidthLimit();
+    let current = startWidth;
+    setIsPreviewResizing(true);
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      current = cleanupPreviewWidthFromDrag(startWidth, moveEvent.clientX - startX, limit);
+      setPreviewWidth(current);
+    };
+    const handlePointerUp = () => {
+      document.removeEventListener("pointermove", handlePointerMove);
+      document.removeEventListener("pointerup", handlePointerUp);
+      setIsPreviewResizing(false);
+      // 只在松手时落盘，拖动过程中不反复写 localStorage。
+      writeCleanupPreviewWidth(typeof window === "undefined" ? null : window.localStorage, current);
+    };
+
+    document.addEventListener("pointermove", handlePointerMove);
+    document.addEventListener("pointerup", handlePointerUp, { once: true });
+  };
+
+  const handlePreviewResizeKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    // 左方向键 = 把分隔条往左拖 = 预览变宽。
+    const step = event.shiftKey ? 64 : 16;
+    const delta = event.key === "ArrowLeft" ? step : event.key === "ArrowRight" ? -step : 0;
+    if (!delta) return;
+    event.preventDefault();
+    const next = clampCleanupPreviewWidth(previewWidthRef.current + delta, previewWidthLimit());
+    setPreviewWidth(next);
+    writeCleanupPreviewWidth(typeof window === "undefined" ? null : window.localStorage, next);
+  };
 
   const scanDescription = describeMediaScanProgress(scanProgress);
   const summary = inventory?.summary;
@@ -200,7 +270,12 @@ export function LibraryCleanupSection({
             {selectedSummary.loading ? <span className="library-cleanup-toolbar-note">正在统计已选…</span> : null}
           </div>
 
-          <div className="library-cleanup-content">
+          <div
+            className="library-cleanup-content"
+            ref={contentRef}
+            // 预览列宽度走 CSS 变量：拖拽只改这一个值，不把宽度散到各处样式里。
+            style={{ "--cleanup-preview-width": `${previewWidth}px` } as CSSProperties}
+          >
             <LibraryCleanupList
               items={items}
               byRoot={summary?.byRoot ?? []}
@@ -224,6 +299,15 @@ export function LibraryCleanupSection({
               onToggleItem={actions.toggleItem}
               onPreview={actions.setPreviewItem}
               onCopyPath={(item) => { void actions.copyPath(item); }}
+            />
+            {/* 拖动改「清单 / 预览」宽度；窄屏上下堆叠时 CSS 会把它藏掉，键盘也能用方向键调。 */}
+            <button
+              className={`library-cleanup-preview-resizer${isPreviewResizing ? " is-dragging" : ""}`}
+              type="button"
+              aria-label="拖动调整预览宽度"
+              title="拖动调整预览宽度（方向键也能调）"
+              onPointerDown={handlePreviewResizePointerDown}
+              onKeyDown={handlePreviewResizeKeyDown}
             />
             <LibraryCleanupPreview
               item={previewItem}
