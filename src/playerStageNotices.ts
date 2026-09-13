@@ -53,6 +53,36 @@ export function describeCastNotice(input: { deviceName: string; videoName: strin
 }
 
 /**
+ * 画面区中央的"这个文件浏览器播不了"提示。
+ *
+ * 只在服务端确认容器根本不被浏览器解封装（`containerUndemuxable`，如 .flv/.avi/.wmv）时才给内容：
+ * 这种情况画面必然是黑的，把原因和可用的补救操作放在画面中央，和投屏/画中画提示同一套卡片。
+ *
+ * 编码层面的 `unsupported`（如 HEVC、10-bit）**不能**这样断言——用户机器上有可能真的能放
+ * （硬解或系统解码器），误报一张"播不了"的大卡片比不报更糟；那种情况只在影片信息的
+ * "播放兼容 / 编码"字段里如实标注，不占用画面区。
+ */
+export function describeUnplayableMediaNotice(input: {
+  videoName: string;
+  containerUndemuxable: boolean;
+  /** 已经生成过兼容 MP4 时画面能正常播，不能再盖一层"播不了"。 */
+  hasCompatibleMedia: boolean;
+  detail: string;
+  actionLabel: string;
+}): PlayerStageNoticeContent | null {
+  if (!input.containerUndemuxable || input.hasCompatibleMedia) return null;
+  const canRemux = Boolean(input.actionLabel);
+  return {
+    title: canRemux ? "此格式浏览器不能直接播放" : "此格式当前无法播放",
+    meta: input.videoName,
+    detail: input.detail || (canRemux
+      ? "内部编码本身可播，生成兼容 MP4 只换容器、不转码。"
+      : "需要先转码成 H.264 MP4 才能播放，当前版本不自动处理。"),
+    actionLabel: canRemux ? input.actionLabel : "",
+  };
+}
+
+/**
  * 判断当前页面里的画中画窗口是不是本播放器的 <video>。
  * 画中画元素可能是别的组件（多路播放等）放进去的，不能只看 document.pictureInPictureElement 存不存在。
  */

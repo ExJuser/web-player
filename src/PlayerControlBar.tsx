@@ -45,8 +45,8 @@ type PlayerControlBarProps = {
   castControl: ReactNode;
   currentVideoHasCompatibleMedia: boolean;
   compatibleMediaAction: { visible: boolean; disabled: boolean; canCreate: boolean; label: string };
-  compatibleMediaNote: string;
   isCompatibleMediaBusy: boolean;
+  isCompatibleMediaRepair: boolean;
   currentVideoHighlights: VideoHighlightSegment[];
   currentVideoHistory?: PlaybackHistory;
   currentVideoEditSegments: VideoEditSegment[];
@@ -161,8 +161,8 @@ export function PlayerControlBar({
   castControl,
   currentVideoHasCompatibleMedia,
   compatibleMediaAction,
-  compatibleMediaNote,
   isCompatibleMediaBusy,
+  isCompatibleMediaRepair,
   currentVideoHighlights,
   currentVideoHistory,
   currentVideoEditSegments,
@@ -363,8 +363,8 @@ export function PlayerControlBar({
           <PlayerOptionControls
             hasCompatibleMedia={currentVideoHasCompatibleMedia}
             compatibleMediaAction={compatibleMediaAction}
-            compatibleMediaNote={compatibleMediaNote}
             isCompatibleMediaBusy={isCompatibleMediaBusy}
+            isCompatibleMediaRepair={isCompatibleMediaRepair}
             hasCurrentVideo={hasCurrentVideo}
             holdPlaybackRate={holdPlaybackRate}
             holdRateOptions={holdRateOptions}

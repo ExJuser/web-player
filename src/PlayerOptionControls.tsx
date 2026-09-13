@@ -9,8 +9,9 @@ type PlaybackSourceChoice = "compatible" | "original";
 type PlayerOptionControlsProps = {
   hasCompatibleMedia: boolean;
   compatibleMediaAction: { visible: boolean; disabled: boolean; canCreate: boolean; label: string };
-  compatibleMediaNote: string;
   isCompatibleMediaBusy: boolean;
+  /** 文件本来能播、只是索引/时间戳要修——这才是播放设置该管的事。 */
+  isCompatibleMediaRepair: boolean;
   hasCurrentVideo: boolean;
   holdPlaybackRate: number;
   holdRateOptions: Array<{ value: number; label: string }>;
@@ -54,8 +55,8 @@ const subtitleFontWeightOptions: Array<{ value: SubtitleStylePreferences["fontWe
 export function PlayerOptionControls({
   hasCompatibleMedia,
   compatibleMediaAction,
-  compatibleMediaNote,
   isCompatibleMediaBusy,
+  isCompatibleMediaRepair,
   hasCurrentVideo,
   holdPlaybackRate,
   holdRateOptions,
@@ -113,21 +114,22 @@ export function PlayerOptionControls({
         <div className="player-options-popover" role="dialog" aria-label="更多播放设置">
           <strong>播放设置</strong>
           <div className="player-options-grid">
-            {!hasCompatibleMedia && compatibleMediaAction.visible ? (
+            {/* 只有「文件能播、只是索引/时间戳要修」才留在播放设置里；
+                「这个格式浏览器播不了」属于画面区状态，走 PlayerStageNotice，不在这里重复一份。 */}
+            {!hasCompatibleMedia && isCompatibleMediaRepair ? (
               <div className="player-compatible-create">
-                <span className="player-compatible-create-note">{compatibleMediaNote}</span>
-                {compatibleMediaAction.canCreate ? (
-                  <button
-                    className="secondary-button player-compatible-create-button"
-                    type="button"
-                    onClick={onCreateCompatibleMedia}
-                    disabled={!hasCurrentVideo || isCompatibleMediaBusy}
-                    title={compatibleMediaNote}
-                  >
-                    <RefreshCw size={16} aria-hidden="true" />
-                    {isCompatibleMediaBusy ? "正在生成..." : compatibleMediaAction.label || "生成兼容 MP4"}
-                  </button>
-                ) : null}
+                <span className="player-compatible-create-note">
+                  文件可以直接播放，但时间戳或索引可能让拖动、投屏进度不准：重新封装一次即可修复。
+                </span>
+                <button
+                  className="secondary-button player-compatible-create-button"
+                  type="button"
+                  onClick={onCreateCompatibleMedia}
+                  disabled={!hasCurrentVideo || isCompatibleMediaBusy}
+                >
+                  <RefreshCw size={16} aria-hidden="true" />
+                  {isCompatibleMediaBusy ? "正在生成..." : compatibleMediaAction.label || "生成修复 MP4"}
+                </button>
               </div>
             ) : null}
 

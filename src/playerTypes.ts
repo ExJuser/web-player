@@ -134,6 +134,8 @@ export type VideoPlayability = {
   reason: string;
   compatibleUrl?: string;
   container?: string;
+  /** 浏览器 <video> 根本不解封装这个容器（.flv/.avi/.wmv 等），与编码是否可播无关。 */
+  containerUndemuxable?: boolean;
   videoCodec?: string;
   audioCodec?: string;
   pixelFormat?: string;

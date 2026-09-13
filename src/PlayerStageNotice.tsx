@@ -7,12 +7,12 @@ type PlayerStageNoticeProps = {
   icon: ReactNode;
   meta?: string;
   title: string;
-  variant: "casting" | "picture-in-picture";
+  variant: "casting" | "picture-in-picture" | "unplayable";
   onAction?: () => void;
 };
 
 /**
- * 播放器画面被"搬走"时（投屏到电视、切进浏览器画中画）盖在画面区的提示卡。
+ * 播放器画面不能用时（投屏到电视、切进浏览器画中画、文件格式浏览器播不了）盖在画面区的提示卡。
  * 只做展示与一个可选操作，定时器、状态机都在各自的控制器里。
  */
 export function PlayerStageNotice({ actionLabel, detail, icon, meta, title, variant, onAction }: PlayerStageNoticeProps) {

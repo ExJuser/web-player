@@ -116,6 +116,16 @@ test("keeps MKV wording distinct from containers browsers cannot demux", () => {
   assert.doesNotMatch(mkv.playability.reason, /不能解封装/);
 });
 
+// 客户端靠 containerUndemuxable 决定"要不要在画面区说明此文件播不了"，
+// 所以这个字段在每条分支上都必须给出确定的布尔值，不能只在 remuxRecommended 分支存在。
+test("always reports whether the container can be demuxed by a browser", () => {
+  assert.equal(classifyMediaProbe(probe({ format: "flv" }), "a.flv").playability.containerUndemuxable, true);
+  assert.equal(classifyMediaProbe(probe({ format: "avi", audio: "mp3" }), "a.avi").playability.containerUndemuxable, true);
+  assert.equal(classifyMediaProbe(probe({ format: "asf", video: "vc1", audio: "wmapro" }), "a.wmv").playability.containerUndemuxable, true);
+  assert.equal(classifyMediaProbe(probe({ format: "matroska,webm" }), "a.mkv").playability.containerUndemuxable, false);
+  assert.equal(classifyMediaProbe(probe({ format: "mov,mp4,m4a,3gp,3g2,mj2" }), "a.mp4").playability.containerUndemuxable, false);
+});
+
 test("classifies WMV VC-1 and ASP as unsupported because the codec itself needs transcoding", () => {
   const vc1 = classifyMediaProbe(probe({ format: "asf", video: "vc1", audio: "wmapro" }), "Episode.wmv");
   const asp = classifyMediaProbe(probe({ format: "avi", video: "mpeg4", audio: "mp3" }), "Episode.avi");

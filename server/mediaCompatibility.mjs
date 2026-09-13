@@ -109,12 +109,19 @@ function normalizeMediaProbe(rawProbe) {
   };
 }
 
+function isUndemuxableContainer(probe) {
+  const names = Array.isArray(probe?.format?.names) ? probe.format.names : [];
+  return names.some((name) => undemuxableContainerNames.has(name));
+}
+
 function basePlayability(status, reason, probe) {
   const bitRate = probe?.video?.bitRate ?? probe?.format?.bitRate;
   return {
     status,
     reason,
     container: probe?.format?.name,
+    // 客户端要按这个字段决定"是否在画面区说明此文件播不了"，不能让前端再去猜容器或匹配文案。
+    containerUndemuxable: isUndemuxableContainer(probe),
     videoCodec: probe?.video?.codec,
     audioCodec: probe?.audio?.codec,
     pixelFormat: probe?.video?.pixelFormat,
@@ -219,7 +226,7 @@ export function classifyMediaProbe(rawProbe, fileName = "") {
   if (hasMp4CompatibleStreams) {
     // .mkv 在 Chromium 里通常能播（WebM 解封装器覆盖 Matroska），而 .flv/.avi/.wmv 是彻底不解封装，
     // 两者状态相同但原因不同，文案不能合并成一句，否则总有一种情况是被说错的。
-    const containerUndemuxable = probe.format.names.some((name) => undemuxableContainerNames.has(name));
+    const containerUndemuxable = isUndemuxableContainer(probe);
     return {
       probe,
       playability: basePlayability(

@@ -1,4 +1,4 @@
-import { Cast, PictureInPicture2 } from "lucide-react";
+import { Cast, FileWarning, PictureInPicture2 } from "lucide-react";
 import { useMemo, type Ref, type SyntheticEvent } from "react";
 
 import { AutoNextPromptCard } from "./AutoNextPromptCard";
@@ -7,7 +7,7 @@ import { PlayerFeedbackOverlays } from "./PlayerFeedbackOverlays";
 import { PlayerStageNotice } from "./PlayerStageNotice";
 import { PlayerStagePlaceholders } from "./PlayerStagePlaceholders";
 import { PlayerVideoElement } from "./PlayerVideoElement";
-import { describeCastNotice, describePictureInPictureNotice } from "./playerStageNotices";
+import { describeCastNotice, describePictureInPictureNotice, type PlayerStageNoticeContent } from "./playerStageNotices";
 import { describePictureInPictureModeLabel } from "./documentPipWindow";
 import { RocketLaunchEffect } from "./RocketLaunchEffect";
 import { TimelinePreviewTargets } from "./TimelinePreviewTargets";
@@ -49,6 +49,8 @@ type PlayerStageProps = {
   playbackRuntime: PlaybackRuntimeApi;
   selectedSubtitle: SubtitleItem | null;
   subtitleStyle: SubtitleStylePreferences;
+  /** 文件格式浏览器播不了时的画面区提示；为 null 表示不显示（详见 `describeUnplayableMediaNotice`）。 */
+  unplayableMediaNotice: PlayerStageNoticeContent | null;
   videoRef: Ref<HTMLVideoElement>;
   formatDanmakuLaneTop: (lane: number, laneCount: number, displayArea: DanmakuPreferences["displayArea"]) => string;
   getDanmakuLane: (comment: DanmakuComment, laneCount: number) => number;
@@ -61,6 +63,8 @@ type PlayerStageProps = {
   onPlay: () => void;
   onTimeUpdate: () => void;
   onTogglePlay: () => void;
+  /** 画面区提示卡上的"生成兼容 MP4"。 */
+  onCreateCompatibleMedia: () => void;
 };
 
 export function PlayerStage({
@@ -90,6 +94,7 @@ export function PlayerStage({
   playbackRuntime,
   selectedSubtitle,
   subtitleStyle,
+  unplayableMediaNotice,
   videoRef,
   formatDanmakuLaneTop,
   getDanmakuLane,
@@ -102,6 +107,7 @@ export function PlayerStage({
   onPlay,
   onTimeUpdate,
   onTogglePlay,
+  onCreateCompatibleMedia,
 }: PlayerStageProps) {
   const { currentTime, isPlaying } = usePlaybackSnapshot(playbackRuntime);
   const activeDanmakuComments = useMemo(() => {
@@ -168,6 +174,17 @@ export function PlayerStage({
             icon={<PictureInPicture2 size={34} />}
             {...pictureInPictureNotice}
             onAction={onExitPictureInPicture}
+          />
+        ) : null}
+
+        {/* 文件格式浏览器播不了：画面本来就是黑的，把原因与补救操作直接放在画面中央。
+            投屏时服务端会转码，所以投屏/画中画进行中让位给那两张卡片；隐私模式不打扰。 */}
+        {unplayableMediaNotice && !isCasting && !isPictureInPicture && !isPrivacyMode ? (
+          <PlayerStageNotice
+            variant="unplayable"
+            icon={<FileWarning size={34} />}
+            {...unplayableMediaNotice}
+            onAction={unplayableMediaNotice.actionLabel ? onCreateCompatibleMedia : undefined}
           />
         ) : null}
 

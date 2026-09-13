@@ -453,7 +453,12 @@ function withCompatibleMediaUrl(response, cached) {
 }
 
 function isUsableMediaProbeCache(value) {
-  return Boolean(value?.playability && typeof value.playability.canRemux === "boolean");
+  // 新增 containerUndemuxable 后旧缓存必须重探，否则画面区的"此文件播不了"提示永远不出现。
+  return Boolean(
+    value?.playability
+      && typeof value.playability.canRemux === "boolean"
+      && typeof value.playability.containerUndemuxable === "boolean",
+  );
 }
 
 // 客户端可预期错误消息 → HTTP 状态码（400 参数错误 / 404 资源不存在），

@@ -475,6 +475,7 @@ import { createPlaylistVideoGroups, resolvePlaylistGroupingSortMode, slicePlayli
 import { playlistThumbnailStore } from "./playlistThumbnailStore";
 import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
+import { describeUnplayableMediaNotice } from "./playerStageNotices";
 import { PlayerTopBar } from "./PlayerTopBar";
 import type { PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
@@ -3511,13 +3512,21 @@ export default function App() {
       : currentVideo.playability?.compatibleUrl
         ? "当前影片已经使用兼容 MP4。"
         : currentVideo.playability?.reason || "当前影片不需要生成兼容 MP4。";
-  // direct + canRemux 是「能播但索引/时间戳可能有问题」的修复场景，和「容器根本不能播」不是
-  // 同一件事，说明文案要分开；其余情况直接用探测出的一句话原因。
-  const compatibleMediaNote = compatibleMediaAction.canCreate
-    ? currentVideo?.playability?.status === "direct"
-      ? "文件可以直接播放，但时间戳或索引可能让拖动、投屏进度不准：重新封装一次即可修复。"
-      : currentVideo?.playability?.reason || "生成兼容 MP4 只换容器，不转码、不掉画质。"
-    : compatibleMediaDisabledReason;
+  // direct + canRemux 是「文件本来能播，只是索引/时间戳可能有问题」的维护动作：它属于播放设置，
+  // 和"这个格式根本播不了"不是同一件事（后者在画面区中央提示）。
+  const isCompatibleMediaRepair = compatibleMediaAction.canCreate && currentVideo?.playability?.status === "direct";
+  // 文件格式浏览器播不了（容器不解封装）时，提示与"生成兼容 MP4"按钮放在画面区中央，
+  // 和投屏/画中画提示同一套卡片——放进播放设置里等于把原因藏起来，用户只看到黑屏。
+  const unplayableMediaNotice = useMemo(
+    () => describeUnplayableMediaNotice({
+      videoName: currentVideo?.name ?? "",
+      containerUndemuxable: Boolean(currentVideo?.playability?.containerUndemuxable),
+      hasCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl),
+      detail: currentVideo?.playability?.reason ?? "",
+      actionLabel: compatibleMediaAction.label,
+    }),
+    [compatibleMediaAction.label, currentVideo],
+  );
   const highlightMontageDisabledReason = mediaProcessingTask
     ? "已有影片处理任务正在运行。"
     : !currentVideo
@@ -8977,6 +8986,7 @@ export default function App() {
             playbackRuntime={playbackRuntime}
             selectedSubtitle={selectedSubtitle}
             subtitleStyle={subtitleStyle}
+            unplayableMediaNotice={unplayableMediaNotice}
             videoRef={videoRef}
             formatDanmakuLaneTop={formatDanmakuLaneTop}
             getDanmakuLane={getDanmakuLane}
@@ -8989,6 +8999,7 @@ export default function App() {
             onPlay={handlePlay}
             onTimeUpdate={handleTimeUpdate}
             onTogglePlay={togglePlay}
+            onCreateCompatibleMedia={openCompatibleMediaCreateConfirm}
           />}
 
           {!isMultiViewOpen ? <PlayerControlBar
@@ -9012,8 +9023,8 @@ export default function App() {
             }
             currentVideoHasCompatibleMedia={currentVideoHasCompatibleMedia}
             compatibleMediaAction={compatibleMediaAction}
-            compatibleMediaNote={compatibleMediaNote}
             isCompatibleMediaBusy={Boolean(compatibleMediaVideoId)}
+            isCompatibleMediaRepair={isCompatibleMediaRepair}
             currentVideoHighlights={currentVideoHighlights}
             currentVideoHistory={currentVideo ? progressStore[currentVideo.id]?.history : undefined}
             currentVideoEditSegments={currentVideoEditSegments}
