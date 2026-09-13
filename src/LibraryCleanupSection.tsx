@@ -115,6 +115,10 @@ export function LibraryCleanupSection({
       </header>
 
       <div className="library-cleanup-status">
+        {/* 首屏还没有清单时状态条也得说人话，不能是一条空框。 */}
+        {!inventory && isLoading ? (
+          <span className="library-cleanup-status-item">正在加载清单…</span>
+        ) : null}
         {scanDescription && controller.isScanning ? (
           <span className="library-cleanup-status-item">{scanDescription.statusText}：{scanDescription.meta}</span>
         ) : null}
@@ -199,6 +203,7 @@ export function LibraryCleanupSection({
             <LibraryCleanupList
               items={items}
               byRoot={summary?.byRoot ?? []}
+              isLoading={isLoading}
               pagination={pagination}
               pageSize={pageSize}
               pageSizeOptions={pageSizeOptions}

@@ -120,6 +120,17 @@
   flex: 1;
 }
 
+/* 两列都写死落位：首屏清单还没到时左侧导航整个不渲染，
+   靠自动排布会把主区塞进 260px 的第一列（预览面板再溢出，整页塌成一团）。
+   窄屏的单列布局在下面 @media 里显式还原成 auto。 */
+.library-cleanup-nav {
+  grid-column: 1;
+}
+
+.library-cleanup-main {
+  grid-column: 2;
+}
+
 /* —— 分类导航 —— */
 
 .library-cleanup-nav {
@@ -928,6 +939,12 @@
   .library-cleanup-body {
     grid-template-columns: minmax(0, 1fr);
     overflow: auto;
+  }
+
+  /* 单列布局下必须还原列位，否则 grid-column: 2 会凭空多出一列。 */
+  .library-cleanup-nav,
+  .library-cleanup-main {
+    grid-column: auto;
   }
 
   .library-cleanup-content {

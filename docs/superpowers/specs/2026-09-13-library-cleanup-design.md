@@ -415,6 +415,7 @@ useLibraryCleanupPage(): {
 
 - 底部动作条常驻显示「已选 N 个 · 预计释放 X」;N=0 时禁用删除并给出 `disabledReason`。
 - 动作条高度必须与「选了几个」无关:底部槽位(`.library-cleanup-action-foot`)无条件渲染一行,进度条 / 统计失败 / `disabledReason` 三者轮流复用它,摘要的两行都用 `nowrap + ellipsis`。否则勾选/取消时动作条一高一矮,上面的清单会上下抖动。
+- 首屏清单还没到时左侧分类导航整个不渲染,所以 `.library-cleanup-body` 两列写死落位(`.library-cleanup-nav { grid-column: 1 }` / `.library-cleanup-main { grid-column: 2 }`,窄屏单列布局显式还原 `auto`);否则主区会被自动排布塞进 260px 的第一列,预览面板再溢出,整页挤成一团。空列表在加载中显示「正在加载清单…」,不冒充「当前筛选条件下没有库外文件」。
 - 二次确认弹窗内容:
   - 内容必须来自 `/cleanup/prepare` 返回的 `confirmationId` 快照,不由客户端对当前页估算;
   - 按类别的 `count · 体积` 明细;

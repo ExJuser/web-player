@@ -14,6 +14,8 @@ import type { CleanupRootSummary } from "./libraryCleanup";
 type LibraryCleanupListProps = {
   items: CleanupItem[];
   byRoot: CleanupRootSummary[];
+  /** 清单还在路上：空列表这时显示"正在加载"，不能报"当前筛选条件下没有库外文件"。 */
+  isLoading: boolean;
   pagination: { page: number; pageCount: number; start: number; end: number };
   pageSize: number;
   pageSizeOptions: Array<{ value: number; label: string }>;
@@ -38,6 +40,7 @@ function itemKey(item: { rootId: string; relativePath: string }) {
 export function LibraryCleanupList({
   items,
   byRoot,
+  isLoading,
   pagination,
   pageSize,
   pageSizeOptions,
@@ -60,7 +63,9 @@ export function LibraryCleanupList({
   if (!total) {
     return (
       <div className="library-cleanup-list">
-        <div className="empty-list compact">当前筛选条件下没有库外文件。</div>
+        <div className="empty-list compact">
+          {isLoading ? "正在加载清单…" : "当前筛选条件下没有库外文件。"}
+        </div>
       </div>
     );
   }

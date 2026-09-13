@@ -7,6 +7,7 @@ const topBarSource = await readFile(new URL("../src/PlayerTopBar.tsx", import.me
 const actionBarSource = await readFile(new URL("../src/LibraryCleanupActionBar.tsx", import.meta.url), "utf8");
 const appSource = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
 const pageSource = await readFile(new URL("../src/useLibraryCleanupPage.ts", import.meta.url), "utf8");
+const listSource = await readFile(new URL("../src/LibraryCleanupList.tsx", import.meta.url), "utf8");
 const cleanupStyles = await readFile(new URL("../src/styles/features/library-cleanup.css", import.meta.url), "utf8");
 
 test("清理页头不再自己放「返回首页」——整页视图的回家入口由顶栏统一提供", () => {
@@ -83,4 +84,20 @@ test("复制路径的结果用右下角全局提示条回话", () => {
   assert.match(pageSource, /onNotice\("浏览器不允许写入剪贴板，请手动复制。", "warning"\)/);
   // App 把全局提示条（.app-notice）交给清理页，复制反馈不会去改播放器的占位文案。
   assert.match(appSource, /onNotice=\{notify\}/);
+});
+
+test("首屏还没有清单时布局不塌：主区写死第二列，空态说「正在加载」", () => {
+  // 清单没到时左侧导航整个不渲染，靠自动排布会把主区塞进 260px 的第一列（整页挤成一团）。
+  assert.match(cleanupStyles, /\.library-cleanup-nav\s*\{\s*grid-column:\s*1;\s*\}/);
+  assert.match(cleanupStyles, /\.library-cleanup-main\s*\{\s*grid-column:\s*2;\s*\}/);
+  assert.match(
+    cleanupStyles,
+    /@media \(max-width: 1080px\)\s*\{[\s\S]*?\.library-cleanup-nav,\s*\.library-cleanup-main\s*\{\s*grid-column:\s*auto;\s*\}/,
+    "单列布局要还原列位，否则 grid-column: 2 会凭空多一列",
+  );
+
+  // 「正在加载」不能显示成「当前筛选条件下没有库外文件」（那是两句不同的话）。
+  assert.match(sectionSource, /isLoading=\{isLoading\}/);
+  assert.match(sectionSource, /!inventory && isLoading \? \(/);
+  assert.match(listSource, /isLoading \? "正在加载清单…" : "当前筛选条件下没有库外文件。"/);
 });
