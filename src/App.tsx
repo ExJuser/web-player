@@ -2290,6 +2290,9 @@ export default function App() {
         tagDialogDraft.commitActors();
       }
       setTagMessage("");
+      // 弹窗一关就没有别的回执了：保存成功必须说一声，否则用户分不清"保存成功"和"点空了"。
+      const savedParts = [hasTagChanges ? "标签" : "", hasActorChanges ? "演员" : ""].filter(Boolean);
+      if (savedParts.length) setMessage(`已保存《${tagEditorVideo.name}》的${savedParts.join("与")}。`);
       setTagInput("");
       setIsTagInputActor(false);
       setTagMergePrompt(null);
@@ -2309,6 +2312,7 @@ export default function App() {
     setActorTagDefinitions,
     setTagInput,
     setTagMessage,
+    setMessage,
     setTagMergePrompt,
     setIsTagInputActor,
     setVideoActorOverrides,
@@ -5887,6 +5891,30 @@ export default function App() {
     await appShellRef.current?.requestFullscreen();
   }, []);
 
+  /**
+   * 播放器提示条要让开常驻播放控制条：高度只能实测，写死一个数必然在某个布局下压住控件——
+   * 桌面两行约 80px，窄屏 control-row 变成两行网格、按钮 44px 能到 150px 以上，收起播放列表
+   * 让画面变窄还会再换行。量到的值写到 CSS 变量上，由 .app-notice.is-player-stage 消费。
+   * 收起状态（.controls-hidden）控制条只有 5px，这个值不能采信，否则提示条会在指针划过时
+   * 跟着控制条上下跳、关闭按钮追不上。
+   */
+  useEffect(() => {
+    const bar = controlBarRef.current;
+    if (!bar || typeof ResizeObserver === "undefined") return undefined;
+    let appliedHeight = 0;
+    const updateControlBarHeight = () => {
+      if (bar.closest(".player-frame")?.classList.contains("controls-hidden")) return;
+      const height = Math.round(bar.getBoundingClientRect().height);
+      if (height < 40 || Math.abs(height - appliedHeight) < 1) return;
+      appliedHeight = height;
+      document.documentElement.style.setProperty("--player-control-bar-height", `${height}px`);
+    };
+    updateControlBarHeight();
+    const observer = new ResizeObserver(updateControlBarHeight);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [isMultiViewOpen]);
+
   useEffect(() => {
     if (isFullscreen || isPlaylistCollapsed || activeView !== "player") {
       setAdaptiveColumns(null);
@@ -7169,7 +7197,9 @@ export default function App() {
     const resumePlayback = privacyResumePlaybackRef.current;
     privacyResumePlaybackRef.current = null;
     setIsPrivacyMode(false);
-    setMessage(currentVideo ? "已恢复播放界面" : "选择一个本地文件夹开始播放");
+    // 隐私模式的提示条会被下面的渲染条件挡掉（提示里可能带片名），退出这一下必须点名"已退出"，
+    // 否则用户只看到画面变了、不知道刚才那条模式已经关掉。
+    setMessage(currentVideo ? "已退出隐私模式，画面已恢复。" : "已退出隐私模式，选择一个本地文件夹开始播放。");
     focusPlayer();
     if (currentVideo && resumePlayback?.videoId === currentVideo.id && resumePlayback.shouldResume) {
       window.setTimeout(() => {
@@ -7198,6 +7228,7 @@ export default function App() {
     fullscreenRef: appShellRef,
     setMessage,
     setVideoRotation,
+    videoRotation,
     videoRef,
   });
 
@@ -8037,30 +8068,33 @@ export default function App() {
     message,
   });
   const currentVideoPlayabilityMessage = currentVideo?.playability?.performanceWarning ?? "";
+  // 复制类动作是"点完就该有结果"的离散反馈，走全局提示条（播放器视图里贴画面左下角）：
+  // 以前吐在画面正中的 900ms OSD 会正好挡住刚复制的那块画面，且和"未识别到番号"这类
+  // 需要读一句的失败原因共用同一种一闪而过的样式。
   const copyCurrentVideoAvid = async () => {
     if (!currentVideo) return;
     const avid = extractFilenameAvid(currentVideo.name);
     if (!avid) {
-      showPlayerOverlayFeedback("未识别到番号");
+      setMessage("这段文件名里没有可识别的番号。", "warning");
       return;
     }
     try {
       await navigator.clipboard.writeText(avid);
-      showPlayerOverlayFeedback(`已复制番号：${avid}`);
+      setMessage(`已复制番号：${avid}`);
     } catch {
-      showPlayerOverlayFeedback("复制番号失败，请检查剪贴板权限");
+      setMessage("复制番号失败，请检查剪贴板权限。", "warning");
     }
   };
   const copyCurrentVideoActorName = async () => {
     if (!currentVideoActorName) {
-      showPlayerOverlayFeedback("当前影片没有唯一的演员数据");
+      setMessage("当前影片没有唯一的演员数据，无法复制。", "warning");
       return;
     }
     try {
       await navigator.clipboard.writeText(currentVideoActorName);
-      showPlayerOverlayFeedback(`已复制演员名：${currentVideoActorName}`);
+      setMessage(`已复制演员名：${currentVideoActorName}`);
     } catch {
-      showPlayerOverlayFeedback("复制演员名失败，请检查剪贴板权限");
+      setMessage("复制演员名失败，请检查剪贴板权限。", "warning");
     }
   };
   const isCurrentHighEnergyMarkPending = pendingHighEnergyStart?.videoId === currentVideo?.id;
@@ -8241,11 +8275,12 @@ export default function App() {
     setVideoHighlights(nextStore);
     try {
       await savePlayerVideoHighlights(video.id, nextHighlights);
-      showPlayerOverlayFeedback("已调整高能片段边界");
+      // 成功与失败走同一条通道：以前成功只在画面正中闪 900ms、失败才进提示条，口径不一致。
+      setMessage(`已调整高能片段边界：${formatTime(range.start)} - ${formatTime(range.end)}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "调整高能片段边界失败。", "error");
     }
-  }, [currentVideo, setMessage, showPlayerOverlayFeedback]);
+  }, [currentVideo, formatTime, setMessage]);
 
   const adjustCurrentVideoEditSegmentRange = useCallback(async (segmentId: string, range: { start: number; end: number }) => {
     const video = currentVideo;
@@ -8263,11 +8298,11 @@ export default function App() {
     setVideoEditSegments(nextStore);
     try {
       await savePlayerVideoEditSegments(video.id, nextSegments);
-      showPlayerOverlayFeedback("已调整剪辑片段边界");
+      setMessage(`已调整剪辑片段边界：${formatTime(range.start)} - ${formatTime(range.end)}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "调整剪辑片段边界失败。", "error");
     }
-  }, [currentVideo, setMessage, showPlayerOverlayFeedback]);
+  }, [currentVideo, formatTime, setMessage]);
 
   // 挂机不渲染常驻音量滑块，靠画面滚轮与音量快捷键（跟随用户配置，默认 ↑/↓）调节。
   const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, homeMediaMode, showHomeView, shortcuts);
@@ -8458,7 +8493,13 @@ export default function App() {
     loadSubtitleSummary: () => { void loadSubtitleSummary(); },
     askSubtitleQuestion: () => { void askSubtitleQuestion(); },
     loadProgressRecap: () => { void loadProgressRecap(); },
-    toggleDanmaku: () => replaceDanmakuPreferences({ ...danmakuPreferences, enabled: !danmakuPreferences.enabled }),
+    // 开/关弹幕是纯开关，画面上只多了几行字，不给提示条用户会以为没生效；
+    // danmakuMessage 只在弹幕弹窗里显示，弹窗关着的时候等于没有反馈。
+    toggleDanmaku: () => {
+      const nextEnabled = !danmakuPreferences.enabled;
+      replaceDanmakuPreferences({ ...danmakuPreferences, enabled: nextEnabled });
+      setMessage(nextEnabled ? "已开启弹幕。" : "已关闭弹幕。");
+    },
     openDanmakuDialog: () => setIsDanmakuDialogOpen(true),
     removeDanmakuMatch: () => { void removeDanmakuMatch(); },
     markHighEnergySegment: () => { void markCurrentHighEnergySegment(); },
@@ -8689,10 +8730,13 @@ export default function App() {
         />
 
         {/* 全局提示条是固定浮层（见 .app-notice），不参与布局流——之前挂在顶栏下方的信息轨里，
-            出现/消失会把整页内容推下去再弹回来。只在非播放器视图渲染：播放器帧高度是固定值
-            （--player-frame-height），看图沉浸式阅读也要求不保留额外占位。 */}
-        {appNotice && isNonPlayerViewVisible && !isPhotoImmersive ? (
-          <div className={`app-notice is-${appNotice.tone}`} role="status" aria-live="polite">
+            出现/消失会把整页内容推下去再弹回来。整页视图贴视口右下角；播放器视图改贴画面左下角
+            （右下角是侧边播放列表的底栏，会被挡住分页和每页数量）并抬到播放控制条上方，
+            见 .app-notice.is-player-stage。两条例外不显示：看图沉浸式阅读要求不留浮层，
+            隐私模式下的提示会带上片名。全屏元素是 .app-shell 本身，所以在这一层渲染的
+            fixed 提示条在全屏里照样可见，不需要再挂进 .player-frame。 */}
+        {appNotice && (isNonPlayerViewVisible ? !isPhotoImmersive : !isPrivacyMode) ? (
+          <div className={`app-notice is-${appNotice.tone}${isNonPlayerViewVisible ? "" : " is-player-stage"}`} role="status" aria-live="polite">
             <span className="app-notice-text">{appNotice.text}</span>
             {appNotice.action ? (
               <button

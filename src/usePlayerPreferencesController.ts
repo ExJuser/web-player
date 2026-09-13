@@ -170,11 +170,13 @@ export function usePlayerPreferencesController({
   ]);
 
   const toggleStartFromHighEnergy = useCallback(() => {
+    const nextValue = !playerPreferencesRef.current.startFromHighEnergy;
     replacePlayerPreferences({
       ...playerPreferencesRef.current,
-      startFromHighEnergy: !playerPreferencesRef.current.startFromHighEnergy,
+      startFromHighEnergy: nextValue,
     });
-  }, [playerPreferencesRef, replacePlayerPreferences]);
+    setMessage(nextValue ? "已开启：从高能点开始播放。" : "已关闭：从高能点开始播放。");
+  }, [playerPreferencesRef, replacePlayerPreferences, setMessage]);
 
   const updateSelectedSeries = useCallback((nextSeriesKey: string) => {
     setPlaylistPage(1);
@@ -186,12 +188,15 @@ export function usePlayerPreferencesController({
   }, [playerPreferencesRef, replacePlayerPreferences, setIsSeriesMenuOpen, setPlaylistPage]);
 
   const toggleCinemaMode = useCallback(() => {
+    const nextValue = !playerPreferencesRef.current.isCinemaMode;
     replacePlayerPreferences({
       ...playerPreferencesRef.current,
-      isCinemaMode: !playerPreferencesRef.current.isCinemaMode,
+      isCinemaMode: nextValue,
     });
+    // 影院模式整块换了背景与留白，不给一句回执时用快捷键切换会以为没反应。
+    setMessage(nextValue ? "已进入影院模式。" : "已退出影院模式。");
     focusPlayer();
-  }, [focusPlayer, playerPreferencesRef, replacePlayerPreferences]);
+  }, [focusPlayer, playerPreferencesRef, replacePlayerPreferences, setMessage]);
 
   const toggleTheme = useCallback(() => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));

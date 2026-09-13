@@ -2373,6 +2373,19 @@ button {
   animation: app-notice-in 140ms ease-out;
 }
 
+/* 播放器视图里的位置：右下角是侧边播放列表的底栏（分页、每页数量、正在播放那一行），
+   左下角 18px 又正好压在常驻播放控制条上，所以固定贴画面左下角并抬到控制条上方。
+   让位高度由 App 实测控制条后写到 --player-control-bar-height（收起时的 5px 不采信，
+   否则提示条会跟着控制条上下跳），兜底 88px 是桌面两行控制条的常见高度。
+   用实测值而不是"控制条可见时才抬高"：提示条自身 pointer-events: none，指针划过会透到
+   下层 .player-frame 触发 revealControls，高度一变提示条就在指针底下跳走，关闭按钮追不上。 */
+.app-notice.is-player-stage {
+  left: 18px;
+  right: auto;
+  bottom: calc(var(--player-control-bar-height, 88px) + 18px);
+  max-width: min(420px, calc(100vw - 36px));
+}
+
 @keyframes app-notice-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }

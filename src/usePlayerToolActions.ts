@@ -22,6 +22,8 @@ type UsePlayerToolActionsOptions = {
   fullscreenRef: MutableRefObject<HTMLElement | null>;
   setMessage: (message: string) => void;
   setVideoRotation: Dispatch<SetStateAction<number>>;
+  /** 当前画面旋转角度（0/90/180/270），用来在提示里报出这次转到了多少度。 */
+  videoRotation: number;
   videoRef: MutableRefObject<HTMLVideoElement | null>;
 };
 
@@ -30,6 +32,7 @@ export function usePlayerToolActions({
   fullscreenRef,
   setMessage,
   setVideoRotation,
+  videoRotation,
   videoRef,
 }: UsePlayerToolActionsOptions) {
   const toggleFullscreen = useCallback(async () => {
@@ -93,8 +96,11 @@ export function usePlayerToolActions({
 
   const rotateVideoClockwise = useCallback(() => {
     if (!currentVideo) return;
-    setVideoRotation((rotation) => (rotation + 90) % 360);
-  }, [currentVideo, setVideoRotation]);
+    // 旋转是"按一下换一个朝向"的离散动作：画面转 90° 不容易一眼看出转到了哪一档，报个数字。
+    const nextRotation = (videoRotation + 90) % 360;
+    setVideoRotation(nextRotation);
+    setMessage(`画面已旋转 ${nextRotation}°`);
+  }, [currentVideo, setMessage, setVideoRotation, videoRotation]);
 
   return {
     rotateVideoClockwise,
