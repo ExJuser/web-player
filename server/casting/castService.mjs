@@ -10,6 +10,7 @@ import { discoverDlnaDevices } from "./dlnaDiscovery.mjs";
 import { createDlnaTransport } from "./dlnaTransport.mjs";
 import { selectDefaultLocalAddress, selectLocalAddressForRemote } from "./networkInterfaces.mjs";
 import { createCastEnhancementPlan } from "./castPlaybackTranscoder.mjs";
+import { nextCastEnhancementPlan, shouldDegradeForReceiverStall } from "./castEnhancementFallback.mjs";
 
 /** 容器有可靠索引、网关能从 URL 起点直接出流的扩展名；其它容器仍走"播起来再 Seek"。 */
 const urlStartExtensions = new Set([".mp4", ".m4v", ".mov"]);
@@ -39,6 +40,10 @@ function castVideoProbe(rawProbe) {
 function requestedEnhancementMode(value) {
   const mode = typeof value === "string" ? value : value?.mode;
   return enhancementModes.has(mode) ? mode : "off";
+}
+
+function isDeviceMediaRejection(error) {
+  return error?.code === "701" || error?.code === "717";
 }
 
 function normalizedDeviceEnhancementProfile(value) {
@@ -177,6 +182,7 @@ export function createCastService(options) {
     }
     return {
       plan,
+      capabilities,
       mediaProbe: probe,
       state: {
         active: true,
@@ -578,6 +584,7 @@ export function createCastService(options) {
         session.transcodedPlayback.clockTime,
       ),
       duration: session.sourceDuration || position.duration * session.playbackRate,
+      receiverCurrentTime: position.currentTime,
     };
   };
 
@@ -594,6 +601,8 @@ export function createCastService(options) {
    */
   const replaceMediaToken = async (session, token, media, { startTime = 0, autoplay = true, transcodedPlayback = null, stopFirst = false, skipSeek = false } = {}) => {
     const previousTokenId = session.tokenId;
+    const previousMedia = session.currentMedia;
+    const previousState = session.state;
     const applyMedia = async () => {
       await session.transport.setMedia(media);
       await session.transport.play(1);
@@ -614,13 +623,21 @@ export function createCastService(options) {
       if (!autoplay) await session.transport.pause();
     } catch (error) {
       gateway.revoke(token.id);
+      if (previousMedia) {
+        await session.transport.stop().catch(() => undefined);
+        await session.transport.setMedia(previousMedia).then(async () => {
+          await session.transport.play(1);
+          if (previousState === "paused") await session.transport.pause();
+        }).catch(() => undefined);
+      }
       throw error;
     }
     session.tokenId = token.id;
     session.transcodedPlayback = transcodedPlayback;
+    session.currentMedia = media;
     session.currentTime = startTime;
     session.state = autoplay ? "casting" : "paused";
-    session.startupDeadline = Date.now() + startupGraceMs;
+    session.startupDeadline = now() + startupGraceMs;
     gateway.revoke(previousTokenId);
   };
 
@@ -655,20 +672,19 @@ export function createCastService(options) {
             elapsedSeconds: Math.max(0, (now() - processStartedAt) / 1000),
           };
           session.lastUpdatedAt = now();
+          if (Number.isFinite(progress.speed) && progress.speed < (options.enhancementSlowSpeedThreshold ?? 1.05)) {
+            session.enhancementSlowSamples = (session.enhancementSlowSamples ?? 0) + 1;
+            if (session.enhancementSlowSamples >= (options.enhancementSlowSampleCount ?? 3)) {
+              scheduleEnhancementDegrade(session, "transcodeTooSlow", token.id);
+            }
+          } else if (Number.isFinite(progress.speed)) {
+            session.enhancementSlowSamples = 0;
+          }
         },
         onExit: (result) => {
           if (result.expected || session.tokenId !== token?.id || !sessions.has(session.id)) return;
-          void enqueue(session, async () => {
-            const position = await readLogicalPosition(session).catch(() => ({ currentTime: session.currentTime }));
-            await useDirectPlayback(session, position.currentTime, session.state !== "paused");
-            session.enhance = { ...session.enhance, active: false, degradedReason: "transcodeFailed" };
-            session.errorCode = "enhanceDegraded";
-            session.lastUpdatedAt = now();
-          }).catch(() => {
-            releaseEnhancement(session);
-            session.state = "error";
-            session.errorCode = "enhanceDegraded";
-          });
+          session.enhancementDiagnostic = result.diagnostics?.slice(-3).join(" | ") || null;
+          scheduleEnhancementDegrade(session, "transcodeFailed", token.id);
         },
       });
       token = gateway.registerTranscoded(transcodeInput);
@@ -690,6 +706,7 @@ export function createCastService(options) {
     session.playbackRateMode = "server";
     session.canSetPlaybackRate = true;
     session.enhancementPlan = enhance;
+    session.enhancementSlowSamples = 0;
     if (enhance) session.enhance = { ...session.enhance, active: true, elapsedSeconds: 0 };
     delete session.errorCode;
   };
@@ -719,6 +736,78 @@ export function createCastService(options) {
     session.enhancementPlan = null;
     releaseEnhancement(session);
     delete session.errorCode;
+  };
+
+  const fallBackToOriginal = async (session, reason, position, autoplay, previousEnhance = session.enhance) => {
+    if (session.playbackRate === 1) await useDirectPlayback(session, position, autoplay);
+    else await startServerTranscodedPlayback(session, {
+      playbackRate: session.playbackRate,
+      startTime: position,
+      autoplay,
+      enhance: null,
+    });
+    releaseEnhancement(session);
+    session.enhance = { ...previousEnhance, active: false, degradedReason: reason };
+    session.errorCode = "enhanceDegraded";
+    session.lastUpdatedAt = now();
+  };
+
+  const applyEnhancementFallback = async (session, reason, options = {}) => {
+    const currentPlan = session.enhancementPlan;
+    if (!currentPlan) return;
+    const previousEnhance = session.enhance;
+    const position = Number.isFinite(options.startTime)
+      ? options.startTime
+      : (await readLogicalPosition(session).catch(() => ({ currentTime: session.currentTime }))).currentTime;
+    const autoplay = options.autoplay ?? session.state !== "paused";
+    const nextPlan = nextCastEnhancementPlan(currentPlan, reason, session.enhancementCapabilities);
+    const attempts = [
+      ...(previousEnhance?.attempts ?? []),
+      { encoder: currentPlan.encoder, targetHeight: currentPlan.targetHeight, reason },
+    ];
+    if (!nextPlan) {
+      await fallBackToOriginal(session, reason, position, autoplay, { ...previousEnhance, attempts });
+      return;
+    }
+    session.enhance = {
+      ...previousEnhance,
+      active: true,
+      targetWidth: nextPlan.targetWidth,
+      targetHeight: nextPlan.targetHeight,
+      encoder: nextPlan.encoder,
+      degradedReason: reason,
+      attempts,
+    };
+    try {
+      await startServerTranscodedPlayback(session, {
+        playbackRate: session.playbackRate,
+        startTime: position,
+        autoplay,
+        enhance: nextPlan,
+      });
+      session.errorCode = "enhanceDegraded";
+    } catch (error) {
+      const fallbackReason = isDeviceMediaRejection(error) ? "deviceRejected" : "transcodeFailed";
+      await fallBackToOriginal(session, fallbackReason, position, autoplay, {
+        ...session.enhance,
+        attempts: [...attempts, { encoder: nextPlan.encoder, targetHeight: nextPlan.targetHeight, reason: fallbackReason }],
+      });
+    }
+  };
+
+  const scheduleEnhancementDegrade = (session, reason, tokenId) => {
+    if (session.enhancementDegradePending || session.tokenId !== tokenId || !session.enhancementPlan) return;
+    session.enhancementDegradePending = true;
+    void enqueue(session, async () => {
+      if (session.tokenId !== tokenId || !sessions.has(session.id)) return;
+      await applyEnhancementFallback(session, reason);
+    }).catch(() => {
+      releaseEnhancement(session);
+      session.state = "error";
+      session.errorCode = "enhanceDegraded";
+    }).finally(() => {
+      session.enhancementDegradePending = false;
+    });
   };
 
   return {
@@ -825,6 +914,7 @@ export function createCastService(options) {
         playbackRateMode: "device",
         transcodedPlayback: null,
         enhancementPlan: resolvedEnhancement.plan,
+        enhancementCapabilities: resolvedEnhancement.capabilities,
         enhance: resolvedEnhancement.state,
         enhancementMediaProbe: resolvedEnhancement.mediaProbe,
         deviceEnhancementProfile: normalizedDeviceEnhancementProfile(payload?.enhance?.deviceProfile),
@@ -833,7 +923,10 @@ export function createCastService(options) {
         continuous: null,
         startedAt: Date.now(),
         lastUpdatedAt: Date.now(),
-        startupDeadline: Date.now() + startupGraceMs,
+        startupDeadline: now() + startupGraceMs,
+        receiverLastPosition: 0,
+        receiverLastProgressAt: now(),
+        receiverEverAdvanced: false,
         queue: Promise.resolve(),
         ...(enhanceMode !== "off" && !resolvedEnhancement.plan ? { errorCode: "enhanceDegraded" } : {}),
       };
@@ -842,13 +935,18 @@ export function createCastService(options) {
         await enqueue(session, async () => {
           if (continuous) return;
           if (session.enhancementPlan) {
-            await startServerTranscodedPlayback(session, {
-              playbackRate: session.playbackRate,
-              startTime: currentTime,
-              autoplay: payload?.autoplay !== false,
-              enhance: session.enhancementPlan,
-              stopFirst: false,
-            });
+            try {
+              await startServerTranscodedPlayback(session, {
+                playbackRate: session.playbackRate,
+                startTime: currentTime,
+                autoplay: payload?.autoplay !== false,
+                enhance: session.enhancementPlan,
+                stopFirst: false,
+              });
+            } catch (error) {
+              if (!isDeviceMediaRejection(error)) throw error;
+              await applyEnhancementFallback(session, "deviceRejected", { startTime: currentTime, autoplay: payload?.autoplay !== false });
+            }
             return;
           }
           await transport.setMedia({
@@ -1051,7 +1149,14 @@ export function createCastService(options) {
         const transportState = await session.transport.getStatus();
         const nextState = mapTransportState(transportState);
         const position = await readLogicalPosition(session, nextState === "casting");
-        if (nextState === "disconnected" && Date.now() < session.startupDeadline) {
+        const readAt = now();
+        const receiverPosition = Number(position.receiverCurrentTime ?? position.currentTime) || 0;
+        if (receiverPosition > session.receiverLastPosition + 0.25) {
+          session.receiverLastPosition = receiverPosition;
+          session.receiverLastProgressAt = readAt;
+          session.receiverEverAdvanced = true;
+        }
+        if (nextState === "disconnected" && readAt < session.startupDeadline) {
           session.state = "connecting";
         } else {
           session.state = nextState;
@@ -1059,6 +1164,27 @@ export function createCastService(options) {
         }
         session.currentTime = position.currentTime;
         session.duration = session.sourceDuration || position.duration;
+        if (session.enhancementPlan && nextState === "disconnected" && readAt >= session.startupDeadline) {
+          await applyEnhancementFallback(session, "deviceRejected", { startTime: position.currentTime, autoplay: true });
+          return;
+        }
+        const transfer = gateway.getTransferStats?.(session.tokenId);
+        const outputBitrate = Number(session.enhance?.bitrate) * 1000;
+        const receiverStalled = shouldDegradeForReceiverStall({
+          plan: session.enhancementPlan,
+          receiverEverAdvanced: session.receiverEverAdvanced,
+          lastReceiverProgressAt: session.receiverLastProgressAt,
+          transfer,
+          outputBitrateKbps: outputBitrate,
+          now: readAt,
+          stallMs: options.enhancementReceiverStallMs ?? 10_000,
+          minimumBackpressureCount: options.enhancementBackpressureCount ?? 2,
+          bitratePressureRatio: options.enhancementBitratePressureRatio ?? 0.8,
+        });
+        if (receiverStalled) {
+          await applyEnhancementFallback(session, "receiverStalled", { startTime: position.currentTime, autoplay: true });
+          return;
+        }
         if (session.device.renderingControl) session.volume = await session.transport.getVolume().catch(() => session.volume);
         session.lastUpdatedAt = Date.now();
         session.failures = 0;
@@ -1129,6 +1255,7 @@ export function createCastService(options) {
             }
             enhancementOwnerSessionId = session.id;
             session.enhance = resolved.state;
+            session.enhancementCapabilities = resolved.capabilities;
             try {
               await startServerTranscodedPlayback(session, {
                 playbackRate: session.playbackRate,
@@ -1138,6 +1265,12 @@ export function createCastService(options) {
               });
               session.enhancementMediaProbe = resolved.mediaProbe;
             } catch (error) {
+              if (isDeviceMediaRejection(error)) {
+                session.enhancementPlan = resolved.plan;
+                await applyEnhancementFallback(session, "deviceRejected", { startTime: position.currentTime, autoplay: wasPlaying });
+                session.enhancementMediaProbe = resolved.mediaProbe;
+                return;
+              }
               session.enhancementPlan = previousPlan;
               session.enhance = previousState;
               if (!previousPlan) releaseEnhancement(session);

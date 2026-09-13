@@ -75,6 +75,14 @@ test("serves and cleans up a transcoded casting stream", async () => {
     assert.match(response.headers.get("contentfeatures.dlna.org"), /DLNA\.ORG_CI=1/);
     assert.equal(await response.text(), "transcoded");
     assert.deepEqual(inputs, [{ filePath: "movie.mp4", startTime: 42, playbackRate: 1.5 }]);
+    assert.deepEqual(gateway.getTransferStats(token.id), {
+      requestCount: 1,
+      bytesSent: 10,
+      lastRequestAt: gateway.getTransferStats(token.id).lastRequestAt,
+      lastChunkAt: gateway.getTransferStats(token.id).lastChunkAt,
+      backpressureCount: 0,
+      lastBackpressureAt: 0,
+    });
     assert.equal(closed, 1);
   } finally {
     await gateway.close();

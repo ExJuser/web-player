@@ -3,13 +3,16 @@ import type { CastEnhancementCapabilities, CastSession } from "./castTypes";
 const reasonLabels: Record<string, string> = {
   alreadyAtTarget: "片源已达到目标分辨率",
   capabilityProbeFailed: "无法完成本机能力检测",
+  deviceRejected: "电视拒绝了当前增强编码组合",
   enhanceBusy: "另一投屏会话正在使用显卡增强",
   enhanceUnsupported: "当前环境不支持实时增强",
   hdrUnsupported: "HDR 或 10-bit 片源暂不启用增强",
   mediaProbeRequired: "无法读取片源分辨率",
   nvencUnavailable: "未检测到可用的 NVIDIA 硬件编码器",
+  receiverStalled: "接收端持续拥塞，播放位置停止推进",
   shaderUnavailable: "增强着色器无法运行",
   transcodeFailed: "实时增强转码异常",
+  transcodeTooSlow: "显卡处理速度持续低于实时播放需求",
   vulkanUnavailable: "未检测到可用的 Vulkan 图形能力",
 };
 
@@ -31,5 +34,7 @@ export function formatCastEnhancementStatus(enhance: CastSession["enhance"]) {
   if (enhance.targetHeight) details.push(enhance.targetHeight >= 2160 ? "4K" : `${enhance.targetHeight}p`);
   if (Number.isFinite(enhance.speed)) details.push(`${enhance.speed?.toFixed(1)}x`);
   if (Number.isFinite(enhance.bitrate)) details.push(`${enhance.bitrate?.toFixed(1)} Mbps`);
+  if (Number.isFinite(enhance.elapsedSeconds)) details.push(`${Math.max(0, Math.floor(enhance.elapsedSeconds ?? 0))}s`);
+  if (enhance.degradedReason) details.push(`已降档：${describeCastEnhancementReason(enhance.degradedReason)}`);
   return details.join(" · ");
 }

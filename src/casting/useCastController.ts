@@ -488,7 +488,7 @@ export function useCastController({
 
   useEffect(() => {
     const degradedReason = session?.enhance?.degradedReason;
-    const announcementKey = session && degradedReason ? `${session.id}:${degradedReason}` : "";
+    const announcementKey = session && degradedReason && !session.enhance?.active ? `${session.id}:${degradedReason}` : "";
     if (!announcementKey || announcementKey === announcedEnhancementStateRef.current) return;
     announcedEnhancementStateRef.current = announcementKey;
     setMessage("投屏画质增强已自动降级为原画，可在投屏面板查看原因。");
@@ -501,16 +501,24 @@ export function useCastController({
     if (!sessionId || !deviceId || !enhance?.encoder || !enhance.targetHeight) return;
     const capabilityKey = `${enhance.encoder}${enhance.targetHeight >= 2160 ? 2160 : 1440}` as "hevc2160" | "h2642160" | "hevc1440" | "h2641440";
     const verified = enhance.active && Number.isFinite(enhance.speed) && Number(enhance.speed) > 0;
-    const failed = !enhance.active && ["deviceRejected", "receiverStalled", "transcodeTooSlow"].includes(enhance.degradedReason || "");
-    if (!verified && !failed) return;
-    const observationKey = `${sessionId}:${capabilityKey}:${verified ? "ok" : enhance.degradedReason}`;
+    const failedAttempts = (enhance.attempts ?? []).filter((attempt) => ["deviceRejected", "receiverStalled", "transcodeTooSlow"].includes(attempt.reason));
+    if (!verified && !failedAttempts.length) return;
+    const observationKey = `${sessionId}:${capabilityKey}:${verified ? "ok" : "pending"}:${JSON.stringify(failedAttempts)}`;
     if (observationKey === recordedEnhancementObservationRef.current) return;
     recordedEnhancementObservationRef.current = observationKey;
     try {
+      const failureReasons: Record<string, string> = {};
+      const failedCapabilities: Record<string, false> = {};
+      failedAttempts.forEach((attempt) => {
+        const key = `${attempt.encoder}${attempt.targetHeight >= 2160 ? 2160 : 1440}`;
+        failedCapabilities[key] = false;
+        failureReasons[key] = attempt.reason;
+      });
       updateCastDeviceEnhancementProfile(deviceId, {
-        [capabilityKey]: verified,
+        ...failedCapabilities,
+        ...(verified ? { [capabilityKey]: true } : {}),
         ...(verified ? { transcodedMpegTs: true } : {}),
-        ...(!verified ? { failureReasons: { [capabilityKey]: enhance.degradedReason } } : {}),
+        ...(failedAttempts.length ? { failureReasons } : {}),
       });
     } catch {
       // 设备画像只是下一次投屏的优化提示，写入失败不影响当前会话。

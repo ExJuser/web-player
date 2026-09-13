@@ -69,6 +69,11 @@ export type CastSession = {
     bitrate?: number;
     elapsedSeconds?: number;
     degradedReason?: string;
+    attempts?: Array<{
+      encoder: "hevc" | "h264";
+      targetHeight: number;
+      reason: string;
+    }>;
   };
   canSeek: boolean;
   canPause: boolean;

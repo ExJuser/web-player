@@ -169,6 +169,8 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
   const revoked = [];
   let tokenIndex = 0;
   let now = 1_000;
+  let mediaRejections = 0;
+  let genericMediaFailures = 0;
   const gateway = {
     async start() { return 3002; },
     register() { tokenIndex += 1; return { id: `token-${tokenIndex}`, path: `/cast/media/${tokenIndex}` }; },
@@ -183,7 +185,17 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
     async close() {},
   };
   const transport = {
-    async setMedia() {}, async play() {}, async pause() {}, async stop() {}, async seek() {},
+    async setMedia() {
+      if (genericMediaFailures > 0) {
+        genericMediaFailures -= 1;
+        throw new Error("temporary setMedia failure");
+      }
+      if (mediaRejections > 0) {
+        mediaRejections -= 1;
+        throw Object.assign(new Error("Transition not available"), { code: "701" });
+      }
+    },
+    async play() {}, async pause() {}, async stop() {}, async seek() {},
     async getStatus() { return "PLAYING"; },
     async getPosition() { return { currentTime: 0, duration: 120 }; },
     async getVolume() { return null; },
@@ -233,6 +245,15 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
     assert.equal(registrations.at(-1).playbackRate, 2);
     assert.equal(registrations.at(-1).enhance, undefined);
 
+    genericMediaFailures = 2;
+    await assert.rejects(
+      service.command(session.id, { command: "setEnhancement", mode: "general" }),
+      /temporary setMedia failure/,
+    );
+    const preserved = await service.getSession(session.id);
+    assert.equal(preserved.enhance.active, false);
+    assert.equal(preserved.playbackRateMode, "server");
+
     const enabled = await service.command(session.id, { command: "setEnhancement", mode: "general" });
     assert.equal(enabled.enhance.active, true);
     assert.equal(registrations.at(-1).enhance.profile, "general");
@@ -246,6 +267,17 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
     assert.equal(degraded.errorCode, "enhanceDegraded");
 
     await service.stopSession(session.id);
+    mediaRejections = 2;
+    const retried = await service.createSession({
+      deviceId: "tv", rootId: "root", relativePath: "movie.mp4", videoId: "video-retried", duration: 120,
+      currentTime: 0, playbackRate: 1, autoplay: true, mediaMode: "general", enhance: { mode: "auto" },
+    });
+    assert.equal(retried.enhance.active, true);
+    assert.equal(retried.enhance.encoder, "h264");
+    assert.equal(retried.enhance.degradedReason, "deviceRejected");
+    assert.deepEqual(retried.enhance.attempts, [{ encoder: "hevc", targetHeight: 1440, reason: "deviceRejected" }]);
+    await service.stopSession(retried.id);
+
     const remembered = await service.createSession({
       deviceId: "tv", rootId: "root", relativePath: "movie.mp4", videoId: "video-remembered", duration: 120,
       currentTime: 0, playbackRate: 1, autoplay: true, mediaMode: "general",
@@ -261,6 +293,17 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
     assert.equal(remembered.enhance.encoder, "h264");
     assert.equal(remembered.enhance.targetHeight, 1440);
     assert.equal(registrations.at(-1).enhance.encoder, "h264");
+
+    const slowRegistration = registrations.at(-1);
+    slowRegistration.onProgress({ speed: 0.9, bitrate: 15_000 });
+    slowRegistration.onProgress({ speed: 0.8, bitrate: 15_000 });
+    slowRegistration.onProgress({ speed: 0.7, bitrate: 15_000 });
+    await new Promise((resolve) => setImmediate(resolve));
+    const slowed = await service.getSession(remembered.id);
+    assert.equal(slowed.enhance.active, true);
+    assert.equal(slowed.enhance.degradedReason, "transcodeTooSlow");
+    assert.deepEqual(slowed.enhance.attempts, [{ encoder: "h264", targetHeight: 1440, reason: "transcodeTooSlow" }]);
+    assert.equal(registrations.at(-1).enhance.shaderPath, null);
   } finally {
     await service.close();
     await rm(directory, { recursive: true, force: true });

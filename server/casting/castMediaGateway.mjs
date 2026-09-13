@@ -45,6 +45,20 @@ function createPacingStream(entry, bytesPerSecond, burstMs) {
   });
 }
 
+function createTransferMonitor(entry) {
+  return new Transform({
+    transform(chunk, encoding, callback) {
+      entry.transferStats.bytesSent += chunk.length;
+      entry.transferStats.lastChunkAt = Date.now();
+      callback(null, chunk);
+    },
+  });
+}
+
+function createTransferStats() {
+  return { requestCount: 0, bytesSent: 0, lastRequestAt: 0, lastChunkAt: 0, backpressureCount: 0, lastBackpressureAt: 0 };
+}
+
 function sendNotFound(response) {
   response.statusCode = 404;
   response.end();
@@ -109,6 +123,10 @@ export function createCastMediaGateway(options = {}) {
         if (entry) tokens.delete(match[1]);
         return sendNotFound(response);
       }
+      if (request.method === "GET") {
+        entry.transferStats.requestCount += 1;
+        entry.transferStats.lastRequestAt = Date.now();
+      }
       response.setHeader("Access-Control-Allow-Origin", "*");
       response.setHeader("Access-Control-Expose-Headers", "Accept-Ranges, Content-Length, Content-Range, contentFeatures.dlna.org, transferMode.dlna.org, TimeSeekRange.dlna.org");
       if (request.method === "OPTIONS") {
@@ -135,6 +153,12 @@ export function createCastMediaGateway(options = {}) {
         if (!opened) return sendNotFound(response);
         const bytesPerSecond = calculateCastPacingRate(entry.paceSize ?? 0, entry.durationSeconds, options);
         const pacingStream = bytesPerSecond ? createPacingStream(entry, bytesPerSecond, burstMs) : null;
+        const transferMonitor = createTransferMonitor(entry);
+        const onDrain = () => {
+          entry.transferStats.backpressureCount += 1;
+          entry.transferStats.lastBackpressureAt = Date.now();
+        };
+        response.on("drain", onDrain);
         entry.activeStreams.add(opened);
         const cleanup = () => {
           entry.activeStreams.delete(opened);
@@ -143,12 +167,14 @@ export function createCastMediaGateway(options = {}) {
           if (!entry.activeStreams.size) entry.nextSendAt = performance.now();
           opened.close?.();
           pacingStream?.destroy();
+          transferMonitor.destroy();
+          response.off("drain", onDrain);
         };
         response.once("close", cleanup);
         opened.stream.once("error", () => response.destroy());
         pacingStream?.once("error", () => response.destroy());
-        if (pacingStream) opened.stream.pipe(pacingStream).pipe(response);
-        else opened.stream.pipe(response);
+        if (pacingStream) opened.stream.pipe(pacingStream).pipe(transferMonitor).pipe(response);
+        else opened.stream.pipe(transferMonitor).pipe(response);
         return;
       }
       const timeSeekHeader = parseTimeSeekSeconds(request.headers["timeseekrange.dlna.org"]);
@@ -207,18 +233,26 @@ export function createCastMediaGateway(options = {}) {
       const stream = handle.stream;
       const bytesPerSecond = fileStat ? calculateCastPacingRate(fileStat.size, entry.durationSeconds, options) : null;
       const pacingStream = bytesPerSecond ? createPacingStream(entry, bytesPerSecond, burstMs) : null;
+      const transferMonitor = createTransferMonitor(entry);
+      const onDrain = () => {
+        entry.transferStats.backpressureCount += 1;
+        entry.transferStats.lastBackpressureAt = Date.now();
+      };
+      response.on("drain", onDrain);
       entry.activeStreams.add(handle);
       const cleanup = () => {
         entry.activeStreams.delete(handle);
         if (!entry.activeStreams.size) entry.nextSendAt = performance.now();
         handle.close();
         pacingStream?.destroy();
+        transferMonitor.destroy();
+        response.off("drain", onDrain);
       };
       response.once("close", cleanup);
       stream.once("error", () => response.destroy());
       pacingStream?.once("error", () => response.destroy());
-      if (pacingStream) stream.pipe(pacingStream).pipe(response);
-      else stream.pipe(response);
+      if (pacingStream) stream.pipe(pacingStream).pipe(transferMonitor).pipe(response);
+      else stream.pipe(transferMonitor).pipe(response);
     } catch {
       if (!response.headersSent) response.statusCode = 500;
       response.end();
@@ -247,7 +281,7 @@ export function createCastMediaGateway(options = {}) {
       const id = randomUUID();
       const secret = randomBytes(24).toString("base64url");
       const expiresAt = Date.now() + ttlMs;
-      tokens.set(secret, { id, kind: "file", filePath, contentType, durationSeconds, segmentIndex, seekableSeconds, expiresAt, activeStreams: new Set(), nextSendAt: 0 });
+      tokens.set(secret, { id, kind: "file", filePath, contentType, durationSeconds, segmentIndex, seekableSeconds, expiresAt, activeStreams: new Set(), nextSendAt: 0, transferStats: createTransferStats() });
       return {
         id,
         secret,
@@ -266,6 +300,7 @@ export function createCastMediaGateway(options = {}) {
         expiresAt,
         activeStreams: new Set(),
         nextSendAt: 0,
+        transferStats: createTransferStats(),
         transcode: {
           filePath,
           startTime,
@@ -287,7 +322,7 @@ export function createCastMediaGateway(options = {}) {
       const expiresAt = Date.now() + ttlMs;
       tokens.set(secret, {
         id, kind: "stream", contentType, durationSeconds, paceSize, open,
-        expiresAt, activeStreams: new Set(), nextSendAt: 0, opened: null, opening: null, openedCount: 0,
+        expiresAt, activeStreams: new Set(), nextSendAt: 0, opened: null, opening: null, openedCount: 0, transferStats: createTransferStats(),
       });
       return {
         id,
@@ -313,6 +348,12 @@ export function createCastMediaGateway(options = {}) {
           entry.expiresAt = Date.now() + ttlMs;
           return entry.expiresAt;
         }
+      }
+      return null;
+    },
+    getTransferStats(id) {
+      for (const entry of tokens.values()) {
+        if (entry.id === id) return { ...entry.transferStats };
       }
       return null;
     },
