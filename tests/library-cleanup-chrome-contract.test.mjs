@@ -5,6 +5,7 @@ import test from "node:test";
 const sectionSource = await readFile(new URL("../src/LibraryCleanupSection.tsx", import.meta.url), "utf8");
 const topBarSource = await readFile(new URL("../src/PlayerTopBar.tsx", import.meta.url), "utf8");
 const actionBarSource = await readFile(new URL("../src/LibraryCleanupActionBar.tsx", import.meta.url), "utf8");
+const appSource = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
 const cleanupStyles = await readFile(new URL("../src/styles/features/library-cleanup.css", import.meta.url), "utf8");
 
 test("清理页头不再自己放「返回首页」——整页视图的回家入口由顶栏统一提供", () => {
@@ -61,4 +62,15 @@ test("动作条高度与「选了几个」无关：底部槽位常驻、摘要�
   );
   // 进度条与「禁用原因」共用同一行：任务运行中也不会把动作条撑高。
   assert.match(actionBarSource, /library-cleanup-progress-track[\s\S]{0,400}library-cleanup-action-reason/);
+});
+
+test("清理完成通知走全局提示条，页面只留「失败 / 已消失」的详情面板", () => {
+  // 完成汇总由 App 交给全局提示条（和「已加载全局媒体库…」同一个组件），取消也要说清楚。
+  assert.match(appSource, /库外文件清理完成/);
+  assert.match(appSource, /库外文件清理已取消/);
+  assert.match(appSource, /result\.failed > 0 \? "warning" : "info"/, "有失败项时用告警色，能多留一会儿");
+
+  // 页面里的结果面板只在有失败项或有「已消失」时才出现，普通成功不再多弹一张卡。
+  assert.match(sectionSource, /result && \(result\.failed > 0 \|\| result\.missing > 0\) \? \(/);
+  assert.doesNotMatch(sectionSource, /\{result \? \(\s*<LibraryCleanupResultPanel/, "不允许无条件渲染结果面板");
 });

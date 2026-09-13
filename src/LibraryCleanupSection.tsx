@@ -135,11 +135,12 @@ export function LibraryCleanupSection({
         ) : null}
       </div>
 
-      {/* 「出现又消失」的错误与结果一律走右下角固定浮层：放进布局流会把下面的清单推下去再弹回来。 */}
+      {/* 「出现又消失」的错误与结果一律走右下角固定浮层：放进布局流会把下面的清单推下去再弹回来。
+          普通「全都删掉了」只由全局提示条播报，这里只在有失败项要重试、或有「已消失」要解释时才出面。 */}
       <div className="library-cleanup-alerts">
         {loadError ? <p className="library-cleanup-error">清单加载失败：{loadError}</p> : null}
         {actionError ? <p className="library-cleanup-error">{actionError}</p> : null}
-        {result ? (
+        {result && (result.failed > 0 || result.missing > 0) ? (
           <LibraryCleanupResultPanel
             result={result}
             onRetryFailed={() => { void actions.retryFailed(); }}

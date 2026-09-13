@@ -327,8 +327,12 @@ import {
   type ScannedServerVideo,
   type UpsertMediaRootResponse,
 } from "./mediaRootScanCache";
-import type { CleanupTaskResult } from "./libraryCleanup";
-import { describeCleanupTaskRow, formatCleanupBytes } from "./libraryCleanup";
+import {
+  describeCleanupTaskRow,
+  formatCleanupBytes,
+  formatCleanupCount,
+  type CleanupTaskResult,
+} from "./libraryCleanup";
 import {
   getCleanupConsoleActions,
   getCleanupConsoleState,
@@ -8600,13 +8604,23 @@ export default function App() {
 
   // 清理任务结束后统一收口：清单页自己会重新拉清单，这里负责首页统计与提示条，
   // 避免"清单少了几千个文件，首页还显示旧数字"。
+  // 完成通知走全局提示条（和「已加载全局媒体库…」同一个组件），页面里不再自己弹一份汇总卡：
+  // 清理页只在「有失败项要重试」或「有已消失要解释」时才给详情面板。
   const handleCleanupTaskFinished = useCallback((result: CleanupTaskResult) => {
     if (result.deleted > 0 || result.missing > 0) {
       void loadGlobalMediaLibrary().catch(() => undefined);
     }
-    if (result.deleted > 0) {
-      setMessage(`已清理 ${result.deleted} 个库外文件，释放 ${(result.deletedBytes / (1024 ** 3)).toFixed(2)} GB`);
-    }
+    if (!result.deleted && !result.missing && !result.failed) return;
+    const segments = [
+      `已删除 ${formatCleanupCount(result.deleted)} 个`,
+      result.missing > 0 ? `已消失 ${formatCleanupCount(result.missing)} 个` : "",
+      result.failed > 0 ? `失败 ${formatCleanupCount(result.failed)} 个` : "",
+      `释放 ${formatCleanupBytes(result.deletedBytes)}`,
+    ].filter(Boolean);
+    setMessage(
+      `${result.aborted ? "库外文件清理已取消" : "库外文件清理完成"}：${segments.join(" · ")}`,
+      result.failed > 0 ? "warning" : "info",
+    );
   }, [loadGlobalMediaLibrary, setMessage]);
 
   return (
