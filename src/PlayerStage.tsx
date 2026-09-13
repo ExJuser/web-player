@@ -1,11 +1,13 @@
-import { Cast } from "lucide-react";
+import { Cast, PictureInPicture2 } from "lucide-react";
 import { useMemo, type Ref, type SyntheticEvent } from "react";
 
 import { AutoNextPromptCard } from "./AutoNextPromptCard";
 import { PlayerDanmakuLayer } from "./PlayerDanmakuLayer";
 import { PlayerFeedbackOverlays } from "./PlayerFeedbackOverlays";
+import { PlayerStageNotice } from "./PlayerStageNotice";
 import { PlayerStagePlaceholders } from "./PlayerStagePlaceholders";
 import { PlayerVideoElement } from "./PlayerVideoElement";
+import { describeCastNotice, describePictureInPictureNotice } from "./playerStageNotices";
 import { RocketLaunchEffect } from "./RocketLaunchEffect";
 import { TimelinePreviewTargets } from "./TimelinePreviewTargets";
 import { getActiveDanmakuComments } from "./danmakuPresentationUtils";
@@ -21,6 +23,7 @@ type DoubleClickFeedback = {
 type PlayerStageProps = {
   autoNextPrompt: AutoNextPrompt | null;
   castDeviceName: string;
+  currentVideoName: string;
   currentVideoSourceAspectRatio: number;
   danmakuComments: DanmakuComment[];
   danmakuLaneCount: number;
@@ -31,6 +34,7 @@ type PlayerStageProps = {
   hasCurrentVideo: boolean;
   isCasting: boolean;
   isDanmakuAvailable: boolean;
+  isPictureInPicture: boolean;
   isPrivacyMode: boolean;
   isVideoSideways: boolean;
   launchEffectKey: number;
@@ -49,6 +53,7 @@ type PlayerStageProps = {
   onAutoNextConfirm: (videoId: string) => void;
   onDurationChange: (event: SyntheticEvent<HTMLVideoElement>) => void;
   onEnded: () => void;
+  onExitPictureInPicture: () => void;
   onPause: () => void;
   onPlay: () => void;
   onTimeUpdate: () => void;
@@ -58,6 +63,7 @@ type PlayerStageProps = {
 export function PlayerStage({
   autoNextPrompt,
   castDeviceName,
+  currentVideoName,
   currentVideoSourceAspectRatio,
   danmakuComments,
   danmakuLaneCount,
@@ -68,6 +74,7 @@ export function PlayerStage({
   hasCurrentVideo,
   isCasting,
   isDanmakuAvailable,
+  isPictureInPicture,
   isPrivacyMode,
   isVideoSideways,
   launchEffectKey,
@@ -86,6 +93,7 @@ export function PlayerStage({
   onAutoNextConfirm,
   onDurationChange,
   onEnded,
+  onExitPictureInPicture,
   onPause,
   onPlay,
   onTimeUpdate,
@@ -110,9 +118,15 @@ export function PlayerStage({
     isPrivacyMode,
   ]);
 
+  // 投屏与画中画是同一类"画面已经搬走"的状态：文案走同一套口径，只是图标与操作不同。
+  const isDanmakuVisible = isDanmakuAvailable && danmakuPreferences.enabled && !isPrivacyMode;
+  const pictureInPictureNotice = isPictureInPicture && !isCasting
+    ? describePictureInPictureNotice({ videoName: currentVideoName, isPlaying, isDanmakuVisible })
+    : null;
+
   return (
     <>
-      <div className={`player-viewport ${isCasting ? "casting" : ""}`}>
+      <div className={`player-viewport ${isCasting ? "casting" : ""} ${isPictureInPicture ? "pip-active" : ""}`}>
         {hasCurrentVideo ? (
           <PlayerVideoElement
             currentVideoSourceAspectRatio={currentVideoSourceAspectRatio}
@@ -131,16 +145,25 @@ export function PlayerStage({
         ) : null}
 
         {isCasting ? (
-          <div className="cast-playback-cover" role="status" aria-live="polite">
-            <span className="cast-playback-indicator"><Cast size={34} aria-hidden="true" /></span>
-            <strong>正在投屏中</strong>
-            {castDeviceName ? <small>画面正在 {castDeviceName} 上播放</small> : null}
-          </div>
+          <PlayerStageNotice
+            variant="casting"
+            icon={<Cast size={34} />}
+            {...describeCastNotice({ deviceName: castDeviceName, videoName: currentVideoName })}
+          />
+        ) : null}
+
+        {pictureInPictureNotice ? (
+          <PlayerStageNotice
+            variant="picture-in-picture"
+            icon={<PictureInPicture2 size={34} />}
+            {...pictureInPictureNotice}
+            onAction={onExitPictureInPicture}
+          />
         ) : null}
 
         <PlayerStagePlaceholders isPrivacyMode={isPrivacyMode} message={message} showEmptyState={!hasCurrentVideo} />
 
-        {isDanmakuAvailable && !isCasting ? (
+        {isDanmakuAvailable && !isCasting && !isPictureInPicture ? (
           <PlayerDanmakuLayer
             comments={activeDanmakuComments}
             currentTime={currentTime}

@@ -33,6 +33,7 @@ function createHarness(overrides = {}) {
     isCurrentVideoFavorite: false,
     isAiConfigured: false,
     isPrivacyMode: false,
+    isPictureInPicture: false,
     isCinemaMode: false,
     theme: "dark",
     mediaMode: "anime",
@@ -334,6 +335,16 @@ test("photo commands follow the current album and viewing context", () => {
   const home = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
   assert.equal(home.get("photos.next").disabledReason, "先打开一本图集");
   assert.equal(home.get("photos.deleteCurrent").disabledReason, "当前没有可删除的图片");
+});
+
+test("picture-in-picture command follows the live pip state", () => {
+  const idle = new Map(createAppCommands(createHarness(withVideo).context).map((command) => [command.id, command]));
+  assert.equal(idle.get("player.pip").title, "画中画");
+  assert.equal(idle.get("player.pip").hint, undefined);
+
+  const active = new Map(createAppCommands(createHarness({ ...withVideo, isPictureInPicture: true }).context).map((command) => [command.id, command]));
+  assert.equal(active.get("player.pip").title, "退出画中画");
+  assert.equal(active.get("player.pip").hint, "正在画中画窗口播放");
 });
 
 test("copy-actor command follows the current video's actor data", () => {

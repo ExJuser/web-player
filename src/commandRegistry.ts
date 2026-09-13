@@ -36,6 +36,8 @@ export type CommandRegistryContext = {
   isCurrentVideoFavorite: boolean;
   isAiConfigured: boolean;
   isPrivacyMode: boolean;
+  /** 本页 <video> 是否正在浏览器画中画窗口里，用于把"画中画"命令改写成"退出画中画"。 */
+  isPictureInPicture: boolean;
   isCinemaMode: boolean;
   theme: AppTheme;
   mediaMode: HomeMediaMode;
@@ -174,6 +176,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     isCurrentVideoFavorite,
     isAiConfigured,
     isPrivacyMode,
+    isPictureInPicture,
     isCinemaMode,
     theme,
     mediaMode,
@@ -441,7 +444,16 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
 
   // —— 播放器工具 ——
   add({ id: "player.fullscreen", title: "进入 / 退出全屏", group: "播放器", keywords: ["fullscreen", "quanping"], disabledReason: videoDisabled, run: () => context.toggleFullscreen() });
-  add({ id: "player.pip", title: "画中画", group: "播放器", keywords: ["picture in picture", "huazhonghua"], disabledReason: videoDisabled, run: () => context.togglePictureInPicture() });
+  add({
+    id: "player.pip",
+    // 标题跟随真实状态：正在画中画时这条命令就是"退出画中画"，提示卡上的按钮用的是同一条。
+    title: isPictureInPicture ? "退出画中画" : "画中画",
+    group: "播放器",
+    keywords: ["picture in picture", "huazhonghua"],
+    hint: isPictureInPicture ? "正在画中画窗口播放" : undefined,
+    disabledReason: videoDisabled,
+    run: () => context.togglePictureInPicture(),
+  });
   add({ id: "player.rotate", title: "旋转画面", group: "播放器", keywords: ["rotate", "xuanzhuan"], disabledReason: videoDisabled, run: () => context.rotateVideoClockwise() });
   add({ id: "player.cinema", title: "影院模式", group: "播放器", keywords: ["cinema", "yingyuan"], hint: isCinemaMode ? "已开启" : "已关闭", disabledReason: videoDisabled, run: () => context.toggleCinemaMode() });
   add({ id: "player.privacy", title: "隐私模式", group: "播放器", keywords: ["privacy", "yinsi"], hint: isPrivacyMode ? "已开启" : "已关闭", disabledReason: videoDisabled, run: () => context.togglePrivacyMode() });

@@ -2509,12 +2509,14 @@ button {
   cursor: pointer;
 }
 
-.player-viewport.casting .video-element {
+.player-viewport.casting .video-element,
+.player-viewport.pip-active .video-element {
   visibility: hidden;
   pointer-events: none;
 }
 
-.cast-playback-cover {
+/* 投屏 / 画中画共用的画面区提示卡：图标 + 标题 + 影片名 + 说明（+ 可选操作）。 */
+.player-stage-notice {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -2522,39 +2524,114 @@ button {
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   padding: 24px;
-  background: #050607;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(58, 78, 102, 0.34), transparent 62%),
+    #050607;
   color: #f4f7fb;
   text-align: center;
+  animation: player-stage-notice-in 260ms ease-out;
 }
 
-.cast-playback-indicator {
+.player-stage-notice-icon {
   display: grid;
   width: 68px;
   height: 68px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--accent-primary) 48%, #303740);
   border-radius: 20px;
   background: color-mix(in srgb, var(--accent-primary) 14%, #0b0e12);
   color: var(--accent-primary);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
 }
 
-.cast-playback-cover strong {
+.player-stage-notice-title {
   font-size: clamp(20px, 3cqh, 28px);
   font-weight: 650;
   letter-spacing: 0.04em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
 }
 
-.cast-playback-cover small {
-  max-width: min(460px, 88%);
+.player-stage-notice-meta {
+  max-width: min(520px, 88%);
   overflow: hidden;
-  color: #98a3b2;
-  font-size: 13px;
-  line-height: 1.5;
+  color: #8d99a9;
+  font-family: var(--font-data);
+  font-size: 12px;
+  letter-spacing: 0.1em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.player-stage-notice-detail {
+  max-width: min(520px, 88%);
+  margin: 0;
+  color: #98a3b2;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.player-stage-notice-action {
+  margin-top: 6px;
+  padding: 8px 20px;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 42%, #2c333d);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent-primary) 16%, #0d1116);
+  color: #eef3fa;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.player-stage-notice-action:hover,
+.player-stage-notice-action:focus-visible {
+  border-color: color-mix(in srgb, var(--accent-primary) 72%, #303740);
+  background: color-mix(in srgb, var(--accent-primary) 28%, #0d1116);
+}
+
+.player-stage-notice-action:active {
+  background: color-mix(in srgb, var(--accent-primary) 36%, #0d1116);
+}
+
+/* 画中画的图标轻微呼吸，用来暗示"画面还活着，只是在另一个窗口里"。 */
+.player-stage-notice.picture-in-picture .player-stage-notice-icon {
+  animation: player-stage-notice-breathe 2600ms ease-in-out infinite;
+}
+
+@keyframes player-stage-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes player-stage-notice-breathe {
+  0%,
+  100% {
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+  }
+  50% {
+    box-shadow:
+      0 18px 40px rgba(0, 0, 0, 0.42),
+      0 0 22px color-mix(in srgb, var(--accent-primary) 24%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-stage-notice {
+    animation: none;
+  }
+  .player-stage-notice.picture-in-picture .player-stage-notice-icon {
+    animation: none;
+  }
 }
 
 .video-element::cue {

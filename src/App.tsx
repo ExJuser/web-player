@@ -86,6 +86,7 @@ import { useShortcutSettings } from "./useShortcutSettings";
 import { useThumbnailQueueController, type ThumbnailQueueUpdate } from "./useThumbnailQueueController";
 import { useTimelinePreviewController } from "./useTimelinePreviewController";
 import { usePlayerToolActions } from "./usePlayerToolActions";
+import { usePictureInPictureState } from "./usePictureInPictureState";
 import { useVideoSelectionController } from "./useVideoSelectionController";
 import { useVideoEditSegmentController } from "./useVideoEditSegmentController";
 import { useVideoTagController } from "./useVideoTagController";
@@ -6984,6 +6985,10 @@ export default function App() {
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => undefined);
     }
+    // 隐私模式的意义就是让画面消失：画中画小窗也得一起关掉，否则暂停帧还挂在桌面上。
+    if (document.pictureInPictureElement) {
+      void document.exitPictureInPicture().catch(() => undefined);
+    }
     setIsPrivacyMode(true);
     setMessage("隐私模式已开启");
   }, [castController, closeShortcutDialog, currentVideo, persistCurrentProgress, resetHoldSpeedState, resetTimelinePreview]);
@@ -7022,6 +7027,18 @@ export default function App() {
     setVideoRotation,
     videoRef,
   });
+
+  // 播放器画面被卸载（回首页 / 多路播放）时传 null，把画中画状态复位，不留过期的 true。
+  const isPictureInPicture = usePictureInPictureState(
+    videoRef,
+    currentVideo && !isNonPlayerViewVisible && !isMultiViewOpen ? currentVideo.id : null,
+  );
+
+  // 画面已经交给电视时再留一个画中画小窗是矛盾的：投屏开始就顺手关掉它。
+  useEffect(() => {
+    if (!castController.isActive || !document.pictureInPictureElement) return;
+    void document.exitPictureInPicture().catch(() => undefined);
+  }, [castController.isActive]);
 
   const handlePlayerDoubleClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -7963,6 +7980,7 @@ export default function App() {
     isCurrentVideoFavorite: Boolean(currentVideo && favoriteVideoIds.has(currentVideo.id)),
     isAiConfigured: Boolean(localConfig?.ai.configured),
     isPrivacyMode,
+    isPictureInPicture,
     isCinemaMode,
     theme,
     mediaMode: homeMediaMode,
@@ -8671,6 +8689,7 @@ export default function App() {
           ) : <PlayerStage
             autoNextPrompt={autoNextPrompt}
             currentVideoSourceAspectRatio={currentVideoSourceAspectRatio}
+            currentVideoName={currentVideo?.name ?? ""}
             danmakuComments={danmakuComments}
             danmakuLaneCount={danmakuLaneCount}
             danmakuLaneLineHeight={danmakuLaneLineHeight}
@@ -8681,6 +8700,7 @@ export default function App() {
             hasCurrentVideo={Boolean(currentVideo)}
             isCasting={castController.isActive}
             isDanmakuAvailable={isDanmakuAvailable}
+            isPictureInPicture={isPictureInPicture}
             isPrivacyMode={isPrivacyMode}
             isVideoSideways={isVideoSideways}
             launchEffectKey={launchEffectKey}
@@ -8699,6 +8719,7 @@ export default function App() {
             onAutoNextConfirm={confirmAutoNext}
             onDurationChange={handleDurationChange}
             onEnded={handleEnded}
+            onExitPictureInPicture={togglePictureInPicture}
             onPause={() => {
               if (castController.isActive) return;
               setIsPlaying(false);
