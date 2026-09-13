@@ -27,6 +27,7 @@ import { createAppCommands, type CommandRegistryContext } from "./commandRegistr
 import type { CommandIntentContext } from "./commandTypes";
 import { createDanmakuHeatGradient, createDanmakuHeatStrip } from "./timelineMarkers";
 import { createAiAnchorMarkers, createAiSummaryAnchors, createSubtitleTokenIndex } from "./timelineAiAnchors";
+import { resolveTopBarFallbackText } from "./topBarFallbackText";
 import { useCommandPaletteController } from "./useCommandPaletteController";
 import { MultiViewPlayer } from "./MultiViewPlayer";
 import { CastControl } from "./casting/CastControl";
@@ -8020,17 +8021,17 @@ export default function App() {
     const names = resolveVideoActorMetadata(currentVideo).names;
     return names.length === 1 ? names[0] : "";
   }, [currentVideo, resolveVideoActorMetadata]);
-  const currentVideoSummaryFallbackText = isPrivacyMode
-    ? "正在播放：推荐视频"
-    : isExploreViewVisible
-      ? "探索"
-      : isPhotoAlbumViewVisible
-        ? activeView === "photoViewer" && selectedPhotoAlbum
-          ? selectedPhotoAlbum.title
-          : ""
-        : currentVideo
-          ? currentVideo.relativePath
-          : message;
+  // 顶栏中间的文案口径集中在 src/topBarFallbackText.ts：整页视图（清理、挂机…）必须留空，
+  // 否则会把上一个播放影片的片名一直留在顶栏上。
+  const currentVideoSummaryFallbackText = resolveTopBarFallbackText({
+    isPrivacyMode,
+    isExploreViewVisible,
+    isPhotoAlbumViewVisible,
+    photoAlbumTitle: activeView === "photoViewer" && selectedPhotoAlbum ? selectedPhotoAlbum.title : "",
+    isNonPlayerViewVisible,
+    currentVideoPath: currentVideo?.relativePath ?? "",
+    message,
+  });
   const currentVideoPlayabilityMessage = currentVideo?.playability?.performanceWarning ?? "";
   const copyCurrentVideoAvid = async () => {
     if (!currentVideo) return;
