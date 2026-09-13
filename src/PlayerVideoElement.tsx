@@ -21,6 +21,8 @@ type PlayerVideoElementProps = {
   onClick: () => void;
   onDurationChange: (event: SyntheticEvent<HTMLVideoElement>) => void;
   onEnded: () => void;
+  /** 画面元素自己报错（解码失败 / 读不到数据）：不挂这个回调时用户只会看到黑屏。 */
+  onError: (event: SyntheticEvent<HTMLVideoElement>) => void;
   onPause: () => void;
   onPlay: () => void;
   onTimeUpdate: () => void;
@@ -37,6 +39,7 @@ export function PlayerVideoElement({
   onClick,
   onDurationChange,
   onEnded,
+  onError,
   onPause,
   onPlay,
   onTimeUpdate,
@@ -65,6 +68,7 @@ export function PlayerVideoElement({
       onTimeUpdate={onTimeUpdate}
       onDurationChange={onDurationChange}
       onEnded={onEnded}
+      onError={onError}
       playsInline
     >
       {selectedSubtitle ? (

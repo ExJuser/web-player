@@ -1,4 +1,5 @@
 import { collator, mediaScanBatchDelay, mediaScanBatchSize } from "./playerConstants";
+import { isUsableCachedPlayability } from "./mediaPlayabilityCache";
 import type { MediaCollection, MediaScanBatch, PlaybackProgress, PlaylistSortMode, ProgressStore, SubtitleItem, VideoItem, VideoPlayability, VideoStatsStore } from "./playerTypes";
 import { createVideoStatsKey } from "./playerUiState";
 import { extractFilenameSeriesCode } from "./playerSeriesUtils";
@@ -342,12 +343,17 @@ export function mergeVideoRuntimeState(nextVideos: VideoItem[], previousVideos: 
   return nextVideos.map((video) => {
     const previous = previousById.get(video.id);
     if (!previous) return video;
-    const basePlayability = video.playability ?? previous.playability;
+    // 扫描结果本身不带探测数据，所以这里会把上一个状态里的 playability 带过来。
+    // 但旧口径（没有 containerUndemuxable）的结果必须当成"未探测"：留着它既不会再探一次，
+    // 也命不中画面区提示，用户只会看到一块没有任何说明的黑屏。
+    const nextPlayability = isUsableCachedPlayability(video.playability) ? video.playability : undefined;
+    const previousPlayability = isUsableCachedPlayability(previous.playability) ? previous.playability : undefined;
+    const basePlayability = nextPlayability ?? previousPlayability;
     const playability: VideoPlayability | undefined = basePlayability
       ? {
           ...basePlayability,
-          ...(previous.playability?.compatibleUrl && !video.playability?.compatibleUrl
-            ? { compatibleUrl: previous.playability.compatibleUrl }
+          ...(previousPlayability?.compatibleUrl && !nextPlayability?.compatibleUrl
+            ? { compatibleUrl: previousPlayability.compatibleUrl }
             : {}),
         }
       : undefined;

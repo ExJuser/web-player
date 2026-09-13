@@ -104,3 +104,29 @@ test("unplayable notice without a remux option explains instead of offering a fa
   assert.doesNotMatch(withoutDetail.detail, /undefined/);
   assert.match(withoutDetail.detail, /转码/);
 });
+
+// 容器层面没有预判、浏览器又真的放不出来时（编码 unsupported、浏览器媒体库没有本机路径），
+// 画面元素会报错。以前没有任何提示，用户只看到一块黑屏。
+test("media element error notice explains what the browser actually hit", () => {
+  const decodeFailed = notices.describeMediaElementErrorNotice({
+    videoName: "MKBD-03.avi",
+    errorCode: 3,
+    actionLabel: "生成兼容 MP4",
+  });
+
+  assert.equal(decodeFailed.title, "此影片无法播放");
+  assert.equal(decodeFailed.meta, "MKBD-03.avi");
+  assert.equal(decodeFailed.actionLabel, "生成兼容 MP4");
+  assert.match(decodeFailed.detail, /解码失败/);
+  assert.match(decodeFailed.detail, /生成兼容 MP4/);
+
+  const notSupported = notices.describeMediaElementErrorNotice({ videoName: "a.wmv", errorCode: 4, actionLabel: "" });
+  assert.match(notSupported.detail, /容器或编码/);
+  // 不能无损转封装时不许编一个按钮出来。
+  assert.equal(notSupported.actionLabel, "");
+
+  // 拿不到错误码时也要给一句人话，而不是 undefined。
+  const unknownCode = notices.describeMediaElementErrorNotice({ videoName: "a.bin", errorCode: 0, actionLabel: "" });
+  assert.doesNotMatch(unknownCode.detail, /undefined/);
+  assert.match(unknownCode.detail, /浏览器没能播放/);
+});

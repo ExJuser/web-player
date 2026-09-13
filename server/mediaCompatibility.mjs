@@ -251,6 +251,10 @@ export function createNeedsLocalPathPlayability() {
   return {
     status: "needsLocalPath",
     reason: "浏览器添加的媒体库需要先配置本机路径，才能使用 ffprobe/ffmpeg。",
+    // 没有探测过就没有"容器不解封装"的结论；字段必须存在且为确定布尔值，
+    // 客户端靠它区分"已探测"和"旧口径缓存"（见 src/mediaPlayabilityCache.ts）。
+    containerUndemuxable: false,
+    canRemux: false,
   };
 }
 
@@ -258,6 +262,8 @@ function createUnknownPlayability(reason = "尚未探测媒体兼容性。") {
   return {
     status: "unknown",
     reason,
+    containerUndemuxable: false,
+    canRemux: false,
   };
 }
 

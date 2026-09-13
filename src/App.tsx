@@ -475,7 +475,7 @@ import { createPlaylistVideoGroups, resolvePlaylistGroupingSortMode, slicePlayli
 import { playlistThumbnailStore } from "./playlistThumbnailStore";
 import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
-import { describeUnplayableMediaNotice } from "./playerStageNotices";
+import { describeMediaElementErrorNotice, describeUnplayableMediaNotice } from "./playerStageNotices";
 import { PlayerTopBar } from "./PlayerTopBar";
 import type { PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
@@ -783,6 +783,8 @@ export default function App() {
   const [ladaRestorationResult, setLadaRestorationResult] = useState<LadaRestorationResultState | null>(null);
   const [isDeletingCompatibleMedia, setIsDeletingCompatibleMedia] = useState(false);
   const [playbackSourceChoices, setPlaybackSourceChoices] = useState<Record<string, PlaybackSourceChoice>>({});
+  // 画面元素自己报的错（解码失败 / 读不到数据）。以前这里什么都不记，格式放不了时只剩一块黑屏。
+  const [videoElementError, setVideoElementError] = useState<{ videoId: string; code: number } | null>(null);
   const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
   const [aiTab, setAiTab] = useState<AiSubtitleTab>("summary");
   const [subtitleSummary, setSubtitleSummary] = useState("");
@@ -3526,6 +3528,19 @@ export default function App() {
       actionLabel: compatibleMediaAction.label,
     }),
     [compatibleMediaAction.label, currentVideo],
+  );
+  // 浏览器**真的**报了错（解码失败、读不到文件）时，画面是黑的而探测层面可能毫无预判
+  // （例如浏览器媒体库没有本机路径、或编码层面 unsupported）。这种情况必须把实测结果放到画面区，
+  // 否则用户只看到一块没有任何说明的黑屏。有容器层面的预判时由 PlayerStage 优先显示那张卡。
+  const mediaErrorNotice = useMemo(
+    () => currentVideo && videoElementError?.videoId === currentVideo.id
+      ? describeMediaElementErrorNotice({
+          videoName: currentVideo.name,
+          errorCode: videoElementError.code,
+          actionLabel: compatibleMediaAction.canCreate ? compatibleMediaAction.label : "",
+        })
+      : null,
+    [compatibleMediaAction.canCreate, compatibleMediaAction.label, currentVideo, videoElementError],
   );
   const highlightMontageDisabledReason = mediaProcessingTask
     ? "已有影片处理任务正在运行。"
@@ -7620,6 +7635,16 @@ export default function App() {
   };
 
   /**
+   * 画面元素自己报错。以前这里完全没有监听：容器认不出来时用户只看到黑屏，
+   * 既不知道原因也没有补救入口。错误只对"当前这一部"记账，换片后自动失效。
+   */
+  const handleVideoElementError = (event: React.SyntheticEvent<HTMLVideoElement>) => {
+    if (!currentVideo) return;
+    const code = event.currentTarget.error?.code ?? 0;
+    setVideoElementError({ videoId: currentVideo.id, code });
+  };
+
+  /**
    * 播放/暂停的落库与状态口径。
    * 抽成具名函数是因为定制小窗里的播放也要走同一段逻辑（画面元素在 React 树之外，
    * 拿不到 React 的 `onPlay`/`onPause`），不能在小窗里再写一份走样的副本。
@@ -7631,6 +7656,8 @@ export default function App() {
     }
     segmentPlayback.handleMediaPlay();
     setIsPlaying(true);
+    // 真的放起来了就把上一次的报错撤掉（换片源、生成兼容 MP4 之后重试成功都属于这种）。
+    setVideoElementError(null);
     if (currentVideo) {
       recordPlaybackStartForActivity(currentVideo);
       recordPlaybackStartForStats(currentVideo);
@@ -8978,6 +9005,7 @@ export default function App() {
             isPrivacyMode={isPrivacyMode}
             isVideoSideways={isVideoSideways}
             launchEffectKey={launchEffectKey}
+            mediaErrorNotice={mediaErrorNotice}
             message={message}
             normalizedVideoRotation={normalizedVideoRotation}
             playerOverlayFeedback={playerOverlayFeedback}
@@ -8999,6 +9027,7 @@ export default function App() {
             onPlay={handlePlay}
             onTimeUpdate={handleTimeUpdate}
             onTogglePlay={togglePlay}
+            onVideoError={handleVideoElementError}
             onCreateCompatibleMedia={openCompatibleMediaCreateConfirm}
           />}
 
@@ -9078,6 +9107,8 @@ export default function App() {
             onChangeSeekStep={updateSeekStep}
             onChangeSourceChoice={(value) => {
               if (!currentVideo) return;
+              // 换片源就是换一个地址重试，上一次的播放报错不能继续挂在画面上。
+              setVideoElementError(null);
               setPlaybackSourceChoices((previous) => ({ ...previous, [currentVideo.id]: value }));
             }}
             onChangeSubtitle={(value) => {

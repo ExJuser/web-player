@@ -198,6 +198,9 @@ test("merges and sorts media scan batches without mutating inputs", () => {
 });
 
 test("keeps runtime-only video state across refreshed scan results", () => {
+  // playability 必须带 containerUndemuxable（当前口径）：旧口径的缓存会被丢掉重探，
+  // 这条用例要验的是"当前口径的探测结果能跨扫描保留"，所以 fixture 要用新形状。
+  const probedPlayability = { status: "remuxRecommended", reason: "x", containerUndemuxable: true, compatibleUrl: "/compatible.mp4" };
   const next = createVideo({ id: "movie", relativePath: "movie.mp4", duration: undefined });
   const previous = createVideo({
     id: "movie",
@@ -207,7 +210,7 @@ test("keeps runtime-only video state across refreshed scan results", () => {
     height: 1080,
     thumbnailUrl: "blob:thumb",
     thumbnailStatus: "ready",
-    playability: { status: "remuxRecommended", reason: "x", compatibleUrl: "/compatible.mp4" },
+    playability: probedPlayability,
   });
 
   assert.deepEqual(mediaUtils.mergeVideoRuntimeState([next], [previous])[0], {
@@ -217,7 +220,7 @@ test("keeps runtime-only video state across refreshed scan results", () => {
     height: 1080,
     thumbnailUrl: "blob:thumb",
     thumbnailStatus: "ready",
-    playability: { status: "remuxRecommended", reason: "x", compatibleUrl: "/compatible.mp4" },
+    playability: probedPlayability,
   });
 });
 

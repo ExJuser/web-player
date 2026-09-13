@@ -1,6 +1,7 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import { fetchLocalJson as fetchJson } from "./localApiClient";
+import { isUsableCachedPlayability } from "./mediaPlayabilityCache";
 import type { MediaProbeResponse } from "./appTypes";
 import type { VideoItem } from "./playerTypes";
 
@@ -41,7 +42,9 @@ export function useMediaProbeController({
 
   useEffect(() => {
     if (!currentVideo || !currentMediaRootId || !canUseServerMediaTools) return;
-    if (currentVideo.playability) return;
+    // 旧口径的探测结果（没有 containerUndemuxable）不能当成"已经探过"：
+    // 它会让画面区提示永远不出现，而且用户看不到任何解释。
+    if (isUsableCachedPlayability(currentVideo.playability)) return;
 
     let isCancelled = false;
     const videoId = currentVideo.id;
@@ -74,6 +77,10 @@ export function useMediaProbeController({
         updateVideoPlayability(videoId, {
           status: "unknown",
           reason: error instanceof Error ? `媒体探测失败：${error.message}` : "媒体探测失败。",
+          // 必须带上当前口径的字段：这条失败占位如果缺 containerUndemuxable，
+          // 会被 isUsableCachedPlayability 判成旧记录而反复重探同一个文件。
+          containerUndemuxable: false,
+          canRemux: false,
         });
       })
       .then(() => {

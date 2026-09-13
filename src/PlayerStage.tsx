@@ -51,6 +51,8 @@ type PlayerStageProps = {
   subtitleStyle: SubtitleStylePreferences;
   /** 文件格式浏览器播不了时的画面区提示；为 null 表示不显示（详见 `describeUnplayableMediaNotice`）。 */
   unplayableMediaNotice: PlayerStageNoticeContent | null;
+  /** 画面元素真的报错时的提示（解码失败 / 读不到数据）；容器层面的 `unplayableMediaNotice` 优先。 */
+  mediaErrorNotice: PlayerStageNoticeContent | null;
   videoRef: Ref<HTMLVideoElement>;
   formatDanmakuLaneTop: (lane: number, laneCount: number, displayArea: DanmakuPreferences["displayArea"]) => string;
   getDanmakuLane: (comment: DanmakuComment, laneCount: number) => number;
@@ -63,6 +65,8 @@ type PlayerStageProps = {
   onPlay: () => void;
   onTimeUpdate: () => void;
   onTogglePlay: () => void;
+  /** 画面元素自己报错，交给 App 记状态并决定提示口径。 */
+  onVideoError: (event: SyntheticEvent<HTMLVideoElement>) => void;
   /** 画面区提示卡上的"生成兼容 MP4"。 */
   onCreateCompatibleMedia: () => void;
 };
@@ -86,6 +90,7 @@ export function PlayerStage({
   isPrivacyMode,
   isVideoSideways,
   launchEffectKey,
+  mediaErrorNotice,
   message,
   normalizedVideoRotation,
   playerOverlayFeedback,
@@ -107,6 +112,7 @@ export function PlayerStage({
   onPlay,
   onTimeUpdate,
   onTogglePlay,
+  onVideoError,
   onCreateCompatibleMedia,
 }: PlayerStageProps) {
   const { currentTime, isPlaying } = usePlaybackSnapshot(playbackRuntime);
@@ -130,6 +136,8 @@ export function PlayerStage({
 
   // 投屏与画中画是同一类"画面已经搬走"的状态：文案走同一套口径，只是图标与操作不同。
   const isDanmakuVisible = isDanmakuAvailable && danmakuPreferences.enabled && !isPrivacyMode;
+  // 预判（容器不解封装）优先于实测报错，画面区永远只出现一张卡。
+  const blockingMediaNotice = unplayableMediaNotice ?? mediaErrorNotice;
   const pictureInPictureNotice = isPictureInPicture && !isCasting
     ? describePictureInPictureNotice({
         videoName: currentVideoName,
@@ -157,6 +165,7 @@ export function PlayerStage({
             onTimeUpdate={onTimeUpdate}
             onDurationChange={onDurationChange}
             onEnded={onEnded}
+            onError={onVideoError}
           />
         ) : null}
 
@@ -177,14 +186,15 @@ export function PlayerStage({
           />
         ) : null}
 
-        {/* 文件格式浏览器播不了：画面本来就是黑的，把原因与补救操作直接放在画面中央。
-            投屏时服务端会转码，所以投屏/画中画进行中让位给那两张卡片；隐私模式不打扰。 */}
-        {unplayableMediaNotice && !isCasting && !isPictureInPicture && !isPrivacyMode ? (
+        {/* 画面看不见的原因与补救操作都放画面中央，只显示一张卡：
+            "容器根本不解封装"是服务端 ffprobe 的预判，比"刚才播放报错了"更准确，优先它；
+            没有任何预判、浏览器又真的解不开时才退到实测报错那条。 */}
+        {blockingMediaNotice && !isCasting && !isPictureInPicture && !isPrivacyMode ? (
           <PlayerStageNotice
             variant="unplayable"
             icon={<FileWarning size={34} />}
-            {...unplayableMediaNotice}
-            onAction={unplayableMediaNotice.actionLabel ? onCreateCompatibleMedia : undefined}
+            {...blockingMediaNotice}
+            onAction={blockingMediaNotice.actionLabel ? onCreateCompatibleMedia : undefined}
           />
         ) : null}
 

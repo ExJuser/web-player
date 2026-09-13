@@ -151,6 +151,10 @@ test("browser roots without localPath are marked as needing a local path", () =>
   assert.deepEqual(createNeedsLocalPathPlayability(), {
     status: "needsLocalPath",
     reason: "浏览器添加的媒体库需要先配置本机路径，才能使用 ffprobe/ffmpeg。",
+    // 客户端用 containerUndemuxable 是否存在来区分"当前口径"和"旧缓存"，
+    // 没探测过的分支也必须给出确定布尔值，否则会被判成旧记录反复重探。
+    containerUndemuxable: false,
+    canRemux: false,
   });
 });
 

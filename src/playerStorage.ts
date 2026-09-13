@@ -46,6 +46,7 @@ import {
   parseVideoNfoReleaseDate,
 } from "./actorNfoCore.mjs";
 import { playbackHistoryBucketCount } from "./playbackHistory";
+import { isUsableCachedPlayability } from "./mediaPlayabilityCache";
 import { normalizeTagKey as normalizeVideoTagKey } from "./tagUtils";
 
 export function isPlayerGlobalMetadata(
@@ -870,7 +871,10 @@ function parseCachedServerVideo(source: unknown): VideoItem | null {
     ...(parseFiniteNumber(video.duration) > 0 ? { duration: parseFiniteNumber(video.duration) } : {}),
     ...(parseFiniteNumber(video.width) > 0 ? { width: parseFiniteNumber(video.width) } : {}),
     ...(parseFiniteNumber(video.height) > 0 ? { height: parseFiniteNumber(video.height) } : {}),
+    // 旧口径（没有 containerUndemuxable）的探测结果不能当"已探测"留下来，
+    // 否则播放器不会再探一次，画面区的"此文件播不了"提示永远不出现。
     ...(video.playability && typeof video.playability === "object" && !Array.isArray(video.playability)
+      && isUsableCachedPlayability(video.playability as VideoItem["playability"])
       ? { playability: video.playability as VideoItem["playability"] }
       : {}),
   };

@@ -109,6 +109,7 @@
 - 改 `videoExtensions`（增删可入库的扩展名）时必须同步 bump `mediaScanDirectoryCacheVersion`：目录级缓存存的是"当时按旧白名单筛出来的文件"，不 bump 会继续复用旧记录，新格式永远扫不出来。
 - 浏览器不解封装的容器（`.wmv`/`.avi`/`.flv`）要允许入库保证"看得见"，但"能不能播"必须由 ffprobe 判定而不是扩展名：内部是 H.264 的走无损转封装（`remuxRecommended` + `canRemux`），VC-1/WMV3/MPEG-4 ASP 才是 `unsupported`。`.mkv` 在 Chromium 里通常能播（WebM 解封装器覆盖 Matroska），和它们状态相同但原因不同，文案不能合并成一句。
 - "生成兼容 MP4"这类既有能力必须确认真有 UI 入口：`getCompatibleMediaAction` 与 `compatibleMediaConfirm` 一度只有弹窗和控制器、没有任何地方调用 setter，功能整体处于死代码状态。
+- 播放兼容判定新增字段（如 `containerUndemuxable`）时必须让客户端缓存的 `playability` 同步失效重探：口径集中在 `src/mediaPlayabilityCache.ts` 的 `isUsableCachedPlayability`，客户端落库、合并扫描结果、按需探测三处共用；只改服务端缓存校验的话，旧记录仍会被当成“已探测过”，文件放不了却一声不吭。
 - 播放时自动加载同目录 `-translated` 字幕不能只依赖媒体库扫描缓存；需即时检查当前影片真实目录，以识别扫描后新生成的字幕。
 - 全局媒体库和看图扫描接口必须合并并发请求，避免 React StrictMode 或重复操作同时遍历大目录。
 - 下载、马赛克修复、剪辑拼接等共用后台任务组件，首页侧栏和顶部任务入口复用同一列表，不放在媒体库展开区；顶部入口采用类似影片信息的悬停浮层，不使用任务列表弹窗；下载检测不依赖当前视图、媒体模式或媒体库展开状态，检测到影片下载完成后主动刷新媒体库并移除下载条目。
