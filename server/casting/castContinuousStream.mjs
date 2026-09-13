@@ -436,6 +436,8 @@ export function createContinuousCastStream(options) {
       mode: segment.mode,
       detail: segment.detail,
       encodeSeconds: segment.encodeSeconds,
+      // 这一段本来的播放窗口：吞吐判据要用"切了多久 / 要播多久"，不能用别处的估算。
+      windowSeconds: Math.max(0, segment.item.endTime - segment.cutStartTime),
     });
   };
 
@@ -560,10 +562,12 @@ export function createContinuousCastStream(options) {
     }
     const safeShapes = [...shapes.values()];
     if (!safeShapes.length) {
-      return { enhanceActive: false, enhanceReason: ineligible[0]?.reason ?? "noEligibleSegments", ineligible };
+      return { enhanceActive: false, enhanceReason: ineligible[0]?.reason ?? "noEligibleSegments", plan: null, ineligible };
     }
     const maxFps = safeShapes.reduce((max, shape) => Math.max(max, Number(shape.fps) || 0), 0);
-    const targetHeight = Number(enhanceTemplate.targetHeight) === 1440 || maxFps > 40 ? 1440 : 2160;
+    // 显式档位（设备记忆/降级阶梯指定的 1440p）优先；否则由队列最高帧率定档。
+    const forcedHeight = Number(enhanceTemplate.targetHeight);
+    const targetHeight = forcedHeight === 1440 || forcedHeight === 2160 ? forcedHeight : maxFps > 40 ? 1440 : 2160;
     let encoder = enhanceTemplate.encoder === "h264" ? "h264" : "hevc";
     let targetWidth = targetHeight === 1440 ? 2560 : 3840;
     for (const segment of planned) {
@@ -601,6 +605,9 @@ export function createContinuousCastStream(options) {
       targetWidth,
       targetHeight,
       eligible,
+      // 完整计划交给上层持有：降级阶梯（`nextCastEnhancementPlan`）要按它算下一档，
+      // 换档/降级时重新 plan 也直接拿它当模板。
+      plan: planned.find((segment) => segment.enhancePlan)?.enhancePlan ?? null,
       ineligible,
     };
   };
@@ -664,6 +671,7 @@ export function createContinuousCastStream(options) {
         targetHeight: classification?.targetHeight ?? null,
         planned: planned.length,
         eligible: classification?.eligible ?? 0,
+        plan: classification?.plan ?? null,
         ineligible: classification?.ineligible ?? [],
       };
       return { ...enhanceSummary };
