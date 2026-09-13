@@ -10,6 +10,7 @@ import {
   createNeedsLocalPathPlayability,
   mediaContentTypeForPath,
   remuxCompatibleMedia,
+  selectCompatibleMediaVideoEncoder,
   transcodeCompatibleMedia,
 } from "../server/mediaCompatibility.mjs";
 import { scanMediaRoot } from "../server/mediaRoots.mjs";
@@ -211,6 +212,58 @@ test("compatible transcode deinterlaces only when probe data requires it", () =>
 
   assert.equal(progressive.includes("-vf"), false);
   assert.equal(interlaced[interlaced.indexOf("-vf") + 1], "bwdif=mode=send_frame:parity=auto:deint=interlaced");
+});
+
+test("compatible transcode supports hardware H.264 encoder arguments", () => {
+  const nvenc = createCompatibleTranscodeArgs("input.wmv", "output.mp4", { videoEncoder: "h264_nvenc" });
+  const qsv = createCompatibleTranscodeArgs("input.wmv", "output.mp4", { videoEncoder: "h264_qsv" });
+  const amf = createCompatibleTranscodeArgs("input.wmv", "output.mp4", { videoEncoder: "h264_amf" });
+
+  assert.equal(nvenc[nvenc.indexOf("-c:v") + 1], "h264_nvenc");
+  assert.equal(qsv[qsv.indexOf("-c:v") + 1], "h264_qsv");
+  assert.equal(amf[amf.indexOf("-c:v") + 1], "h264_amf");
+});
+
+test("compatible encoder selection prefers working hardware and falls back to software", async () => {
+  const attempted = [];
+  const selected = await selectCompatibleMediaVideoEncoder(async (_command, args) => {
+    const encoder = args[args.indexOf("-c:v") + 1];
+    attempted.push(encoder);
+    if (encoder !== "h264_qsv") throw new Error("unavailable");
+  });
+  assert.equal(selected, "h264_qsv");
+  assert.deepEqual(attempted, ["h264_nvenc", "h264_qsv"]);
+
+  const software = await selectCompatibleMediaVideoEncoder(async () => { throw new Error("unavailable"); });
+  assert.equal(software, "libx264");
+});
+
+test("compatible transcode retries with software when selected hardware fails", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "web-player-transcode-fallback-"));
+  const outputPath = path.join(directory, "compatible.mp4");
+  const encoders = [];
+  try {
+    await transcodeCompatibleMedia({
+      sourcePath: path.join(directory, "source.wmv"),
+      outputPath,
+      durationSeconds: 100,
+      videoEncoder: "h264_nvenc",
+      runProcess: async (command, args) => {
+        if (command === "ffmpeg") {
+          const encoder = args[args.indexOf("-c:v") + 1];
+          encoders.push(encoder);
+          if (encoder === "h264_nvenc") throw new Error("hardware failed");
+          await writeFile(args.at(-1), "valid-mp4-placeholder");
+          return "";
+        }
+        return JSON.stringify(probe({ format: "mov,mp4,m4a,3gp,3g2,mj2" }));
+      },
+    });
+    assert.deepEqual(encoders, ["h264_nvenc", "libx264"]);
+    await access(outputPath);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("compatible transcode timeout allows slow software encoding", () => {

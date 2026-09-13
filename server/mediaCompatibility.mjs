@@ -10,6 +10,13 @@ const undemuxableContainerNames = new Set(["asf", "avi", "flv", "rm", "rmvb"]);
 const directVideoCodecs = new Set(["h264", "av1", "vp8", "vp9"]);
 const directAudioCodecs = new Set(["aac", "mp3", "opus", "vorbis"]);
 const mp4AudioCodecs = new Set(["aac", "mp3"]);
+const compatibleHardwareVideoEncoders = ["h264_nvenc", "h264_qsv", "h264_amf"];
+const compatibleVideoEncoderArgs = {
+  libx264: ["-c:v", "libx264", "-preset", "medium", "-crf", "20"],
+  h264_nvenc: ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "20", "-b:v", "0"],
+  h264_qsv: ["-c:v", "h264_qsv", "-preset", "medium", "-global_quality", "20"],
+  h264_amf: ["-c:v", "h264_amf", "-quality", "balanced", "-rc", "cqp", "-qp_i", "20", "-qp_p", "20"],
+};
 const mediaContentTypesByExtension = {
   ".vtt": "text/vtt; charset=utf-8",
   ".srt": "application/x-subrip; charset=utf-8",
@@ -307,7 +314,8 @@ export function createCompatibleRemuxArgs(sourcePath, outputPath) {
   ];
 }
 
-export function createCompatibleTranscodeArgs(sourcePath, outputPath, { deinterlace = false } = {}) {
+export function createCompatibleTranscodeArgs(sourcePath, outputPath, { deinterlace = false, videoEncoder = "libx264" } = {}) {
+  const videoEncoderArgs = compatibleVideoEncoderArgs[videoEncoder] ?? compatibleVideoEncoderArgs.libx264;
   return [
     "-v", "error",
     "-y",
@@ -318,9 +326,7 @@ export function createCompatibleTranscodeArgs(sourcePath, outputPath, { deinterl
     "-map_metadata", "-1",
     "-map_chapters", "-1",
     ...(deinterlace ? ["-vf", "bwdif=mode=send_frame:parity=auto:deint=interlaced"] : []),
-    "-c:v", "libx264",
-    "-preset", "medium",
-    "-crf", "20",
+    ...videoEncoderArgs,
     "-pix_fmt", "yuv420p",
     "-c:a", "aac",
     "-b:a", "192k",
@@ -331,6 +337,37 @@ export function createCompatibleTranscodeArgs(sourcePath, outputPath, { deinterl
     "-nostats",
     outputPath,
   ];
+}
+
+export async function selectCompatibleMediaVideoEncoder(runProcess, { signal } = {}) {
+  for (const videoEncoder of compatibleHardwareVideoEncoders) {
+    try {
+      await runProcess(
+        "ffmpeg",
+        [
+          "-v", "error",
+          "-f", "lavfi",
+          "-i", "color=c=black:s=64x64:r=1:d=1",
+          "-frames:v", "1",
+          "-an",
+          ...compatibleVideoEncoderArgs[videoEncoder],
+          "-pix_fmt", "yuv420p",
+          "-f", "null",
+          "-",
+        ],
+        {
+          timeoutMs: 10_000,
+          timeoutMessage: "硬件编码器探测超时。",
+          signal,
+          abortMessage: "已取消转码兼容 MP4。",
+        },
+      );
+      return videoEncoder;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+    }
+  }
+  return "libx264";
 }
 
 export function createCompatibleRemuxTimeoutMs(sourceSize = 0) {
@@ -451,16 +488,16 @@ export async function remuxCompatibleMedia({ runProcess, sourcePath, sourceSize 
   onProgress?.({ percent: 100, message: "已生成兼容 MP4。" });
 }
 
-export async function transcodeCompatibleMedia({ runProcess, sourcePath, sourceSize = 0, outputPath, durationSeconds = 0, deinterlace = false, signal, onProgress }) {
+export async function transcodeCompatibleMedia({ runProcess, sourcePath, sourceSize = 0, outputPath, durationSeconds = 0, deinterlace = false, videoEncoder = "libx264", signal, onProgress }) {
   await mkdir(path.dirname(outputPath), { recursive: true });
   const temporaryOutputPath = `${outputPath}.tmp.mp4`;
   await rm(temporaryOutputPath, { force: true });
   const progressState = { buffer: "", lastPercent: 0, lastProcessedBytes: -1 };
   onProgress?.({ ...(durationSeconds > 0 ? { percent: 0 } : {}), message: "正在启动 ffmpeg 转码..." });
-  try {
+  const runTranscode = async (selectedVideoEncoder) => {
     await runProcess(
       "ffmpeg",
-      createCompatibleTranscodeArgs(sourcePath, temporaryOutputPath, { deinterlace }),
+      createCompatibleTranscodeArgs(sourcePath, temporaryOutputPath, { deinterlace, videoEncoder: selectedVideoEncoder }),
       {
         timeoutMs: createCompatibleTranscodeTimeoutMs(durationSeconds, sourceSize),
         timeoutMessage: "转码兼容 MP4 超时。",
@@ -469,6 +506,19 @@ export async function transcodeCompatibleMedia({ runProcess, sourcePath, sourceS
         onStdout: (chunk) => parseFfmpegProgressChunk(chunk, progressState, durationSeconds, onProgress, "转码"),
       },
     );
+  };
+  try {
+    try {
+      await runTranscode(videoEncoder);
+    } catch (error) {
+      if (signal?.aborted || videoEncoder === "libx264") throw error;
+      await rm(temporaryOutputPath, { force: true });
+      progressState.buffer = "";
+      progressState.lastPercent = 0;
+      progressState.lastProcessedBytes = -1;
+      onProgress?.({ ...(durationSeconds > 0 ? { percent: 0 } : {}), message: "硬件编码失败，正在改用软件编码重新开始..." });
+      await runTranscode("libx264");
+    }
     onProgress?.({ ...(durationSeconds > 0 ? { percent: 100 } : {}), message: "正在校验兼容 MP4..." });
     await validateCompatibleMediaOutput(runProcess, temporaryOutputPath, signal);
     await rename(temporaryOutputPath, outputPath);

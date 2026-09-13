@@ -78,7 +78,7 @@ export function CompatibleMediaDialogs({
             <div className="dialog-copy">
               <h2 id="compatible-media-confirm-title">{confirm.label}？</h2>
               <p id="compatible-media-confirm-description">{confirm.mode === "transcode"
-                ? "播放器会用 ffmpeg 将第一条视频轨转为 H.264 8-bit、第一条音轨转为 AAC，并写入 MP4。转码会占用较长时间并产生轻微画质损失，但不会覆盖原文件。"
+                ? "播放器会用 ffmpeg 将第一条视频轨转为 H.264 8-bit、第一条音轨转为 AAC，并写入 MP4；优先尝试硬件编码，失败时自动改用软件编码。转码会占用较长时间并产生轻微画质损失，但不会覆盖原文件。"
                 : "播放器会用 ffmpeg 保留第一条视频轨和第一条音轨，重新写入 MP4 封装、索引和 faststart 信息，不会转码、不会降低画质，也不会覆盖原文件。"}</p>
             </div>
             <div className="compatible-media-dialog-file">

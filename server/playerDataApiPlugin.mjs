@@ -8,6 +8,7 @@ import {
   getCachedCompatibleMedia,
   probeMediaFile,
   remuxCompatibleMedia,
+  selectCompatibleMediaVideoEncoder,
   transcodeCompatibleMedia,
   resolveCompatibleMediaPath,
 } from "./mediaCompatibility.mjs";
@@ -607,16 +608,25 @@ async function createCompatibleMedia(config, payload, options = {}) {
       cachePath: cached.cachePath,
       signal: options.signal,
       onProgress: options.onProgress,
-      run: (signal, onProgress) => (mode === "transcode" ? transcodeCompatibleMedia : remuxCompatibleMedia)({
-        runProcess,
-        sourcePath: videoPath,
-        sourceSize: fileStat.size,
-        outputPath: cached.cachePath,
-        durationSeconds: Number(result.probe?.format?.duration) || 0,
-        deinterlace: Boolean(result.probe?.video?.fieldOrder && !["progressive", "unknown"].includes(result.probe.video.fieldOrder)),
-        signal,
-        onProgress,
-      }),
+      run: async (signal, onProgress) => {
+        const videoEncoder = mode === "transcode"
+          ? await selectCompatibleMediaVideoEncoder(runProcess, { signal })
+          : undefined;
+        if (mode === "transcode") {
+          onProgress({ message: videoEncoder === "libx264" ? "未发现可用硬件编码器，将使用软件编码。" : `将使用硬件编码器 ${videoEncoder}。` });
+        }
+        return (mode === "transcode" ? transcodeCompatibleMedia : remuxCompatibleMedia)({
+          runProcess,
+          sourcePath: videoPath,
+          sourceSize: fileStat.size,
+          outputPath: cached.cachePath,
+          durationSeconds: Number(result.probe?.format?.duration) || 0,
+          deinterlace: Boolean(result.probe?.video?.fieldOrder && !["progressive", "unknown"].includes(result.probe.video.fieldOrder)),
+          videoEncoder,
+          signal,
+          onProgress,
+        });
+      },
     });
   } else {
     options.onProgress?.({ percent: 100, message: "已存在兼容缓存，直接使用缓存文件。" });
