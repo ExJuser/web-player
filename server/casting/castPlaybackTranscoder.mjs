@@ -10,6 +10,30 @@ function finitePositive(value, fallback) {
   return Number.isFinite(number) && number > 0 ? number : fallback;
 }
 
+function parseFrameRate(value) {
+  const [numerator, denominator = "1"] = String(value || "").split("/");
+  const fps = Number(numerator) / Number(denominator);
+  return Number.isFinite(fps) && fps > 0 ? fps : 0;
+}
+
+/**
+ * ffprobe 的原始 JSON → 增强决策需要的视频参数。
+ * 投屏链路（普通投屏与挂机连续流）共用这一份解析，避免两处口径漂移。
+ */
+export function createVideoProbeFromFfprobe(rawProbe) {
+  const video = rawProbe?.streams?.find((stream) => stream?.codec_type === "video");
+  if (!video) return null;
+  return {
+    width: Number(video.width) || 0,
+    height: Number(video.height) || 0,
+    displayWidth: Number(video.width) || 0,
+    displayHeight: Number(video.height) || 0,
+    fps: parseFrameRate(video.avg_frame_rate || video.r_frame_rate),
+    pixelFormat: String(video.pix_fmt || ""),
+    colorTransfer: String(video.color_transfer || ""),
+  };
+}
+
 export function createCastEnhancementPlan(input = {}) {
   const profile = ENHANCEMENT_PROFILES.has(input.profile) ? input.profile : null;
   if (!profile) return { available: false, reason: "enhanceUnsupported" };
@@ -28,7 +52,9 @@ export function createCastEnhancementPlan(input = {}) {
   const highFrameRate = finitePositive(input.fps, 0) > 40;
   const targetHeight = input.targetHeight === 1440 ? 1440 : highFrameRate ? 1440 : 2160;
   const targetWidth = targetHeight === 1440 ? 2560 : 3840;
-  if (sourceWidth >= targetWidth || sourceHeight >= targetHeight) {
+  // 连续流必须整条流共用一种编码与分辨率，"片源已经达到目标"不等于"可以混进增强流"，
+  // 所以挂机路径会用 allowAlreadyAtTarget 关掉这条拒绝，只保留色彩管线安全性检查。
+  if (!input.allowAlreadyAtTarget && (sourceWidth >= targetWidth || sourceHeight >= targetHeight)) {
     return { available: false, reason: "alreadyAtTarget" };
   }
 
@@ -50,8 +76,12 @@ export function escapeLibplaceboPath(filePath) {
   return filePath.replaceAll("\\", "/").replace(/^([A-Za-z]):/, "$1\\:").replaceAll("'", "\\'");
 }
 
-function createEnhancementFilter(enhance, playbackRate) {
-  if (!enhance || enhance.available === false) return `setpts=(PTS-STARTPTS)/${playbackRate}`;
+/**
+ * 只拼 `libplacebo` 那一截滤镜（含 hwupload/hwdownload）：普通投屏的转码流与挂机的
+ * 连续流切段都用它，保证两条链路的放大/着色器参数只有一个来源。
+ */
+export function createEnhancementLibplaceboFilter(enhance) {
+  if (!enhance || enhance.available === false) throw new TypeError("Enhancement plan is required.");
   const width = Math.round(finitePositive(enhance.targetWidth, 0));
   const height = Math.round(finitePositive(enhance.targetHeight, 0));
   if (!width || !height || width % 2 || height % 2) throw new TypeError("Enhancement target dimensions must be positive even integers.");
@@ -70,7 +100,12 @@ function createEnhancementFilter(enhance, playbackRate) {
   // 省掉重复的着色器编译（尤其自定义 hook 那一份），也就是省掉启动时那部分首字节延迟。
   // 缓存文件只由本机路径拼出，不接受客户端输入。
   if (enhance.shaderCachePath) options.push(`shader_cache='${escapeLibplaceboPath(enhance.shaderCachePath)}'`);
-  return `format=yuv420p,hwupload,libplacebo=${options.join(":")},hwdownload,format=yuv420p,setpts=(PTS-STARTPTS)/${playbackRate}`;
+  return `format=yuv420p,hwupload,libplacebo=${options.join(":")},hwdownload,format=yuv420p`;
+}
+
+function createEnhancementFilter(enhance, playbackRate) {
+  if (!enhance || enhance.available === false) return `setpts=(PTS-STARTPTS)/${playbackRate}`;
+  return `${createEnhancementLibplaceboFilter(enhance)},setpts=(PTS-STARTPTS)/${playbackRate}`;
 }
 
 export function createAtempoFilter(playbackRate) {

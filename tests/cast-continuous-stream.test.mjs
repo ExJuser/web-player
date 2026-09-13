@@ -10,6 +10,8 @@ import {
   createCastConcatStreamArgs,
   createCastSegmentCacheId,
   createCastSegmentCutArgs,
+  createCastSegmentEnhancementArgs,
+  createCastSegmentEnhancementKey,
   createCastSegmentTranscodeArgs,
   createContinuousCastStream,
   decideCastSegmentMode,
@@ -24,7 +26,7 @@ const items = [
 /** 假探测：默认当成"电视能直接解"的 H.264 + AAC。 */
 const probeH264 = async (_filePath, { durationOnly = false } = {}) => (durationOnly ? { duration: 10 } : {
   streams: [
-    { codec_type: "video", codec_name: "h264", pix_fmt: "yuv420p", height: 1080, avg_frame_rate: "30000/1001" },
+    { codec_type: "video", codec_name: "h264", pix_fmt: "yuv420p", width: 1920, height: 1080, avg_frame_rate: "30000/1001" },
     { codec_type: "audio", codec_name: "aac" },
   ],
   format: { duration: 600, format_name: "mov,mp4,m4a,3gp,3g2,mj2" },
@@ -372,6 +374,222 @@ test("keeps the reason ffmpeg gave when the continuous stream breaks, so it can 
     assert.ok(await waitFor(() => { reported = stream.takeStreamErrors(); return reported.length > 0; }), "中断原因要能被上层取走");
     assert.match(reported[0].detail, /Impossible to open/);
     assert.deepEqual(stream.takeStreamErrors(), [], "取走一次之后不要再重复上报");
+  } finally {
+    await stream.close();
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 挂机连续流增强：档位签名、统一编码口径、队列定档、不可增强段的排除。
+// ---------------------------------------------------------------------------
+
+/** 增强模板（会话级）：档位 + 编码器 + 着色器；目标尺寸留给队列定档。 */
+const generalTemplate = {
+  available: true,
+  profile: "general",
+  encoder: "hevc",
+  maxrate: "15M",
+  bufsize: "30M",
+  shaderPath: null,
+  shaderCachePath: null,
+};
+
+/** 已定档的增强计划（切段参数与缓存键测试用）。 */
+const generalPlan = { ...generalTemplate, targetWidth: 2560, targetHeight: 1440 };
+
+/** 可指定每部影片参数的假探测：默认 1080p30 H.264 + AAC。 */
+function createProbeByFile(overrides = {}) {
+  return async (filePath, { durationOnly = false } = {}) => {
+    if (durationOnly) return { duration: 10 };
+    const video = { codec_type: "video", codec_name: "h264", pix_fmt: "yuv420p", height: 1080, width: 1920, avg_frame_rate: "30/1", ...(overrides[filePath] || {}) };
+    return { streams: [video, { codec_type: "audio", codec_name: "aac" }], format: { duration: 600 } };
+  };
+}
+
+const enhanceArgsOf = (calls, index = 0) => calls.filter((call) => !call.args.includes("concat"))[index].args;
+
+test("an enhancement profile changes the segment cache key so a plain segment can never join an enhanced stream", () => {
+  assert.equal(createCastSegmentEnhancementKey(null), "none");
+  assert.equal(createCastSegmentCacheId("root:a", 0, 10, "none"), createCastSegmentCacheId("root:a", 0, 10));
+  const hevc = createCastSegmentEnhancementKey(generalPlan);
+  const h264 = createCastSegmentEnhancementKey({ ...generalPlan, encoder: "h264" });
+  const fourK = createCastSegmentEnhancementKey({ ...generalPlan, targetWidth: 3840, targetHeight: 2160 });
+  const shader = createCastSegmentEnhancementKey({ ...generalPlan, shaderPath: "C:\\s\\a.hook" });
+  assert.equal(new Set([hevc, h264, fourK, shader]).size, 4, "档位/编码器/尺寸/着色器都要进签名");
+  assert.notEqual(createCastSegmentCacheId("root:a", 0, 10, hevc), createCastSegmentCacheId("root:a", 0, 10, "none"));
+  assert.notEqual(createCastSegmentCacheId("root:a", 0, 10, hevc), createCastSegmentCacheId("root:a", 0, 10, h264));
+});
+
+test("enhanced cuts share codec, GOP, SAR and audio so one TS stays decodable", () => {
+  const base = { filePath: "C:\\media\\a.mp4", startTime: 0, endTime: 10, outputPath: "C:\\tmp\\a.ts", enhance: generalPlan, fps: 30 };
+  const args = createCastSegmentEnhancementArgs(base);
+  const vf = args[args.indexOf("-vf") + 1];
+  assert.match(vf, /libplacebo=w=2560:h=1440/);
+  assert.match(vf, /force_original_aspect_ratio=decrease/);
+  assert.match(vf, /normalize_sar=true/);
+  assert.match(vf, /setsar=1$/);
+  assert.ok(!vf.includes("setpts"), "切段不该带倍速的 setpts");
+  assert.deepEqual(args.slice(args.indexOf("-c:v"), args.indexOf("-c:v") + 2), ["-c:v", "hevc_nvenc"]);
+  assert.equal(args[args.indexOf("-g") + 1], "60", "GOP 按源帧率统一");
+  assert.deepEqual(args.slice(args.indexOf("-profile:v"), args.indexOf("-profile:v") + 2), ["-profile:v", "main"]);
+  assert.deepEqual(args.slice(args.indexOf("-c:a"), args.indexOf("-c:a") + 2), ["-c:a", "aac"]);
+  assert.equal(args[args.indexOf("-ac") + 1], "2");
+  assert.equal(args[args.indexOf("-ar") + 1], "48000");
+  assert.ok(args.includes("-forced-idr") && args.includes("-no-scenecut"));
+  assert.ok(args.includes("-progress"), "切段进度要能解析，增强的可见性靠它");
+
+  const sixty = createCastSegmentEnhancementArgs({ ...base, fps: 60 });
+  assert.equal(sixty[sixty.indexOf("-g") + 1], "120");
+  const h264 = createCastSegmentEnhancementArgs({ ...base, enhance: { ...generalPlan, encoder: "h264" } });
+  assert.equal(h264[h264.indexOf("-c:v") + 1], "h264_nvenc");
+  assert.equal(h264[h264.indexOf("-profile:v") + 1], "high");
+});
+
+test("an enhanced queue is transcoded uniformly instead of stream-copying the H.264 segments", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
+  const fake = createFakeSpawn();
+  const stream = createContinuousCastStream({ segmentCacheRoot: cacheRoot, spawnImpl: fake.spawnImpl, probeSegment: probeH264, readyTimeoutMs: 3000 });
+  try {
+    const summary = await stream.plan(items, { enhance: generalTemplate });
+    assert.equal(summary.enhanceActive, true);
+    assert.equal(summary.planned, 2);
+    assert.equal((await stream.waitForSegment(0)).ok, true);
+    assert.equal((await stream.waitForSegment(1)).ok, true);
+    assert.deepEqual(stream.status().map((entry) => entry.mode), ["enhance", "enhance"], "整条流必须同一种编码，不能 copy 混进来");
+    assert.ok(stream.status().every((entry) => entry.enhanced === true));
+    const args = enhanceArgsOf(fake.calls);
+    assert.ok(args.includes("-init_hw_device"));
+    assert.match(args[args.indexOf("-vf") + 1], /hwupload,libplacebo=w=3840:h=2160/, "增强段走 libplacebo 链（1080p30 队列 → 2160p 档）");
+    assert.ok(!args.includes("-c") || !args.includes("copy"), "增强段绝不能带 -c copy");
+  } finally {
+    await stream.close();
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
+test("the session decides one target box from the highest frame rate in the queue", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
+  const items = [
+    { videoId: "root:a", filePath: "C:\\media\\a.mp4", startTime: 0, endTime: 10 },
+    { videoId: "root:b", filePath: "C:\\media\\b.mp4", startTime: 0, endTime: 10 },
+  ];
+  const stream = createContinuousCastStream({
+    segmentCacheRoot: cacheRoot, spawnImpl: createFakeSpawn().spawnImpl, readyTimeoutMs: 3000,
+    // 队列里只要有一段是 60fps 源，整条流都按 1440p 档走（4K 60fps 的码率是硬约束）。
+    probeSegment: createProbeByFile({ "C:\\media\\b.mp4": { avg_frame_rate: "60/1" } }),
+  });
+  const slowOnly = createContinuousCastStream({
+    segmentCacheRoot: path.join(cacheRoot, "slow"), spawnImpl: createFakeSpawn().spawnImpl, readyTimeoutMs: 3000,
+    probeSegment: createProbeByFile(),
+  });
+  try {
+    const mixed = await stream.plan(items, { enhance: generalTemplate });
+    assert.equal(mixed.targetHeight, 1440);
+    assert.equal(mixed.targetWidth, 2560);
+    assert.equal(mixed.eligible, 2);
+    const slow = await slowOnly.plan(items, { enhance: generalTemplate });
+    assert.equal(slow.targetHeight, 2160);
+    assert.equal(slow.targetWidth, 3840);
+    for (const entry of stream.status()) assert.equal(entry.enhanced, true);
+  } finally {
+    await stream.close();
+    await slowOnly.close();
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
+test("HDR and 10-bit segments are excluded from an enhanced stream with a visible reason", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
+  const items = [
+    { videoId: "root:hdr", filePath: "C:\\media\\hdr.mp4", startTime: 0, endTime: 10, title: "HDR 片源" },
+    { videoId: "root:a", filePath: "C:\\media\\a.mp4", startTime: 0, endTime: 10, title: "普通片源" },
+  ];
+  const stream = createContinuousCastStream({
+    segmentCacheRoot: cacheRoot, spawnImpl: createFakeSpawn().spawnImpl, readyTimeoutMs: 3000,
+    probeSegment: createProbeByFile({ "C:\\media\\hdr.mp4": { codec_name: "hevc", pix_fmt: "yuv420p10le" } }),
+  });
+  try {
+    const summary = await stream.plan(items, { enhance: generalTemplate });
+    assert.equal(summary.enhanceActive, true, "还有可增强的段就应该继续增强");
+    assert.deepEqual(summary.ineligible.map((entry) => entry.reason), ["hdrUnsupported"]);
+    assert.equal(stream.segmentState(0), "failed");
+    assert.match(stream.status()[0].detail, /HDR\/10-bit/);
+    assert.equal(stream.usableIndex(0), 1, "起点落在不可增强段上时要顺延");
+    assert.equal(stream.usableIndex(1), 1);
+    const started = await stream.run({ index: 0 });
+    assert.equal(started.firstIndex, 1, "实际起流位置要如实返回，时间轴按它铺");
+    assert.deepEqual(started.indices, [1]);
+    await started.stop();
+
+    // 整条队列都不可增强时，摘要必须说明原因，让上层退回无增强连续流。
+    const allHdr = createContinuousCastStream({
+      segmentCacheRoot: path.join(cacheRoot, "all"), spawnImpl: createFakeSpawn().spawnImpl, readyTimeoutMs: 3000,
+      probeSegment: createProbeByFile({ "C:\\media\\hdr.mp4": { codec_name: "hevc", pix_fmt: "yuv420p10le" } }),
+    });
+    const none = await allHdr.plan([items[0]], { enhance: generalTemplate });
+    assert.equal(none.enhanceActive, false);
+    assert.equal(none.enhanceReason, "hdrUnsupported");
+    await allHdr.close();
+  } finally {
+    await stream.close();
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
+test("an override shifts the cut window of one segment without moving the queue index", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
+  const fake = createFakeSpawn();
+  const stream = createContinuousCastStream({ segmentCacheRoot: cacheRoot, spawnImpl: fake.spawnImpl, probeSegment: probeH264, readyTimeoutMs: 3000 });
+  try {
+    await stream.plan(items, { enhance: generalTemplate, overrides: { 0: { startTime: 6.5 } } });
+    assert.equal((await stream.waitForSegment(0)).ok, true);
+    const args = enhanceArgsOf(fake.calls);
+    assert.equal(args[args.indexOf("-ss") + 1], "6.5", "换档续播要从观众当前所在位置接着切");
+    assert.equal(args[args.indexOf("-t") + 1], "123.500", "片段窗口跟着起点缩短（原窗口 120–130）");
+    assert.equal(stream.status().length, 2, "队列下标与队列项仍一一对应");
+    assert.equal(enhanceArgsOf(fake.calls, 1)[enhanceArgsOf(fake.calls, 1).indexOf("-ss") + 1], "300", "改起点只作用于被指定的那一段");
+    const overriddenFiles = await readdir(cacheRoot);
+    const overrideKey = createCastSegmentEnhancementKey({ ...generalTemplate, targetWidth: 3840, targetHeight: 2160 });
+    assert.ok(
+      overriddenFiles.includes(createCastSegmentCacheId(items[0].videoId, 6.5, items[0].endTime, overrideKey)),
+      "改写后的起点要落到自己的缓存产物上",
+    );
+
+    // 同一个片段窗口没有 override 时是另一份缓存产物：起点不同就不能复用。
+    const plainRoot = path.join(cacheRoot, "plain");
+    const plain = createContinuousCastStream({ segmentCacheRoot: plainRoot, spawnImpl: createFakeSpawn().spawnImpl, probeSegment: probeH264, readyTimeoutMs: 3000 });
+    await plain.plan(items, { enhance: generalTemplate });
+    await plain.waitForSegment(0);
+    const plainFiles = await readdir(plainRoot);
+    await plain.close();
+    assert.ok(!plainFiles.includes(createCastSegmentCacheId(items[0].videoId, 6.5, items[0].endTime, overrideKey)), "起点不同必须落到不同的缓存文件");
+  } finally {
+    await stream.close();
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
+test("queue probing is bounded and reports progress so the UI can show done/total", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "cast-seg-"));
+  const items = [
+    { videoId: "root:a", filePath: "C:\\media\\a.mp4", startTime: 0, endTime: 10 },
+    { videoId: "root:a2", filePath: "C:\\media\\a.mp4", startTime: 20, endTime: 30 },
+    { videoId: "root:b", filePath: "C:\\media\\b.mp4", startTime: 0, endTime: 10 },
+  ];
+  let probes = 0;
+  const probe = createProbeByFile();
+  const progress = [];
+  const stream = createContinuousCastStream({
+    segmentCacheRoot: cacheRoot, spawnImpl: createFakeSpawn().spawnImpl, readyTimeoutMs: 3000, enhanceProbeConcurrency: 2,
+    probeSegment: async (filePath, options) => { probes += 1; return probe(filePath, options); },
+    onEnhancePrepare: (entry) => progress.push(entry),
+  });
+  try {
+    await stream.plan(items, { enhance: generalTemplate });
+    assert.equal(probes, 2, "同一部影片的多个片段只探测一次");
+    assert.deepEqual(progress.map((entry) => entry.done), [1, 2]);
+    assert.ok(progress.every((entry) => entry.total === 2 && entry.phase === "probe"));
   } finally {
     await stream.close();
     await rm(cacheRoot, { recursive: true, force: true });

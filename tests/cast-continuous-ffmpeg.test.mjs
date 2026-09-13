@@ -119,6 +119,81 @@ test("continuous idle stream feeds one MPEG-TS covering every segment", async (t
 });
 
 /**
+ * 挂机增强的真实链路验证：两段各自用 libplacebo + NVENC 重出，再 concat `-c copy`
+ * 成一条 MPEG-TS。这是"整条流只有一种编码与一种分辨率、拼起来还能干净解码"的硬证据。
+ * 本机没有 Vulkan/NVENC/libplacebo 时跳过（能力探测口径见 `castEnhancementCapabilities`）。
+ */
+test("an enhanced idle stream concatenates two upscaled segments into one decodable TS", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "cast-enhance-"));
+  const first = path.join(directory, "one.mp4");
+  const second = path.join(directory, "two.mp4");
+  const probeVulkan = await captureFfmpeg([
+    "-hide_banner", "-loglevel", "error",
+    "-init_hw_device", "vulkan=vk:0",
+    "-f", "lavfi", "-i", "color=size=64x64:rate=1:duration=0.1",
+    "-vf", "format=yuv420p,hwupload,libplacebo=w=64:h=64,hwdownload,format=yuv420p",
+    "-frames:v", "1", "-f", "null", "-",
+  ]).catch((error) => ({ code: -1, detail: error.message }));
+  if (probeVulkan.code !== 0) {
+    await rm(directory, { recursive: true, force: true });
+    t.skip(`本机没有可用的 Vulkan/libplacebo 增强链路：${probeVulkan.detail.trim()}`);
+    return;
+  }
+  try {
+    await runFfmpeg(sourceArgs(first, 440, "h264"));
+    await runFfmpeg(sourceArgs(second, 660, "h264"));
+  } catch (error) {
+    await rm(directory, { recursive: true, force: true });
+    t.skip(`本机 ffmpeg 无法生成测试素材：${error.message}`);
+    return;
+  }
+  const stream = createContinuousCastStream({ segmentCacheRoot: path.join(directory, "segments"), readyTimeoutMs: 120000 });
+  try {
+    // 目标档显式给 1440p：测试只验证口径一致性，不在 4K 上浪费时间。
+    const summary = await stream.plan([cut(first, 0, 3), cut(second, 3, 6)], {
+      enhance: {
+        available: true, profile: "general", encoder: "hevc", targetHeight: 1440,
+        maxrate: "15M", bufsize: "30M", shaderPath: null, shaderCachePath: null,
+      },
+    });
+    assert.equal(summary.enhanceActive, true, "可增强的队列必须报增强中");
+    assert.equal(summary.targetHeight, 1440);
+    for (const index of [0, 1]) {
+      const ready = await stream.waitForSegment(index);
+      assert.equal(ready.ok, true, `第 ${index + 1} 段要能增强切出：${ready.reason ?? ""}`);
+      assert.equal(stream.status()[index].mode, "enhance", "增强开启后不允许任何一段退回 copy");
+    }
+
+    const started = await stream.run({ index: 0 });
+    assert.ok(started.stream, "应起一条增强连续流");
+    const chunks = [];
+    for await (const chunk of started.stream) chunks.push(chunk);
+    await started.stop();
+    const outputPath = path.join(directory, "enhanced.ts");
+    await writeFile(outputPath, Buffer.concat(chunks));
+
+    const probe = await probeJson(["-v", "error", "-print_format", "json", "-show_streams", outputPath]);
+    const video = probe.streams.find((item) => item.codec_type === "video");
+    const audio = probe.streams.find((item) => item.codec_type === "audio");
+    assert.equal(video.codec_name, "hevc", "整条增强流只能有一种视频编码");
+    // 测试素材是 4:3（160x120）：包围盒 2560x1440 内按原画幅等比放大 → 1920x1440，
+    // 既证明用了包围盒，也证明没有拉伸或裁切。
+    assert.equal(video.height, 1440);
+    assert.equal(video.width, 1920);
+    assert.equal(video.sample_aspect_ratio, "1:1", "SAR 必须归一，否则电视端会拉伸");
+    assert.equal(audio.codec_name, "aac");
+    assert.equal(audio.channels, 2);
+    assert.equal(audio.sample_rate, "48000");
+    const decoded = await captureFfmpeg(["-v", "error", "-i", outputPath, "-f", "null", "-"]);
+    assert.equal(decoded.code, 0);
+    assert.equal(decoded.detail.trim(), "", `增强流拼接后不该有解码错误：${decoded.detail}`);
+  } finally {
+    await stream.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+/**
  * 队列里混进电视解不了的编码（HEVC / mpeg4 / 非 AAC 音轨）时，绝不能靠 `-c copy`
  * 硬塞进同一条 TS：concat 解复用器会按第一段的 H.264 解释它，整条流都会坏掉
  * （实测表现为 missing picture in access unit，电视端位置直接停住）。

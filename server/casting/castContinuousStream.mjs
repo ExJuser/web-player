@@ -3,6 +3,12 @@ import { createHash } from "node:crypto";
 import { access, mkdir, mkdtemp, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { terminateChildProcess } from "../processRunner.mjs";
+import {
+  createCastEnhancementPlan,
+  createEnhancementLibplaceboFilter,
+  createFfmpegProgressParser,
+  createVideoProbeFromFfprobe,
+} from "./castPlaybackTranscoder.mjs";
 
 /**
  * 挂机跨段连播的"连续流"：把队列里每一段先按 `-ss/-t` 切出来，
@@ -23,8 +29,8 @@ import { terminateChildProcess } from "../processRunner.mjs";
 const defaultMaxCacheBytes = 6 * 1024 * 1024 * 1024;
 /** 同时限制文件数，防止大量小文件把文件系统塞满。 */
 const defaultMaxCacheFiles = 2500;
-/** 缓存版本：切段口径变化（新增转码分支）后旧缓存不再复用，避免拿到混编码的坏段。 */
-const castSegmentCacheVersion = "v2";
+/** 缓存版本：切段口径变化（新增转码分支 / 新增增强分支）后旧缓存不再复用。 */
+const castSegmentCacheVersion = "v3";
 /** 电视可直接解的编码：H.264 8bit 视频 + AAC/MP3 音轨。 */
 const castCopyVideoCodecs = new Set(["h264"]);
 const castCopyAudioCodecs = new Set(["aac", "mp3"]);
@@ -32,9 +38,29 @@ const transcodeMaxHeight = 1080;
 const transcodeMaxFrameRate = 30;
 /** 超过这个帧率才需要降帧，避免把 29.97/30 这类正常帧率也当成超标。 */
 const transcodeFrameRateTolerance = 5;
+/** 增强切段的队列探测并发：太大会和播放心跳、缩略图任务抢 IO。 */
+const defaultEnhanceProbeConcurrency = 3;
 
-export function createCastSegmentCacheId(videoId, startTime, endTime) {
-  const digest = createHash("sha1").update(`${videoId}|${startTime}|${endTime}|${castSegmentCacheVersion}`).digest("hex").slice(0, 12);
+/**
+ * 增强签名：同一条队列在不同档位下切出来的片段**绝不能互相复用**。
+ * 一条 MPEG-TS 只能有一种编码，拿未增强的片段去拼增强流会直接得到坏流，
+ * 所以档位（档位名/编码器/目标尺寸/着色器）必须进缓存键。
+ */
+export function createCastSegmentEnhancementKey(enhance) {
+  if (!enhance || enhance.available === false) return "none";
+  return createHash("sha1").update([
+    enhance.profile,
+    enhance.encoder,
+    `${Math.round(Number(enhance.targetWidth) || 0)}x${Math.round(Number(enhance.targetHeight) || 0)}`,
+    enhance.shaderPath ? path.basename(enhance.shaderPath) : "plain",
+    enhance.shaderCachePath ? "cached" : "uncached",
+  ].join("|")).digest("hex").slice(0, 8);
+}
+
+export function createCastSegmentCacheId(videoId, startTime, endTime, enhanceKey = "none") {
+  const digest = createHash("sha1")
+    .update(`${videoId}|${startTime}|${endTime}|${castSegmentCacheVersion}|${enhanceKey}`)
+    .digest("hex").slice(0, 12);
   return `${digest}-${Math.round(startTime * 1000)}-${Math.round(endTime * 1000)}.ts`;
 }
 
@@ -61,6 +87,21 @@ export function createCastSegmentCutArgs({ filePath, startTime, endTime, outputP
 function findStream(probe, type) {
   const streams = Array.isArray(probe?.streams) ? probe.streams : [];
   return streams.find((stream) => stream?.codec_type === type) ?? null;
+}
+
+/** 有界并发地跑一批任务：队列探测不能一次拉起上百个 ffprobe。 */
+async function mapWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const size = Math.max(1, Math.min(limit, items.length));
+  await Promise.all(Array.from({ length: size }, async () => {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await worker(items[index], index);
+    }
+  }));
+  return results;
 }
 
 function videoHeightOf(probe) {
@@ -133,6 +174,58 @@ export function createCastSegmentTranscodeArgs({ filePath, startTime, endTime, o
   ];
 }
 
+/**
+ * 增强切段：与普通转码同为"重出这一段"，但走 GPU 增强链（libplacebo + NVENC）。
+ *
+ * 输出参数必须是**会话级统一**的：编码器、目标包围盒、像素格式、SAR、GOP、音频。
+ * concat 解复用器只按第一段的声明解释后面所有段，任何一项漂移都会让整条流在电视端坏掉。
+ * 不降帧：60fps 源的代价已经由 1440p 档位与码率上限承担，这里保持源帧率。
+ */
+export function createCastSegmentEnhancementArgs({ filePath, startTime, endTime, outputPath, enhance, fps = 0 }) {
+  const duration = Math.max(0.1, endTime - startTime);
+  const numericFrameRate = Number(fps);
+  const frameRate = Number.isFinite(numericFrameRate) && numericFrameRate > 0 ? numericFrameRate : 25;
+  const gop = Math.max(1, Math.round(frameRate * 2));
+  const encoder = enhance?.encoder === "h264" ? "h264_nvenc" : "hevc_nvenc";
+  return [
+    "-hide_banner",
+    "-loglevel", "error",
+    "-y",
+    // 切段进程同样上报机器可解析的进度：挂机增强的"数字不撒谎"全靠它。
+    "-progress", "pipe:2",
+    "-stats_period", "1",
+    "-init_hw_device", "vulkan=vk:0",
+    "-ss", String(Math.max(0, startTime)),
+    "-t", duration.toFixed(3),
+    "-i", filePath,
+    "-map", "0:v:0",
+    "-map", "0:a:0?",
+    "-vf", `${createEnhancementLibplaceboFilter(enhance)},setsar=1`,
+    "-c:v", encoder,
+    "-preset", "p5",
+    "-tune", "hq",
+    "-rc", "vbr",
+    "-cq", "24",
+    "-b:v", "0",
+    "-maxrate", enhance.maxrate || "25M",
+    "-bufsize", enhance.bufsize || "50M",
+    "-pix_fmt", "yuv420p",
+    "-profile:v", enhance.encoder === "h264" ? "high" : "main",
+    "-g", String(gop),
+    "-no-scenecut", "1",
+    "-forced-idr", "1",
+    "-c:a", "aac",
+    "-b:a", "160k",
+    "-ac", "2",
+    "-ar", "48000",
+    "-avoid_negative_ts", "make_zero",
+    "-muxdelay", "0",
+    "-muxpreload", "0",
+    "-f", "mpegts",
+    outputPath,
+  ];
+}
+
 export function createCastConcatStreamArgs({ listPath }) {
   return [
     "-hide_banner",
@@ -197,11 +290,14 @@ export function createFfprobeProbe({ spawnImpl, ffprobePath = "ffprobe", timeout
 }
 
 /**
- * 连续流。`plan(items)` 登记队列顺序；`run({ index })` 从第 index 段开始起一条流。
+ * 连续流。`plan(items, { enhance, overrides })` 登记队列顺序；`run({ index })` 从第 index 段开始起一条流。
  *
  * 未切好的段不进 concat 列表：列表里出现读不到的文件时 ffmpeg 会**直接结束整条流**
  * （实测），后面所有段就都播不到。因此一条流只覆盖"已经切好"的那一段前缀，
  * 没切好的那一index作为流的终点返回（`endIndex`），就绪后由调用方从它接着开新流。
+ *
+ * `enhance` 是会话级增强模板（档位/编码器/着色器）。开启后整条队列的每一段都必须按同一
+ * 口径重出，所以登记阶段会先探测队列、定档，并把不能进增强流的段（HDR/10-bit）挑出来。
  */
 export function createContinuousCastStream(options) {
   const spawnImpl = options.spawnImpl ?? spawn;
@@ -217,8 +313,10 @@ export function createContinuousCastStream(options) {
   /** 切段的 ffmpeg 必须有上限：挂住的进程会把整条流水线卡死（见 cutSegment）。 */
   const cutTimeoutMs = options.cutTimeoutMs ?? 2 * 60 * 1000;
   const transcodeTimeoutMs = options.transcodeTimeoutMs ?? 10 * 60 * 1000;
+  const enhanceTimeoutMs = options.enhanceTimeoutMs ?? 10 * 60 * 1000;
   const maxCacheBytes = options.maxCacheBytes ?? defaultMaxCacheBytes;
   const maxCacheFiles = options.maxCacheFiles ?? defaultMaxCacheFiles;
+  const enhanceProbeConcurrency = Math.max(1, Math.floor(options.enhanceProbeConcurrency ?? defaultEnhanceProbeConcurrency));
   const segmentCacheRoot = options.segmentCacheRoot ?? path.resolve(".local-web-player-data", "casting", "segments");
   const workingRoot = options.workingRoot ?? path.join(segmentCacheRoot, ".work");
   const segments = [];
@@ -228,8 +326,12 @@ export function createContinuousCastStream(options) {
   let preparing = false;
   let closed = false;
   let activeStop = null;
+  /** 本会话的增强模板与登记摘要，`plan()` 会重算。 */
+  let enhanceTemplate = null;
+  let enhanceKey = "none";
+  let enhanceSummary = { enhanceActive: false, enhanceReason: null, planned: 0, ineligible: [] };
 
-  const segmentPath = (item) => path.join(segmentCacheRoot, createId(item.videoId, item.startTime, item.endTime));
+  const segmentPath = (segment) => path.join(segmentCacheRoot, segment.cacheId);
 
   /** 同一个源片只会被探测一次：一段挂机队列里同一部影片往往占好几段。 */
   const probeSource = async (filePath) => {
@@ -243,10 +345,13 @@ export function createContinuousCastStream(options) {
     return sourceProbes.get(filePath);
   };
 
-  const runFfmpeg = (args, { timeoutMs = cutTimeoutMs, timeoutMessage = "ffmpeg 超时" } = {}) => new Promise((resolve) => {
+  const runFfmpeg = (args, { timeoutMs = cutTimeoutMs, timeoutMessage = "ffmpeg 超时", onProgress = null } = {}) => new Promise((resolve) => {
     const child = spawnImpl(ffmpegPath, args, { windowsHide: true, shell: false, stdio: ["ignore", "ignore", "pipe"] });
     let detail = "";
     let settled = false;
+    // 增强切段带 `-progress pipe:2`：stderr 里既有机器可解析的 key=value，也有错误日志。
+    // 前者给上层报"切到哪、多快、多少码率"，后者只留尾巴当失败原因。
+    const progressParser = onProgress ? createFfmpegProgressParser({ onProgress }) : null;
     const finish = (result) => {
       if (settled) return;
       settled = true;
@@ -258,9 +363,15 @@ export function createContinuousCastStream(options) {
       const seconds = timeoutMs / 1000;
       finish({ ok: false, detail: `${timeoutMessage}（超过 ${seconds >= 10 ? Math.round(seconds) : Number(seconds.toFixed(1))} 秒）` });
     }, timeoutMs);
-    child.stderr?.on("data", (chunk) => { detail = `${detail}${chunk}`.slice(-400); });
+    child.stderr?.on("data", (chunk) => {
+      detail = `${detail}${chunk}`.slice(-400);
+      progressParser?.push(chunk);
+    });
     child.once("error", (error) => finish({ ok: false, detail: error.message }));
-    child.once("close", (code) => finish({ ok: code === 0, detail: detail.trim() || (code === 0 ? "" : `ffmpeg exited with ${code}.`) }));
+    child.once("close", (code) => {
+      progressParser?.end();
+      finish({ ok: code === 0, detail: detail.trim() || (code === 0 ? "" : `ffmpeg exited with ${code}.`) });
+    });
   });
 
   const measureSegment = async (segment) => {
@@ -272,41 +383,60 @@ export function createContinuousCastStream(options) {
   };
 
   /**
-   * 切一段：先探测源编码决定 copy 还是转码，再写 `.part` 后原子改名。
+   * 切一段：先探测源编码决定 copy / 转码 / 增强转码，再写 `.part` 后原子改名。
    * 半截文件绝不能出现在缓存里——它会被 concat 当有效输入读进去。
    * ffmpeg 必须带超时：挂住的转码会把整条切段流水线卡死（`preparing` 一直是 true），
    * 之后所有段都永远停在"还没切好"，挂机看起来就是"在播但再也不换段"。
    */
   const cutSegment = async (segment) => {
     const temporaryPath = `${segment.filePath}.part`;
+    const startedAt = now();
     try {
       const probe = await probeSource(segment.item.filePath);
-      const decision = decideCastSegmentMode(probe);
+      // 增强开启时不再按段"能 copy 就 copy"：整条流必须同一种编码，
+      // 所以可增强的段一律走增强转码，不能增强的段在登记阶段就被排除了。
+      const decision = segment.enhancePlan ? { mode: "enhance", reason: "" } : decideCastSegmentMode(probe);
       const shared = {
         filePath: segment.item.filePath,
-        startTime: segment.item.startTime,
+        startTime: segment.cutStartTime,
         endTime: segment.item.endTime,
         outputPath: temporaryPath,
       };
-      const args = decision.mode === "transcode"
-        ? createCastSegmentTranscodeArgs({ ...shared, probe })
-        : createCastSegmentCutArgs(shared);
+      const args = decision.mode === "enhance"
+        ? createCastSegmentEnhancementArgs({ ...shared, enhance: segment.enhancePlan, fps: videoFrameRateOf(probe) ?? 0 })
+        : decision.mode === "transcode"
+          ? createCastSegmentTranscodeArgs({ ...shared, probe })
+          : createCastSegmentCutArgs(shared);
       const result = await runFfmpeg(args, {
-        timeoutMs: decision.mode === "transcode" ? transcodeTimeoutMs : cutTimeoutMs,
-        timeoutMessage: decision.mode === "transcode" ? "转码超时" : "切段超时",
+        timeoutMs: decision.mode === "copy" ? cutTimeoutMs : decision.mode === "enhance" ? enhanceTimeoutMs : transcodeTimeoutMs,
+        timeoutMessage: decision.mode === "copy" ? "切段超时" : decision.mode === "enhance" ? "增强转码超时" : "转码超时",
+        // 进度回调只在增强档接：`speed`/`bitrate` 的用途是解释"增强跑到什么程度"。
+        onProgress: decision.mode === "enhance" && options.onSegmentProgress
+          ? (progress) => options.onSegmentProgress({ ...progress, index: segment.index, seconds: Math.max(0, (now() - startedAt) / 1000) })
+          : null,
       });
       if (!result.ok) throw new Error(result.detail || "ffmpeg 未能切出片段");
       await rename(temporaryPath, segment.filePath);
       segment.mode = decision.mode;
       segment.detail = decision.mode === "transcode" ? `已转码（源为 ${decision.reason}）` : "";
       segment.durationSeconds = await measureSegment(segment);
+      segment.encodeSeconds = Math.max(0, (now() - startedAt) / 1000);
       segment.state = "ready";
     } catch (error) {
       segment.state = "failed";
+      segment.encodeSeconds = Math.max(0, (now() - startedAt) / 1000);
       segment.detail = error instanceof Error ? error.message : String(error);
       await unlink(temporaryPath).catch(() => undefined);
       await unlink(segment.filePath).catch(() => undefined);
     }
+    // 切段结果是"降级判据"的唯一事实来源（吞吐不足/连续失败），必须上报。
+    options.onSegmentState?.({
+      index: segment.index,
+      state: segment.state,
+      mode: segment.mode,
+      detail: segment.detail,
+      encodeSeconds: segment.encodeSeconds,
+    });
   };
 
   /** 串行切段：一次一个 ffmpeg，避免和播放心跳、缩略图任务抢 CPU。 */
@@ -380,18 +510,138 @@ export function createContinuousCastStream(options) {
     } catch { /* 缓存清理失败不影响播放 */ }
   };
 
+  /**
+   * 增强登记：先探测队列（去重、有界并发），再定档，最后给每段装上增强计划。
+   *
+   * 定档必须是**会话级**的：同一时刻一条 MPEG-TS 只能有一种编码与一种分辨率，
+   * 所以目标包围盒按队列里可增强片段的最高帧率决定（>40fps 走 1440p，否则 2160p），
+   * 不允许"这一段 4K、那一段 1440p"。
+   */
+  const classifyQueue = async (planned) => {
+    const uniqueFiles = [...new Set(planned.map((segment) => segment.item.filePath))];
+    const probes = new Map();
+    let done = 0;
+    await mapWithConcurrency(uniqueFiles, enhanceProbeConcurrency, async (filePath) => {
+      probes.set(filePath, await probeSource(filePath).catch(() => null));
+      done += 1;
+      options.onEnhancePrepare?.({ phase: "probe", done, total: uniqueFiles.length });
+    });
+    const ineligible = [];
+    const shapes = new Map();
+    const reject = (segment, reason, detail) => {
+      segment.eligible = false;
+      segment.state = "failed";
+      segment.detail = detail;
+      ineligible.push({ index: segment.index, title: segment.item?.title ?? "", reason });
+    };
+    for (const segment of planned) {
+      const shape = createVideoProbeFromFfprobe(probes.get(segment.item.filePath));
+      // allowAlreadyAtTarget 只关掉"片源已经够大"这条拒绝：连续流里"不用放大"≠"可以混进增强流"，
+      // 但"色彩管线不安全"依旧必须出局（不得静默把 HDR/10-bit 压成 SDR）。
+      const safety = createCastEnhancementPlan({
+        ...(shape ?? {}),
+        profile: enhanceTemplate.profile,
+        encoder: enhanceTemplate.encoder,
+        targetHeight: 2160,
+        shaderPath: enhanceTemplate.shaderPath,
+        shaderCachePath: enhanceTemplate.shaderCachePath,
+        allowAlreadyAtTarget: true,
+      });
+      if (!shape || !safety.available) {
+        const reason = safety.reason || "mediaProbeRequired";
+        reject(
+          segment,
+          reason,
+          reason === "mediaProbeRequired" ? "无法读取片源参数，无法进入增强流" : "片源是 HDR/10-bit，无法进入增强流",
+        );
+        continue;
+      }
+      shapes.set(segment.index, shape);
+    }
+    const safeShapes = [...shapes.values()];
+    if (!safeShapes.length) {
+      return { enhanceActive: false, enhanceReason: ineligible[0]?.reason ?? "noEligibleSegments", ineligible };
+    }
+    const maxFps = safeShapes.reduce((max, shape) => Math.max(max, Number(shape.fps) || 0), 0);
+    const targetHeight = Number(enhanceTemplate.targetHeight) === 1440 || maxFps > 40 ? 1440 : 2160;
+    let encoder = enhanceTemplate.encoder === "h264" ? "h264" : "hevc";
+    let targetWidth = targetHeight === 1440 ? 2560 : 3840;
+    for (const segment of planned) {
+      const shape = shapes.get(segment.index);
+      if (!shape) continue;
+      const plan = createCastEnhancementPlan({
+        ...shape,
+        profile: enhanceTemplate.profile,
+        encoder,
+        targetHeight,
+        shaderPath: enhanceTemplate.shaderPath,
+        shaderCachePath: enhanceTemplate.shaderCachePath,
+        allowAlreadyAtTarget: true,
+      });
+      if (plan.available) {
+        segment.enhancePlan = plan;
+        encoder = plan.encoder;
+        targetWidth = plan.targetWidth;
+        continue;
+      }
+      reject(segment, plan.reason, "片源无法进入增强流");
+    }
+    // 逐段重新按最终档位算缓存键：探测出来的档位可能与模板里预填的不同。
+    for (const segment of planned) {
+      if (!segment.enhancePlan) continue;
+      segment.cacheId = createId(segment.item.videoId, segment.cutStartTime, segment.item.endTime, createCastSegmentEnhancementKey(segment.enhancePlan));
+      segment.filePath = segmentPath(segment);
+    }
+    const eligible = planned.filter((segment) => segment.enhancePlan).length;
+    return {
+      enhanceActive: eligible > 0,
+      enhanceReason: eligible > 0 ? null : "noEligibleSegments",
+      profile: enhanceTemplate.profile,
+      encoder,
+      targetWidth,
+      targetHeight,
+      eligible,
+      ineligible,
+    };
+  };
+
   return {
-    async plan(queueItems) {
+    async plan(queueItems, { enhance = null, overrides = null } = {}) {
       segments.length = 0;
       sourceProbes.clear();
-      const planned = queueItems.map((item) => {
-        const filePath = segmentPath(item);
-        const segment = { item, filePath, state: "pending", started: false, readyAt: null, detail: "", mode: "copy", durationSeconds: null };
+      enhanceTemplate = enhance && enhance.available !== false ? enhance : null;
+      enhanceKey = createCastSegmentEnhancementKey(enhanceTemplate);
+      const planned = queueItems.map((item, index) => {
+        // 换档续播时把当前片段的起点前移：重开的流从"观众正在看的位置"接着走，
+        // 而不是把整段重放一遍。队列下标与 items 的对齐关系不变。
+        const overrideStart = Number(overrides?.[index]?.startTime);
+        const cutStartTime = Number.isFinite(overrideStart) && overrideStart >= 0 && overrideStart < item.endTime - 0.5
+          ? overrideStart
+          : item.startTime;
+        const segment = {
+          index,
+          item,
+          cutStartTime,
+          cacheId: createId(item.videoId, cutStartTime, item.endTime, enhanceKey),
+          filePath: null,
+          state: "pending",
+          started: false,
+          readyAt: null,
+          detail: "",
+          mode: "copy",
+          durationSeconds: null,
+          encodeSeconds: null,
+          enhancePlan: null,
+          eligible: true,
+        };
+        segment.filePath = segmentPath(segment);
         segments.push(segment);
         return segment;
       });
       try { await mkdir(segmentCacheRoot, { recursive: true }); } catch { /* 缓存目录建不出来时按未切过处理 */ }
+      const classification = enhanceTemplate ? await classifyQueue(planned) : null;
       for (const segment of planned) {
+        if (!segment.eligible) continue;
         // 上一轮挂机已经切过的段直接复用，不再开 ffmpeg。
         // 这一步必须等完再开始切段，否则会和"切段"抢同一个文件。
         try {
@@ -405,6 +655,36 @@ export function createContinuousCastStream(options) {
       }
       trim();
       void pruneCache();
+      enhanceSummary = {
+        enhanceActive: Boolean(classification?.enhanceActive),
+        enhanceReason: classification?.enhanceReason ?? null,
+        profile: classification?.profile ?? null,
+        encoder: classification?.encoder ?? null,
+        targetWidth: classification?.targetWidth ?? null,
+        targetHeight: classification?.targetHeight ?? null,
+        planned: planned.length,
+        eligible: classification?.eligible ?? 0,
+        ineligible: classification?.ineligible ?? [],
+      };
+      return { ...enhanceSummary };
+    },
+    /** 增强登记的摘要（已就绪段数由 `status()` 统计，两者口径不同不能混用）。 */
+    enhanceInfo() {
+      return { ...enhanceSummary };
+    },
+    /**
+     * 找从 `index` 起（含回绕）第一个"还能用"的段。增强会排除部分片段
+     * （HDR/10-bit），起点落在这种段上时必须顺延，否则整条流起不来。
+     */
+    usableIndex(index) {
+      if (!segments.length) return 0;
+      const total = segments.length;
+      const start = ((Math.floor(index) || 0) % total + total) % total;
+      for (let offset = 0; offset < total; offset += 1) {
+        const cursor = (start + offset) % total;
+        if (segments[cursor].state !== "failed") return cursor;
+      }
+      return start;
     },
     /** 这一段切出来实际有多长（秒）；还没切好/测不出来时返回 null。 */
     durationOf(index) {
@@ -437,7 +717,9 @@ export function createContinuousCastStream(options) {
       return this.run({ index, asFile: true });
     },
     async run({ index = 0, asFile = false } = {}) {
-      const from = Math.max(0, Math.min(segments.length - 1, Math.floor(index) || 0));
+      const requested = Math.max(0, Math.min(segments.length - 1, Math.floor(index) || 0));
+      // 起点可能落在被增强排除的段上（HDR/10-bit）或切不出来的段上：顺延到能用的那一段。
+      const from = this.usableIndex(requested);
       // 从等待首段开始就保护本次流会用到的缓存；否则异步清理可能在合批期间删掉
       // 已标记为 ready、但 concat ffmpeg 还没来得及打开的片段。
       runStartIndex = from;
@@ -454,7 +736,7 @@ export function createContinuousCastStream(options) {
           for (const segment of segments.slice(from)) {
             if (seconds >= 300) break;
             if (segment.state === "pending") { pending = true; break; }
-            if (segment.state === "ready") seconds += segment.durationSeconds || (segment.item.endTime - segment.item.startTime);
+            if (segment.state === "ready") seconds += segment.durationSeconds || (segment.item.endTime - segment.cutStartTime);
           }
           if (!pending) break;
           await new Promise((resolve) => setTimeout(resolve, 50));
@@ -471,7 +753,7 @@ export function createContinuousCastStream(options) {
         if (asFile && preparedSeconds >= 300) { endIndex = cursor; break; }
         if (segment.state === "ready") {
           usable.push(segment); indices.push(cursor);
-          preparedSeconds += segment.durationSeconds || (segment.item.endTime - segment.item.startTime);
+          preparedSeconds += segment.durationSeconds || (segment.item.endTime - segment.cutStartTime);
           continue;
         }
         // 确定失败（切不出/编码转不动）的段直接排除，别让它挡住后面的段。
@@ -551,6 +833,10 @@ export function createContinuousCastStream(options) {
         state: segment.state,
         detail: segment.detail,
         mode: segment.mode,
+        /** 这一段是不是按当前增强档重出的（降级/换档后会被重新登记）。 */
+        enhanced: Boolean(segment.enhancePlan),
+        encodeSeconds: segment.encodeSeconds,
+        durationSeconds: segment.durationSeconds,
       }));
     },
     segmentState(index) {
