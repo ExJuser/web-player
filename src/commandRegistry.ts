@@ -63,10 +63,11 @@ export type CommandRegistryContext = {
   canGenerateHighlightMontage: boolean;
   canRestoreWithLada: boolean;
   canDeleteCompatibleMedia: boolean;
-  /** 当前影片能否生成兼容 MP4（无损转封装，如 .flv/.avi 里其实是 H.264）。 */
+  /** 当前影片能否生成兼容 MP4（无损转封装，或将不兼容编码按需转成 H.264/AAC）。 */
   canCreateCompatibleMedia: boolean;
   compatibleMediaDisabledReason?: string;
   hasActiveCompatibleMediaTask: boolean;
+  hasPausedCompatibleMediaTask: boolean;
   hasMediaProcessingTask: boolean;
   /**
    * 界面已不掌控、但服务端仍在进行的投屏会话（挂机投屏最常见：网页异常中断后电视还在播）。
@@ -162,6 +163,8 @@ export type CommandRegistryContext = {
   openLadaRestoration: () => void;
   openCompatibleMediaDelete: () => void;
   openCompatibleMediaCreate: () => void;
+  pauseCompatibleMediaTask: () => void;
+  resumeCompatibleMediaTask: () => void;
   cancelCompatibleMediaTask: () => void;
   reopenMediaProcessingTask: () => void;
 
@@ -541,9 +544,9 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   });
   add({
     id: "player.compatible.create",
-    title: "生成兼容 MP4",
+    title: "生成或转码兼容 MP4",
     group: "创造性输出",
-    keywords: ["compatible", "remux", "jianrong", "zhuanfengzhuang", "gf"],
+    keywords: ["compatible", "remux", "transcode", "jianrong", "zhuanfengzhuang", "zhuanma", "gf"],
     disabledReason: videoDisabled
       ?? (canCreateCompatibleMedia ? undefined : compatibleMediaDisabledReason ?? "当前影片不需要生成兼容 MP4"),
     run: () => context.openCompatibleMediaCreate(),
@@ -557,11 +560,27 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => context.openCompatibleMediaDelete(),
   });
   add({
+    id: "player.compatible.pause",
+    title: "暂停兼容 MP4 任务",
+    group: "创造性输出",
+    keywords: ["compatible", "transcode", "pause", "zanting"],
+    disabledReason: context.hasActiveCompatibleMediaTask ? undefined : "当前没有可暂停的兼容 MP4 任务",
+    run: () => context.pauseCompatibleMediaTask(),
+  });
+  add({
+    id: "player.compatible.resume",
+    title: "继续兼容 MP4 任务",
+    group: "创造性输出",
+    keywords: ["compatible", "transcode", "resume", "jixu"],
+    disabledReason: context.hasPausedCompatibleMediaTask ? undefined : "当前没有已暂停的兼容 MP4 任务",
+    run: () => context.resumeCompatibleMediaTask(),
+  });
+  add({
     id: "player.compatible.cancel",
     title: "取消生成兼容 MP4",
     group: "创造性输出",
     keywords: ["compatible", "remux", "cancel", "quxiao"],
-    disabledReason: context.hasActiveCompatibleMediaTask ? undefined : "当前没有正在生成的兼容 MP4",
+    disabledReason: context.hasActiveCompatibleMediaTask || context.hasPausedCompatibleMediaTask ? undefined : "当前没有正在生成的兼容 MP4",
     run: () => context.cancelCompatibleMediaTask(),
   });
   add({

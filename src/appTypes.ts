@@ -77,7 +77,7 @@ export type AiStreamEvent =
   | { type: "error"; error: string }
   | { type: "done" };
 
-export type CompatibleRemuxResponse = {
+export type CompatibleMediaResponse = {
   cacheId: string;
   compatibleUrl: string;
   playability: VideoPlayability;
@@ -88,9 +88,9 @@ export type CompatibleMediaDeleteResponse = {
   cacheId: string;
 };
 
-export type CompatibleRemuxStreamEvent =
+export type CompatibleMediaStreamEvent =
   | { type: "progress"; percent?: number; processedBytes?: number; message?: string }
-  | { type: "done"; result: CompatibleRemuxResponse }
+  | { type: "done"; result: CompatibleMediaResponse }
   | { type: "error"; error: string };
 
 export type HighlightMontageResult = {

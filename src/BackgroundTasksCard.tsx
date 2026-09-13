@@ -55,6 +55,8 @@ export type BackgroundTasksCardProps = {
   /** 关闭已结束（失败/取消/完成）的任务行。 */
   onDismissTask: () => void;
   onOpenCompatibleMediaTask: () => void;
+  onPauseCompatibleMediaTask: () => void;
+  onResumeCompatibleMediaTask: () => void;
   onCancelCompatibleMediaTask: () => void;
   onRetryCompatibleMediaTask: () => void;
   onDismissCompatibleMediaTask: () => void;
@@ -157,6 +159,8 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onCancelTask,
     onDismissTask,
     onOpenCompatibleMediaTask,
+    onPauseCompatibleMediaTask,
+    onResumeCompatibleMediaTask,
     onCancelCompatibleMediaTask,
     onRetryCompatibleMediaTask,
     onDismissCompatibleMediaTask,
@@ -357,14 +361,18 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
       id: `compatible:${compatibleMediaTask.videoName}`,
       title: compatibleMediaTask.videoName,
       kind: "兼容 MP4",
-      state: compatibleMediaTask.state === "failed" ? "failed" : isFinished || compatibleMediaTask.state === "cancelling" ? "paused" : "downloading",
+      state: compatibleMediaTask.state === "failed" ? "failed" : isFinished || compatibleMediaTask.state === "pausing" || compatibleMediaTask.state === "paused" || compatibleMediaTask.state === "cancelling" ? "paused" : "downloading",
       status: compatibleMediaTask.state === "completed"
         ? "已完成"
         : compatibleMediaTask.state === "failed"
           ? "生成失败"
           : compatibleMediaTask.state === "cancelled"
             ? "已取消"
-            : compatibleMediaTask.state === "cancelling" ? "正在取消" : compatibleMediaTask.status,
+            : compatibleMediaTask.state === "paused"
+              ? "已暂停"
+              : compatibleMediaTask.state === "pausing"
+                ? "正在暂停"
+                : compatibleMediaTask.state === "cancelling" ? "正在取消" : compatibleMediaTask.status,
       meta: compatibleMediaTask.status,
       percent: compatibleMediaTask.state === "completed"
         ? 100
@@ -513,15 +521,21 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
               ) : null}
               {row.taskType === "compatible" ? (
                 <div className="dialog-actions">
-                  {compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "cancelling" ? (
+                  {compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling" ? (
                     <>
                       <button className="secondary-button" type="button" onClick={onOpenCompatibleMediaTask}>查看详情</button>
+                      <button className="secondary-button" type="button" onClick={onPauseCompatibleMediaTask} disabled={compatibleMediaTask.state === "pausing" || compatibleMediaTask.state === "cancelling"}>
+                        {compatibleMediaTask.state === "pausing" ? "正在暂停" : "暂停"}
+                      </button>
                       <button className="secondary-button" type="button" onClick={onCancelCompatibleMediaTask} disabled={compatibleMediaTask.state === "cancelling"}>
                         {compatibleMediaTask.state === "cancelling" ? "正在取消" : "取消任务"}
                       </button>
                     </>
                   ) : (
                     <>
+                      {compatibleMediaTask?.state === "paused" ? (
+                        <button className="secondary-button" type="button" onClick={onResumeCompatibleMediaTask}>继续（重新开始）</button>
+                      ) : null}
                       {compatibleMediaTask?.state === "failed" || compatibleMediaTask?.state === "cancelled" ? (
                         <button className="secondary-button" type="button" onClick={onRetryCompatibleMediaTask}>重试</button>
                       ) : null}

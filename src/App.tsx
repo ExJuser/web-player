@@ -3499,9 +3499,8 @@ export default function App() {
       localConfig?.ffmpeg.ffmpeg &&
       localConfig.ffmpeg.ffprobe,
   );
-  // 「生成兼容 MP4」入口的可用性由 ffprobe 探测结果决定（remuxRecommended，或有转封装价值的
-  // direct），不是按扩展名猜；不能无损转封装的编码（VC-1/WMV3/MPEG-4 ASP 等）只解释原因，
-  // 不假装能一键处理。
+  // 兼容 MP4 入口由 ffprobe 探测结果决定，不按扩展名猜：编码本身兼容时无损转封装，
+  // VC-1/WMV3/MPEG-4 ASP 等不兼容编码则按需转成 H.264/AAC。
   const compatibleMediaAction = useMemo(
     () => getCompatibleMediaAction(currentVideo, { canUseServerTools: canUseServerMediaTools }),
     [canUseServerMediaTools, currentVideo],
@@ -3511,7 +3510,7 @@ export default function App() {
     : currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
       ? "请先在首页媒体库管理中配置本机路径。"
     : !canUseServerMediaTools
-      ? "需要本机路径与 ffmpeg/ffprobe 才能生成兼容 MP4。"
+      ? "需要本机路径与 ffmpeg/ffprobe 才能生成或转码兼容 MP4。"
       : currentVideo.playability?.compatibleUrl
         ? "当前影片已经使用兼容 MP4。"
         : currentVideo.playability?.reason || "当前影片不需要生成兼容 MP4。";
@@ -3528,7 +3527,7 @@ export default function App() {
       detail: !canUseServerMediaTools && currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
         ? "请先在首页媒体库管理中配置本机路径，再检测并生成兼容 MP4。"
         : !canUseServerMediaTools && (!localConfig?.ffmpeg.ffmpeg || !localConfig.ffmpeg.ffprobe)
-          ? "需要安装并配置 ffmpeg/ffprobe，才能无损生成兼容 MP4。"
+          ? "需要安装并配置 ffmpeg/ffprobe，才能生成或转码兼容 MP4。"
           : currentVideo?.playability?.reason ?? "",
       actionLabel: compatibleMediaVideoId ? "查看生成进度" : compatibleMediaAction.label,
     }),
@@ -6756,12 +6755,13 @@ export default function App() {
     if (compatibleMediaVideoId) return;
     setCompatibleMediaConfirm({
       label: compatibleMediaAction.label || "生成兼容 MP4",
+      mode: compatibleMediaAction.mode,
       rootId: currentMediaRootId,
       relativePath: currentVideo.relativePath,
       videoId: currentVideo.id,
       videoName: currentVideo.name,
     });
-  }, [compatibleMediaAction.canCreate, compatibleMediaAction.label, compatibleMediaVideoId, currentMediaRootId, currentVideo]);
+  }, [compatibleMediaAction.canCreate, compatibleMediaAction.label, compatibleMediaAction.mode, compatibleMediaVideoId, currentMediaRootId, currentVideo]);
 
   const openHighlightMontageConfirm = useCallback(() => {
     if (!currentVideo || !currentMediaRootId || !canGenerateHighlightMontage) return;
@@ -6861,10 +6861,13 @@ export default function App() {
     cancelCompatibleMediaGeneration,
     createCompatibleMedia,
     deleteCompatibleMedia,
+    pauseCompatibleMediaGeneration,
+    resumeCompatibleMediaGeneration,
   } = useCompatibleMediaController({
     compatibleMediaAbortControllerRef,
     compatibleMediaConfirm,
     compatibleMediaDeleteConfirm,
+    compatibleMediaTask,
     compatibleMediaVideoId,
     isDeletingCompatibleMedia,
     prepareCompatibleMediaPlaybackSwitch,
@@ -6885,7 +6888,7 @@ export default function App() {
   }, []);
 
   const reopenCompatibleMediaTask = useCallback(() => {
-    setCompatibleMediaTask((current) => current?.state === "running" || current?.state === "cancelling"
+    setCompatibleMediaTask((current) => current?.state === "running" || current?.state === "pausing" || current?.state === "paused" || current?.state === "cancelling"
       ? { ...current, isDialogOpen: true }
       : current);
   }, []);
@@ -6894,6 +6897,7 @@ export default function App() {
     if (!compatibleMediaTask || (compatibleMediaTask.state !== "failed" && compatibleMediaTask.state !== "cancelled")) return;
     setCompatibleMediaConfirm({
       label: compatibleMediaTask.label,
+      mode: compatibleMediaTask.mode,
       rootId: compatibleMediaTask.rootId,
       relativePath: compatibleMediaTask.relativePath,
       videoId: compatibleMediaTask.videoId,
@@ -8338,7 +8342,8 @@ export default function App() {
     canDeleteCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl) && !isDeletingCompatibleMedia,
     canCreateCompatibleMedia: compatibleMediaAction.canCreate && !compatibleMediaVideoId,
     compatibleMediaDisabledReason,
-    hasActiveCompatibleMediaTask: compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "cancelling",
+    hasActiveCompatibleMediaTask: compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling",
+    hasPausedCompatibleMediaTask: compatibleMediaTask?.state === "paused",
     hasMediaProcessingTask: Boolean(mediaProcessingTask),
     detachedCastSessions: detachedCastCommands,
     stopDetachedCast: (sessionId: string) => { void castSessionsMonitor.stopSession(sessionId); },
@@ -8419,6 +8424,8 @@ export default function App() {
     openLadaRestoration: () => { void openLadaRestorationConfirm(); },
     openCompatibleMediaDelete: openCompatibleMediaDeleteConfirm,
     openCompatibleMediaCreate: openCompatibleMediaCreateConfirm,
+    pauseCompatibleMediaTask: pauseCompatibleMediaGeneration,
+    resumeCompatibleMediaTask: resumeCompatibleMediaGeneration,
     cancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
     reopenMediaProcessingTask,
     openShortcutDialog: toggleShortcutDialog,
@@ -8505,6 +8512,8 @@ export default function App() {
     onCancelTask: cancelMediaProcessingTask,
     onDismissTask: () => setMediaProcessingTask(null),
     onOpenCompatibleMediaTask: reopenCompatibleMediaTask,
+    onPauseCompatibleMediaTask: pauseCompatibleMediaGeneration,
+    onResumeCompatibleMediaTask: resumeCompatibleMediaGeneration,
     onCancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
     onRetryCompatibleMediaTask: retryCompatibleMediaTask,
     onDismissCompatibleMediaTask: () => setCompatibleMediaTask(null),
@@ -9684,6 +9693,8 @@ export default function App() {
         isDeleting: isDeletingCompatibleMedia,
         onCloseConfirm: () => setCompatibleMediaConfirm(null),
         onCreate: () => void createCompatibleMedia(),
+        onPauseTask: pauseCompatibleMediaGeneration,
+        onResumeTask: resumeCompatibleMediaGeneration,
         onCancelTask: cancelCompatibleMediaGeneration,
         onRunInBackground: runCompatibleMediaInBackground,
         onCloseDeleteConfirm: () => setCompatibleMediaDeleteConfirm(null),

@@ -81,6 +81,7 @@ export function useMediaProbeController({
           // 会被 isUsableCachedPlayability 判成旧记录而反复重探同一个文件。
           containerUndemuxable: false,
           canRemux: false,
+          canTranscode: false,
         });
       })
       .then(() => {

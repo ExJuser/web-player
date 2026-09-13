@@ -75,6 +75,7 @@ type VideoForCompatibilityUi = {
     bitRate?: number;
     performanceWarning?: string;
     canRemux?: boolean;
+    canTranscode?: boolean;
   };
 };
 
@@ -261,9 +262,10 @@ export function createVideoMetadataTitle(video: VideoForCompatibilityUi) {
 export function getCompatibleMediaAction(video: VideoForCompatibilityUi | null | undefined, options: { canUseServerTools: boolean }) {
   const playability = video?.playability;
   const isDirectRepairCandidate = playability?.status === "direct" && Boolean(playability.canRemux);
+  const isTranscodeCandidate = playability?.status === "unsupported" && Boolean(playability.canTranscode);
   const canCreate = Boolean(
     options.canUseServerTools &&
-    (playability?.status === "remuxRecommended" || isDirectRepairCandidate) &&
+    (playability?.status === "remuxRecommended" || isDirectRepairCandidate || isTranscodeCandidate) &&
     !playability?.compatibleUrl,
   );
   const shouldExplainPlayability = Boolean(
@@ -276,7 +278,8 @@ export function getCompatibleMediaAction(video: VideoForCompatibilityUi | null |
     visible: shouldExplainPlayability || canCreate,
     disabled: !canCreate,
     canCreate,
-    label: canCreate ? (isDirectRepairCandidate ? "生成修复 MP4" : "生成兼容 MP4") : "",
+    mode: isTranscodeCandidate ? "transcode" as const : "remux" as const,
+    label: canCreate ? (isTranscodeCandidate ? "转码为兼容 MP4" : isDirectRepairCandidate ? "生成修复 MP4" : "生成兼容 MP4") : "",
   };
 }
 

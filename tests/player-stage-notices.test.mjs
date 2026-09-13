@@ -87,16 +87,16 @@ test("unplayable notice replaces a black screen only when the container truly ca
   assert.equal(notices.describeUnplayableMediaNotice({ ...unplayableBase, hasCompatibleMedia: true }), null);
 });
 
-test("unplayable notice without a remux option explains instead of offering a fake action", () => {
+test("unplayable VC-1 notice offers the server-confirmed transcode action", () => {
   const vc1 = notices.describeUnplayableMediaNotice({
     ...unplayableBase,
     videoName: "MIDD-791.wmv",
-    detail: "vc1 视频编码需要转码，当前版本不自动处理。",
-    actionLabel: "",
+    detail: "vc1 视频编码可转码为 H.264 兼容 MP4。",
+    actionLabel: "转码为兼容 MP4",
   });
 
-  assert.equal(vc1.title, "此格式当前无法播放");
-  assert.equal(vc1.actionLabel, "");
+  assert.equal(vc1.title, "此格式浏览器不能直接播放");
+  assert.equal(vc1.actionLabel, "转码为兼容 MP4");
   assert.match(vc1.detail, /vc1/);
 
   // 服务端没给原因时也不能把 undefined 写进卡片。

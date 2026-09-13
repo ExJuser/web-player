@@ -55,6 +55,7 @@ function createHarness(overrides = {}) {
     canCreateCompatibleMedia: false,
     compatibleMediaDisabledReason: undefined,
     hasActiveCompatibleMediaTask: false,
+    hasPausedCompatibleMediaTask: false,
     hasMediaProcessingTask: false,
     detachedCastSessions: [],
     stopDetachedCast: record("stopDetachedCast"),
@@ -129,6 +130,8 @@ function createHarness(overrides = {}) {
     openLadaRestoration: record("openLadaRestoration"),
     openCompatibleMediaDelete: record("openCompatibleMediaDelete"),
     openCompatibleMediaCreate: record("openCompatibleMediaCreate"),
+    pauseCompatibleMediaTask: record("pauseCompatibleMediaTask"),
+    resumeCompatibleMediaTask: record("resumeCompatibleMediaTask"),
     cancelCompatibleMediaTask: record("cancelCompatibleMediaTask"),
     reopenMediaProcessingTask: record("reopenMediaProcessingTask"),
     openShortcutDialog: record("openShortcutDialog"),
@@ -288,6 +291,8 @@ test("capability guards explain why a command is unavailable", () => {
   assert.equal(byId.get("player.lada").disabledReason, "本机没有可用的 lada-cli");
   assert.equal(byId.get("player.compatible.delete").disabledReason, "当前影片没有兼容格式缓存");
   assert.equal(byId.get("player.compatible.create").disabledReason, "当前影片不需要生成兼容 MP4");
+  assert.equal(byId.get("player.compatible.pause").disabledReason, "当前没有可暂停的兼容 MP4 任务");
+  assert.equal(byId.get("player.compatible.resume").disabledReason, "当前没有已暂停的兼容 MP4 任务");
   assert.equal(byId.get("player.compatible.cancel").disabledReason, "当前没有正在生成的兼容 MP4");
   assert.equal(byId.get("player.ai.summary").disabledReason, "先在播放器里选择一条字幕");
   assert.equal(byId.get("player.task.reopen").disabledReason, "当前没有后台任务");
@@ -311,6 +316,18 @@ test("capability guards explain why a command is unavailable", () => {
   assert.equal(available.get("player.cinema").disabledReason, undefined);
   assert.equal(available.get("system.duplicate").disabledReason, undefined);
   assert.equal(available.get("photos.random").disabledReason, undefined);
+});
+
+test("compatible media task commands expose pause resume and cancel by state", () => {
+  const active = new Map(createAppCommands(createHarness({ ...withVideo, hasActiveCompatibleMediaTask: true }).context)
+    .map((command) => [command.id, command]));
+  assert.equal(active.get("player.compatible.pause").disabledReason, undefined);
+  assert.equal(active.get("player.compatible.cancel").disabledReason, undefined);
+
+  const paused = new Map(createAppCommands(createHarness({ ...withVideo, hasPausedCompatibleMediaTask: true }).context)
+    .map((command) => [command.id, command]));
+  assert.equal(paused.get("player.compatible.resume").disabledReason, undefined);
+  assert.equal(paused.get("player.compatible.cancel").disabledReason, undefined);
 });
 
 test("feed analysis commands stay listed with a state-aware reason", () => {

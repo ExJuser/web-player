@@ -5,9 +5,12 @@ import {
   createCompatibleMediaCacheId,
   createCompatibleRemuxArgs,
   createCompatibleRemuxTimeoutMs,
+  createCompatibleTranscodeArgs,
+  createCompatibleTranscodeTimeoutMs,
   createNeedsLocalPathPlayability,
   mediaContentTypeForPath,
   remuxCompatibleMedia,
+  transcodeCompatibleMedia,
 } from "../server/mediaCompatibility.mjs";
 import { scanMediaRoot } from "../server/mediaRoots.mjs";
 import { access, mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
@@ -134,9 +137,11 @@ test("classifies WMV VC-1 and ASP as unsupported because the codec itself needs 
 
   assert.equal(vc1.playability.status, "unsupported");
   assert.equal(vc1.canRemux, false);
+  assert.equal(vc1.canTranscode, true);
   assert.match(vc1.playability.reason, /vc1/);
   assert.equal(asp.playability.status, "unsupported");
   assert.equal(asp.canRemux, false);
+  assert.equal(asp.canTranscode, true);
 });
 
 test("classifies unsupported codecs that require transcoding", () => {
@@ -157,6 +162,7 @@ test("browser roots without localPath are marked as needing a local path", () =>
     // 没探测过的分支也必须给出确定布尔值，否则会被判成旧记录反复重探。
     containerUndemuxable: false,
     canRemux: false,
+    canTranscode: false,
   });
 });
 
@@ -185,6 +191,58 @@ test("compatible remux regenerates a clean MP4 timeline without transcoding", ()
 test("compatible remux timeout grows for large source files", () => {
   assert.equal(createCompatibleRemuxTimeoutMs(0), 10 * 60 * 1000);
   assert.ok(createCompatibleRemuxTimeoutMs(100 * 1024 * 1024 * 1024) > 5 * 60 * 60 * 1000);
+});
+
+test("compatible transcode creates browser-safe H.264 and AAC output", () => {
+  const args = createCompatibleTranscodeArgs("input.wmv", "output.tmp.mp4");
+
+  assert.equal(args.at(-1), "output.tmp.mp4");
+  assert.deepEqual(args.slice(args.indexOf("-c:v"), args.indexOf("-c:v") + 8), [
+    "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+  ]);
+  assert.equal(args[args.indexOf("-c:a") + 1], "aac");
+  assert.equal(args[args.indexOf("-b:a") + 1], "192k");
+  assert.equal(args.includes("copy"), false);
+});
+
+test("compatible transcode deinterlaces only when probe data requires it", () => {
+  const progressive = createCompatibleTranscodeArgs("input.wmv", "output.mp4");
+  const interlaced = createCompatibleTranscodeArgs("input.wmv", "output.mp4", { deinterlace: true });
+
+  assert.equal(progressive.includes("-vf"), false);
+  assert.equal(interlaced[interlaced.indexOf("-vf") + 1], "bwdif=mode=send_frame:parity=auto:deint=interlaced");
+});
+
+test("compatible transcode timeout allows slow software encoding", () => {
+  assert.equal(createCompatibleTranscodeTimeoutMs(0, 0), 30 * 60 * 1000);
+  assert.ok(createCompatibleTranscodeTimeoutMs(2 * 60 * 60, 0) > 20 * 60 * 60 * 1000);
+});
+
+test("compatible transcode publishes a validated MP4 and reports progress", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "web-player-transcode-valid-"));
+  const outputPath = path.join(directory, "compatible.mp4");
+  const progress = [];
+  try {
+    await transcodeCompatibleMedia({
+      sourcePath: path.join(directory, "source.wmv"),
+      sourceSize: 1024,
+      outputPath,
+      durationSeconds: 100,
+      onProgress: (event) => progress.push(event),
+      runProcess: async (command, args, options = {}) => {
+        if (command === "ffmpeg") {
+          await writeFile(args.at(-1), "valid-mp4-placeholder");
+          options.onStdout?.(Buffer.from("out_time=00:00:50.000000\nprogress=continue\n"));
+          return "";
+        }
+        return JSON.stringify(probe({ format: "mov,mp4,m4a,3gp,3g2,mj2" }));
+      },
+    });
+    await access(outputPath);
+    assert.equal(progress.some((event) => event.percent === 50 && /转码/.test(event.message)), true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("compatible remux validates the temporary MP4 before publishing", async () => {

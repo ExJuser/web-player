@@ -33,6 +33,10 @@ const mediaContentTypesByExtension = {
 };
 const compatibleMediaCacheVersion = "mp4-remux-v2";
 
+function compatibilityResult(probe, playability, { canRemux = false, canTranscode = false } = {}) {
+  return { probe, playability, canRemux, canTranscode };
+}
+
 export function mediaContentTypeForPath(filePath) {
   const extension = path.extname(filePath).toLowerCase();
   return mediaContentTypesByExtension[extension] ?? "application/octet-stream";
@@ -85,6 +89,7 @@ function normalizeStream(stream) {
     width: Number.isFinite(Number(stream?.width)) ? Number(stream.width) : undefined,
     height: Number.isFinite(Number(stream?.height)) ? Number(stream.height) : undefined,
     frameRate: parseFrameRate(stream?.avg_frame_rate) ?? parseFrameRate(stream?.r_frame_rate),
+    fieldOrder: typeof stream?.field_order === "string" ? stream.field_order.toLowerCase() : undefined,
     bitRate: parseNumber(stream?.bit_rate),
     language: typeof tags.language === "string" ? tags.language : undefined,
     title: typeof tags.title === "string" ? tags.title : undefined,
@@ -160,51 +165,27 @@ export function classifyMediaProbe(rawProbe, fileName = "") {
   const hasImageSubtitle = probe.subtitles.some((subtitle) => isImageSubtitleCodec(subtitle.codec));
 
   if (!video) {
-    return {
-      probe,
-      playability: basePlayability("unsupported", "未检测到视频轨。", probe),
-      canRemux: false,
-    };
+    return compatibilityResult(probe, basePlayability("unsupported", "未检测到视频轨。", probe));
   }
 
   if (video.codec === "hevc" || video.codec === "h265") {
-    return {
-      probe,
-      playability: basePlayability("unsupported", "HEVC/H.265 通常需要转码，当前版本不自动处理。", probe),
-      canRemux: false,
-    };
+    return compatibilityResult(probe, basePlayability("unsupported", "HEVC/H.265 可转码为 H.264 兼容 MP4。", probe), { canTranscode: true });
   }
 
   if (video.codec === "h264" && /10/i.test(video.profile || "")) {
-    return {
-      probe,
-      playability: basePlayability("unsupported", "10-bit H.264 需要转码，当前版本不自动处理。", probe),
-      canRemux: false,
-    };
+    return compatibilityResult(probe, basePlayability("unsupported", "10-bit H.264 可转码为 8-bit H.264 兼容 MP4。", probe), { canTranscode: true });
   }
 
   if (video.pixelFormat && /10|12|16/.test(video.pixelFormat)) {
-    return {
-      probe,
-      playability: basePlayability("unsupported", "高位深视频需要转码，当前版本不自动处理。", probe),
-      canRemux: false,
-    };
+    return compatibilityResult(probe, basePlayability("unsupported", "高位深视频可转码为 8-bit H.264 兼容 MP4。", probe), { canTranscode: true });
   }
 
   if (!directVideoCodecs.has(video.codec)) {
-    return {
-      probe,
-      playability: basePlayability(`unsupported`, `${video.codec} 视频编码需要转码，当前版本不自动处理。`, probe),
-      canRemux: false,
-    };
+    return compatibilityResult(probe, basePlayability("unsupported", `${video.codec} 视频编码可转码为 H.264 兼容 MP4。`, probe), { canTranscode: true });
   }
 
   if (audio && !directAudioCodecs.has(audio.codec)) {
-    return {
-      probe,
-      playability: basePlayability("unsupported", `${audio.codec} 音频编码需要转码，当前版本不自动处理。`, probe),
-      canRemux: false,
-    };
+    return compatibilityResult(probe, basePlayability("unsupported", `${audio.codec} 音频编码可转码为 AAC 兼容 MP4。`, probe), { canTranscode: true });
   }
 
   const isMp4File = extension === ".mp4" || extension === ".m4v";
@@ -212,39 +193,35 @@ export function classifyMediaProbe(rawProbe, fileName = "") {
   const hasMp4CompatibleStreams = video.codec === "h264" && (!audio || mp4AudioCodecs.has(audio.codec));
 
   if (isMp4File && isMp4Container) {
-    return {
+    return compatibilityResult(
       probe,
-      playability: basePlayability(
+      basePlayability(
         "direct",
         hasImageSubtitle ? "视频可直接播放；内封图形字幕不会原生显示。" : "视频可直接播放。",
         probe,
       ),
-      canRemux: hasMp4CompatibleStreams,
-    };
+      { canRemux: hasMp4CompatibleStreams },
+    );
   }
 
   if (hasMp4CompatibleStreams) {
     // .mkv 在 Chromium 里通常能播（WebM 解封装器覆盖 Matroska），而 .flv/.avi/.wmv 是彻底不解封装，
     // 两者状态相同但原因不同，文案不能合并成一句，否则总有一种情况是被说错的。
     const containerUndemuxable = isUndemuxableContainer(probe);
-    return {
+    return compatibilityResult(
       probe,
-      playability: basePlayability(
+      basePlayability(
         "remuxRecommended",
         containerUndemuxable
           ? "此容器浏览器不能解封装，但内部编码可播：生成兼容 MP4 只换容器，不转码。"
           : "编码可浏览器播放，但当前容器不稳定，建议生成兼容 MP4。",
         probe,
       ),
-      canRemux: true,
-    };
+      { canRemux: true },
+    );
   }
 
-  return {
-    probe,
-    playability: basePlayability("unknown", "当前容器或编码组合的浏览器兼容性不确定。", probe),
-    canRemux: false,
-  };
+  return compatibilityResult(probe, basePlayability("unknown", "当前容器或编码组合的浏览器兼容性不确定。", probe));
 }
 
 export function createNeedsLocalPathPlayability() {
@@ -255,6 +232,7 @@ export function createNeedsLocalPathPlayability() {
     // 客户端靠它区分"已探测"和"旧口径缓存"（见 src/mediaPlayabilityCache.ts）。
     containerUndemuxable: false,
     canRemux: false,
+    canTranscode: false,
   };
 }
 
@@ -264,6 +242,7 @@ function createUnknownPlayability(reason = "尚未探测媒体兼容性。") {
     reason,
     containerUndemuxable: false,
     canRemux: false,
+    canTranscode: false,
   };
 }
 
@@ -328,10 +307,43 @@ export function createCompatibleRemuxArgs(sourcePath, outputPath) {
   ];
 }
 
+export function createCompatibleTranscodeArgs(sourcePath, outputPath, { deinterlace = false } = {}) {
+  return [
+    "-v", "error",
+    "-y",
+    "-fflags", "+genpts",
+    "-i", sourcePath,
+    "-map", "0:v:0",
+    "-map", "0:a:0?",
+    "-map_metadata", "-1",
+    "-map_chapters", "-1",
+    ...(deinterlace ? ["-vf", "bwdif=mode=send_frame:parity=auto:deint=interlaced"] : []),
+    "-c:v", "libx264",
+    "-preset", "medium",
+    "-crf", "20",
+    "-pix_fmt", "yuv420p",
+    "-c:a", "aac",
+    "-b:a", "192k",
+    "-avoid_negative_ts", "make_zero",
+    "-video_track_timescale", "90000",
+    "-movflags", "+faststart",
+    "-progress", "pipe:1",
+    "-nostats",
+    outputPath,
+  ];
+}
+
 export function createCompatibleRemuxTimeoutMs(sourceSize = 0) {
   const bytes = Number.isFinite(sourceSize) ? Math.max(0, sourceSize) : 0;
   // 转封装主要受磁盘吞吐影响。按保守的 5 MiB/s 给大文件动态放宽，并至少预留 10 分钟。
   return Math.max(10 * 60 * 1000, Math.ceil(bytes / (5 * 1024 * 1024) * 1000) + 5 * 60 * 1000);
+}
+
+export function createCompatibleTranscodeTimeoutMs(durationSeconds = 0, sourceSize = 0) {
+  const duration = Number.isFinite(durationSeconds) ? Math.max(0, durationSeconds) : 0;
+  if (duration > 0) return Math.max(30 * 60 * 1000, Math.ceil(duration * 10 * 1000) + 10 * 60 * 1000);
+  const bytes = Number.isFinite(sourceSize) ? Math.max(0, sourceSize) : 0;
+  return Math.max(30 * 60 * 1000, Math.ceil(bytes / (1024 * 1024) * 1000) + 10 * 60 * 1000);
 }
 
 async function createVideoPlayability({ root, video, filePath, compatibleMediaRoot, runProcess }) {
@@ -345,6 +357,8 @@ async function createVideoPlayability({ root, video, filePath, compatibleMediaRo
     const cached = await getCachedCompatibleMedia(compatibleMediaRoot, root.id, video);
     return {
       ...result.playability,
+      canRemux: result.canRemux,
+      canTranscode: result.canTranscode,
       ...(cached.compatibleUrl ? { compatibleUrl: cached.compatibleUrl } : {}),
     };
   } catch (error) {
@@ -359,7 +373,7 @@ function parseFfmpegTimestamp(value) {
   return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
 }
 
-function parseFfmpegProgressChunk(chunk, state, durationSeconds, onProgress) {
+function parseFfmpegProgressChunk(chunk, state, durationSeconds, onProgress, operationLabel = "复制媒体流") {
   state.buffer += chunk.toString("utf8");
   const lines = state.buffer.split(/\r?\n/);
   state.buffer = lines.pop() ?? "";
@@ -378,7 +392,7 @@ function parseFfmpegProgressChunk(chunk, state, durationSeconds, onProgress) {
       const processedBytes = Number(value);
       if (Number.isFinite(processedBytes) && processedBytes >= 0 && processedBytes !== state.lastProcessedBytes) {
         state.lastProcessedBytes = processedBytes;
-        onProgress?.({ processedBytes, message: `正在复制媒体流，已写入 ${formatProgressBytes(processedBytes)}` });
+        onProgress?.({ processedBytes, message: `正在${operationLabel}，已写入 ${formatProgressBytes(processedBytes)}` });
       }
     } else if (key === "progress" && value === "end") {
       onProgress?.({ percent: 100, message: "生成完成，正在写入缓存..." });
@@ -388,7 +402,7 @@ function parseFfmpegProgressChunk(chunk, state, durationSeconds, onProgress) {
       const percent = Math.max(1, Math.min(99, Math.round((currentSeconds / durationSeconds) * 100)));
       if (percent !== state.lastPercent) {
         state.lastPercent = percent;
-        onProgress?.({ percent, message: `正在复制媒体流 ${percent}%` });
+        onProgress?.({ percent, message: `正在${operationLabel} ${percent}%` });
       }
     }
   }
@@ -435,4 +449,32 @@ export async function remuxCompatibleMedia({ runProcess, sourcePath, sourceSize 
     throw error;
   }
   onProgress?.({ percent: 100, message: "已生成兼容 MP4。" });
+}
+
+export async function transcodeCompatibleMedia({ runProcess, sourcePath, sourceSize = 0, outputPath, durationSeconds = 0, deinterlace = false, signal, onProgress }) {
+  await mkdir(path.dirname(outputPath), { recursive: true });
+  const temporaryOutputPath = `${outputPath}.tmp.mp4`;
+  await rm(temporaryOutputPath, { force: true });
+  const progressState = { buffer: "", lastPercent: 0, lastProcessedBytes: -1 };
+  onProgress?.({ ...(durationSeconds > 0 ? { percent: 0 } : {}), message: "正在启动 ffmpeg 转码..." });
+  try {
+    await runProcess(
+      "ffmpeg",
+      createCompatibleTranscodeArgs(sourcePath, temporaryOutputPath, { deinterlace }),
+      {
+        timeoutMs: createCompatibleTranscodeTimeoutMs(durationSeconds, sourceSize),
+        timeoutMessage: "转码兼容 MP4 超时。",
+        signal,
+        abortMessage: "已取消转码兼容 MP4。",
+        onStdout: (chunk) => parseFfmpegProgressChunk(chunk, progressState, durationSeconds, onProgress, "转码"),
+      },
+    );
+    onProgress?.({ ...(durationSeconds > 0 ? { percent: 100 } : {}), message: "正在校验兼容 MP4..." });
+    await validateCompatibleMediaOutput(runProcess, temporaryOutputPath, signal);
+    await rename(temporaryOutputPath, outputPath);
+  } catch (error) {
+    await rm(temporaryOutputPath, { force: true });
+    throw error;
+  }
+  onProgress?.({ percent: 100, message: "已转码为兼容 MP4。" });
 }

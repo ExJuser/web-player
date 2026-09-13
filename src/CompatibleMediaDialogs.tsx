@@ -1,9 +1,10 @@
-import { RefreshCw, Trash2 } from "lucide-react";
+import { Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 
 import { ModalDialog } from "./ModalDialog";
 
 export type CompatibleMediaConfirmState = {
   label: string;
+  mode: "remux" | "transcode";
   rootId: string;
   relativePath: string;
   videoId: string;
@@ -19,13 +20,14 @@ export type CompatibleMediaDeleteConfirmState = {
 
 export type CompatibleMediaTaskState = {
   label: string;
+  mode: "remux" | "transcode";
   rootId: string;
   relativePath: string;
   videoId: string;
   videoName: string;
   progress: number | null;
   status: string;
-  state: "running" | "cancelling" | "completed" | "failed" | "cancelled";
+  state: "running" | "pausing" | "paused" | "cancelling" | "completed" | "failed" | "cancelled";
   isDialogOpen: boolean;
 };
 
@@ -37,6 +39,8 @@ type CompatibleMediaDialogsProps = {
   isDeleting: boolean;
   onCloseConfirm: () => void;
   onCreate: () => void;
+  onPauseTask: () => void;
+  onResumeTask: () => void;
   onCancelTask: () => void;
   onRunInBackground: () => void;
   onCloseDeleteConfirm: () => void;
@@ -51,6 +55,8 @@ export function CompatibleMediaDialogs({
   isDeleting,
   onCloseConfirm,
   onCreate,
+  onPauseTask,
+  onResumeTask,
   onCancelTask,
   onRunInBackground,
   onCloseDeleteConfirm,
@@ -71,7 +77,9 @@ export function CompatibleMediaDialogs({
             </div>
             <div className="dialog-copy">
               <h2 id="compatible-media-confirm-title">{confirm.label}？</h2>
-              <p id="compatible-media-confirm-description">播放器会用 ffmpeg 保留第一条视频轨和第一条音轨，重新写入 MP4 封装、索引和 faststart 信息，不会转码、不会降低画质，也不会覆盖原文件。</p>
+              <p id="compatible-media-confirm-description">{confirm.mode === "transcode"
+                ? "播放器会用 ffmpeg 将第一条视频轨转为 H.264 8-bit、第一条音轨转为 AAC，并写入 MP4。转码会占用较长时间并产生轻微画质损失，但不会覆盖原文件。"
+                : "播放器会用 ffmpeg 保留第一条视频轨和第一条音轨，重新写入 MP4 封装、索引和 faststart 信息，不会转码、不会降低画质，也不会覆盖原文件。"}</p>
             </div>
             <div className="compatible-media-dialog-file">
               <strong>{confirm.videoName}</strong>
@@ -98,11 +106,13 @@ export function CompatibleMediaDialogs({
       >
         {task ? <>
             <div className="dialog-icon">
-              <RefreshCw size={28} className="spin-icon" />
+              {task.state === "paused" ? <Pause size={28} /> : <RefreshCw size={28} className="spin-icon" />}
             </div>
             <div className="dialog-copy">
               <h2 id="compatible-media-title">{task.label}</h2>
-              <p id="compatible-media-description">正在生成本地缓存文件，完成后播放器会自动优先使用兼容版本。</p>
+              <p id="compatible-media-description">{task.state === "paused"
+                ? "任务已暂停。继续时会从头重新生成，原片和已完成的兼容缓存不受影响。"
+                : "正在生成本地缓存文件，完成后播放器会自动优先使用兼容版本。"}</p>
             </div>
             <div className="compatible-media-dialog-file">
               <strong>{task.videoName}</strong>
@@ -119,10 +129,19 @@ export function CompatibleMediaDialogs({
               </div>
             )}
             <div className="dialog-actions">
-              <button className="secondary-button" type="button" onClick={onCancelTask} disabled={task.state === "cancelling"} data-dialog-initial-focus>
+              {task.state === "paused" ? (
+                <button className="primary-button" type="button" onClick={onResumeTask} data-dialog-initial-focus>
+                  <Play size={18} />继续（重新开始）
+                </button>
+              ) : (
+                <button className="secondary-button" type="button" onClick={onPauseTask} disabled={task.state === "pausing" || task.state === "cancelling"} data-dialog-initial-focus>
+                  <Pause size={18} />{task.state === "pausing" ? "正在暂停" : "暂停"}
+                </button>
+              )}
+              <button className="secondary-button" type="button" onClick={onCancelTask} disabled={task.state === "pausing" || task.state === "cancelling"}>
                 {task.state === "cancelling" ? "正在取消" : "取消生成"}
               </button>
-              <button className="primary-button" type="button" onClick={onRunInBackground}>后台运行</button>
+              <button className="secondary-button" type="button" onClick={onRunInBackground}>后台运行</button>
             </div>
         </> : null}
       </ModalDialog>

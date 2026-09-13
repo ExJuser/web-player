@@ -148,6 +148,7 @@ test("compatible media action is enabled for remux candidates with server file a
       visible: true,
       disabled: false,
       canCreate: true,
+      mode: "remux",
       label: "生成兼容 MP4",
     },
   );
@@ -197,7 +198,25 @@ test("compatible media action is enabled for remux candidates with server file a
       visible: true,
       disabled: false,
       canCreate: true,
+      mode: "remux",
       label: "生成修复 MP4",
+    },
+  );
+
+  assert.deepEqual(
+    uiState.getCompatibleMediaAction(
+      {
+        playbackSource: "server",
+        playability: { status: "unsupported", reason: "vc1 需要转码", canTranscode: true },
+      },
+      { canUseServerTools: true },
+    ),
+    {
+      visible: true,
+      disabled: false,
+      canCreate: true,
+      mode: "transcode",
+      label: "转码为兼容 MP4",
     },
   );
 

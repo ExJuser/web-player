@@ -18,16 +18,17 @@ const createVideo = (id, extra = {}) => ({
   ...extra,
 });
 
-/** 当前口径的探测结果：带确定的 containerUndemuxable。 */
+/** 当前口径的探测结果：带确定的 containerUndemuxable 与 canTranscode。 */
 const freshPlayability = {
   status: "remuxRecommended",
   reason: "此容器浏览器不能解封装，但内部编码可播：生成兼容 MP4 只换容器，不转码。",
   container: "avi",
   containerUndemuxable: true,
   canRemux: true,
+  canTranscode: false,
 };
 
-/** 旧口径：只有状态和原因，没有 containerUndemuxable（.avi 入库后、提示卡上线前写下的缓存）。 */
+/** 旧口径：没有 containerUndemuxable/canTranscode，不能提供当前提示与处理入口。 */
 const stalePlayability = {
   status: "remuxRecommended",
   reason: "此容器浏览器不能解封装，但内部编码可播：生成兼容 MP4 只换容器，不转码。",
@@ -43,7 +44,7 @@ test("only playability written in the current shape counts as probed", () => {
   assert.equal(playabilityCache.isUsableCachedPlayability(null), false);
   // 探测失败占位也要带字段，否则会被判成旧记录反复重探。
   assert.equal(
-    playabilityCache.isUsableCachedPlayability({ status: "unknown", reason: "媒体探测失败。", containerUndemuxable: false }),
+    playabilityCache.isUsableCachedPlayability({ status: "unknown", reason: "媒体探测失败。", containerUndemuxable: false, canTranscode: false }),
     true,
   );
 });

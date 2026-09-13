@@ -8,6 +8,7 @@ import {
   getCachedCompatibleMedia,
   probeMediaFile,
   remuxCompatibleMedia,
+  transcodeCompatibleMedia,
   resolveCompatibleMediaPath,
 } from "./mediaCompatibility.mjs";
 import { assertMontageMediaRoot, createHighlightMontage } from "./highlightMontage.mjs";
@@ -431,6 +432,7 @@ function createMediaProbeResponse(result) {
   return {
     probe: result.probe,
     canRemux: result.canRemux,
+    canTranscode: result.canTranscode,
     metadata: {
       duration: result.probe?.format?.duration,
       width: result.probe?.video?.width,
@@ -439,6 +441,7 @@ function createMediaProbeResponse(result) {
     playability: {
       ...result.playability,
       canRemux: result.canRemux,
+      canTranscode: result.canTranscode,
     },
   };
 }
@@ -454,10 +457,11 @@ function withCompatibleMediaUrl(response, cached) {
 }
 
 function isUsableMediaProbeCache(value) {
-  // 新增 containerUndemuxable 后旧缓存必须重探，否则画面区的"此文件播不了"提示永远不出现。
+  // 兼容处理能力变化后旧缓存必须重探，否则 VC-1 等影片拿不到新增的转码入口。
   return Boolean(
     value?.playability
       && typeof value.playability.canRemux === "boolean"
+      && typeof value.playability.canTranscode === "boolean"
       && typeof value.playability.containerUndemuxable === "boolean",
   );
 }
@@ -535,10 +539,10 @@ async function probeMedia(config, payload, store) {
   return withCompatibleMediaUrl(response, cachedCompatibleMedia);
 }
 
-const compatibleRemuxJobs = new Map();
+const compatibleMediaJobs = new Map();
 
-function waitForCompatibleRemuxJob({ cachePath, run, signal, onProgress }) {
-  let job = compatibleRemuxJobs.get(cachePath);
+function waitForCompatibleMediaJob({ cachePath, run, signal, onProgress }) {
+  let job = compatibleMediaJobs.get(cachePath);
   if (!job) {
     const controller = new AbortController();
     job = { controller, listeners: new Set(), lastProgress: null, promise: null };
@@ -546,11 +550,11 @@ function waitForCompatibleRemuxJob({ cachePath, run, signal, onProgress }) {
       job.lastProgress = progress;
       job.listeners.forEach((listener) => listener(progress));
     }).finally(() => {
-      if (compatibleRemuxJobs.get(cachePath) === job) compatibleRemuxJobs.delete(cachePath);
+      if (compatibleMediaJobs.get(cachePath) === job) compatibleMediaJobs.delete(cachePath);
     });
     // 请求方的 Promise.race 会接住结果；这里额外兜住“最后一个订阅者刚取消”的拒绝。
     job.promise.catch(() => undefined);
-    compatibleRemuxJobs.set(cachePath, job);
+    compatibleMediaJobs.set(cachePath, job);
   }
 
   if (onProgress) {
@@ -568,11 +572,11 @@ function waitForCompatibleRemuxJob({ cachePath, run, signal, onProgress }) {
   return Promise.race([job.promise, aborted]).finally(() => {
     if (onProgress) job.listeners.delete(onProgress);
     signal?.removeEventListener("abort", rejectAbort);
-    if (!job.listeners.size && compatibleRemuxJobs.get(cachePath) === job) job.controller.abort();
+    if (!job.listeners.size && compatibleMediaJobs.get(cachePath) === job) job.controller.abort();
   });
 }
 
-async function remuxMediaToCompatibleMp4(config, payload, options = {}) {
+async function createCompatibleMedia(config, payload, options = {}) {
   const root = findMediaRoot(config, payload?.rootId);
   if (!root) throw createApiError(400, "Unknown media root.");
   if (root.source === "browser" && !root.localPath) {
@@ -590,22 +594,26 @@ async function remuxMediaToCompatibleMp4(config, payload, options = {}) {
   };
   const rawProbe = await probeMediaFile(runProcess, videoPath);
   const result = classifyMediaProbe(rawProbe, video.name);
-  if (!result.canRemux || (result.playability.status !== "remuxRecommended" && result.playability.status !== "direct")) {
-    throw new Error(result.playability.reason || "当前视频不能无损生成兼容 MP4。");
-  }
+  const mode = result.canRemux && (result.playability.status === "remuxRecommended" || result.playability.status === "direct")
+    ? "remux"
+    : result.canTranscode && result.playability.status === "unsupported"
+      ? "transcode"
+      : null;
+  if (!mode) throw new Error(result.playability.reason || "当前视频不能生成兼容 MP4。");
 
   const cached = await getCachedCompatibleMedia(compatibleMediaRoot, root.id, video);
   if (!cached.compatibleUrl) {
-    await waitForCompatibleRemuxJob({
+    await waitForCompatibleMediaJob({
       cachePath: cached.cachePath,
       signal: options.signal,
       onProgress: options.onProgress,
-      run: (signal, onProgress) => remuxCompatibleMedia({
+      run: (signal, onProgress) => (mode === "transcode" ? transcodeCompatibleMedia : remuxCompatibleMedia)({
         runProcess,
         sourcePath: videoPath,
         sourceSize: fileStat.size,
         outputPath: cached.cachePath,
         durationSeconds: Number(result.probe?.format?.duration) || 0,
+        deinterlace: Boolean(result.probe?.video?.fieldOrder && !["progressive", "unknown"].includes(result.probe.video.fieldOrder)),
         signal,
         onProgress,
       }),
@@ -620,6 +628,7 @@ async function remuxMediaToCompatibleMp4(config, payload, options = {}) {
     playability: {
       ...result.playability,
       canRemux: result.canRemux,
+      canTranscode: result.canTranscode,
       compatibleUrl: createCompatibleMediaUrl(cached.cacheId),
     },
   };
@@ -759,7 +768,7 @@ async function deletePhotoImage(config, payload) {
   return { deleted: true };
 }
 
-async function streamRemuxMediaToCompatibleMp4(config, payload, request, response) {
+async function streamCreateCompatibleMedia(config, payload, request, response) {
   sendNdjson(response, 200);
   const controller = new AbortController();
   let finished = false;
@@ -768,7 +777,7 @@ async function streamRemuxMediaToCompatibleMp4(config, payload, request, respons
   });
   try {
     writeStreamEvent(response, { type: "progress", message: "正在准备生成任务..." });
-    const result = await remuxMediaToCompatibleMp4(config, payload, {
+    const result = await createCompatibleMedia(config, payload, {
       signal: controller.signal,
       onProgress: (progress) => writeStreamEvent(response, { type: "progress", ...progress }),
     });
@@ -1759,13 +1768,13 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
-      if (url.pathname === "/api/media/compatible/remux" && request.method === "POST") {
+      if ((url.pathname === "/api/media/compatible/create" || url.pathname === "/api/media/compatible/remux") && request.method === "POST") {
         if (enhancementCastActive) {
           sendJson(response, 409, { error: "投屏画质增强正在使用 GPU，请关闭增强后再生成兼容版。" });
           return;
         }
         const payload = await parseJsonBody(request);
-        await streamRemuxMediaToCompatibleMp4(await loadAppConfig(), payload, request, response);
+        await streamCreateCompatibleMedia(await loadAppConfig(), payload, request, response);
         return;
       }
 

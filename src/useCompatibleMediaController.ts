@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import type {
   CompatibleMediaConfirmState,
@@ -9,8 +9,8 @@ import { fetchLocalJson as fetchJson, readLocalApiStream } from "./localApiClien
 import { clamp } from "./playerInteractionUtils";
 import type {
   CompatibleMediaDeleteResponse,
-  CompatibleRemuxResponse,
-  CompatibleRemuxStreamEvent,
+  CompatibleMediaResponse,
+  CompatibleMediaStreamEvent,
   PlaybackSourceChoice,
 } from "./appTypes";
 import type { VideoItem } from "./playerTypes";
@@ -19,6 +19,7 @@ type UseCompatibleMediaControllerOptions = {
   compatibleMediaAbortControllerRef: MutableRefObject<AbortController | null>;
   compatibleMediaConfirm: CompatibleMediaConfirmState | null;
   compatibleMediaDeleteConfirm: CompatibleMediaDeleteConfirmState | null;
+  compatibleMediaTask: CompatibleMediaTaskState | null;
   compatibleMediaVideoId: string | null;
   isDeletingCompatibleMedia: boolean;
   removeVideoCompatibleMediaUrl: (videoId: string) => void;
@@ -38,6 +39,7 @@ export function useCompatibleMediaController({
   compatibleMediaAbortControllerRef,
   compatibleMediaConfirm,
   compatibleMediaDeleteConfirm,
+  compatibleMediaTask,
   compatibleMediaVideoId,
   isDeletingCompatibleMedia,
   removeVideoCompatibleMediaUrl,
@@ -52,6 +54,7 @@ export function useCompatibleMediaController({
   setPlaybackSourceChoices,
   updateVideoPlayability,
 }: UseCompatibleMediaControllerOptions) {
+  const stopIntentRef = useRef<"pause" | "cancel" | null>(null);
   const createCompatibleMedia = useCallback(async () => {
     if (!compatibleMediaConfirm) return;
     if (compatibleMediaVideoId) return;
@@ -60,6 +63,7 @@ export function useCompatibleMediaController({
     setCompatibleMediaVideoId(compatibleMediaConfirm.videoId);
     setCompatibleMediaTask({
       label: compatibleMediaConfirm.label,
+      mode: compatibleMediaConfirm.mode,
       rootId: compatibleMediaConfirm.rootId,
       relativePath: compatibleMediaConfirm.relativePath,
       videoId: compatibleMediaConfirm.videoId,
@@ -71,10 +75,11 @@ export function useCompatibleMediaController({
     });
     setCompatibleMediaMessage(`正在${compatibleMediaConfirm.label}...`);
     const abortController = new AbortController();
+    stopIntentRef.current = null;
     compatibleMediaAbortControllerRef.current = abortController;
-    let remuxResult: CompatibleRemuxResponse | null = null;
+    let compatibleResult: CompatibleMediaResponse | null = null;
     try {
-      await readLocalApiStream<CompatibleRemuxStreamEvent>("/api/media/compatible/remux", {
+      await readLocalApiStream<CompatibleMediaStreamEvent>("/api/media/compatible/create", {
         method: "POST",
         signal: abortController.signal,
         body: JSON.stringify({
@@ -91,27 +96,32 @@ export function useCompatibleMediaController({
           return;
         }
         if (event.type === "done") {
-          remuxResult = event.result;
+          compatibleResult = event.result;
         }
       });
-      const result = remuxResult as CompatibleRemuxResponse | null;
+      const result = compatibleResult as CompatibleMediaResponse | null;
       if (!result) throw new Error("生成兼容 MP4 未返回结果。");
       prepareCompatibleMediaPlaybackSwitch(compatibleMediaConfirm.videoId);
       updateVideoPlayability(compatibleMediaConfirm.videoId, result.playability);
       setPlaybackSourceChoices((previous) => ({ ...previous, [compatibleMediaConfirm.videoId]: "compatible" }));
-      setCompatibleMediaMessage("已生成兼容 MP4，播放器将优先使用兼容版本。");
-      setMessage("已生成兼容 MP4。");
+      const completedMessage = compatibleMediaConfirm.mode === "transcode" ? "已转码为兼容 MP4" : "已生成兼容 MP4";
+      setCompatibleMediaMessage(`${completedMessage}，播放器将优先使用兼容版本。`);
+      setMessage(`${completedMessage}。`);
       setCompatibleMediaTask((current) => current ? {
         ...current,
         progress: 100,
-        status: "已生成兼容 MP4，播放器已优先使用兼容版本。",
+        status: `${completedMessage}，播放器已优先使用兼容版本。`,
         state: "completed",
         isDialogOpen: false,
       } : current);
     } catch (error) {
-      const cancelled = abortController.signal.aborted;
-      const message = cancelled
-        ? "已取消生成兼容 MP4。"
+      const stopIntent = abortController.signal.aborted ? stopIntentRef.current : null;
+      const paused = stopIntent === "pause";
+      const cancelled = stopIntent === "cancel";
+      const message = paused
+        ? "已暂停；继续时将从头重新生成兼容 MP4。"
+        : cancelled
+        ? (compatibleMediaConfirm.mode === "transcode" ? "已取消转码兼容 MP4。" : "已取消生成兼容 MP4。")
         : error instanceof Error
           ? error.message
           : "生成兼容 MP4 失败。";
@@ -121,14 +131,15 @@ export function useCompatibleMediaController({
       setCompatibleMediaTask((current) => current ? {
         ...current,
         status: message,
-        state: cancelled ? "cancelled" : "failed",
-        isDialogOpen: false,
+        state: paused ? "paused" : cancelled ? "cancelled" : "failed",
+        isDialogOpen: paused,
       } : current);
     } finally {
       if (compatibleMediaAbortControllerRef.current === abortController) {
         compatibleMediaAbortControllerRef.current = null;
       }
       setCompatibleMediaVideoId(null);
+      stopIntentRef.current = null;
     }
   }, [
     compatibleMediaAbortControllerRef,
@@ -179,14 +190,45 @@ export function useCompatibleMediaController({
   ]);
 
   const cancelCompatibleMediaGeneration = useCallback(() => {
+    stopIntentRef.current = "cancel";
+    if (!compatibleMediaAbortControllerRef.current && compatibleMediaTask?.state === "paused") {
+      setCompatibleMediaTask((current) => current?.state === "paused"
+        ? { ...current, state: "cancelled", status: "已取消生成兼容 MP4。", isDialogOpen: false }
+        : current);
+      return;
+    }
     compatibleMediaAbortControllerRef.current?.abort();
     setCompatibleMediaTask((current) => current ? { ...current, state: "cancelling", status: "正在取消生成任务..." } : current);
-    setCompatibleMediaMessage("正在取消生成兼容 MP4...");
-  }, [compatibleMediaAbortControllerRef, setCompatibleMediaMessage, setCompatibleMediaTask]);
+    setCompatibleMediaMessage("正在取消兼容 MP4 任务...");
+  }, [compatibleMediaAbortControllerRef, compatibleMediaTask?.state, setCompatibleMediaMessage, setCompatibleMediaTask]);
+
+  const pauseCompatibleMediaGeneration = useCallback(() => {
+    if (!compatibleMediaAbortControllerRef.current) return;
+    stopIntentRef.current = "pause";
+    setCompatibleMediaTask((current) => current?.state === "running"
+      ? { ...current, state: "pausing", status: "正在暂停兼容 MP4 任务..." }
+      : current);
+    compatibleMediaAbortControllerRef.current.abort();
+  }, [compatibleMediaAbortControllerRef, setCompatibleMediaTask]);
+
+  const resumeCompatibleMediaGeneration = useCallback(() => {
+    if (!compatibleMediaTask || compatibleMediaTask.state !== "paused") return;
+    setCompatibleMediaConfirm({
+      label: compatibleMediaTask.label,
+      mode: compatibleMediaTask.mode,
+      rootId: compatibleMediaTask.rootId,
+      relativePath: compatibleMediaTask.relativePath,
+      videoId: compatibleMediaTask.videoId,
+      videoName: compatibleMediaTask.videoName,
+    });
+    setCompatibleMediaTask(null);
+  }, [compatibleMediaTask, setCompatibleMediaConfirm, setCompatibleMediaTask]);
 
   return {
     cancelCompatibleMediaGeneration,
     createCompatibleMedia,
     deleteCompatibleMedia,
+    pauseCompatibleMediaGeneration,
+    resumeCompatibleMediaGeneration,
   };
 }

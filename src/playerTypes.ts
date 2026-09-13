@@ -145,6 +145,7 @@ export type VideoPlayability = {
   bitRate?: number;
   performanceWarning?: string;
   canRemux?: boolean;
+  canTranscode?: boolean;
 };
 
 export type SubtitleItem = {
