@@ -705,6 +705,7 @@ export async function scanMediaRoot(root, options = {}) {
     await walk(resolvedRoot, []);
     videos.sort(compareRelativePath);
     subtitles.sort(compareRelativePath);
+    const outOfLibrary = buildOutOfLibrarySummary(outOfLibraryEntries, scanIssues);
     const result = {
       root,
       status: createRootStatus(root, "ready", {
@@ -712,7 +713,7 @@ export async function scanMediaRoot(root, options = {}) {
         scannedFiles,
         reusedDirectories,
         changedDirectories,
-        outOfLibraryCount: outOfLibraryEntries.length,
+        outOfLibrary,
         scanIssueCount: scanIssues.length,
       }),
       videos,
@@ -720,17 +721,20 @@ export async function scanMediaRoot(root, options = {}) {
       filteredSmallVideos,
       outOfLibraryEntries,
       scanIssues,
-      outOfLibrary: buildOutOfLibrarySummary(outOfLibraryEntries, scanIssues),
+      outOfLibrary,
     };
     await options.onRootComplete?.(result, directoryRecords);
     return result;
   } catch (error) {
+    const outOfLibrary = buildOutOfLibrarySummary(outOfLibraryEntries, scanIssues);
     const result = {
       root,
       status: createRootStatus(root, "error", {
         scannedFiles,
         reusedDirectories,
         changedDirectories,
+        outOfLibrary,
+        scanIssueCount: scanIssues.length,
         error: error instanceof Error ? error.message : "扫描媒体根失败。",
       }),
       videos,
@@ -738,7 +742,7 @@ export async function scanMediaRoot(root, options = {}) {
       filteredSmallVideos,
       outOfLibraryEntries,
       scanIssues,
-      outOfLibrary: buildOutOfLibrarySummary(outOfLibraryEntries, scanIssues),
+      outOfLibrary,
     };
     await options.onRootComplete?.(result, directoryRecords);
     return result;

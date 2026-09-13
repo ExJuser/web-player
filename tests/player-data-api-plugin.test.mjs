@@ -2,7 +2,7 @@
 // 覆盖主要数据路由的 200/404 语义与持久化往返。
 // 不触达 ffmpeg/lada/媒体文件等外部依赖（那些路由需要真实文件）。
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -61,6 +61,8 @@ function createMockResponse() {
     end(chunk) {
       if (chunk) body += chunk;
     },
+    // NDJSON 路由会挂 response.on("close") 来移除订阅者。
+    on() {},
     getBody() {
       return body;
     },
@@ -407,4 +409,127 @@ test("actor cover PUT then GET round trips bytes", async () => {
   const get = await requestRaw(fixture.middleware, { url: `/api/player-data/actor-covers/${coverId}` });
   assert.equal(get.status, 200);
   assert.equal(get.body, "coverdata");
+});
+
+function parseNdjson(body) {
+  return body
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+}
+
+// 库外文件清理的 HTTP 端到端：用真实临时媒体库走 扫描 → 清单 → prepare → 删除 → 清单收敛。
+// 不碰真实媒体库（设计文档明确要求），也不删任何仓库里的文件。
+test("库外文件清理：扫描后有清单，prepare 后的删除会真的删文件并收敛清单", async () => {
+  const cleanupFixture = await createPluginFixture();
+  const mediaRootPath = path.join(cleanupFixture.projectRoot, "library");
+  await mkdir(path.join(mediaRootPath, "behind the scenes"), { recursive: true });
+  await writeFile(path.join(mediaRootPath, "keep-me.mp4"), "");
+  await writeFile(path.join(mediaRootPath, "behind the scenes", "shot.jpg"), "art");
+  await writeFile(path.join(mediaRootPath, "old.rar"), "archive");
+  await writeFile(path.join(mediaRootPath, "notes.nfo"), "<movie/>");
+
+  const added = await requestJson(cleanupFixture.middleware, {
+    method: "POST",
+    url: "/api/local-config/media-root",
+    body: { label: "Cleanup", path: mediaRootPath, source: "local" },
+  });
+  assert.equal(added.status, 200);
+  const rootId = added.payload.mediaRoot.id;
+
+  const scan = await requestJson(cleanupFixture.middleware, { url: "/api/media-roots/scan" });
+  assert.equal(scan.status, 200);
+  const scanRoot = scan.payload.roots.find((root) => root.root.id === rootId);
+  assert.equal(scanRoot.status.status, "ready");
+  assert.equal(scanRoot.outOfLibrary.count, 2, "素材目录里的图片 + 压缩包进库外汇总");
+  assert.equal(scanRoot.status.outOfLibrary.count, scanRoot.outOfLibrary.count, "状态里的汇总与根结果必须同源");
+  assert.equal(scanRoot.status.outOfLibrary.bytes, scanRoot.outOfLibrary.bytes);
+  assert.equal(scanRoot.status.scanIssueCount, 0);
+
+  const inventory = await requestJson(cleanupFixture.middleware, {
+    url: `/api/media-roots/cleanup-inventory?rootId=${encodeURIComponent(rootId)}`,
+  });
+  assert.equal(inventory.status, 200);
+  assert.ok(inventory.payload.inventoryId.startsWith("cleanup-inventory-"));
+  assert.equal(inventory.payload.isStale, false);
+  const byPath = new Map(inventory.payload.items.map((item) => [item.relativePath, item]));
+  assert.ok(byPath.has("old.rar"), "压缩包要在清单里");
+  assert.ok(byPath.has("behind the scenes/shot.jpg"), "素材目录里的图片要在清单里");
+  assert.equal(byPath.has("notes.nfo"), false, ".nfo 是元数据来源，受保护不进清单");
+  assert.equal(byPath.has("keep-me.mp4"), false, "0 字节视频是被过滤的小文件，不是可删条目");
+  assert.equal(byPath.get("old.rar").selectable, true);
+  assert.equal(byPath.get("behind the scenes/shot.jpg").selectionRisk, "low");
+  assert.equal(byPath.get("behind the scenes/shot.jpg").previewable, false, "图片不承诺试看");
+
+  // 空筛选结果：给出可读错误，而不是返回一个删不了任何东西的确认
+  const emptyPrepare = await requestJson(cleanupFixture.middleware, {
+    method: "POST",
+    url: "/api/media-roots/cleanup/prepare",
+    body: { inventoryId: inventory.payload.inventoryId, selection: { mode: "query", filter: { category: "audio" }, excluded: [] } },
+  });
+  assert.equal(emptyPrepare.status, 400);
+
+  // 换一个不存在的 inventoryId：必须冲突，不能删到别的东西
+  const stalePrepare = await requestJson(cleanupFixture.middleware, {
+    method: "POST",
+    url: "/api/media-roots/cleanup/prepare",
+    body: { inventoryId: "cleanup-inventory-nope|other:run-x", selection: { mode: "explicit", items: [{ rootId, relativePath: "old.rar" }] } },
+  });
+  assert.equal(stalePrepare.status, 409);
+  assert.equal(stalePrepare.payload.code, "inventoryStale");
+
+  const prepare = await requestJson(cleanupFixture.middleware, {
+    method: "POST",
+    url: "/api/media-roots/cleanup/prepare",
+    body: {
+      inventoryId: inventory.payload.inventoryId,
+      selection: { mode: "explicit", items: [{ rootId, relativePath: "old.rar", size: byPath.get("old.rar").size, mtime: byPath.get("old.rar").lastModified }] },
+    },
+  });
+  assert.equal(prepare.status, 200);
+  assert.equal(prepare.payload.summary.count, 1);
+  assert.equal(prepare.payload.summary.samples[0].name, "old.rar");
+
+  const deletion = await requestJson(cleanupFixture.middleware, {
+    method: "POST",
+    url: "/api/media-roots/cleanup",
+    body: { confirmationId: prepare.payload.confirmationId },
+  });
+  assert.equal(deletion.status, 200);
+  const events = parseNdjson(deletion.body);
+  assert.equal(events[0].type, "started");
+  assert.equal(events[0].total, 1);
+  assert.equal(events.at(-1).type, "done");
+  assert.equal(events.at(-1).deleted, 1);
+  assert.equal(events.at(-1).failed, 0);
+  await assert.rejects(stat(path.join(mediaRootPath, "old.rar")), /ENOENT/);
+  assert.equal(await readFile(path.join(mediaRootPath, "notes.nfo"), "utf8"), "<movie/>", "受保护文件必须原样还在");
+
+  const after = await requestJson(cleanupFixture.middleware, {
+    url: `/api/media-roots/cleanup-inventory?rootId=${encodeURIComponent(rootId)}`,
+  });
+  assert.equal(after.status, 200);
+  assert.equal(after.payload.items.some((item) => item.relativePath === "old.rar"), false, "清单要立刻收敛");
+  assert.equal(after.payload.page.total, inventory.payload.page.total - 1);
+
+  // 同一个确认不能再用第二次
+  const replay = await requestJson(cleanupFixture.middleware, {
+    method: "POST",
+    url: "/api/media-roots/cleanup",
+    body: { confirmationId: prepare.payload.confirmationId },
+  });
+  assert.equal(replay.status, 409);
+  assert.equal(replay.payload.code, "confirmationConsumed");
+
+  const taskState = await requestJson(cleanupFixture.middleware, { url: "/api/media-roots/cleanup-task" });
+  assert.equal(taskState.status, 200);
+  assert.equal(taskState.payload.status, "completed");
+  assert.equal(taskState.payload.result.deleted, 1);
+
+  try {
+    await rm(cleanupFixture.projectRoot, { recursive: true, force: true });
+  } catch {
+    // Windows 上 sqlite 连接仍开着时可能 EBUSY，临时目录由系统回收。
+  }
 });
