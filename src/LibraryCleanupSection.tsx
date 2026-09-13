@@ -14,6 +14,7 @@ import {
   describeCleanupFreshness,
   formatCleanupBytes,
   formatCleanupCount,
+  joinCleanupAbsolutePath,
   type CleanupTaskResult,
 } from "./libraryCleanup";
 import { useLibraryCleanupPage } from "./useLibraryCleanupPage";
@@ -80,6 +81,14 @@ export function LibraryCleanupSection({
     }
     return null;
   }, [inventory]);
+
+  // 预览面板要显示"这个文件到底在磁盘哪儿"，口径与「复制路径」完全一致。
+  const previewAbsolutePath = useMemo(() => {
+    if (!previewItem) return "";
+    const serverPath = (summary?.byRoot ?? [])
+      .find((root) => root.rootId === previewItem.rootId)?.serverPath ?? "";
+    return joinCleanupAbsolutePath(serverPath, previewItem.relativePath);
+  }, [previewItem, summary?.byRoot]);
 
   return (
     <section className={`library-cleanup${isConfirmOpen || preparation ? " confirm-open" : ""}`} aria-label="库外文件清理">
@@ -203,7 +212,11 @@ export function LibraryCleanupSection({
               onPreview={actions.setPreviewItem}
               onCopyPath={(item) => { void actions.copyPath(item); }}
             />
-            <LibraryCleanupPreview item={previewItem} onCopyPath={(item) => { void actions.copyPath(item); }} />
+            <LibraryCleanupPreview
+              item={previewItem}
+              absolutePath={previewAbsolutePath}
+              onCopyPath={(item) => { void actions.copyPath(item); }}
+            />
           </div>
 
           <LibraryCleanupActionBar

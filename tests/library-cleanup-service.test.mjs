@@ -112,6 +112,33 @@ test("空选择不算「都不可删除」，只有真的选了却全被拦才�
   assert.equal(shouldRejectCleanupSelection([{ selectable: true }, { selectable: false }]), false);
 });
 
+test("清单带上媒体库的本机路径，复制路径才能给出完整路径", async (t) => {
+  const { store, mediaRootPath } = await createFixture(t, {
+    roots: ["local", "browser"],
+    entriesByRoot: {
+      local: [outOfLibraryEntry("a.rar", 10, "archive")],
+      browser: [outOfLibraryEntry("b.rar", 20, "archive")],
+    },
+  });
+  const config = {
+    media: {
+      roots: [
+        { id: "local", label: "本机库", path: mediaRootPath, source: "local" },
+        { id: "browser", label: "浏览器库", path: "browser-handle", localPath: mediaRootPath, source: "browser" },
+      ],
+    },
+  };
+  const inventory = await buildCleanupInventory({
+    config,
+    store,
+    downloadState: { readable: true, paths: [], rootPathById: new Map() },
+  });
+  const byId = new Map(inventory.summary.byRoot.map((root) => [root.rootId, root]));
+  assert.equal(byId.get("local").serverPath, mediaRootPath);
+  // browser 源媒体库的本机路径在 localPath 上：客户端拿到的必须是它，否则拼不出完整路径。
+  assert.equal(byId.get("browser").serverPath, mediaRootPath);
+});
+
 test("下载监控可读时只禁用命中活动任务的临时文件", async (t) => {
   const { store, mediaRootPath } = await createFixture(t, {
     roots: ["root"],

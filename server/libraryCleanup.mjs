@@ -177,12 +177,16 @@ export async function buildCleanupInventory({
   }), { count: 0, bytes: 0 });
 
   const rootLabels = new Map(roots.map((root) => [root.id, root.label]));
+  // 「复制路径」要能直接贴进文件管理器：只有服务端知道 browser 源媒体库的本机路径，
+  // 所以由这里给客户端一份「根 → 本机绝对路径」，客户端负责拼接。
+  const rootServerPaths = new Map(localRoots.map((root) => [root.id, serverPathForRoot(root)]));
   const byRoot = (result.byRoot ?? []).map((bucket) => ({
     rootId: bucket.rootId,
     label: rootLabels.get(bucket.rootId) ?? bucket.rootId,
     count: bucket.count,
     bytes: bucket.bytes,
     hasLocalPath: localRootIdSet.has(bucket.rootId),
+    serverPath: rootServerPaths.get(bucket.rootId) ?? "",
   }));
   const missingLocalPathRoots = roots
     .filter((root) => !localRootIdSet.has(root.id))

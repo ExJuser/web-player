@@ -50,6 +50,23 @@ test("身份键包含 rootId / 路径 / 大小 / mtime 四要素", () => {
   assert.equal(cleanup.cleanupItemKey(item), "root|a/x.mp4");
 });
 
+test("「复制路径」拼的是磁盘完整路径，不是相对路径", () => {
+  // Windows 根：成品用反斜杠，能直接贴进资源管理器。
+  assert.equal(cleanup.joinCleanupAbsolutePath("D:\\media", "show/a.rar"), "D:\\media\\show\\a.rar");
+  assert.equal(cleanup.joinCleanupAbsolutePath("D:/media/", "show/a.rar"), "D:\\media\\show\\a.rar");
+  assert.equal(cleanup.joinCleanupAbsolutePath("D:\\", "show\\a.rar"), "D:\\show\\a.rar");
+  // POSIX 根保持正斜杠。
+  assert.equal(cleanup.joinCleanupAbsolutePath("/mnt/media/", "show/a.rar"), "/mnt/media/show/a.rar");
+  // UNC 路径开头的双反斜杠不能被折叠掉。
+  assert.equal(cleanup.joinCleanupAbsolutePath("\\\\nas\\share", "show/a.rar"), "\\\\nas\\share\\show\\a.rar");
+  // 没有本机路径时不给假的完整路径，调用方据此退回相对路径并说明原因。
+  assert.equal(cleanup.joinCleanupAbsolutePath("", "show/a.rar"), "");
+  assert.equal(cleanup.joinCleanupAbsolutePath(null, "show/a.rar"), "");
+  // 边界：相对路径为空、带 "./"
+  assert.equal(cleanup.joinCleanupAbsolutePath("D:\\media", ""), "D:\\media");
+  assert.equal(cleanup.joinCleanupAbsolutePath("D:\\media", "./show/a.rar"), "D:\\media\\show\\a.rar");
+});
+
 test("取消最后一个勾选回到「没有选择」，不再拿空选择去问服务端", () => {
   const a = createItem({ relativePath: "a/fanart1.mp4" });
   const b = createItem({ relativePath: "b/trailer.mp4" });

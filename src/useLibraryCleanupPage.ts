@@ -19,6 +19,7 @@ import {
   formatCleanupBytes,
   formatCleanupCount,
   isCleanupItemSelected,
+  joinCleanupAbsolutePath,
   type CleanupFilter,
   type CleanupInventory,
   type CleanupItem,
@@ -514,15 +515,20 @@ export function useLibraryCleanupPage(options: {
     resetCleanupTask();
   }, []);
 
+  // 「复制路径」复制的是**磁盘完整路径**：相对路径贴进文件管理器根本定位不到文件。
+  // 根目录从服务端给的本机路径来（browser 源媒体库的本机路径只有服务端知道）。
   const copyPath = useCallback(async (item: { rootId: string; relativePath: string }) => {
-    const text = item.relativePath;
+    const serverPath = (inventoryRef.current?.summary.byRoot ?? [])
+      .find((root) => root.rootId === item.rootId)?.serverPath ?? "";
+    const absolutePath = joinCleanupAbsolutePath(serverPath, item.relativePath);
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(absolutePath || item.relativePath);
       } else {
         throw new Error("clipboard-unavailable");
       }
-      setActionError(null);
+      // 没有本机路径时只能给相对路径：说明原因，别让用户以为复制坏了。
+      setActionError(absolutePath ? null : "这个媒体库没有配置本机路径，只能复制相对路径。");
     } catch {
       setActionError("浏览器不允许写入剪贴板，请手动复制。");
     }

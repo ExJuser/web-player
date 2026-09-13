@@ -408,6 +408,7 @@ useLibraryCleanupPage(): {
   - 探测中显示 loading,失败给可重试状态,不显示成"永远加载中"。
 - `unsupported-video` 本期不接现有 probe/remux(现有 `resolveVideoPath` 会拒绝其扩展名),只提供复制路径。若后续确需试看,新增只接受有效 `inventoryId + item identity` 的受限读取/探测接口,不能把 `/api/media` 放宽成任意文件读取。
 - `.ass`/图片/压缩包等非视频类别不提供试看,仅提供复制路径。当前仓库没有可靠的“在资源管理器中打开/用系统播放器打开”接口,本期文案不承诺该动作;若另行新增,必须做 root/realpath/文件身份校验。
+- 「复制路径」复制的是**磁盘完整路径**(`媒体库根的本机绝对路径 + 相对路径`),不是库内的相对路径——相对路径贴进文件管理器定位不到文件。根路径只有服务端知道(browser 源媒体库在 `localPath` 上),因此 `summary.byRoot[]` 带 `serverPath`,客户端用 `joinCleanupAbsolutePath` 按根目录的斜杠风格拼接(Windows 反斜杠、POSIX 正斜杠、UNC 双反斜杠不折叠);没有本机路径时退回相对路径并说明原因。清单行悬浮提示与试看面板的「完整路径」用同一口径。
 - 试看面板不得遮挡清单操作区;不暴露原生滚动条。
 
 ### 7.5 选择、确认与执行

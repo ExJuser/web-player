@@ -16,6 +16,8 @@ import { getCleanupPreviewKind } from "./libraryCleanupCore.mjs";
 
 type LibraryCleanupPreviewProps = {
   item: CleanupItem | null;
+  /** 磁盘完整路径；媒体库没配置本机路径时为空串。 */
+  absolutePath: string;
   onCopyPath: (item: { rootId: string; relativePath: string }) => void;
 };
 
@@ -35,7 +37,7 @@ function encodeCleanupMediaUrl(rootId: string, relativePath: string) {
  * 按返回的 containerUndemuxable / unsupported / canRemux 给文案，口径与播放器画面区提示卡一致。
  * 常见图片直接复用 /api/media 显示，不做无意义的 ffprobe。
  */
-export function LibraryCleanupPreview({ item, onCopyPath }: LibraryCleanupPreviewProps) {
+export function LibraryCleanupPreview({ item, absolutePath, onCopyPath }: LibraryCleanupPreviewProps) {
   const [playability, setPlayability] = useState<VideoPlayability | null>(null);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [isProbing, setIsProbing] = useState(false);
@@ -155,6 +157,12 @@ export function LibraryCleanupPreview({ item, onCopyPath }: LibraryCleanupPrevie
       <dl className="library-cleanup-preview-meta">
         <div><dt>大小</dt><dd>{formatCleanupBytes(item.size)}</dd></div>
         <div><dt>修改时间</dt><dd>{formatCleanupTimestamp(item.lastModified)}</dd></div>
+        <div>
+          <dt>完整路径</dt>
+          <dd title={absolutePath || undefined}>
+            {absolutePath || "（这个媒体库没有配置本机路径，只有相对路径）"}
+          </dd>
+        </div>
         <div><dt>相对路径</dt><dd title={item.relativePath}>{item.relativePath}</dd></div>
         <div><dt>风险提示</dt><dd>{cleanupCategoryRiskNote(item.category)}</dd></div>
       </dl>

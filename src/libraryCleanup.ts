@@ -55,6 +55,8 @@ export type CleanupRootSummary = {
   count: number;
   bytes: number;
   hasLocalPath: boolean;
+  /** 媒体库根目录的本机绝对路径（服务端给）；没配置本机路径时为空串。 */
+  serverPath?: string;
 };
 
 export type CleanupScanIssue = {
@@ -166,6 +168,25 @@ export const defaultCleanupFilter: CleanupFilter = {
 /** 显式选择项的身份键：根 + 相对路径 + 大小 + mtime，四者一致才算同一个文件。 */
 export function cleanupItemKey(item: { rootId: string; relativePath: string }): string {
   return `${item.rootId}|${item.relativePath}`;
+}
+
+/**
+ * 把媒体库根目录与服务端的相对路径拼成**完整路径**：复制出来能直接贴进文件管理器。
+ *
+ * 清单里的相对路径一律是正斜杠，根目录则由用户配置（`D:\media`、`/mnt/media`、`\\nas\share`），
+ * 所以按根目录的斜杠风格统一成品，且不折叠开头的双反斜杠（UNC 路径要留着）。
+ * 根目录为空（媒体库没配置本机路径）时返回空串，调用方据此说明只能给相对路径。
+ */
+export function joinCleanupAbsolutePath(rootPath: string | null | undefined, relativePath: string): string {
+  const root = String(rootPath ?? "").trim();
+  if (!root) return "";
+  const separator = /^[a-zA-Z]:[\\/]/u.test(root) || root.includes("\\") ? "\\" : "/";
+  const trimmedRoot = root.replace(/[\\/]+$/u, "");
+  const base = separator === "\\" ? trimmedRoot.replace(/\//gu, "\\") : trimmedRoot.replace(/\\/gu, "/");
+  const segments = String(relativePath ?? "").split(/[\\/]+/u).filter((segment) => segment && segment !== ".");
+  if (!segments.length) return base || separator;
+  // 根是 "/"（POSIX 根）时 base 会被裁成空串：此时分隔符本身就是前缀。
+  return `${base ? `${base}${separator}` : separator}${segments.join(separator)}`;
 }
 
 export function cleanupIdentityKey(item: CleanupItemIdentity | CleanupItem): string {

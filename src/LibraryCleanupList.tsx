@@ -6,6 +6,7 @@ import {
   formatCleanupBytes,
   formatCleanupCount,
   formatCleanupTimestamp,
+  joinCleanupAbsolutePath,
   type CleanupItem,
 } from "./libraryCleanup";
 import type { CleanupRootSummary } from "./libraryCleanup";
@@ -54,6 +55,7 @@ export function LibraryCleanupList({
   onCopyPath,
 }: LibraryCleanupListProps) {
   const rootLabels = new Map(byRoot.map((root) => [root.rootId, root.label]));
+  const rootServerPaths = new Map(byRoot.map((root) => [root.rootId, root.serverPath ?? ""]));
 
   if (!total) {
     return (
@@ -69,6 +71,8 @@ export function LibraryCleanupList({
         {items.map((item) => {
           const key = itemKey(item);
           const selected = isItemSelected(item) || selectedKeys.has(key);
+          // 悬浮提示给的是磁盘完整路径：用户拿到它就能在文件管理器里定位这个文件。
+          const absolutePath = joinCleanupAbsolutePath(rootServerPaths.get(item.rootId), item.relativePath);
           return (
             <div
               key={key}
@@ -91,7 +95,7 @@ export function LibraryCleanupList({
                 <button
                   className="library-cleanup-row-preview"
                   type="button"
-                  title={`${item.relativePath}\n点击预览`}
+                  title={`${absolutePath || item.relativePath}\n点击预览`}
                   aria-label={`预览 ${item.relativePath}`}
                   onClick={() => onPreview(item)}
                 />
