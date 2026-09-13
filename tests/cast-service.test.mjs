@@ -171,6 +171,7 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
   let now = 1_000;
   let mediaRejections = 0;
   let genericMediaFailures = 0;
+  const enhancementActivity = [];
   const gateway = {
     async start() { return 3002; },
     register() { tokenIndex += 1; return { id: `token-${tokenIndex}`, path: `/cast/media/${tokenIndex}` }; },
@@ -215,6 +216,7 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
     prepareEnhancementShaderPaths: async () => ({ general: "D:\\app\\general.hook", anime: "D:\\app\\anime.hook" }),
     probeMedia: async () => ({ streams: [{ codec_type: "video", width: 1920, height: 1080, avg_frame_rate: "60/1", pix_fmt: "yuv420p" }] }),
     now: () => now,
+    onEnhancementActivityChange: (active) => enhancementActivity.push(active),
     selectLocalAddress: () => "192.168.1.2",
   });
 
@@ -227,6 +229,7 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
     assert.equal(session.enhance.active, true);
     assert.equal(session.enhance.profile, "general");
     assert.equal(session.enhance.targetHeight, 1440);
+    assert.deepEqual(enhancementActivity, [true]);
     assert.equal(registrations[0].enhance.encoder, "hevc");
     assert.equal(registrations[0].startTime, 12);
     registrations[0].onProgress({ speed: 2.1, bitrate: 13_500 });
@@ -241,6 +244,7 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
 
     const disabled = await service.command(session.id, { command: "setEnhancement", mode: "off" });
     assert.equal(disabled.enhance.active, false);
+    assert.equal(enhancementActivity.at(-1), false);
     assert.equal(disabled.playbackRateMode, "server");
     assert.equal(registrations.at(-1).playbackRate, 2);
     assert.equal(registrations.at(-1).enhance, undefined);
@@ -256,6 +260,7 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
 
     const enabled = await service.command(session.id, { command: "setEnhancement", mode: "general" });
     assert.equal(enabled.enhance.active, true);
+    assert.equal(enhancementActivity.at(-1), true);
     assert.equal(registrations.at(-1).enhance.profile, "general");
     assert.ok(revoked.length >= 4);
 
@@ -265,6 +270,7 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
     assert.equal(degraded.enhance.active, false);
     assert.equal(degraded.enhance.degradedReason, "transcodeFailed");
     assert.equal(degraded.errorCode, "enhanceDegraded");
+    assert.equal(enhancementActivity.at(-1), false);
 
     await service.stopSession(session.id);
     mediaRejections = 2;

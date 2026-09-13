@@ -799,6 +799,7 @@ test("a playback heartbeat only defers the library-wide upgrade, not the current
   const recommendationCache = { segments: {}, feedback: {} };
   const probedPaths = new Set();
   let isPlaying = false;
+  let enhancementActive = false;
   const service = createRecommendationFeedService({
     loadConfig: async () => ({}),
     loadPlayerStore: async () => ({}),
@@ -809,6 +810,7 @@ test("a playback heartbeat only defers the library-wide upgrade, not the current
     resolveMediaPath: () => "",
     resolveVideoPath: (_config, _rootId, relativePath) => relativePath,
     isPlaybackActive: () => isPlaying,
+    isEnhancementActive: () => enhancementActive,
     runProcess: async (command, args, options) => {
       if (command === "ffprobe") {
         probedPaths.add(args.at(-1));
@@ -824,13 +826,18 @@ test("a playback heartbeat only defers the library-wide upgrade, not the current
     }),
   });
 
+  enhancementActive = true;
   isPlaying = true;
   // 正在播放：全库升级先让路……
   const started = await service.startLibraryUpgrade({ mode: "anime" });
-  assert.equal(started.yieldReason, "playback", "播放中必须让路，并在状态里说明原因");
+  assert.equal(started.yieldReason, "cast-enhancement", "投屏增强优先，并在状态里说明原因");
   assert.equal(started.analyzing, false, "让路期间不该再开新的 ffmpeg");
   await waitFor(() => false, { attempts: 3, delayMs: 5 });
-  assert.equal(probedPaths.size, 0, "播放中不该跑全库升级探针");
+  assert.equal(probedPaths.size, 0, "投屏增强中不该跑全库升级探针");
+
+  enhancementActive = false;
+  await service.resumeAnalyses();
+  assert.equal((await service.getStatus()).yieldReason, "playback", "增强结束但仍在播放时继续按播放心跳让路");
 
   // ……但当前页是用户此刻在等的那几部，照常分析。
   await service.getFeed({ mode: "anime", limit: 1 });

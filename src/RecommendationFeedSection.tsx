@@ -284,7 +284,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     : "";
   const analysisState = analysisPaused
     ? `${analysisUpgradeLabel ? `${analysisUpgradeLabel} · ` : ""}分析已暂停`
-    : analysisYieldReason === "playback"
+    : analysisYieldReason === "cast-enhancement"
+      ? "投屏画质增强进行中，分析让路"
+      : analysisYieldReason === "playback"
       ? "正在播放，分析让路"
       : analysisYieldReason === "other-task"
         ? "其他任务进行中，分析让路"

@@ -1087,6 +1087,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   let photoAlbumsScanPromise = null;
   let localDataStoreReadyPromise = null;
   let castServicePromise = null;
+  let enhancementCastActive = false;
   const getLocalDataStore = async () => {
     localDataStoreReadyPromise ??= localDataStore.initialize();
     await localDataStoreReadyPromise;
@@ -1106,7 +1107,13 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     runProcess,
     prepareShaderPaths: prepareEnhancementShaderPaths,
   });
-  const mediaProcessingTaskApi = createMediaProcessingTaskApi(createMediaProcessingTaskManager());
+  const mediaProcessingTaskManager = createMediaProcessingTaskManager();
+  const mediaProcessingTaskApi = createMediaProcessingTaskApi(mediaProcessingTaskManager);
+  const startMediaProcessingTask = (input) => {
+    const result = mediaProcessingTaskApi.start(input);
+    if (enhancementCastActive) mediaProcessingTaskManager.pauseForEnhancement();
+    return result;
+  };
   const mediaRootsScanSnapshotTtlMs = 60_000;
   const invalidateMediaRootsScanSnapshot = () => {
     mediaRootsScanSnapshot = null;
@@ -1125,6 +1132,12 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           prepareEnhancementShaderPaths,
           loadConfig: loadAppConfig,
           onPlaybackActivity: () => { lastPlaybackActivityAt = Date.now(); },
+          onEnhancementActivityChange: (active) => {
+            enhancementCastActive = active;
+            if (active) mediaProcessingTaskManager.pauseForEnhancement();
+            else mediaProcessingTaskManager.resumeAfterEnhancement();
+            void recommendationFeed.handleEnhancementActivity(active);
+          },
         });
       }).catch((error) => {
         castServicePromise = null;
@@ -1275,6 +1288,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     runProcess,
     scanMediaRoots: scanMediaRootsOnce,
     isPlaybackActive: () => Date.now() - lastPlaybackActivityAt < playbackActivityWindowMs,
+    isEnhancementActive: () => enhancementCastActive,
     // 统一后台任务（高能识别、马赛克修复、剪辑拼接）同一时刻只有一个，正在跑就别再开刷片探针。
     isOtherAnalysisRunning: () => mediaProcessingTaskApi.get()?.task?.state === "running",
   });
@@ -1418,7 +1432,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       if (url.pathname === "/api/highlights/analyze" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         try {
-          sendJson(response, 202, mediaProcessingTaskApi.start({
+          sendJson(response, 202, startMediaProcessingTask({
             kind: "highlight-analysis",
             videoName: typeof payload?.videoName === "string" && payload.videoName.trim() ? payload.videoName.trim() : "当前影片",
             initialStatus: "正在准备高能片段识别...",
@@ -1676,6 +1690,10 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       }
 
       if (url.pathname === "/api/media/compatible/remux" && request.method === "POST") {
+        if (enhancementCastActive) {
+          sendJson(response, 409, { error: "投屏画质增强正在使用 GPU，请关闭增强后再生成兼容版。" });
+          return;
+        }
         const payload = await parseJsonBody(request);
         await streamRemuxMediaToCompatibleMp4(await loadAppConfig(), payload, request, response);
         return;
@@ -1709,7 +1727,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           : store.loadPlayerDataStore("global").videoHighlights[sourceVideoId] ?? [];
         const relationGroupId = resolveGeneratedRelationGroupId(root.id, payload?.relativePath, sourcePath, payload?.relationGroupId);
         try {
-          sendJson(response, 202, mediaProcessingTaskApi.start({
+          sendJson(response, 202, startMediaProcessingTask({
             kind: "montage",
             videoName: path.basename(sourcePath),
             initialStatus: "正在准备剪辑任务...",
@@ -1760,7 +1778,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           : store.loadPlayerDataStore("global").videoHighlights[sourceVideoId] ?? [];
         const relationGroupId = resolveGeneratedRelationGroupId(root.id, payload?.relativePath, sourcePath, payload?.relationGroupId);
         try {
-          sendJson(response, 202, mediaProcessingTaskApi.start({
+          sendJson(response, 202, startMediaProcessingTask({
             kind: "lada",
             videoName: path.basename(sourcePath),
             initialStatus: "正在准备马赛克修复...",

@@ -100,3 +100,36 @@ test("reports highlight analysis progress through the shared task snapshot", asy
   await flushPromises();
   assert.equal(manager.get().state, "completed");
 });
+
+test("GPU enhancement pauses and safely restarts a media task without recording failure", async () => {
+  const manager = mediaTasks.createMediaProcessingTaskManager({ createId: () => "gpu-task" });
+  let runs = 0;
+  let finish;
+  manager.start({
+    kind: "lada",
+    videoName: "Movie.mp4",
+    initialStatus: "正在修复影片 20%",
+    run: ({ signal, onProgress }) => {
+      runs += 1;
+      onProgress({ percent: 20, message: "正在修复影片 20%" });
+      return new Promise((resolve, reject) => {
+        finish = resolve;
+        signal.addEventListener("abort", () => reject(new Error("让路中断")), { once: true });
+      });
+    },
+  });
+  await flushPromises();
+  manager.pauseForEnhancement();
+  assert.equal(manager.get().state, "running");
+  assert.match(manager.get().status, /已暂停/);
+  await flushPromises();
+  assert.equal(manager.get().error, null);
+
+  manager.resumeAfterEnhancement();
+  await flushPromises();
+  await flushPromises();
+  assert.equal(runs, 2);
+  finish({ fileName: "Movie.restored.mp4" });
+  await flushPromises();
+  assert.equal(manager.get().state, "completed");
+});

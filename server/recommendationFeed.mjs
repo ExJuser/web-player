@@ -719,6 +719,8 @@ export function createRecommendationFeedService({
   scanMediaRoots,
   /** 是否正在播放（客户端播放中每 5 秒写一次进度）：全库升级据此让路。 */
   isPlaybackActive = () => false,
+  /** 普通投屏实时增强独占 GPU：全库升级停在可中断边界，关闭增强后继续。 */
+  isEnhancementActive = () => false,
   /** 是否已有其他 ffmpeg 任务（高能识别等）在跑：所有刷片分析都要让路。 */
   isOtherAnalysisRunning = () => false,
 }) {
@@ -904,6 +906,7 @@ export function createRecommendationFeedService({
    *   让路会变成"刷片页一直只有兜底片段"，代价比多跑两部探针更大。
    */
   const yieldReasonFor = (task) => {
+    if (isEnhancementActive()) return "cast-enhancement";
     if (isOtherAnalysisRunning()) return "other-task";
     if (task?.background && isPlaybackActive()) return "playback";
     return "";
@@ -1529,6 +1532,17 @@ export function createRecommendationFeedService({
     async resumeAnalyses() {
       analysisPaused = false;
       void drainQueue();
+      return buildStatus();
+    },
+
+    /** 投屏增强抢占 GPU：中断当前探针并原样回队；增强结束后按原暂停状态继续。 */
+    async handleEnhancementActivity(active) {
+      if (active) {
+        runController?.abort();
+        await settleRunningPass();
+      } else if (!analysisPaused) {
+        void drainQueue();
+      }
       return buildStatus();
     },
 

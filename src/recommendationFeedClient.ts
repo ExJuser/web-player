@@ -72,7 +72,7 @@ export type RecommendationAnalysisState = {
   /** 用户手动暂停：队列与升级列表原地保留，恢复后继续。 */
   paused: boolean;
   /** 非空表示正在给播放或其他后台任务让路，界面必须说明原因，否则看起来像卡住了。 */
-  yieldReason: "" | "playback" | "other-task";
+  yieldReason: "" | "playback" | "other-task" | "cast-enhancement";
   /** 正在进行的全库升级；没有显式发起过（或已跑完/取消）时为 null。 */
   upgrade: { mode: HomeMediaMode; total: number; done: number; startedAt: number } | null;
 };

@@ -222,13 +222,15 @@ export function BackgroundTasksCard({
       meta: [
         paused
           ? `${upgradeProgress ? `${upgradeProgress} · ` : ""}已暂停 · ${waitingCount} 部等待 · 点"继续分析"接着跑`
-          : yieldReason === "playback"
-            ? "正在播放，全库升级自动让路；停止播放后继续"
-            : yieldReason === "other-task"
-              ? "其他后台任务进行中，分析自动让路"
-              : recommendationAnalysis.analyzing
-                ? `${upgradeProgress ? `${upgradeProgress} · ` : ""}正在提取画面、声音与字幕信号 · ${activeCount} 部并行处理 · ${waitingCount} 部等待`
-                : `${waitingCount} 部影片等待处理`,
+          : yieldReason === "cast-enhancement"
+            ? "投屏画质增强进行中，全库升级自动让路；关闭增强后继续"
+            : yieldReason === "playback"
+              ? "正在播放，全库升级自动让路；停止播放后继续"
+              : yieldReason === "other-task"
+                ? "其他后台任务进行中，分析自动让路"
+                : recommendationAnalysis.analyzing
+                  ? `${upgradeProgress ? `${upgradeProgress} · ` : ""}正在提取画面、声音与字幕信号 · ${activeCount} 部并行处理 · ${waitingCount} 部等待`
+                  : `${waitingCount} 部影片等待处理`,
         !recommendationAnalysis.upgrade && outdated ? `${outdated} 部还没拿到片段池，可升级全库片段` : "",
         failed ? `${failed} 部失败待重试` : "",
         unavailable ? `${unavailable} 部所在目录未绑定本机路径，无法分析` : "",

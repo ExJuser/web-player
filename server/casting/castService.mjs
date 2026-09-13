@@ -195,8 +195,14 @@ export function createCastService(options) {
     };
   };
 
+  const setEnhancementOwner = (sessionId) => {
+    const wasActive = Boolean(enhancementOwnerSessionId);
+    enhancementOwnerSessionId = sessionId || null;
+    if (wasActive !== Boolean(enhancementOwnerSessionId)) options.onEnhancementActivityChange?.(Boolean(enhancementOwnerSessionId));
+  };
+
   const releaseEnhancement = (session) => {
-    if (enhancementOwnerSessionId === session.id) enhancementOwnerSessionId = null;
+    if (enhancementOwnerSessionId === session.id) setEnhancementOwner(null);
   };
 
   /** 连续流模式下推给客户端的挂机状态：队列位置由"本条流内的秒数"反推，口径与逐段模式一致。 */
@@ -651,7 +657,7 @@ export function createCastService(options) {
     if (!(await hasFfmpeg())) {
       throw new CastServiceError(409, "playbackRateUnsupported", "投屏设备不支持倍速，且 Windows 服务端未检测到 FFmpeg。");
     }
-    if (enhance) enhancementOwnerSessionId = session.id;
+    if (enhance) setEnhancementOwner(session.id);
     const processStartedAt = now();
     let token;
     try {
@@ -699,7 +705,6 @@ export function createCastService(options) {
         stopFirst,
       });
     } catch (error) {
-      if (enhance) releaseEnhancement(session);
       throw error;
     }
     session.playbackRate = playbackRate;
@@ -860,12 +865,12 @@ export function createCastService(options) {
             state: { ...resolvedEnhancement.state, active: false, degradedReason: "enhanceBusy" },
           };
         } else {
-          enhancementOwnerSessionId = sessionId;
+          setEnhancementOwner(sessionId);
         }
       }
       const localAddress = (options.selectLocalAddress ?? selectLocalAddressForRemote)(device.address);
       if (!localAddress) {
-        if (enhancementOwnerSessionId === sessionId) enhancementOwnerSessionId = null;
+        if (enhancementOwnerSessionId === sessionId) setEnhancementOwner(null);
         throw new CastServiceError(409, "noNetworkInterface", "没有找到可连接该设备的本机局域网地址。");
       }
       // 连续流模式：整条队列由服务端拼成一条流，电视全程只换一次 URI。
@@ -1253,7 +1258,7 @@ export function createCastService(options) {
             if (!resolved.plan) {
               throw new CastServiceError(409, "enhanceUnsupported", `当前影片无法启用投屏增强：${resolved.state.degradedReason}`);
             }
-            enhancementOwnerSessionId = session.id;
+            setEnhancementOwner(session.id);
             session.enhance = resolved.state;
             session.enhancementCapabilities = resolved.capabilities;
             try {
@@ -1384,7 +1389,7 @@ export function createCastService(options) {
       await Promise.allSettled(Array.from(sessions.values()).map((session) => enqueue(session, () => session.transport.stop())));
       await Promise.allSettled(Array.from(sessions.values()).map((session) => session.continuous?.stream?.close?.()));
       sessions.clear();
-      enhancementOwnerSessionId = null;
+      setEnhancementOwner(null);
       await gateway.close();
     },
   };
