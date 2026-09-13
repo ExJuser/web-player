@@ -82,7 +82,9 @@ import { hashString, sanitizeLibraryName } from "./playerLibraryUtils";
 import { createWatchActivityKey, isValidWatchActivityDate } from "./watchActivityInsights";
 
 const LEGACY_THUMBNAIL_STORE_NAME = "thumbnails";
-export const mediaRootScanCacheVersion = 5;
+// 6：服务端目录级扫描计数改为「本目录」口径（此前把子目录算进父目录，filteredSmallVideos 虚高数倍）。
+// 旧缓存里的数字是错的，必须作废，否则首页继续展示膨胀值。
+export const mediaRootScanCacheVersion = 6;
 
 export function createProgress(currentTime: number, duration: number, completed = false): PlaybackProgress | null {
   if (!Number.isFinite(currentTime) || !Number.isFinite(duration)) return null;

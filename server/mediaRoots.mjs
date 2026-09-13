@@ -16,9 +16,12 @@ const fileOperationConcurrency = Math.min(8, Math.max(2, availableParallelism())
 let activeFileOperations = 0;
 const pendingFileOperations = [];
 const ignoredVideoBasenames = new Set(["theme_video", "trailer"]);
+// 6：目录级计数改为「只含本目录」。5 及以前的记录把子目录的 scannedFiles/filteredSmallVideos
+// 也算进父目录（整棵子树），缓存复用时还会层层相加，首页「已过滤 N」因此虚高数倍。
+// 计数语义变了，旧行不能继续复用，必须 bump。
 // 5：videoExtensions 纳入 .wmv/.avi/.flv。目录级缓存记录的是「当时按旧白名单筛出来的文件」，
 // 不 bump 会继续复用旧记录，新扩展名的文件永远扫不出来。
-const mediaScanDirectoryCacheVersion = 5;
+const mediaScanDirectoryCacheVersion = 6;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。
@@ -474,22 +477,21 @@ export async function scanMediaRoot(root, options = {}) {
     changedDirectories += 1;
     const directoryVideos = [];
     const directorySubtitles = [];
-    const directoryScannedFilesStart = scannedFiles;
-    const directoryFilteredStart = filteredSmallVideos;
+    let directoryScannedFiles = 0;
+    let directoryFilteredSmallVideos = 0;
     const findMatchingNfoName = createMatchingNfoNameLookup(fileEntryNames);
     const fileStatsByName = fingerprintStatsByName;
+    // 先处理本目录文件、再递归子目录：计数必须是「本目录」口径。
+    // 原实现在循环内递归，子目录累加的计数被算进父目录 delta，每条目录记录存的是整棵子树。
     for (const entry of entries) {
       const nextSegments = [...segments, entry.name];
       const entryPath = path.join(directory, entry.name);
-      if (entry.isDirectory()) {
-        await walk(entryPath, nextSegments);
-        continue;
-      }
       if (!entry.isFile()) continue;
 
       const extension = path.extname(entry.name).toLowerCase();
       if (!videoExtensions.has(extension) && !subtitleExtensions.has(extension)) continue;
       scannedFiles += 1;
+      directoryScannedFiles += 1;
 
       const fileStatResult = fileStatsByName.get(entry.name);
       if (fileStatResult?.error) throw fileStatResult.error;
@@ -500,6 +502,7 @@ export async function scanMediaRoot(root, options = {}) {
       if (videoExtensions.has(extension)) {
         if (shouldFilterVideoFile(entry.name, fileStat.size)) {
           filteredSmallVideos += 1;
+          directoryFilteredSmallVideos += 1;
           continue;
         }
         const video = {
@@ -569,11 +572,20 @@ export async function scanMediaRoot(root, options = {}) {
       fingerprint,
       videos: directoryVideos,
       subtitles: directorySubtitles,
-      scannedFiles: scannedFiles - directoryScannedFilesStart,
-      filteredSmallVideos: filteredSmallVideos - directoryFilteredStart,
+      scannedFiles: directoryScannedFiles,
+      filteredSmallVideos: directoryFilteredSmallVideos,
     };
     directoryRecords.push(record);
-    options.onDirectoryScanned?.({ rootId: root.id, relativeDirectory, reused: false, record });
+    options.onDirectoryScanned?.({
+      rootId: root.id,
+      relativeDirectory,
+      reused: false,
+      record,
+      previous: cachedDirectory ?? null,
+    });
+    for (const entry of entries) {
+      if (entry.isDirectory()) await walk(path.join(directory, entry.name), [...segments, entry.name]);
+    }
   }
 
   try {
