@@ -195,6 +195,7 @@ export function createCastService(options) {
       encoder,
       targetHeight,
       shaderPath: shaderPaths[profile],
+      shaderCachePath: shaderPaths.shaderCache?.[profile] ?? null,
     });
     if (!plan.available) {
       return { plan: null, state: { active: false, requestedMode: mode, profile, degradedReason: plan.reason }, mediaProbe: probe };

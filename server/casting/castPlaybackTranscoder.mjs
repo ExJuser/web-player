@@ -41,6 +41,7 @@ export function createCastEnhancementPlan(input = {}) {
     maxrate: targetHeight === 1440 ? "15M" : "25M",
     bufsize: targetHeight === 1440 ? "30M" : "50M",
     shaderPath: input.shaderPath || null,
+    shaderCachePath: input.shaderCachePath || null,
   };
 }
 
@@ -65,6 +66,10 @@ function createEnhancementFilter(enhance, playbackRate) {
     "deband=true",
   ];
   if (enhance.shaderPath) options.push(`custom_shader_path='${escapeLibplaceboPath(enhance.shaderPath)}'`);
+  // 每次投屏、跳转、换档都会重启 ffmpeg；把 libplacebo 的编译产物缓存到磁盘，
+  // 省掉重复的着色器编译（尤其自定义 hook 那一份），也就是省掉启动时那部分首字节延迟。
+  // 缓存文件只由本机路径拼出，不接受客户端输入。
+  if (enhance.shaderCachePath) options.push(`shader_cache='${escapeLibplaceboPath(enhance.shaderCachePath)}'`);
   return `format=yuv420p,hwupload,libplacebo=${options.join(":")},hwdownload,format=yuv420p,setpts=(PTS-STARTPTS)/${playbackRate}`;
 }
 

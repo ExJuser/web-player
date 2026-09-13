@@ -13,3 +13,14 @@
 At runtime these three source files are concatenated in the listed order to form the
 tested Denoise → Restore-S → Upscale-S x2 chain used for cast enhancement. The
 generated `.hook` is local cache data and is not committed.
+
+## AMD FidelityFX Super Resolution 1 (FSR 1)
+
+- Project: <https://github.com/GPUOpen-Effects/FidelityFX-FSR>
+- Source file: `ffx-fsr/ffx_fsr1.h`, header banner version `v1.20210629`
+- License: MIT; see `fsr1/LICENSE`
+- Used by `cast-general.hook`: a hand port of `FsrRcasF` (non-packed 32-bit path) and
+  `FsrRcasCon` into the mpv `.hook` syntax. RCAS is a pure per-pixel shader, so only the
+  algorithm and its constants (`FSR_RCAS_LIMIT`, the `con` sharpness scale) come from
+  upstream; the surrounding hook directives and the server-side calibration constants are
+  project code.

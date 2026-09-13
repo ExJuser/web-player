@@ -311,11 +311,11 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
     },
     {
       id: "cast-shaders",
-      label: "投屏画质着色器",
+      label: "投屏画质着色器与编译缓存",
       path: path.join(castingRoot, "shaders"),
       storage: "disk",
       countKind: "files",
-      note: "投屏增强用的 Anime4K 着色器拼接产物：清除后下次投屏自动重新生成。",
+      note: "投屏增强用的着色器拼接产物（Anime4K 链）与 libplacebo 编译缓存（每个编译产物一个条目文件，按内容与尺寸分键）：清除后下次投屏会自动重新生成并重新编译，只影响首次起流速度。",
     },
     {
       id: "ai-summaries",

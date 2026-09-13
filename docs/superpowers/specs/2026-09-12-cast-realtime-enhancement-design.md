@@ -85,7 +85,7 @@ createCastTranscodeArgs({ filePath, startTime, playbackRate, enhance })
 -vf "hwupload,libplacebo=w=<boxWidth>:h=<boxHeight>
        :force_original_aspect_ratio=decrease:force_divisible_by=2:normalize_sar=true
        :upscaler=ewa_lanczossharp
-       [:antiringing=0.5:deband=true][:custom_shader_path='<abs path>'],
+       [:deband=true][:custom_shader_path='<abs path>'][:shader_cache='<abs cache file>'],
      hwdownload,format=yuv420p,setpts=(PTS-STARTPTS)/<playbackRate>"
 -c:v hevc_nvenc -preset p5 -tune hq -rc vbr -cq 24 -b:v 0 -maxrate 45M -bufsize 90M
 -progress pipe:2 -stats_period 1
@@ -140,7 +140,7 @@ createCastTranscodeArgs({ filePath, startTime, playbackRate, enhance })
 | 档位 | 适用 | 滤镜 | 实测 |
 | --- | --- | --- | --- |
 | `anime` | 追番媒体模式 / 用户手选 | `libplacebo + custom_shader_path=<Anime4K-S chain>` | 2.07x @1080p60 |
-| `general` | 其余（真人，**主路径**） | `libplacebo + upscaler=ewa_lanczossharp + deband + custom_shader_path=<edge-masked sharpen>` | 3.58x @1080p30 / 2.01x @1080p60 |
+| `general` | 其余（真人，**主路径**） | `libplacebo + upscaler=ewa_lanczossharp + deband + custom_shader_path=<AMD FidelityFX RCAS hook>` | 3.58x @1080p30 / 2.01x @1080p60 |
 | `off` | — | 直投 | — |
 
 - 默认档由当前媒体模式推断（追番 → `anime`，特殊/全部 → `general`），用户可手动覆盖。
@@ -250,7 +250,7 @@ enhance: {
 
 ### 阶段三（可选优化）
 
-- `shader_cache` 着色器编译缓存：本次未取得可信数据（测试脚本引号转义有误，结论作废），**列为待验证**，目标是省掉每次启动约 1.0s 中的编译部分。
+- `shader_cache` 着色器编译缓存：**已于 2026-09-13 实施并实测**，见第 7.2 节（首字节省约 270ms）。
 - 按链路实测带宽自适应码率（当前按帧率给固定上限）。
 
 ## 5. 风险清单
@@ -277,3 +277,60 @@ enhance: {
 尚未拍板的两个实施细节（可开发中定）：
 - 2160p 档与 1440p 档的 `-maxrate` 具体上限值，需要真机标定。
 - 首次投屏提示的形态（就地提示条还是应用内弹窗）。
+
+## 7. 实施更新（2026-09-13）
+
+本节记录阶段一之后的两次算法/工程升级：`general` 档换成 AMD FidelityFX RCAS、落地 libplacebo 编译缓存，以及"10-bit 输出 / 硬解零拷贝"的评估结论。所有数字都来自本机 RTX 5070 + ffmpeg 8.0.1-full 的一次性脚本（`logs/bench-enhance/`，不入库）。
+
+### 7.1 `general` 档换成 AMD FidelityFX RCAS
+
+- 资产：`assets/shaders/cast-general.hook` 由项目自研的"边缘保护锐化"改为 FSR 1 的 **RCAS**（Robust Contrast Adaptive Sharpening），从 `ffx_fsr1.h` 的 `FsrRcasF`（非打包 32 位路径）与 `FsrRcasCon` 手工移植到 mpv `.hook` 语法。MIT 许可与出处见 `assets/shaders/fsr1/LICENSE`、`assets/shaders/THIRD_PARTY_NOTICES.md`。
+- 钩子点保持 `MAIN` + `//!WHEN OUTPUT.w HOOKED.w >` 不变：`MAIN` 是"转成 RGB 之后、线性化与缩放之前"，即非线性显示参考值，正是 CAS/RCAS 期望的空间。这样这次是"同槽位换算法"，不额外引入第二个变量（放大后锐化见 7.4）。
+- 标定旋钮是服务端常量，不接受客户端参数：`CAST_RCAS_SHARPNESS`（0.0 = AMD 最强，N>0 表示把 lobe 减半 N 档；当前 0.5 ≈ 最大 lobe 的 71%）、`CAST_RCAS_DENOISE`（默认 1，用 AMD 的噪声检测给 lobe 加权）。`CAST_RCAS_LIMIT` 与 `con = exp2(-sharpness)` 与上游一致；上游 `4*mn4-4` 的 0/0 情形在本机实现里被夹到"无 lobe"，全黑全白邻域不再产生 NaN。
+- 为什么换：RCAS 的增益来自局部 3x3 的 min/max 限幅，平坦区严格不变、硬边不会无界过冲；固定增益 unsharp mask（旧实现）在压缩片源上会把噪点与蚊式噪声一起放大，这正是"真人档会蜡感"的来源，而 RCAS 的噪声检测项专门削弱这一点。
+- 数值对比（1080p→2160p 单帧、同一滤镜链、以"无着色器"为基准）：
+
+  | 内容 | 旧 hook 最大差 / PSNR | RCAS@0.5 | RCAS@0.0（AMD 最强） |
+  | --- | --- | --- | --- |
+  | `testsrc2`（硬结构为主） | 25 LSB / 47.0 dB | 14 LSB / 52.5 dB | 24 LSB / 48.7 dB |
+  | `zoneplate`（频率扫描） | 2 LSB / 55.7 dB | 2 LSB / 53.2 dB | 3 LSB / 51.5 dB |
+
+  读法：硬边上的过冲比旧实现小，细密中频细节上的作用比旧实现大，整体强度仍在同一量级——这是选 0.5 而不是 AMD 最强档的理由（避免"开了没感觉"与"过锐"两个方向的返工）。平坦灰场最大差 3 LSB（纯舍入/抖动级别），确认没有整体推亮推暗。
+- 端到端冒烟：用真实 `createCastTranscodeArgs` 参数 + `hevc_nvenc` + MPEG-TS，1080p30→2160p 输出 4 秒正常出流，最高倍率约 3.7x。
+
+### 7.2 落地 libplacebo 编译缓存（`shader_cache`）
+
+- 接线：`prepareCastEnhancementShaders` 额外返回 `shaderCache.{general,anime}`（位于 `.local-web-player-data/casting/shaders/`，与着色器同目录、同属"本地缓存"里的"投屏画质着色器与编译缓存"分组），经 `createCastEnhancementPlan` 进入 `createEnhancementFilter`，拼成 `shader_cache='<绝对路径>'`；未解析出路径时该参数不出现。
+- **实测**（1080p30→2160p、RCAS、4 秒输出、轮转顺序各 3 次）：
+
+  | 缓存状态 | 首字节 | 总耗时 | 报告倍率 |
+  | --- | --- | --- | --- |
+  | 命中 | 638 / 642 / 647 ms | 1657 / 1664 / 1667 ms | 3.69 ~ 3.74x |
+  | 未命中（按前缀清空后首次） | 910 / 922 / 908 ms | 1931 / 1941 / 1936 ms | 2.99 ~ 3.01x |
+  | 完全不传 `shader_cache` | 906 / 892 / 891 ms | 1937 / 1920 / 1909 ms | 3.00 ~ 3.04x |
+
+  结论：命中后**首字节省约 270ms（-30%）**；未命中与不传参数等价，说明没有副作用。总耗时差（约 275ms）与首字节差一致，两者的"首字节→结束"都是约 1020ms，即省下的是启动成本、稳态吞吐不变（`ffmpeg` 的 `speed=` 是累计平均，所以冷启动那一栏的倍率看起来更低）。
+- **实现细节（踩过的坑）**：libplacebo 不写 `shader_cache` 指定的那一个文件，而是把每个编译产物写成 `<指定路径><16 位签名>` 的**兄弟文件**（本次实测 24 个条目 / 305KB）。因此清缓存必须按前缀删；条目数会随"来源尺寸 × 目标尺寸 × 着色器版本"增长，`prepareCastEnhancementShaders` 现在按前缀回收超出上限（64 条/档）的最旧条目——删掉仍被引用的条目只会让下次重新编译，不会失败。
+
+### 7.3 10-bit 输出与硬解零拷贝评估（只评估，未改动在产链路）
+
+| 链路 | 可行性 | 首字节 | 总耗时 | 1080p60→1440p CPU / 墙钟 |
+| --- | --- | --- | --- | --- |
+| A 现状：软解 + `hwupload` + 8bit 输出 | 在产 | 634 ~ 656 ms | 1644 ~ 1659 ms | 1.97s / 1.63s、2.84s / 1.84s |
+| B 10-bit：`libplacebo=…:format=p010le` + `hwdownload,format=p010le` + `-pix_fmt p010le` | **可用** | 697 ~ 707 ms | 1707 ~ 1719 ms | — |
+| C Vulkan 硬解：`-hwaccel vulkan -hwaccel_output_format vulkan` + `libplacebo` 直出 | **可用** | 609 ~ 625 ms | 1603 ~ 1651 ms | 1.08s / 1.55s、1.66s / 1.57s |
+| D C + 10-bit | 可用 | 685 ~ 695 ms | 1739 ~ 1778 ms | — |
+| NVDEC(CUDA) + `hwmap=derive_device=vulkan` | **本机不可用**（`hwmap` 返回 -40 Function not implemented） | — | — | — |
+
+- 10-bit 不能靠 `hwdownload,format=p010le` 实现（8bit 的 Vulkan 帧变不出 10bit，直接报 `Invalid output format`），必须让 libplacebo 自己按 `format=p010le` 输出。libplacebo 滤镜确实提供了这个 `format` 选项。
+- 结论：
+  1. **硬解零拷贝（C）收益确定，但要配回退**：1080p60 下 CPU 时间减少约 45%，墙钟略快。由于 NVDEC→Vulkan 的 `hwmap` 在本机不可用（与 ffmpeg trac #11143 报告的现象一致），只能走 Vulkan 解码；Vulkan 解码不覆盖所有编码/档位，接入时必须"探测失败即回退软解"，并按源编码缓存探测结果。
+  2. **10-bit（B/D）暂不接入**：代价是首字节 +50~60ms；收益（消除 8bit 量化色带）只能在真实片源 + 真机电视上判断，而且 HEVC Main10 in MPEG-TS 的电视兼容性要重新探测、设备能力记忆要新增 `hevc10` 维度。建议与 7.4 的标定一起做。
+  3. 落地顺序：先做 C（硬解 + 回退），再做 10-bit 的能力探测与降级。
+
+### 7.4 尚未完成的标定
+
+- `CAST_RCAS_SHARPNESS` 目前的 0.5 只是"与旧实现同量级"的起点；真人片源上的取值需要在真机大屏上对比 0.0 / 0.25 / 0.5。
+- `SCALED`（放大后）钩子点与 `MAIN` 的对比：SCALED 才是 FSR 1 的原生顺序（先放大再 RCAS），但 libplacebo 在该点是"线性或非线性 RGB"取决于管线，需要配合 `delinearize()/linearize()` 并做 A/B。本次为降低变量数没有同时改钩子点。
+- `anime` 档仍用 pin 在 v4.0.1 仓库里的 v3.2 S 链，是否升级到同项目更高档位需要重测实时倍率。
+- 2160p/1440p 的 `-maxrate` 上限（第 6 节遗留项）仍然需要真机标定。

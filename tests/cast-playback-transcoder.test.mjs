@@ -35,6 +35,7 @@ test("selects a bounded enhancement target and rejects unsafe sources", () => {
     maxrate: "15M",
     bufsize: "30M",
     shaderPath: null,
+    shaderCachePath: null,
   });
   assert.equal(createCastEnhancementPlan({ profile: "anime", width: 3840, height: 1620, fps: 30 }).reason, "alreadyAtTarget");
   assert.equal(createCastEnhancementPlan({ profile: "general", width: 1920, height: 1080, pixelFormat: "yuv420p10le" }).reason, "hdrUnsupported");
@@ -62,16 +63,25 @@ test("builds a bounded Vulkan enhancement transcode without shell interpolation"
     height: 1080,
     fps: 24,
     shaderPath: "D:\\app\\assets\\shaders\\anime-s.hook",
+    shaderCachePath: "D:\\app\\data\\casting\\shaders\\cast-anime.cache",
   });
   const args = createCastTranscodeArgs({ filePath: "movie.mp4", startTime: 4, playbackRate: 1, enhance });
   const filter = args[args.indexOf("-vf") + 1];
   assert.match(filter, /w=3840:h=2160:force_original_aspect_ratio=decrease:force_divisible_by=2:normalize_sar=true/);
   assert.match(filter, /custom_shader_path='D\\:\/app\/assets\/shaders\/anime-s\.hook'/);
+  assert.match(filter, /shader_cache='D\\:\/app\/data\/casting\/shaders\/cast-anime\.cache'/);
   assert.equal(args[args.indexOf("-c:v") + 1], "hevc_nvenc");
   assert.equal(args[args.indexOf("-maxrate") + 1], "25M");
   assert.equal(args[args.indexOf("-init_hw_device") + 1], "vulkan=vk:0");
   assert.equal(escapeLibplaceboPath("D:\\shader files\\a.hook"), "D\\:/shader files/a.hook");
   assert.throws(() => escapeLibplaceboPath("relative.hook"), /must be absolute/);
+});
+
+test("the shader cache is only wired in when a server path was resolved", () => {
+  const withoutCache = createCastEnhancementPlan({ profile: "general", width: 1920, height: 1080, fps: 24, shaderPath: "D:\\app\\general.hook" });
+  const args = createCastTranscodeArgs({ filePath: "movie.mp4", startTime: 0, playbackRate: 1, enhance: withoutCache });
+  assert.equal(withoutCache.shaderCachePath, null);
+  assert.ok(!args[args.indexOf("-vf") + 1].includes("shader_cache="));
 });
 
 test("parses machine-readable ffmpeg progress separately from diagnostics", () => {
