@@ -34,6 +34,8 @@ let snapshot: CleanupTaskSnapshot = idleSnapshot;
 const listeners = new Set<() => void>();
 
 function emit() {
+  // 任务 phase 也在 console 快照里：通知前先把它对齐，否则订阅方拿到的是过期 phase。
+  refreshConsoleState();
   listeners.forEach((listener) => listener());
 }
 
@@ -93,6 +95,33 @@ let inventoryState = emptyInventoryState;
 let consoleActions: CleanupConsoleActions | null = null;
 const consoleListeners = new Set<() => void>();
 
+// `getCleanupConsoleState` 是 useSyncExternalStore 的 getSnapshot：必须返回稳定引用，
+// 每次调用新建对象会让 React 认为快照永远在变，进而在 passive effect 里无限强制重渲染。
+// 这里缓存一份，只在任务状态或清单计数真正变化时重建。
+let consoleState: CleanupConsoleState = {
+  ...emptyInventoryState,
+  phase: idleSnapshot.phase,
+};
+
+function refreshConsoleState() {
+  const next = {
+    phase: snapshot.phase,
+    isStale: inventoryState.isStale,
+    suggestedCount: inventoryState.suggestedCount,
+    failedCount: inventoryState.failedCount,
+  };
+  if (
+    next.phase === consoleState.phase
+    && next.isStale === consoleState.isStale
+    && next.suggestedCount === consoleState.suggestedCount
+    && next.failedCount === consoleState.failedCount
+  ) {
+    return false;
+  }
+  consoleState = next;
+  return true;
+}
+
 export type CleanupConsoleActions = {
   pause: () => void;
   resume: () => void;
@@ -112,13 +141,8 @@ export function subscribeCleanupConsole(listener: () => void) {
 }
 
 export function getCleanupConsoleState(): CleanupConsoleState {
-  return {
-    // 删除任务的 phase 来自任务状态源（可能在别的视图里被推进），不是页面的局部 state。
-    phase: snapshot.phase,
-    isStale: inventoryState.isStale,
-    suggestedCount: inventoryState.suggestedCount,
-    failedCount: inventoryState.failedCount,
-  };
+  // 删除任务的 phase 来自任务状态源（可能在别的视图里被推进），不是页面的局部 state。
+  return consoleState;
 }
 
 export function setCleanupInventoryState(patch: Partial<typeof emptyInventoryState>) {
@@ -131,6 +155,7 @@ export function setCleanupInventoryState(patch: Partial<typeof emptyInventorySta
     return;
   }
   inventoryState = next;
+  refreshConsoleState();
   consoleListeners.forEach((listener) => listener());
 }
 
