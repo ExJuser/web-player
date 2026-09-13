@@ -28,7 +28,6 @@ const styleFiles = [
 
 /** 故意不写自己规则、只作为钩子存在的类：外观由同一元素上的基础类提供。 */
 const hookClassesWithoutOwnRules = new Map([
-  ["library-cleanup-back", "外观来自 .secondary-button"],
   ["library-cleanup-preview-button", "外观来自 .icon-button"],
   ["library-cleanup-status-item", "外观来自父级 .library-cleanup-status"],
 ]);

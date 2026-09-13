@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 
 import { LibraryCleanupActionBar } from "./LibraryCleanupActionBar";
 import { LibraryCleanupCategoryNav } from "./LibraryCleanupCategoryNav";
@@ -22,13 +22,11 @@ type LibraryCleanupSectionProps = {
   /** 触发一次「重新扫描媒体库」，并由 App 侧同步刷新全局媒体库（不用清理页自己再写一份）。 */
   onRescanMediaRoots: () => Promise<void>;
   onTaskFinished: (result: CleanupTaskResult) => void;
-  onGoHome: () => void;
 };
 
 export function LibraryCleanupSection({
   onRescanMediaRoots,
   onTaskFinished,
-  onGoHome,
 }: LibraryCleanupSectionProps) {
   const controller = useLibraryCleanupPage({ onTaskFinished, scanMediaRoots: onRescanMediaRoots });
   const {
@@ -87,11 +85,9 @@ export function LibraryCleanupSection({
   return (
     <section className={`library-cleanup${isConfirmOpen || preparation ? " confirm-open" : ""}`} aria-label="库外文件清理">
       <header className="library-cleanup-head">
+        {/* 这里不放「返回首页」：顶栏已经有全局的「首页」入口，页面里再放一份就是重复。
+            看图、探索、创意工坊这些整页视图同样只靠顶栏回家。 */}
         <div className="library-cleanup-head-main">
-          <button className="secondary-button library-cleanup-back" type="button" onClick={onGoHome}>
-            <ArrowLeft size={16} />
-            返回首页
-          </button>
           <div>
             <h1>库外文件清理</h1>
             <p>
