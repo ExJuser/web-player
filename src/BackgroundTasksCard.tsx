@@ -1,5 +1,7 @@
-import { Cast, Gauge, Pause, Play, Sparkles } from "lucide-react";
+import { Cast, Gauge, Pause, PictureInPicture2, Play, Sparkles } from "lucide-react";
 import { useId, useState } from "react";
+import { describePictureInPictureTaskRow, type PictureInPictureTaskInfo } from "./backgroundPictureInPictureTask";
+import { countBackgroundTasks } from "./backgroundTasksSummary";
 import { describeCastSessionRow, castSessionStateText } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
@@ -8,6 +10,7 @@ import type { MediaDownloadItem } from "./mediaDownloadTypes";
 import { describeDownloadFailure, describeDownloadNotice } from "./mediaDownloadNotice";
 import type { MediaScanProgress } from "./mediaRootScanCache";
 import { formatFileSize, formatRelativeTime, formatTime } from "./playerFormatUtils";
+import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 import type { RecommendationAnalysisState } from "./recommendationFeedClient";
 
 export type BackgroundTasksCardProps = {
@@ -29,11 +32,22 @@ export type BackgroundTasksCardProps = {
   /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
   mediaScan: MediaScanProgress | null;
   recommendationAnalysis: RecommendationAnalysisState | null;
+  /** 正在浏览器画中画小窗里播放的影片；没有小窗时为 null（那一行也就不存在）。 */
+  pictureInPicture: PictureInPictureTaskInfo | null;
+  /**
+   * 画中画行的进度来源。订阅只发生在那一行内部：提到 App 或整张卡片上会让
+   * 每次 timeupdate（约 4 次/秒）都重渲染整张后台任务清单。
+   */
+  playbackRuntime: PlaybackRuntimeApi;
   onOpenCast: () => void;
   onToggleCast: () => void;
   onStopCast: () => void;
   /** 断开界面已不掌控的投屏会话（按会话 id）。 */
   onStopDetachedCast: (sessionId: string) => void;
+  /** 回到播放器视图（画中画小窗仍在同一个 <video> 上，回去就能接着看）。 */
+  onOpenPictureInPicturePlayer: () => void;
+  onTogglePictureInPicturePlayback: () => void;
+  onExitPictureInPicture: () => void;
   onOpenTask: () => void;
   onCancelTask: () => void;
   /** 关闭已结束（失败/取消/完成）的任务行。 */
@@ -54,42 +68,105 @@ export type BackgroundTasksCardProps = {
   compactTaskLimit?: number;
 };
 
-export function BackgroundTasksCard({
-  castSession,
-  castTitle,
-  detachedCastSessions,
-  stoppingCastIds,
-  castSessionsNotice,
-  onRetryCastSessions,
-  task,
-  duplicateDetection,
-  mediaScan,
-  recommendationAnalysis,
-  onOpenCast,
-  onToggleCast,
-  onStopCast,
-  onStopDetachedCast,
-  onOpenTask,
-  onCancelTask,
-  onDismissTask,
-  onCancelDuplicateDetection,
-  onOpenDuplicateDetection,
-  onOpenRecommendationAnalysis,
-  onRetryRecommendationAnalysis,
-  onStartRecommendationUpgrade,
-  onToggleRecommendationAnalysisPause,
-  onCancelRecommendationAnalysis,
-  mediaRoots,
-  downloads,
-  downloadMonitorStatus,
-  downloadLastUpdatedAt,
-  compactTaskLimit,
-}: BackgroundTasksCardProps) {
+/**
+ * 画中画行：一条会跟着播放进度走的行，所以自己订阅播放快照，不把重渲染外溢给整张卡片。
+ * 小窗关掉后这一行直接消失，不需要"关闭"按钮——它报告的是当前状态，不是一条待处理任务。
+ */
+function PictureInPictureTaskRow({
+  info,
+  playbackRuntime,
+  onOpenPlayer,
+  onTogglePlayback,
+  onExit,
+}: {
+  info: PictureInPictureTaskInfo;
+  playbackRuntime: PlaybackRuntimeApi;
+  onOpenPlayer: () => void;
+  onTogglePlayback: () => void;
+  onExit: () => void;
+}) {
+  const { currentTime, duration, isPlaying } = usePlaybackSnapshot(playbackRuntime);
+  const row = describePictureInPictureTaskRow({
+    videoName: info.videoName,
+    isPlaying,
+    currentTime,
+    duration,
+    formatTime,
+  });
+  return (
+    <div
+      className={`media-download-row media-cast-row${isPlaying ? " is-casting" : " is-paused"}`}
+      role="group"
+      aria-label={`画中画，${row.title}，${row.statusText}`}
+    >
+      <div className="media-download-title-line">
+        <strong className="media-download-title">{row.title}</strong>
+        <span className="media-cast-status"><PictureInPicture2 size={12} aria-hidden="true" />{row.statusText}</span>
+      </div>
+      <div className="media-download-meta">{row.meta}</div>
+      {row.percent === null ? null : (
+        <div className="media-download-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percent} aria-label="画中画进度">
+          <div className="media-download-progress-fill" style={{ width: `${row.percent}%` }} />
+        </div>
+      )}
+      <div className="dialog-actions media-download-actions">
+        {/* 画面本来就在眼前时不给"返回播放器"：点了不会有任何变化的入口比没有入口更糟。 */}
+        {info.isPlayerViewVisible ? null : (
+          <button className="secondary-button" type="button" onClick={onOpenPlayer}>返回播放器</button>
+        )}
+        <button className="secondary-button" type="button" onClick={onTogglePlayback}>
+          {isPlaying ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+          {isPlaying ? "暂停播放" : "继续播放"}
+        </button>
+        <button className="secondary-button" type="button" onClick={onExit}>退出画中画</button>
+      </div>
+    </div>
+  );
+}
+
+export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
+  const {
+    castSession,
+    castTitle,
+    detachedCastSessions,
+    stoppingCastIds,
+    castSessionsNotice,
+    onRetryCastSessions,
+    task,
+    duplicateDetection,
+    mediaScan,
+    recommendationAnalysis,
+    pictureInPicture,
+    playbackRuntime,
+    onOpenCast,
+    onToggleCast,
+    onStopCast,
+    onStopDetachedCast,
+    onOpenPictureInPicturePlayer,
+    onTogglePictureInPicturePlayback,
+    onExitPictureInPicture,
+    onOpenTask,
+    onCancelTask,
+    onDismissTask,
+    onCancelDuplicateDetection,
+    onOpenDuplicateDetection,
+    onOpenRecommendationAnalysis,
+    onRetryRecommendationAnalysis,
+    onStartRecommendationUpgrade,
+    onToggleRecommendationAnalysisPause,
+    onCancelRecommendationAnalysis,
+    mediaRoots,
+    downloads,
+    downloadMonitorStatus,
+    downloadLastUpdatedAt,
+    compactTaskLimit,
+  } = props;
   const headingId = useId();
   const [isExpanded, setIsExpanded] = useState(false);
-  // 投屏行永远钉在列表最前（不参与"展开其余任务"的折叠），否则异常中断后要展开才看得到断开入口。
-  const pinnedCastRowCount = (castSession ? 1 : 0) + detachedCastSessions.length;
-  const taskCount = downloads.length + pinnedCastRowCount + (task ? 1 : 0) + (mediaScan ? 1 : 0) + (duplicateDetection ? 1 : 0) + (recommendationAnalysis ? 1 : 0);
+  // 投屏行与画中画行永远钉在列表最前（不参与"展开其余任务"的折叠），
+  // 否则异常中断后要展开才看得到断开/退出入口。
+  const pinnedRowCount = (castSession ? 1 : 0) + detachedCastSessions.length + (pictureInPicture ? 1 : 0);
+  const taskCount = countBackgroundTasks(props);
   const detachedCastRows = detachedCastSessions.map((session) => describeCastSessionRow(session, formatTime));
   const rootLabelById = new Map(mediaRoots.map((root) => [root.id, root.label]));
   const hasDownloadNotice = downloadMonitorStatus === "unavailable" || downloadMonitorStatus === "error";
@@ -264,9 +341,9 @@ export function BackgroundTasksCard({
   }
   const visibleRowCount = compactTaskLimit === undefined || isExpanded
     ? rows.length
-    : Math.max(0, compactTaskLimit - pinnedCastRowCount);
+    : Math.max(0, compactTaskLimit - pinnedRowCount);
   const visibleRows = rows.slice(0, visibleRowCount);
-  const hiddenTaskCount = Math.max(0, taskCount - pinnedCastRowCount - visibleRows.length);
+  const hiddenTaskCount = Math.max(0, taskCount - pinnedRowCount - visibleRows.length);
   const canCollapse = compactTaskLimit !== undefined && taskCount > compactTaskLimit;
 
   return (
@@ -347,6 +424,15 @@ export function BackgroundTasksCard({
               </div>
             );
           })}
+          {pictureInPicture ? (
+            <PictureInPictureTaskRow
+              info={pictureInPicture}
+              playbackRuntime={playbackRuntime}
+              onOpenPlayer={onOpenPictureInPicturePlayer}
+              onTogglePlayback={onTogglePictureInPicturePlayback}
+              onExit={onExitPictureInPicture}
+            />
+          ) : null}
           {visibleRows.map((row) => (
             <div className={`media-download-row is-${row.state}${row.taskType === "recommendation" ? " media-recommendation-row" : ""}`} key={row.id} role="group" aria-label={`${row.kind}，${row.title}，${row.status}`}>
               <div className="media-download-title-line">

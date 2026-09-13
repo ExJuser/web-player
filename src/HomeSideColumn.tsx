@@ -6,6 +6,7 @@ import { GripVertical } from "lucide-react";
 import { DuplicateVideoSummaryCard } from "./DuplicateVideoSummaryCard";
 import { HomeCacheStatusCard } from "./HomeCacheStatusCard";
 import { BackgroundTasksCard } from "./BackgroundTasksCard";
+import { hasBackgroundTasksCardContent } from "./backgroundTasksSummary";
 import { HomeLibraryStatsCard } from "./HomeLibraryStatsCard";
 import { HomeMediaLibraryCard } from "./HomeMediaLibraryCard";
 import { HomeModeCard } from "./HomeModeCard";
@@ -73,8 +74,9 @@ export function HomeSideColumn({
   const entries: SideCardEntry[] = [];
   entries.push({ key: "mode", label: "媒体模式", node: <HomeModeCard {...mode} /> });
   entries.push({ key: "mediaLibrary", label: "媒体库", node: <HomeMediaLibraryCard {...mediaLibrary} /> });
-  // 投屏清单读取失败（castSessionsNotice）也要出现：读不到会话时更需要那个"重试"出口。
-  if (downloads.castSession || downloads.detachedCastSessions.length || downloads.castSessionsNotice || downloads.task || downloads.mediaScan || downloads.duplicateDetection || downloads.recommendationAnalysis || downloads.downloads.length || downloads.downloadMonitorStatus === "unavailable" || downloads.downloadMonitorStatus === "error") {
+  // 显示门槛与卡片的行数口径同源（见 backgroundTasksSummary）：投屏清单读取失败、
+  // 只有画中画在跑这类"内容很少但必须看得见"的状态不能各写一份判断，否则首页会漏掉整张卡。
+  if (hasBackgroundTasksCardContent(downloads)) {
     entries.push({ key: "downloads", label: "后台任务", node: <BackgroundTasksCard {...downloads} compactTaskLimit={4} /> });
   }
   entries.push({ key: "libraryStats", label: "影片库统计", node: <HomeLibraryStatsCard {...libraryStats} /> });

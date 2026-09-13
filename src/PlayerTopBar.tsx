@@ -2,6 +2,7 @@ import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Inf
 import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BackgroundTasksCard, type BackgroundTasksCardProps } from "./BackgroundTasksCard";
+import { countBackgroundTasks } from "./backgroundTasksSummary";
 import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import { VideoSearchView } from "./VideoSearchView";
@@ -110,13 +111,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
-  const taskCount = backgroundTasks.downloads.length
-    + (backgroundTasks.task ? 1 : 0)
-    + (backgroundTasks.mediaScan ? 1 : 0)
-    + (backgroundTasks.duplicateDetection ? 1 : 0)
-    + (backgroundTasks.recommendationAnalysis ? 1 : 0)
-    + (backgroundTasks.castSession ? 1 : 0)
-    + backgroundTasks.detachedCastSessions.length;
+  const taskCount = countBackgroundTasks(backgroundTasks);
   const [isMetadataPinnedOpen, setIsMetadataPinnedOpen] = useState(false);
   const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
@@ -316,6 +311,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
               <BackgroundTasksCard
                 {...backgroundTasks}
                 onOpenCast={() => { setIsTasksOpen(false); backgroundTasks.onOpenCast(); }}
+                onOpenPictureInPicturePlayer={() => { setIsTasksOpen(false); backgroundTasks.onOpenPictureInPicturePlayer(); }}
                 onOpenDuplicateDetection={() => { setIsTasksOpen(false); backgroundTasks.onOpenDuplicateDetection(); }}
                 onOpenRecommendationAnalysis={() => { setIsTasksOpen(false); backgroundTasks.onOpenRecommendationAnalysis(); }}
                 onOpenTask={() => { setIsTasksOpen(false); backgroundTasks.onOpenTask(); }}

@@ -1,0 +1,49 @@
+/**
+ * 后台任务卡片"有多少行 / 要不要显示"的唯一口径。
+ *
+ * 同一份 props 会被三处消费：卡片自己的标题、顶栏入口的括号数字、首页侧栏的显示门槛。
+ * 三处各写一份时最容易出现两种谎报——"入口显示后台任务（0）、点开却有一行"，
+ * 以及"只有画中画在跑，首页压根不出这张卡"。所以计数与门槛都收敛到这里。
+ */
+export type BackgroundTaskPresence = {
+  castSession: unknown;
+  detachedCastSessions: { length: number };
+  /** 投屏清单读取失败的一句话说明：读不到会话时更需要卡片里的"重试"出口。 */
+  castSessionsNotice: string;
+  task: unknown;
+  mediaScan: unknown;
+  duplicateDetection: unknown;
+  recommendationAnalysis: unknown;
+  pictureInPicture: unknown;
+  downloads: { length: number };
+  downloadMonitorStatus: string;
+};
+
+/** 卡片里会渲染的行数（含钉在列表最前的投屏会话行与画中画行）。 */
+export function countBackgroundTasks(tasks: BackgroundTaskPresence): number {
+  return tasks.downloads.length
+    + tasks.detachedCastSessions.length
+    + (tasks.castSession ? 1 : 0)
+    + (tasks.task ? 1 : 0)
+    + (tasks.mediaScan ? 1 : 0)
+    + (tasks.duplicateDetection ? 1 : 0)
+    + (tasks.recommendationAnalysis ? 1 : 0)
+    + (tasks.pictureInPicture ? 1 : 0);
+}
+
+/** 首页侧栏要不要出这张卡：没内容就不占位置，但下载检测不可用/出错时必须有出口。 */
+export function hasBackgroundTasksCardContent(tasks: BackgroundTaskPresence): boolean {
+  return Boolean(
+    tasks.castSession
+    || tasks.detachedCastSessions.length
+    || tasks.castSessionsNotice
+    || tasks.task
+    || tasks.mediaScan
+    || tasks.duplicateDetection
+    || tasks.recommendationAnalysis
+    || tasks.pictureInPicture
+    || tasks.downloads.length
+    || tasks.downloadMonitorStatus === "unavailable"
+    || tasks.downloadMonitorStatus === "error",
+  );
+}

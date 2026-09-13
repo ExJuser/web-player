@@ -4574,6 +4574,14 @@ export default function App() {
     void castController.stop();
   }, [castController.stop]);
 
+  /**
+   * 回到播放器视图：画中画行、投屏行和命令面板的"返回播放器"共用这一条出口。
+   * 播放器画面在非播放视图只是被 CSS 隐藏、<video> 并没有卸载，所以回来就是同一路播放。
+   */
+  const openPlayerView = useCallback(() => {
+    if (currentVideo?.id) navigateToPlayerRoute(currentVideo.id);
+  }, [currentVideo?.id, navigateToPlayerRoute]);
+
   const { selectVideo } = useVideoSelectionController({
     autoSubtitleSelectionVideoIdRef,
     cancelAutoNextPrompt,
@@ -8058,6 +8066,7 @@ export default function App() {
     toggleMute: togglePlaybackMute,
     toggleFullscreen: () => { void toggleFullscreen(); },
     togglePictureInPicture: () => { void togglePictureInPicture(); },
+    openPlayerView: openPlayerView,
     rotateVideoClockwise,
     openCurrentVideoTags: () => { if (currentVideo) openTagEditorFor(currentVideo); },
     openCurrentVideoRating: () => { if (currentVideo) openVideoRatingDialog(currentVideo); },
@@ -8140,10 +8149,21 @@ export default function App() {
       modeLabel: homeMediaModeLabel,
     } : null,
     recommendationAnalysis: showRecommendationAnalysis ? recommendationAnalysis : null,
+    // 画中画与投屏是同一类"画面已经搬走"：小窗在别的视图里也活着，后台任务卡片是唯一的常驻清单。
+    pictureInPicture: isPictureInPicture && currentVideo
+      ? {
+          videoName: currentVideo.name.replace(/\.[^.]+$/, ""),
+          isPlayerViewVisible: !isNonPlayerViewVisible,
+        }
+      : null,
+    playbackRuntime,
     onOpenCast: openBackgroundCast,
     onToggleCast: toggleBackgroundCast,
     onStopCast: stopBackgroundCast,
     onStopDetachedCast: (sessionId) => { void castSessionsMonitor.stopSession(sessionId); },
+    onOpenPictureInPicturePlayer: openPlayerView,
+    onTogglePictureInPicturePlayback: () => { void togglePlay(); },
+    onExitPictureInPicture: () => { void togglePictureInPicture(); },
     onOpenTask: reopenMediaProcessingTask,
     onCancelTask: cancelMediaProcessingTask,
     onDismissTask: () => setMediaProcessingTask(null),

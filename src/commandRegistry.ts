@@ -128,6 +128,8 @@ export type CommandRegistryContext = {
   toggleMute: () => void;
   toggleFullscreen: () => void;
   togglePictureInPicture: () => void;
+  /** 回到播放器视图：画中画小窗与投屏会话共用这条出口（画面在别处时的"回去看"）。 */
+  openPlayerView: () => void;
   rotateVideoClockwise: () => void;
   openCurrentVideoTags: () => void;
   openCurrentVideoRating: () => void;
@@ -455,6 +457,18 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => context.togglePictureInPicture(),
   });
   add({ id: "player.rotate", title: "旋转画面", group: "播放器", keywords: ["rotate", "xuanzhuan"], disabledReason: videoDisabled, run: () => context.rotateVideoClockwise() });
+  add({
+    id: "player.returnToPlayer",
+    title: "返回播放器",
+    group: "播放器",
+    keywords: ["player", "back", "fanhui", "bofangqi", "fanhuibofangqi", "huidaobofangqi", "返回播放器", "回到播放器"],
+    hint: videoHint,
+    // 已经在播放器视图就没有"回去"可言；后台任务里的画中画行与这条命令同源，守卫必须一致。
+    disabledReason: hasCurrentVideo
+      ? (activeView === "player" ? "已经在播放器视图" : undefined)
+      : needsVideoReason,
+    run: () => context.openPlayerView(),
+  });
   add({ id: "player.cinema", title: "影院模式", group: "播放器", keywords: ["cinema", "yingyuan"], hint: isCinemaMode ? "已开启" : "已关闭", disabledReason: videoDisabled, run: () => context.toggleCinemaMode() });
   add({ id: "player.privacy", title: "隐私模式", group: "播放器", keywords: ["privacy", "yinsi"], hint: isPrivacyMode ? "已开启" : "已关闭", disabledReason: videoDisabled, run: () => context.togglePrivacyMode() });
   add({ id: "player.theme", title: theme === "dark" ? "切换到浅色主题" : "切换到深色主题", group: "播放器", keywords: ["theme", "zhuti", "dark", "light"], run: () => context.toggleTheme() });

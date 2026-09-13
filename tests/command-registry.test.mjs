@@ -105,6 +105,7 @@ function createHarness(overrides = {}) {
     toggleMute: record("toggleMute"),
     toggleFullscreen: record("toggleFullscreen"),
     togglePictureInPicture: record("togglePictureInPicture"),
+    openPlayerView: record("openPlayerView"),
     rotateVideoClockwise: record("rotateVideoClockwise"),
     openCurrentVideoTags: record("openCurrentVideoTags"),
     openCurrentVideoRating: record("openCurrentVideoRating"),
@@ -345,6 +346,28 @@ test("picture-in-picture command follows the live pip state", () => {
   const active = new Map(createAppCommands(createHarness({ ...withVideo, isPictureInPicture: true }).context).map((command) => [command.id, command]));
   assert.equal(active.get("player.pip").title, "退出画中画");
   assert.equal(active.get("player.pip").hint, "正在画中画窗口播放");
+});
+
+test("return-to-player command guards the video and the current view", () => {
+  // 后台任务里的画中画行给的就是这个出口，命令面板必须同源、同守卫。
+  const noVideo = createHarness();
+  const noVideoById = new Map(createAppCommands(noVideo.context).map((command) => [command.id, command]));
+  assert.equal(noVideoById.get("player.returnToPlayer").disabledReason, "先打开一部影片");
+  noVideo.run("player.returnToPlayer");
+  assert.deepEqual(noVideo.calls, []);
+
+  const alreadyThere = createHarness({ ...withVideo, activeView: "player", isPictureInPicture: true });
+  const alreadyThereById = new Map(createAppCommands(alreadyThere.context).map((command) => [command.id, command]));
+  assert.equal(alreadyThereById.get("player.returnToPlayer").disabledReason, "已经在播放器视图");
+  alreadyThere.run("player.returnToPlayer");
+  assert.deepEqual(alreadyThere.calls, []);
+
+  const fromHome = createHarness({ ...withVideo, activeView: "home", isPictureInPicture: true });
+  const fromHomeById = new Map(createAppCommands(fromHome.context).map((command) => [command.id, command]));
+  assert.equal(fromHomeById.get("player.returnToPlayer").disabledReason, undefined);
+  assert.equal(fromHomeById.get("player.returnToPlayer").hint, "第 03 集.mkv");
+  fromHome.run("player.returnToPlayer");
+  assert.deepEqual(fromHome.calls, [["openPlayerView"]]);
 });
 
 test("copy-actor command follows the current video's actor data", () => {

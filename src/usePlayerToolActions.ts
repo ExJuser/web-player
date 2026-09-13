@@ -86,7 +86,8 @@ export function usePlayerToolActions({
         await element.requestPictureInPicture();
       }
     } catch {
-      setMessage("无法进入画中画模式");
+      // 退出失败时小窗还在，提示不能再说"无法进入"：后台任务行的"退出画中画"也走这条。
+      setMessage(document.pictureInPictureElement ? "无法退出画中画模式" : "无法进入画中画模式");
     }
   }, [setMessage, videoRef]);
 
