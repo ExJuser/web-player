@@ -1,4 +1,4 @@
-import { Settings2, Trash2 } from "lucide-react";
+import { RefreshCw, Settings2, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { ControlSelect } from "./ControlSelect";
@@ -8,6 +8,9 @@ type PlaybackSourceChoice = "compatible" | "original";
 
 type PlayerOptionControlsProps = {
   hasCompatibleMedia: boolean;
+  compatibleMediaAction: { visible: boolean; disabled: boolean; canCreate: boolean; label: string };
+  compatibleMediaNote: string;
+  isCompatibleMediaBusy: boolean;
   hasCurrentVideo: boolean;
   holdPlaybackRate: number;
   holdRateOptions: Array<{ value: number; label: string }>;
@@ -24,6 +27,7 @@ type PlayerOptionControlsProps = {
   onChangeSeekStep: (step: number) => void;
   onChangeSourceChoice: (choice: PlaybackSourceChoice) => void;
   onDeleteCompatibleMedia: () => void;
+  onCreateCompatibleMedia: () => void;
   onChangeSubtitleStyle: (style: SubtitleStylePreferences) => void;
 };
 
@@ -49,6 +53,9 @@ const subtitleFontWeightOptions: Array<{ value: SubtitleStylePreferences["fontWe
 
 export function PlayerOptionControls({
   hasCompatibleMedia,
+  compatibleMediaAction,
+  compatibleMediaNote,
+  isCompatibleMediaBusy,
   hasCurrentVideo,
   holdPlaybackRate,
   holdRateOptions,
@@ -65,6 +72,7 @@ export function PlayerOptionControls({
   onChangeSeekStep,
   onChangeSourceChoice,
   onDeleteCompatibleMedia,
+  onCreateCompatibleMedia,
   onChangeSubtitleStyle,
 }: PlayerOptionControlsProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -105,6 +113,24 @@ export function PlayerOptionControls({
         <div className="player-options-popover" role="dialog" aria-label="更多播放设置">
           <strong>播放设置</strong>
           <div className="player-options-grid">
+            {!hasCompatibleMedia && compatibleMediaAction.visible ? (
+              <div className="player-compatible-create">
+                <span className="player-compatible-create-note">{compatibleMediaNote}</span>
+                {compatibleMediaAction.canCreate ? (
+                  <button
+                    className="secondary-button player-compatible-create-button"
+                    type="button"
+                    onClick={onCreateCompatibleMedia}
+                    disabled={!hasCurrentVideo || isCompatibleMediaBusy}
+                    title={compatibleMediaNote}
+                  >
+                    <RefreshCw size={16} aria-hidden="true" />
+                    {isCompatibleMediaBusy ? "正在生成..." : compatibleMediaAction.label || "生成兼容 MP4"}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
             {hasCompatibleMedia ? (
               <div className="player-source-setting">
                 <ControlSelect

@@ -44,6 +44,9 @@ type PlayerControlBarProps = {
   controlBarRef: Ref<HTMLDivElement>;
   castControl: ReactNode;
   currentVideoHasCompatibleMedia: boolean;
+  compatibleMediaAction: { visible: boolean; disabled: boolean; canCreate: boolean; label: string };
+  compatibleMediaNote: string;
+  isCompatibleMediaBusy: boolean;
   currentVideoHighlights: VideoHighlightSegment[];
   currentVideoHistory?: PlaybackHistory;
   currentVideoEditSegments: VideoEditSegment[];
@@ -99,6 +102,7 @@ type PlayerControlBarProps = {
   onChangeSubtitleStyle: (style: SubtitleStylePreferences) => void;
   onChangeVolume: (volume: number) => void;
   onDeleteCompatibleMedia: () => void;
+  onCreateCompatibleMedia: () => void;
   onEditHighlight: (highlight: VideoHighlightSegment) => void;
   onHideTimelinePreview: () => void;
   onGenerateMontage: () => void;
@@ -154,6 +158,9 @@ export function PlayerControlBar({
   controlBarRef,
   castControl,
   currentVideoHasCompatibleMedia,
+  compatibleMediaAction,
+  compatibleMediaNote,
+  isCompatibleMediaBusy,
   currentVideoHighlights,
   currentVideoHistory,
   currentVideoEditSegments,
@@ -211,6 +218,7 @@ export function PlayerControlBar({
   onChangeSubtitleStyle,
   onChangeVolume,
   onDeleteCompatibleMedia,
+  onCreateCompatibleMedia,
   onEditHighlight,
   onHideTimelinePreview,
   onGenerateMontage,
@@ -351,6 +359,9 @@ export function PlayerControlBar({
         <div className="control-secondary-strip">
           <PlayerOptionControls
             hasCompatibleMedia={currentVideoHasCompatibleMedia}
+            compatibleMediaAction={compatibleMediaAction}
+            compatibleMediaNote={compatibleMediaNote}
+            isCompatibleMediaBusy={isCompatibleMediaBusy}
             hasCurrentVideo={hasCurrentVideo}
             holdPlaybackRate={holdPlaybackRate}
             holdRateOptions={holdRateOptions}
@@ -368,6 +379,7 @@ export function PlayerControlBar({
             onChangeSourceChoice={onChangeSourceChoice}
             onChangeSubtitleStyle={onChangeSubtitleStyle}
             onDeleteCompatibleMedia={onDeleteCompatibleMedia}
+            onCreateCompatibleMedia={onCreateCompatibleMedia}
           />
 
           <PlayerMediaActionControls

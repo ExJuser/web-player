@@ -8,6 +8,7 @@ import {
   createGlobalVideoId,
   findTranslatedSubtitle,
   inferMediaRootHomeMode,
+  isVideoFileEligibleForLibrary,
   normalizeMediaRoots,
   removeMediaRoot,
   resolveMediaPath,
@@ -216,6 +217,35 @@ test("browser media root without localPath is reported as needsAccess", async ()
 
   assert.equal(result.videos.length, 0);
   assert.equal(result.metadata.mediaRoots[0].status, "needsAccess");
+});
+
+test("library keeps browser-unfriendly containers visible instead of hiding them", async () => {
+  const large = 51 * 1024 * 1024;
+  for (const name of ["Movie.flv", "Movie.avi", "Movie.wmv", "Movie.FLV"]) {
+    assert.equal(isVideoFileEligibleForLibrary(name, large), true, `${name} 应当入库`);
+  }
+  // 白名单之外的格式不能被顺带放进来；小文件过滤规则也不受影响。
+  assert.equal(isVideoFileEligibleForLibrary("Movie.rmvb", large), false);
+  assert.equal(isVideoFileEligibleForLibrary("Movie.flv", 1024), false);
+
+  await withTempConfig(async ({ directory }) => {
+    const showPath = path.join(directory, "Show");
+    await mkdir(showPath, { recursive: true });
+    const flvPath = path.join(showPath, "Episode 01.flv");
+    await writeFile(flvPath, "");
+    await truncate(flvPath, 51 * 1024 * 1024);
+
+    const result = await scanConfiguredMediaRoots({
+      media: {
+        roots: [
+          { id: "anime", label: "Anime", path: directory },
+        ],
+      },
+    });
+
+    assert.deepEqual(result.videos.map((video) => video.relativePath), ["Show/Episode 01.flv"]);
+    assert.equal(result.metadata.videoCount, 1);
+  });
 });
 
 test("global media scan filters small videos and ignored video basenames", async () => {

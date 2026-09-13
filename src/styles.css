@@ -10421,6 +10421,27 @@ button {
   width: 88px;
 }
 
+/* 「生成兼容 MP4」入口：说明文案与按钮同处一列，按钮占满宽度便于点击。 */
+.player-compatible-create {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #303945;
+}
+
+.player-compatible-create-note {
+  color: #aab4c2;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.player-compatible-create-button {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  font-size: 12px;
+}
+
 .app-shell.theme-light .timeline-segment-popover,
 :root[data-theme="light"] .timeline-segment-popover,
 .app-shell.theme-light .player-options-popover,
@@ -10434,6 +10455,16 @@ button {
 .app-shell.theme-light .player-options-section-title,
 :root[data-theme="light"] .player-options-section-title {
   border-color: #dbe2ea;
+  color: #667085;
+}
+
+.app-shell.theme-light .player-compatible-create,
+:root[data-theme="light"] .player-compatible-create {
+  border-color: #dbe2ea;
+}
+
+.app-shell.theme-light .player-compatible-create-note,
+:root[data-theme="light"] .player-compatible-create-note {
   color: #667085;
 }
 

@@ -1,6 +1,6 @@
 import type { DanmakuPreferences, PlaybackMode, PlayerPreferences, PlaylistSortMode, ShortcutAction, ShortcutMap } from "./playerTypes";
 
-export const VIDEO_EXTENSIONS = new Set([".mp4", ".webm", ".ogg", ".mov", ".m4v", ".mkv"]);
+export const VIDEO_EXTENSIONS = new Set([".mp4", ".webm", ".ogg", ".mov", ".m4v", ".mkv", ".wmv", ".avi", ".flv"]);
 export const SUBTITLE_EXTENSIONS = new Set([".srt", ".vtt"]);
 export const PHOTO_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
 // PlayerDataStore 的持久化版本；服务端 sqliteStorage.mjs 的 playerStoreVersion 必须与其保持一致。

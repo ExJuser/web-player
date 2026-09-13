@@ -92,6 +92,41 @@ test("classifies MKV with MP4-compatible streams as remux recommended", () => {
   assert.equal(result.canRemux, true);
 });
 
+// .flv/.avi 里常见的就是 H.264+AAC/MP3：容器不在浏览器支持范围内，但编码本身可播，
+// 所以必须落到 remuxRecommended（无损换容器），而不是 unsupported（要转码）。
+test("classifies FLV and AVI holding H.264 as lossless remux candidates", () => {
+  const flv = classifyMediaProbe(probe({ format: "flv", audio: "aac" }), "Episode.flv");
+  const avi = classifyMediaProbe(probe({ format: "avi", audio: "mp3" }), "Episode.avi");
+
+  assert.equal(flv.playability.status, "remuxRecommended");
+  assert.equal(flv.canRemux, true);
+  assert.match(flv.playability.reason, /不能解封装/);
+  assert.equal(avi.playability.status, "remuxRecommended");
+  assert.equal(avi.canRemux, true);
+  assert.match(avi.playability.reason, /不能解封装/);
+});
+
+// MKV 在 Chromium 里通常能播（WebM 解封装器覆盖 Matroska），和 .flv/.avi 的处境不同，
+// 状态相同但文案必须分开，否则总有一种情况被说错。
+test("keeps MKV wording distinct from containers browsers cannot demux", () => {
+  const mkv = classifyMediaProbe(probe({ format: "matroska,webm" }), "Episode.mkv");
+
+  assert.equal(mkv.playability.status, "remuxRecommended");
+  assert.match(mkv.playability.reason, /不稳定/);
+  assert.doesNotMatch(mkv.playability.reason, /不能解封装/);
+});
+
+test("classifies WMV VC-1 and ASP as unsupported because the codec itself needs transcoding", () => {
+  const vc1 = classifyMediaProbe(probe({ format: "asf", video: "vc1", audio: "wmapro" }), "Episode.wmv");
+  const asp = classifyMediaProbe(probe({ format: "avi", video: "mpeg4", audio: "mp3" }), "Episode.avi");
+
+  assert.equal(vc1.playability.status, "unsupported");
+  assert.equal(vc1.canRemux, false);
+  assert.match(vc1.playability.reason, /vc1/);
+  assert.equal(asp.playability.status, "unsupported");
+  assert.equal(asp.canRemux, false);
+});
+
 test("classifies unsupported codecs that require transcoding", () => {
   const hevc = classifyMediaProbe(probe({ video: "hevc", pixFmt: "yuv420p10le" }), "Episode.mkv");
   const dts = classifyMediaProbe(probe({ audio: "dts" }), "Episode.mkv");
@@ -139,6 +174,9 @@ test("maps media content types by extension", () => {
   assert.equal(mediaContentTypeForPath("E01.ogv"), "video/ogg");
   assert.equal(mediaContentTypeForPath("E01.mov"), "video/quicktime");
   assert.equal(mediaContentTypeForPath("E01.mkv"), "video/x-matroska");
+  assert.equal(mediaContentTypeForPath("E01.wmv"), "video/x-ms-wmv");
+  assert.equal(mediaContentTypeForPath("E01.avi"), "video/x-msvideo");
+  assert.equal(mediaContentTypeForPath("E01.flv"), "video/x-flv");
   assert.equal(mediaContentTypeForPath("E01.VTT"), "text/vtt; charset=utf-8");
   assert.equal(mediaContentTypeForPath("cover.jpeg"), "image/jpeg");
   assert.equal(mediaContentTypeForPath("cover.webp"), "image/webp");

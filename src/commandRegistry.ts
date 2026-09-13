@@ -63,6 +63,9 @@ export type CommandRegistryContext = {
   canGenerateHighlightMontage: boolean;
   canRestoreWithLada: boolean;
   canDeleteCompatibleMedia: boolean;
+  /** 当前影片能否生成兼容 MP4（无损转封装，如 .flv/.avi 里其实是 H.264）。 */
+  canCreateCompatibleMedia: boolean;
+  compatibleMediaDisabledReason?: string;
   hasMediaProcessingTask: boolean;
   /**
    * 界面已不掌控、但服务端仍在进行的投屏会话（挂机投屏最常见：网页异常中断后电视还在播）。
@@ -157,6 +160,7 @@ export type CommandRegistryContext = {
   openHighlightMontage: () => void;
   openLadaRestoration: () => void;
   openCompatibleMediaDelete: () => void;
+  openCompatibleMediaCreate: () => void;
   reopenMediaProcessingTask: () => void;
 
   // —— 系统与看图 ——
@@ -205,6 +209,8 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     canGenerateHighlightMontage,
     canRestoreWithLada,
     canDeleteCompatibleMedia,
+    canCreateCompatibleMedia,
+    compatibleMediaDisabledReason,
     hasMediaProcessingTask,
     hasRatingEntry,
     hasSelectedPhotoAlbum,
@@ -530,6 +536,15 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     keywords: ["lada", "mosaic", "xiufu"],
     disabledReason: videoDisabled ?? (canRestoreWithLada ? undefined : "本机没有可用的 lada-cli"),
     run: () => context.openLadaRestoration(),
+  });
+  add({
+    id: "player.compatible.create",
+    title: "生成兼容 MP4",
+    group: "创造性输出",
+    keywords: ["compatible", "remux", "jianrong", "zhuanfengzhuang", "gf"],
+    disabledReason: videoDisabled
+      ?? (canCreateCompatibleMedia ? undefined : compatibleMediaDisabledReason ?? "当前影片不需要生成兼容 MP4"),
+    run: () => context.openCompatibleMediaCreate(),
   });
   add({
     id: "player.compatible.delete",

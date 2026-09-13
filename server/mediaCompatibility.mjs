@@ -4,6 +4,9 @@ import { hashValue } from "./hashUtils.mjs";
 import { isImageSubtitleCodec } from "./subtitleCodecUtils.mjs";
 
 const mp4FormatNames = new Set(["mov", "mp4", "m4a", "3gp", "3g2", "mj2"]);
+// 浏览器 <video> 根本不解封装的容器：WebM/Matroska 解封装器覆盖不到它们，
+// 所以「内部是 H.264」也播不了，必须换容器。按 ffprobe 报出的容器名判定，不看扩展名。
+const undemuxableContainerNames = new Set(["asf", "avi", "flv", "rm", "rmvb"]);
 const directVideoCodecs = new Set(["h264", "av1", "vp8", "vp9"]);
 const directAudioCodecs = new Set(["aac", "mp3", "opus", "vorbis"]);
 const mp4AudioCodecs = new Set(["aac", "mp3"]);
@@ -24,6 +27,9 @@ const mediaContentTypesByExtension = {
   ".ogv": "video/ogg",
   ".mov": "video/quicktime",
   ".mkv": "video/x-matroska",
+  ".wmv": "video/x-ms-wmv",
+  ".avi": "video/x-msvideo",
+  ".flv": "video/x-flv",
 };
 const compatibleMediaCacheVersion = "mp4-remux-v2";
 
@@ -211,9 +217,18 @@ export function classifyMediaProbe(rawProbe, fileName = "") {
   }
 
   if (hasMp4CompatibleStreams) {
+    // .mkv 在 Chromium 里通常能播（WebM 解封装器覆盖 Matroska），而 .flv/.avi/.wmv 是彻底不解封装，
+    // 两者状态相同但原因不同，文案不能合并成一句，否则总有一种情况是被说错的。
+    const containerUndemuxable = probe.format.names.some((name) => undemuxableContainerNames.has(name));
     return {
       probe,
-      playability: basePlayability("remuxRecommended", "编码可浏览器播放，但当前容器不稳定，建议生成兼容 MP4。", probe),
+      playability: basePlayability(
+        "remuxRecommended",
+        containerUndemuxable
+          ? "此容器浏览器不能解封装，但内部编码可播：生成兼容 MP4 只换容器，不转码。"
+          : "编码可浏览器播放，但当前容器不稳定，建议生成兼容 MP4。",
+        probe,
+      ),
       canRemux: true,
     };
   }

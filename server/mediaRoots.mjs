@@ -5,7 +5,9 @@ import { createMatchingNfoNameLookup, maxActorNfoBytes, parseVideoNfoBytes } fro
 import { hashValue } from "./hashUtils.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 
-const videoExtensions = new Set([".mp4", ".webm", ".ogg", ".mov", ".m4v", ".mkv"]);
+// `.wmv/.avi/.flv` 的容器不在浏览器支持范围内，入库只是让它们「看得见」：
+// 能不能直接播由 mediaCompatibility 按 ffprobe 结果判定（内部是 H.264 的可以无损转封装成 MP4）。
+const videoExtensions = new Set([".mp4", ".webm", ".ogg", ".mov", ".m4v", ".mkv", ".wmv", ".avi", ".flv"]);
 const subtitleExtensions = new Set([".srt", ".vtt"]);
 const photoExtensions = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
 const mediaExtensions = new Set([...videoExtensions, ...subtitleExtensions, ...photoExtensions]);
@@ -14,7 +16,9 @@ const fileOperationConcurrency = Math.min(8, Math.max(2, availableParallelism())
 let activeFileOperations = 0;
 const pendingFileOperations = [];
 const ignoredVideoBasenames = new Set(["theme_video", "trailer"]);
-const mediaScanDirectoryCacheVersion = 4;
+// 5：videoExtensions 纳入 .wmv/.avi/.flv。目录级缓存记录的是「当时按旧白名单筛出来的文件」，
+// 不 bump 会继续复用旧记录，新扩展名的文件永远扫不出来。
+const mediaScanDirectoryCacheVersion = 5;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。

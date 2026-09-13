@@ -100,6 +100,9 @@ export function useCompatibleMediaController({
           ? error.message
           : "生成兼容 MP4 失败。";
       setCompatibleMediaMessage(message);
+      // 任务弹窗在 finally 里马上关闭，失败/取消必须另找出口，否则用户只看到弹窗消失、
+      // 不知道到底成没成。失败后用同一个按钮重试即可。
+      setMessage(message);
     } finally {
       if (compatibleMediaAbortControllerRef.current === abortController) {
         compatibleMediaAbortControllerRef.current = null;

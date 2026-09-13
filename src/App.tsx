@@ -363,6 +363,7 @@ import {
   formatPlaylistVisibleCountLabel,
   getActiveSeriesOption,
   getActiveRatingPlaylistLabel,
+  getCompatibleMediaAction,
   getCurrentSeriesKey,
   getDuplicatePlaylistVideos,
   getRatingFilterLabel,
@@ -3496,6 +3497,27 @@ export default function App() {
       localConfig?.ffmpeg.ffmpeg &&
       localConfig.ffmpeg.ffprobe,
   );
+  // 「生成兼容 MP4」入口的可用性由 ffprobe 探测结果决定（remuxRecommended，或有转封装价值的
+  // direct），不是按扩展名猜；不能无损转封装的编码（VC-1/WMV3/MPEG-4 ASP 等）只解释原因，
+  // 不假装能一键处理。
+  const compatibleMediaAction = useMemo(
+    () => getCompatibleMediaAction(currentVideo, { canUseServerTools: canUseServerMediaTools }),
+    [canUseServerMediaTools, currentVideo],
+  );
+  const compatibleMediaDisabledReason = !currentVideo
+    ? "请先选择影片。"
+    : !canUseServerMediaTools
+      ? "需要本机路径与 ffmpeg/ffprobe 才能生成兼容 MP4。"
+      : currentVideo.playability?.compatibleUrl
+        ? "当前影片已经使用兼容 MP4。"
+        : currentVideo.playability?.reason || "当前影片不需要生成兼容 MP4。";
+  // direct + canRemux 是「能播但索引/时间戳可能有问题」的修复场景，和「容器根本不能播」不是
+  // 同一件事，说明文案要分开；其余情况直接用探测出的一句话原因。
+  const compatibleMediaNote = compatibleMediaAction.canCreate
+    ? currentVideo?.playability?.status === "direct"
+      ? "文件可以直接播放，但时间戳或索引可能让拖动、投屏进度不准：重新封装一次即可修复。"
+      : currentVideo?.playability?.reason || "生成兼容 MP4 只换容器，不转码、不掉画质。"
+    : compatibleMediaDisabledReason;
   const highlightMontageDisabledReason = mediaProcessingTask
     ? "已有影片处理任务正在运行。"
     : !currentVideo
@@ -6696,6 +6718,19 @@ export default function App() {
     });
   }, [currentMediaRootId, currentVideo, isDeletingCompatibleMedia]);
 
+  const openCompatibleMediaCreateConfirm = useCallback(() => {
+    if (!currentVideo || !currentMediaRootId || !compatibleMediaAction.canCreate) return;
+    // 已有生成任务在进行时不再叠一个确认弹窗（controller 同一时间只跑一个）。
+    if (compatibleMediaVideoId) return;
+    setCompatibleMediaConfirm({
+      label: compatibleMediaAction.label || "生成兼容 MP4",
+      rootId: currentMediaRootId,
+      relativePath: currentVideo.relativePath,
+      videoId: currentVideo.id,
+      videoName: currentVideo.name,
+    });
+  }, [compatibleMediaAction.canCreate, compatibleMediaAction.label, compatibleMediaVideoId, currentMediaRootId, currentVideo]);
+
   const openHighlightMontageConfirm = useCallback(() => {
     if (!currentVideo || !currentMediaRootId || !canGenerateHighlightMontage) return;
     const summary = summarizeVideoEditSegments(currentVideoEditSegments);
@@ -8199,6 +8234,8 @@ export default function App() {
     canGenerateHighlightMontage,
     canRestoreWithLada,
     canDeleteCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl) && !isDeletingCompatibleMedia,
+    canCreateCompatibleMedia: compatibleMediaAction.canCreate && !compatibleMediaVideoId,
+    compatibleMediaDisabledReason,
     hasMediaProcessingTask: Boolean(mediaProcessingTask),
     detachedCastSessions: detachedCastCommands,
     stopDetachedCast: (sessionId: string) => { void castSessionsMonitor.stopSession(sessionId); },
@@ -8278,6 +8315,7 @@ export default function App() {
     openHighlightMontage: openHighlightMontageConfirm,
     openLadaRestoration: () => { void openLadaRestorationConfirm(); },
     openCompatibleMediaDelete: openCompatibleMediaDeleteConfirm,
+    openCompatibleMediaCreate: openCompatibleMediaCreateConfirm,
     reopenMediaProcessingTask,
     openShortcutDialog: toggleShortcutDialog,
     openCacheStatusDialog,
@@ -8960,6 +8998,9 @@ export default function App() {
               />
             }
             currentVideoHasCompatibleMedia={currentVideoHasCompatibleMedia}
+            compatibleMediaAction={compatibleMediaAction}
+            compatibleMediaNote={compatibleMediaNote}
+            isCompatibleMediaBusy={Boolean(compatibleMediaVideoId)}
             currentVideoHighlights={currentVideoHighlights}
             currentVideoHistory={currentVideo ? progressStore[currentVideo.id]?.history : undefined}
             currentVideoEditSegments={currentVideoEditSegments}
@@ -9025,6 +9066,7 @@ export default function App() {
             onChangeSubtitleStyle={updateSubtitleStyle}
             onChangeVolume={changePlaybackVolume}
             onDeleteCompatibleMedia={openCompatibleMediaDeleteConfirm}
+            onCreateCompatibleMedia={openCompatibleMediaCreateConfirm}
             onEditHighlight={editCurrentHighEnergySegment}
             onHideTimelinePreview={hideTimelinePreview}
             onGenerateMontage={openHighlightMontageConfirm}
