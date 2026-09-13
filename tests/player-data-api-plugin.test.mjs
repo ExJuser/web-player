@@ -460,7 +460,7 @@ test("库外文件清理：扫描后有清单，prepare 后的删除会真的删
   assert.equal(byPath.has("keep-me.mp4"), false, "0 字节视频是被过滤的小文件，不是可删条目");
   assert.equal(byPath.get("old.rar").selectable, true);
   assert.equal(byPath.get("behind the scenes/shot.jpg").selectionRisk, "low");
-  assert.equal(byPath.get("behind the scenes/shot.jpg").previewable, false, "图片不承诺试看");
+  assert.equal(byPath.get("behind the scenes/shot.jpg").previewable, true, "常见图片可就地预览");
 
   // 空筛选结果：给出可读错误，而不是返回一个删不了任何东西的确认
   const emptyPrepare = await requestJson(cleanupFixture.middleware, {

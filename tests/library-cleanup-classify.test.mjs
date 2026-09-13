@@ -227,11 +227,12 @@ test("normalizeCleanupRelativePath 吃掉分隔符差异", () => {
   assert.equal(normalizeCleanupRelativePath(""), "");
 });
 
-test("canPreviewCleanupEntry 只对白名单视频为真", () => {
+test("canPreviewCleanupEntry 支持白名单视频和常见图片", () => {
   assert.equal(canPreviewCleanupEntry({ name: "clip.mp4" }), true);
   assert.equal(canPreviewCleanupEntry({ name: "clip.MKV" }), true);
   assert.equal(canPreviewCleanupEntry({ name: "clip.rmvb" }), false);
-  assert.equal(canPreviewCleanupEntry({ name: "cover.jpg" }), false);
+  assert.equal(canPreviewCleanupEntry({ name: "cover.jpg" }), true);
+  assert.equal(canPreviewCleanupEntry({ name: "cover.tif" }), false);
   assert.equal(canPreviewCleanupEntry({ name: "pack.rar" }), false);
 });
 

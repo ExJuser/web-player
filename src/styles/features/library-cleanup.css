@@ -439,9 +439,15 @@
   overflow: hidden;
 }
 
-.library-cleanup-preview-video {
+.library-cleanup-preview-video,
+.library-cleanup-preview-image {
   width: 100%;
   max-height: 240px;
+}
+
+.library-cleanup-preview-image {
+  height: 240px;
+  object-fit: contain;
 }
 
 .library-cleanup-preview-notice {

@@ -45,6 +45,7 @@ export function classifyOutOfLibraryEntry(input: {
   size?: number;
 }): { category: string; selectionRisk: CleanupSelectionRisk };
 export function canPreviewCleanupEntry(input: { name?: string }): boolean;
+export function getCleanupPreviewKind(input: { name?: string }): "video" | "image" | null;
 export function summarizeOutOfLibraryEntries(entries: Array<{
   category?: string;
   selectionRisk?: string;

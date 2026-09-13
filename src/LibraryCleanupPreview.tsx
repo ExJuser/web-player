@@ -12,6 +12,7 @@ import {
 } from "./libraryCleanup";
 import type { MediaProbeResponse } from "./appTypes";
 import type { VideoPlayability } from "./playerTypes";
+import { getCleanupPreviewKind } from "./libraryCleanupCore.mjs";
 
 type LibraryCleanupPreviewProps = {
   item: CleanupItem | null;
@@ -28,11 +29,11 @@ function encodeCleanupMediaUrl(rootId: string, relativePath: string) {
 }
 
 /**
- * 就地试看。
+ * 就地预览。
  *
- * 可播性**不按扩展名猜**：首次试看按需调用 /api/media/probe（单文件、结果进 media_probe_cache），
+ * 视频可播性**不按扩展名猜**：首次试看按需调用 /api/media/probe（单文件、结果进 media_probe_cache），
  * 按返回的 containerUndemuxable / unsupported / canRemux 给文案，口径与播放器画面区提示卡一致。
- * 只有白名单内的小视频能试看——/api/media 与 /api/media/probe 本来就不接受其他后缀。
+ * 常见图片直接复用 /api/media 显示，不做无意义的 ffprobe。
  */
 export function LibraryCleanupPreview({ item, onCopyPath }: LibraryCleanupPreviewProps) {
   const [playability, setPlayability] = useState<VideoPlayability | null>(null);
@@ -45,7 +46,7 @@ export function LibraryCleanupPreview({ item, onCopyPath }: LibraryCleanupPrevie
     setPlayability(null);
     setProbeError(null);
     setMediaError(false);
-    if (!item || !item.previewable) {
+    if (!item || getCleanupPreviewKind({ name: item.name }) !== "video") {
       setIsProbing(false);
       return undefined;
     }
@@ -72,29 +73,38 @@ export function LibraryCleanupPreview({ item, onCopyPath }: LibraryCleanupPrevie
 
   if (!item) {
     return (
-      <aside className="library-cleanup-preview" aria-label="试看">
+      <aside className="library-cleanup-preview" aria-label="预览">
         <div className="library-cleanup-preview-empty">
           <Film size={28} aria-hidden="true" />
-          <strong>选择左侧的「试看」开始预览</strong>
-          <span>只有媒体库白名单内的小视频能就地预览；其他文件只提供复制路径。</span>
+          <strong>选择左侧的预览按钮查看文件</strong>
+          <span>支持媒体库白名单内的视频和常见图片；其他文件只提供复制路径。</span>
         </div>
       </aside>
     );
   }
 
   const usablePlayability = isUsableCachedPlayability(playability) ? playability : null;
+  const previewKind = getCleanupPreviewKind({ name: item.name });
   const isUndemuxable = usablePlayability?.containerUndemuxable === true;
   const isUnsupported = usablePlayability?.status === "unsupported";
   const canRemux = usablePlayability?.canRemux === true;
 
   return (
-    <aside className="library-cleanup-preview" aria-label="试看">
+    <aside className="library-cleanup-preview" aria-label="预览">
       <div className="library-cleanup-preview-head">
         <strong title={item.relativePath}>{item.name}</strong>
         <span className="library-cleanup-badge">{cleanupCategoryLabel(item.category)}</span>
       </div>
       <div className="library-cleanup-preview-stage">
-        {item.previewable && !isUndemuxable ? (
+        {previewKind === "image" && !mediaError ? (
+          <img
+            key={`${item.rootId}|${item.relativePath}`}
+            className="library-cleanup-preview-image"
+            src={encodeCleanupMediaUrl(item.rootId, item.relativePath)}
+            alt={item.name}
+            onError={() => setMediaError(true)}
+          />
+        ) : previewKind === "video" && !isUndemuxable && !mediaError ? (
           <video
             key={`${item.rootId}|${item.relativePath}`}
             className="library-cleanup-preview-video"
@@ -127,16 +137,16 @@ export function LibraryCleanupPreview({ item, onCopyPath }: LibraryCleanupPrevie
                 <span>这个文件的编码可能无法在浏览器里解码。</span>
                 <span className="library-cleanup-preview-hint">如果本机有硬解，播放器里仍可能播放；试看面板只能给出复制路径。</span>
               </>
-            ) : !item.previewable ? (
+            ) : previewKind === null ? (
               <>
                 <Film size={18} aria-hidden="true" />
-                <span>这个格式不在试看范围内（媒体库与试看入口只支持白名单视频格式）。</span>
+                <span>这个格式不在预览范围内。</span>
               </>
             ) : mediaError ? (
               <>
                 <TriangleAlert size={18} aria-hidden="true" />
-                <span>浏览器无法播放这个文件。</span>
-                <span className="library-cleanup-preview-hint">可能是容器或编码不受支持，请确认后再清理。</span>
+                <span>浏览器无法显示这个文件。</span>
+                <span className="library-cleanup-preview-hint">文件可能已损坏，或浏览器不支持它的实际编码，请确认后再清理。</span>
               </>
             ) : null}
           </div>
@@ -157,7 +167,7 @@ export function LibraryCleanupPreview({ item, onCopyPath }: LibraryCleanupPrevie
         复制路径
       </button>
       <p className="library-cleanup-preview-footnote">
-        试看不会写播放进度、不进播放队列、也不写刷片曝光。
+        预览不会写播放进度、不进播放队列、也不写刷片曝光。
       </p>
     </aside>
   );

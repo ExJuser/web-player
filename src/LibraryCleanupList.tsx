@@ -1,4 +1,4 @@
-import { Eye, FileQuestion, Play } from "lucide-react";
+import { Eye, FileQuestion, Images, Play } from "lucide-react";
 
 import { PlaylistPagination } from "./PlaylistPagination";
 import {
@@ -9,6 +9,7 @@ import {
   type CleanupItem,
 } from "./libraryCleanup";
 import type { CleanupRootSummary } from "./libraryCleanup";
+import { getCleanupPreviewKind } from "./libraryCleanupCore.mjs";
 
 type LibraryCleanupListProps = {
   items: CleanupItem[];
@@ -69,6 +70,7 @@ export function LibraryCleanupList({
         {items.map((item) => {
           const key = itemKey(item);
           const selected = isItemSelected(item) || selectedKeys.has(key);
+          const previewKind = getCleanupPreviewKind({ name: item.name });
           return (
             <div
               key={key}
@@ -107,11 +109,11 @@ export function LibraryCleanupList({
                   <button
                     className="icon-button library-cleanup-preview-button"
                     type="button"
-                    title="就地试看"
-                    aria-label={`试看 ${item.name}`}
+                    title="就地预览"
+                    aria-label={`预览 ${item.name}`}
                     onClick={() => onPreview(item)}
                   >
-                    {previewKey === key ? <Eye size={16} /> : <Play size={16} />}
+                    {previewKey === key ? <Eye size={16} /> : previewKind === "image" ? <Images size={16} /> : <Play size={16} />}
                   </button>
                 ) : null}
                 <button

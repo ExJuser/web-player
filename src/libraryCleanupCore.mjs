@@ -75,6 +75,8 @@ export const CLEANUP_EXTRAS_DIRECTORY_NAMES = Object.freeze([
 ]);
 
 const videoExtensionSet = new Set(CLEANUP_VIDEO_EXTENSIONS);
+// 与 /api/media 的 photoExtensions 保持一致；TIF 虽会列入清理清单，但不承诺浏览器可直接显示。
+const previewImageExtensionSet = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
 const otherVideoExtensionSet = new Set(CLEANUP_OTHER_VIDEO_EXTENSIONS);
 const archiveExtensionSet = new Set(CLEANUP_ARCHIVE_EXTENSIONS);
 const tempDownloadExtensionSet = new Set(CLEANUP_TEMP_DOWNLOAD_EXTENSIONS);
@@ -355,9 +357,16 @@ export function classifyOutOfLibraryEntry({ name, relativePath, size } = {}) {
   return { category: "other", selectionRisk: "medium" };
 }
 
-/** 试看：只有白名单内的小视频能用既有 /api/media 与 /api/media/probe 入口。 */
+/** 就地预览：视频与浏览器可显示的常见图片都复用既有 /api/media 入口。 */
 export function canPreviewCleanupEntry({ name } = {}) {
-  return videoExtensionSet.has(extensionOf(basenameOf(name || "")));
+  return getCleanupPreviewKind({ name }) !== null;
+}
+
+export function getCleanupPreviewKind({ name } = {}) {
+  const extension = extensionOf(basenameOf(name || ""));
+  if (videoExtensionSet.has(extension)) return "video";
+  if (previewImageExtensionSet.has(extension)) return "image";
+  return null;
 }
 
 /**
