@@ -22,6 +22,7 @@ type UseCompatibleMediaControllerOptions = {
   compatibleMediaVideoId: string | null;
   isDeletingCompatibleMedia: boolean;
   removeVideoCompatibleMediaUrl: (videoId: string) => void;
+  prepareCompatibleMediaPlaybackSwitch: (videoId: string) => void;
   setCompatibleMediaConfirm: Dispatch<SetStateAction<CompatibleMediaConfirmState | null>>;
   setCompatibleMediaDeleteConfirm: Dispatch<SetStateAction<CompatibleMediaDeleteConfirmState | null>>;
   setCompatibleMediaMessage: Dispatch<SetStateAction<string>>;
@@ -40,6 +41,7 @@ export function useCompatibleMediaController({
   compatibleMediaVideoId,
   isDeletingCompatibleMedia,
   removeVideoCompatibleMediaUrl,
+  prepareCompatibleMediaPlaybackSwitch,
   setCompatibleMediaConfirm,
   setCompatibleMediaDeleteConfirm,
   setCompatibleMediaMessage,
@@ -58,9 +60,14 @@ export function useCompatibleMediaController({
     setCompatibleMediaVideoId(compatibleMediaConfirm.videoId);
     setCompatibleMediaTask({
       label: compatibleMediaConfirm.label,
+      rootId: compatibleMediaConfirm.rootId,
+      relativePath: compatibleMediaConfirm.relativePath,
+      videoId: compatibleMediaConfirm.videoId,
       videoName: compatibleMediaConfirm.videoName,
-      progress: 0,
+      progress: null,
       status: "正在准备生成任务...",
+      state: "running",
+      isDialogOpen: true,
     });
     setCompatibleMediaMessage(`正在${compatibleMediaConfirm.label}...`);
     const abortController = new AbortController();
@@ -76,7 +83,7 @@ export function useCompatibleMediaController({
         }),
       }, (event) => {
         if (event.type === "progress") {
-          const nextProgress = clamp(Number(event.percent) || 0, 0, 100);
+          const nextProgress = Number.isFinite(Number(event.percent)) ? clamp(Number(event.percent), 0, 100) : null;
           setCompatibleMediaTask((current) => current
             ? { ...current, progress: nextProgress, status: event.message || current.status }
             : current);
@@ -89,31 +96,45 @@ export function useCompatibleMediaController({
       });
       const result = remuxResult as CompatibleRemuxResponse | null;
       if (!result) throw new Error("生成兼容 MP4 未返回结果。");
+      prepareCompatibleMediaPlaybackSwitch(compatibleMediaConfirm.videoId);
       updateVideoPlayability(compatibleMediaConfirm.videoId, result.playability);
       setPlaybackSourceChoices((previous) => ({ ...previous, [compatibleMediaConfirm.videoId]: "compatible" }));
       setCompatibleMediaMessage("已生成兼容 MP4，播放器将优先使用兼容版本。");
       setMessage("已生成兼容 MP4。");
+      setCompatibleMediaTask((current) => current ? {
+        ...current,
+        progress: 100,
+        status: "已生成兼容 MP4，播放器已优先使用兼容版本。",
+        state: "completed",
+        isDialogOpen: false,
+      } : current);
     } catch (error) {
-      const message = abortController.signal.aborted
+      const cancelled = abortController.signal.aborted;
+      const message = cancelled
         ? "已取消生成兼容 MP4。"
         : error instanceof Error
           ? error.message
           : "生成兼容 MP4 失败。";
       setCompatibleMediaMessage(message);
-      // 任务弹窗在 finally 里马上关闭，失败/取消必须另找出口，否则用户只看到弹窗消失、
-      // 不知道到底成没成。失败后用同一个按钮重试即可。
+      // 失败/取消任务留在后台任务卡片里，用户可以查看原因并按原参数重试。
       setMessage(message);
+      setCompatibleMediaTask((current) => current ? {
+        ...current,
+        status: message,
+        state: cancelled ? "cancelled" : "failed",
+        isDialogOpen: false,
+      } : current);
     } finally {
       if (compatibleMediaAbortControllerRef.current === abortController) {
         compatibleMediaAbortControllerRef.current = null;
       }
       setCompatibleMediaVideoId(null);
-      setCompatibleMediaTask(null);
     }
   }, [
     compatibleMediaAbortControllerRef,
     compatibleMediaConfirm,
     compatibleMediaVideoId,
+    prepareCompatibleMediaPlaybackSwitch,
     setCompatibleMediaConfirm,
     setCompatibleMediaMessage,
     setCompatibleMediaTask,
@@ -127,7 +148,7 @@ export function useCompatibleMediaController({
     if (!compatibleMediaDeleteConfirm || isDeletingCompatibleMedia) return;
 
     setIsDeletingCompatibleMedia(true);
-    setCompatibleMediaMessage("正在删除修复版本...");
+    setCompatibleMediaMessage("正在删除兼容版本...");
     try {
       await fetchJson<CompatibleMediaDeleteResponse>("/api/media/compatible", {
         method: "DELETE",
@@ -139,10 +160,10 @@ export function useCompatibleMediaController({
       removeVideoCompatibleMediaUrl(compatibleMediaDeleteConfirm.videoId);
       setPlaybackSourceChoices((previous) => ({ ...previous, [compatibleMediaDeleteConfirm.videoId]: "original" }));
       setCompatibleMediaDeleteConfirm(null);
-      setCompatibleMediaMessage("已删除修复版本，播放器已切回原版。");
-      setMessage("已删除修复版本。");
+      setCompatibleMediaMessage("已删除兼容版本，播放器已切回原版。");
+      setMessage("已删除兼容版本。");
     } catch (error) {
-      setCompatibleMediaMessage(error instanceof Error ? error.message : "删除修复版本失败。");
+      setCompatibleMediaMessage(error instanceof Error ? error.message : "删除兼容版本失败。");
     } finally {
       setIsDeletingCompatibleMedia(false);
     }
@@ -159,7 +180,7 @@ export function useCompatibleMediaController({
 
   const cancelCompatibleMediaGeneration = useCallback(() => {
     compatibleMediaAbortControllerRef.current?.abort();
-    setCompatibleMediaTask((current) => current ? { ...current, status: "正在取消生成任务..." } : current);
+    setCompatibleMediaTask((current) => current ? { ...current, state: "cancelling", status: "正在取消生成任务..." } : current);
     setCompatibleMediaMessage("正在取消生成兼容 MP4...");
   }, [compatibleMediaAbortControllerRef, setCompatibleMediaMessage, setCompatibleMediaTask]);
 

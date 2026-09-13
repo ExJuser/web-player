@@ -19,9 +19,14 @@ export type CompatibleMediaDeleteConfirmState = {
 
 export type CompatibleMediaTaskState = {
   label: string;
+  rootId: string;
+  relativePath: string;
+  videoId: string;
   videoName: string;
-  progress: number;
+  progress: number | null;
   status: string;
+  state: "running" | "cancelling" | "completed" | "failed" | "cancelled";
+  isDialogOpen: boolean;
 };
 
 type CompatibleMediaDialogsProps = {
@@ -33,6 +38,7 @@ type CompatibleMediaDialogsProps = {
   onCloseConfirm: () => void;
   onCreate: () => void;
   onCancelTask: () => void;
+  onRunInBackground: () => void;
   onCloseDeleteConfirm: () => void;
   onDelete: () => void;
 };
@@ -46,6 +52,7 @@ export function CompatibleMediaDialogs({
   onCloseConfirm,
   onCreate,
   onCancelTask,
+  onRunInBackground,
   onCloseDeleteConfirm,
   onDelete,
 }: CompatibleMediaDialogsProps) {
@@ -64,11 +71,11 @@ export function CompatibleMediaDialogs({
             </div>
             <div className="dialog-copy">
               <h2 id="compatible-media-confirm-title">{confirm.label}？</h2>
-              <p id="compatible-media-confirm-description">播放器会用 ffmpeg 复制原视频和音频流，重新写入 MP4 封装、索引和 faststart 信息，不会转码、不会降低画质，也不会覆盖原文件。</p>
+              <p id="compatible-media-confirm-description">播放器会用 ffmpeg 保留第一条视频轨和第一条音轨，重新写入 MP4 封装、索引和 faststart 信息，不会转码、不会降低画质，也不会覆盖原文件。</p>
             </div>
             <div className="compatible-media-dialog-file">
               <strong>{confirm.videoName}</strong>
-              <span>输出会保存到项目本地缓存目录，耗时主要取决于文件大小和磁盘速度。</span>
+              <span>输出会保存到项目本地缓存目录；多音轨、内封字幕和章节仍请使用原版。</span>
             </div>
             <div className="dialog-actions">
               <button className="secondary-button" type="button" onClick={onCloseConfirm} data-dialog-initial-focus>
@@ -82,7 +89,7 @@ export function CompatibleMediaDialogs({
         </> : null}
       </ModalDialog>
       <ModalDialog
-        open={Boolean(task)}
+        open={Boolean(task?.isDialogOpen)}
         labelledBy="compatible-media-title"
         describedBy="compatible-media-description"
         onClose={onCancelTask}
@@ -95,22 +102,27 @@ export function CompatibleMediaDialogs({
             </div>
             <div className="dialog-copy">
               <h2 id="compatible-media-title">{task.label}</h2>
-              <p id="compatible-media-description">正在生成本地缓存文件，完成后播放器会自动优先使用修复版本。</p>
+              <p id="compatible-media-description">正在生成本地缓存文件，完成后播放器会自动优先使用兼容版本。</p>
             </div>
             <div className="compatible-media-dialog-file">
               <strong>{task.videoName}</strong>
               <span>{task.status}</span>
             </div>
-            <div className="compatible-media-progress" aria-label={`生成进度 ${Math.round(task.progress)}%`}>
-              <div className="compatible-media-progress-track">
-                <span style={{ width: `${task.progress}%` }} />
+            {task.progress === null ? (
+              <div className="compatible-media-progress"><small>源文件时长未知，按已写入数据持续处理</small></div>
+            ) : (
+              <div className="compatible-media-progress" aria-label={`生成进度 ${Math.round(task.progress)}%`}>
+                <div className="compatible-media-progress-track">
+                  <span style={{ width: `${task.progress}%` }} />
+                </div>
+                <small>{Math.round(task.progress)}%</small>
               </div>
-              <small>{Math.round(task.progress)}%</small>
-            </div>
+            )}
             <div className="dialog-actions">
-              <button className="secondary-button" type="button" onClick={onCancelTask} data-dialog-initial-focus>
-                取消生成
+              <button className="secondary-button" type="button" onClick={onCancelTask} disabled={task.state === "cancelling"} data-dialog-initial-focus>
+                {task.state === "cancelling" ? "正在取消" : "取消生成"}
               </button>
+              <button className="primary-button" type="button" onClick={onRunInBackground}>后台运行</button>
             </div>
         </> : null}
       </ModalDialog>
@@ -128,12 +140,12 @@ export function CompatibleMediaDialogs({
               <Trash2 size={28} />
             </div>
             <div className="dialog-copy">
-              <h2 id="compatible-media-delete-title">删除修复版？</h2>
-              <p id="compatible-media-delete-description">只会删除项目本地缓存目录里的修复 MP4，不会删除原视频。删除后播放器会切回原版。</p>
+              <h2 id="compatible-media-delete-title">删除兼容版？</h2>
+              <p id="compatible-media-delete-description">只会删除项目本地缓存目录里的兼容 MP4，不会删除原视频。删除后播放器会切回原版。</p>
             </div>
             <div className="delete-file-preview">
               <strong>{deleteConfirm.videoName}</strong>
-              <span>{message || "修复版可重新生成。"}</span>
+              <span>{message || "兼容版可重新生成。"}</span>
             </div>
             <div className="dialog-actions">
               <button className="secondary-button" type="button" onClick={onCloseDeleteConfirm} disabled={isDeleting} data-dialog-initial-focus>
@@ -141,7 +153,7 @@ export function CompatibleMediaDialogs({
               </button>
               <button className="danger-button" type="button" onClick={onDelete} disabled={isDeleting}>
                 <Trash2 size={18} />
-                {isDeleting ? "删除中..." : "删除修复版"}
+                {isDeleting ? "删除中..." : "删除兼容版"}
               </button>
             </div>
         </> : null}

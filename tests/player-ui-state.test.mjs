@@ -135,7 +135,7 @@ test("creates video metadata titles from display rows", () => {
   );
 });
 
-test("compatible media action is enabled only for server remux candidates", () => {
+test("compatible media action is enabled for remux candidates with server file access", () => {
   assert.deepEqual(
     uiState.getCompatibleMediaAction(
       {
@@ -150,6 +150,17 @@ test("compatible media action is enabled only for server remux candidates", () =
       canCreate: true,
       label: "生成兼容 MP4",
     },
+  );
+
+  assert.equal(
+    uiState.getCompatibleMediaAction(
+      {
+        playbackSource: "browser",
+        playability: { status: "remuxRecommended", reason: "建议转封装" },
+      },
+      { canUseServerTools: true },
+    ).canCreate,
+    true,
   );
 
   assert.equal(

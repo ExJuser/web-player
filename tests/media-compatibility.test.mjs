@@ -4,11 +4,13 @@ import {
   classifyMediaProbe,
   createCompatibleMediaCacheId,
   createCompatibleRemuxArgs,
+  createCompatibleRemuxTimeoutMs,
   createNeedsLocalPathPlayability,
   mediaContentTypeForPath,
+  remuxCompatibleMedia,
 } from "../server/mediaCompatibility.mjs";
 import { scanMediaRoot } from "../server/mediaRoots.mjs";
-import { mkdir, truncate, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -178,6 +180,62 @@ test("compatible remux regenerates a clean MP4 timeline without transcoding", ()
   assert.equal(args.includes("90000"), true);
   assert.equal(args.includes("-map_metadata"), true);
   assert.equal(args.includes("-map_chapters"), true);
+});
+
+test("compatible remux timeout grows for large source files", () => {
+  assert.equal(createCompatibleRemuxTimeoutMs(0), 10 * 60 * 1000);
+  assert.ok(createCompatibleRemuxTimeoutMs(100 * 1024 * 1024 * 1024) > 5 * 60 * 60 * 1000);
+});
+
+test("compatible remux validates the temporary MP4 before publishing", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "web-player-remux-valid-"));
+  const outputPath = path.join(directory, "compatible.mp4");
+  const progress = [];
+  try {
+    await remuxCompatibleMedia({
+      sourcePath: path.join(directory, "source.avi"),
+      sourceSize: 1024,
+      outputPath,
+      durationSeconds: 0,
+      onProgress: (event) => progress.push(event),
+      runProcess: async (command, args, options = {}) => {
+        if (command === "ffmpeg") {
+          await writeFile(args.at(-1), "valid-mp4-placeholder");
+          options.onStdout?.(Buffer.from("total_size=2097152\nprogress=continue\n"));
+          return "";
+        }
+        return JSON.stringify(probe({ format: "mov,mp4,m4a,3gp,3g2,mj2" }));
+      },
+    });
+    await access(outputPath);
+    assert.equal(progress.some((event) => event.processedBytes === 2097152 && !Object.hasOwn(event, "percent")), true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("compatible remux does not publish an invalid output", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "web-player-remux-invalid-"));
+  const outputPath = path.join(directory, "compatible.mp4");
+  try {
+    await assert.rejects(
+      remuxCompatibleMedia({
+        sourcePath: path.join(directory, "source.avi"),
+        outputPath,
+        runProcess: async (command, args) => {
+          if (command === "ffmpeg") {
+            await writeFile(args.at(-1), "broken-output");
+            return "";
+          }
+          return JSON.stringify({ format: { format_name: "mov,mp4" }, streams: [] });
+        },
+      }),
+      /不是有效的 MP4 视频/,
+    );
+    await assert.rejects(access(outputPath));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("maps media content types by extension", () => {

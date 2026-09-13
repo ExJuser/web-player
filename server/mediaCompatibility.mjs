@@ -1,4 +1,4 @@
-import { access, mkdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { hashValue } from "./hashUtils.mjs";
 import { isImageSubtitleCodec } from "./subtitleCodecUtils.mjs";
@@ -285,7 +285,11 @@ export async function getCachedCompatibleMedia(rootPath, rootId, video) {
   const cacheId = createCompatibleMediaCacheId(rootId, video.relativePath, video.size, video.lastModified);
   const cachePath = resolveCompatibleMediaPath(rootPath, cacheId);
   try {
-    await access(cachePath);
+    const cacheStat = await stat(cachePath);
+    if (!cacheStat.isFile() || cacheStat.size <= 0) {
+      await rm(cachePath, { force: true });
+      return { cacheId, cachePath, compatibleUrl: undefined };
+    }
     return { cacheId, cachePath, compatibleUrl: createCompatibleMediaUrl(cacheId) };
   } catch {
     return { cacheId, cachePath, compatibleUrl: undefined };
@@ -322,6 +326,12 @@ export function createCompatibleRemuxArgs(sourcePath, outputPath) {
     "-nostats",
     outputPath,
   ];
+}
+
+export function createCompatibleRemuxTimeoutMs(sourceSize = 0) {
+  const bytes = Number.isFinite(sourceSize) ? Math.max(0, sourceSize) : 0;
+  // 转封装主要受磁盘吞吐影响。按保守的 5 MiB/s 给大文件动态放宽，并至少预留 10 分钟。
+  return Math.max(10 * 60 * 1000, Math.ceil(bytes / (5 * 1024 * 1024) * 1000) + 5 * 60 * 1000);
 }
 
 async function createVideoPlayability({ root, video, filePath, compatibleMediaRoot, runProcess }) {
@@ -364,6 +374,12 @@ function parseFfmpegProgressChunk(chunk, state, durationSeconds, onProgress) {
       currentSeconds = Number(value) / 1_000_000;
     } else if (key === "out_time") {
       currentSeconds = parseFfmpegTimestamp(value);
+    } else if (key === "total_size" && !(durationSeconds > 0)) {
+      const processedBytes = Number(value);
+      if (Number.isFinite(processedBytes) && processedBytes >= 0 && processedBytes !== state.lastProcessedBytes) {
+        state.lastProcessedBytes = processedBytes;
+        onProgress?.({ processedBytes, message: `正在复制媒体流，已写入 ${formatProgressBytes(processedBytes)}` });
+      }
     } else if (key === "progress" && value === "end") {
       onProgress?.({ percent: 100, message: "生成完成，正在写入缓存..." });
     }
@@ -378,32 +394,45 @@ function parseFfmpegProgressChunk(chunk, state, durationSeconds, onProgress) {
   }
 }
 
-export async function remuxCompatibleMedia({ runProcess, sourcePath, outputPath, durationSeconds = 0, signal, onProgress }) {
+function formatProgressBytes(bytes) {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(0, Math.round(bytes / 1024))} KB`;
+}
+
+async function validateCompatibleMediaOutput(runProcess, outputPath, signal) {
+  const outputStat = await stat(outputPath);
+  if (!outputStat.isFile() || outputStat.size <= 0) throw new Error("生成兼容 MP4 失败：输出文件为空。");
+  const probe = normalizeMediaProbe(await probeMediaFile(runProcess, outputPath, { signal }));
+  if (!probe.video || !probe.format.names.some((name) => mp4FormatNames.has(name))) {
+    throw new Error("生成兼容 MP4 失败：输出文件不是有效的 MP4 视频。");
+  }
+}
+
+export async function remuxCompatibleMedia({ runProcess, sourcePath, sourceSize = 0, outputPath, durationSeconds = 0, signal, onProgress }) {
   await mkdir(path.dirname(outputPath), { recursive: true });
   const temporaryOutputPath = `${outputPath}.tmp.mp4`;
   await rm(temporaryOutputPath, { force: true });
-  const progressState = { buffer: "", lastPercent: 0 };
-  onProgress?.({ percent: 0, message: "正在启动 ffmpeg..." });
+  const progressState = { buffer: "", lastPercent: 0, lastProcessedBytes: -1 };
+  onProgress?.({ ...(durationSeconds > 0 ? { percent: 0 } : {}), message: "正在启动 ffmpeg..." });
   try {
     await runProcess(
       "ffmpeg",
       createCompatibleRemuxArgs(sourcePath, temporaryOutputPath),
       {
-        timeoutMs: 10 * 60 * 1000,
+        timeoutMs: createCompatibleRemuxTimeoutMs(sourceSize),
         timeoutMessage: "生成兼容 MP4 超时。",
         signal,
         abortMessage: "已取消生成兼容 MP4。",
         onStdout: (chunk) => parseFfmpegProgressChunk(chunk, progressState, durationSeconds, onProgress),
       },
     );
+    onProgress?.({ ...(durationSeconds > 0 ? { percent: 100 } : {}), message: "正在校验兼容 MP4..." });
+    await validateCompatibleMediaOutput(runProcess, temporaryOutputPath, signal);
     await rename(temporaryOutputPath, outputPath);
   } catch (error) {
     await rm(temporaryOutputPath, { force: true });
     throw error;
-  }
-  const outputStat = await stat(outputPath);
-  if (!outputStat.isFile() || outputStat.size <= 0) {
-    throw new Error("生成兼容 MP4 失败。");
   }
   onProgress?.({ percent: 100, message: "已生成兼容 MP4。" });
 }

@@ -89,7 +89,7 @@ export type CompatibleMediaDeleteResponse = {
 };
 
 export type CompatibleRemuxStreamEvent =
-  | { type: "progress"; percent?: number; message?: string }
+  | { type: "progress"; percent?: number; processedBytes?: number; message?: string }
   | { type: "done"; result: CompatibleRemuxResponse }
   | { type: "error"; error: string };
 

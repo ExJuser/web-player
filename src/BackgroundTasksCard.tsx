@@ -5,6 +5,7 @@ import { countBackgroundTasks } from "./backgroundTasksSummary";
 import { describeCastSessionRow, castSessionStateText } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
+import type { CompatibleMediaTaskState } from "./CompatibleMediaDialogs";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { MediaDownloadItem } from "./mediaDownloadTypes";
 import { describeDownloadFailure, describeDownloadNotice } from "./mediaDownloadNotice";
@@ -28,6 +29,7 @@ export type BackgroundTasksCardProps = {
   /** 重新读取投屏会话清单：读不到要有出口，不能只留一句报错。 */
   onRetryCastSessions: () => void;
   task: MediaProcessingTaskState | null;
+  compatibleMediaTask: CompatibleMediaTaskState | null;
   duplicateDetection: { progress: number; status: string; modeLabel: string } | null;
   /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
   mediaScan: MediaScanProgress | null;
@@ -52,6 +54,10 @@ export type BackgroundTasksCardProps = {
   onCancelTask: () => void;
   /** 关闭已结束（失败/取消/完成）的任务行。 */
   onDismissTask: () => void;
+  onOpenCompatibleMediaTask: () => void;
+  onCancelCompatibleMediaTask: () => void;
+  onRetryCompatibleMediaTask: () => void;
+  onDismissCompatibleMediaTask: () => void;
   onCancelDuplicateDetection: () => void;
   onOpenDuplicateDetection: () => void;
   onOpenRecommendationAnalysis: () => void;
@@ -134,6 +140,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     castSessionsNotice,
     onRetryCastSessions,
     task,
+    compatibleMediaTask,
     duplicateDetection,
     mediaScan,
     recommendationAnalysis,
@@ -149,6 +156,10 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onOpenTask,
     onCancelTask,
     onDismissTask,
+    onOpenCompatibleMediaTask,
+    onCancelCompatibleMediaTask,
+    onRetryCompatibleMediaTask,
+    onDismissCompatibleMediaTask,
     onCancelDuplicateDetection,
     onOpenDuplicateDetection,
     onOpenRecommendationAnalysis,
@@ -241,7 +252,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     status: string;
     meta: string;
     percent: number | null;
-    taskType: "processing" | "duplicate" | "recommendation" | null;
+    taskType: "processing" | "compatible" | "duplicate" | "recommendation" | null;
   }> = sortedDownloads.map((item) => {
     // 未能确认文件的条目不给进度条：一条满格进度会暗示"已成功"。
     const percent = item.progress === null || item.state === "unconfirmed"
@@ -338,6 +349,29 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
         : task.status,
       percent: isFinishedTask ? null : Math.min(100, Math.max(0, Math.round(task.progress))),
       taskType: "processing",
+    });
+  }
+  if (compatibleMediaTask) {
+    const isFinished = compatibleMediaTask.state === "completed" || compatibleMediaTask.state === "failed" || compatibleMediaTask.state === "cancelled";
+    rows.unshift({
+      id: `compatible:${compatibleMediaTask.videoName}`,
+      title: compatibleMediaTask.videoName,
+      kind: "兼容 MP4",
+      state: compatibleMediaTask.state === "failed" ? "failed" : isFinished || compatibleMediaTask.state === "cancelling" ? "paused" : "downloading",
+      status: compatibleMediaTask.state === "completed"
+        ? "已完成"
+        : compatibleMediaTask.state === "failed"
+          ? "生成失败"
+          : compatibleMediaTask.state === "cancelled"
+            ? "已取消"
+            : compatibleMediaTask.state === "cancelling" ? "正在取消" : compatibleMediaTask.status,
+      meta: compatibleMediaTask.status,
+      percent: compatibleMediaTask.state === "completed"
+        ? 100
+        : isFinished || compatibleMediaTask.progress === null
+          ? null
+          : Math.min(100, Math.max(0, Math.round(compatibleMediaTask.progress))),
+      taskType: "compatible",
     });
   }
   const visibleRowCount = compactTaskLimit === undefined || isExpanded
@@ -473,6 +507,25 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                       <button className="secondary-button" type="button" onClick={onCancelTask} disabled={task?.state === "cancelling"}>
                         {task?.state === "cancelling" ? "正在取消" : "取消任务"}
                       </button>
+                    </>
+                  )}
+                </div>
+              ) : null}
+              {row.taskType === "compatible" ? (
+                <div className="dialog-actions">
+                  {compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "cancelling" ? (
+                    <>
+                      <button className="secondary-button" type="button" onClick={onOpenCompatibleMediaTask}>查看详情</button>
+                      <button className="secondary-button" type="button" onClick={onCancelCompatibleMediaTask} disabled={compatibleMediaTask.state === "cancelling"}>
+                        {compatibleMediaTask.state === "cancelling" ? "正在取消" : "取消任务"}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {compatibleMediaTask?.state === "failed" || compatibleMediaTask?.state === "cancelled" ? (
+                        <button className="secondary-button" type="button" onClick={onRetryCompatibleMediaTask}>重试</button>
+                      ) : null}
+                      <button className="secondary-button" type="button" onClick={onDismissCompatibleMediaTask}>关闭</button>
                     </>
                   )}
                 </div>

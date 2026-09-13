@@ -54,6 +54,7 @@ function createHarness(overrides = {}) {
     canDeleteCompatibleMedia: false,
     canCreateCompatibleMedia: false,
     compatibleMediaDisabledReason: undefined,
+    hasActiveCompatibleMediaTask: false,
     hasMediaProcessingTask: false,
     detachedCastSessions: [],
     stopDetachedCast: record("stopDetachedCast"),
@@ -128,6 +129,7 @@ function createHarness(overrides = {}) {
     openLadaRestoration: record("openLadaRestoration"),
     openCompatibleMediaDelete: record("openCompatibleMediaDelete"),
     openCompatibleMediaCreate: record("openCompatibleMediaCreate"),
+    cancelCompatibleMediaTask: record("cancelCompatibleMediaTask"),
     reopenMediaProcessingTask: record("reopenMediaProcessingTask"),
     openShortcutDialog: record("openShortcutDialog"),
     openCacheStatusDialog: record("openCacheStatusDialog"),
@@ -286,6 +288,7 @@ test("capability guards explain why a command is unavailable", () => {
   assert.equal(byId.get("player.lada").disabledReason, "本机没有可用的 lada-cli");
   assert.equal(byId.get("player.compatible.delete").disabledReason, "当前影片没有兼容格式缓存");
   assert.equal(byId.get("player.compatible.create").disabledReason, "当前影片不需要生成兼容 MP4");
+  assert.equal(byId.get("player.compatible.cancel").disabledReason, "当前没有正在生成的兼容 MP4");
   assert.equal(byId.get("player.ai.summary").disabledReason, "先在播放器里选择一条字幕");
   assert.equal(byId.get("player.task.reopen").disabledReason, "当前没有后台任务");
   assert.equal(byId.get("player.cinema").disabledReason, undefined);

@@ -66,6 +66,7 @@ export type CommandRegistryContext = {
   /** 当前影片能否生成兼容 MP4（无损转封装，如 .flv/.avi 里其实是 H.264）。 */
   canCreateCompatibleMedia: boolean;
   compatibleMediaDisabledReason?: string;
+  hasActiveCompatibleMediaTask: boolean;
   hasMediaProcessingTask: boolean;
   /**
    * 界面已不掌控、但服务端仍在进行的投屏会话（挂机投屏最常见：网页异常中断后电视还在播）。
@@ -161,6 +162,7 @@ export type CommandRegistryContext = {
   openLadaRestoration: () => void;
   openCompatibleMediaDelete: () => void;
   openCompatibleMediaCreate: () => void;
+  cancelCompatibleMediaTask: () => void;
   reopenMediaProcessingTask: () => void;
 
   // —— 系统与看图 ——
@@ -553,6 +555,14 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     keywords: ["compatible", "remux", "jianrong"],
     disabledReason: videoDisabled ?? (canDeleteCompatibleMedia ? undefined : "当前影片没有兼容格式缓存"),
     run: () => context.openCompatibleMediaDelete(),
+  });
+  add({
+    id: "player.compatible.cancel",
+    title: "取消生成兼容 MP4",
+    group: "创造性输出",
+    keywords: ["compatible", "remux", "cancel", "quxiao"],
+    disabledReason: context.hasActiveCompatibleMediaTask ? undefined : "当前没有正在生成的兼容 MP4",
+    run: () => context.cancelCompatibleMediaTask(),
   });
   add({
     id: "player.task.reopen",

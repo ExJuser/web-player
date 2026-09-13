@@ -262,7 +262,6 @@ export function getCompatibleMediaAction(video: VideoForCompatibilityUi | null |
   const playability = video?.playability;
   const isDirectRepairCandidate = playability?.status === "direct" && Boolean(playability.canRemux);
   const canCreate = Boolean(
-    video?.playbackSource === "server" &&
     options.canUseServerTools &&
     (playability?.status === "remuxRecommended" || isDirectRepairCandidate) &&
     !playability?.compatibleUrl,

@@ -33,7 +33,7 @@ type PlayerOptionControlsProps = {
 };
 
 const sourceOptions: Array<{ value: PlaybackSourceChoice; label: string }> = [
-  { value: "compatible", label: "修复版" },
+  { value: "compatible", label: "兼容版" },
   { value: "original", label: "原版" },
 ];
 
@@ -149,8 +149,8 @@ export function PlayerOptionControls({
                   type="button"
                   onClick={onDeleteCompatibleMedia}
                   disabled={!hasCurrentVideo || isDeletingCompatibleMedia}
-                  title="删除修复版"
-                  aria-label="删除修复版"
+                  title="删除兼容版"
+                  aria-label="删除兼容版"
                 >
                   <Trash2 size={18} />
                 </button>

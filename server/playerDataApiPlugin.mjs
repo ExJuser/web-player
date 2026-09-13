@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   classifyMediaProbe,
   createCompatibleMediaUrl,
+  createNeedsLocalPathPlayability,
   getCachedCompatibleMedia,
   probeMediaFile,
   remuxCompatibleMedia,
@@ -506,10 +507,7 @@ async function probeMedia(config, payload, store) {
   if (!root) throw createApiError(400, "Unknown media root.");
   if (root.source === "browser" && !root.localPath) {
     return {
-      playability: {
-        status: "needsLocalPath",
-        reason: "浏览器添加的媒体库需要先配置本机路径，才能使用 ffprobe/ffmpeg。",
-      },
+      playability: createNeedsLocalPathPlayability(),
       probe: null,
     };
   }
@@ -537,6 +535,43 @@ async function probeMedia(config, payload, store) {
   return withCompatibleMediaUrl(response, cachedCompatibleMedia);
 }
 
+const compatibleRemuxJobs = new Map();
+
+function waitForCompatibleRemuxJob({ cachePath, run, signal, onProgress }) {
+  let job = compatibleRemuxJobs.get(cachePath);
+  if (!job) {
+    const controller = new AbortController();
+    job = { controller, listeners: new Set(), lastProgress: null, promise: null };
+    job.promise = run(controller.signal, (progress) => {
+      job.lastProgress = progress;
+      job.listeners.forEach((listener) => listener(progress));
+    }).finally(() => {
+      if (compatibleRemuxJobs.get(cachePath) === job) compatibleRemuxJobs.delete(cachePath);
+    });
+    // 请求方的 Promise.race 会接住结果；这里额外兜住“最后一个订阅者刚取消”的拒绝。
+    job.promise.catch(() => undefined);
+    compatibleRemuxJobs.set(cachePath, job);
+  }
+
+  if (onProgress) {
+    job.listeners.add(onProgress);
+    if (job.lastProgress) onProgress(job.lastProgress);
+  }
+
+  let rejectAbort;
+  const aborted = new Promise((_, reject) => {
+    rejectAbort = () => reject(new Error("已取消生成兼容 MP4。"));
+    if (signal?.aborted) rejectAbort();
+    else signal?.addEventListener("abort", rejectAbort, { once: true });
+  });
+
+  return Promise.race([job.promise, aborted]).finally(() => {
+    if (onProgress) job.listeners.delete(onProgress);
+    signal?.removeEventListener("abort", rejectAbort);
+    if (!job.listeners.size && compatibleRemuxJobs.get(cachePath) === job) job.controller.abort();
+  });
+}
+
 async function remuxMediaToCompatibleMp4(config, payload, options = {}) {
   const root = findMediaRoot(config, payload?.rootId);
   if (!root) throw createApiError(400, "Unknown media root.");
@@ -561,13 +596,19 @@ async function remuxMediaToCompatibleMp4(config, payload, options = {}) {
 
   const cached = await getCachedCompatibleMedia(compatibleMediaRoot, root.id, video);
   if (!cached.compatibleUrl) {
-    await remuxCompatibleMedia({
-      runProcess,
-      sourcePath: videoPath,
-      outputPath: cached.cachePath,
-      durationSeconds: Number(result.probe?.format?.duration) || 0,
+    await waitForCompatibleRemuxJob({
+      cachePath: cached.cachePath,
       signal: options.signal,
       onProgress: options.onProgress,
+      run: (signal, onProgress) => remuxCompatibleMedia({
+        runProcess,
+        sourcePath: videoPath,
+        sourceSize: fileStat.size,
+        outputPath: cached.cachePath,
+        durationSeconds: Number(result.probe?.format?.duration) || 0,
+        signal,
+        onProgress,
+      }),
     });
   } else {
     options.onProgress?.({ percent: 100, message: "已存在兼容缓存，直接使用缓存文件。" });
@@ -726,7 +767,7 @@ async function streamRemuxMediaToCompatibleMp4(config, payload, request, respons
     if (!finished) controller.abort();
   });
   try {
-    writeStreamEvent(response, { type: "progress", percent: 0, message: "正在准备生成任务..." });
+    writeStreamEvent(response, { type: "progress", message: "正在准备生成任务..." });
     const result = await remuxMediaToCompatibleMp4(config, payload, {
       signal: controller.signal,
       onProgress: (progress) => writeStreamEvent(response, { type: "progress", ...progress }),

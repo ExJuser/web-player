@@ -99,6 +99,7 @@ function presence(overrides = {}) {
     detachedCastSessions: [],
     castSessionsNotice: "",
     task: null,
+    compatibleMediaTask: null,
     mediaScan: null,
     duplicateDetection: null,
     recommendationAnalysis: null,
@@ -122,7 +123,8 @@ test("background task count is the same number the three consumers show", () => 
     duplicateDetection: { progress: 1 },
     recommendationAnalysis: { analyzing: true },
     task: { id: "task-a" },
-  })), 9);
+    compatibleMediaTask: { videoName: "兼容版" },
+  })), 10);
 });
 
 test("background task card shows itself for picture-in-picture and for download errors", () => {

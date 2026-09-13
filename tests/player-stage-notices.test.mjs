@@ -129,4 +129,13 @@ test("media element error notice explains what the browser actually hit", () => 
   const unknownCode = notices.describeMediaElementErrorNotice({ videoName: "a.bin", errorCode: 0, actionLabel: "" });
   assert.doesNotMatch(unknownCode.detail, /undefined/);
   assert.match(unknownCode.detail, /浏览器没能播放/);
+
+  const needsPath = notices.describeMediaElementErrorNotice({
+    videoName: "a.avi",
+    errorCode: 4,
+    actionLabel: "",
+    detail: "请先配置本机路径，再判断能否无损生成兼容 MP4。",
+  });
+  assert.match(needsPath.detail, /配置本机路径/);
+  assert.doesNotMatch(needsPath.detail, /需要转码/);
 });

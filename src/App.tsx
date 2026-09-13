@@ -3495,7 +3495,6 @@ export default function App() {
   const canUseServerMediaTools = Boolean(
     currentVideo &&
       currentMediaRootId &&
-      currentVideo.playbackSource === "server" &&
       supportsServerFileAccess(currentMediaLibraryRoot) &&
       localConfig?.ffmpeg.ffmpeg &&
       localConfig.ffmpeg.ffprobe,
@@ -3509,6 +3508,8 @@ export default function App() {
   );
   const compatibleMediaDisabledReason = !currentVideo
     ? "请先选择影片。"
+    : currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
+      ? "请先在首页媒体库管理中配置本机路径。"
     : !canUseServerMediaTools
       ? "需要本机路径与 ffmpeg/ffprobe 才能生成兼容 MP4。"
       : currentVideo.playability?.compatibleUrl
@@ -3524,10 +3525,14 @@ export default function App() {
       videoName: currentVideo?.name ?? "",
       containerUndemuxable: Boolean(currentVideo?.playability?.containerUndemuxable),
       hasCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl),
-      detail: currentVideo?.playability?.reason ?? "",
-      actionLabel: compatibleMediaAction.label,
+      detail: !canUseServerMediaTools && currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
+        ? "请先在首页媒体库管理中配置本机路径，再检测并生成兼容 MP4。"
+        : !canUseServerMediaTools && (!localConfig?.ffmpeg.ffmpeg || !localConfig.ffmpeg.ffprobe)
+          ? "需要安装并配置 ffmpeg/ffprobe，才能无损生成兼容 MP4。"
+          : currentVideo?.playability?.reason ?? "",
+      actionLabel: compatibleMediaVideoId ? "查看生成进度" : compatibleMediaAction.label,
     }),
-    [compatibleMediaAction.label, currentVideo],
+    [canUseServerMediaTools, compatibleMediaAction.label, compatibleMediaVideoId, currentMediaLibraryRoot, currentVideo, localConfig],
   );
   // 浏览器**真的**报了错（解码失败、读不到文件）时，画面是黑的而探测层面可能毫无预判
   // （例如浏览器媒体库没有本机路径、或编码层面 unsupported）。这种情况必须把实测结果放到画面区，
@@ -3538,9 +3543,12 @@ export default function App() {
           videoName: currentVideo.name,
           errorCode: videoElementError.code,
           actionLabel: compatibleMediaAction.canCreate ? compatibleMediaAction.label : "",
+          detail: currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
+            ? "浏览器没能播放这个文件；请先在首页媒体库管理中配置本机路径，再由 ffprobe 判断能否无损生成兼容 MP4。"
+            : undefined,
         })
       : null,
-    [compatibleMediaAction.canCreate, compatibleMediaAction.label, currentVideo, videoElementError],
+    [compatibleMediaAction.canCreate, compatibleMediaAction.label, currentMediaLibraryRoot, currentVideo, videoElementError],
   );
   const highlightMontageDisabledReason = mediaProcessingTask
     ? "已有影片处理任务正在运行。"
@@ -6836,6 +6844,19 @@ export default function App() {
     setLadaRestorationConfirm((current) => current ? { ...current, highlightMontageMode } : current);
   }, []);
 
+  const prepareCompatibleMediaPlaybackSwitch = useCallback((videoId: string) => {
+    if (currentVideoIdRef.current !== videoId) return;
+    const element = activeVideoElement();
+    if (!element || !Number.isFinite(element.currentTime)) return;
+    const shouldResume = !element.paused && !element.ended;
+    pendingRenamePlaybackRestoreRef.current = {
+      videoId,
+      currentTime: element.currentTime,
+      shouldResume,
+    };
+    pendingAutoPlayVideoIdRef.current = shouldResume ? videoId : null;
+  }, [activeVideoElement]);
+
   const {
     cancelCompatibleMediaGeneration,
     createCompatibleMedia,
@@ -6846,6 +6867,7 @@ export default function App() {
     compatibleMediaDeleteConfirm,
     compatibleMediaVideoId,
     isDeletingCompatibleMedia,
+    prepareCompatibleMediaPlaybackSwitch,
     removeVideoCompatibleMediaUrl,
     setCompatibleMediaConfirm,
     setCompatibleMediaDeleteConfirm,
@@ -6857,6 +6879,28 @@ export default function App() {
     setPlaybackSourceChoices,
     updateVideoPlayability,
   });
+
+  const runCompatibleMediaInBackground = useCallback(() => {
+    setCompatibleMediaTask((current) => current ? { ...current, isDialogOpen: false } : current);
+  }, []);
+
+  const reopenCompatibleMediaTask = useCallback(() => {
+    setCompatibleMediaTask((current) => current?.state === "running" || current?.state === "cancelling"
+      ? { ...current, isDialogOpen: true }
+      : current);
+  }, []);
+
+  const retryCompatibleMediaTask = useCallback(() => {
+    if (!compatibleMediaTask || (compatibleMediaTask.state !== "failed" && compatibleMediaTask.state !== "cancelled")) return;
+    setCompatibleMediaConfirm({
+      label: compatibleMediaTask.label,
+      rootId: compatibleMediaTask.rootId,
+      relativePath: compatibleMediaTask.relativePath,
+      videoId: compatibleMediaTask.videoId,
+      videoName: compatibleMediaTask.videoName,
+    });
+    setCompatibleMediaTask(null);
+  }, [compatibleMediaTask]);
 
   const { createMontage: createHighlightMontage } = useHighlightMontageController({
     confirm: highlightMontageConfirm,
@@ -8294,6 +8338,7 @@ export default function App() {
     canDeleteCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl) && !isDeletingCompatibleMedia,
     canCreateCompatibleMedia: compatibleMediaAction.canCreate && !compatibleMediaVideoId,
     compatibleMediaDisabledReason,
+    hasActiveCompatibleMediaTask: compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "cancelling",
     hasMediaProcessingTask: Boolean(mediaProcessingTask),
     detachedCastSessions: detachedCastCommands,
     stopDetachedCast: (sessionId: string) => { void castSessionsMonitor.stopSession(sessionId); },
@@ -8374,6 +8419,7 @@ export default function App() {
     openLadaRestoration: () => { void openLadaRestorationConfirm(); },
     openCompatibleMediaDelete: openCompatibleMediaDeleteConfirm,
     openCompatibleMediaCreate: openCompatibleMediaCreateConfirm,
+    cancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
     reopenMediaProcessingTask,
     openShortcutDialog: toggleShortcutDialog,
     openCacheStatusDialog,
@@ -8430,6 +8476,7 @@ export default function App() {
     castSessionsNotice: castSessionsMonitor.notice,
     onRetryCastSessions: () => { void castSessionsMonitor.refreshNow(); },
     task: mediaProcessingTask,
+    compatibleMediaTask,
     mediaScan: describeMediaScanProgress(mediaScanStatus),
     duplicateDetection: isDuplicateDetectionRunning ? {
       progress: duplicateDetectionPercent,
@@ -8457,6 +8504,10 @@ export default function App() {
     onOpenTask: reopenMediaProcessingTask,
     onCancelTask: cancelMediaProcessingTask,
     onDismissTask: () => setMediaProcessingTask(null),
+    onOpenCompatibleMediaTask: reopenCompatibleMediaTask,
+    onCancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
+    onRetryCompatibleMediaTask: retryCompatibleMediaTask,
+    onDismissCompatibleMediaTask: () => setCompatibleMediaTask(null),
     onCancelDuplicateDetection: cancelDuplicateVideoDetection,
     onOpenDuplicateDetection: showHomeView,
     onOpenRecommendationAnalysis: showRecommendationFeed,
@@ -9037,7 +9088,7 @@ export default function App() {
             onTimeUpdate={handleTimeUpdate}
             onTogglePlay={togglePlay}
             onVideoError={handleVideoElementError}
-            onCreateCompatibleMedia={openCompatibleMediaCreateConfirm}
+            onCreateCompatibleMedia={compatibleMediaVideoId ? reopenCompatibleMediaTask : openCompatibleMediaCreateConfirm}
           />}
 
           {!isMultiViewOpen ? <PlayerControlBar
@@ -9634,6 +9685,7 @@ export default function App() {
         onCloseConfirm: () => setCompatibleMediaConfirm(null),
         onCreate: () => void createCompatibleMedia(),
         onCancelTask: cancelCompatibleMediaGeneration,
+        onRunInBackground: runCompatibleMediaInBackground,
         onCloseDeleteConfirm: () => setCompatibleMediaDeleteConfirm(null),
         onDelete: () => void deleteCompatibleMedia(),
       }}

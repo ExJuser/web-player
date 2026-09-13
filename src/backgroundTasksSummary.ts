@@ -11,6 +11,7 @@ export type BackgroundTaskPresence = {
   /** 投屏清单读取失败的一句话说明：读不到会话时更需要卡片里的"重试"出口。 */
   castSessionsNotice: string;
   task: unknown;
+  compatibleMediaTask: unknown;
   mediaScan: unknown;
   duplicateDetection: unknown;
   recommendationAnalysis: unknown;
@@ -25,6 +26,7 @@ export function countBackgroundTasks(tasks: BackgroundTaskPresence): number {
     + tasks.detachedCastSessions.length
     + (tasks.castSession ? 1 : 0)
     + (tasks.task ? 1 : 0)
+    + (tasks.compatibleMediaTask ? 1 : 0)
     + (tasks.mediaScan ? 1 : 0)
     + (tasks.duplicateDetection ? 1 : 0)
     + (tasks.recommendationAnalysis ? 1 : 0)
@@ -38,6 +40,7 @@ export function hasBackgroundTasksCardContent(tasks: BackgroundTaskPresence): bo
     || tasks.detachedCastSessions.length
     || tasks.castSessionsNotice
     || tasks.task
+    || tasks.compatibleMediaTask
     || tasks.mediaScan
     || tasks.duplicateDetection
     || tasks.recommendationAnalysis

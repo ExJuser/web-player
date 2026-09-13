@@ -96,9 +96,19 @@ export function describeMediaElementErrorNotice(input: {
   videoName: string;
   /** `HTMLMediaElement.error.code`；拿不到时传 0。 */
   errorCode: number;
+  /** 无法探测等场景可给出更准确的恢复说明。 */
+  detail?: string;
   /** 有可用的补救操作（如"生成兼容 MP4"）时给按钮文案；为空表示只解释不给按钮。 */
   actionLabel: string;
 }): PlayerStageNoticeContent {
+  if (input.detail) {
+    return {
+      title: "此影片无法播放",
+      meta: input.videoName,
+      detail: input.detail,
+      actionLabel: input.actionLabel,
+    };
+  }
   const reason = mediaElementErrorReasons[input.errorCode] ?? "浏览器没能播放这个文件，容器或编码可能不受支持。";
   const remedy = input.actionLabel
     ? `可以先${input.actionLabel}再试（只换容器、不转码）。`
