@@ -164,11 +164,14 @@ export async function buildCleanupInventory({
     };
   });
 
-  const totalBytes = (result.byCategory ?? []).reduce((sum, bucket) => sum + (Number(bucket.bytes) || 0), 0);
-  const totalCount = byCategory.reduce((sum, bucket) => sum + bucket.count, 0);
+  // byCategory 来自分面聚合（忽略 category 筛选），所以这里的合计是「当前媒体库 + 关键字范围内
+  // 的全部文件」，正好等于分类导航「全部」那一行，也等于「选择低风险项」真正会选中的范围；
+  // 选中某个分类后不会塌成该分类自己的数字。被筛掉的条数由 page.total 单独表达。
+  const totalBytes = byCategory.reduce((sum, bucket) => sum + (Number(bucket.bytes) || 0), 0);
+  const totalCount = byCategory.reduce((sum, bucket) => sum + (Number(bucket.count) || 0), 0);
   // 低风险建议量直接来自 SQL 的 selectionRisk = 'low' 聚合；
   // 活动下载属于 ephemeral-download（blocked），本来就不在 low 里，不用再减一遍。
-  const suggested = (result.byCategory ?? []).reduce((acc, bucket) => ({
+  const suggested = byCategory.reduce((acc, bucket) => ({
     count: acc.count + (Number(bucket.suggestedCount) || 0),
     bytes: acc.bytes + (Number(bucket.suggestedBytes) || 0),
   }), { count: 0, bytes: 0 });
@@ -342,6 +345,8 @@ export function resolveCleanupSelection({
         sort: defaultSortOptions.includes(filter.sort) ? filter.sort : "size-desc",
         page,
         pageSize,
+        // 这里只按页遍历，不要附带分面聚合：几千页 × 两次 GROUP BY 会白跑一遍全库。
+        includeFacets: false,
       });
       for (const item of result.items ?? []) {
         const key = `${item.rootId}|${item.relativePath}`;

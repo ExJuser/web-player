@@ -125,7 +125,7 @@ export function LibraryCleanupSection({
         ) : null}
         {summary ? (
           <span className="library-cleanup-status-item">
-            共 {formatCleanupCount(summary.count)} 个 · {formatCleanupBytes(summary.bytes)} ·
+            全部 {formatCleanupCount(summary.count)} 个 · {formatCleanupBytes(summary.bytes)} ·
             低风险 {formatCleanupCount(summary.suggested.count)} 个
           </span>
         ) : null}

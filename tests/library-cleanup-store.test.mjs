@@ -320,3 +320,63 @@ test("已移除 root 的历史行可以自愈清理，仍有效的 root 不受�
     await rm(rootPath, { recursive: true, force: true });
   }
 });
+
+test("分面聚合：按分类筛选时分类合计保持全量、媒体库合计跟着分类走（反之亦然）", async () => {
+  const { rootPath, store } = await createInitializedStore("web-player-cleanup-facets-");
+  try {
+    for (const [rootId, entries] of [
+      ["a", [
+        outOfLibraryEntry("a/art1.jpg", 10, "metadata-material", "low"),
+        outOfLibraryEntry("a/art2.jpg", 20, "metadata-material", "low"),
+        outOfLibraryEntry("a/pack.rar", 100, "archive"),
+      ]],
+      ["b", [
+        outOfLibraryEntry("b/art3.jpg", 30, "metadata-material", "low"),
+        outOfLibraryEntry("b/pack2.rar", 200, "archive"),
+      ]],
+    ]) {
+      commitFixture(store, {
+        runId: `run-${rootId}`,
+        rootId,
+        directories: [{ relativeDirectory: "", fingerprint: "f", outOfLibraryEntries: entries }],
+      });
+    }
+    const commits = store.loadMediaScanRootCommits();
+
+    // 选中「压缩包」：行清单只剩 2 个压缩包，但分类分面必须仍然报告素材类的 3 个，
+    // 否则页面上「全部」会被算成选中分类的合计，其他分类全变 0。
+    const archives = store.listOutOfLibraryEntries({ rootIds: ["a", "b"], commits, category: "archive" });
+    assert.equal(archives.total, 2);
+    const byId = new Map(archives.byCategory.map((bucket) => [bucket.id, bucket]));
+    assert.equal(byId.get("archive").count, 2);
+    assert.equal(byId.get("archive").bytes, 300);
+    assert.equal(byId.get("metadata-material").count, 3, "分类分面不看 category 筛选");
+    assert.equal(byId.get("metadata-material").bytes, 60);
+    assert.equal(archives.byRoot.reduce((sum, bucket) => sum + bucket.count, 0), 2, "媒体库分面跟随分类筛选");
+
+    // 选中某个媒体库：媒体库分面仍然列出两个库，分类分面跟随 rootId。
+    const scopedToA = store.listOutOfLibraryEntries({ rootIds: ["a", "b"], commits, rootId: "a" });
+    assert.equal(scopedToA.total, 3);
+    assert.deepEqual(
+      scopedToA.byRoot.map((bucket) => [bucket.rootId, bucket.count]).sort(),
+      [["a", 3], ["b", 2]],
+      "媒体库分面不看 rootId 筛选，否则选中一个库后其他库会消失",
+    );
+    assert.equal(scopedToA.byCategory.reduce((sum, bucket) => sum + bucket.count, 0), 3, "分类分面跟随 rootId");
+
+    // 关键字同时作用于行清单与两个分面。
+    const queried = store.listOutOfLibraryEntries({ rootIds: ["a", "b"], commits, query: "pack" });
+    assert.equal(queried.total, 2);
+    assert.equal(queried.byCategory.reduce((sum, bucket) => sum + bucket.count, 0), 2);
+    assert.equal(queried.byRoot.reduce((sum, bucket) => sum + bucket.count, 0), 2);
+
+    // 跨页选择只要行清单，不需要分面聚合。
+    const withoutFacets = store.listOutOfLibraryEntries({ rootIds: ["a", "b"], commits, includeFacets: false });
+    assert.equal(withoutFacets.total, 5);
+    assert.deepEqual(withoutFacets.byCategory, []);
+    assert.deepEqual(withoutFacets.byRoot, []);
+  } finally {
+    store.close();
+    await rm(rootPath, { recursive: true, force: true });
+  }
+});

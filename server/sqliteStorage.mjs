@@ -2256,34 +2256,54 @@ export class LocalDataSqliteStore {
    * 库外文件清单：聚合与分页都在 SQL 里做，绝不把上万行发给前端。
    * 只读「当前配置中的 rootId + 该根最近一次成功提交的 runId」的行；
    * 已移除、失权或本轮失败的根的历史行不会混进可删除清单。
+   *
+   * `byCategory` / `byRoot` 是**分面**数字，各自忽略自己那一维的筛选（分类聚合不看 category、
+   * 媒体库聚合不看 rootId），但仍然跟随另一维与关键字。否则选中「影片素材」时分类导航里的
+   * 「全部」会被算成该分类的合计、其他分类全变 0：页面上看起来像"全部 == 选中分类"。
+   * `includeFacets: false` 只给跨页选择那种要遍历几千页的调用方用，省掉两次聚合查询。
    */
-  listOutOfLibraryEntries({ rootIds, commits, rootId = "", category = "", query = "", sort = "size-desc", page = 1, pageSize = 50 } = {}) {
-    const scopes = [];
+  listOutOfLibraryEntries({
+    rootIds,
+    commits,
+    rootId = "",
+    category = "",
+    query = "",
+    sort = "size-desc",
+    page = 1,
+    pageSize = 50,
+    includeFacets = true,
+  } = {}) {
+    const allScopes = [];
     for (const id of Array.isArray(rootIds) ? rootIds : []) {
       const commit = commits?.get?.(id);
-      if (commit?.runId) scopes.push({ rootId: id, runId: commit.runId });
+      if (commit?.runId) allScopes.push({ rootId: id, runId: commit.runId });
     }
-    if (rootId) {
-      const index = scopes.findIndex((scope) => scope.rootId === rootId);
-      if (index === -1) return { items: [], total: 0, summary: null };
-      scopes.splice(0, scopes.length, scopes[index]);
-    }
-    if (!scopes.length) return { items: [], total: 0, summary: null };
+    const scopes = rootId ? allScopes.filter((scope) => scope.rootId === rootId) : allScopes;
+    if (!scopes.length) return { items: [], total: 0, summary: null, byCategory: [], byRoot: [] };
 
-    const scopeClause = scopes.map(() => "(root_id = ? AND last_scan_run = ?)").join(" OR ");
-    const scopeParams = scopes.flatMap((scope) => [scope.rootId, scope.runId]);
-    const filters = [`entry_type = 'out-of-library'`, `(${scopeClause})`];
-    const filterParams = [...scopeParams];
-    if (category) {
-      filters.push("json_extract(scan_record_json, '$.category') = ?");
-      filterParams.push(category);
-    }
-    if (query) {
-      filters.push("(relative_path LIKE ? ESCAPE '\\' OR lower(json_extract(scan_record_json, '$.name')) LIKE ? ESCAPE '\\')");
-      const pattern = `%${String(query).replace(/[\\%_]/gu, (match) => `\\${match}`)}%`;
-      filterParams.push(pattern, pattern.toLowerCase());
-    }
-    const where = filters.join(" AND ");
+    const buildFilter = ({ scopedRoot, withCategory }) => {
+      const activeScopes = scopedRoot ? scopes : allScopes;
+      const scopeClause = activeScopes.map(() => "(root_id = ? AND last_scan_run = ?)").join(" OR ");
+      const params = activeScopes.flatMap((scope) => [scope.rootId, scope.runId]);
+      const filters = [`entry_type = 'out-of-library'`, `(${scopeClause})`];
+      if (withCategory && category) {
+        filters.push("json_extract(scan_record_json, '$.category') = ?");
+        params.push(category);
+      }
+      if (query) {
+        filters.push("(relative_path LIKE ? ESCAPE '\\' OR lower(json_extract(scan_record_json, '$.name')) LIKE ? ESCAPE '\\')");
+        const pattern = `%${String(query).replace(/[\\%_]/gu, (match) => `\\${match}`)}%`;
+        params.push(pattern, pattern.toLowerCase());
+      }
+      return { where: filters.join(" AND "), params };
+    };
+
+    const primary = buildFilter({ scopedRoot: true, withCategory: true });
+    const where = primary.where;
+    const filterParams = primary.params;
+    // 分类/媒体库那一维没筛选时，分面条件与行条件完全相同，直接复用同一份 SQL 参数。
+    const categoryFacet = category ? buildFilter({ scopedRoot: true, withCategory: false }) : primary;
+    const rootFacet = rootId ? buildFilter({ scopedRoot: false, withCategory: true }) : primary;
 
     const orderBy = {
       "size-desc": "size DESC, relative_path ASC",
@@ -2323,7 +2343,8 @@ export class LocalDataSqliteStore {
     });
 
     // 分类聚合覆盖全部命中行（不只是当前页），客户端首屏就能画出分类导航。
-    const byCategory = allRows(
+    // 分类分面忽略 category 筛选：选中某个分类时「全部」仍是全部文件的合计，其他分类保留自己的数字。
+    const byCategory = !includeFacets ? [] : allRows(
       this.db.prepare(`
         SELECT json_extract(scan_record_json, '$.category') AS category,
                COUNT(*) AS count,
@@ -2331,10 +2352,10 @@ export class LocalDataSqliteStore {
                SUM(CASE WHEN json_extract(scan_record_json, '$.selectionRisk') = 'low' THEN 1 ELSE 0 END) AS suggested_count,
                SUM(CASE WHEN json_extract(scan_record_json, '$.selectionRisk') = 'low' THEN size ELSE 0 END) AS suggested_bytes
         FROM media_scan_entries
-        WHERE ${where}
+        WHERE ${categoryFacet.where}
         GROUP BY category
       `),
-      ...filterParams,
+      ...categoryFacet.params,
     ).map((row) => ({
       id: typeof row.category === "string" ? row.category : "other",
       count: Number(row.count) || 0,
@@ -2343,14 +2364,15 @@ export class LocalDataSqliteStore {
       suggestedBytes: Number(row.suggested_bytes) || 0,
     }));
 
-    const scopedByRoot = allRows(
+    // 媒体库分面同理忽略 rootId 筛选：选中某个库时其他库的条目数仍然可见（也是列表里库名的来源）。
+    const byRoot = !includeFacets ? [] : allRows(
       this.db.prepare(`
         SELECT root_id, COUNT(*) AS count, SUM(size) AS bytes
         FROM media_scan_entries
-        WHERE ${where}
+        WHERE ${rootFacet.where}
         GROUP BY root_id
       `),
-      ...filterParams,
+      ...rootFacet.params,
     ).map((row) => ({
       rootId: row.root_id,
       count: Number(row.count) || 0,
@@ -2364,7 +2386,7 @@ export class LocalDataSqliteStore {
       page: pageValue,
       pageSize: pageSizeValue,
       byCategory,
-      byRoot: scopedByRoot,
+      byRoot,
     };
   }
 

@@ -244,3 +244,41 @@ test("筛选参数被规范化，非法值回落到默认", async (t) => {
   assert.equal(inventory.page.pageSize, 200);
   assert.equal(inventory.page.page, 1);
 });
+
+test("选中某个分类后「全部」仍是全部文件的合计，其他分类不被清零", async (t) => {
+  const { store, mediaRootPath } = await createFixture(t, {
+    roots: ["anime"],
+    entriesByRoot: {
+      anime: [
+        outOfLibraryEntry("behind the scenes/a.jpg", 10, "metadata-material", "low"),
+        outOfLibraryEntry("behind the scenes/b.jpg", 20, "metadata-material", "low"),
+        outOfLibraryEntry("pack.rar", 300, "archive"),
+        outOfLibraryEntry("menu.mp4", 40, "anime-extras"),
+      ],
+    },
+  });
+  const config = { media: { roots: [{ id: "anime", label: "Anime", path: mediaRootPath, source: "local" }] } };
+  const downloadState = { readable: true, paths: [], rootPathById: new Map([["anime", mediaRootPath]]) };
+
+  const all = await buildCleanupInventory({ config, store, downloadState });
+  assert.equal(all.summary.count, 4);
+  assert.equal(all.summary.bytes, 370);
+  assert.equal(all.summary.suggested.count, 2);
+
+  const material = await buildCleanupInventory({ config, store, downloadState, category: "metadata-material" });
+  assert.equal(material.page.total, 2, "行清单要被分类筛选收窄");
+  assert.equal(material.summary.count, 4, "「全部」不能变成选中分类的合计");
+  assert.equal(material.summary.bytes, 370);
+  assert.equal(material.summary.suggested.count, 2, "低风险建议量跟随「选择低风险项」的范围，不受分类筛选影响");
+  const byId = new Map(material.summary.byCategory.map((bucket) => [bucket.id, bucket]));
+  assert.equal(byId.get("metadata-material").count, 2);
+  assert.equal(byId.get("archive").count, 1, "其他分类的数字要保留，不能显示 0");
+  assert.equal(byId.get("anime-extras").count, 1);
+  assert.equal(material.summary.byRoot.reduce((sum, bucket) => sum + bucket.count, 0), 2, "媒体库分面跟随分类筛选");
+
+  // 反过来：选中媒体库时分类分面仍然给出该库内各分类的数字，媒体库清单不被自己清空。
+  const scoped = await buildCleanupInventory({ config, store, downloadState, rootId: "anime" });
+  assert.equal(scoped.page.total, 4);
+  assert.equal(scoped.summary.byRoot.length, 1);
+  assert.equal(scoped.summary.byCategory.reduce((sum, bucket) => sum + bucket.count, 0), 4);
+});
