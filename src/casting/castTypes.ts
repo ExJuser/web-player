@@ -20,6 +20,7 @@ export type CastErrorCode =
   | "seekUnsupported"
   | "playbackRateUnsupported"
   | "enhanceUnsupported"
+  | "noGpuEnhancement"
   | "enhanceDegraded"
   | "connectionTimeout"
   | "remoteDisconnected"

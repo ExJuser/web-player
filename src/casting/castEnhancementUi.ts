@@ -34,7 +34,7 @@ export function formatCastEnhancementStatus(enhance: CastSession["enhance"]) {
   if (enhance.targetHeight) details.push(enhance.targetHeight >= 2160 ? "4K" : `${enhance.targetHeight}p`);
   if (Number.isFinite(enhance.speed)) details.push(`${enhance.speed?.toFixed(1)}x`);
   if (Number.isFinite(enhance.bitrate)) details.push(`${enhance.bitrate?.toFixed(1)} Mbps`);
-  if (Number.isFinite(enhance.elapsedSeconds)) details.push(`${Math.max(0, Math.floor(enhance.elapsedSeconds ?? 0))}s`);
+  if (Number.isFinite(enhance.elapsedSeconds)) details.push(`运行 ${Math.max(0, Math.floor(enhance.elapsedSeconds ?? 0))}s`);
   if (enhance.degradedReason) details.push(`已降档：${describeCastEnhancementReason(enhance.degradedReason)}`);
   return details.join(" · ");
 }

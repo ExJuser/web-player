@@ -154,6 +154,8 @@ export function CastControl({ controller, disabledReason, hasLocalSubtitles }: C
               <option value="general" disabled={!controller.enhancementCapabilities?.profiles.general.available}>通用实拍</option>
             </select>
             <small>{controller.session?.protocol === "native" ? "系统投屏由浏览器直接发送媒体，暂不支持本机增强。" : describeCastEnhancementCapability(controller.enhancementCapabilities)}</small>
+            {controller.session?.enhance?.active ? <small>码率是编码器的实际输出，不代表 Wi-Fi 可用带宽。</small> : null}
+            {enhancementEnabled ? <small>增强流使用首音轨并转为 AAC 双声道；外挂字幕和弹幕不会进入投屏流。</small> : null}
           </section>
 
           {controller.error ? <p className="cast-error">{controller.error}</p> : null}

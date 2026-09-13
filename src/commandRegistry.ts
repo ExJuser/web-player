@@ -571,7 +571,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => context.stopDetachedCast(session.id),
   }));
   add({
-    id: "cast.enhancement.toggle",
+    id: "player.cast.enhance.toggle",
     title: context.castEnhancementMode === "off" ? "投屏 · 开启实时画质增强" : "投屏 · 关闭实时画质增强",
     group: "系统",
     keywords: ["cast", "enhance", "upscale", "touping", "huazhizengqiang", "chaofen", "投屏增强", "超分"],
@@ -579,7 +579,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => context.setCastEnhancementMode(context.castEnhancementMode === "off" ? "auto" : "off"),
   });
   (["auto", "anime", "general"] as const).forEach((mode) => add({
-    id: `cast.enhancement.${mode}`,
+    id: `player.cast.enhance.${mode}`,
     title: `投屏 · 画质增强档位：${mode === "auto" ? "自动" : mode === "anime" ? "动画 / 线稿" : "通用实拍"}`,
     group: "系统",
     keywords: ["cast", "enhance", "upscale", "touping", "huazhizengqiang", "chaofen"],

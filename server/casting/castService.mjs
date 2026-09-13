@@ -46,6 +46,25 @@ function isDeviceMediaRejection(error) {
   return error?.code === "701" || error?.code === "717";
 }
 
+function enhancementFailureMessage(reason) {
+  return ({
+    alreadyAtTarget: "当前影片分辨率已达到增强目标",
+    hdrUnsupported: "当前片源是 HDR 或 10-bit，暂不支持安全的实时增强",
+    mediaProbeRequired: "无法读取当前片源的分辨率",
+    vulkanUnavailable: "未检测到可用的 Vulkan 图形能力",
+    nvencUnavailable: "未检测到可用的 NVIDIA 硬件编码器",
+    shaderUnavailable: "增强着色器无法运行",
+    enhanceBusy: "另一投屏会话正在使用显卡增强",
+    deviceRejected: "该设备的已知能力不支持当前增强组合",
+  })[reason] || "当前影片无法启用投屏增强";
+}
+
+function enhancementFailureCode(reason) {
+  return ["vulkanUnavailable", "nvencUnavailable", "shaderUnavailable"].includes(reason)
+    ? "noGpuEnhancement"
+    : "enhanceUnsupported";
+}
+
 function normalizedDeviceEnhancementProfile(value) {
   if (!value || typeof value !== "object") return null;
   const profile = { checkedAt: Number(value.checkedAt) || 0, failureReasons: {} };
@@ -1256,7 +1275,11 @@ export function createCastService(options) {
               deviceProfile: session.deviceEnhancementProfile,
             });
             if (!resolved.plan) {
-              throw new CastServiceError(409, "enhanceUnsupported", `当前影片无法启用投屏增强：${resolved.state.degradedReason}`);
+              throw new CastServiceError(
+                409,
+                enhancementFailureCode(resolved.state.degradedReason),
+                enhancementFailureMessage(resolved.state.degradedReason),
+              );
             }
             setEnhancementOwner(session.id);
             session.enhance = resolved.state;

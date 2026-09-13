@@ -13,7 +13,7 @@ test("cast enhancement status exposes output resolution, speed, and bitrate", ()
     speed: 1.76,
     bitrate: 18.94,
     elapsedSeconds: 12.8,
-  }), "增强中 · 4K · 1.8x · 18.9 Mbps · 12s");
+  }), "增强中 · 4K · 1.8x · 18.9 Mbps · 运行 12s");
 });
 
 test("cast enhancement degradation is explained in Chinese", () => {

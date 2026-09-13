@@ -4217,6 +4217,11 @@ export default function App() {
     isSegmentPlaybackActive: segmentPlayback.isActive,
     hasServerMediaAccess: Boolean(currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot)),
   });
+  const castEnhancementCommandDisabledReason = castController.enhancementDisabledReason
+    ?? (currentVideo && castDisabledReason ? castDisabledReason : undefined)
+    ?? (currentVideo && ((currentVideo.width ?? 0) >= 3840 || (currentVideo.height ?? 0) >= 2160)
+      ? "当前影片分辨率已达 4K"
+      : undefined);
 
   const mediaRootLocalPathByRootId = useMemo(() => {
     const map = new Map<string, string>();
@@ -7965,7 +7970,7 @@ export default function App() {
     detachedCastSessions: detachedCastCommands,
     stopDetachedCast: (sessionId: string) => { void castSessionsMonitor.stopSession(sessionId); },
     castEnhancementMode: castController.enhancementPreference.mode,
-    castEnhancementDisabledReason: castController.enhancementDisabledReason,
+    castEnhancementDisabledReason: castEnhancementCommandDisabledReason,
     castEnhancementProfiles: {
       anime: Boolean(castController.enhancementCapabilities?.profiles.anime.available),
       general: Boolean(castController.enhancementCapabilities?.profiles.general.available),

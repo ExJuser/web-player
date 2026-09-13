@@ -10002,8 +10002,11 @@ button {
 }
 
 .cast-enhancement-metrics {
+  overflow: visible !important;
   color: #64d7f5 !important;
   font-variant-numeric: tabular-nums;
+  text-overflow: initial !important;
+  white-space: normal !important;
 }
 
 .cast-enhancement-prompt,

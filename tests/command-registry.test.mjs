@@ -391,8 +391,8 @@ test("每条失去界面掌控的投屏会话都有自己的断开命令", () =>
 
 test("投屏画质增强命令保留入口并按能力守卫", () => {
   const harness = createHarness();
-  harness.run("cast.enhancement.toggle");
-  harness.run("cast.enhancement.anime");
+  harness.run("player.cast.enhance.toggle");
+  harness.run("player.cast.enhance.anime");
   assert.deepEqual(harness.calls, [
     ["setCastEnhancementMode", "auto"],
     ["setCastEnhancementMode", "anime"],
@@ -401,13 +401,13 @@ test("投屏画质增强命令保留入口并按能力守卫", () => {
   const unsupported = createHarness({
     castEnhancementDisabledReason: "画质增强不可用：未检测到 NVIDIA 硬件编码器",
   });
-  const toggle = findCommandById(unsupported.commands, "cast.enhancement.toggle");
+  const toggle = findCommandById(unsupported.commands, "player.cast.enhance.toggle");
   assert.match(toggle.disabledReason, /不可用/);
-  unsupported.run("cast.enhancement.toggle");
+  unsupported.run("player.cast.enhance.toggle");
   assert.deepEqual(unsupported.calls, []);
 
   const noAnime = createHarness({ castEnhancementProfiles: { anime: false, general: true } });
-  assert.equal(findCommandById(noAnime.commands, "cast.enhancement.anime").disabledReason, "本机不支持该画质增强档位");
+  assert.equal(findCommandById(noAnime.commands, "player.cast.enhance.anime").disabledReason, "本机不支持该画质增强档位");
 });
 
 test("AI intent candidates only include runnable commands", () => {
