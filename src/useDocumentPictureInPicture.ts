@@ -117,7 +117,12 @@ export function useDocumentPictureInPicture(
         if (intent.shouldPause) optionsRef.current.onPause();
         optionsRef.current.onNotice(intent.notice);
       },
-    }).catch(() => null);
+    }).catch((error: unknown) => {
+      // 开窗失败本身会走原生回退，但失败原因不能吞掉：`requestWindow` 调用方式写错
+      // （丢了 `this` 触发 Illegal invocation）时这里曾是唯一线索，静默转 null 会让"点了没反应"无从下手。
+      console.warn("定制画中画小窗打开失败，将回退原生画中画", error);
+      return null;
+    });
 
     const controller = await pending;
     isOpeningRef.current = false;

@@ -150,8 +150,11 @@ export async function openDocumentPictureInPictureWindow(
   options: DocumentPipWindowControllerOptions,
 ): Promise<DocumentPipWindowController | null> {
   const host = window as DocumentPipWindowHost;
-  const requestWindow = host.documentPictureInPicture?.requestWindow;
-  if (typeof requestWindow !== "function") return null;
+  // 必须保留 `documentPictureInPicture` 这个宿主对象：`requestWindow` 是接口方法，
+  // 把它解构成独立函数再调用会丢失 `this`，浏览器以 "Illegal invocation" 拒绝，
+  // 表现就是"点了画中画按钮没有任何反应"（异常还会被上层静默转成 null）。
+  const api = host.documentPictureInPicture;
+  if (typeof api?.requestWindow !== "function") return null;
 
   const video = options.getVideo();
   if (!video) return null;
@@ -164,7 +167,7 @@ export async function openDocumentPictureInPictureWindow(
   const aspectRatio = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
   const contentWidth = 420;
   const chromeHeight = 106;
-  const pipWindow = await requestWindow({
+  const pipWindow = await api.requestWindow({
     width: contentWidth,
     height: Math.floor(contentWidth / aspectRatio) + chromeHeight,
   });

@@ -50,6 +50,19 @@ test("定制小窗控制器搬运同一个 video 元素，并保证收尾只有�
   assert.match(controllerSource, /copyDocumentStyles\(targetDocument\)/);
 });
 
+test("调用 requestWindow 时保留宿主对象，不解构成独立函数", () => {
+  // `documentPictureInPicture.requestWindow` 是接口方法，`const requestWindow = host.documentPictureInPicture.requestWindow`
+  // 之后再调用会丢 `this`，浏览器报 Illegal invocation，按钮点击表现为完全没反应。
+  assert.doesNotMatch(controllerSource, /(?:const|let|var)\s+\w*requestWindow\w*\s*=\s*[^;\n]*documentPictureInPicture/);
+  assert.match(controllerSource, /const api = host\.documentPictureInPicture;/);
+  assert.match(controllerSource, /await api\.requestWindow\(\{/);
+});
+
+test("小窗打开失败不被静默吞掉", () => {
+  // 失败会回退原生画中画，但异常原因要留在控制台，否则再次出现同类故障仍然只能靠猜。
+  assert.match(controllerHookSource, /console\.warn\("定制画中画小窗打开失败，将回退原生画中画", error\)/);
+});
+
 test("小窗画面复用主窗口已有规则，不重复定义容器查询上下文", () => {
   // `.video-element.manual-rotated.sideways` 依赖 `container-type: size` 的祖先；
   // 小窗里没有 .player-viewport，再引用 cqw/cqh 只会得到 0 尺寸。
