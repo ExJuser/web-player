@@ -82,6 +82,16 @@ export type CastSession = {
 
 export type CastEnhancementMode = "off" | "auto" | "anime" | "general";
 
+export type CastDeviceEnhancementProfile = {
+  hevc2160?: boolean;
+  h2642160?: boolean;
+  hevc1440?: boolean;
+  h2641440?: boolean;
+  transcodedMpegTs?: boolean;
+  failureReasons?: Partial<Record<"hevc2160" | "h2642160" | "hevc1440" | "h2641440" | "transcodedMpegTs", string>>;
+  checkedAt: number;
+};
+
 export type CastDiscoveryResponse = {
   devices: CastDevice[];
   scannedAt: number;
@@ -110,7 +120,7 @@ export type StartDlnaCastRequest = {
   playbackRate: number;
   autoplay: boolean;
   mediaMode?: "anime" | "general";
-  enhance?: { mode: CastEnhancementMode };
+  enhance?: { mode: CastEnhancementMode; deviceProfile?: CastDeviceEnhancementProfile | null };
 };
 
 export type CastMediaToken = {

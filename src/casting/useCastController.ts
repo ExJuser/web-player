@@ -15,7 +15,13 @@ import {
   startDlnaCast,
   stopCastSession,
 } from "./castClient";
-import { readCastEnhancementPreference, writeCastEnhancementPreference, type CastEnhancementPreference } from "./castEnhancementStorage";
+import {
+  readCastDeviceEnhancementProfile,
+  readCastEnhancementPreference,
+  updateCastDeviceEnhancementProfile,
+  writeCastEnhancementPreference,
+  type CastEnhancementPreference,
+} from "./castEnhancementStorage";
 import type { CastDevice, CastEnhancementCapabilities, CastEnhancementMode, CastMediaToken, CastSession } from "./castTypes";
 import { describeCastEnhancementReason } from "./castEnhancementUi";
 import {
@@ -102,6 +108,7 @@ export function useCastController({
   const nativeConnectTimeoutRef = useRef<number | null>(null);
   const localPlaybackLockCleanupRef = useRef<(() => void) | null>(null);
   const announcedEnhancementStateRef = useRef("");
+  const recordedEnhancementObservationRef = useRef("");
 
   const persistEnhancementPreference = useCallback((nextPreference: CastEnhancementPreference) => {
     setEnhancementPreference(nextPreference);
@@ -237,7 +244,10 @@ export function useCastController({
         playbackRate,
         autoplay,
         mediaMode,
-        enhance: { mode: enhancementPreference.mode },
+        enhance: {
+          mode: enhancementPreference.mode,
+          deviceProfile: readCastDeviceEnhancementProfile(deviceId),
+        },
       });
       element?.pause();
       clearNativeElement();
@@ -483,6 +493,29 @@ export function useCastController({
     announcedEnhancementStateRef.current = announcementKey;
     setMessage("投屏画质增强已自动降级为原画，可在投屏面板查看原因。");
   }, [session, setMessage]);
+
+  useEffect(() => {
+    const enhance = session?.enhance;
+    const sessionId = session?.id;
+    const deviceId = session?.protocol === "dlna" ? session.deviceId : null;
+    if (!sessionId || !deviceId || !enhance?.encoder || !enhance.targetHeight) return;
+    const capabilityKey = `${enhance.encoder}${enhance.targetHeight >= 2160 ? 2160 : 1440}` as "hevc2160" | "h2642160" | "hevc1440" | "h2641440";
+    const verified = enhance.active && Number.isFinite(enhance.speed) && Number(enhance.speed) > 0;
+    const failed = !enhance.active && ["deviceRejected", "receiverStalled", "transcodeTooSlow"].includes(enhance.degradedReason || "");
+    if (!verified && !failed) return;
+    const observationKey = `${sessionId}:${capabilityKey}:${verified ? "ok" : enhance.degradedReason}`;
+    if (observationKey === recordedEnhancementObservationRef.current) return;
+    recordedEnhancementObservationRef.current = observationKey;
+    try {
+      updateCastDeviceEnhancementProfile(deviceId, {
+        [capabilityKey]: verified,
+        ...(verified ? { transcodedMpegTs: true } : {}),
+        ...(!verified ? { failureReasons: { [capabilityKey]: enhance.degradedReason } } : {}),
+      });
+    } catch {
+      // 设备画像只是下一次投屏的优化提示，写入失败不影响当前会话。
+    }
+  }, [session]);
 
   useEffect(() => {
     const sessionId = getStoredDlnaSessionId();

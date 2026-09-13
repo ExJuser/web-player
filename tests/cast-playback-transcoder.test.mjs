@@ -41,6 +41,20 @@ test("selects a bounded enhancement target and rejects unsafe sources", () => {
   assert.equal(createCastEnhancementPlan({ profile: "general", width: 1920, height: 1080, colorTransfer: "smpte2084" }).reason, "hdrUnsupported");
 });
 
+test("a remembered receiver limit can force the 1440p enhancement target", () => {
+  const plan = createCastEnhancementPlan({
+    profile: "general",
+    width: 1920,
+    height: 1080,
+    fps: 24,
+    targetHeight: 1440,
+    encoder: "hevc",
+  });
+  assert.equal(plan.targetWidth, 2560);
+  assert.equal(plan.targetHeight, 1440);
+  assert.equal(plan.maxrate, "15M");
+});
+
 test("builds a bounded Vulkan enhancement transcode without shell interpolation", () => {
   const enhance = createCastEnhancementPlan({
     profile: "anime",

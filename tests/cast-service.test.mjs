@@ -244,6 +244,23 @@ test("starts enhanced playback, preserves it across restarts, and keeps server s
     assert.equal(degraded.enhance.active, false);
     assert.equal(degraded.enhance.degradedReason, "transcodeFailed");
     assert.equal(degraded.errorCode, "enhanceDegraded");
+
+    await service.stopSession(session.id);
+    const remembered = await service.createSession({
+      deviceId: "tv", rootId: "root", relativePath: "movie.mp4", videoId: "video-remembered", duration: 120,
+      currentTime: 0, playbackRate: 1, autoplay: true, mediaMode: "general",
+      enhance: {
+        mode: "auto",
+        deviceProfile: {
+          hevc1440: false,
+          failureReasons: { hevc1440: "deviceRejected" },
+          checkedAt: Date.now(),
+        },
+      },
+    });
+    assert.equal(remembered.enhance.encoder, "h264");
+    assert.equal(remembered.enhance.targetHeight, 1440);
+    assert.equal(registrations.at(-1).enhance.encoder, "h264");
   } finally {
     await service.close();
     await rm(directory, { recursive: true, force: true });

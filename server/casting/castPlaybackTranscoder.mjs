@@ -26,8 +26,8 @@ export function createCastEnhancementPlan(input = {}) {
   if (!sourceWidth || !sourceHeight) return { available: false, reason: "mediaProbeRequired" };
 
   const highFrameRate = finitePositive(input.fps, 0) > 40;
-  const targetWidth = highFrameRate ? 2560 : 3840;
-  const targetHeight = highFrameRate ? 1440 : 2160;
+  const targetHeight = input.targetHeight === 1440 ? 1440 : highFrameRate ? 1440 : 2160;
+  const targetWidth = targetHeight === 1440 ? 2560 : 3840;
   if (sourceWidth >= targetWidth || sourceHeight >= targetHeight) {
     return { available: false, reason: "alreadyAtTarget" };
   }
@@ -38,8 +38,8 @@ export function createCastEnhancementPlan(input = {}) {
     targetWidth,
     targetHeight,
     encoder: input.encoder === "h264" ? "h264" : "hevc",
-    maxrate: highFrameRate ? "15M" : "25M",
-    bufsize: highFrameRate ? "30M" : "50M",
+    maxrate: targetHeight === 1440 ? "15M" : "25M",
+    bufsize: targetHeight === 1440 ? "30M" : "50M",
     shaderPath: input.shaderPath || null,
   };
 }

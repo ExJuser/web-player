@@ -41,6 +41,16 @@ function requestedEnhancementMode(value) {
   return enhancementModes.has(mode) ? mode : "off";
 }
 
+function normalizedDeviceEnhancementProfile(value) {
+  if (!value || typeof value !== "object") return null;
+  const profile = { checkedAt: Number(value.checkedAt) || 0, failureReasons: {} };
+  for (const key of ["hevc2160", "h2642160", "hevc1440", "h2641440", "transcodedMpegTs"]) {
+    if (typeof value[key] === "boolean") profile[key] = value[key];
+    if (typeof value.failureReasons?.[key] === "string") profile.failureReasons[key] = value.failureReasons[key].slice(0, 64);
+  }
+  return profile;
+}
+
 export class CastServiceError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -123,7 +133,7 @@ export function createCastService(options) {
     return ffmpegAvailable;
   };
 
-  const resolveEnhancement = async ({ sessionId, source, mode, mediaMode, mediaProbe = null }) => {
+  const resolveEnhancement = async ({ sessionId, source, mode, mediaMode, mediaProbe = null, deviceProfile = null }) => {
     if (mode === "off") return { plan: null, state: { active: false, requestedMode: "off" }, mediaProbe };
     if (enhancementOwnerSessionId && enhancementOwnerSessionId !== sessionId) {
       return { plan: null, state: { active: false, requestedMode: mode, degradedReason: "enhanceBusy" }, mediaProbe };
@@ -138,10 +148,28 @@ export function createCastService(options) {
     }
     const probe = mediaProbe ?? castVideoProbe(await probeMedia(source.filePath).catch(() => null));
     const shaderPaths = await prepareEnhancementShaderPaths();
+    const defaultHeight = Number(probe?.fps) > 40 ? 1440 : 2160;
+    let targetHeight = defaultHeight;
+    let encoder = capabilities.encoders?.hevc ? "hevc" : "h264";
+    if (deviceProfile?.transcodedMpegTs === false) {
+      return { plan: null, state: { active: false, requestedMode: mode, profile, degradedReason: "deviceRejected" }, mediaProbe: probe };
+    }
+    const rememberedKey = `${encoder}${targetHeight}`;
+    if (deviceProfile?.[rememberedKey] === false) {
+      const rememberedReason = deviceProfile.failureReasons?.[rememberedKey];
+      if (["receiverStalled", "transcodeTooSlow"].includes(rememberedReason) && targetHeight === 2160) {
+        targetHeight = 1440;
+      } else if (encoder === "hevc" && capabilities.encoders?.h264 && deviceProfile?.[`h264${targetHeight}`] !== false) {
+        encoder = "h264";
+      } else {
+        return { plan: null, state: { active: false, requestedMode: mode, profile, degradedReason: rememberedReason || "deviceRejected" }, mediaProbe: probe };
+      }
+    }
     const plan = createCastEnhancementPlan({
       ...probe,
       profile,
-      encoder: capabilities.encoders?.hevc ? "hevc" : "h264",
+      encoder,
+      targetHeight,
       shaderPath: shaderPaths[profile],
     });
     if (!plan.available) {
@@ -732,6 +760,7 @@ export function createCastService(options) {
         source,
         mode: enhanceMode,
         mediaMode: payload?.mediaMode,
+        deviceProfile: normalizedDeviceEnhancementProfile(payload?.enhance?.deviceProfile),
       });
       // 检查与占用必须在同一个同步片段内完成：两个并发请求可能同时完成前面的异步能力探测。
       if (resolvedEnhancement.plan) {
@@ -798,6 +827,7 @@ export function createCastService(options) {
         enhancementPlan: resolvedEnhancement.plan,
         enhance: resolvedEnhancement.state,
         enhancementMediaProbe: resolvedEnhancement.mediaProbe,
+        deviceEnhancementProfile: normalizedDeviceEnhancementProfile(payload?.enhance?.deviceProfile),
         mediaMode: payload?.mediaMode === "anime" ? "anime" : "general",
         canSetPlaybackRate: true,
         continuous: null,
@@ -1092,6 +1122,7 @@ export function createCastService(options) {
               mode,
               mediaMode: session.mediaMode,
               mediaProbe: session.enhancementMediaProbe,
+              deviceProfile: session.deviceEnhancementProfile,
             });
             if (!resolved.plan) {
               throw new CastServiceError(409, "enhanceUnsupported", `当前影片无法启用投屏增强：${resolved.state.degradedReason}`);
