@@ -137,6 +137,34 @@ export function sortVideosByReleaseDate(videos: VideoItem[], isReversed: boolean
   return [...dated, ...undated];
 }
 
+/**
+ * “演员名称”排序用的主演员名表：值为该影片用于排序/分组的第一位演员名称。
+ * 一部影片对应多个演员时只取第一位，避免同一影片在播放列表里出现多次
+ * （列表索引、播放队列和分页都按唯一影片计数，重复条目会一起错位）。
+ */
+export type PrimaryActorNameMap = ReadonlyMap<string, string>;
+
+function getPrimaryActorName(video: VideoItem, primaryActorNameByVideoId: PrimaryActorNameMap) {
+  return primaryActorNameByVideoId.get(video.id) ?? "";
+}
+
+/**
+ * 按第一位演员名称排序：同一个演员的影片必须连续成块，播放列表的分组只合并相邻项。
+ * 没有演员的影片始终排在末尾（与发行日期的缺失值口径一致），不受反向开关影响。
+ */
+export function sortVideosByActorName(videos: VideoItem[], isReversed: boolean, primaryActorNameByVideoId: PrimaryActorNameMap) {
+  const labeled: VideoItem[] = [];
+  const unlabeled: VideoItem[] = [];
+  videos.forEach((video) => (getPrimaryActorName(video, primaryActorNameByVideoId) ? labeled : unlabeled).push(video));
+  labeled.sort((a, b) => {
+    const aName = getPrimaryActorName(a, primaryActorNameByVideoId);
+    const bName = getPrimaryActorName(b, primaryActorNameByVideoId);
+    return (isReversed ? collator.compare(bName, aName) : collator.compare(aName, bName)) || compareNaturalRelativePath(a.relativePath, b.relativePath);
+  });
+  unlabeled.sort((a, b) => compareNaturalRelativePath(a.relativePath, b.relativePath));
+  return [...labeled, ...unlabeled];
+}
+
 type FilenameSeriesCounts = ReadonlyMap<string, number>;
 
 function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, statsStore: VideoStatsStore, filenameSeriesCounts?: FilenameSeriesCounts) {
@@ -178,8 +206,15 @@ function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, stats
   return collator.compare(a.name, b.name) || compareNaturalRelativePath(a.relativePath, b.relativePath);
 }
 
-export function getSortedVideos(videos: VideoItem[], mode: PlaylistSortMode, isReversed: boolean, statsStore: VideoStatsStore = {}) {
+export function getSortedVideos(
+  videos: VideoItem[],
+  mode: PlaylistSortMode,
+  isReversed: boolean,
+  statsStore: VideoStatsStore = {},
+  primaryActorNameByVideoId: PrimaryActorNameMap = new Map(),
+) {
   if (mode === "releaseDate") return sortVideosByReleaseDate(videos, isReversed);
+  if (mode === "actor") return sortVideosByActorName(videos, isReversed, primaryActorNameByVideoId);
   const filenameSeriesCounts = new Map<string, number>();
   if (mode === "name") {
     videos.forEach((video) => {
@@ -193,7 +228,13 @@ export function getSortedVideos(videos: VideoItem[], mode: PlaylistSortMode, isR
 
 // 只需要排序结果首元素时（如初始选中第 1 个视频），用 O(n) 单遍求最值代替 O(n log n) 全量排序。
 // 2 万视频规模下全量排序约 240-360ms，单遍求首元素只需约 1/14 的比较次数。
-export function getFirstSortedVideo(videos: VideoItem[], mode: PlaylistSortMode, isReversed: boolean, statsStore: VideoStatsStore = {}) {
+export function getFirstSortedVideo(
+  videos: VideoItem[],
+  mode: PlaylistSortMode,
+  isReversed: boolean,
+  statsStore: VideoStatsStore = {},
+  primaryActorNameByVideoId: PrimaryActorNameMap = new Map(),
+) {
   if (mode === "releaseDate") {
     let bestDated: VideoItem | null = null;
     let firstUndated: VideoItem | null = null;
@@ -213,6 +254,26 @@ export function getFirstSortedVideo(videos: VideoItem[], mode: PlaylistSortMode,
         || (videoDate === bestDate && comparison < 0)) bestDated = video;
     }
     return bestDated ?? firstUndated;
+  }
+  if (mode === "actor") {
+    let bestLabeled: VideoItem | null = null;
+    let firstUnlabeled: VideoItem | null = null;
+    for (const video of videos) {
+      const actorName = getPrimaryActorName(video, primaryActorNameByVideoId);
+      if (!actorName) {
+        if (!firstUnlabeled || compareNaturalRelativePath(video.relativePath, firstUnlabeled.relativePath) < 0) firstUnlabeled = video;
+        continue;
+      }
+      if (!bestLabeled) {
+        bestLabeled = video;
+        continue;
+      }
+      const bestName = getPrimaryActorName(bestLabeled, primaryActorNameByVideoId);
+      const comparison = collator.compare(actorName, bestName);
+      if ((isReversed ? comparison > 0 : comparison < 0)
+        || (comparison === 0 && compareNaturalRelativePath(video.relativePath, bestLabeled.relativePath) < 0)) bestLabeled = video;
+    }
+    return bestLabeled ?? firstUnlabeled;
   }
   const filenameSeriesCounts = new Map<string, number>();
   if (mode === "name") {

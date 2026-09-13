@@ -144,6 +144,18 @@ export function PlaylistVideoList({
             </div>
           );
         }
+        if (segment.group.actorName) {
+          const actorName = segment.group.actorName;
+          return (
+            <div className="playlist-series-group playlist-actor-group" key={segment.key} role="group" aria-label={`演员 ${actorName}${continuationSuffix}，${countLabel}`}>
+              <div className="playlist-series-group-heading">
+                <strong><span className="playlist-group-kind">演员</span>{actorName}{continuationSuffix}</strong>
+                <span>{countLabel}</span>
+              </div>
+              {segment.videos.map((video) => renderVideo(video))}
+            </div>
+          );
+        }
         if (segment.group.videos.length > 1) {
           const code = segment.group.code;
           return (

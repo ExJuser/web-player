@@ -103,7 +103,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   const versionLabel = versionMeta
     ? versionMeta.role === "original" ? "原版" : versionMeta.role === "edit" ? "剪辑版" : "修复版"
     : null;
-  const sortMeta = getPlaylistSortMeta(video, videoStats[createVideoStatsKey(video)], playlistSortMode);
+  const sortMeta = getPlaylistSortMeta(video, videoStats[createVideoStatsKey(video)], playlistSortMode, actorTags);
   const versionTargets = versionRelationMembers?.filter((member) => member.videoId !== video.id) ?? [];
   const detailsId = `episode-details-${video.id}`;
 
@@ -301,9 +301,10 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   );
 });
 
-function getPlaylistSortMeta(video: VideoItem, stats: VideoStatsStore[string] | undefined, mode: PlaylistSortMode) {
+function getPlaylistSortMeta(video: VideoItem, stats: VideoStatsStore[string] | undefined, mode: PlaylistSortMode, actorTags?: string[]) {
   if (mode === "size") return `大小 ${formatFileSize(video.size)}`;
   if (mode === "name") return `文件名 ${video.name}`;
+  if (mode === "actor") return `演员 ${actorTags?.length ? actorTags.join("、") : "未知"}`;
   if (mode === "path") return `路径 ${video.relativePath}`;
   if (mode === "modified") return `修改时间 ${formatModifiedTime(video.lastModified)}`;
   if (mode === "releaseDate") return `发行日期 ${formatNfoReleaseDate(video.nfoMetadata?.releaseDate) || "未知"}`;

@@ -5,6 +5,13 @@ import { importTsModule } from "./importTsModule.mjs";
 
 const constants = await importTsModule(new URL("../src/playerConstants.ts", import.meta.url));
 
+test("exposes the actor name sort option used by the playlist grouping", () => {
+  assert.ok(
+    constants.playlistSortOptions.some((option) => option.value === "actor" && option.label === "演员名称"),
+    "播放列表排序口径必须包含演员名称",
+  );
+});
+
 test("creates playback rate options with custom effective rates", () => {
   assert.deepEqual(constants.createPlaybackRateOptions(1.5), constants.rates);
   assert.deepEqual(constants.createPlaybackRateOptions(1.1), [0.5, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]);

@@ -40,6 +40,7 @@ export const playbackModeOptions: Array<{ value: PlaybackMode; label: string }> 
 export const playlistSortOptions: Array<{ value: PlaylistSortMode; label: string }> = [
   { value: "size", label: "大小" },
   { value: "name", label: "文件名" },
+  { value: "actor", label: "演员名称" },
   { value: "path", label: "路径" },
   { value: "modified", label: "修改时间" },
   { value: "releaseDate", label: "发行日期" },

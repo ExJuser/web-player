@@ -7,6 +7,8 @@ export type PlaylistVideoGroup = {
   key: string;
   /** 文件名番号系列前缀；非系列分组时为 null。 */
   code: string | null;
+  /** 演员名称分组的第一位演员名；非演员分组时为 null。 */
+  actorName: string | null;
   /** 重复检测分组元数据；非重复分组时为 null。 */
   duplicateMeta: DuplicatePlaylistVideoMeta | null;
   /** 整组影片（可能跨越多个分页）。 */
@@ -35,23 +37,29 @@ export function resolvePlaylistGroupingSortMode(isSeriesMode: boolean, playlistS
 
 /**
  * 在**整个播放列表范围**内分组，而不是逐页分组。
- * 相邻规则与旧实现一致：重复模式按重复组序号，文件名排序按番号前缀，其余一个视频一组。
+ * 相邻规则与旧实现一致：重复模式按重复组序号，文件名排序按番号前缀，
+ * 演员名称排序按第一位演员名，其余一个视频一组。
  * 跨页归属由 slicePlaylistGroupsForPage 处理，避免同系列被分页切线拆散。
  *
  * 这里只合并**相邻**影片，因此依赖 getSortedVideos 的 name 口径把同番号排成连续块
  * （文件名开头的站点名/字幕组前缀不能把同番号拆开），否则一个系列会出现多个分组标题。
  * 不要改成“全局收集同番号影片”：分组顺序必须与播放列表索引顺序一致，否则分页与序号会错位。
+ *
+ * 演员口径同理：sortVideosByActorName 已把同一演员排成连续块；一部影片对应多个演员时
+ * 只按第一位演员归组（影片在列表里仍然只出现一次）。
  */
 export function createPlaylistVideoGroups(
   videos: VideoItem[],
   sortMode: PlaylistSortMode,
   isDuplicatePlaylistActive: boolean,
   duplicatePlaylistMetaByVideoId: ReadonlyMap<string, DuplicatePlaylistVideoMeta>,
+  primaryActorNameByVideoId: ReadonlyMap<string, string> = new Map(),
 ): PlaylistVideoGroup[] {
   const groups: PlaylistVideoGroup[] = [];
   videos.forEach((video) => {
     const duplicateMeta = isDuplicatePlaylistActive ? duplicatePlaylistMetaByVideoId.get(video.id) ?? null : null;
     const code = !isDuplicatePlaylistActive && sortMode === "name" ? extractFilenameSeriesCode(video.name) : null;
+    const actorName = !isDuplicatePlaylistActive && sortMode === "actor" ? primaryActorNameByVideoId.get(video.id) ?? null : null;
     const previous = groups.at(-1);
     if (previous) {
       if (duplicateMeta?.groupIndex && previous.duplicateMeta?.groupIndex === duplicateMeta.groupIndex) {
@@ -62,14 +70,22 @@ export function createPlaylistVideoGroups(
         previous.videos.push(video);
         return;
       }
+      // 没有演员的影片不并组：它们只是排在末尾，彼此之间没有共同的分组身份。
+      if (actorName && previous.actorName === actorName) {
+        previous.videos.push(video);
+        return;
+      }
     }
     groups.push({
       key: duplicateMeta
         ? `duplicate-group:${duplicateMeta.groupIndex}:${video.id}`
         : code
           ? `filename-series:${code}:${video.id}`
-          : `video:${video.id}`,
+          : actorName
+            ? `actor:${actorName}:${video.id}`
+            : `video:${video.id}`,
       code,
+      actorName,
       duplicateMeta,
       videos: [video],
     });

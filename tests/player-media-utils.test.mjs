@@ -87,6 +87,62 @@ test("sorts release dates with missing values always last and stable paths", () 
   assert.equal(mediaUtils.getFirstSortedVideo(videos, "releaseDate", true).id, "old");
 });
 
+test("sorts playlist entries by primary actor name with unlabeled entries always last", () => {
+  const videos = [
+    createVideo({ id: "z1", relativePath: "B/01.mp4" }),
+    createVideo({ id: "a2", relativePath: "A/02.mp4" }),
+    createVideo({ id: "b1", relativePath: "A/01.mp4" }),
+    createVideo({ id: "a1", relativePath: "A/00.mp4" }),
+    createVideo({ id: "un1", relativePath: "C/01.mp4" }),
+  ];
+  // 多演员影片只登记第一位演员：影片在列表里仍然只有一条，不会被复制到每个演员的列表里。
+  const actors = new Map([["a1", "Alice"], ["a2", "Alice"], ["b1", "Bob"], ["z1", "Carol"]]);
+
+  assert.deepEqual(
+    mediaUtils.getSortedVideos(videos, "actor", false, {}, actors).map((video) => video.id),
+    ["a1", "a2", "b1", "z1", "un1"],
+  );
+  // 反向只翻转演员顺序，没有演员的影片仍然排在末尾（与发行日期缺失值口径一致）。
+  assert.deepEqual(
+    mediaUtils.getSortedVideos(videos, "actor", true, {}, actors).map((video) => video.id),
+    ["z1", "b1", "a1", "a2", "un1"],
+  );
+  assert.equal(mediaUtils.getSortedVideos(videos, "actor", false).length, videos.length);
+});
+
+test("keeps every video of one actor contiguous so grouping only ever produces one block", () => {
+  const videos = [
+    createVideo({ id: "m1", relativePath: "D/01.mp4" }),
+    createVideo({ id: "c1", relativePath: "C/01.mp4" }),
+    createVideo({ id: "m2", relativePath: "A/02.mp4" }),
+    createVideo({ id: "c2", relativePath: "B/01.mp4" }),
+    createVideo({ id: "m3", relativePath: "E/03.mp4" }),
+  ];
+  const actors = new Map([["m1", "三上悠亚"], ["m2", "三上悠亚"], ["m3", "三上悠亚"], ["c1", "桥本有菜"], ["c2", "桥本有菜"]]);
+
+  const order = mediaUtils.getSortedVideos(videos, "actor", false, {}, actors).map((video) => video.id);
+  ["三上悠亚", "桥本有菜"].forEach((actorName) => {
+    const indexes = order.map((id, index) => (actors.get(id) === actorName ? index : -1)).filter((index) => index >= 0);
+    assert.equal(Math.max(...indexes) - Math.min(...indexes), indexes.length - 1, `${actorName} 的影片必须连续`);
+  });
+});
+
+test("getFirstSortedVideo matches the actor-sorted head with and without reversal", () => {
+  const videos = [
+    createVideo({ id: "z1", relativePath: "B/01.mp4" }),
+    createVideo({ id: "a1", relativePath: "A/01.mp4" }),
+    createVideo({ id: "un1", relativePath: "C/01.mp4" }),
+  ];
+  const actors = new Map([["z1", "Bob"], ["a1", "Alice"]]);
+
+  for (const isReversed of [false, true]) {
+    const expected = mediaUtils.getSortedVideos(videos, "actor", isReversed, {}, actors)[0]?.id ?? null;
+    const actual = mediaUtils.getFirstSortedVideo(videos, "actor", isReversed, {}, actors)?.id ?? null;
+    assert.equal(actual, expected, `reversed=${isReversed}`);
+  }
+  assert.equal(mediaUtils.getFirstSortedVideo(videos, "actor", false, {}, new Map())?.id, "a1");
+});
+
 test("getFirstSortedVideo matches the first element of getSortedVideos without sorting", () => {
   const videos = [
     createVideo({ id: "s10", name: "02.mp4", relativePath: "Show/S10/02.mp4", size: 300, lastModified: 30, duration: 100 }),

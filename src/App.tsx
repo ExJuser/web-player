@@ -1944,6 +1944,56 @@ export default function App() {
   );
   const homeMediaModeLabel = getHomeMediaModeLabel(homeMediaMode);
   const isRatingFilterEnabled = homeMediaMode === "special";
+  // 演员元数据逐视频缓存：大媒体库上每次收藏/标签变化都会触发全量重算
+  // （2 万视频约 1 秒），缓存命中后同一依赖变化的遍历只需约 12ms。
+  const actorMetadataResolverRef = useRef(createVideoActorMetadataResolver());
+  const actorMetadataVersionRef = useRef(0);
+  const lastActorDataIdentityRef = useRef<readonly [unknown, unknown, unknown]>([null, null, null]);
+  if (
+    lastActorDataIdentityRef.current[0] !== actorProfiles
+    || lastActorDataIdentityRef.current[1] !== actorTagDefinitions
+    || lastActorDataIdentityRef.current[2] !== videoActorOverrides
+  ) {
+    lastActorDataIdentityRef.current = [actorProfiles, actorTagDefinitions, videoActorOverrides];
+    actorMetadataVersionRef.current += 1;
+  }
+
+  const resolveVideoActorMetadata = useCallback(
+    (video: VideoItem) => actorMetadataResolverRef.current({
+      video,
+      profiles: actorProfiles,
+      tagDefinitions: actorTagDefinitions,
+      overrides: videoActorOverrides,
+      tags: videoTags[video.id] ?? [],
+      versionKey: String(actorMetadataVersionRef.current),
+    }),
+    [actorProfiles, actorTagDefinitions, videoActorOverrides, videoTags],
+  );
+
+  const videoActorSearchMetadata = useMemo(() => {
+    const metadata: Record<string, VideoActorMetadata> = {};
+    modeFilteredVideos.forEach((video) => {
+      metadata[video.id] = resolveVideoActorMetadata(video);
+    });
+    return metadata;
+  }, [modeFilteredVideos, resolveVideoActorMetadata]);
+  const videoActorTags = useMemo(
+    () => Object.fromEntries(Object.entries(videoActorSearchMetadata).map(([videoId, metadata]) => [videoId, metadata.names])),
+    [videoActorSearchMetadata],
+  );
+  // “演员名称”排序与分组只看第一位演员：同一影片不会在播放列表里出现多次，
+  // 列表索引、播放队列与分页计数才能保持一份唯一的影片清单。
+  const primaryActorNameByVideoId = useMemo(
+    () => {
+      const map = new Map<string, string>();
+      Object.entries(videoActorTags).forEach(([videoId, names]) => {
+        const primaryName = names[0];
+        if (primaryName) map.set(videoId, primaryName);
+      });
+      return map;
+    },
+    [videoActorTags],
+  );
   const playlistVideos = useMemo(
     () =>
       getSortedVideos(
@@ -1951,8 +2001,9 @@ export default function App() {
         isSeriesMode ? "name" : playlistSortMode,
         isSeriesMode ? false : isPlaylistSortReversed,
         videoStatsRef.current,
+        primaryActorNameByVideoId,
       ),
-    [isPlaylistSortReversed, isSeriesMode, modeFilteredVideos, playlistSortMode, videoStatsRevision],
+    [isPlaylistSortReversed, isSeriesMode, modeFilteredVideos, playlistSortMode, primaryActorNameByVideoId, videoStatsRevision],
   );
   const ratingFilterLabel = getRatingFilterLabel(ratingFilterOperator, ratingFilterThreshold);
   const ratingPlaylistVideos = useMemo(
@@ -2326,43 +2377,6 @@ export default function App() {
     },
     [duplicatePlaylistVideos, favoritePlaylistVideos, isDuplicatePlaylistActive, isVersionPlaylistActive, playlistFilter, ratingPlaylistMode, ratingPlaylistVideos, seriesFilteredVideos, tagPlaylistSelection, tagPlaylistVideos, versionPlaylistVideos],
   );
-  // 演员元数据逐视频缓存：大媒体库上每次收藏/标签变化都会触发全量重算
-  // （2 万视频约 1 秒），缓存命中后同一依赖变化的遍历只需约 12ms。
-  const actorMetadataResolverRef = useRef(createVideoActorMetadataResolver());
-  const actorMetadataVersionRef = useRef(0);
-  const lastActorDataIdentityRef = useRef<readonly [unknown, unknown, unknown]>([null, null, null]);
-  if (
-    lastActorDataIdentityRef.current[0] !== actorProfiles
-    || lastActorDataIdentityRef.current[1] !== actorTagDefinitions
-    || lastActorDataIdentityRef.current[2] !== videoActorOverrides
-  ) {
-    lastActorDataIdentityRef.current = [actorProfiles, actorTagDefinitions, videoActorOverrides];
-    actorMetadataVersionRef.current += 1;
-  }
-
-  const resolveVideoActorMetadata = useCallback(
-    (video: VideoItem) => actorMetadataResolverRef.current({
-      video,
-      profiles: actorProfiles,
-      tagDefinitions: actorTagDefinitions,
-      overrides: videoActorOverrides,
-      tags: videoTags[video.id] ?? [],
-      versionKey: String(actorMetadataVersionRef.current),
-    }),
-    [actorProfiles, actorTagDefinitions, videoActorOverrides, videoTags],
-  );
-
-  const videoActorSearchMetadata = useMemo(() => {
-    const metadata: Record<string, VideoActorMetadata> = {};
-    modeFilteredVideos.forEach((video) => {
-      metadata[video.id] = resolveVideoActorMetadata(video);
-    });
-    return metadata;
-  }, [modeFilteredVideos, resolveVideoActorMetadata]);
-  const videoActorTags = useMemo(
-    () => Object.fromEntries(Object.entries(videoActorSearchMetadata).map(([videoId, metadata]) => [videoId, metadata.names])),
-    [videoActorSearchMetadata],
-  );
   // 搜索未激活时不构建搜索记录（避免每次依赖变化都全量重算并向 worker 推更新）；
   // 激活后构建并缓存，之后依赖变化只对变化视频重新解析。
   const isVideoSearchActive = Boolean(videoSearchQuery.trim());
@@ -2465,7 +2479,7 @@ export default function App() {
     () => playlistScopeVideos.slice(pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),
     [pagedPlaylistStartIndex, playlistPageSize, playlistScopeVideos],
   );
-  // 分组在完整播放列表范围内计算，再按页切片：同系列/重复组不会被分页切线拆成两组，
+  // 分组在完整播放列表范围内计算，再按页切片：同系列/重复组/同演员不会被分页切线拆成两组，
   // 跨页的续段由 PlaylistVideoList 显示“（续）”和整组数量。
   // 排序口径跟随 playlistVideos：系列模式强制文件名排序，因此分组也必须按文件名判定。
   const playlistVideoGroups = useMemo(
@@ -2474,8 +2488,9 @@ export default function App() {
       resolvePlaylistGroupingSortMode(isSeriesMode, playlistSortMode),
       isDuplicatePlaylistActive,
       duplicatePlaylistMetaByVideoId,
+      primaryActorNameByVideoId,
     ),
-    [duplicatePlaylistMetaByVideoId, isDuplicatePlaylistActive, isSeriesMode, playlistScopeVideos, playlistSortMode],
+    [duplicatePlaylistMetaByVideoId, isDuplicatePlaylistActive, isSeriesMode, playlistScopeVideos, playlistSortMode, primaryActorNameByVideoId],
   );
   const pagedPlaylistGroupSegments = useMemo(
     () => slicePlaylistGroupsForPage(playlistVideoGroups, pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),

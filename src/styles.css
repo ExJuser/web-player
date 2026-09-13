@@ -12008,6 +12008,23 @@ button {
   border-radius: 7px;
 }
 
+.playlist-actor-group {
+  border-color: color-mix(in srgb, #6f8fd0 40%, #293643);
+}
+
+.playlist-group-kind {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--archive-muted) 55%, transparent);
+  border-radius: 4px;
+  color: var(--archive-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  vertical-align: 1px;
+}
+
 .playlist-duplicate-group {
   position: relative;
   gap: 5px;

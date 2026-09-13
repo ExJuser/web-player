@@ -415,6 +415,7 @@ export type PlayerDeferredData = Pick<
 export type PlaylistFilter = "all" | "favorites";
 export type PlaylistSortMode =
   | "name"
+  | "actor"
   | "path"
   | "modified"
   | "releaseDate"

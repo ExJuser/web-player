@@ -134,6 +134,9 @@ test("系列模式强制按文件名口径分组，其余模式沿用用户排�
   assert.equal(grouping.resolvePlaylistGroupingSortMode(true, "name"), "name");
   assert.equal(grouping.resolvePlaylistGroupingSortMode(false, "size"), "size");
   assert.equal(grouping.resolvePlaylistGroupingSortMode(false, "name"), "name");
+  assert.equal(grouping.resolvePlaylistGroupingSortMode(false, "actor"), "actor");
+  // 系列模式忽略演员排序，分组必须跟着强制口径走
+  assert.equal(grouping.resolvePlaylistGroupingSortMode(true, "actor"), "name");
 });
 
 test("系列模式下用户排序偏好不是文件名时仍能分组", () => {
@@ -231,6 +234,70 @@ test("复刻 ROYD-100 的翻页场景：页尾孤立的同系列影片不再被�
   assert.equal(page31[0].group.videos.length, 7);
   assert.equal(page31[0].isContinuation, true);
   assert.equal(grouping.formatPlaylistGroupCountLabel(page31[0]), "共 7 部影片 · 本页 6 部");
+});
+
+test("演员名称排序时同一演员的影片合并成一组，单个影片的演员也保留分组身份", () => {
+  const videos = [
+    video("m1", "AAA-001.mp4"),
+    video("m2", "AAA-002.mp4"),
+    video("c1", "BBB-001.mp4"),
+    video("plain", "no-actor.mp4"),
+  ];
+  const actors = new Map([
+    ["m1", "三上悠亚"],
+    ["m2", "三上悠亚"],
+    ["c1", "桥本有菜"],
+  ]);
+
+  const sorted = mediaUtils.getSortedVideos(videos, "actor", false, {}, actors);
+  const groups = grouping.createPlaylistVideoGroups(sorted, "actor", false, new Map(), actors);
+
+  assert.equal(groups.length, 3);
+  const mizamiwa = groups.find((group) => group.actorName === "三上悠亚");
+  const hashimoto = groups.find((group) => group.actorName === "桥本有菜");
+  const unlabeled = groups.find((group) => group.actorName === null);
+  assert.deepEqual(mizamiwa.videos.map((item) => item.id), ["m1", "m2"]);
+  // 只有 1 部影片的演员仍然是独立分组（列表组件会渲染演员标题），不能并进相邻演员
+  assert.deepEqual(hashimoto.videos.map((item) => item.id), ["c1"]);
+  // 没有演员的影片彼此不并组，也不带演员身份
+  assert.deepEqual(unlabeled.videos.map((item) => item.id), ["plain"]);
+  assert.equal(unlabeled.code, null);
+  assert.notEqual(mizamiwa.key, hashimoto.key);
+  // 没有演员的影片排在最后
+  assert.equal(groups.at(-1).actorName, null);
+});
+
+test("演员分组跨页时前一段提示续见下页，后一段标记（续）并保留整组数量", () => {
+  const videos = [
+    video("m1", "AAA-001.mp4"),
+    video("m2", "AAA-002.mp4"),
+    video("m3", "AAA-003.mp4"),
+  ];
+  const actors = new Map([
+    ["m1", "三上悠亚"],
+    ["m2", "三上悠亚"],
+    ["m3", "三上悠亚"],
+  ]);
+  const groups = grouping.createPlaylistVideoGroups(videos, "actor", false, new Map(), actors);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].actorName, "三上悠亚");
+
+  const firstPage = grouping.slicePlaylistGroupsForPage(groups, 0, 1);
+  assert.equal(firstPage[0].continuesAfterPage, true);
+  const secondPage = grouping.slicePlaylistGroupsForPage(groups, 1, 3);
+  assert.equal(secondPage[0].isContinuation, true);
+  assert.equal(secondPage[0].group.key, firstPage[0].group.key);
+  assert.equal(grouping.formatPlaylistGroupCountLabel(secondPage[0]), "共 3 部影片 · 本页 2 部");
+});
+
+test("非演员排序不做演员分组", () => {
+  const videos = [video("m1", "AAA-001.mp4"), video("m2", "AAA-002.mp4")];
+  const actors = new Map([["m1", "三上悠亚"], ["m2", "三上悠亚"]]);
+
+  const groups = grouping.createPlaylistVideoGroups(videos, "size", false, new Map(), actors);
+
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.map((group) => group.actorName), [null, null]);
 });
 
 test("跨页切片不丢项也不重复，覆盖整页区间", () => {
