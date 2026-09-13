@@ -42,9 +42,12 @@
 .idle-channel .secondary-button { width: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; color: var(--idle-text); background: var(--idle-surface); border: 1px solid var(--idle-border); }
 .idle-channel .secondary-button:disabled { opacity: .45; cursor: not-allowed; background: var(--idle-surface); }
 .idle-channel button:focus-visible { outline: 2px solid var(--idle-accent); outline-offset: 2px; }
-.idle-message, .idle-failures { flex-basis: 100%; }
-.idle-message { margin: 0; color: var(--idle-accent); overflow-wrap: anywhere; }
-.idle-failures { font-size: 12px; max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
+/* 投屏状态与操作提示（"挂机画质增强已关闭。"这类）不占页脚布局：页脚里放进流式布局时，
+   每出现/消失一句都会把页脚顶高一整行再缩回去。改成浮在画面区顶部的一条就近提示，
+   只覆盖画面区、不吃页脚空间，也不挡鼠标（pointer-events: none）。 */
+.idle-message { position: absolute; top: 18px; left: 50%; z-index: 3; transform: translateX(-50%); max-width: min(680px, calc(100% - 48px)); margin: 0; padding: 8px 14px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px; background: rgba(12, 15, 20, 0.86); color: #cfe9f1; font-size: 13px; line-height: 1.45; text-align: center; overflow-wrap: anywhere; pointer-events: none; animation: idle-message-in 220ms ease-out; }
+@keyframes idle-message-in { from { opacity: 0; } to { opacity: 1; } }
+.idle-failures { flex-basis: 100%; font-size: 12px; max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
 /* 投屏设备浮层：锚在按钮上方向上弹出，复用主播放器 .cast-popover 的结构与配色体系
    （那份规则已覆盖深/浅两套主题的内部器件），只把面板本身对齐挂机主题，避免深色下比挂机面板更黑一块。 */
 .idle-cast-entry,
