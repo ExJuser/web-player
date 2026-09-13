@@ -9,6 +9,7 @@ const mainSource = fs.readFileSync(new URL("../src/main.tsx", import.meta.url), 
 const stylesEntrySource = fs.readFileSync(new URL("../src/styles/index.css", import.meta.url), "utf8");
 const pipStylesSource = fs.readFileSync(new URL("../src/styles/features/document-pip.css", import.meta.url), "utf8");
 const playerVideoElementSource = fs.readFileSync(new URL("../src/PlayerVideoElement.tsx", import.meta.url), "utf8");
+const playerStageSource = fs.readFileSync(new URL("../src/PlayerStage.tsx", import.meta.url), "utf8");
 
 test("App 把画中画入口接到定制小窗，并保留原生回退", () => {
   assert.match(appSource, /useDocumentPictureInPicture\(\{/);
@@ -27,7 +28,7 @@ test("App 把画中画入口接到定制小窗，并保留原生回退", () => {
 });
 
 test("画面被搬走后主窗口仍能找到当前元素", () => {
-  // 小窗打开时 <video> 会离开 React 树（videoRef 变 null），暂停/跳转/进度落库都要走这条兜底。
+  // 画面搬进小窗后就不在主窗口的 document 里了，暂停/跳转/进度落库都要走这条兜底。
   assert.match(appSource, /const activeVideoElement = useCallback\(\s*\(\) => detachedPipVideoRef\.current \?\? videoRef\.current/);
   assert.match(appSource, /const element = activeVideoElement\(\);\s*if \(!element \|\| !currentVideo\) return;\s*if \(element\.paused\)/);
   // 小窗打开期间拍不到 React 的 onTimeUpdate：必须把元素的原生事件接回同一段处理。
@@ -81,9 +82,20 @@ test("画中画小窗样式随样式入口加载，且没有额外塞进 main.ts
   assert.equal(mainCssImports.length, 1);
 });
 
-test("小窗打开期间不渲染第二个 <video>", () => {
-  // 画面在小窗里时主窗口只留空位：再渲染一个 <video> 会变成两处同时出声。
-  assert.match(playerVideoElementSource, /if \(isDocumentPictureInPicture\) \{[\s\S]*return <div className="pip-video-host" aria-hidden="true" \/>;/);
+test("小窗搬走画面期间 <video> 仍留在 React 树里，不换成占位节点", () => {
+  // 踩过的坑：画中画期间把 `<video>` 换成占位 div，React 卸载这个 fiber 时会对一个
+  // 已经在小窗 document 里的节点调 removeChild → 提交阶段 NotFoundError → 没有错误边界
+  // 就整棵树一起卸载，收尾又把画面还到已经不存在的原容器（只能落到 document.body），
+  // 用户看到的是"点了画中画没弹出小窗，整页只剩一个影片画面"。
+  assert.doesNotMatch(playerVideoElementSource, /pip-video-host/);
+  assert.doesNotMatch(playerVideoElementSource, /isDocumentPictureInPicture/);
+  // 画面在小窗里时也必须继续渲染这个元素：`currentVideo` 被清空那一刻若把它摘掉，
+  // 同样会去删一个在小窗里的节点，所以画中画状态要和"有当前影片"一起判定。
+  assert.match(playerStageSource, /hasCurrentVideo \|\| isDocumentPictureInPicture \? \(/);
+  // 多路播放会整块卸载 PlayerStage，必须先同步收掉小窗、把画面还给主窗口。
+  assert.match(appSource, /closeDocumentPictureInPictureRef\.current\(\);\s*persistCurrentProgress\(\);/);
+  // 关小窗要真的停下来：画面是同一块元素、中途没离开过 document，不能指望浏览器自动暂停。
+  assert.match(appSource, /onPause: \(\) => \{\s*activeVideoElement\(\)\?\.pause\(\);\s*handlePause\(\);\s*\},/);
 });
 
 test("MediaSession 补齐浏览器侧的画中画动作", () => {

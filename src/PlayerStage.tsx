@@ -35,7 +35,10 @@ type PlayerStageProps = {
   hasCurrentVideo: boolean;
   isCasting: boolean;
   isDanmakuAvailable: boolean;
-  /** 画面正被定制画中画小窗拿着（详见 `PlayerVideoElement`）。 */
+  /**
+   * 画面正被定制画中画小窗拿着：提示卡按"定制小窗"口径写，并且要让 `<video>` 继续留在
+   * React 树里（详见 `PlayerVideoElement` 里为什么不能换成占位节点）。
+   */
   isDocumentPictureInPicture: boolean;
   isPictureInPicture: boolean;
   isPrivacyMode: boolean;
@@ -150,10 +153,12 @@ export function PlayerStage({
   return (
     <>
       <div className={`player-viewport ${isCasting ? "casting" : ""} ${isPictureInPicture ? "pip-active" : ""}`}>
-        {hasCurrentVideo ? (
+        {/* 画中画期间也要继续渲染这块画面：它已经在小窗的 document 里，此时若把它从 React
+            树里摘掉，React 会对着一个不在本 document 的节点 removeChild（详见 PlayerVideoElement）。
+            `currentVideo` 被清空时同样留着，等 hook 收掉小窗把画面还回来再卸载。 */}
+        {hasCurrentVideo || isDocumentPictureInPicture ? (
           <PlayerVideoElement
             currentVideoSourceAspectRatio={currentVideoSourceAspectRatio}
-            isDocumentPictureInPicture={isDocumentPictureInPicture}
             isVideoSideways={isVideoSideways}
             normalizedVideoRotation={normalizedVideoRotation}
             selectedSubtitle={selectedSubtitle}

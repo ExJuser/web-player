@@ -579,10 +579,10 @@ export default function App() {
   /**
    * 画面被定制画中画小窗拿着时的元素。
    *
-   * 搬进小窗后 `<video>` 会离开 React 树，React 会把 `videoRef` 置空——
-   * 但"当前正在播的画面"并没有消失。所有直接读 `videoRef.current` 的既有逻辑
-   * （暂停、跳转、进度落库、音量、倍速）都改问 `activeVideoElement()`，
-   * 否则小窗在播、主窗口这边却按不动、调不了、也存不了进度。
+   * 搬进小窗后 `<video>` 已经不在主窗口的 document 里，它的事件也不再冒泡到 React 的根容器，
+   * 所以这里显式留一份引用。元素本身没有从 React 树里卸载（画中画期间照样渲染它，
+   * 见 `PlayerVideoElement`），`videoRef` 不会被置空；两者一起由 `activeVideoElement()` 兜住，
+   * 让暂停/跳转/进度落库/音量/倍速这些既有逻辑不必各自判断画面此刻在哪。
    */
   const detachedPipVideoRef = useRef<HTMLVideoElement | null>(null);
   const activeVideoElement = useCallback(
@@ -7680,8 +7680,8 @@ export default function App() {
   const documentPictureInPicture = useDocumentPictureInPicture({
     activeVideoId: currentVideo && !isNonPlayerViewVisible && !isMultiViewOpen ? currentVideo.id : null,
     getVideo: () => {
-      // 控制器每次要画面时顺手把"当前元素"记下来：小窗打开后 React 会把 `videoRef` 置空，
-      // 之后主窗口的暂停/跳转/进度落库都要靠这个引用。
+      // 控制器每次要画面时顺手把"当前元素"记下来：小窗打开后它就不在主窗口的 document 里了，
+      // 主窗口这侧的播放动作统一走 `activeVideoElement()`，不依赖画面此刻挂在哪个文档上。
       const element = videoRef.current ?? detachedPipVideoRef.current;
       setDetachedPipVideo(element);
       return element;
@@ -7701,7 +7701,15 @@ export default function App() {
     onPrevious: () => playPreviousInCurrentContext(),
     onNext: () => playNextInCurrentContext(),
     onReturnToPlayer: () => openPlayerView(),
-    onPause: () => handlePause(),
+    /**
+     * 明确暂停播放。小窗被关掉时用来兑现"小窗一关就不再出声"：画面搬回主窗口的还是同一块
+     * `<video>`，中途没有真正离开过 document，"离开文档自动暂停"这条浏览器行为指望不上，
+     * 所以先把元素停掉再同步应用状态（进度落库、播放状态、提示文案）。
+     */
+    onPause: () => {
+      activeVideoElement()?.pause();
+      handlePause();
+    },
     getIsNativePictureInPicture: () => isVideoInPictureInPicture(document, videoRef.current),
     requestNativePictureInPicture: () => { void toggleNativePictureInPicture(); },
     onNotice: (notice) => setMessage(notice),
@@ -7748,8 +7756,9 @@ export default function App() {
     documentPictureInPicture.toggle();
   }, [documentPictureInPicture]);
 
-  // 小窗开着时把"当前画面"固定到专用引用上：React 已经把 `<video>` 卸载，`videoRef` 会是 null，
-  // 主窗口的每一处播放动作都要靠它。小窗关了立刻清掉，回到正常 ref 口径。
+  // 小窗开着时把"当前画面"固定到专用引用上：画面已经搬进小窗的 document，主窗口这边
+  // 既读不到它的媒体事件，也拿不到 `videoRef` 之外的第二条线索。小窗关了立刻清掉，
+  // 回到"画面就在主窗口"的正常口径。
   const setDetachedPipVideo = useCallback((element: HTMLVideoElement | null) => {
     detachedPipVideoRef.current = element;
   }, []);
@@ -7771,8 +7780,8 @@ export default function App() {
     element.muted = isMuted;
   }, [documentPictureInPicture.isWindowOpen, isMuted, setDetachedPipVideo, volume]);
 
-  // 定制小窗打开期间画面元素在主窗口的 React 树之外：把它的原生媒体事件接回统一处理，
-  // 让小窗里的播放照样推进进度、记录断点、触发自动下一集。
+  // 定制小窗打开期间画面元素在小窗自己的 document 里，媒体事件不会冒泡到主窗口的 React
+  // 根容器：把它的原生媒体事件接回统一处理，让小窗里的播放照样推进进度、记录断点、触发自动下一集。
   useEffect(() => {
     if (!documentPictureInPicture.isWindowOpen) return;
     const element = detachedPipVideoRef.current;
@@ -9161,6 +9170,10 @@ export default function App() {
             onToggleFullscreen={toggleFullscreen}
             onToggleMute={togglePlaybackMute}
             onToggleMultiView={() => {
+              // 多路播放会整块换掉 PlayerStage，`<video>` 也随之从 React 树里卸载；画面若还在
+              // 定制小窗里，React 就会去 removeChild 一个已经在小窗 document 里的节点
+              // （提交阶段报错 → 没边界就整棵树卸载）。所以先同步收掉小窗，把画面还给主窗口。
+              closeDocumentPictureInPictureRef.current();
               persistCurrentProgress();
               videoRef.current?.pause();
               setIsPlaying(false);

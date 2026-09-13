@@ -4,15 +4,6 @@ import type { SubtitleItem, SubtitleStylePreferences } from "./playerTypes";
 
 type PlayerVideoElementProps = {
   currentVideoSourceAspectRatio: number;
-  /**
-   * 画面正被定制画中画小窗拿着。
-   *
-   * 这种情况下**不渲染** `<video>`：它已经被搬进小窗自己的 document，主窗口这边
-   * 只留一个同尺寸空位（`.pip-video-host`）。React 的元素是"卸载"而不是"移动"，
-   * 所以 `videoRef` 会被置空——小窗关闭前主窗口要读画面，得走 App 的
-   * `activeVideoElement()`（它同时认 `videoRef` 与搬走的那块画面）。
-   */
-  isDocumentPictureInPicture: boolean;
   isVideoSideways: boolean;
   normalizedVideoRotation: number;
   selectedSubtitle: SubtitleItem | null;
@@ -28,9 +19,20 @@ type PlayerVideoElementProps = {
   onTimeUpdate: () => void;
 };
 
+/**
+ * 播放器画面元素。
+ *
+ * 定制画中画小窗搬走的是**同一个** `<video>`（新建第二个元素会让服务端把媒体重新拉一遍），
+ * 但这里必须照常渲染它，不能在画中画期间换成占位节点：React 卸载这个 fiber 时会对它
+ * 记录的那个节点调 `removeChild`，而节点已经在小窗自己的 document 里，主窗口这边
+ * `removeChild` 会抛 `NotFoundError`。React 19 把它记成提交阶段错误，没有错误边界就
+ * 连整棵树一起卸载，紧接着 hook 的收尾把画面还给已经不存在的原容器，只能落到
+ * `document.body`——用户看到的就是"点了画中画没弹出小窗，整页只剩一个影片画面"。
+ *
+ * 画面搬走期间它靠 `.player-viewport.pip-active .video-element` 的 visibility 规则兜底隐藏。
+ */
 export function PlayerVideoElement({
   currentVideoSourceAspectRatio,
-  isDocumentPictureInPicture,
   isVideoSideways,
   normalizedVideoRotation,
   selectedSubtitle,
@@ -44,11 +46,6 @@ export function PlayerVideoElement({
   onPlay,
   onTimeUpdate,
 }: PlayerVideoElementProps) {
-  if (isDocumentPictureInPicture) {
-    // 空位只是为了不让播放器画面区塌掉；画面本身在小窗里，这里由提示卡接管。
-    return <div className="pip-video-host" aria-hidden="true" />;
-  }
-
   return (
     <video
       {...({ "x-webkit-airplay": "allow" } as Record<string, string>)}
