@@ -6,6 +6,7 @@ const sectionSource = await readFile(new URL("../src/LibraryCleanupSection.tsx",
 const topBarSource = await readFile(new URL("../src/PlayerTopBar.tsx", import.meta.url), "utf8");
 const actionBarSource = await readFile(new URL("../src/LibraryCleanupActionBar.tsx", import.meta.url), "utf8");
 const appSource = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+const pageSource = await readFile(new URL("../src/useLibraryCleanupPage.ts", import.meta.url), "utf8");
 const cleanupStyles = await readFile(new URL("../src/styles/features/library-cleanup.css", import.meta.url), "utf8");
 
 test("清理页头不再自己放「返回首页」——整页视图的回家入口由顶栏统一提供", () => {
@@ -73,4 +74,13 @@ test("清理完成通知走全局提示条，页面只留「失败 / 已消失�
   // 页面里的结果面板只在有失败项或有「已消失」时才出现，普通成功不再多弹一张卡。
   assert.match(sectionSource, /result && \(result\.failed > 0 \|\| result\.missing > 0\) \? \(/);
   assert.doesNotMatch(sectionSource, /\{result \? \(\s*<LibraryCleanupResultPanel/, "不允许无条件渲染结果面板");
+});
+
+test("复制路径的结果用右下角全局提示条回话", () => {
+  // 成功、没有本机路径、剪贴板被拒三种结果都要有反馈，不能点完一片安静。
+  assert.match(pageSource, /onNotice\(\s*absolutePath \? `已复制完整路径：\$\{absolutePath\}`/);
+  assert.match(pageSource, /"这个媒体库没有配置本机路径，只能复制相对路径。"/);
+  assert.match(pageSource, /onNotice\("浏览器不允许写入剪贴板，请手动复制。", "warning"\)/);
+  // App 把全局提示条（.app-notice）交给清理页，复制反馈不会去改播放器的占位文案。
+  assert.match(appSource, /onNotice=\{notify\}/);
 });

@@ -8846,6 +8846,7 @@ export default function App() {
             <LibraryCleanupSection
               onRescanMediaRoots={loadGlobalMediaLibrary}
               onTaskFinished={handleCleanupTaskFinished}
+              onNotice={notify}
             />
           </LazyFeatureBoundary>
         ) : null}

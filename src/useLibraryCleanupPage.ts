@@ -124,8 +124,10 @@ export type LibraryCleanupPageController = CleanupPageState & {
 export function useLibraryCleanupPage(options: {
   onTaskFinished?: (result: CleanupTaskResult) => void;
   scanMediaRoots: () => Promise<void>;
+  /** 右下角全局提示条：复制路径这类"做完就有结果"的反馈走它，不占页面布局。 */
+  onNotice: (text: string, tone?: "info" | "warning" | "error") => void;
 }): LibraryCleanupPageController {
-  const { onTaskFinished, scanMediaRoots } = options;
+  const { onTaskFinished, scanMediaRoots, onNotice } = options;
   const [inventory, setInventory] = useState<CleanupInventory | null>(null);
   const [filter, setFilterState] = useState<CleanupFilter>(defaultCleanupFilter);
   const [page, setPage] = useState(1);
@@ -518,6 +520,7 @@ export function useLibraryCleanupPage(options: {
 
   // 「复制路径」复制的是**磁盘完整路径**：相对路径贴进文件管理器根本定位不到文件。
   // 根目录从服务端给的本机路径来（browser 源媒体库的本机路径只有服务端知道）。
+  // 结果无论成败都用右下角的全局提示条回话：复制是个"点完就该有反馈"的动作。
   const copyPath = useCallback(async (item: { rootId: string; relativePath: string }) => {
     const serverPath = (inventoryRef.current?.summary.byRoot ?? [])
       .find((root) => root.rootId === item.rootId)?.serverPath ?? "";
@@ -528,12 +531,15 @@ export function useLibraryCleanupPage(options: {
       } else {
         throw new Error("clipboard-unavailable");
       }
-      // 没有本机路径时只能给相对路径：说明原因，别让用户以为复制坏了。
-      setActionError(absolutePath ? null : "这个媒体库没有配置本机路径，只能复制相对路径。");
+      setActionError(null);
+      onNotice(
+        absolutePath ? `已复制完整路径：${absolutePath}` : "这个媒体库没有配置本机路径，只能复制相对路径。",
+        absolutePath ? "info" : "warning",
+      );
     } catch {
-      setActionError("浏览器不允许写入剪贴板，请手动复制。");
+      onNotice("浏览器不允许写入剪贴板，请手动复制。", "warning");
     }
-  }, []);
+  }, [onNotice]);
 
   const openConfirm = useCallback(async () => {
     const current = selectionRef.current;

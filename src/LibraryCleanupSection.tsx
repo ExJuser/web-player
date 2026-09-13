@@ -24,13 +24,16 @@ type LibraryCleanupSectionProps = {
   /** 触发一次「重新扫描媒体库」，并由 App 侧同步刷新全局媒体库（不用清理页自己再写一份）。 */
   onRescanMediaRoots: () => Promise<void>;
   onTaskFinished: (result: CleanupTaskResult) => void;
+  /** 右下角全局提示条（App 的 .app-notice）：复制路径等即时反馈走它。 */
+  onNotice: (text: string, tone?: "info" | "warning" | "error") => void;
 };
 
 export function LibraryCleanupSection({
   onRescanMediaRoots,
   onTaskFinished,
+  onNotice,
 }: LibraryCleanupSectionProps) {
-  const controller = useLibraryCleanupPage({ onTaskFinished, scanMediaRoots: onRescanMediaRoots });
+  const controller = useLibraryCleanupPage({ onTaskFinished, scanMediaRoots: onRescanMediaRoots, onNotice });
   const {
     inventory,
     filter,
