@@ -189,6 +189,8 @@ test("cuts segments on demand, reuses cached files and concats the ready prefix"
     assert.equal(concat.endIndex, 2, "队列里的段全部切好时，一条流覆盖到队尾");
     const concatCall = calls.find((call) => call.args.includes("concat"));
     const listPath = concatCall.args[concatCall.args.indexOf("-i") + 1];
+    assert.equal(path.relative(cacheRoot, listPath).startsWith(".."), false,
+      "连续投屏的清单和临时媒体也必须放在配置的数据目录内");
     const list = await readFile(listPath, "utf8");
     assert.match(list, /ffconcat version 1\.0/);
     assert.equal(list.split("\n").filter((line) => line.startsWith("file ")).length, 2, "已切好的段都要在列表里");

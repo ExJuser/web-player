@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { access, mkdir, mkdtemp, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { terminateChildProcess } from "../processRunner.mjs";
 
@@ -220,7 +219,8 @@ export function createContinuousCastStream(options) {
   const transcodeTimeoutMs = options.transcodeTimeoutMs ?? 10 * 60 * 1000;
   const maxCacheBytes = options.maxCacheBytes ?? defaultMaxCacheBytes;
   const maxCacheFiles = options.maxCacheFiles ?? defaultMaxCacheFiles;
-  const segmentCacheRoot = options.segmentCacheRoot ?? path.join(tmpdir(), "web-player-cast-segments");
+  const segmentCacheRoot = options.segmentCacheRoot ?? path.resolve(".local-web-player-data", "casting", "segments");
+  const workingRoot = options.workingRoot ?? path.join(segmentCacheRoot, ".work");
   const segments = [];
   const sourceProbes = new Map();
   /** 最近几条"连续流被 ffmpeg 中断"的原因（取走后清空）。 */
@@ -481,7 +481,8 @@ export function createContinuousCastStream(options) {
         break;
       }
       if (!usable.length) return { failed: true, reason: "没有可切出的片段", failedIndex: from };
-      const directory = await mkdtemp(path.join(tmpdir(), "web-player-cast-list-"));
+      await mkdir(workingRoot, { recursive: true });
+      const directory = await mkdtemp(path.join(workingRoot, "run-"));
       const listPath = path.join(directory, "segments.ffconcat");
       await writeFile(listPath, renderConcatList(usable.map((segment) => segment.filePath)));
       void prepareNext();
@@ -564,6 +565,8 @@ export function createContinuousCastStream(options) {
     async close() {
       closed = true;
       await activeStop?.().catch(() => undefined);
+      runStartIndex = null;
+      await pruneCache();
     },
   };
 }

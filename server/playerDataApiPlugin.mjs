@@ -128,6 +128,9 @@ let mosaicsRoot;
 let photoAlbumsRoot;
 let embeddedSubtitlesRoot;
 let compatibleMediaRoot;
+let castingRoot;
+let castSegmentsRoot;
+let castWorkingRoot;
 let danmakuSourcesRoot;
 let aiRoot;
 let bangumiMatchesRoot;
@@ -152,6 +155,9 @@ function initializeApiServices(projectRoot) {
   photoAlbumsRoot = path.join(dataRoot, "photo-albums");
   embeddedSubtitlesRoot = path.join(dataRoot, "subtitles");
   compatibleMediaRoot = path.join(dataRoot, "compatible-media");
+  castingRoot = path.join(dataRoot, "casting");
+  castSegmentsRoot = path.join(castingRoot, "segments");
+  castWorkingRoot = path.join(castingRoot, "work");
   const danmakuRoot = path.join(dataRoot, "danmaku");
   danmakuSourcesRoot = path.join(danmakuRoot, "sources");
   aiRoot = path.join(dataRoot, "ai");
@@ -288,9 +294,26 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       getStats: () => createDanmakuSourcesStats(danmakuSourcesRoot),
     },
     {
+      id: "cast-segments",
+      label: "连续投屏分片",
+      path: castSegmentsRoot,
+      storage: "disk",
+      countKind: "files",
+      note: "连续投屏按时间窗切出的可再生成片段；超过容量上限或清除后会在下次投屏时重新生成。",
+    },
+    {
+      id: "cast-work",
+      label: "连续投屏临时文件",
+      path: castWorkingRoot,
+      storage: "disk",
+      countKind: "files",
+      clearable: false,
+      note: "当前连续投屏使用的拼接清单和临时 MP4；投屏停止后自动删除，不可在播放中手动清除。",
+    },
+    {
       id: "cast-shaders",
       label: "投屏画质着色器",
-      path: path.join(dataRoot, "casting", "shaders"),
+      path: path.join(castingRoot, "shaders"),
       storage: "disk",
       countKind: "files",
       note: "投屏增强用的 Anime4K 着色器拼接产物：清除后下次投屏自动重新生成。",
@@ -1125,6 +1148,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const gatewayPort = Number.isInteger(config?.casting?.gatewayPort) ? config.casting.gatewayPort : 3002;
         return createCastService({
           compatibleMediaRoot,
+          segmentCacheRoot: castSegmentsRoot,
+          castWorkingRoot,
           gatewayPort,
           hasFfmpeg: async () => (await getTools()).ffmpeg,
           probeMedia: (filePath) => probeMediaFile(runProcess, filePath),

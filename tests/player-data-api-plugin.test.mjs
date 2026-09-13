@@ -241,6 +241,14 @@ test("GET cache status returns item list including thumbnails", async () => {
   const thumbnails = payload.items.find((item) => item.id === "thumbnails");
   assert.ok(thumbnails);
   assert.equal(thumbnails.files, 1);
+  const castSegments = payload.items.find((item) => item.id === "cast-segments");
+  const castWork = payload.items.find((item) => item.id === "cast-work");
+  assert.ok(castSegments?.path.startsWith(path.join(fixture.projectRoot, ".local-web-player-data")));
+  assert.equal(castSegments.files, 0, "没有连续投屏缓存时也要显示 0");
+  assert.ok(castSegments.note);
+  assert.ok(castWork?.path.startsWith(path.join(fixture.projectRoot, ".local-web-player-data")));
+  assert.equal(castWork.files, 0, "没有连续投屏临时文件时也要显示 0");
+  assert.ok(castWork.note);
 });
 
 test("GET cache status breaks down database cache groups with row counts", async () => {

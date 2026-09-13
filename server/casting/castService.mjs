@@ -254,6 +254,7 @@ export function createCastService(options) {
       stream: options.createContinuousStream?.() ?? createContinuousCastStream({
         ffmpegPath: options.ffmpegPath,
         segmentCacheRoot: options.segmentCacheRoot,
+        workingRoot: options.castWorkingRoot,
         spawnImpl: options.spawnImpl,
         probeSegment: options.probeSegment,
         lookahead: options.segmentLookahead,
