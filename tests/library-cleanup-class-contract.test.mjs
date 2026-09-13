@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+/**
+ * 静态类名守卫：库外文件清理页用到的每个 class 必须在样式表里有定义。
+ *
+ * 起因：清单行与结果面板的「复制路径」写了 `className="link-button"`，而全项目都没有
+ * `.link-button` 规则，按钮于是退回浏览器原生样式（浅色白底黑框），在深色主题里格外刺眼。
+ * 这类「类名写了但没定义」的问题编译和运行都不报错，只能靠这条守卫拦住。
+ */
+const componentFiles = [
+  "LibraryCleanupSection.tsx",
+  "LibraryCleanupCategoryNav.tsx",
+  "LibraryCleanupList.tsx",
+  "LibraryCleanupActionBar.tsx",
+  "LibraryCleanupConfirmDialog.tsx",
+  "LibraryCleanupPreview.tsx",
+  "LibraryCleanupResultPanel.tsx",
+];
+
+const styleFiles = [
+  "../src/styles.css",
+  "../src/responsive.css",
+  "../src/styles/foundations/tokens.css",
+  "../src/styles/features/library-cleanup.css",
+];
+
+/** 故意不写自己规则、只作为钩子存在的类：外观由同一元素上的基础类提供。 */
+const hookClassesWithoutOwnRules = new Map([
+  ["library-cleanup-back", "外观来自 .secondary-button"],
+  ["library-cleanup-preview-button", "外观来自 .icon-button"],
+  ["library-cleanup-status-item", "外观来自父级 .library-cleanup-status"],
+]);
+
+/** className 里出现的静态类名；模板字面量里的 ${...} 动态片段先剥掉（会留下以 - 结尾的前缀）。 */
+function collectClassNames(source) {
+  const names = new Set();
+  for (const match of source.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
+    const raw = (match[1] ?? match[2] ?? "").replace(/\$\{[^}]*\}/g, " ");
+    for (const token of raw.split(/\s+/)) {
+      if (/^[a-z][a-z0-9-]*$/.test(token)) names.add(token);
+    }
+  }
+  return names;
+}
+
+const styles = (await Promise.all(
+  styleFiles.map((relativePath) => readFile(new URL(relativePath, import.meta.url), "utf8")),
+)).join("\n");
+
+const usedClassNames = new Map();
+for (const fileName of componentFiles) {
+  const source = await readFile(new URL(`../src/${fileName}`, import.meta.url), "utf8");
+  for (const name of collectClassNames(source)) {
+    if (!usedClassNames.has(name)) usedClassNames.set(name, []);
+    usedClassNames.get(name).push(fileName);
+  }
+}
+
+test("清理页用到的 class 在样式表里都有定义，不会退回浏览器原生按钮", () => {
+  const problems = [];
+  for (const [name, files] of usedClassNames) {
+    if (hookClassesWithoutOwnRules.has(name)) continue;
+    const where = `（${[...new Set(files)].join("、")}）`;
+    if (name.endsWith("-")) {
+      // 动态后缀（如 library-cleanup-badge-${category}）：只校验静态前缀有定义。
+      const prefix = name.slice(0, -1);
+      if (!styles.includes(`.${prefix}`)) problems.push(`${name}*：前缀 .${prefix} 未定义${where}`);
+      continue;
+    }
+    if (!styles.includes(`.${name}`)) problems.push(`${name}${where}`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+test("「复制路径」用项目既有的 text-button 文字动作样式", () => {
+  const textButtonFiles = usedClassNames.get("text-button") ?? [];
+  for (const fileName of ["LibraryCleanupList.tsx", "LibraryCleanupResultPanel.tsx"]) {
+    assert.ok(textButtonFiles.includes(fileName), `${fileName} 的复制路径应使用 text-button`);
+  }
+  assert.equal(usedClassNames.has("link-button"), false, "link-button 在项目里没有定义，不要再用");
+});

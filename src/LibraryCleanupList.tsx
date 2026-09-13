@@ -117,7 +117,7 @@ export function LibraryCleanupList({
                   </button>
                 ) : null}
                 <button
-                  className="link-button library-cleanup-copy-button"
+                  className="text-button library-cleanup-copy-button"
                   type="button"
                   onClick={() => onCopyPath(item)}
                 >

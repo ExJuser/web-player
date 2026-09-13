@@ -378,6 +378,25 @@
   flex-shrink: 0;
 }
 
+/* 「复制路径」是行内文字动作：底色与配色沿用项目既有的 .text-button，
+   这里只补行高约束和悬停/焦点反馈。绝不能只写一个未定义的类名——
+   那样会退回浏览器原生按钮（白底黑框），跟深色主题完全不是一个世界。 */
+.library-cleanup-copy-button {
+  flex: none;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.library-cleanup-copy-button:hover {
+  text-decoration: underline;
+}
+
+.library-cleanup-copy-button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-compact);
+}
+
 .library-cleanup-list-footer {
   flex-shrink: 0;
   font-size: 12px;

@@ -51,7 +51,7 @@ export function LibraryCleanupResultPanel({
                 <span className="library-cleanup-result-failure-name" title={item.relativePath}>{item.name}</span>
                 <span className="library-cleanup-result-failure-reason">{item.reason} · {item.message}</span>
                 <button
-                  className="link-button"
+                  className="text-button library-cleanup-copy-button"
                   type="button"
                   onClick={() => onCopyPath({ rootId: item.rootId, relativePath: item.relativePath })}
                 >
