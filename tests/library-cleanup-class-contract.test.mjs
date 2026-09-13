@@ -29,6 +29,7 @@ const styleFiles = [
 /** 故意不写自己规则、只作为钩子存在的类：外观由同一元素上的基础类提供。 */
 const hookClassesWithoutOwnRules = new Map([
   ["library-cleanup-status-item", "外观来自父级 .library-cleanup-status"],
+  ["library-cleanup-preview-zoom", "外观来自 .secondary-button"],
 ]);
 
 /** className 里出现的静态类名；模板字面量里的 ${...} 动态片段先剥掉（会留下以 - 结尾的前缀）。 */

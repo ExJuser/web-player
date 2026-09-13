@@ -513,11 +513,14 @@
   color: var(--color-text-primary);
 }
 
+/* 画面区吃满面板剩下的高度：以前写死 240px，右侧一列本来就窄，图/视频被压得很小。
+   现在按面板可用高度自适应（窄屏另有 min-height 兜底），媒体统一 contain 不裁切。 */
 .library-cleanup-preview-stage {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
-  min-height: 160px;
+  min-height: 180px;
   border-radius: var(--radius-control);
   background: var(--color-media-stage);
   overflow: hidden;
@@ -526,12 +529,11 @@
 .library-cleanup-preview-video,
 .library-cleanup-preview-image {
   width: 100%;
-  max-height: 240px;
-}
-
-.library-cleanup-preview-image {
-  height: 240px;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
   object-fit: contain;
+  background: var(--color-media-stage);
 }
 
 .library-cleanup-preview-notice {
@@ -578,8 +580,63 @@
   word-break: break-all;
 }
 
+.library-cleanup-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .library-cleanup-preview-copy {
   align-self: flex-start;
+}
+
+/* 放大预览浮层：整屏按原比例显示，图看细节、视频照常播。 */
+.library-cleanup-zoom-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(1280px, 96vw);
+  max-height: 92vh;
+  padding: 12px;
+  border: 1px solid var(--library-cleanup-line-strong);
+  border-radius: var(--radius-card);
+  background: var(--library-cleanup-panel);
+  box-shadow: var(--shadow-overlay);
+}
+
+.library-cleanup-zoom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.library-cleanup-zoom-head strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  font-size: 13px;
+}
+
+.library-cleanup-zoom-media {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  max-height: calc(92vh - 104px);
+  border-radius: var(--radius-control);
+  background: var(--color-media-stage);
+  object-fit: contain;
+}
+
+.library-cleanup-zoom-path {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
 }
 
 .library-cleanup-preview-footnote {
@@ -948,6 +1005,11 @@
 
   .library-cleanup-nav {
     overflow: visible;
+  }
+
+  /* 窄屏是上下堆叠：预览面板没有「剩余高度」可分，给画面区一个够用的固定高度。 */
+  .library-cleanup-preview-stage {
+    min-height: min(46vh, 340px);
   }
 
   .library-cleanup-rows {

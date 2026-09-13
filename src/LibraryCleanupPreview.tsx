@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Film, TriangleAlert } from "lucide-react";
+import { Copy, Film, Maximize2, TriangleAlert, X } from "lucide-react";
 
+import { ModalDialog } from "./ModalDialog";
 import { fetchLocalJson } from "./localApiClient";
 import { isUsableCachedPlayability } from "./mediaPlayabilityCache";
 import {
@@ -42,12 +43,16 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath }: Librar
   const [probeError, setProbeError] = useState<string | null>(null);
   const [isProbing, setIsProbing] = useState(false);
   const [mediaError, setMediaError] = useState(false);
+  // 面板本身很窄（右侧一列），所以另给一个整屏放大：图片按原比例 contain，视频带控件。
+  const [isZoomed, setIsZoomed] = useState(false);
+  const stageVideoRef = useRef<HTMLVideoElement | null>(null);
   const requestSeq = useRef(0);
 
   useEffect(() => {
     setPlayability(null);
     setProbeError(null);
     setMediaError(false);
+    setIsZoomed(false);
     if (!item || getCleanupPreviewKind({ name: item.name }) !== "video") {
       setIsProbing(false);
       return undefined;
@@ -90,6 +95,16 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath }: Librar
   const isUndemuxable = usablePlayability?.containerUndemuxable === true;
   const isUnsupported = usablePlayability?.status === "unsupported";
   const canRemux = usablePlayability?.canRemux === true;
+  const mediaUrl = encodeCleanupMediaUrl(item.rootId, item.relativePath);
+  // 面板里正在显示的就是媒体本身时，才提供「放大」。
+  const showsImage = previewKind === "image" && !mediaError;
+  const showsVideo = previewKind === "video" && !isUndemuxable && !mediaError;
+  const canShowMedia = showsImage || showsVideo;
+  const openZoom = () => {
+    // 放大后画面搬进浮层：面板里那个视频先停下，免得两个 <video> 同时出声。
+    stageVideoRef.current?.pause();
+    setIsZoomed(true);
+  };
 
   return (
     <aside className="library-cleanup-preview" aria-label="预览">
@@ -98,21 +113,22 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath }: Librar
         <span className="library-cleanup-badge">{cleanupCategoryLabel(item.category)}</span>
       </div>
       <div className="library-cleanup-preview-stage">
-        {previewKind === "image" && !mediaError ? (
+        {showsImage ? (
           <img
             key={`${item.rootId}|${item.relativePath}`}
             className="library-cleanup-preview-image"
-            src={encodeCleanupMediaUrl(item.rootId, item.relativePath)}
+            src={mediaUrl}
             alt={item.name}
             onError={() => setMediaError(true)}
           />
-        ) : previewKind === "video" && !isUndemuxable && !mediaError ? (
+        ) : showsVideo ? (
           <video
             key={`${item.rootId}|${item.relativePath}`}
+            ref={stageVideoRef}
             className="library-cleanup-preview-video"
             controls
             preload="metadata"
-            src={encodeCleanupMediaUrl(item.rootId, item.relativePath)}
+            src={mediaUrl}
             onError={() => setMediaError(true)}
           />
         ) : (
@@ -166,17 +182,46 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath }: Librar
         <div><dt>相对路径</dt><dd title={item.relativePath}>{item.relativePath}</dd></div>
         <div><dt>风险提示</dt><dd>{cleanupCategoryRiskNote(item.category)}</dd></div>
       </dl>
-      <button
-        className="secondary-button library-cleanup-preview-copy"
-        type="button"
-        onClick={() => onCopyPath({ rootId: item.rootId, relativePath: item.relativePath })}
-      >
-        <Copy size={16} />
-        复制路径
-      </button>
+      <div className="library-cleanup-preview-actions">
+        {canShowMedia ? (
+          <button className="secondary-button library-cleanup-preview-zoom" type="button" onClick={openZoom}>
+            <Maximize2 size={16} />
+            放大预览
+          </button>
+        ) : null}
+        <button
+          className="secondary-button library-cleanup-preview-copy"
+          type="button"
+          onClick={() => onCopyPath({ rootId: item.rootId, relativePath: item.relativePath })}
+        >
+          <Copy size={16} />
+          复制路径
+        </button>
+      </div>
       <p className="library-cleanup-preview-footnote">
         预览不会写播放进度、不进播放队列、也不写刷片曝光。
       </p>
+
+      {/* 放大预览：右侧一列再宽也有限，整屏浮层里按原比例显示，图片能看细节、视频能正常播放。 */}
+      <ModalDialog
+        open={isZoomed && canShowMedia}
+        onClose={() => setIsZoomed(false)}
+        ariaLabel="放大预览"
+        className="library-cleanup-zoom-dialog"
+      >
+        <div className="library-cleanup-zoom-head">
+          <strong title={item.relativePath}>{item.name}</strong>
+          <button className="icon-button" type="button" aria-label="关闭放大预览" onClick={() => setIsZoomed(false)}>
+            <X size={16} />
+          </button>
+        </div>
+        {showsImage ? (
+          <img className="library-cleanup-zoom-media" src={mediaUrl} alt={item.name} onError={() => setMediaError(true)} />
+        ) : showsVideo ? (
+          <video className="library-cleanup-zoom-media" controls preload="metadata" src={mediaUrl} onError={() => setMediaError(true)} />
+        ) : null}
+        <p className="library-cleanup-zoom-path">{absolutePath || item.relativePath}</p>
+      </ModalDialog>
     </aside>
   );
 }

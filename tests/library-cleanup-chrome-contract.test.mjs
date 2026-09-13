@@ -8,6 +8,7 @@ const actionBarSource = await readFile(new URL("../src/LibraryCleanupActionBar.t
 const appSource = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
 const pageSource = await readFile(new URL("../src/useLibraryCleanupPage.ts", import.meta.url), "utf8");
 const listSource = await readFile(new URL("../src/LibraryCleanupList.tsx", import.meta.url), "utf8");
+const previewSource = await readFile(new URL("../src/LibraryCleanupPreview.tsx", import.meta.url), "utf8");
 const cleanupStyles = await readFile(new URL("../src/styles/features/library-cleanup.css", import.meta.url), "utf8");
 
 test("清理页头不再自己放「返回首页」——整页视图的回家入口由顶栏统一提供", () => {
@@ -107,4 +108,20 @@ test("首屏还没有清单时布局不塌：主区写死第二列，空态说�
   assert.match(sectionSource, /isLoading=\{isLoading\}/);
   assert.match(sectionSource, /!inventory && isLoading \? \(/);
   assert.match(listSource, /isLoading \? "正在加载清单…" : "当前筛选条件下没有库外文件。"/);
+});
+
+test("预览画面区吃满面板高度，并提供整屏放大", () => {
+  // 以前画面区写死 240px，右侧一列本来就窄，图/视频被压得看不清楚。
+  assert.doesNotMatch(cleanupStyles, /\.library-cleanup-preview-(image|video)[^}]*240px/s, "不要再给媒体写死高度");
+  assert.match(cleanupStyles, /\.library-cleanup-preview-stage\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*180px;[^}]*\}/s);
+  assert.match(cleanupStyles, /\.library-cleanup-preview-(video|image)[^{]*\{[^}]*object-fit:\s*contain;/s);
+  // 窄屏是上下堆叠，没有「剩余高度」可分，要有够用的固定高度兜底。
+  assert.match(cleanupStyles, /@media \(max-width: 1080px\)\s*\{[\s\S]*?\.library-cleanup-preview-stage\s*\{\s*min-height:\s*min\(46vh, 340px\);\s*\}/);
+
+  // 放大预览走项目的 ModalDialog（Esc / 点背景 / 关闭按钮都能退），只对能显示的媒体给出入口。
+  assert.match(previewSource, /import \{ ModalDialog \} from "\.\/ModalDialog"/);
+  assert.match(previewSource, /const canShowMedia = showsImage \|\| showsVideo;/);
+  assert.match(previewSource, /\{canShowMedia \? \(/);
+  assert.match(previewSource, /className="library-cleanup-zoom-dialog"/);
+  assert.match(cleanupStyles, /\.library-cleanup-zoom-media\s*\{[^}]*object-fit:\s*contain;[^}]*\}/s);
 });
