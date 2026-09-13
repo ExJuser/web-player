@@ -539,6 +539,10 @@
   font-size: 13px;
 }
 
+.library-cleanup-action-summary-error {
+  color: var(--library-cleanup-danger);
+}
+
 .library-cleanup-progress-track {
   display: block;
   width: 220px;

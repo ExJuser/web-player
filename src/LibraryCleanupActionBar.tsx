@@ -11,6 +11,7 @@ type LibraryCleanupActionBarProps = {
   selectedCount: number;
   selectedBytes: number;
   isSummaryLoading: boolean;
+  summaryError?: string | null;
   phase: CleanupTaskPhase;
   canDelete: boolean;
   deleteDisabledReason: string | undefined;
@@ -28,6 +29,7 @@ export function LibraryCleanupActionBar({
   selectedCount,
   selectedBytes,
   isSummaryLoading,
+  summaryError = null,
   phase,
   canDelete,
   deleteDisabledReason,
@@ -70,6 +72,9 @@ export function LibraryCleanupActionBar({
                 ? "正在统计已选文件…"
                 : "删除是永久操作，不进回收站；确认弹窗会按类别列出将删除的内容。"}
             </span>
+            {!isSummaryLoading && summaryError ? (
+              <span className="library-cleanup-action-summary-error">已选统计失败：{summaryError}</span>
+            ) : null}
           </>
         )}
       </div>

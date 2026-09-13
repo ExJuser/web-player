@@ -102,6 +102,7 @@ export type CleanupPageState = {
   scanProgress: MediaScanTaskSnapshot | null;
   selection: CleanupSelectionState;
   selectedSummary: { count: number; bytes: number; loading: boolean };
+  selectedSummaryError: string | null;
   preparation: CleanupPreparation | null;
   preparationError: string | null;
   isPreparing: boolean;
@@ -138,6 +139,7 @@ export function useLibraryCleanupPage(options: {
     bytes: 0,
     loading: false,
   });
+  const [selectedSummaryError, setSelectedSummaryError] = useState<string | null>(null);
   const [preparation, setPreparation] = useState<CleanupPreparation | null>(null);
   const [preparationError, setPreparationError] = useState<string | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
@@ -320,11 +322,14 @@ export function useLibraryCleanupPage(options: {
   }, []);
 
   // 已选统计以 /cleanup/prepare 的结果为准：跨页全选不可能靠前端 Set 算出来。
+  // 只写 selectedSummary：`preparation` 是「确认弹窗的快照」，只能由用户点「删除选中文件」建立，
+  // 否则一勾选（包括「选择低风险项」）就会自己弹出永久删除确认框。
   useEffect(() => {
     let cancelled = false;
     const current = selectionRef.current;
     if (!current || !inventoryRef.current) {
       setSelectedSummary({ count: 0, bytes: 0, loading: false });
+      setSelectedSummaryError(null);
       return undefined;
     }
     setSelectedSummary((previous) => ({ ...previous, loading: true }));
@@ -337,14 +342,13 @@ export function useLibraryCleanupPage(options: {
         }),
       }).then((prepared) => {
         if (cancelled) return;
-        setPreparation(prepared);
-        setPreparationError(null);
         setSelectedSummary({ count: prepared.summary.count, bytes: prepared.summary.bytes, loading: false });
+        setSelectedSummaryError(null);
       }).catch((error) => {
         if (cancelled) return;
-        setPreparation(null);
-        setPreparationError(error instanceof Error ? error.message : "无法统计已选文件。");
+        // 统计失败要说出来：静默显示「已选 0 个」等于骗人。
         setSelectedSummary({ count: 0, bytes: 0, loading: false });
+        setSelectedSummaryError(error instanceof Error ? error.message : "无法统计已选文件。");
       });
     }, 180);
     return () => {
@@ -535,7 +539,12 @@ export function useLibraryCleanupPage(options: {
   const openConfirm = useCallback(async () => {
     const current = selectionRef.current;
     const currentInventory = inventoryRef.current;
-    if (!current || !currentInventory) return;
+    if (!current || !currentInventory) {
+      // 弹窗已经由点击打开：这里必须留下原因，不能给一个按钮全灰的空壳。
+      setPreparation(null);
+      setPreparationError("选择已经失效，请重新勾选后再试。");
+      return;
+    }
     setIsPreparing(true);
     setPreparationError(null);
     try {
@@ -616,6 +625,7 @@ export function useLibraryCleanupPage(options: {
     scanProgress,
     selection,
     selectedSummary,
+    selectedSummaryError,
     preparation,
     preparationError,
     isPreparing,

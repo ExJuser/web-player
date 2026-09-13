@@ -63,9 +63,6 @@ export function LibraryCleanupSection({
   }, [previewItem]);
 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  useEffect(() => {
-    if (preparation) setIsConfirmOpen(true);
-  }, [preparation]);
 
   const scanDescription = describeMediaScanProgress(scanProgress);
   const summary = inventory?.summary;
@@ -222,11 +219,16 @@ export function LibraryCleanupSection({
             selectedCount={selectedSummary.count}
             selectedBytes={selectedSummary.bytes}
             isSummaryLoading={selectedSummary.loading}
+            summaryError={controller.selectedSummaryError}
             phase={phase}
             canDelete={controller.canDelete}
             deleteDisabledReason={controller.deleteDisabledReason}
             progress={progress}
-            onOpenConfirm={() => { void actions.openConfirm(); }}
+            onOpenConfirm={() => {
+              // 只有用户主动点「删除选中文件」才弹确认框；勾选（含「选择低风险项」）只更新已选统计。
+              setIsConfirmOpen(true);
+              void actions.openConfirm();
+            }}
             onSelectFiltered={actions.selectFiltered}
             onSelectSuggested={actions.selectSuggested}
             onClearSelection={actions.clearSelection}
