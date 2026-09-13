@@ -21,32 +21,18 @@
 
 .library-cleanup-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.library-cleanup-head-main {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  min-width: 0;
-}
-
-.library-cleanup-head-main h1 {
-  margin: 0 0 2px;
+/* 页头只有标题和「重新扫描媒体库」：标题本身不需要额外容器和说明文字。 */
+.library-cleanup-head h1 {
+  margin: 0;
   font-size: 18px;
   font-weight: 600;
   color: var(--color-text-primary);
-}
-
-.library-cleanup-head-main p {
-  margin: 0;
-  max-width: 78ch;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--color-text-secondary);
 }
 
 .library-cleanup-head-actions {

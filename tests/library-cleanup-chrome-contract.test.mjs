@@ -12,6 +12,7 @@ test("清理页头不再自己放「返回首页」——整页视图的回家�
   const header = sectionSource.slice(headerStart, headerEnd);
   assert.equal((header.match(/<button/g) ?? []).length, 1, "页头只该留「重新扫描媒体库」，不要再放一个和顶栏重复的返回按钮");
   assert.match(header, /重新扫描媒体库/);
+  assert.doesNotMatch(header, /<p[ >]/, "页头不要再加解释段落：会删什么、不会删什么已经由分类名、风险提示和确认弹窗说清楚了");
   assert.doesNotMatch(sectionSource, /onGoHome/, "没人用的回家 prop 不要留在组件签名里");
   assert.doesNotMatch(sectionSource, /ArrowLeft/, "返回按钮的图标导入也要一起清掉");
 

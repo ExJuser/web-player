@@ -85,17 +85,9 @@ export function LibraryCleanupSection({
   return (
     <section className={`library-cleanup${isConfirmOpen || preparation ? " confirm-open" : ""}`} aria-label="库外文件清理">
       <header className="library-cleanup-head">
-        {/* 这里不放「返回首页」：顶栏已经有全局的「首页」入口，页面里再放一份就是重复。
-            看图、探索、创意工坊这些整页视图同样只靠顶栏回家。 */}
-        <div className="library-cleanup-head-main">
-          <div>
-            <h1>库外文件清理</h1>
-            <p>
-              媒体库目录里「库看不见」的文件：小视频、素材、压缩包、外挂字幕、下载残留等。
-              清理只删除这些文件，不动库内影片，也不动应用自己生成的缓存。
-            </p>
-          </div>
-        </div>
+        {/* 只留标题：这里不放「返回首页」（顶栏有全局入口），也不放那行解释文案
+            （分类名、风险提示与确认弹窗已经把「会删什么、不会删什么」说清楚了）。 */}
+        <h1>库外文件清理</h1>
         <div className="library-cleanup-head-actions">
           <button
             className="secondary-button"
