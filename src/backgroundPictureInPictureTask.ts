@@ -13,6 +13,13 @@ export type PictureInPictureTaskInfo = {
    * 画面本来就在眼前时不再给"返回播放器"按钮，避免出现一个点了没变化的入口。
    */
   isPlayerViewVisible: boolean;
+  /**
+   * 是定制小窗还是浏览器原生小窗。
+   *
+   * 两种小窗的能力不一样（定制小窗里能拖进度、切上/下一集），任务行必须说清是哪一个，
+   * 否则用户会按"定制小窗"的说法去找原生小窗里根本没有的按钮。
+   */
+  mode?: "document" | "native";
 };
 
 export type PictureInPictureTaskRow = {
@@ -35,6 +42,8 @@ export function describePictureInPictureTaskRow(input: {
   currentTime: number;
   duration: number;
   formatTime: (seconds: number) => string;
+  /** 小窗实现方式；缺省按浏览器原生小窗口径展示。 */
+  mode?: "document" | "native";
 }): PictureInPictureTaskRow {
   const title = input.videoName.trim() || "当前影片";
   const currentTime = Number.isFinite(input.currentTime) ? Math.max(0, input.currentTime) : 0;
@@ -54,7 +63,7 @@ export function describePictureInPictureTaskRow(input: {
     kindLabel: "画中画",
     statusText,
     meta: [
-      "画中画 · 浏览器小窗",
+      input.mode === "document" ? "画中画 · 定制小窗" : "画中画 · 浏览器小窗",
       // 时长未知时不给时间与进度：编出来的 0% 比留白更容易误解。
       hasDuration ? `${input.formatTime(currentTime)} / ${input.formatTime(input.duration)}` : "",
       isEnded ? "画面停在片尾" : "",

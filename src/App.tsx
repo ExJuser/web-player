@@ -258,6 +258,10 @@ import {
   formatTime,
   formatWatchActivityMetric,
 } from "./playerFormatUtils";
+import { getNextPlaybackRate, resolvePictureInPictureWindowMode } from "./documentPipWindow";
+import { isVideoInPictureInPicture } from "./playerStageNotices";
+import { useDocumentPictureInPicture } from "./useDocumentPictureInPicture";
+import { useMediaSession } from "./useMediaSession";
 import {
   createEmptyMediaCollection,
   createDuplicateDetectionScopeKey,
@@ -570,6 +574,21 @@ export default function App() {
   const { appRoute, getCurrentAppRoute, navigateAppRoute } = useAppRoute();
   const initialVolumeRef = useRef(readStoredVolume());
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  /**
+   * 画面被定制画中画小窗拿着时的元素。
+   *
+   * 搬进小窗后 `<video>` 会离开 React 树，React 会把 `videoRef` 置空——
+   * 但"当前正在播的画面"并没有消失。所有直接读 `videoRef.current` 的既有逻辑
+   * （暂停、跳转、进度落库、音量、倍速）都改问 `activeVideoElement()`，
+   * 否则小窗在播、主窗口这边却按不动、调不了、也存不了进度。
+   */
+  const detachedPipVideoRef = useRef<HTMLVideoElement | null>(null);
+  const activeVideoElement = useCallback(
+    () => detachedPipVideoRef.current ?? videoRef.current,
+    [],
+  );
+  /** 定制小窗的关闭入口。放在 ref 里，让声明位置更早的隐私模式也能收掉小窗。 */
+  const closeDocumentPictureInPictureRef = useRef<() => void>(() => undefined);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const timelineRef = useRef<HTMLInputElement | null>(null);
@@ -1222,6 +1241,7 @@ export default function App() {
     volume,
   } = usePlayerVolumeController({
     currentVideoId,
+    getDetachedVideo: () => detachedPipVideoRef.current,
     hasLoadedPlayerDataStoreRef,
     initialMuted: playerSettingsRef.current.muted,
     initialVolume: initialVolumeRef.current,
@@ -3733,7 +3753,7 @@ export default function App() {
 
   const clearLoadedMedia = useCallback(() => {
     cancelAutoNextPrompt();
-    videoRef.current?.pause();
+    activeVideoElement()?.pause();
     revokeVideoUrls(videosRef.current);
     subtitlesRef.current.forEach((subtitle) => {
       revokeObjectUrl(subtitle.url);
@@ -4290,7 +4310,7 @@ export default function App() {
     setHomeProgressRecapMessage("");
     setHomeProgressRecapVideoId("");
 
-    const element = videoRef.current;
+    const element = activeVideoElement();
     if (element && Number.isFinite(element.duration)) {
       element.currentTime = 0;
     }
@@ -4386,7 +4406,7 @@ export default function App() {
 
   const persistCurrentProgress = useCallback(
     (completed = false) => {
-      const element = videoRef.current;
+      const element = activeVideoElement();
       if (!currentVideo) return;
       const remoteSession = castController.session?.videoId === currentVideo.id ? castController.session : null;
       if (!element && !remoteSession) return;
@@ -4416,7 +4436,7 @@ export default function App() {
       const result = await fetchJson<{ relativePath?: string }>("/api/media/video/rename", { method: "POST", body: JSON.stringify({ rootId: video.mediaRootId, relativePath: video.relativePath, newName: nextName }) });
       if (!result.relativePath) throw new Error("重命名结果缺少影片路径。");
       const isRenamingCurrentVideo = currentVideoIdRef.current === video.id;
-      const element = videoRef.current;
+      const element = activeVideoElement();
       const playbackSnapshot = isRenamingCurrentVideo && element && Number.isFinite(element.currentTime)
         ? {
             currentTime: element.currentTime,
@@ -4744,7 +4764,7 @@ export default function App() {
     previousNavigationRouteRef.current = appRoute;
     if (previousRoute.kind !== "player" || appRoute.kind === "player") return;
     persistCurrentProgress();
-    videoRef.current?.pause();
+    activeVideoElement()?.pause();
     cancelAutoNextPrompt();
     resetHoldSpeedState();
     showControls();
@@ -4997,10 +5017,11 @@ export default function App() {
     try {
       if (isDeletingCurrentVideo) {
         clearPendingProgressSave();
-        videoRef.current?.pause();
-        if (videoRef.current) {
-          videoRef.current.removeAttribute("src");
-          videoRef.current.load();
+        const element = activeVideoElement();
+        element?.pause();
+        if (element) {
+          element.removeAttribute("src");
+          element.load();
         }
       }
 
@@ -6264,8 +6285,10 @@ export default function App() {
   }, [revokeVideoUrls]);
 
   useLayoutEffect(() => {
-    const mediaElements = [videoRef.current, previewVideoRef.current].filter(
-      (element): element is HTMLVideoElement => Boolean(element),
+    // 画面被搬进定制画中画小窗时它不在 `videoRef` 上，但换集后新地址同样要落到它身上，
+    // 否则小窗会一直停在上一集。
+    const mediaElements = [videoRef.current, detachedPipVideoRef.current, previewVideoRef.current].filter(
+      (element, index, list): element is HTMLVideoElement => Boolean(element) && list.indexOf(element) === index,
     );
 
     mediaElements.forEach((element) => {
@@ -6295,7 +6318,7 @@ export default function App() {
     if (!isPlaying || !currentVideo || !shouldUseDanmakuPlaybackClock) return;
 
     const syncPlaybackClock = (timestamp: number) => {
-      const element = videoRef.current;
+      const element = activeVideoElement();
       if (!element || element.paused || element.ended) {
         playbackClockFrameRef.current = null;
         return;
@@ -6351,7 +6374,7 @@ export default function App() {
   }, [activeView, currentVideo?.id, showControls]);
 
   useLayoutEffect(() => {
-    const element = videoRef.current;
+    const element = activeVideoElement();
     if (!element || !currentVideo) return;
     isMainVideoLoadingRef.current = true;
     setIsMainVideoLoading(true);
@@ -6382,9 +6405,9 @@ export default function App() {
 
     const handleLoadedMetadata = () => {
       const currentVideoId = currentVideo.id;
-      if (videoRef.current !== element || currentVideoIdRef.current !== currentVideoId) return;
+      if (activeVideoElement() !== element || currentVideoIdRef.current !== currentVideoId) return;
       void getVideoElementMetadata(element, currentVideo).then((metadata) => {
-        if (videoRef.current !== element || currentVideoIdRef.current !== currentVideoId) return;
+        if (activeVideoElement() !== element || currentVideoIdRef.current !== currentVideoId) return;
         setDuration(metadata.duration || element.duration || 0);
         updateVideoMetadata(currentVideoId, metadata);
       });
@@ -6409,7 +6432,7 @@ export default function App() {
           pendingAutoPlayVideoIdRef.current = null;
         }
       }).catch((error: unknown) => {
-        if (videoRef.current !== element || currentVideoIdRef.current !== currentVideo.id) return;
+        if (activeVideoElement() !== element || currentVideoIdRef.current !== currentVideo.id) return;
         if (error instanceof DOMException && error.name === "AbortError") {
           if (element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
             autoPlayRetryTimeout = setTimeout(attemptPendingAutoPlay, 0);
@@ -6461,7 +6484,7 @@ export default function App() {
   }, [activeView, currentVideo?.id, currentVideoPlaybackUrl, isMultiViewOpen, updateVideoMetadata]);
 
   useEffect(() => {
-    const element = videoRef.current;
+    const element = activeVideoElement();
     if (!element) return;
     element.playbackRate = isHoldSpeedActive ? holdPlaybackRate : playbackRate;
   }, [holdPlaybackRate, isHoldSpeedActive, playbackRate]);
@@ -6479,7 +6502,7 @@ export default function App() {
       void castController.togglePlay();
       return;
     }
-    const element = videoRef.current;
+    const element = activeVideoElement();
     if (!element || !currentVideo) return;
     if (element.paused) {
       element.play().catch(() => undefined);
@@ -6521,7 +6544,7 @@ export default function App() {
         setCurrentTime(nextTime);
         return;
       }
-      const element = videoRef.current;
+      const element = activeVideoElement();
       if (!element || !Number.isFinite(element.duration)) return;
       if (seekTimerRef.current) {
         window.clearTimeout(seekTimerRef.current);
@@ -6543,7 +6566,7 @@ export default function App() {
 
   const seekBy = useCallback(
     (seconds: number) => {
-      const element = videoRef.current;
+      const element = activeVideoElement();
       const remoteSession = castController.isActive ? castController.session : null;
       if (!element && !remoteSession) return;
       const seekSnapshot = resolveRelativeSeekSnapshot(
@@ -6974,7 +6997,7 @@ export default function App() {
 
   const enterPrivacyMode = useCallback(async () => {
     if (castController.isActive) await castController.stop();
-    const element = videoRef.current;
+    const element = activeVideoElement();
     privacyResumePlaybackRef.current = currentVideo
       ? {
           videoId: currentVideo.id,
@@ -6994,6 +7017,8 @@ export default function App() {
       void document.exitFullscreen().catch(() => undefined);
     }
     // 隐私模式的意义就是让画面消失：画中画小窗也得一起关掉，否则暂停帧还挂在桌面上。
+    // 定制小窗不是 `document.pictureInPictureElement`，必须单独收；它被收掉时会把画面还给主窗口。
+    closeDocumentPictureInPictureRef.current();
     if (document.pictureInPictureElement) {
       void document.exitPictureInPicture().catch(() => undefined);
     }
@@ -7036,16 +7061,13 @@ export default function App() {
     videoRef,
   });
 
-  // 播放器画面被卸载（回首页 / 多路播放）时传 null，把画中画状态复位，不留过期的 true。
-  const isPictureInPicture = usePictureInPictureState(
-    videoRef,
-    currentVideo && !isNonPlayerViewVisible && !isMultiViewOpen ? currentVideo.id : null,
-  );
-
-  // 画面已经交给电视时再留一个画中画小窗是矛盾的：投屏开始就顺手关掉它。
+  // 画面已经交给电视时再留一个画中画小窗是矛盾的：投屏开始就把两个小窗都收掉。
   useEffect(() => {
-    if (!castController.isActive || !document.pictureInPictureElement) return;
-    void document.exitPictureInPicture().catch(() => undefined);
+    if (!castController.isActive) return;
+    closeDocumentPictureInPictureRef.current();
+    if (document.pictureInPictureElement) {
+      void document.exitPictureInPicture().catch(() => undefined);
+    }
   }, [castController.isActive]);
 
   const handlePlayerDoubleClick = useCallback(
@@ -7082,7 +7104,7 @@ export default function App() {
   );
 
   const startHoldSpeed = useCallback(() => {
-    const element = videoRef.current;
+    const element = activeVideoElement();
     if (!element) return;
 
     didHoldSpeedStartPlaybackRef.current = false;
@@ -7105,7 +7127,7 @@ export default function App() {
   }, [showPlayerOverlayFeedback]);
 
   const stopHoldSpeed = useCallback(() => {
-    const element = videoRef.current;
+    const element = activeVideoElement();
     const shouldRestorePaused = didHoldSpeedStartPlaybackRef.current && wasHoldSpeedPlaybackPausedRef.current;
     isHoldSpeedActiveRef.current = false;
     if (element) {
@@ -7486,8 +7508,14 @@ export default function App() {
     }));
   };
 
-  const handleTimeUpdate = () => {
-    const element = videoRef.current;
+  /**
+   * 时间推进的统一处理。
+   *
+   * React 的 `onTimeUpdate` 在画面被搬进定制画中画小窗后就不再触发（元素不在主 document 的树里），
+   * 所以小窗打开期间由下面那个 effect 直接把元素事件转到这里——两条入口必须共用同一段逻辑，
+   * 否则会出现"小窗在播，主窗口的进度条和断点记录都停住"。
+   */
+  const handleMediaTimeUpdate = (element: HTMLVideoElement | null) => {
     if (!element || !currentVideo) return;
     const nextDuration = selectTrustedDuration([currentVideo.duration, element.duration]) || 0;
     segmentPlayback.handleTimeUpdate(element.currentTime, currentVideo.id);
@@ -7504,12 +7532,16 @@ export default function App() {
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null;
       saveTimerVideoIdRef.current = null;
-      if (videoRef.current !== scheduledElement || currentVideoIdRef.current !== scheduledVideo.id) return;
+      if (activeVideoElement() !== scheduledElement || currentVideoIdRef.current !== scheduledVideo.id) return;
       const scheduledDuration = selectTrustedDuration([scheduledVideo.duration, scheduledElement.duration, nextDuration]) || 0;
       updateProgress(scheduledVideo, scheduledElement.currentTime, scheduledDuration);
       recordPlaybackProgressForActivity(scheduledVideo, scheduledElement.currentTime);
       recordPlaybackProgressForStats(scheduledVideo, scheduledElement.currentTime, scheduledDuration);
     }, 5000);
+  };
+
+  const handleTimeUpdate = () => {
+    handleMediaTimeUpdate(activeVideoElement());
   };
 
   const handleEnded = () => {
@@ -7524,7 +7556,7 @@ export default function App() {
     setIsPlaying(false);
 
     if (playbackMode === "single-loop") {
-      const element = videoRef.current;
+      const element = activeVideoElement();
       if (!element) return;
       element.currentTime = 0;
       setCurrentTime(0);
@@ -7541,6 +7573,154 @@ export default function App() {
     }
     startAutoNextPrompt(nextVideoId);
   };
+
+  /**
+   * 播放/暂停的落库与状态口径。
+   * 抽成具名函数是因为定制小窗里的播放也要走同一段逻辑（画面元素在 React 树之外，
+   * 拿不到 React 的 `onPlay`/`onPause`），不能在小窗里再写一份走样的副本。
+   */
+  const handlePlay = () => {
+    if (castController.isActive) {
+      activeVideoElement()?.pause();
+      return;
+    }
+    segmentPlayback.handleMediaPlay();
+    setIsPlaying(true);
+    if (currentVideo) {
+      recordPlaybackStartForActivity(currentVideo);
+      recordPlaybackStartForStats(currentVideo);
+    }
+  };
+
+  const handlePause = () => {
+    if (castController.isActive) return;
+    setIsPlaying(false);
+    persistCurrentProgress();
+  };
+
+  /**
+   * 定制画中画小窗。
+   *
+   * 入口统一走定制小窗，装不下才退回浏览器原生小窗：原生画中画只能把 `<video>` 丢给系统窗口，
+   * 样式与小窗内的控件都不由页面决定，定制小窗（Document PiP）才能放进进度条、倍速和上/下一集。
+   * 注意 `requestWindow()` 必须吃用户手势，`toggle` 内部因此不包多余的 await。
+   */
+  const documentPictureInPicture = useDocumentPictureInPicture({
+    activeVideoId: currentVideo && !isNonPlayerViewVisible && !isMultiViewOpen ? currentVideo.id : null,
+    getVideo: () => {
+      // 控制器每次要画面时顺手把"当前元素"记下来：小窗打开后 React 会把 `videoRef` 置空，
+      // 之后主窗口的暂停/跳转/进度落库都要靠这个引用。
+      const element = videoRef.current ?? detachedPipVideoRef.current;
+      setDetachedPipVideo(element);
+      return element;
+    },
+    getTitle: () => currentVideo?.name.replace(/\.[^.]+$/, "") ?? "当前影片",
+    getIsPlaying: () => playbackRuntime.getIsPlaying(),
+    getIsMuted: () => isMuted,
+    getVolume: () => volume,
+    getPlaybackRate: () => playbackRate,
+    getHasPrevious: () => Boolean(currentVideo && playlistVideos.length > 1),
+    getHasNext: () => Boolean(currentVideo && playlistVideos.length > 1),
+    onTogglePlay: () => { void togglePlay(); },
+    onSeek: (seconds) => seekTo(seconds),
+    onVolumeChange: (nextVolume) => changePlaybackVolume(clamp(nextVolume, 0, 1)),
+    onToggleMute: () => togglePlaybackMute(),
+    onCyclePlaybackRate: () => handlePlaybackRateChange(getNextPlaybackRate(playbackRate)),
+    onPrevious: () => playPreviousInCurrentContext(),
+    onNext: () => playNextInCurrentContext(),
+    onReturnToPlayer: () => openPlayerView(),
+    onPause: () => handlePause(),
+    getIsNativePictureInPicture: () => isVideoInPictureInPicture(document, videoRef.current),
+    requestNativePictureInPicture: () => { void togglePictureInPicture(); },
+    onNotice: (notice) => setMessage(notice),
+  });
+
+  /**
+   * 系统级媒体控制（耳机线控 / 锁屏 / 系统媒体面板）。
+   * `enterpictureinpicture` 是唯一能知道"浏览器自己把画面收进小窗"的钩子，必须挂上。
+   */
+  useMediaSession({
+    title: currentVideo?.name.replace(/\.[^.]+$/, "") ?? "",
+    subtitle: homeMediaModeLabel,
+    isPlaying: playbackRuntime.getIsPlaying(),
+    onPlay: () => {
+      const element = activeVideoElement();
+      element?.play().catch(() => undefined);
+    },
+    onPause: () => {
+      activeVideoElement()?.pause();
+    },
+    onPrevious: () => playPreviousInCurrentContext(),
+    onNext: () => playNextInCurrentContext(),
+    onSeekBackward: () => seekBy(-seekStep),
+    onSeekForward: () => seekBy(seekStep),
+    /**
+     * 浏览器自己把画面收进小窗时（右键菜单 / 浏览器控件）的同步点。
+     * 这里不额外存状态：`usePictureInPictureState` 已经在听 `<video>` 的
+     * `enterpictureinpicture`，给它一个处理器只是让这条系统动作可用，
+     * 状态仍以元素事件为准（避免出现第二份会过期的真相）。
+     */
+    onEnterPictureInPicture: () => undefined,
+  });
+
+  closeDocumentPictureInPictureRef.current = documentPictureInPicture.close;
+  // 小窗开着时把"当前画面"固定到专用引用上：React 已经把 `<video>` 卸载，`videoRef` 会是 null，
+  // 主窗口的每一处播放动作都要靠它。小窗关了立刻清掉，回到正常 ref 口径。
+  const setDetachedPipVideo = useCallback((element: HTMLVideoElement | null) => {
+    detachedPipVideoRef.current = element;
+  }, []);
+
+  /**
+   * 小窗打开后立刻把音量与静音同步到搬过去的那块画面上。
+   *
+   * 不能只靠音量 hook 的 effect：它的依赖（音量、静音）在开小窗时没有变化，不会重跑，
+   * 而 `videoRef` 已经变空——不同步就会出现"小窗在播、主窗口调音量它不动"。
+   */
+  useEffect(() => {
+    if (!documentPictureInPicture.isWindowOpen) {
+      setDetachedPipVideo(null);
+      return;
+    }
+    const element = detachedPipVideoRef.current;
+    if (!element) return;
+    element.volume = volume;
+    element.muted = isMuted;
+  }, [documentPictureInPicture.isWindowOpen, isMuted, setDetachedPipVideo, volume]);
+
+  // 定制小窗打开期间画面元素在主窗口的 React 树之外：把它的原生媒体事件接回统一处理，
+  // 让小窗里的播放照样推进进度、记录断点、触发自动下一集。
+  useEffect(() => {
+    if (!documentPictureInPicture.isWindowOpen) return;
+    const element = detachedPipVideoRef.current;
+    if (!element) return;
+    const forwardTimeUpdate = () => handleMediaTimeUpdate(element);
+    element.addEventListener("play", handlePlay);
+    element.addEventListener("pause", handlePause);
+    element.addEventListener("timeupdate", forwardTimeUpdate);
+    element.addEventListener("ended", handleEnded);
+    return () => {
+      element.removeEventListener("play", handlePlay);
+      element.removeEventListener("pause", handlePause);
+      element.removeEventListener("timeupdate", forwardTimeUpdate);
+      element.removeEventListener("ended", handleEnded);
+    };
+  }, [documentPictureInPicture.isWindowOpen]);
+
+  // 小窗里的标题与状态字跟着主窗口走：换集后不能还挂着上一部的名字。
+  // 两条状态字都交给控制器，播放/暂停由它按元素真实状态切换，不必让 React 跟着心跳重渲染。
+  useEffect(() => {
+    if (!documentPictureInPicture.isWindowOpen) return;
+    documentPictureInPicture.render({
+      title: currentVideo?.name.replace(/\.[^.]+$/, "") ?? "当前影片",
+      playingMessage: "画中画播放中 · 空格暂停 · Esc 退出",
+      pausedMessage: "画中画已暂停 · 空格继续播放 · Esc 退出",
+    });
+  }, [currentVideo?.id, currentVideo?.name, documentPictureInPicture]);
+
+  // 小窗的深/浅色跟随主窗口主题；小窗不在时这次调用是空操作。
+  useEffect(() => {
+    documentPictureInPicture.syncTheme(theme);
+  }, [documentPictureInPicture, theme]);
 
   const primaryHomeLabels = createPrimaryHomeLabels({
     primaryResumeCard,
@@ -7979,6 +8159,16 @@ export default function App() {
     if (videoRef.current) return lockLocalPlayback(videoRef.current);
   }, [isIdleVisible]);
 
+  // 播放器画面被卸载（回首页 / 多路播放）时传 null，把原生画中画状态复位，不留过期的 true。
+  const isNativePictureInPicture = usePictureInPictureState(
+    videoRef,
+    currentVideo && !isNonPlayerViewVisible && !isMultiViewOpen ? currentVideo.id : null,
+  );
+
+  // 定制小窗不是 `document.pictureInPictureElement`，只认后者会把"正在定制小窗里播"显示成没进画中画。
+  const isPictureInPicture = isNativePictureInPicture || documentPictureInPicture.isWindowOpen;
+  const isDocumentPictureInPictureOpen = documentPictureInPicture.isWindowOpen;
+
   // ——— 命令面板：把 80+ 个入口收敛成一份可检索的动作总线 ———
   const commandContext: CommandRegistryContext = {
     activeView,
@@ -7989,6 +8179,8 @@ export default function App() {
     isAiConfigured: Boolean(localConfig?.ai.configured),
     isPrivacyMode,
     isPictureInPicture,
+    isDocumentPictureInPicture: isDocumentPictureInPictureOpen,
+    isPictureInPictureSupported: resolvePictureInPictureWindowMode(window) !== null,
     isCinemaMode,
     theme,
     mediaMode: homeMediaMode,
@@ -8154,6 +8346,8 @@ export default function App() {
       ? {
           videoName: currentVideo.name.replace(/\.[^.]+$/, ""),
           isPlayerViewVisible: !isNonPlayerViewVisible,
+          // 定制小窗和原生小窗的能力不同，任务行要说清是哪一个。
+          mode: isDocumentPictureInPictureOpen ? "document" as const : "native" as const,
         }
       : null,
     playbackRuntime,
@@ -8710,8 +8904,7 @@ export default function App() {
             autoNextPrompt={autoNextPrompt}
             currentVideoSourceAspectRatio={currentVideoSourceAspectRatio}
             currentVideoName={currentVideo?.name ?? ""}
-            danmakuComments={danmakuComments}
-            danmakuLaneCount={danmakuLaneCount}
+            danmakuComments={danmakuComments}            danmakuLaneCount={danmakuLaneCount}
             danmakuLaneLineHeight={danmakuLaneLineHeight}
             danmakuLayerRef={danmakuLayerRef}
             danmakuPreferences={danmakuPreferences}
@@ -8720,6 +8913,7 @@ export default function App() {
             hasCurrentVideo={Boolean(currentVideo)}
             isCasting={castController.isActive}
             isDanmakuAvailable={isDanmakuAvailable}
+            isDocumentPictureInPicture={isDocumentPictureInPictureOpen}
             isPictureInPicture={isPictureInPicture}
             isPrivacyMode={isPrivacyMode}
             isVideoSideways={isVideoSideways}
@@ -8740,23 +8934,8 @@ export default function App() {
             onDurationChange={handleDurationChange}
             onEnded={handleEnded}
             onExitPictureInPicture={togglePictureInPicture}
-            onPause={() => {
-              if (castController.isActive) return;
-              setIsPlaying(false);
-              persistCurrentProgress();
-            }}
-            onPlay={() => {
-              if (castController.isActive) {
-                videoRef.current?.pause();
-                return;
-              }
-              segmentPlayback.handleMediaPlay();
-              setIsPlaying(true);
-              if (currentVideo) {
-                recordPlaybackStartForActivity(currentVideo);
-                recordPlaybackStartForStats(currentVideo);
-              }
-            }}
+            onPause={handlePause}
+            onPlay={handlePlay}
             onTimeUpdate={handleTimeUpdate}
             onTogglePlay={togglePlay}
           />}

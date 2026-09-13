@@ -8,6 +8,7 @@ import { PlayerStageNotice } from "./PlayerStageNotice";
 import { PlayerStagePlaceholders } from "./PlayerStagePlaceholders";
 import { PlayerVideoElement } from "./PlayerVideoElement";
 import { describeCastNotice, describePictureInPictureNotice } from "./playerStageNotices";
+import { describePictureInPictureModeLabel } from "./documentPipWindow";
 import { RocketLaunchEffect } from "./RocketLaunchEffect";
 import { TimelinePreviewTargets } from "./TimelinePreviewTargets";
 import { getActiveDanmakuComments } from "./danmakuPresentationUtils";
@@ -34,6 +35,8 @@ type PlayerStageProps = {
   hasCurrentVideo: boolean;
   isCasting: boolean;
   isDanmakuAvailable: boolean;
+  /** 画面正被定制画中画小窗拿着（详见 `PlayerVideoElement`）。 */
+  isDocumentPictureInPicture: boolean;
   isPictureInPicture: boolean;
   isPrivacyMode: boolean;
   isVideoSideways: boolean;
@@ -74,6 +77,7 @@ export function PlayerStage({
   hasCurrentVideo,
   isCasting,
   isDanmakuAvailable,
+  isDocumentPictureInPicture,
   isPictureInPicture,
   isPrivacyMode,
   isVideoSideways,
@@ -121,7 +125,12 @@ export function PlayerStage({
   // 投屏与画中画是同一类"画面已经搬走"的状态：文案走同一套口径，只是图标与操作不同。
   const isDanmakuVisible = isDanmakuAvailable && danmakuPreferences.enabled && !isPrivacyMode;
   const pictureInPictureNotice = isPictureInPicture && !isCasting
-    ? describePictureInPictureNotice({ videoName: currentVideoName, isPlaying, isDanmakuVisible })
+    ? describePictureInPictureNotice({
+        videoName: currentVideoName,
+        isPlaying,
+        isDanmakuVisible,
+        modeLabel: describePictureInPictureModeLabel(isDocumentPictureInPicture ? "document" : "native"),
+      })
     : null;
 
   return (
@@ -130,6 +139,7 @@ export function PlayerStage({
         {hasCurrentVideo ? (
           <PlayerVideoElement
             currentVideoSourceAspectRatio={currentVideoSourceAspectRatio}
+            isDocumentPictureInPicture={isDocumentPictureInPicture}
             isVideoSideways={isVideoSideways}
             normalizedVideoRotation={normalizedVideoRotation}
             selectedSubtitle={selectedSubtitle}

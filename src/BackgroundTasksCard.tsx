@@ -92,6 +92,7 @@ function PictureInPictureTaskRow({
     currentTime,
     duration,
     formatTime,
+    mode: info.mode,
   });
   return (
     <div

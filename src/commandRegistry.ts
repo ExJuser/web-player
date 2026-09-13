@@ -36,8 +36,15 @@ export type CommandRegistryContext = {
   isCurrentVideoFavorite: boolean;
   isAiConfigured: boolean;
   isPrivacyMode: boolean;
-  /** 本页 <video> 是否正在浏览器画中画窗口里，用于把"画中画"命令改写成"退出画中画"。 */
+  /** 画面是否正在画中画小窗里（定制小窗与浏览器原生小窗都算），用于把"画中画"命令改写成"退出画中画"。 */
   isPictureInPicture: boolean;
+  /**
+   * 画中画是不是"定制小窗"。
+   * 只影响提示文案：定制小窗里能拖进度、切上/下一集，说成原生小窗会让人找不到那些控件。
+   */
+  isDocumentPictureInPicture?: boolean;
+  /** 本机浏览器是否支持画中画；不支持时命令保留但给出明确原因。 */
+  isPictureInPictureSupported?: boolean;
   isCinemaMode: boolean;
   theme: AppTheme;
   mediaMode: HomeMediaMode;
@@ -179,6 +186,8 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     isAiConfigured,
     isPrivacyMode,
     isPictureInPicture,
+    isDocumentPictureInPicture,
+    isPictureInPictureSupported,
     isCinemaMode,
     theme,
     mediaMode,
@@ -452,8 +461,12 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: isPictureInPicture ? "退出画中画" : "画中画",
     group: "播放器",
     keywords: ["picture in picture", "huazhonghua"],
-    hint: isPictureInPicture ? "正在画中画窗口播放" : undefined,
-    disabledReason: videoDisabled,
+    // 说清是哪种小窗：定制小窗能拖进度、切上/下一集，原生小窗没有这些。
+    hint: isPictureInPicture
+      ? (isDocumentPictureInPicture ? "正在定制小窗播放" : "正在画中画窗口播放")
+      : undefined,
+    // 支持不了画中画时保留条目但给出原因，而不是点下去什么都不发生。
+    disabledReason: videoDisabled ?? (isPictureInPictureSupported === false ? "当前浏览器不支持画中画" : undefined),
     run: () => context.togglePictureInPicture(),
   });
   add({ id: "player.rotate", title: "旋转画面", group: "播放器", keywords: ["rotate", "xuanzhuan"], disabledReason: videoDisabled, run: () => context.rotateVideoClockwise() });

@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+
+const appSource = fs.readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+const controllerSource = fs.readFileSync(new URL("../src/documentPipController.ts", import.meta.url), "utf8");
+const controllerHookSource = fs.readFileSync(new URL("../src/useDocumentPictureInPicture.ts", import.meta.url), "utf8");
+const mainSource = fs.readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const stylesEntrySource = fs.readFileSync(new URL("../src/styles/index.css", import.meta.url), "utf8");
+const pipStylesSource = fs.readFileSync(new URL("../src/styles/features/document-pip.css", import.meta.url), "utf8");
+const playerVideoElementSource = fs.readFileSync(new URL("../src/PlayerVideoElement.tsx", import.meta.url), "utf8");
+
+test("App 把画中画入口接到定制小窗，并保留原生回退", () => {
+  assert.match(appSource, /useDocumentPictureInPicture\(\{/);
+  // 回退链：定制小窗不可用时必须还能要求浏览器原生画中画。
+  assert.match(appSource, /requestNativePictureInPicture: \(\) => \{ void togglePictureInPicture\(\); \}/);
+  // 定制小窗不是 document.pictureInPictureElement，提示卡与后台任务行要按两者之或来判断。
+  assert.match(appSource, /isPictureInPicture = isNativePictureInPicture \|\| documentPictureInPicture\.isWindowOpen/);
+  assert.match(appSource, /isDocumentPictureInPicture=\{isDocumentPictureInPictureOpen\}/);
+});
+
+test("画面被搬走后主窗口仍能找到当前元素", () => {
+  // 小窗打开时 <video> 会离开 React 树（videoRef 变 null），暂停/跳转/进度落库都要走这条兜底。
+  assert.match(appSource, /const activeVideoElement = useCallback\(\s*\(\) => detachedPipVideoRef\.current \?\? videoRef\.current/);
+  assert.match(appSource, /const element = activeVideoElement\(\);\s*if \(!element \|\| !currentVideo\) return;\s*if \(element\.paused\)/);
+  // 小窗打开期间拍不到 React 的 onTimeUpdate：必须把元素的原生事件接回同一段处理。
+  assert.match(appSource, /element\.addEventListener\("timeupdate", forwardTimeUpdate\)/);
+  assert.match(appSource, /element\.removeEventListener\("timeupdate", forwardTimeUpdate\)/);
+  assert.match(appSource, /const handleMediaTimeUpdate = \(element: HTMLVideoElement \| null\) => \{/);
+});
+
+test("定制小窗控制器搬运同一个 video 元素，并保证收尾只有一次", () => {
+  assert.match(controllerSource, /import documentPipStyles from "\.\/styles\/features\/document-pip\.css\?raw";/);
+  // 搬运同一个元素：新建第二个 video 会把媒体重新拉一遍，服务端要读两遍。
+  assert.doesNotMatch(controllerSource, /createElement\("video"\)/);
+  assert.match(controllerSource, /media\.prepend\(video\)/);
+  assert.match(controllerSource, /const homeParent = video\.parentElement;/);
+  assert.match(controllerSource, /parent\.append\(element\)/);
+  // pagehide 与主动关窗都会走到收尾，重复执行会把画面搬来搬去。
+  assert.match(controllerSource, /const finalize = \(reason: "manual" \| "unmounted"\) => \{\s*if \(finalized\) return;/);
+  assert.match(controllerSource, /pipWindow\.addEventListener\("pagehide", \(\) => finalize\("manual"\)\)/);
+  // 小窗 document 是空的：样式表要整份搬过去，token 与 .video-element 规则才会在那边生效。
+  assert.match(controllerSource, /copyDocumentStyles\(targetDocument\)/);
+});
+
+test("小窗画面复用主窗口已有规则，不重复定义容器查询上下文", () => {
+  // `.video-element.manual-rotated.sideways` 依赖 `container-type: size` 的祖先；
+  // 小窗里没有 .player-viewport，再引用 cqw/cqh 只会得到 0 尺寸。
+  assert.doesNotMatch(pipStylesSource, /cqw|cqh|container-type/);
+  assert.match(pipStylesSource, /\.document-pip-media > \.video-element \{/);
+  // 搬运过来的元素保留主窗口类名，所以这条规则必须能压过它的 flex: 1。
+  assert.match(pipStylesSource, /\.document-pip-media > \.video-element \{[\s\S]*align-self: stretch;/);
+});
+
+test("画中画小窗样式随样式入口加载，且没有额外塞进 main.tsx", () => {
+  assert.match(stylesEntrySource, /@import "\.\/features\/document-pip\.css";/);
+  // 样式契约要求 main.tsx 只允许一个 CSS import，PiP 样式必须走 styles/index.css。
+  const mainCssImports = [...mainSource.matchAll(/import\s+["'][^"']+\.css["'];/g)];
+  assert.equal(mainCssImports.length, 1);
+});
+
+test("小窗打开期间不渲染第二个 <video>", () => {
+  // 画面在小窗里时主窗口只留空位：再渲染一个 <video> 会变成两处同时出声。
+  assert.match(playerVideoElementSource, /if \(isDocumentPictureInPicture\) \{[\s\S]*return <div className="pip-video-host" aria-hidden="true" \/>;/);
+});
+
+test("MediaSession 补齐浏览器侧的画中画动作", () => {
+  assert.match(appSource, /useMediaSession\(\{/);
+  const mediaSessionSource = fs.readFileSync(new URL("../src/useMediaSession.ts", import.meta.url), "utf8");
+  // 浏览器自己把画面收进小窗时不会走页面按钮，只能靠这个动作拿到通知。
+  assert.match(mediaSessionSource, /\["enterpictureinpicture", onEnterPictureInPicture\]/);
+});
+
+test("控制器状态与宿主窗口消失时会复位，避免留下过期状态", () => {
+  assert.match(controllerHookSource, /if \(isWindowOpen && !host\.documentPictureInPicture\?\.window\)/);
+  assert.match(controllerHookSource, /if \(resolvePictureInPictureWindowMode\(window\) !== "document"\) return false;/);
+});

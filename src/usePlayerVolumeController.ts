@@ -6,6 +6,12 @@ import type { PlayerPersistentSettings } from "./playerTypes";
 
 type UsePlayerVolumeControllerOptions = {
   currentVideoId: string | null;
+  /**
+   * 读"画面被定制画中画小窗拿着时的元素"。
+   * 小窗打开期间 `videoRef` 是空的，音量与静音必须落到这个元素上，
+   * 否则小窗里的音量滑块拖了、主窗口静音键按了，声音都没有变化。
+   */
+  getDetachedVideo?: () => HTMLVideoElement | null;
   hasLoadedPlayerDataStoreRef: MutableRefObject<boolean>;
   initialVolume: number;
   initialMuted: boolean;
@@ -16,6 +22,7 @@ type UsePlayerVolumeControllerOptions = {
 
 export function usePlayerVolumeController({
   currentVideoId,
+  getDetachedVideo,
   hasLoadedPlayerDataStoreRef,
   initialVolume,
   initialMuted,
@@ -29,11 +36,11 @@ export function usePlayerVolumeController({
   const [isMuted, setIsMuted] = useState(initialMutedRef.current);
 
   useEffect(() => {
-    const element = videoRef.current;
+    const element = getDetachedVideo?.() ?? videoRef.current;
     if (!element) return;
     element.volume = volume;
     element.muted = isMuted;
-  }, [currentVideoId, isMuted, videoRef, volume]);
+  }, [currentVideoId, getDetachedVideo, isMuted, videoRef, volume]);
 
   useEffect(() => {
     playerSettingsRef.current = {

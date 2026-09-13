@@ -1,0 +1,243 @@
+/*
+ * 定制画中画小窗（Document Picture-in-Picture）的样式模块。
+ *
+ * 这组规则在**小窗自己的 document** 里生效：主窗口挂载时随样式入口一起加载，
+ * 打开小窗时由 `documentPipController` 把包含本文件的样式表原样搬过去。
+ * 因此这里只允许出现 `.document-pip` 前缀的选择器，也不要依赖主窗口的布局上下文——
+ * 小窗里没有 `.app-shell`，任何"跟着主界面才成立"的规则（侧栏、顶栏、网格）在这里都是空的。
+ *
+ * 颜色一律走项目 token（`tokens.css` 的 `:root` / `:root[data-theme="light"]` 随样式表一起搬过去），
+ * 这样小窗的深/浅色与主窗口同源，不在这里再抄一套主题色。
+ * 唯一写死的是压在视频画面之上的叠层配色（`--document-pip-*` 里的 glass / on-glass 系）：
+ * 它们与主题无关，作用是保证按钮和状态字在任何画面上都读得清。
+ */
+
+.document-pip-shell {
+  /*
+   * 画面叠层的固定配色（不跟主题走，因为视频画面本身与主题无关）。
+   * token-lint-allow 从这里开始的三行是画面叠层专用值，不是主题色。
+   */
+  --document-pip-glass: rgba(12, 14, 18, 0.62); /* token-lint-allow */
+  --document-pip-glass-strong: rgba(12, 14, 18, 0.86); /* token-lint-allow */
+  --document-pip-on-glass: #f4f7fb; /* token-lint-allow */
+  --document-pip-on-glass-muted: rgba(244, 247, 251, 0.68); /* token-lint-allow */
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-size-body);
+  line-height: var(--text-leading-body);
+  user-select: none;
+}
+
+.document-pip-topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-4) var(--space-1);
+}
+
+.document-pip-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-pip-badge {
+  flex: none;
+  padding: 2px var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.document-pip-media {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-media-stage);
+}
+
+/* 搬运过来的 `<video>` 保留主窗口的类名，这里补上"铺满小窗"所需的最小约束。 */
+.document-pip-media > .video-element {
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  cursor: pointer;
+  object-fit: contain;
+}
+
+.document-pip-status {
+  position: absolute;
+  bottom: var(--space-4);
+  left: 50%;
+  padding: var(--space-1) var(--space-4);
+  transform: translateX(-50%);
+  border-radius: var(--radius-control);
+  background: var(--document-pip-glass-strong);
+  color: var(--document-pip-on-glass);
+  font-size: 12px;
+  line-height: 1.6;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.document-pip-status.visible {
+  opacity: 1;
+}
+
+.document-pip-controls {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  background: var(--color-canvas);
+}
+
+.document-pip-timeline {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.document-pip-time {
+  color: var(--document-pip-on-glass-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 自定义滚动条式的细轨道：主窗口已经全局禁掉原生滚动条，小窗也要同一口径。 */
+.document-pip-progress,
+.document-pip-volume-slider {
+  width: 100%;
+  height: 4px;
+  margin: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+  appearance: none;
+  cursor: pointer;
+}
+
+.document-pip-progress::-webkit-slider-thumb,
+.document-pip-volume-slider::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-action-primary);
+  appearance: none;
+}
+
+.document-pip-progress::-moz-range-thumb,
+.document-pip-volume-slider::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-action-primary);
+}
+
+.document-pip-progress:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.document-pip-buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.document-pip-spacer {
+  flex: 1;
+}
+
+.document-pip-button {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: background 140ms ease-out;
+}
+
+.document-pip-button:hover:not(:disabled),
+.document-pip-button:focus-visible {
+  background: var(--color-surface-2);
+  outline: none;
+}
+
+.document-pip-button:disabled {
+  /* 禁用态必须显式给底色与前景：小窗里没有浏览器默认按钮样式兜底。 */
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.document-pip-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.document-pip-button.wide {
+  width: auto;
+  min-width: 44px;
+  padding: 0 var(--space-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.document-pip-volume {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.document-pip-volume-slider {
+  width: 0;
+  overflow: hidden;
+  transition: width 160ms ease-out;
+}
+
+.document-pip-volume:hover .document-pip-volume-slider,
+.document-pip-volume:focus-within .document-pip-volume-slider {
+  width: 68px;
+}
+
+.document-pip-state {
+  min-height: 15px;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

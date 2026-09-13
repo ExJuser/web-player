@@ -20,6 +20,24 @@ type PlayerViewControlsProps = {
   onToggleStartFromHighEnergy: () => void;
 };
 
+/**
+ * 画中画按钮的悬浮提示按当前真实状态给。
+ *
+ * 定制画中画小窗不是 `document.pictureInPictureElement`，只看后者会把"正在定制小窗里播"
+ * 显示成还能再进一次；这里两种小窗都认。
+ */
+function describePictureInPictureButtonTitle(isCasting: boolean, normalizedVideoRotation: number): string {
+  if (isCasting) return "投屏时不能使用画中画";
+  const host = window as Window & {
+    documentPictureInPicture?: { window?: unknown } | null;
+    pictureInPictureEnabled?: boolean;
+  };
+  if (host.documentPictureInPicture?.window) return "退出定制画中画小窗";
+  if (document.pictureInPictureElement) return "退出画中画";
+  if (host.pictureInPictureEnabled === false) return "当前浏览器不支持画中画";
+  return normalizedVideoRotation ? "画中画（画面当前是旋转后的角度）" : "画中画";
+}
+
 export function PlayerViewControls({
   hasCurrentVideo,
   castControl,
@@ -54,7 +72,7 @@ export function PlayerViewControls({
       ) : null}
 
       {castControl}
-      <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={isCasting ? "投屏时不能使用画中画" : "画中画"}>
+      <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={describePictureInPictureButtonTitle(isCasting, normalizedVideoRotation)}>
         <PictureInPicture2 size={20} />
       </button>
       <button
