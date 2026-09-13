@@ -1,4 +1,4 @@
-import { Eye, FileQuestion, Images, Play } from "lucide-react";
+import { FileQuestion } from "lucide-react";
 
 import { PlaylistPagination } from "./PlaylistPagination";
 import {
@@ -9,7 +9,6 @@ import {
   type CleanupItem,
 } from "./libraryCleanup";
 import type { CleanupRootSummary } from "./libraryCleanup";
-import { getCleanupPreviewKind } from "./libraryCleanupCore.mjs";
 
 type LibraryCleanupListProps = {
   items: CleanupItem[];
@@ -70,11 +69,10 @@ export function LibraryCleanupList({
         {items.map((item) => {
           const key = itemKey(item);
           const selected = isItemSelected(item) || selectedKeys.has(key);
-          const previewKind = getCleanupPreviewKind({ name: item.name });
           return (
             <div
               key={key}
-              className={`library-cleanup-row${selected ? " is-selected" : ""}${previewKey === key ? " is-previewing" : ""}`}
+              className={`library-cleanup-row${selected ? " is-selected" : ""}${previewKey === key ? " is-previewing" : ""}${item.previewable ? " is-previewable" : ""}`}
               role="row"
             >
               <label className="library-cleanup-row-check">
@@ -87,6 +85,17 @@ export function LibraryCleanupList({
                   aria-label={`选择 ${item.relativePath}`}
                 />
               </label>
+              {/* 整行本身就是预览入口：铺满整行的透明按钮（键盘也能回车预览），
+                  不再单占一列图标按钮。勾选框与「复制路径」压在它上面，点击仍然各归各位。 */}
+              {item.previewable ? (
+                <button
+                  className="library-cleanup-row-preview"
+                  type="button"
+                  title={`${item.relativePath}\n点击预览`}
+                  aria-label={`预览 ${item.relativePath}`}
+                  onClick={() => onPreview(item)}
+                />
+              ) : null}
               <div className="library-cleanup-row-main">
                 <span className="library-cleanup-row-name" title={item.relativePath}>{item.name}</span>
                 <span className="library-cleanup-row-path" title={item.relativePath}>
@@ -105,17 +114,6 @@ export function LibraryCleanupList({
               <span className="library-cleanup-row-size">{formatCleanupBytes(item.size)}</span>
               <span className="library-cleanup-row-mtime">{formatCleanupTimestamp(item.lastModified)}</span>
               <span className="library-cleanup-row-actions">
-                {item.previewable ? (
-                  <button
-                    className="icon-button library-cleanup-preview-button"
-                    type="button"
-                    title="就地预览"
-                    aria-label={`预览 ${item.name}`}
-                    onClick={() => onPreview(item)}
-                  >
-                    {previewKey === key ? <Eye size={16} /> : previewKind === "image" ? <Images size={16} /> : <Play size={16} />}
-                  </button>
-                ) : null}
                 <button
                   className="text-button library-cleanup-copy-button"
                   type="button"

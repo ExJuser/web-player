@@ -28,7 +28,6 @@ const styleFiles = [
 
 /** 故意不写自己规则、只作为钩子存在的类：外观由同一元素上的基础类提供。 */
 const hookClassesWithoutOwnRules = new Map([
-  ["library-cleanup-preview-button", "外观来自 .icon-button"],
   ["library-cleanup-status-item", "外观来自父级 .library-cleanup-status"],
 ]);
 
@@ -79,4 +78,17 @@ test("「复制路径」用项目既有的 text-button 文字动作样式", () =
     assert.ok(textButtonFiles.includes(fileName), `${fileName} 的复制路径应使用 text-button`);
   }
   assert.equal(usedClassNames.has("link-button"), false, "link-button 在项目里没有定义，不要再用");
+});
+
+test("预览入口是整行点击，不再单占一列图标按钮", () => {
+  assert.ok(
+    (usedClassNames.get("library-cleanup-row-preview") ?? []).includes("LibraryCleanupList.tsx"),
+    "清单行要有一个铺满整行的预览按钮",
+  );
+  assert.equal(usedClassNames.has("library-cleanup-preview-button"), false, "行内不要再放独立的预览图标按钮，它会打乱列的上下对齐");
+  // 整行可点 = 绝对定位铺满 + 文本单元格让出点击 + 勾选框/复制路径压在上面。
+  assert.match(styles, /\.library-cleanup-row-preview\s*\{[^}]*position:\s*absolute;[^}]*\}/s);
+  assert.match(styles, /\.library-cleanup-row-preview\s*\{[^}]*inset:\s*0;[^}]*\}/s);
+  assert.match(styles, /\.library-cleanup-row-main,[^}]*pointer-events:\s*none;/s);
+  assert.match(styles, /\.library-cleanup-row-check,\s*\.library-cleanup-row-actions\s*\{[^}]*z-index:\s*1;[^}]*\}/s);
 });

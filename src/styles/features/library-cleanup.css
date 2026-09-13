@@ -281,6 +281,7 @@
 }
 
 .library-cleanup-row {
+  position: relative;
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto 76px 132px auto;
   align-items: center;
@@ -299,6 +300,41 @@
 
 .library-cleanup-row.is-previewing {
   border-left: 3px solid var(--color-action-primary);
+}
+
+/* 可预览的行整行可点：透明按钮铺满整行（绝对定位，不占网格列），
+   非交互的文本单元格把点击让给它，勾选框和「复制路径」压在它上面。 */
+.library-cleanup-row.is-previewable:not(.is-selected):hover {
+  border-color: var(--library-cleanup-line-strong);
+}
+
+.library-cleanup-row-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-compact);
+  background: transparent;
+  cursor: pointer;
+}
+
+.library-cleanup-row-preview:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.library-cleanup-row-check,
+.library-cleanup-row-actions {
+  position: relative;
+  z-index: 1;
+}
+
+.library-cleanup-row-main,
+.library-cleanup-row-size,
+.library-cleanup-row-mtime,
+.library-cleanup-badge {
+  pointer-events: none;
 }
 
 .library-cleanup-row-check {

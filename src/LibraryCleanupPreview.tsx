@@ -76,7 +76,7 @@ export function LibraryCleanupPreview({ item, onCopyPath }: LibraryCleanupPrevie
       <aside className="library-cleanup-preview" aria-label="预览">
         <div className="library-cleanup-preview-empty">
           <Film size={28} aria-hidden="true" />
-          <strong>选择左侧的预览按钮查看文件</strong>
+          <strong>点击左侧清单里的文件即可在这里预览</strong>
           <span>支持媒体库白名单内的视频和常见图片；其他文件只提供复制路径。</span>
         </div>
       </aside>
