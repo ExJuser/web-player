@@ -44,6 +44,11 @@ export function LibraryCleanupActionBar({
 }: LibraryCleanupActionBarProps) {
   const isRunning = phase === "running" || phase === "paused";
   const percent = progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null;
+  const showProgress = isRunning && progress !== null && percent !== null;
+  // 底部槽位常驻一行：进度条 / 已选统计失败 / 「删除」为什么不可用，三者共用同一行。
+  // 谁都不靠「出现又消失」去改变动作条高度——动作条一高一矮，上面的清单就会上下抖。
+  const footError = !isSummaryLoading && summaryError ? `已选统计失败：${summaryError}` : "";
+  const footText = footError || (!isRunning ? deleteDisabledReason ?? "" : "");
 
   return (
     <div className="library-cleanup-action-bar">
@@ -51,30 +56,22 @@ export function LibraryCleanupActionBar({
         {isRunning && progress ? (
           <>
             <strong>已完成 {formatCleanupCount(progress.done)}/{formatCleanupCount(progress.total)}</strong>
-            <span>
+            <span title={progress.current ? `当前：${progress.current}` : undefined}>
               已释放 {formatCleanupBytes(progress.deletedBytes)}
               {progress.failedCount > 0 ? ` · 失败 ${formatCleanupCount(progress.failedCount)}` : ""}
               {progress.current ? ` · 当前：${progress.current}` : ""}
             </span>
-            {percent !== null ? (
-              <span className="library-cleanup-progress-track" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-                <span className="library-cleanup-progress-fill" style={{ width: `${percent}%` }} />
-              </span>
-            ) : null}
           </>
         ) : (
           <>
             <strong>
               已选 {formatCleanupCount(selectedCount)} 个 · 预计释放 {formatCleanupBytes(selectedBytes)}
             </strong>
-            <span>
+            <span title={isSummaryLoading ? undefined : "删除是永久操作，不进回收站；确认弹窗会按类别列出将删除的内容。"}>
               {isSummaryLoading
                 ? "正在统计已选文件…"
                 : "删除是永久操作，不进回收站；确认弹窗会按类别列出将删除的内容。"}
             </span>
-            {!isSummaryLoading && summaryError ? (
-              <span className="library-cleanup-action-summary-error">已选统计失败：{summaryError}</span>
-            ) : null}
           </>
         )}
       </div>
@@ -121,9 +118,21 @@ export function LibraryCleanupActionBar({
           </>
         )}
       </div>
-      {!isRunning && deleteDisabledReason ? (
-        <p className="library-cleanup-action-reason">{deleteDisabledReason}</p>
-      ) : null}
+      {/* 这个槽位无条件渲染，只有里面的内容是条件渲染：高度恒定，选择变化时动作条不抖。 */}
+      <div className="library-cleanup-action-foot">
+        {showProgress ? (
+          <span className="library-cleanup-progress-track" role="progressbar" aria-valuenow={percent ?? 0} aria-valuemin={0} aria-valuemax={100}>
+            <span className="library-cleanup-progress-fill" style={{ width: `${percent}%` }} />
+          </span>
+        ) : (
+          <span
+            className={`library-cleanup-action-reason${footError ? " library-cleanup-action-summary-error" : ""}`}
+            title={footText || undefined}
+          >
+            {footText}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

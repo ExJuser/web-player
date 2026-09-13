@@ -4,6 +4,7 @@ import test from "node:test";
 
 const sectionSource = await readFile(new URL("../src/LibraryCleanupSection.tsx", import.meta.url), "utf8");
 const topBarSource = await readFile(new URL("../src/PlayerTopBar.tsx", import.meta.url), "utf8");
+const actionBarSource = await readFile(new URL("../src/LibraryCleanupActionBar.tsx", import.meta.url), "utf8");
 const cleanupStyles = await readFile(new URL("../src/styles/features/library-cleanup.css", import.meta.url), "utf8");
 
 test("清理页头不再自己放「返回首页」——整页视图的回家入口由顶栏统一提供", () => {
@@ -45,4 +46,19 @@ test("结果与错误提示是右下角固定浮层，不再占一行把清单�
   assert.match(sectionSource, /library-cleanup-status-item library-cleanup-status-warning">\{readinessNotice\}/);
   assert.doesNotMatch(sectionSource, /library-cleanup-notice/, "旧的流内提示块已经并入浮层/状态条");
   assert.doesNotMatch(sectionSource, /deletedNotice/, "「已清理 N 个」由 App 的全局提示条负责，页面不再另存一份");
+});
+
+test("动作条高度与「选了几个」无关：底部槽位常驻、摘要不换行", () => {
+  assert.match(actionBarSource, /<div className="library-cleanup-action-foot">/, "底部槽位要无条件渲染");
+  // 槽位自己不能出现在条件表达式里（只有里面的内容是条件渲染），否则高度会随选择变化。
+  assert.doesNotMatch(actionBarSource, /\?\s*<div className="library-cleanup-action-foot"/);
+  assert.doesNotMatch(actionBarSource, /<p className="library-cleanup-action-reason">/, "禁用原因要放进常驻槽位，不再单独占一行");
+  assert.match(cleanupStyles, /\.library-cleanup-action-foot\s*\{[^}]*min-height:\s*16px;[^}]*\}/s);
+  assert.match(
+    cleanupStyles,
+    /\.library-cleanup-action-summary > strong,\s*\.library-cleanup-action-summary > span\s*\{[^}]*white-space:\s*nowrap;[^}]*\}/s,
+    "摘要换行同样会改变动作条高度",
+  );
+  // 进度条与「禁用原因」共用同一行：任务运行中也不会把动作条撑高。
+  assert.match(actionBarSource, /library-cleanup-progress-track[\s\S]{0,400}library-cleanup-action-reason/);
 });

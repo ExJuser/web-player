@@ -584,7 +584,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  /* 行间距比列间距小：底部槽位是同一张卡片里的一行，不该拉开成两块。 */
+  gap: 6px 12px;
   flex-wrap: wrap;
   padding: 10px;
   border: 1px solid var(--library-cleanup-line);
@@ -601,6 +602,15 @@
   color: var(--color-text-secondary);
 }
 
+/* 两行摘要都不换行：换行会让动作条高度随文案变化，把上面的清单推来推去。 */
+.library-cleanup-action-summary > strong,
+.library-cleanup-action-summary > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .library-cleanup-action-summary strong {
   color: var(--color-text-primary);
   font-size: 13px;
@@ -608,6 +618,16 @@
 
 .library-cleanup-action-summary-error {
   color: var(--library-cleanup-danger);
+}
+
+/* 底部槽位常驻一行：进度条 / 统计失败 / 禁用原因轮流用它。
+   min-height 写死，是为了「选 0 个」和「选 1 个」时动作条一样高。 */
+.library-cleanup-action-foot {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%;
+  min-width: 0;
+  min-height: 16px;
 }
 
 .library-cleanup-progress-track {
@@ -639,8 +659,10 @@
 }
 
 .library-cleanup-action-reason {
-  flex-basis: 100%;
-  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   color: var(--color-text-muted);
 }
