@@ -1,10 +1,12 @@
-import { ArrowLeft, Cast, Clapperboard, Film, LoaderCircle, Pause, Play, Radio, RefreshCw, RotateCcw, SkipForward, Star, Tag, Tv, UserRound } from "lucide-react";
+import { ArrowLeft, Cast, Clapperboard, Film, LoaderCircle, Pause, Play, Radio, RefreshCw, RotateCcw, SkipForward, Sparkles, Star, Tag, Tv, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { IdleChannelController } from "./useIdleChannelController";
 import { idleQueueTarget } from "./idleChannelQueue";
 import { describeIdleFilmMeta, type IdleFilmMeta } from "./idleFilmMeta";
 import { formatClock } from "./playerFormatUtils";
 import { PlayerFeedbackOverlays } from "./PlayerFeedbackOverlays";
+import { CastEnhancementSettings } from "./casting/CastEnhancementSettings";
+import { formatCastEnhancementStatus } from "./casting/castEnhancementUi";
 import "./idleChannel.css";
 
 export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenVideo, onUpgrade }: { controller: IdleChannelController; filmMeta: IdleFilmMeta | null; modeLabel: string; onOpenVideo: () => void; onUpgrade: () => void }) {
@@ -14,15 +16,21 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
   const analysisText = c.analysis ? `待分析 ${c.analysis.outdated} 部 · 目录不可读 ${c.analysis.unavailable} 部 · 分析失败 ${c.analysis.failed} 部。挂机期间全库分析让路。` : "";
   // 设备列表向上弹出（与主播放器投屏浮层同一套 .cast-popover），不再在页脚单独占一行。
   const [isCastMenuOpen, setIsCastMenuOpen] = useState(false);
+  // 投屏中设备浮层会自动收起，所以切档另开一个入口，但用的是同一份设置组件。
+  const [isEnhanceMenuOpen, setIsEnhanceMenuOpen] = useState(false);
   const castEntryRef = useRef<HTMLDivElement | null>(null);
+  const enhanceEntryRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!isCastMenuOpen) return;
+    if (!isCastMenuOpen && !isEnhanceMenuOpen) return;
     const close = (event: PointerEvent) => {
-      if (event.target instanceof Node && !castEntryRef.current?.contains(event.target)) setIsCastMenuOpen(false);
+      if (event.target instanceof Node && !castEntryRef.current?.contains(event.target) && !enhanceEntryRef.current?.contains(event.target)) {
+        setIsCastMenuOpen(false);
+        setIsEnhanceMenuOpen(false);
+      }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsCastMenuOpen(false);
+      if (event.key === "Escape") { setIsCastMenuOpen(false); setIsEnhanceMenuOpen(false); }
     };
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", closeOnEscape);
@@ -30,12 +38,14 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [isCastMenuOpen]);
+  }, [isCastMenuOpen, isEnhanceMenuOpen]);
 
-  // 连上电视或正在控制电视时收起浮层：这一刻按钮已经变成"停止投屏"。
+  // 连上电视或正在控制电视时收起设备浮层：这一刻按钮已经变成"停止投屏"。
   useEffect(() => {
     if (c.session || c.castBusy) setIsCastMenuOpen(false);
   }, [c.session, c.castBusy]);
+
+  const enhancementStatus = c.session ? formatCastEnhancementStatus(c.session.enhance) : "";
 
   const toggleCastMenu = () => {
     const next = !isCastMenuOpen;
@@ -89,7 +99,7 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
               ) : null}
             </span>
           ) : null}
-          <span className="idle-meta-status" title={c.session?.continuousReason || undefined}>{source}{c.session ? ` · DLNA 投屏${c.session.idle?.continuous ? "（单流连播）" : ""}` : ""}{repeats ? ` · 片段会重复出现${c.hasRepeats ? "（同日可用片段已看过）" : ""}` : ""}</span>
+          <span className="idle-meta-status" title={[c.session?.continuousReason, enhancementStatus].filter(Boolean).join(" · ") || undefined}>{source}{c.session ? ` · DLNA 投屏${c.session.idle?.continuous ? "（单流连播）" : ""}${c.session.enhance?.active ? ` · ${enhancementStatus}` : ""}` : ""}{repeats ? ` · 片段会重复出现${c.hasRepeats ? "（同日可用片段已看过）" : ""}` : ""}</span>
         </span>
       </div>
       <div className="idle-actions">
@@ -119,10 +129,54 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
                   {c.discovering ? <p className="cast-status"><LoaderCircle className="cast-spinner" size={16} />正在搜索设备…</p> : null}
                   {!c.discovering && !c.devices.length ? <p className="cast-status">暂无可用 DLNA 设备</p> : null}
                 </div>
+                {/* 投屏前的增强设置与首次提示：挂机与播放器投屏共用同一份偏好与同一份能力探测。 */}
+                <CastEnhancementSettings
+                  capabilities={c.enhancementCapabilities}
+                  mode={c.enhancementMode}
+                  disabled={!!c.enhancementDisabledReason || c.castBusy}
+                  disabledReason={c.enhancementDisabledReason}
+                  idle
+                  showPrompt={Boolean(c.enhancementCapabilities?.available) && !c.enhancementPrompted && !c.queue.some((item) => !item.mediaRootId)}
+                  onPromptAccept={() => void c.setEnhancementMode("auto")}
+                  onPromptDismiss={c.dismissEnhancementPrompt}
+                  onChange={(mode) => void c.setEnhancementMode(mode)}
+                />
               </div>
             ) : null}
           </div>
         )}
+        {/* 投屏中设备浮层会自动收起，切档必须另有入口：同一份设置，只多一个按钮。 */}
+        {c.session ? (
+          <div className="idle-enhance-entry" ref={enhanceEntryRef}>
+            <button
+              type="button"
+              className="secondary-button"
+              title={c.enhancementDisabledReason || enhancementStatus || "投屏画质增强"}
+              aria-haspopup="dialog"
+              aria-expanded={isEnhanceMenuOpen}
+              disabled={!!c.enhancementDisabledReason || c.castBusy}
+              onClick={() => setIsEnhanceMenuOpen((value) => !value)}
+            >
+              <Sparkles size={18} />画质增强
+            </button>
+            {isEnhanceMenuOpen ? (
+              <div className="cast-popover" role="dialog" aria-label="挂机投屏画质增强">
+                <CastEnhancementSettings
+                  capabilities={c.enhancementCapabilities}
+                  mode={c.enhancementMode}
+                  disabled={!!c.enhancementDisabledReason || c.castBusy}
+                  disabledReason={c.enhancementDisabledReason}
+                  isChanging={c.isEnhancementChanging}
+                  session={c.session}
+                  idle
+                  onPromptAccept={() => void c.setEnhancementMode("auto")}
+                  onPromptDismiss={c.dismissEnhancementPrompt}
+                  onChange={(mode) => void c.setEnhancementMode(mode)}
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <button type="button" className="secondary-button" disabled={c.castBusy} onClick={onUpgrade}><Clapperboard size={18} />退出并前往片段升级</button>
         {!preparing && <button type="button" className="secondary-button" disabled={c.castBusy} onClick={c.retry}><RotateCcw size={14} />重试</button>}
       </div>

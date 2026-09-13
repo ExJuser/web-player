@@ -7,7 +7,9 @@ const reasonLabels: Record<string, string> = {
   enhanceBusy: "另一投屏会话正在使用显卡增强",
   enhanceUnsupported: "当前环境不支持实时增强",
   hdrUnsupported: "HDR 或 10-bit 片源暂不启用增强",
+  idleContinuousRequired: "挂机连续流不可用，无法启用增强",
   mediaProbeRequired: "无法读取片源分辨率",
+  noEligibleSegments: "队列里没有可以进入增强流的片段",
   nvencUnavailable: "未检测到可用的 NVIDIA 硬件编码器",
   receiverStalled: "接收端持续拥塞，播放位置停止推进",
   shaderUnavailable: "增强着色器无法运行",
@@ -32,9 +34,18 @@ export function formatCastEnhancementStatus(enhance: CastSession["enhance"]) {
   if (!enhance.active) return `已降级为原画 · ${describeCastEnhancementReason(enhance.degradedReason)}`;
   const details = ["增强中"];
   if (enhance.targetHeight) details.push(enhance.targetHeight >= 2160 ? "4K" : `${enhance.targetHeight}p`);
-  if (Number.isFinite(enhance.speed)) details.push(`${enhance.speed?.toFixed(1)}x`);
+  // 挂机口径：实时播放没有"总量"，用"已切好的段数 / 队列段数"表达进展，再给出本段编码速度。
+  if (Number.isFinite(enhance.preparedSegments) && Number.isFinite(enhance.plannedSegments)) {
+    details.push(`已备 ${enhance.preparedSegments}/${enhance.plannedSegments} 段`);
+    if (Number.isFinite(enhance.segmentSeconds)) details.push(`本段 ${Math.max(0, Math.round(enhance.segmentSeconds ?? 0))}s`);
+  } else if (Number.isFinite(enhance.speed)) {
+    details.push(`${enhance.speed?.toFixed(1)}x`);
+  }
   if (Number.isFinite(enhance.bitrate)) details.push(`${enhance.bitrate?.toFixed(1)} Mbps`);
   if (Number.isFinite(enhance.elapsedSeconds)) details.push(`运行 ${Math.max(0, Math.floor(enhance.elapsedSeconds ?? 0))}s`);
+  if (Number.isFinite(enhance.ineligibleSegments) && (enhance.ineligibleSegments ?? 0) > 0) {
+    details.push(`跳过 ${enhance.ineligibleSegments} 段`);
+  }
   if (enhance.degradedReason) details.push(`已降档：${describeCastEnhancementReason(enhance.degradedReason)}`);
   return details.join(" · ");
 }

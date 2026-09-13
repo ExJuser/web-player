@@ -238,6 +238,25 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "idle.volumeDown", title: "挂机 · 调低音量", group: "导航", keywords: ["volume", "yinliang", "shengyin", "quiet"], disabledReason: idleVolumeDisabled, run: () => idle?.adjustVolume(-volumeStep) });
   add({ id: "idle.upgrade", title: "挂机 · 退出并前往片段升级", group: "导航", disabledReason: idleDisabled, run: () => idle?.leave(context.goRecommendationFeed) });
   add({ id: "idle.openVideo", title: "挂机 · 回到当前片段所属影片", group: "导航", keywords: ["open", "video", "film", "yuanpian", "huidao", "回到影片", "看原片"], disabledReason: idleQueueDisabled, run: () => context.openIdleCurrentVideo() });
+  // 挂机投屏的画质增强：设置区在挂机页与播放器投屏里是同一份实现，命令也必须两条路都留入口。
+  const idleEnhancementDisabled = idleDisabled || idle?.enhancementDisabledReason;
+  add({
+    id: "idle.cast.enhance.toggle",
+    title: idle?.enhancementMode === "off" ? "挂机 · 开启实时画质增强" : "挂机 · 关闭实时画质增强",
+    group: "导航",
+    keywords: ["cast", "enhance", "upscale", "guaji", "touping", "huazhizengqiang", "chaofen", "挂机增强", "超分"],
+    disabledReason: idleEnhancementDisabled,
+    run: () => idle?.setEnhancementMode(idle.enhancementMode === "off" ? "auto" : "off"),
+  });
+  (["auto", "anime", "general"] as const).forEach((mode) => add({
+    id: `idle.cast.enhance.${mode}`,
+    title: `挂机 · 画质增强档位：${mode === "auto" ? "自动" : mode === "anime" ? "动画 / 线稿" : "通用实拍"}`,
+    group: "导航",
+    keywords: ["cast", "enhance", "upscale", "guaji", "touping", "huazhizengqiang", "chaofen"],
+    disabledReason: idleEnhancementDisabled
+      || (mode !== "auto" && !idle?.enhancementCapabilities?.profiles[mode]?.available ? "本机不支持该画质增强档位" : undefined),
+    run: () => idle?.setEnhancementMode(mode),
+  }));
   idle?.devices.forEach((device) => add({ id: `idle.cast.device.${device.id}`, title: `挂机 · 投屏到 ${device.name}`, group: "导航", disabledReason: idleQueueDisabled || (idle.session ? "已经在投屏" : undefined), run: () => idle.startCast(device.id) }));
   add({
     id: "feed.retry-failed-analysis",

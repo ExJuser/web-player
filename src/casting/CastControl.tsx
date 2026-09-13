@@ -1,8 +1,8 @@
-import { Airplay, Cast, LoaderCircle, RefreshCw, Sparkles, Square, Tv } from "lucide-react";
+import { Airplay, Cast, LoaderCircle, RefreshCw, Square, Tv } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { describeCastEnhancementCapability, formatCastEnhancementStatus } from "./castEnhancementUi";
-import type { CastEnhancementMode } from "./castTypes";
+import { CastEnhancementSettings } from "./CastEnhancementSettings";
+import { formatCastEnhancementStatus } from "./castEnhancementUi";
 import type { CastController } from "./useCastController";
 
 type CastControlProps = {
@@ -41,7 +41,6 @@ export function CastControl({ controller, disabledReason, hasLocalSubtitles }: C
 
   const enhancementUnavailable = !controller.enhancementCapabilities?.available;
   const enhancementDisabled = enhancementUnavailable || controller.session?.protocol === "native" || controller.isEnhancementChanging;
-  const enhancementEnabled = controller.enhancementPreference.mode !== "off";
   const showEnhancementPrompt = controller.enhancementCapabilities?.available
     && controller.session?.protocol !== "native"
     && !controller.enhancementPreference.prompted;
@@ -117,46 +116,18 @@ export function CastControl({ controller, disabledReason, hasLocalSubtitles }: C
             </div>
           )}
 
-          {showEnhancementPrompt ? (
-            <div className="cast-enhancement-prompt">
-              <Sparkles size={19} aria-hidden="true" />
-              <div><strong>试试实时画质增强？</strong><small>使用本机显卡增强并超分后再投到电视，首次默认关闭。</small></div>
-              <div className="cast-enhancement-prompt-actions">
-                <button type="button" onClick={() => void controller.setEnhancementMode("auto")}>开启自动增强</button>
-                <button type="button" onClick={controller.dismissEnhancementPrompt}>暂不开启</button>
-              </div>
-            </div>
-          ) : null}
-
-          <section className="cast-enhancement-settings" aria-label="投屏画质增强">
-            <div className="cast-enhancement-heading">
-              <span><Sparkles size={17} aria-hidden="true" /><strong>实时画质增强</strong></span>
-              <button
-                className="cast-enhancement-switch"
-                type="button"
-                role="switch"
-                aria-checked={enhancementEnabled}
-                disabled={enhancementDisabled}
-                onClick={() => void controller.setEnhancementMode(enhancementEnabled ? "off" : "auto")}
-              >
-                <span aria-hidden="true" />
-                {enhancementEnabled ? "已开启" : "已关闭"}
-              </button>
-            </div>
-            <select
-              aria-label="画质增强档位"
-              value={enhancementEnabled ? controller.enhancementPreference.mode : "auto"}
-              disabled={enhancementDisabled || !enhancementEnabled}
-              onChange={(event) => void controller.setEnhancementMode(event.target.value as CastEnhancementMode)}
-            >
-              <option value="auto">自动匹配内容</option>
-              <option value="anime" disabled={!controller.enhancementCapabilities?.profiles.anime.available}>动画 / 线稿</option>
-              <option value="general" disabled={!controller.enhancementCapabilities?.profiles.general.available}>通用实拍</option>
-            </select>
-            <small>{controller.session?.protocol === "native" ? "系统投屏由浏览器直接发送媒体，暂不支持本机增强。" : describeCastEnhancementCapability(controller.enhancementCapabilities)}</small>
-            {controller.session?.enhance?.active ? <small>码率是编码器的实际输出，不代表 Wi-Fi 可用带宽。</small> : null}
-            {enhancementEnabled ? <small>增强流使用首音轨并转为 AAC 双声道；外挂字幕和弹幕不会进入投屏流。</small> : null}
-          </section>
+          <CastEnhancementSettings
+            capabilities={controller.enhancementCapabilities}
+            mode={controller.enhancementPreference.mode}
+            disabled={enhancementDisabled}
+            isChanging={controller.isEnhancementChanging}
+            session={controller.session}
+            protocolNote={controller.session?.protocol === "native" ? "系统投屏由浏览器直接发送媒体，暂不支持本机增强。" : undefined}
+            showPrompt={showEnhancementPrompt}
+            onPromptAccept={() => void controller.setEnhancementMode("auto")}
+            onPromptDismiss={controller.dismissEnhancementPrompt}
+            onChange={(mode) => void controller.setEnhancementMode(mode)}
+          />
 
           {controller.error ? <p className="cast-error">{controller.error}</p> : null}
           {hasLocalSubtitles ? <p className="cast-note">首版投屏不发送外挂字幕或弹幕。</p> : null}

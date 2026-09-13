@@ -7,8 +7,8 @@ import { withDetachedCastHint } from "./castUiState";
 import {
   createCastMediaToken,
   discoverDlnaDevices,
-  readCastEnhancementCapabilities,
   readCastSession,
+  readSharedCastEnhancementCapabilities,
   refreshCastMediaToken,
   revokeCastMediaToken,
   sendCastCommand,
@@ -18,7 +18,7 @@ import {
 import {
   readCastDeviceEnhancementProfile,
   readCastEnhancementPreference,
-  updateCastDeviceEnhancementProfile,
+  recordCastEnhancementObservation,
   writeCastEnhancementPreference,
   type CastEnhancementPreference,
 } from "./castEnhancementStorage";
@@ -470,7 +470,7 @@ export function useCastController({
 
   useEffect(() => {
     let disposed = false;
-    void readCastEnhancementCapabilities().then((capabilities) => {
+    void readSharedCastEnhancementCapabilities().then((capabilities) => {
       if (!disposed) setEnhancementCapabilities(capabilities);
     }).catch(() => {
       if (!disposed) setEnhancementCapabilities({
@@ -499,30 +499,11 @@ export function useCastController({
     const sessionId = session?.id;
     const deviceId = session?.protocol === "dlna" ? session.deviceId : null;
     if (!sessionId || !deviceId || !enhance?.encoder || !enhance.targetHeight) return;
-    const capabilityKey = `${enhance.encoder}${enhance.targetHeight >= 2160 ? 2160 : 1440}` as "hevc2160" | "h2642160" | "hevc1440" | "h2641440";
-    const verified = enhance.active && Number.isFinite(enhance.speed) && Number(enhance.speed) > 0;
-    const failedAttempts = (enhance.attempts ?? []).filter((attempt) => ["deviceRejected", "receiverStalled", "transcodeTooSlow"].includes(attempt.reason));
-    if (!verified && !failedAttempts.length) return;
-    const observationKey = `${sessionId}:${capabilityKey}:${verified ? "ok" : "pending"}:${JSON.stringify(failedAttempts)}`;
+    const observationKey = `${sessionId}:${enhance.encoder}:${enhance.targetHeight}:${enhance.active ? "ok" : "pending"}:${JSON.stringify(enhance.attempts ?? [])}`;
     if (observationKey === recordedEnhancementObservationRef.current) return;
     recordedEnhancementObservationRef.current = observationKey;
-    try {
-      const failureReasons: Record<string, string> = {};
-      const failedCapabilities: Record<string, false> = {};
-      failedAttempts.forEach((attempt) => {
-        const key = `${attempt.encoder}${attempt.targetHeight >= 2160 ? 2160 : 1440}`;
-        failedCapabilities[key] = false;
-        failureReasons[key] = attempt.reason;
-      });
-      updateCastDeviceEnhancementProfile(deviceId, {
-        ...failedCapabilities,
-        ...(verified ? { [capabilityKey]: true } : {}),
-        ...(verified ? { transcodedMpegTs: true } : {}),
-        ...(failedAttempts.length ? { failureReasons } : {}),
-      });
-    } catch {
-      // 设备画像只是下一次投屏的优化提示，写入失败不影响当前会话。
-    }
+    // 设备画像的写入口径由 castEnhancementStorage 统一持有，挂机投屏用的是同一份实现。
+    recordCastEnhancementObservation(session);
   }, [session]);
 
   useEffect(() => {

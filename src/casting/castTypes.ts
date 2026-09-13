@@ -68,6 +68,15 @@ export type CastSession = {
     speed?: number;
     /** FFmpeg 输出码率，单位 Mbps；不是链路可用带宽。 */
     bitrate?: number;
+    /** 挂机口径：最近一次增强切段的墙钟耗时（秒）。 */
+    segmentSeconds?: number;
+    /** 挂机口径：当前档下已切好的段数（分子）。 */
+    preparedSegments?: number;
+    /** 挂机口径：本会话登记的队列段数（分母）。 */
+    plannedSegments?: number;
+    /** 队列里因为色彩管线不安全（HDR/10-bit）被排除的段数。 */
+    ineligibleSegments?: number;
+    eligibleSegments?: number;
     elapsedSeconds?: number;
     degradedReason?: string;
     attempts?: Array<{

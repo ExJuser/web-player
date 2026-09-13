@@ -41,6 +41,7 @@
 .idle-failures { font-size: 12px; max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
 /* 投屏设备浮层：锚在按钮上方向上弹出，复用主播放器 .cast-popover 的结构与配色体系
    （那份规则已覆盖深/浅两套主题的内部器件），只把面板本身对齐挂机主题，避免深色下比挂机面板更黑一块。 */
-.idle-cast-entry { position: relative; display: inline-flex; flex: 0 0 auto; }
+.idle-cast-entry,
+.idle-enhance-entry { position: relative; display: inline-flex; flex: 0 0 auto; }
 .idle-channel .cast-popover { border-color: var(--idle-border); background: var(--idle-surface); color: var(--idle-text); }
-@media (max-width: 700px) { .idle-channel { inset: 0; border-radius: 0; } .idle-rail { padding: 8px; gap: 8px; flex-wrap: wrap; } .idle-stats { order: 3; flex-basis: 100%; } .idle-heading { flex: 1; } .idle-controls { position: relative; padding: 8px; } .idle-actions { gap: 6px; } .idle-stage .player-overlay-feedback { left: 12px; bottom: 12px; } .idle-cast-entry { position: static; } }
+@media (max-width: 700px) { .idle-channel { inset: 0; border-radius: 0; } .idle-rail { padding: 8px; gap: 8px; flex-wrap: wrap; } .idle-stats { order: 3; flex-basis: 100%; } .idle-heading { flex: 1; } .idle-controls { position: relative; padding: 8px; } .idle-actions { gap: 6px; } .idle-stage .player-overlay-feedback { left: 12px; bottom: 12px; } .idle-cast-entry, .idle-enhance-entry { position: static; } }

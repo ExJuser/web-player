@@ -191,6 +191,48 @@ test("idle commands guard inactive, preparing, casting and empty states", () => 
   assert.equal(busy.calls.filter(([name]) => name === "openIdleCurrentVideo").length, 0, "正在控制电视时不应放行");
 });
 
+test("idle cast enhancement commands follow capability, queue and session state", () => {
+  const enhanceCalls = [];
+  const readyIdle = {
+    current: { id: "a" },
+    devices: [],
+    phase: "ready",
+    castBusy: false,
+    volume: 0.7,
+    canSetVolume: true,
+    skip: () => {},
+    enhancementMode: "off",
+    enhancementCapabilities: { available: true, profiles: { anime: { available: true }, general: { available: true } } },
+    setEnhancementMode: (mode) => enhanceCalls.push(mode),
+    stopCast: () => {},
+    discover: () => {},
+    startCast: () => {},
+  };
+  const active = createHarness({ ...withVideo, activeView: "idle", idle: readyIdle });
+  const commands = new Map(createAppCommands(active.context).map((command) => [command.id, command]));
+  assert.equal(commands.get("idle.cast.enhance.toggle").title, "挂机 · 开启实时画质增强");
+  assert.equal(commands.get("idle.cast.enhance.toggle").disabledReason, undefined);
+  active.run("idle.cast.enhance.toggle");
+  assert.deepEqual(enhanceCalls, ["auto"], "命令不可用时 run 由注册表兜底，可用时必须真的切换");
+  active.run("idle.cast.enhance.anime");
+  assert.deepEqual(enhanceCalls, ["auto", "anime"]);
+
+  // 本机没有对应档位 / 队列为空 / 不在挂机页 / 逐段回退：条目保留并给出原因。
+  const noAnime = new Map(createAppCommands(createHarness({
+    ...withVideo,
+    activeView: "idle",
+    idle: { ...readyIdle, enhancementCapabilities: { available: true, profiles: { anime: { available: false }, general: { available: true } } } },
+  }).context).map((command) => [command.id, command]));
+  assert.match(noAnime.get("idle.cast.enhance.anime").disabledReason, /不支持该画质增强档位/);
+  const offline = new Map(createAppCommands(createHarness({
+    ...withVideo,
+    activeView: "idle",
+    idle: { ...readyIdle, enhancementDisabledReason: "画质增强不可用：未检测到可用的 NVIDIA 硬件编码器" },
+  }).context).map((command) => [command.id, command]));
+  assert.match(offline.get("idle.cast.enhance.toggle").disabledReason, /NVIDIA/);
+  assert.ok(findCommandById(createAppCommands(createHarness({ idle: readyIdle }).context), "idle.cast.enhance.toggle").disabledReason);
+});
+
 test("registry exposes a large, unique, well-formed command set", () => {
   const { context } = createHarness(withVideo);
   const commands = createAppCommands(context);

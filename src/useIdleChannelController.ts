@@ -7,9 +7,16 @@ import type { RecommendationFeedItem, RecommendationAnalysisState, Recommendatio
 import { collectIdleQueue, idleSegmentKey, readIdleHistory, remainingIdleSeconds, saveIdleHistory } from "./idleChannelQueue";
 import { idleElapsedSeconds, idlePositionMoved } from "./idleChannelClock";
 import { usePlayerFeedbackController } from "./usePlayerFeedbackController";
-import { discoverDlnaDevices, readCastSession, sendCastCommand, startDlnaCast, stopCastSession } from "./casting/castClient";
+import { discoverDlnaDevices, readCastSession, readSharedCastEnhancementCapabilities, sendCastCommand, startDlnaCast, stopCastSession } from "./casting/castClient";
 import { withDetachedCastHint } from "./casting/castUiState";
-import type { CastDevice, CastSession } from "./casting/castTypes";
+import { describeCastEnhancementReason } from "./casting/castEnhancementUi";
+import {
+  readCastDeviceEnhancementProfile,
+  readCastEnhancementPreference,
+  recordCastEnhancementObservation,
+  writeCastEnhancementPreference,
+} from "./casting/castEnhancementStorage";
+import type { CastDevice, CastEnhancementCapabilities, CastEnhancementMode, CastSession } from "./casting/castTypes";
 
 type Failure = { title: string; reason: string; at: number };
 type Phase = "preparing" | "preparePaused" | "ready" | "error";
@@ -45,6 +52,11 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
   const [castBusy, setCastBusy] = useState(false);
   const [session, setSession] = useState<CastSession | null>(null);
   const [hasRepeats, setHasRepeats] = useState(false);
+  const [enhancementCapabilities, setEnhancementCapabilities] = useState<CastEnhancementCapabilities | null>(null);
+  const [enhancementPreference, setEnhancementPreference] = useState(() => readCastEnhancementPreference());
+  const [isEnhancementChanging, setIsEnhancementChanging] = useState(false);
+  const enhancementChangingRef = useRef(false);
+  const announcedEnhancementDegradeRef = useRef("");
   const prepareAbort = useRef<AbortController | null>(null);
   const sessionRef = useRef<CastSession | null>(null);
   const activeRef = useRef(active);
@@ -149,6 +161,36 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     finally { castBusyRef.current = false; setCastBusy(false); }
   }, [applySession]);
 
+  /**
+   * 挂机画质增强：偏好与播放器投屏共用一份（`local-web-player:cast-enhancement`），
+   * 有活动会话时同时切当前会话，没会话时只改偏好。
+   */
+  const setEnhancementMode = useCallback(async (mode: CastEnhancementMode) => {
+    if (enhancementChangingRef.current) return;
+    const remote = sessionRef.current;
+    const next = { mode, prompted: true };
+    try { writeCastEnhancementPreference(next); } catch { /* localStorage 受限时仍保留当前页面内的偏好 */ }
+    setEnhancementPreference(next);
+    if (!remote) return;
+    enhancementChangingRef.current = true; setIsEnhancementChanging(true);
+    setMessage(mode === "off" ? "正在关闭挂机画质增强，电视会从当前位置重新起流…" : "正在切换挂机画质增强，电视会从当前位置重新起流…");
+    try {
+      const updated = await sendCastCommand(remote.id, { command: "setEnhancement", mode });
+      if (sessionRef.current?.id === remote.id) applySession(updated);
+      setMessage(mode === "off" ? "挂机画质增强已关闭。" : "挂机画质增强已开启。");
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      enhancementChangingRef.current = false; setIsEnhancementChanging(false);
+    }
+  }, [applySession]);
+
+  const dismissEnhancementPrompt = useCallback(() => {
+    const next = { ...enhancementPreference, prompted: true };
+    try { writeCastEnhancementPreference(next); } catch { /* 可选偏好 */ }
+    setEnhancementPreference(next);
+  }, [enhancementPreference]);
+
   const advance = useCallback((reason?: string) => {
     if (!current || sessionRef.current || castBusyRef.current || advancing.current) return;
     advancing.current = true;
@@ -241,6 +283,38 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     return () => clearInterval(timer);
   }, [active]);
 
+  // 能力探测与播放器投屏共用一次请求（服务端也是进程内缓存），失败就按不可用处理。
+  useEffect(() => {
+    let disposed = false;
+    void readSharedCastEnhancementCapabilities().then((capabilities) => {
+      if (!disposed) setEnhancementCapabilities(capabilities);
+    }).catch(() => {
+      if (!disposed) setEnhancementCapabilities({
+        available: false,
+        vulkan: false,
+        encoders: { hevc: false, h264: false },
+        profiles: { anime: { available: false, shader: false }, general: { available: false, shader: false } },
+        reason: "capabilityProbeFailed",
+      });
+    });
+    return () => { disposed = true; };
+  }, []);
+
+  // 设备能力记忆：挂机与普通投屏共用同一份写入口径（档位、编码器、失败原因）。
+  useEffect(() => {
+    if (!session || session.protocol !== "dlna") return;
+    recordCastEnhancementObservation(session);
+  }, [session]);
+
+  // 降级只提示一次，且必须说清"现在不是增强中"——数字不能继续显示增强。
+  useEffect(() => {
+    const enhance = session?.enhance;
+    const key = session && enhance && !enhance.active && enhance.degradedReason ? `${session.id}:${enhance.degradedReason}` : "";
+    if (!key || key === announcedEnhancementDegradeRef.current) return;
+    announcedEnhancementDegradeRef.current = key;
+    setMessage(`挂机画质增强未生效：${describeCastEnhancementReason(enhance?.degradedReason)}。挂机仍在继续，可在投屏面板查看。`);
+  }, [session]);
+
   useEffect(() => {
     if (!active || !current || session || paused || castBusy) return;
     const timer = window.setInterval(() => {
@@ -298,13 +372,19 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     castOffset.current = { elapsed, round: round - 1 };
     try {
       const items = queue.map((item) => ({ ...item, rootId: item.mediaRootId!, sourceChoice: (item.playbackUrl.includes("compatible") ? "compatible" : "original") as "compatible" | "original" }));
-      const next = await startDlnaCast({ ...items[index], protocol: "dlna", deviceId, currentTime: Math.max(current.startTime, currentTime), playbackRate: 1, autoplay: !paused, idleQueue: items, idleIndex: index });
+      const next = await startDlnaCast({
+        ...items[index], protocol: "dlna", deviceId, currentTime: Math.max(current.startTime, currentTime), playbackRate: 1, autoplay: !paused,
+        idleQueue: items, idleIndex: index,
+        // 档位归属与播放器投屏同口径：追番 → anime，其余（含特殊库真人）→ general。
+        mediaMode: mode === "anime" ? "anime" : "general",
+        enhance: { mode: enhancementPreference.mode, deviceProfile: readCastDeviceEnhancementProfile(deviceId) },
+      });
       if (!activeRef.current || sequence.current !== run) { await stopCastSession(next.id); return; }
       try { sessionStorage.setItem(castStorageKey, JSON.stringify({ id: next.id, queue, mode, offset: castOffset.current })); } catch { /* 投屏本身不依赖存储 */ }
       applySession(next); setDevices([]);
     } catch (error) { setMessage(withDetachedCastHint(errorText(error))); setPaused(true); pausedRef.current = true; }
     finally { castBusyRef.current = false; setCastBusy(false); }
-  }, [current, currentTime, index, queue, paused, applySession, elapsed, round, mode]);
+  }, [current, currentTime, enhancementPreference.mode, index, queue, paused, applySession, elapsed, round, mode]);
 
   const stopCast = useCallback(async () => {
     const remote = sessionRef.current;
@@ -379,6 +459,25 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     overlayFeedback: feedback.playerOverlayFeedback,
     remaining: remainingIdleSeconds(queue, index, currentTime),
     castDisabledReason: !queue.length ? "没有可用片段" : queue.some((item) => !item.mediaRootId) ? "媒体库缺少服务端路径，无法投屏" : undefined,
+    enhancementCapabilities,
+    enhancementMode: enhancementPreference.mode,
+    enhancementPrompted: enhancementPreference.prompted,
+    isEnhancementChanging,
+    // 入口一律按能力与当前会话状态决定可用性，而不是"点了才报错"。
+    enhancementDisabledReason: isEnhancementChanging
+      ? "正在切换挂机画质增强"
+      : !enhancementCapabilities
+        ? "正在检测本机画质增强能力"
+        : !enhancementCapabilities.available
+          ? `画质增强不可用：${describeCastEnhancementReason(enhancementCapabilities.reason)}`
+          : !queue.length
+            ? "没有可用片段"
+            : queue.some((item) => !item.mediaRootId)
+              ? "媒体库缺少服务端路径，无法投屏"
+              : session && !session.idle?.continuous
+                ? "挂机连续流不可用，无法启用增强"
+                : undefined,
+    setEnhancementMode, dismissEnhancementPrompt,
     togglePause, retry, skip, discover, startCast, stopCast, changeVolume, adjustVolume, toggleMute, leave, exit: () => leave(onExit),
     onStageWheel(event: { deltaY: number }) {
       if (!event.deltaY) return;
