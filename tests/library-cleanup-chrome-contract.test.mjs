@@ -51,19 +51,26 @@ test("结果与错误提示是右下角固定浮层，不再占一行把清单�
   assert.doesNotMatch(sectionSource, /deletedNotice/, "「已清理 N 个」由 App 的全局提示条负责，页面不再另存一份");
 });
 
-test("动作条高度与「选了几个」无关：底部槽位常驻、摘要不换行", () => {
-  assert.match(actionBarSource, /<div className="library-cleanup-action-foot">/, "底部槽位要无条件渲染");
-  // 槽位自己不能出现在条件表达式里（只有里面的内容是条件渲染），否则高度会随选择变化。
-  assert.doesNotMatch(actionBarSource, /\?\s*<div className="library-cleanup-action-foot"/);
-  assert.doesNotMatch(actionBarSource, /<p className="library-cleanup-action-reason">/, "禁用原因要放进常驻槽位，不再单独占一行");
-  assert.match(cleanupStyles, /\.library-cleanup-action-foot\s*\{[^}]*min-height:\s*16px;[^}]*\}/s);
+test("动作条高度与「选了几个」无关：摘要第二行永远在、不换行", () => {
+  // 高度靠「第二行永远渲染、只换内容」来稳住，不是靠留一条常驻空槽位（那会多出一块空白区）。
+  assert.doesNotMatch(actionBarSource, /library-cleanup-action-foot/, "不要再留常驻空槽位");
+  assert.doesNotMatch(cleanupStyles, /\.library-cleanup-action-foot/, "空槽位的样式也要清干净");
+  assert.match(actionBarSource, /const secondLine = summaryErrorText/, "第二行要有默认内容，不能空着");
+  assert.match(
+    actionBarSource,
+    /\|\| deleteDisabledReason\s*\n\s*\|\| "删除是永久操作，不进回收站；确认弹窗会按类别列出将删除的内容。"/,
+    "没有禁用原因时第二行回落到默认说明",
+  );
+  assert.doesNotMatch(actionBarSource, /<p className="library-cleanup-action-reason">/, "禁用原因不再单独占一行");
+
   assert.match(
     cleanupStyles,
     /\.library-cleanup-action-summary > strong,\s*\.library-cleanup-action-summary > span\s*\{[^}]*white-space:\s*nowrap;[^}]*\}/s,
     "摘要换行同样会改变动作条高度",
   );
-  // 进度条与「禁用原因」共用同一行：任务运行中也不会把动作条撑高。
-  assert.match(actionBarSource, /library-cleanup-progress-track[\s\S]{0,400}library-cleanup-action-reason/);
+  // 进度条是第二行里的行内 flex 项，不再额外占一行。
+  assert.match(actionBarSource, /className="library-cleanup-action-progress"/);
+  assert.match(cleanupStyles, /\.library-cleanup-progress-track\s*\{[^}]*flex:\s*0 1 220px;[^}]*\}/s);
 });
 
 test("清理完成通知走全局提示条，页面只留「失败 / 已消失」的详情面板", () => {

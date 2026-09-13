@@ -44,11 +44,14 @@ export function LibraryCleanupActionBar({
 }: LibraryCleanupActionBarProps) {
   const isRunning = phase === "running" || phase === "paused";
   const percent = progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null;
-  const showProgress = isRunning && progress !== null && percent !== null;
-  // 底部槽位常驻一行：进度条 / 已选统计失败 / 「删除」为什么不可用，三者共用同一行。
-  // 谁都不靠「出现又消失」去改变动作条高度——动作条一高一矮，上面的清单就会上下抖。
-  const footError = !isSummaryLoading && summaryError ? `已选统计失败：${summaryError}` : "";
-  const footText = footError || (!isRunning ? deleteDisabledReason ?? "" : "");
+  const summaryErrorText = !isSummaryLoading && summaryError ? `已选统计失败：${summaryError}` : "";
+  // 摘要第二行**永远存在、永远只有一行**，只是内容会换：统计失败 / 正在统计 / 「删除」为什么不可用 /
+  // 默认说明。这样动作条高度恒定，也不用为了稳住高度留一条空白（那看着就是块莫名其妙的空区）。
+  const secondLine = summaryErrorText
+    || (isSummaryLoading ? "正在统计已选文件…" : "")
+    || deleteDisabledReason
+    || "删除是永久操作，不进回收站；确认弹窗会按类别列出将删除的内容。";
+  const secondLineTitle = summaryErrorText || deleteDisabledReason || (isSummaryLoading ? undefined : secondLine);
 
   return (
     <div className="library-cleanup-action-bar">
@@ -56,10 +59,18 @@ export function LibraryCleanupActionBar({
         {isRunning && progress ? (
           <>
             <strong>已完成 {formatCleanupCount(progress.done)}/{formatCleanupCount(progress.total)}</strong>
-            <span title={progress.current ? `当前：${progress.current}` : undefined}>
-              已释放 {formatCleanupBytes(progress.deletedBytes)}
-              {progress.failedCount > 0 ? ` · 失败 ${formatCleanupCount(progress.failedCount)}` : ""}
-              {progress.current ? ` · 当前：${progress.current}` : ""}
+            {/* 进度条与进度文字同处一行：它是装饰，不该为它多占一行高度。 */}
+            <span className="library-cleanup-action-progress">
+              <span title={progress.current ? `当前：${progress.current}` : undefined}>
+                已释放 {formatCleanupBytes(progress.deletedBytes)}
+                {progress.failedCount > 0 ? ` · 失败 ${formatCleanupCount(progress.failedCount)}` : ""}
+                {progress.current ? ` · 当前：${progress.current}` : ""}
+              </span>
+              {percent !== null ? (
+                <span className="library-cleanup-progress-track" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+                  <span className="library-cleanup-progress-fill" style={{ width: `${percent}%` }} />
+                </span>
+              ) : null}
             </span>
           </>
         ) : (
@@ -67,10 +78,11 @@ export function LibraryCleanupActionBar({
             <strong>
               已选 {formatCleanupCount(selectedCount)} 个 · 预计释放 {formatCleanupBytes(selectedBytes)}
             </strong>
-            <span title={isSummaryLoading ? undefined : "删除是永久操作，不进回收站；确认弹窗会按类别列出将删除的内容。"}>
-              {isSummaryLoading
-                ? "正在统计已选文件…"
-                : "删除是永久操作，不进回收站；确认弹窗会按类别列出将删除的内容。"}
+            <span
+              className={summaryErrorText ? "library-cleanup-action-summary-error" : undefined}
+              title={secondLineTitle}
+            >
+              {secondLine}
             </span>
           </>
         )}
@@ -116,21 +128,6 @@ export function LibraryCleanupActionBar({
               删除选中文件
             </button>
           </>
-        )}
-      </div>
-      {/* 这个槽位无条件渲染，只有里面的内容是条件渲染：高度恒定，选择变化时动作条不抖。 */}
-      <div className="library-cleanup-action-foot">
-        {showProgress ? (
-          <span className="library-cleanup-progress-track" role="progressbar" aria-valuenow={percent ?? 0} aria-valuemin={0} aria-valuemax={100}>
-            <span className="library-cleanup-progress-fill" style={{ width: `${percent}%` }} />
-          </span>
-        ) : (
-          <span
-            className={`library-cleanup-action-reason${footError ? " library-cleanup-action-summary-error" : ""}`}
-            title={footText || undefined}
-          >
-            {footText}
-          </span>
         )}
       </div>
     </div>
