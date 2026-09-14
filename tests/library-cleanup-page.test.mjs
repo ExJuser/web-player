@@ -30,11 +30,11 @@ test("显式选择按身份键增删，不可选项无法进入选择集", () =>
   items = cleanup.toggleExplicitCleanupSelection(items, a, true);
   items = cleanup.toggleExplicitCleanupSelection(items, b, true);
   assert.equal(items.length, 2);
-  assert.equal(cleanup.isCleanupItemSelected(items, a), true);
+  assert.equal(items.some((item) => cleanup.cleanupItemKey(item) === cleanup.cleanupItemKey(a)), true);
 
   items = cleanup.toggleExplicitCleanupSelection(items, a, false);
   assert.equal(items.length, 1);
-  assert.equal(cleanup.isCleanupItemSelected(items, a), false);
+  assert.equal(items.some((item) => cleanup.cleanupItemKey(item) === cleanup.cleanupItemKey(a)), false);
 
   const blocked = createItem({ relativePath: "c/movie.mp4.bt.xltd", selectable: false, blockedReason: "属于正在下载的任务" });
   assert.equal(cleanup.toggleExplicitCleanupSelection(items, blocked, true).length, 1, "不可选项不能靠勾选绕过");
@@ -149,21 +149,46 @@ test("条件选择下的勾选状态与逐行取消：取消一行不会把整�
   const miss = createItem({ relativePath: "a/trailer.mp4" });
 
   // 关键字命中的行看起来就是选中的（清单的勾选框靠它，否则"已选 2000 个"却没有一行打勾）
-  assert.equal(cleanup.isCleanupItemInSelection(selection, hit), true);
-  assert.equal(cleanup.isCleanupItemInSelection(selection, miss), false);
+  const matchesSelection = cleanup.createCleanupSelectionMatcher(selection);
+  assert.equal(matchesSelection(hit), true);
+  assert.equal(matchesSelection(miss), false);
 
   const excludedOnce = cleanup.applyCleanupItemToggle(selection, hit, false);
   assert.equal(excludedOnce.mode, "query");
-  assert.equal(cleanup.isCleanupItemInSelection(excludedOnce, hit), false);
+  assert.equal(cleanup.createCleanupSelectionMatcher(excludedOnce)(hit), false);
   assert.equal(excludedOnce.excluded.length, 1);
 
   const reChecked = cleanup.applyCleanupItemToggle(excludedOnce, hit, true);
   assert.equal(reChecked.excluded.length, 0);
-  assert.equal(cleanup.isCleanupItemInSelection(reChecked, hit), true);
+  assert.equal(cleanup.createCleanupSelectionMatcher(reChecked)(hit), true);
 
   // 条件覆盖不到的行被手动勾上 → 进追加列表，服务端取并集
   const addedOnce = cleanup.applyCleanupItemToggle(selection, miss, true);
   assert.deepEqual(addedOnce.included.map((item) => item.relativePath), ["a/trailer.mp4"]);
+});
+
+test("目录选择状态只取最深规则，子规则与文件例外会标记半选", () => {
+  const selection = {
+    mode: "scopes",
+    rootIds: ["root"],
+    scanRevision: "scan",
+    contentRevision: "content",
+    protectionRevision: "protection",
+    predicate: { category: "", query: "", risk: "all" },
+    directoryRules: [
+      { rootId: "root", directory: "A", selected: true },
+      { rootId: "root", directory: "A/B", selected: false },
+    ],
+    fileOverrides: [{ ...cleanup.createCleanupIdentity(createItem({ relativePath: "A/C/keep.rar" })), selected: false }],
+  };
+  assert.deepEqual(cleanup.getCleanupDirectorySelectionState(selection, { rootId: "root", directory: "A/B" }), {
+    selected: false,
+    indeterminate: false,
+  });
+  assert.deepEqual(cleanup.getCleanupDirectorySelectionState(selection, { rootId: "root", directory: "A" }), {
+    selected: true,
+    indeterminate: true,
+  });
 });
 
 test("筛选条件命中口径与服务端一致：分类、媒体库、关键字（% _ 当字面量）", () => {
@@ -327,7 +352,7 @@ test("后台任务行的状态文案覆盖运行/暂停/完成/取消/失败", (
     error: null,
   });
   assert.equal(paused.statusText, "库外文件清理已暂停");
-  assert.match(paused.meta, /暂停后不会再领新的一批/);
+  assert.match(paused.meta, /暂停后不会再处理新文件/);
 
   const completed = cleanup.describeCleanupTaskRow({
     phase: "completed",

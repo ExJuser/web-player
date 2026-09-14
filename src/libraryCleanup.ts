@@ -285,6 +285,12 @@ export function cleanupItemKey(item: { rootId: string; relativePath: string }): 
   return `${item.rootId}|${item.relativePath}`;
 }
 
+export function cleanupBrowseNodeKey(node: CleanupBrowseNode): string {
+  if (node.kind === "root") return `root:${node.rootId}`;
+  if (node.kind === "directory") return `directory:${node.rootId}:${node.directory}`;
+  return `file:${cleanupItemKey(node)}`;
+}
+
 /**
  * 把媒体库根目录与服务端的相对路径拼成**完整路径**：复制出来能直接贴进文件管理器。
  *
@@ -351,11 +357,6 @@ export function toggleExplicitCleanupSelection(
   const remaining = items.filter((entry) => cleanupItemKey(entry) !== key);
   if (!selected || !item.selectable) return remaining;
   return [...remaining, createCleanupIdentity(item)];
-}
-
-export function isCleanupItemSelected(items: CleanupItemIdentity[], item: CleanupItem): boolean {
-  const key = cleanupItemKey(item);
-  return items.some((entry) => cleanupItemKey(entry) === key);
 }
 
 /**
@@ -481,9 +482,32 @@ export function createCleanupSelectionMatcher(
   };
 }
 
-/** 这个条目是不是已经在选择集里（逐行勾选 / 追加进来 / 被 query 条件覆盖）。 */
-export function isCleanupItemInSelection(selection: CleanupSelectionState, item: CleanupSelectionTarget): boolean {
-  return createCleanupSelectionMatcher(selection)(item);
+function findEffectiveDirectoryRule(
+  rules: Extract<CleanupSelection, { mode: "scopes" }>["directoryRules"],
+  rootId: string,
+  directory: string,
+) {
+  let effective: (typeof rules)[number] | undefined;
+  for (const rule of rules) {
+    if (rule.rootId !== rootId) continue;
+    if (rule.directory && directory !== rule.directory && !directory.startsWith(`${rule.directory}/`)) continue;
+    if (!effective || rule.directory.length > effective.directory.length) effective = rule;
+  }
+  return effective;
+}
+
+export function getCleanupDirectorySelectionState(
+  selection: CleanupSelectionState,
+  node: Pick<CleanupDirectoryNode, "rootId" | "directory">,
+): { selected: boolean; indeterminate: boolean } {
+  if (selection?.mode !== "scopes") return { selected: false, indeterminate: false };
+  const selected = findEffectiveDirectoryRule(selection.directoryRules, node.rootId, node.directory)?.selected === true;
+  const prefix = `${node.directory}/`;
+  const hasOppositeChildRule = selection.directoryRules.some((rule) => rule.rootId === node.rootId
+    && rule.directory.startsWith(prefix) && rule.selected !== selected);
+  const hasOppositeOverride = selection.fileOverrides.some((item) => item.rootId === node.rootId
+    && item.relativePath.startsWith(prefix) && item.selected !== selected);
+  return { selected, indeterminate: hasOppositeChildRule || hasOppositeOverride };
 }
 
 /**
@@ -540,13 +564,9 @@ export function cleanupSelectPageDisabledReason(input: {
   pageSelectableCount: number;
   pagePendingCount: number;
 }): string | undefined {
-  if (input.pageSelectableCount <= 0) return "已加载内容中没有可选的库外文件";
-  if (input.pagePendingCount <= 0) return "已加载内容中的可选文件都已经在已选里";
+  if (input.pageSelectableCount <= 0) return "当前列表没有可选的库外文件";
+  if (input.pagePendingCount <= 0) return "当前列表里的可选文件都已经在已选里";
   return undefined;
-}
-
-export function cleanupSelectionCountLabel(count: number): string {
-  return `已选 ${count} 个`;
 }
 
 export function cleanupTriggerDisabledReason(input: {
@@ -697,7 +717,7 @@ export function describeCleanupTaskRow(task: {
   if (task.phase === "paused") {
     return {
       statusText: "库外文件清理已暂停",
-      meta: `已完成 ${formatCleanupCount(done)}/${formatCleanupCount(total)} · 暂停后不会再领新的一批`,
+      meta: `已完成 ${formatCleanupCount(done)}/${formatCleanupCount(total)} · 暂停后不会再处理新文件`,
       percent,
     };
   }

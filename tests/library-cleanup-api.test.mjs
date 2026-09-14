@@ -463,8 +463,12 @@ test("同一时刻只有一个任务，暂停后不再领新一批，取消后�
     removeFile: () => Promise.resolve(),
     concurrency: 2,
   });
+  const taskEvents = [];
+  controller.subscribe((event) => taskEvents.push(event.type));
 
   const runPromise = controller.start({ confirmationId: "c1", inventoryId: "inv", items });
+  let runSettled = false;
+  void runPromise.then(() => { runSettled = true; });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(controller.isRunning(), true);
   await assert.rejects(
@@ -479,12 +483,33 @@ test("同一时刻只有一个任务，暂停后不再领新一批，取消后�
   await new Promise((resolve) => setImmediate(resolve));
   const paused = controller.getState();
   assert.equal(paused.status, "paused");
+  assert.equal(runSettled, false, "暂停只停取新文件，原任务订阅必须保持到最终结束");
   const doneAtPause = paused.done;
 
-  await controller.resume();
+  controller.resume();
+  await runPromise;
   const finished = controller.getState(true);
   assert.equal(finished.status, "completed");
-  assert.ok(finished.done >= doneAtPause + 1, "继续后要接着跑完剩余项");
+  assert.equal(finished.done, items.length, "继续后要接着跑完剩余项");
+  assert.equal(started, items.length, "继续不能从头重复处理暂停前已领取的文件");
+  assert.equal(runSettled, true);
+  assert.equal(taskEvents.at(-1), "done", "继续后原订阅应收到最终完成事件");
+
+  const pausedCancellation = createCleanupTaskController({
+    verifyEntry: async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      return { ok: true, absolutePath: "unused" };
+    },
+    removeFile: () => Promise.resolve(),
+    concurrency: 1,
+  });
+  const pausedPromise = pausedCancellation.start({ confirmationId: "c-paused", inventoryId: "inv", items });
+  pausedCancellation.pause();
+  await new Promise((resolve) => setImmediate(resolve));
+  pausedCancellation.cancel();
+  const cancelledWhilePaused = await pausedPromise;
+  assert.equal(cancelledWhilePaused.status, "completed", "暂停态取消也必须自行收尾");
+  assert.equal(cancelledWhilePaused.result.aborted, true);
 
   // 取消：abort 之后未开始项丢弃，结果标 aborted，失败数为 0
   const cancelling = createCleanupTaskController({

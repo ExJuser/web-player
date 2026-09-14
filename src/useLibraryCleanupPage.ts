@@ -14,6 +14,7 @@ import {
   applyCleanupItemToggle,
   cleanupSelectPageDisabledReason,
   cleanupTriggerDisabledReason,
+  cleanupBrowseNodeKey,
   createCleanupSelectionMatcher,
   createScopeCleanupSelection,
   createQueryCleanupSelection,
@@ -21,6 +22,7 @@ import {
   defaultCleanupFilter,
   formatCleanupBytes,
   formatCleanupCount,
+  getCleanupDirectorySelectionState,
   joinCleanupAbsolutePath,
   type CleanupFilter,
   type CleanupBrowseResponse,
@@ -37,6 +39,7 @@ import {
 } from "./libraryCleanup";
 import {
   cleanupParentLocation,
+  cleanupLocationKey,
   readCleanupLocation,
   writeCleanupLocation,
   type CleanupHistoryEntry,
@@ -57,7 +60,6 @@ const cleanupLazyBatchSize = 50;
 function createInventoryQuery(filter: CleanupFilter, page: number, pageSize: number) {
   const params = new URLSearchParams();
   if (filter.category) params.set("category", filter.category);
-  for (const rootId of filter.rootIds) params.append("filterRootId", rootId);
   // 媒体库可多选：同名参数重复出现，服务端用 getAll 读。
   for (const rootId of filter.rootIds) params.append("rootId", rootId);
   if (filter.query) params.set("query", filter.query);
@@ -73,6 +75,7 @@ function createBrowseQuery(location: CleanupLocation, view: CleanupViewMode, fil
     params.set("rootId", location.rootId);
     if (location.directory) params.set("directory", location.directory);
   }
+  for (const rootId of filter.rootIds) params.append("filterRootId", rootId);
   if (filter.category) params.set("category", filter.category);
   if (filter.query) params.set("query", filter.query);
   return `/api/media-roots/cleanup/browse?${params}`;
@@ -80,7 +83,7 @@ function createBrowseQuery(location: CleanupLocation, view: CleanupViewMode, fil
 
 export type CleanupTaskStateResponse = {
   taskId?: string;
-  status?: "idle" | "running" | "paused" | "completed" | "failed";
+  status?: "idle" | "running" | "paused" | "cancelled" | "completed" | "failed";
   total?: number;
   done?: number;
   deletedBytes?: number;
@@ -100,6 +103,7 @@ export type CleanupTaskStateResponse = {
 
 type CleanupStreamEvent = {
   type: string;
+  status?: "running" | "paused";
   error?: string;
   taskId?: string;
   total?: number;
@@ -114,6 +118,28 @@ type CleanupStreamEvent = {
   aborted?: boolean;
   failedItems?: CleanupTaskResult["failedItems"];
 };
+
+function cleanupProgressFrom(source: Partial<CleanupTaskProgress>): CleanupTaskProgress {
+  return {
+    done: source.done ?? 0,
+    total: source.total ?? 0,
+    deletedBytes: source.deletedBytes ?? 0,
+    failedCount: source.failedCount ?? 0,
+    missingCount: source.missingCount ?? 0,
+    current: source.current ?? "",
+  };
+}
+
+function cleanupResultFrom(source: CleanupTaskStateResponse["result"] | CleanupStreamEvent): CleanupTaskResult {
+  return {
+    deleted: source?.deleted ?? 0,
+    missing: source?.missing ?? 0,
+    failed: source?.failed ?? source?.failedItems?.length ?? 0,
+    deletedBytes: source?.deletedBytes ?? 0,
+    aborted: source?.aborted === true,
+    failedItems: source?.failedItems ?? [],
+  };
+}
 
 export type CleanupPageState = {
   phase: CleanupTaskPhase;
@@ -241,25 +267,17 @@ export function useLibraryCleanupPage(options: {
           && previous.version.contentRevision === response.version.contentRevision
           && previous.version.protectionRevision === response.version.protectionRevision;
         if (!append || !isSameSnapshot
-          || JSON.stringify(previous.location) !== JSON.stringify(response.location)) return response;
-        const nodeKeys = new Set(previous.nodes.map((node) => node.kind === "root"
-          ? `root:${node.rootId}`
-          : node.kind === "directory"
-            ? `directory:${node.rootId}:${node.directory}`
-            : `file:${node.rootId}:${node.relativePath}`));
+          || cleanupLocationKey(previous.location) !== cleanupLocationKey(response.location)) return response;
+        const nodeKeys = new Set(previous.nodes.map(cleanupBrowseNodeKey));
         const appendedNodes = response.nodes.filter((node) => {
-          const key = node.kind === "root"
-            ? `root:${node.rootId}`
-            : node.kind === "directory"
-              ? `directory:${node.rootId}:${node.directory}`
-              : `file:${node.rootId}:${node.relativePath}`;
+          const key = cleanupBrowseNodeKey(node);
           if (nodeKeys.has(key)) return false;
           nodeKeys.add(key);
           return true;
         });
         return { ...response, nodes: [...previous.nodes, ...appendedNodes] };
       });
-      setLocation((previous) => JSON.stringify(previous) === JSON.stringify(response.location) ? previous : response.location);
+      setLocation((previous) => cleanupLocationKey(previous) === cleanupLocationKey(response.location) ? previous : response.location);
       setLoadError(null);
       setLoadMoreError(null);
       writeCleanupLocation(typeof window === "undefined" ? null : window.sessionStorage, response.location);
@@ -324,14 +342,7 @@ export function useLibraryCleanupPage(options: {
     void fetchLocalJson<CleanupTaskStateResponse>("/api/media-roots/cleanup-task").then((state) => {
       if (cancelled || !state || state.status === "idle" || !state.status) return;
       if (state.status === "running" || state.status === "paused") {
-        const claimed: CleanupTaskProgress = {
-          done: state.done ?? 0,
-          total: state.total ?? 0,
-          deletedBytes: state.deletedBytes ?? 0,
-          failedCount: state.failedCount ?? 0,
-          missingCount: state.missingCount ?? 0,
-          current: state.current ?? "",
-        };
+        const claimed = cleanupProgressFrom(state);
         setPhase(state.status);
         setProgress(claimed);
         updateCleanupTask({
@@ -345,14 +356,7 @@ export function useLibraryCleanupPage(options: {
       // 已完成/失败但页面重新挂载：把结果接回来，别让用户以为任务没跑过。
       const taskResult = state.result;
       if (!taskResult) return;
-      const finished: CleanupTaskResult = {
-        deleted: taskResult.deleted ?? 0,
-        missing: taskResult.missing ?? 0,
-        failed: taskResult.failed ?? 0,
-        deletedBytes: taskResult.deletedBytes ?? 0,
-        aborted: taskResult.aborted === true,
-        failedItems: taskResult.failedItems ?? [],
-      };
+      const finished = cleanupResultFrom(taskResult);
       setResult(finished);
       setPhase("completed");
       updateCleanupTask({
@@ -483,7 +487,7 @@ export function useLibraryCleanupPage(options: {
 
   const restoreHistoryEntry = useCallback((entry: CleanupHistoryEntry) => {
     if (entry.filter.query !== filter.query || entry.filter.category !== filter.category
-      || JSON.stringify(entry.filter.rootIds) !== JSON.stringify(filter.rootIds)) {
+      || entry.filter.rootIds.join("\0") !== filter.rootIds.join("\0")) {
       setSelection(null);
       setPreparation(null);
     }
@@ -632,15 +636,7 @@ export function useLibraryCleanupPage(options: {
   const resolveTaskResult = useCallback(async (): Promise<CleanupTaskResult | null> => {
     const state = await fetchLocalJson<CleanupTaskStateResponse>("/api/media-roots/cleanup-task");
     if (!state || state.status === "idle" || state.status === "running" || state.status === "paused") return null;
-    const taskResult = state.result;
-    return {
-      deleted: taskResult?.deleted ?? 0,
-      missing: taskResult?.missing ?? 0,
-      failed: taskResult?.failed ?? taskResult?.failedItems.length ?? 0,
-      deletedBytes: taskResult?.deletedBytes ?? 0,
-      aborted: taskResult?.aborted === true,
-      failedItems: taskResult?.failedItems ?? [],
-    };
+    return cleanupResultFrom(state.result);
   }, []);
 
   const runDeletion = useCallback(async (confirmationId: string) => {
@@ -653,26 +649,34 @@ export function useLibraryCleanupPage(options: {
         "/api/media-roots/cleanup",
         { method: "POST", body: JSON.stringify({ confirmationId }) },
         (event) => {
-          if (event.type === "started") {
-            const started: CleanupTaskProgress = { done: 0, total: event.total ?? 0, deletedBytes: 0, failedCount: 0, missingCount: 0, current: "" };
-            updateCleanupTask({ taskId: event.taskId ?? null, progress: started });
-            setProgress(started);
-          } else if (event.type === "progress") {
-            const nextProgress: CleanupTaskProgress = {
-              done: event.done ?? 0,
-              total: event.total ?? 0,
-              deletedBytes: event.deletedBytes ?? 0,
-              failedCount: event.failedCount ?? 0,
-              missingCount: event.missingCount ?? 0,
-              current: event.current ?? "",
-            };
-            setProgress(nextProgress);
-            updateCleanupTask({ progress: nextProgress, phase: "running" });
-          } else if (event.type === "paused") {
-            setPhase("paused");
-            updateCleanupTask({ phase: "paused", statusText: "清理已暂停" });
-          } else if (event.type === "done") {
-            resolve();
+          switch (event.type) {
+            case "started": {
+              const started = cleanupProgressFrom({ total: event.total });
+              updateCleanupTask({ taskId: event.taskId ?? null, progress: started });
+              setProgress(started);
+              break;
+            }
+            case "progress": {
+              const nextProgress = cleanupProgressFrom(event);
+              const nextPhase = event.status === "paused" ? "paused" : "running";
+              setProgress(nextProgress);
+              setPhase(nextPhase);
+              updateCleanupTask({ progress: nextProgress, phase: nextPhase });
+              break;
+            }
+            case "paused":
+              setPhase("paused");
+              updateCleanupTask({ phase: "paused", statusText: "清理已暂停" });
+              break;
+            case "resumed":
+              setPhase("running");
+              updateCleanupTask({ phase: "running", statusText: "正在删除库外文件" });
+              break;
+            case "done":
+              resolve();
+              break;
+            default:
+              break;
           }
         },
       ).catch((error) => {
@@ -901,24 +905,10 @@ export function useLibraryCleanupPage(options: {
   const selectionMatcher = useMemo(() => createCleanupSelectionMatcher(selection), [selection]);
   const isItemSelected = useCallback((item: CleanupItem) => selectionMatcher(item), [selectionMatcher]);
   const isDirectorySelected = useCallback((node: CleanupDirectoryNode) => {
-    if (selection?.mode !== "scopes") return false;
-    const matching = selection.directoryRules
-      .filter((rule) => rule.rootId === node.rootId && (!rule.directory || node.directory === rule.directory || node.directory.startsWith(`${rule.directory}/`)))
-      .sort((left, right) => right.directory.length - left.directory.length);
-    return matching[0]?.selected === true;
+    return getCleanupDirectorySelectionState(selection, node).selected;
   }, [selection]);
   const isDirectoryIndeterminate = useCallback((node: CleanupDirectoryNode) => {
-    if (selection?.mode !== "scopes") return false;
-    const prefix = `${node.directory}/`;
-    const effectiveRules = selection.directoryRules
-      .filter((rule) => rule.rootId === node.rootId && (!rule.directory || node.directory === rule.directory || node.directory.startsWith(`${rule.directory}/`)))
-      .sort((left, right) => right.directory.length - left.directory.length);
-    const selected = effectiveRules[0]?.selected === true;
-    const hasOppositeChildRule = selection.directoryRules.some((rule) => rule.rootId === node.rootId
-      && rule.directory.startsWith(prefix) && rule.selected !== selected);
-    const hasOppositeOverride = selection.fileOverrides.some((item) => item.rootId === node.rootId
-      && item.relativePath.startsWith(prefix) && item.selected !== selected);
-    return hasOppositeChildRule || hasOppositeOverride;
+    return getCleanupDirectorySelectionState(selection, node).indeterminate;
   }, [selection]);
 
   // 把清单相关的计数挂到 App 级：命令面板/后台任务卡片在页面卸载后也要能给出 disabledReason。

@@ -849,6 +849,7 @@
 /* 三个预览动作保持同一行、等宽排列，并统一使用盒状次级按钮。 */
 .library-cleanup-preview-actions {
   display: flex;
+  justify-content: center;
   flex-wrap: nowrap;
   gap: 8px;
 }

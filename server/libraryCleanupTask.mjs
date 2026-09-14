@@ -3,13 +3,12 @@
  *
  * 关键约束（设计文档 §6.3 / §7.3）：删除任务由服务端 `taskId` 持有，NDJSON 连接只是订阅者。
  * 请求断开只移除订阅，**不能取消任务**——否则离开清理页或刷新页面就会把"后台任务"意外干掉。
- * 同一时刻只允许一个 cleanup task；暂停 = 停止领取下一批（已进入并发槽的最多 4 项会跑完），
+ * 同一时刻只允许一个 cleanup task；暂停 = 停止领取下一个文件（已进入并发槽的最多 4 项会跑完），
  * 取消 = abort 并丢弃未开始项。中断（取消/暂停/连接断开）不记失败。
  */
 import { randomUUID } from "node:crypto";
 
 export const cleanupDeleteConcurrency = 4;
-export const cleanupBatchSize = 500;
 
 function createEmptyResult() {
   return { deleted: 0, missing: 0, failed: 0, deletedBytes: 0, aborted: false, failedItems: [] };
@@ -19,7 +18,6 @@ export function createCleanupTaskController({
   verifyEntry,
   removeFile,
   onEntryRemoved = async () => {},
-  batchSize = cleanupBatchSize,
   concurrency = cleanupDeleteConcurrency,
   now = () => Date.now(),
 } = {}) {
@@ -59,6 +57,7 @@ export function createCleanupTaskController({
   function progressEvent() {
     return {
       type: "progress",
+      status: task.status,
       done: task.done,
       total: task.total,
       deletedBytes: task.deletedBytes,
@@ -68,17 +67,16 @@ export function createCleanupTaskController({
     };
   }
 
-  async function runItems() {
-    // 工作协程只认「自己这一次运行」的 task 对象：pause → cancel 之间 task 会被替换，
+  async function runItems(running) {
+    // 工作协程只认「自己这一次运行」的 task 对象；取消后用户可能立即开始新任务，
     // 闭包里重新读外面的 task 会把老协程接到新任务上。
-    const running = task;
-    let cursor = 0;
+    running.draining = true;
     const worker = async () => {
       for (;;) {
         if (running.paused || running.abortController.signal.aborted || running.cancelled) break;
-        if (cursor >= running.items.length) break;
-        const index = cursor;
-        cursor += 1;
+        if (running.cursor >= running.items.length) break;
+        const index = running.cursor;
+        running.cursor += 1;
         const item = running.items[index];
         running.current = item.relativePath;
         let status = "deleted";
@@ -110,7 +108,11 @@ export function createCleanupTaskController({
         } else if (status === "missing") {
           // 「已消失」算已清理，不算失败：用户手动删掉的文件不该在结果里变成红色错误。
           running.result.missing += 1;
-          await onEntryRemoved(item, { category: item.category }).catch(() => undefined);
+          try {
+            await onEntryRemoved(item, { category: item.category });
+          } catch {
+            // 文件已经不存在；索引收敛失败不应把磁盘结果反写成删除失败。
+          }
         } else {
           running.result.failedItems.push({
             rootId: item.rootId,
@@ -125,30 +127,43 @@ export function createCleanupTaskController({
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, running.items.length)) }, () => worker()));
-    finish();
+    running.draining = false;
+    if (task !== running || (running.paused && !running.cancelled)) return;
+    if (running.cancelled || running.cursor >= running.items.length) finish(running);
   }
 
-  function finish() {
-    // 暂停 = 停止领取下一批，不是结束：已经进入并发槽的最多 4 项跑完后队列就停在那里，
+  async function resumeItems(running) {
+    while (running.draining) await new Promise((resolve) => setImmediate(resolve));
+    if (task !== running || running.status !== "running") return;
+    if (running.cursor < running.items.length) await runItems(running);
+    else finish(running);
+  }
+
+  function finish(running = task) {
+    // 暂停 = 停止领取下一个文件，不是结束：已经进入并发槽的最多 4 项跑完后队列就停在那里，
     // 状态必须留在 paused 上，否则界面会以为任务已经完成、继续按钮也跟着消失。
-    if (task.paused && !task.cancelled) return;
-    task.result.aborted = task.cancelled === true;
-    task.finishedAt = now();
-    task.status = "completed";
+    if (!running || task !== running || (running.paused && !running.cancelled)) return;
+    running.result.aborted = running.cancelled === true;
+    running.finishedAt = now();
+    running.status = "completed";
     emit({
       type: "done",
-      deleted: task.result.deleted,
-      missing: task.result.missing,
-      failed: task.result.failedItems.length,
-      deletedBytes: task.deletedBytes,
-      aborted: task.result.aborted,
-      failedItems: [...task.result.failedItems],
+      deleted: running.result.deleted,
+      missing: running.result.missing,
+      failed: running.result.failedItems.length,
+      deletedBytes: running.deletedBytes,
+      aborted: running.result.aborted,
+      failedItems: [...running.result.failedItems],
     });
+    running.resolveCompletion?.();
+    running.resolveCompletion = null;
   }
 
-  async function start(confirmation) {
+  function start(confirmation) {
     const items = Array.isArray(confirmation?.items) ? confirmation.items : [];
     const abortController = new AbortController();
+    let resolveCompletion;
+    const completion = new Promise((resolve) => { resolveCompletion = resolve; });
     task = {
       taskId: `cleanup-task-${randomUUID()}`,
       status: "running",
@@ -162,14 +177,17 @@ export function createCleanupTaskController({
       error: null,
       paused: false,
       cancelled: false,
+      cursor: 0,
+      draining: false,
+      resolveCompletion,
       confirmationId: confirmation?.confirmationId ?? "",
       inventoryId: confirmation?.inventoryId ?? "",
       abortController,
       result: createEmptyResult(),
     };
     emit({ type: "started", taskId: task.taskId, total: task.total });
-    await runItems();
-    return publicState(true);
+    void runItems(task);
+    return completion.then(() => publicState(true));
   }
 
   return {
@@ -203,7 +221,7 @@ export function createCleanupTaskController({
       emit({ type: "paused", done: task.done, total: task.total });
       return publicState();
     },
-    async resume() {
+    resume() {
       if (task?.status !== "paused") {
         const error = new Error("清理任务没有暂停。");
         error.code = "taskNotPaused";
@@ -212,8 +230,9 @@ export function createCleanupTaskController({
       task.paused = false;
       task.status = "running";
       emit({ type: "resumed", done: task.done, total: task.total });
-      await runItems();
-      return publicState(true);
+      const running = task;
+      void resumeItems(running);
+      return publicState();
     },
     cancel() {
       if (!task || (task.status !== "running" && task.status !== "paused")) {
@@ -222,10 +241,12 @@ export function createCleanupTaskController({
         throw error;
       }
       task.cancelled = true;
+      task.result.aborted = true;
       task.abortController.abort();
       task.status = "cancelled";
       task.paused = false;
       emit({ type: "cancelled" });
+      if (!task.draining) finish(task);
       return publicState(true);
     },
     /** 进程重启后未完成的任务标记为 interrupted，而不是失败。 */
@@ -235,6 +256,8 @@ export function createCleanupTaskController({
         task.status = "completed";
         task.result.aborted = true;
         task.error = "服务重启，任务已中断";
+        task.resolveCompletion?.();
+        task.resolveCompletion = null;
       }
     },
     reset() {

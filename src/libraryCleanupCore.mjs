@@ -4,11 +4,7 @@
 // 客户端（src/libraryCleanup.ts、src/LibraryCleanup*.tsx）使用，所以是纯 JS 且不依赖
 // node: 内置模块以外的东西——不对，它连 node:path 都不用，路径一律按 "/" 归一化。
 //
-// ⚠️ 常量在三处各有副本，改动必须同步：
-//   1. src/playerConstants.ts     （MIN_LOCAL_VIDEO_SIZE_BYTES / IGNORED_VIDEO_BASENAMES）
-//   2. server/mediaRoots.mjs      （videoExtensions / smallVideoFileThresholdBytes / ignoredVideoBasenames）
-//   3. 本模块                     （CLEANUP_* 常量）
-// tests/library-cleanup-classify.test.mjs 里有一条「两端口径一致」的用例守着这件事。
+// 影片扫描和客户端的小视频过滤直接引用这里的常量，避免三份副本漂移。
 
 export const CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES = 50 * 1024 * 1024;
 
@@ -85,18 +81,32 @@ const videoExtensionSet = new Set(CLEANUP_VIDEO_EXTENSIONS);
 const previewImageExtensionSet = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
 // 浏览器解不了、要服务端转码的图片（TIFF）：走 /api/media/image-preview。
 const serverTranscodeImageExtensionSet = new Set(CLEANUP_SERVER_TRANSCODE_IMAGE_EXTENSIONS);
-const otherVideoExtensionSet = new Set(CLEANUP_OTHER_VIDEO_EXTENSIONS);
-const archiveExtensionSet = new Set(CLEANUP_ARCHIVE_EXTENSIONS);
 const tempDownloadExtensionSet = new Set(CLEANUP_TEMP_DOWNLOAD_EXTENSIONS);
-const genericTempExtensionSet = new Set(CLEANUP_GENERIC_TEMP_EXTENSIONS);
-const otherSubtitleExtensionSet = new Set(CLEANUP_OTHER_SUBTITLE_EXTENSIONS);
 const subtitleExtensionSet = new Set(CLEANUP_SUBTITLE_EXTENSIONS);
-const audioExtensionSet = new Set(CLEANUP_AUDIO_EXTENSIONS);
-const fontExtensionSet = new Set(CLEANUP_FONT_EXTENSIONS);
 const imageExtensionSet = new Set(CLEANUP_IMAGE_EXTENSIONS);
-const discMiscExtensionSet = new Set(CLEANUP_DISC_MISC_EXTENSIONS);
 const materialDirectoryNameSet = new Set(CLEANUP_MATERIAL_DIRECTORY_NAMES);
 const extrasDirectoryNameSet = new Set(CLEANUP_EXTRAS_DIRECTORY_NAMES);
+const mediumRiskCategoryByExtension = new Map();
+for (const [extensions, category] of [
+  [CLEANUP_VIDEO_EXTENSIONS, "small-unknown"],
+  [CLEANUP_OTHER_VIDEO_EXTENSIONS, "unsupported-video"],
+  [CLEANUP_ARCHIVE_EXTENSIONS, "archive"],
+  [CLEANUP_OTHER_SUBTITLE_EXTENSIONS, "subtitle-unsupported"],
+  [CLEANUP_AUDIO_EXTENSIONS, "audio"],
+  [CLEANUP_FONT_EXTENSIONS, "font"],
+  [CLEANUP_IMAGE_EXTENSIONS, "image-extra"],
+  [CLEANUP_DISC_MISC_EXTENSIONS, "disc-misc"],
+]) {
+  // .ogg 同时出现在视频与音频集合里：保留原分类优先级，先定义者胜出。
+  for (const extension of extensions) {
+    if (!mediumRiskCategoryByExtension.has(extension)) mediumRiskCategoryByExtension.set(extension, category);
+  }
+}
+const previewKindByExtension = new Map([
+  ...CLEANUP_VIDEO_EXTENSIONS.map((extension) => [extension, "video"]),
+  ...[...previewImageExtensionSet].map((extension) => [extension, "image"]),
+  ...CLEANUP_SERVER_TRANSCODE_IMAGE_EXTENSIONS.map((extension) => [extension, "image-transcode"]),
+]);
 
 /**
  * 类别定义：展示名、风险文案、选择策略。
@@ -295,11 +305,9 @@ export function isProtectedLibraryFile({ name, relativePath, size } = {}) {
   if (imageExtensionSet.has(extension) && /-(?:poster|fanart|thumb)$/u.test(baseName)) {
     return { protected: true, reason: "artwork", label: "媒体库封面/背景图" };
   }
-  if (extension === ".nfo") {
-    // .nfo-md5 之类走 discard-misc，不是元数据来源。
-    if (!/\.md5$/u.test(fileName.toLowerCase())) {
-      return { protected: true, reason: "metadata", label: "影片元数据（演员名等来源）" };
-    }
+  // .nfo-md5 之类走普通库外文件，不是元数据来源。
+  if (extension === ".nfo" && !/\.md5$/u.test(fileName.toLowerCase())) {
+    return { protected: true, reason: "metadata", label: "影片元数据（演员名等来源）" };
   }
   if (subtitleExtensionSet.has(extension)) {
     return { protected: true, reason: "subtitle", label: "媒体库字幕" };
@@ -334,35 +342,8 @@ export function classifyOutOfLibraryEntry({ name, relativePath, size } = {}) {
     return { category: "anime-extras", selectionRisk: "medium" };
   }
 
-  // 4. 白名单格式的小视频（大文件已经在保护判定里被挡掉）。
-  if (videoExtensionSet.has(extension)) {
-    return { category: "small-unknown", selectionRisk: "medium" };
-  }
-  if (otherVideoExtensionSet.has(extension)) {
-    return { category: "unsupported-video", selectionRisk: "medium" };
-  }
-  if (archiveExtensionSet.has(extension)) {
-    return { category: "archive", selectionRisk: "medium" };
-  }
-  if (otherSubtitleExtensionSet.has(extension)) {
-    return { category: "subtitle-unsupported", selectionRisk: "medium" };
-  }
-  if (audioExtensionSet.has(extension)) {
-    return { category: "audio", selectionRisk: "medium" };
-  }
-  if (fontExtensionSet.has(extension)) {
-    return { category: "font", selectionRisk: "medium" };
-  }
-  if (imageExtensionSet.has(extension)) {
-    return { category: "image-extra", selectionRisk: "medium" };
-  }
-  if (discMiscExtensionSet.has(extension)) {
-    return { category: "disc-misc", selectionRisk: "medium" };
-  }
-  if (genericTempExtensionSet.has(extension)) {
-    return { category: "other", selectionRisk: "medium" };
-  }
-  return { category: "other", selectionRisk: "medium" };
+  // 其余都是中风险扩展名映射；通用临时后缀与未知后缀都归 other，无需无效分支。
+  return { category: mediumRiskCategoryByExtension.get(extension) ?? "other", selectionRisk: "medium" };
 }
 
 /**
@@ -379,10 +360,7 @@ export function canPreviewCleanupEntry({ name } = {}) {
  */
 export function getCleanupPreviewKind({ name } = {}) {
   const extension = extensionOf(basenameOf(name || ""));
-  if (videoExtensionSet.has(extension)) return "video";
-  if (previewImageExtensionSet.has(extension)) return "image";
-  if (serverTranscodeImageExtensionSet.has(extension)) return "image-transcode";
-  return null;
+  return previewKindByExtension.get(extension) ?? null;
 }
 
 /**

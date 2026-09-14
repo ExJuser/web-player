@@ -17,7 +17,6 @@ import {
 import { normalizeMediaRoots } from "./mediaRoots.mjs";
 import { openDirectoryWithFileManager, revealMediaPathInFileManager } from "./fileManagerReveal.mjs";
 
-export const cleanupInventoryTtlMs = 10 * 60 * 1000;
 export const cleanupConfirmationTtlMs = 10 * 60 * 1000;
 export const cleanupPageSizeMax = 200;
 export const cleanupDownloadStateTtlMs = 5000;
@@ -103,16 +102,57 @@ function decorateCleanupItem(item, downloadState) {
 
 function summarizeBrowseItems(items, complete = true) {
   const list = Array.isArray(items) ? items : [];
-  const selectable = list.filter((item) => item.selectable);
-  const bytes = list.reduce((sum, item) => sum + (Number(item.size) || 0), 0);
+  let matchedBytes = 0;
+  let selectableCount = 0;
+  let selectableBytes = 0;
+  for (const item of list) {
+    const size = Number(item.size) || 0;
+    matchedBytes += size;
+    if (!item.selectable) continue;
+    selectableCount += 1;
+    selectableBytes += size;
+  }
   return {
     matchedCount: list.length,
-    matchedBytes: bytes,
-    selectableCount: selectable.length,
-    selectableBytes: selectable.reduce((sum, item) => sum + (Number(item.size) || 0), 0),
-    blockedCount: list.length - selectable.length,
+    matchedBytes,
+    selectableCount,
+    selectableBytes,
+    blockedCount: list.length - selectableCount,
     completeness: complete ? "complete" : "partial",
   };
+}
+
+function groupCleanupItemsByRoot(items) {
+  const grouped = new Map();
+  for (const item of items) {
+    const bucket = grouped.get(item.rootId) ?? [];
+    bucket.push(item);
+    grouped.set(item.rootId, bucket);
+  }
+  return grouped;
+}
+
+function summarizeCleanupCategoryFacets(items) {
+  const buckets = new Map();
+  for (const item of items) {
+    const bucket = buckets.get(item.category) ?? { count: 0, bytes: 0, suggestedCount: 0, suggestedBytes: 0 };
+    const size = Number(item.size) || 0;
+    bucket.count += 1;
+    bucket.bytes += size;
+    if (item.selectionRisk === "low" && item.selectable) {
+      bucket.suggestedCount += 1;
+      bucket.suggestedBytes += size;
+    }
+    buckets.set(item.category, bucket);
+  }
+  return OUT_OF_LIBRARY_CATEGORIES.map((definition) => ({
+    id: definition.id,
+    label: definition.label,
+    note: definition.note,
+    riskNote: definition.riskNote,
+    selectionRisk: definition.selectionRisk,
+    ...(buckets.get(definition.id) ?? { count: 0, bytes: 0, suggestedCount: 0, suggestedBytes: 0 }),
+  }));
 }
 
 /** 构建目录投影；磁盘不在导航时重扫，全部数据来自最近一次成功提交的扫描索引。 */
@@ -142,7 +182,8 @@ export async function buildCleanupBrowse({
     const rootPath = serverPathForRoot(root);
     return Boolean(rootPath) && path.isAbsolute(rootPath);
   });
-  const requestedRootIds = new Set((Array.isArray(filterRootIds) ? filterRootIds : []).filter((id) => roots.some((root) => root.id === id)));
+  const configuredRootIdSet = new Set(roots.map((root) => root.id));
+  const requestedRootIds = new Set((Array.isArray(filterRootIds) ? filterRootIds : []).filter((id) => configuredRootIdSet.has(id)));
   const shouldApplyRootFilter = !selectedRoot && (view === "list" || Boolean(normalizeCleanupQuery(query))) && requestedRootIds.size > 0;
   const activeRoots = selectedRoot
     ? localRoots.filter((root) => root.id === rootId)
@@ -202,27 +243,16 @@ export async function buildCleanupBrowse({
   const inventoryId = createInventoryId(localRoots.map((root) => root.id), commits);
   const rootLabels = new Map(roots.map((root) => [root.id, root.label]));
   const rootPaths = new Map(roots.map((root) => [root.id, serverPathForRoot(root)]));
-  const byCategory = OUT_OF_LIBRARY_CATEGORIES.map((definition) => {
-    const categoryItems = facetItems.filter((item) => item.category === definition.id);
-    const lowRisk = categoryItems.filter((item) => item.selectionRisk === "low" && item.selectable);
-    return {
-      id: definition.id,
-      label: definition.label,
-      note: definition.note,
-      riskNote: definition.riskNote,
-      selectionRisk: definition.selectionRisk,
-      count: categoryItems.length,
-      bytes: categoryItems.reduce((sum, item) => sum + item.size, 0),
-      suggestedCount: lowRisk.length,
-      suggestedBytes: lowRisk.reduce((sum, item) => sum + item.size, 0),
-    };
-  });
+  const byCategory = summarizeCleanupCategoryFacets(facetItems);
+  const itemsByRoot = groupCleanupItemsByRoot(items);
+  const rootFacetItemsByRoot = rootFacetItems === items ? itemsByRoot : groupCleanupItemsByRoot(rootFacetItems);
+  const issueRootIds = new Set(relevantIssues.map((issue) => issue.rootId));
 
   let nodes;
   if (!selectedRoot && view === "folders" && !normalizedQuery) {
     nodes = roots.map((root) => {
-      const rootItems = items.filter((item) => item.rootId === root.id);
-      const rootHasIssues = relevantIssues.some((issue) => issue.rootId === root.id);
+      const rootItems = itemsByRoot.get(root.id) ?? [];
+      const rootHasIssues = issueRootIds.has(root.id);
       const hasLocalPath = Boolean(rootPaths.get(root.id)) && path.isAbsolute(rootPaths.get(root.id));
       const scanned = Boolean(commits.get(root.id)?.runId);
       return {
@@ -249,8 +279,9 @@ export async function buildCleanupBrowse({
       }
       const name = tail.slice(0, slash);
       const childDirectory = prefix ? `${normalizedDirectory}/${name}` : name;
-      const bucket = directories.get(childDirectory) ?? { name, directory: childDirectory, items: [] };
+      const bucket = directories.get(childDirectory) ?? { name, directory: childDirectory, items: [], latestModified: 0 };
       bucket.items.push(item);
+      bucket.latestModified = Math.max(bucket.latestModified, Number(item.lastModified) || 0);
       directories.set(childDirectory, bucket);
     }
     for (const issue of relevantIssues) {
@@ -260,7 +291,7 @@ export async function buildCleanupBrowse({
       const name = tail.split("/")[0];
       if (!name) continue;
       const childDirectory = prefix ? `${normalizedDirectory}/${name}` : name;
-      const bucket = directories.get(childDirectory) ?? { name, directory: childDirectory, items: [] };
+      const bucket = directories.get(childDirectory) ?? { name, directory: childDirectory, items: [], latestModified: 0 };
       bucket.issueCount = (bucket.issueCount ?? 0) + 1;
       directories.set(childDirectory, bucket);
     }
@@ -271,7 +302,7 @@ export async function buildCleanupBrowse({
         directory: bucket.directory,
         name: bucket.name,
         subtreeSummary: summarizeBrowseItems(bucket.items, isComplete && !bucket.issueCount),
-        latestModified: Math.max(0, ...bucket.items.map((item) => item.lastModified)),
+        latestModified: bucket.latestModified,
         issueCount: bucket.issueCount ?? 0,
       })),
       ...directFiles,
@@ -329,7 +360,7 @@ export async function buildCleanupBrowse({
     facets: {
       byCategory,
       byRoot: roots.map((root) => {
-        const rootItems = rootFacetItems.filter((item) => item.rootId === root.id);
+        const rootItems = rootFacetItemsByRoot.get(root.id) ?? [];
         return {
           rootId: root.id,
           label: root.label,
@@ -479,22 +510,7 @@ export async function buildCleanupInventory({
     pageSize: normalizedPageSize,
   });
 
-  const items = (result.items ?? []).map((item) => {
-    const activeDownload = item.category === "ephemeral-download"
-      && (!downloadState?.readable
-        ? true
-        : isEntryInActiveDownload(downloadState, item.rootId, item.relativePath));
-    const blockedReason = activeDownload
-      ? (downloadState?.readable ? "这个文件属于正在下载的任务" : "读不到下载任务状态，先不动下载临时文件")
-      : null;
-    return {
-      ...item,
-      selectable: blockedReason === null,
-      blockedReason,
-      activeDownload,
-      previewable: canPreviewCleanupEntry({ name: item.name }),
-    };
-  });
+  const items = (result.items ?? []).map((item) => decorateCleanupItem(item, downloadState));
 
   const byCategoryMap = new Map((result.byCategory ?? []).map((bucket) => [bucket.id, bucket]));
   const byCategory = OUT_OF_LIBRARY_CATEGORIES.map((category) => {
@@ -646,6 +662,36 @@ export function createCleanupConfirmationStore({ now = () => Date.now(), ttlMs =
   };
 }
 
+function throwCleanupSelectionTooLarge() {
+  throw Object.assign(new Error(`一次最多准备 ${cleanupSelectionFileLimit.toLocaleString("zh-CN")} 个文件，请分批处理。`), {
+    code: "selectionTooLarge",
+    status: 422,
+  });
+}
+
+function createDirectoryRuleIndex(rules) {
+  const byRoot = new Map();
+  for (const rule of rules) {
+    const rootRules = byRoot.get(rule.rootId) ?? new Map();
+    // 与原先的稳定排序 + 取第一条一致：同一目录的首条规则生效。
+    if (!rootRules.has(rule.directory)) rootRules.set(rule.directory, rule.selected);
+    byRoot.set(rule.rootId, rootRules);
+  }
+  return byRoot;
+}
+
+function isPathSelectedByDirectoryRules(ruleIndex, rootId, relativePath) {
+  const rootRules = ruleIndex.get(rootId);
+  if (!rootRules) return false;
+  let directory = relativePath.slice(0, Math.max(0, relativePath.lastIndexOf("/")));
+  for (;;) {
+    if (rootRules.has(directory)) return rootRules.get(directory) === true;
+    if (!directory) return false;
+    const separator = directory.lastIndexOf("/");
+    directory = separator < 0 ? "" : directory.slice(0, separator);
+  }
+}
+
 /**
  * 把一个选择协议解析成具体的条目集合。
  *
@@ -685,13 +731,14 @@ export function resolveCleanupSelection({
     const allowedRoots = [...new Set(
       (Array.isArray(selection?.rootIds) ? selection.rootIds : []).filter((rootId) => rootIds.includes(rootId)),
     )];
+    const allowedRootSet = new Set(allowedRoots);
     const predicate = selection?.predicate ?? {};
     const normalizedRules = directoryRules.map((rule) => ({
       rootId: typeof rule?.rootId === "string" ? rule.rootId : "",
       directory: normalizeCleanupDirectory(rule?.directory),
       selected: rule?.selected === true,
     }));
-    if (normalizedRules.some((rule) => !allowedRoots.includes(rule.rootId) || rule.directory === null)) {
+    if (normalizedRules.some((rule) => !allowedRootSet.has(rule.rootId) || rule.directory === null)) {
       throw Object.assign(new Error("选择范围不合法。"), { code: "invalidScope", status: 400 });
     }
     const rows = store.listOutOfLibraryEntriesInScope({
@@ -701,25 +748,19 @@ export function resolveCleanupSelection({
       category: isOutOfLibraryCategoryId(predicate.category) ? predicate.category : "",
       query: normalizeCleanupQuery(predicate.query),
     });
+    const directoryRuleIndex = createDirectoryRuleIndex(normalizedRules);
     const overrides = new Map(fileOverrides.map((item) => [`${item?.rootId ?? ""}|${item?.relativePath ?? ""}`, item?.selected === true]));
     for (const item of rows) {
-      const matchingRules = normalizedRules
-        .filter((rule) => rule.rootId === item.rootId && (!rule.directory || item.relativePath.startsWith(`${rule.directory}/`)))
-        .sort((left, right) => right.directory.length - left.directory.length);
-      let selected = matchingRules[0]?.selected === true;
+      let selected = isPathSelectedByDirectoryRules(directoryRuleIndex, item.rootId, item.relativePath);
       const override = overrides.get(`${item.rootId}|${item.relativePath}`);
       if (override !== undefined) selected = override;
       if (!selected || (predicate.risk === "low" && item.selectionRisk !== "low")) continue;
       pushByKey(item.rootId, item.relativePath);
-      if (items.length > cleanupSelectionFileLimit) {
-        throw Object.assign(new Error(`一次最多准备 ${cleanupSelectionFileLimit.toLocaleString("zh-CN")} 个文件，请分批处理。`), {
-          code: "selectionTooLarge",
-          status: 422,
-        });
-      }
+      if (items.length > cleanupSelectionFileLimit) throwCleanupSelectionTooLarge();
     }
   } else if (mode === "explicit") {
     const requested = Array.isArray(selection?.items) ? selection.items : [];
+    if (requested.length > cleanupSelectionFileLimit) throwCleanupSelectionTooLarge();
     for (const requestedItem of requested) {
       if (!requestedItem || typeof requestedItem !== "object") continue;
       pushByKey(
@@ -760,7 +801,6 @@ export function resolveCleanupSelection({
       }
       if (page >= (result.pageCount ?? 1)) break;
       page += 1;
-      if (page > 5000) break;
     }
     // 「全选（当前列表）」追加进 query 选择的条目：它们在筛选条件覆盖面之外（条件覆盖到的
     // 本来就已经在上面的遍历里了），按身份逐条取行——同样要过排除项与去重。
@@ -773,29 +813,8 @@ export function resolveCleanupSelection({
     }
   }
 
-  if (items.length > cleanupSelectionFileLimit) {
-    throw Object.assign(new Error(`一次最多准备 ${cleanupSelectionFileLimit.toLocaleString("zh-CN")} 个文件，请分批处理。`), {
-      code: "selectionTooLarge",
-      status: 422,
-    });
-  }
-  return items.map((item) => {
-    const activeDownload = item.category === "ephemeral-download"
-      && (!downloadState?.readable ? true : isEntryInActiveDownload(downloadState, item.rootId, item.relativePath));
-    return {
-      rootId: item.rootId,
-      relativePath: item.relativePath,
-      name: item.name,
-      size: item.size,
-      lastModified: item.lastModified,
-      category: item.category,
-      selectionRisk: item.selectionRisk,
-      selectable: !activeDownload,
-      blockedReason: activeDownload ? "这个文件属于正在下载的任务" : null,
-      activeDownload,
-      previewable: canPreviewCleanupEntry({ name: item.name }),
-    };
-  });
+  if (items.length > cleanupSelectionFileLimit) throwCleanupSelectionTooLarge();
+  return items.map((item) => decorateCleanupItem(item, downloadState));
 }
 
 /**
@@ -870,7 +889,6 @@ export async function dedupeCleanupSelectionByRealPath(items, roots, { realpathI
  * 返回 { ok: true, absolutePath } 或 { ok: false, status, reason, message }。
  */
 export async function verifyCleanupEntry({
-  config,
   root,
   entry,
   downloadState,

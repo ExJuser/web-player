@@ -1389,7 +1389,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       const root = normalizeMediaRootsFromConfig(config).find((item) => item.id === entry.rootId);
       if (!root) return { ok: false, status: "failed", reason: "UNKNOWN_ROOT", message: "媒体库已经不在配置里。" };
       return verifyCleanupEntry({
-        config,
         root,
         entry,
         downloadState: await resolveCleanupDownloadState(config),

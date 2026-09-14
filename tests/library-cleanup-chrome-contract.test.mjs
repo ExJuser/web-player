@@ -131,9 +131,8 @@ test("「打开所在文件夹」走服务端拉起文件管理器，不让用�
   // 路径只有服务端拼得出来（browser 源媒体库的本机路径在服务端），所以必须走后端接口。
   assert.match(pageSource, /"\/api\/media-roots\/cleanup\/reveal"/);
   assert.match(pageSource, /已在文件管理器中打开所在文件夹：\$\{openedDirectory\}/);
-  // 单条失败与批量失败都要用提示条说清楚，不能只成功时回话。
+  // 失败也要用提示条说清楚，不能只成功时回话。
   assert.match(pageSource, /error instanceof Error \? error\.message : "打开所在文件夹失败。"/);
-  assert.match(pageSource, /已打开 \$\{opened\} 个，失败 \$\{failures\.length\} 个/);
 
   // 三个入口（清单行 / 试看面板 / 结果面板失败项）都要有定位按钮，复制路径降为兜底。
   assert.match(listSource, /className="text-button library-cleanup-reveal-button"/);
@@ -143,7 +142,6 @@ test("「打开所在文件夹」走服务端拉起文件管理器，不让用�
 
   // 没有本机路径的媒体库要能说清为什么不能打开（灰掉 + title），不能只是点不动。
   assert.match(coreSource, /这个媒体库没有配置本机路径，无法打开所在文件夹/);
-  assert.match(sectionSource, /这些媒体库都没有配置本机路径，无法打开所在文件夹/);
   assert.doesNotMatch(pageSource, /alert\(/, "禁用原生 alert");
 
   // 服务端要用系统文件管理器定位，并且把路径当单个参数传（不走 shell）。
@@ -198,6 +196,11 @@ test("清单行单击勾选并就地预览，双击打开放大预览", () => {
   assert.match(previewSource, /handledZoomRequestRef\.current = zoomRequest;\s*if \(item\) setIsZoomed\(true\)/);
 });
 
+test("目录浏览请求会传递多媒体库筛选，不会只让旧清单接口生效", () => {
+  assert.match(pageSource, /for \(const rootId of filter\.rootIds\) params\.append\("filterRootId", rootId\);/);
+  assert.equal((pageSource.match(/params\.append\("filterRootId", rootId\)/g) ?? []).length, 1);
+});
+
 test("预览画面区吃满面板高度，并提供整屏放大", () => {
   // 以前画面区写死 240px，右侧一列本来就窄，图/视频被压得看不清楚。
   assert.doesNotMatch(cleanupStyles, /\.library-cleanup-preview-(image|video)[^}]*240px/s, "不要再给媒体写死高度");
@@ -233,8 +236,8 @@ test("清单 / 预览可拖拽分栏：宽度走 CSS 变量，窄屏隐藏分隔
   assert.match(cleanupStyles, /@media \(max-width: 1080px\)\s*\{[\s\S]*?\.library-cleanup-content\s*\{[^}]*row-gap:\s*12px;[^}]*\}/);
 });
 
-test("预览面板两个动作按钮均分一行并居中", () => {
+test("预览面板的动作按钮均分一行并居中", () => {
   assert.match(cleanupStyles, /\.library-cleanup-preview-actions\s*\{[^}]*justify-content:\s*center;[^}]*\}/s);
-  assert.match(cleanupStyles, /\.library-cleanup-preview-actions > button\s*\{[^}]*flex:\s*1 1 0;[^}]*\}/s);
+  assert.match(cleanupStyles, /\.library-cleanup-preview-actions > button,[\s\S]*?\.library-cleanup-preview-row-actions > button\s*\{[^}]*flex:\s*1 1 0;[^}]*\}/s);
   assert.match(previewSource, /<div className="library-cleanup-preview-actions">/);
 });

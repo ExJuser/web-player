@@ -119,6 +119,11 @@ let consoleState: CleanupConsoleState = {
   phase: idleSnapshot.phase,
 };
 
+function hasSameValues<T extends Record<string, unknown>>(left: T, right: T): boolean {
+  const keys = Object.keys(left) as Array<keyof T>;
+  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
+}
+
 function refreshConsoleState() {
   const next = {
     phase: snapshot.phase,
@@ -133,21 +138,7 @@ function refreshConsoleState() {
     canUseDirectory: inventoryState.canUseDirectory,
     canOpenDirectory: inventoryState.canOpenDirectory,
   };
-  if (
-    next.phase === consoleState.phase
-    && next.isStale === consoleState.isStale
-    && next.suggestedCount === consoleState.suggestedCount
-    && next.failedCount === consoleState.failedCount
-    && next.pageSelectableCount === consoleState.pageSelectableCount
-    && next.pagePendingCount === consoleState.pagePendingCount
-    && next.canGoBack === consoleState.canGoBack
-    && next.canGoForward === consoleState.canGoForward
-    && next.canGoUp === consoleState.canGoUp
-    && next.canUseDirectory === consoleState.canUseDirectory
-    && next.canOpenDirectory === consoleState.canOpenDirectory
-  ) {
-    return false;
-  }
+  if (hasSameValues(next, consoleState)) return false;
   consoleState = next;
   return true;
 }
@@ -186,20 +177,7 @@ export function getCleanupConsoleState(): CleanupConsoleState {
 
 export function setCleanupInventoryState(patch: Partial<typeof emptyInventoryState>) {
   const next = { ...inventoryState, ...patch };
-  if (
-    next.isStale === inventoryState.isStale
-    && next.suggestedCount === inventoryState.suggestedCount
-    && next.failedCount === inventoryState.failedCount
-    && next.pageSelectableCount === inventoryState.pageSelectableCount
-    && next.pagePendingCount === inventoryState.pagePendingCount
-    && next.canGoBack === inventoryState.canGoBack
-    && next.canGoForward === inventoryState.canGoForward
-    && next.canGoUp === inventoryState.canGoUp
-    && next.canUseDirectory === inventoryState.canUseDirectory
-    && next.canOpenDirectory === inventoryState.canOpenDirectory
-  ) {
-    return;
-  }
+  if (hasSameValues(next, inventoryState)) return;
   inventoryState = next;
   refreshConsoleState();
   consoleListeners.forEach((listener) => listener());

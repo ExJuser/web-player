@@ -115,6 +115,13 @@ test("白名单小视频是未知小视频，真短片不会被自动建议", ()
   assert.equal(entry.selectionRisk, "medium");
 });
 
+test("重叠扩展名保留分类优先级：ogg 先按媒体库视频处理", () => {
+  assert.deepEqual(
+    classifyOutOfLibraryEntry({ name: "clip.ogg", relativePath: "show/clip.ogg", size: 1024 }),
+    { category: "small-unknown", selectionRisk: "medium" },
+  );
+});
+
 test("未支持视频后缀单独成类", () => {
   for (const name of ["movie.rmvb", "clip.ts", "old.vob", "disc.iso", "x.divx"]) {
     assert.equal(

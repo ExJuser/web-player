@@ -129,7 +129,7 @@ export function LibraryCleanupActionBar({
                   title={selectPageDisabledReason ?? "把当前已加载的文件加入已选（追加，不清空已有选择）"}
                   onClick={onSelectPage}
                 >
-                  已加载内容
+                  全选（当前列表）
                 </button>
                 <button className="secondary-button" type="button" title="选择当前筛选结果" onClick={onSelectFiltered}>
                   当前筛选

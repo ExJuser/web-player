@@ -1,12 +1,17 @@
 import type { DanmakuPreferences, PlaybackMode, PlayerPreferences, PlaylistSortMode, ShortcutAction, ShortcutMap } from "./playerTypes";
+import {
+  CLEANUP_IGNORED_VIDEO_BASENAMES,
+  CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES,
+  CLEANUP_VIDEO_EXTENSIONS,
+} from "./libraryCleanupCore.mjs";
 
-export const VIDEO_EXTENSIONS = new Set([".mp4", ".webm", ".ogg", ".mov", ".m4v", ".mkv", ".wmv", ".avi", ".flv"]);
+export const VIDEO_EXTENSIONS = new Set(CLEANUP_VIDEO_EXTENSIONS);
 export const SUBTITLE_EXTENSIONS = new Set([".srt", ".vtt"]);
 export const PHOTO_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
 // PlayerDataStore 的持久化版本；服务端 sqliteStorage.mjs 的 playerStoreVersion 必须与其保持一致。
 export const playerDataStoreVersion = 6;
-export const MIN_LOCAL_VIDEO_SIZE_BYTES = 50 * 1024 * 1024;
-export const IGNORED_VIDEO_BASENAMES = new Set(["theme_video", "trailer"]);
+export const MIN_LOCAL_VIDEO_SIZE_BYTES = CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES;
+export const IGNORED_VIDEO_BASENAMES = new Set(CLEANUP_IGNORED_VIDEO_BASENAMES);
 export const PROGRESS_FILE_NAME = ".local-web-player-progress.json";
 export const RECENT_FOLDER_DB_NAME = "local-web-player";
 export const RECENT_FOLDER_STORE_NAME = "handles";
