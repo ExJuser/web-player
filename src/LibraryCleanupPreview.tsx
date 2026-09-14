@@ -256,17 +256,17 @@ export function LibraryCleanupPreview({ item, zoomRequest, absolutePath, onCopyP
             复制路径留作兜底：媒体库没有本机路径时只有它能用。 */}
         <div className="library-cleanup-preview-row-actions">
           <button
-            className="text-button library-cleanup-reveal-button"
+            className="secondary-button"
             type="button"
             disabled={!canReveal}
             title={revealDisabledReason ?? `在文件管理器中打开所在文件夹：${absolutePath || item.relativePath}`}
             onClick={() => onRevealInFolder({ rootId: item.rootId, relativePath: item.relativePath })}
           >
             <FolderOpen size={15} />
-            打开所在文件夹
+            打开文件夹
           </button>
           <button
-            className="text-button library-cleanup-preview-copy"
+            className="secondary-button"
             type="button"
             onClick={() => onCopyPath({ rootId: item.rootId, relativePath: item.relativePath })}
           >

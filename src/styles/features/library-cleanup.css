@@ -815,32 +815,25 @@
   word-break: break-all;
 }
 
-/* 两个动作均分一行并居中：既不靠左堆一起，也不一个宽一个窄。 */
+/* 三个预览动作保持同一行、等宽排列，并统一使用盒状次级按钮。 */
 .library-cleanup-preview-actions {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-wrap: nowrap;
   gap: 8px;
 }
 
-.library-cleanup-preview-actions > button {
+.library-cleanup-preview-actions > button,
+.library-cleanup-preview-row-actions > button {
   flex: 1 1 0;
   min-width: 0;
+  padding-inline: 8px;
+  gap: 6px;
+  font-size: 12px;
 }
 
-/* 「打开所在文件夹 / 复制路径」是同一行里的两个文字动作：
-   主入口（打开）在前、兜底（复制）在后，一起居中，不各自占满一整行。 */
+/* 只展开布局盒，让两个后续动作与「放大预览」成为同级 flex 项。 */
 .library-cleanup-preview-row-actions {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.library-cleanup-preview-copy {
-  flex: none;
+  display: contents;
 }
 
 /* 放大预览浮层：整屏按原比例显示，图看细节、视频照常播。 */
