@@ -4,6 +4,7 @@ import { FileQuestion, Folder, HardDrive } from "lucide-react";
 import { LibraryCleanupInfiniteLoader } from "./LibraryCleanupInfiniteLoader";
 import { cleanupCategoryLabel, formatCleanupBytes, formatCleanupCount, formatCleanupTimestamp, type CleanupBrowseNode, type CleanupDirectoryNode, type CleanupItem } from "./libraryCleanup";
 import type { CleanupLocation } from "./libraryCleanupLocation";
+import { useCleanupVirtualRows } from "./useCleanupVirtualRows";
 
 type Props = {
   nodes: CleanupBrowseNode[];
@@ -11,6 +12,7 @@ type Props = {
   isLoadingMore: boolean;
   loadMoreError: string | null;
   hasMore: boolean;
+  resetKey: string;
   total: number;
   previewKey: string | null;
   isItemSelected: (item: CleanupItem) => boolean;
@@ -43,11 +45,20 @@ function isFileRowControlTarget(target: EventTarget | null): boolean {
 }
 
 export function LibraryCleanupBrowser(props: Props) {
+  const virtual = useCleanupVirtualRows({
+    count: props.nodes.length,
+    resetKey: props.resetKey,
+    hasMore: props.hasMore,
+    isLoadingMore: props.isLoadingMore,
+    loadMoreError: props.loadMoreError,
+    onLoadMore: props.onLoadMore,
+  });
   if (!props.total) return <div className="library-cleanup-list"><div className="empty-list compact">{props.isLoading ? "正在加载目录…" : "当前位置没有匹配的库外文件。"}</div></div>;
   return (
     <div className="library-cleanup-list">
-      <div className="library-cleanup-rows" role="list" aria-label="库外文件目录内容">
-        {props.nodes.map((node) => {
+      <div ref={virtual.scrollRef} className="library-cleanup-rows is-browser" role="list" aria-label="库外文件目录内容" onScroll={virtual.onScroll}>
+        <div className="library-cleanup-virtual-spacer" style={{ height: virtual.paddingTop }} role="presentation" />
+        {props.nodes.slice(virtual.start, virtual.end).map((node) => {
           if (node.kind === "root") return (
             <button key={node.rootId} type="button" className="library-cleanup-browser-row library-cleanup-root-row" onClick={() => props.onNavigate({ kind: "directory", rootId: node.rootId, directory: "" })}>
               <HardDrive size={20} />
@@ -107,6 +118,7 @@ export function LibraryCleanupBrowser(props: Props) {
             </div>
           );
         })}
+        <div className="library-cleanup-virtual-spacer" style={{ height: virtual.paddingBottom }} role="presentation" />
         <LibraryCleanupInfiniteLoader
           loaded={props.nodes.length}
           total={props.total}

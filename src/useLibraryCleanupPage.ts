@@ -194,6 +194,7 @@ export function useLibraryCleanupPage(options: {
   const [previewItem, setPreviewItem] = useState<CleanupItem | null>(null);
   const requestSeq = useRef(0);
   const browseRequestSeq = useRef(0);
+  const browseAbortRef = useRef<AbortController | null>(null);
   const loadMorePendingRef = useRef(false);
   const selectionRevision = useRef(0);
   const inventoryRef = useRef<CleanupInventory | null>(null);
@@ -213,6 +214,9 @@ export function useLibraryCleanupPage(options: {
     targetPage: number,
     { append = false }: { append?: boolean } = {},
   ) => {
+    browseAbortRef.current?.abort();
+    const abortController = new AbortController();
+    browseAbortRef.current = abortController;
     const seq = browseRequestSeq.current + 1;
     browseRequestSeq.current = seq;
     if (append) {
@@ -228,6 +232,7 @@ export function useLibraryCleanupPage(options: {
     try {
       const response = await fetchLocalJson<CleanupBrowseResponse>(
         createBrowseQuery(targetLocation, targetView, targetFilter, targetPage, cleanupLazyBatchSize),
+        { signal: abortController.signal },
       );
       if (browseRequestSeq.current !== seq) return null;
       setBrowse((previous) => {
@@ -267,12 +272,15 @@ export function useLibraryCleanupPage(options: {
       return null;
     } finally {
       if (browseRequestSeq.current === seq) {
+        if (browseAbortRef.current === abortController) browseAbortRef.current = null;
         loadMorePendingRef.current = false;
         if (append) setIsLoadingMore(false);
         else setIsLoading(false);
       }
     }
   }, []);
+
+  useEffect(() => () => browseAbortRef.current?.abort(), []);
 
   const loadInventory = useCallback(async (targetFilter: CleanupFilter, targetPage: number, targetPageSize: number, { silent = false } = {}) => {
     const seq = requestSeq.current + 1;
@@ -997,7 +1005,7 @@ export function useLibraryCleanupPage(options: {
     isDirectorySelected,
     isDirectoryIndeterminate,
     actions: {
-      load: () => { void loadInventory(filter, 1, cleanupLazyBatchSize); void loadBrowse(location, view, filter, 1); },
+      load: () => { void loadInventory(filter, 1, cleanupLazyBatchSize, { silent: true }); void loadBrowse(location, view, filter, 1); },
       rescan,
       setFilter,
       loadNextPage,

@@ -11,6 +11,7 @@ import {
   type CleanupItem,
 } from "./libraryCleanup";
 import type { CleanupRootSummary } from "./libraryCleanup";
+import { useCleanupVirtualRows } from "./useCleanupVirtualRows";
 
 type LibraryCleanupListProps = {
   items: CleanupItem[];
@@ -20,6 +21,7 @@ type LibraryCleanupListProps = {
   isLoadingMore: boolean;
   loadMoreError: string | null;
   hasMore: boolean;
+  resetKey: string;
   total: number;
   previewKey: string | null;
   /** 行的勾选状态由选择判定器统一决定：显式选择、条件覆盖、追加进来的条目都算选中。 */
@@ -57,6 +59,7 @@ export function LibraryCleanupList({
   isLoadingMore,
   loadMoreError,
   hasMore,
+  resetKey,
   total,
   previewKey,
   isItemSelected,
@@ -69,6 +72,14 @@ export function LibraryCleanupList({
 }: LibraryCleanupListProps) {
   const rootLabels = new Map(byRoot.map((root) => [root.rootId, root.label]));
   const rootServerPaths = new Map(byRoot.map((root) => [root.rootId, root.serverPath ?? ""]));
+  const virtual = useCleanupVirtualRows({
+    count: items.length,
+    resetKey,
+    hasMore,
+    isLoadingMore,
+    loadMoreError,
+    onLoadMore,
+  });
 
   if (!total) {
     return (
@@ -82,8 +93,9 @@ export function LibraryCleanupList({
 
   return (
     <div className="library-cleanup-list">
-      <div className="library-cleanup-rows" role="table" aria-label="库外文件清单">
-        {items.map((item) => {
+      <div ref={virtual.scrollRef} className="library-cleanup-rows is-list" role="table" aria-label="库外文件清单" onScroll={virtual.onScroll}>
+        <div className="library-cleanup-virtual-spacer" style={{ height: virtual.paddingTop }} role="presentation" />
+        {items.slice(virtual.start, virtual.end).map((item) => {
           const key = itemKey(item);
           const selected = isItemSelected(item);
           // 悬浮提示给的是磁盘完整路径：用户拿到它就能在文件管理器里定位这个文件。
@@ -165,6 +177,7 @@ export function LibraryCleanupList({
             </div>
           );
         })}
+        <div className="library-cleanup-virtual-spacer" style={{ height: virtual.paddingBottom }} role="presentation" />
         <LibraryCleanupInfiniteLoader
           loaded={items.length}
           total={total}

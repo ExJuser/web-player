@@ -193,6 +193,7 @@ export function LibraryCleanupSection({
   const scopedRootSummary = location.kind === "directory"
     ? (browse?.facets.byRoot ?? summary?.byRoot ?? []).filter((root) => root.rootId === location.rootId)
     : browse?.facets.byRoot ?? summary?.byRoot ?? [];
+  const listResetKey = useMemo(() => JSON.stringify({ location, view, filter }), [filter, location, view]);
 
   const readinessNotice = useMemo(() => {
     if (!inventory) return null;
@@ -231,7 +232,7 @@ export function LibraryCleanupSection({
             （分类名、风险提示与确认弹窗已经把「会删什么、不会删什么」说清楚了）。 */}
         <h1>库外文件清理</h1>
         <div className="library-cleanup-head-actions">
-          <button className="secondary-button" type="button" disabled={isLoading} onClick={actions.load}>
+          <button className="secondary-button" type="button" disabled={isLoading || isLoadingMore} onClick={actions.load}>
             <RefreshCw size={16} className={isLoading ? "spin-icon" : undefined} />
             刷新清单
           </button>
@@ -359,6 +360,7 @@ export function LibraryCleanupSection({
               isLoadingMore={isLoadingMore}
               loadMoreError={loadMoreError}
               hasMore={hasMore}
+              resetKey={listResetKey}
               total={browse.page.totalNodes}
               previewKey={previewKey}
               isItemSelected={controller.isItemSelected}
@@ -380,6 +382,7 @@ export function LibraryCleanupSection({
               isLoadingMore={isLoadingMore}
               loadMoreError={loadMoreError}
               hasMore={hasMore}
+              resetKey={listResetKey}
               total={browse?.page.totalNodes ?? inventory?.page.total ?? 0}
               previewKey={previewKey}
               isItemSelected={controller.isItemSelected}

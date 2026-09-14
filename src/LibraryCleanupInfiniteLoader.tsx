@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { LoaderCircle } from "lucide-react";
 
 import { formatCleanupCount } from "./libraryCleanup";
@@ -13,21 +12,8 @@ type Props = {
 };
 
 export function LibraryCleanupInfiniteLoader({ loaded, total, hasMore, isLoading, error, onLoadMore }: Props) {
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    const scrollRoot = sentinel?.parentElement;
-    if (!sentinel || !scrollRoot || !hasMore || isLoading || error) return undefined;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) onLoadMore();
-    }, { root: scrollRoot, rootMargin: "0px 0px 240px", threshold: 0 });
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [error, hasMore, isLoading, onLoadMore]);
-
   return (
-    <div ref={sentinelRef} className="library-cleanup-infinite-loader" aria-live="polite">
+    <div className="library-cleanup-infinite-loader" aria-live="polite">
       {error ? (
         <>
           <span title={error}>继续加载失败：{error}</span>
