@@ -8539,6 +8539,11 @@ export default function App() {
       showCleanupView();
       window.setTimeout(() => getCleanupConsoleActions()?.selectSuggested(), 0);
     },
+    selectCleanupPage: () => {
+      // 同一口径：先到清单页，再让页面把当前这一页**追加**进已选（不替换已有选择）。
+      showCleanupView();
+      window.setTimeout(() => getCleanupConsoleActions()?.selectPage(), 0);
+    },
   };
   const appCommands = createAppCommands(commandContext);
 

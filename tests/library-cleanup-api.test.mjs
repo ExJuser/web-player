@@ -144,6 +144,53 @@ test("端到端：列出 → prepare → 删除 → 清单收敛", async (t) => 
   assert.equal(after.summary.count, 1);
 });
 
+test("query 选择里的追加项与条件结果取并集，排除项仍然优先", async (t) => {
+  const { mediaRootPath, store } = await createIsolatedRoot(t);
+  await writeEntryFile(mediaRootPath, "show/fanart.jpg", "art");
+  await writeEntryFile(mediaRootPath, "show/extra.rar", "archive");
+  await writeEntryFile(mediaRootPath, "show/skip.rar", "archive");
+  await commitInventory(store, mediaRootPath, "root", ["show/fanart.jpg", "show/extra.rar", "show/skip.rar"], {
+    categoryOf: (relativePath) => (relativePath.endsWith(".jpg") ? "metadata-material" : "archive"),
+  });
+  const commits = store.loadMediaScanRootCommits();
+  const downloadState = { readable: true, activePaths: [], rootPathById: new Map([["root", mediaRootPath]]) };
+
+  const selection = resolveCleanupSelection({
+    store,
+    commits,
+    rootIds: ["root"],
+    downloadState,
+    selection: {
+      mode: "query",
+      filter: { category: "metadata-material", rootIds: [], query: "", sort: "size-desc" },
+      excluded: [{ rootId: "root", relativePath: "show/skip.rar" }],
+      included: [
+        { rootId: "root", relativePath: "show/extra.rar" },
+        // 排除项不会被追加项救回来（客户端取消过的行必须保持取消）
+        { rootId: "root", relativePath: "show/skip.rar" },
+        // 清单里没有的行（文件已消失 / 伪造身份）直接忽略
+        { rootId: "root", relativePath: "show/ghost.rar" },
+      ],
+    },
+  });
+  assert.deepEqual(
+    selection.map((item) => item.relativePath),
+    ["show/fanart.jpg", "show/extra.rar"],
+    "条件命中 + 追加项，排除项和幽灵项都不进来",
+  );
+  assert.equal(summarizeCleanupSelection(selection).count, 2);
+
+  // 旧客户端（没有 included 字段）仍然照常工作
+  const legacy = resolveCleanupSelection({
+    store,
+    commits,
+    rootIds: ["root"],
+    downloadState,
+    selection: { mode: "query", filter: { category: "", rootIds: [], query: "", sort: "size-desc" }, excluded: [] },
+  });
+  assert.equal(legacy.length, 3);
+});
+
 test("拒绝受保护文件：库内影片、在用封面、.nfo、.srt", async (t) => {
   const { mediaRootPath, store } = await createIsolatedRoot(t);
   // 真库内影片必须是 ≥50 MiB 的白名单视频：小文件本来就该进清理清单。

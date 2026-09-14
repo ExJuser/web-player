@@ -15,6 +15,31 @@ const apiSource = await readFile(new URL("../server/playerDataApiPlugin.mjs", im
 const serverSource = await readFile(new URL("../server/libraryCleanup.mjs", import.meta.url), "utf8");
 const revealSource = await readFile(new URL("../server/fileManagerReveal.mjs", import.meta.url), "utf8");
 const cleanupStyles = await readFile(new URL("../src/styles/features/library-cleanup.css", import.meta.url), "utf8");
+const registrySource = await readFile(new URL("../src/commandRegistry.ts", import.meta.url), "utf8");
+
+test("「全选（当前列表）」是追加语义，一条都没新增时给出禁用原因", () => {
+  // 按钮就在动作条里，标签与用户点得到的东西一致。
+  assert.match(actionBarSource, /全选（当前列表）/);
+  assert.match(actionBarSource, /title=\{selectPageDisabledReason \?\? /, "禁用原因要说清是「没有可选项」还是「都已经在已选里」");
+  assert.match(actionBarSource, /onClick=\{onSelectPage\}/);
+
+  // 页面侧必须走 appendCleanupPageSelection：它不是「选择当前筛选结果」（那个是替换语义的 query 选择），
+  // 也不能顺手 clearSelection，否则翻页后会把手动勾的全部清掉。
+  assert.match(pageSource, /setSelection\(\(previous\) => appendCleanupPageSelection\(previous, pageItems\)\.selection\)/);
+  assert.match(pageSource, /pendingSelectPageRef/, "命令面板可能在清单到手前调用它：要记住并补一次，不能点了一个「全选」毫无反应");
+  assert.match(coreSource, /export function appendCleanupPageSelection/);
+  assert.match(coreSource, /included: \[\.\.\.previous\.included, \.\.\.identities\]/, "追加到条件选择上要落在 included 里");
+  assert.match(sectionSource, /onSelectPage=\{actions\.selectPage\}/);
+  assert.match(sectionSource, /selectPageDisabledReason=\{controller\.selectPageDisabledReason\}/);
+
+  // 追加项要真的发给服务端（服务端取并集），不能只改了客户端状态。
+  assert.match(pageSource, /included: current\.included\.map\(describeIdentity\)/);
+  assert.match(serverSource, /Array\.isArray\(selection\?\.included\) \? selection\.included : \[\]/);
+
+  // 新入口同时注册到命令面板，并按状态给 disabledReason。
+  assert.match(registrySource, /id: "cleanup\.selectPage"/);
+  assert.match(registrySource, /cleanupSelectPageDisabledReason\(/);
+});
 
 test("清理页头不再自己放「返回首页」——整页视图的回家入口由顶栏统一提供", () => {
   const headerStart = sectionSource.indexOf('<header className="library-cleanup-head">');

@@ -18,8 +18,11 @@ type LibraryCleanupActionBarProps = {
   deleteDisabledReason: string | undefined;
   /** 「打开所选文件的所在文件夹」不可用时的原因（选中项都来自没有本机路径的媒体库）。 */
   revealDisabledReason?: string;
+  /** 「全选（当前列表）」不可用时的原因（这一页没有可选项，或都已经在已选里）。 */
+  selectPageDisabledReason?: string;
   progress: CleanupTaskProgress | null;
   onOpenConfirm: () => void;
+  onSelectPage: () => void;
   onSelectFiltered: () => void;
   onSelectSuggested: () => void;
   onClearSelection: () => void;
@@ -38,8 +41,10 @@ export function LibraryCleanupActionBar({
   canDelete,
   deleteDisabledReason,
   revealDisabledReason,
+  selectPageDisabledReason,
   progress,
   onOpenConfirm,
+  onSelectPage,
   onSelectFiltered,
   onSelectSuggested,
   onClearSelection,
@@ -116,6 +121,17 @@ export function LibraryCleanupActionBar({
           <>
             <button className="secondary-button" type="button" disabled={selectedCount === 0} onClick={onClearSelection}>
               清空选择
+            </button>
+            {/* 「全选（当前列表）」是**追加**语义：只把当前这一页可选的条目并进已选，
+                翻页后再点一次继续累积，不会把之前手动勾的或按条件选的清掉。 */}
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={Boolean(selectPageDisabledReason)}
+              title={selectPageDisabledReason ?? "把当前列表这一页的文件加入已选（追加，不清空已有选择）"}
+              onClick={onSelectPage}
+            >
+              全选（当前列表）
             </button>
             <button className="secondary-button" type="button" onClick={onSelectSuggested}>
               选择低风险项

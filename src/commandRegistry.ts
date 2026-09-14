@@ -3,6 +3,7 @@ import type { AppTheme } from "./appBrowserUtils";
 import type { AppCommand } from "./commandTypes";
 import type { IdleChannelController } from "./useIdleChannelController";
 import type { CastEnhancementMode } from "./casting/castTypes";
+import { cleanupSelectPageDisabledReason } from "./libraryCleanup";
 import {
   holdRates,
   playbackModeOptions,
@@ -191,12 +192,18 @@ export type CommandRegistryContext = {
     isStale: boolean;
     suggestedCount: number;
     failedCount: number;
+    /** 当前清单页可勾选的条目数；页面没打开过时为 0。 */
+    pageSelectableCount: number;
+    /** 当前页还没进已选的条目数：为 0 表示「全选（当前列表）」点了也没有新增。 */
+    pagePendingCount: number;
   };
   pauseCleanup: () => void;
   resumeCleanup: () => void;
   cancelCleanup: () => void;
   retryCleanupFailed: () => void;
   selectCleanupSuggested: () => void;
+  /** 「全选（当前列表）」：把当前页可选条目追加进已选。 */
+  selectCleanupPage: () => void;
 };
 
 const needsVideoReason = "先打开一部影片";
@@ -731,6 +738,20 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     keywords: ["cleanup", "retry", "chongshi", "shibai", "qingli"],
     disabledReason: context.cleanupState.failedCount > 0 ? undefined : "没有失败项",
     run: () => context.retryCleanupFailed(),
+  });
+  add({
+    id: "cleanup.selectPage",
+    title: "清理 · 全选当前列表（追加）",
+    group: "系统",
+    keywords: ["cleanup", "select all", "quanxuan", "dangqianliebiao", "zhui jia", "qingli", "全选", "追加"],
+    // 禁用原因与页面按钮共用同一份口径：说得不一样会让用户以为是两个功能。
+    disabledReason: context.cleanupState.isStale
+      ? "清单已过期，请先重新扫描媒体库"
+      : cleanupSelectPageDisabledReason({
+          pageSelectableCount: context.cleanupState.pageSelectableCount,
+          pagePendingCount: context.cleanupState.pagePendingCount,
+        }),
+    run: () => context.selectCleanupPage(),
   });
   add({
     id: "cleanup.selectSuggested",

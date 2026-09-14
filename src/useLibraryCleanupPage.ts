@@ -9,16 +9,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchLocalJson, readLocalApiStream } from "./localApiClient";
 import {
-  applyExplicitCleanupToggle,
+  appendCleanupPageSelection,
+  applyCleanupItemToggle,
   cleanupPageSizeOptions,
   cleanupPaginationBounds,
+  cleanupSelectPageDisabledReason,
   cleanupTriggerDisabledReason,
+  createCleanupSelectionMatcher,
   createQueryCleanupSelection,
   createSuggestedCleanupSelection,
   defaultCleanupFilter,
   formatCleanupBytes,
   formatCleanupCount,
-  isCleanupItemSelected,
   joinCleanupAbsolutePath,
   revealCleanupBatchLimit,
   type CleanupFilter,
@@ -117,6 +119,8 @@ export type CleanupPageState = {
 export type LibraryCleanupPageController = CleanupPageState & {
   canDelete: boolean;
   deleteDisabledReason: string | undefined;
+  /** 「全选（当前列表）」不可用的原因（这一页没有可选项，或都已经在已选里）。 */
+  selectPageDisabledReason: string | undefined;
   isScanning: boolean;
   previewItem: CleanupItem | null;
   actions: CleanupPageActions;
@@ -286,8 +290,30 @@ export function useLibraryCleanupPage(options: {
   }, []);
 
   const toggleItem = useCallback((item: CleanupItem, selected: boolean) => {
-    setSelection((previous) => applyExplicitCleanupToggle(previous, item, selected));
+    setSelection((previous) => applyCleanupItemToggle(previous, item, selected));
   }, []);
+
+  // 「全选（当前列表）」：把这一页可选的条目**追加**进已选（翻页后再点一次继续累积），
+  // 不清空已有选择——不管它是逐行勾的还是按条件选的。清单用 ref 读，回调因此保持稳定。
+  const pendingSelectPageRef = useRef(false);
+  const selectPage = useCallback(() => {
+    const pageItems = inventoryRef.current?.items ?? [];
+    if (!inventoryRef.current) {
+      // 命令面板可以在"刚导航到清理页、清单还没到手"时调用它：这时没有任何条目可加，
+      // 先记下来，清单到手后补一次，不能点了一个「全选」却毫无反应。
+      pendingSelectPageRef.current = true;
+      return;
+    }
+    pendingSelectPageRef.current = false;
+    setSelection((previous) => appendCleanupPageSelection(previous, pageItems).selection);
+  }, []);
+
+  // 补上「清单还没到手时点下的全选」：只在首屏清单到达后补一次（空清单补一次也无害）。
+  useEffect(() => {
+    if (!pendingSelectPageRef.current || !inventory) return;
+    pendingSelectPageRef.current = false;
+    setSelection((previous) => appendCleanupPageSelection(previous, inventory.items).selection);
+  }, [inventory]);
 
   const selectFiltered = useCallback(() => {
     setSelection(createQueryCleanupSelection(filter));
@@ -304,10 +330,16 @@ export function useLibraryCleanupPage(options: {
   const describeSelection = useCallback((current: CleanupSelectionState) => {
     if (!current) return null;
     if (current.mode === "query") {
+      const describeIdentity = (item: CleanupItemIdentity) => ({
+        rootId: item.rootId,
+        relativePath: item.relativePath,
+      });
       return {
         mode: "query" as const,
         filter: current.filter,
         excluded: current.excluded.map((item) => ({ rootId: item.rootId, relativePath: item.relativePath })),
+        // 「全选（当前列表）」追加进来的条目：服务端把条件结果与它们取并集。
+        included: current.included.map(describeIdentity),
       };
     }
     return {
@@ -653,10 +685,24 @@ export function useLibraryCleanupPage(options: {
     [inventory?.page.total, page, pageSize],
   );
 
-  const isItemSelected = useCallback(
-    (item: CleanupItem) => selection?.mode === "explicit" && isCleanupItemSelected(selection.items, item),
-    [selection],
+  // 当前页的「全选」预演：这一页还有几条没进已选、点了会不会真的新增。
+  // 预演与真正执行共用同一个 appendCleanupPageSelection，数字不会两处各算一遍。
+  const pageItems = inventory?.items ?? [];
+  const pageSelectionAppend = useMemo(
+    () => appendCleanupPageSelection(selection, pageItems),
+    // pageItems 就是 inventory.items：按引用缓存，避免每渲染重算一遍。
+    [pageItems, selection],
   );
+  const pageSelectableCount = useMemo(() => pageItems.filter((item) => item.selectable).length, [pageItems]);
+  const selectPageDisabledReason = cleanupSelectPageDisabledReason({
+    pageSelectableCount,
+    pagePendingCount: pageSelectionAppend.added.length,
+  });
+
+  // 行的勾选状态统一走选择判定器：显式选择、条件覆盖、以及「全选（当前列表）」追加进来的
+  // 条目都算选中，用户看到的就是真正会删的东西。
+  const selectionMatcher = useMemo(() => createCleanupSelectionMatcher(selection), [selection]);
+  const isItemSelected = useCallback((item: CleanupItem) => selectionMatcher(item), [selectionMatcher]);
 
   // 把清单相关的计数挂到 App 级：命令面板/后台任务卡片在页面卸载后也要能给出 disabledReason。
   useEffect(() => {
@@ -664,8 +710,16 @@ export function useLibraryCleanupPage(options: {
       isStale: inventory?.isStale === true,
       suggestedCount: inventory?.summary.suggested.count ?? 0,
       failedCount: result?.failedItems.length ?? 0,
+      pageSelectableCount,
+      pagePendingCount: pageSelectionAppend.added.length,
     });
-  }, [inventory?.isStale, inventory?.summary.suggested.count, result?.failedItems.length]);
+  }, [
+    inventory?.isStale,
+    inventory?.summary.suggested.count,
+    pageSelectableCount,
+    pageSelectionAppend.added.length,
+    result?.failedItems.length,
+  ]);
 
   useEffect(() => {
     registerCleanupConsoleActions({
@@ -675,9 +729,10 @@ export function useLibraryCleanupPage(options: {
       retryFailed: () => { void retryFailed(); },
       rescan: () => { void rescan(); },
       selectSuggested,
+      selectPage,
     });
     return () => registerCleanupConsoleActions(null);
-  }, [cancel, pause, rescan, retryFailed, resume, selectSuggested]);
+  }, [cancel, pause, rescan, retryFailed, resume, selectPage, selectSuggested]);
 
   return {
     phase,
@@ -701,6 +756,7 @@ export function useLibraryCleanupPage(options: {
     result,
     canDelete,
     deleteDisabledReason,
+    selectPageDisabledReason,
     isScanning,
     previewItem,
     isItemSelected,
@@ -711,6 +767,7 @@ export function useLibraryCleanupPage(options: {
       setPage,
       setPageSize: (next: number) => { setPageSize(next); setPage(1); },
       toggleItem,
+      selectPage,
       selectFiltered,
       selectSuggested,
       clearSelection,

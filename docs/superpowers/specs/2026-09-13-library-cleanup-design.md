@@ -385,14 +385,15 @@ useLibraryCleanupPage(): {
   selectedSummary: { count; bytes };
   progress: { done; total; deletedBytes; failedCount; current } | null;
   result: { deleted; missing; failed; failedItems } | null;
-  actions: { load, rescan, setFilter, toggleItem, selectFiltered, selectSuggested, clearSelection,
+  actions: { load, rescan, setFilter, toggleItem, selectPage, selectFiltered, selectSuggested, clearSelection,
              startDelete, pause, resume, cancel, retryFailed, copyPath };
 }
 ```
 
 规则:
 
-- 显式选择项按 `${rootId}|${relativePath}|${size}|${mtime}` 身份键保留;查询选择保存筛选条件与排除键,跨页统计以 `/cleanup/prepare` 返回值为准;
+- 显式选择项按 `${rootId}|${relativePath}|${size}|${mtime}` 身份键保留;查询选择保存筛选条件、排除键(`excluded`)与「全选(当前列表)」追加进来的身份(`included`),跨页统计以 `/cleanup/prepare` 返回值为准;
+- **「全选(当前列表)」是追加语义**(2026-09-14):只把当前这一页可选的条目并入已选,不替换已有选择——翻页后再点一次继续累积,手动勾选或按条件选过的条目不会因为又点了一次全选而消失。条件选择(query)下追加项落在 `included`,服务端把条件结果与它取并集(`excluded` 仍然优先);这一页一条都没新增时按钮与命令都要禁用并说明原因(「当前列表没有可选的库外文件」/「当前列表里的可选文件都已经在已选里」),不能点下去像坏了。清单行的勾选状态由 `createCleanupSelectionMatcher` 统一判定(显式选择 / 条件覆盖 / 追加项都算选中);条件选择下取消一行只记排除项,**不再把整段条件选择丢光**;
 - 首次加载**不自动勾选**。用户主动点击“选择低风险项”后才建立查询选择;重新扫描得到新 `inventoryId` 时清空旧选择,不能把旧路径静默套到新文件上;
 - 暂停 = 服务端停止领取下一批(已进入并发槽的最多 4 项跑完);取消 = 服务端 abort 并丢弃未开始项;
 - 中断不写失败,结果面板分开显示"已删除 / 已消失 / 失败";
@@ -449,6 +450,7 @@ useLibraryCleanupPage(): {
 | `cleanup.resume` | 清理 · 继续 | 非暂停 |
 | `cleanup.cancel` | 清理 · 取消 | 非运行/暂停 |
 | `cleanup.retryFailed` | 清理 · 重试失败项 | 没有失败项 |
+| `cleanup.selectPage` | 清理 · 全选当前列表(追加) | 当前列表没有可选项、可选项都已经在已选里,或清单陈旧 |
 | `cleanup.selectSuggested` | 清理 · 选择低风险项 | 没有低风险项或清单陈旧 |
 
 后台任务:`src/backgroundTasksSummary.ts` 增加 `libraryCleanup` 任务类型(运行中/已暂停显示一行,带 `done/total` 与"打开清理页"),首页侧栏与顶栏浮层复用同一列表——不在三处各写一份门槛。任务状态来自 App 级/服务端任务控制器,不得依赖清理页仍挂载。

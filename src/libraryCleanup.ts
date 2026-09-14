@@ -108,9 +108,17 @@ export type CleanupItemIdentity = {
   mtime: number;
 };
 
+/**
+ * 选择协议。
+ *
+ * - `explicit`：逐行勾选 / 「全选（当前列表）」累积出来的身份列表。
+ * - `query`：按筛选条件全选，服务端在 SQL 里解析；`excluded` 是用户取消掉的条目，
+ *   `included` 是「全选（当前列表）」在条件覆盖面之外**追加**进来的条目（比如先按
+ *   「选择低风险项」选了素材类别，再翻到别的分类点全选）。两者都是身份列表，服务端取并集。
+ */
 export type CleanupSelection =
   | { mode: "explicit"; items: CleanupItemIdentity[] }
-  | { mode: "query"; filter: CleanupFilter; excluded: CleanupItemIdentity[] };
+  | { mode: "query"; filter: CleanupFilter; excluded: CleanupItemIdentity[]; included: CleanupItemIdentity[] };
 
 /** 页面里的选择状态：null = 还没建立任何选择（首次加载不自动勾选）。 */
 export type CleanupSelectionState = CleanupSelection | null;
@@ -259,33 +267,50 @@ export function isCleanupItemSelected(items: CleanupItemIdentity[], item: Cleanu
 }
 
 /**
- * 勾选/取消勾选一格之后的选择状态。
+ * 勾选/取消勾选一格之后的选择状态（两种选择形态各自保持自己的语义）。
  *
- * 取消最后一个勾选 = 回到「没有选择」（null）：空选择既不该发 `/cleanup/prepare`
- * （服务端会把它当成「选中的文件都不可删除」），也不该让动作条停在「已选 0 个」。
+ * - 没有选择 / 逐行选择：按身份键增删。取消最后一个勾选 = 回到「没有选择」（null）：
+ *   空选择既不该发 `/cleanup/prepare`（服务端会把它当成「选中的文件都不可删除」），
+ *   也不该让动作条停在「已选 0 个」。
+ * - query 选择（「选择当前筛选结果」「选择低风险项」）：**不能一勾就把它整段丢掉**——
+ *   那等于"按条件选了两千个，取消一行就全没了"。取消一行记进排除项，重新勾选则从排除项
+ *   移回来；本来就被条件覆盖的条目不必再进追加列表。
  */
-export function applyExplicitCleanupToggle(
+export function applyCleanupItemToggle(
   previous: CleanupSelectionState,
   item: CleanupItem,
   selected: boolean,
 ): CleanupSelectionState {
+  if (previous?.mode === "query") {
+    const key = cleanupItemKey(item);
+    const excluded = previous.excluded.filter((entry) => cleanupItemKey(entry) !== key);
+    const included = previous.included.filter((entry) => cleanupItemKey(entry) !== key);
+    if (!selected) return { ...previous, excluded: [...excluded, createCleanupIdentity(item)], included };
+    return {
+      ...previous,
+      excluded,
+      included: cleanupFilterCoversItem(previous.filter, item) ? included : [...included, createCleanupIdentity(item)],
+    };
+  }
   const explicitItems: CleanupItemIdentity[] = previous?.mode === "explicit" ? previous.items : [];
   const nextItems = toggleExplicitCleanupSelection(explicitItems, item, selected);
   return nextItems.length ? { mode: "explicit", items: nextItems } : null;
 }
 
 /**
- * 查询选择（跨页全选）：保存筛选条件与排除项。
+ * 查询选择（跨页全选）：保存筛选条件、排除项与追加项。
  * 不能把当前页 50 条当成"全部"——这是分页页面最容易撒谎的地方。
  */
 export function createQueryCleanupSelection(
   filter: CleanupFilter,
   excluded: CleanupItemIdentity[] = [],
+  included: CleanupItemIdentity[] = [],
 ): CleanupSelection {
   return {
     mode: "query",
     filter: { ...filter, category: filter.category, rootIds: [...filter.rootIds], query: filter.query },
     excluded,
+    included,
   };
 }
 
@@ -297,6 +322,101 @@ export function createSuggestedCleanupSelection(filter: CleanupFilter): CleanupS
     query: filter.query,
     sort: filter.sort,
   });
+}
+
+/** 选择判定只需要这几个字段：清单行、身份行都能直接喂进来。 */
+type CleanupSelectionTarget = Pick<CleanupItem, "rootId" | "relativePath" | "name" | "category">;
+
+/**
+ * 当前筛选条件会不会命中这个条目。
+ *
+ * 服务端解析 query 选择是在 SQL 里做的（`server/sqliteStorage.mjs` 的 `listOutOfLibraryEntries`）：
+ * 分类/媒体库精确匹配，关键字按 `relative_path LIKE` 或 `lower(name) LIKE`，且 `%`/`_`/`\` 已被
+ * 转义成字面量。这里按同一口径镜像一份，只用于「这一行看起来选中了没有」和「全选（当前列表）
+ * 还要不要把它加进去」——真正的删除范围永远由服务端重算，客户端不自己下结论。
+ */
+export function cleanupFilterCoversItem(filter: CleanupFilter, item: CleanupSelectionTarget): boolean {
+  if (filter.category && item.category !== filter.category) return false;
+  if (filter.rootIds.length && !filter.rootIds.includes(item.rootId)) return false;
+  const keyword = filter.query.trim().toLowerCase();
+  if (!keyword) return true;
+  return item.relativePath.toLowerCase().includes(keyword) || item.name.toLowerCase().includes(keyword);
+}
+
+/**
+ * 选择判定器：一次性建好索引，供清单逐行勾选状态与「全选（当前列表）」共用。
+ *
+ * 列表一页最多 200 行，逐行去线性扫描选择集（可能上万条）会退化成 O(n²)。
+ * 排除项优先：用户明确取消过的条目，即使被筛选条件覆盖也不算选中。
+ */
+export function createCleanupSelectionMatcher(
+  selection: CleanupSelectionState,
+): (item: CleanupSelectionTarget) => boolean {
+  if (!selection) return () => false;
+  if (selection.mode === "explicit") {
+    const keys = new Set(selection.items.map(cleanupItemKey));
+    return (item) => keys.has(cleanupItemKey(item));
+  }
+  const filter = selection.filter;
+  const excluded = new Set(selection.excluded.map(cleanupItemKey));
+  const included = new Set(selection.included.map(cleanupItemKey));
+  return (item) => {
+    const key = cleanupItemKey(item);
+    if (excluded.has(key)) return false;
+    if (included.has(key)) return true;
+    return cleanupFilterCoversItem(filter, item);
+  };
+}
+
+/** 这个条目是不是已经在选择集里（逐行勾选 / 追加进来 / 被 query 条件覆盖）。 */
+export function isCleanupItemInSelection(selection: CleanupSelectionState, item: CleanupSelectionTarget): boolean {
+  return createCleanupSelectionMatcher(selection)(item);
+}
+
+/**
+ * 「全选（当前列表）」：把这一页里**可选**的条目并入当前选择，返回新选择与真正新增的条目。
+ *
+ * 追加而不是替换是刻意的：翻页后再点一次要能累积，已经手选或按条件选过的条目不能因为
+ * 又点了一次全选而消失。之所以还要返回 `added`，是让「一条都没新增」能被按钮与命令说清楚
+ * （禁用 + 原因），而不是点下去像坏了。
+ */
+export function appendCleanupPageSelection(
+  previous: CleanupSelectionState,
+  items: readonly CleanupItem[],
+): { selection: CleanupSelectionState; added: CleanupItemIdentity[] } {
+  const isInSelection = createCleanupSelectionMatcher(previous);
+  const pending = items.filter((item) => item.selectable && !isInSelection(item));
+  if (!pending.length) return { selection: previous, added: [] };
+  const identities = pending.map(createCleanupIdentity);
+  if (previous?.mode === "query") {
+    const pendingKeys = new Set(identities.map(cleanupItemKey));
+    return {
+      selection: {
+        ...previous,
+        // 用户点的是「把这一页全选」，所以这一页里被取消过的条目要重新选回来。
+        excluded: previous.excluded.filter((entry) => !pendingKeys.has(cleanupItemKey(entry))),
+        included: [...previous.included, ...identities],
+      },
+      added: identities,
+    };
+  }
+  const existing = previous?.mode === "explicit" ? previous.items : [];
+  return { selection: { mode: "explicit", items: [...existing, ...identities] }, added: identities };
+}
+
+/**
+ * 「全选（当前列表）」不可用的原因。
+ *
+ * 两句话必须分开：这一页没有可选项（全被下载保护挡住、或清单还没到）和「都已经在已选里」
+ * 是完全不同的处境，合并成一句"不能全选"等于让用户自己猜。
+ */
+export function cleanupSelectPageDisabledReason(input: {
+  pageSelectableCount: number;
+  pagePendingCount: number;
+}): string | undefined {
+  if (input.pageSelectableCount <= 0) return "当前列表没有可选的库外文件";
+  if (input.pagePendingCount <= 0) return "当前列表里的可选文件都已经在已选里";
+  return undefined;
 }
 
 export function cleanupSelectionCountLabel(count: number): string {
@@ -401,6 +521,8 @@ export type CleanupPageActions = {
   setPage: (page: number) => void;
   setPageSize: (pageSize: number) => void;
   toggleItem: (item: CleanupItem, selected: boolean) => void;
+  /** 「全选（当前列表）」：把这一页可选的条目**追加**进已选，不替换已有选择。 */
+  selectPage: () => void;
   selectFiltered: () => void;
   selectSuggested: () => void;
   clearSelection: () => void;

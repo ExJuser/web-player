@@ -71,22 +71,130 @@ test("取消最后一个勾选回到「没有选择」，不再拿空选择去�
   const a = createItem({ relativePath: "a/fanart1.mp4" });
   const b = createItem({ relativePath: "b/trailer.mp4" });
 
-  let selection = cleanup.applyExplicitCleanupToggle(null, a, true);
+  let selection = cleanup.applyCleanupItemToggle(null, a, true);
   assert.equal(selection.mode, "explicit");
   assert.equal(selection.items.length, 1);
 
-  selection = cleanup.applyExplicitCleanupToggle(selection, b, true);
+  selection = cleanup.applyCleanupItemToggle(selection, b, true);
   assert.equal(selection.items.length, 2);
 
-  selection = cleanup.applyExplicitCleanupToggle(selection, a, false);
+  selection = cleanup.applyCleanupItemToggle(selection, a, false);
   assert.equal(selection.items.length, 1, "取消其中一个仍然是有选择");
 
   // 取消最后一个 → null：空选择会被服务端判成「选中的文件都不可删除」，不该发出去。
-  selection = cleanup.applyExplicitCleanupToggle(selection, b, false);
+  selection = cleanup.applyCleanupItemToggle(selection, b, false);
   assert.equal(selection, null);
 
   // 退格键式地取消一个没选中的文件也不会产生空壳选择
-  assert.equal(cleanup.applyExplicitCleanupToggle(null, a, false), null);
+  assert.equal(cleanup.applyCleanupItemToggle(null, a, false), null);
+});
+
+test("「全选（当前列表）」是追加：翻页再点会累积，已有选择一个都不丢", () => {
+  const page1 = [
+    createItem({ relativePath: "a/1.mp4" }),
+    createItem({ relativePath: "a/2.mp4" }),
+  ];
+  const page2 = [
+    createItem({ relativePath: "b/3.mp4" }),
+    // 不可选项（正在下载）不能被全选带进去
+    createItem({ relativePath: "b/4.mp4.bt.xltd", selectable: false, blockedReason: "属于正在下载的任务" }),
+  ];
+
+  const first = cleanup.appendCleanupPageSelection(null, page1);
+  assert.equal(first.added.length, 2);
+  assert.equal(first.selection.mode, "explicit");
+  assert.equal(first.selection.items.length, 2);
+
+  const second = cleanup.appendCleanupPageSelection(first.selection, page2);
+  assert.equal(second.added.length, 1, "不可选项不进选择集");
+  assert.deepEqual(
+    second.selection.items.map((item) => item.relativePath),
+    ["a/1.mp4", "a/2.mp4", "b/3.mp4"],
+    "第二页是追加，不是替换",
+  );
+
+  // 同一页再点一次：没有新增，选择引用原样返回（按钮据此显示"都已经在已选里"）
+  const again = cleanup.appendCleanupPageSelection(second.selection, page1);
+  assert.equal(again.added.length, 0);
+  assert.equal(again.selection, second.selection);
+});
+
+test("「全选（当前列表）」追加到按条件选择上：条件覆盖面之外才进追加列表", () => {
+  const filter = { category: "metadata-material", rootIds: [], query: "", sort: "size-desc" };
+  const querySelection = cleanup.createQueryCleanupSelection(filter);
+  const covered = createItem({ relativePath: "m/fanart.mp4", category: "metadata-material" });
+  const outside = createItem({ relativePath: "m/archive.rar", category: "archive" });
+
+  const appended = cleanup.appendCleanupPageSelection(querySelection, [covered, outside]);
+  assert.equal(appended.selection.mode, "query", "条件选择不会被降级成逐行选择");
+  assert.deepEqual(appended.selection.filter, querySelection.filter);
+  assert.deepEqual(
+    appended.added.map((item) => item.relativePath),
+    ["m/archive.rar"],
+    "条件已经覆盖的条目不用再追加一遍，否则请求会白涨几千条",
+  );
+  assert.deepEqual(appended.selection.included.map((item) => item.relativePath), ["m/archive.rar"]);
+
+  // 被用户取消过的条目，再点全选要选回来
+  const withExcluded = { ...querySelection, excluded: [cleanup.createCleanupIdentity(covered)] };
+  const reSelected = cleanup.appendCleanupPageSelection(withExcluded, [covered]);
+  assert.deepEqual(reSelected.selection.excluded, []);
+  assert.deepEqual(reSelected.added.map((item) => item.relativePath), ["m/fanart.mp4"]);
+});
+
+test("条件选择下的勾选状态与逐行取消：取消一行不会把整段条件选择丢光", () => {
+  const filter = { category: "", rootIds: [], query: "fanart", sort: "size-desc" };
+  const selection = cleanup.createQueryCleanupSelection(filter);
+  const hit = createItem({ relativePath: "a/fanart1.mp4" });
+  const miss = createItem({ relativePath: "a/trailer.mp4" });
+
+  // 关键字命中的行看起来就是选中的（清单的勾选框靠它，否则"已选 2000 个"却没有一行打勾）
+  assert.equal(cleanup.isCleanupItemInSelection(selection, hit), true);
+  assert.equal(cleanup.isCleanupItemInSelection(selection, miss), false);
+
+  const excludedOnce = cleanup.applyCleanupItemToggle(selection, hit, false);
+  assert.equal(excludedOnce.mode, "query");
+  assert.equal(cleanup.isCleanupItemInSelection(excludedOnce, hit), false);
+  assert.equal(excludedOnce.excluded.length, 1);
+
+  const reChecked = cleanup.applyCleanupItemToggle(excludedOnce, hit, true);
+  assert.equal(reChecked.excluded.length, 0);
+  assert.equal(cleanup.isCleanupItemInSelection(reChecked, hit), true);
+
+  // 条件覆盖不到的行被手动勾上 → 进追加列表，服务端取并集
+  const addedOnce = cleanup.applyCleanupItemToggle(selection, miss, true);
+  assert.deepEqual(addedOnce.included.map((item) => item.relativePath), ["a/trailer.mp4"]);
+});
+
+test("筛选条件命中口径与服务端一致：分类、媒体库、关键字（% _ 当字面量）", () => {
+  const filter = { category: "archive", rootIds: ["root"], query: "fan art", sort: "size-desc" };
+  assert.equal(cleanup.cleanupFilterCoversItem(filter, createItem({ relativePath: "dir/fan art.rar" })), false, "分类不符");
+  assert.equal(
+    cleanup.cleanupFilterCoversItem({ ...filter, category: "archive" }, createItem({ relativePath: "dir/fan art.rar", category: "archive" })),
+    true,
+  );
+  assert.equal(
+    cleanup.cleanupFilterCoversItem({ ...filter, category: "" }, createItem({ rootId: "other", relativePath: "dir/fan art.rar", category: "archive" })),
+    false,
+    "媒体库不在筛选范围内",
+  );
+  // 关键字大小写不敏感，% 与 _ 不当通配符（服务端在 SQL 里转义过）
+  const loose = { category: "", rootIds: [], query: "FAN", sort: "size-desc" };
+  assert.equal(cleanup.cleanupFilterCoversItem(loose, createItem({ relativePath: "dir/fanart1.mp4" })), true);
+  const literal = { category: "", rootIds: [], query: "%", sort: "size-desc" };
+  assert.equal(cleanup.cleanupFilterCoversItem(literal, createItem({ relativePath: "dir/fanart1.mp4" })), false);
+});
+
+test("「全选（当前列表）」的禁用原因区分「没有可选项」与「都已经在已选里」", () => {
+  assert.match(
+    cleanup.cleanupSelectPageDisabledReason({ pageSelectableCount: 0, pagePendingCount: 0 }),
+    /没有可选/,
+  );
+  assert.match(
+    cleanup.cleanupSelectPageDisabledReason({ pageSelectableCount: 50, pagePendingCount: 0 }),
+    /都已经在已选里/,
+  );
+  assert.equal(cleanup.cleanupSelectPageDisabledReason({ pageSelectableCount: 50, pagePendingCount: 3 }), undefined);
 });
 
 test("查询选择保存筛选条件与排除项，跨页不要求下载全部路径", () => {
@@ -97,6 +205,7 @@ test("查询选择保存筛选条件与排除项，跨页不要求下载全部�
   assert.equal(selection.mode, "query");
   assert.deepEqual(selection.filter, filter);
   assert.equal(selection.excluded.length, 1);
+  assert.deepEqual(selection.included, [], "新建立的条件选择里没有追加项");
 });
 
 test("媒体库筛选是多选开关：同一个库再点一次取消，空数组回到全部", () => {

@@ -148,12 +148,20 @@ function createHarness(overrides = {}) {
     hasMediaRoots: true,
     goCleanup: record("goCleanup"),
     rescanCleanupMediaRoots: record("rescanCleanupMediaRoots"),
-    cleanupState: { phase: "idle", isStale: false, suggestedCount: 0, failedCount: 0 },
+    cleanupState: {
+      phase: "idle",
+      isStale: false,
+      suggestedCount: 0,
+      failedCount: 0,
+      pageSelectableCount: 0,
+      pagePendingCount: 0,
+    },
     pauseCleanup: record("pauseCleanup"),
     resumeCleanup: record("resumeCleanup"),
     cancelCleanup: record("cancelCleanup"),
     retryCleanupFailed: record("retryCleanupFailed"),
     selectCleanupSuggested: record("selectCleanupSuggested"),
+    selectCleanupPage: record("selectCleanupPage"),
     ...overrides,
   };
   return { context, calls, commands: createAppCommands(context), run: (id, payload) => {
@@ -545,35 +553,76 @@ test("库外文件清理命令按状态给 disabledReason，且不可用时不�
   assert.equal(findCommandById(idle.commands, "cleanup.cancel").disabledReason, "清理任务没有在运行");
   assert.equal(findCommandById(idle.commands, "cleanup.retryFailed").disabledReason, "没有失败项");
   assert.equal(findCommandById(idle.commands, "cleanup.selectSuggested").disabledReason, "没有低风险项");
+  assert.equal(findCommandById(idle.commands, "cleanup.selectPage").disabledReason, "当前列表没有可选的库外文件");
 
   // 不可用时 run 由注册表统一兜底：被 AI 意图或程序化调用也不会执行
   idle.run("cleanup.pause");
   idle.run("cleanup.selectSuggested");
+  idle.run("cleanup.selectPage");
   assert.deepEqual(idle.calls, []);
 
   const running = createHarness({
-    cleanupState: { phase: "running", isStale: false, suggestedCount: 12, failedCount: 0 },
+    cleanupState: {
+      phase: "running",
+      isStale: false,
+      suggestedCount: 12,
+      failedCount: 0,
+      pageSelectableCount: 50,
+      pagePendingCount: 50,
+    },
   });
   assert.equal(findCommandById(running.commands, "cleanup.pause").disabledReason, undefined);
   assert.equal(findCommandById(running.commands, "cleanup.cancel").disabledReason, undefined);
   assert.equal(findCommandById(running.commands, "cleanup.resume").disabledReason, "清理任务没有暂停");
   assert.equal(findCommandById(running.commands, "cleanup.selectSuggested").disabledReason, undefined);
+  assert.equal(findCommandById(running.commands, "cleanup.selectPage").disabledReason, undefined);
   running.run("cleanup.pause");
   running.run("cleanup.cancel");
   running.run("cleanup.selectSuggested");
-  assert.deepEqual(running.calls, [["pauseCleanup"], ["cancelCleanup"], ["selectCleanupSuggested"]]);
+  running.run("cleanup.selectPage");
+  assert.deepEqual(running.calls, [["pauseCleanup"], ["cancelCleanup"], ["selectCleanupSuggested"], ["selectCleanupPage"]]);
 
   const paused = createHarness({
-    cleanupState: { phase: "paused", isStale: false, suggestedCount: 0, failedCount: 2 },
+    cleanupState: {
+      phase: "paused",
+      isStale: false,
+      suggestedCount: 0,
+      failedCount: 2,
+      pageSelectableCount: 50,
+      pagePendingCount: 50,
+    },
   });
   assert.equal(findCommandById(paused.commands, "cleanup.resume").disabledReason, undefined);
   assert.equal(findCommandById(paused.commands, "cleanup.pause").disabledReason, "清理任务没有在运行");
   assert.equal(findCommandById(paused.commands, "cleanup.retryFailed").disabledReason, undefined);
 
+  // 「全选当前列表」已经全选过（没有新增）时不给点：说清是"都已经在已选里"，不是含糊地灰掉。
+  const pageAllSelected = createHarness({
+    cleanupState: {
+      phase: "idle",
+      isStale: false,
+      suggestedCount: 0,
+      failedCount: 0,
+      pageSelectableCount: 50,
+      pagePendingCount: 0,
+    },
+  });
+  assert.equal(findCommandById(pageAllSelected.commands, "cleanup.selectPage").disabledReason, "当前列表里的可选文件都已经在已选里");
+  pageAllSelected.run("cleanup.selectPage");
+  assert.deepEqual(pageAllSelected.calls, []);
+
   const stale = createHarness({
-    cleanupState: { phase: "idle", isStale: true, suggestedCount: 50, failedCount: 3 },
+    cleanupState: {
+      phase: "idle",
+      isStale: true,
+      suggestedCount: 50,
+      failedCount: 3,
+      pageSelectableCount: 50,
+      pagePendingCount: 50,
+    },
   });
   assert.match(findCommandById(stale.commands, "cleanup.selectSuggested").disabledReason, /重新扫描/);
+  assert.match(findCommandById(stale.commands, "cleanup.selectPage").disabledReason, /重新扫描/);
   assert.equal(findCommandById(stale.commands, "cleanup.retryFailed").disabledReason, undefined);
 
   const noRoots = createHarness({ hasMediaRoots: false });
@@ -584,7 +633,7 @@ test("库外文件清理命令按状态给 disabledReason，且不可用时不�
 
   // 全部 id 唯一、标题可检索
   const ids = idle.commands.filter((command) => command.id.startsWith("cleanup.")).map((command) => command.id);
-  assert.deepEqual(ids, ["cleanup.rescan", "cleanup.pause", "cleanup.resume", "cleanup.cancel", "cleanup.retryFailed", "cleanup.selectSuggested"]);
+  assert.deepEqual(ids, ["cleanup.rescan", "cleanup.pause", "cleanup.resume", "cleanup.cancel", "cleanup.retryFailed", "cleanup.selectPage", "cleanup.selectSuggested"]);
   assert.equal(new Set(ids).size, ids.length);
   for (const id of [...ids, "system.cleanup"]) {
     const command = findCommandById(idle.commands, id);

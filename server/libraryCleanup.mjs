@@ -332,8 +332,8 @@ export function createCleanupConfirmationStore({ now = () => Date.now(), ttlMs =
  * 把一个选择协议解析成具体的条目集合。
  *
  * 选择协议两种形态（都绑定 inventoryId）：
- *   - explicit：逐行勾选，客户端给出身份（rootId + relativePath + size + mtime）
- *   - query：跨页全选，客户端给筛选条件 + 排除项，服务端在 SQL 里解析
+ *   - explicit：逐行勾选 / 「全选（当前列表）」累积出来的身份列表
+ *   - query：跨页全选，客户端给筛选条件 + 排除项 + 追加项，服务端在 SQL 里解析
  * 两种情况都要重新套用 selectable / activeDownload 保护，服务端说了算。
  */
 export function resolveCleanupSelection({
@@ -347,18 +347,25 @@ export function resolveCleanupSelection({
   const items = [];
   const seen = new Set();
 
+  /** 按身份取一行：只认「当前配置根 + 该根最近一次成功 run」里的行，找不到就当它不存在。 */
+  const pushByKey = (rootId, relativePath) => {
+    if (!rootId || !relativePath) return;
+    const key = `${rootId}|${relativePath}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const found = store.getOutOfLibraryEntry?.({ rootIds, commits, rootId, relativePath });
+    if (!found) return;
+    items.push(found);
+  };
+
   if (mode === "explicit") {
     const requested = Array.isArray(selection?.items) ? selection.items : [];
     for (const requestedItem of requested) {
-      const rootId = typeof requestedItem?.rootId === "string" ? requestedItem.rootId : "";
-      const relativePath = typeof requestedItem?.relativePath === "string" ? requestedItem.relativePath : "";
-      if (!rootId || !relativePath) continue;
-      const key = `${rootId}|${relativePath}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const found = store.getOutOfLibraryEntry?.({ rootIds, commits, rootId, relativePath });
-      if (!found) continue;
-      items.push(found);
+      if (!requestedItem || typeof requestedItem !== "object") continue;
+      pushByKey(
+        typeof requestedItem.rootId === "string" ? requestedItem.rootId : "",
+        typeof requestedItem.relativePath === "string" ? requestedItem.relativePath : "",
+      );
     }
   } else {
     const filter = selection?.filter ?? {};
@@ -394,6 +401,15 @@ export function resolveCleanupSelection({
       if (page >= (result.pageCount ?? 1)) break;
       page += 1;
       if (page > 5000) break;
+    }
+    // 「全选（当前列表）」追加进 query 选择的条目：它们在筛选条件覆盖面之外（条件覆盖到的
+    // 本来就已经在上面的遍历里了），按身份逐条取行——同样要过排除项与去重。
+    for (const requestedItem of Array.isArray(selection?.included) ? selection.included : []) {
+      if (!requestedItem || typeof requestedItem !== "object") continue;
+      const rootId = typeof requestedItem.rootId === "string" ? requestedItem.rootId : "";
+      const relativePath = typeof requestedItem.relativePath === "string" ? requestedItem.relativePath : "";
+      if (excluded.has(`${rootId}|${relativePath}`)) continue;
+      pushByKey(rootId, relativePath);
     }
   }
 

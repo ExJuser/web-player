@@ -23,8 +23,8 @@ type LibraryCleanupListProps = {
   pageSizeOptions: Array<{ value: number; label: string }>;
   pageInput: string;
   total: number;
-  selectedKeys: Set<string>;
   previewKey: string | null;
+  /** 行的勾选状态由选择判定器统一决定：显式选择、条件覆盖、追加进来的条目都算选中。 */
   isItemSelected: (item: CleanupItem) => boolean;
   onPageInputChange: (value: string) => void;
   onCommitPageInput: () => void;
@@ -49,7 +49,6 @@ export function LibraryCleanupList({
   pageSizeOptions,
   pageInput,
   total,
-  selectedKeys,
   previewKey,
   isItemSelected,
   onPageInputChange,
@@ -79,7 +78,7 @@ export function LibraryCleanupList({
       <div className="library-cleanup-rows" role="table" aria-label="库外文件清单">
         {items.map((item) => {
           const key = itemKey(item);
-          const selected = isItemSelected(item) || selectedKeys.has(key);
+          const selected = isItemSelected(item);
           // 悬浮提示给的是磁盘完整路径：用户拿到它就能在文件管理器里定位这个文件。
           const absolutePath = joinCleanupAbsolutePath(rootServerPaths.get(item.rootId), item.relativePath);
           return (

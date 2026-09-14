@@ -83,12 +83,18 @@ export type CleanupConsoleState = {
   isStale: boolean;
   suggestedCount: number;
   failedCount: number;
+  /** 当前清单页里可勾选的条目数（「全选（当前列表）」的范围分母）。 */
+  pageSelectableCount: number;
+  /** 当前页里还没进已选的条目数：为 0 说明「全选（当前列表）」点了也没有新增。 */
+  pagePendingCount: number;
 };
 
 const emptyInventoryState = {
   isStale: false,
   suggestedCount: 0,
   failedCount: 0,
+  pageSelectableCount: 0,
+  pagePendingCount: 0,
 };
 
 let inventoryState = emptyInventoryState;
@@ -109,12 +115,16 @@ function refreshConsoleState() {
     isStale: inventoryState.isStale,
     suggestedCount: inventoryState.suggestedCount,
     failedCount: inventoryState.failedCount,
+    pageSelectableCount: inventoryState.pageSelectableCount,
+    pagePendingCount: inventoryState.pagePendingCount,
   };
   if (
     next.phase === consoleState.phase
     && next.isStale === consoleState.isStale
     && next.suggestedCount === consoleState.suggestedCount
     && next.failedCount === consoleState.failedCount
+    && next.pageSelectableCount === consoleState.pageSelectableCount
+    && next.pagePendingCount === consoleState.pagePendingCount
   ) {
     return false;
   }
@@ -129,6 +139,8 @@ export type CleanupConsoleActions = {
   retryFailed: () => void;
   rescan: () => void;
   selectSuggested: () => void;
+  /** 「全选（当前列表）」：追加当前页可选条目，不替换已有选择。 */
+  selectPage: () => void;
 };
 
 export function subscribeCleanupConsole(listener: () => void) {
@@ -151,6 +163,8 @@ export function setCleanupInventoryState(patch: Partial<typeof emptyInventorySta
     next.isStale === inventoryState.isStale
     && next.suggestedCount === inventoryState.suggestedCount
     && next.failedCount === inventoryState.failedCount
+    && next.pageSelectableCount === inventoryState.pageSelectableCount
+    && next.pagePendingCount === inventoryState.pagePendingCount
   ) {
     return;
   }

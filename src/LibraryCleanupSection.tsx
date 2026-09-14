@@ -142,11 +142,6 @@ export function LibraryCleanupSection({
   const summary = inventory?.summary;
   const items = inventory?.items ?? [];
 
-  const selectedKeys = useMemo(() => {
-    if (controller.selection?.mode !== "explicit") return new Set<string>();
-    return new Set(controller.selection.items.map((item) => `${item.rootId}|${item.relativePath}`));
-  }, [controller.selection]);
-
   const readinessNotice = useMemo(() => {
     if (!inventory) return null;
     if (inventory.scan.missingLocalPathRoots.length) {
@@ -298,7 +293,6 @@ export function LibraryCleanupSection({
               pageSizeOptions={pageSizeOptions}
               pageInput={pageInput}
               total={inventory?.page.total ?? 0}
-              selectedKeys={selectedKeys}
               previewKey={previewKey}
               isItemSelected={controller.isItemSelected}
               onPageInputChange={setPageInput}
@@ -342,12 +336,14 @@ export function LibraryCleanupSection({
             canDelete={controller.canDelete}
             deleteDisabledReason={controller.deleteDisabledReason}
             revealDisabledReason={selectionRevealDisabledReason}
+            selectPageDisabledReason={controller.selectPageDisabledReason}
             progress={progress}
             onOpenConfirm={() => {
               // 只有用户主动点「删除选中文件」才弹确认框；勾选（含「选择低风险项」）只更新已选统计。
               setIsConfirmOpen(true);
               void actions.openConfirm();
             }}
+            onSelectPage={actions.selectPage}
             onSelectFiltered={actions.selectFiltered}
             onSelectSuggested={actions.selectSuggested}
             onClearSelection={actions.clearSelection}
