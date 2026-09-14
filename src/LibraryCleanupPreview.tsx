@@ -17,6 +17,8 @@ import { getCleanupPreviewKind } from "./libraryCleanupCore.mjs";
 
 type LibraryCleanupPreviewProps = {
   item: CleanupItem | null;
+  /** 每次递增都请求为当前条目打开一次放大预览。 */
+  zoomRequest: number;
   /** 磁盘完整路径；媒体库没配置本机路径时为空串。 */
   absolutePath: string;
   onCopyPath: (item: { rootId: string; relativePath: string }) => void;
@@ -52,7 +54,7 @@ function encodeCleanupImagePreviewUrl(rootId: string, relativePath: string) {
  * 常见图片直接复用 /api/media 显示，不做无意义的 ffprobe。
  * TIFF 浏览器解不了，走 /api/media/image-preview 由服务端转码（首次预览才生成，之后命中缓存）。
  */
-export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onRevealInFolder, canReveal, revealDisabledReason }: LibraryCleanupPreviewProps) {
+export function LibraryCleanupPreview({ item, zoomRequest, absolutePath, onCopyPath, onRevealInFolder, canReveal, revealDisabledReason }: LibraryCleanupPreviewProps) {
   const [playability, setPlayability] = useState<VideoPlayability | null>(null);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [isProbing, setIsProbing] = useState(false);
@@ -63,6 +65,7 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onReveal
   const [isZoomed, setIsZoomed] = useState(false);
   const stageVideoRef = useRef<HTMLVideoElement | null>(null);
   const requestSeq = useRef(0);
+  const handledZoomRequestRef = useRef(zoomRequest);
 
   useEffect(() => {
     setPlayability(null);
@@ -101,6 +104,12 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onReveal
       requestSeq.current += 1;
     };
   }, [item]);
+
+  useEffect(() => {
+    if (zoomRequest === handledZoomRequestRef.current) return;
+    handledZoomRequestRef.current = zoomRequest;
+    if (item) setIsZoomed(true);
+  }, [item, zoomRequest]);
 
   if (!item) {
     return (

@@ -32,6 +32,7 @@ type LibraryCleanupListProps = {
   onRequestPage: (page: number) => void;
   onToggleItem: (item: CleanupItem, selected: boolean) => void;
   onPreview: (item: CleanupItem) => void;
+  onZoomPreview: (item: CleanupItem) => void;
   onCopyPath: (item: CleanupItem) => void;
   onRevealInFolder: (item: CleanupItem) => void;
 };
@@ -51,7 +52,7 @@ function isRowControlTarget(target: EventTarget | null): boolean {
 /** 整行可点之后必须说清点了会怎样，尤其是"双击预览"这种不写在界面上的手势。 */
 function rowActionHint(item: CleanupItem): string {
   if (!item.selectable) return "这个条目不可勾选";
-  return item.previewable ? "单击勾选，双击预览" : "单击勾选";
+  return item.previewable ? "单击勾选并预览，双击放大预览" : "单击勾选并查看详情";
 }
 
 export function LibraryCleanupList({
@@ -71,6 +72,7 @@ export function LibraryCleanupList({
   onRequestPage,
   onToggleItem,
   onPreview,
+  onZoomPreview,
   onCopyPath,
   onRevealInFolder,
 }: LibraryCleanupListProps) {
@@ -104,19 +106,21 @@ export function LibraryCleanupList({
               title={`${absolutePath || item.relativePath}\n${hint}`}
               // 整行本身就是勾选入口：不用瞄准 14px 的复选框；勾选框与右侧动作区各管各的。
               onClick={(event) => {
-                if (!item.selectable || isRowControlTarget(event.target)) return;
-                onToggleItem(item, !selected);
-              }}
-              // 双击预览：双击的两次单击互相抵消（勾了又取消），所以预览不改变选择结果。
-              onDoubleClick={(event) => {
-                if (!item.previewable || isRowControlTarget(event.target)) return;
+                if (isRowControlTarget(event.target)) return;
+                // 双击的第二次 click 不再反向切换选择；第一次 click 已完成单击语义。
+                if (item.selectable && event.detail === 1) onToggleItem(item, !selected);
                 onPreview(item);
               }}
-              // 键盘等价入口：焦点落在勾选框上时回车预览（换成整行点击后不能只留鼠标手势）。
+              // 双击直接打开现有的放大预览。
+              onDoubleClick={(event) => {
+                if (!item.previewable || isRowControlTarget(event.target)) return;
+                onZoomPreview(item);
+              }}
+              // 键盘等价入口：焦点落在勾选框上时回车打开放大预览。
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || !item.previewable || !(event.target instanceof HTMLInputElement)) return;
                 event.preventDefault();
-                onPreview(item);
+                onZoomPreview(item);
               }}
             >
               <label className="library-cleanup-row-check">

@@ -24,6 +24,7 @@ type Props = {
   onToggleDirectory: (node: CleanupDirectoryNode, selected: boolean) => void;
   onToggleItem: (item: CleanupItem, selected: boolean) => void;
   onPreview: (item: CleanupItem) => void;
+  onZoomPreview: (item: CleanupItem) => void;
   onPageInputChange: (value: string) => void;
   onCommitPageInput: () => void;
   onPageSizeChange: (size: number) => void;
@@ -80,7 +81,7 @@ export function LibraryCleanupBrowser(props: Props) {
           }
           const selected = props.isItemSelected(node);
           const key = `${node.rootId}|${node.relativePath}`;
-          const hint = !node.selectable ? "这个条目不可勾选" : node.previewable ? "单击勾选，双击预览" : "单击勾选";
+          const hint = !node.selectable ? "这个条目不可勾选" : node.previewable ? "单击勾选并预览，双击放大预览" : "单击勾选并查看详情";
           return (
             <div
               key={key}
@@ -88,17 +89,18 @@ export function LibraryCleanupBrowser(props: Props) {
               role="listitem"
               title={`${node.relativePath}\n${hint}`}
               onClick={(event) => {
-                if (!node.selectable || isFileRowControlTarget(event.target)) return;
-                props.onToggleItem(node, !selected);
+                if (isFileRowControlTarget(event.target)) return;
+                if (node.selectable && event.detail === 1) props.onToggleItem(node, !selected);
+                props.onPreview(node);
               }}
               onDoubleClick={(event) => {
                 if (!node.previewable || isFileRowControlTarget(event.target)) return;
-                props.onPreview(node);
+                props.onZoomPreview(node);
               }}
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || !node.previewable || !(event.target instanceof HTMLInputElement)) return;
                 event.preventDefault();
-                props.onPreview(node);
+                props.onZoomPreview(node);
               }}
             >
               <label className="library-cleanup-row-check"><input type="checkbox" checked={selected} disabled={!node.selectable} title={node.blockedReason ?? undefined} onChange={(event) => props.onToggleItem(node, event.target.checked)} aria-label={`选择 ${node.relativePath}`} /></label>

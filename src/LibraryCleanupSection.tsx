@@ -91,6 +91,7 @@ export function LibraryCleanupSection({
   useEffect(() => { setPageInput(String(page)); }, [page]);
 
   const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const [previewZoomRequest, setPreviewZoomRequest] = useState(0);
   const previewItem = controller.previewItem;
   useEffect(() => {
     setPreviewKey(previewItem ? `${previewItem.rootId}|${previewItem.relativePath}` : null);
@@ -390,6 +391,10 @@ export function LibraryCleanupSection({
               onToggleDirectory={actions.toggleDirectory}
               onToggleItem={actions.toggleItem}
               onPreview={actions.setPreviewItem}
+              onZoomPreview={(item) => {
+                actions.setPreviewItem(item);
+                setPreviewZoomRequest((previous) => previous + 1);
+              }}
               onPageInputChange={setPageInput}
               onCommitPageInput={() => {
                 const parsed = Number.parseInt(pageInput, 10);
@@ -419,6 +424,10 @@ export function LibraryCleanupSection({
               onRequestPage={actions.setPage}
               onToggleItem={actions.toggleItem}
               onPreview={actions.setPreviewItem}
+              onZoomPreview={(item) => {
+                actions.setPreviewItem(item);
+                setPreviewZoomRequest((previous) => previous + 1);
+              }}
               onCopyPath={(item) => { void actions.copyPath(item); }}
               onRevealInFolder={(item) => { void actions.revealInFolder(item); }}
             />}
@@ -433,6 +442,7 @@ export function LibraryCleanupSection({
             />
             <LibraryCleanupPreview
               item={previewItem}
+              zoomRequest={previewZoomRequest}
               absolutePath={previewAbsolutePath}
               onCopyPath={(item) => { void actions.copyPath(item); }}
               onRevealInFolder={(item) => { void actions.revealInFolder(item); }}
