@@ -25,7 +25,6 @@ import {
   canRevealCleanupItem,
   cleanupRevealDisabledReason,
   cleanupSortOptions,
-  describeCleanupFreshness,
   formatCleanupBytes,
   formatCleanupCount,
   joinCleanupAbsolutePath,
@@ -209,6 +208,10 @@ export function LibraryCleanupSection({
     }
     return null;
   }, [inventory]);
+  const shouldShowStatus = (!inventory && isLoading)
+    || Boolean(scanDescription && controller.isScanning)
+    || Boolean(summary?.issueCount)
+    || Boolean(readinessNotice);
 
   // 预览面板要显示"这个文件到底在磁盘哪儿"，口径与「复制路径」完全一致。
   const previewAbsolutePath = useMemo(() => {
@@ -258,33 +261,25 @@ export function LibraryCleanupSection({
         </div>
       </header>
 
-      <div className="library-cleanup-status">
-        {/* 首屏还没有清单时状态条也得说人话，不能是一条空框。 */}
-        {!inventory && isLoading ? (
-          <span className="library-cleanup-status-item">正在加载清单…</span>
-        ) : null}
-        {scanDescription && controller.isScanning ? (
-          <span className="library-cleanup-status-item">{scanDescription.statusText}：{scanDescription.meta}</span>
-        ) : null}
-        {inventory ? (
-          <span className="library-cleanup-status-item">{describeCleanupFreshness(inventory)}</span>
-        ) : null}
-        {summary ? (
-          <span className="library-cleanup-status-item">
-            全部 {formatCleanupCount(summary.count)} 个 · {formatCleanupBytes(summary.bytes)} ·
-            低风险 {formatCleanupCount(summary.suggested.count)} 个
-          </span>
-        ) : null}
-        {summary && summary.issueCount > 0 ? (
-          <span className="library-cleanup-status-item library-cleanup-status-warning">
-            {formatCleanupCount(summary.issueCount)} 处读取问题（不可删除，可重新扫描重试）
-          </span>
-        ) : null}
-        {/* 扫描范围不完整属于「状态」：放进这条常驻状态条里，出现/消失都不会推动页面。 */}
-        {readinessNotice ? (
-          <span className="library-cleanup-status-item library-cleanup-status-warning">{readinessNotice}</span>
-        ) : null}
-      </div>
+      {shouldShowStatus ? (
+        <div className="library-cleanup-status">
+          {/* 正常状态不占空间；仅在加载、扫描或存在可处理异常时显示。 */}
+          {!inventory && isLoading ? (
+            <span className="library-cleanup-status-item">正在加载清单…</span>
+          ) : null}
+          {scanDescription && controller.isScanning ? (
+            <span className="library-cleanup-status-item">{scanDescription.statusText}：{scanDescription.meta}</span>
+          ) : null}
+          {summary && summary.issueCount > 0 ? (
+            <span className="library-cleanup-status-item library-cleanup-status-warning">
+              {formatCleanupCount(summary.issueCount)} 处读取问题（不可删除，可重新扫描重试）
+            </span>
+          ) : null}
+          {readinessNotice ? (
+            <span className="library-cleanup-status-item library-cleanup-status-warning">{readinessNotice}</span>
+          ) : null}
+        </div>
+      ) : null}
 
       <LibraryCleanupLocationBar
         browse={browse}
