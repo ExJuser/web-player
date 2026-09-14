@@ -201,7 +201,7 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onReveal
             className="text-button library-cleanup-reveal-button"
             type="button"
             disabled={!canReveal}
-            title={revealDisabledReason ?? `在文件管理器中定位：${absolutePath || item.relativePath}`}
+            title={revealDisabledReason ?? `在文件管理器中打开所在文件夹：${absolutePath || item.relativePath}`}
             onClick={() => onRevealInFolder({ rootId: item.rootId, relativePath: item.relativePath })}
           >
             <FolderOpen size={15} />

@@ -103,7 +103,7 @@ test("复制路径的结果用右下角全局提示条回话", () => {
 test("「打开所在文件夹」走服务端拉起文件管理器，不让用户自己复制粘贴", () => {
   // 路径只有服务端拼得出来（browser 源媒体库的本机路径在服务端），所以必须走后端接口。
   assert.match(pageSource, /"\/api\/media-roots\/cleanup\/reveal"/);
-  assert.match(pageSource, /已在文件管理器中定位：\$\{payload\.absolutePath\}/);
+  assert.match(pageSource, /已在文件管理器中打开所在文件夹：\$\{openedDirectory\}/);
   // 单条失败与批量失败都要用提示条说清楚，不能只成功时回话。
   assert.match(pageSource, /error instanceof Error \? error\.message : "打开所在文件夹失败。"/);
   assert.match(pageSource, /已打开 \$\{opened\} 个，失败 \$\{failures\.length\} 个/);
@@ -123,7 +123,9 @@ test("「打开所在文件夹」走服务端拉起文件管理器，不让用�
   assert.match(apiSource, /"\/api\/media-roots\/cleanup\/reveal" && request\.method === "POST"/);
   assert.match(apiSource, /revealCleanupEntry\(\{ root, relativePath, cwd: dataRoot \}\)/);
   assert.match(serverSource, /resolveCleanupEntryPath\(root, relativePath\)/);
-  assert.match(revealSource, /"explorer\.exe", \[`\/select,\$\{resolvedTarget\}`\]/);
+  assert.match(revealSource, /"explorer\.exe", \[directory\]/);
+  // 注释里会解释为什么弃用 `/select,`，所以只钉「实际传参」：不能又把它当参数传回去。
+  assert.doesNotMatch(revealSource, /spawnDetached\([^)]*\/select,/, "explorer /select 在长中文/方括号路径上会跳到「文档」，不能再回退到它");
   assert.match(revealSource, /"xdg-open"/);
 });
 

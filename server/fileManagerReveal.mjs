@@ -34,10 +34,14 @@ export function openPathWithFileManager(targetPath, {
 } = {}) {
   const pathImpl = pathFor(platform);
   const resolvedTarget = pathImpl.resolve(targetPath);
+  const directory = pathImpl.dirname(resolvedTarget);
   if (platform === "win32") {
-    // `/select,` 与路径之间不能有空格；explorer 的退出码不可靠（复用已有窗口时经常给 1），
-    // 所以这里不看退出码，只看能不能拉起。
-    return spawnDetached(spawnImpl, "explorer.exe", [`/select,${resolvedTarget}`], { cwd: safeCwd(cwd, pathImpl) });
+    // Windows 上只打开**所在目录**，不用 `/select,<文件>`：这条开关在实测里并不可靠——
+    // 目标在 `G:\番剧\约会大作战\[DBD-Raws]…\CDs\01\xxx.flac` 这类长中文/方括号路径上时，
+    // explorer 会完全无视路径并把「文档」打开（同样是 `/select,`，换成 `C:\Windows\notepad.exe`
+    // 却能正常选中），表现就是"点「打开」却跳到了文档目录"。目录本身作为唯一参数传进去
+    // 则稳定可用，也省得再依赖 explorer 那套经常不可信的退出码（复用已有窗口时经常给 1）。
+    return spawnDetached(spawnImpl, "explorer.exe", [directory], { cwd: safeCwd(cwd, pathImpl) });
   }
   if (platform === "darwin") {
     // macOS 的 open 必须给真实存在的目标，所以只传调用方校验过的磁盘路径。
@@ -45,7 +49,6 @@ export function openPathWithFileManager(targetPath, {
   }
   // Linux / 其他 POSIX：打开文件所在目录。各文件管理器对「选中某个文件」的参数口径不一致，
   // 与其猜它支持哪个，不如稳定地把目录打开。
-  const directory = pathImpl.dirname(resolvedTarget);
   return spawnDetached(spawnImpl, "xdg-open", [pathImpl.isAbsolute(directory) ? directory : resolvedTarget], {
     cwd: safeCwd(cwd, pathImpl),
   });
@@ -83,9 +86,10 @@ function spawnDetached(spawnImpl, command, args, { cwd }) {
 /**
  * 打开「媒体库根 + 相对路径」指向的文件所在文件夹。
  *
- * 先 lstat 一次再打开：目标已经不在时，Windows 的 `explorer /select,<不存在的路径>` 会
- * **退出码 1 且没有任何输出**，同时给用户弹出「文档」目录——表现就是"点开却是别的地方"。
- * 与其让资源管理器自作主张，不如直说文件已经不在磁盘上。
+ * 先 lstat 一次再打开：目标已经不在时，与其让资源管理器自作主张（Windows 上 explorer 对
+ * 无效/无法解析的路径会**退出码 1 且没有任何输出**，同时给用户弹出「文档」目录——表现就是
+ * "点开却是别的地方"），不如直说文件已经不在磁盘上。目标在不在与文件管理器打开的是哪个
+ * 目录是两件事：后者由 `openPathWithFileManager` 决定（Windows 只开所在目录）。
  *
  * 返回 { absolutePath }；失败时抛错，由调用方把消息交给页面。
  */
@@ -106,7 +110,9 @@ export async function revealMediaPathInFileManager({ rootPath, relativePath, ...
   });
   if (!info) throw revealError("TARGET_MISSING", "这个文件已经不在磁盘上，无法打开所在文件夹。");
   await openPathWithFileManager(target, { ...options, platform });
-  return { absolutePath: target };
+  // 连打开的那个目录一起回给客户端：Windows 打开的是所在文件夹而不是选中文件，
+  // 回执必须说清"到底打开了哪里"，不能拿文件路径冒充目录。
+  return { absolutePath: target, directory: pathImpl.dirname(target) };
 }
 
 /** 带 code 的失败：调用方靠 code 决定 HTTP 状态码，不靠正则去猜文案。 */

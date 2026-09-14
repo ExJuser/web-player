@@ -106,6 +106,7 @@
 ## 媒体库与扫描
 
 - 依赖 `ffmpeg`/`ffprobe` 前必须确认 `source !== "browser"` 或存在已验证的 `localPath`；不要让入口可点击后才报错。
+- 拉起系统文件管理器定位文件时不要用 `explorer.exe /select,<路径>`：实测它对 `G:\番剧\约会大作战\[DBD-Raws]…` 这类长中文/方括号路径会被 explorer 完全无视并把「文档」打开（同一个 `/select,` 换成 `C:\Windows\notepad.exe` 却正常），表现就是“点「打开」跳到文档目录”；改为只传**所在目录**这一个参数，接口同时回 `absolutePath` 与 `directory`，提示条按 `directory` 回话。该类调用一律 `shell: false`、路径作为单个参数、cwd 固定为数据目录。
 - 不要在首页或全局扫描阶段批量对每个视频运行 `ffprobe`/`ffmpeg`；兼容性探测按需触发、缓存结果或限制并发。
 - 全局媒体库服务端扫描必须复用小文件和特殊命名视频过滤规则，如 `theme_video`、`trailer`。
 - 改 `videoExtensions`（增删可入库的扩展名）时必须同步 bump `mediaScanDirectoryCacheVersion`：目录级缓存存的是"当时按旧白名单筛出来的文件"，不 bump 会继续复用旧记录，新格式永远扫不出来。

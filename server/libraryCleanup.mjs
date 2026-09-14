@@ -552,7 +552,7 @@ export async function revealCleanupEntry({ root, relativePath, ...options } = {}
       relativePath: resolved.normalizedRelativePath,
       ...options,
     });
-    return { ok: true, absolutePath: revealed.absolutePath };
+    return { ok: true, absolutePath: revealed.absolutePath, directory: revealed.directory };
   } catch (error) {
     // 已知的路径级失败（文件没了）单独成一类，其余（拉不起文件管理器、权限）统一 REVEAL_FAILED：
     // 不把底层 `EACCES`/`EPERM` 当成给用户看的分类码，消息里已经说了人能看懂的原因。

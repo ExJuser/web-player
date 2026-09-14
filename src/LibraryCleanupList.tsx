@@ -134,7 +134,7 @@ export function LibraryCleanupList({
                   className="text-button library-cleanup-reveal-button"
                   type="button"
                   disabled={!canRevealCleanupItem(byRoot, item)}
-                  title={cleanupRevealDisabledReason(byRoot, item) ?? `在文件管理器中定位：${absolutePath || item.relativePath}`}
+                  title={cleanupRevealDisabledReason(byRoot, item) ?? `在文件管理器中打开所在文件夹：${absolutePath || item.relativePath}`}
                   onClick={() => onRevealInFolder(item)}
                 >
                   打开

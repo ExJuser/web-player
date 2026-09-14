@@ -129,7 +129,7 @@ export function LibraryCleanupActionBar({
               type="button"
               disabled={selectedCount === 0 || Boolean(revealDisabledReason)}
               title={revealDisabledReason
-                ?? `在文件管理器中定位所选文件（一次最多打开 ${revealCleanupBatchLimit} 个，其余请逐条点）`}
+                ?? `在文件管理器中打开所选文件的所在文件夹（一次最多打开 ${revealCleanupBatchLimit} 个，其余请逐条点）`}
               onClick={onRevealSelection}
             >
               <FolderOpen size={16} />

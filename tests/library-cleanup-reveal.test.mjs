@@ -58,15 +58,17 @@ async function createTemporaryRoot(t) {
   return { base, mediaRoot };
 }
 
-test("Windows 用 explorer /select,<路径> 定位文件，进程分离且不占用服务进程", async () => {
+test("Windows 打开所在目录（不用 explorer /select），进程分离且不占用服务进程", async () => {
   const { calls, spawnImpl } = createSpawnRecorder();
   const target = absoluteSample;
   await openPathWithFileManager(target, { platform: "win32", spawnImpl, cwd: sampleCwd });
 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].command, "explorer.exe");
-  // `/select,` 与路径之间不能有空格，否则 explorer 会把两者当成两个参数。
-  assert.deepEqual(calls[0].args, [`/select,${target}`]);
+  // `/select,<文件>` 在长中文/方括号路径上会被 explorer 无视并跳到「文档」目录（实测），
+  // 所以只把**所在目录**当唯一参数传进去；这里同时钉住"不退化成 /select"。
+  assert.deepEqual(calls[0].args, [path.win32.dirname(target)]);
+  assert.doesNotMatch(calls[0].args[0], /^\/select,/);
   assert.equal(calls[0].options.detached, true, "文件管理器不能跟着服务进程一起被收掉");
   assert.equal(calls[0].options.stdio, "ignore");
   assert.equal(calls[0].options.shell, undefined, "不要走 shell：路径里的空格/&/引号不能变成命令");
@@ -120,7 +122,7 @@ test("先确认目标还在再打开：文件没了就不拉起文件管理器",
     }),
     /已经不在磁盘上/,
   );
-  assert.equal(spawnRecorder.calls.length, 0, "目标不存在时 explorer /select 会跳到「文档」目录，绝不能拉起来");
+  assert.equal(spawnRecorder.calls.length, 0, "目标不存在时 explorer 会跳到「文档」目录，绝不能拉起来");
 });
 
 test("正常路径：拼接根目录后传绝对路径，按平台给参数", async () => {
@@ -138,8 +140,10 @@ test("正常路径：拼接根目录后传绝对路径，按平台给参数", as
   });
   const expected = path.join(rootPath, "show", "a.rar");
   assert.equal(revealed.absolutePath, expected);
+  // 回执里连打开的那个目录一起给出：Windows 开的是所在文件夹，不能拿文件路径冒充。
+  assert.equal(revealed.directory, path.win32.dirname(expected));
   assert.equal(lstat.calls[0], expected);
-  assert.deepEqual(spawnRecorder.calls[0].args, [`/select,${expected}`]);
+  assert.deepEqual(spawnRecorder.calls[0].args, [path.win32.dirname(expected)]);
 });
 
 test("「打开所在文件夹」走与删除同一份路径约束", async () => {

@@ -1718,7 +1718,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         // 工作目录固定成数据目录：文件管理器进程不继承服务进程的 cwd，相对路径就没法被误解成 cwd。
         const revealed = await revealCleanupEntry({ root, relativePath, cwd: dataRoot });
         if (revealed.ok) {
-          sendJson(response, 200, { absolutePath: revealed.absolutePath });
+          sendJson(response, 200, { absolutePath: revealed.absolutePath, directory: revealed.directory });
           return;
         }
         const status = revealed.code === "NO_LOCAL_PATH" ? 409

@@ -61,7 +61,7 @@ export function LibraryCleanupResultPanel({
                   className="text-button library-cleanup-reveal-button"
                   type="button"
                   disabled={!canRevealCleanupItem(byRoot, item)}
-                  title={cleanupRevealDisabledReason(byRoot, item) ?? "在文件管理器中定位这个文件"}
+                  title={cleanupRevealDisabledReason(byRoot, item) ?? "在文件管理器中打开这个文件的所在文件夹"}
                   onClick={() => onRevealInFolder({ rootId: item.rootId, relativePath: item.relativePath })}
                 >
                   <FolderOpen size={15} />
