@@ -345,7 +345,6 @@ export function LibraryCleanupSection({
               className="library-cleanup-sort-control"
               placement="down"
             />
-            {isLoading ? <span className="library-cleanup-toolbar-note">正在加载清单…</span> : null}
           </div>
 
           <div

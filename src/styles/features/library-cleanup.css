@@ -495,12 +495,6 @@
   outline-offset: 1px;
 }
 
-.library-cleanup-toolbar-note {
-  flex-shrink: 0;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
 /* 三列：清单 / 拖拽分隔条 / 预览。预览宽度由 --cleanup-preview-width 控制（拖拽时只改它）。 */
 .library-cleanup-content {
   display: grid;
