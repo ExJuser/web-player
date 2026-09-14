@@ -85,6 +85,25 @@
 .library-cleanup-location-actions .text-button {
   min-width: 32px;
   min-height: 30px;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+
+.library-cleanup-history-actions .text-button {
+  width: 32px;
+  height: 30px;
+  padding: 0;
+}
+
+.library-cleanup-location-actions .text-button {
+  padding: 3px 4px;
+}
+
+.library-cleanup-history-actions .text-button:hover:not(:disabled),
+.library-cleanup-history-actions .text-button:focus-visible,
+.library-cleanup-location-actions .text-button:hover:not(:disabled),
+.library-cleanup-location-actions .text-button:focus-visible {
   background: var(--library-cleanup-raised);
 }
 
