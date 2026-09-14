@@ -196,6 +196,38 @@ export function joinCleanupAbsolutePath(rootPath: string | null | undefined, rel
   return `${base ? `${base}${separator}` : separator}${segments.join(separator)}`;
 }
 
+/**
+ * 「打开所在文件夹」最多一次开几个窗口。
+ *
+ * 每个条目会拉起一个文件管理器窗口/选中动作，几百个一起开会把桌面淹掉，
+ * 所以批量入口只处理前若干个，其余由提示条说清"还有多少没打开、请逐条点"。
+ */
+export const revealCleanupBatchLimit = 8;
+
+/**
+ * 这个条目能不能「打开所在文件夹」：只有服务端知道媒体库根的本机路径
+ * （browser 源媒体库在 `localPath` 上），没有本机路径时只能退回「复制路径」。
+ * 旧缓存/旧接口没有 `hasLocalPath` 时不拦着——服务端才是权威，失败会给出人话原因。
+ */
+export function canRevealCleanupItem(
+  byRoot: Pick<CleanupRootSummary, "rootId" | "hasLocalPath">[] | undefined,
+  item: { rootId: string },
+): boolean {
+  const root = (byRoot ?? []).find((entry) => entry.rootId === item.rootId);
+  if (!root) return true;
+  return root.hasLocalPath !== false;
+}
+
+/** 「打开所在文件夹」不可用时的原因（给 disabled 按钮的 title，不能只是灰掉不说为什么）。 */
+export function cleanupRevealDisabledReason(
+  byRoot: Pick<CleanupRootSummary, "rootId" | "hasLocalPath">[] | undefined,
+  item: { rootId: string },
+): string | undefined {
+  return canRevealCleanupItem(byRoot, item)
+    ? undefined
+    : "这个媒体库没有配置本机路径，无法打开所在文件夹；可以改用「复制路径」。";
+}
+
 export function cleanupIdentityKey(item: CleanupItemIdentity | CleanupItem): string {
   return `${item.rootId}|${item.relativePath}|${item.size}|${"mtime" in item ? item.mtime : item.lastModified}`;
 }
@@ -382,6 +414,10 @@ export type CleanupPageActions = {
   retryFailed: () => Promise<void>;
   dismissResult: () => void;
   copyPath: (item: { rootId: string; relativePath: string }) => Promise<void>;
+  /** 在系统文件管理器里定位这个文件（服务端拉起 explorer / open / xdg-open）。 */
+  revealInFolder: (item: { rootId: string; relativePath: string }) => Promise<void>;
+  /** 「打开所选文件的所在文件夹」：逐项定位，受 revealCleanupBatchLimit 限制。 */
+  revealSelection: () => Promise<void>;
 };
 
 export type CleanupTaskPhase = "idle" | "preparing" | "running" | "paused" | "completed" | "failed";

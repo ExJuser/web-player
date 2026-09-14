@@ -4,6 +4,7 @@
 // 清单建立在 media_scan_entries 的逐文件行上（entry_type = 'out-of-library'），
 // 不读目录级计数——那套计数曾经把子目录算进父目录，数字本身就是假的。
 import { randomUUID } from "node:crypto";
+import { lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -14,6 +15,7 @@ import {
   OUT_OF_LIBRARY_CATEGORIES,
 } from "../src/libraryCleanupCore.mjs";
 import { normalizeMediaRoots } from "./mediaRoots.mjs";
+import { revealMediaPathInFileManager } from "./fileManagerReveal.mjs";
 
 export const cleanupInventoryTtlMs = 10 * 60 * 1000;
 export const cleanupConfirmationTtlMs = 10 * 60 * 1000;
@@ -79,6 +81,31 @@ export function createCleanupDownloadStateResolver({
     };
     return cached;
   };
+}
+
+/**
+ * 「媒体库根 + 相对路径」→ 磁盘路径的统一入口（只做静态校验，不碰文件系统）。
+ *
+ * 删除校验与「打开所在文件夹」共用这一份：相对路径不得为空/绝对/含 `..`，解析结果必须
+ * 落在根目录之内。所有拒绝都带上人话文案，页面直接展示，不用再翻译错误码。
+ */
+export function resolveCleanupEntryPath(root, relativePath) {
+  const rootPath = serverPathForRoot(root);
+  if (!rootPath || !path.isAbsolute(rootPath)) {
+    return { ok: false, code: "NO_LOCAL_PATH", message: "这个媒体库还没有配置本机路径。" };
+  }
+  const normalizedRelativePath = String(relativePath ?? "").replace(/\\/g, "/");
+  if (!normalizedRelativePath || path.isAbsolute(normalizedRelativePath)
+    || normalizedRelativePath.split("/").some((segment) => segment === ".." || segment === ".")) {
+    return { ok: false, code: "INVALID_PATH", message: "路径不合法。" };
+  }
+  const resolvedRoot = path.resolve(rootPath);
+  const target = path.resolve(resolvedRoot, normalizedRelativePath);
+  const rootWithSeparator = resolvedRoot.endsWith(path.sep) ? resolvedRoot : `${resolvedRoot}${path.sep}`;
+  if (target === resolvedRoot || !target.startsWith(rootWithSeparator)) {
+    return { ok: false, code: "OUTSIDE_ROOT", message: "路径落在媒体库之外。" };
+  }
+  return { ok: true, resolvedRoot, target, normalizedRelativePath };
 }
 
 export function isEntryInActiveDownload(downloadState, rootId, relativePath) {
@@ -441,29 +468,18 @@ export async function verifyCleanupEntry({
   root,
   entry,
   downloadState,
-  realpath,
-  lstat,
+  // 默认取真实的 fs 实现：调用方（路由）本来就会传，但单测/内部调用漏传时
+  // 不该拿到 `lstat is not a function` 这种把参数名当错误的失败。
+  realpath: realpathImpl = realpath,
+  lstat: lstatImpl = lstat,
 } = {}) {
-  const rootPath = serverPathForRoot(root);
-  if (!rootPath || !path.isAbsolute(rootPath)) {
-    return { ok: false, status: "failed", reason: "NO_LOCAL_PATH", message: "这个媒体库还没有配置本机路径。" };
-  }
-  const normalizedRelativePath = String(entry?.relativePath ?? "").replace(/\\/g, "/");
-  if (!normalizedRelativePath || path.isAbsolute(normalizedRelativePath)
-    || normalizedRelativePath.split("/").some((segment) => segment === ".." || segment === ".")) {
-    return { ok: false, status: "failed", reason: "INVALID_PATH", message: "路径不合法。" };
-  }
-
-  const resolvedRoot = path.resolve(rootPath);
-  const target = path.resolve(resolvedRoot, normalizedRelativePath);
-  const rootWithSeparator = resolvedRoot.endsWith(path.sep) ? resolvedRoot : `${resolvedRoot}${path.sep}`;
-  if (target === resolvedRoot || !target.startsWith(rootWithSeparator)) {
-    return { ok: false, status: "failed", reason: "OUTSIDE_ROOT", message: "路径落在媒体库之外。" };
-  }
+  const resolved = resolveCleanupEntryPath(root, entry?.relativePath);
+  if (!resolved.ok) return { ok: false, status: "failed", reason: resolved.code, message: resolved.message };
+  const { resolvedRoot, target, normalizedRelativePath } = resolved;
 
   let linkStat;
   try {
-    linkStat = await lstat(target);
+    linkStat = await lstatImpl(target);
   } catch (error) {
     if (error?.code === "ENOENT") return { ok: false, status: "missing", reason: "ENOENT", message: "文件已经不存在。" };
     return { ok: false, status: "failed", reason: error?.code || "EUNKNOWN", message: error instanceof Error ? error.message : "无法读取文件状态。" };
@@ -478,8 +494,8 @@ export async function verifyCleanupEntry({
   let realTarget;
   let realRootPath;
   try {
-    realTarget = await realpath(target);
-    realRootPath = await realpath(resolvedRoot);
+    realTarget = await realpathImpl(target);
+    realRootPath = await realpathImpl(resolvedRoot);
   } catch (error) {
     if (error?.code === "ENOENT") return { ok: false, status: "missing", reason: "ENOENT", message: "文件已经不存在。" };
     return { ok: false, status: "failed", reason: error?.code || "EUNKNOWN", message: error instanceof Error ? error.message : "无法解析真实路径。" };
@@ -515,6 +531,40 @@ export async function verifyCleanupEntry({
   }
 
   return { ok: true, absolutePath: target, realPath: realTarget, size, mtime, category: classified.category };
+}
+
+/**
+ * 「打开所在文件夹」：把「媒体库根 + 相对路径」交给系统文件管理器定位。
+ *
+ * 与删除校验共用同一份路径约束（`resolveCleanupEntryPath`），但**不**校验 size/mtime：
+ * 用户就是要去看这个文件现在什么样，文件被改过不该拦着他打开。文件真的不在了由
+ * `revealMediaPathInFileManager` 报错（Windows 上不先 stat 会跳到「文档」目录）。
+ *
+ * 返回 { ok: true, absolutePath } 或 { ok: false, code, message }——不抛错，
+ * 路由直接按 code 给状态码，页面直接展示 message。
+ */
+export async function revealCleanupEntry({ root, relativePath, ...options } = {}) {
+  const resolved = resolveCleanupEntryPath(root, relativePath);
+  if (!resolved.ok) return resolved;
+  try {
+    const revealed = await revealMediaPathInFileManager({
+      rootPath: resolved.resolvedRoot,
+      relativePath: resolved.normalizedRelativePath,
+      ...options,
+    });
+    return { ok: true, absolutePath: revealed.absolutePath };
+  } catch (error) {
+    // 已知的路径级失败（文件没了）单独成一类，其余（拉不起文件管理器、权限）统一 REVEAL_FAILED：
+    // 不把底层 `EACCES`/`EPERM` 当成给用户看的分类码，消息里已经说了人能看懂的原因。
+    const code = error?.code === "TARGET_MISSING" || error?.code === "ENOENT" || error?.code === "ENOTDIR"
+      ? "TARGET_MISSING"
+      : "REVEAL_FAILED";
+    return {
+      ok: false,
+      code,
+      message: error instanceof Error ? error.message : "无法打开所在文件夹。",
+    };
+  }
 }
 
 export { serverPathForRoot as cleanupServerPathForRoot };

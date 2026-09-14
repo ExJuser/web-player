@@ -1,8 +1,9 @@
-import { Pause, Play, Trash2, X } from "lucide-react";
+import { FolderOpen, Pause, Play, Trash2, X } from "lucide-react";
 
 import {
   formatCleanupBytes,
   formatCleanupCount,
+  revealCleanupBatchLimit,
   type CleanupTaskPhase,
   type CleanupTaskProgress,
 } from "./libraryCleanup";
@@ -15,11 +16,14 @@ type LibraryCleanupActionBarProps = {
   phase: CleanupTaskPhase;
   canDelete: boolean;
   deleteDisabledReason: string | undefined;
+  /** 「打开所选文件的所在文件夹」不可用时的原因（选中项都来自没有本机路径的媒体库）。 */
+  revealDisabledReason?: string;
   progress: CleanupTaskProgress | null;
   onOpenConfirm: () => void;
   onSelectFiltered: () => void;
   onSelectSuggested: () => void;
   onClearSelection: () => void;
+  onRevealSelection: () => void;
   onPause: () => void;
   onResume: () => void;
   onCancel: () => void;
@@ -33,11 +37,13 @@ export function LibraryCleanupActionBar({
   phase,
   canDelete,
   deleteDisabledReason,
+  revealDisabledReason,
   progress,
   onOpenConfirm,
   onSelectFiltered,
   onSelectSuggested,
   onClearSelection,
+  onRevealSelection,
   onPause,
   onResume,
   onCancel,
@@ -116,6 +122,18 @@ export function LibraryCleanupActionBar({
             </button>
             <button className="secondary-button" type="button" onClick={onSelectFiltered}>
               选择当前筛选结果
+            </button>
+            {/* 批量定位：窗口会一个一个弹出来，所以有上限；tooltip 把上限和"逐条点"说清楚。 */}
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={selectedCount === 0 || Boolean(revealDisabledReason)}
+              title={revealDisabledReason
+                ?? `在文件管理器中定位所选文件（一次最多打开 ${revealCleanupBatchLimit} 个，其余请逐条点）`}
+              onClick={onRevealSelection}
+            >
+              <FolderOpen size={16} />
+              打开所在文件夹
             </button>
             <button
               className="danger-button"

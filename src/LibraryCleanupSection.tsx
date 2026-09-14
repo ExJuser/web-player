@@ -18,6 +18,8 @@ import {
 } from "./cleanupPreviewWidth";
 import { describeMediaScanProgress } from "./mediaRootScanCache";
 import {
+  canRevealCleanupItem,
+  cleanupRevealDisabledReason,
   cleanupSortOptions,
   describeCleanupFreshness,
   formatCleanupBytes,
@@ -164,6 +166,15 @@ export function LibraryCleanupSection({
     return joinCleanupAbsolutePath(serverPath, previewItem.relativePath);
   }, [previewItem, summary?.byRoot]);
 
+  // 批量定位的禁用原因：清单页的条目就是「打开」的作用范围（选中集可能跨页，页面上看不到全貌），
+  // 只在这些条目全都没有本机路径时才说"开不了"。0 选中不解释——按钮本来就是灰的。
+  const selectionRevealDisabledReason = useMemo(() => {
+    if (items.length && items.every((item) => !canRevealCleanupItem(summary?.byRoot ?? [], item))) {
+      return "这些媒体库都没有配置本机路径，无法打开所在文件夹；可以改用「复制路径」。";
+    }
+    return undefined;
+  }, [items, summary?.byRoot]);
+
   return (
     <section className={`library-cleanup${isConfirmOpen || preparation ? " confirm-open" : ""}`} aria-label="库外文件清理">
       <header className="library-cleanup-head">
@@ -220,8 +231,10 @@ export function LibraryCleanupSection({
         {result && (result.failed > 0 || result.missing > 0) ? (
           <LibraryCleanupResultPanel
             result={result}
+            byRoot={summary?.byRoot ?? []}
             onRetryFailed={() => { void actions.retryFailed(); }}
             onCopyPath={(item) => { void actions.copyPath(item); }}
+            onRevealInFolder={(item) => { void actions.revealInFolder(item); }}
             onDismiss={actions.dismissResult}
           />
         ) : null}
@@ -299,6 +312,7 @@ export function LibraryCleanupSection({
               onToggleItem={actions.toggleItem}
               onPreview={actions.setPreviewItem}
               onCopyPath={(item) => { void actions.copyPath(item); }}
+              onRevealInFolder={(item) => { void actions.revealInFolder(item); }}
             />
             {/* 拖动改「清单 / 预览」宽度；窄屏上下堆叠时 CSS 会把它藏掉，键盘也能用方向键调。 */}
             <button
@@ -313,6 +327,9 @@ export function LibraryCleanupSection({
               item={previewItem}
               absolutePath={previewAbsolutePath}
               onCopyPath={(item) => { void actions.copyPath(item); }}
+              onRevealInFolder={(item) => { void actions.revealInFolder(item); }}
+              canReveal={previewItem ? canRevealCleanupItem(summary?.byRoot ?? [], previewItem) : false}
+              revealDisabledReason={previewItem ? cleanupRevealDisabledReason(summary?.byRoot ?? [], previewItem) : undefined}
             />
           </div>
 
@@ -324,6 +341,7 @@ export function LibraryCleanupSection({
             phase={phase}
             canDelete={controller.canDelete}
             deleteDisabledReason={controller.deleteDisabledReason}
+            revealDisabledReason={selectionRevealDisabledReason}
             progress={progress}
             onOpenConfirm={() => {
               // 只有用户主动点「删除选中文件」才弹确认框；勾选（含「选择低风险项」）只更新已选统计。
@@ -333,6 +351,7 @@ export function LibraryCleanupSection({
             onSelectFiltered={actions.selectFiltered}
             onSelectSuggested={actions.selectSuggested}
             onClearSelection={actions.clearSelection}
+            onRevealSelection={() => { void actions.revealSelection(); }}
             onPause={() => { void actions.pause(); }}
             onResume={() => { void actions.resume(); }}
             onCancel={() => { void actions.cancel(); }}

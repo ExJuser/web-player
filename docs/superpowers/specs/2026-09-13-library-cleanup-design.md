@@ -407,8 +407,9 @@ useLibraryCleanupPage(): {
   - `unsupported` → 说明编码可能无法在浏览器解码,只给“复制路径”;不承诺仓库当前不存在的系统播放器入口;
   - 探测中显示 loading,失败给可重试状态,不显示成"永远加载中"。
 - `unsupported-video` 本期不接现有 probe/remux(现有 `resolveVideoPath` 会拒绝其扩展名),只提供复制路径。若后续确需试看,新增只接受有效 `inventoryId + item identity` 的受限读取/探测接口,不能把 `/api/media` 放宽成任意文件读取。
-- `.ass`/图片/压缩包等非视频类别不提供试看,仅提供复制路径。当前仓库没有可靠的“在资源管理器中打开/用系统播放器打开”接口,本期文案不承诺该动作;若另行新增,必须做 root/realpath/文件身份校验。
-- 「复制路径」复制的是**磁盘完整路径**(`媒体库根的本机绝对路径 + 相对路径`),不是库内的相对路径——相对路径贴进文件管理器定位不到文件。根路径只有服务端知道(browser 源媒体库在 `localPath` 上),因此 `summary.byRoot[]` 带 `serverPath`,客户端用 `joinCleanupAbsolutePath` 按根目录的斜杠风格拼接(Windows 反斜杠、POSIX 正斜杠、UNC 双反斜杠不折叠);没有本机路径时退回相对路径并说明原因。清单行悬浮提示与试看面板的「完整路径」用同一口径。
+- `.ass`/图片/压缩包等非视频类别不提供试看,但提供「打开所在文件夹」与「复制路径」。**已补齐**"在文件管理器中定位"接口:服务端 `POST /api/media-roots/cleanup/reveal`(`server/fileManagerReveal.mjs`)按平台拉起 `explorer.exe /select,<路径>` / `open -R` / `xdg-open <目录>`,路径只作为**单个参数**、`shell: false`、cwd 固定为数据目录;接受的是 `rootId + relativePath`,与删除共用 `resolveCleanupEntryPath` 的 root 内路径约束(不做 size/mtime 身份校验——文件被改过也要能去看),打开前先 `lstat`,目标已不在时直接报 `TARGET_MISSING`(Windows 上 `explorer /select,<不存在路径>` 会静默跳到「文档」目录)。媒体库没有本机路径(`NO_LOCAL_PATH`)时按钮禁用并说明原因,「复制路径」保留为兜底。
+- 「复制路径」复制的是**磁盘完整路径**(`媒体库根的本机绝对路径 + 相对路径`),不是库内的相对路径——相对路径贴进文件管理器定位不到文件。根路径只有服务端知道(browser 源媒体库在 `localPath` 上),因此 `summary.byRoot[]` 带 `serverPath`(以及 `hasLocalPath`,决定「打开所在文件夹」能不能用),客户端用 `joinCleanupAbsolutePath` 按根目录的斜杠风格拼接(Windows 反斜杠、POSIX 正斜杠、UNC 双反斜杠不折叠);没有本机路径时退回相对路径并说明原因。清单行悬浮提示与试看面板的「完整路径」用同一口径。
+- 批量入口(`LibraryCleanupActionBar` 的「打开所在文件夹」)一次最多拉起 `revealCleanupBatchLimit`(8)个位置,超出部分由提示条说明"其余请逐条点",不做全量遍历(选中集可能上千条)。
 - 试看面板不得遮挡清单操作区;不暴露原生滚动条。
 - 清单与试看之间有一条可拖拽分隔条(宽度上限给清单留最小 360px,松手才写 localStorage,窄屏上下堆叠时隐藏),画面区 `flex: 1` 吃满面板剩余高度、媒体一律 `contain`;面板另提供「放大预览」整屏浮层(`ModalDialog`,Esc/点背景可退,视频带控件),因为右侧一列的宽度怎么拖都有限。
 

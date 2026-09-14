@@ -2,7 +2,9 @@ import { FileQuestion } from "lucide-react";
 
 import { PlaylistPagination } from "./PlaylistPagination";
 import {
+  canRevealCleanupItem,
   cleanupCategoryLabel,
+  cleanupRevealDisabledReason,
   formatCleanupBytes,
   formatCleanupCount,
   formatCleanupTimestamp,
@@ -31,6 +33,7 @@ type LibraryCleanupListProps = {
   onToggleItem: (item: CleanupItem, selected: boolean) => void;
   onPreview: (item: CleanupItem) => void;
   onCopyPath: (item: CleanupItem) => void;
+  onRevealInFolder: (item: CleanupItem) => void;
 };
 
 function itemKey(item: { rootId: string; relativePath: string }) {
@@ -56,6 +59,7 @@ export function LibraryCleanupList({
   onToggleItem,
   onPreview,
   onCopyPath,
+  onRevealInFolder,
 }: LibraryCleanupListProps) {
   const rootLabels = new Map(byRoot.map((root) => [root.rootId, root.label]));
   const rootServerPaths = new Map(byRoot.map((root) => [root.rootId, root.serverPath ?? ""]));
@@ -123,6 +127,18 @@ export function LibraryCleanupList({
               <span className="library-cleanup-row-size">{formatCleanupBytes(item.size)}</span>
               <span className="library-cleanup-row-mtime">{formatCleanupTimestamp(item.lastModified)}</span>
               <span className="library-cleanup-row-actions">
+                {/* 「打开所在文件夹」是行内主入口：复制路径的下一步本来就是"去文件管理器定位"，
+                    所以直接把它做成一键。没有本机路径的媒体库按钮灰掉并说明原因，
+                    旁边仍留「复制路径」兜底（远程/无本机路径时它才是唯一可用的动作）。 */}
+                <button
+                  className="text-button library-cleanup-reveal-button"
+                  type="button"
+                  disabled={!canRevealCleanupItem(byRoot, item)}
+                  title={cleanupRevealDisabledReason(byRoot, item) ?? `在文件管理器中定位：${absolutePath || item.relativePath}`}
+                  onClick={() => onRevealInFolder(item)}
+                >
+                  打开
+                </button>
                 <button
                   className="text-button library-cleanup-copy-button"
                   type="button"

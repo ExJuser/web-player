@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Film, Maximize2, TriangleAlert, X } from "lucide-react";
+import { Copy, Film, FolderOpen, Maximize2, TriangleAlert, X } from "lucide-react";
 
 import { ModalDialog } from "./ModalDialog";
 import { fetchLocalJson } from "./localApiClient";
@@ -20,6 +20,11 @@ type LibraryCleanupPreviewProps = {
   /** 磁盘完整路径；媒体库没配置本机路径时为空串。 */
   absolutePath: string;
   onCopyPath: (item: { rootId: string; relativePath: string }) => void;
+  /** 「打开所在文件夹」：服务端拉起系统文件管理器定位这个文件。 */
+  onRevealInFolder: (item: { rootId: string; relativePath: string }) => void;
+  /** 当前条目所在媒体库能不能定位（没有本机路径时只能退回复制路径）。 */
+  canReveal: boolean;
+  revealDisabledReason?: string;
 };
 
 function encodeCleanupMediaUrl(rootId: string, relativePath: string) {
@@ -38,7 +43,7 @@ function encodeCleanupMediaUrl(rootId: string, relativePath: string) {
  * 按返回的 containerUndemuxable / unsupported / canRemux 给文案，口径与播放器画面区提示卡一致。
  * 常见图片直接复用 /api/media 显示，不做无意义的 ffprobe。
  */
-export function LibraryCleanupPreview({ item, absolutePath, onCopyPath }: LibraryCleanupPreviewProps) {
+export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onRevealInFolder, canReveal, revealDisabledReason }: LibraryCleanupPreviewProps) {
   const [playability, setPlayability] = useState<VideoPlayability | null>(null);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [isProbing, setIsProbing] = useState(false);
@@ -189,14 +194,28 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath }: Librar
             放大预览
           </button>
         ) : null}
-        <button
-          className="secondary-button library-cleanup-preview-copy"
-          type="button"
-          onClick={() => onCopyPath({ rootId: item.rootId, relativePath: item.relativePath })}
-        >
-          <Copy size={16} />
-          复制路径
-        </button>
+        {/* 「打开所在文件夹」是主入口（复制路径的下一个动作本来就是去文件管理器定位），
+            复制路径留作兜底：媒体库没有本机路径时只有它能用。 */}
+        <div className="library-cleanup-preview-row-actions">
+          <button
+            className="text-button library-cleanup-reveal-button"
+            type="button"
+            disabled={!canReveal}
+            title={revealDisabledReason ?? `在文件管理器中定位：${absolutePath || item.relativePath}`}
+            onClick={() => onRevealInFolder({ rootId: item.rootId, relativePath: item.relativePath })}
+          >
+            <FolderOpen size={15} />
+            打开所在文件夹
+          </button>
+          <button
+            className="text-button library-cleanup-preview-copy"
+            type="button"
+            onClick={() => onCopyPath({ rootId: item.rootId, relativePath: item.relativePath })}
+          >
+            <Copy size={15} />
+            复制路径
+          </button>
+        </div>
       </div>
       <p className="library-cleanup-preview-footnote">
         预览不会写播放进度、不进播放队列、也不写刷片曝光。

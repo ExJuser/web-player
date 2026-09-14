@@ -19,6 +19,7 @@ import {
   createCleanupDownloadStateResolver,
   matchesInventoryId,
   resolveCleanupSelection,
+  revealCleanupEntry,
   shouldRejectCleanupSelection,
   summarizeCleanupSelection,
   verifyCleanupEntry,
@@ -1701,6 +1702,30 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           pageSize: url.searchParams.get("pageSize") ?? 50,
           isScanRunning: Boolean(mediaRootsScanPromise),
         }));
+        return;
+      }
+
+      if (url.pathname === "/api/media-roots/cleanup/reveal" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const rootId = typeof payload?.rootId === "string" ? payload.rootId : "";
+        const relativePath = typeof payload?.relativePath === "string" ? payload.relativePath : "";
+        const roots = normalizeMediaRootsFromConfig(await loadAppConfig());
+        const root = roots.find((item) => item.id === rootId);
+        if (!root) {
+          sendJson(response, 404, { error: "这个媒体库已经不在配置里了，请重新扫描媒体库。", code: "ROOT_NOT_FOUND" });
+          return;
+        }
+        // 工作目录固定成数据目录：文件管理器进程不继承服务进程的 cwd，相对路径就没法被误解成 cwd。
+        const revealed = await revealCleanupEntry({ root, relativePath, cwd: dataRoot });
+        if (revealed.ok) {
+          sendJson(response, 200, { absolutePath: revealed.absolutePath });
+          return;
+        }
+        const status = revealed.code === "NO_LOCAL_PATH" ? 409
+          : revealed.code === "TARGET_MISSING" ? 404
+            : revealed.code === "OUTSIDE_ROOT" ? 403
+              : 400;
+        sendJson(response, status, { error: revealed.message, code: revealed.code });
         return;
       }
 

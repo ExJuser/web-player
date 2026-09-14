@@ -495,20 +495,32 @@
   flex-shrink: 0;
 }
 
-/* 「复制路径」是行内文字动作：底色与配色沿用项目既有的 .text-button，
+/* 「打开所在文件夹」与「复制路径」都是行内文字动作：底色与配色沿用项目既有的 .text-button，
    这里只补行高约束和悬停/焦点反馈。绝不能只写一个未定义的类名——
-   那样会退回浏览器原生按钮（白底黑框），跟深色主题完全不是一个世界。 */
-.library-cleanup-copy-button {
+   那样会退回浏览器原生按钮（白底黑框），跟深色主题完全不是一个世界。
+   禁用态交给 .text-button:disabled（opacity 0.4 + cursor: default），但必须能看出是"为什么灰"，
+   所以每个禁用按钮都带 title。 */
+.library-cleanup-copy-button,
+.library-cleanup-reveal-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex: none;
   white-space: nowrap;
   font-size: 12px;
 }
 
-.library-cleanup-copy-button:hover {
+.library-cleanup-copy-button:hover,
+.library-cleanup-reveal-button:hover {
   text-decoration: underline;
 }
 
-.library-cleanup-copy-button:focus-visible {
+.library-cleanup-reveal-button:disabled:hover {
+  text-decoration: none;
+}
+
+.library-cleanup-copy-button:focus-visible,
+.library-cleanup-reveal-button:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-compact);
@@ -651,8 +663,19 @@
   min-width: 0;
 }
 
+/* 「打开所在文件夹 / 复制路径」是同一行里的两个文字动作：
+   主入口（打开）在前、兜底（复制）在后，一起居中，不各自占满一整行。 */
+.library-cleanup-preview-row-actions {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
 .library-cleanup-preview-copy {
-  align-self: flex-start;
+  flex: none;
 }
 
 /* 放大预览浮层：整屏按原比例显示，图看细节、视频照常播。 */
@@ -859,7 +882,8 @@
 
 .library-cleanup-result-failures li {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) auto;
+  /* 两列文本 + 两个行内动作（打开所在文件夹 / 复制路径）：动作列给 auto，不能被文本挤没。 */
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) auto auto;
   align-items: center;
   gap: 8px;
   font-size: 12px;

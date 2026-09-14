@@ -7,8 +7,13 @@ const topBarSource = await readFile(new URL("../src/PlayerTopBar.tsx", import.me
 const actionBarSource = await readFile(new URL("../src/LibraryCleanupActionBar.tsx", import.meta.url), "utf8");
 const appSource = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
 const pageSource = await readFile(new URL("../src/useLibraryCleanupPage.ts", import.meta.url), "utf8");
+const coreSource = await readFile(new URL("../src/libraryCleanup.ts", import.meta.url), "utf8");
 const listSource = await readFile(new URL("../src/LibraryCleanupList.tsx", import.meta.url), "utf8");
 const previewSource = await readFile(new URL("../src/LibraryCleanupPreview.tsx", import.meta.url), "utf8");
+const resultPanelSource = await readFile(new URL("../src/LibraryCleanupResultPanel.tsx", import.meta.url), "utf8");
+const apiSource = await readFile(new URL("../server/playerDataApiPlugin.mjs", import.meta.url), "utf8");
+const serverSource = await readFile(new URL("../server/libraryCleanup.mjs", import.meta.url), "utf8");
+const revealSource = await readFile(new URL("../server/fileManagerReveal.mjs", import.meta.url), "utf8");
 const cleanupStyles = await readFile(new URL("../src/styles/features/library-cleanup.css", import.meta.url), "utf8");
 
 test("清理页头不再自己放「返回首页」——整页视图的回家入口由顶栏统一提供", () => {
@@ -93,6 +98,33 @@ test("复制路径的结果用右下角全局提示条回话", () => {
   assert.match(pageSource, /onNotice\("浏览器不允许写入剪贴板，请手动复制。", "warning"\)/);
   // App 把全局提示条（.app-notice）交给清理页，复制反馈不会去改播放器的占位文案。
   assert.match(appSource, /onNotice=\{notify\}/);
+});
+
+test("「打开所在文件夹」走服务端拉起文件管理器，不让用户自己复制粘贴", () => {
+  // 路径只有服务端拼得出来（browser 源媒体库的本机路径在服务端），所以必须走后端接口。
+  assert.match(pageSource, /"\/api\/media-roots\/cleanup\/reveal"/);
+  assert.match(pageSource, /已在文件管理器中定位：\$\{payload\.absolutePath\}/);
+  // 单条失败与批量失败都要用提示条说清楚，不能只成功时回话。
+  assert.match(pageSource, /error instanceof Error \? error\.message : "打开所在文件夹失败。"/);
+  assert.match(pageSource, /已打开 \$\{opened\} 个，失败 \$\{failures\.length\} 个/);
+
+  // 三个入口（清单行 / 试看面板 / 结果面板失败项）都要有定位按钮，复制路径降为兜底。
+  assert.match(listSource, /className="text-button library-cleanup-reveal-button"/);
+  assert.match(listSource, /onRevealInFolder\(item\)/);
+  assert.match(previewSource, /打开所在文件夹/);
+  assert.match(resultPanelSource, /打开所在文件夹/);
+
+  // 没有本机路径的媒体库要能说清为什么不能打开（灰掉 + title），不能只是点不动。
+  assert.match(coreSource, /这个媒体库没有配置本机路径，无法打开所在文件夹/);
+  assert.match(sectionSource, /这些媒体库都没有配置本机路径，无法打开所在文件夹/);
+  assert.doesNotMatch(pageSource, /alert\(/, "禁用原生 alert");
+
+  // 服务端要用系统文件管理器定位，并且把路径当单个参数传（不走 shell）。
+  assert.match(apiSource, /"\/api\/media-roots\/cleanup\/reveal" && request\.method === "POST"/);
+  assert.match(apiSource, /revealCleanupEntry\(\{ root, relativePath, cwd: dataRoot \}\)/);
+  assert.match(serverSource, /resolveCleanupEntryPath\(root, relativePath\)/);
+  assert.match(revealSource, /"explorer\.exe", \[`\/select,\$\{resolvedTarget\}`\]/);
+  assert.match(revealSource, /"xdg-open"/);
 });
 
 test("首屏还没有清单时布局不塌：主区写死第二列，空态说「正在加载」", () => {

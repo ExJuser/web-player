@@ -20,6 +20,7 @@ import {
   formatCleanupCount,
   isCleanupItemSelected,
   joinCleanupAbsolutePath,
+  revealCleanupBatchLimit,
   type CleanupFilter,
   type CleanupInventory,
   type CleanupItem,
@@ -541,6 +542,64 @@ export function useLibraryCleanupPage(options: {
     }
   }, [onNotice]);
 
+  // 「打开所在文件夹」：路径只有服务端拼得出来（browser 源媒体库的本机路径在服务端），
+  // 所以由服务端拉起系统文件管理器（explorer / open / xdg-open），页面只负责回执。
+  // 单条失败不打断批量，最后汇总一句；全成功也要回话——点完一片安静等于没反应。
+  const revealInFolder = useCallback(async (item: { rootId: string; relativePath: string }) => {
+    try {
+      const payload = await fetchLocalJson<{ absolutePath?: string }>("/api/media-roots/cleanup/reveal", {
+        method: "POST",
+        body: JSON.stringify({ rootId: item.rootId, relativePath: item.relativePath }),
+      });
+      onNotice(payload?.absolutePath ? `已在文件管理器中定位：${payload.absolutePath}` : "已打开所在文件夹。", "info");
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : "打开所在文件夹失败。", "warning");
+    }
+  }, [onNotice]);
+
+  const revealSelection = useCallback(async () => {
+    const current = selectionRef.current;
+    const currentInventory = inventoryRef.current;
+    if (!current || !currentInventory) {
+      onNotice("选择已经失效，请重新勾选后再试。", "warning");
+      return;
+    }
+    const revealedItems = current.mode === "explicit"
+      ? current.items.map((item) => ({ rootId: item.rootId, relativePath: item.relativePath }))
+      // 「当前筛选结果」可能上千条，服务端又要逐个拉起文件管理器：这里只用当前页作为
+      // 定位范围（与清单上看得见的条目一致），不做全量遍历。删除仍然按整个筛选集走。
+      : currentInventory.items.map((item) => ({ rootId: item.rootId, relativePath: item.relativePath }));
+    const targets = revealedItems.slice(0, revealCleanupBatchLimit);
+    if (!targets.length) {
+      onNotice("还没有选中任何文件。", "warning");
+      return;
+    }
+    const skippedByLimit = revealedItems.length - targets.length;
+    const failures: string[] = [];
+    for (const target of targets) {
+      try {
+        await fetchLocalJson("/api/media-roots/cleanup/reveal", {
+          method: "POST",
+          body: JSON.stringify(target),
+        });
+      } catch (error) {
+        failures.push(error instanceof Error ? error.message : "未知错误");
+      }
+    }
+    const opened = targets.length - failures.length;
+    if (!failures.length) {
+      onNotice(
+        `已在文件管理器中打开 ${opened} 个位置${skippedByLimit > 0 ? `（一次最多打开 ${revealCleanupBatchLimit} 个，其余请逐条点「打开」）` : ""}`,
+        skippedByLimit > 0 ? "warning" : "info",
+      );
+      return;
+    }
+    onNotice(
+      `已打开 ${opened} 个，失败 ${failures.length} 个：${failures[0]}${failures.length > 1 ? "（其余同类失败）" : ""}`,
+      "warning",
+    );
+  }, [onNotice]);
+
   const openConfirm = useCallback(async () => {
     const current = selectionRef.current;
     const currentInventory = inventoryRef.current;
@@ -661,6 +720,8 @@ export function useLibraryCleanupPage(options: {
       retryFailed,
       dismissResult,
       copyPath,
+      revealInFolder,
+      revealSelection,
     },
   };
 }
