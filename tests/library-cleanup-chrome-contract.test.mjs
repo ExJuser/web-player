@@ -170,6 +170,23 @@ test("首屏还没有清单时布局不塌：主区写死第二列，空态说�
   assert.match(listSource, /isLoading \? "正在加载清单…" : "当前筛选条件下没有库外文件。"/);
 });
 
+test("清单行整行点击就是勾选/取消勾选，只有双击才预览", () => {
+  // 起因：整行被一个透明预览按钮盖住，不可预览的行（.cue 之类）整行点击毫无反应，
+  // 用户只能去瞄准 14px 的复选框。现在整行负责勾选，双击负责预览。
+  assert.match(listSource, /onClick=\{\(event\) => \{[\s\S]{0,240}onToggleItem\(item, !selected\)/);
+  assert.match(listSource, /isRowControlTarget\(event\.target\)/, "勾选框与右侧动作区不能被整行点击连坐，否则一次点击会切两次");
+  assert.match(listSource, /target\.closest\("\.library-cleanup-row-check, \.library-cleanup-row-actions"\)/);
+  // 不可勾选的条目（进行中的下载等）整行点了也不能改选择集。
+  assert.match(listSource, /if \(!item\.selectable \|\| isRowControlTarget\(event\.target\)\) return;/);
+  // 双击只做预览：双击的两次单击本来就互相抵消，这里再碰选择就等于「预览顺手改了选择」。
+  assert.match(listSource, /onDoubleClick=\{\(event\) => \{\s*if \(!item\.previewable \|\| isRowControlTarget\(event\.target\)\) return;\s*onPreview\(item\);\s*\}\}/);
+  // 键盘等价入口不能跟着整行按钮一起消失：焦点在勾选框上时回车预览。
+  assert.match(listSource, /event\.key !== "Enter"[\s\S]{0,200}onPreview\(item\)/);
+  // 整行可点之后，"双击预览"这种手势必须能从悬浮提示里读出来。
+  assert.match(listSource, /单击勾选，双击预览/);
+  assert.match(listSource, /title=\{`\$\{absolutePath \|\| item\.relativePath\}\\n\$\{hint\}`\}/);
+});
+
 test("预览画面区吃满面板高度，并提供整屏放大", () => {
   // 以前画面区写死 240px，右侧一列本来就窄，图/视频被压得看不清楚。
   assert.doesNotMatch(cleanupStyles, /\.library-cleanup-preview-(image|video)[^}]*240px/s, "不要再给媒体写死高度");

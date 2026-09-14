@@ -81,15 +81,14 @@ test("「复制路径」用项目既有的 text-button 文字动作样式", () =
   assert.equal(usedClassNames.has("link-button"), false, "link-button 在项目里没有定义，不要再用");
 });
 
-test("预览入口是整行点击，不再单占一列图标按钮", () => {
-  assert.ok(
-    (usedClassNames.get("library-cleanup-row-preview") ?? []).includes("LibraryCleanupList.tsx"),
-    "清单行要有一个铺满整行的预览按钮",
-  );
-  assert.equal(usedClassNames.has("library-cleanup-preview-button"), false, "行内不要再放独立的预览图标按钮，它会打乱列的上下对齐");
-  // 整行可点 = 绝对定位铺满 + 文本单元格让出点击 + 勾选框/复制路径压在上面。
-  assert.match(styles, /\.library-cleanup-row-preview\s*\{[^}]*position:\s*absolute;[^}]*\}/s);
-  assert.match(styles, /\.library-cleanup-row-preview\s*\{[^}]*inset:\s*0;[^}]*\}/s);
-  assert.match(styles, /\.library-cleanup-row-main,[^}]*pointer-events:\s*none;/s);
+test("清单行的点击区域由行本身承担，不再铺一个透明按钮盖住整行", () => {
+  // 铺满整行的透明预览按钮（.library-cleanup-row-preview）会把整行的单击从「勾选」抢走，
+  // 而且不可预览的行整行点击什么也不做——现在改成行本身的 onClick 负责勾选、双击负责预览。
+  assert.equal(usedClassNames.has("library-cleanup-row-preview"), false, "整行点击改由行自身的 onClick 处理");
+  assert.equal(usedClassNames.has("library-cleanup-preview-button"), false, "行内也不要独立的预览图标按钮，它会打乱列的上下对齐");
+  // 文本单元格要让点击冒泡到行上：再写 pointer-events: none 就等于「点在文件名上没反应」。
+  assert.doesNotMatch(styles, /\.library-cleanup-row-main,[^}]*pointer-events:\s*none;/s);
+  // 鼠标形态提示「这一行能点」；勾选框/动作区仍压在行之上各管各的。
+  assert.match(styles, /\.library-cleanup-row\.is-selectable\s*\{[^}]*cursor:\s*pointer;[^}]*\}/s);
   assert.match(styles, /\.library-cleanup-row-check,\s*\.library-cleanup-row-actions\s*\{[^}]*z-index:\s*1;[^}]*\}/s);
 });

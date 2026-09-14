@@ -40,6 +40,20 @@ function itemKey(item: { rootId: string; relativePath: string }) {
   return `${item.rootId}|${item.relativePath}`;
 }
 
+/**
+ * 点在「勾选框」或右侧动作区上时，整行不再插手：那两块各有各的处理，
+ * 否则一次点击会被切两次（勾了又取消），按钮也会顺带改掉选择。
+ */
+function isRowControlTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest(".library-cleanup-row-check, .library-cleanup-row-actions"));
+}
+
+/** 整行可点之后必须说清点了会怎样，尤其是"双击预览"这种不写在界面上的手势。 */
+function rowActionHint(item: CleanupItem): string {
+  if (!item.selectable) return "这个条目不可勾选";
+  return item.previewable ? "单击勾选，双击预览" : "单击勾选";
+}
+
 export function LibraryCleanupList({
   items,
   byRoot,
@@ -81,11 +95,29 @@ export function LibraryCleanupList({
           const selected = isItemSelected(item);
           // 悬浮提示给的是磁盘完整路径：用户拿到它就能在文件管理器里定位这个文件。
           const absolutePath = joinCleanupAbsolutePath(rootServerPaths.get(item.rootId), item.relativePath);
+          const hint = rowActionHint(item);
           return (
             <div
               key={key}
-              className={`library-cleanup-row${selected ? " is-selected" : ""}${previewKey === key ? " is-previewing" : ""}${item.previewable ? " is-previewable" : ""}`}
+              className={`library-cleanup-row${selected ? " is-selected" : ""}${previewKey === key ? " is-previewing" : ""}${item.selectable ? " is-selectable" : ""}${item.previewable ? " is-previewable" : ""}`}
               role="row"
+              title={`${absolutePath || item.relativePath}\n${hint}`}
+              // 整行本身就是勾选入口：不用瞄准 14px 的复选框；勾选框与右侧动作区各管各的。
+              onClick={(event) => {
+                if (!item.selectable || isRowControlTarget(event.target)) return;
+                onToggleItem(item, !selected);
+              }}
+              // 双击预览：双击的两次单击互相抵消（勾了又取消），所以预览不改变选择结果。
+              onDoubleClick={(event) => {
+                if (!item.previewable || isRowControlTarget(event.target)) return;
+                onPreview(item);
+              }}
+              // 键盘等价入口：焦点落在勾选框上时回车预览（换成整行点击后不能只留鼠标手势）。
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || !item.previewable || isRowControlTarget(event.target)) return;
+                event.preventDefault();
+                onPreview(item);
+              }}
             >
               <label className="library-cleanup-row-check">
                 <input
@@ -97,20 +129,9 @@ export function LibraryCleanupList({
                   aria-label={`选择 ${item.relativePath}`}
                 />
               </label>
-              {/* 整行本身就是预览入口：铺满整行的透明按钮（键盘也能回车预览），
-                  不再单占一列图标按钮。勾选框与「复制路径」压在它上面，点击仍然各归各位。 */}
-              {item.previewable ? (
-                <button
-                  className="library-cleanup-row-preview"
-                  type="button"
-                  title={`${absolutePath || item.relativePath}\n点击预览`}
-                  aria-label={`预览 ${item.relativePath}`}
-                  onClick={() => onPreview(item)}
-                />
-              ) : null}
               <div className="library-cleanup-row-main">
                 <span className="library-cleanup-row-name" title={item.relativePath}>{item.name}</span>
-                <span className="library-cleanup-row-path" title={item.relativePath}>
+                <span className="library-cleanup-row-path" title={`${absolutePath || item.relativePath}\n${hint}`}>
                   {rootLabels.get(item.rootId) ?? item.rootId} / {item.relativePath}
                 </span>
                 {item.blockedReason ? (

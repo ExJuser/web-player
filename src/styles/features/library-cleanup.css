@@ -386,6 +386,7 @@
   border-radius: var(--radius-compact);
   background: var(--library-cleanup-card);
   font-size: 12.5px;
+  cursor: default;
 }
 
 .library-cleanup-row.is-selected {
@@ -397,39 +398,21 @@
   border-left: 3px solid var(--color-action-primary);
 }
 
-/* 可预览的行整行可点：透明按钮铺满整行（绝对定位，不占网格列），
-   非交互的文本单元格把点击让给它，勾选框和「复制路径」压在它上面。 */
-.library-cleanup-row.is-previewable:not(.is-selected):hover {
-  border-color: var(--library-cleanup-line-strong);
-}
-
-.library-cleanup-row-preview {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-compact);
-  background: transparent;
+/* 可勾选的行整行都是勾选入口：不用瞄准 14px 的复选框。
+   行内文本单元格不再让出点击（点击冒泡到行上处理），鼠标形态用来提示"这一行能点"；
+   勾选框与右侧动作区在事件里被排除，各自处理自己的点击。 */
+.library-cleanup-row.is-selectable {
   cursor: pointer;
 }
 
-.library-cleanup-row-preview:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+.library-cleanup-row.is-selectable:not(.is-selected):hover {
+  border-color: var(--library-cleanup-line-strong);
 }
 
 .library-cleanup-row-check,
 .library-cleanup-row-actions {
   position: relative;
   z-index: 1;
-}
-
-.library-cleanup-row-main,
-.library-cleanup-row-size,
-.library-cleanup-row-mtime,
-.library-cleanup-badge {
-  pointer-events: none;
 }
 
 .library-cleanup-row-check {
