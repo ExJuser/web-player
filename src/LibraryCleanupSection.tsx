@@ -363,7 +363,6 @@ export function LibraryCleanupSection({
               placement="down"
             />
             {isLoading ? <span className="library-cleanup-toolbar-note">正在加载清单…</span> : null}
-            {selectedSummary.loading ? <span className="library-cleanup-toolbar-note">正在统计已选…</span> : null}
           </div>
 
           <div
