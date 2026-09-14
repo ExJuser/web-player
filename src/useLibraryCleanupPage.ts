@@ -12,8 +12,6 @@ import {
   appendCleanupPageSelection,
   applyCleanupDirectoryToggle,
   applyCleanupItemToggle,
-  cleanupPageSizeOptions,
-  cleanupPaginationBounds,
   cleanupSelectPageDisabledReason,
   cleanupTriggerDisabledReason,
   createCleanupSelectionMatcher,
@@ -54,6 +52,7 @@ import {
 import type { MediaScanTaskSnapshot } from "./mediaRootScanCache";
 
 type CleanupInventoryResponse = CleanupInventory;
+const cleanupLazyBatchSize = 50;
 
 function createInventoryQuery(filter: CleanupFilter, page: number, pageSize: number) {
   const params = new URLSearchParams();
@@ -125,11 +124,10 @@ export type CleanupPageState = {
   canGoBack: boolean;
   canGoForward: boolean;
   filter: CleanupFilter;
-  page: number;
-  pageSize: number;
-  pageSizeOptions: typeof cleanupPageSizeOptions;
-  pagination: { pageCount: number; page: number; start: number; end: number };
   isLoading: boolean;
+  isLoadingMore: boolean;
+  loadMoreError: string | null;
+  hasMore: boolean;
   loadError: string | null;
   actionError: string | null;
   scanProgress: MediaScanTaskSnapshot | null;
@@ -149,7 +147,7 @@ export type CleanupPageState = {
 export type LibraryCleanupPageController = CleanupPageState & {
   canDelete: boolean;
   deleteDisabledReason: string | undefined;
-  /** 「全选（当前列表）」不可用的原因（这一页没有可选项，或都已经在已选里）。 */
+  /** 「选择已加载内容」不可用的原因。 */
   selectPageDisabledReason: string | undefined;
   isScanning: boolean;
   previewItem: CleanupItem | null;
@@ -174,9 +172,9 @@ export function useLibraryCleanupPage(options: {
   const [backHistory, setBackHistory] = useState<CleanupHistoryEntry[]>([]);
   const [forwardHistory, setForwardHistory] = useState<CleanupHistoryEntry[]>([]);
   const [filter, setFilterState] = useState<CleanupFilter>(defaultCleanupFilter);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [scanProgress, setScanProgress] = useState<MediaScanTaskSnapshot | null>(null);
@@ -196,6 +194,7 @@ export function useLibraryCleanupPage(options: {
   const [previewItem, setPreviewItem] = useState<CleanupItem | null>(null);
   const requestSeq = useRef(0);
   const browseRequestSeq = useRef(0);
+  const loadMorePendingRef = useRef(false);
   const selectionRevision = useRef(0);
   const inventoryRef = useRef<CleanupInventory | null>(null);
   const browseRef = useRef<CleanupBrowseResponse | null>(null);
@@ -207,27 +206,67 @@ export function useLibraryCleanupPage(options: {
   useEffect(() => { inventoryRef.current = inventory; }, [inventory]);
   useEffect(() => { browseRef.current = browse; }, [browse]);
 
-  const loadBrowse = useCallback(async (targetLocation: CleanupLocation, targetView: CleanupViewMode, targetFilter: CleanupFilter, targetPage: number, targetPageSize: number) => {
+  const loadBrowse = useCallback(async (
+    targetLocation: CleanupLocation,
+    targetView: CleanupViewMode,
+    targetFilter: CleanupFilter,
+    targetPage: number,
+    { append = false }: { append?: boolean } = {},
+  ) => {
     const seq = browseRequestSeq.current + 1;
     browseRequestSeq.current = seq;
-    setIsLoading(true);
+    if (append) {
+      loadMorePendingRef.current = true;
+      setIsLoadingMore(true);
+      setLoadMoreError(null);
+    } else {
+      loadMorePendingRef.current = false;
+      setIsLoadingMore(false);
+      setLoadMoreError(null);
+      setIsLoading(true);
+    }
     try {
       const response = await fetchLocalJson<CleanupBrowseResponse>(
-        createBrowseQuery(targetLocation, targetView, targetFilter, targetPage, targetPageSize),
+        createBrowseQuery(targetLocation, targetView, targetFilter, targetPage, cleanupLazyBatchSize),
       );
       if (browseRequestSeq.current !== seq) return null;
-      setBrowse(response);
+      setBrowse((previous) => {
+        if (!append || !previous || previous.inventoryId !== response.inventoryId
+          || JSON.stringify(previous.location) !== JSON.stringify(response.location)) return response;
+        const nodeKeys = new Set(previous.nodes.map((node) => node.kind === "root"
+          ? `root:${node.rootId}`
+          : node.kind === "directory"
+            ? `directory:${node.rootId}:${node.directory}`
+            : `file:${node.rootId}:${node.relativePath}`));
+        const appendedNodes = response.nodes.filter((node) => {
+          const key = node.kind === "root"
+            ? `root:${node.rootId}`
+            : node.kind === "directory"
+              ? `directory:${node.rootId}:${node.directory}`
+              : `file:${node.rootId}:${node.relativePath}`;
+          if (nodeKeys.has(key)) return false;
+          nodeKeys.add(key);
+          return true;
+        });
+        return { ...response, nodes: [...previous.nodes, ...appendedNodes] };
+      });
       setLocation((previous) => JSON.stringify(previous) === JSON.stringify(response.location) ? previous : response.location);
-      setPage(response.page.page);
       setLoadError(null);
+      setLoadMoreError(null);
       writeCleanupLocation(typeof window === "undefined" ? null : window.sessionStorage, response.location);
       return response;
     } catch (error) {
       if (browseRequestSeq.current !== seq) return null;
-      setLoadError(error instanceof Error ? error.message : "目录清单加载失败。");
+      const message = error instanceof Error ? error.message : "目录清单加载失败。";
+      if (append) setLoadMoreError(message);
+      else setLoadError(message);
       return null;
     } finally {
-      if (browseRequestSeq.current === seq) setIsLoading(false);
+      if (browseRequestSeq.current === seq) {
+        loadMorePendingRef.current = false;
+        if (append) setIsLoadingMore(false);
+        else setIsLoading(false);
+      }
     }
   }, []);
 
@@ -253,13 +292,18 @@ export function useLibraryCleanupPage(options: {
   }, []);
 
   useEffect(() => {
-    // 旧清单只保留作兼容摘要；目录/清单视图的分页由 browse 响应独立控制。
-    void loadInventory(filter, 1, pageSize, { silent: true });
-  }, [filter, loadInventory, pageSize]);
+    // 旧清单只保留作兼容摘要；可见条目由 browse 按固定批次渐进加载。
+    void loadInventory(filter, 1, cleanupLazyBatchSize, { silent: true });
+  }, [filter, loadInventory]);
 
   useEffect(() => {
-    void loadBrowse(location, view, filter, page, pageSize);
-  }, [filter, loadBrowse, location, page, pageSize, view]);
+    void loadBrowse(location, view, filter, 1);
+  }, [filter, loadBrowse, location, view]);
+
+  const loadNextPage = useCallback(() => {
+    if (loadMorePendingRef.current || !browse || browse.page.page >= browse.page.pageCount) return;
+    void loadBrowse(location, view, filter, browse.page.page + 1, { append: true });
+  }, [browse, filter, loadBrowse, location, view]);
 
   // 服务端任务可能由别的入口（后台任务卡片、命令面板）启动或结束，进入页面时先认领一次，
   // 别把"任务还在跑"显示成"没有任务"。
@@ -326,11 +370,10 @@ export function useLibraryCleanupPage(options: {
           setSelection(null);
           setPreparation(null);
           setIsPreparing(true);
-          void loadInventory(filter, 1, pageSize, { silent: true }).finally(() => {
+          void loadInventory(filter, 1, cleanupLazyBatchSize, { silent: true }).finally(() => {
             setIsPreparing(false);
           });
-          void loadBrowse(location, view, filter, 1, pageSize);
-          setPage(1);
+          void loadBrowse(location, view, filter, 1);
         }
       }).catch(() => undefined);
     }, 1200);
@@ -338,7 +381,7 @@ export function useLibraryCleanupPage(options: {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [filter, isScanning, loadBrowse, loadInventory, location, pageSize, view]);
+  }, [filter, isScanning, loadBrowse, loadInventory, location, view]);
 
   const rescan = useCallback(async () => {
     setActionError(null);
@@ -356,7 +399,6 @@ export function useLibraryCleanupPage(options: {
 
   const setFilter = useCallback((patch: Partial<CleanupFilter>) => {
     setFilterState((previous) => ({ ...previous, ...patch }));
-    setPage(1);
     if ("category" in patch || "query" in patch || "rootIds" in patch) {
       setSelection(null);
       setPreparation(null);
@@ -367,8 +409,7 @@ export function useLibraryCleanupPage(options: {
     setSelection((previous) => applyCleanupItemToggle(previous, item, selected));
   }, []);
 
-  // 「全选（当前列表）」：把这一页可选的条目**追加**进已选（翻页后再点一次继续累积），
-  // 不清空已有选择——不管它是逐行勾的还是按条件选的。清单用 ref 读，回调因此保持稳定。
+  // 「选择已加载内容」：把渐进加载出来的可选条目追加进已选，不清空已有选择。
   const pendingSelectPageRef = useRef(false);
   const selectPage = useCallback(() => {
     const currentBrowse = browseRef.current;
@@ -385,7 +426,7 @@ export function useLibraryCleanupPage(options: {
     setSelection((previous) => appendCleanupPageSelection(previous, pageItems).selection);
   }, []);
 
-  // 补上「清单还没到手时点下的全选」：只在首屏清单到达后补一次（空清单补一次也无害）。
+  // 补上「清单还没到手时点下的选择」：只在首批清单到达后补一次。
   useEffect(() => {
     if (!pendingSelectPageRef.current || (!browse && !inventory)) return;
     pendingSelectPageRef.current = false;
@@ -420,14 +461,12 @@ export function useLibraryCleanupPage(options: {
     location,
     view,
     filter: { ...filter, rootIds: [...filter.rootIds] },
-    page,
-  }), [filter, location, page, view]);
+  }), [filter, location, view]);
 
   const navigate = useCallback((target: CleanupLocation) => {
     setBackHistory((previous) => [...previous, currentHistoryEntry()].slice(-50));
     setForwardHistory([]);
     setLocation(target);
-    setPage(1);
   }, [currentHistoryEntry]);
 
   const restoreHistoryEntry = useCallback((entry: CleanupHistoryEntry) => {
@@ -439,7 +478,6 @@ export function useLibraryCleanupPage(options: {
     setLocation(entry.location);
     setViewState(entry.view);
     setFilterState(entry.filter as CleanupFilter);
-    setPage(entry.page);
   }, [filter]);
 
   const goBack = useCallback(() => {
@@ -466,7 +504,6 @@ export function useLibraryCleanupPage(options: {
 
   const setView = useCallback((nextView: CleanupViewMode) => {
     setViewState(nextView);
-    setPage(1);
     if (typeof window !== "undefined") window.localStorage.setItem("library-cleanup-view", nextView);
   }, []);
 
@@ -576,7 +613,7 @@ export function useLibraryCleanupPage(options: {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [browse?.inventoryId, describeSelection, inventory?.inventoryId, page, selection]);
+  }, [browse?.inventoryId, describeSelection, inventory?.inventoryId, selection]);
 
   // 任务终态以 `GET /api/media-roots/cleanup-task` 为准，不依赖 NDJSON 连接还活着：
   // 暂停/继续/取消可能由另一个入口（后台任务卡片、命令面板）触发，页面刷新后也需要接管。
@@ -675,10 +712,10 @@ export function useLibraryCleanupPage(options: {
     // 删除后清单与首页统计同时收敛。「已清理 N 个」的提示由 App 侧的全局提示条负责，
     // 这里不再另存一份（那行 <p> 从来不会显示：有 deletedNotice 时 result 一定已经有值）。
     setSelection(null);
-    await loadInventory(filter, page, pageSize, { silent: true });
-    await loadBrowse(location, view, filter, page, pageSize);
+    await loadInventory(filter, 1, cleanupLazyBatchSize, { silent: true });
+    await loadBrowse(location, view, filter, 1);
     onTaskFinished?.(finished);
-  }, [filter, loadBrowse, loadInventory, location, onTaskFinished, page, pageSize, runDeletion, view]);
+  }, [filter, loadBrowse, loadInventory, location, onTaskFinished, runDeletion, view]);
 
   const retryFailed = useCallback(async () => {
     const failed = result?.failedItems ?? [];
@@ -700,12 +737,12 @@ export function useLibraryCleanupPage(options: {
       const finished = await runDeletion(prepared.confirmationId);
       if (!finished) return;
       setResult(finished);
-      await loadInventory(filter, page, pageSize, { silent: true });
+      await loadInventory(filter, 1, cleanupLazyBatchSize, { silent: true });
       onTaskFinished?.(finished);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "重试失败项失败，请先重新扫描媒体库。");
     }
-  }, [filter, loadInventory, onTaskFinished, page, pageSize, result, runDeletion]);
+  }, [filter, loadInventory, onTaskFinished, result, runDeletion]);
 
   const pause = useCallback(async () => {
     try {
@@ -828,12 +865,9 @@ export function useLibraryCleanupPage(options: {
     phase: isLoading ? "loading" : phase,
   });
 
-  const pagination = useMemo(
-    () => cleanupPaginationBounds(page, pageSize, browse?.page.totalNodes ?? inventory?.page.total ?? 0),
-    [browse?.page.totalNodes, inventory?.page.total, page, pageSize],
-  );
+  const hasMore = Boolean(browse && browse.page.page < browse.page.pageCount);
 
-  // 当前页的「全选」预演：这一页还有几条没进已选、点了会不会真的新增。
+  // 已加载内容的选择预演：还有几条没进已选、点击后会不会真的新增。
   // 预演与真正执行共用同一个 appendCleanupPageSelection，数字不会两处各算一遍。
   const pageItems = useMemo(
     () => browse ? browse.nodes.filter((node): node is CleanupItem & { kind: "file" } => node.kind === "file") : inventory?.items ?? [],
@@ -841,7 +875,7 @@ export function useLibraryCleanupPage(options: {
   );
   const pageSelectionAppend = useMemo(
     () => appendCleanupPageSelection(selection, pageItems),
-    // pageItems 就是 inventory.items：按引用缓存，避免每渲染重算一遍。
+    // pageItems 引用只在新批次到达时变化，避免每次渲染重复计算。
     [pageItems, selection],
   );
   const pageSelectableCount = useMemo(() => pageItems.filter((item) => item.selectable).length, [pageItems]);
@@ -935,11 +969,10 @@ export function useLibraryCleanupPage(options: {
     canGoBack: backHistory.length > 0,
     canGoForward: forwardHistory.length > 0,
     filter,
-    page,
-    pageSize,
-    pageSizeOptions: cleanupPageSizeOptions,
-    pagination,
     isLoading,
+    isLoadingMore,
+    loadMoreError,
+    hasMore,
     loadError,
     actionError,
     scanProgress,
@@ -960,11 +993,10 @@ export function useLibraryCleanupPage(options: {
     isDirectorySelected,
     isDirectoryIndeterminate,
     actions: {
-      load: () => { void loadInventory(filter, page, pageSize); void loadBrowse(location, view, filter, page, pageSize); },
+      load: () => { void loadInventory(filter, 1, cleanupLazyBatchSize); void loadBrowse(location, view, filter, 1); },
       rescan,
       setFilter,
-      setPage,
-      setPageSize: (next: number) => { setPageSize(next); setPage(1); },
+      loadNextPage,
       toggleItem,
       selectPage,
       selectFiltered,

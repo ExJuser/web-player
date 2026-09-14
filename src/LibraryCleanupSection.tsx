@@ -53,11 +53,10 @@ export function LibraryCleanupSection({
     location,
     view,
     filter,
-    page,
-    pageSize,
-    pageSizeOptions,
-    pagination,
     isLoading,
+    isLoadingMore,
+    loadMoreError,
+    hasMore,
     loadError,
     actionError,
     scanProgress,
@@ -85,9 +84,6 @@ export function LibraryCleanupSection({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [actions, browse?.parent, controller.canGoBack, controller.canGoForward]);
-
-  const [pageInput, setPageInput] = useState(String(page));
-  useEffect(() => { setPageInput(String(page)); }, [page]);
 
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [previewZoomRequest, setPreviewZoomRequest] = useState(0);
@@ -360,14 +356,10 @@ export function LibraryCleanupSection({
             {browse && view === "folders" && !filter.query.trim() ? <LibraryCleanupBrowser
               nodes={browse.nodes}
               isLoading={isLoading}
-              page={pagination.page}
-              pageCount={pagination.pageCount}
-              pageSize={pageSize}
-              pageSizeOptions={pageSizeOptions}
-              pageInput={pageInput}
+              isLoadingMore={isLoadingMore}
+              loadMoreError={loadMoreError}
+              hasMore={hasMore}
               total={browse.page.totalNodes}
-              start={pagination.start}
-              end={pagination.end}
               previewKey={previewKey}
               isItemSelected={controller.isItemSelected}
               isDirectorySelected={controller.isDirectorySelected}
@@ -380,33 +372,18 @@ export function LibraryCleanupSection({
                 actions.setPreviewItem(item);
                 setPreviewZoomRequest((previous) => previous + 1);
               }}
-              onPageInputChange={setPageInput}
-              onCommitPageInput={() => {
-                const parsed = Number.parseInt(pageInput, 10);
-                if (Number.isFinite(parsed)) actions.setPage(parsed);
-                else setPageInput(String(page));
-              }}
-              onPageSizeChange={actions.setPageSize}
-              onRequestPage={actions.setPage}
+              onLoadMore={actions.loadNextPage}
             /> : <LibraryCleanupList
               items={browse ? browserFileItems : items}
               byRoot={summary?.byRoot ?? []}
               isLoading={isLoading}
-              pagination={pagination}
-              pageSize={pageSize}
-              pageSizeOptions={pageSizeOptions}
-              pageInput={pageInput}
+              isLoadingMore={isLoadingMore}
+              loadMoreError={loadMoreError}
+              hasMore={hasMore}
               total={browse?.page.totalNodes ?? inventory?.page.total ?? 0}
               previewKey={previewKey}
               isItemSelected={controller.isItemSelected}
-              onPageInputChange={setPageInput}
-              onCommitPageInput={() => {
-                const parsed = Number.parseInt(pageInput, 10);
-                if (Number.isFinite(parsed)) actions.setPage(parsed);
-                else setPageInput(String(page));
-              }}
-              onPageSizeChange={actions.setPageSize}
-              onRequestPage={actions.setPage}
+              onLoadMore={actions.loadNextPage}
               onToggleItem={actions.toggleItem}
               onPreview={actions.setPreviewItem}
               onZoomPreview={(item) => {

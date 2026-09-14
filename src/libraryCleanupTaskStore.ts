@@ -83,9 +83,9 @@ export type CleanupConsoleState = {
   isStale: boolean;
   suggestedCount: number;
   failedCount: number;
-  /** 当前清单页里可勾选的条目数（「全选（当前列表）」的范围分母）。 */
+  /** 当前已加载内容里可勾选的条目数。 */
   pageSelectableCount: number;
-  /** 当前页里还没进已选的条目数：为 0 说明「全选（当前列表）」点了也没有新增。 */
+  /** 已加载内容里还没进已选的条目数：为 0 说明继续追加不会新增。 */
   pagePendingCount: number;
   canGoBack: boolean;
   canGoForward: boolean;
@@ -159,7 +159,7 @@ export type CleanupConsoleActions = {
   retryFailed: () => void;
   rescan: () => void;
   selectSuggested: () => void;
-  /** 「全选（当前列表）」：追加当前页可选条目，不替换已有选择。 */
+  /** 追加当前已加载的可选条目，不替换已有选择。 */
   selectPage: () => void;
   back: () => void;
   forward: () => void;

@@ -15,7 +15,7 @@ type LibraryCleanupActionBarProps = {
   phase: CleanupTaskPhase;
   canDelete: boolean;
   deleteDisabledReason: string | undefined;
-  /** 「全选（当前列表）」不可用时的原因（这一页没有可选项，或都已经在已选里）。 */
+  /** 「选择已加载内容」不可用时的原因。 */
   selectPageDisabledReason?: string;
   progress: CleanupTaskProgress | null;
   onOpenConfirm: () => void;
@@ -121,15 +121,15 @@ export function LibraryCleanupActionBar({
             <div className="library-cleanup-action-group">
               <span className="library-cleanup-action-group-label">添加到已选</span>
               <div className="library-cleanup-action-group-buttons">
-                {/* 当前页是追加语义：翻页后再次点击会继续累积，不清空此前选择。 */}
+                {/* 只追加当前已经渐进加载出来的条目，不清空此前选择。 */}
                 <button
                   className="secondary-button"
                   type="button"
                   disabled={Boolean(selectPageDisabledReason)}
-                  title={selectPageDisabledReason ?? "把当前列表这一页的文件加入已选（追加，不清空已有选择）"}
+                  title={selectPageDisabledReason ?? "把当前已加载的文件加入已选（追加，不清空已有选择）"}
                   onClick={onSelectPage}
                 >
-                  当前页
+                  已加载内容
                 </button>
                 <button className="secondary-button" type="button" title="选择当前筛选结果" onClick={onSelectFiltered}>
                   当前筛选

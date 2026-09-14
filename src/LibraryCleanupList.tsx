@@ -1,12 +1,11 @@
 import { FileQuestion } from "lucide-react";
 
-import { PlaylistPagination } from "./PlaylistPagination";
+import { LibraryCleanupInfiniteLoader } from "./LibraryCleanupInfiniteLoader";
 import {
   canRevealCleanupItem,
   cleanupCategoryLabel,
   cleanupRevealDisabledReason,
   formatCleanupBytes,
-  formatCleanupCount,
   formatCleanupTimestamp,
   joinCleanupAbsolutePath,
   type CleanupItem,
@@ -18,18 +17,14 @@ type LibraryCleanupListProps = {
   byRoot: CleanupRootSummary[];
   /** 清单还在路上：空列表这时显示"正在加载"，不能报"当前筛选条件下没有库外文件"。 */
   isLoading: boolean;
-  pagination: { page: number; pageCount: number; start: number; end: number };
-  pageSize: number;
-  pageSizeOptions: Array<{ value: number; label: string }>;
-  pageInput: string;
+  isLoadingMore: boolean;
+  loadMoreError: string | null;
+  hasMore: boolean;
   total: number;
   previewKey: string | null;
   /** 行的勾选状态由选择判定器统一决定：显式选择、条件覆盖、追加进来的条目都算选中。 */
   isItemSelected: (item: CleanupItem) => boolean;
-  onPageInputChange: (value: string) => void;
-  onCommitPageInput: () => void;
-  onPageSizeChange: (pageSize: number) => void;
-  onRequestPage: (page: number) => void;
+  onLoadMore: () => void;
   onToggleItem: (item: CleanupItem, selected: boolean) => void;
   onPreview: (item: CleanupItem) => void;
   onZoomPreview: (item: CleanupItem) => void;
@@ -59,17 +54,13 @@ export function LibraryCleanupList({
   items,
   byRoot,
   isLoading,
-  pagination,
-  pageSize,
-  pageSizeOptions,
-  pageInput,
+  isLoadingMore,
+  loadMoreError,
+  hasMore,
   total,
   previewKey,
   isItemSelected,
-  onPageInputChange,
-  onCommitPageInput,
-  onPageSizeChange,
-  onRequestPage,
+  onLoadMore,
   onToggleItem,
   onPreview,
   onZoomPreview,
@@ -174,25 +165,14 @@ export function LibraryCleanupList({
             </div>
           );
         })}
-      </div>
-
-      <PlaylistPagination
-        endLabel={pagination.end}
-        page={pagination.page}
-        pageCount={pagination.pageCount}
-        pageInput={pageInput}
-        pageSize={pageSize}
-        pageSizeOptions={pageSizeOptions}
-        startLabel={pagination.start}
-        total={total}
-        onCommitPageInput={onCommitPageInput}
-        onPageInputChange={onPageInputChange}
-        onPageSizeChange={onPageSizeChange}
-        onRequestPage={onRequestPage}
-      />
-
-      <div className="library-cleanup-list-footer">
-        共 {formatCleanupCount(total)} 个库外文件
+        <LibraryCleanupInfiniteLoader
+          loaded={items.length}
+          total={total}
+          hasMore={hasMore}
+          isLoading={isLoadingMore}
+          error={loadMoreError}
+          onLoadMore={onLoadMore}
+        />
       </div>
     </div>
   );

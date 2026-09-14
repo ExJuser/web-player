@@ -194,7 +194,7 @@ export type CommandRegistryContext = {
     failedCount: number;
     /** 当前清单页可勾选的条目数；页面没打开过时为 0。 */
     pageSelectableCount: number;
-    /** 当前页还没进已选的条目数：为 0 表示「全选（当前列表）」点了也没有新增。 */
+    /** 已加载内容中还没进已选的条目数：为 0 表示继续追加不会新增。 */
     pagePendingCount: number;
     canGoBack: boolean;
     canGoForward: boolean;
@@ -207,7 +207,7 @@ export type CommandRegistryContext = {
   cancelCleanup: () => void;
   retryCleanupFailed: () => void;
   selectCleanupSuggested: () => void;
-  /** 「全选（当前列表）」：把当前页可选条目追加进已选。 */
+  /** 把当前已渐进加载的可选条目追加进已选。 */
   selectCleanupPage: () => void;
   cleanupBack: () => void;
   cleanupForward: () => void;
@@ -753,7 +753,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   });
   add({
     id: "cleanup.selectPage",
-    title: "清理 · 全选当前列表（追加）",
+    title: "清理 · 选择已加载内容（追加）",
     group: "系统",
     keywords: ["cleanup", "select all", "quanxuan", "dangqianliebiao", "zhui jia", "qingli", "全选", "追加"],
     // 禁用原因与页面按钮共用同一份口径：说得不一样会让用户以为是两个功能。

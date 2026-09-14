@@ -557,6 +557,13 @@
   scrollbar-width: thin;
 }
 
+/* 已加载的长列表仍保留在 DOM 中；跳过屏外行的绘制和布局，降低持续滚动成本。 */
+.library-cleanup-row,
+.library-cleanup-browser-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 42px;
+}
+
 .library-cleanup-row {
   position: relative;
   display: grid;
@@ -691,10 +698,24 @@
   border-radius: var(--radius-compact);
 }
 
-.library-cleanup-list-footer {
+.library-cleanup-infinite-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 10px;
+  flex: 0 0 auto;
   flex-shrink: 0;
   font-size: 12px;
   color: var(--color-text-muted);
+}
+
+.library-cleanup-infinite-loader > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* —— 试看 —— */

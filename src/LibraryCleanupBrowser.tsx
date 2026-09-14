@@ -1,21 +1,17 @@
 import { useEffect, useRef } from "react";
 import { FileQuestion, Folder, HardDrive } from "lucide-react";
 
-import { PlaylistPagination } from "./PlaylistPagination";
+import { LibraryCleanupInfiniteLoader } from "./LibraryCleanupInfiniteLoader";
 import { cleanupCategoryLabel, formatCleanupBytes, formatCleanupCount, formatCleanupTimestamp, type CleanupBrowseNode, type CleanupDirectoryNode, type CleanupItem } from "./libraryCleanup";
 import type { CleanupLocation } from "./libraryCleanupLocation";
 
 type Props = {
   nodes: CleanupBrowseNode[];
   isLoading: boolean;
-  page: number;
-  pageCount: number;
-  pageSize: number;
-  pageSizeOptions: Array<{ value: number; label: string }>;
-  pageInput: string;
+  isLoadingMore: boolean;
+  loadMoreError: string | null;
+  hasMore: boolean;
   total: number;
-  start: number;
-  end: number;
   previewKey: string | null;
   isItemSelected: (item: CleanupItem) => boolean;
   isDirectorySelected: (node: CleanupDirectoryNode) => boolean;
@@ -25,10 +21,7 @@ type Props = {
   onToggleItem: (item: CleanupItem, selected: boolean) => void;
   onPreview: (item: CleanupItem) => void;
   onZoomPreview: (item: CleanupItem) => void;
-  onPageInputChange: (value: string) => void;
-  onCommitPageInput: () => void;
-  onPageSizeChange: (size: number) => void;
-  onRequestPage: (page: number) => void;
+  onLoadMore: () => void;
 };
 
 function DirectoryCheckbox({ checked, indeterminate, disabled, label, onChange }: {
@@ -114,9 +107,15 @@ export function LibraryCleanupBrowser(props: Props) {
             </div>
           );
         })}
+        <LibraryCleanupInfiniteLoader
+          loaded={props.nodes.length}
+          total={props.total}
+          hasMore={props.hasMore}
+          isLoading={props.isLoadingMore}
+          error={props.loadMoreError}
+          onLoadMore={props.onLoadMore}
+        />
       </div>
-      <PlaylistPagination endLabel={props.end} page={props.page} pageCount={props.pageCount} pageInput={props.pageInput} pageSize={props.pageSize} pageSizeOptions={props.pageSizeOptions} startLabel={props.start} total={props.total} onCommitPageInput={props.onCommitPageInput} onPageInputChange={props.onPageInputChange} onPageSizeChange={props.onPageSizeChange} onRequestPage={props.onRequestPage} />
-      <div className="library-cleanup-list-footer">本页节点 {formatCleanupCount(props.start)}–{formatCleanupCount(props.end)} / 共 {formatCleanupCount(props.total)} 个</div>
     </div>
   );
 }

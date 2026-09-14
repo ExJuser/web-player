@@ -8,7 +8,6 @@ export type CleanupHistoryEntry = {
   location: CleanupLocation;
   view: CleanupViewMode;
   filter: { category: string; rootIds: string[]; query: string; sort: string };
-  page: number;
 };
 
 export function cleanupLocationKey(location: CleanupLocation): string {

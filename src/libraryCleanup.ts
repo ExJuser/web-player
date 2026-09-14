@@ -160,9 +160,9 @@ export type CleanupBrowseResponse = {
 /**
  * 选择协议。
  *
- * - `explicit`：逐行勾选 / 「全选（当前列表）」累积出来的身份列表。
+ * - `explicit`：逐行勾选 / 「选择已加载内容」累积出来的身份列表。
  * - `query`：按筛选条件全选，服务端在 SQL 里解析；`excluded` 是用户取消掉的条目，
- *   `included` 是「全选（当前列表）」在条件覆盖面之外**追加**进来的条目（比如先按
+ *   `included` 是「选择已加载内容」在条件覆盖面之外**追加**进来的条目（比如先按
  *   「选择低风险项」选了素材类别，再翻到别的分类点全选）。两者都是身份列表，服务端取并集。
  */
 export type CleanupSelection =
@@ -487,7 +487,7 @@ export function isCleanupItemInSelection(selection: CleanupSelectionState, item:
 }
 
 /**
- * 「全选（当前列表）」：把这一页里**可选**的条目并入当前选择，返回新选择与真正新增的条目。
+ * 把传入的已加载条目中**可选**的部分并入当前选择，返回新选择与真正新增的条目。
  *
  * 追加而不是替换是刻意的：翻页后再点一次要能累积，已经手选或按条件选过的条目不能因为
  * 又点了一次全选而消失。之所以还要返回 `added`，是让「一条都没新增」能被按钮与命令说清楚
@@ -531,17 +531,17 @@ export function appendCleanupPageSelection(
 }
 
 /**
- * 「全选（当前列表）」不可用的原因。
+ * 「选择已加载内容」不可用的原因。
  *
- * 两句话必须分开：这一页没有可选项（全被下载保护挡住、或清单还没到）和「都已经在已选里」
+ * 两句话必须分开：已加载内容没有可选项（全被下载保护挡住、或清单还没到）和「都已经在已选里」
  * 是完全不同的处境，合并成一句"不能全选"等于让用户自己猜。
  */
 export function cleanupSelectPageDisabledReason(input: {
   pageSelectableCount: number;
   pagePendingCount: number;
 }): string | undefined {
-  if (input.pageSelectableCount <= 0) return "当前列表没有可选的库外文件";
-  if (input.pagePendingCount <= 0) return "当前列表里的可选文件都已经在已选里";
+  if (input.pageSelectableCount <= 0) return "已加载内容中没有可选的库外文件";
+  if (input.pagePendingCount <= 0) return "已加载内容中的可选文件都已经在已选里";
   return undefined;
 }
 
@@ -644,10 +644,9 @@ export type CleanupPageActions = {
   load: () => void;
   rescan: () => Promise<void>;
   setFilter: (patch: Partial<CleanupFilter>) => void;
-  setPage: (page: number) => void;
-  setPageSize: (pageSize: number) => void;
+  loadNextPage: () => void;
   toggleItem: (item: CleanupItem, selected: boolean) => void;
-  /** 「全选（当前列表）」：把这一页可选的条目**追加**进已选，不替换已有选择。 */
+  /** 把当前已渐进加载的可选条目追加进已选，不替换已有选择。 */
   selectPage: () => void;
   selectFiltered: () => void;
   selectSuggested: () => void;
