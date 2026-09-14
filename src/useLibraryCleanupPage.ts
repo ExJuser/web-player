@@ -231,7 +231,11 @@ export function useLibraryCleanupPage(options: {
       );
       if (browseRequestSeq.current !== seq) return null;
       setBrowse((previous) => {
-        if (!append || !previous || previous.inventoryId !== response.inventoryId
+        const isSameSnapshot = previous
+          && previous.version.scanRevision === response.version.scanRevision
+          && previous.version.contentRevision === response.version.contentRevision
+          && previous.version.protectionRevision === response.version.protectionRevision;
+        if (!append || !isSameSnapshot
           || JSON.stringify(previous.location) !== JSON.stringify(response.location)) return response;
         const nodeKeys = new Set(previous.nodes.map((node) => node.kind === "root"
           ? `root:${node.rootId}`
