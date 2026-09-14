@@ -6,6 +6,7 @@
  * 「怎么把服务端数字讲清楚」，不自己重算受保护/可删除结论。
  */
 import { CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES, getOutOfLibraryCategory } from "./libraryCleanupCore.mjs";
+import type { CleanupLocation } from "./libraryCleanupLocation";
 
 export type CleanupCategoryId =
   | "metadata-material"
@@ -108,6 +109,54 @@ export type CleanupItemIdentity = {
   mtime: number;
 };
 
+export type CleanupSummary = {
+  matchedCount: number;
+  matchedBytes: number;
+  selectableCount: number;
+  selectableBytes: number;
+  blockedCount: number;
+  completeness: "complete" | "partial" | "unscanned" | "unavailable";
+};
+
+export type CleanupRootNode = {
+  kind: "root";
+  rootId: string;
+  name: string;
+  hasLocalPath: boolean;
+  status: "ready" | "partial" | "unscanned" | "unavailable";
+  subtreeSummary: CleanupSummary;
+};
+
+export type CleanupDirectoryNode = {
+  kind: "directory";
+  rootId: string;
+  directory: string;
+  name: string;
+  subtreeSummary: CleanupSummary;
+  latestModified: number;
+  issueCount?: number;
+};
+
+export type CleanupFileNode = CleanupItem & { kind: "file" };
+export type CleanupBrowseNode = CleanupRootNode | CleanupDirectoryNode | CleanupFileNode;
+
+export type CleanupBrowseResponse = {
+  protocolVersion: 2;
+  inventoryId: string;
+  version: { scanRevision: string; contentRevision: string; protectionRevision: string };
+  location: CleanupLocation;
+  locationStatus: "ready" | "partial" | "unscanned" | "unavailable";
+  parent: CleanupLocation | null;
+  breadcrumbs: Array<{ label: string; location: CleanupLocation }>;
+  capabilities: { canOpenDirectory: boolean; openDirectoryDisabledReason: string | null; absolutePath?: string };
+  scopeSummary: CleanupSummary;
+  directSummary: CleanupSummary | null;
+  facets: { byCategory: CleanupCategorySummary[]; byRoot: CleanupRootSummary[] };
+  nodes: CleanupBrowseNode[];
+  page: { page: number; pageSize: number; totalNodes: number; pageCount: number };
+  issues: { total: number | null; items: CleanupScanIssue[]; hasMore: boolean };
+};
+
 /**
  * 选择协议。
  *
@@ -118,13 +167,26 @@ export type CleanupItemIdentity = {
  */
 export type CleanupSelection =
   | { mode: "explicit"; items: CleanupItemIdentity[] }
-  | { mode: "query"; filter: CleanupFilter; excluded: CleanupItemIdentity[]; included: CleanupItemIdentity[] };
+  | { mode: "query"; filter: CleanupFilter; excluded: CleanupItemIdentity[]; included: CleanupItemIdentity[] }
+  | {
+      mode: "scopes";
+      scanRevision: string;
+      contentRevision: string;
+      protectionRevision: string;
+      rootIds: string[];
+      predicate: { category: string; query: string; risk: "all" | "low" };
+      directoryRules: Array<{ rootId: string; directory: string; selected: boolean }>;
+      fileOverrides: Array<CleanupItemIdentity & { selected: boolean }>;
+    };
 
 /** 页面里的选择状态：null = 还没建立任何选择（首次加载不自动勾选）。 */
 export type CleanupSelectionState = CleanupSelection | null;
 
 export type CleanupPreparation = {
   confirmationId: string;
+  expiresAt?: number;
+  mergedDuplicateCount?: number;
+  scopeSelection?: boolean;
   summary: {
     count: number;
     bytes: number;
@@ -134,6 +196,44 @@ export type CleanupPreparation = {
     riskyCategories: string[];
   };
 };
+
+export function createScopeCleanupSelection(input: {
+  version: CleanupBrowseResponse["version"];
+  rootIds: string[];
+  category: string;
+  query: string;
+  rootId: string;
+  directory: string;
+  selected?: boolean;
+  risk?: "all" | "low";
+}): CleanupSelection {
+  return {
+    mode: "scopes",
+    ...input.version,
+    rootIds: [...input.rootIds],
+    predicate: { category: input.category, query: input.query, risk: input.risk ?? "all" },
+    directoryRules: [{ rootId: input.rootId, directory: input.directory, selected: input.selected !== false }],
+    fileOverrides: [],
+  };
+}
+
+export function applyCleanupDirectoryToggle(
+  previous: CleanupSelectionState,
+  input: Parameters<typeof createScopeCleanupSelection>[0],
+): CleanupSelection {
+  if (previous?.mode !== "scopes") return createScopeCleanupSelection(input);
+  const prefix = input.directory ? `${input.directory}/` : "";
+  return {
+    ...previous,
+    directoryRules: [
+      ...previous.directoryRules.filter((rule) => !(rule.rootId === input.rootId
+        && (rule.directory === input.directory || (prefix && rule.directory.startsWith(prefix))))),
+      { rootId: input.rootId, directory: input.directory, selected: input.selected !== false },
+    ],
+    fileOverrides: previous.fileOverrides.filter((item) => !(item.rootId === input.rootId
+      && (!prefix || item.relativePath.startsWith(prefix)))),
+  };
+}
 
 export type CleanupTaskProgress = {
   done: number;
@@ -281,6 +381,16 @@ export function applyCleanupItemToggle(
   item: CleanupItem,
   selected: boolean,
 ): CleanupSelectionState {
+  if (previous?.mode === "scopes") {
+    const key = cleanupItemKey(item);
+    return {
+      ...previous,
+      fileOverrides: [
+        ...previous.fileOverrides.filter((entry) => cleanupItemKey(entry) !== key),
+        { ...createCleanupIdentity(item), selected },
+      ],
+    };
+  }
   if (previous?.mode === "query") {
     const key = cleanupItemKey(item);
     const excluded = previous.excluded.filter((entry) => cleanupItemKey(entry) !== key);
@@ -357,6 +467,17 @@ export function createCleanupSelectionMatcher(
     const keys = new Set(selection.items.map(cleanupItemKey));
     return (item) => keys.has(cleanupItemKey(item));
   }
+  if (selection.mode === "scopes") {
+    const overrides = new Map(selection.fileOverrides.map((entry) => [cleanupItemKey(entry), entry.selected]));
+    return (item) => {
+      const override = overrides.get(cleanupItemKey(item));
+      if (override !== undefined) return override;
+      const matching = selection.directoryRules
+        .filter((rule) => rule.rootId === item.rootId && (!rule.directory || item.relativePath.startsWith(`${rule.directory}/`)))
+        .sort((left, right) => right.directory.length - left.directory.length);
+      return matching[0]?.selected === true;
+    };
+  }
   const filter = selection.filter;
   const excluded = new Set(selection.excluded.map(cleanupItemKey));
   const included = new Set(selection.included.map(cleanupItemKey));
@@ -396,6 +517,19 @@ export function appendCleanupPageSelection(
         // 用户点的是「把这一页全选」，所以这一页里被取消过的条目要重新选回来。
         excluded: previous.excluded.filter((entry) => !pendingKeys.has(cleanupItemKey(entry))),
         included: [...previous.included, ...identities],
+      },
+      added: identities,
+    };
+  }
+  if (previous?.mode === "scopes") {
+    const pendingKeys = new Set(identities.map(cleanupItemKey));
+    return {
+      selection: {
+        ...previous,
+        fileOverrides: [
+          ...previous.fileOverrides.filter((entry) => !pendingKeys.has(cleanupItemKey(entry))),
+          ...identities.map((entry) => ({ ...entry, selected: true as const })),
+        ],
       },
       added: identities,
     };
@@ -540,6 +674,14 @@ export type CleanupPageActions = {
   revealInFolder: (item: { rootId: string; relativePath: string }) => Promise<void>;
   /** 「打开所选文件的所在文件夹」：逐项定位，受 revealCleanupBatchLimit 限制。 */
   revealSelection: () => Promise<void>;
+  navigate: (location: CleanupLocation) => void;
+  goBack: () => void;
+  goForward: () => void;
+  goUp: () => void;
+  setView: (view: "folders" | "list") => void;
+  toggleDirectory: (node: CleanupDirectoryNode, selected: boolean) => void;
+  selectCurrentDirectory: () => void;
+  openCurrentDirectory: () => Promise<void>;
 };
 
 export type CleanupTaskPhase = "idle" | "preparing" | "running" | "paused" | "completed" | "failed";

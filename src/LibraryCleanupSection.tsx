@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { RefreshCw } from "lucide-react";
 
 import { LibraryCleanupActionBar } from "./LibraryCleanupActionBar";
+import { LibraryCleanupBrowser } from "./LibraryCleanupBrowser";
 import { LibraryCleanupCategoryNav } from "./LibraryCleanupCategoryNav";
 import { LibraryCleanupConfirmDialog } from "./LibraryCleanupConfirmDialog";
 import { LibraryCleanupList } from "./LibraryCleanupList";
+import { LibraryCleanupLocationBar } from "./LibraryCleanupLocationBar";
 import { LibraryCleanupPreview } from "./LibraryCleanupPreview";
 import { LibraryCleanupResultPanel } from "./LibraryCleanupResultPanel";
 import { ControlSelect } from "./ControlSelect";
@@ -46,6 +48,9 @@ export function LibraryCleanupSection({
   const controller = useLibraryCleanupPage({ onTaskFinished, scanMediaRoots: onRescanMediaRoots, onNotice });
   const {
     inventory,
+    browse,
+    location,
+    view,
     filter,
     page,
     pageSize,
@@ -64,6 +69,21 @@ export function LibraryCleanupSection({
     result,
   } = controller;
   const { actions } = controller;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (!event.altKey) return;
+      if (event.key === "ArrowLeft" && controller.canGoBack) actions.goBack();
+      else if (event.key === "ArrowRight" && controller.canGoForward) actions.goForward();
+      else if (event.key === "ArrowUp" && browse?.parent) actions.goUp();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [actions, browse?.parent, controller.canGoBack, controller.canGoForward]);
 
   const [pageInput, setPageInput] = useState(String(page));
   useEffect(() => { setPageInput(String(page)); }, [page]);
@@ -141,6 +161,15 @@ export function LibraryCleanupSection({
   const scanDescription = describeMediaScanProgress(scanProgress);
   const summary = inventory?.summary;
   const items = inventory?.items ?? [];
+  const browserFileItems = browse?.nodes.filter((node) => node.kind === "file") ?? [];
+  const scopedCategorySummary = browse?.facets.byCategory ?? summary?.byCategory ?? [];
+  const scopedSuggested = scopedCategorySummary.reduce((acc, bucket) => ({
+    count: acc.count + bucket.suggestedCount,
+    bytes: acc.bytes + bucket.suggestedBytes,
+  }), { count: 0, bytes: 0 });
+  const scopedRootSummary = location.kind === "directory"
+    ? (browse?.facets.byRoot ?? summary?.byRoot ?? []).filter((root) => root.rootId === location.rootId)
+    : browse?.facets.byRoot ?? summary?.byRoot ?? [];
 
   const readinessNotice = useMemo(() => {
     if (!inventory) return null;
@@ -161,6 +190,13 @@ export function LibraryCleanupSection({
     return joinCleanupAbsolutePath(serverPath, previewItem.relativePath);
   }, [previewItem, summary?.byRoot]);
 
+  const currentDirectoryPath = useMemo(() => {
+    if (location.kind !== "directory") return "";
+    if (browse?.capabilities.absolutePath) return browse.capabilities.absolutePath;
+    const serverPath = (summary?.byRoot ?? []).find((root) => root.rootId === location.rootId)?.serverPath ?? "";
+    return joinCleanupAbsolutePath(serverPath, location.directory);
+  }, [browse?.capabilities.absolutePath, location, summary?.byRoot]);
+
   // 批量定位的禁用原因：清单页的条目就是「打开」的作用范围（选中集可能跨页，页面上看不到全貌），
   // 只在这些条目全都没有本机路径时才说"开不了"。0 选中不解释——按钮本来就是灰的。
   const selectionRevealDisabledReason = useMemo(() => {
@@ -177,6 +213,10 @@ export function LibraryCleanupSection({
             （分类名、风险提示与确认弹窗已经把「会删什么、不会删什么」说清楚了）。 */}
         <h1>库外文件清理</h1>
         <div className="library-cleanup-head-actions">
+          <button className="secondary-button" type="button" disabled={isLoading} onClick={actions.load}>
+            <RefreshCw size={16} className={isLoading ? "spin-icon" : undefined} />
+            刷新清单
+          </button>
           <button
             className="secondary-button"
             type="button"
@@ -218,6 +258,26 @@ export function LibraryCleanupSection({
         ) : null}
       </div>
 
+      <LibraryCleanupLocationBar
+        browse={browse}
+        view={view}
+        canGoBack={controller.canGoBack}
+        canGoForward={controller.canGoForward}
+        currentPath={currentDirectoryPath}
+        onNavigate={actions.navigate}
+        onBack={actions.goBack}
+        onForward={actions.goForward}
+        onUp={actions.goUp}
+        onViewChange={actions.setView}
+        onCopyPath={() => {
+          if (!currentDirectoryPath) return;
+          void navigator.clipboard.writeText(currentDirectoryPath)
+            .then(() => onNotice(`已复制路径：${currentDirectoryPath}`, "info"))
+            .catch(() => onNotice("复制路径失败，请检查剪贴板权限。", "error"));
+        }}
+        onOpenDirectory={() => { void actions.openCurrentDirectory(); }}
+      />
+
       {/* 「出现又消失」的错误与结果一律走右下角固定浮层：放进布局流会把下面的清单推下去再弹回来。
           普通「全都删掉了」只由全局提示条播报，这里只在有失败项要重试、或有「已消失」要解释时才出面。 */}
       <div className="library-cleanup-alerts">
@@ -238,14 +298,14 @@ export function LibraryCleanupSection({
       <div className="library-cleanup-body">
         {inventory ? (
           <LibraryCleanupCategoryNav
-            byCategory={summary?.byCategory ?? []}
-            byRoot={summary?.byRoot ?? []}
+            byCategory={scopedCategorySummary}
+            byRoot={scopedRootSummary}
             category={filter.category}
             rootIds={filter.rootIds}
-            totalCount={summary?.count ?? 0}
-            totalBytes={summary?.bytes ?? 0}
-            suggestedCount={summary?.suggested.count ?? 0}
-            suggestedBytes={summary?.suggested.bytes ?? 0}
+            totalCount={browse?.scopeSummary.matchedCount ?? summary?.count ?? 0}
+            totalBytes={browse?.scopeSummary.matchedBytes ?? summary?.bytes ?? 0}
+            suggestedCount={browse ? scopedSuggested.count : summary?.suggested.count ?? 0}
+            suggestedBytes={browse ? scopedSuggested.bytes : summary?.suggested.bytes ?? 0}
             onCategoryChange={(category) => actions.setFilter({ category })}
             onToggleRoot={(rootId) => actions.setFilter({
               rootIds: rootId ? toggleCleanupRootFilter(filter.rootIds, rootId) : [],
@@ -259,8 +319,8 @@ export function LibraryCleanupSection({
               <input
                 type="search"
                 value={filter.query}
-                placeholder="搜索文件名或路径…"
-                aria-label="搜索文件名或路径"
+                placeholder="在当前位置及子文件夹中搜索…"
+                aria-label="在当前位置及子文件夹中搜索"
                 onChange={(event) => actions.setFilter({ query: event.target.value })}
               />
             </label>
@@ -284,8 +344,35 @@ export function LibraryCleanupSection({
             // 预览列宽度走 CSS 变量：拖拽只改这一个值，不把宽度散到各处样式里。
             style={{ "--cleanup-preview-width": `${previewWidth}px` } as CSSProperties}
           >
-            <LibraryCleanupList
-              items={items}
+            {browse ? <LibraryCleanupBrowser
+              nodes={browse.nodes}
+              isLoading={isLoading}
+              page={pagination.page}
+              pageCount={pagination.pageCount}
+              pageSize={pageSize}
+              pageSizeOptions={pageSizeOptions}
+              pageInput={pageInput}
+              total={browse.page.totalNodes}
+              start={pagination.start}
+              end={pagination.end}
+              previewKey={previewKey}
+              isItemSelected={controller.isItemSelected}
+              isDirectorySelected={controller.isDirectorySelected}
+              isDirectoryIndeterminate={controller.isDirectoryIndeterminate}
+              onNavigate={actions.navigate}
+              onToggleDirectory={actions.toggleDirectory}
+              onToggleItem={actions.toggleItem}
+              onPreview={actions.setPreviewItem}
+              onPageInputChange={setPageInput}
+              onCommitPageInput={() => {
+                const parsed = Number.parseInt(pageInput, 10);
+                if (Number.isFinite(parsed)) actions.setPage(parsed);
+                else setPageInput(String(page));
+              }}
+              onPageSizeChange={actions.setPageSize}
+              onRequestPage={actions.setPage}
+            /> : <LibraryCleanupList
+              items={browserFileItems.length ? browserFileItems : items}
               byRoot={summary?.byRoot ?? []}
               isLoading={isLoading}
               pagination={pagination}
@@ -307,7 +394,7 @@ export function LibraryCleanupSection({
               onPreview={actions.setPreviewItem}
               onCopyPath={(item) => { void actions.copyPath(item); }}
               onRevealInFolder={(item) => { void actions.revealInFolder(item); }}
-            />
+            />}
             {/* 拖动改「清单 / 预览」宽度；窄屏上下堆叠时 CSS 会把它藏掉，键盘也能用方向键调。 */}
             <button
               className={`library-cleanup-preview-resizer${isPreviewResizing ? " is-dragging" : ""}`}
@@ -344,7 +431,7 @@ export function LibraryCleanupSection({
               void actions.openConfirm();
             }}
             onSelectPage={actions.selectPage}
-            onSelectFiltered={actions.selectFiltered}
+            onSelectFiltered={location.kind === "directory" ? actions.selectCurrentDirectory : actions.selectFiltered}
             onSelectSuggested={actions.selectSuggested}
             onClearSelection={actions.clearSelection}
             onRevealSelection={() => { void actions.revealSelection(); }}

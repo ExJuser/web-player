@@ -14,10 +14,16 @@ import {
 } from "./mediaCompatibility.mjs";
 import { assertMontageMediaRoot, createHighlightMontage } from "./highlightMontage.mjs";
 import {
+  buildCleanupBrowse,
   buildCleanupInventory,
+  cleanupConfirmationTtlMs,
   createCleanupConfirmationStore,
   createCleanupDownloadStateResolver,
+  dedupeCleanupSelectionByRealPath,
+  markCleanupContentChanged,
+  matchesCleanupSelectionVersion,
   matchesInventoryId,
+  openCleanupDirectory,
   resolveCleanupSelection,
   revealCleanupEntry,
   shouldRejectCleanupSelection,
@@ -1395,6 +1401,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     onEntryRemoved: async (entry) => {
       const store = await getLocalDataStore();
       store.deleteMediaScanEntry(entry.rootId, entry.relativePath);
+      markCleanupContentChanged();
       // 用户可能试看过这个文件，probe 缓存留着就是孤儿行。
       store.deleteMediaProbeCache?.(entry.rootId, entry.relativePath);
       invalidateMediaRootsScanSnapshot();
@@ -1402,7 +1409,10 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   });
   const resolveCleanupRootIds = async () => {
     const config = await loadAppConfig();
-    const roots = normalizeMediaRootsFromConfig(config);
+    const roots = normalizeMediaRootsFromConfig(config).filter((root) => {
+      const rootPath = root.source === "browser" ? root.localPath || "" : root.path;
+      return Boolean(rootPath) && path.isAbsolute(rootPath);
+    });
     const store = await getLocalDataStore();
     return { config, roots, store, commits: store.loadMediaScanRootCommits() };
   };
@@ -1719,6 +1729,45 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      if (url.pathname === "/api/media-roots/cleanup/browse" && request.method === "GET") {
+        try {
+          const config = await loadAppConfig();
+          const store = await getLocalDataStore();
+          sendJson(response, 200, await buildCleanupBrowse({
+            config,
+            store,
+            downloadState: await resolveCleanupDownloadState(config),
+            rootId: url.searchParams.get("rootId") ?? "",
+            filterRootIds: url.searchParams.getAll("filterRootId"),
+            directory: url.searchParams.get("directory") ?? "",
+            view: url.searchParams.get("view") === "list" ? "list" : "folders",
+            category: url.searchParams.get("category") ?? "",
+            query: url.searchParams.get("query") ?? "",
+            sort: url.searchParams.get("sort") ?? "size-desc",
+            page: url.searchParams.get("page") ?? 1,
+            pageSize: url.searchParams.get("pageSize") ?? 50,
+          }));
+        } catch (error) {
+          sendJson(response, Number(error?.status) || 500, { error: error instanceof Error ? error.message : "目录清单加载失败。", code: error?.code || "browseFailed" });
+        }
+        return;
+      }
+
+      if (url.pathname === "/api/media-roots/cleanup/open-directory" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const rootId = typeof payload?.rootId === "string" ? payload.rootId : "";
+        const roots = normalizeMediaRootsFromConfig(await loadAppConfig());
+        const root = roots.find((item) => item.id === rootId);
+        if (!root) {
+          sendJson(response, 404, { error: "这个媒体库已经不在配置里了。", code: "rootNotFound" });
+          return;
+        }
+        const opened = await openCleanupDirectory({ root, directory: payload?.directory, cwd: dataRoot });
+        if (opened.ok) sendJson(response, 200, opened);
+        else sendJson(response, opened.code === "DIRECTORY_MISSING" ? 404 : opened.code === "NO_LOCAL_PATH" ? 409 : 400, { error: opened.message, code: opened.code });
+        return;
+      }
+
       if (url.pathname === "/api/media-roots/cleanup/reveal" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         const rootId = typeof payload?.rootId === "string" ? payload.rootId : "";
@@ -1743,6 +1792,53 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      if ((url.pathname === "/api/media-roots/cleanup/selection-summary"
+        || url.pathname === "/api/media-roots/cleanup/selection-items") && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const inventoryId = typeof payload?.inventoryId === "string" ? payload.inventoryId : "";
+        const { config, roots, store: cleanupStore, commits } = await resolveCleanupRootIds();
+        if (!inventoryId || !matchesInventoryId(inventoryId, { rootIds: roots.map((root) => root.id), commits })) {
+          sendJson(response, 409, { error: "清单已经变化，请刷新后重新选择。", code: "inventoryStale" });
+          return;
+        }
+        let resolvedItems;
+        try {
+          const downloadState = await resolveCleanupDownloadState(config);
+          if (!matchesCleanupSelectionVersion(payload?.selection, roots, commits, downloadState)) {
+            sendJson(response, 409, { error: "清单或下载保护状态已经变化，请重新选择。", code: "selectionChanged" });
+            return;
+          }
+          resolvedItems = resolveCleanupSelection({
+            store: cleanupStore,
+            commits,
+            rootIds: roots.map((root) => root.id),
+            selection: payload?.selection,
+            downloadState,
+          });
+        } catch (error) {
+          sendJson(response, Number(error?.status) || 400, { error: error instanceof Error ? error.message : "选择范围无效。", code: error?.code || "invalidSelection" });
+          return;
+        }
+        const selectableItems = resolvedItems.filter((item) => item.selectable);
+        if (url.pathname.endsWith("selection-summary")) {
+          sendJson(response, 200, {
+            selectionRevision: Number(payload?.selectionRevision) || 0,
+            summary: summarizeCleanupSelection(selectableItems),
+            blockedCount: resolvedItems.length - selectableItems.length,
+          });
+          return;
+        }
+        const pageSize = Math.min(200, Math.max(1, Number(payload?.pageSize) || 50));
+        const pageCount = Math.max(1, Math.ceil(selectableItems.length / pageSize));
+        const page = Math.min(pageCount, Math.max(1, Number(payload?.page) || 1));
+        sendJson(response, 200, {
+          selectionRevision: Number(payload?.selectionRevision) || 0,
+          items: selectableItems.slice((page - 1) * pageSize, page * pageSize),
+          page: { page, pageSize, total: selectableItems.length, pageCount },
+        });
+        return;
+      }
+
       if (url.pathname === "/api/media-roots/cleanup/prepare" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         const inventoryId = typeof payload?.inventoryId === "string" ? payload.inventoryId : "";
@@ -1754,13 +1850,24 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           });
           return;
         }
-        const items = resolveCleanupSelection({
-          store: cleanupStore,
-          commits,
-          rootIds: roots.map((root) => root.id),
-          selection: payload?.selection,
-          downloadState: await resolveCleanupDownloadState(config),
-        });
+        let items;
+        try {
+          const downloadState = await resolveCleanupDownloadState(config);
+          if (!matchesCleanupSelectionVersion(payload?.selection, roots, commits, downloadState)) {
+            sendJson(response, 409, { error: "清单或下载保护状态已经变化，请重新选择。", code: "selectionChanged" });
+            return;
+          }
+          items = resolveCleanupSelection({
+            store: cleanupStore,
+            commits,
+            rootIds: roots.map((root) => root.id),
+            selection: payload?.selection,
+            downloadState,
+          });
+        } catch (error) {
+          sendJson(response, Number(error?.status) || 400, { error: error instanceof Error ? error.message : "选择范围无效。", code: error?.code || "invalidSelection" });
+          return;
+        }
         const selectableItems = items.filter((item) => item.selectable);
         // 空选择不是错误：取消最后一个勾选、或「当前筛选」一条都没匹配到都会走到这里。
         // 这类请求回一份 0 的汇总（页面用它显示「已选 0 个」）即可，不要让界面弹
@@ -1769,10 +1876,12 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 400, { error: "选中的文件都不可删除（可能是正在下载的任务或清单已过期）。" });
           return;
         }
-        const summary = summarizeCleanupSelection(selectableItems);
+        const deduplicated = await dedupeCleanupSelectionByRealPath(selectableItems, roots);
+        const blockedCount = items.length - selectableItems.length;
+        const summary = { ...summarizeCleanupSelection(deduplicated.items), blockedCount };
         const confirmationId = cleanupConfirmations.create({
           inventoryId,
-          items: selectableItems.map((item) => ({
+          items: deduplicated.items.map((item) => ({
             rootId: item.rootId,
             relativePath: item.relativePath,
             name: item.name,
@@ -1782,7 +1891,14 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           })),
           summary,
         });
-        sendJson(response, 200, { confirmationId, summary, blockedCount: items.length - selectableItems.length });
+        sendJson(response, 200, {
+          confirmationId,
+          expiresAt: Date.now() + cleanupConfirmationTtlMs,
+          summary,
+          blockedCount,
+          mergedDuplicateCount: deduplicated.mergedDuplicateCount,
+          scopeSelection: payload?.selection?.mode === "scopes",
+        });
         return;
       }
 
@@ -2841,7 +2957,3 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     },
   };
 }
-
-
-
-

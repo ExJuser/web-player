@@ -87,6 +87,11 @@ export type CleanupConsoleState = {
   pageSelectableCount: number;
   /** 当前页里还没进已选的条目数：为 0 说明「全选（当前列表）」点了也没有新增。 */
   pagePendingCount: number;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  canGoUp: boolean;
+  canUseDirectory: boolean;
+  canOpenDirectory: boolean;
 };
 
 const emptyInventoryState = {
@@ -95,6 +100,11 @@ const emptyInventoryState = {
   failedCount: 0,
   pageSelectableCount: 0,
   pagePendingCount: 0,
+  canGoBack: false,
+  canGoForward: false,
+  canGoUp: false,
+  canUseDirectory: false,
+  canOpenDirectory: false,
 };
 
 let inventoryState = emptyInventoryState;
@@ -117,6 +127,11 @@ function refreshConsoleState() {
     failedCount: inventoryState.failedCount,
     pageSelectableCount: inventoryState.pageSelectableCount,
     pagePendingCount: inventoryState.pagePendingCount,
+    canGoBack: inventoryState.canGoBack,
+    canGoForward: inventoryState.canGoForward,
+    canGoUp: inventoryState.canGoUp,
+    canUseDirectory: inventoryState.canUseDirectory,
+    canOpenDirectory: inventoryState.canOpenDirectory,
   };
   if (
     next.phase === consoleState.phase
@@ -125,6 +140,11 @@ function refreshConsoleState() {
     && next.failedCount === consoleState.failedCount
     && next.pageSelectableCount === consoleState.pageSelectableCount
     && next.pagePendingCount === consoleState.pagePendingCount
+    && next.canGoBack === consoleState.canGoBack
+    && next.canGoForward === consoleState.canGoForward
+    && next.canGoUp === consoleState.canGoUp
+    && next.canUseDirectory === consoleState.canUseDirectory
+    && next.canOpenDirectory === consoleState.canOpenDirectory
   ) {
     return false;
   }
@@ -141,6 +161,13 @@ export type CleanupConsoleActions = {
   selectSuggested: () => void;
   /** 「全选（当前列表）」：追加当前页可选条目，不替换已有选择。 */
   selectPage: () => void;
+  back: () => void;
+  forward: () => void;
+  up: () => void;
+  showFolders: () => void;
+  showList: () => void;
+  selectCurrentDirectory: () => void;
+  openCurrentDirectory: () => void;
 };
 
 export function subscribeCleanupConsole(listener: () => void) {
@@ -165,6 +192,11 @@ export function setCleanupInventoryState(patch: Partial<typeof emptyInventorySta
     && next.failedCount === inventoryState.failedCount
     && next.pageSelectableCount === inventoryState.pageSelectableCount
     && next.pagePendingCount === inventoryState.pagePendingCount
+    && next.canGoBack === inventoryState.canGoBack
+    && next.canGoForward === inventoryState.canGoForward
+    && next.canGoUp === inventoryState.canGoUp
+    && next.canUseDirectory === inventoryState.canUseDirectory
+    && next.canOpenDirectory === inventoryState.canOpenDirectory
   ) {
     return;
   }

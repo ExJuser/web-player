@@ -54,6 +54,18 @@ export function openPathWithFileManager(targetPath, {
   });
 }
 
+/** 打开目录本身；与“定位文件”分开，Windows 不能再对目录取 dirname。 */
+export function openDirectoryWithFileManager(directoryPath, {
+  platform = process.platform,
+  spawnImpl = spawn,
+  cwd = process.cwd(),
+} = {}) {
+  const pathImpl = pathFor(platform);
+  const directory = pathImpl.resolve(directoryPath);
+  const command = platform === "win32" ? "explorer.exe" : platform === "darwin" ? "open" : "xdg-open";
+  return spawnDetached(spawnImpl, command, [directory], { cwd: safeCwd(cwd, pathImpl) });
+}
+
 /** 兜底工作目录：必须是绝对路径，否则 spawn 会拿服务进程 cwd 去解析（等于没兜底）。 */
 function safeCwd(cwd, pathImpl) {
   return typeof cwd === "string" && pathImpl.isAbsolute(cwd) ? cwd : undefined;

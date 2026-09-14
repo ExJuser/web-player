@@ -155,6 +155,11 @@ function createHarness(overrides = {}) {
       failedCount: 0,
       pageSelectableCount: 0,
       pagePendingCount: 0,
+      canGoBack: false,
+      canGoForward: false,
+      canGoUp: false,
+      canUseDirectory: false,
+      canOpenDirectory: false,
     },
     pauseCleanup: record("pauseCleanup"),
     resumeCleanup: record("resumeCleanup"),
@@ -162,6 +167,13 @@ function createHarness(overrides = {}) {
     retryCleanupFailed: record("retryCleanupFailed"),
     selectCleanupSuggested: record("selectCleanupSuggested"),
     selectCleanupPage: record("selectCleanupPage"),
+    cleanupBack: record("cleanupBack"),
+    cleanupForward: record("cleanupForward"),
+    cleanupUp: record("cleanupUp"),
+    showCleanupFolders: record("showCleanupFolders"),
+    showCleanupList: record("showCleanupList"),
+    selectCleanupCurrentDirectory: record("selectCleanupCurrentDirectory"),
+    openCleanupCurrentDirectory: record("openCleanupCurrentDirectory"),
     ...overrides,
   };
   return { context, calls, commands: createAppCommands(context), run: (id, payload) => {
@@ -633,7 +645,12 @@ test("库外文件清理命令按状态给 disabledReason，且不可用时不�
 
   // 全部 id 唯一、标题可检索
   const ids = idle.commands.filter((command) => command.id.startsWith("cleanup.")).map((command) => command.id);
-  assert.deepEqual(ids, ["cleanup.rescan", "cleanup.pause", "cleanup.resume", "cleanup.cancel", "cleanup.retryFailed", "cleanup.selectPage", "cleanup.selectSuggested"]);
+  assert.deepEqual(ids, [
+    "cleanup.rescan", "cleanup.pause", "cleanup.resume", "cleanup.cancel", "cleanup.retryFailed",
+    "cleanup.selectPage", "cleanup.selectSuggested", "cleanup.view.folders", "cleanup.view.list",
+    "cleanup.navigation.back", "cleanup.navigation.forward", "cleanup.navigation.up",
+    "cleanup.selectDirectory", "cleanup.openDirectory",
+  ]);
   assert.equal(new Set(ids).size, ids.length);
   for (const id of [...ids, "system.cleanup"]) {
     const command = findCommandById(idle.commands, id);

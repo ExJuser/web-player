@@ -3,7 +3,7 @@
 // 路由在 server/playerDataApiPlugin.mjs 里保持薄；分类口径来自 src/libraryCleanupCore.mjs。
 // 清单建立在 media_scan_entries 的逐文件行上（entry_type = 'out-of-library'），
 // 不读目录级计数——那套计数曾经把子目录算进父目录，数字本身就是假的。
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 
@@ -15,12 +15,16 @@ import {
   OUT_OF_LIBRARY_CATEGORIES,
 } from "../src/libraryCleanupCore.mjs";
 import { normalizeMediaRoots } from "./mediaRoots.mjs";
-import { revealMediaPathInFileManager } from "./fileManagerReveal.mjs";
+import { openDirectoryWithFileManager, revealMediaPathInFileManager } from "./fileManagerReveal.mjs";
 
 export const cleanupInventoryTtlMs = 10 * 60 * 1000;
 export const cleanupConfirmationTtlMs = 10 * 60 * 1000;
 export const cleanupPageSizeMax = 200;
 export const cleanupDownloadStateTtlMs = 5000;
+export const cleanupSelectionRuleLimit = 1000;
+export const cleanupSelectionFileLimit = 50_000;
+
+let cleanupContentRevision = 0;
 
 const defaultSortOptions = ["size-desc", "size-asc", "mtime-desc", "path"];
 
@@ -44,6 +48,303 @@ function parsePositiveInt(value, fallback, max) {
 function normalizeCleanupQuery(value) {
   const raw = typeof value === "string" ? value.trim() : "";
   return raw.length > 200 ? raw.slice(0, 200) : raw;
+}
+
+export function normalizeCleanupDirectory(value) {
+  const raw = String(value ?? "").replace(/\\/g, "/").replace(/^\/+|\/+$/gu, "");
+  if (!raw) return "";
+  if (path.isAbsolute(raw) || /^[a-zA-Z]:/u.test(raw) || raw.includes("\0")) return null;
+  const segments = raw.split("/");
+  if (segments.some((segment) => !segment || segment === "." || segment === "..")) return null;
+  return segments.join("/");
+}
+
+function cleanupRevision(prefix, parts) {
+  return `${prefix}-${createHash("sha256").update(parts.join("\n")).digest("hex").slice(0, 20)}`;
+}
+
+function createCleanupVersion(roots, commits, downloadState) {
+  const scanParts = roots.map((root) => `${root.id}|${serverPathForRoot(root)}|${commits.get(root.id)?.runId ?? ""}`).sort();
+  const protectionParts = [downloadState?.readable ? "readable" : `blocked:${downloadState?.reason ?? "unknown"}`,
+    ...(downloadState?.activePaths ?? []).slice().sort()];
+  return {
+    scanRevision: cleanupRevision("scan", scanParts),
+    contentRevision: `content-${cleanupContentRevision}`,
+    protectionRevision: cleanupRevision("protection", protectionParts),
+  };
+}
+
+export function matchesCleanupSelectionVersion(selection, roots, commits, downloadState) {
+  if (selection?.mode !== "scopes") return true;
+  const current = createCleanupVersion(roots, commits, downloadState);
+  return selection.scanRevision === current.scanRevision
+    && selection.contentRevision === current.contentRevision
+    && selection.protectionRevision === current.protectionRevision;
+}
+
+export function markCleanupContentChanged() {
+  cleanupContentRevision += 1;
+}
+
+function decorateCleanupItem(item, downloadState) {
+  const activeDownload = item.category === "ephemeral-download"
+    && (!downloadState?.readable ? true : isEntryInActiveDownload(downloadState, item.rootId, item.relativePath));
+  const blockedReason = activeDownload
+    ? (downloadState?.readable ? "这个文件属于正在下载的任务" : "读不到下载任务状态，先不动下载临时文件")
+    : null;
+  return {
+    ...item,
+    selectable: blockedReason === null,
+    blockedReason,
+    activeDownload,
+    previewable: canPreviewCleanupEntry({ name: item.name }),
+  };
+}
+
+function summarizeBrowseItems(items, complete = true) {
+  const list = Array.isArray(items) ? items : [];
+  const selectable = list.filter((item) => item.selectable);
+  const bytes = list.reduce((sum, item) => sum + (Number(item.size) || 0), 0);
+  return {
+    matchedCount: list.length,
+    matchedBytes: bytes,
+    selectableCount: selectable.length,
+    selectableBytes: selectable.reduce((sum, item) => sum + (Number(item.size) || 0), 0),
+    blockedCount: list.length - selectable.length,
+    completeness: complete ? "complete" : "partial",
+  };
+}
+
+/** 构建目录投影；磁盘不在导航时重扫，全部数据来自最近一次成功提交的扫描索引。 */
+export async function buildCleanupBrowse({
+  config,
+  store,
+  downloadState,
+  rootId = "",
+  filterRootIds = [],
+  directory = "",
+  view = "folders",
+  category = "",
+  query = "",
+  sort = "size-desc",
+  page = 1,
+  pageSize = 50,
+} = {}) {
+  const roots = normalizeMediaRoots(config);
+  const commits = store.loadMediaScanRootCommits();
+  const normalizedDirectory = normalizeCleanupDirectory(directory);
+  if (normalizedDirectory === null) throw Object.assign(new Error("目录范围不合法。"), { code: "invalidScope", status: 400 });
+  const selectedRoot = rootId ? roots.find((root) => root.id === rootId) : null;
+  if (rootId && !selectedRoot) throw Object.assign(new Error("这个媒体库已经不在配置里了。"), { code: "rootNotFound", status: 404 });
+  if (!rootId && normalizedDirectory) throw Object.assign(new Error("全部媒体库位置不能带目录路径。"), { code: "invalidScope", status: 400 });
+
+  const localRoots = roots.filter((root) => {
+    const rootPath = serverPathForRoot(root);
+    return Boolean(rootPath) && path.isAbsolute(rootPath);
+  });
+  const requestedRootIds = new Set((Array.isArray(filterRootIds) ? filterRootIds : []).filter((id) => roots.some((root) => root.id === id)));
+  const shouldApplyRootFilter = !selectedRoot && (view === "list" || Boolean(normalizeCleanupQuery(query))) && requestedRootIds.size > 0;
+  const activeRoots = selectedRoot
+    ? localRoots.filter((root) => root.id === rootId)
+    : shouldApplyRootFilter ? localRoots.filter((root) => requestedRootIds.has(root.id)) : localRoots;
+  const directoryByRoot = new Map(activeRoots.map((root) => [root.id, selectedRoot ? normalizedDirectory : ""]));
+  const normalizedCategory = isOutOfLibraryCategoryId(category) ? category : "";
+  const normalizedQuery = normalizeCleanupQuery(query);
+  const rawItems = store.listOutOfLibraryEntriesInScope({
+    rootIds: localRoots.map((root) => root.id),
+    commits,
+    filterRootIds: activeRoots.map((root) => root.id),
+    directoryByRoot,
+    category: normalizedCategory,
+    query: normalizedQuery,
+  });
+  if (selectedRoot && normalizedDirectory && !store.hasMediaScanDirectory?.({ rootId, commits, directory: normalizedDirectory })) {
+    // 某些旧缓存只在祖先目录记录 outOfLibraryEntries；有明确后代文件时仍可导航，否则不能
+    // 把任意客户端路径当成一个已扫描的空目录。
+    const hasKnownDescendant = store.listOutOfLibraryEntriesInScope({
+      rootIds: localRoots.map((root) => root.id),
+      commits,
+      filterRootIds: [rootId],
+      directoryByRoot,
+    }).length > 0;
+    if (!hasKnownDescendant) throw Object.assign(new Error("这个位置不在当前扫描清单中。"), { code: "locationUnknown", status: 409 });
+  }
+  const items = rawItems.map((item) => decorateCleanupItem(item, downloadState));
+  const facetItems = normalizedCategory
+    ? store.listOutOfLibraryEntriesInScope({
+        rootIds: localRoots.map((root) => root.id),
+        commits,
+        filterRootIds: activeRoots.map((root) => root.id),
+        directoryByRoot,
+        query: normalizedQuery,
+      }).map((item) => decorateCleanupItem(item, downloadState))
+    : items;
+  const rootFacetItems = shouldApplyRootFilter
+    ? store.listOutOfLibraryEntriesInScope({
+        rootIds: localRoots.map((root) => root.id),
+        commits,
+        filterRootIds: localRoots.map((root) => root.id),
+        directoryByRoot: new Map(localRoots.map((root) => [root.id, ""])),
+        category: normalizedCategory,
+        query: normalizedQuery,
+      }).map((item) => decorateCleanupItem(item, downloadState))
+    : facetItems;
+  const issueItems = store.listMediaScanIssues({ rootIds: activeRoots.map((root) => root.id), commits, rootId, limit: 200 });
+  const relevantIssues = issueItems.filter((issue) => {
+    const issueDirectory = normalizeCleanupDirectory(issue.relativeDirectory ?? issue.relativePath ?? "");
+    return issueDirectory !== null && (!normalizedDirectory || issueDirectory === normalizedDirectory || issueDirectory.startsWith(`${normalizedDirectory}/`));
+  });
+  const expectedRootCount = selectedRoot ? 1 : roots.length;
+  const isComplete = relevantIssues.length === 0
+    && activeRoots.length === expectedRootCount
+    && activeRoots.every((root) => commits.get(root.id)?.runId);
+  const version = createCleanupVersion(localRoots, commits, downloadState);
+  const inventoryId = createInventoryId(localRoots.map((root) => root.id), commits);
+  const rootLabels = new Map(roots.map((root) => [root.id, root.label]));
+  const rootPaths = new Map(roots.map((root) => [root.id, serverPathForRoot(root)]));
+  const byCategory = OUT_OF_LIBRARY_CATEGORIES.map((definition) => {
+    const categoryItems = facetItems.filter((item) => item.category === definition.id);
+    const lowRisk = categoryItems.filter((item) => item.selectionRisk === "low" && item.selectable);
+    return {
+      id: definition.id,
+      label: definition.label,
+      note: definition.note,
+      riskNote: definition.riskNote,
+      selectionRisk: definition.selectionRisk,
+      count: categoryItems.length,
+      bytes: categoryItems.reduce((sum, item) => sum + item.size, 0),
+      suggestedCount: lowRisk.length,
+      suggestedBytes: lowRisk.reduce((sum, item) => sum + item.size, 0),
+    };
+  });
+
+  let nodes;
+  if (!selectedRoot && view === "folders" && !normalizedQuery) {
+    nodes = roots.map((root) => {
+      const rootItems = items.filter((item) => item.rootId === root.id);
+      const rootHasIssues = relevantIssues.some((issue) => issue.rootId === root.id);
+      const hasLocalPath = Boolean(rootPaths.get(root.id)) && path.isAbsolute(rootPaths.get(root.id));
+      const scanned = Boolean(commits.get(root.id)?.runId);
+      return {
+        kind: "root",
+        rootId: root.id,
+        name: root.label,
+        hasLocalPath,
+        status: !hasLocalPath ? "unavailable" : !scanned ? "unscanned" : rootHasIssues ? "partial" : "ready",
+        subtreeSummary: summarizeBrowseItems(rootItems, hasLocalPath && scanned && !rootHasIssues),
+      };
+    });
+  } else if (view === "list" || normalizedQuery) {
+    nodes = items.map((item) => ({ kind: "file", ...item }));
+  } else {
+    const prefix = normalizedDirectory ? `${normalizedDirectory}/` : "";
+    const directories = new Map();
+    const directFiles = [];
+    for (const item of items) {
+      const tail = item.relativePath.slice(prefix.length);
+      const slash = tail.indexOf("/");
+      if (slash < 0) {
+        directFiles.push({ kind: "file", ...item });
+        continue;
+      }
+      const name = tail.slice(0, slash);
+      const childDirectory = prefix ? `${normalizedDirectory}/${name}` : name;
+      const bucket = directories.get(childDirectory) ?? { name, directory: childDirectory, items: [] };
+      bucket.items.push(item);
+      directories.set(childDirectory, bucket);
+    }
+    for (const issue of relevantIssues) {
+      const issueDirectory = normalizeCleanupDirectory(issue.relativeDirectory ?? issue.relativePath ?? "");
+      if (issueDirectory === null || issueDirectory === normalizedDirectory) continue;
+      const tail = issueDirectory.slice(prefix.length);
+      const name = tail.split("/")[0];
+      if (!name) continue;
+      const childDirectory = prefix ? `${normalizedDirectory}/${name}` : name;
+      const bucket = directories.get(childDirectory) ?? { name, directory: childDirectory, items: [] };
+      bucket.issueCount = (bucket.issueCount ?? 0) + 1;
+      directories.set(childDirectory, bucket);
+    }
+    nodes = [
+      ...[...directories.values()].map((bucket) => ({
+        kind: "directory",
+        rootId,
+        directory: bucket.directory,
+        name: bucket.name,
+        subtreeSummary: summarizeBrowseItems(bucket.items, isComplete && !bucket.issueCount),
+        latestModified: Math.max(0, ...bucket.items.map((item) => item.lastModified)),
+        issueCount: bucket.issueCount ?? 0,
+      })),
+      ...directFiles,
+    ];
+  }
+
+  const order = defaultSortOptions.includes(sort) ? sort : "size-desc";
+  nodes.sort((left, right) => {
+    if (left.kind !== right.kind) return left.kind === "directory" || left.kind === "root" ? -1 : 1;
+    const leftSize = left.kind === "file" ? left.size : left.subtreeSummary.matchedBytes;
+    const rightSize = right.kind === "file" ? right.size : right.subtreeSummary.matchedBytes;
+    const leftMtime = left.kind === "file" ? left.lastModified : left.latestModified ?? 0;
+    const rightMtime = right.kind === "file" ? right.lastModified : right.latestModified ?? 0;
+    if (order === "size-desc" && rightSize !== leftSize) return rightSize - leftSize;
+    if (order === "size-asc" && rightSize !== leftSize) return leftSize - rightSize;
+    if (order === "mtime-desc" && rightMtime !== leftMtime) return rightMtime - leftMtime;
+    return String(left.name).localeCompare(String(right.name), "zh-CN");
+  });
+  const safePageSize = parsePositiveInt(pageSize, 50, cleanupPageSizeMax);
+  const pageCount = Math.max(1, Math.ceil(nodes.length / safePageSize));
+  const safePage = Math.min(pageCount, parsePositiveInt(page, 1, Number.MAX_SAFE_INTEGER));
+  const pagedNodes = nodes.slice((safePage - 1) * safePageSize, safePage * safePageSize);
+  const location = selectedRoot
+    ? { kind: "directory", rootId, directory: normalizedDirectory }
+    : { kind: "roots", rootIds: roots.map((root) => root.id) };
+  const parent = !selectedRoot ? null : normalizedDirectory
+    ? { kind: "directory", rootId, directory: normalizedDirectory.split("/").slice(0, -1).join("/") }
+    : { kind: "roots", rootIds: roots.map((root) => root.id) };
+  const breadcrumbs = [{ label: "全部媒体库", location: { kind: "roots", rootIds: roots.map((root) => root.id) } }];
+  if (selectedRoot) {
+    breadcrumbs.push({ label: rootLabels.get(rootId) ?? rootId, location: { kind: "directory", rootId, directory: "" } });
+    let current = "";
+    for (const segment of normalizedDirectory.split("/").filter(Boolean)) {
+      current = current ? `${current}/${segment}` : segment;
+      breadcrumbs.push({ label: segment, location: { kind: "directory", rootId, directory: current } });
+    }
+  }
+  return {
+    protocolVersion: 2,
+    inventoryId,
+    version,
+    location,
+    locationStatus: !selectedRoot || activeRoots.length ? (isComplete ? "ready" : "partial") : "unavailable",
+    parent,
+    breadcrumbs,
+    capabilities: {
+      canOpenDirectory: Boolean(selectedRoot && rootPaths.get(rootId)),
+      openDirectoryDisabledReason: selectedRoot && rootPaths.get(rootId) ? null : "当前位置没有可打开的本机目录",
+      absolutePath: selectedRoot && rootPaths.get(rootId)
+        ? path.resolve(rootPaths.get(rootId), ...(normalizedDirectory ? normalizedDirectory.split("/") : []))
+        : "",
+    },
+    scopeSummary: summarizeBrowseItems(items, isComplete),
+    directSummary: selectedRoot ? summarizeBrowseItems(items.filter((item) => !item.relativePath.slice(normalizedDirectory ? normalizedDirectory.length + 1 : 0).includes("/")), isComplete) : null,
+    facets: {
+      byCategory,
+      byRoot: roots.map((root) => {
+        const rootItems = rootFacetItems.filter((item) => item.rootId === root.id);
+        return {
+          rootId: root.id,
+          label: root.label,
+          count: rootItems.length,
+          bytes: rootItems.reduce((sum, item) => sum + item.size, 0),
+          hasLocalPath: Boolean(rootPaths.get(root.id)) && path.isAbsolute(rootPaths.get(root.id)),
+          serverPath: rootPaths.get(root.id) ?? "",
+        };
+      }),
+    },
+    nodes: pagedNodes,
+    page: { page: safePage, pageSize: safePageSize, totalNodes: nodes.length, pageCount },
+    issues: { total: relevantIssues.length, items: relevantIssues.slice(0, 50), hasMore: relevantIssues.length > 50 },
+    filter: { category: normalizedCategory, query: normalizedQuery, sort: order },
+  };
 }
 
 /**
@@ -106,6 +407,23 @@ export function resolveCleanupEntryPath(root, relativePath) {
     return { ok: false, code: "OUTSIDE_ROOT", message: "路径落在媒体库之外。" };
   }
   return { ok: true, resolvedRoot, target, normalizedRelativePath };
+}
+
+/** 目录导航允许根空路径，但仍拒绝绝对路径、`.`/`..` 与越界。 */
+export function resolveCleanupDirectoryPath(root, directory = "") {
+  const rootPath = serverPathForRoot(root);
+  if (!rootPath || !path.isAbsolute(rootPath)) {
+    return { ok: false, code: "NO_LOCAL_PATH", message: "这个媒体库还没有配置本机路径。" };
+  }
+  const normalizedDirectory = normalizeCleanupDirectory(directory);
+  if (normalizedDirectory === null) return { ok: false, code: "INVALID_PATH", message: "目录路径不合法。" };
+  const resolvedRoot = path.resolve(rootPath);
+  const target = normalizedDirectory ? path.resolve(resolvedRoot, normalizedDirectory) : resolvedRoot;
+  const rootWithSeparator = resolvedRoot.endsWith(path.sep) ? resolvedRoot : `${resolvedRoot}${path.sep}`;
+  if (target !== resolvedRoot && !target.startsWith(rootWithSeparator)) {
+    return { ok: false, code: "OUTSIDE_ROOT", message: "目录落在媒体库之外。" };
+  }
+  return { ok: true, resolvedRoot, target, normalizedDirectory };
 }
 
 export function isEntryInActiveDownload(downloadState, rootId, relativePath) {
@@ -343,7 +661,7 @@ export function resolveCleanupSelection({
   selection,
   downloadState,
 } = {}) {
-  const mode = selection?.mode === "query" ? "query" : "explicit";
+  const mode = selection?.mode === "scopes" ? "scopes" : selection?.mode === "query" ? "query" : "explicit";
   const items = [];
   const seen = new Set();
 
@@ -358,7 +676,49 @@ export function resolveCleanupSelection({
     items.push(found);
   };
 
-  if (mode === "explicit") {
+  if (mode === "scopes") {
+    const directoryRules = Array.isArray(selection?.directoryRules) ? selection.directoryRules : [];
+    const fileOverrides = Array.isArray(selection?.fileOverrides) ? selection.fileOverrides : [];
+    if (directoryRules.length + fileOverrides.length > cleanupSelectionRuleLimit) {
+      throw Object.assign(new Error("选择规则过多，请分批处理。"), { code: "selectionTooComplex", status: 422 });
+    }
+    const allowedRoots = [...new Set(
+      (Array.isArray(selection?.rootIds) ? selection.rootIds : []).filter((rootId) => rootIds.includes(rootId)),
+    )];
+    const predicate = selection?.predicate ?? {};
+    const normalizedRules = directoryRules.map((rule) => ({
+      rootId: typeof rule?.rootId === "string" ? rule.rootId : "",
+      directory: normalizeCleanupDirectory(rule?.directory),
+      selected: rule?.selected === true,
+    }));
+    if (normalizedRules.some((rule) => !allowedRoots.includes(rule.rootId) || rule.directory === null)) {
+      throw Object.assign(new Error("选择范围不合法。"), { code: "invalidScope", status: 400 });
+    }
+    const rows = store.listOutOfLibraryEntriesInScope({
+      rootIds,
+      commits,
+      filterRootIds: allowedRoots,
+      category: isOutOfLibraryCategoryId(predicate.category) ? predicate.category : "",
+      query: normalizeCleanupQuery(predicate.query),
+    });
+    const overrides = new Map(fileOverrides.map((item) => [`${item?.rootId ?? ""}|${item?.relativePath ?? ""}`, item?.selected === true]));
+    for (const item of rows) {
+      const matchingRules = normalizedRules
+        .filter((rule) => rule.rootId === item.rootId && (!rule.directory || item.relativePath.startsWith(`${rule.directory}/`)))
+        .sort((left, right) => right.directory.length - left.directory.length);
+      let selected = matchingRules[0]?.selected === true;
+      const override = overrides.get(`${item.rootId}|${item.relativePath}`);
+      if (override !== undefined) selected = override;
+      if (!selected || (predicate.risk === "low" && item.selectionRisk !== "low")) continue;
+      pushByKey(item.rootId, item.relativePath);
+      if (items.length > cleanupSelectionFileLimit) {
+        throw Object.assign(new Error(`一次最多准备 ${cleanupSelectionFileLimit.toLocaleString("zh-CN")} 个文件，请分批处理。`), {
+          code: "selectionTooLarge",
+          status: 422,
+        });
+      }
+    }
+  } else if (mode === "explicit") {
     const requested = Array.isArray(selection?.items) ? selection.items : [];
     for (const requestedItem of requested) {
       if (!requestedItem || typeof requestedItem !== "object") continue;
@@ -413,6 +773,12 @@ export function resolveCleanupSelection({
     }
   }
 
+  if (items.length > cleanupSelectionFileLimit) {
+    throw Object.assign(new Error(`一次最多准备 ${cleanupSelectionFileLimit.toLocaleString("zh-CN")} 个文件，请分批处理。`), {
+      code: "selectionTooLarge",
+      status: 422,
+    });
+  }
   return items.map((item) => {
     const activeDownload = item.category === "ephemeral-download"
       && (!downloadState?.readable ? true : isEntryInActiveDownload(downloadState, item.rootId, item.relativePath));
@@ -471,6 +837,30 @@ export function summarizeCleanupSelection(items) {
         .map((item) => item.category),
     )],
   };
+}
+
+/** 重叠媒体库可能把同一个目录项列成多个逻辑条目；确认前按规范真实路径合并。 */
+export async function dedupeCleanupSelectionByRealPath(items, roots, { realpathImpl = realpath } = {}) {
+  const rootById = new Map((Array.isArray(roots) ? roots : []).map((root) => [root.id, root]));
+  const resolved = [];
+  const list = Array.isArray(items) ? items : [];
+  for (let offset = 0; offset < list.length; offset += 64) {
+    const chunk = list.slice(offset, offset + 64);
+    resolved.push(...await Promise.all(chunk.map(async (item) => {
+      const staticPath = resolveCleanupEntryPath(rootById.get(item.rootId), item.relativePath);
+      if (!staticPath.ok) return { item, key: `${item.rootId}|${item.relativePath}` };
+      const actualPath = await realpathImpl(staticPath.target).catch(() => staticPath.target);
+      return { item, key: normalizePathForComparison(actualPath) };
+    })));
+  }
+  const seen = new Set();
+  const unique = [];
+  for (const entry of resolved) {
+    if (seen.has(entry.key)) continue;
+    seen.add(entry.key);
+    unique.push(entry.item);
+  }
+  return { items: unique, mergedDuplicateCount: list.length - unique.length };
 }
 
 /**
@@ -580,6 +970,30 @@ export async function revealCleanupEntry({ root, relativePath, ...options } = {}
       code,
       message: error instanceof Error ? error.message : "无法打开所在文件夹。",
     };
+  }
+}
+
+/** 打开一个清理目录本身；不会把空目录路径误当成文件删除路径。 */
+export async function openCleanupDirectory({ root, directory = "", openDirectory, ...options } = {}) {
+  const resolved = resolveCleanupDirectoryPath(root, directory);
+  if (!resolved.ok) return resolved;
+  try {
+    const rootRealPath = await realpath(resolved.resolvedRoot);
+    const targetRealPath = await realpath(resolved.target);
+    const normalizedRoot = normalizePathForComparison(rootRealPath);
+    const normalizedTarget = normalizePathForComparison(targetRealPath);
+    const rootPrefix = normalizedRoot.endsWith(path.sep) ? normalizedRoot : `${normalizedRoot}${path.sep}`;
+    if (normalizedTarget !== normalizedRoot && !normalizedTarget.startsWith(rootPrefix)) {
+      return { ok: false, code: "OUTSIDE_ROOT", message: "目录的真实位置落在媒体库之外。" };
+    }
+    const info = await lstat(targetRealPath);
+    if (!info.isDirectory()) return { ok: false, code: "NOT_DIRECTORY", message: "目标已经不是文件夹。" };
+    if (typeof openDirectory === "function") await openDirectory(targetRealPath, options);
+    else await openDirectoryWithFileManager(targetRealPath, { ...options, cwd: options.cwd });
+    return { ok: true, absolutePath: targetRealPath, directory: targetRealPath };
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes(error?.code)) return { ok: false, code: "DIRECTORY_MISSING", message: "这个文件夹已经不在磁盘上。" };
+    return { ok: false, code: error?.code || "OPEN_FAILED", message: error instanceof Error ? error.message : "无法打开文件夹。" };
   }
 }
 

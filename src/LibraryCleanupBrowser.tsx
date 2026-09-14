@@ -1,0 +1,97 @@
+import { useEffect, useRef } from "react";
+import { FileQuestion, Folder, HardDrive } from "lucide-react";
+
+import { PlaylistPagination } from "./PlaylistPagination";
+import { cleanupCategoryLabel, formatCleanupBytes, formatCleanupCount, formatCleanupTimestamp, type CleanupBrowseNode, type CleanupDirectoryNode, type CleanupItem } from "./libraryCleanup";
+import type { CleanupLocation } from "./libraryCleanupLocation";
+
+type Props = {
+  nodes: CleanupBrowseNode[];
+  isLoading: boolean;
+  page: number;
+  pageCount: number;
+  pageSize: number;
+  pageSizeOptions: Array<{ value: number; label: string }>;
+  pageInput: string;
+  total: number;
+  start: number;
+  end: number;
+  previewKey: string | null;
+  isItemSelected: (item: CleanupItem) => boolean;
+  isDirectorySelected: (node: CleanupDirectoryNode) => boolean;
+  isDirectoryIndeterminate: (node: CleanupDirectoryNode) => boolean;
+  onNavigate: (location: CleanupLocation) => void;
+  onToggleDirectory: (node: CleanupDirectoryNode, selected: boolean) => void;
+  onToggleItem: (item: CleanupItem, selected: boolean) => void;
+  onPreview: (item: CleanupItem) => void;
+  onPageInputChange: (value: string) => void;
+  onCommitPageInput: () => void;
+  onPageSizeChange: (size: number) => void;
+  onRequestPage: (page: number) => void;
+};
+
+function DirectoryCheckbox({ checked, indeterminate, disabled, label, onChange }: {
+  checked: boolean;
+  indeterminate: boolean;
+  disabled: boolean;
+  label: string;
+  onChange: (selected: boolean) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (inputRef.current) inputRef.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return <input ref={inputRef} type="checkbox" checked={checked && !indeterminate} disabled={disabled} aria-checked={indeterminate ? "mixed" : checked} onChange={(event) => onChange(event.target.checked)} aria-label={label} />;
+}
+
+export function LibraryCleanupBrowser(props: Props) {
+  if (!props.total) return <div className="library-cleanup-list"><div className="empty-list compact">{props.isLoading ? "正在加载目录…" : "当前位置没有匹配的库外文件。"}</div></div>;
+  return (
+    <div className="library-cleanup-list">
+      <div className="library-cleanup-rows" role="list" aria-label="库外文件目录内容">
+        {props.nodes.map((node) => {
+          if (node.kind === "root") return (
+            <button key={node.rootId} type="button" className="library-cleanup-browser-row library-cleanup-root-row" onClick={() => props.onNavigate({ kind: "directory", rootId: node.rootId, directory: "" })}>
+              <HardDrive size={20} />
+              <span className="library-cleanup-row-main"><strong>{node.name}</strong><small>{node.status === "unavailable" ? "缺少本机路径" : node.status === "unscanned" ? "尚未扫描" : `${formatCleanupCount(node.subtreeSummary.matchedCount)} 个库外文件`}</small></span>
+              <span>{formatCleanupBytes(node.subtreeSummary.matchedBytes)}</span>
+            </button>
+          );
+          if (node.kind === "directory") {
+            const selected = props.isDirectorySelected(node);
+            const indeterminate = props.isDirectoryIndeterminate(node);
+            return (
+              <div key={`${node.rootId}|${node.directory}`} className={`library-cleanup-browser-row${selected ? " is-selected" : ""}`} role="listitem">
+                <label className="library-cleanup-row-check" title="选择此文件夹内符合筛选的文件（含子文件夹）">
+                  <DirectoryCheckbox checked={selected} indeterminate={indeterminate} disabled={node.subtreeSummary.selectableCount === 0 || node.subtreeSummary.completeness !== "complete"} onChange={(next) => props.onToggleDirectory(node, next)} label={`选择 ${node.name}（含子文件夹）`} />
+                </label>
+                <button type="button" className="library-cleanup-folder-link" onClick={() => props.onNavigate({ kind: "directory", rootId: node.rootId, directory: node.directory })}>
+                  <Folder size={20} />
+                  <span className="library-cleanup-row-main"><strong>{node.name}</strong><small>含子文件夹 · {formatCleanupCount(node.subtreeSummary.matchedCount)} 个 · 可选 {formatCleanupCount(node.subtreeSummary.selectableCount)} 个{node.subtreeSummary.blockedCount ? ` · 阻止 ${node.subtreeSummary.blockedCount} 个` : ""}{node.issueCount ? ` · ${node.issueCount} 处读取问题` : ""}</small></span>
+                </button>
+                <span>{formatCleanupBytes(node.subtreeSummary.matchedBytes)}</span>
+                <span>{formatCleanupTimestamp(node.latestModified)}</span>
+              </div>
+            );
+          }
+          const selected = props.isItemSelected(node);
+          const key = `${node.rootId}|${node.relativePath}`;
+          return (
+            <div key={key} className={`library-cleanup-browser-row${selected ? " is-selected" : ""}${props.previewKey === key ? " is-previewing" : ""}`} role="listitem">
+              <label className="library-cleanup-row-check"><input type="checkbox" checked={selected} disabled={!node.selectable} title={node.blockedReason ?? undefined} onChange={(event) => props.onToggleItem(node, event.target.checked)} aria-label={`选择 ${node.relativePath}`} /></label>
+              <button type="button" className="library-cleanup-folder-link" disabled={!node.previewable} onClick={() => props.onPreview(node)}>
+                {node.blockedReason ? <FileQuestion size={18} /> : null}
+                <span className="library-cleanup-row-main"><strong>{node.name}</strong><small>{node.relativePath}</small></span>
+              </button>
+              <span className={`library-cleanup-badge library-cleanup-badge-${node.category}`}>{cleanupCategoryLabel(node.category)}</span>
+              <span>{formatCleanupBytes(node.size)}</span>
+              <span>{formatCleanupTimestamp(node.lastModified)}</span>
+            </div>
+          );
+        })}
+      </div>
+      <PlaylistPagination endLabel={props.end} page={props.page} pageCount={props.pageCount} pageInput={props.pageInput} pageSize={props.pageSize} pageSizeOptions={props.pageSizeOptions} startLabel={props.start} total={props.total} onCommitPageInput={props.onCommitPageInput} onPageInputChange={props.onPageInputChange} onPageSizeChange={props.onPageSizeChange} onRequestPage={props.onRequestPage} />
+      <div className="library-cleanup-list-footer">本页节点 {formatCleanupCount(props.start)}–{formatCleanupCount(props.end)} / 共 {formatCleanupCount(props.total)} 个</div>
+    </div>
+  );
+}

@@ -28,8 +28,8 @@ test("搜索框不再用可见文字重复 placeholder 的文案", () => {
   const search = sectionSource.match(/<label className="library-cleanup-search">(?<body>[^]*?)<\/label>/);
   assert.ok(search?.groups?.body, "缺少搜索框");
   assert.doesNotMatch(search.groups.body, /<span/, "搜索框里只留 input，文案交给 placeholder 与 aria-label");
-  assert.match(search.groups.body, /placeholder="搜索文件名或路径…"/);
-  assert.match(search.groups.body, /aria-label="搜索文件名或路径"/);
+  assert.match(search.groups.body, /placeholder="在当前位置及子文件夹中搜索…"/);
+  assert.match(search.groups.body, /aria-label="在当前位置及子文件夹中搜索"/);
 });
 
 test("工具栏里的排序下拉向下弹，不盖住上面的页头与状态条", () => {

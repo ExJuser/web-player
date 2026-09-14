@@ -8544,6 +8544,13 @@ export default function App() {
       showCleanupView();
       window.setTimeout(() => getCleanupConsoleActions()?.selectPage(), 0);
     },
+    cleanupBack: () => getCleanupConsoleActions()?.back(),
+    cleanupForward: () => getCleanupConsoleActions()?.forward(),
+    cleanupUp: () => getCleanupConsoleActions()?.up(),
+    showCleanupFolders: () => getCleanupConsoleActions()?.showFolders(),
+    showCleanupList: () => getCleanupConsoleActions()?.showList(),
+    selectCleanupCurrentDirectory: () => getCleanupConsoleActions()?.selectCurrentDirectory(),
+    openCleanupCurrentDirectory: () => getCleanupConsoleActions()?.openCurrentDirectory(),
   };
   const appCommands = createAppCommands(commandContext);
 

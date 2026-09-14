@@ -2395,6 +2395,73 @@ export class LocalDataSqliteStore {
     };
   }
 
+  /**
+   * 读取一个清理目录范围内的全部候选行。
+   *
+   * 目录浏览与目录选择需要在同一份已提交扫描上做集合运算；这里直接按路径段边界筛选，
+   * 不借用分页清单逐页拼接，也不会把 `a/b` 扩大成 `a/bak`。
+   */
+  listOutOfLibraryEntriesInScope({ rootIds, commits, filterRootIds = [], directoryByRoot = null, category = "", query = "" } = {}) {
+    const configured = new Set(Array.isArray(rootIds) ? rootIds : []);
+    const requested = [...new Set((Array.isArray(filterRootIds) ? filterRootIds : []).filter((id) => configured.has(id)))];
+    const activeRootIds = requested.length ? requested : [...configured];
+    const scopes = activeRootIds
+      .map((rootId) => ({ rootId, runId: commits?.get?.(rootId)?.runId }))
+      .filter((scope) => scope.runId);
+    if (!scopes.length) return [];
+
+    const clauses = [];
+    const params = [];
+    for (const scope of scopes) {
+      const directory = directoryByRoot instanceof Map ? String(directoryByRoot.get(scope.rootId) ?? "") : "";
+      if (directory) {
+        clauses.push("(root_id = ? AND last_scan_run = ? AND substr(relative_path, 1, ?) = ?)");
+        const prefix = `${directory}/`;
+        params.push(scope.rootId, scope.runId, prefix.length, prefix);
+      } else {
+        clauses.push("(root_id = ? AND last_scan_run = ?)");
+        params.push(scope.rootId, scope.runId);
+      }
+    }
+    const filters = ["entry_type = 'out-of-library'", `(${clauses.join(" OR ")})`];
+    if (category) {
+      filters.push("json_extract(scan_record_json, '$.category') = ?");
+      params.push(category);
+    }
+    if (query) {
+      filters.push("(relative_path LIKE ? ESCAPE '\\' OR lower(json_extract(scan_record_json, '$.name')) LIKE ? ESCAPE '\\')");
+      const pattern = `%${String(query).replace(/[\\%_]/gu, (match) => `\\${match}`)}%`;
+      params.push(pattern, pattern.toLowerCase());
+    }
+    return allRows(this.db.prepare(`
+      SELECT root_id, relative_path, size, mtime, scan_record_json
+      FROM media_scan_entries
+      WHERE ${filters.join(" AND ")}
+      ORDER BY root_id ASC, relative_path ASC
+    `), ...params).map((row) => {
+      const record = parseJson(row.scan_record_json, {}) ?? {};
+      return {
+        rootId: row.root_id,
+        relativePath: row.relative_path,
+        name: typeof record.name === "string" && record.name ? record.name : row.relative_path.split("/").pop() || row.relative_path,
+        size: Number(row.size) || 0,
+        lastModified: Number(row.mtime) || 0,
+        category: typeof record.category === "string" ? record.category : "other",
+        selectionRisk: typeof record.selectionRisk === "string" ? record.selectionRisk : "medium",
+      };
+    });
+  }
+
+  hasMediaScanDirectory({ rootId, commits, directory = "" } = {}) {
+    const runId = commits?.get?.(rootId)?.runId;
+    if (!rootId || !runId) return false;
+    return Boolean(this.db.prepare(`
+      SELECT 1 FROM media_scan_directories
+      WHERE root_id = ? AND last_scan_run = ? AND relative_directory = ?
+      LIMIT 1
+    `).get(rootId, runId, directory));
+  }
+
   /** 最近一轮成功扫描记下的目录/文件读取问题（不可勾选，只能重试）。 */
   listMediaScanIssues({ rootIds, commits, rootId = "", limit = 200 } = {}) {
     const issues = [];

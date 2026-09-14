@@ -59,6 +59,132 @@
   color: var(--library-cleanup-warning);
 }
 
+.library-cleanup-location-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid var(--library-cleanup-line);
+  border-radius: var(--radius-panel);
+  background: var(--library-cleanup-card);
+}
+
+.library-cleanup-history-actions,
+.library-cleanup-location-actions,
+.library-cleanup-view-switch,
+.library-cleanup-breadcrumbs,
+.library-cleanup-breadcrumbs > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.library-cleanup-history-actions .text-button,
+.library-cleanup-location-actions .text-button {
+  min-width: 32px;
+  min-height: 30px;
+  background: var(--library-cleanup-raised);
+}
+
+.library-cleanup-breadcrumbs {
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.library-cleanup-breadcrumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.library-cleanup-view-switch {
+  padding: 2px;
+  border: 1px solid var(--library-cleanup-line);
+  border-radius: var(--radius-card);
+}
+
+.library-cleanup-view-switch button {
+  min-height: 26px;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+}
+
+.library-cleanup-view-switch button.is-active {
+  background: var(--library-cleanup-raised);
+}
+
+.library-cleanup-browser-row {
+  display: grid;
+  grid-template-columns: 34px minmax(240px, 1fr) auto minmax(78px, auto) minmax(128px, auto);
+  gap: 12px;
+  align-items: center;
+  min-height: 62px;
+  padding: 8px 12px;
+  border: 1px solid var(--library-cleanup-line);
+  border-radius: var(--radius-panel);
+  background: var(--library-cleanup-card);
+  color: inherit;
+  text-align: left;
+}
+
+.library-cleanup-root-row {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  width: 100%;
+  cursor: pointer;
+}
+
+.library-cleanup-folder-link {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.library-cleanup-folder-link:not(:disabled) {
+  cursor: pointer;
+}
+
+.library-cleanup-folder-link small,
+.library-cleanup-root-row small {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.library-cleanup-browser-row.is-selected {
+  border-color: var(--color-accent);
+}
+
+@media (max-width: 1080px) {
+  .library-cleanup-location-bar {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .library-cleanup-location-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+
+  .library-cleanup-browser-row {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+  }
+
+  .library-cleanup-browser-row > :nth-child(n + 4) {
+    display: none;
+  }
+}
+
 /* —— 结果 / 错误浮层 ——
    这些提示「出现又消失」，放进布局流会把下面的清单推下去再弹回来（上下抖动）。
    固定贴在右下角，并往上让出全局提示条（.app-notice，bottom: 18px）那一格。

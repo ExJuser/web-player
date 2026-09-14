@@ -65,6 +65,12 @@ export function LibraryCleanupConfirmDialog({
             将删除 <strong>{formatCleanupCount(summary.count)}</strong> 个文件，释放约{" "}
             <strong>{formatCleanupBytes(summary.bytes)}</strong>
           </p>
+          {preparation?.scopeSelection ? (
+            <p className="library-cleanup-confirm-note">仅删除符合当前筛选的这些文件；文件夹及其中其他内容会保留。</p>
+          ) : null}
+          {(preparation?.mergedDuplicateCount ?? 0) > 0 ? (
+            <p className="library-cleanup-confirm-note">已合并 {formatCleanupCount(preparation?.mergedDuplicateCount ?? 0)} 个指向同一磁盘文件的重复库记录。</p>
+          ) : null}
           <ul className="library-cleanup-confirm-categories">
             {summary.byCategory.map((bucket) => (
               <li key={bucket.id}>
