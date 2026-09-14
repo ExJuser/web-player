@@ -24,7 +24,6 @@ import {
   formatCleanupBytes,
   formatCleanupCount,
   joinCleanupAbsolutePath,
-  revealCleanupBatchLimit,
   type CleanupFilter,
   type CleanupBrowseResponse,
   type CleanupDirectoryNode,
@@ -784,49 +783,6 @@ export function useLibraryCleanupPage(options: {
     }
   }, [onNotice]);
 
-  const revealSelection = useCallback(async () => {
-    const current = selectionRef.current;
-    const currentInventory = inventoryRef.current;
-    if (!current || !currentInventory) {
-      onNotice("选择已经失效，请重新勾选后再试。", "warning");
-      return;
-    }
-    const revealedItems = current.mode === "explicit"
-      ? current.items.map((item) => ({ rootId: item.rootId, relativePath: item.relativePath }))
-      // 「当前筛选结果」可能上千条，服务端又要逐个拉起文件管理器：这里只用当前页作为
-      // 定位范围（与清单上看得见的条目一致），不做全量遍历。删除仍然按整个筛选集走。
-      : currentInventory.items.map((item) => ({ rootId: item.rootId, relativePath: item.relativePath }));
-    const targets = revealedItems.slice(0, revealCleanupBatchLimit);
-    if (!targets.length) {
-      onNotice("还没有选中任何文件。", "warning");
-      return;
-    }
-    const skippedByLimit = revealedItems.length - targets.length;
-    const failures: string[] = [];
-    for (const target of targets) {
-      try {
-        await fetchLocalJson("/api/media-roots/cleanup/reveal", {
-          method: "POST",
-          body: JSON.stringify(target),
-        });
-      } catch (error) {
-        failures.push(error instanceof Error ? error.message : "未知错误");
-      }
-    }
-    const opened = targets.length - failures.length;
-    if (!failures.length) {
-      onNotice(
-        `已在文件管理器中打开 ${opened} 个所在文件夹${skippedByLimit > 0 ? `（一次最多打开 ${revealCleanupBatchLimit} 个，其余请逐条点「打开」）` : ""}`,
-        skippedByLimit > 0 ? "warning" : "info",
-      );
-      return;
-    }
-    onNotice(
-      `已打开 ${opened} 个，失败 ${failures.length} 个：${failures[0]}${failures.length > 1 ? "（其余同类失败）" : ""}`,
-      "warning",
-    );
-  }, [onNotice]);
-
   const openConfirm = useCallback(async () => {
     const current = selectionRef.current;
     const currentInventory = inventoryRef.current;
@@ -1025,7 +981,6 @@ export function useLibraryCleanupPage(options: {
       dismissResult,
       copyPath,
       revealInFolder,
-      revealSelection,
       navigate,
       goBack,
       goForward,

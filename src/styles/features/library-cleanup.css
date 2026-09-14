@@ -895,12 +895,11 @@
 /* —— 动作条 —— */
 
 .library-cleanup-action-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 10px;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px;
   border: 1px solid var(--library-cleanup-line);
   border-radius: var(--radius-card);
   background: var(--library-cleanup-panel);
@@ -909,8 +908,13 @@
 .library-cleanup-action-summary {
   display: flex;
   min-width: 0;
+  justify-content: center;
   flex-direction: column;
   gap: 3px;
+  padding: 7px 10px;
+  border-left: 3px solid var(--color-action-primary);
+  border-radius: var(--radius-control);
+  background: var(--library-cleanup-card);
   font-size: 12.5px;
   color: var(--color-text-secondary);
 }
@@ -965,15 +969,54 @@
   background: var(--accent-progress);
 }
 
-.library-cleanup-action-buttons {
+.library-cleanup-action-controls {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.library-cleanup-action-buttons > button {
+.library-cleanup-action-group {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 5px 6px 6px;
+  border: 1px solid var(--library-cleanup-line);
+  border-radius: var(--radius-control);
+  background: var(--library-cleanup-card);
+}
+
+.library-cleanup-action-group.is-danger {
+  border-color: color-mix(in srgb, var(--library-cleanup-danger) 34%, var(--library-cleanup-line));
+  background: color-mix(in srgb, var(--library-cleanup-danger) 6%, var(--library-cleanup-card));
+}
+
+.library-cleanup-action-group-label {
+  color: var(--color-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.library-cleanup-action-group.is-danger .library-cleanup-action-group-label {
+  color: color-mix(in srgb, var(--library-cleanup-danger) 72%, var(--color-text-secondary));
+}
+
+.library-cleanup-action-group-buttons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.library-cleanup-action-group-buttons > button {
   min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.library-cleanup-action-controls.is-running .library-cleanup-action-group {
+  min-width: 210px;
 }
 
 /* —— 结果面板 —— */
@@ -1286,15 +1329,22 @@
   }
 
   .library-cleanup-action-bar {
+    grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
   }
 
-  .library-cleanup-action-buttons {
-    justify-content: stretch;
+  .library-cleanup-action-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .library-cleanup-action-buttons > button {
-    flex: 1 1 auto;
+  .library-cleanup-action-group:first-child,
+  .library-cleanup-action-controls.is-running .library-cleanup-action-group {
+    grid-column: 1 / -1;
+  }
+
+  .library-cleanup-action-group-buttons > button {
+    flex: 1 1 0;
   }
 }
 

@@ -228,15 +228,6 @@ export function LibraryCleanupSection({
     return joinCleanupAbsolutePath(serverPath, location.directory);
   }, [browse?.capabilities.absolutePath, location, summary?.byRoot]);
 
-  // 批量定位的禁用原因：清单页的条目就是「打开」的作用范围（选中集可能跨页，页面上看不到全貌），
-  // 只在这些条目全都没有本机路径时才说"开不了"。0 选中不解释——按钮本来就是灰的。
-  const selectionRevealDisabledReason = useMemo(() => {
-    if (items.length && items.every((item) => !canRevealCleanupItem(summary?.byRoot ?? [], item))) {
-      return "这些媒体库都没有配置本机路径，无法打开所在文件夹；可以改用「复制路径」。";
-    }
-    return undefined;
-  }, [items, summary?.byRoot]);
-
   return (
     <section className={`library-cleanup${isConfirmOpen || preparation ? " confirm-open" : ""}`} aria-label="库外文件清理">
       <header className="library-cleanup-head">
@@ -453,7 +444,6 @@ export function LibraryCleanupSection({
             phase={phase}
             canDelete={controller.canDelete}
             deleteDisabledReason={controller.deleteDisabledReason}
-            revealDisabledReason={selectionRevealDisabledReason}
             selectPageDisabledReason={controller.selectPageDisabledReason}
             progress={progress}
             onOpenConfirm={() => {
@@ -469,7 +459,6 @@ export function LibraryCleanupSection({
               setIsSelectionOpen(true);
               void loadSelectionItems(1);
             }}
-            onRevealSelection={() => { void actions.revealSelection(); }}
             onPause={() => { void actions.pause(); }}
             onResume={() => { void actions.resume(); }}
             onCancel={() => { void actions.cancel(); }}

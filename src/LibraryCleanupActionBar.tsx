@@ -1,9 +1,8 @@
-import { FolderOpen, Pause, Play, Trash2, X } from "lucide-react";
+import { Pause, Play, Trash2, X } from "lucide-react";
 
 import {
   formatCleanupBytes,
   formatCleanupCount,
-  revealCleanupBatchLimit,
   type CleanupTaskPhase,
   type CleanupTaskProgress,
 } from "./libraryCleanup";
@@ -16,8 +15,6 @@ type LibraryCleanupActionBarProps = {
   phase: CleanupTaskPhase;
   canDelete: boolean;
   deleteDisabledReason: string | undefined;
-  /** 「打开所选文件的所在文件夹」不可用时的原因（选中项都来自没有本机路径的媒体库）。 */
-  revealDisabledReason?: string;
   /** 「全选（当前列表）」不可用时的原因（这一页没有可选项，或都已经在已选里）。 */
   selectPageDisabledReason?: string;
   progress: CleanupTaskProgress | null;
@@ -27,7 +24,6 @@ type LibraryCleanupActionBarProps = {
   onSelectSuggested: () => void;
   onClearSelection: () => void;
   onViewSelection: () => void;
-  onRevealSelection: () => void;
   onPause: () => void;
   onResume: () => void;
   onCancel: () => void;
@@ -41,7 +37,6 @@ export function LibraryCleanupActionBar({
   phase,
   canDelete,
   deleteDisabledReason,
-  revealDisabledReason,
   selectPageDisabledReason,
   progress,
   onOpenConfirm,
@@ -50,7 +45,6 @@ export function LibraryCleanupActionBar({
   onSelectSuggested,
   onClearSelection,
   onViewSelection,
-  onRevealSelection,
   onPause,
   onResume,
   onCancel,
@@ -100,72 +94,77 @@ export function LibraryCleanupActionBar({
           </>
         )}
       </div>
-      <div className="library-cleanup-action-buttons">
+      <div className={`library-cleanup-action-controls${isRunning ? " is-running" : ""}`}>
         {isRunning ? (
-          <>
-            {phase === "running" ? (
-              <button className="secondary-button" type="button" onClick={onPause}>
-                <Pause size={16} />
-                暂停
+          <div className="library-cleanup-action-group">
+            <span className="library-cleanup-action-group-label">任务控制</span>
+            <div className="library-cleanup-action-group-buttons">
+              {phase === "running" ? (
+                <button className="secondary-button" type="button" onClick={onPause}>
+                  <Pause size={16} />
+                  暂停
+                </button>
+              ) : (
+                <button className="secondary-button" type="button" onClick={onResume}>
+                  <Play size={16} />
+                  继续
+                </button>
+              )}
+              <button className="danger-button" type="button" onClick={onCancel}>
+                <X size={16} />
+                取消剩余
               </button>
-            ) : (
-              <button className="secondary-button" type="button" onClick={onResume}>
-                <Play size={16} />
-                继续
-              </button>
-            )}
-            <button className="danger-button" type="button" onClick={onCancel}>
-              <X size={16} />
-              取消剩余
-            </button>
-          </>
+            </div>
+          </div>
         ) : (
           <>
-            <button className="secondary-button" type="button" disabled={selectedCount === 0} onClick={onClearSelection}>
-              清空选择
-            </button>
-            <button className="secondary-button" type="button" disabled={selectedCount === 0 || isSummaryLoading} onClick={onViewSelection}>
-              查看已选
-            </button>
-            {/* 「全选（当前列表）」是**追加**语义：只把当前这一页可选的条目并进已选，
-                翻页后再点一次继续累积，不会把之前手动勾的或按条件选的清掉。 */}
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={Boolean(selectPageDisabledReason)}
-              title={selectPageDisabledReason ?? "把当前列表这一页的文件加入已选（追加，不清空已有选择）"}
-              onClick={onSelectPage}
-            >
-              全选（当前列表）
-            </button>
-            <button className="secondary-button" type="button" onClick={onSelectSuggested}>
-              选择低风险项
-            </button>
-            <button className="secondary-button" type="button" onClick={onSelectFiltered}>
-              选择当前筛选结果
-            </button>
-            {/* 批量定位：窗口会一个一个弹出来，所以有上限；tooltip 把上限和"逐条点"说清楚。 */}
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={selectedCount === 0 || Boolean(revealDisabledReason)}
-              title={revealDisabledReason
-                ?? `在文件管理器中打开所选文件的所在文件夹（一次最多打开 ${revealCleanupBatchLimit} 个，其余请逐条点）`}
-              onClick={onRevealSelection}
-            >
-              <FolderOpen size={16} />
-              打开所在文件夹
-            </button>
-            <button
-              className="danger-button"
-              type="button"
-              disabled={!canDelete}
-              title={deleteDisabledReason ?? "永久删除选中的库外文件"}
-              onClick={onOpenConfirm}
-            >
-              <Trash2 size={16} />
-              删除选中文件
-            </button>
+            <div className="library-cleanup-action-group">
+              <span className="library-cleanup-action-group-label">添加到已选</span>
+              <div className="library-cleanup-action-group-buttons">
+                {/* 当前页是追加语义：翻页后再次点击会继续累积，不清空此前选择。 */}
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={Boolean(selectPageDisabledReason)}
+                  title={selectPageDisabledReason ?? "把当前列表这一页的文件加入已选（追加，不清空已有选择）"}
+                  onClick={onSelectPage}
+                >
+                  当前页
+                </button>
+                <button className="secondary-button" type="button" title="选择当前筛选结果" onClick={onSelectFiltered}>
+                  当前筛选
+                </button>
+                <button className="secondary-button" type="button" title="选择全部低风险项" onClick={onSelectSuggested}>
+                  低风险项
+                </button>
+              </div>
+            </div>
+            <div className="library-cleanup-action-group">
+              <span className="library-cleanup-action-group-label">管理已选</span>
+              <div className="library-cleanup-action-group-buttons">
+                <button className="secondary-button" type="button" disabled={selectedCount === 0 || isSummaryLoading} onClick={onViewSelection}>
+                  查看
+                </button>
+                <button className="secondary-button" type="button" disabled={selectedCount === 0} onClick={onClearSelection}>
+                  清空
+                </button>
+              </div>
+            </div>
+            <div className="library-cleanup-action-group is-danger">
+              <span className="library-cleanup-action-group-label">危险操作</span>
+              <div className="library-cleanup-action-group-buttons">
+                <button
+                  className="danger-button"
+                  type="button"
+                  disabled={!canDelete}
+                  title={deleteDisabledReason ?? "永久删除选中的库外文件"}
+                  onClick={onOpenConfirm}
+                >
+                  <Trash2 size={16} />
+                  删除选中文件
+                </button>
+              </div>
+            </div>
           </>
         )}
       </div>
