@@ -37,6 +37,7 @@ import {
   findTranslatedSubtitle,
   normalizeMediaRoots as normalizeMediaRootsFromConfig,
   removeMediaRoot as removeMediaRootFromConfig,
+  resolveImagePreviewSourcePath as resolveImagePreviewSourcePathFromConfig,
   resolveMediaPath as resolveMediaPathFromConfig,
   resolvePhotoPath as resolvePhotoPathFromConfig,
   resolveVideoPath as resolveVideoPathFromConfig,
@@ -86,6 +87,7 @@ import { LocalDataSqliteStore, databaseCacheGroupDefinitions, photoAlbumScanCach
 import { BoundedLruCache } from "./boundedLruCache.mjs";
 import { createPlayerDeferredData, createPlayerStartupData } from "./playerDataViews.mjs";
 import { createVideoThumbnailService } from "./videoThumbnailService.mjs";
+import { createImagePreviewCacheId, createImagePreviewService } from "./imagePreviewService.mjs";
 import { createThumbnailMemoryCache } from "./thumbnailMemoryCache.mjs";
 import { createMosaicStore } from "./mosaicStore.mjs";
 import { createRecommendationFeedService } from "./recommendationFeed.mjs";
@@ -142,6 +144,7 @@ let actorCoversRoot;
 let mosaicsRoot;
 let photoAlbumsRoot;
 let embeddedSubtitlesRoot;
+let imagePreviewsRoot;
 let compatibleMediaRoot;
 let castingRoot;
 let castSegmentsRoot;
@@ -169,6 +172,7 @@ function initializeApiServices(projectRoot) {
   mosaicsRoot = path.join(dataRoot, "mosaics");
   photoAlbumsRoot = path.join(dataRoot, "photo-albums");
   embeddedSubtitlesRoot = path.join(dataRoot, "subtitles");
+  imagePreviewsRoot = path.join(dataRoot, "image-previews");
   compatibleMediaRoot = path.join(dataRoot, "compatible-media");
   castingRoot = path.join(dataRoot, "casting");
   castSegmentsRoot = path.join(castingRoot, "segments");
@@ -297,6 +301,14 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       storage: "disk",
       countKind: "files",
       note: "为浏览器无法直放的视频生成的转封装副本：清除后下次播放重新生成。",
+    },
+    {
+      id: "image-previews",
+      label: "图片预览转码",
+      path: imagePreviewsRoot,
+      storage: "disk",
+      countKind: "files",
+      note: "库外文件清理里 TIFF 这类浏览器不能直接显示的图片，由服务端转成的 PNG 预览：清除后再次预览时重新生成。",
     },
     {
       id: "danmaku-sources",
@@ -490,6 +502,7 @@ function classifyClientRequestError(error) {
     || message.startsWith("Unsupported media file.")
     || message.startsWith("Unsupported video file.")
     || message.startsWith("Unsupported photo file.")
+    || message.startsWith("Unsupported image preview file.")
     || message.startsWith("Resolved video path is outside")
     || message.startsWith("请输入有效的影片文件名")
     || message.startsWith("目标文件名已存在")
@@ -1176,6 +1189,7 @@ async function updateIndex(libraryId, metadata) {
 export function playerDataApiPlugin({ projectRoot, env }) {
   initializeApiServices(projectRoot);
   const videoThumbnailService = createVideoThumbnailService({ cacheRoot: thumbnailsRoot, runProcess, maxConcurrency: 1 });
+  const imagePreviewService = createImagePreviewService({ cacheRoot: imagePreviewsRoot, runProcess, maxConcurrency: 1 });
   const thumbnailMemoryCache = createThumbnailMemoryCache();
   const mediaRootScanCache = new BoundedLruCache({ maxEntries: 2, maxBytes: 8 * 1024 * 1024 });
   let toolsPromise = null;
@@ -1965,6 +1979,35 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           result.status = await createCacheStatus(thumbnailMemoryCache.stats());
         }
         sendJson(response, 200, result);
+        return;
+      }
+
+      // 浏览器解不了的图片（TIFF）预览：就地用 ffmpeg 转成 PNG 再发回缓存文件。
+      // 走查询参数而不是路径段，避免和上面的 /api/media/<rootId>/<相对路径> 抢路由。
+      if (url.pathname === "/api/media/image-preview" && (request.method === "GET" || request.method === "HEAD")) {
+        const config = await loadAppConfig();
+        const rootId = url.searchParams.get("rootId") ?? "";
+        const relativePath = url.searchParams.get("relativePath") ?? "";
+        const root = findMediaRoot(config, rootId);
+        if (!root) {
+          sendJson(response, 400, { error: "Unknown media root." });
+          return;
+        }
+        if (root.source === "browser" && !root.localPath) {
+          sendJson(response, 409, { error: "浏览器媒体库需要先配置本机路径，才能由服务端转换图片预览。" });
+          return;
+        }
+        const sourcePath = resolveImagePreviewSourcePathFromConfig(config, rootId, relativePath);
+        await ensureFileExists(sourcePath);
+        if (!(await getTools()).ffmpeg) {
+          sendJson(response, 409, { error: "未检测到 ffmpeg，无法把这张图片转成浏览器可显示的样子。" });
+          return;
+        }
+        const sourceStat = await stat(sourcePath);
+        const previewId = createImagePreviewCacheId(rootId, relativePath, sourceStat.size, Math.round(sourceStat.mtimeMs));
+        const generated = await imagePreviewService.generate({ previewId, sourcePath });
+        // 缓存文件名以 .png 结尾，sendMediaFile 会据此给出 image/png 并支持 Range/HEAD。
+        await sendMediaFile(request, response, generated.filePath);
         return;
       }
 

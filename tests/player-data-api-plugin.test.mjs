@@ -2,14 +2,17 @@
 // 覆盖主要数据路由的 200/404 语义与持久化往返。
 // 不触达 ffmpeg/lada/媒体文件等外部依赖（那些路由需要真实文件）。
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import * as esbuild from "esbuild";
+
+import { runProcess } from "../server/processRunner.mjs";
 
 // playerDataApiPlugin.mjs 直接 import 了 src 下的 TS 模块（danmakuUtils 等），
 // node 原生解析不了，先用 esbuild 打成单文件 ESM 再加载。
@@ -550,5 +553,102 @@ test("库外文件清理：扫描后有清单，prepare 后的删除会真的删
     await rm(cleanupFixture.projectRoot, { recursive: true, force: true });
   } catch {
     // Windows 上 sqlite 连接仍开着时可能 EBUSY，临时目录由系统回收。
+  }
+});
+
+// sendMediaFile 会把缓存文件流 pipe 回响应，所以媒体路由的响应必须是真正的 Writable；
+// 共享的 createMockResponse 只覆盖走 JSON 的路由，不要为这一个用例改它。
+function createStreamingResponse() {
+  const chunks = [];
+  const response = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(Buffer.from(chunk));
+      callback();
+    },
+  });
+  response.statusCode = 0;
+  response.headers = {};
+  response.setHeader = (name, value) => {
+    response.headers[String(name).toLowerCase()] = value;
+  };
+  // createReadStream().pipe() 是异步的：断言前要等 'finish'，否则拿到的是空 body。
+  response.finished = new Promise((resolve) => response.once("finish", resolve));
+  response.getBody = () => Buffer.concat(chunks);
+  return response;
+}
+
+// 库外文件清理里的 TIFF：浏览器不解码，预览必须由服务端 ffmpeg 转成 PNG。
+// 这里只验证 HTTP 接线（参数名、状态码、Content-Type、缓存落点），转码算法本身在
+// tests/image-preview-service.test.mjs 里测。
+test("TIFF 预览：转码接口返回 PNG，并把产物落到本地缓存目录", async (t) => {
+  const previewFixture = await createPluginFixture();
+  const mediaRootPath = path.join(previewFixture.projectRoot, "library");
+  await mkdir(mediaRootPath, { recursive: true });
+  const sourcePath = path.join(mediaRootPath, "scan.tif");
+  try {
+    await runProcess("ffmpeg", [
+      "-v", "error", "-y",
+      "-f", "lavfi", "-i", "testsrc=size=64x48:rate=1",
+      "-frames:v", "1",
+      sourcePath,
+    ], { timeoutMs: 30_000 });
+  } catch (error) {
+    try { await rm(previewFixture.projectRoot, { recursive: true, force: true }); } catch { /* 临时目录由系统回收 */ }
+    t.skip(`本机 ffmpeg 无法生成测试用的 TIFF：${error.message}`);
+    return;
+  }
+  await writeFile(path.join(mediaRootPath, "cover.jpg"), "not-really-a-jpeg");
+
+  const added = await requestJson(previewFixture.middleware, {
+    method: "POST",
+    url: "/api/local-config/media-root",
+    body: { label: "Preview", path: mediaRootPath, source: "local" },
+  });
+  assert.equal(added.status, 200);
+  const rootId = added.payload.mediaRoot.id;
+
+  try {
+    // 参数名口径要靠具体错误消息守住：查询参数读错了只会得到「Invalid relative path」。
+    const rejected = await requestJson(previewFixture.middleware, {
+      url: `/api/media/image-preview?rootId=${encodeURIComponent(rootId)}&relativePath=${encodeURIComponent("cover.jpg")}`,
+    });
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.payload.error, "Unsupported image preview file.");
+    const unknownRoot = await requestJson(previewFixture.middleware, {
+      url: "/api/media/image-preview?rootId=missing&relativePath=scan.tif",
+    });
+    assert.equal(unknownRoot.status, 400);
+
+    const response = createStreamingResponse();
+    await previewFixture.middleware(createMockRequest({
+      method: "GET",
+      url: `/api/media/image-preview?rootId=${encodeURIComponent(rootId)}&relativePath=${encodeURIComponent("scan.tif")}`,
+      headers: {},
+    }), response, () => {});
+    await response.finished;
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["content-type"], "image/png");
+    const bytes = response.getBody();
+    assert.deepEqual(
+      bytes.subarray(0, 8),
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      "返回的必须是真 PNG 字节流",
+    );
+
+    // 缓存产物要落在项目本地缓存目录，并在「本地缓存状态」里有自己的一条。
+    const cacheRoot = path.join(previewFixture.projectRoot, ".local-web-player-data", "image-previews");
+    const cachedFiles = (await readdir(cacheRoot)).filter((name) => name.endsWith(".png"));
+    assert.equal(cachedFiles.length, 1, "同一张图只留一份缓存");
+    const cacheStatus = await requestJson(previewFixture.middleware, { url: "/api/cache-status" });
+    const cacheItem = cacheStatus.payload.items.find((entry) => entry.id === "image-previews");
+    assert.ok(cacheItem, "本地缓存状态必须列出「图片预览转码」");
+    assert.equal(cacheItem.path, cacheRoot);
+    assert.ok(cacheItem.bytes > 0, "缓存体积要按实测统计");
+  } finally {
+    try {
+      await rm(previewFixture.projectRoot, { recursive: true, force: true });
+    } catch {
+      // Windows 上 sqlite 连接仍开着时可能 EBUSY，临时目录由系统回收。
+    }
   }
 });

@@ -53,8 +53,14 @@ export const CLEANUP_FONT_EXTENSIONS = Object.freeze([
 ]);
 
 export const CLEANUP_IMAGE_EXTENSIONS = Object.freeze([
-  ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".tif",
+  ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".tif", ".tiff",
 ]);
+
+/**
+ * 是图片，但浏览器解不了，必须由服务端 ffmpeg 转成 PNG 才能预览（目前只有 TIFF）。
+ * 这些扩展名既不能进 `/api/media` 的 photoExtensions，也不能靠 `<img>` 直接显示。
+ */
+export const CLEANUP_SERVER_TRANSCODE_IMAGE_EXTENSIONS = Object.freeze([".tif", ".tiff"]);
 
 /** 光盘/种子附属物。 */
 export const CLEANUP_DISC_MISC_EXTENSIONS = Object.freeze([
@@ -75,8 +81,10 @@ export const CLEANUP_EXTRAS_DIRECTORY_NAMES = Object.freeze([
 ]);
 
 const videoExtensionSet = new Set(CLEANUP_VIDEO_EXTENSIONS);
-// 与 /api/media 的 photoExtensions 保持一致；TIF 虽会列入清理清单，但不承诺浏览器可直接显示。
+// 与 /api/media 的 photoExtensions 保持一致：这几个浏览器能直接显示，走 <img src="/api/media/...">。
 const previewImageExtensionSet = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
+// 浏览器解不了、要服务端转码的图片（TIFF）：走 /api/media/image-preview。
+const serverTranscodeImageExtensionSet = new Set(CLEANUP_SERVER_TRANSCODE_IMAGE_EXTENSIONS);
 const otherVideoExtensionSet = new Set(CLEANUP_OTHER_VIDEO_EXTENSIONS);
 const archiveExtensionSet = new Set(CLEANUP_ARCHIVE_EXTENSIONS);
 const tempDownloadExtensionSet = new Set(CLEANUP_TEMP_DOWNLOAD_EXTENSIONS);
@@ -357,15 +365,23 @@ export function classifyOutOfLibraryEntry({ name, relativePath, size } = {}) {
   return { category: "other", selectionRisk: "medium" };
 }
 
-/** 就地预览：视频与浏览器可显示的常见图片都复用既有 /api/media 入口。 */
+/**
+ * 就地预览：视频与浏览器可显示的常见图片复用既有 /api/media 入口；
+ * TIFF 这类浏览器解不了的图片走服务端转码入口（见 server/imagePreviewService.mjs）。
+ */
 export function canPreviewCleanupEntry({ name } = {}) {
   return getCleanupPreviewKind({ name }) !== null;
 }
 
+/**
+ * @returns {"video" | "image" | "image-transcode" | null}
+ *   `image` = 浏览器直接显示；`image-transcode` = 服务端先转成 PNG。
+ */
 export function getCleanupPreviewKind({ name } = {}) {
   const extension = extensionOf(basenameOf(name || ""));
   if (videoExtensionSet.has(extension)) return "video";
   if (previewImageExtensionSet.has(extension)) return "image";
+  if (serverTranscodeImageExtensionSet.has(extension)) return "image-transcode";
   return null;
 }
 

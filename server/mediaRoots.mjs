@@ -15,18 +15,24 @@ import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 const videoExtensions = new Set([".mp4", ".webm", ".ogg", ".mov", ".m4v", ".mkv", ".wmv", ".avi", ".flv"]);
 const subtitleExtensions = new Set([".srt", ".vtt"]);
 const photoExtensions = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
+// 浏览器不解码 TIFF（只有 macOS 上的 Safari 靠系统 ImageIO 能显示），所以它既不能进
+// photoExtensions（并进去就是一张裂图），也不能进 mediaExtensions；预览由服务端
+// ffmpeg 转成 PNG 单独提供，见 server/imagePreviewService.mjs 与 /api/media/image-preview。
+const imagePreviewExtensions = new Set([".tif", ".tiff"]);
 const mediaExtensions = new Set([...videoExtensions, ...subtitleExtensions, ...photoExtensions]);
 const smallVideoFileThresholdBytes = 50 * 1024 * 1024;
 const fileOperationConcurrency = Math.min(8, Math.max(2, availableParallelism()));
 let activeFileOperations = 0;
 const pendingFileOperations = [];
 const ignoredVideoBasenames = new Set(["theme_video", "trailer"]);
+// 7：清理侧 `CLEANUP_IMAGE_EXTENSIONS` 纳入 `.tiff`，目录记录里存的是「当时算出来的
+// category/selectionRisk」，不 bump 会继续复用旧记录，`.tiff` 会一直留在「其他」类别。
 // 6：目录级计数改为「只含本目录」。5 及以前的记录把子目录的 scannedFiles/filteredSmallVideos
 // 也算进父目录（整棵子树），缓存复用时还会层层相加，首页「已过滤 N」因此虚高数倍。
 // 计数语义变了，旧行不能继续复用，必须 bump。
 // 5：videoExtensions 纳入 .wmv/.avi/.flv。目录级缓存记录的是「当时按旧白名单筛出来的文件」，
 // 不 bump 会继续复用旧记录，新扩展名的文件永远扫不出来。
-const mediaScanDirectoryCacheVersion = 6;
+const mediaScanDirectoryCacheVersion = 7;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。
@@ -1025,6 +1031,21 @@ export function resolvePhotoPath(config, rootId, relativePath) {
   } catch (error) {
     if (error instanceof Error && error.message === "Unsupported media file.") {
       throw new Error("Unsupported photo file.");
+    }
+    throw error;
+  }
+}
+
+/**
+ * 服务端转码预览的源文件（TIFF）：只放行浏览器解不了、ffmpeg 能解的图片扩展名。
+ * 与 `resolvePhotoPath` 分开是刻意的——`/api/media` 拿这些文件只会出一张裂图。
+ */
+export function resolveImagePreviewSourcePath(config, rootId, relativePath) {
+  try {
+    return resolveMediaPath(config, rootId, relativePath, imagePreviewExtensions);
+  } catch (error) {
+    if (error instanceof Error && error.message === "Unsupported media file.") {
+      throw new Error("Unsupported image preview file.");
     }
     throw error;
   }

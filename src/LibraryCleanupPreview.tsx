@@ -37,17 +37,28 @@ function encodeCleanupMediaUrl(rootId: string, relativePath: string) {
 }
 
 /**
+ * TIFF 这类浏览器解不了的图片：交给服务端 ffmpeg 转成 PNG 再显示。
+ * 走查询参数（相对路径里本来就可能是多层目录），服务端返回的是 PNG 字节流。
+ */
+function encodeCleanupImagePreviewUrl(rootId: string, relativePath: string) {
+  return `/api/media/image-preview?rootId=${encodeURIComponent(rootId)}&relativePath=${encodeURIComponent(relativePath)}`;
+}
+
+/**
  * 就地预览。
  *
  * 视频可播性**不按扩展名猜**：首次试看按需调用 /api/media/probe（单文件、结果进 media_probe_cache），
  * 按返回的 containerUndemuxable / unsupported / canRemux 给文案，口径与播放器画面区提示卡一致。
  * 常见图片直接复用 /api/media 显示，不做无意义的 ffprobe。
+ * TIFF 浏览器解不了，走 /api/media/image-preview 由服务端转码（首次预览才生成，之后命中缓存）。
  */
 export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onRevealInFolder, canReveal, revealDisabledReason }: LibraryCleanupPreviewProps) {
   const [playability, setPlayability] = useState<VideoPlayability | null>(null);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [isProbing, setIsProbing] = useState(false);
   const [mediaError, setMediaError] = useState(false);
+  // TIFF 预览要等服务端跑一次 ffmpeg：这段等待必须有回执，否则点完只看到一块空白。
+  const [isImageLoading, setIsImageLoading] = useState(false);
   // 面板本身很窄（右侧一列），所以另给一个整屏放大：图片按原比例 contain，视频带控件。
   const [isZoomed, setIsZoomed] = useState(false);
   const stageVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -58,7 +69,15 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onReveal
     setProbeError(null);
     setMediaError(false);
     setIsZoomed(false);
-    if (!item || getCleanupPreviewKind({ name: item.name }) !== "video") {
+    if (!item) {
+      setIsImageLoading(false);
+      setIsProbing(false);
+      return undefined;
+    }
+    const previewKind = getCleanupPreviewKind({ name: item.name });
+    // 普通图片是磁盘直读，不需要占位；TIFF 要走服务端转码，先摆一块「正在转换」。
+    setIsImageLoading(previewKind === "image-transcode");
+    if (previewKind !== "video") {
       setIsProbing(false);
       return undefined;
     }
@@ -89,7 +108,7 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onReveal
         <div className="library-cleanup-preview-empty">
           <Film size={28} aria-hidden="true" />
           <strong>点击左侧清单里的文件即可在这里预览</strong>
-          <span>支持媒体库白名单内的视频和常见图片；其他文件只提供复制路径。</span>
+          <span>支持媒体库白名单内的视频、常见图片和 TIFF（TIFF 由服务端转成 PNG）；其他文件只提供复制路径。</span>
         </div>
       </aside>
     );
@@ -100,9 +119,18 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onReveal
   const isUndemuxable = usablePlayability?.containerUndemuxable === true;
   const isUnsupported = usablePlayability?.status === "unsupported";
   const canRemux = usablePlayability?.canRemux === true;
-  const mediaUrl = encodeCleanupMediaUrl(item.rootId, item.relativePath);
+  const mediaUrl = previewKind === "image-transcode"
+    ? encodeCleanupImagePreviewUrl(item.rootId, item.relativePath)
+    : encodeCleanupMediaUrl(item.rootId, item.relativePath);
+  const needsServerTranscode = previewKind === "image-transcode";
+  // 转码要服务端读本机文件，媒体库根有本机绝对路径才行——这与「打开所在文件夹」是同一个条件，
+  // 所以直接复用 canReveal，没有本机路径时提前说清，不要先发一个注定 409 的 <img>。
+  const canTranscodeOnServer = needsServerTranscode && canReveal;
   // 面板里正在显示的就是媒体本身时，才提供「放大」。
-  const showsImage = previewKind === "image" && !mediaError;
+  const showsImage = (previewKind === "image" || canTranscodeOnServer) && !mediaError;
+  // 转码等待中：图先用 hidden 挂着（浏览器对 display:none 的图片照样发起加载并触发 load），
+  // 同一块舞台上换成「正在转换」，加载完成后自动让位。
+  const showsTranscodeLoading = canTranscodeOnServer && isImageLoading && !mediaError;
   const showsVideo = previewKind === "video" && !isUndemuxable && !mediaError;
   const canShowMedia = showsImage || showsVideo;
   const openZoom = () => {
@@ -118,14 +146,23 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onReveal
         <span className="library-cleanup-badge">{cleanupCategoryLabel(item.category)}</span>
       </div>
       <div className="library-cleanup-preview-stage">
-        {showsImage ? (
-          <img
-            key={`${item.rootId}|${item.relativePath}`}
-            className="library-cleanup-preview-image"
-            src={mediaUrl}
-            alt={item.name}
-            onError={() => setMediaError(true)}
-          />
+        {showsImage || showsTranscodeLoading ? (
+          <>
+            {showsTranscodeLoading ? (
+              <div className="library-cleanup-preview-notice" role="status">
+                <span>正在把这张 TIFF 转成可显示的图片…</span>
+              </div>
+            ) : null}
+            <img
+              key={`${item.rootId}|${item.relativePath}`}
+              className="library-cleanup-preview-image"
+              src={mediaUrl}
+              alt={item.name}
+              hidden={showsTranscodeLoading}
+              onLoad={() => setIsImageLoading(false)}
+              onError={() => setMediaError(true)}
+            />
+          </>
         ) : showsVideo ? (
           <video
             key={`${item.rootId}|${item.relativePath}`}
@@ -164,6 +201,18 @@ export function LibraryCleanupPreview({ item, absolutePath, onCopyPath, onReveal
               <>
                 <Film size={18} aria-hidden="true" />
                 <span>这个格式不在预览范围内。</span>
+              </>
+            ) : needsServerTranscode && !canReveal ? (
+              <>
+                <TriangleAlert size={18} aria-hidden="true" />
+                <span>TIFF 需要服务端转换才能显示，而这个媒体库没有配置本机路径。</span>
+                <span className="library-cleanup-preview-hint">在媒体库设置里补上本机路径后就能预览；现在可以点「复制路径」在本机确认。</span>
+              </>
+            ) : mediaError && needsServerTranscode ? (
+              <>
+                <TriangleAlert size={18} aria-hidden="true" />
+                <span>服务端没能把它转成可显示的图片。</span>
+                <span className="library-cleanup-preview-hint">可能是未检测到 ffmpeg、文件已损坏，或这张 TIFF 用了 ffmpeg 不支持的变体；可以先点「打开所在文件夹」在本机确认。</span>
               </>
             ) : mediaError ? (
               <>

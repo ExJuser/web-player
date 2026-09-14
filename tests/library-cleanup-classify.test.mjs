@@ -4,8 +4,11 @@ import test from "node:test";
 import {
   CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES,
   CLEANUP_VIDEO_EXTENSIONS,
+  CLEANUP_IMAGE_EXTENSIONS,
+  CLEANUP_SERVER_TRANSCODE_IMAGE_EXTENSIONS,
   classifyOutOfLibraryEntry,
   canPreviewCleanupEntry,
+  getCleanupPreviewKind,
   getOutOfLibraryCategory,
   isLibraryEligibleVideo,
   isMetadataMaterialName,
@@ -227,13 +230,28 @@ test("normalizeCleanupRelativePath 吃掉分隔符差异", () => {
   assert.equal(normalizeCleanupRelativePath(""), "");
 });
 
-test("canPreviewCleanupEntry 支持白名单视频和常见图片", () => {
+test("canPreviewCleanupEntry 支持白名单视频、常见图片和服务端转码图片", () => {
   assert.equal(canPreviewCleanupEntry({ name: "clip.mp4" }), true);
   assert.equal(canPreviewCleanupEntry({ name: "clip.MKV" }), true);
   assert.equal(canPreviewCleanupEntry({ name: "clip.rmvb" }), false);
   assert.equal(canPreviewCleanupEntry({ name: "cover.jpg" }), true);
-  assert.equal(canPreviewCleanupEntry({ name: "cover.tif" }), false);
+  assert.equal(canPreviewCleanupEntry({ name: "cover.tif" }), true);
+  assert.equal(canPreviewCleanupEntry({ name: "cover.tiff" }), true);
   assert.equal(canPreviewCleanupEntry({ name: "pack.rar" }), false);
+});
+
+test("TIFF 走服务端转码预览，常见图片走浏览器直出", () => {
+  assert.equal(getCleanupPreviewKind({ name: "cover.tif" }), "image-transcode");
+  assert.equal(getCleanupPreviewKind({ name: "封面.TIFF" }), "image-transcode");
+  assert.equal(getCleanupPreviewKind({ name: "cover.jpg" }), "image");
+  assert.equal(getCleanupPreviewKind({ name: "clip.mp4" }), "video");
+  assert.equal(getCleanupPreviewKind({ name: "pack.rar" }), null);
+  // 转码预览的扩展名必须是「图片」，但绝不能并进浏览器直出那一套（并进去就是一张裂图）。
+  for (const extension of CLEANUP_SERVER_TRANSCODE_IMAGE_EXTENSIONS) {
+    assert.ok(CLEANUP_IMAGE_EXTENSIONS.includes(extension), `${extension} 要按图片归类`);
+    assert.ok(!CLEANUP_VIDEO_EXTENSIONS.includes(extension), `${extension} 不是视频`);
+    assert.equal(classifyOutOfLibraryEntry({ name: `scan${extension}`, size: 1024 }).category, "image-extra");
+  }
 });
 
 test("summarizeOutOfLibraryEntries 按类别归并并单列低风险建议", () => {

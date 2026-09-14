@@ -7,10 +7,12 @@ const sectionSource = await readFile(new URL("../src/LibraryCleanupSection.tsx",
 
 /** 「已选统计」那个 effect 的源码片段：它和确认弹窗用的是同一个 /cleanup/prepare 接口。 */
 function statsEffectSource() {
-  const start = pageSource.indexOf("// 已选统计以");
-  const end = pageSource.indexOf("}, [describeSelection, inventory?.inventoryId, page, selection]);");
+  const start = pageSource.indexOf("// 已选统计");
   assert.ok(start !== -1, "找不到已选统计 effect");
-  assert.ok(end > start, "已选统计 effect 的依赖数组变了，本测试要同步更新定位方式");
+  // 只定位到该 effect 的结尾（`}, [`），不锁死依赖数组内容：依赖项会随重构调整，
+  // 这个用例要守的是 effect 体内的写法（不写 preparation、失败要有回执）。
+  const end = pageSource.indexOf("\n  }, [", start);
+  assert.ok(end > start, "已选统计 effect 的结束位置变了，本测试要同步更新定位方式");
   return pageSource.slice(start, end);
 }
 
