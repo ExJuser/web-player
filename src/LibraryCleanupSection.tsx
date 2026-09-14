@@ -371,7 +371,7 @@ export function LibraryCleanupSection({
             // 预览列宽度走 CSS 变量：拖拽只改这一个值，不把宽度散到各处样式里。
             style={{ "--cleanup-preview-width": `${previewWidth}px` } as CSSProperties}
           >
-            {browse ? <LibraryCleanupBrowser
+            {browse && view === "folders" && !filter.query.trim() ? <LibraryCleanupBrowser
               nodes={browse.nodes}
               isLoading={isLoading}
               page={pagination.page}
@@ -399,14 +399,14 @@ export function LibraryCleanupSection({
               onPageSizeChange={actions.setPageSize}
               onRequestPage={actions.setPage}
             /> : <LibraryCleanupList
-              items={browserFileItems.length ? browserFileItems : items}
+              items={browse ? browserFileItems : items}
               byRoot={summary?.byRoot ?? []}
               isLoading={isLoading}
               pagination={pagination}
               pageSize={pageSize}
               pageSizeOptions={pageSizeOptions}
               pageInput={pageInput}
-              total={inventory?.page.total ?? 0}
+              total={browse?.page.totalNodes ?? inventory?.page.total ?? 0}
               previewKey={previewKey}
               isItemSelected={controller.isItemSelected}
               onPageInputChange={setPageInput}

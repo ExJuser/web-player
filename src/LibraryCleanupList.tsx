@@ -114,7 +114,7 @@ export function LibraryCleanupList({
               }}
               // 键盘等价入口：焦点落在勾选框上时回车预览（换成整行点击后不能只留鼠标手势）。
               onKeyDown={(event) => {
-                if (event.key !== "Enter" || !item.previewable || isRowControlTarget(event.target)) return;
+                if (event.key !== "Enter" || !item.previewable || !(event.target instanceof HTMLInputElement)) return;
                 event.preventDefault();
                 onPreview(item);
               }}

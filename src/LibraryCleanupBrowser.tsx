@@ -44,6 +44,10 @@ function DirectoryCheckbox({ checked, indeterminate, disabled, label, onChange }
   return <input ref={inputRef} type="checkbox" checked={checked && !indeterminate} disabled={disabled} aria-checked={indeterminate ? "mixed" : checked} onChange={(event) => onChange(event.target.checked)} aria-label={label} />;
 }
 
+function isFileRowControlTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest(".library-cleanup-row-check, .library-cleanup-row-actions"));
+}
+
 export function LibraryCleanupBrowser(props: Props) {
   if (!props.total) return <div className="library-cleanup-list"><div className="empty-list compact">{props.isLoading ? "正在加载目录…" : "当前位置没有匹配的库外文件。"}</div></div>;
   return (
@@ -76,13 +80,32 @@ export function LibraryCleanupBrowser(props: Props) {
           }
           const selected = props.isItemSelected(node);
           const key = `${node.rootId}|${node.relativePath}`;
+          const hint = !node.selectable ? "这个条目不可勾选" : node.previewable ? "单击勾选，双击预览" : "单击勾选";
           return (
-            <div key={key} className={`library-cleanup-browser-row${selected ? " is-selected" : ""}${props.previewKey === key ? " is-previewing" : ""}`} role="listitem">
+            <div
+              key={key}
+              className={`library-cleanup-browser-row${selected ? " is-selected" : ""}${props.previewKey === key ? " is-previewing" : ""}${node.selectable ? " is-selectable" : ""}`}
+              role="listitem"
+              title={`${node.relativePath}\n${hint}`}
+              onClick={(event) => {
+                if (!node.selectable || isFileRowControlTarget(event.target)) return;
+                props.onToggleItem(node, !selected);
+              }}
+              onDoubleClick={(event) => {
+                if (!node.previewable || isFileRowControlTarget(event.target)) return;
+                props.onPreview(node);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || !node.previewable || !(event.target instanceof HTMLInputElement)) return;
+                event.preventDefault();
+                props.onPreview(node);
+              }}
+            >
               <label className="library-cleanup-row-check"><input type="checkbox" checked={selected} disabled={!node.selectable} title={node.blockedReason ?? undefined} onChange={(event) => props.onToggleItem(node, event.target.checked)} aria-label={`选择 ${node.relativePath}`} /></label>
-              <button type="button" className="library-cleanup-folder-link" disabled={!node.previewable} onClick={() => props.onPreview(node)}>
+              <div className="library-cleanup-folder-link">
                 {node.blockedReason ? <FileQuestion size={18} /> : null}
                 <span className="library-cleanup-row-main"><strong>{node.name}</strong><small>{node.relativePath}</small></span>
-              </button>
+              </div>
               <span className={`library-cleanup-badge library-cleanup-badge-${node.category}`}>{cleanupCategoryLabel(node.category)}</span>
               <span>{formatCleanupBytes(node.size)}</span>
               <span>{formatCleanupTimestamp(node.lastModified)}</span>

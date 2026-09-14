@@ -9,6 +9,7 @@ const appSource = await readFile(new URL("../src/App.tsx", import.meta.url), "ut
 const pageSource = await readFile(new URL("../src/useLibraryCleanupPage.ts", import.meta.url), "utf8");
 const coreSource = await readFile(new URL("../src/libraryCleanup.ts", import.meta.url), "utf8");
 const listSource = await readFile(new URL("../src/LibraryCleanupList.tsx", import.meta.url), "utf8");
+const browserSource = await readFile(new URL("../src/LibraryCleanupBrowser.tsx", import.meta.url), "utf8");
 const previewSource = await readFile(new URL("../src/LibraryCleanupPreview.tsx", import.meta.url), "utf8");
 const resultPanelSource = await readFile(new URL("../src/LibraryCleanupResultPanel.tsx", import.meta.url), "utf8");
 const apiSource = await readFile(new URL("../server/playerDataApiPlugin.mjs", import.meta.url), "utf8");
@@ -186,6 +187,14 @@ test("清单行整行点击就是勾选/取消勾选，只有双击才预览", (
   // 整行可点之后，"双击预览"这种手势必须能从悬浮提示里读出来。
   assert.match(listSource, /单击勾选，双击预览/);
   assert.match(listSource, /title=\{`\$\{absolutePath \|\| item\.relativePath\}\\n\$\{hint\}`\}/);
+
+  // 文件夹功能不能无条件用新组件接管平铺清单，否则上面的交互和两个行内动作都会一起消失。
+  assert.match(sectionSource, /browse && view === "folders" && !filter\.query\.trim\(\) \? <LibraryCleanupBrowser/);
+  assert.match(sectionSource, /items=\{browse \? browserFileItems : items\}/);
+  // 文件夹投影里仍可能夹着直属文件；这些文件行也必须遵守同一套单击/双击语义。
+  assert.match(browserSource, /onClick=\{\(event\) => \{[\s\S]{0,240}props\.onToggleItem\(node, !selected\)/);
+  assert.match(browserSource, /onDoubleClick=\{\(event\) => \{[\s\S]{0,240}props\.onPreview\(node\)/);
+  assert.doesNotMatch(browserSource, /className="library-cleanup-folder-link"[^>]*onClick=\{\(\) => props\.onPreview\(node\)\}/);
 });
 
 test("预览画面区吃满面板高度，并提供整屏放大", () => {
