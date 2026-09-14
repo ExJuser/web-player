@@ -84,7 +84,7 @@ export function LibraryCleanupCategoryNav({
             return (
               <button
                 key={bucket.rootId}
-                className={`library-cleanup-nav-item${isSelected ? " is-active" : ""}`}
+                className={`library-cleanup-nav-item library-cleanup-nav-root${isSelected ? " is-active" : ""}`}
                 type="button"
                 aria-pressed={isSelected}
                 disabled={!bucket.hasLocalPath}
@@ -93,9 +93,14 @@ export function LibraryCleanupCategoryNav({
                   : "这个媒体库没有配置本机路径，服务端读不到它的文件"}
                 onClick={() => onToggleRoot(bucket.rootId)}
               >
-                <span className="library-cleanup-nav-label">{bucket.label}</span>
-                <span className="library-cleanup-nav-meta">
-                  {formatCleanupCount(bucket.count)} · {formatCleanupBytes(bucket.bytes)}
+                <span className="library-cleanup-nav-root-summary">
+                  <span className="library-cleanup-nav-label">{bucket.label}</span>
+                  <span className="library-cleanup-nav-meta">
+                    {formatCleanupCount(bucket.count)} · {formatCleanupBytes(bucket.bytes)}
+                  </span>
+                </span>
+                <span className="library-cleanup-nav-root-path">
+                  {bucket.serverPath || "未配置本机路径"}
                 </span>
               </button>
             );
