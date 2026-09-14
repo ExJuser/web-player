@@ -26,6 +26,7 @@ type LibraryCleanupActionBarProps = {
   onSelectFiltered: () => void;
   onSelectSuggested: () => void;
   onClearSelection: () => void;
+  onViewSelection: () => void;
   onRevealSelection: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -48,6 +49,7 @@ export function LibraryCleanupActionBar({
   onSelectFiltered,
   onSelectSuggested,
   onClearSelection,
+  onViewSelection,
   onRevealSelection,
   onPause,
   onResume,
@@ -121,6 +123,9 @@ export function LibraryCleanupActionBar({
           <>
             <button className="secondary-button" type="button" disabled={selectedCount === 0} onClick={onClearSelection}>
               清空选择
+            </button>
+            <button className="secondary-button" type="button" disabled={selectedCount === 0 || isSummaryLoading} onClick={onViewSelection}>
+              查看已选
             </button>
             {/* 「全选（当前列表）」是**追加**语义：只把当前这一页可选的条目并进已选，
                 翻页后再点一次继续累积，不会把之前手动勾的或按条件选的清掉。 */}

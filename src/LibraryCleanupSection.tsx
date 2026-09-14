@@ -10,6 +10,8 @@ import { LibraryCleanupLocationBar } from "./LibraryCleanupLocationBar";
 import { LibraryCleanupPreview } from "./LibraryCleanupPreview";
 import { LibraryCleanupResultPanel } from "./LibraryCleanupResultPanel";
 import { ControlSelect } from "./ControlSelect";
+import { ModalDialog } from "./ModalDialog";
+import { fetchLocalJson } from "./localApiClient";
 import {
   clampCleanupPreviewWidth,
   cleanupPreviewWidthDefault,
@@ -95,6 +97,31 @@ export function LibraryCleanupSection({
   }, [previewItem]);
 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [isSelectionOpen, setIsSelectionOpen] = useState(false);
+  const [selectionItems, setSelectionItems] = useState<{
+    items: Array<{ rootId: string; relativePath: string; name: string; size: number }>;
+    page: { page: number; pageSize: number; total: number; pageCount: number };
+  } | null>(null);
+  const [selectionItemsLoading, setSelectionItemsLoading] = useState(false);
+  const [selectionItemsError, setSelectionItemsError] = useState<string | null>(null);
+
+  const loadSelectionItems = async (targetPage: number) => {
+    const inventoryId = browse?.inventoryId ?? inventory?.inventoryId;
+    if (!controller.selection || !inventoryId) return;
+    setSelectionItemsLoading(true);
+    setSelectionItemsError(null);
+    try {
+      const response = await fetchLocalJson<NonNullable<typeof selectionItems>>("/api/media-roots/cleanup/selection-items", {
+        method: "POST",
+        body: JSON.stringify({ inventoryId, selectionRevision: Date.now(), selection: controller.selection, page: targetPage, pageSize: 50 }),
+      });
+      setSelectionItems(response);
+    } catch (error) {
+      setSelectionItemsError(error instanceof Error ? error.message : "无法读取已选文件。");
+    } finally {
+      setSelectionItemsLoading(false);
+    }
+  };
 
   // 「清单 / 预览」的分栏宽度：拖中间那条分隔条，松手存 localStorage（纯 UI 便利数据）。
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -434,6 +461,10 @@ export function LibraryCleanupSection({
             onSelectFiltered={location.kind === "directory" ? actions.selectCurrentDirectory : actions.selectFiltered}
             onSelectSuggested={actions.selectSuggested}
             onClearSelection={actions.clearSelection}
+            onViewSelection={() => {
+              setIsSelectionOpen(true);
+              void loadSelectionItems(1);
+            }}
             onRevealSelection={() => { void actions.revealSelection(); }}
             onPause={() => { void actions.pause(); }}
             onResume={() => { void actions.resume(); }}
@@ -457,6 +488,30 @@ export function LibraryCleanupSection({
           void actions.confirmDelete();
         }}
       />
+
+      <ModalDialog open={isSelectionOpen} onClose={() => setIsSelectionOpen(false)} ariaLabel="查看已选库外文件" className="library-cleanup-selection-dialog">
+        <h2>已选文件</h2>
+        {selectionItemsLoading ? <p>正在读取已选文件…</p> : null}
+        {selectionItemsError ? <p className="library-cleanup-confirm-error">{selectionItemsError}</p> : null}
+        {selectionItems ? (
+          <>
+            <p>共 {formatCleanupCount(selectionItems.page.total)} 个文件；这里展示冻结筛选规则当前覆盖的具体文件。</p>
+            <ul className="library-cleanup-selection-items">
+              {selectionItems.items.map((item) => (
+                <li key={`${item.rootId}|${item.relativePath}`}>
+                  <span title={item.relativePath}>{item.relativePath}</span>
+                  <span>{formatCleanupBytes(item.size)}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="library-cleanup-selection-pagination">
+              <button className="secondary-button" type="button" disabled={selectionItems.page.page <= 1 || selectionItemsLoading} onClick={() => { void loadSelectionItems(selectionItems.page.page - 1); }}>上一页</button>
+              <span>第 {selectionItems.page.page}/{selectionItems.page.pageCount} 页</span>
+              <button className="secondary-button" type="button" disabled={selectionItems.page.page >= selectionItems.page.pageCount || selectionItemsLoading} onClick={() => { void loadSelectionItems(selectionItems.page.page + 1); }}>下一页</button>
+            </div>
+          </>
+        ) : null}
+      </ModalDialog>
 
       {inventory && inventory.scanIssues.length ? (
         <details className="library-cleanup-issues">
