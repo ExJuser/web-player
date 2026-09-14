@@ -99,7 +99,7 @@ export function LibraryCleanupList({
           return (
             <div
               key={key}
-              className={`library-cleanup-row${selected ? " is-selected" : ""}${previewKey === key ? " is-previewing" : ""}${item.selectable ? " is-selectable" : ""}${item.previewable ? " is-previewable" : ""}`}
+              className={`library-cleanup-row${selected ? " is-selected" : ""}${previewKey === key ? " is-previewing" : ""}${item.selectable ? " is-selectable" : ""}`}
               role="row"
               title={`${absolutePath || item.relativePath}\n${hint}`}
               // 整行本身就是勾选入口：不用瞄准 14px 的复选框；勾选框与右侧动作区各管各的。
