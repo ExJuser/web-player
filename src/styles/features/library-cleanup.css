@@ -630,12 +630,10 @@
 
 .library-cleanup-row > .library-cleanup-row-check {
   margin: -6px 0 -6px -8px;
-  padding-left: 8px;
 }
 
 .library-cleanup-browser-row > .library-cleanup-row-check {
   margin: -8px 0 -8px -12px;
-  padding-left: 12px;
 }
 
 .library-cleanup-row-check:hover {

@@ -178,6 +178,7 @@ test("清单行的预览与选择按点击区域分开，双击打开放大预�
   assert.match(listSource, /target\.closest\("\.library-cleanup-row-check, \.library-cleanup-row-actions"\)/);
   assert.match(cleanupStyles, /grid-template-columns:\s*40px minmax\(0, 1fr\)/, "平铺清单要为宽选择带留出空间");
   assert.match(cleanupStyles, /\.library-cleanup-row-check\s*\{[^}]*align-self:\s*stretch;/s, "选择带要撑满行高");
+  assert.doesNotMatch(cleanupStyles, /\.library-cleanup-(?:row|browser-row) > \.library-cleanup-row-check\s*\{[^}]*padding-left:/s, "选择带已经扩到卡片左缘，再加左内边距会把复选框推向右侧");
   // 双击请求放大，而不是只重复设置右侧预览。
   assert.match(listSource, /onDoubleClick=\{\(event\) => \{\s*if \(!item\.previewable \|\| isRowControlTarget\(event\.target\)\) return;\s*onZoomPreview\(item\);\s*\}\}/);
   assert.match(listSource, /单击预览，双击放大预览/);
