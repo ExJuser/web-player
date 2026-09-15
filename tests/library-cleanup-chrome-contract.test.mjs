@@ -170,25 +170,25 @@ test("首屏还没有清单时布局不塌：主区写死第二列，空态说�
   assert.match(listSource, /isLoading \? "正在加载清单…" : "当前筛选条件下没有库外文件。"/);
 });
 
-test("清单行单击勾选并就地预览，双击打开放大预览", () => {
-  // 起因：整行被一个透明预览按钮盖住，不可预览的行（.cue 之类）整行点击毫无反应，
-  // 用户只能去瞄准 14px 的复选框。现在整行负责勾选并更新右侧预览，双击负责放大。
-  assert.match(listSource, /onClick=\{\(event\) => \{[\s\S]{0,320}onToggleItem\(item, !selected\);[\s\S]{0,120}onPreview\(item\)/);
+test("清单行的预览与选择按点击区域分开，双击打开放大预览", () => {
+  // 主内容区单击只预览，避免「只想看一眼」时误选；选择交给左侧整行高的宽选择带。
+  assert.match(listSource, /onClick=\{\(event\) => \{[\s\S]{0,240}if \(event\.detail === 1\) onPreview\(item\)/);
+  assert.doesNotMatch(listSource, /onClick=\{\(event\) => \{[\s\S]{0,320}onToggleItem\(item, !selected\)/);
   assert.match(listSource, /isRowControlTarget\(event\.target\)/, "勾选框与右侧动作区不能被整行点击连坐，否则一次点击会切两次");
   assert.match(listSource, /target\.closest\("\.library-cleanup-row-check, \.library-cleanup-row-actions"\)/);
-  // 不可勾选的条目（进行中的下载等）整行点了也不能改选择集。
-  assert.match(listSource, /item\.selectable && event\.detail === 1/, "双击的第二次 click 不能把第一次完成的选择再切回去");
-  // 双击与键盘等价入口都请求放大，而不是只重复设置右侧预览。
+  assert.match(cleanupStyles, /grid-template-columns:\s*40px minmax\(0, 1fr\)/, "平铺清单要为宽选择带留出空间");
+  assert.match(cleanupStyles, /\.library-cleanup-row-check\s*\{[^}]*align-self:\s*stretch;/s, "选择带要撑满行高");
+  // 双击请求放大，而不是只重复设置右侧预览。
   assert.match(listSource, /onDoubleClick=\{\(event\) => \{\s*if \(!item\.previewable \|\| isRowControlTarget\(event\.target\)\) return;\s*onZoomPreview\(item\);\s*\}\}/);
-  assert.match(listSource, /event\.key !== "Enter"[\s\S]{0,200}onZoomPreview\(item\)/);
-  assert.match(listSource, /单击勾选并预览，双击放大预览/);
+  assert.match(listSource, /单击预览，双击放大预览/);
   assert.match(listSource, /title=\{`\$\{absolutePath \|\| item\.relativePath\}\\n\$\{hint\}`\}/);
 
   // 文件夹功能不能无条件用新组件接管平铺清单，否则上面的交互和两个行内动作都会一起消失。
   assert.match(sectionSource, /browse && view === "folders" && !filter\.query\.trim\(\) \? <LibraryCleanupBrowser/);
   assert.match(sectionSource, /items=\{browse \? browserFileItems : items\}/);
-  // 文件夹投影里仍可能夹着直属文件；这些文件行也必须遵守同一套单击/双击语义。
-  assert.match(browserSource, /onClick=\{\(event\) => \{[\s\S]{0,320}props\.onToggleItem\(node, !selected\);[\s\S]{0,120}props\.onPreview\(node\)/);
+  // 文件夹投影里的直属文件也必须遵守同一套分区点击语义。
+  assert.match(browserSource, /onClick=\{\(event\) => \{[\s\S]{0,240}if \(event\.detail === 1\) props\.onPreview\(node\)/);
+  assert.doesNotMatch(browserSource, /onClick=\{\(event\) => \{[\s\S]{0,320}props\.onToggleItem\(node, !selected\)/);
   assert.match(browserSource, /onDoubleClick=\{\(event\) => \{[\s\S]{0,240}props\.onZoomPreview\(node\)/);
   assert.doesNotMatch(browserSource, /className="library-cleanup-folder-link"[^>]*onClick=\{\(\) => props\.onPreview\(node\)\}/);
   assert.match(sectionSource, /zoomRequest=\{previewZoomRequest\}/);

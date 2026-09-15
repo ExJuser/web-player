@@ -46,10 +46,10 @@ function isRowControlTarget(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest(".library-cleanup-row-check, .library-cleanup-row-actions"));
 }
 
-/** 整行可点之后必须说清点了会怎样，尤其是"双击预览"这种不写在界面上的手势。 */
+/** 整行可点之后必须说清预览与左侧选择带的职责。 */
 function rowActionHint(item: CleanupItem): string {
-  if (!item.selectable) return "这个条目不可勾选";
-  return item.previewable ? "单击勾选并预览，双击放大预览" : "单击勾选并查看详情";
+  const previewHint = item.previewable ? "单击预览，双击放大预览" : "单击查看详情";
+  return item.selectable ? `${previewHint}；点左侧勾选` : `${previewHint}；该条目不可勾选`;
 }
 
 export function LibraryCleanupList({
@@ -104,29 +104,22 @@ export function LibraryCleanupList({
           return (
             <div
               key={key}
-              className={`library-cleanup-row${selected ? " is-selected" : ""}${previewKey === key ? " is-previewing" : ""}${item.selectable ? " is-selectable" : ""}`}
+              className={`library-cleanup-row${selected ? " is-selected" : ""}${previewKey === key ? " is-previewing" : ""}`}
               role="row"
               title={`${absolutePath || item.relativePath}\n${hint}`}
-              // 整行本身就是勾选入口：不用瞄准 14px 的复选框；勾选框与右侧动作区各管各的。
+              // 主内容区只负责预览；左侧整行高的选择带与右侧动作区各管各的。
               onClick={(event) => {
                 if (isRowControlTarget(event.target)) return;
-                // 双击的第二次 click 不再反向切换选择；第一次 click 已完成单击语义。
-                if (item.selectable && event.detail === 1) onToggleItem(item, !selected);
-                onPreview(item);
+                // 双击的第二次 click 不重复刷新右侧预览。
+                if (event.detail === 1) onPreview(item);
               }}
               // 双击直接打开现有的放大预览。
               onDoubleClick={(event) => {
                 if (!item.previewable || isRowControlTarget(event.target)) return;
                 onZoomPreview(item);
               }}
-              // 键盘等价入口：焦点落在勾选框上时回车打开放大预览。
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" || !item.previewable || !(event.target instanceof HTMLInputElement)) return;
-                event.preventDefault();
-                onZoomPreview(item);
-              }}
             >
-              <label className="library-cleanup-row-check">
+              <label className="library-cleanup-row-check" title={item.blockedReason ?? `选择 ${item.name}`}>
                 <input
                   type="checkbox"
                   checked={selected}

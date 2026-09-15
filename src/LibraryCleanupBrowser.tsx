@@ -85,29 +85,24 @@ export function LibraryCleanupBrowser(props: Props) {
           }
           const selected = props.isItemSelected(node);
           const key = `${node.rootId}|${node.relativePath}`;
-          const hint = !node.selectable ? "这个条目不可勾选" : node.previewable ? "单击勾选并预览，双击放大预览" : "单击勾选并查看详情";
+          const previewHint = node.previewable ? "单击预览，双击放大预览" : "单击查看详情";
+          const hint = node.selectable ? `${previewHint}；点左侧勾选` : `${previewHint}；该条目不可勾选`;
           return (
             <div
               key={key}
-              className={`library-cleanup-browser-row${selected ? " is-selected" : ""}${props.previewKey === key ? " is-previewing" : ""}${node.selectable ? " is-selectable" : ""}`}
+              className={`library-cleanup-browser-row is-file${selected ? " is-selected" : ""}${props.previewKey === key ? " is-previewing" : ""}`}
               role="listitem"
               title={`${node.relativePath}\n${hint}`}
               onClick={(event) => {
                 if (isFileRowControlTarget(event.target)) return;
-                if (node.selectable && event.detail === 1) props.onToggleItem(node, !selected);
-                props.onPreview(node);
+                if (event.detail === 1) props.onPreview(node);
               }}
               onDoubleClick={(event) => {
                 if (!node.previewable || isFileRowControlTarget(event.target)) return;
                 props.onZoomPreview(node);
               }}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" || !node.previewable || !(event.target instanceof HTMLInputElement)) return;
-                event.preventDefault();
-                props.onZoomPreview(node);
-              }}
             >
-              <label className="library-cleanup-row-check"><input type="checkbox" checked={selected} disabled={!node.selectable} title={node.blockedReason ?? undefined} onChange={(event) => props.onToggleItem(node, event.target.checked)} aria-label={`选择 ${node.relativePath}`} /></label>
+              <label className="library-cleanup-row-check" title={node.blockedReason ?? `选择 ${node.name}`}><input type="checkbox" checked={selected} disabled={!node.selectable} title={node.blockedReason ?? undefined} onChange={(event) => props.onToggleItem(node, event.target.checked)} aria-label={`选择 ${node.relativePath}`} /></label>
               <div className="library-cleanup-folder-link">
                 {node.blockedReason ? <FileQuestion size={18} /> : null}
                 <span className="library-cleanup-row-main"><strong>{node.name}</strong><small>{node.relativePath}</small></span>
