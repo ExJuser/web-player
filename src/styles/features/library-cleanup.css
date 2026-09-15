@@ -1283,22 +1283,75 @@
 /* —— 首页媒体库卡片入口 —— */
 
 .media-library-cleanup-entry {
-  display: flex;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
+  gap: 9px;
   grid-column: 1 / -1;
-  padding: 7px 10px;
-  border: 1px dashed var(--color-border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-2);
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 9px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 6px;
+  background: var(--color-surface-1);
   color: var(--color-text-primary);
-  font-size: 12.5px;
   text-align: left;
   cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
 
-.media-library-cleanup-entry:hover:not(:disabled) {
+.media-library-cleanup-entry:hover:not(:disabled),
+.media-library-cleanup-entry:focus-visible {
   border-color: var(--color-action-primary);
+  background: color-mix(in srgb, var(--color-action-primary) 7%, var(--color-surface-1));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-action-primary) 16%, transparent);
+}
+
+.media-library-cleanup-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-action-primary) 12%, transparent);
+  color: var(--color-action-primary);
+}
+
+.media-library-cleanup-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.media-library-cleanup-copy strong,
+.media-library-cleanup-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-library-cleanup-copy strong {
+  font-size: 13px;
+  line-height: 1.15;
+}
+
+.media-library-cleanup-copy small {
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  line-height: 1.15;
+}
+
+.media-library-cleanup-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.media-library-cleanup-entry:hover:not(:disabled) .media-library-cleanup-action,
+.media-library-cleanup-entry:focus-visible .media-library-cleanup-action {
   color: var(--color-action-primary);
 }
 

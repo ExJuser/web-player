@@ -1,4 +1,4 @@
-import { ChevronDown, Eraser, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Eraser, Pencil, RefreshCw, Trash2 } from "lucide-react";
 
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { PlayerMediaRootStatus } from "./playerTypes";
@@ -84,10 +84,14 @@ export function HomeMediaLibraryCard({
         disabled={!mediaRootCount}
         title={!mediaRootCount ? "还没有可扫描的媒体库" : "打开库外文件清理"}
       >
-        <Eraser size={16} aria-hidden="true" />
-        {cleanupEntry
-          ? <span>库外文件 {cleanupEntry.count.toLocaleString("zh-CN")} 个 · 约 {cleanupEntry.formattedBytes}{cleanupEntry.isComplete ? "" : "（上次扫描未覆盖全部媒体库）"} → 清理</span>
-          : <span>{isScanning ? "扫描中，稍后可见库外文件" : "扫描后可见库外文件"} → 清理</span>}
+        <span className="media-library-cleanup-icon"><Eraser size={15} aria-hidden="true" /></span>
+        <span className="media-library-cleanup-copy">
+          <strong>库外文件</strong>
+          <small>{cleanupEntry
+            ? `${cleanupEntry.count.toLocaleString("zh-CN")} 个 · 约 ${cleanupEntry.formattedBytes}${cleanupEntry.isComplete ? "" : " · 扫描未完成"}`
+            : isScanning ? "扫描中，稍后可查看" : "扫描后可查看"}</small>
+        </span>
+        <span className="media-library-cleanup-action">清理 <ChevronRight size={14} aria-hidden="true" /></span>
       </button>
       {isOpen ? (
         <div id="home-media-library-panel" className="media-library-panel">
