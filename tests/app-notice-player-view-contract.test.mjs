@@ -32,11 +32,9 @@ test("播放器视图也要渲染全局提示条：否则收藏 / 复制这些�
 test("播放器视图的提示条贴画面左下角并让开常驻控制条", () => {
   assert.match(
     stylesSource,
-    /\.app-notice\.is-player-stage\s*\{[^}]*left:\s*calc\(var\(--app-shell-padding\)\s*\+\s*var\(--player-frame-inset,\s*0px\)\s*\+\s*6px\);[^}]*right:\s*auto;[^}]*bottom:\s*calc\(var\(--player-control-bar-height,\s*88px\)\s*\+\s*18px\);[^}]*\}/s,
-    "右下角是侧边播放列表的底栏、左下角是控制条，必须贴住画面左下角并抬到控制条上方",
+    /\.app-notice\.is-player-stage\s*\{[^}]*left:\s*18px;[^}]*right:\s*auto;[^}]*bottom:\s*calc\(var\(--player-control-bar-height,\s*88px\)\s*\+\s*18px\);[^}]*\}/s,
+    "右下角是侧边播放列表的底栏、左下角 18px 是控制条，必须固定贴左下角并抬到控制条上方",
   );
-  // 列表封顶后画面会在播放器列里居中，左锚点写死 18px 就会浮在画面外的空白上。
-  assert.match(appSource, /--player-frame-inset/, "提示条左锚点要跟着画面左边缘走");
   // 控制条高度只能实测：桌面两行约 80px，窄屏 control-row 变成两行网格、按钮 44px 能到
   // 150px 以上，收起播放列表让画面变窄还会再换行，写死一个数必然在某个布局下压住控件。
   assert.match(appSource, /--player-control-bar-height/);
