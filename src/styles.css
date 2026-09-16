@@ -2168,8 +2168,7 @@ button {
     height 180ms ease,
     padding 180ms ease,
     background 180ms ease,
-    border-top-color 180ms ease,
-    opacity 200ms ease;
+    border-top-color 180ms ease;
 }
 
 .control-progress-rail {
@@ -2215,6 +2214,8 @@ button {
 }
 
 /* 收起动效要和展开对称：内容跟着高度一起淡出、轻微下沉，不再瞬间消失。
+   注意控制条本体不能一起淡出——收起态的进度条 .control-progress-rail 是它的子节点，
+   父级 opacity/visibility 会把这条常驻进度条一起抹掉（收起后就该只剩它）。
    展开态的 max-height 要给足余量（窄屏下 control-row 会换行成两行），
    这样 260px → 0 才是连续收拢；收起的 200ms 里两行还在 DOM 里，
    所以用 visibility 延迟到动画结束才隐藏，pointer-events 一并关掉，避免淡出过程中误点。 */
@@ -2236,7 +2237,8 @@ button {
   gap: 0;
   background: transparent;
   pointer-events: none;
-  opacity: 0;
+  opacity: 1;
+  transform: none;
 }
 
 .player-frame.controls-hidden .control-bar > .timeline-row,
