@@ -1320,7 +1320,7 @@
   min-height: 42px;
   padding: 6px 9px;
   border: 1px solid var(--color-border-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--color-surface-1);
   color: var(--color-text-primary);
   text-align: left;
@@ -1340,7 +1340,7 @@
   width: 28px;
   height: 28px;
   place-items: center;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--color-action-primary) 12%, transparent);
   color: var(--color-action-primary);
 }
