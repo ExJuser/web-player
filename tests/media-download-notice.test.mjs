@@ -3,9 +3,33 @@ import test from "node:test";
 
 import { importTsModule } from "./importTsModule.mjs";
 
-const { describeDownloadFailure, describeDownloadNotice } = await importTsModule(new URL("../src/mediaDownloadNotice.ts", import.meta.url));
+const { describeDownloadFailure, describeDownloadLibraryMatch, describeDownloadNotice } = await importTsModule(new URL("../src/mediaDownloadNotice.ts", import.meta.url));
 
 const formatSize = (bytes) => `${bytes} B`;
+const formatTime = (seconds) => `${seconds}s`;
+
+function createLibraryMatch(overrides = {}) {
+  return {
+    basis: "avid",
+    key: "ABP-123",
+    downloadBytes: 100 * 1024 * 1024,
+    sizeComparison: "same",
+    videos: [{
+      key: "ABP-123",
+      basis: "avid",
+      videoId: "library-a|ABP-123.mp4|1|2",
+      name: "ABP-123.mp4",
+      relativePath: "旧片/ABP-123.mp4",
+      mediaRootId: "library-a",
+      libraryLabel: "待整理",
+      sizeBytes: 100 * 1024 * 1024,
+      durationSeconds: 5400,
+      lastModified: 1,
+    }],
+    totalCount: 1,
+    ...overrides,
+  };
+}
 
 test("explains a missing file with the path so the user can go look", () => {
   const text = describeDownloadNotice({ code: "missing", path: "D:/downloads/a.mp4", sizeBytes: null }, formatSize);
@@ -87,4 +111,74 @@ test("a failed download without a status code still explains the next step", () 
   }, formatSize);
   assert.match(text, /迅雷未给出状态码/);
   assert.match(text, /文件未落盘/);
+});
+
+test("库里已有同名影片的提示说清番号、两边体积、时长与所在媒体库", () => {
+  const text = describeDownloadLibraryMatch(createLibraryMatch(), formatSize, formatTime);
+  assert.match(text, /媒体库里已有同名影片/);
+  assert.match(text, /番号 ABP-123/);
+  assert.match(text, /体积一致/);
+  assert.match(text, /ABP-123\.mp4/);
+  assert.match(text, /5400s/);
+  assert.match(text, /待整理/);
+});
+
+test("体积不同版本时说清方向和百分比，库内多份时报总数", () => {
+  const match = createLibraryMatch({
+    downloadBytes: 200 * 1024 * 1024,
+    sizeComparison: "different",
+    totalCount: 5,
+  });
+  const text = describeDownloadLibraryMatch(match, formatSize, formatTime);
+  assert.match(text, /体积大于库里那份 100%/);
+  assert.match(text, /另有 4 份/);
+});
+
+test("拿不到体积时只说'待确认'，不冒充一致或不同", () => {
+  const unknownDownload = describeDownloadLibraryMatch(
+    createLibraryMatch({ downloadBytes: null, sizeComparison: null }),
+    formatSize,
+    formatTime,
+  );
+  assert.match(unknownDownload, /体积待确认/);
+  assert.ok(!/体积一致/.test(unknownDownload));
+
+  const unknownLibrary = describeDownloadLibraryMatch(
+    createLibraryMatch({
+      videos: [{ ...createLibraryMatch().videos[0], sizeBytes: null, durationSeconds: null }],
+      sizeComparison: null,
+    }),
+    formatSize,
+    formatTime,
+  );
+  assert.match(unknownLibrary, /体积待确认/);
+  assert.match(unknownLibrary, /体积未知/);
+});
+
+test("库内多份时标出结论参照的是哪一份，不让结论挂到另一份文件上", () => {
+  const base = createLibraryMatch().videos[0];
+  const match = createLibraryMatch({
+    downloadBytes: 100 * 1024 * 1024,
+    sizeComparison: "same",
+    totalCount: 2,
+    videos: [
+      { ...base, videoId: "b", name: "ABP-123-4K.mp4", sizeBytes: 400 * 1024 * 1024 },
+      base,
+    ],
+  });
+  const text = describeDownloadLibraryMatch(match, formatSize, formatTime);
+  // 结论是"体积一致"，参照的必须是那份 100 MiB 的，不能让人读成 4K 版
+  assert.match(text, /体积一致（104857600 B）/);
+  assert.match(text, /库里还有：ABP-123-4K\.mp4（419430400 B/);
+  assert.match(text, /参照这一份：ABP-123\.mp4（104857600 B/);
+});
+
+test("按文件名命中时不说番号", () => {
+  const text = describeDownloadLibraryMatch(
+    createLibraryMatch({ basis: "name", key: "MY-SHOW-S01E01" }),
+    formatSize,
+    formatTime,
+  );
+  assert.match(text, /同名文件/);
+  assert.ok(!/番号/.test(text));
 });

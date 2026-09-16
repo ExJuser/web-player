@@ -243,6 +243,7 @@ import {
   migrateVideoDataById,
 } from "./playerLibraryUtils";
 import { extractFilenameAvid, inferSeriesTitle, scopedSeriesKeyForVideo } from "./playerSeriesUtils";
+import { describeDownloadLibraryMatch } from "./mediaDownloadNotice";
 import {
   clamp,
   formatShortcutKey,
@@ -4142,6 +4143,18 @@ export default function App() {
     mediaRoots: mediaDownloadRoots,
     fetchJson,
     onItemsCompleted: loadGlobalMediaLibrary,
+    // 迅雷里刚建立的任务如果库里已经有同名影片，只在它第一次出现时提示一次：
+    // 用户下载时不会先来应用里查，这条提示是他唯一能在下完之前取消迅雷任务的机会。
+    // 提示条只放得下一句话，多条命中时其余只报条数，完整内容在后台任务卡片那一行。
+    onNewDownloadMatches: (items) => {
+      const first = items[0];
+      if (!first?.libraryMatch) return;
+      const extra = items.length > 1 ? `（另有 ${items.length - 1} 个新任务也命中媒体库）` : "";
+      notify(
+        `${describeDownloadLibraryMatch(first.libraryMatch, formatFileSize, formatTime)}${extra}`,
+        "warning",
+      );
+    },
   });
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { access, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { isVideoFileEligibleForLibrary, normalizeMediaRoots } from "./mediaRoots.mjs";
+import { matchDownloadAgainstLibrary } from "./downloadLibraryMatch.mjs";
 
 const DEFAULT_TASK_DB_PATHS = [
   String.raw`D:\Thunder Network\Thunder\Profiles\TaskDb.dat`,
@@ -167,6 +168,31 @@ function createStableFileTracker() {
   };
 }
 
+/**
+ * 「库里是不是已经有这部片」按下载条目只判一次。
+ *
+ * 用户的需求是「下载时不会主动去检查是否已经入库」，所以判定的时机就是任务出现的那一刻；
+ * 之后每 2 秒重算一遍既没有新信息，代价却不小（全库索引 + 逐条体积比对）。
+ * 结果按条目 id 记住，任务从迅雷列表里消失后再清掉——同一个任务被重新添加时会重新判定。
+ */
+function createDuplicateCheckCache() {
+  const results = new Map();
+  return {
+    get(id) {
+      return results.get(id);
+    },
+    set(id, value) {
+      results.set(id, value);
+    },
+    /** 丢掉已经不在迅雷任务列表里的条目，避免长跑之后无限增长。 */
+    prune(activePrefixes) {
+      results.forEach((_, id) => {
+        if (!activePrefixes.some((prefix) => id.startsWith(prefix))) results.delete(id);
+      });
+    },
+  };
+}
+
 function createSchemaError() {
   const error = new Error("Thunder task database schema is unsupported.");
   error.code = "THUNDER_UNSUPPORTED_SCHEMA";
@@ -227,10 +253,17 @@ export function createThunderDownloadMonitor({
   now = () => Date.now(),
   logger = console,
   onCompleted = async () => {},
+  /**
+   * 每次采样时提供当前的库内影片索引（`server/downloadLibraryMatch.mjs` 的
+   * `buildLibraryVideoIndex` 结果）。返回 null/空索引表示"查不了"，此时不提示也不缓存，
+   * 等媒体库扫描缓存可读之后下一次采样再判——不能把"读不到库"当成"库里没有"。
+   */
+  getLibraryVideoIndex = () => null,
 } = {}) {
   const speedSampler = createSpeedSampler();
   const stableFileTracker = createStableFileTracker();
   const confirmedIds = new Set();
+  const duplicateChecks = createDuplicateCheckCache();
 
   async function confirmCompletedCandidate(candidate, sampledAt) {
     const tracker = stableFileTracker.get(candidate.id) ?? {
@@ -337,6 +370,31 @@ export function createThunderDownloadMonitor({
       const items = [];
       const activeIds = [];
       const completedCandidates = [];
+      // 库内影片索引在一次采样里只建一次（全库几万部时逐条目重建会明显拖慢轮询）。
+      // 读不到索引时保持 null：这一轮不判定也不缓存，等缓存可读之后再说。
+      let libraryVideoIndex = null;
+      let libraryVideoIndexLoaded = false;
+      const loadLibraryVideoIndex = () => {
+        if (libraryVideoIndexLoaded) return libraryVideoIndex;
+        libraryVideoIndexLoaded = true;
+        try {
+          const index = getLibraryVideoIndex();
+          libraryVideoIndex = index && index.size > 0 ? index : null;
+        } catch (error) {
+          logger.warn?.("Thunder download library lookup failed.", error?.code ?? "unknown");
+          libraryVideoIndex = null;
+        }
+        return libraryVideoIndex;
+      };
+      const resolveLibraryMatch = (id, displayName, downloadBytes) => {
+        const cached = duplicateChecks.get(id);
+        if (cached !== undefined) return cached;
+        const index = loadLibraryVideoIndex();
+        if (!index) return null;
+        const match = matchDownloadAgainstLibrary({ displayName, downloadBytes }, index);
+        duplicateChecks.set(id, match);
+        return match;
+      };
       for (const taskRow of taskRows) {
         const taskId = safeTaskId(taskRow.TaskId);
         const savePath = cleanThunderString(taskRow.SavePath);
@@ -407,6 +465,11 @@ export function createThunderDownloadMonitor({
             totalBytes,
           });
           const isComplete = taskComplete || (totalBytes > 0 && receivedBytes >= totalBytes - SMALL_NUMBER_EPSILON);
+          const displayName = path.posix.basename(ownership.relativePath);
+          // 「库里已经有同名影片」的判定在任务出现后的第一次采样就完成，之后沿用同一结果。
+          // 用任务的**最终体积**（totalBytes）而不是已下载字节：刚建立的任务已下载为 0，
+          // 拿它比会永远显示"比库里那份小得多"。
+          const libraryMatch = resolveLibraryMatch(id, displayName, totalBytes);
           const commonCandidate = {
             id,
             rootId: ownership.root.id,
@@ -422,7 +485,7 @@ export function createThunderDownloadMonitor({
               provider: "thunder",
               mediaRootId: ownership.root.id,
               relativePath: ownership.relativePath,
-              displayName: path.posix.basename(ownership.relativePath),
+              displayName,
               // 超时仍未确认的条目不再丢弃，而是明确标成"未能确认文件"并继续等待：
               // 行留在列表里、原因可读，文件稍后到位仍会被接进来。
               state: confirmation.status === "unconfirmed" ? "unconfirmed" : "finishing",
@@ -432,6 +495,7 @@ export function createThunderDownloadMonitor({
               speedBytesPerSecond: null,
               etaSeconds: null,
               ...(confirmation.notice ? { notice: confirmation.notice } : {}),
+              ...(libraryMatch ? { libraryMatch } : {}),
               updatedAt: sampledAt,
             });
             activeIds.push(id);
@@ -454,7 +518,7 @@ export function createThunderDownloadMonitor({
             provider: "thunder",
             mediaRootId: ownership.root.id,
             relativePath: ownership.relativePath,
-            displayName: path.posix.basename(ownership.relativePath),
+            displayName,
             state,
             receivedBytes,
             totalBytes,
@@ -465,6 +529,7 @@ export function createThunderDownloadMonitor({
               failureStatus: Number(candidate.status ?? taskRow.Status) || 0,
               existingFileSizeBytes,
             } : {}),
+            ...(libraryMatch ? { libraryMatch } : {}),
             updatedAt: sampledAt,
           });
           activeIds.push(id);
@@ -482,6 +547,7 @@ export function createThunderDownloadMonitor({
       confirmedIds.forEach((id) => {
         if (!Array.from(observedIds).some((prefix) => id.startsWith(prefix))) confirmedIds.delete(id);
       });
+      duplicateChecks.prune([...observedIds]);
       return createResponse(true, items.sort((left, right) => left.displayName.localeCompare(right.displayName)), sampledAt);
     } catch (error) {
       const errorType = classifyReadError(error);

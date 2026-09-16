@@ -1,13 +1,13 @@
+import { baseNameWithoutExtension } from "./videoAvidCore.mjs";
+
 export type MediaPathVideo = {
   relativePath: string;
   mediaRootId?: string;
 };
 
-export function baseNameWithoutExtension(name: string) {
-  const fileName = name.split(/[\\/]/).pop() || name;
-  const dotIndex = fileName.lastIndexOf(".");
-  return dotIndex >= 0 ? fileName.slice(0, dotIndex) : fileName;
-}
+// 口径搬到前后端共用的 videoAvidCore.mjs（迅雷下载监测在服务端也要按扩展名去尾巴），
+// 这里继续导出同一个函数，避免出现第二份实现。
+export { baseNameWithoutExtension };
 
 export function directoryPartsOf(path: string) {
   return path.replace(/\\/g, "/").split("/").filter(Boolean).slice(0, -1);

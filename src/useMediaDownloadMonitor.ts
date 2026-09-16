@@ -10,6 +10,13 @@ type UseMediaDownloadMonitorArgs = {
   mediaRoots: LocalMediaRoot[];
   fetchJson: <T>(url: string, init?: RequestInit) => Promise<T>;
   onItemsCompleted?: () => void | Promise<void>;
+  /**
+   * 本轮轮询里**首次出现**、且服务端判定"库里已经有同名影片"的下载条目。
+   *
+   * 提示只给一次：迅雷任务第二次轮询就变成"已知"，重复提示等于每次刷新都弹一遍。
+   * 判定结果来自服务端（用与播放列表相同的番号口径），这里不重新算。
+   */
+  onNewDownloadMatches?: (items: MediaDownloadItem[]) => void;
 };
 
 type UseMediaDownloadMonitorResult = {
@@ -39,6 +46,7 @@ export function useMediaDownloadMonitor({
   mediaRoots,
   fetchJson,
   onItemsCompleted,
+  onNewDownloadMatches,
 }: UseMediaDownloadMonitorArgs): UseMediaDownloadMonitorResult {
   const [downloads, setDownloads] = useState<MediaDownloadItem[]>([]);
   const [monitorStatus, setMonitorStatus] = useState<MonitorStatus>("idle");
@@ -52,8 +60,10 @@ export function useMediaDownloadMonitor({
   const refreshRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const fetchJsonRef = useRef(fetchJson);
   const onItemsCompletedRef = useRef(onItemsCompleted);
+  const onNewDownloadMatchesRef = useRef(onNewDownloadMatches);
   fetchJsonRef.current = fetchJson;
   onItemsCompletedRef.current = onItemsCompleted;
+  onNewDownloadMatchesRef.current = onNewDownloadMatches;
 
   const rootIdsKey = useMemo(
     () => mediaRoots.map((root) => root.id).sort().join("\u001f"),
@@ -105,6 +115,9 @@ export function useMediaDownloadMonitor({
       const hasCompletedItems = Boolean(
         previousItemIds && Array.from(previousItemIds).some((id) => !nextItemIds.has(id)),
       );
+      const newLibraryMatches = !readError && previousItemIds
+        ? nextItems.filter((item) => item.libraryMatch && !previousItemIds.has(item.id))
+        : [];
       if (!readError) previousItemIdsRef.current = nextItemIds;
       if (readError) failureCountRef.current += 1;
       else failureCountRef.current = 0;
@@ -112,6 +125,7 @@ export function useMediaDownloadMonitor({
       setDownloads(nextItems);
       if (!readError) setLastUpdatedAt(Number.isFinite(payload.updatedAt) ? payload.updatedAt : Date.now());
       setMonitorStatus(payload.available ? "ready" : readError ? "error" : "unavailable");
+      if (newLibraryMatches.length) onNewDownloadMatchesRef.current?.(newLibraryMatches);
       if (!readError && hasCompletedItems) await onItemsCompletedRef.current?.();
       if (runId !== runIdRef.current || controller.signal.aborted) return;
 

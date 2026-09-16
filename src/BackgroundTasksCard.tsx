@@ -1,4 +1,4 @@
-import { Cast, Gauge, Pause, PictureInPicture2, Play, Sparkles } from "lucide-react";
+import { AlertTriangle, Cast, Gauge, Pause, PictureInPicture2, Play, Sparkles } from "lucide-react";
 import { useId, useState } from "react";
 import { describePictureInPictureTaskRow, type PictureInPictureTaskInfo } from "./backgroundPictureInPictureTask";
 import { countBackgroundTasks } from "./backgroundTasksSummary";
@@ -8,7 +8,7 @@ import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import type { CompatibleMediaTaskState } from "./CompatibleMediaDialogs";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { MediaDownloadItem } from "./mediaDownloadTypes";
-import { describeDownloadFailure, describeDownloadNotice } from "./mediaDownloadNotice";
+import { describeDownloadFailure, describeDownloadLibraryMatch, describeDownloadNotice } from "./mediaDownloadNotice";
 import type { MediaScanProgress } from "./mediaRootScanCache";
 import { formatFileSize, formatRelativeTime, formatTime } from "./playerFormatUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
@@ -276,6 +276,8 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     meta: string;
     percent: number | null;
     taskType: "processing" | "compatible" | "duplicate" | "recommendation" | "cleanup" | null;
+    /** 「库里已经有这部片」的提示行；只有下载行会带它。 */
+    libraryMatchText?: string;
   }> = sortedDownloads.map((item) => {
     // 未能确认文件的条目不给进度条：一条满格进度会暗示"已成功"。
     const percent = item.progress === null || item.state === "unconfirmed"
@@ -295,6 +297,9 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     return {
       id: `download:${item.id}`, title: item.displayName, kind: "下载",
       state: item.state, status: stateText, meta: formatDownloadMeta(item), percent, taskType: null,
+      libraryMatchText: item.libraryMatch
+        ? describeDownloadLibraryMatch(item.libraryMatch, formatFileSize, formatTime)
+        : "",
     };
   });
   if (mediaScan) {
@@ -516,6 +521,14 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                 ) : row.percent === null ? null : <span className="media-download-percent">{row.percent}%</span>}
               </div>
               <div className="media-download-meta">{row.kind} · {row.meta}</div>
+              {row.libraryMatchText ? (
+                // 这一行不是"任务状态"，而是"你正在下一部库里已经有的片"的提醒。
+                // 放在状态行下面单独一行，颜色用警示色，避免被挤进 meta 那句话里看不见。
+                <p className="media-download-library-match">
+                  <AlertTriangle size={12} aria-hidden="true" />
+                  <span>{row.libraryMatchText}</span>
+                </p>
+              ) : null}
               {row.taskType === "recommendation" && recommendationAnalysis ? (
                 <div className="media-recommendation-detail">
                   {recommendationAnalysis.active.length ? (

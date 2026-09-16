@@ -9,6 +9,7 @@ import {
   mapThunderTaskState,
   normalizeThunderRelativePath,
 } from "../server/thunderDownloadMonitor.mjs";
+import { buildLibraryVideoIndex } from "../server/downloadLibraryMatch.mjs";
 
 const largeVideoSize = 100 * 1024 * 1024;
 
@@ -32,13 +33,14 @@ function createDatabase({ tasks = [], btFiles = [], error = null } = {}) {
   };
 }
 
-function createMonitor({ database, statFile, onCompleted, now } = {}) {
+function createMonitor({ database, statFile, onCompleted, now, getLibraryVideoIndex } = {}) {
   return createThunderDownloadMonitor({
     databaseFactory: () => database ?? createDatabase(),
     taskDbPathResolver: async () => "fixture-task-db.dat",
     statFile,
     onCompleted,
     now,
+    getLibraryVideoIndex,
     logger: { warn() {} },
   });
 }
@@ -383,4 +385,113 @@ test("keeps unknown total size indeterminate and classifies database failures sa
   const unreadable = await createMonitor({ database: createDatabase({ error: Object.assign(new Error("locked"), { code: "SQLITE_BUSY" }) }) }).listMediaDownloads({ roots: [createRoot(rootPath)], sampledAt: 1_000 });
   assert.equal(unreadable.available, false);
   assert.equal(unreadable.error, "notReadable");
+});
+
+function createLibraryIndex(names) {
+  return buildLibraryVideoIndex(names.map((name, index) => ({
+    id: `library-a|${name}|${index}`,
+    name,
+    relativePath: `旧片/${name}`,
+    mediaRootId: "library-a",
+    size: 100 * 1024 * 1024,
+    duration: 5400,
+  })), { libraryLabels: new Map([["library-a", "待整理"]]) });
+}
+
+function createDownloadTask({ taskId = 21, name, size = 100 * 1024 * 1024, savePath }) {
+  return {
+    TaskId: taskId,
+    Type: 1,
+    Status: 5,
+    SavePath: savePath,
+    TotalReceiveValidSize: size / 2,
+    ResourceSize: size,
+    CompletionTime: 0,
+    Name: name,
+  };
+}
+
+test("新任务如果库里已经有同名影片，第一次采样就带上命中信息与两边文件信息", async () => {
+  const rootPath = path.resolve("fixture-library-match");
+  const database = createDatabase({
+    tasks: [createDownloadTask({ name: "ABP-123.mp4", savePath: rootPath })],
+  });
+  let lookups = 0;
+  const monitor = createMonitor({
+    database,
+    getLibraryVideoIndex: () => {
+      lookups += 1;
+      return createLibraryIndex(["ABP-123.mp4"]);
+    },
+  });
+  const roots = [createRoot(rootPath)];
+
+  const first = await monitor.listMediaDownloads({ roots, sampledAt: 1_000 });
+  const match = first.items[0].libraryMatch;
+  assert.ok(match, "库里已有同名影片必须在任务刚出现时就报出来");
+  assert.equal(match.basis, "avid");
+  assert.equal(match.key, "ABP-123");
+  // 比的是任务的最终体积，不是已下载字节（刚建立的任务已下载为 0）
+  assert.equal(match.downloadBytes, 100 * 1024 * 1024);
+  assert.equal(match.sizeComparison, "same");
+  assert.equal(match.videos[0].name, "ABP-123.mp4");
+  assert.equal(match.videos[0].libraryLabel, "待整理");
+  assert.equal(match.videos[0].durationSeconds, 5400);
+
+  // 判定结果按条目缓存：第二次采样不再重算（否则每 2 秒一次全库索引）
+  await monitor.listMediaDownloads({ roots, sampledAt: 2_000 });
+  assert.equal(lookups, 1, "同一个任务只查一次库");
+  assert.ok((await monitor.listMediaDownloads({ roots, sampledAt: 2_000 })).items[0].libraryMatch);
+});
+
+test("库里没有同名影片时不带命中信息，番号不同的任务不会互相串", async () => {
+  const rootPath = path.resolve("fixture-no-library-match");
+  const database = createDatabase({
+    tasks: [
+      createDownloadTask({ taskId: 22, name: "ABP-777.mp4", savePath: rootPath }),
+      createDownloadTask({ taskId: 23, name: "没有番号的片子.mp4", savePath: rootPath }),
+    ],
+  });
+  const monitor = createMonitor({
+    database,
+    getLibraryVideoIndex: () => createLibraryIndex(["ABP-123.mp4", "另一部影片.mp4"]),
+  });
+  const result = await monitor.listMediaDownloads({ roots: [createRoot(rootPath)], sampledAt: 1_000 });
+  assert.deepEqual(result.items.map((item) => item.libraryMatch), [undefined, undefined]);
+});
+
+test("读不到媒体库索引时不判定，也不把'查不了'缓存成'库里没有'", async () => {
+  const rootPath = path.resolve("fixture-library-unreadable");
+  const database = createDatabase({
+    tasks: [createDownloadTask({ taskId: 24, name: "ABP-123.mp4", savePath: rootPath })],
+  });
+  let available = false;
+  const monitor = createMonitor({
+    database,
+    getLibraryVideoIndex: () => (available ? createLibraryIndex(["ABP-123.mp4"]) : null),
+  });
+  const roots = [createRoot(rootPath)];
+
+  const beforeIndex = await monitor.listMediaDownloads({ roots, sampledAt: 1_000 });
+  assert.equal(beforeIndex.items[0].libraryMatch, undefined);
+
+  // 缓存可读之后必须补上判定：否则媒体库首屏扫描完成前建立的任务永远没有提示
+  available = true;
+  const afterIndex = await monitor.listMediaDownloads({ roots, sampledAt: 2_000 });
+  assert.ok(afterIndex.items[0].libraryMatch);
+});
+
+test("索引读取抛错不影响任务列表本身", async () => {
+  const rootPath = path.resolve("fixture-library-throws");
+  const database = createDatabase({
+    tasks: [createDownloadTask({ taskId: 25, name: "ABP-123.mp4", savePath: rootPath })],
+  });
+  const monitor = createMonitor({
+    database,
+    getLibraryVideoIndex: () => { throw new Error("sqlite busy"); },
+  });
+  const result = await monitor.listMediaDownloads({ roots: [createRoot(rootPath)], sampledAt: 1_000 });
+  assert.equal(result.available, true);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].libraryMatch, undefined);
 });

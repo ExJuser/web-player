@@ -7896,6 +7896,26 @@ button {
   line-height: 1.4;
 }
 
+.media-download-library-match {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px;
+  border-left: 2px solid var(--color-state-warning);
+  border-radius: var(--radius-compact);
+  background: color-mix(in srgb, var(--color-state-warning) 12%, transparent);
+  color: var(--color-state-warning);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.media-download-library-match svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
 .media-download-progress-track {
   width: 100%;
   height: 4px;

@@ -98,6 +98,7 @@ import { createThumbnailMemoryCache } from "./thumbnailMemoryCache.mjs";
 import { createMosaicStore } from "./mosaicStore.mjs";
 import { createRecommendationFeedService } from "./recommendationFeed.mjs";
 import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
+import { buildLibraryVideoIndex } from "./downloadLibraryMatch.mjs";
 import { createCastService, CastServiceError } from "./casting/castService.mjs";
 import { createCastEnhancementCapabilitiesLoader } from "./casting/castEnhancementCapabilities.mjs";
 import { prepareCastEnhancementShaders } from "./casting/castEnhancementShaders.mjs";
@@ -1344,6 +1345,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           };
           store.updateMediaScanRun(mediaScanTaskSnapshot);
           if (!failedRoots.length) mediaRootsScanSnapshot = { result, createdAt: Date.now() };
+          // 扫描结果就是库内影片清单的权威来源：新入库的影片要立刻能被下载监测查到。
+          if (!failedRoots.length) invalidateLibraryVideoIndex();
           return result;
         } catch (error) {
           mediaScanTaskSnapshot = {
@@ -1372,9 +1375,54 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       void scanMediaRootsOnce({ force: true }).catch(() => undefined);
     }, 10_000);
   };
+  /**
+   * 库内影片索引：下载监测按番号判断"库里是不是已经有这部片"时要用。
+   *
+   * 迅雷采样是同步判定的（`listMediaDownloads` 里逐条目查索引），而读扫描缓存要走 sqlite，
+   * 所以这里做成**缓存 + 后台刷新**：先给出上一份索引，过期后在后台重建，下一次采样自然用上。
+   * 缓存为空且从未成功读过时返回 null —— 调用方必须把它当"查不了"而不是"库里没有"。
+   *
+   * 不做增长预算：扫描缓存本身就是全库影片数组（几万部量级），索引只多存一份 key → 影片的引用，
+   * 且整个对象随下一次扫描结果整体替换，不存在逐次累积。
+   */
+  const libraryVideoIndexTtlMs = 60_000;
+  let libraryVideoIndexCache = { index: null, loadedAt: 0 };
+  let libraryVideoIndexPromise = null;
+  const loadLibraryVideoIndex = async () => {
+    const store = await getLocalDataStore();
+    const config = await loadAppConfig();
+    const cache = store.loadMediaRootScanCache();
+    const videos = Array.isArray(cache?.videos) ? cache.videos : [];
+    const libraryLabels = new Map(normalizeMediaRootsFromConfig(config).map((root) => [root.id, root.label]));
+    return buildLibraryVideoIndex(videos, { libraryLabels });
+  };
+  const refreshLibraryVideoIndex = ({ force = false } = {}) => {
+    if (libraryVideoIndexPromise) return libraryVideoIndexPromise;
+    if (!force && libraryVideoIndexCache.index && Date.now() - libraryVideoIndexCache.loadedAt < libraryVideoIndexTtlMs) {
+      return Promise.resolve(libraryVideoIndexCache.index);
+    }
+    libraryVideoIndexPromise = loadLibraryVideoIndex()
+      .then((index) => {
+        libraryVideoIndexCache = { index, loadedAt: Date.now() };
+        return index;
+      })
+      .catch(() => libraryVideoIndexCache.index)
+      .finally(() => {
+        libraryVideoIndexPromise = null;
+      });
+    return libraryVideoIndexPromise;
+  };
   const thunderDownloadMonitor = createThunderDownloadMonitor({
     onCompleted: async (rootId) => {
       scheduleThunderMediaRootRefresh([rootId]);
+    },
+    // 采样发生在同步逐条目循环里，不能用 await 换索引：先交出手上这份（可能来自慢一拍的缓存），
+    // 并顺手把过期刷新排到后台，避免"第一次轮询永远查不到库"。
+    getLibraryVideoIndex: () => {
+      if (!libraryVideoIndexCache.index || Date.now() - libraryVideoIndexCache.loadedAt >= libraryVideoIndexTtlMs) {
+        void refreshLibraryVideoIndex();
+      }
+      return libraryVideoIndexCache.index;
     },
   });
   // 库外文件清理要判断「这个临时文件是不是正在下载的任务」：监控读不到时 fail closed，
@@ -1382,6 +1430,12 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   const resolveCleanupDownloadState = createCleanupDownloadStateResolver({
     listActiveTaskPaths: (options) => thunderDownloadMonitor.listActiveTaskPaths(options),
   });
+  // 库内影片清单变了（扫描完成、客户端写回扫描缓存）就重建索引：
+  // 否则用户刚入库一部片、马上又去下载同一个番号，1 分钟 TTL 之内会漏报"库里已经有了"。
+  const invalidateLibraryVideoIndex = () => {
+    libraryVideoIndexCache = { index: null, loadedAt: 0 };
+    void refreshLibraryVideoIndex({ force: true });
+  };
   const cleanupConfirmations = createCleanupConfirmationStore();
   const cleanupTask = createCleanupTaskController({
     verifyEntry: async (entry) => {
@@ -2031,6 +2085,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           store.saveMediaRootScanCache(payload);
           const serialized = JSON.stringify(payload);
           mediaRootScanCache.set("global", { serialized }, Buffer.byteLength(serialized));
+          invalidateLibraryVideoIndex();
           sendJson(response, 200, { ok: true });
           return;
         }
