@@ -14,7 +14,14 @@
  *   border-radius / box-shadow 必须消费 token。
  */
 
-/* 刷片是沉浸视图：自己承担全屏根，父壳只保留槽位。 */
+/*
+ * 刷片是沉浸视图：隐藏全局顶栏（与看图沉浸式同一套做法），
+ * 顶栏里必须保持可达的入口——后台任务（含投屏/画中画会话）与主题切换——搬进器械轨右端。
+ */
+.app-shell.feed-view .top-bar {
+  display: none;
+}
+
 .app-shell.feed-view {
   padding: 0;
   background: var(--color-canvas);
@@ -22,25 +29,6 @@
 
 .app-shell.feed-view .player-column {
   gap: 0;
-}
-
-/*
- * 顶栏在刷片视图里只做器械底盘：不再声明 display，让既有断点规则（≥1281px 的三列网格、
- * 窄屏的基础 flex）继续生效，避免样式入口顺序把断点规则盖掉。
- */
-.app-shell.home-view.feed-view .top-bar {
-  min-height: 52px;
-  padding: max(8px, env(safe-area-inset-top)) 12px 4px;
-  border-bottom: 1px solid var(--color-border-hairline);
-  background: var(--color-canvas);
-}
-
-/*
- * 片名由检片卡唯一拥有：顶栏按 recommendationFeedTitle 又渲染了一份同样的标题，
- * 去掉重复的那一份（整行收进器械轨是后续步骤）。
- */
-.app-shell.feed-view .current-video-title {
-  display: none;
 }
 
 .recommendation-feed[hidden] {
@@ -66,7 +54,7 @@
   z-index: 3;
   display: grid;
   grid-row: 1;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-columns: 36px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-4);
   min-width: 0;
@@ -177,6 +165,48 @@
 
 .recommendation-feed-analysis-button:hover,
 .recommendation-feed-analysis-button:focus-visible {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-3);
+  color: var(--color-text-primary);
+}
+
+/*
+ * 器械轨右端：后台任务入口 + 主题切换。
+ * 两者都是顶栏搬过来的共享组件，这里只按器械规格收尺寸——浮层靠 position: relative 定位。
+ */
+.recommendation-feed-tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.recommendation-feed-tools .secondary-button {
+  min-width: 0;
+  min-height: 26px;
+  height: 26px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.recommendation-feed-tools .icon-button {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+}
+
+.recommendation-feed-tools .secondary-button:hover,
+.recommendation-feed-tools .secondary-button:focus-visible,
+.recommendation-feed-tools .icon-button:hover,
+.recommendation-feed-tools .icon-button:focus-visible {
   border-color: var(--color-border-strong);
   background: var(--color-surface-3);
   color: var(--color-text-primary);
@@ -503,6 +533,20 @@
   border: 0;
   border-radius: var(--radius-compact);
   background: var(--color-action-primary);
+}
+
+/*
+ * 换片预告：末 3 秒把"还没播的部分"改虚线（结构提示，不换颜色、不加元素）。
+ * 虚线画在底层，已播部分由上层实色盖住，所以看到虚线的就是还没走的时长。
+ */
+.recommendation-feed-progress.is-ending::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(90deg, var(--color-action-primary) var(--feed-progress), transparent var(--feed-progress)),
+    repeating-linear-gradient(90deg, var(--color-border-strong) 0 3px, transparent 3px 7px);
+}
+
+.recommendation-feed-progress.is-ending::-moz-range-track {
+  background: repeating-linear-gradient(90deg, var(--color-border-strong) 0 3px, transparent 3px 7px);
 }
 
 /* 全片量规：只显示"这一段在整片里的窗口"，不可拖拽。 */
@@ -922,7 +966,6 @@
 .recommendation-feed-state button:focus-visible {
   border-color: var(--color-border-strong);
   background: var(--color-surface-3);
-  outline: none;
 }
 
 .recommendation-feed-actions .recommendation-feed-next:hover,
@@ -1035,6 +1078,37 @@
   outline-offset: 2px;
 }
 
+/* ------------------------------------------------------------------ 曝光入轨 */
+
+/*
+ * 唯一一次编排动效：条目切换时边码 → 量规 → 字段网格错位淡入 220ms（每段差 60ms）。
+ * 画面不参与动画——视频永远是这里最该被看清的东西，也是唯一不该有入场效果的元素。
+ */
+@keyframes feed-exposure {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.recommendation-feed-card.is-active .recommendation-feed-edgecode {
+  animation: feed-exposure 220ms ease-out both;
+}
+
+.recommendation-feed-card.is-active .recommendation-feed-progress,
+.recommendation-feed-card.is-active .recommendation-feed-film-gauge {
+  animation: feed-exposure 220ms ease-out 60ms both;
+}
+
+.recommendation-feed-card.is-active .recommendation-feed-fields {
+  animation: feed-exposure 220ms ease-out 120ms both;
+}
+
 /* -------------------------------------------------------------------- 窄屏 */
 
 @media (max-width: 900px) {
@@ -1043,15 +1117,21 @@
   }
 
   .recommendation-feed-header {
+    gap: var(--space-2);
     padding-right: max(var(--space-4), env(safe-area-inset-right));
     padding-left: max(var(--space-4), env(safe-area-inset-left));
   }
 
   /*
-   * 窄屏只留"状态读数 + 已屏蔽入口 + ⋯"：升级/暂停这类主动作收进分析面板。
+   * 窄屏只留"状态读数 + 已屏蔽入口 + ⋯ + 后台任务 + 主题"：升级/暂停这类主动作收进分析面板。
    * 已屏蔽入口不能一起藏掉，否则手机上再也恢复不了全局黑名单。
    */
   .recommendation-feed-header p .recommendation-feed-analysis-button.is-primary {
+    display: none;
+  }
+
+  /* 后台任务只留图标与计数：会话可见性不能因为压缩宽度被丢掉。 */
+  .recommendation-feed-tools .background-tasks-entry-label {
     display: none;
   }
 
@@ -1179,6 +1259,15 @@
     font-size: 14px;
   }
 
+  /* 这一档只留必要出口：主题切换回首页还有，后台任务与已屏蔽必须留在刷片页。 */
+  .recommendation-feed-tools .theme-toggle {
+    display: none;
+  }
+
+  .recommendation-feed-blocked-unit {
+    display: none;
+  }
+
   .recommendation-feed-card {
     grid-template-rows: minmax(0, 50%) minmax(0, 50%);
   }
@@ -1208,5 +1297,12 @@
   .recommendation-feed-stage.preview-visible .recommendation-feed-preview {
     transition: none;
     transform: translate(-50%, -6px);
+  }
+
+  .recommendation-feed-card.is-active .recommendation-feed-edgecode,
+  .recommendation-feed-card.is-active .recommendation-feed-progress,
+  .recommendation-feed-card.is-active .recommendation-feed-film-gauge,
+  .recommendation-feed-card.is-active .recommendation-feed-fields {
+    animation: none;
   }
 }

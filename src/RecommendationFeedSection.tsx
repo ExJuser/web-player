@@ -7,6 +7,8 @@ import { createPlaybackRateOptions, createRateSelectOptions, rates } from "./pla
 import { savePlayerFavorite } from "./playerStorage";
 import type { HomeMediaMode } from "./playerTypes";
 import { getNextPlaybackRate } from "./documentPipWindow";
+import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
+import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
 import {
   loadRecommendationFeed,
   loadRecommendationFeedStatus,
@@ -38,6 +40,13 @@ type RecommendationFeedSectionProps = {
   onControlAnalysis: (action: RecommendationAnalysisAction) => void;
   /** 失败项重试走 App 的同一份实现（与后台任务卡片、命令面板共用，不在这里另写一份请求）。 */
   onRetryRecommendationFailures: () => void;
+  /**
+   * 后台任务入口与主题切换。刷片视图会隐藏全局顶栏（沉浸视图的既有做法），
+   * 这两个入口必须搬进器械轨，否则投屏/画中画会话在刷片页就看不到、也断不掉。
+   */
+  backgroundTasks: BackgroundTasksCardProps;
+  theme: "dark" | "light";
+  onToggleTheme: () => void;
   onOpenOriginal: (video: RecommendationOpenVideo, startTime: number) => void;
   /** 当前被"不感兴趣：这类标签"屏蔽的标签（全局黑名单），用于就地管理。 */
   blockedTags: string[];
@@ -111,6 +120,16 @@ function FilmWindow({ item }: { item: RecommendationFeedItem }) {
   );
 }
 
+/**
+ * 换片预告：只对当前条目、且只剩 3 秒以内时成立。
+ * 量规的剩余段会改虚线、读数改成倒计时，用户不会在毫无预告的情况下被切走。
+ */
+export function isSegmentEndingSoon(item: RecommendationFeedItem, isActive: boolean, currentTime: number) {
+  if (!isActive) return false;
+  const remaining = item.endTime - currentTime;
+  return remaining > 0 && remaining <= 3;
+}
+
 export function trackPendingRequest(pending: Set<number>, requestId: number) {
   pending.add(requestId);
   return pending.size;
@@ -121,7 +140,7 @@ export function finishPendingRequest(pending: Set<number>, requestId: number) {
   return pending.size;
 }
 
-export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onRetryRecommendationFailures, onClose, onOpenOriginal, blockedTags, onRestoreBlockedTags, onTagsDismissed, volume, isMuted, onVolumeChange, onSetMuted }: RecommendationFeedSectionProps) {
+export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onRetryRecommendationFailures, backgroundTasks, theme, onToggleTheme, onClose, onOpenOriginal, blockedTags, onRestoreBlockedTags, onTagsDismissed, volume, isMuted, onVolumeChange, onSetMuted }: RecommendationFeedSectionProps) {
   const [isBlockedPanelOpen, setIsBlockedPanelOpen] = useState(false);
   const [isAnalysisPanelOpen, setIsAnalysisPanelOpen] = useState(false);
   const [items, setItems] = useState<RecommendationFeedItem[]>([]);
@@ -520,7 +539,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                 setIsAnalysisPanelOpen(false);
               }}
             >
-              已屏蔽 {blockedTags.length} 个标签
+              已屏蔽 {blockedTags.length}<span className="recommendation-feed-blocked-unit"> 个标签</span>
             </button>
           ) : null}
           <button
@@ -535,6 +554,11 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
             }}
           >⋯</button>
         </p>
+        {/* 隐藏顶栏的代价由这里补上：后台任务（含投屏/画中画会话）与主题切换保持可达。 */}
+        <div className="recommendation-feed-tools">
+          <BackgroundTasksEntry backgroundTasks={backgroundTasks} />
+          <ThemeToggleButton theme={theme} onToggleTheme={onToggleTheme} />
+        </div>
       </header>
 
       {/*
@@ -617,7 +641,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
           }}
         >
           {items.map((item, index) => (
-            <article className="recommendation-feed-card" key={item.id} aria-current={index === activeIndex ? "true" : undefined}>
+            <article className={`recommendation-feed-card${index === activeIndex ? " is-active" : ""}`} key={item.id} aria-current={index === activeIndex ? "true" : undefined}>
               <div
                 ref={index === activeIndex ? measureStage : undefined}
                 className={`recommendation-feed-stage ${index === activeIndex && timelinePreview.isVisible ? "preview-visible" : ""}`}
@@ -697,11 +721,13 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                     <span className="recommendation-feed-edgecode-arrow" aria-hidden="true">▸</span>
                     <span>{formatTime(item.endTime)}</span>
                     <span className="recommendation-feed-segment-length" title={segmentDurationLabel(item.startTime, item.endTime)}>
-                      段长 {formatTime(item.endTime - item.startTime)}
+                      {isSegmentEndingSoon(item, index === activeIndex, currentTime)
+                        ? `即将换片 · 还剩 ${Math.max(1, Math.ceil(item.endTime - currentTime))} 秒`
+                        : `段长 ${formatTime(item.endTime - item.startTime)}`}
                     </span>
                   </div>
                   <input
-                    className="recommendation-feed-progress"
+                    className={`recommendation-feed-progress${isSegmentEndingSoon(item, index === activeIndex, currentTime) ? " is-ending" : ""}`}
                     type="range"
                     min={item.startTime}
                     max={Math.max(item.startTime + 0.1, item.endTime)}

@@ -8918,6 +8918,9 @@ export default function App() {
               onAnalysisStateChange={updateRecommendationAnalysis}
               onControlAnalysis={controlRecommendationAnalysis}
               onRetryRecommendationFailures={retryRecommendationAnalysis}
+              backgroundTasks={backgroundTasksProps}
+              theme={theme}
+              onToggleTheme={toggleTheme}
               onClose={showHomeView}
               onOpenOriginal={openVideoFromRecommendation}
               blockedTags={blockedRecommendationTags}

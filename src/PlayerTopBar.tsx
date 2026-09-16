@@ -1,8 +1,8 @@
-import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, ListTodo, Moon, Radio, Sun } from "lucide-react";
+import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Radio } from "lucide-react";
 import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { BackgroundTasksCard, type BackgroundTasksCardProps } from "./BackgroundTasksCard";
-import { countBackgroundTasks } from "./backgroundTasksSummary";
+import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
+import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import { VideoSearchView } from "./VideoSearchView";
@@ -105,18 +105,13 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   },
   ref
 ) {
-  const [isTasksOpen, setIsTasksOpen] = useState(false);
-  const tasksRef = useRef<HTMLDivElement>(null);
-  const tasksButtonRef = useRef<HTMLButtonElement>(null);
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
-  const taskCount = countBackgroundTasks(backgroundTasks);
   const [isMetadataPinnedOpen, setIsMetadataPinnedOpen] = useState(false);
   const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
   const isPlayerTopRail = !isNonPlayerViewVisible;
-  const themeToggleLabel = theme === "dark" ? "切换到白天模式" : "切换到黑夜模式";
   // 特殊模式入口收成一个下拉：每个入口的显示条件、预加载与原来逐个按钮时完全一致，
   // 新增模式只加一条菜单项，左上角宽度不再随模式数量增长。
   const modeMenuItems: { id: string; label: string; icon: ReactNode; available: boolean; run: () => void; preload?: () => void }[] = [
@@ -126,15 +121,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     { id: "idle", label: "挂机", icon: <Radio size={17} />, available: true, run: onShowIdle },
   ];
   const availableModeItems = modeMenuItems.filter((item) => item.available);
-
-  useEffect(() => {
-    if (!isTasksOpen) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!tasksRef.current?.contains(event.target as Node)) setIsTasksOpen(false);
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [isTasksOpen]);
 
   // 切走首页时收起模式菜单：菜单只会挂在首页顶栏上，返回时不应该还是展开状态。
   useEffect(() => {
@@ -289,36 +275,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
       ) : null}
       <div className="top-actions" aria-label="管理与外观工具">
         <div className="top-management-tools" aria-label="媒体库与任务">
-          <div
-            className="background-tasks-entry"
-            ref={tasksRef}
-            onPointerEnter={(event) => { if (event.pointerType === "mouse") setIsTasksOpen(true); }}
-            onPointerLeave={(event) => {
-              if (event.pointerType === "mouse" && !tasksRef.current?.contains(document.activeElement)) setIsTasksOpen(false);
-            }}
-            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setIsTasksOpen(false); }}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.stopPropagation();
-              setIsTasksOpen(false);
-              tasksButtonRef.current?.focus();
-            }}
-          >
-            <button ref={tasksButtonRef} className="secondary-button highlight-montage-top-status" type="button" aria-expanded={isTasksOpen} aria-controls="background-tasks-panel" onClick={() => setIsTasksOpen((open) => !open)}>
-              <ListTodo size={16} /><span>后台任务{taskCount ? `（${taskCount}）` : ""}</span>
-            </button>
-            <div id="background-tasks-panel" className="background-tasks-panel" hidden={!isTasksOpen}>
-              <BackgroundTasksCard
-                {...backgroundTasks}
-                onOpenCast={() => { setIsTasksOpen(false); backgroundTasks.onOpenCast(); }}
-                onOpenPictureInPicturePlayer={() => { setIsTasksOpen(false); backgroundTasks.onOpenPictureInPicturePlayer(); }}
-                onOpenDuplicateDetection={() => { setIsTasksOpen(false); backgroundTasks.onOpenDuplicateDetection(); }}
-                onOpenRecommendationAnalysis={() => { setIsTasksOpen(false); backgroundTasks.onOpenRecommendationAnalysis(); }}
-                onOpenTask={() => { setIsTasksOpen(false); backgroundTasks.onOpenTask(); }}
-                onDismissTask={() => { setIsTasksOpen(false); backgroundTasks.onDismissTask(); }}
-              />
-            </div>
-          </div>
+          <BackgroundTasksEntry backgroundTasks={backgroundTasks} />
           {!isPrivacyMode && isHomeViewVisible ? (
             <button className="primary-button top-add-library-button" type="button" onClick={onAddMediaLibrary} disabled={isScanning}>
               <FolderOpen size={18} />{isScanning ? "扫描中" : "新增媒体库"}
@@ -326,9 +283,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
           ) : null}
         </div>
         <div className="top-utility-tools" aria-label="外观工具">
-          <button className="icon-button theme-toggle" type="button" onClick={onToggleTheme} title={themeToggleLabel} aria-label={themeToggleLabel}>
-            {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
-          </button>
+          <ThemeToggleButton theme={theme} onToggleTheme={onToggleTheme} />
         </div>
       </div>
     </header>
