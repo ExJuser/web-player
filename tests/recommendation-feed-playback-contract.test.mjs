@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const feedSource = await readFile(new URL("../src/RecommendationFeedSection.tsx", import.meta.url), "utf8");
-const stylesSource = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+// 刷片样式已迁到唯一所有者文件：check:styles 要求 .recommendation-feed* 不得再留在 legacy 里。
+const feedStylesSource = await readFile(new URL("../src/styles/features/recommendation-feed.css", import.meta.url), "utf8");
 
 test("刷片推荐流不再默认静音，但保留音量调节", () => {
   // 只删"默认静音"这一条规格：卡片视频不再写死 `muted`，但音量条、静音按钮与 M 快捷键都还在。
@@ -29,10 +30,10 @@ test("刷片进度条悬停使用主播放器的缩略图样式", () => {
 });
 
 test("悬停缩略图的槽位由 JS 给像素值，CSS 不碰自定义属性", () => {
-  const start = stylesSource.indexOf(".recommendation-feed-preview {");
-  const end = stylesSource.indexOf("}", start);
+  const start = feedStylesSource.indexOf(".recommendation-feed-preview {");
+  const end = feedStylesSource.indexOf("}", start);
   assert.ok(start >= 0 && end > start, "应能定位 .recommendation-feed-preview 规则");
-  const rule = stylesSource.slice(start, end);
+  const rule = feedStylesSource.slice(start, end);
   // 自定义属性参与 clamp/calc 的替换结果会让整条 left 失效回落成 auto，
   // 缩略图就固定贴在舞台一侧。槽位改成 JS 算好像素后内联，CSS 只留 0 兜底。
   assert.ok(!rule.includes("--preview-left"), "CSS 里不应再引用 --preview-left");

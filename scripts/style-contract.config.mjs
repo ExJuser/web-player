@@ -62,6 +62,13 @@ export const styleModules = [
     allowsForeign: [".media-library-cleanup-entry"],
     hardcodedColorPolicy: "deny",
   },
+  {
+    id: "recommendation-feed",
+    file: "src/styles/features/recommendation-feed.css",
+    owns: [".recommendation-feed"],
+    allowsForeign: [],
+    hardcodedColorPolicy: "deny",
+  },
 ];
 
 export const styleContract = {
@@ -80,6 +87,7 @@ export const styleContract = {
     "./features/timeline-workbench.css",
     "./features/document-pip.css",
     "./features/library-cleanup.css",
+    "./features/recommendation-feed.css",
   ],
   tokenFile: "src/styles/foundations/tokens.css",
 };

@@ -19,8 +19,10 @@
   --color-text-primary: #f5f7fb;
   --color-text-secondary: #a9b3bd;
   --color-text-muted: #7d8c97;
+  --color-text-code: #cfe6ea;
   --color-border-subtle: #293743;
   --color-border-strong: #3a4a58;
+  --color-border-hairline: rgba(232, 237, 234, 0.1);
 
   /* Actions and states */
   --color-action-primary: #2bb8d6;
@@ -82,8 +84,10 @@
   --color-text-primary: #172033;
   --color-text-secondary: #4f5d6e;
   --color-text-muted: #667085;
+  --color-text-code: #14566b;
   --color-border-subtle: #d7e0ea;
   --color-border-strong: #b7c5d1;
+  --color-border-hairline: rgba(23, 33, 42, 0.12);
   --color-action-primary: #168aa5;
   --color-action-hover: #117f99;
   --color-focus-ring: #117f99;
