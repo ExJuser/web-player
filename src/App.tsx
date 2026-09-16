@@ -8917,6 +8917,7 @@ export default function App() {
               onActiveTitleChange={setRecommendationFeedTitle}
               onAnalysisStateChange={updateRecommendationAnalysis}
               onControlAnalysis={controlRecommendationAnalysis}
+              onRetryRecommendationFailures={retryRecommendationAnalysis}
               onClose={showHomeView}
               onOpenOriginal={openVideoFromRecommendation}
               blockedTags={blockedRecommendationTags}

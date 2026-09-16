@@ -36,6 +36,8 @@ type RecommendationFeedSectionProps = {
   onActiveTitleChange: (title: string) => void;
   onAnalysisStateChange: (state: RecommendationAnalysisState) => void;
   onControlAnalysis: (action: RecommendationAnalysisAction) => void;
+  /** 失败项重试走 App 的同一份实现（与后台任务卡片、命令面板共用，不在这里另写一份请求）。 */
+  onRetryRecommendationFailures: () => void;
   onOpenOriginal: (video: RecommendationOpenVideo, startTime: number) => void;
   /** 当前被"不感兴趣：这类标签"屏蔽的标签（全局黑名单），用于就地管理。 */
   blockedTags: string[];
@@ -61,9 +63,52 @@ const PREVIEW_HALF_WIDTH = 115;
 /** 悬停位置按时间直接给出，控制器里的轨道 ref 用不到，但接口要求非空。 */
 const emptyTimelineRef = { current: null as HTMLInputElement | null };
 
+/** 理由来源口径：检片卡按这个说明"这段为什么被挑出来"。 */
+const SOURCE_LABELS: Record<RecommendationFeedItem["source"], string> = {
+  behavior: "来自你",
+  manual: "人工高能",
+  signals: "画面与声音",
+  fallback: "兜底片段",
+};
+
+/** 让路原因必须分开写：合并成"处理中"用户会以为卡住了。 */
+const YIELD_REASON_LABELS: Record<Exclude<RecommendationAnalysisState["yieldReason"], "">, string> = {
+  playback: "给播放让路",
+  "other-task": "给其他任务让路",
+  "cast-enhancement": "给投屏画质增强让路",
+};
+
 function clampPercent(value: number) {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(100, value));
+}
+
+/**
+ * 全片量规的窗口位置。时长还没读到时返回 null：宁可不画，
+ * 也不拿"兜底窗口"冒充"这一段在整片里的位置"。
+ */
+function filmWindowRange(item: RecommendationFeedItem) {
+  const duration = item.duration;
+  if (!Number.isFinite(duration) || duration <= 0) return null;
+  const start = Math.max(0, Math.min(duration, item.startTime));
+  const end = Math.max(start, Math.min(duration, item.endTime));
+  return {
+    left: (start / duration) * 100,
+    width: Math.max(0.6, ((end - start) / duration) * 100),
+  };
+}
+
+/** 全片量规上的片段窗口：答"这一段在片子的哪里"，纯展示、不可拖拽。 */
+function FilmWindow({ item }: { item: RecommendationFeedItem }) {
+  const range = filmWindowRange(item);
+  if (!range) return null;
+  return (
+    <span
+      className="recommendation-feed-film-window"
+      style={{ left: `${range.left}%`, width: `${range.width}%` }}
+      aria-hidden="true"
+    />
+  );
 }
 
 export function trackPendingRequest(pending: Set<number>, requestId: number) {
@@ -76,8 +121,9 @@ export function finishPendingRequest(pending: Set<number>, requestId: number) {
   return pending.size;
 }
 
-export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onClose, onOpenOriginal, blockedTags, onRestoreBlockedTags, onTagsDismissed, volume, isMuted, onVolumeChange, onSetMuted }: RecommendationFeedSectionProps) {
+export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onRetryRecommendationFailures, onClose, onOpenOriginal, blockedTags, onRestoreBlockedTags, onTagsDismissed, volume, isMuted, onVolumeChange, onSetMuted }: RecommendationFeedSectionProps) {
   const [isBlockedPanelOpen, setIsBlockedPanelOpen] = useState(false);
+  const [isAnalysisPanelOpen, setIsAnalysisPanelOpen] = useState(false);
   const [items, setItems] = useState<RecommendationFeedItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -311,9 +357,10 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     setActiveIndex(Math.max(0, items.length - 1));
   }, [activeIndex, items.length]);
 
-  // 切换条目时收起“不感兴趣”菜单，避免它悬在错误的卡片上。
+  // 切换条目时收起"不感兴趣"菜单与两个浮层，避免它们悬在错误的卡片上。
   useEffect(() => {
     setOpenDismissId(null);
+    setIsAnalysisPanelOpen(false);
   }, [activeIndex]);
 
   const moveTo = useCallback((index: number) => {
@@ -374,6 +421,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     : 0;
   const playbackRateOptions = useMemo(() => createRateSelectOptions(createPlaybackRateOptions(playbackRate)), [playbackRate]);
   const positionLabel = useMemo(() => items.length ? `${activeIndex + 1} / ${items.length}${nextCursor ? "+" : ""}` : "", [activeIndex, items.length, nextCursor]);
+  /** 齿孔轨一格代表本页的一条：页内下标与"刷过/当前/未到"三态都在这里定。 */
+  const pageStart = Math.floor(activeIndex / FEED_PAGE_SIZE) * FEED_PAGE_SIZE;
+  const pageEnd = Math.min(items.length, pageStart + FEED_PAGE_SIZE);
 
   // 头部只报告真实状态：暂停、让路原因、待分析数量都要说得出为什么，不能只显示一句"片段已就绪"。
   const analysisPaused = Boolean(analysis?.paused);
@@ -386,17 +436,28 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     : "";
   const analysisState = analysisPaused
     ? `${analysisUpgradeLabel ? `${analysisUpgradeLabel} · ` : ""}分析已暂停`
-    : analysisYieldReason === "cast-enhancement"
-      ? "投屏画质增强进行中，分析让路"
-      : analysisYieldReason === "playback"
-      ? "正在播放，分析让路"
-      : analysisYieldReason === "other-task"
-        ? "其他任务进行中，分析让路"
-        : analysisQueued
-          ? <><LoaderCircle className="spin-icon" size={14} /> {analysisUpgradeLabel || `后台分析 ${analysisQueued} 部`}{analysisUpgradeLabel ? ` · 剩余 ${analysisQueued} 部` : ""}</>
-          : canStartUpgrade
-            ? `${analysis?.outdated ?? 0} 部还没拿到片段池`
-            : "片段已就绪";
+    : analysisYieldReason
+      ? YIELD_REASON_LABELS[analysisYieldReason]
+      : analysisQueued
+        ? <><LoaderCircle className="spin-icon" size={14} /> {analysisUpgradeLabel || `待分析 ${analysisQueued} 部`}{analysisUpgradeLabel ? ` · 剩余 ${analysisQueued} 部` : ""}</>
+        : canStartUpgrade
+          ? `${analysis?.outdated ?? 0} 部还没有片段池`
+          : "片段已就绪";
+  /** 信息轨只放"此刻该点的那一个"动作：取消与重试留在分析面板里。 */
+  const primaryAnalysisAction = canStartUpgrade
+    ? { label: `升级全库片段（${analysis?.outdated ?? 0} 部）`, run: () => onControlAnalysis("upgrade") }
+    : analysisPaused
+      ? { label: "继续分析", run: () => onControlAnalysis("resume") }
+      : analysisHasWork
+        ? { label: "暂停分析", run: () => onControlAnalysis("pause") }
+        : null;
+  const analysisWorkingLabel = analysisPaused
+    ? "已暂停，队列原样保留"
+    : analysisYieldReason
+      ? `${YIELD_REASON_LABELS[analysisYieldReason]}，队列原样保留`
+      : analysis?.analyzing
+        ? `正在分析${analysis.active?.[0]?.title ? `「${analysis.active[0].title}」` : ""}（并发 2）`
+        : "空闲";
 
   const dismiss = useCallback((item: RecommendationFeedItem) => {
     void sendRecommendationFeedback(item.videoId, "dismiss").catch(() => undefined);
@@ -442,19 +503,11 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
           <span>{modeLabel} · {positionLabel || "正在准备"}</span>
         </div>
         <p>
-          {analysisState}
-          {canStartUpgrade ? (
-            <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("upgrade")}>
-              升级全库片段（{analysis?.outdated ?? 0} 部）
+          <span className="recommendation-feed-analysis-state">{analysisState}</span>
+          {primaryAnalysisAction ? (
+            <button type="button" className="recommendation-feed-analysis-button is-primary" onClick={primaryAnalysisAction.run}>
+              {primaryAnalysisAction.label}
             </button>
-          ) : null}
-          {analysisPaused || analysisHasWork ? (
-            <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis(analysisPaused ? "resume" : "pause")}>
-              {analysisPaused ? "继续分析" : "暂停分析"}
-            </button>
-          ) : null}
-          {analysisHasWork ? (
-            <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("cancel")}>取消分析</button>
           ) : null}
           {/* "这类标签"写的是全局黑名单：屏蔽了什么必须看得见，也要能恢复。 */}
           {blockedTags.length ? (
@@ -462,13 +515,64 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
               type="button"
               className="recommendation-feed-analysis-button"
               aria-expanded={isBlockedPanelOpen}
-              onClick={() => setIsBlockedPanelOpen((isOpen) => !isOpen)}
+              onClick={() => {
+                setIsBlockedPanelOpen((isOpen) => !isOpen);
+                setIsAnalysisPanelOpen(false);
+              }}
             >
               已屏蔽 {blockedTags.length} 个标签
             </button>
           ) : null}
+          <button
+            type="button"
+            className="recommendation-feed-analysis-button is-icon"
+            aria-expanded={isAnalysisPanelOpen}
+            aria-label="分析状态与失败项"
+            title="分析状态与失败项"
+            onClick={() => {
+              setIsAnalysisPanelOpen((isOpen) => !isOpen);
+              setIsBlockedPanelOpen(false);
+            }}
+          >⋯</button>
         </p>
       </header>
+
+      {/*
+        分析面板：把 status 接口的每个数字都说清楚（分子分母、失败、读不到、让路原因），
+        并给暂停/继续/取消/重试/升级的出口。这几个动作与后台任务卡片、命令面板共用同一份 App 实现。
+      */}
+      {isAnalysisPanelOpen ? (
+        <div className="recommendation-feed-analysis-panel" role="group" aria-label="片段分析状态">
+          <p className="recommendation-feed-analysis-title">片段分析 · {modeLabel}</p>
+          <dl className="recommendation-feed-analysis-rows">
+            <div><dt>进行中</dt><dd>{analysisWorkingLabel}</dd></div>
+            <div><dt>已完成</dt><dd>{analysis?.analyzed ?? 0} 部拿到了片段池</dd></div>
+            <div><dt>待分析</dt><dd>{analysis?.outdated ?? 0} 部（含从未分析过的）</dd></div>
+            <div><dt>失败</dt><dd>{(analysis?.failed ?? 0) > 0 ? `${analysis?.failed} 部 · 1 小时后自动重试` : "没有失败项"}</dd></div>
+            <div><dt>读不到</dt><dd>{(analysis?.unavailable ?? 0) > 0 ? `${analysis?.unavailable} 部 · 目录未绑定本机路径，重试不会成功` : "没有读不到的影片"}</dd></div>
+            {analysis?.upgrade ? <div><dt>升级</dt><dd>{analysis.upgrade.done} / {analysis.upgrade.total}</dd></div> : null}
+          </dl>
+          <div className="recommendation-feed-analysis-actions">
+            {(analysis?.failed ?? 0) > 0 ? (
+              <button type="button" className="recommendation-feed-analysis-button" onClick={onRetryRecommendationFailures}>立即重试失败项</button>
+            ) : null}
+            {analysisPaused ? (
+              <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("resume")}>继续分析</button>
+            ) : analysisHasWork ? (
+              <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("pause")}>暂停分析</button>
+            ) : null}
+            {analysisHasWork ? (
+              <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("cancel")}>取消分析</button>
+            ) : null}
+            {canStartUpgrade ? (
+              <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("upgrade")}>
+                升级全库片段（{analysis?.outdated ?? 0} 部）
+              </button>
+            ) : null}
+            <button type="button" className="recommendation-feed-analysis-button" onClick={() => setIsAnalysisPanelOpen(false)}>收起</button>
+          </div>
+        </div>
+      ) : null}
 
       {isBlockedPanelOpen && blockedTags.length ? (
         <div className="recommendation-feed-blocked-panel" role="group" aria-label="已屏蔽的标签">
@@ -493,12 +597,14 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
         <div className="recommendation-feed-state">
           <strong>推荐流暂时无法加载</strong><span>{error}</span>
           <button type="button" onClick={() => void loadPage(null, false)}>重新加载</button>
+          <button type="button" onClick={onClose}>返回首页</button>
         </div>
       ) : !items.length ? (
         <div className="recommendation-feed-state">
           {isLoading ? <LoaderCircle className="spin-icon" size={30} /> : <Film size={30} />}
-          <strong>{isLoading ? "正在挑选片段" : "当前模式还没有可推荐的影片"}</strong>
-          <span>{isLoading ? "先返回人工高能和快速候选，深度分析会在后台继续。" : `请先向${modeLabel}媒体库添加影片。`}</span>
+          <strong>{isLoading ? "正在挑选片段" : "这个模式还没有影片"}</strong>
+          <span>{isLoading ? "先从兜底片段开始，深度分析会在后台继续。" : `请先向${modeLabel}媒体库添加影片。`}</span>
+          {isLoading ? null : <button type="button" onClick={onClose}>返回首页</button>}
         </div>
       ) : (
         <div
@@ -516,80 +622,127 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                 ref={index === activeIndex ? measureStage : undefined}
                 className={`recommendation-feed-stage ${index === activeIndex && timelinePreview.isVisible ? "preview-visible" : ""}`}
               >
-                {Math.abs(index - activeIndex) <= VIDEO_WINDOW_RADIUS ? (
-                  <video
-                    ref={(element) => {
-                      if (element) videoRefs.current.set(item.id, element);
-                      else videoRefs.current.delete(item.id);
+                {/*
+                  齿孔轨：一格一条，答"我刷到第几条"。只挂在当前条目上，
+                  免得 40 张卡片各渲染 8 个按钮，把辅助技术的按钮清单淹掉。
+                */}
+                {index === activeIndex && pageEnd > pageStart ? (
+                  <nav className="recommendation-feed-rail" aria-label="本页片段">
+                    {items.slice(pageStart, pageEnd).map((candidate, offset) => {
+                      const target = pageStart + offset;
+                      const holeState = target === activeIndex ? "current" : target < activeIndex ? "past" : "upcoming";
+                      return (
+                        <button
+                          key={candidate.id}
+                          type="button"
+                          className={`recommendation-feed-rail-hole is-${holeState}`}
+                          aria-current={target === activeIndex ? "true" : undefined}
+                          aria-label={`第 ${target + 1} 条：${candidate.title}`}
+                          title={`第 ${target + 1} 条 · ${candidate.title}`}
+                          onClick={() => moveTo(target)}
+                        />
+                      );
+                    })}
+                  </nav>
+                ) : null}
+
+                <div className="recommendation-feed-frame">
+                  {Math.abs(index - activeIndex) <= VIDEO_WINDOW_RADIUS ? (
+                    <video
+                      ref={(element) => {
+                        if (element) videoRefs.current.set(item.id, element);
+                        else videoRefs.current.delete(item.id);
+                      }}
+                      src={item.playbackUrl}
+                      poster={item.thumbnailUrl}
+                      preload={index === activeIndex ? "auto" : "metadata"}
+                      playsInline
+                      onLoadedMetadata={(event) => {
+                        const video = event.currentTarget;
+                        video.playbackRate = playbackRate;
+                        const window = resolveSegmentWindow(item, video.duration);
+                        video.currentTime = Math.min(window.start, Math.max(0, video.duration - 0.1));
+                        // 把修正后的窗口持久化到条目上，让进度条与时间文案与实际播放一致。
+                        if (window.start !== item.startTime || window.end !== item.endTime) {
+                          setItems((current) => current.map((candidate) => candidate.id === item.id
+                            ? { ...candidate, startTime: window.start, endTime: window.end, duration: video.duration }
+                            : candidate));
+                        }
+                        if (index === activeIndex && active) void video.play().catch(() => undefined);
+                      }}
+                      onTimeUpdate={(event) => {
+                        if (index !== activeIndex) return;
+                        const video = event.currentTarget;
+                        setCurrentTime(video.currentTime);
+                        const window = resolveSegmentWindow(item, video.duration);
+                        if (video.currentTime >= window.end - 0.15) finishItem(item);
+                      }}
+                      onEnded={() => finishItem(item)}
+                      onClick={(event) => {
+                        if (event.currentTarget.paused) void event.currentTarget.play().catch(() => undefined);
+                        else event.currentTarget.pause();
+                      }}
+                    />
+                  ) : item.thumbnailUrl ? (
+                    <img className="recommendation-feed-poster" src={item.thumbnailUrl} alt="" loading="lazy" />
+                  ) : (
+                    <div className="recommendation-feed-poster" aria-hidden="true" />
+                  )}
+                </div>
+
+                {/* 边码 + 双量规：段内可拖拽，全片只看窗口位置（时长没读到就不画）。 */}
+                <div className="recommendation-feed-ruler">
+                  <div className="recommendation-feed-edgecode">
+                    <span>{formatTime(item.startTime)}</span>
+                    <span className="recommendation-feed-edgecode-arrow" aria-hidden="true">▸</span>
+                    <span>{formatTime(item.endTime)}</span>
+                    <span className="recommendation-feed-segment-length" title={segmentDurationLabel(item.startTime, item.endTime)}>
+                      段长 {formatTime(item.endTime - item.startTime)}
+                    </span>
+                  </div>
+                  <input
+                    className="recommendation-feed-progress"
+                    type="range"
+                    min={item.startTime}
+                    max={Math.max(item.startTime + 0.1, item.endTime)}
+                    step="0.1"
+                    value={index === activeIndex ? Math.max(item.startTime, Math.min(item.endTime, currentTime)) : item.startTime}
+                    disabled={index !== activeIndex}
+                    aria-label={`跳转片段进度：${formatTime(index === activeIndex ? currentTime : item.startTime)}`}
+                    style={{ "--feed-progress": `${(index === activeIndex ? progress : 0) * 100}%` } as CSSProperties}
+                    onChange={(event) => {
+                      const nextTime = Number(event.currentTarget.value);
+                      const video = videoRefs.current.get(item.id);
+                      if (!video || !Number.isFinite(nextTime)) return;
+                      video.currentTime = nextTime;
+                      if (index === activeIndex) setCurrentTime(nextTime);
                     }}
-                    src={item.playbackUrl}
-                    poster={item.thumbnailUrl}
-                    preload={index === activeIndex ? "auto" : "metadata"}
-                    playsInline
-                    onLoadedMetadata={(event) => {
-                      const video = event.currentTarget;
-                      video.playbackRate = playbackRate;
-                      const window = resolveSegmentWindow(item, video.duration);
-                      video.currentTime = Math.min(window.start, Math.max(0, video.duration - 0.1));
-                      // 把修正后的窗口持久化到条目上，让进度条与时间文案与实际播放一致。
-                      if (window.start !== item.startTime || window.end !== item.endTime) {
-                        setItems((current) => current.map((candidate) => candidate.id === item.id
-                          ? { ...candidate, startTime: window.start, endTime: window.end, duration: video.duration }
-                          : candidate));
-                      }
-                      if (index === activeIndex && active) void video.play().catch(() => undefined);
-                    }}
-                    onTimeUpdate={(event) => {
+                    onPointerMove={(event) => {
                       if (index !== activeIndex) return;
-                      const video = event.currentTarget;
-                      setCurrentTime(video.currentTime);
-                      const window = resolveSegmentWindow(item, video.duration);
-                      if (video.currentTime >= window.end - 0.15) finishItem(item);
+                      // 悬停只预览、不 seek：真实跳转仍交给拖动/点击进度条。
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      const ratio = rect.width ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) : 0;
+                      const video = videoRefs.current.get(item.id);
+                      const sourceDuration = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : item.duration;
+                      // 进度条量的是片段窗口内的绝对时间，悬停时间必须按窗口换算：
+                      // 直接乘整片时长会落到片段之外，缩略图被夹死在最左侧，取到的帧也不对。
+                      updateTimelinePreviewFromTime(segmentTimeFromRatio(item, sourceDuration, ratio), false);
                     }}
-                    onEnded={() => finishItem(item)}
-                    onClick={(event) => {
-                      if (event.currentTarget.paused) void event.currentTarget.play().catch(() => undefined);
-                      else event.currentTarget.pause();
-                    }}
+                    onPointerDown={() => hideTimelinePreview()}
+                    onPointerLeave={() => hideTimelinePreview()}
+                    onPointerCancel={() => hideTimelinePreview()}
+                    onPointerUp={() => stopTimelineDragPreview()}
                   />
-                ) : item.thumbnailUrl ? (
-                  <img className="recommendation-feed-poster" src={item.thumbnailUrl} alt="" loading="lazy" />
-                ) : (
-                  <div className="recommendation-feed-poster" aria-hidden="true" />
-                )}
-                <input
-                  className="recommendation-feed-progress"
-                  type="range"
-                  min={item.startTime}
-                  max={Math.max(item.startTime + 0.1, item.endTime)}
-                  step="0.1"
-                  value={index === activeIndex ? Math.max(item.startTime, Math.min(item.endTime, currentTime)) : item.startTime}
-                  disabled={index !== activeIndex}
-                  aria-label={`跳转片段进度：${formatTime(index === activeIndex ? currentTime : item.startTime)}`}
-                  style={{ "--feed-progress": `${(index === activeIndex ? progress : 0) * 100}%` } as CSSProperties}
-                  onChange={(event) => {
-                    const nextTime = Number(event.currentTarget.value);
-                    const video = videoRefs.current.get(item.id);
-                    if (!video || !Number.isFinite(nextTime)) return;
-                    video.currentTime = nextTime;
-                    if (index === activeIndex) setCurrentTime(nextTime);
-                  }}
-                  onPointerMove={(event) => {
-                    if (index !== activeIndex) return;
-                    // 悬停只预览、不 seek：真实跳转仍交给拖动/点击进度条。
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    const ratio = rect.width ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) : 0;
-                    const video = videoRefs.current.get(item.id);
-                    const sourceDuration = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : item.duration;
-                    // 进度条量的是片段窗口内的绝对时间，悬停时间必须按窗口换算：
-                    // 直接乘整片时长会落到片段之外，缩略图被夹死在最左侧，取到的帧也不对。
-                    updateTimelinePreviewFromTime(segmentTimeFromRatio(item, sourceDuration, ratio), false);
-                  }}
-                  onPointerDown={() => hideTimelinePreview()}
-                  onPointerLeave={() => hideTimelinePreview()}
-                  onPointerCancel={() => hideTimelinePreview()}
-                  onPointerUp={() => stopTimelineDragPreview()}
-                />
+                  <div className="recommendation-feed-film-gauge">
+                    <span className="recommendation-feed-film-track">
+                      <FilmWindow item={item} />
+                    </span>
+                    <span className="recommendation-feed-gauge-label">
+                      {item.duration > 0 ? `全片 ${formatTime(item.duration)}` : "全片时长待读取"}
+                    </span>
+                  </div>
+                </div>
+
                 {index === activeIndex ? (
                   <output
                     className="recommendation-feed-preview"
@@ -611,32 +764,70 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
               </div>
 
               <aside className="recommendation-feed-info">
-                <div className="recommendation-feed-count"><span>推荐片段</span><strong>{String(index + 1).padStart(2, "0")}</strong></div>
                 <div className="recommendation-feed-copy">
                   <h1>{item.title}</h1>
                   <p title={item.relativePath}>{item.relativePath}</p>
-                  <div className="recommendation-feed-meta">
-                    <span className={`recommendation-feed-meta-chip status-${item.viewState ?? "untouched"}`}>{viewStateLabel(item)}</span>
-                    {typeof item.rating === "number" ? (
-                      <span className="recommendation-feed-meta-chip rating"><Star size={12} fill="currentColor" />{item.rating}/10</span>
-                    ) : null}
-                    {typeof item.segmentCount === "number" && item.segmentCount > 1 ? (
-                      <span className="recommendation-feed-meta-chip segment" title={`这部影片共有 ${item.segmentCount} 段可用片段，下次刷到会换一段`}>
-                        第 {(item.segmentIndex ?? 0) + 1}/{item.segmentCount} 段
-                      </span>
-                    ) : null}
-                  </div>
                   <div className="recommendation-feed-reasons">
+                    <p className="recommendation-feed-reasons-title">
+                      为什么是这一段
+                      <span className={`recommendation-feed-reasons-source is-${item.source}`}>{SOURCE_LABELS[item.source] ?? item.source}</span>
+                    </p>
                     {item.reasons.map((reason, reasonIndex) => (
                       <span key={reason} className={`recommendation-feed-reason${isPersonalReason(item, reasonIndex) ? " reason-personal" : ""}`}>
                         {isPersonalReason(item, reasonIndex) ? <Heart size={12} fill="currentColor" /> : null}
                         {reason}
                       </span>
                     ))}
-                    <span className="recommendation-feed-segment">{formatTime(item.startTime)} – {formatTime(item.endTime)} · {segmentDurationLabel(item.startTime, item.endTime)}</span>
+                    {item.source === "fallback" ? (
+                      <p className="recommendation-feed-reasons-note">这部还没分析完，先从片中取一段，深度分析会在后台继续。</p>
+                    ) : null}
                   </div>
                   {item.tags.length ? <div className="recommendation-feed-tags">{item.tags.slice(0, 6).map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
                 </div>
+
+                <dl className="recommendation-feed-fields">
+                  <div className="recommendation-feed-field">
+                    <dt>位置</dt>
+                    <dd>第 {index + 1} / {items.length}{nextCursor ? "+" : ""} 条</dd>
+                  </div>
+                  <div className="recommendation-feed-field">
+                    <dt>本片</dt>
+                    <dd title={typeof item.segmentCount === "number" && item.segmentCount > 1 ? `这部影片共有 ${item.segmentCount} 段可用片段，下次刷到会换一段` : undefined}>
+                      {[
+                        typeof item.segmentCount === "number" && item.segmentCount > 1 ? `第 ${(item.segmentIndex ?? 0) + 1} / ${item.segmentCount} 段` : "",
+                        item.duration > 0 ? formatTime(item.duration) : "时长待读取",
+                      ].filter(Boolean).join(" · ")}
+                    </dd>
+                  </div>
+                  <div className="recommendation-feed-field">
+                    <dt>你看过</dt>
+                    <dd className={`is-view-${item.viewState ?? "untouched"}`}>{viewStateLabel(item)}</dd>
+                  </div>
+                  {typeof item.rating === "number" ? (
+                    <div className="recommendation-feed-field">
+                      <dt>评分</dt>
+                      <dd className="is-rating"><Star size={12} fill="currentColor" aria-hidden="true" />{item.rating} / 10</dd>
+                    </div>
+                  ) : null}
+                </dl>
+
+                <label className="recommendation-feed-volume">
+                  <Volume2 size={17} aria-hidden="true" />
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={volume}
+                    aria-label="刷片音量"
+                    onChange={(event) => {
+                      const nextVolume = Number(event.currentTarget.value);
+                      if (Number.isFinite(nextVolume)) onVolumeChange(nextVolume);
+                    }}
+                  />
+                  <span>{Math.round(volume * 100)}%</span>
+                </label>
+
                 <div className="recommendation-feed-actions">
                   <div className="recommendation-feed-actions-row">
                     <button
@@ -668,22 +859,6 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                       {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}{isMuted ? "开启声音" : "静音"}
                     </button>
                   </div>
-                  <label className="recommendation-feed-volume">
-                    <Volume2 size={17} aria-hidden="true" />
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={volume}
-                      aria-label="刷片音量"
-                      onChange={(event) => {
-                        const nextVolume = Number(event.currentTarget.value);
-                        if (Number.isFinite(nextVolume)) onVolumeChange(nextVolume);
-                      }}
-                    />
-                    <span>{Math.round(volume * 100)}%</span>
-                  </label>
                   <button
                     type="button"
                     className="recommendation-feed-next"
@@ -703,21 +878,51 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                       duration: item.duration,
                     }, originalEntryTime(item, index === activeIndex, currentTime))}><Play size={16} />看原片</button>
                     {openDismissId === item.id ? (
-                      <>
-                        <button type="button" className="recommendation-feed-ghost recommendation-feed-dismiss" title="不再推荐这部片" onClick={() => dismiss(item)}><X size={16} />这部片</button>
-                      </>
+                      <button type="button" className="recommendation-feed-ghost recommendation-feed-dismiss" title="收起" onClick={() => setOpenDismissId(null)}><X size={16} />收起</button>
                     ) : (
-                      <button type="button" className="recommendation-feed-ghost recommendation-feed-dismiss" title="不感兴趣" onClick={() => setOpenDismissId(item.id)}><X size={16} />不感兴趣</button>
+                      <button
+                        type="button"
+                        className="recommendation-feed-ghost recommendation-feed-dismiss"
+                        title="不感兴趣"
+                        onClick={() => setOpenDismissId(item.id)}
+                      ><X size={16} />不感兴趣</button>
                     )}
                   </div>
+                  {/*
+                    "不感兴趣"的两个选项代价不同：这部片只影响自己，"这类标签"写的是全局黑名单，
+                    必须把后果与恢复入口写在按钮旁边，不能只给两个同样形状的词。
+                  */}
                   {openDismissId === item.id ? (
-                    <div className="recommendation-feed-dismiss-menu">
-                      <button type="button" className="recommendation-feed-ghost recommendation-feed-dismiss" title="不再推荐带这些标签的影片" disabled={!item.tags.length} onClick={() => dismissTags(item)}><X size={16} />这类标签</button>
+                    <div className="recommendation-feed-dismiss-menu" role="group" aria-label="不再推荐">
+                      <p className="recommendation-feed-dismiss-title">不再推荐</p>
+                      <button
+                        type="button"
+                        className="recommendation-feed-ghost recommendation-feed-dismiss is-option"
+                        onClick={() => dismiss(item)}
+                      >
+                        <span className="recommendation-feed-dismiss-label"><X size={16} />这部片</span>
+                        <small>只影响这一部</small>
+                      </button>
+                      <button
+                        type="button"
+                        className="recommendation-feed-ghost recommendation-feed-dismiss is-option is-global"
+                        disabled={!item.tags.length}
+                        onClick={() => dismissTags(item)}
+                      >
+                        <span className="recommendation-feed-dismiss-label"><X size={16} />这类标签</span>
+                        <small>{item.tags.length ? "会把带这些标签的影片一起排除，可在顶部「已屏蔽」里恢复" : "这部片没有标签可选"}</small>
+                      </button>
                       <button type="button" className="recommendation-feed-ghost recommendation-feed-dismiss-cancel" onClick={() => setOpenDismissId(null)}>取消</button>
                     </div>
                   ) : null}
                 </div>
-                <p className="recommendation-feed-shortcuts">↑/↓ 切换 · 空格 播放/暂停 · M 静音 · S 倍速 · 进度条悬停看缩略图</p>
+                <p className="recommendation-feed-shortcuts">
+                  <span><kbd>↑↓</kbd>换条</span>
+                  <span><kbd>空格</kbd>暂停</span>
+                  <span><kbd>M</kbd>静音</span>
+                  <span><kbd>S</kbd>倍速</span>
+                  <span>进度条悬停看帧</span>
+                </p>
               </aside>
             </article>
           ))}

@@ -2,6 +2,8 @@
  * 刷片推荐流（feed-view）的唯一视觉所有者。
  *
  * 母题是「检片台」：画面是屏内唯一的亮面，其余部分一律退成仪器。
+ * 三只量规各答一个问题，量程不同、互不合并：
+ *   齿孔轨（本页 8 条）＝ 刷到第几条；段内量规（当前片段）＝ 放到哪了；全片量规（整部影片）＝ 这段在片子的哪。
  * 颜色只承担两种语义——青＝系统在做什么（当前条、进度、焦点、主操作），
  * 琥珀＝你做过什么（来自你的理由、收藏、评分、黑名单提示）。
  *
@@ -50,7 +52,7 @@
   min-width: 0;
   min-height: 0;
   flex: 1;
-  /* 器械轨一行 + 内容一行：屏蔽面板（用户主动展开）与列表/空态显式共用第二行，
+  /* 器械轨一行 + 内容一行：分析面板/屏蔽面板（用户主动展开）与列表/空态显式共用第二行，
      面板以覆盖方式贴在列表上方，不再把列表挤进隐式行（原来的模板会让第三个子元素掉出两行模板）。 */
   grid-template-rows: 56px minmax(0, 1fr);
   overflow: hidden;
@@ -135,17 +137,24 @@
   white-space: nowrap;
 }
 
+/* 状态文案可长可短：给它自己一条可省略的弹性，别把后面的按钮挤出去。 */
+.recommendation-feed-analysis-state {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* 分析控制：挤进常驻信息轨的小尺寸器械，不覆盖视频画面、不新增一行。 */
-.recommendation-feed-header p .recommendation-feed-analysis-button {
+.recommendation-feed-analysis-button {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
-  min-height: 24px;
+  min-height: 26px;
   padding: 0 var(--space-3);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-control);
-  background: var(--color-surface-2);
+  background: var(--color-surface-1);
   color: var(--color-text-secondary);
   font-family: var(--font-ui);
   font-size: 11.5px;
@@ -154,33 +163,99 @@
   cursor: pointer;
 }
 
-.recommendation-feed-header p .recommendation-feed-analysis-button:hover,
-.recommendation-feed-header p .recommendation-feed-analysis-button:focus-visible {
+.recommendation-feed-header p .recommendation-feed-analysis-button {
+  min-height: 24px;
+  background: var(--color-surface-2);
+}
+
+.recommendation-feed-analysis-button.is-icon {
+  min-width: 28px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.recommendation-feed-analysis-button:hover,
+.recommendation-feed-analysis-button:focus-visible {
   border-color: var(--color-border-strong);
   background: var(--color-surface-3);
   color: var(--color-text-primary);
 }
 
-/* ---------------------------------------------------- 已屏蔽标签（全局黑名单） */
+/* ------------------------------------------------------ 分析状态浮层（用户展开） */
 
 /*
- * 面板与列表共用网格第二行：面板以覆盖方式贴在列表顶部（用户主动展开，允许盖住内容），
+ * 面板与列表共用网格第二行：面板以覆盖方式贴在列表上方（用户主动展开，允许盖住内容），
  * 列表继续吃满剩余高度。绝对定位会把面板顶到画面上，网格叠放不会改变任何布局尺寸。
  */
+.recommendation-feed-analysis-panel,
 .recommendation-feed-blocked-panel {
-  z-index: 4;
   display: grid;
   grid-row: 2;
   grid-column: 1;
   align-self: start;
-  justify-self: stretch;
   gap: var(--space-2);
   margin: var(--space-4) var(--space-5) 0;
   border: 1px solid var(--color-border-subtle);
-  border-left: 2px solid var(--color-state-warning);
   border-radius: var(--radius-card);
   padding: var(--space-4);
   background: var(--color-surface-2);
+}
+
+.recommendation-feed-analysis-panel {
+  z-index: 5;
+  justify-self: end;
+  max-width: min(460px, 100%);
+  box-shadow: var(--shadow-overlay);
+}
+
+.recommendation-feed-analysis-title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.recommendation-feed-analysis-rows {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.recommendation-feed-analysis-rows > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.recommendation-feed-analysis-rows dt {
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.recommendation-feed-analysis-rows dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.recommendation-feed-analysis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-top: 1px solid var(--color-border-hairline);
+  padding-top: var(--space-3);
+}
+
+/* ---------------------------------------------------- 已屏蔽标签（全局黑名单） */
+
+.recommendation-feed-blocked-panel {
+  z-index: 4;
+  justify-self: stretch;
+  border-left: 2px solid var(--color-state-warning);
 }
 
 .recommendation-feed-blocked-panel p {
@@ -260,20 +335,79 @@
   scroll-snap-stop: always;
 }
 
-/* 片门：近黑舞台，画面完整画幅（contain，不裁字幕），四周留白由内边距让给量规。 */
+/* ------------------------------------------------------------ 片门与三只量规 */
+
+/*
+ * 舞台分三块：左侧齿孔轨（28px 量程条）、右侧片门（画面）、片门下方量规带。
+ * 齿孔轨占的是独立列，不是浮在画面上——画面照旧 contain，不会被裁。
+ */
 .recommendation-feed-stage {
   position: relative;
   display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--space-3);
   min-width: 0;
   min-height: 0;
-  place-items: center;
   overflow: hidden;
   border-right: 1px solid var(--color-border-hairline);
-  padding: var(--space-5) var(--space-5) 38px;
+  padding: var(--space-4) var(--space-5) var(--space-5);
   background: var(--color-media-stage);
 }
 
-.recommendation-feed-stage video,
+.recommendation-feed-rail {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-left: 1px solid var(--color-border-hairline);
+  border-right: 1px solid var(--color-border-hairline);
+  padding: var(--space-3) 0;
+}
+
+/* 孔形编码三态：只靠颜色不算状态，当前孔的宽度也不一样。 */
+.recommendation-feed-rail-hole {
+  position: relative;
+  width: 12px;
+  height: 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-compact);
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* 孔本身很小，用伪元素把命中区撑到 22×14，免得要瞄准。 */
+.recommendation-feed-rail-hole::after {
+  position: absolute;
+  inset: -3px -5px;
+  content: "";
+}
+
+.recommendation-feed-rail-hole.is-past {
+  border-color: var(--color-text-muted);
+  background: var(--color-text-muted);
+}
+
+.recommendation-feed-rail-hole.is-current {
+  width: 16px;
+  border-color: var(--color-action-primary);
+  background: var(--color-action-primary);
+}
+
+.recommendation-feed-frame {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.recommendation-feed-frame video,
 .recommendation-feed-poster {
   display: block;
   width: 100%;
@@ -286,20 +420,45 @@
   background: var(--color-media-stage);
 }
 
-.recommendation-feed-stage video {
+.recommendation-feed-frame video {
   cursor: pointer;
+}
+
+.recommendation-feed-ruler {
+  display: grid;
+  grid-column: 2;
+  grid-row: 2;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.recommendation-feed-edgecode {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--color-text-code);
+  font-family: var(--font-data);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.recommendation-feed-edgecode-arrow {
+  color: var(--color-text-muted);
+}
+
+.recommendation-feed-segment-length {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
 }
 
 /* 段内量规：可见轨道 4px，片门式滑块。原生 range 保留键盘可达。 */
 .recommendation-feed-progress {
   appearance: none;
-  position: absolute;
-  z-index: 2;
-  right: var(--space-5);
-  bottom: 3px;
-  left: var(--space-5);
-  width: calc(100% - 2 * var(--space-5));
-  height: 20px;
+  width: 100%;
+  height: 18px;
   margin: 0;
   background: transparent;
   cursor: pointer;
@@ -346,6 +505,40 @@
   background: var(--color-action-primary);
 }
 
+/* 全片量规：只显示"这一段在整片里的窗口"，不可拖拽。 */
+.recommendation-feed-film-gauge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.recommendation-feed-film-track {
+  position: relative;
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: var(--radius-compact);
+  background: var(--color-border-hairline);
+}
+
+.recommendation-feed-film-window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--color-action-primary);
+  border-right: 1px solid var(--color-action-primary);
+  background: color-mix(in srgb, var(--color-action-primary) 45%, transparent);
+}
+
+.recommendation-feed-gauge-label {
+  color: var(--color-text-muted);
+  font-family: var(--font-data);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* ------------------------------------------------------------ 检片镜（取帧） */
 
 /*
@@ -356,7 +549,7 @@
 .recommendation-feed-preview {
   position: absolute;
   left: 0;
-  bottom: 28px;
+  bottom: 84px;
   z-index: 3;
   width: min(230px, calc(100% - var(--space-6)));
   padding: var(--space-1);
@@ -396,37 +589,11 @@
   min-height: 0;
   flex-direction: column;
   gap: var(--space-5);
-  /* 内容（片名 + 理由逐行 + 标签）比旧版更高：宁可让检片卡自己滚，也不要把底部操作裁掉。 */
+  /* 内容（片名 + 理由逐行 + 字段网格）比旧版更高：宁可让检片卡自己滚，也不要把底部操作裁掉。 */
   overflow-x: hidden;
   overflow-y: auto;
   padding: var(--space-6) var(--space-5) var(--space-5);
   background: var(--color-surface-1);
-}
-
-/* 位置读数：原来是 34px 的幽灵数字，改成与量规同口径的边码读数。 */
-.recommendation-feed-count {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border-hairline);
-}
-
-.recommendation-feed-count span {
-  color: var(--color-text-muted);
-  font-family: var(--font-ui);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.recommendation-feed-count strong {
-  color: var(--color-text-code);
-  font-family: var(--font-data);
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
 }
 
 .recommendation-feed-copy {
@@ -454,84 +621,45 @@
   white-space: nowrap;
 }
 
-/* 状态/评分/片段：从胶囊改成同一基线上的读数，语义只落在 2px 竖标上。 */
-.recommendation-feed-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  margin-top: var(--space-4);
-}
-
-.recommendation-feed-meta-chip {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding-left: var(--space-3);
-  color: var(--color-text-secondary);
-  font-family: var(--font-data);
-  font-size: 11.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.3;
-}
-
-.recommendation-feed-meta-chip::before {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 2px;
-  height: 12px;
-  margin-top: -6px;
-  background: var(--color-border-strong);
-  content: "";
-}
-
-.recommendation-feed-meta-chip.status-partial {
-  color: var(--color-state-warning);
-}
-
-.recommendation-feed-meta-chip.status-partial::before {
-  background: var(--color-state-warning);
-}
-
-.recommendation-feed-meta-chip.status-completed {
-  color: var(--color-state-success);
-}
-
-.recommendation-feed-meta-chip.status-completed::before {
-  background: var(--color-state-success);
-}
-
-.recommendation-feed-meta-chip.rating {
-  color: var(--color-state-warning);
-}
-
-.recommendation-feed-meta-chip.rating::before {
-  background: var(--color-state-warning);
-}
-
-.recommendation-feed-meta-chip.segment {
-  color: var(--color-text-muted);
-}
-
-.recommendation-feed-meta-chip.segment::before {
-  background: var(--color-action-primary);
-}
-
 /* 推荐理由：一行一条、行首竖标；青＝系统信号，琥珀＝你的痕迹。 */
 .recommendation-feed-reasons {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--space-2);
   margin-top: var(--space-4);
+}
+
+.recommendation-feed-reasons-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.recommendation-feed-reasons-source {
+  flex: 0 0 auto;
+  font-family: var(--font-data);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.recommendation-feed-reasons-source.is-behavior,
+.recommendation-feed-reasons-source.is-manual {
+  color: var(--color-state-warning);
+}
+
+.recommendation-feed-reasons-source.is-signals {
+  color: var(--color-action-primary);
 }
 
 .recommendation-feed-reasons .recommendation-feed-reason {
   position: relative;
   display: flex;
-  width: 100%;
   align-items: flex-start;
   gap: var(--space-2);
   padding-left: var(--space-3);
@@ -564,15 +692,11 @@
   background: var(--color-state-warning);
 }
 
-/* 片段窗口读数（时间码口径），单独起一行。 */
-.recommendation-feed-reasons .recommendation-feed-segment {
-  width: 100%;
-  border-top: 1px solid var(--color-border-hairline);
-  padding-top: var(--space-2);
+.recommendation-feed-reasons-note {
+  margin: 0;
   color: var(--color-text-muted);
-  font-family: var(--font-data);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .recommendation-feed-tags {
@@ -592,16 +716,108 @@
   line-height: 1.4;
 }
 
-.recommendation-feed-shortcuts {
+/* 字段网格：状态/评分/片段序号从胶囊改成"标签列 + 值"的读数行。 */
+.recommendation-feed-fields {
+  display: grid;
+  gap: var(--space-2) var(--space-5);
   margin: 0;
   border-top: 1px solid var(--color-border-hairline);
-  padding-top: var(--space-3);
+  padding-top: var(--space-4);
+}
+
+.recommendation-feed-field {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.recommendation-feed-field dt {
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.recommendation-feed-field dd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-data);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.recommendation-feed-field dd.is-view-partial {
+  color: var(--color-state-warning);
+}
+
+.recommendation-feed-field dd.is-view-completed {
+  color: var(--color-state-success);
+}
+
+.recommendation-feed-field dd.is-rating {
+  color: var(--color-state-warning);
+}
+
+/* 音量与字段网格共用标签列对齐：它不是按钮，所以不进器械按钮那一组。 */
+.recommendation-feed-volume {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  cursor: default;
+}
+
+.recommendation-feed-volume svg {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+
+.recommendation-feed-volume input {
+  width: 100%;
+  min-width: 48px;
+  accent-color: var(--color-action-primary);
+}
+
+.recommendation-feed-volume span {
   color: var(--color-text-muted);
   font-family: var(--font-data);
   font-size: 11px;
-  line-height: 1.6;
-  letter-spacing: 0;
-  text-align: left;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.recommendation-feed-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  border-top: 1px solid var(--color-border-hairline);
+  padding-top: var(--space-3);
+}
+
+.recommendation-feed-shortcuts span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.recommendation-feed-shortcuts kbd {
+  min-width: 22px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-compact);
+  padding: 1px var(--space-2);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-family: var(--font-data);
+  font-size: 10.5px;
+  text-align: center;
 }
 
 /* -------------------------------------------------------------------- 操作 */
@@ -629,8 +845,7 @@
 
 .recommendation-feed-actions button,
 .recommendation-feed-state button,
-.recommendation-feed-rate,
-.recommendation-feed-volume {
+.recommendation-feed-rate {
   display: flex;
   min-width: 0;
   min-height: 34px;
@@ -645,31 +860,6 @@
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-}
-
-.recommendation-feed-volume {
-  padding: 0 var(--space-3);
-  cursor: default;
-}
-
-.recommendation-feed-volume svg {
-  flex: 0 0 auto;
-  color: var(--color-text-muted);
-}
-
-.recommendation-feed-volume input {
-  width: 100%;
-  min-width: 48px;
-  accent-color: var(--color-action-primary);
-}
-
-.recommendation-feed-volume span {
-  min-width: 34px;
-  color: var(--color-text-muted);
-  font-family: var(--font-data);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 /* 倍速：原生 select 收起态也要显式给底色，展开项深浅主题都覆盖（不再逐主题写规则）。 */
@@ -742,8 +932,8 @@
   color: var(--color-canvas);
 }
 
-/* "这类标签"写的是全局黑名单：不可逆的确认项用危险色，取消项保持中性。 */
-.recommendation-feed-actions .recommendation-feed-dismiss-menu .recommendation-feed-dismiss {
+/* "这类标签"写的是全局黑名单：不可逆的那一项用危险色，另一项保持中性。 */
+.recommendation-feed-actions .recommendation-feed-dismiss.is-global {
   color: var(--color-state-danger);
 }
 
@@ -753,8 +943,41 @@
   gap: var(--space-1);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-control);
-  padding: var(--space-1);
+  padding: var(--space-2);
   background: var(--color-surface-2);
+}
+
+.recommendation-feed-dismiss-title {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* 两个选项的形状相同、代价不同，所以每个选项下面各写一行后果。 */
+.recommendation-feed-dismiss.is-option {
+  display: grid;
+  min-height: 0;
+  justify-items: start;
+  gap: 2px;
+  border: 0;
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  text-align: left;
+}
+
+.recommendation-feed-dismiss.is-option small {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.recommendation-feed-dismiss-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .recommendation-feed-dismiss-menu .recommendation-feed-dismiss-cancel {
@@ -807,9 +1030,7 @@
 
 .recommendation-feed button:focus-visible,
 .recommendation-feed input:focus-visible,
-.recommendation-feed select:focus-visible,
-.recommendation-feed-back:focus-visible,
-.recommendation-feed-header p .recommendation-feed-analysis-button:focus-visible {
+.recommendation-feed select:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
@@ -826,34 +1047,70 @@
     padding-left: max(var(--space-4), env(safe-area-inset-left));
   }
 
-  /* 分析状态在窄屏收进后台任务与命令面板，信息轨只留片名与位置。 */
-  .recommendation-feed-header p {
+  /*
+   * 窄屏只留"状态读数 + 已屏蔽入口 + ⋯"：升级/暂停这类主动作收进分析面板。
+   * 已屏蔽入口不能一起藏掉，否则手机上再也恢复不了全局黑名单。
+   */
+  .recommendation-feed-header p .recommendation-feed-analysis-button.is-primary {
     display: none;
   }
 
   .recommendation-feed-card {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 56%) minmax(0, 44%);
+    grid-template-rows: minmax(0, 54%) minmax(0, 46%);
   }
 
+  /* 窄屏把齿孔轨转成横轨：量程不变，位置指示仍在画面外。 */
   .recommendation-feed-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    gap: var(--space-2);
     border-right: 0;
     border-bottom: 1px solid var(--color-border-hairline);
-    padding: var(--space-4) var(--space-4) 34px;
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+
+  .recommendation-feed-frame {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .recommendation-feed-ruler {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .recommendation-feed-rail {
+    grid-column: 1;
+    grid-row: 3;
+    flex-direction: row;
+    gap: var(--space-2);
+    border-left: 0;
+    border-right: 0;
+    border-top: 1px solid var(--color-border-hairline);
+    padding: var(--space-2) 0 0;
+  }
+
+  .recommendation-feed-rail-hole {
+    width: 8px;
+    height: 12px;
+  }
+
+  .recommendation-feed-rail-hole.is-current {
+    width: 8px;
+    height: 16px;
+  }
+
+  .recommendation-feed-preview {
+    bottom: 80px;
   }
 
   .recommendation-feed-info {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(0, 1fr) auto;
-    gap: var(--space-3) var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
     overflow-y: auto;
     padding: var(--space-4) max(var(--space-4), env(safe-area-inset-right)) max(var(--space-4), env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
-  }
-
-  /* 位置由器械轨的 positionLabel 承担，窄屏不再重复一行读数。 */
-  .recommendation-feed-count {
-    display: none;
   }
 
   .recommendation-feed-copy h1 {
@@ -873,16 +1130,23 @@
     display: none;
   }
 
+  /* 字段网格两列：位置/本片 一行，你看过/评分 一行，省下一屏高度。 */
+  .recommendation-feed-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+    padding-top: var(--space-3);
+  }
+
+  /* 触屏没有键盘，键位图例没有意义。 */
   .recommendation-feed-shortcuts {
-    grid-column: 1 / -1;
+    display: none;
   }
 
   .recommendation-feed-actions {
-    grid-column: 1 / -1;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-2);
-    margin-top: 0;
+    margin-top: var(--space-2);
   }
 
   .recommendation-feed-actions-row {
@@ -899,8 +1163,7 @@
   }
 
   .recommendation-feed-actions button,
-  .recommendation-feed-rate,
-  .recommendation-feed-volume {
+  .recommendation-feed-rate {
     min-height: 42px;
   }
 }
@@ -917,20 +1180,19 @@
   }
 
   .recommendation-feed-card {
-    grid-template-rows: minmax(0, 52%) minmax(0, 48%);
+    grid-template-rows: minmax(0, 50%) minmax(0, 50%);
   }
 
-  .recommendation-feed-info {
-    padding-top: var(--space-3);
+  .recommendation-feed-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .recommendation-feed-reasons span:nth-child(n + 3) {
+  .recommendation-feed-reasons .recommendation-feed-reason:nth-of-type(n + 3) {
     display: none;
   }
 
   .recommendation-feed-actions button,
-  .recommendation-feed-rate,
-  .recommendation-feed-volume {
+  .recommendation-feed-rate {
     min-height: 40px;
     font-size: 11px;
   }
