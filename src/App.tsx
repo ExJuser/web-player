@@ -1324,6 +1324,9 @@ export default function App() {
     playerWidth: number;
     playerHeight: number;
     playlistWidth: number;
+    frameWidth: number;
+    frameInset: number;
+    topRailWidth: number;
   } | null>(null);
   const [playlistWidthOverride, setPlaylistWidthOverride] = useState<number | null>(null);
   const [isPlaylistCollapsed, setIsPlaylistCollapsed] = useState(false);
@@ -3488,6 +3491,9 @@ export default function App() {
       ({
         "--player-column-width": adaptiveColumns ? `${adaptiveColumns.playerWidth}px` : "1fr",
         "--player-frame-height": adaptiveColumns ? `${adaptiveColumns.playerHeight}px` : "100%",
+        "--player-frame-width": adaptiveColumns ? `${adaptiveColumns.frameWidth}px` : "100%",
+        "--player-frame-inset": adaptiveColumns ? `${adaptiveColumns.frameInset}px` : "0px",
+        "--player-top-rail-width": adaptiveColumns ? `${adaptiveColumns.topRailWidth}px` : "100%",
         "--playlist-width": `${
           adaptiveColumns?.playlistWidth ?? playlistWidthOverride ?? playlistResizeDefaultWidth
         }px`,
@@ -6068,15 +6074,26 @@ export default function App() {
         availableWidth - gap - Math.max(minPlayerWidth, videoWidth + frameBorderX),
       );
       const availablePlaylistWidth = availableWidth - gap - minPlayerWidth;
+      /**
+       * 自适应分配同样要给侧边播放列表封顶，上限就是手动能拖到的最大值。
+       * 竖屏影片铺满列高只需要很窄的播放器列（列高 × 视频宽高比），
+       * 之前把剩余宽度全部塞给列表，列表会被撑到 1500px 以上、条目卡片整片留白。
+       */
       const maxPlaylistWidth = Math.max(
         minPlaylistWidth,
-        playlistWidthOverride == null
-          ? availablePlaylistWidth
-          : Math.min(playlistResizeMaxWidth, availablePlaylistWidth),
+        Math.min(playlistResizeMaxWidth, availablePlaylistWidth),
       );
       const targetPlaylistWidth = playlistWidthOverride ?? remainingPlaylistWidth;
       const playlistWidth = Math.round(clamp(targetPlaylistWidth, minPlaylistWidth, maxPlaylistWidth));
       const playerWidth = Math.max(minPlayerWidth, Math.round(availableWidth - gap - playlistWidth));
+      /**
+       * 列表封顶后腾出来的宽度留在播放器边框外：边框始终贴合视频（不把可分配空间留成画面内部黑边），
+       * 在播放器列里居中显示，多余宽度成为画面两侧的留白。信息轨跟随同宽，
+       * --player-frame-inset 供提示条这类以视口定位的浮层重新贴住画面左边缘。
+       */
+      const frameWidth = Math.min(playerWidth, videoWidth + frameBorderX);
+      const frameInset = Math.max(0, Math.round((playerWidth - frameWidth) / 2));
+      const topRailWidth = Math.min(playerWidth, Math.max(frameWidth, minPlayerWidth));
       const playerHeight = maxFrameHeight;
 
       setAdaptiveColumns((previous) => {
@@ -6084,11 +6101,14 @@ export default function App() {
           previous &&
           Math.abs(previous.playerWidth - playerWidth) < 2 &&
           Math.abs(previous.playerHeight - playerHeight) < 2 &&
-          Math.abs(previous.playlistWidth - playlistWidth) < 2
+          Math.abs(previous.playlistWidth - playlistWidth) < 2 &&
+          Math.abs(previous.frameWidth - frameWidth) < 2 &&
+          Math.abs(previous.frameInset - frameInset) < 2 &&
+          Math.abs(previous.topRailWidth - topRailWidth) < 2
         ) {
           return previous;
         }
-        return { playerWidth, playerHeight, playlistWidth };
+        return { playerWidth, playerHeight, playlistWidth, frameWidth, frameInset, topRailWidth };
       });
     };
 

@@ -784,6 +784,9 @@ button {
 /* 播放器顶部信息轨：把影片身份、详情入口和工具操作组织成一条独立的媒体控制带。 */
 .app-shell:not(.home-view) .player-top-rail {
   position: relative;
+  /* 信息轨与画面同宽并一起居中：竖屏影片两侧留白以后，轨道不能比画面宽出几百像素。 */
+  width: var(--player-top-rail-width, 100%);
+  align-self: center;
   min-height: 42px;
   padding: 5px 6px 5px 10px;
   gap: 12px;
@@ -1614,7 +1617,10 @@ button {
 .player-frame {
   position: relative;
   display: flex;
-  align-self: stretch;
+  /* 宽高都由 App 按视频宽高比给出（--player-frame-*）：列表封顶后腾出来的宽度留在边框外，
+     边框继续贴合视频，不把可分配空间留成画面内部黑边，多出来的宽度在播放器列里居中留白。 */
+  width: var(--player-frame-width, 100%);
+  align-self: center;
   min-height: 0;
   height: var(--player-frame-height);
   margin: 0;
@@ -1678,9 +1684,11 @@ button {
    让位高度由 App 实测控制条后写到 --player-control-bar-height（收起时的 5px 不采信，
    否则提示条会跟着控制条上下跳），兜底 88px 是桌面两行控制条的常见高度。
    用实测值而不是"控制条可见时才抬高"：提示条自身 pointer-events: none，指针划过会透到
-   下层 .player-frame 触发 revealControls，高度一变提示条就在指针底下跳走，关闭按钮追不上。 */
+   下层 .player-frame 触发 revealControls，高度一变提示条就在指针底下跳走，关闭按钮追不上。
+   左锚点跟着画面走：列表封顶后画面会在播放器列里居中，继续写死 18px 会浮在画面外的空白上，
+   --player-frame-inset 由 App 按 (列宽 - 画面宽) / 2 给出，非自适应布局下是 0。 */
 .app-notice.is-player-stage {
-  left: 18px;
+  left: calc(var(--app-shell-padding) + var(--player-frame-inset, 0px) + 6px);
   right: auto;
   bottom: calc(var(--player-control-bar-height, 88px) + 18px);
   max-width: min(420px, calc(100vw - 36px));
