@@ -366,8 +366,8 @@ import {
   createThumbnailQueueVideoIds,
   createSeriesOptions,
   createSeriesOptionsKey,
-  createSeriesTitleByVideoId,
   createSelectedWatchActivityCards,
+  createStableSeriesTitleByVideoId,
   createVideoMetadataRows,
   createVideoMetadataTitle,
   createVideoIndexById,
@@ -405,6 +405,11 @@ import {
 import { buildSubtitleSystemVideoTags, createNfoTagCandidates, createTagCoverageStats, mergeVideoTagStores, normalizeTagKey } from "./tagUtils";
 import { formatTagExplorerSearchQuery, matchesTagExplorerSelection, type TagExplorerSelection } from "./tagExplorer";
 import type { PlaylistSearchRecord } from "./playerPlaylistSearch";
+import {
+  createPlaylistSearchRecordInputs,
+  createStablePlaylistSearchRecords,
+  type PlaylistSearchRecordCache,
+} from "./playlistSearchRecords";
 import { useLibrarySearch } from "./useLibrarySearch";
 import {
   createVideoVersionFileName,
@@ -2087,7 +2092,14 @@ export default function App() {
     () => createSeriesOptions(playlistVideos, localConfig?.mediaRoots ?? []),
     [localConfig, playlistVideos],
   );
-  const seriesTitleByVideoId = useMemo(() => createSeriesTitleByVideoId(playlistVideos), [playlistVideos]);
+  // 系列标题索引在播放期间必须保持身份稳定：播放进度每 5 秒落一次库会让 playlistVideos 换新数组，
+  // 索引跟着换身份就会一路推到搜索记录集与 worker（右侧搜索结果于是周期性重建）。值没变就沿用旧 Map。
+  const seriesTitleByVideoIdRef = useRef<Map<string, string> | null>(null);
+  const seriesTitleByVideoId = useMemo(() => {
+    const titles = createStableSeriesTitleByVideoId(modeFilteredVideos, seriesTitleByVideoIdRef.current);
+    seriesTitleByVideoIdRef.current = titles;
+    return titles;
+  }, [modeFilteredVideos]);
   // 预计算播放列表每视频的系列 key：供下集卡片 O(1) 查表，避免其每次重算逐视频 inferSeriesTitle。
   const playlistSeriesKeyByVideoId = useMemo(
     () => new Map(playlistVideos.map((video) => [video.id, scopedSeriesKeyForVideo(video, seriesTitleByVideoId.get(video.id) ?? inferSeriesTitle(video))])),
@@ -2448,33 +2460,36 @@ export default function App() {
     [duplicatePlaylistVideos, favoritePlaylistVideos, isDuplicatePlaylistActive, isVersionPlaylistActive, playlistFilter, ratingPlaylistMode, ratingPlaylistVideos, seriesFilteredVideos, tagPlaylistSelection, tagPlaylistVideos, versionPlaylistVideos],
   );
   // 搜索未激活时不构建搜索记录（避免每次依赖变化都全量重算并向 worker 推更新）；
-  // 激活后构建并缓存，之后依赖变化只对变化视频重新解析。
+  // 激活后构建并按内容缓存：只有记录内容真的变了才换身份，否则播放中的周期性重算
+  // （进度落库 → 排序 → 系列标题索引）会一路把 worker 索引重建一遍，右侧列表跟着闪。
   const isVideoSearchActive = Boolean(videoSearchQuery.trim());
-  const playlistSearchRecordsRef = useRef<PlaylistSearchRecord[]>([]);
+  const playlistSearchRecordsRef = useRef<PlaylistSearchRecordCache>({ records: [], signature: "" });
   const playlistSearchRecords = useMemo<PlaylistSearchRecord[]>(
     () => {
-      if (!isVideoSearchActive) return playlistSearchRecordsRef.current;
-      const records = modeFilteredVideos.map((video) => {
-        const actorMetadata = resolveVideoActorMetadata(video);
-        const actorKeys = new Set([...actorMetadata.names, ...actorMetadata.aliases].map(normalizeTagKey));
-        return {
-          id: video.id,
-          title: video.name,
-          path: video.relativePath,
-          score: videoRatings[video.id],
-          series: seriesTitleByVideoId.get(video.id) ?? inferSeriesTitle(video),
-          tags: (effectiveVideoTags[video.id] ?? []).filter((tag) => !actorKeys.has(normalizeTagKey(tag))),
-          actors: actorMetadata.names,
-          actorAliases: actorMetadata.aliases,
-          comment: videoComments[video.id],
-          highlightDescriptions: (videoHighlights[video.id] ?? []).flatMap((highlight) => highlight.tag ? [highlight.tag] : []),
-          library: (video.mediaRootId ? mediaRootLabelsById[video.mediaRootId] : "") || fallbackMediaRootLabelForVideo(video),
-        };
+      if (!isVideoSearchActive) return playlistSearchRecordsRef.current.records;
+      const libraryLabelByVideoId: Record<string, string> = {};
+      const seriesByVideoId = new Map<string, string>();
+      modeFilteredVideos.forEach((video) => {
+        libraryLabelByVideoId[video.id] = (video.mediaRootId ? mediaRootLabelsById[video.mediaRootId] : "") || fallbackMediaRootLabelForVideo(video);
+        seriesByVideoId.set(video.id, seriesTitleByVideoId.get(video.id) ?? inferSeriesTitle(video));
       });
-      playlistSearchRecordsRef.current = records;
-      return records;
+      const cache = createStablePlaylistSearchRecords(
+        createPlaylistSearchRecordInputs({
+          videos: modeFilteredVideos,
+          tagsByVideoId: effectiveVideoTags,
+          scoreByVideoId: videoRatings,
+          seriesByVideoId,
+          actorMetadataByVideoId: videoActorSearchMetadata,
+          commentByVideoId: videoComments,
+          highlightsByVideoId: videoHighlights,
+          libraryLabelByVideoId,
+        }),
+        playlistSearchRecordsRef.current,
+      );
+      playlistSearchRecordsRef.current = cache;
+      return cache.records;
     },
-    [effectiveVideoTags, isVideoSearchActive, mediaRootLabelsById, modeFilteredVideos, resolveVideoActorMetadata, seriesTitleByVideoId, videoComments, videoHighlights, videoRatings],
+    [effectiveVideoTags, isVideoSearchActive, mediaRootLabelsById, modeFilteredVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoRatings],
   );
   const deferredVideoSearchQuery = useDeferredValue(videoSearchQuery);
   const effectiveVideoSearchQuery = videoSearchQuery.trim() ? deferredVideoSearchQuery : "";

@@ -32,6 +32,7 @@ export function useLibrarySearch<Video extends { id: string }>(
   const requestIdRef = useRef(0);
   const latestRequestIdRef = useRef(0);
   const workerFailedRef = useRef(false);
+  const pendingQueryRef = useRef("");
   const recordsRef = useRef(records);
   const videosRef = useRef(videos);
   // Worker 不可用时的主线程降级路径：文档构建（20k 记录约 200ms）按 records 身份缓存，
@@ -59,6 +60,8 @@ export function useLibrarySearch<Video extends { id: string }>(
       }
       if (response.type === "error") {
         if (response.requestId && response.requestId !== latestRequestIdRef.current) return;
+        // 丢了结果就得重新武装 pending，否则这一次查询会一直停在"没有结果"的旧值上。
+        pendingQueryRef.current = "";
         setIsPending(false);
         return;
       }
@@ -106,6 +109,7 @@ export function useLibrarySearch<Video extends { id: string }>(
     if (!normalizedQuery) {
       latestRequestIdRef.current = requestIdRef.current + 1;
       requestIdRef.current = latestRequestIdRef.current;
+      pendingQueryRef.current = "";
       setIsPending(false);
       setResult(emptyResult);
       return;
@@ -114,7 +118,12 @@ export function useLibrarySearch<Video extends { id: string }>(
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
     latestRequestIdRef.current = requestId;
-    setIsPending(true);
+    // pending 只表示"用户新输入的查询还没有结果"：记录集在播放中周期性重算时同样会走到这里，
+    // 但那是后台重查，跟着置 true 会让整个结果列表和分页换成 loading（表现就是每隔几秒闪一次）。
+    if (pendingQueryRef.current !== normalizedQuery) {
+      pendingQueryRef.current = normalizedQuery;
+      setIsPending(true);
+    }
     const worker = workerRef.current;
     if (worker) {
       worker.postMessage({
@@ -160,6 +169,14 @@ export function useLibrarySearch<Video extends { id: string }>(
   }, [query, result.videoIds, videos, videosById]);
 
   return {
+    /**
+     * 只有"当前查询还没有对应结果"才算 pending。
+     *
+     * 记录集变化（例如播放中周期性重算）也会触发一次搜索回包，但那是后台重查，
+     * 不是用户发起的查询：这里若跟着置 true，`VideoSearchView` 会把整个结果列表
+     * 和分页换成 loading，表现就是播放中右侧列表每隔几秒闪一次。结果没到之前
+     * 继续展示上一份结果，不把列表清空重建。
+     */
     isPending: isPending || Boolean(query.trim() && result.query !== query.trim()),
     matchesByVideoId: result.matchesByVideoId,
     tokens: result.tokens,

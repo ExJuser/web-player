@@ -760,6 +760,29 @@ test("series helpers derive options and filter selected series", () => {
   assert.equal(uiState.getActiveSeriesOption(options, { isSeriesMode: false, selectedSeriesKey: "all", currentSeriesKey: "" }), null);
 });
 
+test("stable series titles keep identity while playback rebuilds the playlist array", () => {
+  const videos = [
+    { id: "v1", name: "01.mkv", relativePath: "Show A/01.mkv", mediaRootId: "anime" },
+    { id: "v2", name: "02.mkv", relativePath: "Show B/01.mkv", mediaRootId: "anime" },
+  ];
+  const first = uiState.createStableSeriesTitleByVideoId(videos, null);
+  assert.equal(first.get("v1"), "Show A");
+
+  // 播放进度每 5 秒落一次库 → 排序重算 → 传入的是新数组，但标题没变。
+  const rebuilt = videos.map((video) => ({ ...video }));
+  assert.equal(uiState.createStableSeriesTitleByVideoId(rebuilt, first), first);
+
+  // 真的改名/换目录时必须换身份，否则系列分组会停留在旧标题。
+  const renamed = [{ ...videos[0], relativePath: "Show C/01.mkv" }, videos[1]];
+  const next = uiState.createStableSeriesTitleByVideoId(renamed, first);
+  assert.notEqual(next, first);
+  assert.equal(next.get("v1"), "Show C");
+
+  const shortened = uiState.createStableSeriesTitleByVideoId([videos[0]], first);
+  assert.notEqual(shortened, first);
+  assert.equal(shortened.size, 1);
+});
+
 test("home recap card entry is shown only in anime mode", () => {
   assert.equal(uiState.shouldShowHomeRecapCard("anime"), true);
   assert.equal(uiState.shouldShowHomeRecapCard("special"), false);

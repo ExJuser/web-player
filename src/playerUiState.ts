@@ -877,6 +877,30 @@ export function createSeriesTitleByVideoId<Video extends SeriesVideoForUi>(video
   return titles;
 }
 
+/**
+ * 系列标题索引只在"影响推断结果的字段"变化时才换新身份。
+ *
+ * 播放时每 5 秒落一次进度、会把 `playlistVideos` 换成新数组（统计类排序依赖它），
+ * 若这里跟着换身份，`seriesTitleByVideoId` 的下游（搜索记录集、首页卡片）会一起重算：
+ * 表现就是播放中右侧搜索结果每隔几秒重建一次。值其实完全没变，所以比完内容就沿用旧 Map。
+ */
+export function createStableSeriesTitleByVideoId<Video extends SeriesVideoForUi>(
+  videos: Video[],
+  previous: ReadonlyMap<string, string> | null,
+) {
+  const titles = createSeriesTitleByVideoId(videos);
+  if (previous && hasSameSeriesTitleEntries(previous, titles)) return previous as Map<string, string>;
+  return titles;
+}
+
+function hasSameSeriesTitleEntries(left: ReadonlyMap<string, string>, right: ReadonlyMap<string, string>) {
+  if (left.size !== right.size) return false;
+  for (const [videoId, title] of right) {
+    if (left.get(videoId) !== title) return false;
+  }
+  return true;
+}
+
 export function filterVideosBySeries<Video extends SeriesVideoForUi>(
   videos: Video[],
   options: SeriesOption[],
