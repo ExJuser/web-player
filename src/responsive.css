@@ -722,7 +722,7 @@ button,
   }
 
   .recommendation-feed-actions button,
-  .recommendation-feed-volume {
+  .recommendation-feed-rate {
     min-height: 42px;
   }
 }
@@ -759,7 +759,8 @@ button,
     gap: 6px;
   }
 
-  .recommendation-feed-actions button {
+  .recommendation-feed-actions button,
+  .recommendation-feed-rate {
     min-height: 40px;
     font-size: 11px;
   }

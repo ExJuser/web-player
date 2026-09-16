@@ -1,10 +1,12 @@
-import { ArrowLeft, Film, Heart, LoaderCircle, Play, SkipForward, Star, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, Film, Heart, LoaderCircle, Play, SkipForward, Star, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
 import { formatTime } from "./playerFormatUtils";
+import { createPlaybackRateOptions, createRateSelectOptions, rates } from "./playerConstants";
 import { savePlayerFavorite } from "./playerStorage";
 import type { HomeMediaMode } from "./playerTypes";
+import { getNextPlaybackRate } from "./documentPipWindow";
 import {
   loadRecommendationFeed,
   loadRecommendationFeedStatus,
@@ -21,6 +23,7 @@ import {
   segmentDurationLabel,
   viewStateLabel,
 } from "./recommendationFeedWindow";
+import { useTimelinePreviewController } from "./useTimelinePreviewController";
 
 type RecommendationFeedSectionProps = {
   active: boolean;
@@ -43,6 +46,13 @@ type RecommendationFeedSectionProps = {
 const MAX_RETAINED_ITEMS = 40;
 const VIDEO_WINDOW_RADIUS = 2;
 const FEED_PAGE_SIZE = 8;
+/** 悬停位置按时间直接给出，控制器里的轨道 ref 用不到，但接口要求非空。 */
+const emptyTimelineRef = { current: null as HTMLInputElement | null };
+
+function clampPercent(value: number) {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, value));
+}
 
 export function trackPendingRequest(pending: Set<number>, requestId: number) {
   pending.add(requestId);
@@ -61,12 +71,14 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
   const [activeIndex, setActiveIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
-  const [isMuted, setIsMuted] = useState(true);
-  const [volume, setVolume] = useState(0.8);
+  // 刷片按默认出声播放：不再有"默认静音"这一档，音量条与静音按钮一并去掉。
+  const [playbackRate, setPlaybackRate] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [analysisQueued, setAnalysisQueued] = useState(0);
   const [openDismissId, setOpenDismissId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRefs = useRef(new Map<string, HTMLVideoElement>());
   const requestIdRef = useRef(0);
   const pendingLoadRequestIdsRef = useRef(new Set<number>());
@@ -77,6 +89,45 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
   const sessionSeedRef = useRef("");
   const seenItemIdsRef = useRef(new Set<string>());
   const activeItem = items[activeIndex] ?? null;
+
+  /**
+   * 进度条悬停缩略图：与主播放器共用同一套取帧逻辑（隐藏 video 定位后画到 canvas）。
+   * 这里合成一个只带 id/url 的来源对象——推荐流条目不是播放器的 VideoItem，
+   * 取帧只关心"有没有可 seek 的媒体 URL"和"换片后要清旧帧"。
+   */
+  const previewSource = useMemo(
+    () => (activeItem ? { id: activeItem.id, url: activeItem.playbackUrl } : null),
+    [activeItem?.id, activeItem?.playbackUrl],
+  );
+  const {
+    hideTimelinePreview,
+    stopTimelineDragPreview,
+    timelinePreview,
+    updateTimelinePreviewFromTime,
+  } = useTimelinePreviewController({
+    currentVideo: previewSource,
+    duration: activeItem?.duration ?? 0,
+    isPrivacyMode: false,
+    previewCanvasRef,
+    previewVideoRef,
+    // 悬停位置由进度条换算成时间后直接给出，控制器不需要再按 clientX 量轨道。
+    timelineRef: emptyTimelineRef,
+  });
+
+  // 悬停位置按"时间占片段的比例"换算成百分比，再让 CSS 按缩略图半宽夹在舞台内。
+  const previewLeft = activeItem
+    ? clampPercent(((timelinePreview.time - activeItem.startTime) / Math.max(0.1, activeItem.endTime - activeItem.startTime)) * 100)
+    : 0;
+
+  // 隐藏取帧器的片源跟随当前片段：条目一换就接管，悬停取到的永远是这一段的帧。
+  const previewSourceUrlRef = useRef("");
+  previewSourceUrlRef.current = previewSource?.url ?? "";
+  useEffect(() => {
+    const previewVideo = previewVideoRef.current;
+    const url = previewSourceUrlRef.current;
+    if (!previewVideo || !url || previewVideo.getAttribute("src") === url) return;
+    previewVideo.src = url;
+  }, [previewSource?.url]);
 
   const loadPage = useCallback(async (cursor?: string | null, append = false) => {
     if (pendingLoadRequestIdsRef.current.size) return;
@@ -182,8 +233,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
   useEffect(() => {
     videoRefs.current.forEach((video, id) => {
       const shouldPlay = active && id === activeItem?.id;
-      video.muted = isMuted;
-      video.volume = volume;
+      video.playbackRate = playbackRate;
       if (shouldPlay) {
         if (video.readyState >= HTMLMediaElement.HAVE_METADATA && activeItem && (video.currentTime < activeItem.startTime || video.currentTime >= activeItem.endTime)) {
           video.currentTime = activeItem.startTime;
@@ -193,7 +243,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
         video.pause();
       }
     });
-  }, [active, activeItem, isMuted, volume]);
+  }, [active, activeItem, playbackRate]);
 
   useEffect(() => {
     if (!active || !nextCursor || activeIndex < items.length - 3 || isLoading) return;
@@ -227,12 +277,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     setActiveIndex(nextIndex);
   }, [items.length]);
 
-  const toggleMute = useCallback(() => {
-    const nextMuted = !isMuted;
-    // 从静音恢复时若音量为 0，先给默认音量，避免"开启声音"后仍是 0。
-    if (!nextMuted && volume === 0) setVolume(0.8);
-    setIsMuted(nextMuted);
-  }, [isMuted, volume]);
+  const cyclePlaybackRate = useCallback(() => {
+    setPlaybackRate((current) => getNextPlaybackRate(current, rates));
+  }, []);
 
   const togglePlayActive = useCallback(() => {
     if (!activeItem) return;
@@ -260,17 +307,18 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
         if (target?.tagName === "BUTTON") return;
         event.preventDefault();
         togglePlayActive();
-      } else if (event.key === "m" || event.key === "M") {
-        toggleMute();
+      } else if (event.key === "s" || event.key === "S") {
+        cyclePlaybackRate();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [active, activeIndex, moveTo, togglePlayActive, toggleMute]);
+  }, [active, activeIndex, cyclePlaybackRate, moveTo, togglePlayActive]);
 
   const progress = activeItem
     ? Math.max(0, Math.min(1, (currentTime - activeItem.startTime) / Math.max(1, activeItem.endTime - activeItem.startTime)))
     : 0;
+  const playbackRateOptions = useMemo(() => createRateSelectOptions(createPlaybackRateOptions(playbackRate)), [playbackRate]);
   const positionLabel = useMemo(() => items.length ? `${activeIndex + 1} / ${items.length}${nextCursor ? "+" : ""}` : "", [activeIndex, items.length, nextCursor]);
 
   // 头部只报告真实状态：暂停、让路原因、待分析数量都要说得出为什么，不能只显示一句"片段已就绪"。
@@ -410,7 +458,10 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
         >
           {items.map((item, index) => (
             <article className="recommendation-feed-card" key={item.id} aria-current={index === activeIndex ? "true" : undefined}>
-              <div className="recommendation-feed-stage">
+              <div
+                className={`recommendation-feed-stage ${index === activeIndex && timelinePreview.isVisible ? "preview-visible" : ""}`}
+                style={{ "--preview-left": `${previewLeft}%` } as CSSProperties}
+              >
                 {Math.abs(index - activeIndex) <= VIDEO_WINDOW_RADIUS ? (
                   <video
                     ref={(element) => {
@@ -421,9 +472,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                     poster={item.thumbnailUrl}
                     preload={index === activeIndex ? "auto" : "metadata"}
                     playsInline
-                    muted={isMuted}
                     onLoadedMetadata={(event) => {
                       const video = event.currentTarget;
+                      video.playbackRate = playbackRate;
                       const window = resolveSegmentWindow(item, video.duration);
                       video.currentTime = Math.min(window.start, Math.max(0, video.duration - 0.1));
                       // 把修正后的窗口持久化到条目上，让进度条与时间文案与实际播放一致。
@@ -469,7 +520,34 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                     video.currentTime = nextTime;
                     if (index === activeIndex) setCurrentTime(nextTime);
                   }}
+                  onPointerMove={(event) => {
+                    if (index !== activeIndex) return;
+                    // 悬停只预览、不 seek：真实跳转仍交给拖动/点击进度条。
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const ratio = rect.width ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) : 0;
+                    const video = videoRefs.current.get(item.id);
+                    const sourceDuration = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : item.duration;
+                    updateTimelinePreviewFromTime(ratio * (sourceDuration > 0 ? sourceDuration : item.endTime), false);
+                  }}
+                  onPointerDown={() => hideTimelinePreview()}
+                  onPointerLeave={() => hideTimelinePreview()}
+                  onPointerCancel={() => hideTimelinePreview()}
+                  onPointerUp={() => stopTimelineDragPreview()}
                 />
+                {index === activeIndex ? (
+                  <output className="recommendation-feed-preview" aria-hidden="true">
+                    <span className="timeline-preview-frame">
+                      {timelinePreview.imageUrl ? (
+                        <img src={timelinePreview.imageUrl} alt="" draggable={false} />
+                      ) : (
+                        <span className="timeline-preview-placeholder">
+                          {timelinePreview.isLoadingFrame ? "" : formatTime(timelinePreview.time)}
+                        </span>
+                      )}
+                      <span className="timeline-preview-time">{formatTime(timelinePreview.time)}</span>
+                    </span>
+                  </output>
+                ) : null}
               </div>
 
               <aside className="recommendation-feed-info">
@@ -509,30 +587,20 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                     >
                       <Star size={18} fill={item.isFavorite ? "currentColor" : "none"} />{item.isFavorite ? "已收藏" : "收藏"}
                     </button>
-                    <button
-                      type="button"
-                      onClick={toggleMute}
-                    >
-                      {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}{isMuted ? "开启声音" : "静音"}
-                    </button>
+                    <div className="recommendation-feed-rate">
+                      <select
+                        value={playbackRate}
+                        aria-label="刷片倍速"
+                        title="刷片倍速（快捷键 S 循环切换）"
+                        onChange={(event) => {
+                          const nextRate = Number(event.currentTarget.value);
+                          if (Number.isFinite(nextRate) && nextRate > 0) setPlaybackRate(nextRate);
+                        }}
+                      >
+                        {playbackRateOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                      </select>
+                    </div>
                   </div>
-                  <label className="recommendation-feed-volume">
-                    <Volume2 size={17} aria-hidden="true" />
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={volume}
-                      aria-label="刷片音量"
-                      onChange={(event) => {
-                        const nextVolume = Number(event.currentTarget.value);
-                        setVolume(nextVolume);
-                        setIsMuted(nextVolume === 0);
-                      }}
-                    />
-                    <span>{Math.round(volume * 100)}%</span>
-                  </label>
                   <button
                     type="button"
                     className="recommendation-feed-next"
@@ -566,12 +634,27 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                     </div>
                   ) : null}
                 </div>
-                <p className="recommendation-feed-shortcuts">↑/↓ 切换 · 空格 播放/暂停 · M 静音</p>
+                <p className="recommendation-feed-shortcuts">↑/↓ 切换 · 空格 播放/暂停 · S 倍速 · 进度条悬停看缩略图</p>
               </aside>
             </article>
           ))}
         </div>
       )}
+
+      {/*
+        进度条悬停缩略图的取帧器：隐藏 video 负责 seek，canvas 负责定帧。
+        两个元素只挂一份，跟随当前片段换源；取帧逻辑与主播放器共用 useTimelinePreviewController。
+      */}
+      <video
+        ref={previewVideoRef}
+        className="timeline-preview-video"
+        muted
+        preload="metadata"
+        playsInline
+        disablePictureInPicture
+        tabIndex={-1}
+      />
+      <canvas ref={previewCanvasRef} className="timeline-preview-canvas" width={192} height={108} />
     </section>
   );
 }

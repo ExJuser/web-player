@@ -698,7 +698,7 @@ button {
 
 .recommendation-feed-actions button,
 .recommendation-feed-state button,
-.recommendation-feed-volume {
+.recommendation-feed-rate {
   display: flex;
   min-width: 0;
   min-height: 38px;
@@ -714,23 +714,35 @@ button {
   cursor: pointer;
 }
 
-.recommendation-feed-volume {
+/* 刷片倍速：与收藏按钮同规格的控件，原生 select 收起态也要显式给底色（深/浅主题都覆盖）。 */
+.recommendation-feed-rate {
   padding: 0 9px;
-  cursor: default;
 }
 
-.recommendation-feed-volume input {
+.recommendation-feed-rate select {
   width: 100%;
-  min-width: 48px;
-  accent-color: var(--feed-cue);
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-data);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  cursor: pointer;
 }
 
-.recommendation-feed-volume span {
-  min-width: 32px;
-  color: var(--feed-muted);
-  font-family: var(--font-data);
-  font-size: 10px;
-  text-align: right;
+.recommendation-feed-rate select option {
+  background: #1a2530;
+  color: var(--feed-paper);
+}
+
+.app-shell.theme-light .recommendation-feed-rate select option,
+:root[data-theme="light"] .recommendation-feed-rate select option {
+  background: #e9eeee;
+  color: #17212a;
 }
 
 .recommendation-feed-actions .recommendation-feed-next {
@@ -853,11 +865,11 @@ button {
 .app-shell.theme-light .recommendation-feed-actions button,
 .app-shell.theme-light .recommendation-feed-state button,
 .app-shell.theme-light .recommendation-feed-header p .recommendation-feed-analysis-button,
-.app-shell.theme-light .recommendation-feed-volume,
+.app-shell.theme-light .recommendation-feed-rate,
 :root[data-theme="light"] .recommendation-feed-actions button,
 :root[data-theme="light"] .recommendation-feed-state button,
 :root[data-theme="light"] .recommendation-feed-header p .recommendation-feed-analysis-button,
-:root[data-theme="light"] .recommendation-feed-volume {
+:root[data-theme="light"] .recommendation-feed-rate {
   border-color: rgba(23, 33, 42, 0.14);
   background: #e9eeee;
   color: #17212a;
@@ -9056,6 +9068,46 @@ button {
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
+
+/*
+ * 刷片进度条悬停缩略图：与主播放器同一套取帧与样式（框 + 底部时间条），
+ * 位置跟着进度条上的悬停比例走，宽度按容器反推，避免在矮窗口里顶出画面。
+ */
+.recommendation-feed-preview {
+  --preview-feed-width: min(230px, calc(100% - 24px));
+  --preview-feed-half: calc(min(230px, calc(100% - 24px)) / 2);
+  position: absolute;
+  bottom: 26px;
+  left: clamp(calc(var(--preview-feed-half) + 6px), var(--preview-left), calc(100% - var(--preview-feed-half) - 6px));
+  z-index: 3;
+  width: var(--preview-feed-width);
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: rgba(5, 6, 7, 0.9);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.44);
+  color: #f5f7fb;
+  font-size: 12px;
+  line-height: 1.15;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -4px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
+}
+
+.recommendation-feed-stage.preview-visible .recommendation-feed-preview {
+  opacity: 1;
+  transform: translate(-50%, -8px);
+}
+
+/* 缩略图按主播放器口径取 16:9 画面，矮窗口压缩高度而不是裁掉时间条。 */
+.recommendation-feed-preview .timeline-preview-frame {
+  height: min(150px, 42vh);
+  aspect-ratio: auto;
 }
 
 .timeline {
