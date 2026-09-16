@@ -46,6 +46,8 @@ type RecommendationFeedSectionProps = {
 const MAX_RETAINED_ITEMS = 40;
 const VIDEO_WINDOW_RADIUS = 2;
 const FEED_PAGE_SIZE = 8;
+/** 悬停缩略图半宽（与 `.recommendation-feed-preview` 的 min(230px, …) 对齐），用于把槽位夹进舞台。 */
+const PREVIEW_HALF_WIDTH = 115;
 /** 悬停位置按时间直接给出，控制器里的轨道 ref 用不到，但接口要求非空。 */
 const emptyTimelineRef = { current: null as HTMLInputElement | null };
 
@@ -77,6 +79,10 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
   const [analysisQueued, setAnalysisQueued] = useState(0);
   const [openDismissId, setOpenDismissId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** 当前条目的舞台，用来实测宽度把悬停缩略图夹在画面内。 */
+  const activeStageRef = useRef<HTMLDivElement | null>(null);
+  const stageObserverRef = useRef<ResizeObserver | null>(null);
+  const [stageWidth, setStageWidth] = useState(0);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRefs = useRef(new Map<string, HTMLVideoElement>());
@@ -114,10 +120,28 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     timelineRef: emptyTimelineRef,
   });
 
-  // 悬停位置按"时间占片段的比例"换算成百分比，再让 CSS 按缩略图半宽夹在舞台内。
-  const previewLeft = activeItem
-    ? clampPercent(((timelinePreview.time - activeItem.startTime) / Math.max(0.1, activeItem.endTime - activeItem.startTime)) * 100)
-    : 0;
+  /**
+   * 悬停槽位：先把时间换算成片段内的比例，再按缩略图半宽夹进舞台，
+   * 让缩略图既跟着鼠标走、又不会在两端被舞台裁掉。
+   * 夹取必须在 JS 里算：`left` 直接吃裸百分数，不在 CSS 的 `clamp()` 里引用自定义属性
+   * （变量替换结果在部分浏览器里会让 `left` 整条失效回落成 `auto`，缩略图就卡在最左侧）。
+   */
+  const measureStage = useCallback((element: HTMLDivElement | null) => {
+    stageObserverRef.current?.disconnect();
+    activeStageRef.current = element;
+    if (!element) return;
+    setStageWidth(element.clientWidth);
+    const observer = new ResizeObserver(() => setStageWidth(element.clientWidth));
+    observer.observe(element);
+    stageObserverRef.current = observer;
+  }, []);
+  const previewLeft = useMemo(() => {
+    if (!activeItem) return 0;
+    const ratio = clampPercent(((timelinePreview.time - activeItem.startTime) / Math.max(0.1, activeItem.endTime - activeItem.startTime)) * 100);
+    if (stageWidth < PREVIEW_HALF_WIDTH * 2 + 12) return ratio;
+    const halfRatio = ((PREVIEW_HALF_WIDTH + 6) / stageWidth) * 100;
+    return Math.max(halfRatio, Math.min(100 - halfRatio, ratio));
+  }, [activeItem, stageWidth, timelinePreview.time]);
 
   // 隐藏取帧器的片源跟随当前片段：条目一换就接管，悬停取到的永远是这一段的帧。
   const previewSourceUrlRef = useRef("");
@@ -459,6 +483,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
           {items.map((item, index) => (
             <article className="recommendation-feed-card" key={item.id} aria-current={index === activeIndex ? "true" : undefined}>
               <div
+                ref={index === activeIndex ? measureStage : undefined}
                 className={`recommendation-feed-stage ${index === activeIndex && timelinePreview.isVisible ? "preview-visible" : ""}`}
                 style={{ "--preview-left": `${previewLeft}%` } as CSSProperties}
               >

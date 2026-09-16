@@ -9071,15 +9071,15 @@ button {
 }
 
 /*
- * 刷片进度条悬停缩略图：与主播放器同一套取帧与样式（框 + 底部时间条），
- * 位置跟着进度条上的悬停比例走，宽度按容器反推，避免在矮窗口里顶出画面。
+ * 刷片进度条悬停缩略图：与主播放器同一套取帧与样式（框 + 底部时间条）。
+ * 槽位 `--preview-left` 由 JS 按舞台实测宽度夹好后给裸百分数——不要把它塞进 CSS 的
+ * `clamp()`：变量替换结果会让 `left` 整条失效回落成 `auto`，缩略图就固定卡在最左侧。
  */
 .recommendation-feed-preview {
   --preview-feed-width: min(230px, calc(100% - 24px));
-  --preview-feed-half: calc(min(230px, calc(100% - 24px)) / 2);
   position: absolute;
   bottom: 26px;
-  left: clamp(calc(var(--preview-feed-half) + 6px), var(--preview-left), calc(100% - var(--preview-feed-half) - 6px));
+  left: var(--preview-left, 0%);
   z-index: 3;
   width: var(--preview-feed-width);
   padding: 4px;
