@@ -9,6 +9,7 @@ import type {
   DanmakuPreferences,
   DanmakuSelectionStore,
   FileSystemDirectoryHandle,
+  HiddenVideoTag,
   PlayerDataStore,
   PlaybackMode,
   PlayerPersistentSettings,
@@ -152,6 +153,8 @@ type UseApplyPlayerDataStoreOptions = {
   setActorTagDefinitions: Dispatch<SetStateAction<ActorTagDefinitionStore>>;
   setDanmakuSelections: Dispatch<SetStateAction<DanmakuSelectionStore>>;
   setFavoriteVideoIds: Dispatch<SetStateAction<Set<string>>>;
+  /** 已隐藏（软删除）的影片标签：随偏好一起加载，标签管理里改名/隐藏/恢复都写它。 */
+  setHiddenVideoTags: Dispatch<SetStateAction<HiddenVideoTag[]>>;
   setHomeMediaMode: Dispatch<SetStateAction<HomeMediaMode>>;
   setHoldPlaybackRate: Dispatch<SetStateAction<number>>;
   setIsCinemaMode: Dispatch<SetStateAction<boolean>>;
@@ -210,6 +213,7 @@ export function useApplyPlayerDataStore({
   setActorTagDefinitions,
   setDanmakuSelections,
   setFavoriteVideoIds,
+  setHiddenVideoTags,
   setHomeMediaMode,
   setHoldPlaybackRate,
   setIsCinemaMode,
@@ -293,6 +297,7 @@ export function useApplyPlayerDataStore({
     }
     setSkipFolderAccessPrompt(nextDataStore.settings.skipFolderAccessPrompt);
     setFavoriteVideoIds(new Set(nextDataStore.favorites));
+    setHiddenVideoTags(nextDataStore.preferences.hiddenVideoTags);
     setVideoRatings(nextDataStore.videoRatings);
     setVideoComments(nextDataStore.videoComments);
     setVideoTags(nextDataStore.videoTags);
@@ -324,6 +329,7 @@ export function useApplyPlayerDataStore({
     setActorTagDefinitions,
     setDanmakuSelections,
     setFavoriteVideoIds,
+    setHiddenVideoTags,
     setHomeMediaMode,
     setHoldPlaybackRate,
     setIsCinemaMode,

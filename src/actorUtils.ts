@@ -202,6 +202,12 @@ export function buildActorInsights(input: {
   videos: VideoItem[];
   profiles: ActorProfileStore;
   videoTags: VideoTagStore;
+  /**
+   * 用于"常用标签"展示的标签（已剔除被软删除的标签）。
+   * 演员归属仍按 videoTags 原始数据解析：隐藏标签不该改变影片的演员身份；
+   * 缺省时与 videoTags 相同。
+   */
+  visibleVideoTags?: VideoTagStore;
   actorTagDefinitions: ActorTagDefinitionStore;
   videoActorOverrides: VideoActorOverrideStore;
   videoStats?: VideoStatsStore;
@@ -216,6 +222,8 @@ export function buildActorInsights(input: {
     if (activity.updatedAt > previous) lastWatchedAtByVideoId.set(activity.videoId, activity.updatedAt);
   });
   const actorAliasIndex = createActorAliasIndex(input.profiles);
+  // 常用标签统计只看可见标签：软删除的标签不该继续出现在演员视图里。
+  const visibleVideoTags = input.visibleVideoTags ?? input.videoTags;
   input.videos.forEach((video) => {
     const resolved = resolveVideoActors({ ...input, video });
     if (!resolved.actorIds.length || !resolved.source) {
@@ -241,7 +249,7 @@ export function buildActorInsights(input: {
     let lastWatchedAt = 0;
     sortedEntries.forEach(({ video, lastWatchedAt: videoLastWatchedAt }) => {
       const seenTagKeys = new Set<string>();
-      (input.videoTags[video.id] ?? []).forEach((tag) => {
+      (visibleVideoTags[video.id] ?? []).forEach((tag) => {
         const key = normalizeTagKey(tag);
         if (!key || seenTagKeys.has(key) || input.actorTagDefinitions[key] || actorAliasIndex.has(normalizeActorKey(tag))) return;
         seenTagKeys.add(key);

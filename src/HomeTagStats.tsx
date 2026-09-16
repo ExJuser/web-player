@@ -10,9 +10,11 @@ type HomeTagStatsProps = {
   tags: HomeTagStat[];
   totalTags: number;
   onExploreTag: (tagKey: string) => void;
+  /** 打开标签管理（重命名 / 删除）：删除是软删除，只影响显示。 */
+  onManageTags: () => void;
 };
 
-export function HomeTagStats({ coverage, taggedVideos, tags, totalTags, onExploreTag }: HomeTagStatsProps) {
+export function HomeTagStats({ coverage, taggedVideos, tags, totalTags, onExploreTag, onManageTags }: HomeTagStatsProps) {
   const maxVideoCount = tags[0]?.videoCount ?? 0;
   const coveragePercent = Math.round(coverage * 100);
 
@@ -20,7 +22,17 @@ export function HomeTagStats({ coverage, taggedVideos, tags, totalTags, onExplor
     <section className="home-section home-tag-stats-card">
       <div className="home-section-header">
         <h2>标签统计</h2>
-        <span>{totalTags} 个标签</span>
+        <div className="home-tag-stats-header-actions">
+          <span>{totalTags} 个标签</span>
+          <button
+            className="text-button home-tag-stats-manage"
+            type="button"
+            onClick={onManageTags}
+            title="重命名或删除标签（删除只影响显示，影片数据不动）"
+          >
+            管理标签
+          </button>
+        </div>
       </div>
       <div className="home-tag-stats-summary" aria-label="标签使用概况">
         <div>

@@ -104,6 +104,10 @@
 - 搜索 `-关键词` 排除需覆盖普通标签、演员名称和别名；不能因标签被归入演员而漏过排除。
 - 番号识别（一键复制与分组共用同一份提取）必须排除编码/发布标记：`HEVC-10bit`、`X264-10bit`、`YYDM-11FANS` 这类“数字后粘着技术词的标记”不是番号；数字后只粘 1~2 个字母的 `ABP-123C`/`MXGS-846UC` 仍算番号。同一文件名里存在真番号时必须照常识别。
 - 番号提取口径前后端只有一份：本体在 `src/videoAvidCore.mjs`（`extractFilenameAvid`/`normalizeAvidKey`），`playerSeriesUtils.ts` 与 `mediaPathUtils.ts` 只做再导出。服务端（下载查重等）要用同一口径时必须 `import` 这个 `.mjs`，不要复制逻辑或另写一份正则；比较键要归一大小写、分隔符与全角写法。
+- 影片标签的“删除”是软删除：隐藏清单存在偏好 `hiddenVideoTags`（按归一化 key），影片的 `videoTags`、播放进度与播放时长数据一律不动。展示/统计/搜索只在 `App.tsx` 的 `effectiveVideoTags` 一层过滤（`filterHiddenVideoTags` → `mergeVideoTagStores`），系统标签不参与隐藏；新增任何读标签的界面都必须走这个口径，不要直接读 `videoTags` 渲染。存量展示路径（刷片/挂机条目由服务端返回原始标签）在客户端用 `stripHiddenFeedTags` 补一遍过滤。
+- 标签“修改”是真改：`renameVideoTag` 全库替换（同一影片里已有目标标签就去重合并），并在同一笔保存里同步 `recentVideoTags`、隐藏清单与按标签筛出的片单 key；删除/恢复只写偏好，不要顺手写 `videoTags`。
+- 删除标签要有应用内确认 + 提示条“撤销”，隐藏清单必须能在标签管理弹窗里查出来并恢复（`src/tagManager.ts` 是纯逻辑，弹窗 `TagManagerDialog`，控制器 `useVideoTagManager`）。
+- 标签管理只管影片标签；`actorTagDefinitions` 里的演员标签只能查看不能改名/删除（改名会让影片的演员归属失效），看图标签仍走图集自己的标签弹窗。
 
 ## 媒体库与扫描
 

@@ -83,6 +83,10 @@ export type CommandRegistryContext = {
   hasRatingEntry: boolean;
   hasSelectedPhotoAlbum: boolean;
   hasAvailablePhotoAlbums: boolean;
+  /** 全库影片标签数（含已软删除的标签）：标签管理命令据此决定是否可用并给出数量提示。 */
+  managedVideoTagCount: number;
+  /** 打开标签管理弹窗：重命名标签、软删除（隐藏）标签。 */
+  openTagManager: () => void;
   duplicateVideoCandidateCount: number;
   isDuplicateVideoDetectionRunning: boolean;
   isPhotoImmersive: boolean;
@@ -535,6 +539,16 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
 
   // —— 当前影片的整理与创作 ——
   add({ id: "player.tags.edit", title: "编辑当前影片标签", group: "整理", keywords: ["tag", "biaoqian"], disabledReason: videoDisabled, hint: videoHint, run: () => context.openCurrentVideoTags() });
+  add({
+    id: "library.tags.manage",
+    title: "管理影片标签",
+    group: "整理",
+    keywords: ["tag", "biaoqian", "guanli", "rename", "chongmingming", "delete", "shanchu", "标签管理"],
+    hint: context.managedVideoTagCount ? `${context.managedVideoTagCount} 个标签` : undefined,
+    // 没有标签时保留条目并说明原因：命令面板不提供"点进去只有一个空列表"的入口。
+    disabledReason: context.managedVideoTagCount ? undefined : "当前媒体库还没有影片标签",
+    run: () => context.openTagManager(),
+  });
   add({
     id: "player.rating",
     title: "为当前影片评分",

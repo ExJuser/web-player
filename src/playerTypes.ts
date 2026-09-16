@@ -481,6 +481,18 @@ export type RecentVideoTag = {
   usedAt: number;
 };
 
+/**
+ * 被用户"删除"的影片标签（软删除）。
+ * 删除只写这份隐藏清单：影片的 videoTags、播放时长等数据一律不动，
+ * 只在所有展示/统计/搜索口径里不再出现；用户可在标签管理里原样恢复。
+ * 身份用归一化 key，label 只用于显示。
+ */
+export type HiddenVideoTag = {
+  key: string;
+  label: string;
+  hiddenAt: number;
+};
+
 export type PlayerPreferences = {
   playlistSortMode: PlaylistSortMode;
   isPlaylistSortReversed: boolean;
@@ -496,6 +508,8 @@ export type PlayerPreferences = {
   startFromHighEnergy: boolean;
   subtitleStyle: SubtitleStylePreferences;
   recentVideoTags: RecentVideoTag[];
+  /** 已隐藏（软删除）的影片标签：见 HiddenVideoTag。 */
+  hiddenVideoTags: HiddenVideoTag[];
 };
 
 export type HomeVideoCard = {

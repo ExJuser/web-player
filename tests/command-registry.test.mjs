@@ -112,6 +112,8 @@ function createHarness(overrides = {}) {
     openPlayerView: record("openPlayerView"),
     rotateVideoClockwise: record("rotateVideoClockwise"),
     openCurrentVideoTags: record("openCurrentVideoTags"),
+    openTagManager: record("openTagManager"),
+    managedVideoTagCount: 0,
     openCurrentVideoRating: record("openCurrentVideoRating"),
     copyCurrentVideoActorName: record("copyCurrentVideoActorName"),
     requestRenameCurrentVideo: record("requestRenameCurrentVideo"),
@@ -379,6 +381,19 @@ test("feed analysis commands stay listed with a state-aware reason", () => {
   running.run("feed.upgrade-library");
   running.run("feed.toggle-analysis");
   assert.deepEqual(running.calls, [["startRecommendationUpgrade"], ["toggleRecommendationAnalysisPause"]]);
+});
+
+test("tag manager command stays listed with a count hint and a state-aware reason", () => {
+  const empty = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
+  assert.equal(empty.get("library.tags.manage").disabledReason, "当前媒体库还没有影片标签");
+  assert.equal(empty.get("library.tags.manage").hint, undefined);
+
+  const withTags = createHarness({ managedVideoTagCount: 12 });
+  const byId = new Map(createAppCommands(withTags.context).map((command) => [command.id, command]));
+  assert.equal(byId.get("library.tags.manage").disabledReason, undefined);
+  assert.equal(byId.get("library.tags.manage").hint, "12 个标签");
+  withTags.run("library.tags.manage");
+  assert.deepEqual(withTags.calls, [["openTagManager"]]);
 });
 
 test("photo commands follow the current album and viewing context", () => {

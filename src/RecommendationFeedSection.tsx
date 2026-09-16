@@ -13,6 +13,7 @@ import {
   loadRecommendationFeed,
   loadRecommendationFeedStatus,
   sendRecommendationFeedback,
+  stripHiddenFeedTags,
   type RecommendationAnalysisAction,
   type RecommendationAnalysisState,
   type RecommendationFeedItem,
@@ -50,6 +51,8 @@ type RecommendationFeedSectionProps = {
   onOpenOriginal: (video: RecommendationOpenVideo, startTime: number) => void;
   /** 当前被"不感兴趣：这类标签"屏蔽的标签（全局黑名单），用于就地管理。 */
   blockedTags: string[];
+  /** 已被标签管理软删除的标签 key：刷片卡上的标签也要跟着不显示。 */
+  hiddenTagKeys: ReadonlySet<string>;
   onRestoreBlockedTags: (tags: string[]) => void;
   /** "这类标签"生效后通知 App：弹一次带"撤销"的提示条。 */
   onTagsDismissed: (tags: string[]) => void;
@@ -140,7 +143,7 @@ export function finishPendingRequest(pending: Set<number>, requestId: number) {
   return pending.size;
 }
 
-export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onRetryRecommendationFailures, backgroundTasks, theme, onToggleTheme, onClose, onOpenOriginal, blockedTags, onRestoreBlockedTags, onTagsDismissed, volume, isMuted, onVolumeChange, onSetMuted }: RecommendationFeedSectionProps) {
+export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onRetryRecommendationFailures, backgroundTasks, theme, onToggleTheme, onClose, onOpenOriginal, blockedTags, hiddenTagKeys, onRestoreBlockedTags, onTagsDismissed, volume, isMuted, onVolumeChange, onSetMuted }: RecommendationFeedSectionProps) {
   const [isBlockedPanelOpen, setIsBlockedPanelOpen] = useState(false);
   const [isAnalysisPanelOpen, setIsAnalysisPanelOpen] = useState(false);
   const [items, setItems] = useState<RecommendationFeedItem[]>([]);
@@ -246,7 +249,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
       const response = await loadRecommendationFeed(mode, cursor, sessionSeedRef.current);
       if (requestId !== requestIdRef.current) return;
       if (!append) seenItemIdsRef.current.clear();
-      const nextItems = response.items.filter((item) => {
+      const nextItems = stripHiddenFeedTags(response.items, hiddenTagKeys).filter((item) => {
         if (seenItemIdsRef.current.has(item.id)) return false;
         seenItemIdsRef.current.add(item.id);
         return true;
@@ -263,7 +266,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     } finally {
       setIsLoading(finishPendingRequest(pendingLoadRequestIdsRef.current, requestId) > 0);
     }
-  }, [mode, onAnalysisStateChange]);
+  }, [mode, onAnalysisStateChange, hiddenTagKeys]);
 
   // 后台分析完成后，把当前页里仍是兜底的条目按 videoId 原位替换为正式片段；
   // 不重置 activeIndex，也不改动列表长度，避免打断用户正在看的位置。
@@ -273,17 +276,18 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     try {
       const response = await loadRecommendationFeed(mode, cursor, sessionSeedRef.current);
       if (requestId !== requestIdRef.current) return;
+      const visibleItems = stripHiddenFeedTags(response.items, hiddenTagKeys);
       setItems((current) => current.map((existing) => {
         // 只升级仍是兜底的条目：已经拿到正式片段的条目保持不动。
         // 服务端会避开"本会话已经播过的窗口"重新轮换，若不设这道闸，刷新会把看完/略过的条目换成另一段。
         if (existing.duration > 0 && existing.source !== "fallback") return existing;
-        const fresh = response.items.find((item) => item.id === existing.id);
+        const fresh = visibleItems.find((item) => item.id === existing.id);
         return fresh ?? existing;
       }));
     } catch {
       // 刷新失败保留现有条目，等待下一次轮询。
     }
-  }, [activeIndex, mode]);
+  }, [activeIndex, mode, hiddenTagKeys]);
 
   useEffect(() => {
     if (!active) return;

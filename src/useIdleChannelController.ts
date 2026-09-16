@@ -3,7 +3,12 @@ import { fetchLocalJson } from "./localApiClient";
 import { volumeStep } from "./playerConstants";
 import { clamp, resolveShortcutAction, shortcutCodeFromEvent } from "./playerInteractionUtils";
 import type { HomeMediaMode, ShortcutMap } from "./playerTypes";
-import type { RecommendationFeedItem, RecommendationAnalysisState, RecommendationFeedResponse } from "./recommendationFeedClient";
+import {
+  stripHiddenFeedTags,
+  type RecommendationFeedItem,
+  type RecommendationAnalysisState,
+  type RecommendationFeedResponse,
+} from "./recommendationFeedClient";
 import { collectIdleQueue, idleSegmentKey, readIdleHistory, remainingIdleSeconds, saveIdleHistory } from "./idleChannelQueue";
 import { idleElapsedSeconds, idlePositionMoved } from "./idleChannelClock";
 import { usePlayerFeedbackController } from "./usePlayerFeedbackController";
@@ -30,8 +35,19 @@ const isTextEntry = (target: EventTarget | null) => target instanceof HTMLElemen
   && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
 function clearStoredCast() { try { sessionStorage.removeItem(castStorageKey); } catch { /* 可选恢复数据 */ } }
 
-export function useIdleChannelController(active: boolean, mode: HomeMediaMode, onExit: () => void, shortcuts: ShortcutMap) {
+export function useIdleChannelController(
+  active: boolean,
+  mode: HomeMediaMode,
+  onExit: () => void,
+  shortcuts: ShortcutMap,
+  /** 已被标签管理软删除的标签 key：挂机卡上的标签同样不显示。 */
+  hiddenTagKeys: ReadonlySet<string> = new Set(),
+) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  // 隐藏清单用 ref 读取：挂机队列的准备是一次长流程（可能已经在投屏），
+  // 不能因为用户刚删了一个标签就把整条队列重排、把电视上的播放打断。
+  const hiddenTagKeysRef = useRef(hiddenTagKeys);
+  hiddenTagKeysRef.current = hiddenTagKeys;
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const attachVideo = useCallback((element: HTMLVideoElement | null) => { videoRef.current = element; setVideoElement(element); }, []);
   const [queue, setQueue] = useState<RecommendationFeedItem[]>([]);
@@ -135,7 +151,8 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
         fetchPage: async (cursor) => {
           const params: URLSearchParams = new URLSearchParams({ mode, purpose: "idle", cursor, limit: "20", seed });
           const response: RecommendationFeedResponse & { totalCandidates: number } = await fetchLocalJson(`/api/recommendations/feed?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
-          return controller.signal.aborted || sequence.current !== run ? null : response;
+          if (controller.signal.aborted || sequence.current !== run) return null;
+          return { ...response, items: stripHiddenFeedTags(response.items, hiddenTagKeysRef.current) };
         },
         onPage: (response, pageProgress) => { setAnalysis(response.analysis); setProgress(pageProgress); },
       });

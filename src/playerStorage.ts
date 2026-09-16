@@ -6,6 +6,7 @@ import type {
   DanmakuPreferences,
   DanmakuSelectionStore,
   HomeMediaMode,
+  HiddenVideoTag,
   PlaybackHistory,
   PlaybackProgress,
   TagMergeDecisionStore,
@@ -47,6 +48,7 @@ import {
 } from "./actorNfoCore.mjs";
 import { playbackHistoryBucketCount } from "./playbackHistory";
 import { isUsableCachedPlayability } from "./mediaPlayabilityCache";
+import { maxHiddenVideoTags } from "./tagManager";
 import { normalizeTagKey as normalizeVideoTagKey } from "./tagUtils";
 
 export function isPlayerGlobalMetadata(
@@ -646,6 +648,29 @@ export function parseRecentVideoTags(source: unknown): RecentVideoTag[] {
     .slice(0, 20);
 }
 
+export function parseHiddenVideoTags(source: unknown): HiddenVideoTag[] {
+  if (!Array.isArray(source)) return [];
+  const candidates = source.flatMap((value): HiddenVideoTag[] => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+    const entry = value as Partial<HiddenVideoTag>;
+    const label = typeof entry.label === "string" ? entry.label.trim() : "";
+    // key 为空时退回用 label 归一化：手工写过的偏好数据不该因为这个标签被整条丢掉。
+    const key = normalizeVideoTagKey((typeof entry.key === "string" ? entry.key : "") || label);
+    if (!key || !label) return [];
+    const hiddenAt = Number(entry.hiddenAt);
+    return [{ key, label, hiddenAt: Number.isFinite(hiddenAt) && hiddenAt > 0 ? hiddenAt : 0 }];
+  });
+  const seen = new Set<string>();
+  return candidates
+    .sort((a, b) => b.hiddenAt - a.hiddenAt)
+    .filter((entry) => {
+      if (seen.has(entry.key)) return false;
+      seen.add(entry.key);
+      return true;
+    })
+    .slice(0, maxHiddenVideoTags);
+}
+
 const storedPlaylistSortModes = playlistSortOptions.map((option) => option.value);
 const storedPlaybackModes = playbackModeOptions.map((option) => option.value);
 const storedHomeMediaModes = ["anime", "special"] as const;
@@ -718,6 +743,7 @@ export function parsePlayerPreferences(source: unknown): PlayerPreferences {
     startFromHighEnergy: readStoredBoolean(preferences.startFromHighEnergy, defaultPlayerPreferences.startFromHighEnergy),
     subtitleStyle: parseStoredSubtitleStyle(preferences.subtitleStyle),
     recentVideoTags: parseRecentVideoTags(preferences.recentVideoTags),
+    hiddenVideoTags: parseHiddenVideoTags(preferences.hiddenVideoTags),
   };
 }
 

@@ -117,6 +117,7 @@ export const defaultPlayerPreferences: PlayerPreferences = {
     fontWeight: 600,
   },
   recentVideoTags: [],
+  hiddenVideoTags: [],
 };
 
 export const defaultPlayerSettings = {

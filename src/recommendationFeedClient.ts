@@ -1,5 +1,6 @@
 import { fetchLocalJson } from "./localApiClient";
 import type { HomeMediaMode } from "./playerTypes";
+import { normalizeTagKey } from "./tagUtils";
 
 export type RecommendationFeedSeriesItem = {
   videoId: string;
@@ -92,6 +93,24 @@ export function loadRecommendationFeed(mode: HomeMediaMode, cursor?: string | nu
   if (cursor) params.set("cursor", cursor);
   if (sessionSeed) params.set("seed", sessionSeed);
   return fetchLocalJson<RecommendationFeedResponse>(`/api/recommendations/feed?${params}`);
+}
+
+/**
+ * 剔掉刷片/挂机条目里被标签管理软删除的标签。
+ * 标签来自服务端库里的原始数据，而隐藏清单只存在客户端偏好里，
+ * 所以两个取流入口（刷片页、挂机队列）都走这一个函数，
+ * 否则同一个标签会在影片卡片上消失、却在刷片卡上又冒出来。
+ */
+export function stripHiddenFeedTags(
+  items: RecommendationFeedItem[],
+  hiddenTagKeys: ReadonlySet<string>,
+): RecommendationFeedItem[] {
+  if (!hiddenTagKeys.size || !items.length) return items;
+  return items.map((item) => {
+    const tags = item.tags ?? [];
+    const visibleTags = tags.filter((tag) => !hiddenTagKeys.has(normalizeTagKey(tag)));
+    return visibleTags.length === tags.length ? item : { ...item, tags: visibleTags };
+  });
 }
 
 export function loadRecommendationFeedStatus(mode?: HomeMediaMode) {

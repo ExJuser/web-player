@@ -139,6 +139,7 @@ import type {
   DanmakuSource,
   EmbeddedSubtitleTrack,
   FileSystemDirectoryHandle,
+  HiddenVideoTag,
   HomeVideoCard,
   MediaCollection,
   PlaybackMode,
@@ -404,6 +405,9 @@ import {
   type RatingPlaylistMode,
 } from "./playerUiState";
 import { buildSubtitleSystemVideoTags, createNfoTagCandidates, createTagCoverageStats, mergeVideoTagStores, normalizeTagKey } from "./tagUtils";
+import { createHiddenTagKeySet, filterHiddenVideoTags } from "./tagManager";
+import { TagManagerDialog } from "./TagManagerDialog";
+import { useVideoTagManager } from "./useVideoTagManager";
 import { formatTagExplorerSearchQuery, matchesTagExplorerSelection, type TagExplorerSelection } from "./tagExplorer";
 import type { PlaylistSearchRecord } from "./playerPlaylistSearch";
 import {
@@ -946,6 +950,9 @@ export default function App() {
   const [videoRatings, setVideoRatings] = useState<VideoRatingStore>({});
   const [videoComments, setVideoComments] = useState<VideoCommentStore>({});
   const [videoTags, setVideoTags] = useState<VideoTagStore>({});
+  // 被"删除"的影片标签（软删除）：只在这里记一笔，影片数据一律不动，
+  // 展示/统计/搜索统一按它过滤（见 visibleVideoTags / effectiveVideoTags）。
+  const [hiddenVideoTags, setHiddenVideoTags] = useState<HiddenVideoTag[]>([]);
   const [actorProfiles, setActorProfiles] = useState<ActorProfileStore>({});
   const [actorTagDefinitions, setActorTagDefinitions] = useState<ActorTagDefinitionStore>({});
   const [videoActorOverrides, setVideoActorOverrides] = useState<VideoActorOverrideStore>({});
@@ -1526,6 +1533,7 @@ export default function App() {
     setActorTagDefinitions,
     setDanmakuSelections,
     setFavoriteVideoIds,
+    setHiddenVideoTags,
     setHomeMediaMode,
     setHoldPlaybackRate,
     setIsCinemaMode,
@@ -2118,9 +2126,16 @@ export default function App() {
     () => buildSubtitleSystemVideoTags(videos, subtitles),
     [subtitles, videos],
   );
+  const hiddenVideoTagKeys = useMemo(() => createHiddenTagKeySet(hiddenVideoTags), [hiddenVideoTags]);
+  // 已删除标签的过滤只做一次（用户标签那一层），系统标签（中文字幕）不参与隐藏：
+  // 所有展示/统计/搜索都读 effectiveVideoTags，因此一处过滤即可全站生效。
+  const visibleVideoTags = useMemo(
+    () => filterHiddenVideoTags(videoTags, hiddenVideoTagKeys),
+    [hiddenVideoTagKeys, videoTags],
+  );
   const effectiveVideoTags = useMemo(
-    () => mergeVideoTagStores(videoTags, systemVideoTags),
-    [systemVideoTags, videoTags],
+    () => mergeVideoTagStores(visibleVideoTags, systemVideoTags),
+    [systemVideoTags, visibleVideoTags],
   );
   const currentVideoSourceChoice = currentVideo?.playability?.compatibleUrl
     ? playbackSourceChoices[currentVideo.id] ?? "compatible"
@@ -2276,8 +2291,17 @@ export default function App() {
       const incomingRecentKeys = new Set(incomingRecentTags.map((tag) => tag.key));
       const nextRecentVideoTags = [...incomingRecentTags, ...playerPreferencesRef.current.recentVideoTags
         .filter((entry) => !incomingRecentKeys.has(entry.key))].slice(0, 20);
-      const nextPreferences = incomingRecentTags.length
-        ? { ...playerPreferencesRef.current, recentVideoTags: nextRecentVideoTags }
+      // 手动加回一个被软删除的标签，就等于"我要它重新显示"：同一笔保存里把它移出隐藏清单。
+      const nextHiddenVideoTags = incomingRecentKeys.size
+        ? hiddenVideoTags.filter((entry) => !incomingRecentKeys.has(entry.key))
+        : hiddenVideoTags;
+      const hasHiddenTagChanges = nextHiddenVideoTags.length !== hiddenVideoTags.length;
+      const nextPreferences = incomingRecentTags.length || hasHiddenTagChanges
+        ? {
+            ...playerPreferencesRef.current,
+            recentVideoTags: nextRecentVideoTags,
+            hiddenVideoTags: nextHiddenVideoTags,
+          }
         : playerPreferencesRef.current;
       const hasTagChanges = diff.addedTags.length > 0 || diff.removedTags.length > 0;
       if (hasTagChanges) {
@@ -2285,6 +2309,7 @@ export default function App() {
         videoTagsRef.current = nextVideoTags;
         playerPreferencesRef.current = nextPreferences;
         setVideoTags(nextVideoTags);
+        if (hasHiddenTagChanges) setHiddenVideoTags(nextHiddenVideoTags);
         tagDialogDraft.commitTags();
       }
 
@@ -2328,6 +2353,7 @@ export default function App() {
   }, [
     actorProfilesRef,
     actorTagDefinitionsRef,
+    hiddenVideoTags,
     isTagDialogSaving,
     playerPreferencesRef,
     saveCurrentPlayerDataStore,
@@ -2346,6 +2372,34 @@ export default function App() {
     videoActorOverridesRef,
     videoTagsRef,
   ]);
+  // 标签管理里重命名后，正在按这个标签筛出来的播放列表要跟着换 key，
+  // 否则播放列表会因为找不到旧 key 而被判成空并自动清掉筛选。
+  const handleManagedTagRenamed = useCallback((fromKey: string, toLabel: string) => {
+    const toKey = normalizeTagKey(toLabel);
+    if (!toKey) return;
+    const remap = (entries: TagExplorerSelection["included"]) =>
+      entries.map((entry) => (entry.key === fromKey ? { key: toKey, label: toLabel } : entry));
+    setTagPlaylistSelection((current) => {
+      if (!current) return current;
+      const hit = current.included.some((entry) => entry.key === fromKey)
+        || current.excluded.some((entry) => entry.key === fromKey);
+      if (!hit) return current;
+      return { included: remap(current.included), excluded: remap(current.excluded) };
+    });
+  }, []);
+  const tagManager = useVideoTagManager({
+    actorTagDefinitions,
+    hiddenVideoTags,
+    notifyNotice: (text, action) => notify(text, "info", action),
+    onTagRenamed: handleManagedTagRenamed,
+    playerPreferencesRef,
+    saveCurrentPlayerDataStore,
+    setHiddenVideoTags,
+    setMessage,
+    setVideoTags,
+    videoTags,
+    videoTagsRef,
+  });
   const seriesOptionsKey = useMemo(() => createSeriesOptionsKey(seriesOptions), [seriesOptions]);
   const currentSeriesKey = useMemo(
     () => getCurrentSeriesKey(currentVideo, seriesTitleByVideoId),
@@ -2832,11 +2886,12 @@ export default function App() {
     videos: modeFilteredVideos,
     profiles: actorProfiles,
     videoTags,
+    visibleVideoTags,
     actorTagDefinitions,
     videoActorOverrides,
     videoStats: videoStatsRef.current,
     watchActivity: watchActivityRef.current,
-  }), [actorProfiles, actorTagDefinitions, modeFilteredVideos, videoActorOverrides, videoStatsRevision, videoTags, watchActivityRevision]);
+  }), [actorProfiles, actorTagDefinitions, modeFilteredVideos, videoActorOverrides, videoStatsRevision, videoTags, visibleVideoTags, watchActivityRevision]);
   useEffect(() => {
     if (
       appRoute.kind !== "explore"
@@ -6339,6 +6394,7 @@ export default function App() {
         startFromHighEnergy,
         subtitleStyle,
         recentVideoTags: playerPreferencesRef.current.recentVideoTags,
+        hiddenVideoTags: playerPreferencesRef.current.hiddenVideoTags,
       };
       favoriteVideoIdsRef.current = new Set();
       setProgressStore({});
@@ -8361,7 +8417,7 @@ export default function App() {
   }, [currentVideo, formatTime, setMessage]);
 
   // 挂机不渲染常驻音量滑块，靠画面滚轮与音量快捷键（跟随用户配置，默认 ↑/↓）调节。
-  const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, homeMediaMode, showHomeView, shortcuts);
+  const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, homeMediaMode, showHomeView, shortcuts, hiddenVideoTagKeys);
   // 服务端仍在进行的投屏会话清单：挂机投屏由服务端推进，网页异常中断后电视还在播，
   // 只有这份清单能让首页后台任务把它显示出来并手动断开（否则同一台电视永远卡在 deviceBusy）。
   const castSessionsMonitor = useCastSessionsMonitor({
@@ -8478,6 +8534,8 @@ export default function App() {
     hasActiveCompatibleMediaTask: compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling",
     hasPausedCompatibleMediaTask: compatibleMediaTask?.state === "paused",
     hasMediaProcessingTask: Boolean(mediaProcessingTask),
+    managedVideoTagCount: tagManager.entries.length,
+    openTagManager: tagManager.open,
     detachedCastSessions: detachedCastCommands,
     stopDetachedCast: (sessionId: string) => { void castSessionsMonitor.stopSession(sessionId); },
     castEnhancementMode: castController.enhancementPreference.mode,
@@ -8901,6 +8959,7 @@ export default function App() {
               tagStats={homeTagStats ? {
                 ...homeTagStats,
                 onExploreTag: setTagExplorerInitialKey,
+                onManageTags: tagManager.open,
               } : null}
               recap={shouldShowHomeRecap ? {
                 canUseEmbeddedSubtitles: canUseHomeEmbeddedSubtitles,
@@ -8980,6 +9039,7 @@ export default function App() {
               onClose={showHomeView}
               onOpenOriginal={openVideoFromRecommendation}
               blockedTags={blockedRecommendationTags}
+              hiddenTagKeys={hiddenVideoTagKeys}
               onRestoreBlockedTags={restoreBlockedTags}
               onTagsDismissed={handleTagsDismissed}
               volume={volume}
@@ -9686,6 +9746,19 @@ export default function App() {
       onRequestThumbnails={setTagExplorerThumbnailVideoIds}
       onThumbnailError={markVideoThumbnailFailed}
     />
+    <TagManagerDialog
+      isOpen={tagManager.isOpen}
+      entries={tagManager.entries}
+      hiddenCount={tagManager.hiddenCount}
+      isSaving={tagManager.isSaving}
+      message={tagManager.message}
+      onClose={tagManager.close}
+      onRenameTag={(entry, nextLabel) => void tagManager.renameTag(entry, nextLabel)}
+      onHideTag={(entry) => void tagManager.hideTag(entry)}
+      onRestoreTag={(entry) => void tagManager.restoreTag(entry)}
+      onRestoreAllTags={() => void tagManager.restoreAllTags()}
+      onClearMessage={tagManager.clearMessage}
+    />
     <HighEnergyTagDialog
       prompt={highEnergyTagPrompt}
       onClose={() => setHighEnergyTagPrompt(null)}
@@ -9992,6 +10065,7 @@ export default function App() {
       currentVideoName={tagEditorVideo?.name ?? ""}
       currentVideoTags={tagEditorDraftTags}
       systemTags={tagEditorSystemTags}
+      hiddenTagKeys={hiddenVideoTagKeys}
       nfoTagCandidates={nfoTagCandidates}
       nfoActorIds={tagEditorNfoActorIds}
       commonTags={commonTags}
