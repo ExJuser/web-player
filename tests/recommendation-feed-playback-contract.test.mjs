@@ -40,3 +40,13 @@ test("悬停缩略图的槽位由 JS 给像素值，CSS 不碰自定义属性", 
   assert.match(feedSource, /style=\{\{ left: `\$\{previewLeft\}px` \}\}/, "槽位应以内联像素值提供");
   assert.match(feedSource, /Math\.max\(half, Math\.min\(width - half, desired\)\)/, "槽位要按半个缩略图宽夹进舞台");
 });
+
+test("悬停时间按片段窗口换算，不拿整片时长当窗口", () => {
+  // 进度条 min/max 是片段窗口的绝对秒数：用 `ratio * video.duration` 会让落在片尾的片段
+  // 得到小于 startTime 的时间，槽位被夹到最左侧（缩略图固定贴左），取到的帧也不是悬停那一帧。
+  assert.match(feedSource, /updateTimelinePreviewFromTime\(segmentTimeFromRatio\(/, "悬停时间必须走 segmentTimeFromRatio");
+  assert.ok(
+    !/updateTimelinePreviewFromTime\(ratio \*/.test(feedSource),
+    "不得再用整片时长乘悬停比例",
+  );
+});

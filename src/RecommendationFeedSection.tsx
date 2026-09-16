@@ -21,6 +21,7 @@ import {
   originalEntryTime,
   resolveSegmentWindow,
   segmentDurationLabel,
+  segmentTimeFromRatio,
   viewStateLabel,
 } from "./recommendationFeedWindow";
 import { useTimelinePreviewController } from "./useTimelinePreviewController";
@@ -580,7 +581,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                     const ratio = rect.width ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) : 0;
                     const video = videoRefs.current.get(item.id);
                     const sourceDuration = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : item.duration;
-                    updateTimelinePreviewFromTime(ratio * (sourceDuration > 0 ? sourceDuration : item.endTime), false);
+                    // 进度条量的是片段窗口内的绝对时间，悬停时间必须按窗口换算：
+                    // 直接乘整片时长会落到片段之外，缩略图被夹死在最左侧，取到的帧也不对。
+                    updateTimelinePreviewFromTime(segmentTimeFromRatio(item, sourceDuration, ratio), false);
                   }}
                   onPointerDown={() => hideTimelinePreview()}
                   onPointerLeave={() => hideTimelinePreview()}

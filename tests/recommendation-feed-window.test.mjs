@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { importTsModule } from "./importTsModule.mjs";
 
-const { originalEntryTime, resolveSegmentWindow, segmentDurationLabel, viewStateLabel } = await importTsModule(
+const { originalEntryTime, resolveSegmentWindow, segmentDurationLabel, segmentTimeFromRatio, viewStateLabel } = await importTsModule(
   new URL("../src/recommendationFeedWindow.ts", import.meta.url),
 );
 
@@ -29,6 +29,20 @@ test("resolveSegmentWindow only repositions the unknown-duration cold fallback",
   assert.deepEqual(resolveSegmentWindow(createItem(), 1000), { start: 100, end: 190 });
   assert.deepEqual(resolveSegmentWindow(createItem({ source: "fallback", duration: 600, startTime: 0, endTime: 48 }), 1000), { start: 0, end: 48 });
   assert.deepEqual(resolveSegmentWindow(createItem({ source: "fallback", duration: 0, startTime: 0, endTime: 52 }), 0), { start: 0, end: 52 });
+});
+
+test("segmentTimeFromRatio maps the progress bar ratio inside the segment window", () => {
+  const item = createItem();
+  // 进度条 min/max 是片段窗口的绝对秒数：比例 0/0.5/1 必须落在 100–190 之间。
+  assert.equal(segmentTimeFromRatio(item, 1200, 0), 100);
+  assert.equal(segmentTimeFromRatio(item, 1200, 0.5), 145);
+  assert.equal(segmentTimeFromRatio(item, 1200, 1), 190);
+  // 越界比例与非法比例夹到窗口内，不能返回片段之外的时间（否则缩略图槽位被夹死在一侧）。
+  assert.equal(segmentTimeFromRatio(item, 1200, -1), 100);
+  assert.equal(segmentTimeFromRatio(item, 1200, 4), 190);
+  assert.equal(segmentTimeFromRatio(item, 1200, Number.NaN), 100);
+  // 刚打开时拿不到 video.duration 的兜底条目：用真实时长修好窗口再换算。
+  assert.equal(segmentTimeFromRatio(createItem({ source: "fallback", duration: 0, startTime: 0, endTime: 52 }), 1000, 0.5), 376);
 });
 
 test("originalEntryTime keeps context early in the clip and continues from progress later on", () => {

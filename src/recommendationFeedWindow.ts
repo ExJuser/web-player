@@ -21,6 +21,21 @@ export function resolveSegmentWindow(item: RecommendationFeedItem, videoDuration
 }
 
 /**
+ * 进度条比例 → 片段窗口内的绝对时间。
+ *
+ * 刷片进度条的 min/max 是片段窗口（`startTime`–`endTime`）的绝对秒数，所以悬停比例
+ * 必须落在窗口内：`start + ratio × (end - start)`。早先直接乘整片时长
+ * （`ratio × video.duration`），落在片尾的片段会因为该值小于 `startTime` 而被夹到 0，
+ * 悬停缩略图就固定贴在舞台最左侧；取到的帧也不是鼠标指的那一帧。
+ */
+export function segmentTimeFromRatio(item: RecommendationFeedItem, videoDuration: number, ratio: number) {
+  const window = resolveSegmentWindow(item, videoDuration);
+  const span = Math.max(0.1, window.end - window.start);
+  const clamped = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
+  return window.start + clamped * span;
+}
+
+/**
  * "看原片"的定位点。默认从片段开始前 10 秒进入，保留上下文；
  * 但如果用户已经看到片段中段，就从当前进度往前 3 秒续看——否则一点"看原片"就要把刚看过的整段再重看一遍，
  * 而且这条跳转会被当作初始播放位置，覆盖掉这部影片已保存的进度。
