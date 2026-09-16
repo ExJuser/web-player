@@ -70,50 +70,67 @@ test("uses the first high energy segment as initial playback time when enabled",
   assert.equal(startTime, 35);
 });
 
-const frameBox = { frameBottom: 700 };
-const overlayBar = { controlBarTop: 615, controlBarBottom: 700 };
+const frameTop = 100;
+const frameBottom = 800;
+/** 浮层控制条贴在画面底部 80px 上，底边和画面底边重合。 */
+const overlayBar = { controlBarTop: 720, controlBarBottom: 800 };
 
-test("reveals player controls only when the pointer reaches the bottom control zone", () => {
-  const isInZone = (pointerClientY, controlBarHeight = 85) =>
-    interactionUtils.isPointerInControlRevealZone({
-      pointerClientY,
-      ...frameBox,
-      ...overlayBar,
-      controlBarHeight,
-    });
-
-  assert.equal(isInZone(700), true, "贴住画面底边应唤出控制条");
-  assert.equal(isInZone(615), true, "控制条顶边仍在热区里");
-  assert.equal(isInZone(590), false, "画面中部不该唤出控制条");
-  assert.equal(isInZone(300), false, "画面上半部不该唤出控制条");
+test("scales the player control reveal zone with the frame height", () => {
+  // 800px 高的画面 → 18% = 144px；700px 高会算成 126px，由 140px 下限兜住。
+  assert.equal(interactionUtils.resolveControlRevealZoneHeight(800), 144);
+  assert.equal(interactionUtils.resolveControlRevealZoneHeight(700), 140);
+  // 矮窗口不能只剩几十像素，否则用户得精确指到进度条上才唤得出控制条。
+  assert.equal(interactionUtils.resolveControlRevealZoneHeight(500), 140);
+  // 很高的画面也不让整个下半屏都变成热区。
+  assert.equal(interactionUtils.resolveControlRevealZoneHeight(4000), 320);
+  assert.equal(interactionUtils.resolveControlRevealZoneHeight(Number.NaN), 140);
 });
 
-test("falls back to a minimum bar height when the expanded height was never measured", () => {
-  const isInZone = (pointerClientY, controlBarHeight) =>
+test("reveals player controls only when the pointer reaches the bottom control zone", () => {
+  const isInZone = (pointerClientY) =>
     interactionUtils.isPointerInControlRevealZone({
       pointerClientY,
-      ...frameBox,
+      frameBottom,
+      frameHeight: frameBottom - frameTop,
       ...overlayBar,
-      controlBarHeight,
     });
 
-  assert.equal(isInZone(680, 0), true, "没实测值也要留出最小热区");
-  assert.equal(isInZone(600, 0), false);
+  assert.equal(isInZone(800), true, "贴住画面底边应唤出控制条");
+  assert.equal(isInZone(680), true, "热区要覆盖到控制条上方一大段画面，不能只在进度条上");
+  assert.equal(isInZone(650), false, "再往上（距画面底边 150px）就超出热区");
+  assert.equal(isInZone(400), false, "画面中部不该唤出控制条");
+});
+
+test("keeps the wide hot zone when the control bar is a normal bottom overlay", () => {
+  // 常态下控制条是绝对定位贴在画面底部的浮层，底边和画面底边重合；
+  // 这种情形热区不能被压回控制条自身那条窄带（那正是"只有指到进度条才显示"的原因）。
+  const isInZone = (pointerClientY) =>
+    interactionUtils.isPointerInControlRevealZone({
+      pointerClientY,
+      frameBottom: 800,
+      frameHeight: 700,
+      controlBarTop: 720,
+      controlBarBottom: 800,
+    });
+
+  assert.equal(isInZone(700), true, "控制条上方 100px 处仍应命中");
+  assert.equal(isInZone(659), false, "热区上沿以下不再命中");
+  assert.equal(isInZone(660), true, "热区上沿本身属于热区");
 });
 
 test("treats the pointer over a control bar that sits below the stage as visible", () => {
-  const frameBoxInFlow = { frameBottom: 760 };
+  const frameBoxInFlow = { frameBottom: 760, frameHeight: 660 };
   const barBelowStage = { controlBarTop: 700, controlBarBottom: 760 };
   const isInZone = (pointerClientY) =>
     interactionUtils.isPointerInControlRevealZone({
       pointerClientY,
       ...frameBoxInFlow,
       ...barBelowStage,
-      controlBarHeight: 60,
     });
 
   assert.equal(isInZone(730), true, "指针落在画面下方的控制条上要算命中");
-  assert.equal(isInZone(650), false, "画面中部不能因为控制条在流里就变成热区");
+  assert.equal(isInZone(620), true, "控制条底边紧上方仍在画面底部热区内");
+  assert.equal(isInZone(619), false, "画面中部不能因为控制条在流里就变成热区");
 });
 
 test("rejects unusable geometry instead of revealing controls everywhere", () => {
@@ -121,9 +138,9 @@ test("rejects unusable geometry instead of revealing controls everywhere", () =>
     interactionUtils.isPointerInControlRevealZone({
       pointerClientY: 400,
       frameBottom: Number.NaN,
+      frameHeight: 700,
       controlBarTop: Number.NaN,
       controlBarBottom: Number.NaN,
-      controlBarHeight: Number.NaN,
     }),
     false,
   );

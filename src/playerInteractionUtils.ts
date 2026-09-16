@@ -66,26 +66,38 @@ export function getShortcutConflict(shortcuts: ShortcutMap, action: ShortcutActi
 
 /**
  * 主播放器底部的控制面板默认收起：指针要落到画面底部这一条区域才唤出。
- * 热区上沿 = 画面底边 - max(控制条实测高度, 最小高度) - 余量；控制条高度取展开时的实测值，
- * 取不到（首帧、控制条收起成 5px 的兜底态）时退回最小高度，避免整片画面都算热区。
- * 控制条在隐私模式下走布局流、贴在画面下方，此时热区上沿还要抬到控制条底边，
- * 否则画面最后一行的位置也会唤出控制条。
+ * 热区高度 = clamp(画面高度 × 18%, 最小 140px, 最多 320px)：
+ * 固定的"控制条高度 + 24px"在矮窗口里只剩几十像素，用户得精确指到进度条上才唤得出来，
+ * 所以改成按画面高度成比例；画面很高时再用 320px 封顶，避免整个下半屏都算热区。
+ * 控制条在隐私模式下走布局流、贴在画面下方（条底边明显低于画面底边），此时热区上沿要抬到控制条底边，
+ * 否则画面最后一行的位置也会唤出控制条；控制条是常态的浮层（底边和画面底边重合）时不受这条约束，
+ * 否则热区会被压回控制条自身那条窄带。
  */
-export const controlRevealExtraBottomPx = 24;
-export const controlRevealMinBarHeightPx = 64;
+export const controlRevealMinZoneHeightPx = 140;
+export const controlRevealMaxZoneHeightPx = 320;
+export const controlRevealZoneHeightRatio = 0.18;
+
+export function resolveControlRevealZoneHeight(frameHeight: number) {
+  const safeFrameHeight = Number.isFinite(frameHeight) && frameHeight > 0 ? frameHeight : 0;
+  return clamp(
+    Math.round(safeFrameHeight * controlRevealZoneHeightRatio),
+    controlRevealMinZoneHeightPx,
+    controlRevealMaxZoneHeightPx,
+  );
+}
 
 export function isPointerInControlRevealZone({
   pointerClientY,
   frameBottom,
+  frameHeight,
   controlBarTop,
   controlBarBottom,
-  controlBarHeight,
 }: {
   pointerClientY: number;
   frameBottom: number;
+  frameHeight: number;
   controlBarTop: number;
   controlBarBottom: number;
-  controlBarHeight: number;
 }) {
   if (!Number.isFinite(pointerClientY) || !Number.isFinite(frameBottom)) return false;
 
@@ -94,11 +106,10 @@ export function isPointerInControlRevealZone({
     if (pointerClientY >= controlBarTop && pointerClientY <= controlBarBottom) return true;
   }
 
-  const measuredBarHeight = Number.isFinite(controlBarHeight) && controlBarHeight > 0 ? controlBarHeight : 0;
-  const barHeight = Math.max(measuredBarHeight, controlRevealMinBarHeightPx);
-  // 控制条在流的布局里位于画面下方，这部分不能算进画面底部热区，否则画面最后一行字幕也会唤出控制条。
-  const frameHotZoneTop = frameBottom - barHeight - controlRevealExtraBottomPx;
-  const zoneTop = Number.isFinite(controlBarTop)
+  const frameHotZoneTop = frameBottom - resolveControlRevealZoneHeight(frameHeight);
+  const isBarBelowFrame =
+    Number.isFinite(controlBarBottom) && controlBarBottom > frameBottom;
+  const zoneTop = isBarBelowFrame
     ? Math.max(frameHotZoneTop, controlBarBottom)
     : frameHotZoneTop;
   return pointerClientY >= zoneTop && pointerClientY <= frameBottom;

@@ -2163,7 +2163,13 @@ button {
   padding: 8px 12px 10px;
   border-top: 1px solid transparent;
   background: linear-gradient(180deg, rgba(7, 10, 15, 0), rgba(7, 10, 15, 0.18) 40%, rgba(7, 10, 15, 0.52));
-  transition: min-height 180ms ease, padding 180ms ease, background 180ms ease;
+  transition:
+    min-height 180ms ease,
+    height 180ms ease,
+    padding 180ms ease,
+    background 180ms ease,
+    border-top-color 180ms ease,
+    opacity 200ms ease;
 }
 
 .control-progress-rail {
@@ -2206,9 +2212,20 @@ button {
   z-index: 2;
   border-top-color: rgba(255, 255, 255, 0.08);
   background: linear-gradient(180deg, rgba(7, 10, 15, 0), rgba(7, 10, 15, 0.18) 40%, rgba(7, 10, 15, 0.52));
+}
+
+/* 收起动效要和展开对称：内容跟着高度一起淡出、轻微下沉，不再瞬间消失。
+   展开态的 max-height 要给足余量（窄屏下 control-row 会换行成两行），
+   这样 260px → 0 才是连续收拢；收起的 200ms 里两行还在 DOM 里，
+   所以用 visibility 延迟到动画结束才隐藏，pointer-events 一并关掉，避免淡出过程中误点。 */
+.control-bar > .timeline-row,
+.control-bar > .control-row {
+  max-height: 260px;
   transition:
-    opacity 180ms ease,
-    transform 180ms ease;
+    max-height 200ms ease,
+    opacity 200ms ease,
+    transform 200ms ease,
+    visibility 0s linear 0s;
 }
 
 .player-frame.controls-hidden .control-bar {
@@ -2219,13 +2236,22 @@ button {
   gap: 0;
   background: transparent;
   pointer-events: none;
-  opacity: 1;
-  transform: none;
+  opacity: 0;
 }
 
 .player-frame.controls-hidden .control-bar > .timeline-row,
 .player-frame.controls-hidden .control-bar > .control-row {
-  display: none;
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition:
+    max-height 200ms ease,
+    opacity 200ms ease,
+    transform 200ms ease,
+    visibility 0s linear 200ms;
 }
 
 .player-frame.controls-hidden .control-progress-rail {

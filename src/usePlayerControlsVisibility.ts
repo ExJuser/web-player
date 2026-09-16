@@ -23,31 +23,6 @@ export function usePlayerControlsVisibility({
   const [areControlsVisible, setAreControlsVisible] = useState(true);
   const shouldAutoHideControls = Boolean(currentVideo);
 
-  /**
-   * 控制条收起后高度只剩 5px（.player-frame.controls-hidden 的兜底态），这个值不能拿来算唤出区域，
-   * 否则底部热区会缩到几乎点不到。这里只记展开时的实测高度。
-   */
-  const controlBarExpandedHeightRef = useRef(0);
-
-  useEffect(() => {
-    const bar = controlBarRef.current;
-    if (!bar) return undefined;
-
-    const measureControlBarHeight = () => {
-      if (bar.classList.contains("controls-hidden")) return;
-      const measuredHeight =
-        bar.offsetHeight || Math.round(bar.getBoundingClientRect().height);
-      if (measuredHeight < 40) return;
-      controlBarExpandedHeightRef.current = measuredHeight;
-    };
-
-    measureControlBarHeight();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(measureControlBarHeight);
-    observer.observe(bar);
-    return () => observer.disconnect();
-  }, [controlBarRef, currentVideo?.id]);
-
   const clearControlsHideTimer = useCallback(() => {
     if (!controlsHideTimerRef.current) return;
     window.clearTimeout(controlsHideTimerRef.current);
@@ -103,9 +78,9 @@ export function usePlayerControlsVisibility({
       const isInRevealZone = isPointerInControlRevealZone({
         pointerClientY: event.clientY,
         frameBottom: frameRect.bottom,
+        frameHeight: frameRect.height,
         controlBarTop: barRect?.top ?? Number.NaN,
         controlBarBottom: barRect?.bottom ?? Number.NaN,
-        controlBarHeight: controlBarExpandedHeightRef.current,
       });
       if (isInRevealZone) revealControls();
     },
