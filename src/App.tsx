@@ -3751,6 +3751,7 @@ export default function App() {
 
   const {
     areControlsVisible,
+    handlePlayerPointerMove,
     hideControls,
     keepControlsVisible,
     revealControls,
@@ -3761,6 +3762,8 @@ export default function App() {
     isCinemaMode,
     isFullscreen,
     isPlaying,
+    playerRef,
+    controlBarRef,
   });
 
   const {
@@ -9256,8 +9259,8 @@ export default function App() {
         <div
           className={`player-frame ${isMultiViewOpen ? "multi-view-active" : ""} ${isNonPlayerViewVisible ? "home-hidden" : ""} ${isFullscreen ? "fullscreen" : ""} ${areControlsVisible ? "" : "controls-hidden"}`}
           ref={playerRef}
-          onMouseEnter={revealControls}
-          onMouseMove={revealControls}
+          onMouseEnter={handlePlayerPointerMove}
+          onMouseMove={handlePlayerPointerMove}
           onContextMenu={isMultiViewOpen ? undefined : handlePlayerContextMenu}
           onPointerDownCapture={isMultiViewOpen ? undefined : handlePlayerPointerDown}
           onPointerUpCapture={isMultiViewOpen ? undefined : handlePlayerPointerUp}
