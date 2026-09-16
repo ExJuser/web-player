@@ -130,10 +130,12 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
   });
 
   /**
-   * 悬停槽位：先把时间换算成片段内的比例，再按缩略图半宽夹进舞台，
+   * 悬停槽位：先把"悬停时间占片段的比例"换算成像素，再按缩略图半宽夹进舞台，
    * 让缩略图既跟着鼠标走、又不会在两端被舞台裁掉。
-   * 夹取必须在 JS 里算：`left` 直接吃裸百分数，不在 CSS 的 `clamp()` 里引用自定义属性
-   * （变量替换结果在部分浏览器里会让 `left` 整条失效回落成 `auto`，缩略图就卡在最左侧）。
+   *
+   * 这里直接算最终像素值，不走 `--preview-left` + CSS `clamp()`：
+   * 自定义属性参与 `clamp()`/`calc()` 的替换结果会让整条 `left` 失效回落成 `auto`，
+   * 缩略图就会固定贴在舞台某一侧（实测就是这个问题）。
    */
   const measureStage = useCallback((element: HTMLDivElement | null) => {
     stageObserverRef.current?.disconnect();
@@ -144,13 +146,20 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     observer.observe(element);
     stageObserverRef.current = observer;
   }, []);
-  const previewLeft = useMemo(() => {
+  /** 悬停槽位（像素）：舞台宽度取"实测值优先，state 兜底"，避免首帧还没测到宽度时贴边。 */
+  const resolvePreviewLeft = useCallback((time: number) => {
     if (!activeItem) return 0;
-    const ratio = clampPercent(((timelinePreview.time - activeItem.startTime) / Math.max(0.1, activeItem.endTime - activeItem.startTime)) * 100);
-    if (stageWidth < PREVIEW_HALF_WIDTH * 2 + 12) return ratio;
-    const halfRatio = ((PREVIEW_HALF_WIDTH + 6) / stageWidth) * 100;
-    return Math.max(halfRatio, Math.min(100 - halfRatio, ratio));
-  }, [activeItem, stageWidth, timelinePreview.time]);
+    const width = activeStageRef.current?.clientWidth || stageWidth;
+    const ratio = clampPercent(((time - activeItem.startTime) / Math.max(0.1, activeItem.endTime - activeItem.startTime)) * 100);
+    if (!width || width < PREVIEW_HALF_WIDTH * 2 + 12) return (ratio / 100) * width;
+    const desired = (ratio / 100) * width;
+    const half = Math.min(PREVIEW_HALF_WIDTH, width * 0.45) + 6;
+    return Math.max(half, Math.min(width - half, desired));
+  }, [activeItem, stageWidth]);
+  const previewLeft = useMemo(
+    () => resolvePreviewLeft(timelinePreview.time),
+    [resolvePreviewLeft, timelinePreview.time],
+  );
 
   // 隐藏取帧器的片源跟随当前片段：条目一换就接管，悬停取到的永远是这一段的帧。
   const previewSourceUrlRef = useRef("");
@@ -505,7 +514,6 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
               <div
                 ref={index === activeIndex ? measureStage : undefined}
                 className={`recommendation-feed-stage ${index === activeIndex && timelinePreview.isVisible ? "preview-visible" : ""}`}
-                style={{ "--preview-left": `${previewLeft}%` } as CSSProperties}
               >
                 {Math.abs(index - activeIndex) <= VIDEO_WINDOW_RADIUS ? (
                   <video
@@ -580,7 +588,11 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                   onPointerUp={() => stopTimelineDragPreview()}
                 />
                 {index === activeIndex ? (
-                  <output className="recommendation-feed-preview" aria-hidden="true">
+                  <output
+                    className="recommendation-feed-preview"
+                    style={{ left: `${previewLeft}px` }}
+                    aria-hidden="true"
+                  >
                     <span className="timeline-preview-frame">
                       {timelinePreview.imageUrl ? (
                         <img src={timelinePreview.imageUrl} alt="" draggable={false} />

@@ -28,13 +28,15 @@ test("刷片进度条悬停使用主播放器的缩略图样式", () => {
   assert.match(feedSource, /className="timeline-preview-time"/, "缩略图应带主播放器同款时间条");
 });
 
-test("悬停缩略图的槽位不能依赖 CSS clamp 里的自定义属性", () => {
+test("悬停缩略图的槽位由 JS 给像素值，CSS 不碰自定义属性", () => {
   const start = stylesSource.indexOf(".recommendation-feed-preview {");
   const end = stylesSource.indexOf("}", start);
   assert.ok(start >= 0 && end > start, "应能定位 .recommendation-feed-preview 规则");
   const rule = stylesSource.slice(start, end);
-  // 变量替换结果塞进 clamp 会让 `left` 整条失效回落成 auto（缩略图固定贴最左侧），
-  // 槽位夹取放在 JS 里算，CSS 只吃一个裸百分数。
-  assert.match(rule, /left:\s*var\(--preview-left/, "槽位应由 --preview-left 直接提供");
-  assert.ok(!/clamp\([^)]*--preview-left/.test(rule), "clamp() 内不得引用 --preview-left");
+  // 自定义属性参与 clamp/calc 的替换结果会让整条 left 失效回落成 auto，
+  // 缩略图就固定贴在舞台一侧。槽位改成 JS 算好像素后内联，CSS 只留 0 兜底。
+  assert.ok(!rule.includes("--preview-left"), "CSS 里不应再引用 --preview-left");
+  assert.ok(!/clamp\(/.test(rule.split("left:")[1]?.split(";")[0] ?? ""), "left 不得用 clamp()");
+  assert.match(feedSource, /style=\{\{ left: `\$\{previewLeft\}px` \}\}/, "槽位应以内联像素值提供");
+  assert.match(feedSource, /Math\.max\(half, Math\.min\(width - half, desired\)\)/, "槽位要按半个缩略图宽夹进舞台");
 });

@@ -9095,16 +9095,17 @@ button {
 
 /*
  * 刷片进度条悬停缩略图：与主播放器同一套取帧与样式（框 + 底部时间条）。
- * 槽位 `--preview-left` 由 JS 按舞台实测宽度夹好后给裸百分数——不要把它塞进 CSS 的
- * `clamp()`：变量替换结果会让 `left` 整条失效回落成 `auto`，缩略图就固定卡在最左侧。
+ * 槽位由 JS 按舞台实测宽度算好像素值后内联在元素上（`left: Npx`），
+ * CSS 侧不再用 `--preview-left` + `clamp()`：自定义属性参与 clamp/calc 的替换结果
+ * 会让整条 `left` 失效回落成 `auto`，缩略图就固定贴在舞台某一侧。
  */
 .recommendation-feed-preview {
-  --preview-feed-width: min(230px, calc(100% - 24px));
   position: absolute;
+  /* 兜底：真拿不到像素槽位时才用它，正常情况下内联样式会覆盖。 */
+  left: 0;
   bottom: 26px;
-  left: var(--preview-left, 0%);
   z-index: 3;
-  width: var(--preview-feed-width);
+  width: min(230px, calc(100% - 24px));
   padding: 4px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 6px;
