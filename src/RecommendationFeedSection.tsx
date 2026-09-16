@@ -516,7 +516,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
   return (
     <section className="recommendation-feed" hidden={!active} aria-label={`${modeLabel}刷片推荐流`}>
       <header className="recommendation-feed-header">
-        <button className="recommendation-feed-back" type="button" onClick={onClose} aria-label="返回首页"><ArrowLeft size={20} /></button>
+        <button className="icon-button" type="button" onClick={onClose} title="返回首页" aria-label="返回首页"><ArrowLeft size={18} /></button>
         <div>
           <strong title={activeItem?.title}>{activeItem?.title ?? "刷片"}</strong>
           <span>{modeLabel} · {positionLabel || "正在准备"}</span>
@@ -524,7 +524,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
         <p>
           <span className="recommendation-feed-analysis-state">{analysisState}</span>
           {primaryAnalysisAction ? (
-            <button type="button" className="recommendation-feed-analysis-button is-primary" onClick={primaryAnalysisAction.run}>
+            <button type="button" className="secondary-button is-primary" onClick={primaryAnalysisAction.run}>
               {primaryAnalysisAction.label}
             </button>
           ) : null}
@@ -532,7 +532,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
           {blockedTags.length ? (
             <button
               type="button"
-              className="recommendation-feed-analysis-button"
+              className="secondary-button"
               aria-expanded={isBlockedPanelOpen}
               onClick={() => {
                 setIsBlockedPanelOpen((isOpen) => !isOpen);
@@ -544,7 +544,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
           ) : null}
           <button
             type="button"
-            className="recommendation-feed-analysis-button is-icon"
+            className="icon-button"
             aria-expanded={isAnalysisPanelOpen}
             aria-label="分析状态与失败项"
             title="分析状态与失败项"
@@ -554,10 +554,14 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
             }}
           >⋯</button>
         </p>
-        {/* 隐藏顶栏的代价由这里补上：后台任务（含投屏/画中画会话）与主题切换保持可达。 */}
+        {/* 隐藏顶栏的代价由这里补上：后台任务（含投屏/画中画会话）与主题切换保持可达，且沿用全局控件与分组。 */}
         <div className="recommendation-feed-tools">
-          <BackgroundTasksEntry backgroundTasks={backgroundTasks} />
-          <ThemeToggleButton theme={theme} onToggleTheme={onToggleTheme} />
+          <div className="top-management-tools">
+            <BackgroundTasksEntry backgroundTasks={backgroundTasks} />
+          </div>
+          <div className="top-utility-tools">
+            <ThemeToggleButton theme={theme} onToggleTheme={onToggleTheme} />
+          </div>
         </div>
       </header>
 
@@ -578,22 +582,22 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
           </dl>
           <div className="recommendation-feed-analysis-actions">
             {(analysis?.failed ?? 0) > 0 ? (
-              <button type="button" className="recommendation-feed-analysis-button" onClick={onRetryRecommendationFailures}>立即重试失败项</button>
+              <button type="button" className="secondary-button" onClick={onRetryRecommendationFailures}>立即重试失败项</button>
             ) : null}
             {analysisPaused ? (
-              <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("resume")}>继续分析</button>
+              <button type="button" className="secondary-button" onClick={() => onControlAnalysis("resume")}>继续分析</button>
             ) : analysisHasWork ? (
-              <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("pause")}>暂停分析</button>
+              <button type="button" className="secondary-button" onClick={() => onControlAnalysis("pause")}>暂停分析</button>
             ) : null}
             {analysisHasWork ? (
-              <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("cancel")}>取消分析</button>
+              <button type="button" className="secondary-button" onClick={() => onControlAnalysis("cancel")}>取消分析</button>
             ) : null}
             {canStartUpgrade ? (
-              <button type="button" className="recommendation-feed-analysis-button" onClick={() => onControlAnalysis("upgrade")}>
+              <button type="button" className="secondary-button" onClick={() => onControlAnalysis("upgrade")}>
                 升级全库片段（{analysis?.outdated ?? 0} 部）
               </button>
             ) : null}
-            <button type="button" className="recommendation-feed-analysis-button" onClick={() => setIsAnalysisPanelOpen(false)}>收起</button>
+            <button type="button" className="secondary-button" onClick={() => setIsAnalysisPanelOpen(false)}>收起</button>
           </div>
         </div>
       ) : null}
@@ -610,7 +614,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
             ))}
           </div>
           {blockedTags.length > 1 ? (
-            <button type="button" className="recommendation-feed-analysis-button" onClick={() => onRestoreBlockedTags(blockedTags)}>
+            <button type="button" className="secondary-button" onClick={() => onRestoreBlockedTags(blockedTags)}>
               全部恢复
             </button>
           ) : null}
@@ -620,15 +624,15 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
       {error ? (
         <div className="recommendation-feed-state">
           <strong>推荐流暂时无法加载</strong><span>{error}</span>
-          <button type="button" onClick={() => void loadPage(null, false)}>重新加载</button>
-          <button type="button" onClick={onClose}>返回首页</button>
+          <button type="button" className="primary-button" onClick={() => void loadPage(null, false)}>重新加载</button>
+          <button type="button" className="secondary-button" onClick={onClose}>返回首页</button>
         </div>
       ) : !items.length ? (
         <div className="recommendation-feed-state">
           {isLoading ? <LoaderCircle className="spin-icon" size={30} /> : <Film size={30} />}
           <strong>{isLoading ? "正在挑选片段" : "这个模式还没有影片"}</strong>
           <span>{isLoading ? "先从兜底片段开始，深度分析会在后台继续。" : `请先向${modeLabel}媒体库添加影片。`}</span>
-          {isLoading ? null : <button type="button" onClick={onClose}>返回首页</button>}
+          {isLoading ? null : <button type="button" className="secondary-button" onClick={onClose}>返回首页</button>}
         </div>
       ) : (
         <div
