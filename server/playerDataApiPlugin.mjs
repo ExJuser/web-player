@@ -1252,7 +1252,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           loadEnhancementCapabilities: loadCastEnhancementCapabilities,
           prepareEnhancementShaderPaths,
           loadConfig: loadAppConfig,
-          onPlaybackActivity: () => { lastPlaybackActivityAt = Date.now(); },
+          onPlaybackActivity: (playing) => { reportPlaybackActivity(playing !== false); },
           onEnhancementActivityChange: (active) => {
             enhancementCastActive = active;
             if (active) mediaProcessingTaskManager.pauseForEnhancement();
@@ -1438,10 +1438,24 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     }
     return photoAlbumsScanPromise;
   };
-  // 播放心跳：客户端播放中每 5 秒写一次进度（见 handleTimeUpdate）。刷片全库升级据此让路，
-  // 避免一边看片一边被 2 路 ffmpeg 抢 CPU；窗口取 20 秒，覆盖一次写盘间隔加网络抖动。
+  // 播放心跳：只有"真的在播放"才续期。刷片全库升级据此让路，避免一边看片一边被 2 路 ffmpeg 抢 CPU；
+  // 窗口取 20 秒，覆盖一次上报间隔加网络抖动。
+  //
+  // 心跳来源必须是**显式的播放状态**（进度写入带 `playing`、挂机心跳带 `playing`、服务器端投屏读电视状态），
+  // 不能见到一次进度写入就当成"在播放"：暂停、停止、离开播放器、开多路播放时都会补写一次进度，
+  // 那些写入会把心跳续上，于是用户明明停了片，后台任务卡片还停在"正在播放，全库升级自动让路；停止播放后继续"。
   let lastPlaybackActivityAt = 0;
   const playbackActivityWindowMs = 20_000;
+  const isPlaybackHeartbeatFresh = () => Date.now() - lastPlaybackActivityAt < playbackActivityWindowMs;
+  /**
+   * 记录一次播放状态上报。`playing` 为 false 时立刻清零，并让刷片分析马上继续
+   * （不等 20 秒的让路重试），否则界面会一直挂着"停止播放后继续"却迟迟不见动静。
+   */
+  const reportPlaybackActivity = (playing) => {
+    const wasPlaying = isPlaybackHeartbeatFresh();
+    lastPlaybackActivityAt = playing ? Date.now() : 0;
+    if (wasPlaying !== Boolean(playing)) void recommendationFeed.handlePlaybackActivity(Boolean(playing));
+  };
   const recommendationFeed = createRecommendationFeedService({
     loadConfig: loadAppConfig,
     loadPlayerStore: async (view) => (await getLocalDataStore()).loadPlayerDataStore("global", view),
@@ -1450,7 +1464,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     resolveVideoPath: resolveVideoPathFromConfig,
     runProcess,
     scanMediaRoots: scanMediaRootsOnce,
-    isPlaybackActive: () => Date.now() - lastPlaybackActivityAt < playbackActivityWindowMs,
+    isPlaybackActive: isPlaybackHeartbeatFresh,
     isEnhancementActive: () => enhancementCastActive,
     // 统一后台任务（高能识别、马赛克修复、剪辑拼接）同一时刻只有一个，正在跑就别再开刷片探针。
     isOtherAnalysisRunning: () => mediaProcessingTaskApi.get()?.task?.state === "running",
@@ -1550,7 +1564,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       }
 
       if (url.pathname === "/api/idle/heartbeat" && request.method === "POST") {
-        lastPlaybackActivityAt = Date.now();
+        // 挂机页每 5 秒一次：`playing=0` 表示挂机已暂停/正在准备，退出挂机时也会补一次，
+        // 让全库升级立刻接上（没带参数按"在播放"处理，兼容旧客户端）。
+        reportPlaybackActivity(url.searchParams.get("playing") !== "0");
         sendJson(response, 200, { ok: true });
         return;
       }
@@ -2489,8 +2505,10 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const videoId = decodeURIComponent(progressMatch[1]);
         if (request.method === "PUT") {
           const payload = await parseJsonBody(request);
-          // 播放中每 5 秒一次的心跳，作为"用户正在看片"的信号（刷片全库升级据此让路）。
-          lastPlaybackActivityAt = Date.now();
+          // `playing` 是客户端对"此刻是否真的在播"的显式声明（写进度自带 5 秒一次的心跳）。
+          // 没带这个参数说明这次写入与播放无关（例如批量改写进度）：保持心跳原样，不能顺手续期。
+          const playingParam = url.searchParams.get("playing");
+          if (playingParam !== null) reportPlaybackActivity(playingParam !== "0");
           store.upsertProgress("global", videoId, payload);
           sendJson(response, 200, { ok: true });
           return;

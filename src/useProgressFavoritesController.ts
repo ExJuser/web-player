@@ -19,6 +19,17 @@ type UseProgressFavoritesControllerOptions = {
   videoRef: MutableRefObject<HTMLVideoElement | null>;
 };
 
+type UpdateProgressOptions = {
+  /** 这是"看完了"的收尾写入。 */
+  completed?: boolean;
+  /**
+   * 这次写入时是否真的在播放（服务端就用它当播放心跳，见 `savePlayerProgress`）。
+   * 暂停、播完、离开播放器时补写的进度必须显式报 `false`，否则刷片全库升级会一直以为用户在播放。
+   * 不传表示与播放无关，不改动心跳。
+   */
+  playing?: boolean;
+};
+
 export function useProgressFavoritesController({
   clearedProgressVideoIdsRef,
   currentVideo,
@@ -34,7 +45,8 @@ export function useProgressFavoritesController({
   videoRef,
 }: UseProgressFavoritesControllerOptions) {
   const updateProgress = useCallback(
-    (video: VideoItem, currentTime: number, duration: number, completed?: boolean) => {
+    (video: VideoItem, currentTime: number, duration: number, options: UpdateProgressOptions = {}) => {
+      const completed = options.completed ?? false;
       if (!completed && clearedProgressVideoIdsRef.current.has(video.id)) {
         if (currentTime < 0.5) return;
         clearedProgressVideoIdsRef.current.delete(video.id);
@@ -67,7 +79,7 @@ export function useProgressFavoritesController({
         updateWatchActivity(video, { completedCount: 1 }, progress.updatedAt);
       }
 
-      savePlayerProgress(video.id, progress).catch(() => {
+      savePlayerProgress(video.id, progress, { playing: options.playing }).catch(() => {
         setMessage("无法写入项目数据目录，请确认通过 npm run dev 或 npm run preview 启动。");
       });
     },

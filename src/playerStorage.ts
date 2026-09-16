@@ -1470,8 +1470,21 @@ export async function deleteActorCover(libraryId: string | null, actorId: string
   if (!response.ok) throw new Error(await readApiError(response));
 }
 
-export async function savePlayerProgress(videoId: string, progress: PlaybackProgress) {
-  const response = await fetch(createApiUrl(`progress/${encodeURIComponent(videoId)}`), {
+/**
+ * 写播放进度。
+ *
+ * `options.playing` 同时充当服务端"正在播放"的播放心跳（刷片全库升级据此让路）：
+ * - `true`：这次写入发生在真的播放时（每 5 秒一次的进度落库就是心跳）；
+ * - `false`：暂停、播完、离开播放器时补写的进度，服务端据此立刻收掉心跳；
+ * - 不传：这次写入与播放无关（例如批量改写进度），不改动心跳。
+ */
+export async function savePlayerProgress(
+  videoId: string,
+  progress: PlaybackProgress,
+  options: { playing?: boolean } = {},
+) {
+  const playingQuery = options.playing === true ? "?playing=1" : options.playing === false ? "?playing=0" : "";
+  const response = await fetch(createApiUrl(`progress/${encodeURIComponent(videoId)}${playingQuery}`), {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",

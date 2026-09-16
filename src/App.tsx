@@ -31,7 +31,7 @@ import { resolveTopBarFallbackText } from "./topBarFallbackText";
 import { useCommandPaletteController } from "./useCommandPaletteController";
 import { MultiViewPlayer } from "./MultiViewPlayer";
 import { CastControl } from "./casting/CastControl";
-import { useCastController } from "./casting/useCastController";
+import { isRemotePlaying, useCastController } from "./casting/useCastController";
 import { useCastSessionsMonitor } from "./casting/useCastSessionsMonitor";
 import { detachedCastCommandLabel } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
@@ -587,6 +587,16 @@ type PlaylistArchiveTabState = PlaylistArchiveTab & {
 };
 function isServerPhotoImage(image: PhotoAlbumImage) {
   return Boolean(image.url && !image.file && !image.parentDirectory);
+}
+
+/**
+ * 元素此刻是不是真的在播放。
+ *
+ * 进度落库同时充当服务端"正在播放"的心跳（刷片全库升级据此让路），所以这个判断必须严格：
+ * 暂停、播完、还没开始播都不算，否则用户停了片，后台任务卡片还停在"正在播放，全库升级自动让路"。
+ */
+function isVideoElementPlaying(element: HTMLVideoElement | null | undefined) {
+  return Boolean(element && !element.paused && !element.ended);
 }
 
 export default function App() {
@@ -4320,7 +4330,8 @@ export default function App() {
     const video = videosRef.current.find((item) => item.id === session.videoId);
     if (!video || isPrivacyMode) return;
     const remoteDuration = session.duration || video.duration || 0;
-    updateProgress(video, session.currentTime, remoteDuration);
+    // 投屏时以会话状态为准上报心跳：电视暂停/断开就不能再算"正在播放"。
+    updateProgress(video, session.currentTime, remoteDuration, { playing: isRemotePlaying(session) });
     recordPlaybackProgressForActivity(video, session.currentTime);
     recordPlaybackProgressForStats(video, session.currentTime, remoteDuration);
   }, [isPrivacyMode, recordPlaybackProgressForActivity, recordPlaybackProgressForStats, updateProgress, videosRef]);
@@ -4494,7 +4505,7 @@ export default function App() {
   }, []);
 
   const persistCurrentProgress = useCallback(
-    (completed = false) => {
+    (completed = false, options: { playing?: boolean } = {}) => {
       const element = activeVideoElement();
       if (!currentVideo) return;
       const remoteSession = castController.session?.videoId === currentVideo.id ? castController.session : null;
@@ -4504,7 +4515,12 @@ export default function App() {
         currentVideo,
         remoteSession?.currentTime ?? element?.currentTime ?? 0,
         selectTrustedDuration([remoteSession?.duration, currentVideo.duration, element?.duration, duration]) || 0,
-        completed,
+        {
+          completed,
+          // 心跳必须报"这一刻是否真的在播"：投屏看会话状态，本机看元素。
+          // 调用点大多紧跟着暂停/离开播放器，顺序上要先停画面再走这里（否则会把已经停掉的播放又续成"正在播放"）。
+          playing: options.playing ?? (remoteSession ? isRemotePlaying(remoteSession) : isVideoElementPlaying(element)),
+        },
       );
     },
     [castController.session, clearPendingProgressSave, currentVideo, duration, updateProgress],
@@ -4545,7 +4561,9 @@ export default function App() {
       if (isRenamingCurrentVideo) {
         if (playbackSnapshot) {
           clearPendingProgressSave();
-          updateProgress(video, playbackSnapshot.currentTime, playbackSnapshot.duration);
+          updateProgress(video, playbackSnapshot.currentTime, playbackSnapshot.duration, {
+            playing: playbackSnapshot.shouldResume,
+          });
         }
         pendingRenamePlaybackRestoreRef.current = playbackSnapshot
           ? {
@@ -4852,8 +4870,10 @@ export default function App() {
     const previousRoute = previousNavigationRouteRef.current;
     previousNavigationRouteRef.current = appRoute;
     if (previousRoute.kind !== "player" || appRoute.kind === "player") return;
-    persistCurrentProgress();
+    // 先停画面再落库：进度写入自带播放心跳，顺序反了会把"已经离开播放器"又续成"正在播放"，
+    // 刷片全库升级就会一直让路。
     activeVideoElement()?.pause();
+    persistCurrentProgress();
     cancelAutoNextPrompt();
     resetHoldSpeedState();
     showControls();
@@ -6603,7 +6623,9 @@ export default function App() {
   }, [holdPlaybackRate, isHoldSpeedActive, playbackRate]);
 
   useEffect(() => {
-    const handleBeforeUnload = () => persistCurrentProgress();
+    // 页面即将离开：本机播放肯定结束，落库时显式报"没在播放"，
+    // 别让这次收尾写入把服务端的心跳续上、让全库升级白等一轮。
+    const handleBeforeUnload = () => persistCurrentProgress(false, { playing: false });
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [persistCurrentProgress]);
@@ -7171,6 +7193,8 @@ export default function App() {
           shouldResume: Boolean(element && !element.paused && !element.ended),
         }
       : null;
+    // 先停画面再落库（进度写入自带播放心跳），否则隐私模式这一下会把"已经停了"续成"正在播放"。
+    element?.pause();
     persistCurrentProgress();
     resetHoldSpeedState();
     closeShortcutDialog();
@@ -7179,7 +7203,6 @@ export default function App() {
     setIsPhotoDeletePending(false);
     setIsFolderDialogOpen(false);
     resetTimelinePreview();
-    element?.pause();
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => undefined);
     }
@@ -7705,7 +7728,9 @@ export default function App() {
       saveTimerVideoIdRef.current = null;
       if (activeVideoElement() !== scheduledElement || currentVideoIdRef.current !== scheduledVideo.id) return;
       const scheduledDuration = selectTrustedDuration([scheduledVideo.duration, scheduledElement.duration, nextDuration]) || 0;
-      updateProgress(scheduledVideo, scheduledElement.currentTime, scheduledDuration);
+      updateProgress(scheduledVideo, scheduledElement.currentTime, scheduledDuration, {
+        playing: isVideoElementPlaying(scheduledElement),
+      });
       recordPlaybackProgressForActivity(scheduledVideo, scheduledElement.currentTime);
       recordPlaybackProgressForStats(scheduledVideo, scheduledElement.currentTime, scheduledDuration);
     }, 5000);
@@ -9403,9 +9428,10 @@ export default function App() {
               // 定制小窗里，React 就会去 removeChild 一个已经在小窗 document 里的节点
               // （提交阶段报错 → 没边界就整棵树卸载）。所以先同步收掉小窗，把画面还给主窗口。
               closeDocumentPictureInPictureRef.current();
-              persistCurrentProgress();
+              // 先停画面再落库：进度写入自带播放心跳，顺序反了会被当成"还在播放"。
               videoRef.current?.pause();
               setIsPlaying(false);
+              persistCurrentProgress();
               const currentIndex = currentVideoId
                 ? playlistVideos.findIndex((video) => video.id === currentVideoId)
                 : -1;

@@ -254,12 +254,30 @@ export function useIdleChannelController(active: boolean, mode: HomeMediaMode, o
     if (videoRef.current) videoRef.current.volume = volume;
   }, [volume, current]);
 
+  // 挂机心跳同时是服务端"正在播放"的信号（刷片全库升级据此让路）：只有队列真的在播才算，
+  // 暂停挂机、正在准备、退出挂机都要报 playing=0，否则用户明明停了挂机，后台升级还一直让路。
+  const idlePlaybackStateRef = useRef({ paused: false, phase: "preparing" as Phase });
+  useEffect(() => {
+    idlePlaybackStateRef.current = { paused, phase };
+  }, [paused, phase]);
+
   useEffect(() => {
     if (!active) return;
-    const beat = () => { void fetchLocalJson("/api/idle/heartbeat", { method: "POST" }).catch(() => {}); };
-    beat();
-    const timer = window.setInterval(beat, 5000);
-    return () => clearInterval(timer);
+    const beat = (playing: boolean) => {
+      void fetchLocalJson(`/api/idle/heartbeat?playing=${playing ? "1" : "0"}`, { method: "POST" }).catch(() => {});
+    };
+    const beatCurrentState = () => {
+      const state = idlePlaybackStateRef.current;
+      beat(!state.paused && state.phase === "ready");
+    };
+    beatCurrentState();
+    const timer = window.setInterval(beatCurrentState, 5000);
+    return () => {
+      clearInterval(timer);
+      // 退出挂机/离开页面时补一次"已停止"：不然服务端要等 20 秒窗口过期才接着跑全库升级。
+      // 但还在投屏时不能报停止——电视那边还在播，心跳得留着（逐段路径由服务端自己按电视状态续）。
+      if (!sessionRef.current) beat(false);
+    };
   }, [active]);
 
   useEffect(() => {

@@ -717,7 +717,7 @@ export function createRecommendationFeedService({
   resolveVideoPath,
   runProcess,
   scanMediaRoots,
-  /** 是否正在播放（客户端播放中每 5 秒写一次进度）：全库升级据此让路。 */
+  /** 是否正在播放（客户端/投屏显式上报的播放心跳，见 handlePlaybackActivity）：全库升级据此让路。 */
   isPlaybackActive = () => false,
   /** 普通投屏实时增强独占 GPU：全库升级停在可中断边界，关闭增强后继续。 */
   isEnhancementActive = () => false,
@@ -1541,6 +1541,19 @@ export function createRecommendationFeedService({
         runController?.abort();
         await settleRunningPass();
       } else if (!analysisPaused) {
+        void drainQueue();
+      }
+      return buildStatus();
+    },
+
+    /**
+     * 客户端/投屏报告"开始播放 / 停止播放"。开始播放不用做什么（正在跑的那一部探针跑完就自然让路），
+     * 但**停止播放必须立刻醒队**：让路重试的间隔是 20 秒，光靠它在用户按下暂停后还会干等一轮，
+     * 后台任务卡片上那行"正在播放，全库升级自动让路；停止播放后继续"就会停在原地不动。
+     */
+    async handlePlaybackActivity(active) {
+      if (!active && !analysisPaused) {
+        clearDrainRetry();
         void drainQueue();
       }
       return buildStatus();

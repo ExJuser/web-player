@@ -851,6 +851,59 @@ test("a playback heartbeat only defers the library-wide upgrade, not the current
   assert.equal((await service.getStatus()).outdated, 0, "播放结束后升级应继续跑完");
 });
 
+test("a stopped playback report resumes the library-wide upgrade without waiting for the yield retry", async () => {
+  const videos = Array.from({ length: 3 }, (_unused, index) => ({
+    id: `root:s${index}`,
+    mediaRootId: "root",
+    relativePath: `s${index}.mp4`,
+    name: `s${index}.mp4`,
+    size: 1,
+    lastModified: 1,
+    url: `/media/s${index}.mp4`,
+  }));
+  const recommendationCache = { segments: {}, feedback: {} };
+  const probedPaths = new Set();
+  let isPlaying = true;
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => ({
+      loadRecommendationCache: () => recommendationCache,
+      saveRecommendationSegment: (videoId, segment) => { recommendationCache.segments[videoId] = segment; },
+    }),
+    resolveMediaPath: () => "",
+    resolveVideoPath: (_config, _rootId, relativePath) => relativePath,
+    isPlaybackActive: () => isPlaying,
+    runProcess: async (command, args, options) => {
+      if (command === "ffprobe") {
+        probedPaths.add(args.at(-1));
+        return JSON.stringify({ format: { duration: "1440" }, streams: [{ codec_type: "video" }] });
+      }
+      // 探针要拿到画面样本才算分析成功（没有样本会被判成"解不开"）。
+      options?.onStderr?.(Buffer.from("lavfi.scene_score=0.600000\n"));
+      return "";
+    },
+    scanMediaRoots: async () => ({
+      roots: [{ root: { id: "root", label: "Anime" } }],
+      videos,
+      subtitles: [],
+    }),
+  });
+
+  await service.startLibraryUpgrade({ mode: "anime" });
+  await waitFor(() => false, { attempts: 3, delayMs: 5 });
+  assert.equal(probedPaths.size, 0, "播放中全库升级先让路");
+  assert.equal((await service.getStatus()).yieldReason, "playback");
+
+  // 客户端报"停止播放"（暂停、退出播放器、挂机暂停都会报）：必须立刻接着跑，
+  // 不能干等 20 秒的让路重试——界面那行"停止播放后继续"就是靠这个立刻兑现。
+  isPlaying = false;
+  await service.handlePlaybackActivity(false);
+  await waitFor(() => countAnalyzed(recommendationCache) >= videos.length);
+  assert.equal(countAnalyzed(recommendationCache), videos.length, "停止播放后升级应立刻继续并跑完");
+  assert.equal((await service.getStatus()).yieldReason, "");
+});
+
 test("a video whose probes never produce picture data is failed, not marked analyzed", async () => {
   const video = {
     id: "root:v",

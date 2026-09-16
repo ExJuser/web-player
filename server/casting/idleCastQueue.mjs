@@ -138,7 +138,9 @@ export function createIdleCastQueue({ items, index = 0, now = Date.now, load, pa
   return {
     state,
     async tick(remote) {
-      heartbeat();
+      // 心跳只在"电视真的在播"时续期：暂停、断开、正在准备下一段都不算，
+      // 否则刷片全库升级会一直以为用户在看片（界面停在"正在播放，全库升级自动让路"）而不恢复。
+      heartbeat(remote.state === "casting" && !state.paused);
       const time = now();
       const delta = Math.max(0, (time - lastTickAt) / 1000);
       lastTickAt = time;
