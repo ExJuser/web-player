@@ -1,4 +1,4 @@
-import { ArrowLeft, Film, Heart, LoaderCircle, Play, SkipForward, Star, X } from "lucide-react";
+import { ArrowLeft, Film, Heart, LoaderCircle, Play, SkipForward, Star, Volume2, VolumeX, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
@@ -41,6 +41,15 @@ type RecommendationFeedSectionProps = {
   onRestoreBlockedTags: (tags: string[]) => void;
   /** "这类标签"生效后通知 App：弹一次带"撤销"的提示条。 */
   onTagsDismissed: (tags: string[]) => void;
+  /**
+   * 音量与静音沿用播放器同一份设置（App 持有并落库）：
+   * 刷片只是"不再默认静音"，音量调节本身保留，且与播放器/画中画共用一个音量档。
+   * 这里不直接调播放器的 toggleMute：那个入口在"还没有当前影片"时会空转，而刷片本来就能出声。
+   */
+  volume: number;
+  isMuted: boolean;
+  onVolumeChange: (volume: number) => void;
+  onSetMuted: (muted: boolean) => void;
 };
 
 const MAX_RETAINED_ITEMS = 40;
@@ -66,14 +75,14 @@ export function finishPendingRequest(pending: Set<number>, requestId: number) {
   return pending.size;
 }
 
-export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onClose, onOpenOriginal, blockedTags, onRestoreBlockedTags, onTagsDismissed }: RecommendationFeedSectionProps) {
+export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onClose, onOpenOriginal, blockedTags, onRestoreBlockedTags, onTagsDismissed, volume, isMuted, onVolumeChange, onSetMuted }: RecommendationFeedSectionProps) {
   const [isBlockedPanelOpen, setIsBlockedPanelOpen] = useState(false);
   const [items, setItems] = useState<RecommendationFeedItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
-  // 刷片按默认出声播放：不再有"默认静音"这一档，音量条与静音按钮一并去掉。
+  // 只删了"默认静音"这条规格：默认按播放器音量出声，音量条与 M 快捷键照旧保留。
   const [playbackRate, setPlaybackRate] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [analysisQueued, setAnalysisQueued] = useState(0);
@@ -258,6 +267,8 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     videoRefs.current.forEach((video, id) => {
       const shouldPlay = active && id === activeItem?.id;
       video.playbackRate = playbackRate;
+      video.volume = volume;
+      video.muted = isMuted;
       if (shouldPlay) {
         if (video.readyState >= HTMLMediaElement.HAVE_METADATA && activeItem && (video.currentTime < activeItem.startTime || video.currentTime >= activeItem.endTime)) {
           video.currentTime = activeItem.startTime;
@@ -267,7 +278,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
         video.pause();
       }
     });
-  }, [active, activeItem, playbackRate]);
+  }, [active, activeItem, isMuted, playbackRate, volume]);
 
   useEffect(() => {
     if (!active || !nextCursor || activeIndex < items.length - 3 || isLoading) return;
@@ -305,6 +316,13 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     setPlaybackRate((current) => getNextPlaybackRate(current, rates));
   }, []);
 
+  const toggleMute = useCallback(() => {
+    const nextMuted = !isMuted;
+    // 取消静音时若音量恰好是 0，先给回默认音量，否则"开启声音"之后仍然没声音。
+    if (!nextMuted && volume === 0) onVolumeChange(0.8);
+    onSetMuted(nextMuted);
+  }, [isMuted, onSetMuted, onVolumeChange, volume]);
+
   const togglePlayActive = useCallback(() => {
     if (!activeItem) return;
     const video = videoRefs.current.get(activeItem.id);
@@ -331,13 +349,15 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
         if (target?.tagName === "BUTTON") return;
         event.preventDefault();
         togglePlayActive();
+      } else if (event.key === "m" || event.key === "M") {
+        toggleMute();
       } else if (event.key === "s" || event.key === "S") {
         cyclePlaybackRate();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [active, activeIndex, cyclePlaybackRate, moveTo, togglePlayActive]);
+  }, [active, activeIndex, cyclePlaybackRate, moveTo, toggleMute, togglePlayActive]);
 
   const progress = activeItem
     ? Math.max(0, Math.min(1, (currentTime - activeItem.startTime) / Math.max(1, activeItem.endTime - activeItem.startTime)))
@@ -625,7 +645,30 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                         {playbackRateOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                       </select>
                     </div>
+                    <button
+                      type="button"
+                      aria-pressed={isMuted}
+                      onClick={toggleMute}
+                    >
+                      {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}{isMuted ? "开启声音" : "静音"}
+                    </button>
                   </div>
+                  <label className="recommendation-feed-volume">
+                    <Volume2 size={17} aria-hidden="true" />
+                    <input
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      value={volume}
+                      aria-label="刷片音量"
+                      onChange={(event) => {
+                        const nextVolume = Number(event.currentTarget.value);
+                        if (Number.isFinite(nextVolume)) onVolumeChange(nextVolume);
+                      }}
+                    />
+                    <span>{Math.round(volume * 100)}%</span>
+                  </label>
                   <button
                     type="button"
                     className="recommendation-feed-next"
@@ -659,7 +702,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
                     </div>
                   ) : null}
                 </div>
-                <p className="recommendation-feed-shortcuts">↑/↓ 切换 · 空格 播放/暂停 · S 倍速 · 进度条悬停看缩略图</p>
+                <p className="recommendation-feed-shortcuts">↑/↓ 切换 · 空格 播放/暂停 · M 静音 · S 倍速 · 进度条悬停看缩略图</p>
               </aside>
             </article>
           ))}

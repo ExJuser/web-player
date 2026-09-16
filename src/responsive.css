@@ -722,7 +722,8 @@ button,
   }
 
   .recommendation-feed-actions button,
-  .recommendation-feed-rate {
+  .recommendation-feed-rate,
+  .recommendation-feed-volume {
     min-height: 42px;
   }
 }
@@ -760,7 +761,8 @@ button,
   }
 
   .recommendation-feed-actions button,
-  .recommendation-feed-rate {
+  .recommendation-feed-rate,
+  .recommendation-feed-volume {
     min-height: 40px;
     font-size: 11px;
   }

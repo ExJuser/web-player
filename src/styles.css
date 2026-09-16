@@ -698,7 +698,8 @@ button {
 
 .recommendation-feed-actions button,
 .recommendation-feed-state button,
-.recommendation-feed-rate {
+.recommendation-feed-rate,
+.recommendation-feed-volume {
   display: flex;
   min-width: 0;
   min-height: 38px;
@@ -712,6 +713,26 @@ button {
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* 刷片音量条：与相邻按钮同规格；刷片不再默认静音，但音量调节保留并与播放器共用一档。 */
+.recommendation-feed-volume {
+  padding: 0 9px;
+  cursor: default;
+}
+
+.recommendation-feed-volume input {
+  width: 100%;
+  min-width: 48px;
+  accent-color: var(--feed-cue);
+}
+
+.recommendation-feed-volume span {
+  min-width: 32px;
+  color: var(--feed-muted);
+  font-family: var(--font-data);
+  font-size: 10px;
+  text-align: right;
 }
 
 /* 刷片倍速：与收藏按钮同规格的控件，原生 select 收起态也要显式给底色（深/浅主题都覆盖）。 */
@@ -866,10 +887,12 @@ button {
 .app-shell.theme-light .recommendation-feed-state button,
 .app-shell.theme-light .recommendation-feed-header p .recommendation-feed-analysis-button,
 .app-shell.theme-light .recommendation-feed-rate,
+.app-shell.theme-light .recommendation-feed-volume,
 :root[data-theme="light"] .recommendation-feed-actions button,
 :root[data-theme="light"] .recommendation-feed-state button,
 :root[data-theme="light"] .recommendation-feed-header p .recommendation-feed-analysis-button,
-:root[data-theme="light"] .recommendation-feed-rate {
+:root[data-theme="light"] .recommendation-feed-rate,
+:root[data-theme="light"] .recommendation-feed-volume {
   border-color: rgba(23, 33, 42, 0.14);
   background: #e9eeee;
   color: #17212a;

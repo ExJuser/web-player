@@ -5,11 +5,14 @@ import test from "node:test";
 const feedSource = await readFile(new URL("../src/RecommendationFeedSection.tsx", import.meta.url), "utf8");
 const stylesSource = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
 
-test("刷片推荐流不再有默认静音规格", () => {
-  // 默认静音是一次明确的规格删除：既不能把 muted 重新挂回卡片视频，也不能留静音/音量控件。
-  assert.ok(!/<video[\s\S]*?\bmuted=/.test(feedSource), "刷片卡片视频不应再带 muted 属性");
-  assert.ok(!feedSource.includes("isMuted"), "刷片不应再持有静音状态");
-  assert.ok(!feedSource.includes("recommendation-feed-volume"), "刷片不应再有音量条");
+test("刷片推荐流不再默认静音，但保留音量调节", () => {
+  // 只删"默认静音"这一条规格：卡片视频不再写死 `muted`，但音量条、静音按钮与 M 快捷键都还在。
+  assert.ok(!/\bmuted={true}/.test(feedSource), "刷片不应再写死静音");
+  assert.match(feedSource, /video\.muted = isMuted;/, "静音应跟随共享设置而不是固定值");
+  assert.match(feedSource, /className="recommendation-feed-volume"/, "音量条必须保留");
+  assert.match(feedSource, /aria-label="刷片音量"/, "音量条要带可读的无障碍名称");
+  assert.match(feedSource, /onSetMuted/, "静音按钮应驱动共享的静音设置");
+  assert.match(feedSource, /event\.key === "m" \|\| event\.key === "M"/, "M 快捷键要继续能切静音");
 });
 
 test("刷片推荐流支持倍速播放", () => {

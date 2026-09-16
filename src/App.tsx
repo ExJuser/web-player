@@ -8922,6 +8922,10 @@ export default function App() {
               blockedTags={blockedRecommendationTags}
               onRestoreBlockedTags={restoreBlockedTags}
               onTagsDismissed={handleTagsDismissed}
+              volume={volume}
+              isMuted={isMuted}
+              onVolumeChange={changeVolume}
+              onSetMuted={setMuted}
             />
           </LazyFeatureBoundary>
         ) : null}
