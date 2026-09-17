@@ -184,7 +184,7 @@ export async function buildCleanupBrowse({
   });
   const configuredRootIdSet = new Set(roots.map((root) => root.id));
   const requestedRootIds = new Set((Array.isArray(filterRootIds) ? filterRootIds : []).filter((id) => configuredRootIdSet.has(id)));
-  const shouldApplyRootFilter = !selectedRoot && (view === "list" || Boolean(normalizeCleanupQuery(query))) && requestedRootIds.size > 0;
+  const shouldApplyRootFilter = !selectedRoot && requestedRootIds.size > 0;
   const activeRoots = selectedRoot
     ? localRoots.filter((root) => root.id === rootId)
     : shouldApplyRootFilter ? localRoots.filter((root) => requestedRootIds.has(root.id)) : localRoots;
@@ -250,7 +250,10 @@ export async function buildCleanupBrowse({
 
   let nodes;
   if (!selectedRoot && view === "folders" && !normalizedQuery) {
-    nodes = roots.map((root) => {
+    const visibleRoots = shouldApplyRootFilter
+      ? roots.filter((root) => requestedRootIds.has(root.id))
+      : roots;
+    nodes = visibleRoots.map((root) => {
       const rootItems = itemsByRoot.get(root.id) ?? [];
       const rootHasIssues = issueRootIds.has(root.id);
       const hasLocalPath = Boolean(rootPaths.get(root.id)) && path.isAbsolute(rootPaths.get(root.id));

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { buildCleanupInventory, createCleanupDownloadStateResolver, isEntryInActiveDownload, shouldRejectCleanupSelection } from "../server/libraryCleanup.mjs";
+import { buildCleanupBrowse, buildCleanupInventory, createCleanupDownloadStateResolver, isEntryInActiveDownload, shouldRejectCleanupSelection } from "../server/libraryCleanup.mjs";
 import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
 
 function createStore(root) {
@@ -138,6 +138,36 @@ test("清单带上媒体库的本机路径，复制路径才能给出完整路�
   assert.equal(byId.get("local").serverPath, mediaRootPath);
   // browser 源媒体库的本机路径在 localPath 上：客户端拿到的必须是它，否则拼不出完整路径。
   assert.equal(byId.get("browser").serverPath, mediaRootPath);
+});
+
+test("文件夹视图按选中的媒体库筛选根节点", async (t) => {
+  const { store, mediaRootPath } = await createFixture(t, {
+    roots: ["a", "b"],
+    entriesByRoot: {
+      a: [outOfLibraryEntry("a.rar", 10, "archive")],
+      b: [outOfLibraryEntry("b.rar", 20, "archive")],
+    },
+  });
+  const config = {
+    media: {
+      roots: [
+        { id: "a", label: "A", path: mediaRootPath, source: "local" },
+        { id: "b", label: "B", path: mediaRootPath, source: "local" },
+      ],
+    },
+  };
+
+  const browse = await buildCleanupBrowse({
+    config,
+    store,
+    downloadState: { readable: true, activePaths: [], rootPathById: new Map() },
+    filterRootIds: ["b"],
+    view: "folders",
+  });
+
+  assert.deepEqual(browse.nodes.map((node) => node.rootId), ["b"]);
+  assert.equal(browse.scopeSummary.matchedCount, 1);
+  assert.deepEqual(browse.facets.byRoot.map((root) => root.rootId), ["a", "b"], "筛选导航仍需列出全部媒体库");
 });
 
 test("下载监控可读时只禁用命中活动任务的临时文件", async (t) => {
