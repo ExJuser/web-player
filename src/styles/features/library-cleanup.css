@@ -139,7 +139,7 @@
 
 .library-cleanup-browser-row {
   display: grid;
-  grid-template-columns: 44px minmax(240px, 1fr) auto minmax(78px, auto) minmax(128px, auto);
+  grid-template-columns: 44px minmax(240px, 1fr) auto minmax(78px, auto) minmax(128px, auto) auto;
   gap: 12px;
   align-items: center;
   height: 62px;

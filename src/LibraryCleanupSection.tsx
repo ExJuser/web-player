@@ -373,6 +373,7 @@ export function LibraryCleanupSection({
                 actions.setPreviewItem(item);
                 setPreviewZoomRequest((previous) => previous + 1);
               }}
+              onRevealInFolder={(item) => { void actions.revealInFolder(item); }}
               onLoadMore={actions.loadNextPage}
             /> : <LibraryCleanupList
               items={browse ? browserFileItems : items}

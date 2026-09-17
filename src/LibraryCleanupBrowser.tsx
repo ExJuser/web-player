@@ -23,6 +23,7 @@ type Props = {
   onToggleItem: (item: CleanupItem, selected: boolean) => void;
   onPreview: (item: CleanupItem) => void;
   onZoomPreview: (item: CleanupItem) => void;
+  onRevealInFolder: (item: CleanupItem) => void;
   onLoadMore: () => void;
 };
 
@@ -98,7 +99,12 @@ export function LibraryCleanupBrowser(props: Props) {
                 if (event.detail === 1) props.onPreview(node);
               }}
               onDoubleClick={(event) => {
-                if (!node.previewable || isFileRowControlTarget(event.target)) return;
+                if (isFileRowControlTarget(event.target)) return;
+                if (node.entryKind === "directory") {
+                  props.onRevealInFolder(node);
+                  return;
+                }
+                if (!node.previewable) return;
                 props.onZoomPreview(node);
               }}
             >
@@ -110,6 +116,18 @@ export function LibraryCleanupBrowser(props: Props) {
               <span className={`library-cleanup-badge library-cleanup-badge-${node.category}`}>{cleanupCategoryLabel(node.category)}</span>
               <span>{node.entryKind === "directory" ? "空文件夹" : formatCleanupBytes(node.size)}</span>
               <span>{formatCleanupTimestamp(node.lastModified)}</span>
+              {node.entryKind === "directory" ? (
+                <span className="library-cleanup-row-actions">
+                  <button
+                    className="text-button library-cleanup-reveal-button"
+                    type="button"
+                    title={`在文件管理器中打开空文件夹：${node.relativePath}`}
+                    onClick={() => props.onRevealInFolder(node)}
+                  >
+                    打开
+                  </button>
+                </span>
+              ) : null}
             </div>
           );
         })}

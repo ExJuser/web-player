@@ -190,7 +190,10 @@ test("清单行的预览与选择按点击区域分开，双击打开放大预�
   // 文件夹投影里的直属文件也必须遵守同一套分区点击语义。
   assert.match(browserSource, /onClick=\{\(event\) => \{[\s\S]{0,240}if \(event\.detail === 1\) props\.onPreview\(node\)/);
   assert.doesNotMatch(browserSource, /onClick=\{\(event\) => \{[\s\S]{0,320}props\.onToggleItem\(node, !selected\)/);
-  assert.match(browserSource, /onDoubleClick=\{\(event\) => \{[\s\S]{0,240}props\.onZoomPreview\(node\)/);
+  assert.match(browserSource, /onDoubleClick=\{\(event\) => \{[\s\S]{0,480}props\.onZoomPreview\(node\)/);
+  assert.match(browserSource, /node\.entryKind === "directory"[\s\S]{0,160}props\.onRevealInFolder\(node\)/, "空文件夹双击应直接打开目录");
+  assert.match(browserSource, /className="text-button library-cleanup-reveal-button"[\s\S]{0,240}props\.onRevealInFolder\(node\)/, "空文件夹行应有明确的打开按钮");
+  assert.match(sectionSource, /<LibraryCleanupBrowser[\s\S]{0,1200}onRevealInFolder=\{\(item\) => \{ void actions\.revealInFolder\(item\); \}\}/, "文件夹视图应接入现有打开目录动作");
   assert.doesNotMatch(browserSource, /className="library-cleanup-folder-link"[^>]*onClick=\{\(\) => props\.onPreview\(node\)\}/);
   assert.match(sectionSource, /zoomRequest=\{previewZoomRequest\}/);
   assert.match(previewSource, /if \(zoomRequest === handledZoomRequestRef\.current\) return;/, "之后的普通单击不能因为曾经放大过而重新打开浮层");
