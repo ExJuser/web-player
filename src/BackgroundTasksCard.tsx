@@ -313,8 +313,8 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
   if (libraryCleanup) {
     rows.unshift({
       id: "library-cleanup",
-      title: "库外文件清理",
-      kind: "库外文件",
+      title: "媒体库清理",
+      kind: "待清理项",
       state: libraryCleanup.phase === "paused" ? "paused" : libraryCleanup.phase === "failed" ? "failed" : "downloading",
       status: libraryCleanup.statusText,
       meta: libraryCleanup.meta,

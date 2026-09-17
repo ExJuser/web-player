@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Film, FolderOpen, Maximize2, TriangleAlert, X } from "lucide-react";
+import { Copy, Film, Folder, FolderOpen, Maximize2, TriangleAlert, X } from "lucide-react";
 
 import { ModalDialog } from "./ModalDialog";
 import { fetchLocalJson } from "./localApiClient";
@@ -77,7 +77,7 @@ export function LibraryCleanupPreview({ item, zoomRequest, absolutePath, onCopyP
       setIsProbing(false);
       return undefined;
     }
-    const previewKind = getCleanupPreviewKind({ name: item.name });
+    const previewKind = item.entryKind === "directory" ? null : getCleanupPreviewKind({ name: item.name });
     // 普通图片是磁盘直读，不需要占位；TIFF 要走服务端转码，先摆一块「正在转换」。
     setIsImageLoading(previewKind === "image-transcode");
     if (previewKind !== "video") {
@@ -116,15 +116,16 @@ export function LibraryCleanupPreview({ item, zoomRequest, absolutePath, onCopyP
       <aside className="library-cleanup-preview" aria-label="预览">
         <div className="library-cleanup-preview-empty">
           <Film size={28} aria-hidden="true" />
-          <strong>点击左侧清单里的文件即可在这里预览</strong>
-          <span>支持媒体库白名单内的视频、常见图片和 TIFF（TIFF 由服务端转成 PNG）；其他文件只提供复制路径。</span>
+          <strong>点击左侧清单里的条目即可在这里查看</strong>
+          <span>文件可按格式预览；空文件夹会显示路径和扫描状态。</span>
         </div>
       </aside>
     );
   }
 
   const usablePlayability = isUsableCachedPlayability(playability) ? playability : null;
-  const previewKind = getCleanupPreviewKind({ name: item.name });
+  const isDirectory = item.entryKind === "directory";
+  const previewKind = isDirectory ? null : getCleanupPreviewKind({ name: item.name });
   const isUndemuxable = usablePlayability?.containerUndemuxable === true;
   const isUnsupported = usablePlayability?.status === "unsupported";
   const canRemux = usablePlayability?.canRemux === true;
@@ -184,7 +185,13 @@ export function LibraryCleanupPreview({ item, zoomRequest, absolutePath, onCopyP
           />
         ) : (
           <div className="library-cleanup-preview-notice" role="status">
-            {isProbing ? (
+            {isDirectory ? (
+              <>
+                <Folder size={28} aria-hidden="true" />
+                <span>扫描时这个文件夹为空。</span>
+                <span className="library-cleanup-preview-hint">删除前会再次检查；如果已经出现新内容，清理会自动跳过。</span>
+              </>
+            ) : isProbing ? (
               <span>正在探测这个文件能不能在浏览器里播放…</span>
             ) : probeError ? (
               <>
@@ -234,7 +241,7 @@ export function LibraryCleanupPreview({ item, zoomRequest, absolutePath, onCopyP
         )}
       </div>
       <dl className="library-cleanup-preview-meta">
-        <div><dt>大小</dt><dd>{formatCleanupBytes(item.size)}</dd></div>
+        <div><dt>大小</dt><dd>{isDirectory ? "空文件夹" : formatCleanupBytes(item.size)}</dd></div>
         <div><dt>修改时间</dt><dd>{formatCleanupTimestamp(item.lastModified)}</dd></div>
         <div>
           <dt>完整路径</dt>
@@ -276,7 +283,7 @@ export function LibraryCleanupPreview({ item, zoomRequest, absolutePath, onCopyP
         </div>
       </div>
       <p className="library-cleanup-preview-footnote">
-        预览不会写播放进度、不进播放队列、也不写刷片曝光。
+        {isDirectory ? "只会删除仍为空的文件夹，不会递归删除其中内容。" : "预览不会写播放进度、不进播放队列、也不写刷片曝光。"}
       </p>
 
       {/* 放大预览：右侧一列再宽也有限，整屏浮层里按原比例显示，图片能看细节、视频能正常播放。 */}

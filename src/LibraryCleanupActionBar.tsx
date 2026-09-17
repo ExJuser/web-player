@@ -157,11 +157,11 @@ export function LibraryCleanupActionBar({
                   className="danger-button"
                   type="button"
                   disabled={!canDelete}
-                  title={deleteDisabledReason ?? "永久删除选中的库外文件"}
+                  title={deleteDisabledReason ?? "永久删除选中的媒体库待清理项"}
                   onClick={onOpenConfirm}
                 >
                   <Trash2 size={16} />
-                  删除选中文件
+                  删除选中项
                 </button>
               </div>
             </div>

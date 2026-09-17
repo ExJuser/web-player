@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, rm, stat, writeFile, lstat, realpath } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, rmdir, stat, writeFile, lstat, realpath } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
@@ -1450,7 +1450,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         realpath,
       });
     },
-    removeFile: (filePath) => rm(filePath, { force: false }),
+    removeFile: (filePath, entry) => entry?.entryKind === "directory"
+      ? rmdir(filePath)
+      : rm(filePath, { force: false }),
     onEntryRemoved: async (entry) => {
       const store = await getLocalDataStore();
       store.deleteMediaScanEntry(entry.rootId, entry.relativePath);
@@ -1957,6 +1959,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
             size: item.size,
             lastModified: item.lastModified,
             category: item.category,
+            entryKind: item.entryKind,
           })),
           summary,
         });

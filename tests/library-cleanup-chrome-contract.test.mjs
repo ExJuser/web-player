@@ -109,8 +109,8 @@ test("动作条高度与「选了几个」无关：摘要第二行永远在、�
 
 test("清理完成通知走全局提示条，页面只留「失败 / 已消失」的详情面板", () => {
   // 完成汇总由 App 交给全局提示条（和「已加载全局媒体库…」同一个组件），取消也要说清楚。
-  assert.match(appSource, /库外文件清理完成/);
-  assert.match(appSource, /库外文件清理已取消/);
+  assert.match(appSource, /媒体库清理完成/);
+  assert.match(appSource, /媒体库清理已取消/);
   assert.match(appSource, /result\.failed > 0 \? "warning" : "info"/, "有失败项时用告警色，能多留一会儿");
 
   // 页面里的结果面板只在有失败项或有「已消失」时才出现，普通成功不再多弹一张卡。
@@ -167,7 +167,7 @@ test("首屏还没有清单时布局不塌：主区写死第二列，空态说�
   // 「正在加载」不能显示成「当前筛选条件下没有库外文件」（那是两句不同的话）。
   assert.match(sectionSource, /isLoading=\{isLoading\}/);
   assert.match(sectionSource, /!inventory && isLoading \? \(/);
-  assert.match(listSource, /isLoading \? "正在加载清单…" : "当前筛选条件下没有库外文件。"/);
+  assert.match(listSource, /isLoading \? "正在加载清单…" : "当前筛选条件下没有待清理项。"/);
 });
 
 test("清单行的预览与选择按点击区域分开，双击打开放大预览", () => {

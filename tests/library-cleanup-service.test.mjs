@@ -98,7 +98,8 @@ test("清单按类别聚合、逐行标出可试看与试看不可用的项", as
   assert.equal(category.label, "影片周边");
   assert.ok(category.note.length > 0);
   assert.equal(category.count, 1);
-  assert.equal(inventory.summary.byCategory.length, 12, "12 个类别即使为 0 也要列出来");
+  assert.equal(inventory.summary.byCategory.length, 13, "13 个类别即使为 0 也要列出来");
+  assert.equal(inventory.summary.byCategory.find((item) => item.id === "empty-directory").count, 0);
   assert.equal(inventory.summary.byCategory.find((item) => item.id === "archive").count, 0);
 });
 

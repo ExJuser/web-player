@@ -347,7 +347,7 @@ export function useLibraryCleanupPage(options: {
         setProgress(claimed);
         updateCleanupTask({
           phase: state.status,
-          statusText: state.status === "paused" ? "清理已暂停" : "正在删除库外文件",
+          statusText: state.status === "paused" ? "清理已暂停" : "正在清理媒体库",
           taskId: state.taskId ?? null,
           progress: claimed,
         });
@@ -642,7 +642,7 @@ export function useLibraryCleanupPage(options: {
   const runDeletion = useCallback(async (confirmationId: string) => {
     setPhase("running");
     setProgress(null);
-    updateCleanupTask({ phase: "running", statusText: "正在删除库外文件", progress: null, result: null, error: null });
+    updateCleanupTask({ phase: "running", statusText: "正在清理媒体库", progress: null, result: null, error: null });
     let streamError: string | null = null;
     await new Promise<void>((resolve) => {
       void readLocalApiStream<CleanupStreamEvent>(
@@ -670,7 +670,7 @@ export function useLibraryCleanupPage(options: {
               break;
             case "resumed":
               setPhase("running");
-              updateCleanupTask({ phase: "running", statusText: "正在删除库外文件" });
+              updateCleanupTask({ phase: "running", statusText: "正在清理媒体库" });
               break;
             case "done":
               resolve();
@@ -698,7 +698,7 @@ export function useLibraryCleanupPage(options: {
       if (state?.status === "running") {
         // 只是订阅断了（页面切换、网络抖动）：任务还在跑，交给后台任务入口看，不报成失败。
         setPhase("running");
-        updateCleanupTask({ phase: "running", statusText: "正在删除库外文件", error: null });
+        updateCleanupTask({ phase: "running", statusText: "正在清理媒体库", error: null });
         return null;
       }
       setPhase("failed");
@@ -774,7 +774,7 @@ export function useLibraryCleanupPage(options: {
     try {
       await fetchLocalJson("/api/media-roots/cleanup-task/resume", { method: "POST", body: JSON.stringify({}) });
       setPhase("running");
-      updateCleanupTask({ phase: "running", statusText: "正在删除库外文件" });
+      updateCleanupTask({ phase: "running", statusText: "正在清理媒体库" });
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "继续失败。");
     }

@@ -4,7 +4,7 @@
 // 清单建立在 media_scan_entries 的逐文件行上（entry_type = 'out-of-library'），
 // 不读目录级计数——那套计数曾经把子目录算进父目录，数字本身就是假的。
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, realpath } from "node:fs/promises";
+import { lstat, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -96,7 +96,7 @@ function decorateCleanupItem(item, downloadState) {
     selectable: blockedReason === null,
     blockedReason,
     activeDownload,
-    previewable: canPreviewCleanupEntry({ name: item.name }),
+    previewable: item.entryKind !== "directory" && canPreviewCleanupEntry({ name: item.name }),
   };
 }
 
@@ -911,8 +911,9 @@ export async function verifyCleanupEntry({
   if (linkStat.isSymbolicLink()) {
     return { ok: false, status: "failed", reason: "SYMLINK", message: "这是一个符号链接，清理不会删除链接本身。" };
   }
-  if (!linkStat.isFile()) {
-    return { ok: false, status: "failed", reason: "NOT_A_FILE", message: "这不是普通文件，已跳过。" };
+  const isDirectoryEntry = entry?.entryKind === "directory" || entry?.category === "empty-directory";
+  if (isDirectoryEntry ? !linkStat.isDirectory() : !linkStat.isFile()) {
+    return { ok: false, status: "failed", reason: isDirectoryEntry ? "TYPE_CHANGED" : "NOT_A_FILE", message: isDirectoryEntry ? "目标已经不是文件夹，已跳过。" : "这不是普通文件，已跳过。" };
   }
 
   let realTarget;
@@ -932,6 +933,22 @@ export async function verifyCleanupEntry({
 
   const size = Number(linkStat.size) || 0;
   const mtime = Math.round(linkStat.mtimeMs);
+  if (isDirectoryEntry) {
+    let children;
+    try {
+      children = await readdir(realTarget);
+    } catch (error) {
+      return { ok: false, status: "failed", reason: error?.code || "EUNKNOWN", message: error instanceof Error ? error.message : "无法检查文件夹内容。" };
+    }
+    if (children.length > 0) {
+      return { ok: false, status: "changed", reason: "DIRECTORY_NOT_EMPTY", message: "文件夹已经有内容，请重新扫描后再确认。" };
+    }
+    if (Number(entry.lastModified) !== mtime) {
+      return { ok: false, status: "changed", reason: "IDENTITY_CHANGED", message: "文件夹在扫描之后发生了变化，请重新扫描后再确认。" };
+    }
+    return { ok: true, absolutePath: target, realPath: realTarget, size: 0, mtime, category: "empty-directory", entryKind: "directory" };
+  }
+
   if (Number(entry.size) !== size || Number(entry.lastModified) !== mtime) {
     return { ok: false, status: "changed", reason: "IDENTITY_CHANGED", message: "文件在扫描之后发生了变化，请重新扫描后再确认。" };
   }
@@ -971,6 +988,10 @@ export async function revealCleanupEntry({ root, relativePath, ...options } = {}
   const resolved = resolveCleanupEntryPath(root, relativePath);
   if (!resolved.ok) return resolved;
   try {
+    const targetInfo = await lstat(resolved.target);
+    if (targetInfo.isDirectory()) {
+      return openCleanupDirectory({ root, directory: resolved.normalizedRelativePath, ...options });
+    }
     const revealed = await revealMediaPathInFileManager({
       rootPath: resolved.resolvedRoot,
       relativePath: resolved.normalizedRelativePath,
@@ -986,7 +1007,9 @@ export async function revealCleanupEntry({ root, relativePath, ...options } = {}
     return {
       ok: false,
       code,
-      message: error instanceof Error ? error.message : "无法打开所在文件夹。",
+      message: code === "TARGET_MISSING"
+        ? "这个条目已经不在磁盘上，无法打开所在文件夹。"
+        : error instanceof Error ? error.message : "无法打开所在文件夹。",
     };
   }
 }

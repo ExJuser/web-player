@@ -2344,6 +2344,7 @@ export class LocalDataSqliteStore {
         lastModified: Number(row.mtime) || 0,
         category: typeof record.category === "string" ? record.category : "other",
         selectionRisk: typeof record.selectionRisk === "string" ? record.selectionRisk : "medium",
+        entryKind: record.entryKind === "directory" ? "directory" : "file",
       };
     });
 
@@ -2448,6 +2449,7 @@ export class LocalDataSqliteStore {
         lastModified: Number(row.mtime) || 0,
         category: typeof record.category === "string" ? record.category : "other",
         selectionRisk: typeof record.selectionRisk === "string" ? record.selectionRisk : "medium",
+        entryKind: record.entryKind === "directory" ? "directory" : "file",
       };
     });
   }
@@ -2503,6 +2505,7 @@ export class LocalDataSqliteStore {
       lastModified: Number(row.mtime) || 0,
       category: typeof record.category === "string" ? record.category : "other",
       selectionRisk: typeof record.selectionRisk === "string" ? record.selectionRisk : "medium",
+      entryKind: record.entryKind === "directory" ? "directory" : "file",
     };
   }
 

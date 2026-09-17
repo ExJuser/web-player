@@ -28,6 +28,7 @@ const fileOperationConcurrency = Math.min(8, Math.max(2, availableParallelism())
 let activeFileOperations = 0;
 const pendingFileOperations = [];
 const ignoredVideoBasenames = new Set(CLEANUP_IGNORED_VIDEO_BASENAMES);
+// 8：目录记录新增空文件夹清理条目；旧缓存没有这类条目，必须重建。
 // 7：清理侧 `CLEANUP_IMAGE_EXTENSIONS` 纳入 `.tiff`，目录记录里存的是「当时算出来的
 // category/selectionRisk」，不 bump 会继续复用旧记录，`.tiff` 会一直留在「其他」类别。
 // 6：目录级计数改为「只含本目录」。5 及以前的记录把子目录的 scannedFiles/filteredSmallVideos
@@ -35,7 +36,7 @@ const ignoredVideoBasenames = new Set(CLEANUP_IGNORED_VIDEO_BASENAMES);
 // 计数语义变了，旧行不能继续复用，必须 bump。
 // 5：videoExtensions 纳入 .wmv/.avi/.flv。目录级缓存记录的是「当时按旧白名单筛出来的文件」，
 // 不 bump 会继续复用旧记录，新扩展名的文件永远扫不出来。
-const mediaScanDirectoryCacheVersion = 7;
+const mediaScanDirectoryCacheVersion = 8;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。
@@ -563,6 +564,32 @@ export async function scanMediaRoot(root, options = {}) {
       directoryScanIssues.push(issue);
       recordIssue(issue);
     };
+    // 媒体库根目录永远不作为清理对象；其余目录只有在磁盘上真实没有任何条目时才入清单。
+    // 删除前还会再次 readdir 校验，扫描后新增的内容不会被误删。
+    if (relativeDirectory && entries.length === 0) {
+      try {
+        const directoryStat = await runWithFileOperationSlot(() => stat(directory));
+        const emptyDirectoryEntry = {
+          relativePath: relativeDirectory,
+          name: path.basename(directory),
+          size: 0,
+          lastModified: Math.round(directoryStat.mtimeMs),
+          category: "empty-directory",
+          selectionRisk: "low",
+          entryKind: "directory",
+        };
+        directoryOutOfLibraryEntries.push(emptyDirectoryEntry);
+        outOfLibraryEntries.push(emptyDirectoryEntry);
+      } catch (error) {
+        collectIssue({
+          relativePath: relativeDirectory,
+          relativeDirectory,
+          phase: "stat",
+          code: error?.code || "EUNKNOWN",
+          message: error instanceof Error ? error.message : "无法读取空文件夹状态。",
+        });
+      }
+    }
     // 先处理本目录文件、再递归子目录：计数必须是「本目录」口径。
     // 原实现在循环内递归，子目录累加的计数被算进父目录 delta，每条目录记录存的是整棵子树。
     for (const entry of entries) {

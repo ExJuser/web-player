@@ -114,6 +114,14 @@ const previewKindByExtension = new Map([
  */
 export const OUT_OF_LIBRARY_CATEGORIES = Object.freeze([
   {
+    id: "empty-directory",
+    label: "空文件夹",
+    note: "媒体库扫描时确认没有任何内容的文件夹。删除前会再次检查，文件夹内出现新内容时自动跳过。",
+    riskNote: "只删除仍为空的文件夹",
+    selectionRisk: "low",
+    defaultSuggested: true,
+  },
+  {
     id: "metadata-material",
     label: "影片素材",
     note: "预告、花絮、主题视频、背景图等 Kodi/Emby 风格素材。应用当前不使用这些素材；仍可能是用户希望保留的预告或花絮。",

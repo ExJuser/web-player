@@ -339,7 +339,7 @@ test("后台任务行的状态文案覆盖运行/暂停/完成/取消/失败", (
     result: null,
     error: null,
   });
-  assert.equal(running.statusText, "正在删除库外文件");
+  assert.equal(running.statusText, "正在清理媒体库");
   assert.equal(running.percent, 4);
   assert.match(running.meta, /已完成 12\/300/);
   assert.match(running.meta, /已释放 9\.42 MB/);
@@ -351,7 +351,7 @@ test("后台任务行的状态文案覆盖运行/暂停/完成/取消/失败", (
     result: null,
     error: null,
   });
-  assert.equal(paused.statusText, "库外文件清理已暂停");
+  assert.equal(paused.statusText, "媒体库清理已暂停");
   assert.match(paused.meta, /暂停后不会再处理新文件/);
 
   const completed = cleanup.describeCleanupTaskRow({
@@ -360,7 +360,7 @@ test("后台任务行的状态文案覆盖运行/暂停/完成/取消/失败", (
     result: { deleted: 298, missing: 1, failed: 1, deletedBytes: 123_456_789, aborted: false, failedItems: [] },
     error: null,
   });
-  assert.equal(completed.statusText, "库外文件清理完成");
+  assert.equal(completed.statusText, "媒体库清理完成");
   assert.match(completed.meta, /已删除 298 个/);
   assert.match(completed.meta, /已消失 1 个/);
   assert.match(completed.meta, /失败 1 个/);
@@ -371,10 +371,10 @@ test("后台任务行的状态文案覆盖运行/暂停/完成/取消/失败", (
     result: { deleted: 5, missing: 0, failed: 0, deletedBytes: 10, aborted: true, failedItems: [] },
     error: null,
   });
-  assert.equal(cancelled.statusText, "库外文件清理已取消");
+  assert.equal(cancelled.statusText, "媒体库清理已取消");
 
   const failed = cleanup.describeCleanupTaskRow({ phase: "failed", progress: null, result: null, error: "任务中断" });
-  assert.equal(failed.statusText, "库外文件清理失败");
+  assert.equal(failed.statusText, "媒体库清理失败");
   assert.equal(failed.meta, "任务中断");
 });
 

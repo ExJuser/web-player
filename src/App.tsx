@@ -8789,7 +8789,7 @@ export default function App() {
       `释放 ${formatCleanupBytes(result.deletedBytes)}`,
     ].filter(Boolean);
     setMessage(
-      `${result.aborted ? "库外文件清理已取消" : "库外文件清理完成"}：${segments.join(" · ")}`,
+      `${result.aborted ? "媒体库清理已取消" : "媒体库清理完成"}：${segments.join(" · ")}`,
       result.failed > 0 ? "warning" : "info",
     );
   }, [loadGlobalMediaLibrary, setMessage]);
@@ -9017,7 +9017,7 @@ export default function App() {
         ) : null}
 
         {isCleanupViewVisible ? (
-          <LazyFeatureBoundary label="库外文件清理">
+          <LazyFeatureBoundary label="媒体库清理">
             <LibraryCleanupSection
               onRescanMediaRoots={loadGlobalMediaLibrary}
               onTaskFinished={handleCleanupTaskFinished}

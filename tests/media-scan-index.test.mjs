@@ -83,6 +83,30 @@ test("media scan directory cache does not duplicate nested entries", async () =>
   }
 });
 
+test("media scan indexes real empty folders but never the media root", async () => {
+  const rootPath = await mkdtemp(path.join(os.tmpdir(), "web-player-media-scan-empty-folder-"));
+  const root = { id: "root", label: "Root", path: rootPath, source: "local" };
+  try {
+    await mkdir(path.join(rootPath, "empty-folder"));
+    await mkdir(path.join(rootPath, "not-empty"));
+    await writeFile(path.join(rootPath, "not-empty", "keep.txt"), "keep", "utf8");
+
+    const result = await scanMediaRoot(root);
+    assert.deepEqual(result.outOfLibraryEntries.filter((item) => item.entryKind === "directory"), [{
+      relativePath: "empty-folder",
+      name: "empty-folder",
+      size: 0,
+      lastModified: result.outOfLibraryEntries.find((item) => item.relativePath === "empty-folder").lastModified,
+      category: "empty-directory",
+      selectionRisk: "low",
+      entryKind: "directory",
+    }]);
+    assert.equal(result.outOfLibraryEntries.some((item) => item.relativePath === ""), false);
+  } finally {
+    await rm(rootPath, { recursive: true, force: true });
+  }
+});
+
 test("sqlite media scan index commits successful roots and keeps task snapshots", async () => {
   const rootPath = await mkdtemp(path.join(os.tmpdir(), "web-player-media-index-"));
   const store = createStore(rootPath);

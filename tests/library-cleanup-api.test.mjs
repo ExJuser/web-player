@@ -268,6 +268,32 @@ test("拒绝目录、符号链接与路径逃逸", async (t) => {
   }
 });
 
+test("空文件夹仅在仍为空且身份未变化时允许清理", async (t) => {
+  const { mediaRootPath } = await createIsolatedRoot(t);
+  const emptyPath = path.join(mediaRootPath, "show", "empty");
+  await mkdir(emptyPath);
+  const emptyStat = await stat(emptyPath);
+  const root = { id: "root", label: "Root", path: mediaRootPath, source: "local" };
+  const entry = {
+    rootId: "root",
+    relativePath: "show/empty",
+    name: "empty",
+    size: 0,
+    lastModified: Math.round(emptyStat.mtimeMs),
+    category: "empty-directory",
+    entryKind: "directory",
+  };
+
+  const allowed = await verifyCleanupEntry({ root, entry, lstat, realpath });
+  assert.equal(allowed.ok, true);
+  assert.equal(allowed.entryKind, "directory");
+
+  await writeFile(path.join(emptyPath, "new.txt"), "new", "utf8");
+  const blocked = await verifyCleanupEntry({ root, entry, lstat, realpath });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, "DIRECTORY_NOT_EMPTY");
+});
+
 test("文件身份变化（size/mtime 与扫描不一致）被拒绝并要求重扫", async (t) => {
   const { mediaRootPath } = await createIsolatedRoot(t);
   const fileStat = await writeEntryFile(mediaRootPath, "show/changing.rar", "original");

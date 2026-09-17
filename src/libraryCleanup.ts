@@ -9,6 +9,7 @@ import { CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES, getOutOfLibraryCategory } from "./
 import type { CleanupLocation } from "./libraryCleanupLocation";
 
 export type CleanupCategoryId =
+  | "empty-directory"
   | "metadata-material"
   | "ephemeral-download"
   | "small-unknown"
@@ -36,6 +37,7 @@ export type CleanupItem = {
   blockedReason: string | null;
   activeDownload: boolean;
   previewable: boolean;
+  entryKind: "file" | "directory";
 };
 
 export type CleanupCategorySummary = {
@@ -564,7 +566,7 @@ export function cleanupSelectPageDisabledReason(input: {
   pageSelectableCount: number;
   pagePendingCount: number;
 }): string | undefined {
-  if (input.pageSelectableCount <= 0) return "当前列表没有可选的库外文件";
+  if (input.pageSelectableCount <= 0) return "当前列表没有可选的待清理项";
   if (input.pagePendingCount <= 0) return "当前列表里的可选文件都已经在已选里";
   return undefined;
 }
@@ -709,21 +711,21 @@ export function describeCleanupTaskRow(task: {
   const percent = total > 0 ? Math.round((done / total) * 100) : null;
   if (task.phase === "running") {
     return {
-      statusText: "正在删除库外文件",
+      statusText: "正在清理媒体库",
       meta: `已完成 ${formatCleanupCount(done)}/${formatCleanupCount(total)} · 已释放 ${formatCleanupBytes(progress?.deletedBytes ?? 0)}${progress?.failedCount ? ` · 失败 ${progress.failedCount}` : ""}`,
       percent,
     };
   }
   if (task.phase === "paused") {
     return {
-      statusText: "库外文件清理已暂停",
+      statusText: "媒体库清理已暂停",
       meta: `已完成 ${formatCleanupCount(done)}/${formatCleanupCount(total)} · 暂停后不会再处理新文件`,
       percent,
     };
   }
   if (task.phase === "failed") {
     return {
-      statusText: "库外文件清理失败",
+      statusText: "媒体库清理失败",
       meta: task.error ?? "任务中断，可重新准备后重试",
       percent,
     };
@@ -731,7 +733,7 @@ export function describeCleanupTaskRow(task: {
   const result = task.result;
   if (!result) return null;
   return {
-    statusText: result.aborted ? "库外文件清理已取消" : "库外文件清理完成",
+    statusText: result.aborted ? "媒体库清理已取消" : "媒体库清理完成",
     meta: `已删除 ${formatCleanupCount(result.deleted)} 个 · 已消失 ${formatCleanupCount(result.missing)} 个 · 失败 ${formatCleanupCount(result.failed)} 个 · 释放 ${formatCleanupBytes(result.deletedBytes)}`,
     percent: 100,
   };

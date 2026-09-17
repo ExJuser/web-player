@@ -33,7 +33,7 @@ export function LibraryCleanupCategoryNav({
   onToggleRoot,
 }: LibraryCleanupCategoryNavProps) {
   return (
-    <aside className="library-cleanup-nav" aria-label="库外文件分类">
+    <aside className="library-cleanup-nav" aria-label="媒体库清理分类">
       <div className="library-cleanup-nav-group">
         <span className="library-cleanup-nav-title">分类</span>
         <button
@@ -64,7 +64,7 @@ export function LibraryCleanupCategoryNav({
         <span className="library-cleanup-nav-title">建议</span>
         <div className="library-cleanup-nav-note">
           低风险项 {formatCleanupCount(suggestedCount)} 个 · {formatCleanupBytes(suggestedBytes)}
-          <small>只包含明确素材目录里的素材文件，不含预告/主题视频与通用临时后缀</small>
+          <small>包含扫描确认的空文件夹与明确素材目录里的素材文件，不含预告/主题视频与通用临时后缀</small>
         </div>
       </div>
 
@@ -109,7 +109,7 @@ export function LibraryCleanupCategoryNav({
       ) : null}
 
       <div className="library-cleanup-nav-note library-cleanup-nav-note-muted">
-        本页只处理媒体库目录里「库看不见」的文件；库内影片请走播放器的「删除影片」，应用自己生成的缩略图/分片请在「本地缓存」里清理。
+        本页处理媒体库中的空文件夹和「库看不见」的文件；库内影片请走播放器的「删除影片」，应用自己生成的缩略图/分片请在「本地缓存」里清理。
       </div>
     </aside>
   );

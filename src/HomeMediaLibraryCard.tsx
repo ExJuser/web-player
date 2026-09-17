@@ -82,11 +82,11 @@ export function HomeMediaLibraryCard({
         type="button"
         onClick={onOpenCleanup}
         disabled={!mediaRootCount}
-        title={!mediaRootCount ? "还没有可扫描的媒体库" : "打开库外文件清理"}
+        title={!mediaRootCount ? "还没有可扫描的媒体库" : "打开媒体库清理"}
       >
         <span className="media-library-cleanup-icon"><Eraser size={15} aria-hidden="true" /></span>
         <span className="media-library-cleanup-copy">
-          <strong>库外文件</strong>
+          <strong>待清理项</strong>
           <small>{cleanupEntry
             ? `${cleanupEntry.count.toLocaleString("zh-CN")} 个 · 约 ${cleanupEntry.formattedBytes}${cleanupEntry.isComplete ? "" : " · 扫描未完成"}`
             : isScanning ? "扫描中，稍后可查看" : "扫描后可查看"}</small>

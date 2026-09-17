@@ -717,9 +717,9 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   // 库外文件清理：入口、重新扫描、暂停/继续/取消、重试失败项、选择低风险项都要能在命令面板里跑。
   add({
     id: "system.cleanup",
-    title: "影片批量清理（库外文件）",
+    title: "媒体库清理（库外文件与空文件夹）",
     group: "系统",
-    keywords: ["cleanup", "qingli", "kuwai", "库外文件", "批量删除", "垃圾清理"],
+    keywords: ["cleanup", "qingli", "kuwai", "库外文件", "空文件夹", "媒体库清理", "批量删除", "垃圾清理"],
     disabledReason: context.hasMediaRoots ? undefined : "还没有可扫描的媒体库",
     run: () => context.goCleanup(),
   });
@@ -789,13 +789,13 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
       : context.cleanupState.suggestedCount > 0 ? undefined : "没有低风险项",
     run: () => context.selectCleanupSuggested(),
   });
-  add({ id: "cleanup.view.folders", title: "清理 · 切换文件夹视图", group: "系统", keywords: ["cleanup", "folder", "wenjianjia", "文件夹"], disabledReason: activeView === "cleanup" ? undefined : "请先打开库外文件清理", run: () => context.showCleanupFolders() });
-  add({ id: "cleanup.view.list", title: "清理 · 切换清单视图", group: "系统", keywords: ["cleanup", "list", "qingdan", "清单"], disabledReason: activeView === "cleanup" ? undefined : "请先打开库外文件清理", run: () => context.showCleanupList() });
-  add({ id: "cleanup.navigation.back", title: "清理 · 后退", group: "系统", keywords: ["cleanup", "back", "houtui", "后退"], disabledReason: activeView !== "cleanup" ? "请先打开库外文件清理" : context.cleanupState.canGoBack ? undefined : "没有更早的清理位置", run: () => context.cleanupBack() });
-  add({ id: "cleanup.navigation.forward", title: "清理 · 前进", group: "系统", keywords: ["cleanup", "forward", "qianjin", "前进"], disabledReason: activeView !== "cleanup" ? "请先打开库外文件清理" : context.cleanupState.canGoForward ? undefined : "没有可前进的清理位置", run: () => context.cleanupForward() });
-  add({ id: "cleanup.navigation.up", title: "清理 · 上一级", group: "系统", keywords: ["cleanup", "up", "shangyiji", "上一级"], disabledReason: activeView !== "cleanup" ? "请先打开库外文件清理" : context.cleanupState.canGoUp ? undefined : "已在全部媒体库", run: () => context.cleanupUp() });
-  add({ id: "cleanup.selectDirectory", title: "清理 · 选择当前目录（含子文件夹）", group: "系统", keywords: ["cleanup", "select folder", "xuanze mulu", "含子文件夹"], disabledReason: activeView !== "cleanup" ? "请先打开库外文件清理" : context.cleanupState.canUseDirectory ? undefined : "当前位置不能按目录选择", run: () => context.selectCleanupCurrentDirectory() });
-  add({ id: "cleanup.openDirectory", title: "清理 · 打开当前文件夹", group: "系统", keywords: ["cleanup", "open folder", "dakai wenjianjia", "打开文件夹"], disabledReason: activeView !== "cleanup" ? "请先打开库外文件清理" : context.cleanupState.canOpenDirectory ? undefined : "当前位置没有可打开的本机目录", run: () => context.openCleanupCurrentDirectory() });
+  add({ id: "cleanup.view.folders", title: "清理 · 切换文件夹视图", group: "系统", keywords: ["cleanup", "folder", "wenjianjia", "文件夹"], disabledReason: activeView === "cleanup" ? undefined : "请先打开媒体库清理", run: () => context.showCleanupFolders() });
+  add({ id: "cleanup.view.list", title: "清理 · 切换清单视图", group: "系统", keywords: ["cleanup", "list", "qingdan", "清单"], disabledReason: activeView === "cleanup" ? undefined : "请先打开媒体库清理", run: () => context.showCleanupList() });
+  add({ id: "cleanup.navigation.back", title: "清理 · 后退", group: "系统", keywords: ["cleanup", "back", "houtui", "后退"], disabledReason: activeView !== "cleanup" ? "请先打开媒体库清理" : context.cleanupState.canGoBack ? undefined : "没有更早的清理位置", run: () => context.cleanupBack() });
+  add({ id: "cleanup.navigation.forward", title: "清理 · 前进", group: "系统", keywords: ["cleanup", "forward", "qianjin", "前进"], disabledReason: activeView !== "cleanup" ? "请先打开媒体库清理" : context.cleanupState.canGoForward ? undefined : "没有可前进的清理位置", run: () => context.cleanupForward() });
+  add({ id: "cleanup.navigation.up", title: "清理 · 上一级", group: "系统", keywords: ["cleanup", "up", "shangyiji", "上一级"], disabledReason: activeView !== "cleanup" ? "请先打开媒体库清理" : context.cleanupState.canGoUp ? undefined : "已在全部媒体库", run: () => context.cleanupUp() });
+  add({ id: "cleanup.selectDirectory", title: "清理 · 选择当前目录（含子文件夹）", group: "系统", keywords: ["cleanup", "select folder", "xuanze mulu", "含子文件夹"], disabledReason: activeView !== "cleanup" ? "请先打开媒体库清理" : context.cleanupState.canUseDirectory ? undefined : "当前位置不能按目录选择", run: () => context.selectCleanupCurrentDirectory() });
+  add({ id: "cleanup.openDirectory", title: "清理 · 打开当前文件夹", group: "系统", keywords: ["cleanup", "open folder", "dakai wenjianjia", "打开文件夹"], disabledReason: activeView !== "cleanup" ? "请先打开媒体库清理" : context.cleanupState.canOpenDirectory ? undefined : "当前位置没有可打开的本机目录", run: () => context.openCleanupCurrentDirectory() });
   // 界面失去掌控的投屏会话（刷新、异常中断、服务重启）：不能在后台任务里点得到、命令面板里点不到。
   context.detachedCastSessions.forEach((session) => add({
     id: `cast.stop.${session.id}`,

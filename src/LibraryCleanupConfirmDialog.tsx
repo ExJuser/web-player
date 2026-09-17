@@ -42,14 +42,14 @@ export function LibraryCleanupConfirmDialog({
     <ModalDialog
       open={open}
       onClose={onCancel}
-      ariaLabel="确认永久删除库外文件"
+      ariaLabel="确认永久删除媒体库待清理项"
       className="library-cleanup-confirm-dialog"
       busy={isDeleting}
       closeOnBackdrop={!isDeleting}
       closeOnEscape={!isDeleting}
       initialFocusRef={cancelRef}
     >
-      <h2 className="library-cleanup-confirm-title">永久删除这些库外文件？</h2>
+      <h2 className="library-cleanup-confirm-title">永久删除这些待清理项？</h2>
       <p className="library-cleanup-confirm-danger">
         <TriangleAlert size={16} aria-hidden="true" />
         永久删除，不进回收站，无法撤销。
@@ -62,11 +62,11 @@ export function LibraryCleanupConfirmDialog({
       ) : summary ? (
         <>
           <p className="library-cleanup-confirm-total">
-            将删除 <strong>{formatCleanupCount(summary.count)}</strong> 个文件，释放约{" "}
+            将删除 <strong>{formatCleanupCount(summary.count)}</strong> 个文件或文件夹，释放约{" "}
             <strong>{formatCleanupBytes(summary.bytes)}</strong>
           </p>
           {preparation?.scopeSelection ? (
-            <p className="library-cleanup-confirm-note">仅删除符合当前筛选的这些文件；文件夹及其中其他内容会保留。</p>
+            <p className="library-cleanup-confirm-note">仅删除符合当前筛选的条目；非空文件夹及其中其他内容会保留。</p>
           ) : null}
           {(preparation?.mergedDuplicateCount ?? 0) > 0 ? (
             <p className="library-cleanup-confirm-note">已合并 {formatCleanupCount(preparation?.mergedDuplicateCount ?? 0)} 个指向同一磁盘文件的重复库记录。</p>

@@ -1,4 +1,4 @@
-import { FileQuestion } from "lucide-react";
+import { FileQuestion, Folder } from "lucide-react";
 
 import { LibraryCleanupInfiniteLoader } from "./LibraryCleanupInfiniteLoader";
 import {
@@ -85,7 +85,7 @@ export function LibraryCleanupList({
     return (
       <div className="library-cleanup-list">
         <div className="empty-list compact">
-          {isLoading ? "正在加载清单…" : "当前筛选条件下没有库外文件。"}
+          {isLoading ? "正在加载清单…" : "当前筛选条件下没有待清理项。"}
         </div>
       </div>
     );
@@ -93,7 +93,7 @@ export function LibraryCleanupList({
 
   return (
     <div className="library-cleanup-list">
-      <div ref={virtual.scrollRef} className="library-cleanup-rows is-list" role="table" aria-label="库外文件清单" onScroll={virtual.onScroll}>
+      <div ref={virtual.scrollRef} className="library-cleanup-rows is-list" role="table" aria-label="媒体库待清理项" onScroll={virtual.onScroll}>
         <div className="library-cleanup-virtual-spacer" style={{ height: virtual.paddingTop }} role="presentation" />
         {items.slice(virtual.start, virtual.end).map((item) => {
           const key = itemKey(item);
@@ -130,7 +130,10 @@ export function LibraryCleanupList({
                 />
               </label>
               <div className="library-cleanup-row-main">
-                <span className="library-cleanup-row-name" title={item.relativePath}>{item.name}</span>
+                <span className="library-cleanup-row-name" title={item.relativePath}>
+                  {item.entryKind === "directory" ? <Folder size={14} aria-hidden="true" /> : null}
+                  {item.name}
+                </span>
                 <span className="library-cleanup-row-path" title={`${absolutePath || item.relativePath}\n${hint}`}>
                   {rootLabels.get(item.rootId) ?? item.rootId} / {item.relativePath}
                 </span>
@@ -144,7 +147,7 @@ export function LibraryCleanupList({
               <span className={`library-cleanup-badge library-cleanup-badge-${item.category}`}>
                 {cleanupCategoryLabel(item.category)}
               </span>
-              <span className="library-cleanup-row-size">{formatCleanupBytes(item.size)}</span>
+              <span className="library-cleanup-row-size">{item.entryKind === "directory" ? "空文件夹" : formatCleanupBytes(item.size)}</span>
               <span className="library-cleanup-row-mtime">{formatCleanupTimestamp(item.lastModified)}</span>
               <span className="library-cleanup-row-actions">
                 {/* 「打开所在文件夹」是行内主入口：复制路径的下一步本来就是"去文件管理器定位"，

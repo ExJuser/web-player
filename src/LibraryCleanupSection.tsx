@@ -226,11 +226,11 @@ export function LibraryCleanupSection({
   }, [browse?.capabilities.absolutePath, location, summary?.byRoot]);
 
   return (
-    <section className={`library-cleanup${isConfirmOpen || preparation ? " confirm-open" : ""}`} aria-label="库外文件清理">
+    <section className={`library-cleanup${isConfirmOpen || preparation ? " confirm-open" : ""}`} aria-label="媒体库清理">
       <header className="library-cleanup-head">
         {/* 只留标题：这里不放「返回首页」（顶栏有全局入口），也不放那行解释文案
             （分类名、风险提示与确认弹窗已经把「会删什么、不会删什么」说清楚了）。 */}
-        <h1>库外文件清理</h1>
+        <h1>媒体库清理</h1>
         <div className="library-cleanup-head-actions">
           <button className="secondary-button" type="button" disabled={isLoading || isLoadingMore} onClick={actions.load}>
             <RefreshCw size={16} className={isLoading ? "spin-icon" : undefined} />

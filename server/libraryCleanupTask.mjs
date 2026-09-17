@@ -93,7 +93,7 @@ export function createCleanupTaskController({
             running.done += 1;
             continue;
           } else {
-            await removeFile(verification.absolutePath);
+            await removeFile(verification.absolutePath, item, verification);
             await onEntryRemoved(item, verification);
           }
         } catch (error) {

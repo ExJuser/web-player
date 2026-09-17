@@ -53,16 +53,16 @@ export function LibraryCleanupBrowser(props: Props) {
     loadMoreError: props.loadMoreError,
     onLoadMore: props.onLoadMore,
   });
-  if (!props.total) return <div className="library-cleanup-list"><div className="empty-list compact">{props.isLoading ? "正在加载目录…" : "当前位置没有匹配的库外文件。"}</div></div>;
+  if (!props.total) return <div className="library-cleanup-list"><div className="empty-list compact">{props.isLoading ? "正在加载目录…" : "当前位置没有匹配的待清理项。"}</div></div>;
   return (
     <div className="library-cleanup-list">
-      <div ref={virtual.scrollRef} className="library-cleanup-rows is-browser" role="list" aria-label="库外文件目录内容" onScroll={virtual.onScroll}>
+      <div ref={virtual.scrollRef} className="library-cleanup-rows is-browser" role="list" aria-label="媒体库待清理目录内容" onScroll={virtual.onScroll}>
         <div className="library-cleanup-virtual-spacer" style={{ height: virtual.paddingTop }} role="presentation" />
         {props.nodes.slice(virtual.start, virtual.end).map((node) => {
           if (node.kind === "root") return (
             <button key={node.rootId} type="button" className="library-cleanup-browser-row library-cleanup-root-row" onClick={() => props.onNavigate({ kind: "directory", rootId: node.rootId, directory: "" })}>
               <HardDrive size={20} />
-              <span className="library-cleanup-row-main"><strong>{node.name}</strong><small>{node.status === "unavailable" ? "缺少本机路径" : node.status === "unscanned" ? "尚未扫描" : `${formatCleanupCount(node.subtreeSummary.matchedCount)} 个库外文件`}</small></span>
+              <span className="library-cleanup-row-main"><strong>{node.name}</strong><small>{node.status === "unavailable" ? "缺少本机路径" : node.status === "unscanned" ? "尚未扫描" : `${formatCleanupCount(node.subtreeSummary.matchedCount)} 个待清理项`}</small></span>
               <span>{formatCleanupBytes(node.subtreeSummary.matchedBytes)}</span>
             </button>
           );
@@ -104,11 +104,11 @@ export function LibraryCleanupBrowser(props: Props) {
             >
               <label className="library-cleanup-row-check" title={node.blockedReason ?? `选择 ${node.name}`}><input type="checkbox" checked={selected} disabled={!node.selectable} title={node.blockedReason ?? undefined} onChange={(event) => props.onToggleItem(node, event.target.checked)} aria-label={`选择 ${node.relativePath}`} /></label>
               <div className="library-cleanup-folder-link">
-                {node.blockedReason ? <FileQuestion size={18} /> : null}
+                {node.entryKind === "directory" ? <Folder size={18} /> : node.blockedReason ? <FileQuestion size={18} /> : null}
                 <span className="library-cleanup-row-main"><strong>{node.name}</strong><small>{node.relativePath}</small></span>
               </div>
               <span className={`library-cleanup-badge library-cleanup-badge-${node.category}`}>{cleanupCategoryLabel(node.category)}</span>
-              <span>{formatCleanupBytes(node.size)}</span>
+              <span>{node.entryKind === "directory" ? "空文件夹" : formatCleanupBytes(node.size)}</span>
               <span>{formatCleanupTimestamp(node.lastModified)}</span>
             </div>
           );

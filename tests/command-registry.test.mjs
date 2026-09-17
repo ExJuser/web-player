@@ -571,7 +571,7 @@ test("findCommandById returns null for unknown ids", () => {
   assert.equal(findCommandById(commands, "view.home").title, "返回首页");
 });
 
-test("库外文件清理命令按状态给 disabledReason，且不可用时不会真的执行", () => {
+test("媒体库清理命令按状态给 disabledReason，且不可用时不会真的执行", () => {
   const idle = createHarness();
   assert.equal(findCommandById(idle.commands, "system.cleanup").disabledReason, undefined);
   assert.equal(findCommandById(idle.commands, "cleanup.rescan").disabledReason, undefined);
@@ -580,7 +580,7 @@ test("库外文件清理命令按状态给 disabledReason，且不可用时不�
   assert.equal(findCommandById(idle.commands, "cleanup.cancel").disabledReason, "清理任务没有在运行");
   assert.equal(findCommandById(idle.commands, "cleanup.retryFailed").disabledReason, "没有失败项");
   assert.equal(findCommandById(idle.commands, "cleanup.selectSuggested").disabledReason, "没有低风险项");
-  assert.equal(findCommandById(idle.commands, "cleanup.selectPage").disabledReason, "当前列表没有可选的库外文件");
+  assert.equal(findCommandById(idle.commands, "cleanup.selectPage").disabledReason, "当前列表没有可选的待清理项");
 
   // 不可用时 run 由注册表统一兜底：被 AI 意图或程序化调用也不会执行
   idle.run("cleanup.pause");
