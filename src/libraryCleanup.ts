@@ -124,6 +124,7 @@ export type CleanupRootNode = {
   kind: "root";
   rootId: string;
   name: string;
+  serverPath: string;
   hasLocalPath: boolean;
   status: "ready" | "partial" | "unscanned" | "unavailable";
   subtreeSummary: CleanupSummary;

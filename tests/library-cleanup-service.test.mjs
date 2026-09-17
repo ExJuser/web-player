@@ -166,6 +166,7 @@ test("文件夹视图按选中的媒体库筛选根节点", async (t) => {
   });
 
   assert.deepEqual(browse.nodes.map((node) => node.rootId), ["b"]);
+  assert.equal(browse.nodes[0].serverPath, mediaRootPath);
   assert.equal(browse.scopeSummary.matchedCount, 1);
   assert.deepEqual(browse.facets.byRoot.map((root) => root.rootId), ["a", "b"], "筛选导航仍需列出全部媒体库");
 });

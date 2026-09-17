@@ -262,6 +262,7 @@ export async function buildCleanupBrowse({
         kind: "root",
         rootId: root.id,
         name: root.label,
+        serverPath: rootPaths.get(root.id) ?? "",
         hasLocalPath,
         status: !hasLocalPath ? "unavailable" : !scanned ? "unscanned" : rootHasIssues ? "partial" : "ready",
         subtreeSummary: summarizeBrowseItems(rootItems, hasLocalPath && scanned && !rootHasIssues),

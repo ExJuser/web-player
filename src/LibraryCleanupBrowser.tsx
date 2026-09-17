@@ -61,9 +61,9 @@ export function LibraryCleanupBrowser(props: Props) {
         <div className="library-cleanup-virtual-spacer" style={{ height: virtual.paddingTop }} role="presentation" />
         {props.nodes.slice(virtual.start, virtual.end).map((node) => {
           if (node.kind === "root") return (
-            <button key={node.rootId} type="button" className="library-cleanup-browser-row library-cleanup-root-row" onClick={() => props.onNavigate({ kind: "directory", rootId: node.rootId, directory: "" })}>
+            <button key={node.rootId} type="button" className="library-cleanup-browser-row library-cleanup-root-row" title={node.serverPath || node.name} onClick={() => props.onNavigate({ kind: "directory", rootId: node.rootId, directory: "" })}>
               <HardDrive size={20} />
-              <span className="library-cleanup-row-main"><strong>{node.name}</strong><small>{node.status === "unavailable" ? "缺少本机路径" : node.status === "unscanned" ? "尚未扫描" : `${formatCleanupCount(node.subtreeSummary.matchedCount)} 个待清理项`}</small></span>
+              <span className="library-cleanup-row-main"><strong>{node.name}</strong><small>{node.status === "unavailable" ? "缺少本机路径" : `${node.serverPath} · ${node.status === "unscanned" ? "尚未扫描" : `${formatCleanupCount(node.subtreeSummary.matchedCount)} 个待清理项`}`}</small></span>
               <span>{formatCleanupBytes(node.subtreeSummary.matchedBytes)}</span>
             </button>
           );
