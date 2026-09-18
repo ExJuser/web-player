@@ -172,6 +172,34 @@ export async function openDocumentPictureInPictureWindow(
     height: Math.floor(contentWidth / aspectRatio) + chromeHeight,
   });
 
+  // Document Picture-in-Picture 窗口本身允许用户自由拉伸；画面区一旦被拉成任意比例，
+  // 控制栏虽然仍在，但视频会在 contain 的留白与窗口尺寸之间来回跳。监听外部缩放，
+  // 保持“视频画幅 + 固定控制栏高度”的整体比例。
+  let isCorrectingResize = false;
+  let previousOuterWidth = pipWindow.outerWidth;
+  let previousOuterHeight = pipWindow.outerHeight;
+  const handleWindowResize = () => {
+    if (isCorrectingResize || pipWindow.closed) return;
+    const currentWidth = pipWindow.outerWidth;
+    const currentHeight = pipWindow.outerHeight;
+    const widthChanged = Math.abs(currentWidth - previousOuterWidth);
+    const heightChanged = Math.abs(currentHeight - previousOuterHeight);
+    const nextWidth = Math.max(280, widthChanged >= heightChanged ? currentWidth : Math.round((currentHeight - chromeHeight) * aspectRatio));
+    const nextHeight = Math.max(180, Math.round(nextWidth / aspectRatio) + chromeHeight);
+    previousOuterWidth = nextWidth;
+    previousOuterHeight = nextHeight;
+    if (Math.abs(nextWidth - currentWidth) < 2 && Math.abs(nextHeight - currentHeight) < 2) return;
+    isCorrectingResize = true;
+    try {
+      pipWindow.resizeTo(nextWidth, nextHeight);
+    } catch {
+      // 某些浏览器会禁止脚本调整独立窗口尺寸；此时保留浏览器给出的尺寸即可。
+    } finally {
+      pipWindow.setTimeout(() => { isCorrectingResize = false; }, 0);
+    }
+  };
+  pipWindow.addEventListener("resize", handleWindowResize);
+
   const targetDocument = pipWindow.document;
   const shell = targetDocument.createElement("div");
   shell.className = "document-pip-shell";
@@ -353,6 +381,7 @@ export async function openDocumentPictureInPictureWindow(
     finalized = true;
     closed = true;
     stopTimers();
+    pipWindow.removeEventListener("resize", handleWindowResize);
     releaseVideoListeners();
     restoreVideo();
     options.onClose(reason);
