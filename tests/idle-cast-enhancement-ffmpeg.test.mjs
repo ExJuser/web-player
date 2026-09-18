@@ -10,6 +10,7 @@ import { createCastEnhancementCapabilitiesLoader } from "../server/casting/castE
 import { prepareCastEnhancementShaders } from "../server/casting/castEnhancementShaders.mjs";
 import { createCastService } from "../server/casting/castService.mjs";
 import { runProcess } from "../server/processRunner.mjs";
+import { waitForCastSession } from "./helpers/waitForCastSession.mjs";
 
 const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -107,12 +108,13 @@ test("挂机增强连续流可以真实起流、切档、再开增强", async (t
   ];
   try {
     await service.discover();
-    const session = await service.createSession({
+    const initial = await service.createSession({
       deviceId: "tv",
       idleQueue: items,
       mediaMode: "general",
       enhance: { mode: "auto" },
     });
+    const session = await waitForCastSession(service, initial, 120_000);
     assert.equal(session.idle.continuous, true, "挂机应走连续流");
     assert.equal(session.enhance.active, true, "应真的登记成增强流");
     assert.equal(session.enhance.encoder, "hevc");

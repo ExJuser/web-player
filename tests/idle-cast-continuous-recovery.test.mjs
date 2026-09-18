@@ -7,6 +7,7 @@ import test from "node:test";
 
 import { createCastMediaGateway } from "../server/casting/castMediaGateway.mjs";
 import { createCastService } from "../server/casting/castService.mjs";
+import { waitForCastSession } from "./helpers/waitForCastSession.mjs";
 
 const mediaNames = ["a.mp4", "b.mp4", "c.mp4"];
 const settle = (ms = 80) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -105,7 +106,14 @@ async function createHarness({ items, indicesFor, segmentSeconds = 10, status, t
     createTransport: () => createTransport(calls, position),
   });
   await service.discover();
-  const session = await service.createSession({ deviceId: "tv", idleQueue: items });
+  let session;
+  try {
+    session = await waitForCastSession(service, await service.createSession({ deviceId: "tv", idleQueue: items }));
+  } catch (error) {
+    await service.close();
+    await rm(directory, { recursive: true, force: true });
+    throw error;
+  }
   /**
    * 电视来拉流：网关懒起流，这里把**新的**媒体 URL 拉干，触发真正的 run()。
    * 同一个 URL 再拉一次会被当成"电视重连"（网关会重新起流），所以只拉新出现的 URL。

@@ -7,6 +7,7 @@ import test from "node:test";
 
 import { createCastMediaGateway } from "../server/casting/castMediaGateway.mjs";
 import { createCastService } from "../server/casting/castService.mjs";
+import { waitForCastSession } from "./helpers/waitForCastSession.mjs";
 
 /**
  * 整条队列都不可增强（10-bit / HDR）时的端到端回归。
@@ -83,7 +84,7 @@ test("整条队列都不可增强时，挂机投屏仍然按无增强连续流�
   });
   try {
     await service.discover();
-    const session = await service.createSession({
+    const initial = await service.createSession({
       deviceId: "tv",
       idleQueue: [
         { videoId: "root:tenbit.mp4", rootId: "root", relativePath: "tenbit.mp4", title: "10-bit 片段", duration: 6, startTime: 0, endTime: 2 },
@@ -92,6 +93,7 @@ test("整条队列都不可增强时，挂机投屏仍然按无增强连续流�
       mediaMode: "general",
       enhance: { mode: "auto" },
     });
+    const session = await waitForCastSession(service, initial, 120_000);
     assert.equal(session.idle.continuous, true, "挂机仍要走连续流");
     assert.equal(session.enhance.active, false, "10-bit 片源不能进增强流");
     assert.equal(session.enhance.degradedReason, "hdrUnsupported");
