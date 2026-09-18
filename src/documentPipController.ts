@@ -350,7 +350,7 @@ export async function openDocumentPictureInPictureWindow(
         holdTimer = null;
         savedPlaybackRate = video.playbackRate;
         video.playbackRate = Math.max(2, savedPlaybackRate);
-        setStatus(`${video.playbackRate} 倍速`, null);
+        setStatus(`${video.playbackRate} 倍速`, 800);
       }, 250);
     } else if (event.code === "KeyM") {
       event.preventDefault();
