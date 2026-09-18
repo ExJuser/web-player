@@ -2,6 +2,7 @@ import { ArrowLeft, Film, Heart, LoaderCircle, Play, SkipForward, Star, Volume2,
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
+import { setNormalizedMediaVolume } from "./audioNormalization";
 import { formatTime } from "./playerFormatUtils";
 import { createPlaybackRateOptions, createRateSelectOptions, rates } from "./playerConstants";
 import { savePlayerFavorite } from "./playerStorage";
@@ -346,8 +347,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     videoRefs.current.forEach((video, id) => {
       const shouldPlay = active && id === activeItem?.id;
       video.playbackRate = playbackRate;
-      video.volume = volume;
-      video.muted = isMuted;
+      setNormalizedMediaVolume(video, volume, isMuted);
       if (shouldPlay) {
         if (video.readyState >= HTMLMediaElement.HAVE_METADATA && activeItem && (video.currentTime < activeItem.startTime || video.currentTime >= activeItem.endTime)) {
           video.currentTime = activeItem.startTime;

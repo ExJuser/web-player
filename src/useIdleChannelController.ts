@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { setNormalizedMediaVolume } from "./audioNormalization";
 import { fetchLocalJson } from "./localApiClient";
 import { volumeStep } from "./playerConstants";
 import { clamp, resolveShortcutAction, shortcutCodeFromEvent } from "./playerInteractionUtils";
@@ -268,7 +269,7 @@ export function useIdleChannelController(
   }, [active, current, index, round, session?.id, castBusy, videoElement]);
 
   useEffect(() => {
-    if (videoRef.current) videoRef.current.volume = volume;
+    if (videoRef.current) setNormalizedMediaVolume(videoRef.current, volume, volume === 0);
   }, [volume, current]);
 
   // 挂机心跳同时是服务端"正在播放"的信号（刷片全库升级据此让路）：只有队列真的在播才算，

@@ -77,6 +77,7 @@ import { usePhotoAlbumRuntime } from "./usePhotoAlbumRuntime";
 import { usePhotoAlbumTagEditor } from "./usePhotoAlbumTagEditor";
 import { useAppRoute } from "./useAppRoute";
 import { usePlayerVolumeController } from "./usePlayerVolumeController";
+import { setNormalizedMediaVolume } from "./audioNormalization";
 import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
@@ -8003,8 +8004,7 @@ export default function App() {
     }
     const element = detachedPipVideoRef.current;
     if (!element) return;
-    element.volume = volume;
-    element.muted = isMuted;
+    setNormalizedMediaVolume(element, volume, isMuted);
   }, [documentPictureInPicture.isWindowOpen, isMuted, setDetachedPipVideo, volume]);
 
   // 定制小窗打开期间画面元素在小窗自己的 document 里，媒体事件不会冒泡到主窗口的 React

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { clamp } from "./playerInteractionUtils";
 import { savePlayerSetting } from "./playerStorage";
 import type { PlayerPersistentSettings } from "./playerTypes";
+import { setNormalizedMediaVolume } from "./audioNormalization";
 
 type UsePlayerVolumeControllerOptions = {
   currentVideoId: string | null;
@@ -38,8 +39,7 @@ export function usePlayerVolumeController({
   useEffect(() => {
     const element = getDetachedVideo?.() ?? videoRef.current;
     if (!element) return;
-    element.volume = volume;
-    element.muted = isMuted;
+    setNormalizedMediaVolume(element, volume, isMuted);
   }, [currentVideoId, getDetachedVideo, isMuted, videoRef, volume]);
 
   useEffect(() => {
