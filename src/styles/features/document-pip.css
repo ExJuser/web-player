@@ -120,8 +120,7 @@
 }
 
 /* 自定义滚动条式的细轨道：主窗口已经全局禁掉原生滚动条，小窗也要同一口径。 */
-.document-pip-progress,
-.document-pip-volume-slider {
+.document-pip-progress {
   width: 100%;
   height: 4px;
   margin: 0;
@@ -131,8 +130,7 @@
   cursor: pointer;
 }
 
-.document-pip-progress::-webkit-slider-thumb,
-.document-pip-volume-slider::-webkit-slider-thumb {
+.document-pip-progress::-webkit-slider-thumb {
   width: 11px;
   height: 11px;
   border: 0;
@@ -141,8 +139,7 @@
   appearance: none;
 }
 
-.document-pip-progress::-moz-range-thumb,
-.document-pip-volume-slider::-moz-range-thumb {
+.document-pip-progress::-moz-range-thumb {
   width: 11px;
   height: 11px;
   border: 0;
@@ -153,70 +150,4 @@
 .document-pip-progress:disabled {
   cursor: default;
   opacity: 0.5;
-}
-
-.document-pip-buttons {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.document-pip-button {
-  display: grid;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-text-primary);
-  cursor: pointer;
-  transition: background 140ms ease-out;
-}
-
-.document-pip-button:hover:not(:disabled),
-.document-pip-button:focus-visible {
-  background: var(--color-surface-2);
-  outline: none;
-}
-
-.document-pip-button:disabled {
-  /* 禁用态必须显式给底色与前景：小窗里没有浏览器默认按钮样式兜底。 */
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: default;
-}
-
-.document-pip-button svg {
-  width: 16px;
-  height: 16px;
-}
-
-.document-pip-button.wide {
-  width: auto;
-  min-width: 44px;
-  padding: 0 var(--space-3);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.document-pip-volume {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-}
-
-.document-pip-volume-slider {
-  width: 0;
-  overflow: hidden;
-  transition: width 160ms ease-out;
-}
-
-.document-pip-volume:hover .document-pip-volume-slider,
-.document-pip-volume:focus-within .document-pip-volume-slider {
-  width: 68px;
 }

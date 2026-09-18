@@ -70,75 +70,7 @@ type DocumentPipWindowHost = Window & {
   } | null;
 };
 
-const iconNamespace = "http://www.w3.org/2000/svg";
-const iconStroke = {
-  fill: "none",
-  stroke: "currentColor",
-  "stroke-linecap": "round",
-  "stroke-linejoin": "round",
-  "stroke-width": "2",
-} as const;
-
-/** 小窗图标：与项目其余播放控件一样用线性图标，不额外引入依赖。 */
-const iconPaths = {
-  play: ["M6 4.5 19.5 12 6 19.5Z"],
-  pause: ["M9 4.5v15", "M15 4.5v15"],
-  previous: ["M18.5 5.5v13", "M16 12 6.5 5.5v13Z"],
-  next: ["M5.5 5.5v13", "M8 12l9.5-6.5v13Z"],
-  volume: ["M4.5 9.5h3l4-3.5v12l-4-3.5h-3z", "M15.5 9a4 4 0 0 1 0 6"],
-  muted: ["M4.5 9.5h3l4-3.5v12l-4-3.5h-3z", "M15.5 9.5 20 14.5", "M20 9.5l-4.5 5"],
-  frame: ["M4.5 5.5h15v13h-15z", "M10 9.5 15 12l-5 2.5z"],
-  close: ["M6.5 6.5 17.5 17.5", "M17.5 6.5 6.5 17.5"],
-} as const;
-
-function createIcon(name: keyof typeof iconPaths) {
-  const svg = document.createElementNS(iconNamespace, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  for (const [key, value] of Object.entries(iconStroke)) svg.setAttribute(key, value);
-  for (const d of iconPaths[name]) {
-    const path = document.createElementNS(iconNamespace, "path");
-    path.setAttribute("d", d);
-    svg.append(path);
-  }
-  return svg;
-}
-
-function createButton(targetDocument: Document, className: string, label: string, icon: keyof typeof iconPaths) {
-  const button = targetDocument.createElement("button");
-  button.type = "button";
-  // 小窗里没有页面的全局按钮样式兜底，`title` 也会被系统画成原生提示，所以只用 aria-label 表达含义。
-  button.className = className;
-  button.setAttribute("aria-label", label);
-  button.append(createIcon(icon));
-  return button;
-}
-
-/**
- * 按当前状态更新按钮的图标与无障碍名称。
- * 只在文字真的变了才动 DOM：这两个函数在进度心跳里被反复调用，无谓的 DOM 写入会让小窗里的
- * 按钮出现闪烁一样的重排。
- */
-function syncButton(button: HTMLButtonElement, label: string, icon: keyof typeof iconPaths) {
-  if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
-  if (button.dataset.icon !== icon) {
-    button.dataset.icon = icon;
-    replaceButtonIcon(button, icon);
-  }
-}
-
-function replaceButtonIcon(button: HTMLButtonElement, icon: keyof typeof iconPaths) {
-  button.replaceChildren(createIcon(icon));
-}
-
-/**
- * 小窗里收哪些快捷键。
- *
- * 小窗是独立 document，主窗口 window 上的播放器快捷键不会跟着过来，所以这里按需补一份；
- * 但故意只补最必要的几个：数字跳转、Ctrl+K 命令面板这类"主界面专属"的动作
- * 在小窗里放一份走样的副本只会让人困惑。
- */
-const pictureInPictureHotkeys = new Set(["Space", "ArrowLeft", "ArrowRight", "KeyM", "Escape"]);
+const pictureInPictureHotkeys = new Set(["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyM", "Escape"]);
 
 const seekStepSeconds = 5;
 const progressTickMilliseconds = 200;
@@ -166,7 +98,7 @@ export async function openDocumentPictureInPictureWindow(
   // 但控制条要占掉固定高度，这里把它加回去，避免画面被压扁。
   const aspectRatio = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
   const contentWidth = 420;
-  const chromeHeight = 64;
+  const chromeHeight = 32;
   const pipWindow = await api.requestWindow({
     width: contentWidth,
     height: Math.floor(contentWidth / aspectRatio) + chromeHeight,
@@ -235,31 +167,7 @@ export async function openDocumentPictureInPictureWindow(
   progress.setAttribute("aria-label", "播放进度");
   timeline.append(currentTimeLabel, progress, durationLabel);
 
-  const buttons = targetDocument.createElement("div");
-  buttons.className = "document-pip-buttons";
-  const previousButton = createButton(targetDocument, "document-pip-button", "上一集", "previous");
-  const playButton = createButton(targetDocument, "document-pip-button", "播放", "play");
-  const nextButton = createButton(targetDocument, "document-pip-button", "下一集", "next");
-  const speedButton = targetDocument.createElement("button");
-  speedButton.type = "button";
-  speedButton.className = "document-pip-button wide";
-  speedButton.setAttribute("aria-label", "切换倍速");
-  const volumeGroup = targetDocument.createElement("div");
-  volumeGroup.className = "document-pip-volume";
-  const muteButton = createButton(targetDocument, "document-pip-button", "静音", "volume");
-  const volumeSlider = targetDocument.createElement("input");
-  volumeSlider.type = "range";
-  volumeSlider.className = "document-pip-volume-slider";
-  volumeSlider.min = "0";
-  volumeSlider.max = "1";
-  volumeSlider.step = "0.05";
-  volumeSlider.value = "1";
-  volumeSlider.setAttribute("aria-label", "音量");
-  volumeGroup.append(muteButton, volumeSlider);
-  buttons.append(previousButton, playButton, nextButton, speedButton, volumeGroup);
-  controls.append(timeline, buttons);
-
-  // 状态字压在画面上（只在短暂提示时出现），所以放在 media 里而不是控制条里。
+  controls.append(timeline);
   media.append(status);
   shell.append(media, controls);
   targetDocument.head.append(themeStyle);
@@ -283,15 +191,6 @@ export async function openDocumentPictureInPictureWindow(
   };
 
   const renderControls = () => {
-    const isPlaying = options.getIsPlaying();
-    syncButton(playButton, isPlaying ? "暂停" : "播放", isPlaying ? "pause" : "play");
-    previousButton.disabled = !options.getHasPrevious();
-    nextButton.disabled = !options.getHasNext();
-    const isMuted = options.getIsMuted();
-    syncButton(muteButton, isMuted ? "取消静音" : "静音", isMuted ? "muted" : "volume");
-    const volume = options.getVolume();
-    volumeSlider.value = String(Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1);
-    speedButton.textContent = `${String(options.getPlaybackRate())}x`;
     renderTimeline();
   };
 
@@ -313,6 +212,32 @@ export async function openDocumentPictureInPictureWindow(
 
   const resolveVideo = () => detachedVideo ?? options.getVideo();
 
+  let rightKeyDown = false;
+  let holdTimer: number | null = null;
+  let savedPlaybackRate: number | null = null;
+  const releaseHold = () => {
+    rightKeyDown = false;
+    if (holdTimer !== null) pipWindow.clearTimeout(holdTimer);
+    holdTimer = null;
+    if (savedPlaybackRate !== null) {
+      video.playbackRate = savedPlaybackRate;
+      savedPlaybackRate = null;
+      setStatus("");
+    }
+  };
+  const adjustVolume = (direction: number) => {
+    const volume = Math.min(1, Math.max(0, options.getVolume() + direction * 0.05));
+    options.onVolumeChange(volume);
+    setStatus(`音量 ${Math.round(volume * 100)}%`, 800);
+  };
+  const handleKeyUp = (event: KeyboardEvent) => {
+    if (event.code !== "ArrowRight" || !rightKeyDown) return;
+    event.preventDefault();
+    const shortPress = savedPlaybackRate === null;
+    releaseHold();
+    if (shortPress) options.onSeek(Math.min(Number.isFinite(video.duration) ? video.duration : Infinity, video.currentTime + seekStepSeconds));
+  };
+
   const restoreVideo = () => {
     const element = resolveVideo();
     if (!element) return null;
@@ -328,6 +253,7 @@ export async function openDocumentPictureInPictureWindow(
   };
 
   const stopTimers = () => {
+    releaseHold();
     if (resizeTimer !== null) {
       pipWindow.clearTimeout(resizeTimer);
       resizeTimer = null;
@@ -369,6 +295,9 @@ export async function openDocumentPictureInPictureWindow(
     closed = true;
     stopTimers();
     pipWindow.removeEventListener("resize", handleWindowResize);
+    pipWindow.removeEventListener("blur", releaseHold);
+    targetDocument.removeEventListener("keydown", handleKeyDown);
+    targetDocument.removeEventListener("keyup", handleKeyUp);
     releaseVideoListeners();
     restoreVideo();
     options.onClose(reason);
@@ -400,16 +329,28 @@ export async function openDocumentPictureInPictureWindow(
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || !pictureInPictureHotkeys.has(event.code)) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || !pictureInPictureHotkeys.has(event.code)) return;
+    event.preventDefault();
+    if (event.repeat && (event.code === "Space" || event.code === "KeyM" || event.code === "ArrowRight")) return;
     if (event.code === "Space") {
       event.preventDefault();
       options.onTogglePlay();
     } else if (event.code === "ArrowLeft") {
       event.preventDefault();
       options.onSeek(Math.max(0, video.currentTime - seekStepSeconds));
+    } else if (event.code === "ArrowUp" || event.code === "ArrowDown") {
+      event.preventDefault();
+      adjustVolume(event.code === "ArrowUp" ? 1 : -1);
     } else if (event.code === "ArrowRight") {
       event.preventDefault();
-      options.onSeek(video.currentTime + seekStepSeconds);
+      if (rightKeyDown) return;
+      rightKeyDown = true;
+      holdTimer = pipWindow.setTimeout(() => {
+        holdTimer = null;
+        savedPlaybackRate = video.playbackRate;
+        video.playbackRate = Math.max(2, savedPlaybackRate);
+        setStatus(`${video.playbackRate} 倍速`, null);
+      }, 250);
     } else if (event.code === "KeyM") {
       event.preventDefault();
       options.onToggleMute();
@@ -419,25 +360,28 @@ export async function openDocumentPictureInPictureWindow(
     }
   };
 
-  playButton.addEventListener("click", () => options.onTogglePlay());
-  previousButton.addEventListener("click", () => options.onPrevious());
-  nextButton.addEventListener("click", () => options.onNext());
-  speedButton.addEventListener("click", () => options.onCyclePlaybackRate());
-  muteButton.addEventListener("click", () => options.onToggleMute());
   // 挂在画面元素上的监听器统一走 `listenVideo`：关窗时只有注册过的那些能被拆掉。
   listenVideo("click", () => options.onTogglePlay());
   listenVideo("play", renderControls);
   listenVideo("pause", renderControls);
   listenVideo("ended", renderControls);
+  listenVideo("emptied", releaseHold);
+  listenVideo("ended", releaseHold);
   listenVideo("volumechange", renderControls);
   listenVideo("resize", handleWindowResize);
-  volumeSlider.addEventListener("input", () => options.onVolumeChange(Number(volumeSlider.value)));
+  media.addEventListener("wheel", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.deltaY === 0) return;
+    event.preventDefault();
+    adjustVolume(event.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
   progress.addEventListener("input", () => {
     const duration = video.duration;
     if (!Number.isFinite(duration) || duration <= 0) return;
     options.onSeek(resolveSeekTarget(Number(progress.value) / progressScale, duration));
   });
   targetDocument.addEventListener("keydown", handleKeyDown);
+  targetDocument.addEventListener("keyup", handleKeyUp);
+  pipWindow.addEventListener("blur", releaseHold);
   // 浏览器把窗口关掉（用户点右上角/系统收走）只会发 pagehide，这时按"用户退出"处理。
   pipWindow.addEventListener("pagehide", () => finalize("manual"));
 
@@ -460,7 +404,6 @@ export async function openDocumentPictureInPictureWindow(
   renderControls();
   pipWindow.addEventListener("resize", handleWindowResize);
   handleWindowResize();
-  setStatus("已切到定制画中画小窗");
   return {
     window: pipWindow,
     close,
