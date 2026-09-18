@@ -166,7 +166,7 @@ export async function openDocumentPictureInPictureWindow(
   // 但控制条要占掉固定高度，这里把它加回去，避免画面被压扁。
   const aspectRatio = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
   const contentWidth = 420;
-  const chromeHeight = 106;
+  const chromeHeight = 64;
   const pipWindow = await api.requestWindow({
     width: contentWidth,
     height: Math.floor(contentWidth / aspectRatio) + chromeHeight,
@@ -179,14 +179,6 @@ export async function openDocumentPictureInPictureWindow(
 
   const themeStyle = targetDocument.createElement("style");
   themeStyle.textContent = documentPipStyles;
-
-  const topbar = targetDocument.createElement("div");
-  topbar.className = "document-pip-topbar";
-  const titleLabel = targetDocument.createElement("span");
-  titleLabel.className = "document-pip-title";
-  // 小窗顶部只放影片名：窗口比主界面窄得多，模式标签挤在同一行会吃掉标题宽度。
-  // 是定制小窗还是原生小窗，由主窗口的提示卡与后台任务行说明。
-  topbar.append(titleLabel);
 
   const media = targetDocument.createElement("div");
   media.className = "document-pip-media";
@@ -207,7 +199,7 @@ export async function openDocumentPictureInPictureWindow(
     const ratio = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : aspectRatio;
     const frameWidth = Math.max(0, pipWindow.outerWidth - pipWindow.innerWidth);
     const frameHeight = Math.max(0, pipWindow.outerHeight - pipWindow.innerHeight);
-    const controlsHeight = topbar.getBoundingClientRect().height + controls.getBoundingClientRect().height;
+    const controlsHeight = controls.getBoundingClientRect().height;
     const maxWidth = Math.max(1, Math.min(
       pipWindow.screen.availWidth - frameWidth,
       (pipWindow.screen.availHeight - frameHeight - controlsHeight) * ratio,
@@ -264,19 +256,12 @@ export async function openDocumentPictureInPictureWindow(
   volumeSlider.value = "1";
   volumeSlider.setAttribute("aria-label", "音量");
   volumeGroup.append(muteButton, volumeSlider);
-  const spacer = targetDocument.createElement("span");
-  spacer.className = "document-pip-spacer";
-  const returnButton = createButton(targetDocument, "document-pip-button", "返回播放器", "frame");
-  const closeButton = createButton(targetDocument, "document-pip-button", "退出画中画", "close");
-  buttons.append(previousButton, playButton, nextButton, speedButton, volumeGroup, spacer, returnButton, closeButton);
-
-  const stateLabel = targetDocument.createElement("div");
-  stateLabel.className = "document-pip-state";
-  controls.append(timeline, buttons, stateLabel);
+  buttons.append(previousButton, playButton, nextButton, speedButton, volumeGroup);
+  controls.append(timeline, buttons);
 
   // 状态字压在画面上（只在短暂提示时出现），所以放在 media 里而不是控制条里。
   media.append(status);
-  shell.append(topbar, media, controls);
+  shell.append(media, controls);
   targetDocument.head.append(themeStyle);
 
   let closed = false;
@@ -285,9 +270,6 @@ export async function openDocumentPictureInPictureWindow(
   let progressTimer: number | null = null;
   /** React 只是"不再管"这个元素时保留的引用：窗口关掉后要把它送回主 document。 */
   let detachedVideo: HTMLVideoElement | null = null;
-  /** 状态字的两条候选文案，由主窗口给；控制器按当前是否在播挑一条。 */
-  let playingMessage = "";
-  let pausedMessage = "";
 
   const renderTimeline = () => {
     const duration = video.duration;
@@ -310,7 +292,6 @@ export async function openDocumentPictureInPictureWindow(
     const volume = options.getVolume();
     volumeSlider.value = String(Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1);
     speedButton.textContent = `${String(options.getPlaybackRate())}x`;
-    stateLabel.textContent = isPlaying ? playingMessage : pausedMessage;
     renderTimeline();
   };
 
@@ -443,8 +424,6 @@ export async function openDocumentPictureInPictureWindow(
   nextButton.addEventListener("click", () => options.onNext());
   speedButton.addEventListener("click", () => options.onCyclePlaybackRate());
   muteButton.addEventListener("click", () => options.onToggleMute());
-  returnButton.addEventListener("click", () => options.onReturnToPlayer());
-  closeButton.addEventListener("click", () => close());
   // 挂在画面元素上的监听器统一走 `listenVideo`：关窗时只有注册过的那些能被拆掉。
   listenVideo("click", () => options.onTogglePlay());
   listenVideo("play", renderControls);
@@ -479,8 +458,6 @@ export async function openDocumentPictureInPictureWindow(
   }, progressTickMilliseconds);
 
   renderControls();
-  titleLabel.textContent = options.getTitle();
-  titleLabel.title = titleLabel.textContent;
   pipWindow.addEventListener("resize", handleWindowResize);
   handleWindowResize();
   setStatus("已切到定制画中画小窗");
@@ -491,13 +468,7 @@ export async function openDocumentPictureInPictureWindow(
     syncTheme: (theme: string) => {
       targetDocument.documentElement.dataset.theme = theme;
     },
-    render: ({ title, playingMessage: nextPlayingMessage, pausedMessage: nextPausedMessage }) => {
-      titleLabel.textContent = title;
-      titleLabel.title = title;
-      playingMessage = nextPlayingMessage;
-      pausedMessage = nextPausedMessage;
-      renderControls();
-    },
+    render: () => renderControls(),
     refresh: renderControls,
   };
 }

@@ -30,7 +30,7 @@
   --document-pip-on-glass: #f4f7fb; /* token-lint-allow */
   --document-pip-on-glass-muted: rgba(244, 247, 251, 0.68); /* token-lint-allow */
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -40,24 +40,6 @@
   font-size: var(--text-size-body);
   line-height: var(--text-leading-body);
   user-select: none;
-}
-
-.document-pip-topbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-2) var(--space-4) var(--space-1);
-}
-
-.document-pip-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .document-pip-badge {
@@ -180,10 +162,6 @@
   min-width: 0;
 }
 
-.document-pip-spacer {
-  flex: 1;
-}
-
 .document-pip-button {
   display: grid;
   flex: none;
@@ -241,14 +219,4 @@
 .document-pip-volume:hover .document-pip-volume-slider,
 .document-pip-volume:focus-within .document-pip-volume-slider {
   width: 68px;
-}
-
-.document-pip-state {
-  min-height: 15px;
-  overflow: hidden;
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
