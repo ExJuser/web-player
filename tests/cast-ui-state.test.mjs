@@ -35,6 +35,16 @@ test("设备被旧投屏会话占用时补上断开入口的提示", () => {
 test("挂机画面区按服务端状态说明电视到底在做什么", () => {
   assert.equal(castUiState.describeIdleCastStage(null), null);
 
+  const connecting = castUiState.describeIdleCastStage({
+    state: "connecting",
+    deviceName: "客厅电视",
+    idle: { preparedSegments: 1, plannedSegments: 8, preparingSegmentSeconds: 12.8 },
+  });
+  assert.equal(connecting.tone, "preparing");
+  assert.equal(connecting.title, "正在准备投屏到 客厅电视");
+  assert.match(connecting.detail, /已完成 1\/8/);
+  assert.match(connecting.detail, /本段已处理 12 秒/);
+
   const casting = castUiState.describeIdleCastStage({ state: "casting", deviceName: "客厅电视" });
   assert.equal(casting.tone, "casting");
   assert.match(casting.title, /正在投屏到 客厅电视/);

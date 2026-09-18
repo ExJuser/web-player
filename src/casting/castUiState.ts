@@ -41,9 +41,21 @@ export type IdleCastStage = {
  * 画面还在说"正在投屏到 XX"——本地状态和服务端、和电视三者互相矛盾。
  * 会话真的被结束掉（404）时才由调用方回退本机挂机，这里只负责把服务端知道的事实说清楚。
  */
-export function describeIdleCastStage(session: { state: string; deviceName?: string; idle?: { waitingForNextBatch?: boolean; paused?: boolean } } | null): IdleCastStage | null {
+export function describeIdleCastStage(session: { state: string; deviceName?: string; idle?: { waitingForNextBatch?: boolean; paused?: boolean; preparedSegments?: number; plannedSegments?: number; preparingSegmentSeconds?: number } } | null): IdleCastStage | null {
   if (!session) return null;
   const deviceName = session.deviceName || "电视";
+  if (session.state === "connecting") {
+    const done = Number(session.idle?.preparedSegments) || 0;
+    const total = Number(session.idle?.plannedSegments) || 0;
+    const seconds = Math.floor(Number(session.idle?.preparingSegmentSeconds) || 0);
+    return {
+      tone: "preparing",
+      title: `正在准备投屏到 ${deviceName}`,
+      detail: total > 0
+        ? `正在切出并封装首批片段（已完成 ${done}/${total}${seconds > 0 ? `，本段已处理 ${seconds} 秒` : ""}）；准备好后电视会自动播放。`
+        : "正在切出并封装首批片段；准备好后电视会自动播放。",
+    };
+  }
   // "这一批播完、下一段还在准备"要先判：这种情形的会话状态也是 disconnected（电视从片尾回到 STOPPED），
   // 但电视本身没坏，说成"连接已断开"同样是撒谎。
   if (session.idle?.waitingForNextBatch) {

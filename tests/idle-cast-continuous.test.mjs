@@ -109,6 +109,61 @@ test("continuous idle cast serves the whole queue through one media URL", async 
   }
 });
 
+test("indexed continuous cast returns a stoppable connecting session while the first batch is prepared", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "cast-idle-connecting-"));
+  await writeFile(path.join(directory, "a.mp4"), "media");
+  let releasePreparation;
+  const preparation = new Promise((resolve) => { releasePreparation = resolve; });
+  let closed = false;
+  const stream = {
+    async plan() {},
+    status() { return [{ index: 0, state: "pending" }]; },
+    async waitForSegment() {
+      await preparation;
+      return closed ? { ok: false, reason: "投屏已停止" } : { ok: true };
+    },
+    async prepareMedia() { throw new Error("停止准备后不应继续封装"); },
+    async close() { closed = true; releasePreparation(); },
+  };
+  const gateway = {
+    async start() {},
+    registerStream() { return { id: "placeholder" }; },
+    register() { return { id: "prepared" }; },
+    getUrl(token) { return `http://127.0.0.1/${token.id}`; },
+    revoke() {},
+    extend() {},
+    async close() {},
+  };
+  const service = createCastService({
+    compatibleMediaRoot: directory,
+    gateway,
+    createContinuousStream: () => stream,
+    loadConfig: async () => ({ media: { roots: [{ id: "root", path: directory, source: "local" }] } }),
+    discoverDevices: async () => [{ id: "tv", name: "TV", address: "192.168.1.20", expiresAt: Date.now() + 60_000 }],
+    selectLocalAddress: () => "127.0.0.1",
+    createTransport: () => ({ async stop() {} }),
+  });
+  try {
+    await service.discover();
+    const created = await Promise.race([
+      service.createSession({ deviceId: "tv", idleQueue: [{ videoId: "root:a", rootId: "root", relativePath: "a.mp4", title: "a", duration: 100, startTime: 10, endTime: 20 }] }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("创建接口不应等待首批封装")), 100)),
+    ]);
+    assert.equal(created.state, "connecting");
+    assert.equal(created.idle.preparedSegments, 0);
+    assert.equal(created.idle.plannedSegments, 1);
+    const snapshot = await service.getSession(created.id);
+    assert.equal(snapshot.state, "connecting", "读取准备状态也不能等待首批封装");
+    const stopped = await service.stopSession(created.id);
+    assert.equal(stopped.ok, true);
+    assert.equal(closed, true, "停止连接中的会话要立即中断切段器");
+  } finally {
+    releasePreparation();
+    await service.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("falls back to per-segment casting without ffmpeg", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "cast-idle-fallback-"));
   await writeFile(path.join(directory, "a.mp4"), "media");

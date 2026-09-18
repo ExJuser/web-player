@@ -455,8 +455,8 @@ export function createContinuousCastStream(options) {
       const result = await runFfmpeg(args, {
         timeoutMs: decision.mode === "copy" ? cutTimeoutMs : decision.mode === "enhance" ? enhanceTimeoutMs : transcodeTimeoutMs,
         timeoutMessage: decision.mode === "copy" ? "切段超时" : decision.mode === "enhance" ? "增强转码超时" : "转码超时",
-        // 进度回调只在增强档接：`speed`/`bitrate` 的用途是解释"增强跑到什么程度"。
-        onProgress: decision.mode === "enhance" && options.onSegmentProgress
+        // 转码首段可能要几十秒；普通转码也要上报进度，否则界面会一直停在 0/N，像是连接死锁。
+        onProgress: decision.mode !== "copy" && options.onSegmentProgress
           ? (progress) => options.onSegmentProgress({ ...progress, index: segment.index, seconds: Math.max(0, (now() - startedAt) / 1000) })
           : null,
       });
@@ -755,6 +755,7 @@ export function createContinuousCastStream(options) {
     async waitForSegment(index) {
       const deadline = now() + readyTimeoutMs;
       while (now() < deadline) {
+        if (closed) return { ok: false, reason: "投屏已停止" };
         const segment = segments[index];
         if (!segment) return { ok: false, reason: "片段不存在" };
         if (segment.state === "ready") return { ok: true };

@@ -328,7 +328,7 @@ export function createCastService(options) {
   const continuousIdleState = (session) => {
     const runner = session.continuous;
     const located = runner?.timeline?.locate(runner.streamPosition ?? 0);
-    if (!located) return { index: 0, round: 1, elapsed: 0, failures: [], failureCount: 0, consecutiveFailures: 0, completedKeys: [], paused: false, waitingForNextBatch: runner?.waitingForNextBatch === true };
+    if (!located) return { index: 0, round: 1, elapsed: 0, failures: [], failureCount: 0, consecutiveFailures: 0, completedKeys: [], paused: false, waitingForNextBatch: runner?.waitingForNextBatch === true, preparedSegments: runner?.preparedSegments ?? 0, plannedSegments: runner?.items?.length ?? 0, preparingSegmentSeconds: runner?.preparingSegmentSeconds ?? 0 };
     return {
       index: located.index,
       round: runner.round,
@@ -343,6 +343,9 @@ export function createCastService(options) {
       // 这一批已经播完、下一段/下一批还没准备好：界面要说"正在准备下一段"，
       // 既不能说"正在投屏"（电视那边其实已经停了），也不能说"电视已断开"（电视是好的）。
       waitingForNextBatch: runner.waitingForNextBatch === true,
+      preparedSegments: runner.preparedSegments,
+      plannedSegments: runner.items.length,
+      preparingSegmentSeconds: runner.preparingSegmentSeconds,
       continuous: true,
     };
   };
@@ -367,7 +370,11 @@ export function createCastService(options) {
       enhanceProbeConcurrency: options.enhanceProbeConcurrency,
       // 切段进度：挂机增强的"能看到它在动"全靠这两个真实数字（速度/码率/耗时）。
       onSegmentProgress: (progress) => {
-        if (!runner.enhancePlan || !sessions.has(session.id)) return;
+        if (!sessions.has(session.id)) return;
+        runner.preparingSegmentSeconds = Number(progress.seconds) || 0;
+        if (session.idle) session.idle.state = continuousIdleState(session);
+        session.lastUpdatedAt = now();
+        if (!runner.enhancePlan) return;
         session.enhance = {
           ...session.enhance,
           active: true,
@@ -379,8 +386,12 @@ export function createCastService(options) {
       },
       // 切段结果：唯一可信的"增强跟不跟得上"判据（切了多久 / 这段本来要播多久）。
       onSegmentState: (entry) => {
-        if (!runner.enhancePlan || !sessions.has(session.id)) return;
+        if (!sessions.has(session.id)) return;
         runner.preparedSegments = readySegmentCount();
+        runner.preparingSegmentSeconds = 0;
+        if (session.idle) session.idle.state = continuousIdleState(session);
+        session.lastUpdatedAt = now();
+        if (!runner.enhancePlan) return;
         if (entry.state === "ready") {
           runner.enhanceFailures = 0;
           const window = Number(entry.windowSeconds) || 0;
@@ -404,7 +415,6 @@ export function createCastService(options) {
             scheduleIdleEnhancementDegrade(session, "transcodeFailed");
           }
         }
-        session.lastUpdatedAt = now();
       },
     };
     const runner = {
@@ -464,6 +474,8 @@ export function createCastService(options) {
       enhanceSamples: [],
       enhanceFailures: 0,
       preparedSegments: 0,
+      /** 当前首段/后续段已经处理的墙钟秒数：连接页据此证明后台仍在推进。 */
+      preparingSegmentSeconds: 0,
       /** 位置长期不动的次数：增强会话里连续两次说明不是单个坏片段。 */
       stallCount: 0,
     };
@@ -1586,8 +1598,13 @@ export function createCastService(options) {
           runner.timeline = createIdleTimeline(continuousItems, { from: idleIndex });
           session.continuous = runner;
           session.pausedByUser = payload?.autoplay === false;
+          session.continuousReason = "正在后台准备首批投屏片段";
+          session.idle = { state: continuousIdleState(session) };
+          const startContinuousSession = async () => {
           // 整条队列的增强口径（含队列定档）在这一步定型：一条 MPEG-TS 只能有一种编码与分辨率。
           await enqueue(session, () => runner.stream.plan(continuousItems, { enhance: idleEnhancement.template }));
+          runner.preparedSegments = (runner.stream.status?.() ?? []).filter((entry) => entry.state === "ready").length;
+          session.idle.state = continuousIdleState(session);
           if (idleEnhancement.template) {
             await enqueue(session, () => activateContinuousEnhancement(session, runner, idleEnhancement));
           }
@@ -1735,6 +1752,28 @@ export function createCastService(options) {
             }).catch(() => undefined).finally(() => { session.idlePolling = false; });
           }, options.idlePollMs ?? 750);
           session.idleTimer.unref?.();
+          };
+          const handleContinuousStartFailure = async (error) => {
+            if (!sessions.has(session.id)) return;
+            const detail = error instanceof Error ? error.message : "设备无法播放连续流";
+            session.state = "error";
+            session.errorCode = "mediaUnsupported";
+            session.continuousReason = `首批准备失败：${detail}`;
+            runner.notice(session.title, session.continuousReason);
+            session.idle.state = continuousIdleState(session);
+            session.lastUpdatedAt = now();
+            releaseEnhancement(session);
+            gateway.revoke(session.tokenId);
+            await runner.shutdown?.().catch(() => undefined);
+            await runner.stream.close?.().catch(() => undefined);
+          };
+          // 生产连续流需要先切首段、再封装带索引 MP4；这可能耗时一分钟，不能让创建接口一直挂起。
+          // 会话先返回给客户端，准备工作留在服务端队列中推进，界面即可显示真实进度并允许停止。
+          if (typeof runner.stream.prepareMedia === "function") {
+            void startContinuousSession().catch(handleContinuousStartFailure);
+          } else {
+            await startContinuousSession();
+          }
         } else if (idleItems) {
           // 逐段投屏（连续流的回退路径）：把回退原因带给客户端，便于排查为什么不是单流连播。
           session.continuousReason = continuousFallbackReason;
@@ -1817,7 +1856,11 @@ export function createCastService(options) {
       // `session.queue` 停在 rejected 上，直接 await 就会把同一个旧错误当成读取失败报给客户端，
       // 于是界面上会多出一条莫名其妙的"无法读取电视状态"。心跳很快会换掉这条队列，
       // 这里只需把读取本身和它解耦。
-      if (session.idle) { await session.queue.catch(() => undefined); return publicSession(session); }
+      if (session.idle) {
+        // 连续流的首批切段/封装在 session.queue 中运行；读取状态不能跟着等，否则前端仍会卡一分钟。
+        if (!(session.continuous && session.state === "connecting")) await session.queue.catch(() => undefined);
+        return publicSession(session);
+      }
       await enqueue(session, async () => {
         const transportState = await session.transport.getStatus();
         const nextState = mapTransportState(transportState);
@@ -2124,6 +2167,15 @@ export function createCastService(options) {
       const session = sessions.get(id);
       if (!session) return { ok: true, remoteStopConfirmed: false };
       stopIdleTimer(session);
+      if (session.continuous && session.state === "connecting") {
+        // 首批仍在切段时还没有可靠的电视媒体可停；先撤会话并关闭切段器，不能排队等准备完成。
+        sessions.delete(id);
+        releaseEnhancement(session);
+        gateway.revoke(session.tokenId);
+        await session.continuous.shutdown?.().catch(() => undefined);
+        await session.continuous.stream?.close?.().catch(() => undefined);
+        return { ok: true, remoteStopConfirmed: true };
+      }
       let remoteStopConfirmed = true;
       await enqueue(session, () => session.transport.stop()).catch(() => {
         remoteStopConfirmed = false;
