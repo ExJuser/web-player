@@ -7926,6 +7926,7 @@ export default function App() {
     onVolumeChange: (nextVolume) => changePlaybackVolume(clamp(nextVolume, 0, 1)),
     onToggleMute: () => togglePlaybackMute(),
     onCyclePlaybackRate: () => handlePlaybackRateChange(getNextPlaybackRate(playbackRate)),
+    onPlaybackRateChange: handlePlaybackRateChange,
     onPrevious: () => playPreviousInCurrentContext(),
     onNext: () => playNextInCurrentContext(),
     onReturnToPlayer: () => openPlayerView(),

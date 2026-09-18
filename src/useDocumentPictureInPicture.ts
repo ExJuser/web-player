@@ -118,6 +118,7 @@ export function useDocumentPictureInPicture(
       onVolumeChange: (volume) => optionsRef.current.onVolumeChange(volume),
       onToggleMute: () => optionsRef.current.onToggleMute(),
       onCyclePlaybackRate: () => optionsRef.current.onCyclePlaybackRate(),
+      onPlaybackRateChange: (rate) => optionsRef.current.onPlaybackRateChange(rate),
       onPrevious: () => optionsRef.current.onPrevious(),
       onNext: () => optionsRef.current.onNext(),
       onReturnToPlayer: () => {

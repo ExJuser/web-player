@@ -36,6 +36,7 @@ export type DocumentPipWindowControllerOptions = {
   onVolumeChange: (volume: number) => void;
   onToggleMute: () => void;
   onCyclePlaybackRate: () => void;
+  onPlaybackRateChange: (rate: number) => void;
   onPrevious: () => void;
   onNext: () => void;
   /** 小窗内的"返回播放器"：切回播放器视图，由 App 决定是否同时关窗。 */
@@ -70,7 +71,7 @@ type DocumentPipWindowHost = Window & {
   } | null;
 };
 
-const pictureInPictureHotkeys = new Set(["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyM", "Escape"]);
+const pictureInPictureHotkeys = new Set(["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyM", "KeyC", "KeyX", "Escape"]);
 
 const seekStepSeconds = 5;
 const progressTickMilliseconds = 200;
@@ -293,11 +294,11 @@ export async function openDocumentPictureInPictureWindow(
     if (finalized) return;
     finalized = true;
     closed = true;
-    stopTimers();
     pipWindow.removeEventListener("resize", handleWindowResize);
     pipWindow.removeEventListener("blur", releaseHold);
     targetDocument.removeEventListener("keydown", handleKeyDown);
     targetDocument.removeEventListener("keyup", handleKeyUp);
+    stopTimers();
     releaseVideoListeners();
     restoreVideo();
     options.onClose(reason);
@@ -331,7 +332,7 @@ export async function openDocumentPictureInPictureWindow(
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || !pictureInPictureHotkeys.has(event.code)) return;
     event.preventDefault();
-    if (event.repeat && (event.code === "Space" || event.code === "KeyM" || event.code === "ArrowRight")) return;
+    if (event.repeat && (event.code === "Space" || event.code === "KeyM" || event.code === "ArrowRight" || event.code === "KeyC" || event.code === "KeyX")) return;
     if (event.code === "Space") {
       event.preventDefault();
       options.onTogglePlay();
@@ -354,6 +355,13 @@ export async function openDocumentPictureInPictureWindow(
     } else if (event.code === "KeyM") {
       event.preventDefault();
       options.onToggleMute();
+    } else if (event.code === "KeyC" || event.code === "KeyX") {
+      // 固定倍速接管临时倍速，避免松开右方向键时又还原成旧值。
+      releaseHold();
+      const rate = Math.min(4, Math.max(0.25, video.playbackRate + (event.code === "KeyC" ? 0.25 : -0.25)));
+      video.playbackRate = rate;
+      options.onPlaybackRateChange(rate);
+      setStatus(`倍速 ${rate}x`, 800);
     } else {
       event.preventDefault();
       close();
