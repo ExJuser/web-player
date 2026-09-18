@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>画质增强样片对比</title>
+<!-- 将本页放在样片目录，与 live/、anime/ 和 README.md 同级使用。 -->
+<style>
+:root{color-scheme:dark;font-family:system-ui,"Microsoft YaHei",sans-serif;background:#151719;color:#e8eaed}
+body{max-width:1600px;margin:32px auto;padding:0 24px}h1{font-size:28px}p{color:#b7bdc6;line-height:1.7}
+button,select,input,a{font:inherit}button,select,input[type=number]{border:1px solid #4a5158;border-radius:7px;background:#23282d;color:#eee;padding:10px 14px}
+button,select{cursor:pointer}button:disabled{opacity:.4;cursor:default}button[aria-pressed=true]{background:#c7d6a3;color:#192014;border-color:#c7d6a3}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}.row label{display:flex;align-items:center;gap:8px}
+#player{display:block;width:100%;max-height:65vh;background:#090a0b}#note{min-height:28px}a{color:#c7d6a3}
+#timeline{width:100%;accent-color:#c7d6a3}#frame-number{width:90px}#frame-status{min-height:28px}
+#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;--zoom:1;--pan-x:50%;--pan-y:50%}
+.frame-card{min-width:0}.frame-card p{margin:6px 0}.viewport{aspect-ratio:16/9;overflow:hidden;background:#090a0b;position:relative}
+.viewport video{display:block;width:100%;height:100%;object-fit:contain;transform:scale(var(--zoom));transform-origin:var(--pan-x) var(--pan-y)}
+#grid[data-loading=true] video{visibility:hidden}.viewport:fullscreen{aspect-ratio:auto;width:100%;height:100%;background:#090a0b}
+small{color:#9ea6ae}input[type=range]{accent-color:#c7d6a3}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #c7d6a3;outline-offset:3px}
+@media(max-width:700px){body{padding:0 12px}#grid{gap:8px}.frame-card p{font-size:12px}.frame-card button{padding:6px;font-size:12px}}
+</style>
+<h1>离线画质增强 · 样片对比</h1>
+<p>上方看动态视频；下方将 ABCD 四个版本定位到同一帧，支持逐帧前进、后退和统一放大。</p>
+<div class="row">
+  <select id="scene" aria-label="选择素材"><option value="live">真人 · 300 帧 / 10.01 秒</option><option value="anime">动画 · 288 帧 / 12.012 秒</option></select>
+  <a href="README.md">查看说明与实测</a>
+</div>
+<div id="variants" class="row"></div>
+<video id="player" controls playsinline loop preload="metadata"></video>
+<p id="note"></p>
+<p><a id="download">打开当前 MP4</a>　<a id="original">打开 1080p 未增强参考</a></p>
+<h2>ABCD 逐帧对比</h2>
+<p>可比较全部帧。四个版本定位完成后一起显示；按 ← / → 移动一帧，Shift + 方向键移动十帧。</p>
+<div class="row">
+  <button id="capture" type="button">取当前播放帧</button>
+  <button id="previous" type="button">← 上一帧</button>
+  <button id="next" type="button">下一帧 →</button>
+  <form id="jump" class="row" style="margin:0">
+    <label>帧号 <input id="frame-number" type="number" min="1" max="300" step="1" value="1" required></label>
+    <button type="submit">跳转</button>
+  </form>
+  <output id="frame-info"></output>
+</div>
+<input id="timeline" type="range" min="0" max="299" value="0" step="1" aria-label="逐帧定位">
+<div class="row">
+  <label>统一缩放 <select id="zoom"><option value="1">适应画面</option><option value="2">2 倍</option><option value="4">4 倍</option></select></label>
+  <label>水平位置 <input id="pan-x" type="range" min="0" max="100" value="50"></label>
+  <label>垂直位置 <input id="pan-y" type="range" min="0" max="100" value="50"></label>
+  <button id="reset-zoom" type="button">重置缩放</button>
+</div>
+<p id="frame-status" role="status" aria-live="polite"></p>
+<button id="retry" type="button" hidden>重试当前帧</button>
+<div id="grid" data-loading="true" aria-busy="true"></div>
+<p><small>帧号从 1 开始。原帧率：真人 30000/1001，动画 24000/1001。比较直接使用已有视频，无需重新增强或导出图片。正式功能尚未开发。</small></p>
+<script>
+const entries={live:[['01-reference-4k.mp4','A · 普通放大参考','双三次放大，无增强'],['02-natural-rcas-4k.mp4','B · 自然增强','RCAS + EWA 放大 + 去色带'],['03-realesrgan-x4plus-4k.mp4','C · AI 增强','Real-ESRGAN x4plus，先 4 倍重建再缩到 4K'],['04-ai-natural-50percent-4k.mp4','D · 折中增强','自然增强与 AI 各占 50%']],anime:[['01-reference-4k.mp4','A · 普通放大参考','双三次放大，无增强'],['02-anime4k-s-4k.mp4','B · Anime4K S','现有投屏使用的小模型'],['03-realesr-animevideov3-4k.mp4','C · AI 动画增强','RealESR AnimeVideo v3，2 倍放大'],['04-anime4k-vl-4k.mp4','D · Anime4K VL','更大的 Restore / Upscale 模型']]};
+const formats={live:{frames:300,num:30000,den:1001},anime:{frames:288,num:24000,den:1001}};
+const byId=id=>document.getElementById(id);
+const scene=byId('scene'),player=byId('player'),grid=byId('grid'),status=byId('frame-status');
+const timeline=byId('timeline'),frameNumber=byId('frame-number'),previous=byId('previous'),next=byId('next'),retry=byId('retry');
+let chosen=1,frame=0,mainRevision=0,frameRevision=0,controller=null,frameVideos=[];
+const format=()=>formats[scene.value];
+// 用帧区间内部的时间定位，避开时间基取整导致的边界误差；所有版本均为同帧率 CFR。
+const frameTime=index=>(index+0.25)*format().den/format().num;
+const abortError=()=>new DOMException('已切换到新的帧请求','AbortError');
+
+function waitForVideo(video,event,predicate,signal){
+  return new Promise((resolve,reject)=>{
+    if(signal.aborted){reject(abortError());return;}
+    if(video.error){reject(new Error('视频读取失败，可用下方 MP4 链接确认文件可用后重试。'));return;}
+    if(predicate()){resolve();return;}
+    let timer;
+    const cleanup=()=>{clearTimeout(timer);video.removeEventListener(event,done);video.removeEventListener('error',failed);signal.removeEventListener('abort',aborted);};
+    const done=()=>{if(!predicate())return;cleanup();resolve();};
+    const failed=()=>{cleanup();reject(new Error('视频读取失败，请重试或用本地播放器打开 MP4。'));};
+    const aborted=()=>{cleanup();reject(abortError());};
+    video.addEventListener(event,done);video.addEventListener('error',failed);signal.addEventListener('abort',aborted,{once:true});
+    timer=setTimeout(()=>{cleanup();reject(new Error('视频定位超时，请重试当前帧。'));},30000);
+  });
+}
+
+async function seekFrame(video,time,signal){
+  video.pause();
+  await waitForVideo(video,'loadedmetadata',()=>video.readyState>=1,signal);
+  if(signal.aborted)throw abortError();
+  if(video.readyState>=2&&!video.seeking&&Math.abs(video.currentTime-time)<0.00001)return;
+  // 先注册监听，再 seek；不使用会吸附到关键帧的 fastSeek。
+  const settled=waitForVideo(video,'seeked',()=>video.readyState>=2&&!video.seeking&&Math.abs(video.currentTime-time)<0.002,signal);
+  video.currentTime=time;
+  await settled;
+}
+
+function updateControls(){
+  timeline.value=String(frame);frameNumber.value=String(frame+1);
+  previous.disabled=frame===0;next.disabled=frame===format().frames-1;
+  byId('frame-info').textContent=`第 ${frame+1} / ${format().frames} 帧 · ${(frame*format().den/format().num).toFixed(4)} 秒`;
+}
+
+async function showFrame(index){
+  frame=Math.max(0,Math.min(format().frames-1,Math.round(index)));
+  updateControls();player.pause();
+  const revision=++frameRevision;
+  controller?.abort();controller=new AbortController();const signal=controller.signal;
+  const targetFrame=frame,time=frameTime(frame);
+  grid.dataset.loading='true';grid.setAttribute('aria-busy','true');retry.hidden=true;
+  status.textContent=`正在定位第 ${targetFrame+1} 帧：0/4`;
+  if(player.readyState>=1)player.currentTime=time;
+  let done=0;
+  try{
+    await Promise.all(frameVideos.map(async video=>{
+      await seekFrame(video,time,signal);
+      if(revision===frameRevision)status.textContent=`正在定位第 ${targetFrame+1} 帧：${++done}/4`;
+    }));
+    if(revision!==frameRevision)return;
+    grid.dataset.loading='false';grid.setAttribute('aria-busy','false');
+    status.textContent=`ABCD 已全部定位到第 ${targetFrame+1} 帧。`;
+  }catch(error){
+    if(revision!==frameRevision||error.name==='AbortError')return;
+    controller.abort();grid.setAttribute('aria-busy','false');
+    status.textContent=error.message;retry.hidden=false;
+  }
+}
+
+function choose(index,keep){
+  const at=keep?player.currentTime:frameTime(frame),playing=keep&&!player.paused,revision=++mainRevision,frameAtChoice=frameRevision;
+  chosen=index;const [file,name,desc]=entries[scene.value][index];
+  player.pause();
+  player.onloadedmetadata=()=>{
+    if(revision!==mainRevision)return;
+    player.currentTime=Math.min(frameAtChoice===frameRevision?at:frameTime(frame),Math.max(0,player.duration-.001));
+    if(playing&&frameAtChoice===frameRevision)player.play().catch(()=>{});
+  };
+  player.src=scene.value+'/'+file;
+  byId('note').textContent=name+' · '+desc;
+  byId('download').href=player.src;byId('original').href=scene.value+'/00-source-1080p.mp4';
+  [...byId('variants').children].forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
+}
+
+function render(){
+  controller?.abort();++frameRevision;frame=0;
+  for(const video of frameVideos){video.pause();video.removeAttribute('src');video.load();}
+  frameVideos=[];grid.replaceChildren();byId('variants').replaceChildren();
+  timeline.max=String(format().frames-1);frameNumber.max=String(format().frames);
+  entries[scene.value].forEach(([file,name,desc],index)=>{
+    const button=document.createElement('button');button.type='button';button.textContent=name;button.onclick=()=>choose(index,true);byId('variants').append(button);
+    const card=document.createElement('section');card.className='frame-card';
+    const label=document.createElement('p');label.textContent=name+' · '+desc;
+    const viewport=document.createElement('div');viewport.className='viewport';
+    const video=document.createElement('video');video.muted=true;video.playsInline=true;video.preload='auto';video.src=scene.value+'/'+file;video.setAttribute('aria-label',name+'逐帧画面');
+    viewport.append(video);frameVideos.push(video);
+    const actions=document.createElement('div');actions.className='row';
+    const fullscreen=document.createElement('button');fullscreen.type='button';fullscreen.textContent='全屏查看';
+    fullscreen.onclick=async()=>{try{if(!viewport.requestFullscreen)throw new Error('当前环境不支持全屏，请打开 MP4 查看。');await viewport.requestFullscreen();}catch(error){status.textContent=error.message;}};
+    const link=document.createElement('a');link.href=scene.value+'/'+file;link.textContent='打开 MP4';
+    actions.append(fullscreen,link);card.append(label,viewport,actions);grid.append(card);
+  });
+  choose(chosen,false);void showFrame(0);
+}
+
+previous.onclick=()=>void showFrame(frame-1);next.onclick=()=>void showFrame(frame+1);
+timeline.oninput=()=>void showFrame(Number(timeline.value));
+byId('jump').onsubmit=event=>{event.preventDefault();if(byId('jump').reportValidity())void showFrame(Number(frameNumber.value)-1);};
+byId('capture').onclick=()=>void showFrame(Math.floor(player.currentTime*format().num/format().den+0.00001));
+retry.onclick=()=>{for(const video of frameVideos)if(video.error)video.load();void showFrame(frame);};
+function updateZoom(){grid.style.setProperty('--zoom',byId('zoom').value);grid.style.setProperty('--pan-x',byId('pan-x').value+'%');grid.style.setProperty('--pan-y',byId('pan-y').value+'%');}
+for(const id of ['zoom','pan-x','pan-y'])byId(id).oninput=updateZoom;
+byId('reset-zoom').onclick=()=>{byId('zoom').value='1';byId('pan-x').value='50';byId('pan-y').value='50';updateZoom();};
+document.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.target.closest('input,select,textarea,video,[contenteditable=true]'))return;
+  if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+  event.preventDefault();void showFrame(frame+(event.key==='ArrowRight'?1:-1)*(event.shiftKey?10:1));
+});
+scene.onchange=render;player.onerror=()=>{byId('note').textContent='视频无法播放，请通过下方链接用本地播放器打开 MP4。';};
+render();
+</script>
+</html>
