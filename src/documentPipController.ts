@@ -172,34 +172,6 @@ export async function openDocumentPictureInPictureWindow(
     height: Math.floor(contentWidth / aspectRatio) + chromeHeight,
   });
 
-  // Document Picture-in-Picture 窗口本身允许用户自由拉伸；画面区一旦被拉成任意比例，
-  // 控制栏虽然仍在，但视频会在 contain 的留白与窗口尺寸之间来回跳。监听外部缩放，
-  // 保持“视频画幅 + 固定控制栏高度”的整体比例。
-  let isCorrectingResize = false;
-  let previousOuterWidth = pipWindow.outerWidth;
-  let previousOuterHeight = pipWindow.outerHeight;
-  const handleWindowResize = () => {
-    if (isCorrectingResize || pipWindow.closed) return;
-    const currentWidth = pipWindow.outerWidth;
-    const currentHeight = pipWindow.outerHeight;
-    const widthChanged = Math.abs(currentWidth - previousOuterWidth);
-    const heightChanged = Math.abs(currentHeight - previousOuterHeight);
-    const nextWidth = Math.max(280, widthChanged >= heightChanged ? currentWidth : Math.round((currentHeight - chromeHeight) * aspectRatio));
-    const nextHeight = Math.max(180, Math.round(nextWidth / aspectRatio) + chromeHeight);
-    previousOuterWidth = nextWidth;
-    previousOuterHeight = nextHeight;
-    if (Math.abs(nextWidth - currentWidth) < 2 && Math.abs(nextHeight - currentHeight) < 2) return;
-    isCorrectingResize = true;
-    try {
-      pipWindow.resizeTo(nextWidth, nextHeight);
-    } catch {
-      // 某些浏览器会禁止脚本调整独立窗口尺寸；此时保留浏览器给出的尺寸即可。
-    } finally {
-      pipWindow.setTimeout(() => { isCorrectingResize = false; }, 0);
-    }
-  };
-  pipWindow.addEventListener("resize", handleWindowResize);
-
   const targetDocument = pipWindow.document;
   const shell = targetDocument.createElement("div");
   shell.className = "document-pip-shell";
@@ -225,6 +197,36 @@ export async function openDocumentPictureInPictureWindow(
 
   const controls = targetDocument.createElement("div");
   controls.className = "document-pip-controls";
+  // requestWindow 接收内容尺寸，resizeTo 接收含系统边框的外框尺寸。
+  // 拖动结束后按宽度校正，避免拖动中与系统抢尺寸；程序产生的 resize 用目标值去重。
+  let resizeTimer: number | null = null;
+  let lastResizeTarget = "";
+  const fitWindowToVideo = () => {
+    resizeTimer = null;
+    if (pipWindow.closed) return;
+    const ratio = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : aspectRatio;
+    const frameWidth = Math.max(0, pipWindow.outerWidth - pipWindow.innerWidth);
+    const frameHeight = Math.max(0, pipWindow.outerHeight - pipWindow.innerHeight);
+    const controlsHeight = topbar.getBoundingClientRect().height + controls.getBoundingClientRect().height;
+    const maxWidth = Math.max(1, Math.min(
+      pipWindow.screen.availWidth - frameWidth,
+      (pipWindow.screen.availHeight - frameHeight - controlsHeight) * ratio,
+    ));
+    const width = Math.round(Math.min(maxWidth, Math.max(contentWidth, pipWindow.innerWidth)));
+    const height = Math.round(width / ratio + controlsHeight);
+    if (Math.abs(width - pipWindow.innerWidth) <= 1 && Math.abs(height - pipWindow.innerHeight) <= 1) {
+      lastResizeTarget = "";
+      return;
+    }
+    const target = `${width + frameWidth}:${height + frameHeight}`;
+    if (target === lastResizeTarget) return;
+    lastResizeTarget = target;
+    pipWindow.resizeTo(width + frameWidth, height + frameHeight);
+  };
+  const handleWindowResize = () => {
+    if (resizeTimer !== null) pipWindow.clearTimeout(resizeTimer);
+    resizeTimer = pipWindow.setTimeout(fitWindowToVideo, 160);
+  };
   const timeline = targetDocument.createElement("div");
   timeline.className = "document-pip-timeline";
   const currentTimeLabel = targetDocument.createElement("span");
@@ -345,6 +347,10 @@ export async function openDocumentPictureInPictureWindow(
   };
 
   const stopTimers = () => {
+    if (resizeTimer !== null) {
+      pipWindow.clearTimeout(resizeTimer);
+      resizeTimer = null;
+    }
     if (statusTimer !== null) {
       pipWindow.clearTimeout(statusTimer);
       statusTimer = null;
@@ -445,6 +451,7 @@ export async function openDocumentPictureInPictureWindow(
   listenVideo("pause", renderControls);
   listenVideo("ended", renderControls);
   listenVideo("volumechange", renderControls);
+  listenVideo("resize", handleWindowResize);
   volumeSlider.addEventListener("input", () => options.onVolumeChange(Number(volumeSlider.value)));
   progress.addEventListener("input", () => {
     const duration = video.duration;
@@ -474,6 +481,8 @@ export async function openDocumentPictureInPictureWindow(
   renderControls();
   titleLabel.textContent = options.getTitle();
   titleLabel.title = titleLabel.textContent;
+  pipWindow.addEventListener("resize", handleWindowResize);
+  handleWindowResize();
   setStatus("已切到定制画中画小窗");
   return {
     window: pipWindow,
