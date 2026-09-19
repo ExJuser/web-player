@@ -173,6 +173,9 @@ export function TagManagerDialog({
                 const mergeTarget = editingKey2 && editingKey2 !== entry.key
                   ? entries.find((candidate) => candidate.key === editingKey2) ?? null
                   : null;
+                const renameSuggestions = isEditing && editingKey2
+                  ? entries.filter((candidate) => candidate.key !== entry.key && normalizeTagKey(candidate.label).includes(editingKey2)).slice(0, 6)
+                  : [];
                 return (
                   <li className={`tag-manager-row${entry.isHidden ? " is-hidden" : ""}`} key={entry.key}>
                     <div className="tag-manager-row-main">
@@ -195,6 +198,23 @@ export function TagManagerDialog({
                         {entry.isActorTag ? <em className="tag-manager-badge actor">演员标签</em> : null}
                         {entry.isHidden ? <em className="tag-manager-badge hidden">已删除</em> : null}
                       </span>
+                      {renameSuggestions.length ? (
+                        <div className="tag-manager-rename-suggestions" role="listbox" aria-label="可合并的已有标签">
+                          <span>已有标签，点击填入完整名称后合并</span>
+                          {renameSuggestions.map((candidate) => (
+                            <button
+                              key={candidate.key}
+                              type="button"
+                              role="option"
+                              aria-selected={candidate.key === editingKey2}
+                              onClick={() => setEditingLabel(candidate.label)}
+                            >
+                              <strong>{candidate.label}</strong>
+                              <small>{candidate.videoCount ? `${candidate.videoCount} 部影片` : "没有影片使用"}</small>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                     <div className="tag-manager-row-actions">
                       {isEditing ? (
