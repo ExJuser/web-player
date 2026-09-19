@@ -41,6 +41,7 @@ export function TagManagerDialog({
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState("");
   const [pendingHide, setPendingHide] = useState<TagManagerEntry | null>(null);
+  const [pendingRename, setPendingRename] = useState<{ entry: TagManagerEntry; nextLabel: string; target: TagManagerEntry } | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -48,6 +49,7 @@ export function TagManagerDialog({
       setEditingKey(null);
       setEditingLabel("");
       setPendingHide(null);
+      setPendingRename(null);
       return;
     }
     setQuery("");
@@ -56,6 +58,7 @@ export function TagManagerDialog({
     setEditingKey(null);
     setEditingLabel("");
     setPendingHide(null);
+    setPendingRename(null);
   }, [isOpen]);
 
   const filteredEntries = useMemo(() => {
@@ -94,7 +97,12 @@ export function TagManagerDialog({
       cancelRename();
       return;
     }
+    const target = entries.find((candidate) => candidate.key === normalizeTagKey(nextLabel));
     setEditingKey(null);
+    if (target && target.key !== entry.key) {
+      setPendingRename({ entry, nextLabel, target });
+      return;
+    }
     onRenameTag(entry, nextLabel);
   };
   const handleRenameKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>, entry: TagManagerEntry) => {
@@ -295,6 +303,39 @@ export function TagManagerDialog({
             }}
           >
             <Trash2 size={15} aria-hidden="true" />删除标签
+          </button>
+        </div>
+      </ModalDialog>
+
+      <ModalDialog
+        open={Boolean(pendingRename)}
+        nested
+        labelledBy="tag-manager-rename-title"
+        describedBy="tag-manager-rename-description"
+        className="tag-manager-confirm"
+        onClose={() => setPendingRename(null)}
+      >
+        <div className="tag-manager-confirm-head">
+          <span className="tag-manager-confirm-mark" aria-hidden="true"><Tags size={17} /></span>
+          <div>
+            <h2 id="tag-manager-rename-title">合并标签“{pendingRename?.entry.label}”到“{pendingRename?.target.label}”？</h2>
+            <p id="tag-manager-rename-description">
+              标签库中已存在“{pendingRename?.target.label}”。确认后，使用“{pendingRename?.entry.label}”的影片都会改关联到“{pendingRename?.target.label}”；原本同时拥有两个标签的影片只保留一个。影片播放时长、进度等数据按影片保留，不会丢失。
+            </p>
+          </div>
+        </div>
+        <div className="tag-manager-confirm-actions">
+          <button className="secondary-button" type="button" onClick={() => setPendingRename(null)}>取消</button>
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => {
+              const rename = pendingRename;
+              setPendingRename(null);
+              if (rename) onRenameTag(rename.entry, rename.nextLabel);
+            }}
+          >
+            <Check size={15} aria-hidden="true" />确认合并
           </button>
         </div>
       </ModalDialog>
