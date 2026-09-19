@@ -3926,7 +3926,10 @@ button {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #8e97a5;
+  border: 1px solid #28505d;
+  border-radius: 6px;
+  background: #172d38;
+  color: #9bb7c2;
   font-size: 0.9rem;
   line-height: 1.5;
 }
