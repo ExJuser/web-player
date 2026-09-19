@@ -87,6 +87,8 @@ export type CommandRegistryContext = {
   managedVideoTagCount: number;
   /** 打开标签管理弹窗：重命名标签、软删除（隐藏）标签。 */
   openTagManager: () => void;
+  /** 打开标签搜索：自由组合包含与排除条件。 */
+  openTagSearch: () => void;
   duplicateVideoCandidateCount: number;
   isDuplicateVideoDetectionRunning: boolean;
   isPhotoImmersive: boolean;
@@ -548,6 +550,15 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     // 没有标签时保留条目并说明原因：命令面板不提供"点进去只有一个空列表"的入口。
     disabledReason: context.managedVideoTagCount ? undefined : "当前媒体库还没有影片标签",
     run: () => context.openTagManager(),
+  });
+  add({
+    id: "library.tags.search",
+    title: "搜索影片标签",
+    group: "整理",
+    keywords: ["tag", "biaoqian", "search", "sousuo", "标签搜索", "影片筛选"],
+    hint: context.managedVideoTagCount ? `${context.managedVideoTagCount} 个可选标签` : undefined,
+    disabledReason: context.managedVideoTagCount ? undefined : "当前媒体库还没有影片标签",
+    run: () => context.openTagSearch(),
   });
   add({
     id: "player.rating",

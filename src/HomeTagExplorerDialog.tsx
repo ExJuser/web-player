@@ -1,4 +1,4 @@
-import { Film, Minus, Play, Plus, RefreshCw, Shuffle, Star, Tags, X } from "lucide-react";
+import { Film, Minus, Play, Plus, RefreshCw, Search, Shuffle, Star, Tags, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ModalDialog } from "./ModalDialog";
@@ -24,7 +24,7 @@ function TagExplorerThumbnail({ videoId, progressPercent, onThumbnailError }: {
 }
 
 type HomeTagExplorerDialogProps = {
-  initialTagKey: string | null;
+  isOpen: boolean;
   videos: HomeVideoCard[];
   onClose: () => void;
   onOpenPlaylist: (selection: TagExplorerSelection, startVideoId?: string) => void;
@@ -42,7 +42,7 @@ function getStableShuffleScore(value: string, batch: number) {
 }
 
 export function HomeTagExplorerDialog({
-  initialTagKey,
+  isOpen,
   videos,
   onClose,
   onOpenPlaylist,
@@ -53,6 +53,7 @@ export function HomeTagExplorerDialog({
   const [includedKeys, setIncludedKeys] = useState<string[]>([]);
   const [excludedKeys, setExcludedKeys] = useState<string[]>([]);
   const [previewBatch, setPreviewBatch] = useState(0);
+  const [tagQuery, setTagQuery] = useState("");
 
   const tagLabelsByKey = useMemo(() => {
     const labels = new Map<string, string>();
@@ -66,11 +67,12 @@ export function HomeTagExplorerDialog({
   }, [videos]);
 
   useEffect(() => {
-    if (!initialTagKey) return;
-    setIncludedKeys([initialTagKey]);
+    if (!isOpen) return;
+    setIncludedKeys([]);
     setExcludedKeys([]);
     setPreviewBatch(0);
-  }, [initialTagKey]);
+    setTagQuery("");
+  }, [isOpen]);
 
   const selection = useMemo<TagExplorerSelection>(() => ({
     included: includedKeys.flatMap((key) => {
@@ -108,6 +110,10 @@ export function HomeTagExplorerDialog({
     return Array.from(counts, ([key, count]) => ({ key, count, label: tagLabelsByKey.get(key) ?? key }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "zh-Hans-CN", { numeric: true }));
   }, [excludedKeys, includedKeys, matchingVideos, tagLabelsByKey]);
+  const filteredRelatedTags = useMemo(() => {
+    const queryKey = normalizeTagKey(tagQuery);
+    return queryKey ? relatedTags.filter((tag) => normalizeTagKey(tag.label).includes(queryKey)) : relatedTags;
+  }, [relatedTags, tagQuery]);
 
   const recommendedVideos = useMemo(() => {
     const prioritizedVideos = [...matchingVideos]
@@ -125,11 +131,11 @@ export function HomeTagExplorerDialog({
   const recommendedVideoIdsKey = recommendedVideos.map((card) => card.video.id).join("\n");
 
   useEffect(() => {
-    if (!initialTagKey) return;
+    if (!isOpen) return;
     onRequestThumbnails(recommendedVideoIdsKey ? recommendedVideoIdsKey.split("\n") : []);
-  }, [initialTagKey, onRequestThumbnails, recommendedVideoIdsKey]);
+  }, [isOpen, onRequestThumbnails, recommendedVideoIdsKey]);
 
-  if (!initialTagKey) {
+  if (!isOpen) {
     return <ModalDialog open={false} labelledBy="home-tag-explorer-title" onClose={onClose}>{null}</ModalDialog>;
   }
 
@@ -160,8 +166,6 @@ export function HomeTagExplorerDialog({
     if (!video) return;
     openPlaylist(video.video.id);
   };
-  const criterionCount = selection.included.length + selection.excluded.length;
-
   return (
     <ModalDialog
       open
@@ -174,10 +178,10 @@ export function HomeTagExplorerDialog({
         <header className="home-tag-explorer-header">
           <span className="home-tag-explorer-icon" aria-hidden="true"><Tags size={22} /></span>
           <div>
-            <h2 id="home-tag-explorer-title">标签探索</h2>
+            <h2 id="home-tag-explorer-title">标签搜索</h2>
             <span>{matchingVideos.length} 部匹配视频</span>
           </div>
-          <button className="dialog-close" type="button" onClick={onClose} title="关闭" aria-label="关闭标签探索" data-dialog-initial-focus>
+          <button className="dialog-close" type="button" onClick={onClose} title="关闭" aria-label="关闭标签搜索" data-dialog-initial-focus>
             <X size={18} />
           </button>
         </header>
@@ -189,7 +193,7 @@ export function HomeTagExplorerDialog({
                 <Plus size={13} />
               </button>
               <span>{tag.label}</span>
-              <button type="button" onClick={() => removeTag(tag.key)} disabled={criterionCount === 1} title={`移除“${tag.label}”`} aria-label={`移除${tag.label}`}>
+              <button type="button" onClick={() => removeTag(tag.key)} title={`移除“${tag.label}”`} aria-label={`移除${tag.label}`}>
                 <X size={12} />
               </button>
             </div>
@@ -200,7 +204,7 @@ export function HomeTagExplorerDialog({
                 <Minus size={13} />
               </button>
               <span>{tag.label}</span>
-              <button type="button" onClick={() => removeTag(tag.key)} disabled={criterionCount === 1} title={`移除“${tag.label}”`} aria-label={`移除${tag.label}`}>
+              <button type="button" onClick={() => removeTag(tag.key)} title={`移除“${tag.label}”`} aria-label={`移除${tag.label}`}>
                 <X size={12} />
               </button>
             </div>
@@ -217,11 +221,16 @@ export function HomeTagExplorerDialog({
         <div className="home-tag-explorer-body custom-scrollbar">
           <section className="home-tag-explorer-related" aria-labelledby="home-tag-related-title">
             <div className="home-tag-explorer-section-header">
-              <h3 id="home-tag-related-title">关联标签</h3>
-              <span>{relatedTags.length} 项</span>
+              <h3 id="home-tag-related-title">可选标签</h3>
+              <span>{filteredRelatedTags.length} / {relatedTags.length} 项</span>
             </div>
+            <label className="home-tag-explorer-tag-search">
+              <Search size={14} aria-hidden="true" />
+              <input value={tagQuery} onChange={(event) => setTagQuery(event.target.value)} placeholder="搜索标签" aria-label="搜索可选标签" />
+              {tagQuery ? <button type="button" onClick={() => setTagQuery("")} aria-label="清空标签搜索"><X size={13} /></button> : null}
+            </label>
             <div className="home-tag-explorer-related-list custom-scrollbar">
-              {relatedTags.map((tag) => (
+              {filteredRelatedTags.map((tag) => (
                 <div className="home-tag-explorer-related-row" key={tag.key}>
                   <button type="button" onClick={() => addIncludedTag(tag.key)} title={`同时包含“${tag.label}”`}>
                     <Plus size={14} />
@@ -233,7 +242,7 @@ export function HomeTagExplorerDialog({
                   </button>
                 </div>
               ))}
-              {!relatedTags.length ? <div className="home-tag-explorer-empty">当前组合没有更多关联标签</div> : null}
+              {!filteredRelatedTags.length ? <div className="home-tag-explorer-empty">没有匹配的可选标签</div> : null}
             </div>
           </section>
 

@@ -9,12 +9,12 @@ type HomeTagStatsProps = {
   taggedVideos: number;
   tags: HomeTagStat[];
   totalTags: number;
-  onExploreTag: (tagKey: string) => void;
+  onSearchTags: () => void;
   /** 打开标签管理（重命名 / 删除）：删除是软删除，只影响显示。 */
   onManageTags: () => void;
 };
 
-export function HomeTagStats({ coverage, taggedVideos, tags, totalTags, onExploreTag, onManageTags }: HomeTagStatsProps) {
+export function HomeTagStats({ coverage, taggedVideos, tags, totalTags, onSearchTags, onManageTags }: HomeTagStatsProps) {
   const maxVideoCount = tags[0]?.videoCount ?? 0;
   const coveragePercent = Math.round(coverage * 100);
 
@@ -31,6 +31,9 @@ export function HomeTagStats({ coverage, taggedVideos, tags, totalTags, onExplor
             title="重命名或删除标签（删除只影响显示，影片数据不动）"
           >
             管理标签
+          </button>
+          <button className="text-button home-tag-stats-search" type="button" onClick={onSearchTags}>
+            标签搜索
           </button>
         </div>
       </div>
@@ -60,14 +63,11 @@ export function HomeTagStats({ coverage, taggedVideos, tags, totalTags, onExplor
                 : 0;
 
               return (
-                <button
+                <div
                   className="home-tag-ranking-row"
                   key={tag.key}
                   role="listitem"
-                  type="button"
-                  onClick={() => onExploreTag(tag.key)}
                   aria-label={`${tag.label}，覆盖 ${tag.videoCount} 部视频，占已标注视频 ${taggedVideoPercent}%`}
-                  title={`探索标签“${tag.label}”`}
                 >
                   <span className="home-tag-ranking-index">{String(index + 1).padStart(2, "0")}</span>
                   <div className="home-tag-ranking-detail">
@@ -82,7 +82,7 @@ export function HomeTagStats({ coverage, taggedVideos, tags, totalTags, onExplor
                       <span style={{ width: `${relativeWidth}%` }} />
                     </span>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

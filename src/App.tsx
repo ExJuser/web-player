@@ -855,7 +855,7 @@ export default function App() {
     videoVersionRelationGroupsRef.current = groups;
     setVideoVersionRelationGroups(groups);
   }, []);
-  const [tagExplorerInitialKey, setTagExplorerInitialKey] = useState<string | null>(null);
+  const [isTagExplorerOpen, setIsTagExplorerOpen] = useState(false);
   const [tagExplorerThumbnailVideoIds, setTagExplorerThumbnailVideoIds] = useState<string[]>([]);
   const [tagPlaylistSelection, setTagPlaylistSelection] = useState<TagExplorerSelection | null>(null);
   const ratingFilterOperator: RatingFilterOperator = "gt";
@@ -3019,13 +3019,13 @@ export default function App() {
     });
   }, [creativeFeature, growthRingThumbnailVideoIds, homeMediaMode, modeFilteredVideoById, specialHomeSection]);
   const tagExplorerThumbnailVideos = useMemo(
-    () => tagExplorerInitialKey
+    () => isTagExplorerOpen
       ? tagExplorerThumbnailVideoIds.flatMap((videoId) => {
           const video = modeFilteredVideoById.get(videoId);
           return video ? [video] : [];
         })
       : [],
-    [modeFilteredVideoById, tagExplorerInitialKey, tagExplorerThumbnailVideoIds],
+    [isTagExplorerOpen, modeFilteredVideoById, tagExplorerThumbnailVideoIds],
   );
   const thumbnailQueueVideoIds = useMemo(
     () =>
@@ -8541,6 +8541,7 @@ export default function App() {
     hasMediaProcessingTask: Boolean(mediaProcessingTask),
     managedVideoTagCount: tagManager.entries.length,
     openTagManager: tagManager.open,
+    openTagSearch: () => setIsTagExplorerOpen(true),
     detachedCastSessions: detachedCastCommands,
     stopDetachedCast: (sessionId: string) => { void castSessionsMonitor.stopSession(sessionId); },
     castEnhancementMode: castController.enhancementPreference.mode,
@@ -8963,7 +8964,7 @@ export default function App() {
                 downloads={backgroundTasksProps}
               tagStats={homeTagStats ? {
                 ...homeTagStats,
-                onExploreTag: setTagExplorerInitialKey,
+                onSearchTags: () => setIsTagExplorerOpen(true),
                 onManageTags: tagManager.open,
               } : null}
               recap={shouldShowHomeRecap ? {
@@ -9741,10 +9742,10 @@ export default function App() {
       ) : null}
     </main>
     <HomeTagExplorerDialog
-      initialTagKey={tagExplorerInitialKey}
+      isOpen={isTagExplorerOpen}
       videos={homeTagExplorerVideos}
       onClose={() => {
-        setTagExplorerInitialKey(null);
+        setIsTagExplorerOpen(false);
         setTagExplorerThumbnailVideoIds([]);
       }}
       onOpenPlaylist={openTagPlaylist}

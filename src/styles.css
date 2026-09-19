@@ -6235,6 +6235,19 @@ button {
   color: var(--color-text-primary);
 }
 
+.home-tag-stats-search {
+  padding: 3px 8px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.home-tag-stats-search:hover,
+.home-tag-stats-search:focus-visible {
+  color: var(--color-action-primary);
+}
+
 /* 标签编辑里的"已删除"标签：仍可移除（真删）或保留，只是标出它当前不显示。 */
 .tag-editor-chip.is-hidden-tag {
   border-style: dashed;
@@ -6315,20 +6328,12 @@ button {
   border-radius: 6px;
   background: #20252d;
   color: inherit;
-  cursor: pointer;
   text-align: left;
 }
 
 .home-tag-ranking-row:nth-child(-n + 3) {
   border-color: #2a3943;
   background: #1d2931;
-}
-
-.home-tag-ranking-row:hover,
-.home-tag-ranking-row:focus-visible {
-  border-color: #386173;
-  outline: none;
-  background: #24343e;
 }
 
 .home-tag-ranking-index {
@@ -6589,7 +6594,7 @@ button {
 }
 
 .home-tag-explorer-related {
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   min-height: 0;
   border-right: 1px solid #2a313a;
 }
@@ -6631,11 +6636,12 @@ button {
 
 .home-tag-explorer-related-list {
   display: grid;
-  grid-auto-rows: minmax(35px, max-content);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(32px, max-content);
   align-content: start;
   min-height: 0;
   overflow-y: auto;
-  gap: 6px;
+  gap: 5px;
   padding-right: 4px;
   overscroll-behavior: contain;
 }
@@ -6645,7 +6651,7 @@ button {
   grid-template-columns: minmax(0, 1fr) 32px;
   overflow: hidden;
   border: 1px solid #2d343e;
-  border-radius: 6px;
+  border-radius: 5px;
   background: #20252d;
 }
 
@@ -6654,8 +6660,8 @@ button {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 35px;
-  padding: 0 9px;
+  min-height: 32px;
+  padding: 0 7px;
   background: transparent;
   color: #cfd6df;
   cursor: pointer;
@@ -6693,6 +6699,50 @@ button {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+
+.home-tag-explorer-tag-search {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid #2d343e;
+  border-radius: 5px;
+  background: #20252d;
+  color: #8994a3;
+}
+
+.home-tag-explorer-tag-search:focus-within { border-color: #3d6474; }
+
+.home-tag-explorer-tag-search input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #e7edf4;
+  font: inherit;
+  font-size: 12px;
+}
+
+.home-tag-explorer-tag-search input::placeholder { color: #788391; }
+
+.home-tag-explorer-tag-search button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.home-tag-explorer-tag-search button:hover { background: #303943; color: #f5f7fb; }
 
 .home-tag-explorer-video-grid {
   display: grid;
@@ -6819,6 +6869,10 @@ button {
   .home-tag-explorer-related {
     border-right: 0;
     border-bottom: 1px solid #2a313a;
+  }
+
+  .home-tag-explorer-related-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .home-tag-explorer-video-grid {
@@ -15656,14 +15710,6 @@ button {
   background: #f1f7fa;
 }
 
-.app-shell.theme-light .home-tag-ranking-row:hover,
-.app-shell.theme-light .home-tag-ranking-row:focus-visible,
-:root[data-theme="light"] .home-tag-ranking-row:hover,
-:root[data-theme="light"] .home-tag-ranking-row:focus-visible {
-  border-color: #7db9d0;
-  background: #eaf6fa;
-}
-
 .app-shell.theme-light .home-tag-ranking-header,
 .app-shell.theme-light .home-tag-ranking-value,
 :root[data-theme="light"] .home-tag-ranking-header,
@@ -15758,13 +15804,23 @@ button {
 
 :root[data-theme="light"] .home-tag-explorer-related-row,
 :root[data-theme="light"] .home-tag-explorer-video,
-:root[data-theme="light"] .home-tag-explorer-section-header button {
+:root[data-theme="light"] .home-tag-explorer-section-header button,
+:root[data-theme="light"] .home-tag-explorer-tag-search {
   border-color: #d7e0ea;
   background: #f8fafc;
 }
 
 :root[data-theme="light"] .home-tag-explorer-related-row button {
   color: #344054;
+}
+
+:root[data-theme="light"] .home-tag-explorer-tag-search input {
+  color: #172033;
+}
+
+:root[data-theme="light"] .home-tag-explorer-tag-search button:hover {
+  background: #eaf6fa;
+  color: #172033;
 }
 
 :root[data-theme="light"] .home-tag-explorer-related-row button + button {
