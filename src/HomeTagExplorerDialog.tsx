@@ -51,6 +51,7 @@ export function HomeTagExplorerDialog({
 }: HomeTagExplorerDialogProps) {
   const dialogRef = useRef<HTMLElement | null>(null);
   const recommendationsRef = useRef<HTMLElement | null>(null);
+  const recommendationGridRef = useRef<HTMLDivElement | null>(null);
   const [includedKeys, setIncludedKeys] = useState<string[]>([]);
   const [excludedKeys, setExcludedKeys] = useState<string[]>([]);
   const [previewBatch, setPreviewBatch] = useState(0);
@@ -77,17 +78,26 @@ export function HomeTagExplorerDialog({
   }, [isOpen]);
 
   useEffect(() => {
-    const element = recommendationsRef.current;
-    if (!isOpen || !element || typeof ResizeObserver === "undefined") return;
+    const section = recommendationsRef.current;
+    const grid = recommendationGridRef.current;
+    if (!isOpen || !section || !grid || typeof ResizeObserver === "undefined") return;
     const updatePreviewLimit = () => {
-      const { width, height } = element.getBoundingClientRect();
-      const columns = Math.max(2, Math.floor((width + 10) / 190));
-      const rows = height >= 610 ? 3 : 2;
+      const sectionBounds = section.getBoundingClientRect();
+      const gridBounds = grid.getBoundingClientRect();
+      const gridStyles = window.getComputedStyle(grid);
+      const sectionStyles = window.getComputedStyle(section);
+      const gap = Number.parseFloat(gridStyles.rowGap) || 10;
+      const columns = Math.max(1, Math.floor((gridBounds.width + gap) / (180 + gap)));
+      const card = grid.querySelector<HTMLElement>(".home-tag-explorer-video");
+      const cardHeight = card?.getBoundingClientRect().height ?? ((gridBounds.width - gap * (columns - 1)) / columns * 9 / 16 + 58);
+      const availableHeight = sectionBounds.height - (gridBounds.top - sectionBounds.top) - (Number.parseFloat(sectionStyles.paddingBottom) || 0);
+      const rows = Math.max(1, Math.floor((availableHeight + gap) / (cardHeight + gap)));
       setPreviewLimit(Math.min(24, columns * rows));
     };
     updatePreviewLimit();
     const observer = new ResizeObserver(updatePreviewLimit);
-    observer.observe(element);
+    observer.observe(section);
+    observer.observe(grid);
     return () => observer.disconnect();
   }, [isOpen]);
 
@@ -273,7 +283,7 @@ export function HomeTagExplorerDialog({
                 <RefreshCw size={15} />
               </button>
             </div>
-            <div className="home-tag-explorer-video-grid">
+            <div className="home-tag-explorer-video-grid" ref={recommendationGridRef}>
               {recommendedVideos.map((card) => (
                 <button
                   className="home-tag-explorer-video"
