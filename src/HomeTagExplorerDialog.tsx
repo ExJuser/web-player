@@ -50,10 +50,12 @@ export function HomeTagExplorerDialog({
   onThumbnailError,
 }: HomeTagExplorerDialogProps) {
   const dialogRef = useRef<HTMLElement | null>(null);
+  const recommendationsRef = useRef<HTMLElement | null>(null);
   const [includedKeys, setIncludedKeys] = useState<string[]>([]);
   const [excludedKeys, setExcludedKeys] = useState<string[]>([]);
   const [previewBatch, setPreviewBatch] = useState(0);
   const [tagQuery, setTagQuery] = useState("");
+  const [previewLimit, setPreviewLimit] = useState(6);
 
   const tagLabelsByKey = useMemo(() => {
     const labels = new Map<string, string>();
@@ -72,6 +74,21 @@ export function HomeTagExplorerDialog({
     setExcludedKeys([]);
     setPreviewBatch(0);
     setTagQuery("");
+  }, [isOpen]);
+
+  useEffect(() => {
+    const element = recommendationsRef.current;
+    if (!isOpen || !element || typeof ResizeObserver === "undefined") return;
+    const updatePreviewLimit = () => {
+      const { width, height } = element.getBoundingClientRect();
+      const columns = Math.max(2, Math.floor((width + 10) / 190));
+      const rows = height >= 610 ? 3 : 2;
+      setPreviewLimit(Math.min(24, columns * rows));
+    };
+    updatePreviewLimit();
+    const observer = new ResizeObserver(updatePreviewLimit);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [isOpen]);
 
   const selection = useMemo<TagExplorerSelection>(() => ({
@@ -124,10 +141,10 @@ export function HomeTagExplorerDialog({
         if (ratingDifference) return ratingDifference;
         return getStableShuffleScore(a.video.id, previewBatch) - getStableShuffleScore(b.video.id, previewBatch);
       });
-    if (prioritizedVideos.length <= 6) return prioritizedVideos;
-    const startIndex = (previewBatch * 6) % prioritizedVideos.length;
-    return [...prioritizedVideos.slice(startIndex), ...prioritizedVideos.slice(0, startIndex)].slice(0, 6);
-  }, [matchingVideos, previewBatch]);
+    if (prioritizedVideos.length <= previewLimit) return prioritizedVideos;
+    const startIndex = (previewBatch * previewLimit) % prioritizedVideos.length;
+    return [...prioritizedVideos.slice(startIndex), ...prioritizedVideos.slice(0, startIndex)].slice(0, previewLimit);
+  }, [matchingVideos, previewBatch, previewLimit]);
   const recommendedVideoIdsKey = recommendedVideos.map((card) => card.video.id).join("\n");
 
   useEffect(() => {
@@ -187,6 +204,9 @@ export function HomeTagExplorerDialog({
         </header>
 
         <div className="home-tag-explorer-criteria" aria-label="当前标签条件">
+          {!selection.included.length && !selection.excluded.length ? (
+            <p className="home-tag-explorer-criteria-hint"><Plus size={14} aria-hidden="true" />包含标签，<Minus size={14} aria-hidden="true" />排除标签；组合条件会即时更新片单。</p>
+          ) : null}
           {selection.included.map((tag) => (
             <div className="home-tag-explorer-criterion include" key={`include:${tag.key}`}>
               <button type="button" onClick={() => addExcludedTag(tag.key)} title={`将“${tag.label}”改为排除`} aria-label={`将${tag.label}改为排除`}>
@@ -246,10 +266,10 @@ export function HomeTagExplorerDialog({
             </div>
           </section>
 
-          <section className="home-tag-explorer-recommendations" aria-labelledby="home-tag-recommendations-title">
+          <section className="home-tag-explorer-recommendations" ref={recommendationsRef} aria-labelledby="home-tag-recommendations-title">
             <div className="home-tag-explorer-section-header">
-              <h3 id="home-tag-recommendations-title">优先推荐</h3>
-              <button type="button" onClick={resetPreview} disabled={matchingVideos.length <= 6} title="换一批" aria-label="换一批推荐视频">
+              <h3 id="home-tag-recommendations-title">优先推荐 <span>{recommendedVideos.length} / {matchingVideos.length} 部</span></h3>
+              <button type="button" onClick={resetPreview} disabled={matchingVideos.length <= previewLimit} title="换一批" aria-label="换一批推荐视频">
                 <RefreshCw size={15} />
               </button>
             </div>
