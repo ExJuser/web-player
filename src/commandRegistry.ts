@@ -70,6 +70,10 @@ export type CommandRegistryContext = {
   hasActiveCompatibleMediaTask: boolean;
   hasPausedCompatibleMediaTask: boolean;
   hasMediaProcessingTask: boolean;
+  /** 有影片处理任务真的在跑（失败/中断的留痕行不算）：只有它才占住"再发起一次"的入口。 */
+  hasActiveMediaProcessingTask: boolean;
+  /** 本次会话发起过的任务已经失败/取消/中断，且参数还留着：可以按原参数重试。 */
+  canRetryMediaProcessingTask: boolean;
   /**
    * 界面已不掌控、但服务端仍在进行的投屏会话（挂机投屏最常见：网页异常中断后电视还在播）。
    * 后台任务卡片给出断开按钮，命令面板走同一份清单，避免只做一个入口。
@@ -174,6 +178,8 @@ export type CommandRegistryContext = {
   resumeCompatibleMediaTask: () => void;
   cancelCompatibleMediaTask: () => void;
   reopenMediaProcessingTask: () => void;
+  cancelMediaProcessingTask: () => void;
+  retryMediaProcessingTask: () => Promise<void> | void;
 
   // —— 系统与看图 ——
   openShortcutDialog: () => void;
@@ -651,6 +657,23 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     keywords: ["task", "renwu", "progress"],
     disabledReason: hasMediaProcessingTask ? undefined : "当前没有后台任务",
     run: () => context.reopenMediaProcessingTask(),
+  });
+  add({
+    id: "player.task.cancel",
+    title: "取消影片处理任务",
+    group: "创造性输出",
+    keywords: ["cancel", "quxiao", "task", "马赛克修复", "剪辑拼接", "高能识别"],
+    disabledReason: context.hasActiveMediaProcessingTask ? undefined : "当前没有正在运行的马赛克修复 / 剪辑拼接任务",
+    run: () => context.cancelMediaProcessingTask(),
+  });
+  add({
+    id: "player.task.retry",
+    title: "重试上次影片处理任务",
+    group: "创造性输出",
+    keywords: ["retry", "chongshi", "task", "马赛克修复", "剪辑拼接"],
+    // 参数只在本次会话里记着：刷新之后服务端没有存过请求体，这里要如实说清为什么给不出重试。
+    disabledReason: context.canRetryMediaProcessingTask ? undefined : "没有可按原参数重试的失败任务（重试只在本次会话内有效）",
+    run: () => { void context.retryMediaProcessingTask(); },
   });
 
   // —— 字幕、AI 与弹幕 ——

@@ -12,8 +12,14 @@ import { describeMediaTaskArtifactSweep, sweepMediaTaskArtifacts } from "./media
 import { isUnfinishedMediaProcessingTaskState } from "./mediaProcessingTask.mjs";
 
 export const interruptedMediaProcessingTaskReason = "服务重启，上次任务已中断。";
-/** 终态快照的恢复窗口：够覆盖"结果还没交给页面"，又不会把陈年结果翻出来。 */
-export const terminalMediaProcessingTaskRestoreWindowMs = 10 * 60 * 1000;
+/**
+ * 终态快照的恢复窗口。
+ *
+ * 给足一天：失败/中断的记录要在下次开机时还看得到（"上次为什么没成"），
+ * 而"完成"的结果也不会因为窗口太长而反复弹——客户端按任务 id 去重，
+ * 同一条任务的结果与提示只交付一次（见 `mediaProcessingTaskSyncPlan`）。
+ */
+export const terminalMediaProcessingTaskRestoreWindowMs = 24 * 60 * 60 * 1000;
 
 export async function recoverMediaProcessingTask({
   store,

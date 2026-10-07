@@ -14,6 +14,8 @@ type UseLadaRestorationControllerOptions = {
   setResult: Dispatch<SetStateAction<LadaRestorationResultState | null>>;
   setTask: Dispatch<SetStateAction<MediaProcessingTaskState | null>>;
   setMessage: (message: string) => void;
+  /** 发起时把参数交出去：失败后要能按原参数重试（参数只在本次会话里有效）。 */
+  onRequest?: (payload: Record<string, unknown>) => void;
 };
 
 export function useLadaRestorationController({
@@ -23,6 +25,7 @@ export function useLadaRestorationController({
   setResult,
   setTask,
   setMessage,
+  onRequest,
 }: UseLadaRestorationControllerOptions) {
   const createRestoration = useCallback(async () => {
     if (!confirm?.options || task) return;
@@ -31,25 +34,27 @@ export function useLadaRestorationController({
     writeStoredLadaOptions(requestOptions);
     setConfirm(null);
     setResult(null);
+    const payload = {
+      rootId: request.rootId,
+      relativePath: request.relativePath,
+      sourceVideoId: request.sourceVideoId,
+      relationGroupId: request.relationGroupId,
+      highlights: request.highlights,
+      highlightsOnly: request.highlightsOnly,
+      highlightMontageMode: request.highlightMontageMode,
+      options: requestOptions,
+    };
+    onRequest?.(payload);
     try {
       const response = await fetchJson<{ task: MediaProcessingTaskSnapshot }>("/api/media/lada/restore", {
         method: "POST",
-        body: JSON.stringify({
-          rootId: request.rootId,
-          relativePath: request.relativePath,
-          sourceVideoId: request.sourceVideoId,
-          relationGroupId: request.relationGroupId,
-          highlights: request.highlights,
-          highlightsOnly: request.highlightsOnly,
-          highlightMontageMode: request.highlightMontageMode,
-          options: requestOptions,
-        }),
+        body: JSON.stringify(payload),
       });
       setTask((current) => toMediaProcessingTaskState(response.task, current));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "马赛克修复失败。");
     }
-  }, [confirm, setConfirm, setMessage, setResult, setTask, task]);
+  }, [confirm, onRequest, setConfirm, setMessage, setResult, setTask, task]);
 
   return { createRestoration };
 }

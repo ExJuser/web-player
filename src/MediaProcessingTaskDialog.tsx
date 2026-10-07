@@ -5,6 +5,12 @@ import type { MediaProcessingTaskSnapshot } from "./appTypes";
 
 export type MediaProcessingTaskState = MediaProcessingTaskSnapshot & {
   isDialogOpen: boolean;
+  /**
+   * 轮询连续失败、已经读不到服务端状态。
+   * 这是纯客户端事实（服务端不知道自己被读不到），所以只能标在这里；
+   * 有它才能把"进度条卡住"和"后台进程还活着"分开说。
+   */
+  isConnectionLost?: boolean;
 };
 
 type MediaProcessingTaskDialogProps = {
@@ -39,6 +45,8 @@ export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, o
           ? "已完成"
           : task.status;
   const detail = isFinished ? (task.error || stateText) : task.status;
+  // 读不到服务端状态时不能在弹窗里继续演"正在修复"：进度条会一直卡在最后一次的数字上。
+  const isConnectionLost = !isFinished && task.isConnectionLost === true;
 
   return (
     <ModalDialog
@@ -50,17 +58,22 @@ export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, o
       busy={task.state === "cancelling"}
       className="compatible-media-dialog highlight-montage-dialog"
     >
-        <div className="dialog-icon"><Icon size={28} className={isFinished ? undefined : "spin-icon"} /></div>
+        <div className="dialog-icon"><Icon size={28} className={isFinished || isConnectionLost ? undefined : "spin-icon"} /></div>
         <div className="dialog-copy">
           <h2 id="media-processing-task-title">{title}</h2>
           <p id="media-processing-task-description">
             {isFinished
               ? "这条记录会一直留到关掉为止；关掉后原因不再显示。"
-              : "可以收起到后台继续使用播放器；刷新或关闭页面不会取消任务。"}
+              : isConnectionLost
+                ? "读不到任务状态（后台服务可能已退出或正在重启），页面会继续重试；任务不会因为读不到就消失。"
+                : "可以收起到后台继续使用播放器；刷新或关闭页面不会取消任务。"}
           </p>
         </div>
-        <div className="compatible-media-dialog-file"><strong>{task.videoName}</strong><span>{detail}</span></div>
-        {isFinished ? null : (
+        <div className="compatible-media-dialog-file">
+          <strong>{task.videoName}</strong>
+          <span>{isConnectionLost ? `失去联系，最后一次上报的进度是 ${Math.round(task.progress)}%` : detail}</span>
+        </div>
+        {isFinished || isConnectionLost ? null : (
           <div className="compatible-media-progress" aria-label={`${progressLabel} ${Math.round(task.progress)}%`}>
             <div className="compatible-media-progress-track"><span style={{ width: `${task.progress}%` }} /></div>
             <small>{Math.round(task.progress)}%</small>

@@ -66,8 +66,13 @@ export type BackgroundTasksCardProps = {
   onExitPictureInPicture: () => void;
   onOpenTask: () => void;
   onCancelTask: () => void;
-  /** 关闭已结束（失败/取消/完成）的任务行。 */
+  /** 关闭已结束（失败/取消/中断/完成）的任务行。 */
   onDismissTask: () => void;
+  /**
+   * 按原参数重试失败/取消/中断的影片处理任务。
+   * 只有"本次会话发起过那条任务"才给得出参数，给不出时传 undefined，按钮不出现。
+   */
+  onRetryTask?: () => void;
   onOpenCompatibleMediaTask: () => void;
   onPauseCompatibleMediaTask: () => void;
   onResumeCompatibleMediaTask: () => void;
@@ -173,6 +178,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onOpenTask,
     onCancelTask,
     onDismissTask,
+    onRetryTask,
     onOpenCompatibleMediaTask,
     onPauseCompatibleMediaTask,
     onResumeCompatibleMediaTask,
@@ -382,23 +388,30 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     // 否则"上次跑到一半被重启打断"会被读成"这个视频修不了"。
     const isInterruptedTask = task.state === "interrupted";
     const isFinishedTask = isFailedTask || isCancelledTask || isInterruptedTask || task.state === "completed";
+    // 让路重跑与失联是两件不同的事，都要说清：前者是"又从头来了一遍"，后者是"读不到状态了"。
+    const retriedText = !isFinishedTask && (task.attempt ?? 0) > 1 ? `第 ${task.attempt} 次尝试` : "";
+    const lostText = task.isConnectionLost
+      ? `失去联系，最后一次上报 ${formatRelativeTime(task.updatedAt ?? 0)}`
+      : "";
     const elapsedText = !isFinishedTask && task.startedAt
       ? `已运行 ${formatAnalysisElapsed(task.startedAt)}`
       : "";
     rows.unshift({
       id: `processing:${task.id}`, title: task.videoName,
       kind: task.kind === "lada" ? "马赛克修复" : task.kind === "highlight-analysis" ? "高能识别" : "剪辑拼接",
-      state: isFailedTask ? "failed" : isFinishedTask ? "paused" : "downloading",
+      state: isFailedTask || task.isConnectionLost ? "failed" : isFinishedTask ? "paused" : "downloading",
       status: isFailedTask
         ? "处理失败"
         : isCancelledTask
           ? "已取消"
           : isInterruptedTask
             ? "已中断"
-            : isFinishedTask ? "已完成" : task.status,
+            : task.isConnectionLost
+              ? "失去联系"
+              : isFinishedTask ? "已完成" : task.status,
       meta: isFinishedTask
         ? (task.error || task.status)
-        : [task.status, elapsedText].filter(Boolean).join(" · "),
+        : [lostText || task.status, retriedText, elapsedText].filter(Boolean).join(" · "),
       percent: isFinishedTask ? null : Math.min(100, Math.max(0, Math.round(task.progress))),
       taskType: "processing",
     });
@@ -564,7 +577,13 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
               {row.taskType === "processing" ? (
                 <div className="dialog-actions">
                   {task && (task.state === "failed" || task.state === "cancelled" || task.state === "interrupted" || task.state === "completed") ? (
-                    <button className="secondary-button" type="button" onClick={onDismissTask}>关闭</button>
+                    <>
+                      {/* 失败/取消/中断要能就地按原参数重来一次；只有本次会话发起过的任务才有参数。 */}
+                      {onRetryTask && task.state !== "completed" ? (
+                        <button className="secondary-button" type="button" onClick={onRetryTask}>重试</button>
+                      ) : null}
+                      <button className="secondary-button" type="button" onClick={onDismissTask}>关闭</button>
+                    </>
                   ) : (
                     <>
                       <button className="secondary-button" type="button" onClick={onOpenTask}>查看详情</button>

@@ -201,7 +201,9 @@ export function createMediaProcessingTaskManager({
       if (!current || current.state !== "running" || current.pausedForEnhancement) return snapshot();
       current.pausedForEnhancement = true;
       current.resumeStatus = current.status;
-      current.status = "投屏画质增强进行中，任务已暂停；关闭增强后自动继续。";
+      // 说清"从头重跑"：ffmpeg/lada-cli 没有真正的暂停，让路是中断后重新执行，
+      // 写成"已暂停…自动继续"会让用户以为会接着上次的进度，实际进度会归零。
+      current.status = "投屏画质增强正在进行，任务已让路；关闭增强后会从头重新执行。";
       current.updatedAt = now();
       persistTask(current, { force: true });
       current.controller?.abort();
@@ -212,7 +214,7 @@ export function createMediaProcessingTaskManager({
       const task = current;
       const previousRun = task.activePromise;
       task.pausedForEnhancement = false;
-      task.status = "投屏画质增强已结束，正在恢复任务…";
+      task.status = "投屏画质增强已结束，正在从头重新执行任务…";
       task.updatedAt = now();
       persistTask(task, { force: true });
       void Promise.resolve(previousRun).finally(() => {

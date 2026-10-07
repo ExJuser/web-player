@@ -102,6 +102,7 @@ import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestora
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { isActiveMediaProcessingTask, toMediaProcessingTaskState } from "./mediaProcessingTaskClient";
+import { isMediaProcessingTaskRowState } from "./mediaProcessingTaskSyncPlan";
 import {
   controlRecommendationAnalysis as controlRecommendationAnalysisApi,
   loadRecommendationBlocks,
@@ -816,6 +817,13 @@ export default function App() {
   const [compatibleMediaMessage, setCompatibleMediaMessage] = useState("");
   const [highlightMontageConfirm, setHighlightMontageConfirm] = useState<HighlightMontageConfirmState | null>(null);
   const [mediaProcessingTask, setMediaProcessingTask] = useState<MediaProcessingTaskState | null>(null);
+  /**
+   * 本次会话里最后一次发起的影片处理请求（剪辑/修复的完整参数）。
+   * 失败后要能"按原参数重试"，而这个请求体只在发起时存在，刷新后服务端并没有存过它。
+   */
+  const [lastMediaProcessingRequest, setLastMediaProcessingRequest] = useState<
+    { kind: "montage" | "lada"; payload: Record<string, unknown> } | null
+  >(null);
   const [highlightMontageResult, setHighlightMontageResult] = useState<HighlightMontageResultState | null>(null);
   const [ladaRestorationConfirm, setLadaRestorationConfirm] = useState<LadaRestorationConfirmState | null>(null);
   const [ladaRestorationResult, setLadaRestorationResult] = useState<LadaRestorationResultState | null>(null);
@@ -7091,6 +7099,7 @@ export default function App() {
     setResult: setHighlightMontageResult,
     setTask: setMediaProcessingTask,
     setMessage,
+    onRequest: (payload) => setLastMediaProcessingRequest({ kind: "montage", payload }),
   });
 
   const { createRestoration: createLadaRestoration } = useLadaRestorationController({
@@ -7100,9 +7109,10 @@ export default function App() {
     setResult: setLadaRestorationResult,
     setTask: setMediaProcessingTask,
     setMessage,
+    onRequest: (payload) => setLastMediaProcessingRequest({ kind: "lada", payload }),
   });
 
-  const { cancelTask: cancelMediaProcessingTask } = useMediaProcessingTaskSync({
+  const { cancelTask: cancelMediaProcessingTask, dismissTask: dismissMediaProcessingTask } = useMediaProcessingTaskSync({
     task: mediaProcessingTask,
     setTask: setMediaProcessingTask,
     setHighlightMontageResult,
@@ -7111,6 +7121,32 @@ export default function App() {
     setVideoHighlights,
     videoHighlightsRef,
   });
+
+  /**
+   * 按上次的参数重试。
+   * 参数只在本次会话里（发起时记下来），刷新后服务端没存过请求体，所以那时只给 disabledReason。
+   */
+  const retryMediaProcessingTask = useCallback(async () => {
+    const request = lastMediaProcessingRequest;
+    if (!request || hasActiveMediaProcessingTask) return;
+    const endpoint = request.kind === "montage" ? "/api/media/highlight-montage" : "/api/media/lada/restore";
+    try {
+      const response = await fetchJson<{ task: MediaProcessingTaskState }>(endpoint, {
+        method: "POST",
+        body: JSON.stringify(request.payload),
+      });
+      setMediaProcessingTask((current) => ({ ...toMediaProcessingTaskState(response.task, current), isDialogOpen: false }));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "重试影片处理任务失败。");
+    }
+  }, [fetchJson, hasActiveMediaProcessingTask, lastMediaProcessingRequest, setMessage]);
+
+  const canRetryMediaProcessingTask = Boolean(
+    lastMediaProcessingRequest
+    && mediaProcessingTask
+    && !hasActiveMediaProcessingTask
+    && isMediaProcessingTaskRowState(mediaProcessingTask.state),
+  );
 
   const reopenMediaProcessingTask = useCallback(() => {
     setMediaProcessingTask((current) => current ? { ...current, isDialogOpen: true } : current);
@@ -8543,6 +8579,8 @@ export default function App() {
     hasActiveCompatibleMediaTask: compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling",
     hasPausedCompatibleMediaTask: compatibleMediaTask?.state === "paused",
     hasMediaProcessingTask: Boolean(mediaProcessingTask),
+    hasActiveMediaProcessingTask,
+    canRetryMediaProcessingTask,
     managedVideoTagCount: tagManager.entries.length,
     openTagManager: tagManager.open,
     openTagSearch: () => setIsTagExplorerOpen(true),
@@ -8635,6 +8673,8 @@ export default function App() {
     resumeCompatibleMediaTask: resumeCompatibleMediaGeneration,
     cancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
     reopenMediaProcessingTask,
+    cancelMediaProcessingTask,
+    retryMediaProcessingTask,
     openShortcutDialog: toggleShortcutDialog,
     openCacheStatusDialog,
     requestAddMediaLibrary: () => { void requestAddMediaLibrary(); },
@@ -8759,7 +8799,9 @@ export default function App() {
     onExitPictureInPicture: () => { void togglePictureInPicture(); },
     onOpenTask: reopenMediaProcessingTask,
     onCancelTask: cancelMediaProcessingTask,
-    onDismissTask: () => setMediaProcessingTask(null),
+    onDismissTask: dismissMediaProcessingTask,
+    // 只有"本次会话发起过、而且已经被判定为失败/取消/中断"的任务才给得出重试参数。
+    onRetryTask: canRetryMediaProcessingTask ? () => { void retryMediaProcessingTask(); } : undefined,
     onOpenCompatibleMediaTask: reopenCompatibleMediaTask,
     onPauseCompatibleMediaTask: pauseCompatibleMediaGeneration,
     onResumeCompatibleMediaTask: resumeCompatibleMediaGeneration,
@@ -9993,7 +10035,7 @@ export default function App() {
         task: mediaProcessingTask,
         onCancel: cancelMediaProcessingTask,
         onRunInBackground: runMediaProcessingInBackground,
-        onDismiss: () => setMediaProcessingTask(null),
+        onDismiss: dismissMediaProcessingTask,
       }}
       compatibleMedia={{
         confirm: compatibleMediaConfirm,

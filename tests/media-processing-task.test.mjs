@@ -121,7 +121,9 @@ test("GPU enhancement pauses and safely restarts a media task without recording 
   await flushPromises();
   manager.pauseForEnhancement();
   assert.equal(manager.get().state, "running");
-  assert.match(manager.get().status, /已暂停/);
+  // 让路是"中断后从头重跑"，文案不能说成"已暂停、自动继续"。
+  assert.match(manager.get().status, /让路/);
+  assert.match(manager.get().status, /从头重新执行/);
   await flushPromises();
   assert.equal(manager.get().error, null);
 
@@ -129,6 +131,8 @@ test("GPU enhancement pauses and safely restarts a media task without recording 
   await flushPromises();
   await flushPromises();
   assert.equal(runs, 2);
+  // 第二次尝试要有账可查：界面靠 attempt 说明"这是第几次跑"。
+  assert.equal(manager.get().attempt, 2);
   finish({ fileName: "Movie.restored.mp4" });
   await flushPromises();
   assert.equal(manager.get().state, "completed");
