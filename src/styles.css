@@ -12654,6 +12654,13 @@ button {
   margin-left: 0;
 }
 
+.lada-option-hint {
+  color: #8f9aab;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
 .lada-option-toggles {
   grid-column: 1 / -1;
   display: flex;
@@ -18161,6 +18168,11 @@ button {
 .app-shell.theme-light .lada-option-field,
 :root[data-theme="light"] .lada-option-field {
   color: #344054;
+}
+
+.app-shell.theme-light .lada-option-hint,
+:root[data-theme="light"] .lada-option-hint {
+  color: #667085;
 }
 
 .app-shell.theme-light .lada-restoration-dialog,

@@ -5,6 +5,8 @@ export type LadaRestoreOptions = {
   encodingPreset: string;
   fp16: boolean;
   detectFaceMosaics: boolean;
+  /** 并行修复路数：按关键帧切段同时跑几个 lada 进程，1 为单路。 */
+  laneCount: number;
 };
 
 export type LadaCapabilities = {
@@ -12,6 +14,18 @@ export type LadaCapabilities = {
   encodingPresets: LadaCapabilityOption[];
   defaults: LadaRestoreOptions;
 };
+
+/** 与 server/ladaParallelRestoration.mjs 同一口径：默认 2 路，收敛到 1~3。 */
+export const ladaDefaultLaneCount = 2;
+export const ladaParallelLaneLimit = 3;
+
+export function normalizeLadaLaneCount(value: unknown, fallback = ladaDefaultLaneCount): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return fallback;
+  const rounded = Math.floor(numeric);
+  if (rounded < 1) return 1;
+  return Math.min(rounded, ladaParallelLaneLimit);
+}
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
@@ -54,5 +68,6 @@ export function resolveLadaOptions(source: Partial<LadaRestoreOptions> | null, c
     detectFaceMosaics: typeof source?.detectFaceMosaics === "boolean"
       ? source.detectFaceMosaics
       : defaults.detectFaceMosaics,
+    laneCount: normalizeLadaLaneCount(source?.laneCount, normalizeLadaLaneCount(defaults.laneCount)),
   };
 }

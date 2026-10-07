@@ -2,8 +2,15 @@ import { CheckCircle2, LoaderCircle, Sparkles } from "lucide-react";
 
 import { ModalDialog } from "./ModalDialog";
 import { ControlSelect } from "./ControlSelect";
-import type { LadaCapabilities, LadaRestoreOptions } from "./ladaPreferences";
+import { normalizeLadaLaneCount, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
 import type { VideoHighlightSegment } from "./playerTypes";
+
+/** 并行路数选项：默认 2 路，最多 3 路（实测 3 路约 1.9×，再多被显存和单卡编码器吃掉收益）。 */
+const ladaLaneOptions = [
+  { value: "1", label: "1 路（不切段）" },
+  { value: "2", label: "2 路（推荐）" },
+  { value: "3", label: "3 路（显存充足时）" },
+];
 
 export type LadaRestorationConfirmState = {
   rootId: string;
@@ -102,6 +109,16 @@ export function LadaRestorationDialogs({
                     options={confirm.capabilities.encodingPresets}
                     onChange={(value) => updateOption("encodingPreset", value)}
                   />
+                </div>
+                <div className="lada-option-field">
+                  <ControlSelect
+                    label="并行路数"
+                    ariaLabel="马赛克修复并行路数"
+                    value={String(confirm.options.laneCount)}
+                    options={ladaLaneOptions}
+                    onChange={(value) => updateOption("laneCount", normalizeLadaLaneCount(value))}
+                  />
+                  <small className="lada-option-hint">按关键帧切段同时修复，实测 2 路约快 1.6×；显存不足会自动降为单路。</small>
                 </div>
                 <div className="lada-option-toggles">
                   <label className="toggle-row">

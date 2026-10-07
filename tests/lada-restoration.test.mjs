@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -33,6 +33,8 @@ const capabilities = {
     encodingPreset: "hevc-nvidia-gpu-hq",
     fp16: true,
     detectFaceMosaics: false,
+    // 这些用例覆盖单路路径；并行路径由 lada-parallel-restoration.test.mjs 覆盖。
+    laneCount: 1,
   },
 };
 
@@ -47,17 +49,23 @@ test("restores valid LADA preferences and falls back from stale choices", () => 
     encodingPreset: "h264-cpu-fast",
     fp16: false,
     detectFaceMosaics: true,
+    laneCount: 1,
   });
   assert.deepEqual(resolveLadaOptions({
     device: "cuda:9",
     encodingPreset: "removed-preset",
     fp16: false,
     detectFaceMosaics: true,
+    laneCount: 3,
   }, capabilities), {
     ...capabilities.defaults,
     fp16: false,
     detectFaceMosaics: true,
+    laneCount: 3,
   });
+  // 旧偏好没有并行路数、或存了越界值：分别落到默认与上限，不能让弹窗读到 NaN。
+  assert.equal(resolveLadaOptions({ ...capabilities.defaults, laneCount: 9 }, capabilities).laneCount, 3);
+  assert.equal(resolveLadaOptions({ ...capabilities.defaults, laneCount: "abc" }, capabilities).laneCount, 1);
 });
 
 test("reads and writes LADA preferences through storage", () => {
@@ -363,8 +371,7 @@ test("reports when LADA exits without creating an output file", async () => {
   }
 });
 
-test("uses distinct owned temporary directories for concurrent restorations", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "web-player-lada-concurrent-"));
+test("uses distinct owned temporary directories for concurrent restorations", async () => {  const directory = await mkdtemp(path.join(tmpdir(), "web-player-lada-concurrent-"));
   const sourcePath = path.join(directory, "Movie.mp4");
   await writeFile(sourcePath, "source");
   const temporaryDirectories = [];
@@ -387,6 +394,147 @@ test("uses distinct owned temporary directories for concurrent restorations", as
     assert.equal(new Set(temporaryDirectories).size, 2);
     assert.deepEqual(results.map((result) => result.fileName).sort(), ["Movie.restored-2.mp4", "Movie.restored.mp4"]);
     assert.deepEqual((await readdir(directory)).sort(), ["Movie.mp4", "Movie.restored-2.mp4", "Movie.restored.mp4"]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("splits on keyframes and runs two lada lanes in parallel", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "web-player-lada-parallel-"));
+  const sourcePath = path.join(directory, "Movie.mp4");
+  await writeFile(sourcePath, "source");
+  const progressEvents = [];
+  const ladaInputs = [];
+  const temporaryDirectories = [];
+  const cutSegments = [];
+
+  try {
+    const result = await restoreVideoWithLada({
+      runProcess: async (command, args, processOptions) => {
+        if (command === "nvidia-smi") return "12227, 1200\n";
+        if (command === "ffprobe") {
+          if (args.includes("-show_entries")) return "0.000000,K__\n600.000000,K__\n1200.000000,K__\n";
+          return JSON.stringify({
+            format: { duration: "2400" },
+            streams: [{ codec_type: "video" }, { codec_type: "audio" }],
+          });
+        }
+        if (command === "ffmpeg") {
+          if (args.includes("concat")) {
+            await writeFile(args.at(-1), await readFile(args[args.indexOf("-i") + 1], "utf8"));
+            return "";
+          }
+          cutSegments.push({ start: args[args.indexOf("-ss") + 1], duration: args[args.indexOf("-t") + 1] });
+          await mkdir(path.dirname(args.at(-1)), { recursive: true });
+          await writeFile(args.at(-1), "cut");
+          return "";
+        }
+        assert.equal(command, "D:\\lada\\lada-cli.exe");
+        ladaInputs.push(args[args.indexOf("--input") + 1]);
+        temporaryDirectories.push(args[args.indexOf("--temporary-directory") + 1]);
+        processOptions.onStderr(Buffer.from("Processing video:  50%|####\r"));
+        await writeFile(args[args.indexOf("--output") + 1], "restored");
+        return "";
+      },
+      sourcePath,
+      rootId: "movies",
+      relativePath: "Classics/Movie.mp4",
+      options: { ...capabilities.defaults, laneCount: 2 },
+      capabilities,
+      onProgress: (event) => progressEvents.push(event),
+    });
+
+    assert.equal(result.fileName, "Movie.restored.mp4");
+    assert.equal(result.relativePath, "Classics/Movie.restored.mp4");
+    // 两段都切在关键帧上（定位时间统一往后挪 0.05 秒，避免吸附到上一个关键帧），且首尾相接。
+    assert.deepEqual(cutSegments, [
+      { start: "0.0500", duration: "1200.0000" },
+      { start: "1200.0500", duration: "1200.0000" },
+    ]);
+    assert.equal(ladaInputs.length, 2);
+    assert.equal(new Set(ladaInputs).size, 2);
+    // 每路必须有自己独立的临时目录，否则两个 lada 会互相踩缓存。
+    assert.equal(new Set(temporaryDirectories).size, 2);
+    assert.equal(progressEvents.some((event) => event.message === "正在并行修复影片 50%（2 路：50%/50%）"), true);
+    assert.equal(progressEvents.at(-1).message, "已生成 Movie.restored.mp4（2 路并行）");
+    // 拼接结果（这里是 concat 脚本内容）被硬链接成正式产物，任务目录整棵删掉。
+    assert.match(await readFile(path.join(directory, "Movie.restored.mp4"), "utf8"), /lane-1\/output\.mp4/);
+    assert.deepEqual((await readdir(directory)).sort(), ["Movie.mp4", "Movie.restored.mp4"]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("falls back to one lane when the video has too few keyframes", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "web-player-lada-single-lane-"));
+  const sourcePath = path.join(directory, "Movie.mp4");
+  await writeFile(sourcePath, "source");
+  const progressEvents = [];
+  let ladaCalls = 0;
+
+  try {
+    await restoreVideoWithLada({
+      runProcess: async (command, args, processOptions) => {
+        if (command === "nvidia-smi") return "12227, 1200\n";
+        if (command === "ffprobe") {
+          if (args.includes("-show_entries")) return "0.000000,K__\n";
+          return JSON.stringify({ format: { duration: "2400" }, streams: [{ codec_type: "video" }] });
+        }
+        if (command === "ffmpeg") throw new Error("不该切段");
+        assert.equal(command, "D:\\lada\\lada-cli.exe");
+        ladaCalls += 1;
+        processOptions.onStderr(Buffer.from("Processing video:  40%|####\r"));
+        await writeFile(args[args.indexOf("--output") + 1], "restored");
+        return "";
+      },
+      sourcePath,
+      relativePath: "Movie.mp4",
+      options: { ...capabilities.defaults, laneCount: 3 },
+      capabilities,
+      onProgress: (event) => progressEvents.push(event),
+    });
+
+    assert.equal(ladaCalls, 1);
+    // 降级必须说清原因，不能一声不吭从 3 路变单路。
+    assert.equal(progressEvents.some((event) => event.message === "并行切段不可用（关键帧太少，切不出两段），改用单路修复..."), true);
+    assert.equal(progressEvents.some((event) => event.percent === 40), true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("refuses to split videos whose timeline hides negative leading frames", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "web-player-lada-preroll-"));
+  const sourcePath = path.join(directory, "Movie.mp4");
+  await writeFile(sourcePath, "source");
+  const progressEvents = [];
+  let ladaCalls = 0;
+
+  try {
+    await restoreVideoWithLada({
+      runProcess: async (command, args, processOptions) => {
+        if (command === "nvidia-smi") return "12227, 1200\n";
+        if (command === "ffprobe") {
+          // 前导 5.94 秒为负：这种片子一旦按段 -c copy 切，编辑列表就丢，拼出来音画错约 5 秒。
+          if (args.includes("-show_entries")) return "-5.939273,KD_\n0.000000,K__\n44.111000,K__\n90.190000,K__\n";
+          return JSON.stringify({ format: { duration: "90.19" }, streams: [{ codec_type: "video" }] });
+        }
+        if (command === "ffmpeg") throw new Error("不该切段");
+        assert.equal(command, "D:\\lada\\lada-cli.exe");
+        ladaCalls += 1;
+        processOptions.onStderr(Buffer.from("Processing video:  30%|####\r"));
+        await writeFile(args[args.indexOf("--output") + 1], "restored");
+        return "";
+      },
+      sourcePath,
+      relativePath: "Movie.mp4",
+      options: { ...capabilities.defaults, laneCount: 2 },
+      capabilities,
+      onProgress: (event) => progressEvents.push(event),
+    });
+
+    assert.equal(ladaCalls, 1);
+    assert.equal(progressEvents.some((event) => event.message === "影片时间戳带 5.9 秒前导偏移，切段会破坏音画同步，改用单路修复..."), true);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -41,6 +41,28 @@ export function createLadaTemporaryDirectoryPrefix(sourcePath, { pid = process.p
   return path.join(path.dirname(sourcePath), ladaTemporaryDirectoryNamePrefix(videoStem(sourcePath), { pid }));
 }
 
+/**
+ * 删除任务自己的工作目录。
+ *
+ * Windows 上子进程刚被 `taskkill` 掉时，它写过的文件还可能被占用几百毫秒，直接 `rm` 会报
+ * `EBUSY: resource busy or locked`，一次失败就把上 GB 的半成品永远留在媒体库目录里
+ * （实测：取消一次修复就留下 1.1GB 的 `work/output.tmp.mp4`）。
+ * 所以这里必须重试，并把"还是删不掉"作为返回值交给调用方写进任务状态，而不是吞掉。
+ */
+export async function removeMediaTaskDirectory(directory, { rmImpl = rm, maxRetries = 10, retryDelay = 300 } = {}) {
+  const target = typeof directory === "string" ? directory.trim() : "";
+  if (!target) return { removed: false, message: "" };
+  try {
+    await rmImpl(target, { recursive: true, force: true, maxRetries, retryDelay });
+    return { removed: true, message: "" };
+  } catch (error) {
+    return {
+      removed: false,
+      message: error instanceof Error ? error.message : "清理任务临时目录失败。",
+    };
+  }
+}
+
 export function isProcessAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
