@@ -253,6 +253,7 @@ import {
   resolveInitialPlaybackTime,
   resolveShortcutAction,
   shortcutCodeFromEvent,
+  stepHoldPlaybackRate,
 } from "./playerInteractionUtils";
 import {
   formatCumulativeDuration,
@@ -6879,6 +6880,23 @@ export default function App() {
     changePlaybackVolume(clamp(displayedVolume + delta, 0, 1));
   }, [changePlaybackVolume, displayedVolume]);
 
+  /**
+   * 长按倍速进行中，上/下方向键改调加速倍率（不按住倍速时这两个键仍然是音量）。
+   *
+   * 档位与设置里的"按住倍速"是同一份预设，调完写回偏好：用户按住右键调出来的档位就是他想要的档位。
+   * 反馈走画面中央 OSD，和音量/快进同一口径；到两端也回一句当前倍率，避免"按了没反应"。
+   */
+  const adjustHoldSpeedRate = useCallback((direction: number) => {
+    const nextRate = stepHoldPlaybackRate(holdPlaybackRateRef.current, direction);
+    // 系统重复的按键可能在同一次渲染前连续到达：ref 立刻跟上，下一次按键才不会拿旧档位重算。
+    holdPlaybackRateRef.current = nextRate;
+    if (nextRate !== playerPreferencesRef.current.holdPlaybackRate) {
+      updateHoldPlaybackRate(nextRate);
+    }
+    const displayRate = Number.isInteger(nextRate) ? String(nextRate) : nextRate.toFixed(2).replace(/0+$/, "");
+    showPlayerOverlayFeedback(`倍速 ${displayRate}x`);
+  }, [showPlayerOverlayFeedback, updateHoldPlaybackRate]);
+
   useEffect(() => {
     return () => {
       if (seekTimerRef.current) {
@@ -7737,10 +7755,19 @@ export default function App() {
         seekBy(seekStep);
       } else if (playbackShortcutAction === "volumeUp") {
         event.preventDefault();
-        adjustPlaybackVolume(volumeStep);
+        // 长按倍速进行中，上/下方向键是"调加速倍率"而不是音量（见 adjustHoldSpeedRate）。
+        if (isHoldSpeedActiveRef.current) {
+          adjustHoldSpeedRate(1);
+        } else {
+          adjustPlaybackVolume(volumeStep);
+        }
       } else if (playbackShortcutAction === "volumeDown") {
         event.preventDefault();
-        adjustPlaybackVolume(-volumeStep);
+        if (isHoldSpeedActiveRef.current) {
+          adjustHoldSpeedRate(-1);
+        } else {
+          adjustPlaybackVolume(-volumeStep);
+        }
       }
     };
 
@@ -7780,6 +7807,7 @@ export default function App() {
     };
   }, [
     adjustPlaybackVolume,
+    adjustHoldSpeedRate,
     activeView,
     autoNextPrompt,
     cancelAutoNextPrompt,
@@ -7972,6 +8000,7 @@ export default function App() {
     getIsMuted: () => isMuted,
     getVolume: () => volume,
     getPlaybackRate: () => playbackRate,
+    getHoldPlaybackRate: () => holdPlaybackRate,
     getHasPrevious: () => Boolean(currentVideo && playlistVideos.length > 1),
     getHasNext: () => Boolean(currentVideo && playlistVideos.length > 1),
     onTogglePlay: () => { void togglePlay(); },
@@ -7980,6 +8009,11 @@ export default function App() {
     onToggleMute: () => togglePlaybackMute(),
     onCyclePlaybackRate: () => handlePlaybackRateChange(getNextPlaybackRate(playbackRate)),
     onPlaybackRateChange: handlePlaybackRateChange,
+    /**
+     * 小窗里长按倍速期间用上/下方向键调出来的新档位（松手时回报一次）。
+     * 走 `updateHoldPlaybackRate` 写回偏好，和主窗口、设置里的"按住倍速"同一份档位。
+     */
+    onHoldPlaybackRateChange: updateHoldPlaybackRate,
     onPrevious: () => playPreviousInCurrentContext(),
     onNext: () => playNextInCurrentContext(),
     onReturnToPlayer: () => openPlayerView(),

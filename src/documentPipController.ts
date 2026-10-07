@@ -13,8 +13,10 @@
  */
 
 import documentPipStyles from "./styles/features/document-pip.css?raw";
+import { stepHoldPlaybackRate } from "./playerInteractionUtils";
 import {
   formatPictureInPictureClock,
+  formatPlaybackRateLabel,
   resolveProgressPercent,
   resolveSeekTarget,
 } from "./documentPipWindow";
@@ -29,6 +31,8 @@ export type DocumentPipWindowControllerOptions = {
   getIsMuted: () => boolean;
   getVolume: () => number;
   getPlaybackRate: () => number;
+  /** 主窗口当前的长按倍速档位：小窗里的长按倍速与它保持一致。 */
+  getHoldPlaybackRate: () => number;
   getHasPrevious: () => boolean;
   getHasNext: () => boolean;
   onTogglePlay: () => void;
@@ -37,6 +41,14 @@ export type DocumentPipWindowControllerOptions = {
   onToggleMute: () => void;
   onCyclePlaybackRate: () => void;
   onPlaybackRateChange: (rate: number) => void;
+  /**
+   * 小窗里长按倍速期间用上/下方向键调出来的新档位。
+   *
+   * 只在松开右键（或小窗收尾）时回报一次，不在按键过程中逐次回报：主窗口的
+   * "按住倍速" 状态只认主窗口自己的右键，小窗按住期间主窗口并不知道倍速正在临时生效，
+   * 中途回报会让主窗口按"没有长按"把元素倍速刷回固定倍速，长按倍速当场失效。
+   */
+  onHoldPlaybackRateChange: (rate: number) => void;
   onPrevious: () => void;
   onNext: () => void;
   /** 小窗内的"返回播放器"：切回播放器视图，由 App 决定是否同时关窗。 */
@@ -216,10 +228,19 @@ export async function openDocumentPictureInPictureWindow(
   let rightKeyDown = false;
   let holdTimer: number | null = null;
   let savedPlaybackRate: number | null = null;
+  /** 长按倍速期间用上/下方向键调出来的档位；null 表示这一轮长按没调过。 */
+  let pendingHoldRate: number | null = null;
   const releaseHold = () => {
     rightKeyDown = false;
     if (holdTimer !== null) pipWindow.clearTimeout(holdTimer);
     holdTimer = null;
+    // 先回报调过的档位，再把倍速还原成固定倍速：主窗口收到新档位后挑的还是固定倍速，
+    // 顺序反了这次回报会把刚还原的倍速又盖回去。
+    if (pendingHoldRate !== null) {
+      const nextRate = pendingHoldRate;
+      pendingHoldRate = null;
+      options.onHoldPlaybackRateChange(nextRate);
+    }
     if (savedPlaybackRate !== null) {
       video.playbackRate = savedPlaybackRate;
       savedPlaybackRate = null;
@@ -230,6 +251,13 @@ export async function openDocumentPictureInPictureWindow(
     const volume = Math.min(1, Math.max(0, options.getVolume() + direction * 0.05));
     options.onVolumeChange(volume);
     setStatus(`音量 ${Math.round(volume * 100)}%`, 800);
+  };
+  /** 长按倍速进行中的上/下方向键：在设置里的预设档位间调加速倍率，不回环。 */
+  const adjustHoldRate = (direction: number) => {
+    const nextRate = stepHoldPlaybackRate(pendingHoldRate ?? options.getHoldPlaybackRate(), direction);
+    pendingHoldRate = nextRate;
+    video.playbackRate = nextRate;
+    setStatus(`倍速 ${formatPlaybackRateLabel(nextRate)}`, 800);
   };
   const handleKeyUp = (event: KeyboardEvent) => {
     if (event.code !== "ArrowRight" || !rightKeyDown) return;
@@ -341,7 +369,13 @@ export async function openDocumentPictureInPictureWindow(
       options.onSeek(Math.max(0, video.currentTime - seekStepSeconds));
     } else if (event.code === "ArrowUp" || event.code === "ArrowDown") {
       event.preventDefault();
-      adjustVolume(event.code === "ArrowUp" ? 1 : -1);
+      const direction = event.code === "ArrowUp" ? 1 : -1;
+      // 长按倍速进行中（savedPlaybackRate 非 null），这两个键改调加速倍率，与主窗口同一口径。
+      if (savedPlaybackRate !== null) {
+        adjustHoldRate(direction);
+      } else {
+        adjustVolume(direction);
+      }
     } else if (event.code === "ArrowRight") {
       event.preventDefault();
       if (rightKeyDown) return;
@@ -349,8 +383,10 @@ export async function openDocumentPictureInPictureWindow(
       holdTimer = pipWindow.setTimeout(() => {
         holdTimer = null;
         savedPlaybackRate = video.playbackRate;
-        video.playbackRate = Math.max(2, savedPlaybackRate);
-        setStatus(`${video.playbackRate} 倍速`, 800);
+        pendingHoldRate = null;
+        const holdRate = options.getHoldPlaybackRate();
+        video.playbackRate = holdRate;
+        setStatus(`倍速 ${formatPlaybackRateLabel(holdRate)}`, 800);
       }, 250);
     } else if (event.code === "KeyM") {
       event.preventDefault();

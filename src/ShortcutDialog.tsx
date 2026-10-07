@@ -44,7 +44,7 @@ export function ShortcutDialog({
           <h2 id="shortcut-help-title">快捷键设置</h2>
         </div>
         <p id="shortcut-help-description" className="shortcut-dialog-note">
-          点击按键后按下新的快捷键。Esc 关闭录制，右方向默认同时用于短按快进和长按倍速。
+          点击按键后按下新的快捷键。Esc 关闭录制，右方向默认同时用于短按快进和长按倍速；按住长按倍速时，上/下方向键调节加速倍率（不按住时仍是调音量）。
         </p>
         <div className="shortcut-grid">
           {shortcutGroups.map((group) => (

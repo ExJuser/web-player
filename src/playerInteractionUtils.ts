@@ -1,7 +1,29 @@
+import { holdRates } from "./playerConstants";
 import type { ShortcutAction, ShortcutMap, VideoHighlightSegment } from "./playerTypes";
 
 export function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * 长按倍速进行中，上/下方向键在预设档位之间调加速倍率。
+ *
+ * 档位与设置里的"按住倍速"是同一份列表（`holdRates`），所以调完要写回偏好而不是只影响这一次：
+ * 用户按住右键调出来的倍率就是他想要的档位，下次长按仍然按新档位。
+ * 两端夹住不回环——回环会让人分不清当前档位；当前值不在档位里（旧偏好、临时值）时，
+ * 按方向取最近的下一档，而不是跳回第一档。
+ */
+export function stepHoldPlaybackRate(
+  currentRate: number,
+  direction: number,
+  rates: readonly number[] = holdRates,
+) {
+  if (!rates.length || !Number.isFinite(currentRate) || direction === 0) return currentRate;
+  const ascending = [...rates].sort((a, b) => a - b);
+  if (direction > 0) {
+    return ascending.find((rate) => rate > currentRate + 0.001) ?? ascending[ascending.length - 1];
+  }
+  return [...ascending].reverse().find((rate) => rate < currentRate - 0.001) ?? ascending[0];
 }
 
 export function formatShortcutKey(code: string) {

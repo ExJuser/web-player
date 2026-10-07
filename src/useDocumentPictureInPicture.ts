@@ -111,6 +111,7 @@ export function useDocumentPictureInPicture(
       getIsMuted: () => optionsRef.current.getIsMuted(),
       getVolume: () => optionsRef.current.getVolume(),
       getPlaybackRate: () => optionsRef.current.getPlaybackRate(),
+      getHoldPlaybackRate: () => optionsRef.current.getHoldPlaybackRate(),
       getHasPrevious: () => optionsRef.current.getHasPrevious(),
       getHasNext: () => optionsRef.current.getHasNext(),
       onTogglePlay: () => optionsRef.current.onTogglePlay(),
@@ -119,6 +120,7 @@ export function useDocumentPictureInPicture(
       onToggleMute: () => optionsRef.current.onToggleMute(),
       onCyclePlaybackRate: () => optionsRef.current.onCyclePlaybackRate(),
       onPlaybackRateChange: (rate) => optionsRef.current.onPlaybackRateChange(rate),
+      onHoldPlaybackRateChange: (rate) => optionsRef.current.onHoldPlaybackRateChange(rate),
       onPrevious: () => optionsRef.current.onPrevious(),
       onNext: () => optionsRef.current.onNext(),
       onReturnToPlayer: () => {
