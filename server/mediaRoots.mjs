@@ -12,6 +12,7 @@ import {
 } from "../src/libraryCleanupCore.mjs";
 import { hashValue } from "./hashUtils.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
+import { isMediaTaskArtifactDirectoryName, isMediaTaskArtifactName } from "./mediaTaskArtifacts.mjs";
 
 // `.wmv/.avi/.flv` 的容器不在浏览器支持范围内，入库只是让它们「看得见」：
 // 能不能直接播由 mediaCompatibility 按 ffprobe 结果判定（内部是 H.264 的可以无损转封装成 MP4）。
@@ -36,7 +37,10 @@ const ignoredVideoBasenames = new Set(CLEANUP_IGNORED_VIDEO_BASENAMES);
 // 计数语义变了，旧行不能继续复用，必须 bump。
 // 5：videoExtensions 纳入 .wmv/.avi/.flv。目录级缓存记录的是「当时按旧白名单筛出来的文件」，
 // 不 bump 会继续复用旧记录，新扩展名的文件永远扫不出来。
-const mediaScanDirectoryCacheVersion = 8;
+// 9：影片处理任务的临时产物（`.片名-edit-<pid>-<时间戳>.tmp.mp4`、`.片名-lada-<pid>-<随机串>/`）
+// 不再算影片、也不再递归进去。旧缓存可能已经把中断任务的半成品当成正式影片记下来了，
+// 不 bump 会继续复用那些幽灵条目。
+const mediaScanDirectoryCacheVersion = 9;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。
@@ -85,7 +89,9 @@ function isIgnoredVideoFile(fileName) {
 }
 
 function shouldFilterVideoFile(fileName, size) {
-  return size < smallVideoFileThresholdBytes || isIgnoredVideoFile(fileName);
+  // 中断的影片处理任务会在源片目录留下半成品，扩展名与正式影片一样：
+  // 按名字挡掉，否则一次服务重启就能让媒体库多出一部截断的"影片"。
+  return size < smallVideoFileThresholdBytes || isIgnoredVideoFile(fileName) || isMediaTaskArtifactName(fileName);
 }
 
 export function isVideoFileEligibleForLibrary(fileName, size = null) {
@@ -546,7 +552,11 @@ export async function scanMediaRoot(root, options = {}) {
       directoryRecords.push(record);
       options.onDirectoryScanned?.({ rootId: root.id, relativeDirectory, reused: true, record });
       for (const entry of entries) {
-        if (entry.isDirectory()) await walk(path.join(directory, entry.name), [...segments, entry.name]);
+        // 影片处理任务的临时工作目录里全是中间产物（拼接片段、半成品 output.mp4）：
+        // 递归进去只会给媒体库添幽灵影片。
+        if (entry.isDirectory() && !isMediaTaskArtifactDirectoryName(entry.name)) {
+          await walk(path.join(directory, entry.name), [...segments, entry.name]);
+        }
       }
       return;
     }
@@ -623,7 +633,11 @@ export async function scanMediaRoot(root, options = {}) {
       const fileStat = fileStatResult.value;
 
       const extension = path.extname(entry.name).toLowerCase();
-      const isLibraryCandidate = videoExtensions.has(extension) || subtitleExtensions.has(extension);
+      // 影片处理任务中断留下的临时产物（`.片名-edit-<pid>-<ts>.tmp.mp4`）扩展名与正式影片一样，
+      // 但绝不能当影片入库：一次服务重启就能给媒体库添一部截断的"影片"。
+      // 也不能静默丢掉——它进清理清单（「其他」）让用户看得见、删得掉。
+      const isMediaTaskArtifact = isMediaTaskArtifactName(entry.name);
+      const isLibraryCandidate = !isMediaTaskArtifact && (videoExtensions.has(extension) || subtitleExtensions.has(extension));
       if (!isLibraryCandidate) {
         // 库看不见的东西：受保护的（在用封面/nfo/srt…）直接跳过，其余进清理清单。
         const protection = isProtectedLibraryFile({ name: entry.name, relativePath, size: fileStat.size });
@@ -733,7 +747,10 @@ export async function scanMediaRoot(root, options = {}) {
       previous: cachedDirectory ?? null,
     });
     for (const entry of entries) {
-      if (entry.isDirectory()) await walk(path.join(directory, entry.name), [...segments, entry.name]);
+      // 同上：影片处理任务的临时工作目录不参与递归。
+      if (entry.isDirectory() && !isMediaTaskArtifactDirectoryName(entry.name)) {
+        await walk(path.join(directory, entry.name), [...segments, entry.name]);
+      }
     }
   }
 

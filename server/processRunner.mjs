@@ -4,6 +4,47 @@ import { fileURLToPath } from "node:url";
 
 const defaultCwd = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
+/**
+ * 正在跑的子进程登记表。
+ *
+ * 马赛克修复 / 剪辑拼接这类任务会拉起 ffmpeg / lada-cli 跑几小时，而它们的进度是父进程
+ * 记在内存里的：父进程一退，子进程如果没人收就变成孤儿（继续占 CPU/GPU 往临时文件里写，
+ * 却永远没人把它 link 成正式产物）。dev server 重启在开发期很常见，所以退出时必须收尾。
+ */
+const activeChildProcesses = new Set();
+
+export function trackChildProcess(child) {
+  activeChildProcesses.add(child);
+  const untrack = () => activeChildProcesses.delete(child);
+  child.once("close", untrack);
+  child.once("error", untrack);
+  return untrack;
+}
+
+export function activeChildProcessCount() {
+  return activeChildProcesses.size;
+}
+
+/** 异步收尾：等每个子进程（含进程树）真正结束。 */
+export async function terminateActiveChildProcesses({ killTree = true } = {}) {
+  const children = [...activeChildProcesses];
+  activeChildProcesses.clear();
+  await Promise.all(children.map((child) => terminateChildProcess(child, { killTree }).catch(() => undefined)));
+}
+
+/** `process.on("exit")` 里只能同步收尾：kill 一次比留着孤儿进程强。 */
+export function killActiveChildProcessesSync() {
+  const children = [...activeChildProcesses];
+  activeChildProcesses.clear();
+  for (const child of children) {
+    try {
+      child.kill("SIGTERM");
+    } catch {
+      // 进程可能已经退出。
+    }
+  }
+}
+
 function appendCapturedChunk(chunks, chunk, tailBytes) {
   if (!Number.isFinite(tailBytes)) {
     chunks.push(chunk);
@@ -65,6 +106,7 @@ export function runProcess(command, args, options = {}) {
     const stderr = [];
     let stdoutSize = 0;
     const maxStdoutBytes = options.maxStdoutBytes ?? 10 * 1024 * 1024;
+    trackChildProcess(child);
     const finishWithError = (error) => {
       if (settled) return;
       settled = true;

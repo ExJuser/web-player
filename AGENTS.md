@@ -84,6 +84,8 @@
 - **数字会不会撒谎**：计数口径要和真实状态一致——"已完成"只算当前版本产出的结果；计数分母要覆盖"从没处理过"的对象，不能只遍历缓存行；数据源变了要重新对齐（如按当前媒体模式的扫描结果统计）。
 - **异常有没有出口**：读不到 / 解析失败 / 权限失效 / 文件消失这类状态必须可见、可重试、可恢复，不能显示成"没有数据"或永远"加载中"；被静默丢弃或全局屏蔽的东西（下载条目、屏蔽标签、失败任务）必须能查出来并撤销。派生的缓存（失败标记、曝光记录）要有清理或自愈路径。
 
+服务端长任务（马赛克修复 / 剪辑拼接 / 高能识别这类几小时的任务）的状态必须落库并带 `startedAt/updatedAt/finishedAt/attempt`：任务身份、进度和失败原因只放进程内存的话，页面刷新就看不出它在跑，服务重启后任务直接消失、而残留的 ffmpeg/lada 还在写盘。重启后未完成的任务标 `interrupted`（不是 `failed`，也不是完成），并把残留产物的清扫结果写进原因里；前端的"能不能再发起下一次"只能按 `running/cancelling` 判断（`isActiveMediaProcessingTask`），拿"有没有任务记录"去禁用入口会变成"上次失败的行没关掉，这次永远跑不了"。
+
 破坏性或难以察觉的操作（删除、全局屏蔽、覆盖、放弃下载）必须有应用内确认或就地撤销。
 
 ### 本地缓存状态
@@ -116,6 +118,7 @@
 - 不要在首页或全局扫描阶段批量对每个视频运行 `ffprobe`/`ffmpeg`；兼容性探测按需触发、缓存结果或限制并发。
 - 全局媒体库服务端扫描必须复用小文件和特殊命名视频过滤规则，如 `theme_video`、`trailer`。
 - 改 `videoExtensions`（增删可入库的扩展名）时必须同步 bump `mediaScanDirectoryCacheVersion`：目录级缓存存的是"当时按旧白名单筛出来的文件"，不 bump 会继续复用旧记录，新格式永远扫不出来。
+- 影片处理任务的临时产物（剪辑的 `.片名-edit-<pid>-<时间戳>.tmp*`、马赛克修复的 `.片名-lada-<pid>-<随机串>/`）命名口径只有一份：本体在 `src/mediaTaskArtifactNames.mjs`，`server/mediaTaskArtifacts.mjs` 只补路径与清扫。扫描入库、库外清理分类、重启后的残留清扫都必须认这一份；改名字会让半成品变成"幽灵影片"（`.X-lada-*/output.mp4` 尤其隐蔽），或让死进程留下的残留永远删不掉。
 - 浏览器不解封装的容器（`.wmv`/`.avi`/`.flv`）要允许入库保证"看得见"，但"能不能播"必须由 ffprobe 判定而不是扩展名：内部是 H.264 的走无损转封装（`remuxRecommended` + `canRemux`），VC-1/WMV3/MPEG-4 ASP 才是 `unsupported`。`.mkv` 在 Chromium 里通常能播（WebM 解封装器覆盖 Matroska），和它们状态相同但原因不同，文案不能合并成一句。
 - "生成兼容 MP4"这类既有能力必须确认真有 UI 入口：`getCompatibleMediaAction` 与 `compatibleMediaConfirm` 一度只有弹窗和控制器、没有任何地方调用 setter，功能整体处于死代码状态。
 - 播放兼容判定新增字段（如 `containerUndemuxable`）时必须让客户端缓存的 `playability` 同步失效重探：口径集中在 `src/mediaPlayabilityCache.ts` 的 `isUsableCachedPlayability`，客户端落库、合并扫描结果、按需探测三处共用；只改服务端缓存校验的话，旧记录仍会被当成“已探测过”，文件放不了却一声不吭。

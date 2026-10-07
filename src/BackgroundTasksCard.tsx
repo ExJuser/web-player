@@ -375,18 +375,30 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     });
   }
   if (task) {
-    // 失败/取消的任务会一直留在卡片里直到用户关闭：否则任务行一消失，用户既看不到失败原因也没有痕迹。
+    // 失败/取消/中断的任务会一直留在卡片里直到用户关闭：否则任务行一消失，用户既看不到原因也没有痕迹。
     const isFailedTask = task.state === "failed";
     const isCancelledTask = task.state === "cancelled";
-    const isFinishedTask = isFailedTask || isCancelledTask || task.state === "completed";
+    // 中断只在服务重启时会写：它既不是失败也不是完成，文案必须分开，
+    // 否则"上次跑到一半被重启打断"会被读成"这个视频修不了"。
+    const isInterruptedTask = task.state === "interrupted";
+    const isFinishedTask = isFailedTask || isCancelledTask || isInterruptedTask || task.state === "completed";
+    const elapsedText = !isFinishedTask && task.startedAt
+      ? `已运行 ${formatAnalysisElapsed(task.startedAt)}`
+      : "";
     rows.unshift({
       id: `processing:${task.id}`, title: task.videoName,
       kind: task.kind === "lada" ? "马赛克修复" : task.kind === "highlight-analysis" ? "高能识别" : "剪辑拼接",
       state: isFailedTask ? "failed" : isFinishedTask ? "paused" : "downloading",
-      status: isFailedTask ? "处理失败" : isCancelledTask ? "已取消" : isFinishedTask ? "已完成" : task.status,
+      status: isFailedTask
+        ? "处理失败"
+        : isCancelledTask
+          ? "已取消"
+          : isInterruptedTask
+            ? "已中断"
+            : isFinishedTask ? "已完成" : task.status,
       meta: isFinishedTask
         ? (task.error || task.status)
-        : task.status,
+        : [task.status, elapsedText].filter(Boolean).join(" · "),
       percent: isFinishedTask ? null : Math.min(100, Math.max(0, Math.round(task.progress))),
       taskType: "processing",
     });
@@ -551,7 +563,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
               )}
               {row.taskType === "processing" ? (
                 <div className="dialog-actions">
-                  {task && (task.state === "failed" || task.state === "cancelled" || task.state === "completed") ? (
+                  {task && (task.state === "failed" || task.state === "cancelled" || task.state === "interrupted" || task.state === "completed") ? (
                     <button className="secondary-button" type="button" onClick={onDismissTask}>关闭</button>
                   ) : (
                     <>

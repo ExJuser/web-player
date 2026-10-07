@@ -2,6 +2,7 @@ import { access, link, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { probeMediaFile } from "./mediaCompatibility.mjs";
+import { createMontageTemporaryPath } from "./mediaTaskArtifacts.mjs";
 
 const SOFTWARE_VIDEO_ENCODER = "libx264";
 const HARDWARE_VIDEO_ENCODERS = ["h264_nvenc", "h264_qsv", "h264_amf"];
@@ -292,10 +293,7 @@ export async function createHighlightMontage({
   const mappedHighlights = mapHighlightsToMontage(sourceHighlights, normalizedSegments, now(), { omitOutside: true });
   const outputDuration = segmentDuration(normalizedSegments);
   const outputExtension = montageOutputExtension(sourcePath, normalizedMode);
-  const temporaryPath = path.join(
-    path.dirname(sourcePath),
-    `.${path.parse(sourcePath).name}-edit-${process.pid}-${now()}.tmp${outputExtension}`,
-  );
+  const temporaryPath = createMontageTemporaryPath(sourcePath, { extension: outputExtension, timestamp: now() });
   const concatPath = `${temporaryPath}.ffconcat`;
   let committedPath = null;
   onProgress?.({ percent: 0, message: "正在准备剪辑任务..." });

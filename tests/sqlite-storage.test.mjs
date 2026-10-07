@@ -974,3 +974,63 @@ test("sqlite patch only rewrites the patched field tables and preserves favorite
     await rm(context.root, { recursive: true, force: true });
   }
 });
+
+test("影片处理任务快照可跨进程读回，未完成任务单独列出且历史不会无限增长", async () => {
+  const context = await createTempStore();
+  try {
+    await context.store.initialize();
+    context.store.saveMediaProcessingTask({
+      id: "task-1",
+      kind: "lada",
+      videoName: "Movie.mkv",
+      sourcePath: "D:\\Media\\Movie.mkv",
+      progress: 40,
+      status: "正在修复影片 40%",
+      state: "running",
+      startedAt: 1000,
+      updatedAt: 2000,
+    });
+    context.store.saveMediaProcessingTask({
+      id: "task-1",
+      kind: "lada",
+      videoName: "Movie.mkv",
+      sourcePath: "D:\\Media\\Movie.mkv",
+      progress: 55,
+      status: "正在修复影片 55%",
+      state: "running",
+      startedAt: 1000,
+      updatedAt: 3000,
+    });
+
+    const latest = context.store.loadMediaProcessingTaskSnapshot();
+    assert.equal(latest.id, "task-1");
+    assert.equal(latest.progress, 55);
+    assert.equal(context.store.loadMediaProcessingTaskSnapshot("task-1").status, "正在修复影片 55%");
+    assert.deepEqual(
+      context.store.loadUnfinishedMediaProcessingTaskSnapshots().map((snapshot) => snapshot.id),
+      ["task-1"],
+    );
+
+    // 终态不再算"未完成"，但快照仍然读得回来（下次开机要能说明上次为什么没跑完）。
+    context.store.saveMediaProcessingTask({ ...latest, state: "interrupted", updatedAt: 4000, finishedAt: 4000 });
+    assert.deepEqual(context.store.loadUnfinishedMediaProcessingTaskSnapshots(), []);
+    assert.equal(context.store.loadMediaProcessingTaskSnapshot().state, "interrupted");
+
+    for (let index = 0; index < 25; index += 1) {
+      context.store.saveMediaProcessingTask({
+        id: `history-${index}`,
+        kind: "montage",
+        videoName: `Movie-${index}.mkv`,
+        state: "completed",
+        startedAt: 5000 + index,
+        updatedAt: 5000 + index,
+      });
+    }
+    const remaining = context.store.db.prepare("SELECT COUNT(*) AS count FROM media_processing_tasks").get().count;
+    assert.equal(remaining, 20);
+    assert.equal(context.store.loadMediaProcessingTaskSnapshot().id, "history-24");
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});

@@ -86,7 +86,8 @@ import { sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writ
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
 import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "./mediaProcessingTask.mjs";
-import { detectTools, runProcess } from "./processRunner.mjs";
+import { recoverMediaProcessingTask } from "./mediaProcessingTaskRecovery.mjs";
+import { detectTools, killActiveChildProcessesSync, runProcess, terminateActiveChildProcesses } from "./processRunner.mjs";
 import { formatRemoteFetchError, requestExternalJson, requestExternalText } from "./remoteFetch.mjs";
 import { ApiError, createApiError, parseJsonBody, readBody, sanitizeStorageId } from "./requestUtils.mjs";
 import { LocalDataSqliteStore, databaseCacheGroupDefinitions, photoAlbumScanCacheGroupDefinition } from "./sqliteStorage.mjs";
@@ -1227,8 +1228,57 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     runProcess,
     prepareShaderPaths: prepareEnhancementShaderPaths,
   });
-  const mediaProcessingTaskManager = createMediaProcessingTaskManager();
+  const mediaProcessingTaskManager = createMediaProcessingTaskManager({
+    persist: (snapshot) => persistMediaProcessingTaskSnapshot(snapshot),
+  });
   const mediaProcessingTaskApi = createMediaProcessingTaskApi(mediaProcessingTaskManager);
+
+  // 任务快照落库是"串行 + 后台"的：调用方（进度回调）不能因为磁盘慢而卡住，
+  // 但写入顺序必须保持——否则迟到的旧快照会盖掉新状态。
+  let mediaProcessingTaskWriteChain = Promise.resolve();
+  function persistMediaProcessingTaskSnapshot(snapshot) {
+    mediaProcessingTaskWriteChain = mediaProcessingTaskWriteChain
+      .then(() => getLocalDataStore())
+      .then((store) => store.saveMediaProcessingTask(snapshot))
+      .catch((error) => {
+        console.error(`[media-task] 任务快照落库失败：${error?.message ?? error}`);
+      });
+    return mediaProcessingTaskWriteChain;
+  }
+
+  /**
+   * 认领服务重启前没跑完的任务（并清扫它留在源片目录里的半成品）。
+   * 失败不能让 dev server 起不来，但也不能只做一次就永远放弃：清掉缓存 Promise，下次请求再试。
+   */
+  let mediaProcessingTaskRecoveryPromise = null;
+  function recoverInterruptedMediaProcessingTasks() {
+    if (!mediaProcessingTaskRecoveryPromise) {
+      mediaProcessingTaskRecoveryPromise = (async () => {
+        const store = await getLocalDataStore();
+        // 先等已排队的快照写完，再读"最新状态"，否则可能读回被新进度覆盖前的旧快照。
+        await mediaProcessingTaskWriteChain;
+        return recoverMediaProcessingTask({ store, manager: mediaProcessingTaskManager });
+      })().catch((error) => {
+        mediaProcessingTaskRecoveryPromise = null;
+        console.error(`[media-task] 恢复中断任务失败：${error?.message ?? error}`);
+        return null;
+      });
+    }
+    return mediaProcessingTaskRecoveryPromise;
+  }
+
+  let childProcessExitGuardRegistered = false;
+  function registerChildProcessExitGuard() {
+    if (childProcessExitGuardRegistered) return;
+    childProcessExitGuardRegistered = true;
+    // 进程被强杀时 httpServer 的 close 不一定会跑到，最后再兜一次同步收尾。
+    process.once("exit", () => killActiveChildProcessesSync());
+  }
+
+  function shutdownMediaProcessingRuntime() {
+    return terminateActiveChildProcesses({ killTree: true }).catch(() => undefined);
+  }
+
   const startMediaProcessingTask = (input) => {
     const result = mediaProcessingTaskApi.start(input);
     if (enhancementCastActive) mediaProcessingTaskManager.pauseForEnhancement();
@@ -2233,6 +2283,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       }
 
       if (url.pathname === "/api/media/processing-task" && request.method === "GET") {
+        // 先认领上次没跑完的任务：否则页面刷新后只会看到"暂无后台任务"，
+        // 而残留进程还在往磁盘里写。
+        await recoverInterruptedMediaProcessingTasks();
         sendJson(response, 200, mediaProcessingTaskApi.get());
         return;
       }
@@ -2263,6 +2316,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 202, startMediaProcessingTask({
             kind: "montage",
             videoName: path.basename(sourcePath),
+            sourcePath,
             initialStatus: "正在准备剪辑任务...",
             run: ({ signal, onProgress }) => createHighlightMontage({
               runProcess,
@@ -2314,6 +2368,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 202, startMediaProcessingTask({
             kind: "lada",
             videoName: path.basename(sourcePath),
+            sourcePath,
             initialStatus: "正在准备马赛克修复...",
             run: ({ signal, onProgress }) => restoreVideoWithLada({
               runProcess,
@@ -3011,6 +3066,18 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     }
   };
 
+  const onServerStarted = (server) => {
+    server.middlewares.use(middleware);
+    // 启动即认领上次没跑完的影片处理任务并清扫残留产物（不 await：不能阻塞 dev server 起来）。
+    void recoverInterruptedMediaProcessingTasks();
+    registerChildProcessExitGuard();
+    server.httpServer?.once("close", () => {
+      void castServicePromise?.then((service) => service.close()).catch(() => undefined);
+      // 服务要走人了：把还在跑的 ffmpeg / lada-cli 一起收掉，别留孤儿进程继续写盘。
+      void shutdownMediaProcessingRuntime();
+    });
+  };
+
   return {
     name: "local-web-player-data-api",
     async configureServer(server) {
@@ -3020,15 +3087,13 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       void thumbnailMemoryCache.warmDirectory({ cacheRoot: thumbnailsRoot }).catch((error) => {
         console.error(`[thumbnail-cache] 启动预热失败：${error?.message ?? error}`);
       });
-      server.middlewares.use(middleware);
-      server.httpServer?.once("close", () => void castServicePromise?.then((service) => service.close()).catch(() => undefined));
+      onServerStarted(server);
     },
     async configurePreviewServer(server) {
       void thumbnailMemoryCache.warmDirectory({ cacheRoot: thumbnailsRoot }).catch((error) => {
         console.error(`[thumbnail-cache] 启动预热失败：${error?.message ?? error}`);
       });
-      server.middlewares.use(middleware);
-      server.httpServer?.once("close", () => void castServicePromise?.then((service) => service.close()).catch(() => undefined));
+      onServerStarted(server);
     },
   };
 }

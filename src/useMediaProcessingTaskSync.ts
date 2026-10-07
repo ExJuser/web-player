@@ -93,13 +93,16 @@ export function useMediaProcessingTaskSync({
             })
             .catch(() => undefined);
         } else if (action.type === "message") {
-          // 失败/取消不能把任务行直接清掉：那样用户既看不到原因也没有痕迹，
+          // 失败/取消/中断不能把任务行直接清掉：那样用户既看不到原因也没有痕迹，
           // 一次性的提示条一消失就什么都不剩。这里保留成"已结束"的任务交给卡片显示，直到用户关闭。
           setTask((current) => ({
             ...toMediaProcessingTaskState(remoteTask, current),
             isDialogOpen: false,
           }));
-          setMessage(action.message, remoteTask.state === "cancelled" ? "warning" : "error");
+          setMessage(
+            action.message,
+            remoteTask.state === "cancelled" || remoteTask.state === "interrupted" ? "warning" : "error",
+          );
         } else {
           setTask(null);
         }

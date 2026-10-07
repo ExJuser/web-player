@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, truncate, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -81,6 +81,48 @@ test("过滤计数同样只算本目录，逐目录相加等于根级 filteredSm
 
     const filteredTotal = directories.reduce((sum, directory) => sum + directory.filteredSmallVideos, 0);
     assert.equal(filteredTotal, result.filteredSmallVideos, "逐目录相加不能重复计入子目录");
+  } finally {
+    await rm(rootPath, { recursive: true, force: true });
+  }
+});
+
+test("中断的影片处理任务残留不会进库，也不递归进临时工作目录", async () => {
+  const rootPath = await mkdtemp(path.join(os.tmpdir(), "web-player-scan-artifacts-"));
+  const root = { id: "root", label: "Root", path: rootPath, source: "local" };
+  try {
+    const realVideo = path.join(rootPath, "Movie.mkv");
+    await writeFile(realVideo, "source", "utf8");
+    await truncate(realVideo, 51 * 1024 * 1024);
+    // 服务重启后在源片目录留下的剪辑半成品：扩展名与正式影片一样，而且已经超过小文件阈值。
+    const artifact = path.join(rootPath, ".Movie-edit-4321-1700000000000.tmp.mp4");
+    await writeFile(artifact, "partial", "utf8");
+    await truncate(artifact, 51 * 1024 * 1024);
+    await writeFile(`${artifact}.ffconcat`, "ffconcat version 1.0\n", "utf8");
+    // 马赛克修复的临时工作目录里有一份半成品 output.mp4。
+    const ladaDirectory = path.join(rootPath, ".Movie-lada-4321-abcd");
+    await mkdir(ladaDirectory, { recursive: true });
+    const intermediate = path.join(ladaDirectory, "output.mp4");
+    await writeFile(intermediate, "partial", "utf8");
+    await truncate(intermediate, 51 * 1024 * 1024);
+
+    let directories = [];
+    const result = await scanMediaRoot(root, {
+      onRootComplete(_result, records) {
+        directories = records;
+      },
+    });
+
+    assert.deepEqual(result.videos.map((video) => video.name), ["Movie.mkv"]);
+    // 产物本身不算"被过滤的小视频"，它是任务残留，不该混进这个计数里。
+    assert.equal(result.filteredSmallVideos, 0);
+    assert.equal(directories.some((directory) => directory.relativeDirectory.includes("lada")), false);
+    // 但也不能静默丢掉：残留要能在库外文件清理里查到并删掉。
+    const listed = directories
+      .flatMap((directory) => directory.outOfLibraryEntries ?? [])
+      .map((entry) => entry.name);
+    assert.equal(listed.includes(".Movie-edit-4321-1700000000000.tmp.mp4"), true);
+    assert.equal(listed.includes(".Movie-edit-4321-1700000000000.tmp.mp4.ffconcat"), true);
+    assert.equal(result.outOfLibrary.count, listed.length);
   } finally {
     await rm(rootPath, { recursive: true, force: true });
   }

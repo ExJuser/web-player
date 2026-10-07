@@ -6,6 +6,8 @@
 //
 // 影片扫描和客户端的小视频过滤直接引用这里的常量，避免三份副本漂移。
 
+import { isMediaTaskArtifactName } from "./mediaTaskArtifactNames.mjs";
+
 export const CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES = 50 * 1024 * 1024;
 
 /** 与 server/mediaRoots.mjs 的 videoExtensions 同集合（库内影片）。 */
@@ -292,8 +294,11 @@ function isAnimeExtrasName(name) {
 /**
  * 库内影片判定：白名单视频扩展名，且不是小文件、不是被按名忽略的 trailer/theme_video。
  * 这正是 server/mediaRoots.mjs 的 isVideoFileEligibleForLibrary() 的语义。
+ * 影片处理任务的临时产物（中断留下的半成品）也不算影片：否则它会被当成"受保护的库内影片"
+ * 而既不进库也不进清理清单，变成谁也看不见的残留。
  */
 export function isLibraryEligibleVideo(name, size) {
+  if (isMediaTaskArtifactName(name)) return false;
   if (!videoExtensionSet.has(extensionOf(name))) return false;
   const numericSize = Number(size);
   if (!Number.isFinite(numericSize)) return false;
@@ -339,13 +344,18 @@ export function classifyOutOfLibraryEntry({ name, relativePath, size } = {}) {
     return { category: "ephemeral-download", selectionRisk: "blocked" };
   }
 
-  // 2. 影片素材：位于明确素材目录时是低风险建议项，仅按名命中只列出。
+  // 2. 影片处理任务中断留下的临时产物（半成品/中间文件）：归「其他」，删掉只是丢掉一次失败的中间结果。
+  if (isMediaTaskArtifactName(fileName)) {
+    return { category: "other", selectionRisk: "medium" };
+  }
+
+  // 3. 影片素材：位于明确素材目录时是低风险建议项，仅按名命中只列出。
   const materialDirectory = isMaterialDirectory(relativePath || fileName);
   if (isMetadataMaterialName(fileName) || materialDirectory) {
     return { category: "metadata-material", selectionRisk: materialDirectory ? "low" : "medium" };
   }
 
-  // 3. 影片周边：命名或目录都算。
+  // 4. 影片周边：命名或目录都算。
   if (isAnimeExtrasName(fileName) || isExtrasDirectory(relativePath || fileName)) {
     return { category: "anime-extras", selectionRisk: "medium" };
   }

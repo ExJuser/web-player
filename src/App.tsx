@@ -101,7 +101,7 @@ import type { HighlightMontageConfirmState, HighlightMontageResultState } from "
 import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestorationResultState } from "./LadaRestorationDialogs";
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
-import { toMediaProcessingTaskState } from "./mediaProcessingTaskClient";
+import { isActiveMediaProcessingTask, toMediaProcessingTaskState } from "./mediaProcessingTaskClient";
 import {
   controlRecommendationAnalysis as controlRecommendationAnalysisApi,
   loadRecommendationBlocks,
@@ -3667,7 +3667,10 @@ export default function App() {
       : null,
     [compatibleMediaAction.canCreate, compatibleMediaAction.label, currentMediaLibraryRoot, currentVideo, videoElementError],
   );
-  const highlightMontageDisabledReason = mediaProcessingTask
+  // 只有"还在跑/正在取消"的任务才占住入口：失败、取消、中断的记录留在后台任务里是为了留痕，
+  // 服务端其实已经空闲，拿 task 是否存在去禁用按钮就会变成"留着上次失败的行，这次再也跑不了"。
+  const hasActiveMediaProcessingTask = isActiveMediaProcessingTask(mediaProcessingTask);
+  const highlightMontageDisabledReason = hasActiveMediaProcessingTask
     ? "已有影片处理任务正在运行。"
     : !currentVideo
       ? "请先选择影片。"
@@ -3681,7 +3684,7 @@ export default function App() {
               ? "需要先安装 ffmpeg 和 ffprobe。"
               : "";
   const canGenerateHighlightMontage = !highlightMontageDisabledReason;
-  const ladaRestorationDisabledReason = mediaProcessingTask
+  const ladaRestorationDisabledReason = hasActiveMediaProcessingTask
     ? "已有影片处理任务正在运行。"
     : !currentVideo
       ? "请先选择影片。"
@@ -6956,7 +6959,7 @@ export default function App() {
   }, [canGenerateHighlightMontage, currentMediaRootId, currentVideo, currentVideoEditSegments, currentVideoHighlights, currentVideoResolvedActors.actorIds, currentVideoVersionGroup]);
 
   const analyzeCurrentHighlights = useCallback(async () => {
-    if (!currentVideo || !currentMediaRootId || isHighlightAnalysisLoading || mediaProcessingTask) return;
+    if (!currentVideo || !currentMediaRootId || isHighlightAnalysisLoading || hasActiveMediaProcessingTask) return;
     setIsHighlightAnalysisLoading(true);
     setMessage("正在扫描当前影片的高能片段...", "progress");
     try {
@@ -6970,7 +6973,7 @@ export default function App() {
     } finally {
       setIsHighlightAnalysisLoading(false);
     }
-  }, [currentMediaRootId, currentVideo, fetchJson, isHighlightAnalysisLoading, mediaProcessingTask, setMessage]);
+  }, [currentMediaRootId, currentVideo, fetchJson, hasActiveMediaProcessingTask, isHighlightAnalysisLoading, setMessage]);
 
 
   const openLadaRestorationConfirm = useCallback(async () => {
@@ -7082,7 +7085,8 @@ export default function App() {
 
   const { createMontage: createHighlightMontage } = useHighlightMontageController({
     confirm: highlightMontageConfirm,
-    task: mediaProcessingTask,
+    // 控制器只关心"有没有在跑的任务"，留痕的结束记录不该挡住下一次剪辑。
+    task: hasActiveMediaProcessingTask ? mediaProcessingTask : null,
     setConfirm: setHighlightMontageConfirm,
     setResult: setHighlightMontageResult,
     setTask: setMediaProcessingTask,
@@ -7091,7 +7095,7 @@ export default function App() {
 
   const { createRestoration: createLadaRestoration } = useLadaRestorationController({
     confirm: ladaRestorationConfirm,
-    task: mediaProcessingTask,
+    task: hasActiveMediaProcessingTask ? mediaProcessingTask : null,
     setConfirm: setLadaRestorationConfirm,
     setResult: setLadaRestorationResult,
     setTask: setMediaProcessingTask,
@@ -9400,8 +9404,8 @@ export default function App() {
             canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
             canRestoreWithLada={canRestoreWithLada}
             canGenerateMontage={canGenerateHighlightMontage}
-            isHighlightAnalysisLoading={isHighlightAnalysisLoading || mediaProcessingTask?.kind === "highlight-analysis"}
-            canAnalyzeHighlights={Boolean(!mediaProcessingTask && currentVideo && currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot))}
+            isHighlightAnalysisLoading={isHighlightAnalysisLoading || (hasActiveMediaProcessingTask && mediaProcessingTask?.kind === "highlight-analysis")}
+            canAnalyzeHighlights={Boolean(!hasActiveMediaProcessingTask && currentVideo && currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot))}
             controlBarRef={controlBarRef}
             castControl={
               <CastControl
@@ -9989,6 +9993,7 @@ export default function App() {
         task: mediaProcessingTask,
         onCancel: cancelMediaProcessingTask,
         onRunInBackground: runMediaProcessingInBackground,
+        onDismiss: () => setMediaProcessingTask(null),
       }}
       compatibleMedia={{
         confirm: compatibleMediaConfirm,

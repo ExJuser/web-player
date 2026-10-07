@@ -9,8 +9,19 @@ export type MediaProcessingTaskAction =
   | { type: "highlight-analysis-completed"; result: { generated: number } }
   | { type: "message"; message: string };
 
-export function isActiveMediaProcessingTask(task: Pick<MediaProcessingTaskSnapshot, "state">) {
-  return task.state === "running" || task.state === "cancelling";
+export function isActiveMediaProcessingTask(task: Pick<MediaProcessingTaskSnapshot, "state"> | null | undefined) {
+  return task?.state === "running" || task?.state === "cancelling";
+}
+
+/**
+ * 任务行会不会占住入口（能不能再发起下一次修复/剪辑）。
+ *
+ * 只有"还在跑/正在取消"才算占着——失败、取消、中断、完成的记录只是为了留痕与给出口，
+ * 它们留在后台任务里的时候服务端其实已经空闲，拿 `Boolean(task)` 去禁用按钮
+ * 会变成"上次失败的行没关掉，这次就再也跑不了"。
+ */
+export function isActiveMediaProcessingTaskState(state: MediaProcessingTaskSnapshot["state"] | null | undefined) {
+  return state === "running" || state === "cancelling";
 }
 
 /**

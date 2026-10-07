@@ -2,7 +2,7 @@
 // 覆盖主要数据路由的 200/404 语义与持久化往返。
 // 不触达 ffmpeg/lada/媒体文件等外部依赖（那些路由需要真实文件）。
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 
 import { runProcess } from "../server/processRunner.mjs";
+import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
 
 // playerDataApiPlugin.mjs 直接 import 了 src 下的 TS 模块（danmakuUtils 等），
 // node 原生解析不了，先用 esbuild 打成单文件 ESM 再加载。
@@ -72,7 +73,7 @@ function createMockResponse() {
   };
 }
 
-async function createPluginFixture() {
+async function createPluginFixture({ prepare } = {}) {
   const playerDataApiPlugin = await loadBundledPlugin();
   const projectRoot = await mkdtemp(path.join(tmpdir(), "web-player-api-plugin-"));
   await mkdir(path.join(projectRoot, "config"), { recursive: true });
@@ -86,6 +87,9 @@ async function createPluginFixture() {
   await writeFile(path.join(thumbnailsRoot, "seed.blob"), Buffer.from("seed"));
   const captured = { middleware: null };
   const plugin = playerDataApiPlugin({ projectRoot, env: {} });
+  // 启动前的现场（上一次进程留下的任务快照与残留产物）必须在插件起来之前摆好：
+  // 认领与清扫是"服务启动即执行一次"的。
+  if (prepare) await prepare(projectRoot);
   await plugin.configureServer({
     middlewares: {
       use: (handler) => {
@@ -647,6 +651,66 @@ test("TIFF 预览：转码接口返回 PNG，并把产物落到本地缓存目�
   } finally {
     try {
       await rm(previewFixture.projectRoot, { recursive: true, force: true });
+    } catch {
+      // Windows 上 sqlite 连接仍开着时可能 EBUSY，临时目录由系统回收。
+    }
+  }
+});
+
+test("服务重启后第一次查询就能看到上次中断的影片处理任务，并清掉它的残留产物", async () => {
+  const leftoverName = ".Movie-lada-zzzzzz";
+  const recoveryFixture = await createPluginFixture({
+    prepare: async (projectRoot) => {
+      const dataRoot = path.join(projectRoot, ".local-web-player-data");
+      const mediaDirectory = path.join(projectRoot, "media");
+      await mkdir(mediaDirectory, { recursive: true });
+      const sourcePath = path.join(mediaDirectory, "Movie.mkv");
+      await writeFile(sourcePath, "source");
+      // 上一版命名（没有 pid）的马赛克修复临时目录：清扫靠时间兜底，所以先把它放旧。
+      const leftoverDirectory = path.join(mediaDirectory, leftoverName);
+      await mkdir(leftoverDirectory);
+      const old = new Date(Date.now() - 60 * 60 * 1000);
+      await utimes(leftoverDirectory, old, old);
+
+      // 模拟"服务重启前留下的任务快照"：直接写进插件要用的同一个 sqlite 文件。
+      const seededStore = new LocalDataSqliteStore({
+        dataRoot,
+        librariesRoot: path.join(dataRoot, "libraries"),
+        photoAlbumsRoot: path.join(dataRoot, "photo-albums"),
+        indexPath: path.join(dataRoot, "index.json"),
+        globalDataPath: path.join(dataRoot, "global.json"),
+      });
+      await seededStore.initialize();
+      seededStore.saveMediaProcessingTask({
+        id: "left-over-task",
+        kind: "lada",
+        videoName: "Movie.mkv",
+        sourcePath,
+        progress: 12,
+        status: "正在修复影片 12%",
+        state: "running",
+        startedAt: 1000,
+        updatedAt: 2000,
+        finishedAt: null,
+        attempt: 1,
+      });
+      seededStore.close();
+    },
+  });
+
+  try {
+    const { status, payload } = await requestJson(recoveryFixture.middleware, { url: "/api/media/processing-task" });
+    assert.equal(status, 200);
+    assert.equal(payload.task.id, "left-over-task");
+    assert.equal(payload.task.state, "interrupted");
+    assert.match(payload.task.error, /服务重启/);
+    assert.match(payload.task.error, /已清理 1 个残留临时产物/);
+    assert.equal(payload.task.progress, 12, "中断不能顺手改掉已经跑到的进度");
+    const leftoverDirectory = path.join(recoveryFixture.projectRoot, "media", leftoverName);
+    assert.equal(await stat(leftoverDirectory).then(() => true, () => false), false, "残留临时目录必须被清掉");
+  } finally {
+    try {
+      await rm(recoveryFixture.projectRoot, { recursive: true, force: true });
     } catch {
       // Windows 上 sqlite 连接仍开着时可能 EBUSY，临时目录由系统回收。
     }

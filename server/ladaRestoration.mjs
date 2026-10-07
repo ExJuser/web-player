@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { createGlobalVideoId } from "./mediaRoots.mjs";
 import { probeMediaFile } from "./mediaCompatibility.mjs";
+import { createLadaTemporaryDirectoryPrefix } from "./mediaTaskArtifacts.mjs";
 import {
   createHighlightMontageArgs,
   createLosslessHighlightMontageArgs,
@@ -177,8 +178,6 @@ export async function restoreVideoWithLada({
 }) {
   await access(sourcePath);
   const normalizedOptions = normalizeLadaOptions(options, capabilities);
-  const sourceDirectory = path.dirname(sourcePath);
-  const stem = path.parse(sourcePath).name;
   let taskDirectory = null;
   let temporaryDirectory = null;
   let temporaryOutputPath = null;
@@ -188,7 +187,7 @@ export async function restoreVideoWithLada({
   onProgress?.({ percent: 0, message: "正在准备马赛克修复..." });
 
   try {
-    taskDirectory = await mkdtemp(path.join(sourceDirectory, `.${stem}-lada-`));
+    taskDirectory = await mkdtemp(createLadaTemporaryDirectoryPrefix(sourcePath));
     temporaryDirectory = path.join(taskDirectory, "work");
     temporaryOutputPath = path.join(taskDirectory, "output.mp4");
     await mkdir(temporaryDirectory, { recursive: true });

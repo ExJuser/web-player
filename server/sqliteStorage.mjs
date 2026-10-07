@@ -6,6 +6,9 @@ import { readJsonFile } from "./jsonFiles.mjs";
 const schemaVersion = 9;
 const playerStoreVersion = 6;
 const photoAlbumStoreVersion = 1;
+// 影片处理任务快照保留条数：够看清"上一次为什么失败/什么时候跑完"即可，
+// 这是排查用历史，不能随任务次数无限增长。
+const mediaProcessingTaskHistoryLimit = 20;
 
 function now() {
   return Date.now();
@@ -153,6 +156,14 @@ export const databaseCacheGroupDefinitions = [
     updatedAtColumn: "started_at",
     clearable: true,
     note: "每次媒体库扫描的运行记录（会随时间越积越多）：清除不影响媒体库，只丢失历史排查信息。",
+  },
+  {
+    id: "db-media-processing-tasks",
+    label: "影片处理任务记录",
+    tables: ["media_processing_tasks"],
+    updatedAtColumn: "updated_at",
+    clearable: true,
+    note: "马赛克修复 / 剪辑拼接 / 高能识别的任务快照（只留最近若干条）：清除后正在跑的任务不会中断，但刷新页面就看不到它的进度与失败原因。",
   },
   {
     id: "db-media-root-scan",
@@ -609,6 +620,22 @@ export class LocalDataSqliteStore {
 
       CREATE INDEX IF NOT EXISTS media_scan_runs_started_at_idx
       ON media_scan_runs(started_at DESC);
+
+      -- 影片处理任务（马赛克修复 / 剪辑拼接 / 高能识别）的快照。
+      -- 任务动辄几小时，状态只放进程内存的话：页面刷新看不出它在跑，服务重启后
+      -- 任务直接消失（残留的 ffmpeg/lada 还在写临时文件），失败原因也一并丢掉。
+      CREATE TABLE IF NOT EXISTS media_processing_tasks (
+        task_id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        state TEXT NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        finished_at INTEGER
+      );
+
+      CREATE INDEX IF NOT EXISTS media_processing_tasks_updated_at_idx
+      ON media_processing_tasks(updated_at DESC);
 
       CREATE TABLE IF NOT EXISTS cache_entries (
         kind TEXT NOT NULL,
@@ -2151,6 +2178,64 @@ export class LocalDataSqliteStore {
       ? this.db.prepare("SELECT stats_json FROM media_scan_runs WHERE run_id = ?").get(runId)
       : this.db.prepare("SELECT stats_json FROM media_scan_runs ORDER BY started_at DESC LIMIT 1").get();
     return row ? parseJson(row.stats_json, null) : null;
+  }
+
+  /**
+   * 影片处理任务快照写入：任务每有变化都调一次（进度写入由调用方节流）。
+   * 单条 upsert + 修剪，保证"最后一次状态"永远读得回来。
+   */
+  saveMediaProcessingTask(snapshot) {
+    const taskId = String(snapshot?.id ?? "").trim();
+    if (!taskId) throw new Error("Media processing task id is required.");
+    const startedAt = Number(snapshot?.startedAt) || now();
+    const updatedAt = Number(snapshot?.updatedAt) || now();
+    const finishedAt = Number(snapshot?.finishedAt) || null;
+    this.transaction(() => {
+      this.db
+        .prepare(`
+          INSERT INTO media_processing_tasks (task_id, kind, state, snapshot_json, started_at, updated_at, finished_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(task_id) DO UPDATE SET
+            kind = excluded.kind,
+            state = excluded.state,
+            snapshot_json = excluded.snapshot_json,
+            started_at = excluded.started_at,
+            updated_at = excluded.updated_at,
+            finished_at = excluded.finished_at
+        `)
+        .run(
+          taskId,
+          String(snapshot?.kind ?? ""),
+          String(snapshot?.state ?? ""),
+          stringifyJson(snapshot),
+          startedAt,
+          updatedAt,
+          finishedAt,
+        );
+      this.db
+        .prepare(`
+          DELETE FROM media_processing_tasks
+          WHERE task_id NOT IN (
+            SELECT task_id FROM media_processing_tasks ORDER BY updated_at DESC LIMIT ?
+          )
+        `)
+        .run(mediaProcessingTaskHistoryLimit);
+    });
+    return snapshot;
+  }
+
+  loadMediaProcessingTaskSnapshot(taskId = "") {
+    const row = taskId
+      ? this.db.prepare("SELECT snapshot_json FROM media_processing_tasks WHERE task_id = ?").get(taskId)
+      : this.db.prepare("SELECT snapshot_json FROM media_processing_tasks ORDER BY updated_at DESC LIMIT 1").get();
+    return row ? parseJson(row.snapshot_json, null) : null;
+  }
+
+  /** 服务重启后要认领的任务：上次结束时还停在"跑/正在取消"的那些。 */
+  loadUnfinishedMediaProcessingTaskSnapshots() {
+    return allRows(this.db.prepare("SELECT snapshot_json FROM media_processing_tasks WHERE state IN ('running', 'cancelling') ORDER BY updated_at DESC"))
+      .map((row) => parseJson(row.snapshot_json, null))
+      .filter(Boolean);
   }
 
   loadMediaScanDirectoryCache(rootId) {

@@ -118,7 +118,7 @@ export type LadaRestorationResult = {
   role?: "restored";
 };
 
-export type MediaProcessingTaskRunState = "running" | "cancelling" | "completed" | "failed" | "cancelled";
+export type MediaProcessingTaskRunState = "running" | "cancelling" | "completed" | "failed" | "cancelled" | "interrupted";
 
 export type AppTaskKind =
   | "media-scan"
@@ -152,6 +152,17 @@ type MediaProcessingTaskSnapshotBase = {
   status: string;
   state: MediaProcessingTaskRunState;
   error: string | null;
+  /**
+   * 任务的时间线。`updatedAt` 是"它还在动吗"的唯一依据：
+   * 前端不能拿自己的计时器推断进度，否则服务重启后界面还会显示一个永远不动的百分比。
+   */
+  sourcePath?: string;
+  startedAt?: number;
+  updatedAt?: number;
+  finishedAt?: number | null;
+  /** 第几次尝试：投屏画质增强让路会把任务从头重新拉起，attempt 让这件事有账可查。 */
+  attempt?: number;
+  pausedForEnhancement?: boolean;
 };
 
 export type MediaProcessingTaskSnapshot = MediaProcessingTaskSnapshotBase & (
