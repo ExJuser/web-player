@@ -103,7 +103,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   const versionLabel = versionMeta
     ? versionMeta.role === "original" ? "原版" : versionMeta.role === "edit" ? "剪辑版" : "修复版"
     : null;
-  const sortMeta = getPlaylistSortMeta(video, videoStats[createVideoStatsKey(video)], playlistSortMode, actorTags);
+  const sortMeta = getPlaylistSortMeta(video, videoStats[createVideoStatsKey(video)], playlistSortMode, actorTags, rating);
   const versionTargets = versionRelationMembers?.filter((member) => member.videoId !== video.id) ?? [];
   const detailsId = `episode-details-${video.id}`;
 
@@ -301,11 +301,12 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   );
 });
 
-function getPlaylistSortMeta(video: VideoItem, stats: VideoStatsStore[string] | undefined, mode: PlaylistSortMode, actorTags?: string[]) {
+function getPlaylistSortMeta(video: VideoItem, stats: VideoStatsStore[string] | undefined, mode: PlaylistSortMode, actorTags?: string[], rating?: number) {
   if (mode === "size") return `大小 ${formatFileSize(video.size)}`;
   if (mode === "name") return `文件名 ${video.name}`;
   if (mode === "actor") return `演员 ${actorTags?.length ? actorTags.join("、") : "未知"}`;
-  if (mode === "path") return `路径 ${video.relativePath}`;
+  // 未评分也要有明确占位：否则按评分排序时用户看不出这些影片为什么排在后面。
+  if (mode === "rating") return typeof rating === "number" ? `评分 ${rating} / 10` : "评分 未评分";
   if (mode === "modified") return `修改时间 ${formatModifiedTime(video.lastModified)}`;
   if (mode === "releaseDate") return `发行日期 ${formatNfoReleaseDate(video.nfoMetadata?.releaseDate) || "未知"}`;
   if (mode === "playedDuration") return `播放时长 ${formatTime(stats?.totalPlayedSeconds ?? 0)}`;

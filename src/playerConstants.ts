@@ -46,7 +46,7 @@ export const playlistSortOptions: Array<{ value: PlaylistSortMode; label: string
   { value: "size", label: "大小" },
   { value: "name", label: "文件名" },
   { value: "actor", label: "演员名称" },
-  { value: "path", label: "路径" },
+  { value: "rating", label: "评分" },
   { value: "modified", label: "修改时间" },
   { value: "releaseDate", label: "发行日期" },
   { value: "playedDuration", label: "播放时长" },

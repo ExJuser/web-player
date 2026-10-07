@@ -130,7 +130,7 @@ test("非文件名排序不做系列分组，每个视频单独成组", () => {
 
 test("系列模式强制按文件名口径分组，其余模式沿用用户排序偏好", () => {
   assert.equal(grouping.resolvePlaylistGroupingSortMode(true, "size"), "name");
-  assert.equal(grouping.resolvePlaylistGroupingSortMode(true, "path"), "name");
+  assert.equal(grouping.resolvePlaylistGroupingSortMode(true, "rating"), "name");
   assert.equal(grouping.resolvePlaylistGroupingSortMode(true, "name"), "name");
   assert.equal(grouping.resolvePlaylistGroupingSortMode(false, "size"), "size");
   assert.equal(grouping.resolvePlaylistGroupingSortMode(false, "name"), "name");

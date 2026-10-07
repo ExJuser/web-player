@@ -15,21 +15,44 @@ const createVideo = (overrides = {}) => ({
   ...overrides,
 });
 
-test("sorts playlist paths with season-aware natural order", () => {
+test("sorts playlist entries by rating with unrated entries always last", () => {
+  const videos = [
+    createVideo({ id: "unrated-a", name: "02.mp4", relativePath: "Show/S10/02.mp4" }),
+    createVideo({ id: "low", name: "10.mp4", relativePath: "Show/S2/10.mp4" }),
+    createVideo({ id: "unrated-b", name: "01.mp4", relativePath: "Show/第十季/01.mp4" }),
+    createVideo({ id: "high", name: "02.mp4", relativePath: "Show/S1/02.mp4" }),
+  ];
+  const ratings = { low: 6, high: 9 };
+
+  assert.deepEqual(
+    mediaUtils.getSortedVideos(videos, "rating", false, {}, new Map(), ratings).map((video) => video.id),
+    ["high", "low", "unrated-b", "unrated-a"],
+  );
+  // 反向只翻转已评分的分数方向，未评分的影片仍然排在末尾并按自然路径排序。
+  assert.deepEqual(
+    mediaUtils.getSortedVideos(videos, "rating", true, {}, new Map(), ratings).map((video) => video.id),
+    ["low", "high", "unrated-b", "unrated-a"],
+  );
+});
+
+test("keeps same-rating entries in season-aware natural path order", () => {
   const videos = [
     createVideo({ id: "s10", name: "02.mp4", relativePath: "Show/S10/02.mp4" }),
+    createVideo({ id: "low", name: "00.mp4", relativePath: "Show/A/00.mp4" }),
     createVideo({ id: "s2", name: "10.mp4", relativePath: "Show/S2/10.mp4" }),
     createVideo({ id: "season-cn", name: "01.mp4", relativePath: "Show/第十季/01.mp4" }),
     createVideo({ id: "s1", name: "02.mp4", relativePath: "Show/S1/02.mp4" }),
   ];
+  const ratings = { s10: 8, s2: 8, "season-cn": 8, s1: 8, low: 5 };
 
   assert.deepEqual(
-    mediaUtils.getSortedVideos(videos, "path", false).map((video) => video.id),
-    ["s1", "s2", "season-cn", "s10"],
+    mediaUtils.getSortedVideos(videos, "rating", false, {}, new Map(), ratings).map((video) => video.id),
+    ["s1", "s2", "season-cn", "s10", "low"],
   );
+  // 同分影片两个方向都按自然相对路径升序，避免方向切换时同分组内抖动。
   assert.deepEqual(
-    mediaUtils.getSortedVideos(videos, "path", true).map((video) => video.id),
-    ["s10", "season-cn", "s2", "s1"],
+    mediaUtils.getSortedVideos(videos, "rating", true, {}, new Map(), ratings).map((video) => video.id),
+    ["low", "s1", "s2", "season-cn", "s10"],
   );
 });
 
@@ -55,7 +78,7 @@ test("sorts the same series code into one contiguous block under name sort", () 
   );
 });
 
-test("sorts playlist entries by stats modes with path fallback", () => {
+test("sorts playlist entries by stats modes with natural path fallback", () => {
   const first = createVideo({ id: "a", name: "Same.mp4", relativePath: "A/01.mp4", size: 100, lastModified: 10, duration: 100 });
   const second = createVideo({ id: "b", name: "Same.mp4", relativePath: "B/01.mp4", size: 200, lastModified: 20, duration: 100 });
   const stats = {
@@ -157,15 +180,18 @@ test("getFirstSortedVideo matches the first element of getSortedVideos without s
     "02.mp4|400|40": { totalPlayedSeconds: 30, playCount: 4, emissionCount: 1, durationSeconds: 100 },
   };
 
-  for (const mode of ["path", "name", "size", "modified", "playedDuration", "playCount", "emissionCount", "playIntensity"]) {
+  const ratings = { s10: 9, s2: 5, "season-cn": 7 };
+
+  for (const mode of ["rating", "name", "size", "modified", "playedDuration", "playCount", "emissionCount", "playIntensity"]) {
     for (const isReversed of [false, true]) {
-      const expected = mediaUtils.getSortedVideos(videos, mode, isReversed, stats)[0]?.id ?? null;
-      const actual = mediaUtils.getFirstSortedVideo(videos, mode, isReversed, stats)?.id ?? null;
+      const expected = mediaUtils.getSortedVideos(videos, mode, isReversed, stats, new Map(), ratings)[0]?.id ?? null;
+      const actual = mediaUtils.getFirstSortedVideo(videos, mode, isReversed, stats, new Map(), ratings)?.id ?? null;
       assert.equal(actual, expected, `mode=${mode} reversed=${isReversed}`);
     }
   }
 
-  assert.equal(mediaUtils.getFirstSortedVideo([], "path", false), null);
+  assert.equal(mediaUtils.getFirstSortedVideo([], "rating", false), null);
+  assert.equal(mediaUtils.getFirstSortedVideo(videos, "rating", false, {}, new Map(), {})?.id, "s1");
 });
 
 test("finds latest resumable video while excluding completed and near-ended progress", () => {

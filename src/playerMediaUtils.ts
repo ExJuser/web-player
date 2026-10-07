@@ -1,6 +1,6 @@
 import { collator, mediaScanBatchDelay, mediaScanBatchSize } from "./playerConstants";
 import { isUsableCachedPlayability } from "./mediaPlayabilityCache";
-import type { MediaCollection, MediaScanBatch, PlaybackProgress, PlaylistSortMode, ProgressStore, SubtitleItem, VideoItem, VideoPlayability, VideoStatsStore } from "./playerTypes";
+import type { MediaCollection, MediaScanBatch, PlaybackProgress, PlaylistSortMode, ProgressStore, SubtitleItem, VideoItem, VideoPlayability, VideoRatingStore, VideoStatsStore } from "./playerTypes";
 import { createVideoStatsKey } from "./playerUiState";
 import { extractFilenameSeriesCode } from "./playerSeriesUtils";
 
@@ -166,15 +166,34 @@ export function sortVideosByActorName(videos: VideoItem[], isReversed: boolean, 
   return [...labeled, ...unlabeled];
 }
 
+function getRatingSortValue(video: VideoItem, ratingByVideoId: VideoRatingStore) {
+  const rating = ratingByVideoId[video.id];
+  return typeof rating === "number" && Number.isFinite(rating) ? rating : null;
+}
+
+/**
+ * 按评分排序：评分只存在于 `videoRatings`，与 `VideoStatsStore` 不是同一份数据，所以单独走一条排序路径。
+ * 未评分的影片**始终排在末尾**（与发行日期、演员名称的缺失值口径一致），反向开关只翻转已评分部分的分数方向——
+ * 若简单对整体调用 `.reverse()`，特殊库里绝大多数没评分的影片会整片盖住排好序的结果。
+ */
+export function sortVideosByRating(videos: VideoItem[], isReversed: boolean, ratingByVideoId: VideoRatingStore) {
+  const rated: VideoItem[] = [];
+  const unrated: VideoItem[] = [];
+  videos.forEach((video) => (getRatingSortValue(video, ratingByVideoId) === null ? unrated : rated).push(video));
+  rated.sort((a, b) => {
+    const aRating = getRatingSortValue(a, ratingByVideoId) ?? 0;
+    const bRating = getRatingSortValue(b, ratingByVideoId) ?? 0;
+    return (isReversed ? aRating - bRating : bRating - aRating) || compareNaturalRelativePath(a.relativePath, b.relativePath);
+  });
+  unrated.sort((a, b) => compareNaturalRelativePath(a.relativePath, b.relativePath));
+  return [...rated, ...unrated];
+}
+
 type FilenameSeriesCounts = ReadonlyMap<string, number>;
 
 function compareVideos(a: VideoItem, b: VideoItem, mode: PlaylistSortMode, statsStore: VideoStatsStore, filenameSeriesCounts?: FilenameSeriesCounts) {
   if (mode === "modified") {
     return b.lastModified - a.lastModified || compareNaturalRelativePath(a.relativePath, b.relativePath);
-  }
-
-  if (mode === "path") {
-    return compareNaturalRelativePath(a.relativePath, b.relativePath);
   }
 
   if (mode === "size") {
@@ -213,9 +232,11 @@ export function getSortedVideos(
   isReversed: boolean,
   statsStore: VideoStatsStore = {},
   primaryActorNameByVideoId: PrimaryActorNameMap = new Map(),
+  ratingByVideoId: VideoRatingStore = {},
 ) {
   if (mode === "releaseDate") return sortVideosByReleaseDate(videos, isReversed);
   if (mode === "actor") return sortVideosByActorName(videos, isReversed, primaryActorNameByVideoId);
+  if (mode === "rating") return sortVideosByRating(videos, isReversed, ratingByVideoId);
   const filenameSeriesCounts = new Map<string, number>();
   if (mode === "name") {
     videos.forEach((video) => {
@@ -235,6 +256,7 @@ export function getFirstSortedVideo(
   isReversed: boolean,
   statsStore: VideoStatsStore = {},
   primaryActorNameByVideoId: PrimaryActorNameMap = new Map(),
+  ratingByVideoId: VideoRatingStore = {},
 ) {
   if (mode === "releaseDate") {
     let bestDated: VideoItem | null = null;
@@ -275,6 +297,26 @@ export function getFirstSortedVideo(
         || (comparison === 0 && compareNaturalRelativePath(video.relativePath, bestLabeled.relativePath) < 0)) bestLabeled = video;
     }
     return bestLabeled ?? firstUnlabeled;
+  }
+  if (mode === "rating") {
+    let bestRated: VideoItem | null = null;
+    let firstUnrated: VideoItem | null = null;
+    for (const video of videos) {
+      const rating = getRatingSortValue(video, ratingByVideoId);
+      if (rating === null) {
+        if (!firstUnrated || compareNaturalRelativePath(video.relativePath, firstUnrated.relativePath) < 0) firstUnrated = video;
+        continue;
+      }
+      if (!bestRated) {
+        bestRated = video;
+        continue;
+      }
+      const bestRating = getRatingSortValue(bestRated, ratingByVideoId) ?? 0;
+      const comparison = compareNaturalRelativePath(video.relativePath, bestRated.relativePath);
+      if ((isReversed ? rating < bestRating : rating > bestRating)
+        || (rating === bestRating && comparison < 0)) bestRated = video;
+    }
+    return bestRated ?? firstUnrated;
   }
   const filenameSeriesCounts = new Map<string, number>();
   if (mode === "name") {

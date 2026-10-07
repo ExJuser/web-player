@@ -12,6 +12,17 @@ test("exposes the actor name sort option used by the playlist grouping", () => {
   );
 });
 
+test("playlist sort options use rating and no longer expose the removed path mode", () => {
+  assert.ok(
+    constants.playlistSortOptions.some((option) => option.value === "rating" && option.label === "评分"),
+    "播放列表排序口径必须包含评分",
+  );
+  assert.ok(
+    !constants.playlistSortOptions.some((option) => option.value === "path"),
+    "路径排序已移除，不能再出现在排序选项里",
+  );
+});
+
 test("creates playback rate options with custom effective rates", () => {
   assert.deepEqual(constants.createPlaybackRateOptions(1.5), constants.rates);
   assert.deepEqual(constants.createPlaybackRateOptions(1.1), [0.5, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]);

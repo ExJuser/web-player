@@ -436,7 +436,7 @@ export type PlaylistFilter = "all" | "favorites";
 export type PlaylistSortMode =
   | "name"
   | "actor"
-  | "path"
+  | "rating"
   | "modified"
   | "releaseDate"
   | "size"

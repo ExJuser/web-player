@@ -2091,8 +2091,9 @@ export default function App() {
         isSeriesMode ? false : isPlaylistSortReversed,
         videoStatsRef.current,
         primaryActorNameByVideoId,
+        videoRatings,
       ),
-    [isPlaylistSortReversed, isSeriesMode, modeFilteredVideos, playlistSortMode, primaryActorNameByVideoId, videoStatsRevision],
+    [isPlaylistSortReversed, isSeriesMode, modeFilteredVideos, playlistSortMode, primaryActorNameByVideoId, videoRatings, videoStatsRevision],
   );
   const ratingFilterLabel = getRatingFilterLabel(ratingFilterOperator, ratingFilterThreshold);
   const ratingPlaylistVideos = useMemo(
@@ -4102,6 +4103,9 @@ export default function App() {
       nextVideos,
       nextDataStore.preferences.playlistSortMode,
       nextDataStore.preferences.isPlaylistSortReversed,
+      {},
+      new Map(),
+      nextDataStore.videoRatings,
     );
     const resumeTarget = getLatestResumableVideo(nextVideos, nextDataStore.progress);
     setCurrentVideoId((currentId) => currentId ?? resumeTarget?.video.id ?? firstVideo?.id ?? null);
@@ -4182,6 +4186,9 @@ export default function App() {
         nextVideos,
         nextDataStore.preferences.playlistSortMode,
         nextDataStore.preferences.isPlaylistSortReversed,
+        {},
+        new Map(),
+        nextDataStore.videoRatings,
       );
       const resumeTarget = getLatestResumableVideo(nextVideos, nextDataStore.progress);
       setCurrentVideoId((currentId) => currentId ?? resumeTarget?.video.id ?? firstVideo?.id ?? null);
@@ -6271,6 +6278,9 @@ export default function App() {
           [...existingVideosOutsideRoot, ...mergeVideoRuntimeState(media.videos, replacedVideos)],
           playerPreferencesRef.current.playlistSortMode,
           playerPreferencesRef.current.isPlaylistSortReversed,
+          {},
+          new Map(),
+          nextDataStore.videoRatings,
         );
 
         const existingSubtitlesOutsideRoot: SubtitleItem[] = [];
@@ -6336,6 +6346,9 @@ export default function App() {
             mergedVideos,
             nextDataStore.preferences.playlistSortMode,
             nextDataStore.preferences.isPlaylistSortReversed,
+            {},
+            new Map(),
+            nextDataStore.videoRatings,
           );
           setCurrentVideoId((currentId) => currentId ?? resumeTarget?.video.id ?? firstVideo?.id ?? null);
         }
@@ -6435,7 +6448,7 @@ export default function App() {
       setPlaylistPage(1);
       setPlaylistFilter("all");
       navigateAppRoute({ kind: "home" }, { replace: true });
-      setCurrentVideoId(getFirstSortedVideo(media.videos, playlistSortMode, isPlaylistSortReversed)?.id ?? null);
+      setCurrentVideoId(getFirstSortedVideo(media.videos, playlistSortMode, isPlaylistSortReversed, {}, new Map(), videoRatingsRef.current)?.id ?? null);
       setMessage(
         media.videos.length
           ? `已加载 ${media.videos.length} 个视频，已过滤 ${media.filteredSmallVideos} 个小文件或特殊命名视频，${messageSuffix}`

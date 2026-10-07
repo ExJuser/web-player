@@ -92,7 +92,7 @@ test("player preferences parse playback controls with defaults", () => {
 
 test("player preferences validate modes, booleans, subtitle style, and legacy series fields", () => {
   const parsed = storage.parsePlayerPreferences({
-    playlistSortMode: "path",
+    playlistSortMode: "rating",
     isPlaylistSortReversed: true,
     homeMediaMode: "special",
     isSeriesMode: true,
@@ -106,7 +106,7 @@ test("player preferences validate modes, booleans, subtitle style, and legacy se
     },
   });
 
-  assert.equal(parsed.playlistSortMode, "path");
+  assert.equal(parsed.playlistSortMode, "rating");
   assert.equal(parsed.isPlaylistSortReversed, true);
   assert.equal(parsed.homeMediaMode, "special");
   assert.equal(parsed.isSeriesMode, false);
@@ -465,7 +465,7 @@ test("player preferences remember the home media mode", () => {
 });
 
 test("player preferences remember stat playlist sort modes", () => {
-  for (const playlistSortMode of ["playedDuration", "playIntensity", "playCount", "emissionCount"]) {
+  for (const playlistSortMode of ["rating", "playedDuration", "playIntensity", "playCount", "emissionCount"]) {
     const parsed = storage.parsePlayerDataStore(JSON.stringify({
       version: 5,
       items: {},
@@ -477,6 +477,11 @@ test("player preferences remember stat playlist sort modes", () => {
 
     assert.equal(parsed.preferences.playlistSortMode, playlistSortMode);
   }
+});
+
+test("removed playlist sort modes fall back to the default name sort", () => {
+  const parsed = storage.parsePlayerPreferences({ playlistSortMode: "path" });
+  assert.equal(parsed.playlistSortMode, "name");
 });
 
 test("player settings remember bounded volume", () => {
