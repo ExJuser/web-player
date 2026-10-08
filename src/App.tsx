@@ -6496,6 +6496,13 @@ export default function App() {
       element.removeEventListener("loadedmetadata", handleLoadedMetadata);
       element.removeEventListener("canplay", handleCanPlay);
       element.removeEventListener("error", handleError);
+      // 收掉本次登记的加载状态。只靠 canplay / error 两个出口是不够的：加载中删掉当前影片、
+      // 或它从库里消失时 `currentVideo` 变 null，effect 提前 return，再没有事件会来，
+      // `isMainVideoLoading` 就会永远为真——缩略图队列拿它当"让路"条件
+      // （useThumbnailQueueController），于是整条队列停止产出（审计文档 E-1）。
+      // 换到另一部影片时新的 effect 会在同一次提交里重新置真，不会丢状态。
+      isMainVideoLoadingRef.current = false;
+      setIsMainVideoLoading(false);
     };
   }, [activeView, currentVideo?.id, currentVideoPlaybackUrl, isMultiViewOpen, updateVideoMetadata]);
 
