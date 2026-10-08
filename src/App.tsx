@@ -81,6 +81,7 @@ import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
 import { shouldRunShortcutAction } from "./shortcutActionPolicy";
 import { resolveAppShellClassName } from "./appShellClassName";
 import { fetchThumbnailBlob } from "./videoThumbnail";
+import { startHighlightAnalysis, startMediaProcessingTask } from "./mediaProcessingTaskApi";
 import { fetchTranslatedSubtitle } from "./subtitleClient";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
@@ -6634,9 +6635,10 @@ export default function App() {
     setIsHighlightAnalysisLoading(true);
     setMessage("正在扫描当前影片的高能片段...", "progress");
     try {
-      const result = await fetchJson<{ task: MediaProcessingTaskState }>("/api/highlights/analyze", {
-        method: "POST",
-        body: JSON.stringify({ videoId: currentVideo.id, videoName: currentVideo.name, mode: "balanced" }),
+      const result = await startHighlightAnalysis({
+        videoId: currentVideo.id,
+        videoName: currentVideo.name,
+        mode: "balanced",
       });
       setMediaProcessingTasks((current) => mergeMediaProcessingTaskState(current, result.task));
     } catch (error) {
@@ -6794,19 +6796,15 @@ export default function App() {
     const request = lastMediaProcessingRequest;
     // 已经在跑不挡重试：重试同样是"排到队尾"，拦下来只会让用户守着队列不敢动。
     if (!request) return;
-    const endpoint = request.kind === "montage" ? "/api/media/highlight-montage" : "/api/media/lada/restore";
     try {
-      const response = await fetchJson<{ task: MediaProcessingTaskState }>(endpoint, {
-        method: "POST",
-        body: JSON.stringify(request.payload),
-      });
+      const response = await startMediaProcessingTask(request);
       // 重试是"再排一条"，不是把用户正在看的弹窗换掉，所以新任务默认收在列表里。
       const { isDialogOpen: _isDialogOpen, isConnectionLost: _isConnectionLost, ...snapshot } = response.task;
       setMediaProcessingTasks((current) => mergeMediaProcessingTaskState(current, snapshot));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "重试影片处理任务失败。");
     }
-  }, [fetchJson, lastMediaProcessingRequest, setMessage]);
+  }, [lastMediaProcessingRequest, setMessage]);
 
   const canRetryMediaProcessingTask = Boolean(
     lastMediaProcessingRequest
