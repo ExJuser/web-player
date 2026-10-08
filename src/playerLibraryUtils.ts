@@ -1,6 +1,5 @@
 import {
   collator,
-  defaultDanmakuPreferences,
   defaultPlayerPreferences,
   IGNORED_VIDEO_BASENAMES,
   MIN_LOCAL_VIDEO_SIZE_BYTES,
@@ -13,7 +12,6 @@ import { createWatchActivityKey } from "./watchActivityInsights";
 
 type FileFingerprint = Pick<File, "size" | "lastModified">;
 type LibraryDirectory = { name: string };
-const defaultDanmakuPreferencesJson = JSON.stringify(defaultDanmakuPreferences);
 const defaultPlayerPreferencesJson = JSON.stringify(defaultPlayerPreferences);
 
 export function hasExtension(name: string, extensions: Set<string>) {
@@ -140,10 +138,8 @@ export function hasStoredData(store: PlayerDataStore) {
       Object.keys(store.watchActivity).length ||
       Object.keys(store.tagMergeDecisions).length ||
       store.embeddedSubtitles.length ||
-      Object.keys(store.danmakuSelections).length ||
       Object.keys(store.duplicateDetections ?? {}).length ||
       Boolean(store.duplicateDetection) ||
-      JSON.stringify(store.danmakuPreferences) !== defaultDanmakuPreferencesJson ||
       JSON.stringify(store.preferences) !== defaultPlayerPreferencesJson
   );
 }
@@ -294,15 +290,6 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
     didMigrate = true;
   });
 
-  const nextDanmakuSelections = { ...store.danmakuSelections };
-  Object.entries(store.danmakuSelections).forEach(([videoId, selection]) => {
-    const nextVideoId = resolveMovedVideoId(videoId, mapping);
-    if (nextVideoId && !nextDanmakuSelections[nextVideoId]) {
-      nextDanmakuSelections[nextVideoId] = selection;
-      didMigrate = true;
-    }
-  });
-
   const { subtitles: nextEmbeddedSubtitles, didMigrate: didMigrateSubtitles } = migrateEmbeddedSubtitles(
     store.embeddedSubtitles,
     mapping,
@@ -320,7 +307,6 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
         videoActorOverrides: nextVideoActorOverrides,
         watchActivity: nextWatchActivity,
         embeddedSubtitles: nextEmbeddedSubtitles,
-        danmakuSelections: nextDanmakuSelections,
       }
     : store;
 }
@@ -355,7 +341,6 @@ export function migrateVideoDataById(store: PlayerDataStore, oldId: string, newI
     videoComments: copy(store.videoComments),
     videoHighlights: copy(store.videoHighlights),
     videoEditSegments: copy(store.videoEditSegments),
-    danmakuSelections: copy(store.danmakuSelections),
     watchActivity,
     embeddedSubtitles: store.embeddedSubtitles.map((item) => item.videoId === oldId ? { ...item, videoId: newId } : item),
   };

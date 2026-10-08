@@ -82,19 +82,6 @@ test("workbench bands stay inside the existing track height", () => {
   assert.ok(aiBand?.groups?.body, "缺少样式规则：.timeline-ai-anchors");
   assert.match(aiBand?.groups?.body ?? "", /inset:\s*9px 0 auto;/);
   assert.match(aiBand?.groups?.body ?? "", /height:\s*5px;/);
-
-  const heatBand = workbenchStyles.match(/\.timeline-danmaku-heat\s*\{(?<body>[^}]+)\}/);
-  assert.ok(heatBand?.groups?.body, "缺少样式规则：.timeline-danmaku-heat");
-  assert.match(heatBand?.groups?.body ?? "", /inset:\s*auto 0 9px;/);
-  assert.match(heatBand?.groups?.body ?? "", /height:\s*5px;/);
-});
-
-test("danmaku heat strip is painted as a single gradient element", () => {
-  const hit = workbenchStyles.match(/\.timeline-danmaku-heat-hit\s*\{(?<body>[^}]+)\}/);
-  assert.ok(hit?.groups?.body, "缺少样式规则：.timeline-danmaku-heat-hit");
-  assert.match(hit?.groups?.body ?? "", /background-repeat:\s*no-repeat;/);
-  assert.match(hit?.groups?.body ?? "", /background-size:\s*100% 100%;/);
-  assert.match(hit?.groups?.body ?? "", /pointer-events:\s*auto;/);
 });
 
 test("marker drag states and the tooltip are explicit", () => {

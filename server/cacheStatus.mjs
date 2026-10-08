@@ -5,7 +5,6 @@ const cacheKindsByStatusId = {
   thumbnails: ["thumbnail"],
   "actor-covers": ["actor-cover"],
   mosaics: [],
-  "danmaku-sources": ["danmaku-source"],
   "ai-summaries": ["ai-summary"],
   "ai-qa": ["ai-qa"],
   "ai-recaps": ["ai-recap"],
@@ -53,21 +52,6 @@ export async function getPathStats(targetPath) {
     return { bytes, files, updatedAt };
   } catch (error) {
     return isMissingPathError(error) ? createEmptyStats() : createStatsError(error, "Unable to inspect cache path.");
-  }
-}
-
-export async function createDanmakuSourcesStats(danmakuSourcesRoot) {
-  try {
-    const entries = await readdir(danmakuSourcesRoot, { withFileTypes: true });
-    const files = entries.filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".json"));
-    const stats = await Promise.all(files.map((entry) => stat(path.join(danmakuSourcesRoot, entry.name))));
-    return {
-      bytes: stats.reduce((sum, entryStat) => sum + entryStat.size, 0),
-      files: stats.length,
-      updatedAt: stats.reduce((latest, entryStat) => Math.max(latest, entryStat.mtimeMs), 0) || null,
-    };
-  } catch (error) {
-    return isMissingPathError(error) ? createEmptyStats() : createStatsError(error, "Unable to inspect danmaku sources.");
   }
 }
 

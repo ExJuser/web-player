@@ -5,8 +5,6 @@ import { importTsModule } from "./importTsModule.mjs";
 
 const {
   clampMarkerRange,
-  createDanmakuHeatGradient,
-  createDanmakuHeatStrip,
   createEditSegmentMarkers,
   createHighlightMarkers,
   getMarkerLabelParts,
@@ -23,39 +21,6 @@ test("percentOfDuration clamps and tolerates invalid durations", () => {
   assert.equal(percentOfDuration(500, 120), 100);
   assert.equal(percentOfDuration(10, 0), 0);
   assert.equal(percentOfDuration(Number.NaN, 120), 0);
-});
-
-test("danmaku heat is downsampled into a fixed number of buckets", () => {
-  const comments = [{ time: 0 }, { time: 0.1 }, { time: 5 }, { time: 9.9 }, { time: -1 }, { time: 100 }];
-  const strip = createDanmakuHeatStrip(comments, 10, 10);
-  assert.equal(strip.bucketCount, 10);
-  assert.equal(strip.total, 4, "负时间与超出时长的弹幕被忽略");
-  assert.equal(strip.counts[0], 2);
-  assert.equal(strip.counts[5], 1);
-  assert.equal(strip.counts[9], 1);
-  assert.equal(strip.max, 2);
-  assert.equal(strip.weights[0], 1, "峰值桶权重为 1");
-  assert.ok(strip.weights[5] > 0 && strip.weights[5] < 1, "较少弹幕的桶权重被开方压缩");
-  assert.equal(strip.counts.reduce((sum, count) => sum + count, 0), strip.total);
-});
-
-test("danmaku heat degrades safely without comments or a duration", () => {
-  const empty = createDanmakuHeatStrip(undefined, 600);
-  assert.equal(empty.total, 0);
-  assert.equal(empty.max, 0);
-  assert.equal(empty.counts.length, 200, "默认 200 桶");
-  assert.ok(empty.counts.every((count) => count === 0));
-  const noDuration = createDanmakuHeatStrip([{ time: 5 }], 0);
-  assert.equal(noDuration.total, 0);
-});
-
-test("danmaku heat gradient renders one hard stop per bucket and none when empty", () => {
-  const strip = createDanmakuHeatStrip([{ time: 1 }, { time: 1 }, { time: 8 }], 10, 4);
-  const gradient = createDanmakuHeatGradient(strip);
-  assert.match(gradient, /^linear-gradient\(90deg, rgba\(56, 199, 238, /);
-  assert.equal(gradient.match(/rgba\(/g).length, 4);
-  assert.match(gradient, /25\.000% 50\.000%/);
-  assert.equal(createDanmakuHeatGradient(createDanmakuHeatStrip([], 10, 4)), "none");
 });
 
 test("range helpers clamp to the video duration and keep a minimum span", () => {

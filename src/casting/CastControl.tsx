@@ -131,7 +131,7 @@ export function CastControl({ controller, disabledReason, hasLocalSubtitles }: C
           />
 
           {controller.error ? <p className="cast-error">{controller.error}</p> : null}
-          {hasLocalSubtitles ? <p className="cast-note">首版投屏不发送外挂字幕或弹幕。</p> : null}
+          {hasLocalSubtitles ? <p className="cast-note">首版投屏不发送外挂字幕。</p> : null}
         </div>
       ) : null}
     </div>

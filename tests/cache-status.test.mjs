@@ -7,7 +7,6 @@ import test from "node:test";
 import {
   clearLocalCacheItems,
   createCacheStatus,
-  createDanmakuSourcesStats,
   getPathStats,
 } from "../server/cacheStatus.mjs";
 
@@ -28,21 +27,6 @@ test("getPathStats recursively totals files and ignores missing paths", async ()
       files: 0,
       updatedAt: null,
     });
-  } finally {
-    await rm(tempDir, { recursive: true, force: true });
-  }
-});
-
-test("createDanmakuSourcesStats counts only json files", async () => {
-  const tempDir = await mkdtemp(path.join(os.tmpdir(), "web-player-cache-"));
-  try {
-    await writeFile(path.join(tempDir, "a.json"), "{}");
-    await writeFile(path.join(tempDir, "b.JSON"), "{}");
-    await writeFile(path.join(tempDir, "note.txt"), "ignored");
-
-    const stats = await createDanmakuSourcesStats(tempDir);
-    assert.equal(stats.bytes, 4);
-    assert.equal(stats.files, 2);
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }

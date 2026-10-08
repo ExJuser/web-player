@@ -166,13 +166,6 @@ function normalizeAbsolutePath(value) {
   return rawPath && path.isAbsolute(rawPath) ? path.resolve(rawPath) : "";
 }
 
-export function inferMediaRootHomeMode(label) {
-  const normalizedLabel = typeof label === "string" ? label.trim() : "";
-  if (normalizedLabel.toLowerCase() === "anime") return "anime";
-  if (normalizedLabel.toUpperCase().endsWith("AV")) return "special";
-  return null;
-}
-
 export function normalizeMediaRoots(config) {
   const roots = Array.isArray(config?.media?.roots) ? config.media.roots : [];
   return roots
@@ -183,9 +176,6 @@ export function normalizeMediaRoots(config) {
       if (!id || !rootPath || !/^[A-Za-z0-9._~-]{1,80}$/.test(id)) return null;
       const basename = path.isAbsolute(rootPath) ? path.basename(rootPath) : rootPath;
       const localPath = normalizeAbsolutePath(root?.localPath);
-      const homeMode = root?.homeMode === "anime" || root?.homeMode === "special" || root?.homeMode === null
-        ? root.homeMode
-        : inferMediaRootHomeMode(root?.label);
       return {
         id,
         label: typeof root?.label === "string" && root.label.trim() ? root.label.trim() : basename,
@@ -193,7 +183,6 @@ export function normalizeMediaRoots(config) {
         basename,
         source: root?.source === "browser" ? "browser" : "local",
         ...(localPath ? { localPath } : {}),
-        homeMode,
       };
     })
     .filter(Boolean);
@@ -379,16 +368,12 @@ export async function updateMediaRootInfo(configPath, payload) {  const id = typ
 
   const rawRoot = roots.find((root) => typeof root?.id === "string" && root.id.trim() === id);
   if (!rawRoot) throw new Error("Unknown media root.");
-  const persistedHomeMode = rawRoot.homeMode === "anime" || rawRoot.homeMode === "special" || rawRoot.homeMode === null
-    ? rawRoot.homeMode
-    : inferMediaRootHomeMode(existing.label);
   const nextRawRoot = {
     ...rawRoot,
     id: existing.id,
     label,
     source: existing.source,
     path: existing.source === "local" ? normalizedServerPath : rawRoot.path,
-    homeMode: persistedHomeMode,
   };
   if (existing.source === "browser") {
     if (normalizedServerPath) nextRawRoot.localPath = normalizedServerPath;

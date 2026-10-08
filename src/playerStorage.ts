@@ -3,8 +3,6 @@ import type {
   ActorTagDefinitionStore,
   CachedMediaRootScan,
   FileSystemDirectoryHandle,
-  DanmakuPreferences,
-  DanmakuSelectionStore,
   HomeMediaMode,
   HiddenVideoTag,
   PlaybackHistory,
@@ -67,9 +65,6 @@ import {
   thumbnailCacheVersion,
   playlistThumbnailCacheVersion,
   resumeThumbnailCacheVersion,
-  danmakuSpeedMin,
-  danmakuSpeedMax,
-  defaultDanmakuPreferences,
   defaultPlayerSettings,
   defaultPlayerPreferences,
   holdRates,
@@ -569,53 +564,6 @@ export function parsePersistedEmbeddedSubtitles(source: unknown): PersistedEmbed
   });
 }
 
-export function parseDanmakuSelectionStore(source: unknown): DanmakuSelectionStore {
-  if (!source || typeof source !== "object" || Array.isArray(source)) return {};
-
-  const store: DanmakuSelectionStore = {};
-  for (const [videoId, value] of Object.entries(source)) {
-    if (!videoId || !value || typeof value !== "object" || Array.isArray(value)) continue;
-    const selection = value as Partial<DanmakuSelectionStore[string]>;
-    if (
-      typeof selection.sourceId === "string" &&
-      selection.sourceId &&
-      typeof selection.sourceName === "string" &&
-      (selection.provider === "bilibili" || selection.provider === "manual") &&
-      typeof selection.updatedAt === "number" &&
-      Number.isFinite(selection.updatedAt)
-    ) {
-      store[videoId] = {
-        sourceId: selection.sourceId,
-        sourceName: selection.sourceName,
-        provider: selection.provider,
-        updatedAt: selection.updatedAt,
-      };
-    }
-  }
-  return store;
-}
-
-function boundedNumber(value: unknown, fallback: number, min: number, max: number) {
-  return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
-}
-
-export function parseDanmakuPreferences(source: unknown): DanmakuPreferences {
-  if (!source || typeof source !== "object" || Array.isArray(source)) return defaultDanmakuPreferences;
-  const preferences = source as Partial<DanmakuPreferences>;
-  return {
-    enabled: typeof preferences.enabled === "boolean" ? preferences.enabled : defaultDanmakuPreferences.enabled,
-    opacity: 1,
-    speed: boundedNumber(preferences.speed, defaultDanmakuPreferences.speed, danmakuSpeedMin, danmakuSpeedMax),
-    density: boundedNumber(preferences.density, defaultDanmakuPreferences.density, 0.2, 1),
-    displayArea: boundedNumber(preferences.displayArea, defaultDanmakuPreferences.displayArea, 0.25, 1),
-    fontSize: boundedNumber(preferences.fontSize, defaultDanmakuPreferences.fontSize, 14, 36),
-    showSimplified:
-      typeof preferences.showSimplified === "boolean"
-        ? preferences.showSimplified
-        : defaultDanmakuPreferences.showSimplified,
-  };
-}
-
 export function parseShortcuts(source: unknown): ShortcutMap {
   if (!source || typeof source !== "object" || Array.isArray(source)) return defaultShortcuts;
   const shortcuts = source as Partial<ShortcutMap>;
@@ -791,8 +739,6 @@ export function parsePlayerDataStore(raw: string): PlayerDataStore {
     videoEditSegments?: unknown;
     tagMergeDecisions?: unknown;
     embeddedSubtitles?: unknown;
-    danmakuSelections?: unknown;
-    danmakuPreferences?: unknown;
     duplicateDetection?: unknown;
     duplicateDetections?: unknown;
     metadata?: unknown;
@@ -819,8 +765,6 @@ export function parsePlayerDataStore(raw: string): PlayerDataStore {
     videoEditSegments: parseVideoEditSegments(parsed?.videoEditSegments),
     tagMergeDecisions: parseTagMergeDecisions(parsed?.tagMergeDecisions),
     embeddedSubtitles: parsePersistedEmbeddedSubtitles(parsed?.embeddedSubtitles),
-    danmakuSelections: parseDanmakuSelectionStore(parsed?.danmakuSelections),
-    danmakuPreferences: parseDanmakuPreferences(parsed?.danmakuPreferences),
     preferences: parsePlayerPreferences(parsed?.preferences),
     settings: parsePlayerSettings(parsed?.settings),
     duplicateDetection: parseDuplicateDetectionResult(parsed?.duplicateDetection),
@@ -849,8 +793,6 @@ export function createDefaultPlayerDataStore(metadata?: PlayerDataStore["metadat
     videoEditSegments: {},
     tagMergeDecisions: {},
     embeddedSubtitles: [],
-    danmakuSelections: {},
-    danmakuPreferences: defaultDanmakuPreferences,
     preferences: defaultPlayerPreferences,
     settings: defaultPlayerSettings,
     duplicateDetection: null,
@@ -1175,7 +1117,6 @@ export async function loadGlobalPlayerStartupData(metadata?: PlayerGlobalMetadat
     videoStats: store.videoStats,
     watchActivity: store.watchActivity,
     tagMergeDecisions: store.tagMergeDecisions,
-    danmakuPreferences: store.danmakuPreferences,
     preferences: store.preferences,
     settings: store.settings,
     metadata: store.metadata,
@@ -1188,7 +1129,6 @@ export async function loadGlobalPlayerDeferredData(): Promise<PlayerDeferredData
     videoHighlights: store.videoHighlights,
     videoEditSegments: store.videoEditSegments,
     embeddedSubtitles: store.embeddedSubtitles,
-    danmakuSelections: store.danmakuSelections,
     duplicateDetection: store.duplicateDetection,
     duplicateDetections: store.duplicateDetections,
   };
@@ -1261,8 +1201,6 @@ function createPersistedPlayerDataPayload(store: PlayerDataStore) {
     videoEditSegments: parseVideoEditSegments(store.videoEditSegments),
     tagMergeDecisions: parseTagMergeDecisions(store.tagMergeDecisions),
     embeddedSubtitles: parsePersistedEmbeddedSubtitles(store.embeddedSubtitles),
-    danmakuSelections: parseDanmakuSelectionStore(store.danmakuSelections),
-    danmakuPreferences: parseDanmakuPreferences(store.danmakuPreferences),
     preferences: getPersistedPlayerPreferences(store.preferences),
     settings: parsePlayerSettings(store.settings),
     duplicateDetection: parseDuplicateDetectionResult(store.duplicateDetection),
@@ -1654,30 +1592,6 @@ export async function savePlayerSetting<K extends keyof PlayerPersistentSettings
       Accept: "application/json",
     },
     body: JSON.stringify({ value }),
-  });
-  if (!response.ok) throw new Error(await readApiError(response));
-}
-
-export async function saveDanmakuSelection(videoId: string, selection: DanmakuSelectionStore[string] | null) {
-  const response = await fetch(createApiUrl(`danmaku-selection/${encodeURIComponent(videoId)}`), {
-    method: selection ? "PUT" : "DELETE",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    ...(selection ? { body: JSON.stringify(selection) } : {}),
-  });
-  if (!response.ok) throw new Error(await readApiError(response));
-}
-
-export async function saveDanmakuPreferences(preferences: DanmakuPreferences) {
-  const response = await fetch(createApiUrl("danmaku-preferences"), {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(preferences),
   });
   if (!response.ok) throw new Error(await readApiError(response));
 }

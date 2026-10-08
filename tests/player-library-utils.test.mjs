@@ -110,13 +110,6 @@ test("detects whether a player data store contains user data", () => {
   assert.equal(
     libraryUtils.hasStoredData({
       ...emptyStore,
-      danmakuPreferences: { ...emptyStore.danmakuPreferences, enabled: !emptyStore.danmakuPreferences.enabled },
-    }),
-    true,
-  );
-  assert.equal(
-    libraryUtils.hasStoredData({
-      ...emptyStore,
       watchActivity: {
         "2026-06-29::video-1": {
           date: "2026-06-29",
@@ -186,9 +179,6 @@ test("migrates video data when the same file moves to another media root", () =>
         },
       },
     ],
-    danmakuSelections: {
-      [oldId]: { sourceId: "source-1", sourceName: "弹幕", provider: "manual", updatedAt: 1700000002000 },
-    },
   };
 
   const migrated = libraryUtils.migrateMovedVideoData(store, [
@@ -208,7 +198,6 @@ test("migrates video data when the same file moves to another media root", () =>
     ...store.watchActivity[`2026-06-29::${oldId}`],
     videoId: newId,
   });
-  assert.equal(migrated.danmakuSelections[newId], store.danmakuSelections[oldId]);
   assert.deepEqual(migrated.favorites, [oldId, newId]);
   assert.equal(migrated.embeddedSubtitles.at(-1).videoId, newId);
 });

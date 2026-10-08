@@ -53,12 +53,6 @@ import {
   updateMediaRootLocalPath as updateMediaRootLocalPathInConfig,
   upsertMediaRoot as upsertMediaRootInConfig,
 } from "./mediaRoots.mjs";
-import {
-  createDanmakuComment,
-  createDanmakuSourceId,
-  dedupeDanmakuComments,
-  parseDanmakuUrl,
-} from "../src/danmakuUtils";
 import { parseAiJsonObject } from "./aiResponseUtils.mjs";
 import {
   createProgressRecapCache,
@@ -76,9 +70,7 @@ import {
   publicBangumiCandidate,
 } from "./bangumiMatchUtils.mjs";
 import { requestBangumiJson } from "./bangumiClient.mjs";
-import { createBilibiliDanmakuService } from "./bilibiliDanmaku.mjs";
-import { createBahamutDanmakuService } from "./bahamutDanmaku.mjs";
-import { clearLocalCacheItems, createCacheStatus as createLocalCacheStatus, createDanmakuSourcesStats } from "./cacheStatus.mjs";
+import { clearLocalCacheItems, createCacheStatus as createLocalCacheStatus } from "./cacheStatus.mjs";
 import { callDeepSeek, chunkText, streamDeepSeek } from "./deepSeekClient.mjs";
 import { createEmbeddedSubtitleService } from "./embeddedSubtitles.mjs";
 import { hashValue } from "./hashUtils.mjs";
@@ -89,7 +81,6 @@ import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "
 import { normalizeMediaProcessingConcurrency } from "./mediaProcessingQueuePolicy.mjs";
 import { recoverMediaProcessingTask } from "./mediaProcessingTaskRecovery.mjs";
 import { detectTools, killActiveChildProcessesSync, runProcess, terminateActiveChildProcesses } from "./processRunner.mjs";
-import { formatRemoteFetchError, requestExternalJson, requestExternalText } from "./remoteFetch.mjs";
 import { ApiError, createApiError, parseJsonBody, readBody, sanitizeStorageId } from "./requestUtils.mjs";
 import { LocalDataSqliteStore, databaseCacheGroupDefinitions, photoAlbumScanCacheGroupDefinition } from "./sqliteStorage.mjs";
 import { BoundedLruCache } from "./boundedLruCache.mjs";
@@ -133,7 +124,6 @@ const routePatterns = {
   editSegments: /^\/api\/player-data\/edit-segments\/(.+)$/,
   preference: /^\/api\/player-data\/preferences\/([^/]+)$/,
   setting: /^\/api\/player-data\/settings\/([^/]+)$/,
-  danmakuSelection: /^\/api\/player-data\/danmaku-selection\/(.+)$/,
   videoVersionRelationGroup: /^\/api\/player-data\/video-version-relations\/([^/]+)$/,
   videoVersionRelationMember: /^\/api\/player-data\/video-version-relations\/([^/]+)\/members\/(.+)$/,
   photoAlbumProgress: /^\/api\/photo-albums\/progress\/(.+)$/,
@@ -158,15 +148,12 @@ let compatibleMediaRoot;
 let castingRoot;
 let castSegmentsRoot;
 let castWorkingRoot;
-let danmakuSourcesRoot;
 let aiRoot;
 let bangumiMatchesRoot;
 let indexPath;
 let globalDataPath;
 let appConfigPath;
 let localDataStore;
-let bilibiliDanmaku;
-let bahamutDanmaku;
 let embeddedSubtitles;
 let mosaicStore;
 
@@ -186,8 +173,6 @@ function initializeApiServices(projectRoot) {
   castingRoot = path.join(dataRoot, "casting");
   castSegmentsRoot = path.join(castingRoot, "segments");
   castWorkingRoot = path.join(castingRoot, "work");
-  const danmakuRoot = path.join(dataRoot, "danmaku");
-  danmakuSourcesRoot = path.join(danmakuRoot, "sources");
   aiRoot = path.join(dataRoot, "ai");
   const bangumiRoot = path.join(dataRoot, "bangumi");
   bangumiMatchesRoot = path.join(bangumiRoot, "matches");
@@ -196,20 +181,6 @@ function initializeApiServices(projectRoot) {
   appConfigPath = path.resolve(projectRoot, "config", "app.json");
   localDataStore = new LocalDataSqliteStore({ dataRoot, librariesRoot, photoAlbumsRoot, indexPath, globalDataPath });
   mosaicStore = createMosaicStore(mosaicsRoot);
-  bilibiliDanmaku = createBilibiliDanmakuService({
-    createDanmakuComment,
-    dedupeDanmakuComments,
-    formatRemoteFetchError,
-    requestExternalJson,
-    requestExternalText,
-  });
-  bahamutDanmaku = createBahamutDanmakuService({
-    createDanmakuComment,
-    dedupeDanmakuComments,
-    formatRemoteFetchError,
-    requestExternalJson,
-    requestExternalText,
-  });
   embeddedSubtitles = createEmbeddedSubtitleService({
     cacheRoot: embeddedSubtitlesRoot,
     resolveVideoPath: resolveVideoPathFromConfig,
@@ -226,11 +197,6 @@ async function readTextFile(filePath, fallback = null) {
   } catch {
     return fallback;
   }
-}
-
-function createDanmakuSourcePath(sourceId, options = {}) {
-  const encodedName = `${encodeURIComponent(sourceId)}.json`;
-  return path.join(danmakuSourcesRoot, options.legacy ? `${sourceId}.json` : encodedName);
 }
 
 function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes: 0 }) {
@@ -318,15 +284,6 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       storage: "disk",
       countKind: "files",
       note: "库外文件清理里 TIFF 这类浏览器不能直接显示的图片，由服务端转成的 PNG 预览：清除后再次预览时重新生成。",
-    },
-    {
-      id: "danmaku-sources",
-      label: "弹幕源",
-      path: danmakuSourcesRoot,
-      storage: "disk",
-      countKind: "files",
-      note: "从 B 站/巴哈抓取的弹幕原文：清除后再次打开弹幕时重新抓取。",
-      getStats: () => createDanmakuSourcesStats(danmakuSourcesRoot),
     },
     {
       id: "cast-segments",
@@ -831,111 +788,6 @@ async function streamCreateCompatibleMedia(config, payload, request, response) {
   } finally {
     finished = true;
     response.end();
-  }
-}
-
-async function writeDanmakuSource(record) {
-  await mkdir(danmakuSourcesRoot, { recursive: true });
-  const language = record.comments.reduce((selected, comment) => {
-    if (selected === "mixed") return selected;
-    if (comment.sourceLanguage && comment.sourceLanguage !== selected) return selected === "unknown" ? comment.sourceLanguage : "mixed";
-    return selected;
-  }, "unknown");
-  const translatedCount = record.comments.reduce(
-    (count, comment) => count + (comment.simplifiedText && comment.simplifiedText !== comment.text ? 1 : 0),
-    0,
-  );
-  const sourceBreakdown =
-    record.sourceBreakdown ||
-    [
-      {
-        provider: record.provider,
-        label: record.provider === "bilibili" ? "Bilibili" : record.title,
-        sourceUrl: record.sourceUrl,
-        commentCount: record.comments.length,
-        translatedCount,
-      },
-    ];
-  const source = {
-    id: createDanmakuSourceId(record.provider, `${record.sourceUrl}|${record.title}|${record.comments.length}`),
-    provider: record.provider,
-    title: record.title,
-    sourceUrl: record.sourceUrl,
-    language,
-    commentCount: record.comments.length,
-    translatedCount,
-    updatedAt: Date.now(),
-    sourceBreakdown,
-  };
-  const payload = { source, comments: record.comments };
-  await writeJsonFile(createDanmakuSourcePath(source.id), payload);
-  return payload;
-}
-
-function createDanmakuRecordFromPayload(payload) {
-  return {
-    provider: payload.source.provider,
-    title: payload.source.title,
-    sourceUrl: payload.source.sourceUrl,
-    comments: payload.comments,
-    sourceBreakdown:
-      payload.source.sourceBreakdown ||
-      [
-        {
-          provider: payload.source.provider,
-          label: payload.source.provider === "bilibili" ? "Bilibili" : payload.source.title,
-          sourceUrl: payload.source.sourceUrl,
-          commentCount: payload.source.commentCount,
-          translatedCount: payload.source.translatedCount,
-        },
-      ],
-  };
-}
-
-function mergeDanmakuRecords(currentRecord, nextRecord) {
-  const nextSourceUrls = new Set((nextRecord.sourceBreakdown || []).map((source) => source.sourceUrl).filter(Boolean));
-  const currentBreakdown = (currentRecord.sourceBreakdown || []).filter((source) => !source.sourceUrl || !nextSourceUrls.has(source.sourceUrl));
-  const sourceBreakdown = [...currentBreakdown, ...(nextRecord.sourceBreakdown || [])];
-  const comments = dedupeDanmakuComments([...currentRecord.comments, ...nextRecord.comments]);
-  return {
-    provider: sourceBreakdown.length > 1 ? "combined" : nextRecord.provider,
-    title: sourceBreakdown.length > 1 ? "多来源弹幕" : nextRecord.title,
-    sourceUrl: sourceBreakdown.map((source) => source.sourceUrl).filter(Boolean).join(" | ") || nextRecord.sourceUrl,
-    comments,
-    sourceBreakdown,
-  };
-}
-
-async function readDanmakuSource(sourceId) {
-  const id = typeof sourceId === "string" ? sourceId : "";
-  if (!/^[A-Za-z0-9:_-]{1,120}$/.test(id)) throw new Error("Invalid danmaku source id.");
-  const payload =
-    (await readJsonFile(createDanmakuSourcePath(id), null)) ??
-    (await readJsonFile(createDanmakuSourcePath(id, { legacy: true }), null));
-  if (!payload?.source || !Array.isArray(payload?.comments)) throw new Error("弹幕源缓存不存在。");
-  return payload;
-}
-
-async function fetchDanmakuSource(payload) {
-  const manualUrl = typeof payload?.url === "string" ? payload.url.trim() : "";
-  const parsed = parseDanmakuUrl(manualUrl);
-  if (!parsed) throw new Error("请输入支持的 Bilibili 或巴哈姆特动画疯弹幕链接。");
-
-  const record =
-    parsed.provider === "bilibili"
-      ? await bilibiliDanmaku.fetchBilibiliDanmaku(parsed)
-      : parsed.provider === "bahamut"
-        ? await bahamutDanmaku.fetchBahamutDanmaku(parsed)
-      : null;
-  if (!record) throw new Error("Unsupported danmaku provider.");
-  if (!record.comments.length) throw new Error("没有解析到弹幕。");
-  const mergeSourceId = typeof payload?.mergeSourceId === "string" ? payload.mergeSourceId : "";
-  if (!mergeSourceId) return writeDanmakuSource(record);
-  try {
-    const currentPayload = await readDanmakuSource(mergeSourceId);
-    return writeDanmakuSource(mergeDanmakuRecords(createDanmakuRecordFromPayload(currentPayload), record));
-  } catch {
-    return writeDanmakuSource(record);
   }
 }
 
@@ -2496,18 +2348,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
-      if (url.pathname === "/api/danmaku/fetch" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        sendJson(response, 200, await fetchDanmakuSource(payload));
-        return;
-      }
-
-      if (url.pathname === "/api/danmaku/source" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        sendJson(response, 200, await readDanmakuSource(payload?.sourceId));
-        return;
-      }
-
       if (url.pathname === "/api/ai/subtitles/summarize" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         await streamSubtitleSummary(env, payload, response);
@@ -2767,29 +2607,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const key = decodeURIComponent(settingMatch[1]);
         const payload = await parseJsonBody(request);
         store.setSettingValue("global", key, payload?.value ?? payload);
-        sendJson(response, 200, { ok: true });
-        return;
-      }
-
-      const danmakuSelectionMatch = match("danmakuSelection");
-      if (danmakuSelectionMatch) {
-        const videoId = decodeURIComponent(danmakuSelectionMatch[1]);
-        if (request.method === "PUT") {
-          const payload = await parseJsonBody(request);
-          store.upsertDanmakuSelection("global", videoId, payload);
-          sendJson(response, 200, { ok: true });
-          return;
-        }
-        if (request.method === "DELETE") {
-          store.upsertDanmakuSelection("global", videoId, null);
-          sendJson(response, 200, { ok: true });
-          return;
-        }
-      }
-
-      if (url.pathname === "/api/player-data/danmaku-preferences" && request.method === "PUT") {
-        const payload = await parseJsonBody(request);
-        store.replaceDanmakuPreferences("global", payload);
         sendJson(response, 200, { ok: true });
         return;
       }

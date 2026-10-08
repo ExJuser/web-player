@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import {
   createGlobalVideoId,
   findTranslatedSubtitle,
-  inferMediaRootHomeMode,
   isVideoFileEligibleForLibrary,
   normalizeMediaRoots,
   removeMediaRoot,
@@ -75,7 +74,7 @@ test("localPath must be an existing absolute directory", async () => {
   });
 });
 
-test("editing media root info keeps identity, browser path, and inferred home mode", async () => {
+test("editing media root info keeps identity and browser path", async () => {
   await withTempConfig(async ({ directory, configPath }) => {
     const localPath = path.join(directory, "Anime");
     await mkdir(localPath);
@@ -97,11 +96,8 @@ test("editing media root info keeps identity, browser path, and inferred home mo
     assert.equal(result.mediaRoot.id, "anime");
     assert.equal(result.mediaRoot.path, "Anime");
     assert.equal(result.mediaRoot.localPath, path.resolve(localPath));
-    assert.equal(result.mediaRoot.homeMode, "anime");
     assert.deepEqual(result.changes, { labelChanged: true, serverPathChanged: false, rescanRequired: false });
-    assert.equal(config.media.roots[0].homeMode, "anime");
     assert.equal(config.media.roots[0].futureField, "keep");
-    assert.equal(inferMediaRootHomeMode("JAV"), "special");
   });
 });
 

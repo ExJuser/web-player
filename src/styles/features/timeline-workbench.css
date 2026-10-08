@@ -45,39 +45,6 @@
   outline: none;
 }
 
-.timeline-danmaku-heat {
-  position: absolute;
-  inset: auto 0 9px;
-  z-index: 2;
-  height: 5px;
-  pointer-events: none;
-}
-
-.timeline-danmaku-heat-hit {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background-color: color-mix(in srgb, var(--color-border-subtle) 55%, transparent);
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.timeline-danmaku-heat-hit:hover,
-.timeline-danmaku-heat-hit:focus-visible {
-  background-color: color-mix(in srgb, var(--color-action-primary) 20%, transparent);
-}
-
-.timeline-danmaku-heat-hit:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-
 /* 拖拽中的标记：给出明确的"正在被改动"状态 */
 .timeline-highlights button.is-dragging::before {
   inset-block: 1px;

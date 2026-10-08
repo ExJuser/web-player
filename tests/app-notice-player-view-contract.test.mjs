@@ -69,8 +69,6 @@ test("没有反馈的开关类动作补齐回执", () => {
   assert.match(preferencesSource, /已退出影院模式。/);
   assert.match(preferencesSource, /已开启：从高能点开始播放。/);
   assert.match(preferencesSource, /已关闭：从高能点开始播放。/);
-  // 弹幕开关：danmakuMessage 只在弹幕弹窗里显示，弹窗关着时等于没有反馈。
-  assert.match(appSource, /setMessage\(nextEnabled \? "已开启弹幕。" : "已关闭弹幕。"\)/);
   // 标签保存成功后弹窗直接关闭，必须靠提示条回执。
   assert.match(appSource, /已保存《\$\{tagEditorVideo\.name\}》的\$\{savedParts\.join\("与"\)\}。/);
 });

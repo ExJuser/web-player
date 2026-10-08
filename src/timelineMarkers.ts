@@ -2,13 +2,13 @@ import { clamp } from "./playerInteractionUtils";
 import type { VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
 
 /**
- * 时间轴工作台的纯逻辑：把片段、高能、AI 摘要锚点、弹幕热区统一成同一种标记模型。
+ * 时间轴工作台的纯逻辑：把片段、高能与 AI 摘要锚点统一成同一种标记模型。
  *
  * 现有两类标记（高能 VideoHighlightSegment、剪辑 VideoEditSegment）本来就是同构区间，
  * 这里只做归一化 + 轨道计算，不碰 DOM，便于单测。
  */
 
-export type TimelineMarkerKind = "highlight" | "edit" | "ai" | "danmaku";
+export type TimelineMarkerKind = "highlight" | "edit" | "ai";
 
 export type TimelineMarker = {
   id: string;
@@ -22,20 +22,8 @@ export type TimelineMarker = {
   inferred?: boolean;
 };
 
-export type TimelineHeatStrip = {
-  bucketCount: number;
-  /** 每个桶的原始弹幕条数 */
-  counts: number[];
-  /** 0..1 的显示权重（开方压缩，弱化极端峰值） */
-  weights: number[];
-  total: number;
-  max: number;
-};
-
 /** 与 createVideoEditSegment / HighEnergyTagDialog 一致的最小区间跨度（秒） */
 export const timelineMinMarkerSpan = 0.2;
-/** 弹幕热区固定桶数：禁止把上万条弹幕逐条渲染到轨道 */
-export const danmakuHeatBucketCount = 200;
 
 export function percentOfDuration(time: number, duration: number) {
   if (!Number.isFinite(time) || !Number.isFinite(duration) || duration <= 0) return 0;
@@ -74,52 +62,6 @@ export function createEditSegmentMarkers(segments: VideoEditSegment[] | undefine
       ...marker,
       label: `剪辑片段 ${index + 1}`,
     }));
-}
-
-/**
- * 把任意数量的弹幕聚合成固定桶数，一次 O(n) 遍历。
- * 越界或非法时间的弹幕被忽略；duration 非法时返回全 0。
- */
-export function createDanmakuHeatStrip(
-  comments: Array<{ time: number }> | undefined,
-  duration: number,
-  bucketCount = danmakuHeatBucketCount,
-): TimelineHeatStrip {
-  const safeBucketCount = Math.max(1, Math.floor(bucketCount));
-  const counts = new Array<number>(safeBucketCount).fill(0);
-  if (!Number.isFinite(duration) || duration <= 0) {
-    return { bucketCount: safeBucketCount, counts, weights: counts.slice(), total: 0, max: 0 };
-  }
-
-  let total = 0;
-  for (const comment of comments ?? []) {
-    const time = comment?.time;
-    if (typeof time !== "number" || !Number.isFinite(time) || time < 0 || time > duration) continue;
-    const index = Math.min(safeBucketCount - 1, Math.floor((time / duration) * safeBucketCount));
-    counts[index] += 1;
-    total += 1;
-  }
-
-  const max = counts.reduce((peak, count) => Math.max(peak, count), 0);
-  const weights = max > 0 ? counts.map((count) => Math.sqrt(count / max)) : counts.slice();
-  return { bucketCount: safeBucketCount, counts, weights, total, max };
-}
-
-/**
- * 生成热区渐变：用 CSS 渐变代替逐条/逐桶 DOM。
- * 每桶一个色标，桶边界取中点，避免出现缝隙。
- */
-export function createDanmakuHeatGradient(strip: TimelineHeatStrip, color = "56, 199, 238") {
-  if (!strip.total) return "none";
-  const stops: string[] = [];
-  for (let index = 0; index < strip.bucketCount; index += 1) {
-    const weight = strip.weights[index] ?? 0;
-    const startPercent = (index / strip.bucketCount) * 100;
-    const endPercent = ((index + 1) / strip.bucketCount) * 100;
-    const alpha = weight > 0 ? (0.18 + weight * 0.72).toFixed(3) : "0";
-    stops.push(`rgba(${color}, ${alpha}) ${startPercent.toFixed(3)}% ${endPercent.toFixed(3)}%`);
-  }
-  return `linear-gradient(90deg, ${stops.join(", ")})`;
 }
 
 /** 把区间夹到 [0, duration] 并保证最小跨度 */
@@ -180,6 +122,6 @@ export function sortTimelineMarkers(markers: TimelineMarker[]) {
 export function getMarkerLabelParts(marker: TimelineMarker) {
   return {
     primary: marker.label,
-    secondary: marker.inferred ? "AI 推断" : marker.kind === "highlight" ? "高能" : marker.kind === "edit" ? "剪辑" : "弹幕",
+    secondary: marker.inferred ? "AI 推断" : marker.kind === "highlight" ? "高能" : "剪辑",
   };
 }

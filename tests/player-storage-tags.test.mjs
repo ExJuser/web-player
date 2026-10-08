@@ -25,8 +25,6 @@ test("old player data stores load with empty video tags and merge decisions", ()
   assert.deepEqual(parsed.tagMergeDecisions, {});
   assert.deepEqual(parsed.videoHighlights, {});
   assert.deepEqual(parsed.videoEditSegments, {});
-  assert.deepEqual(parsed.danmakuSelections, {});
-  assert.equal(parsed.danmakuPreferences.enabled, true);
 });
 
 test("player preferences parse playlist page size with defaults", () => {
@@ -367,8 +365,6 @@ test("player data store saves watch activity in full payload", async () => {
       videoHighlights: {},
       tagMergeDecisions: {},
       embeddedSubtitles: [],
-      danmakuSelections: {},
-      danmakuPreferences: {},
       preferences: storage.defaultPlayerPreferences,
       settings: storage.defaultPlayerSettings,
       duplicateDetection: null,
@@ -390,58 +386,6 @@ test("player data store saves watch activity in full payload", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
-});
-
-test("player data stores parse danmaku selections and bounded preferences", () => {
-  const parsed = storage.parsePlayerDataStore(JSON.stringify({
-    version: 5,
-    items: {},
-    favorites: [],
-    danmakuSelections: {
-      "video-1": {
-        sourceId: "bilibili:abc",
-        sourceName: "第一集弹幕",
-        provider: "bilibili",
-        updatedAt: 123,
-      },
-      "video-2": {
-        sourceId: "bad",
-        sourceName: "bad",
-        provider: "unknown",
-        updatedAt: 123,
-      },
-    },
-    danmakuPreferences: {
-      enabled: false,
-      opacity: 2,
-      speed: 1,
-      density: 0.05,
-      displayArea: 2,
-      fontSize: 100,
-      showSimplified: false,
-    },
-  }));
-
-  assert.deepEqual(parsed.danmakuSelections, {
-    "video-1": {
-      sourceId: "bilibili:abc",
-      sourceName: "第一集弹幕",
-      provider: "bilibili",
-      updatedAt: 123,
-    },
-  });
-  assert.equal(parsed.danmakuPreferences.enabled, false);
-  assert.equal(parsed.danmakuPreferences.opacity, 1);
-  assert.equal(parsed.danmakuPreferences.speed, 16);
-  assert.equal(parsed.danmakuPreferences.density, 0.2);
-  assert.equal(parsed.danmakuPreferences.displayArea, 1);
-  assert.equal(parsed.danmakuPreferences.fontSize, 36);
-  assert.equal(parsed.danmakuPreferences.showSimplified, false);
-});
-
-test("danmaku preferences allow slower speed settings", () => {
-  const parsed = storage.parseDanmakuPreferences({ speed: 99 });
-  assert.equal(parsed.speed, 32);
 });
 
 test("player preferences remember the home media mode", () => {
@@ -515,8 +459,6 @@ test("default player data store contains tag containers", () => {
   assert.deepEqual(store.videoStats, {});
   assert.deepEqual(store.tagMergeDecisions, {});
   assert.deepEqual(store.videoHighlights, {});
-  assert.deepEqual(store.danmakuSelections, {});
-  assert.equal(store.danmakuPreferences.showSimplified, true);
   assert.equal(store.preferences.homeMediaMode, "anime");
   assert.equal(store.duplicateDetection, null);
   assert.deepEqual(store.duplicateDetections, {});

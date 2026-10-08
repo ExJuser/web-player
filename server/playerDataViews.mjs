@@ -11,7 +11,6 @@ const startupFields = [
   "videoStats",
   "watchActivity",
   "tagMergeDecisions",
-  "danmakuPreferences",
   "preferences",
   "settings",
   "metadata",
@@ -21,7 +20,6 @@ const deferredFields = [
   "videoHighlights",
   "videoEditSegments",
   "embeddedSubtitles",
-  "danmakuSelections",
   "duplicateDetection",
   "duplicateDetections",
 ];

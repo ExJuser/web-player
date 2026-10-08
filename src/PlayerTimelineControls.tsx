@@ -5,7 +5,7 @@ import { TimelineWorkbenchBands } from "./TimelineWorkbenchBands";
 import { clamp } from "./playerInteractionUtils";
 import { createPlaybackHistoryGradient, createPlaybackHistoryWaveform, getPlaybackHistoryAtTime } from "./playbackHistory";
 import type { PlaybackHistory, VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
-import type { TimelineHeatStrip, TimelineMarker } from "./timelineMarkers";
+import type { TimelineMarker } from "./timelineMarkers";
 import { useTimelineMarkerDrag } from "./useTimelineMarkerDrag";
 
 type TimelinePreviewState = {
@@ -38,9 +38,6 @@ type PlayerTimelineControlsProps = {
   timelineRef: Ref<HTMLInputElement>;
   /** 工作台：AI 摘要锚点（时间由字幕推断） */
   aiAnchorMarkers: TimelineMarker[];
-  /** 工作台：弹幕热区（固定桶数降采样） */
-  danmakuHeatStrip: TimelineHeatStrip;
-  danmakuHeatGradient: string;
   onHideTimelinePreview: () => void;
   onMarkEditSegment: () => void;
   onMarkHighEnergySegment: () => void;
@@ -78,8 +75,6 @@ export function PlayerTimelineControls({
   timelinePreview,
   timelineRef,
   aiAnchorMarkers,
-  danmakuHeatStrip,
-  danmakuHeatGradient,
   onHideTimelinePreview,
   onMarkEditSegment,
   onMarkHighEnergySegment,
@@ -330,8 +325,6 @@ export function PlayerTimelineControls({
           duration={duration}
           formatTime={formatTime}
           aiAnchors={aiAnchorMarkers}
-          heatStrip={danmakuHeatStrip}
-          heatGradient={danmakuHeatGradient}
           onSeek={onSeek}
         />
         {historyWaveform ? (

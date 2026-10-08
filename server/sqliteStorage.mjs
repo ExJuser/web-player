@@ -3,7 +3,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { readJsonFile } from "./jsonFiles.mjs";
 
-const schemaVersion = 9;
+// 10：已移除的"弹幕"功能留下的两张旧表由启动迁移丢弃（见 dropObsoleteFeatureTables）。
+const schemaVersion = 10;
 const playerStoreVersion = 6;
 const photoAlbumStoreVersion = 1;
 // 影片处理任务快照保留条数：既要够看清"上一次为什么失败/什么时候跑完"，
@@ -88,7 +89,7 @@ export const databaseCacheGroupDefinitions = [
   {
     id: "db-playback",
     label: "播放数据",
-    tables: ["video_progress", "video_favorites", "video_tags", "video_ratings", "video_comments", "video_stats", "watch_activity", "danmaku_selections"],
+    tables: ["video_progress", "video_favorites", "video_tags", "video_ratings", "video_comments", "video_stats", "watch_activity"],
     updatedAtColumn: "updated_at",
     clearable: false,
     note: "播放进度、收藏、标签、评分、评价、观看统计：持久化数据，不清除。",
@@ -118,12 +119,12 @@ export const databaseCacheGroupDefinitions = [
     note: "演员档案、标签合并决定、版本关系与重复检测结果：持久化数据，不清除。",
   },
   {
-    id: "db-subtitle-danmaku",
-    label: "字幕与弹幕记录",
-    tables: ["embedded_subtitles", "danmaku_preferences"],
+    id: "db-subtitles",
+    label: "字幕索引",
+    tables: ["embedded_subtitles"],
     updatedAtColumn: "updated_at",
     clearable: false,
-    note: "内封字幕索引与弹幕显示偏好：持久化数据，不清除。",
+    note: "内封字幕索引：记录从视频里抽取过的字幕轨道，持久化数据，不清除。",
   },
   {
     id: "db-photo-albums",
@@ -448,22 +449,6 @@ export class LocalDataSqliteStore {
         PRIMARY KEY (library_id, subtitle_id)
       );
 
-      CREATE TABLE IF NOT EXISTS danmaku_selections (
-        library_id TEXT NOT NULL,
-        video_id TEXT NOT NULL,
-        source_id TEXT NOT NULL,
-        source_name TEXT NOT NULL,
-        provider TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (library_id, video_id)
-      );
-
-      CREATE TABLE IF NOT EXISTS danmaku_preferences (
-        library_id TEXT PRIMARY KEY,
-        preferences_json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-
       CREATE TABLE IF NOT EXISTS player_preferences (
         library_id TEXT PRIMARY KEY,
         preferences_json TEXT NOT NULL,
@@ -670,6 +655,7 @@ export class LocalDataSqliteStore {
       );
     `);
     this.migrateLegacyPhotoAlbumScanCache();
+    this.dropObsoleteFeatureTables();
     this.ensureColumn("video_progress", "history_json", "TEXT");
     this.ensureColumn("video_highlights", "tag_label", "TEXT");
     this.ensureColumn("video_highlights", "source", "TEXT NOT NULL DEFAULT 'manual'");
@@ -699,6 +685,19 @@ export class LocalDataSqliteStore {
         });
       }
       this.db.exec("DROP TABLE photo_album_scan_caches");
+    });
+  }
+
+  /**
+   * 已被产品移除的功能留下的表：旧库里这些表不会再被读写，留着只会让
+   * "本地缓存状态"里的分组行数虚高、也让人以为功能还在，所以启动时直接丢掉（有表才删）。
+   */
+  dropObsoleteFeatureTables() {
+    const obsoleteTables = ["danmaku_selections", "danmaku_preferences"];
+    const existing = obsoleteTables.filter((table) => this.hasTable(table));
+    if (!existing.length) return;
+    this.transaction(() => {
+      for (const table of existing) this.db.exec(`DROP TABLE "${table}"`);
     });
   }
 
@@ -838,8 +837,6 @@ export class LocalDataSqliteStore {
     this.replaceVideoEditSegmentsField(libraryId, store.videoEditSegments);
     this.replaceTagMergeDecisionsField(libraryId, store.tagMergeDecisions);
     this.replaceEmbeddedSubtitlesField(libraryId, store.embeddedSubtitles);
-    this.replaceDanmakuSelectionsField(libraryId, store.danmakuSelections);
-    this.replaceDanmakuPreferencesField(libraryId, store.danmakuPreferences);
     this.replacePlayerPreferencesField(libraryId, store.preferences);
     this.replacePlayerSettingsField(libraryId, store.settings);
     this.replaceDuplicateDetectionsField(libraryId, store);
@@ -1111,32 +1108,6 @@ export class LocalDataSqliteStore {
     }
   }
 
-  replaceDanmakuSelectionsField(libraryId, danmakuSelections) {
-    const timestamp = now();
-    this.db.prepare("DELETE FROM danmaku_selections WHERE library_id = ?").run(libraryId);
-    const selectionInsert = this.db.prepare(`
-      INSERT INTO danmaku_selections (library_id, video_id, source_id, source_name, provider, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
-    for (const [videoId, selection] of Object.entries(asObject(danmakuSelections))) {
-      if (!selection || typeof selection !== "object" || !selection.sourceId) continue;
-      selectionInsert.run(
-        libraryId,
-        videoId,
-        String(selection.sourceId),
-        String(selection.sourceName ?? ""),
-        String(selection.provider ?? ""),
-        Number.isFinite(Number(selection.updatedAt)) ? Number(selection.updatedAt) : timestamp,
-      );
-    }
-  }
-
-  replaceDanmakuPreferencesField(libraryId, danmakuPreferences) {
-    this.db
-      .prepare("INSERT INTO danmaku_preferences (library_id, preferences_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(library_id) DO UPDATE SET preferences_json = excluded.preferences_json, updated_at = excluded.updated_at")
-      .run(libraryId, stringifyJson(danmakuPreferences ?? {}), now());
-  }
-
   replacePlayerPreferencesField(libraryId, preferences) {
     this.db
       .prepare("INSERT INTO player_preferences (library_id, preferences_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(library_id) DO UPDATE SET preferences_json = excluded.preferences_json, updated_at = excluded.updated_at")
@@ -1340,18 +1311,6 @@ export class LocalDataSqliteStore {
       }
     }
 
-    const danmakuSelections = {};
-    if (wantsDeferred) {
-      for (const row of allRows(this.db.prepare("SELECT * FROM danmaku_selections WHERE library_id = ?"), libraryId)) {
-        danmakuSelections[row.video_id] = {
-          sourceId: row.source_id,
-          sourceName: row.source_name,
-          provider: row.provider,
-          updatedAt: row.updated_at,
-        };
-      }
-    }
-
     return {
       version: playerStoreVersion,
       ...(wantsStartup ? {
@@ -1366,7 +1325,6 @@ export class LocalDataSqliteStore {
         videoStats,
         watchActivity,
         tagMergeDecisions,
-        danmakuPreferences: parseJson(this.db.prepare("SELECT preferences_json FROM danmaku_preferences WHERE library_id = ?").get(libraryId)?.preferences_json, {}),
         preferences: parseJson(this.db.prepare("SELECT preferences_json FROM player_preferences WHERE library_id = ?").get(libraryId)?.preferences_json, {}),
         settings: parseJson(this.db.prepare("SELECT settings_json FROM player_settings WHERE library_id = ?").get(libraryId)?.settings_json, {}),
         metadata: parseJson(metadataRow?.metadata_json, undefined),
@@ -1375,7 +1333,6 @@ export class LocalDataSqliteStore {
         videoHighlights,
         videoEditSegments,
         embeddedSubtitles,
-        danmakuSelections,
         duplicateDetection: null,
         duplicateDetections: parseJson(this.db.prepare("SELECT detections_json FROM duplicate_detections WHERE library_id = ?").get(libraryId)?.detections_json, {}),
       } : {}),
@@ -1448,14 +1405,6 @@ export class LocalDataSqliteStore {
       if (Object.hasOwn(normalizedPatch, "embeddedSubtitles")) {
         this.replaceEmbeddedSubtitlesField(libraryId, normalizedPatch.embeddedSubtitles);
         delete normalizedPatch.embeddedSubtitles;
-      }
-      if (Object.hasOwn(normalizedPatch, "danmakuSelections")) {
-        this.replaceDanmakuSelectionsField(libraryId, normalizedPatch.danmakuSelections);
-        delete normalizedPatch.danmakuSelections;
-      }
-      if (Object.hasOwn(normalizedPatch, "danmakuPreferences")) {
-        this.replaceDanmakuPreferencesField(libraryId, normalizedPatch.danmakuPreferences);
-        delete normalizedPatch.danmakuPreferences;
       }
       if (Object.hasOwn(normalizedPatch, "preferences")) {
         this.replacePlayerPreferencesField(libraryId, normalizedPatch.preferences);
@@ -1785,22 +1734,6 @@ export class LocalDataSqliteStore {
       this.db
         .prepare("INSERT INTO player_settings (library_id, settings_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(library_id) DO UPDATE SET settings_json = excluded.settings_json, updated_at = excluded.updated_at")
         .run(libraryId, stringifyJson({ ...asObject(current), [key]: value }), now());
-    });
-  }
-
-  replaceDanmakuPreferences(libraryId, preferences) {
-    return this.replaceJsonSetting("danmaku_preferences", "preferences_json", libraryId, preferences);
-  }
-
-  upsertDanmakuSelection(libraryId, videoId, selection) {
-    return this.transaction(() => {
-      if (!selection) {
-        this.db.prepare("DELETE FROM danmaku_selections WHERE library_id = ? AND video_id = ?").run(libraryId, videoId);
-        return;
-      }
-      this.db
-        .prepare("INSERT INTO danmaku_selections (library_id, video_id, source_id, source_name, provider, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(library_id, video_id) DO UPDATE SET source_id = excluded.source_id, source_name = excluded.source_name, provider = excluded.provider, updated_at = excluded.updated_at")
-        .run(libraryId, videoId, selection.sourceId, selection.sourceName ?? "", selection.provider ?? "", Number(selection.updatedAt) || now());
     });
   }
 

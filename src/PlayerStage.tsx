@@ -1,8 +1,7 @@
 import { Cast, FileWarning, PictureInPicture2 } from "lucide-react";
-import { useMemo, type Ref, type SyntheticEvent } from "react";
+import { type Ref, type SyntheticEvent } from "react";
 
 import { AutoNextPromptCard } from "./AutoNextPromptCard";
-import { PlayerDanmakuLayer } from "./PlayerDanmakuLayer";
 import { PlayerFeedbackOverlays } from "./PlayerFeedbackOverlays";
 import { PlayerStageNotice } from "./PlayerStageNotice";
 import { PlayerStagePlaceholders } from "./PlayerStagePlaceholders";
@@ -11,9 +10,8 @@ import { describeCastNotice, describePictureInPictureNotice, type PlayerStageNot
 import { describePictureInPictureModeLabel } from "./documentPipWindow";
 import { RocketLaunchEffect } from "./RocketLaunchEffect";
 import { TimelinePreviewTargets } from "./TimelinePreviewTargets";
-import { getActiveDanmakuComments } from "./danmakuPresentationUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
-import type { AutoNextPrompt, DanmakuComment, DanmakuPreferences, SubtitleItem, SubtitleStylePreferences } from "./playerTypes";
+import type { AutoNextPrompt, SubtitleItem, SubtitleStylePreferences } from "./playerTypes";
 import type { PlayerOverlayFeedback } from "./usePlayerFeedbackController";
 
 type DoubleClickFeedback = {
@@ -26,15 +24,9 @@ type PlayerStageProps = {
   castDeviceName: string;
   currentVideoName: string;
   currentVideoSourceAspectRatio: number;
-  danmakuComments: DanmakuComment[];
-  danmakuLaneCount: number;
-  danmakuLaneLineHeight: number;
-  danmakuLayerRef: Ref<HTMLDivElement>;
-  danmakuPreferences: DanmakuPreferences;
   doubleClickFeedback: DoubleClickFeedback | null;
   hasCurrentVideo: boolean;
   isCasting: boolean;
-  isDanmakuAvailable: boolean;
   /**
    * 画面正被定制画中画小窗拿着：提示卡按"定制小窗"口径写，并且要让 `<video>` 继续留在
    * React 树里（详见 `PlayerVideoElement` 里为什么不能换成占位节点）。
@@ -57,8 +49,6 @@ type PlayerStageProps = {
   /** 画面元素真的报错时的提示（解码失败 / 读不到数据）；容器层面的 `unplayableMediaNotice` 优先。 */
   mediaErrorNotice: PlayerStageNoticeContent | null;
   videoRef: Ref<HTMLVideoElement>;
-  formatDanmakuLaneTop: (lane: number, laneCount: number, displayArea: DanmakuPreferences["displayArea"]) => string;
-  getDanmakuLane: (comment: DanmakuComment, laneCount: number) => number;
   onAutoNextCancel: () => void;
   onAutoNextConfirm: (videoId: string) => void;
   onDurationChange: (event: SyntheticEvent<HTMLVideoElement>) => void;
@@ -79,15 +69,9 @@ export function PlayerStage({
   castDeviceName,
   currentVideoName,
   currentVideoSourceAspectRatio,
-  danmakuComments,
-  danmakuLaneCount,
-  danmakuLaneLineHeight,
-  danmakuLayerRef,
-  danmakuPreferences,
   doubleClickFeedback,
   hasCurrentVideo,
   isCasting,
-  isDanmakuAvailable,
   isDocumentPictureInPicture,
   isPictureInPicture,
   isPrivacyMode,
@@ -104,8 +88,6 @@ export function PlayerStage({
   subtitleStyle,
   unplayableMediaNotice,
   videoRef,
-  formatDanmakuLaneTop,
-  getDanmakuLane,
   onAutoNextCancel,
   onAutoNextConfirm,
   onDurationChange,
@@ -118,34 +100,14 @@ export function PlayerStage({
   onVideoError,
   onCreateCompatibleMedia,
 }: PlayerStageProps) {
-  const { currentTime, isPlaying } = usePlaybackSnapshot(playbackRuntime);
-  const activeDanmakuComments = useMemo(() => {
-    if (!danmakuPreferences.enabled || !hasCurrentVideo || !danmakuComments.length || isPrivacyMode) return [];
-    return getActiveDanmakuComments({
-      comments: danmakuComments,
-      currentTime,
-      durationSeconds: danmakuPreferences.speed,
-      displayLimit: Math.max(12, Math.round(90 * danmakuPreferences.density)),
-    });
-  }, [
-    currentTime,
-    danmakuComments,
-    danmakuPreferences.density,
-    danmakuPreferences.enabled,
-    danmakuPreferences.speed,
-    hasCurrentVideo,
-    isPrivacyMode,
-  ]);
+  const { isPlaying } = usePlaybackSnapshot(playbackRuntime);
 
-  // 投屏与画中画是同一类"画面已经搬走"的状态：文案走同一套口径，只是图标与操作不同。
-  const isDanmakuVisible = isDanmakuAvailable && danmakuPreferences.enabled && !isPrivacyMode;
   // 预判（容器不解封装）优先于实测报错，画面区永远只出现一张卡。
   const blockingMediaNotice = unplayableMediaNotice ?? mediaErrorNotice;
   const pictureInPictureNotice = isPictureInPicture && !isCasting
     ? describePictureInPictureNotice({
         videoName: currentVideoName,
         isPlaying,
-        isDanmakuVisible,
         modeLabel: describePictureInPictureModeLabel(isDocumentPictureInPicture ? "document" : "native"),
       })
     : null;
@@ -204,20 +166,6 @@ export function PlayerStage({
         ) : null}
 
         <PlayerStagePlaceholders isPrivacyMode={isPrivacyMode} message={message} showEmptyState={!hasCurrentVideo} />
-
-        {isDanmakuAvailable && !isCasting && !isPictureInPicture ? (
-          <PlayerDanmakuLayer
-            comments={activeDanmakuComments}
-            currentTime={currentTime}
-            danmakuLaneCount={danmakuLaneCount}
-            danmakuLaneLineHeight={danmakuLaneLineHeight}
-            danmakuLayerRef={danmakuLayerRef}
-            isPlaying={isPlaying}
-            preferences={danmakuPreferences}
-            getDanmakuLane={getDanmakuLane}
-            formatDanmakuLaneTop={formatDanmakuLaneTop}
-          />
-        ) : null}
 
         {launchEffectKey ? <RocketLaunchEffect effectKey={launchEffectKey} /> : null}
 

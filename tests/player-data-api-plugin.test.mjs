@@ -15,7 +15,7 @@ import * as esbuild from "esbuild";
 import { runProcess } from "../server/processRunner.mjs";
 import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
 
-// playerDataApiPlugin.mjs 直接 import 了 src 下的 TS 模块（danmakuUtils 等），
+// playerDataApiPlugin.mjs 依赖图里有 TS 模块（`src/` 下几个纯逻辑模块），
 // node 原生解析不了，先用 esbuild 打成单文件 ESM 再加载。
 // 注意必须写到真实文件再 import：产物内可能用 import.meta.url 做相对路径解析，
 // data: URL 的 import.meta.url 无法解析相对路径。

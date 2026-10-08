@@ -12,7 +12,6 @@ type PlayerMediaActionControlsProps = {
   hasSelectedSubtitle: boolean;
   homeMediaMode: HomeMediaMode;
   isAiPanelOpen: boolean;
-  isDanmakuActive: boolean;
   isEmbeddedSubtitleLoading: boolean;
   canGenerateMontage: boolean;
   isHighlightAnalysisLoading: boolean;
@@ -27,7 +26,6 @@ type PlayerMediaActionControlsProps = {
   onGenerateMontage: () => void;
   onAnalyzeHighlights: () => void;
   onOpenAiPanel: () => void;
-  onOpenDanmakuDialog: () => void;
   onOpenRatingDialog: () => void;
   onOpenLadaRestoration: () => void;
   onOpenTagDialog: () => void;
@@ -42,7 +40,6 @@ export function PlayerMediaActionControls({
   hasSelectedSubtitle,
   homeMediaMode,
   isAiPanelOpen,
-  isDanmakuActive,
   isEmbeddedSubtitleLoading,
   canGenerateMontage,
   isHighlightAnalysisLoading,
@@ -57,7 +54,6 @@ export function PlayerMediaActionControls({
   onGenerateMontage,
   onAnalyzeHighlights,
   onOpenAiPanel,
-  onOpenDanmakuDialog,
   onOpenRatingDialog,
   onOpenLadaRestoration,
   onOpenTagDialog,
@@ -103,17 +99,6 @@ export function PlayerMediaActionControls({
             AI
           </button>
         </>
-      ) : null}
-      {homeMediaMode === "anime" ? (
-        <button
-          className={`icon-button ${isDanmakuActive ? "active" : ""}`}
-          type="button"
-          onClick={onOpenDanmakuDialog}
-          disabled={!hasCurrentVideo || !isSeriesMode}
-          title={isSeriesMode ? "弹幕源和弹幕设置" : "弹幕只在追番模式的剧集播放中可用"}
-        >
-          弹
-        </button>
       ) : null}
       {homeMediaMode === "special" ? (
         <>

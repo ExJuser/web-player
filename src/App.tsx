@@ -25,7 +25,6 @@ import { lockLocalPlayback } from "./casting/castLocalPlayback";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { createAppCommands, type CommandRegistryContext } from "./commandRegistry";
 import type { CommandIntentContext } from "./commandTypes";
-import { createDanmakuHeatGradient, createDanmakuHeatStrip } from "./timelineMarkers";
 import { createAiAnchorMarkers, createAiSummaryAnchors, createSubtitleTokenIndex } from "./timelineAiAnchors";
 import { resolveTopBarFallbackText } from "./topBarFallbackText";
 import { useCommandPaletteController } from "./useCommandPaletteController";
@@ -50,7 +49,6 @@ import { useAutoNextController } from "./useAutoNextController";
 import { useBangumiMatchController } from "./useBangumiMatchController";
 import { useCacheStatusDialog } from "./useCacheStatusDialog";
 import { useCompatibleMediaController } from "./useCompatibleMediaController";
-import { useDanmakuController } from "./useDanmakuController";
 import { useDraggableDialog } from "./useDraggableDialog";
 import { useDuplicateDetectionController } from "./useDuplicateDetectionController";
 import { useEmbeddedSubtitleController } from "./useEmbeddedSubtitleController";
@@ -135,10 +133,6 @@ import {
 import type {
   ActorProfileStore,
   ActorTagDefinitionStore,
-  DanmakuComment,
-  DanmakuPreferences,
-  DanmakuSelectionStore,
-  DanmakuSource,
   EmbeddedSubtitleTrack,
   FileSystemDirectoryHandle,
   HiddenVideoTag,
@@ -218,17 +212,8 @@ import {
   playlistActiveThumbnailRadius,
   defaultPlayerSettings,
   defaultPlayerPreferences,
-  defaultDanmakuPreferences,
   shortcutGroups
 } from "./playerConstants";
-import {
-  danmakuLaneLineHeight,
-  formatDanmakuLaneTop,
-  getDanmakuBreakdownTotal,
-  getDanmakuLane,
-  getDanmakuLaneCount,
-  getDanmakuSourceBreakdown,
-} from "./danmakuPresentationUtils";
 import {
   usePlaybackDuration,
   usePlaybackPlaying,
@@ -451,7 +436,6 @@ import {
   migrateLegacyCachedThumbnailsToLocalData,
   writeActorCover,
   readPhotoAlbumLibraryRoots,
-  saveDanmakuSelection,
   saveCachedMediaRootScan,
   saveGlobalPlayerDataStore,
   savePlayerVideoEditSegments,
@@ -475,7 +459,6 @@ import { revokeObjectUrl, revokeObjectUrls } from "./appResourceCleanup";
 import { createPrimaryHomeLabels, formatSpecialInsightVideoMetric } from "./appViewModel";
 import { createUploadedActorCoverBlob } from "./actorCoverImage";
 import { AiSubtitleDialog, type AiSubtitleTab } from "./AiSubtitleDialog";
-import { DanmakuDialog } from "./DanmakuDialog";
 import {
   type CompatibleMediaConfirmState,
   type CompatibleMediaDeleteConfirmState,
@@ -672,13 +655,10 @@ export default function App() {
     };
   }, []);
   const playerRef = useRef<HTMLDivElement | null>(null);
-  const danmakuLayerRef = useRef<HTMLDivElement | null>(null);
   const controlBarRef = useRef<HTMLDivElement | null>(null);
   const playlistRef = useRef<HTMLDivElement | null>(null);
   const currentVideoIdRef = useRef<string | null>(null);
   const selectVideoRef = useRef<(videoId: string) => void>(() => undefined);
-  const playbackClockFrameRef = useRef<number | null>(null);
-  const playbackClockLastSyncRef = useRef(0);
   const saveTimerRef = useRef<number | null>(null);
   const seekTimerRef = useRef<number | null>(null);
   const pendingSeekTimeRef = useRef<number | null>(null);
@@ -691,8 +671,6 @@ export default function App() {
     actorProfilesRef,
     actorTagDefinitionsRef,
     buildPlayerDataStore,
-    danmakuPreferencesRef,
-    danmakuSelectionsRef,
     directoryRef,
     duplicateDetectionResultsByModeRef,
     favoriteVideoIdsRef,
@@ -790,16 +768,6 @@ export default function App() {
 
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [subtitles, setSubtitles] = useState<SubtitleItem[]>([]);
-  const [danmakuSelections, setDanmakuSelections] = useState<DanmakuSelectionStore>({});
-  const [danmakuPreferences, setDanmakuPreferences] = useState<DanmakuPreferences>(defaultDanmakuPreferences);
-  const [danmakuComments, setDanmakuComments] = useState<DanmakuComment[]>([]);
-  const [currentDanmakuSource, setCurrentDanmakuSource] = useState<DanmakuSource | null>(null);
-  const [danmakuManualUrl, setDanmakuManualUrl] = useState("");
-  const [danmakuMessage, setDanmakuMessage] = useState("");
-  const [isDanmakuSourceDetailOpen, setIsDanmakuSourceDetailOpen] = useState(false);
-  const [danmakuLayerHeight, setDanmakuLayerHeight] = useState(0);
-  const [isDanmakuDialogOpen, setIsDanmakuDialogOpen] = useState(false);
-  const [isDanmakuLoading, setIsDanmakuLoading] = useState(false);
   const [localConfig, setLocalConfig] = useState<LocalConfig | null>(null);
   const [mediaRootStatuses, setMediaRootStatuses] = useState<PlayerMediaRootStatus[]>([]);
   const [mediaRootId, setMediaRootId] = useState<string | null>(null);
@@ -1368,8 +1336,6 @@ export default function App() {
   isMainVideoLoadingRef.current = isMainVideoLoading;
   videosRef.current = videos;
   subtitlesRef.current = subtitles;
-  danmakuSelectionsRef.current = danmakuSelections;
-  danmakuPreferencesRef.current = danmakuPreferences;
   selectedSubtitleIdRef.current = selectedSubtitleId;
   localConfigRef.current = localConfig;
   videoHighlightsRef.current = videoHighlights;
@@ -1529,8 +1495,6 @@ export default function App() {
     actorProfilesRef,
     actorTagDefinitionsRef,
     activateDuplicateDetectionForMode,
-    danmakuPreferencesRef,
-    danmakuSelectionsRef,
     duplicateDetectionResultsByModeRef,
     favoriteVideoIdsRef,
     hasLoadedPlayerDataStoreRef,
@@ -1538,10 +1502,8 @@ export default function App() {
     playerPreferencesRef,
     playerSettingsRef,
     progressStoreRef,
-    setDanmakuPreferences,
     setActorProfiles,
     setActorTagDefinitions,
-    setDanmakuSelections,
     setFavoriteVideoIds,
     setHiddenVideoTags,
     setHomeMediaMode,
@@ -1591,11 +1553,9 @@ export default function App() {
 
       videoHighlightsRef.current = deferred.videoHighlights;
       videoEditSegmentsRef.current = deferred.videoEditSegments;
-      danmakuSelectionsRef.current = deferred.danmakuSelections;
       duplicateDetectionResultsByModeRef.current = deferred.duplicateDetections ?? {};
       setVideoHighlights(deferred.videoHighlights);
       setVideoEditSegments(deferred.videoEditSegments);
-      setDanmakuSelections(deferred.danmakuSelections);
       activateDuplicateDetectionForMode(
         playerPreferencesRef.current.homeMediaMode,
         videosRef.current,
@@ -1621,7 +1581,7 @@ export default function App() {
       performance.mark("startup:deferred-data-ready");
     })();
     await deferredPlayerDataPromiseRef.current;
-  }, [activateDuplicateDetectionForMode, danmakuSelectionsRef, duplicateDetectionResultsByModeRef, libraryIdRef, playerPreferencesRef, subtitlesRef, videoEditSegmentsRef, videoHighlightsRef, videosRef]);
+  }, [activateDuplicateDetectionForMode, duplicateDetectionResultsByModeRef, libraryIdRef, playerPreferencesRef, subtitlesRef, videoEditSegmentsRef, videoHighlightsRef, videosRef]);
 
   const scanPhotoLibraryRoots = useCallback(async (
     roots: PhotoAlbumLibraryRoot[],
@@ -3544,12 +3504,6 @@ export default function App() {
     [updatePlaylistWidthFromPointer],
   );
   const currentMediaRootId = currentVideo?.mediaRootId ?? mediaRootId;
-  const isDanmakuAvailable = Boolean(currentVideo && homeMediaMode === "anime" && isSeriesMode);
-  const danmakuSourceBreakdown = useMemo(() => getDanmakuSourceBreakdown(currentDanmakuSource), [currentDanmakuSource]);
-  const danmakuSourceTotalCount = useMemo(() => getDanmakuBreakdownTotal(danmakuSourceBreakdown) || danmakuComments.length, [danmakuComments.length, danmakuSourceBreakdown]);
-  const shouldUseDanmakuPlaybackClock =
-    danmakuPreferences.enabled && isDanmakuAvailable && danmakuComments.length > 0 && !isPrivacyMode;
-  const danmakuLaneCount = getDanmakuLaneCount(danmakuPreferences.displayArea, danmakuPreferences.fontSize, danmakuLayerHeight);
   const currentMediaLibraryRoot = useMemo(() => {
     const roots = localConfig?.mediaRoots ?? [];
     if (currentMediaRootId) {
@@ -5036,7 +4990,6 @@ export default function App() {
       );
       const nextVideoHighlights = { ...videoHighlightsRef.current };
       const nextVideoEditSegments = { ...videoEditSegmentsRef.current };
-      const nextDanmakuSelections = { ...danmakuSelectionsRef.current };
       const nextFavorites = new Set(favoriteVideoIdsRef.current);
       const nextSubtitles = subtitlesRef.current.filter((subtitle) => subtitle.videoId !== video.id);
       const affectedVersionRelationGroups = videoVersionRelationGroupsRef.current.filter((group) => group.members.some((member) => member.videoId === video.id));
@@ -5050,7 +5003,6 @@ export default function App() {
       delete nextVideoStats[createVideoStatsKey(video)];
       delete nextVideoHighlights[video.id];
       delete nextVideoEditSegments[video.id];
-      delete nextDanmakuSelections[video.id];
       nextFavorites.delete(video.id);
 
       revokeObjectUrl(video.thumbnailUrl);
@@ -5068,7 +5020,6 @@ export default function App() {
       watchActivityRef.current = nextWatchActivity;
       videoHighlightsRef.current = nextVideoHighlights;
       videoEditSegmentsRef.current = nextVideoEditSegments;
-      danmakuSelectionsRef.current = nextDanmakuSelections;
       favoriteVideoIdsRef.current = nextFavorites;
       subtitlesRef.current = nextSubtitles;
       updateVideoVersionRelationGroups(nextVersionRelations);
@@ -5083,7 +5034,6 @@ export default function App() {
       setVideoEditSegments(nextVideoEditSegments);
       setVideoStatsRevision((revision) => revision + 1);
       setWatchActivityRevision((revision) => revision + 1);
-      setDanmakuSelections(nextDanmakuSelections);
       setFavoriteVideoIds(nextFavorites);
       setPlaybackSourceChoices((previous) => {
         if (!(video.id in previous)) return previous;
@@ -5156,7 +5106,6 @@ export default function App() {
           watchActivity: nextWatchActivity,
           videoHighlights: nextVideoHighlights,
           videoEditSegments: nextVideoEditSegments,
-          danmakuSelections: nextDanmakuSelections,
           embeddedSubtitles: createPersistedEmbeddedSubtitles(subtitlesRef.current),
           duplicateDetection: null,
           duplicateDetections: duplicateDetectionResultsByModeRef.current,
@@ -5193,7 +5142,6 @@ export default function App() {
             });
           })
           .catch(() => undefined),
-        saveDanmakuSelection(video.id, null).catch(() => undefined),
       ]);
     },
     [homeMediaMode, mediaRootStatuses, saveCurrentPlayerDataStore, updateVideoVersionRelationGroups],
@@ -6142,29 +6090,6 @@ export default function App() {
     };
   }, [activeView, isFullscreen, isPlaylistCollapsed, isVideoSideways, playlistWidthOverride, videoAspectRatio]);
 
-  useLayoutEffect(() => {
-    const layer = danmakuLayerRef.current;
-    if (!layer) {
-      setDanmakuLayerHeight(0);
-      return undefined;
-    }
-
-    const updateDanmakuLayerHeight = () => {
-      const nextHeight = Math.round(layer.getBoundingClientRect().height);
-      setDanmakuLayerHeight((previousHeight) => (Math.abs(previousHeight - nextHeight) < 2 ? previousHeight : nextHeight));
-    };
-
-    updateDanmakuLayerHeight();
-    const resizeObserver = new ResizeObserver(updateDanmakuLayerHeight);
-    resizeObserver.observe(layer);
-    window.addEventListener("resize", updateDanmakuLayerHeight);
-
-    return () => {
-      resizeObserver.disconnect();
-      window.removeEventListener("resize", updateDanmakuLayerHeight);
-    };
-  }, [isDanmakuAvailable]);
-
   const loadDirectoryMedia = useCallback(
     async (
       directory: FileSystemDirectoryHandle,
@@ -6568,41 +6493,6 @@ export default function App() {
     setVideoRotation(0);
     setCompatibleMediaMessage("");
   }, [currentVideo?.id]);
-
-  useEffect(() => {
-    if (playbackClockFrameRef.current) {
-      window.cancelAnimationFrame(playbackClockFrameRef.current);
-      playbackClockFrameRef.current = null;
-    }
-    playbackClockLastSyncRef.current = 0;
-    if (!isPlaying || !currentVideo || !shouldUseDanmakuPlaybackClock) return;
-
-    const syncPlaybackClock = (timestamp: number) => {
-      const element = activeVideoElement();
-      if (!element || element.paused || element.ended) {
-        playbackClockFrameRef.current = null;
-        return;
-      }
-
-      if (timestamp - playbackClockLastSyncRef.current >= 100) {
-        playbackClockLastSyncRef.current = timestamp;
-        setCurrentTime(element.currentTime);
-        const nextDuration = selectTrustedDuration([currentVideo.duration, element.duration]) || 0;
-        setDuration((previousDuration) =>
-          Math.abs(previousDuration - nextDuration) > 0.05 ? nextDuration : previousDuration,
-        );
-      }
-      playbackClockFrameRef.current = window.requestAnimationFrame(syncPlaybackClock);
-    };
-
-    playbackClockFrameRef.current = window.requestAnimationFrame(syncPlaybackClock);
-    return () => {
-      if (playbackClockFrameRef.current) {
-        window.cancelAnimationFrame(playbackClockFrameRef.current);
-        playbackClockFrameRef.current = null;
-      }
-    };
-  }, [currentVideo?.duration, currentVideo?.id, isPlaying, shouldUseDanmakuPlaybackClock]);
 
   useEffect(() => {
     const fullscreenDocument = document as Document & { webkitFullscreenElement?: Element | null };
@@ -7220,24 +7110,6 @@ export default function App() {
     const queued = mediaProcessingTasks.find((task) => isQueuedMediaProcessingTask(task));
     if (queued) void moveMediaProcessingTaskToFront(queued.id);
   }, [mediaProcessingTasks, moveMediaProcessingTaskToFront]);
-
-  const {
-    fetchDanmakuFromUrl,
-    removeDanmakuMatch,
-    replaceDanmakuPreferences,
-  } = useDanmakuController({
-    currentDanmakuSource,
-    currentVideo,
-    danmakuPreferencesRef,
-    danmakuSelectionsRef,
-    setCurrentDanmakuSource,
-    setDanmakuComments,
-    setDanmakuMessage,
-    setDanmakuPreferences,
-    setDanmakuSelections,
-    setIsDanmakuLoading,
-    setIsDanmakuSourceDetailOpen,
-  });
 
   const extractEmbeddedSubtitle = useCallback(
     async (track: EmbeddedSubtitleTrack) => {
@@ -8450,17 +8322,7 @@ export default function App() {
     setPlaylistArchiveTabs((previous) => previous.filter((tab) => tab.id !== tabId));
   };
 
-  // ——— 时间轴工作台：弹幕热区 + AI 摘要锚点 ———
-  // 弹幕热区固定 200 桶（绝不逐条渲染上万条弹幕）；仅追番剧集模式有弹幕时才计算。
-  const timelineDanmakuHeatStrip = useMemo(
-    () => createDanmakuHeatStrip(isDanmakuAvailable ? danmakuComments : [], duration),
-    [danmakuComments, duration, isDanmakuAvailable],
-  );
-  const timelineDanmakuHeatGradient = useMemo(
-    () => createDanmakuHeatGradient(timelineDanmakuHeatStrip),
-    [timelineDanmakuHeatStrip],
-  );
-
+  // ——— 时间轴工作台：AI 摘要锚点 ———
   // AI 摘要是自由文本，没有可靠时间戳：这里用字幕文本反推时间点，落成带 inferred 标记的锚点。
   const [timelineSubtitleCues, setTimelineSubtitleCues] = useState<SubtitleCue[]>([]);
   const hasSubtitleSummary = Boolean(subtitleSummary.trim());
@@ -8649,8 +8511,6 @@ export default function App() {
     isPlaylistSortReversed,
     playlistPageSize,
     isStartFromHighEnergy: startFromHighEnergy,
-    isDanmakuAvailable,
-    isDanmakuEnabled: danmakuPreferences.enabled,
     hasSelectedSubtitle: Boolean(selectedSubtitle),
     canGenerateHighlightMontage,
     canRestoreWithLada,
@@ -8737,15 +8597,6 @@ export default function App() {
     loadSubtitleSummary: () => { void loadSubtitleSummary(); },
     askSubtitleQuestion: () => { void askSubtitleQuestion(); },
     loadProgressRecap: () => { void loadProgressRecap(); },
-    // 开/关弹幕是纯开关，画面上只多了几行字，不给提示条用户会以为没生效；
-    // danmakuMessage 只在弹幕弹窗里显示，弹窗关着的时候等于没有反馈。
-    toggleDanmaku: () => {
-      const nextEnabled = !danmakuPreferences.enabled;
-      replaceDanmakuPreferences({ ...danmakuPreferences, enabled: nextEnabled });
-      setMessage(nextEnabled ? "已开启弹幕。" : "已关闭弹幕。");
-    },
-    openDanmakuDialog: () => setIsDanmakuDialogOpen(true),
-    removeDanmakuMatch: () => { void removeDanmakuMatch(); },
     markHighEnergySegment: () => { void markCurrentHighEnergySegment(); },
     openHighlightMontage: openHighlightMontageConfirm,
     openLadaRestoration: () => { void openLadaRestorationConfirm(); },
@@ -9483,15 +9334,10 @@ export default function App() {
             autoNextPrompt={autoNextPrompt}
             currentVideoSourceAspectRatio={currentVideoSourceAspectRatio}
             currentVideoName={currentVideo?.name ?? ""}
-            danmakuComments={danmakuComments}            danmakuLaneCount={danmakuLaneCount}
-            danmakuLaneLineHeight={danmakuLaneLineHeight}
-            danmakuLayerRef={danmakuLayerRef}
-            danmakuPreferences={danmakuPreferences}
             doubleClickFeedback={doubleClickFeedback}
             castDeviceName={castController.session?.deviceName ?? ""}
             hasCurrentVideo={Boolean(currentVideo)}
             isCasting={castController.isActive}
-            isDanmakuAvailable={isDanmakuAvailable}
             isDocumentPictureInPicture={isDocumentPictureInPictureOpen}
             isPictureInPicture={isPictureInPicture}
             isPrivacyMode={isPrivacyMode}
@@ -9508,8 +9354,6 @@ export default function App() {
             subtitleStyle={subtitleStyle}
             unplayableMediaNotice={unplayableMediaNotice}
             videoRef={videoRef}
-            formatDanmakuLaneTop={formatDanmakuLaneTop}
-            getDanmakuLane={getDanmakuLane}
             onAutoNextCancel={cancelAutoNextPrompt}
             onAutoNextConfirm={confirmAutoNext}
             onDurationChange={handleDurationChange}
@@ -9539,7 +9383,7 @@ export default function App() {
               <CastControl
                 controller={castController}
                 disabledReason={castDisabledReason}
-                hasLocalSubtitles={Boolean(selectedSubtitle || currentDanmakuSource)}
+                hasLocalSubtitles={Boolean(selectedSubtitle)}
               />
             }
             currentVideoHasCompatibleMedia={currentVideoHasCompatibleMedia}
@@ -9553,7 +9397,6 @@ export default function App() {
             currentVideoSpecialStats={currentVideoSpecialStats}
             currentVideoSourceChoice={currentVideoSourceChoice}
             currentVideoTagsCount={currentVideoEffectiveTags.length}
-            danmakuEnabled={Boolean(danmakuPreferences.enabled && currentDanmakuSource)}
             effectivePlaybackRate={castController.isActive ? castController.session?.playbackRate ?? effectivePlaybackRate : effectivePlaybackRate}
             hasCurrentVideo={Boolean(currentVideo)}
             hasSelectedSubtitle={Boolean(selectedSubtitle)}
@@ -9623,10 +9466,6 @@ export default function App() {
             onMarkHighEnergySegment={markCurrentHighEnergySegment}
             onMarkEditSegment={markCurrentEditSegment}
             onOpenAiPanel={() => setIsAiPanelOpen(true)}
-            onOpenDanmakuDialog={() => {
-              setIsDanmakuDialogOpen(true);
-              setDanmakuMessage((message) => message || "匹配或拉取弹幕后显示在视频上方。");
-            }}
             onOpenRatingDialog={() => currentVideo && openVideoRatingDialog(currentVideo)}
             onOpenLadaRestoration={() => void openLadaRestorationConfirm()}
             onOpenTagDialog={() => {
@@ -9678,8 +9517,6 @@ export default function App() {
             onUpdateTimelinePreview={updateTimelinePreview}
             onUpdateTimelinePreviewFromTime={updateTimelinePreviewFromTime}
             aiAnchorMarkers={timelineAiAnchorMarkers}
-            danmakuHeatStrip={timelineDanmakuHeatStrip}
-            danmakuHeatGradient={timelineDanmakuHeatGradient}
             onAdjustHighlightRange={(highlightId, range) => { void adjustCurrentVideoHighlightRange(highlightId, range); }}
             onAdjustEditSegmentRange={(segmentId, range) => { void adjustCurrentVideoEditSegmentRange(segmentId, range); }}
           /> : null}
@@ -10287,24 +10124,6 @@ export default function App() {
       onClose={() => setActorEditVideoId(null)}
       onSave={saveVideoActorOverride}
       onRestoreAutomatic={restoreVideoActorAutomatic}
-    />
-    <DanmakuDialog
-      isOpen={isDanmakuDialogOpen}
-      currentVideoName={currentVideo?.name ?? ""}
-      currentDanmakuSource={currentDanmakuSource}
-      danmakuSourceBreakdown={danmakuSourceBreakdown}
-      danmakuSourceTotalCount={danmakuSourceTotalCount}
-      isDanmakuSourceDetailOpen={isDanmakuSourceDetailOpen}
-      danmakuManualUrl={danmakuManualUrl}
-      danmakuPreferences={danmakuPreferences}
-      isDanmakuLoading={isDanmakuLoading}
-      danmakuMessage={danmakuMessage}
-      onClose={() => setIsDanmakuDialogOpen(false)}
-      onToggleSourceDetail={() => setIsDanmakuSourceDetailOpen((open) => !open)}
-      onManualUrlChange={setDanmakuManualUrl}
-      onFetchManualUrl={fetchDanmakuFromUrl}
-      onRemoveMatch={removeDanmakuMatch}
-      onReplacePreferences={replaceDanmakuPreferences}
     />
 
     <AiSubtitleDialog

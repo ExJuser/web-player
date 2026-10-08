@@ -18,7 +18,6 @@ export type PlayerStageNoticeContent = {
 export function describePictureInPictureNotice(input: {
   videoName: string;
   isPlaying: boolean;
-  isDanmakuVisible: boolean;
   /**
    * 小窗是"定制"还是"浏览器原生"。
    * 两种小窗的能力不同（定制小窗里有进度条、倍速和上/下一集），提示卡必须说清是哪一个，
@@ -29,13 +28,10 @@ export function describePictureInPictureNotice(input: {
   // 暂停时还说"正在播放"就是撒谎，标题必须跟随真实播放状态。
   // 文案里绝不能出现 undefined：调用方漏传时退回一个通用的说法。
   const modeLabel = input.modeLabel?.trim() || "独立的画中画窗口";
-  const detail = input.isDanmakuVisible
-    ? `画面在${modeLabel}里播放，进度、字幕和音量跟这里同步；弹幕只在播放器画面里显示。`
-    : `画面在${modeLabel}里播放，进度、字幕和音量跟这里同步。`;
   return {
     title: input.isPlaying ? "正在画中画播放" : "画中画已暂停",
     meta: input.videoName,
-    detail,
+    detail: `画面在${modeLabel}里播放，进度、字幕和音量跟这里同步。`,
     actionLabel: "退出画中画",
   };
 }

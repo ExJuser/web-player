@@ -96,7 +96,7 @@ export function CastEnhancementSettings({
         {disabledReason && !protocolNote ? <small>{disabledReason}</small> : null}
         {idle ? <small>切换档位会按新档重切当前片段，电视会从当前位置重新起流。</small> : null}
         {session?.enhance?.active ? <small>码率是编码器的实际输出，不代表 Wi-Fi 可用带宽。</small> : null}
-        {enabled ? <small>增强流使用首音轨并转为 AAC 双声道；外挂字幕和弹幕不会进入投屏流。</small> : null}
+        {enabled ? <small>增强流使用首音轨并转为 AAC 双声道；外挂字幕不会进入投屏流。</small> : null}
       </section>
     </>
   );

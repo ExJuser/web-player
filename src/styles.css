@@ -1996,75 +1996,6 @@ button {
   aspect-ratio: var(--landscape-source-aspect-ratio, 1.7778);
 }
 
-.danmaku-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-  overflow: hidden;
-  opacity: var(--danmaku-opacity, 0.9);
-  contain: layout paint style;
-}
-
-.danmaku-item {
-  position: absolute;
-  top: var(--danmaku-lane-top, 0%);
-  left: 100%;
-  max-width: min(70%, 720px);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: #f8fafc;
-  font-size: var(--danmaku-font-size, 20px);
-  font-weight: 700;
-  line-height: 1.12;
-  text-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.95),
-    0 0 4px rgba(0, 0, 0, 0.9),
-    0 0 9px rgba(0, 0, 0, 0.72);
-  animation: danmaku-scroll var(--danmaku-speed, 8s) linear both;
-  animation-delay: var(--danmaku-delay, 0s);
-  animation-play-state: var(--danmaku-play-state, running);
-  will-change: transform;
-  backface-visibility: hidden;
-  transform: translate3d(0, 0, 0);
-}
-
-.danmaku-item.mode-top,
-.danmaku-item.mode-bottom {
-  left: 50%;
-  max-width: min(80%, 820px);
-  transform: translateX(-50%);
-  text-align: center;
-  animation: danmaku-fixed var(--danmaku-speed, 8s) linear both;
-  animation-delay: var(--danmaku-delay, 0s);
-}
-
-.danmaku-item.mode-bottom {
-  top: auto;
-  bottom: calc(18% + var(--danmaku-lane-offset, 0px));
-}
-
-@keyframes danmaku-scroll {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(calc(-100vw - 100%), 0, 0);
-  }
-}
-
-@keyframes danmaku-fixed {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  10%,
-  90% {
-    opacity: 1;
-  }
-}
-
 .empty-player {
   display: flex;
   align-items: center;
@@ -13540,273 +13471,6 @@ button {
   padding: 24px;
 }
 
-.danmaku-dialog {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: min(920px, calc(100vw - 32px));
-  max-height: min(820px, calc(100vh - 32px));
-  overflow: auto;
-  padding: 20px;
-  border: 1px solid #2d3440;
-  border-radius: 16px;
-  background: #151922;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
-  color: #f5f7fb;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(142, 151, 165, 0.55) transparent;
-}
-
-.danmaku-dialog::-webkit-scrollbar {
-  width: 8px;
-}
-
-.danmaku-dialog::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgba(142, 151, 165, 0.45);
-}
-
-.danmaku-dialog-header {
-  min-width: 0;
-  padding-right: 44px;
-}
-
-.danmaku-dialog-header h2 {
-  margin: 0;
-  color: #f5f7fb;
-  font-size: 16px;
-  line-height: 1.35;
-}
-
-.danmaku-dialog-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
-  gap: 14px;
-}
-
-.danmaku-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid rgba(142, 151, 165, 0.2);
-  border-radius: 10px;
-  background: rgba(9, 12, 18, 0.42);
-}
-
-.danmaku-panel-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-}
-
-.danmaku-panel-header strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.danmaku-panel-header span {
-  color: #8e97a5;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.danmaku-source-card-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.danmaku-source-card,
-.danmaku-source-empty {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-  min-height: 52px;
-  padding: 10px;
-  border: 1px solid rgba(0, 161, 214, 0.38);
-  border-radius: 8px;
-  background: rgba(15, 24, 38, 0.92);
-}
-
-.danmaku-source-empty {
-  align-items: flex-start;
-  flex-direction: column;
-  border-color: rgba(142, 151, 165, 0.22);
-  background: rgba(19, 26, 38, 0.62);
-}
-
-.danmaku-source-card-main {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.danmaku-source-card strong,
-.danmaku-source-empty strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.danmaku-source-card span,
-.danmaku-source-empty span {
-  color: #8e97a5;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.danmaku-source-delete {
-  flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  color: #f87171;
-}
-
-.danmaku-source-delete:hover {
-  border-color: rgba(248, 113, 113, 0.55);
-  background: rgba(248, 113, 113, 0.12);
-  color: #fecaca;
-}
-
-.danmaku-source-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-  padding: 4px 0;
-  color: #8e97a5;
-  font-size: 12px;
-}
-
-.danmaku-source-summary .compact {
-  min-height: 30px;
-  padding: 5px 10px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.danmaku-source-detail-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid rgba(142, 151, 165, 0.2);
-  border-radius: 8px;
-  background: rgba(19, 26, 38, 0.62);
-}
-
-.danmaku-source-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.danmaku-source-detail strong {
-  overflow-wrap: anywhere;
-}
-
-.danmaku-source-detail span {
-  color: #8e97a5;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.danmaku-source-url {
-  overflow-wrap: anywhere;
-}
-
-.danmaku-source-child-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  min-width: 0;
-}
-
-.danmaku-manual-source {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: auto;
-  min-width: 0;
-}
-
-.danmaku-bottom-actions {
-  display: flex;
-  min-width: 0;
-}
-
-.danmaku-bottom-actions .primary-button,
-.danmaku-bottom-actions .secondary-button {
-  width: 100%;
-  min-width: 0;
-  justify-content: center;
-}
-
-.danmaku-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  color: #c9d1dc;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.danmaku-field input,
-.danmaku-field textarea {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid #2d3440;
-  border-radius: 8px;
-  background: #111722;
-  color: #f5f7fb;
-}
-
-.danmaku-field input:not([type="range"]) {
-  height: 38px;
-  padding: 0 10px;
-}
-
-.danmaku-field input[type="range"],
-.toggle-row input {
-  accent-color: #00a1d6;
-}
-
-.toggle-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  color: #f5f7fb;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.toggle-row input {
-  width: 16px;
-  height: 16px;
-}
-
-.danmaku-toggle-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 18px;
-  min-width: 0;
-}
-
 .tag-dialog {
   position: relative;
   display: grid;
@@ -13895,6 +13559,22 @@ button {
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: #f5f7fb;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.toggle-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: #00a1d6;
 }
 
 .rating-dialog-surface .dialog-copy h2 {
@@ -20007,20 +19687,6 @@ button {
     padding-right: 40px;
   }
 
-  .danmaku-dialog {
-    padding: 16px;
-  }
-
-  .danmaku-dialog-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .danmaku-toggle-line {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 6px;
-  }
-
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -20082,57 +19748,9 @@ button {
   }
 }
 
-.app-shell.theme-light .danmaku-dialog,
-:root[data-theme="light"] .danmaku-dialog {
-  border-color: #d7e0ea;
-  background: #ffffff;
-  color: #172033;
-}
-
-.app-shell.theme-light .danmaku-panel,
-:root[data-theme="light"] .danmaku-panel {
-  border-color: #d7e0ea;
-  background: #f8fafc;
-}
-
-.app-shell.theme-light .danmaku-dialog-header h2,
-:root[data-theme="light"] .danmaku-dialog-header h2 {
-  color: #172033;
-}
-
-.app-shell.theme-light .danmaku-field,
 .app-shell.theme-light .toggle-row,
-:root[data-theme="light"] .danmaku-field,
 :root[data-theme="light"] .toggle-row {
   color: #243044;
-}
-
-.app-shell.theme-light .danmaku-field input,
-.app-shell.theme-light .danmaku-field textarea,
-.app-shell.theme-light .danmaku-source-card,
-.app-shell.theme-light .danmaku-source-empty,
-.app-shell.theme-light .danmaku-source-detail-list,
-:root[data-theme="light"] .danmaku-field input,
-:root[data-theme="light"] .danmaku-field textarea,
-:root[data-theme="light"] .danmaku-source-card,
-:root[data-theme="light"] .danmaku-source-empty,
-:root[data-theme="light"] .danmaku-source-detail-list {
-  border-color: #cfd8e3;
-  background: #ffffff;
-  color: #172033;
-}
-
-.app-shell.theme-light .danmaku-panel-header span,
-.app-shell.theme-light .danmaku-source-card span,
-.app-shell.theme-light .danmaku-source-empty span,
-.app-shell.theme-light .danmaku-source-summary,
-.app-shell.theme-light .danmaku-source-detail span,
-:root[data-theme="light"] .danmaku-panel-header span,
-:root[data-theme="light"] .danmaku-source-card span,
-:root[data-theme="light"] .danmaku-source-empty span,
-:root[data-theme="light"] .danmaku-source-summary,
-:root[data-theme="light"] .danmaku-source-detail span {
-  color: #667085;
 }
 
 /* Shared archive treatment for older home tools. */

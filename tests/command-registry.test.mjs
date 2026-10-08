@@ -46,8 +46,6 @@ function createHarness(overrides = {}) {
     isPlaylistSortReversed: false,
     playlistPageSize: 50,
     isStartFromHighEnergy: false,
-    isDanmakuAvailable: false,
-    isDanmakuEnabled: true,
     hasSelectedSubtitle: false,
     canGenerateHighlightMontage: false,
     canRestoreWithLada: false,
@@ -127,9 +125,6 @@ function createHarness(overrides = {}) {
     loadSubtitleSummary: record("loadSubtitleSummary"),
     askSubtitleQuestion: record("askSubtitleQuestion"),
     loadProgressRecap: record("loadProgressRecap"),
-    toggleDanmaku: record("toggleDanmaku"),
-    openDanmakuDialog: record("openDanmakuDialog"),
-    removeDanmakuMatch: record("removeDanmakuMatch"),
     markHighEnergySegment: record("markHighEnergySegment"),
     openHighlightMontage: record("openHighlightMontage"),
     openLadaRestoration: record("openLadaRestoration"),
@@ -199,8 +194,6 @@ const withVideo = {
   isCurrentVideoFavorite: true,
   isAiConfigured: true,
   hasSelectedSubtitle: true,
-  isDanmakuAvailable: true,
-  isDanmakuEnabled: true,
   canGenerateHighlightMontage: true,
   canRestoreWithLada: true,
   canDeleteCompatibleMedia: true,
@@ -511,7 +504,6 @@ test("running a command delegates to the matching callback", () => {
   harness.run("player.seekTo", { seconds: 750.6 });
   harness.run("player.seekTo");
   harness.run("player.favorite");
-  harness.run("player.danmaku.toggle");
   harness.run("photos.next");
   harness.run("photos.previous");
   harness.run("photos.immersive");
@@ -528,7 +520,6 @@ test("running a command delegates to the matching callback", () => {
     ["seekTo", 750.6],
     ["seekTo", 0],
     ["toggleCurrentFavorite"],
-    ["toggleDanmaku"],
     ["movePhoto", 1],
     ["movePhoto", -1],
     ["setPhotoImmersive", true],

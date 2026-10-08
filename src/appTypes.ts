@@ -1,17 +1,6 @@
 import type { TagMergeSuggestion } from "./tagUtils";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
-import type {
-  DanmakuComment,
-  DanmakuSource,
-  VideoMetadata,
-  VideoPlayability,
-} from "./playerTypes";
-export type DanmakuSourcePayload = {
-  source: DanmakuSource;
-  comments: DanmakuComment[];
-  reused?: number;
-  requested?: number;
-};
+import type { VideoMetadata, VideoPlayability } from "./playerTypes";
 
 export type AiTagMergeSuggestionResponse = {
   existingTag?: string;

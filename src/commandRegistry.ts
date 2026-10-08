@@ -58,8 +58,6 @@ export type CommandRegistryContext = {
   isPlaylistSortReversed: boolean;
   playlistPageSize: number;
   isStartFromHighEnergy: boolean;
-  isDanmakuAvailable: boolean;
-  isDanmakuEnabled: boolean;
   hasSelectedSubtitle: boolean;
   canGenerateHighlightMontage: boolean;
   canRestoreWithLada: boolean;
@@ -168,9 +166,6 @@ export type CommandRegistryContext = {
   loadSubtitleSummary: () => void;
   askSubtitleQuestion: () => void;
   loadProgressRecap: () => void;
-  toggleDanmaku: () => void;
-  openDanmakuDialog: () => void;
-  removeDanmakuMatch: () => void;
   markHighEnergySegment: () => void;
   openHighlightMontage: () => void;
   openLadaRestoration: () => void;
@@ -260,8 +255,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     isPlaylistSortReversed,
     playlistPageSize,
     isStartFromHighEnergy,
-    isDanmakuAvailable,
-    isDanmakuEnabled,
     hasSelectedSubtitle,
     canGenerateHighlightMontage,
     canRestoreWithLada,
@@ -691,7 +684,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => { void context.retryMediaProcessingTask(); },
   });
 
-  // —— 字幕、AI 与弹幕 ——
+  // —— 字幕与 AI ——
   add({ id: "player.subtitle.file", title: "手动选择字幕文件", group: "字幕与 AI", keywords: ["subtitle", "zimu"], disabledReason: videoDisabled, run: () => context.chooseSubtitleFile() });
   add({
     id: "player.subtitle.embedded",
@@ -732,30 +725,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     keywords: ["recap", "huigu", "ai"],
     disabledReason: (mediaMode === "anime" ? undefined : "只在追番模式可用") ?? (isAiConfigured ? undefined : needsAiReason),
     run: () => context.loadProgressRecap(),
-  });
-  add({
-    id: "player.danmaku.toggle",
-    title: isDanmakuEnabled ? "关闭弹幕" : "开启弹幕",
-    group: "字幕与 AI",
-    keywords: ["danmaku", "danmu", "barrage"],
-    disabledReason: isDanmakuAvailable ? undefined : "当前影片没有匹配到弹幕",
-    run: () => context.toggleDanmaku(),
-  });
-  add({
-    id: "player.danmaku.dialog",
-    title: "弹幕设置",
-    group: "字幕与 AI",
-    keywords: ["danmaku", "shezhi"],
-    disabledReason: isDanmakuAvailable ? undefined : "当前影片没有匹配到弹幕",
-    run: () => context.openDanmakuDialog(),
-  });
-  add({
-    id: "player.danmaku.removeMatch",
-    title: "清除当前影片的弹幕匹配",
-    group: "字幕与 AI",
-    keywords: ["danmaku", "qingchu"],
-    disabledReason: isDanmakuAvailable ? undefined : "当前影片没有匹配到弹幕",
-    run: () => context.removeDanmakuMatch(),
   });
 
   // —— 系统 ——

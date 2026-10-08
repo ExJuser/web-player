@@ -4,7 +4,7 @@ import { PlayerMediaActionControls } from "./PlayerMediaActionControls";
 import { PlayerOptionControls } from "./PlayerOptionControls";
 import { PlayerPlaybackControls } from "./PlayerPlaybackControls";
 import { PlayerTimelineControls } from "./PlayerTimelineControls";
-import type { TimelineHeatStrip, TimelineMarker } from "./timelineMarkers";
+import type { TimelineMarker } from "./timelineMarkers";
 import { PlayerViewControls } from "./PlayerViewControls";
 import { SpecialStatsControl } from "./SpecialStatsControl";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
@@ -54,7 +54,6 @@ type PlayerControlBarProps = {
   currentVideoSpecialStats: SpecialVideoStats;
   currentVideoSourceChoice: PlaybackSourceChoice;
   currentVideoTagsCount: number;
-  danmakuEnabled: boolean;
   effectivePlaybackRate: number;
   hasCurrentVideo: boolean;
   hasSelectedSubtitle: boolean;
@@ -113,7 +112,6 @@ type PlayerControlBarProps = {
   onMarkHighEnergySegment: () => void;
   onMarkEditSegment: () => void;
   onOpenAiPanel: () => void;
-  onOpenDanmakuDialog: () => void;
   onOpenRatingDialog: () => void;
   onOpenLadaRestoration: () => void;
   onOpenTagDialog: () => void;
@@ -141,9 +139,6 @@ type PlayerControlBarProps = {
   onUpdateTimelinePreviewFromTime: (time: number, isDragging: boolean) => void;
   /** 时间轴工作台：AI 摘要锚点（时间由字幕推断） */
   aiAnchorMarkers: TimelineMarker[];
-  /** 时间轴工作台：弹幕热区（固定桶数降采样） */
-  danmakuHeatStrip: TimelineHeatStrip;
-  danmakuHeatGradient: string;
   onAdjustHighlightRange: (highlightId: string, range: { start: number; end: number }) => void;
   onAdjustEditSegmentRange: (segmentId: string, range: { start: number; end: number }) => void;
 };
@@ -170,7 +165,6 @@ export function PlayerControlBar({
   currentVideoSpecialStats,
   currentVideoSourceChoice,
   currentVideoTagsCount,
-  danmakuEnabled,
   effectivePlaybackRate,
   hasCurrentVideo,
   hasSelectedSubtitle,
@@ -230,7 +224,6 @@ export function PlayerControlBar({
   onMarkHighEnergySegment,
   onMarkEditSegment,
   onOpenAiPanel,
-  onOpenDanmakuDialog,
   onOpenRatingDialog,
   onOpenLadaRestoration,
   onOpenTagDialog,
@@ -257,8 +250,6 @@ export function PlayerControlBar({
   onUpdateTimelinePreview,
   onUpdateTimelinePreviewFromTime,
   aiAnchorMarkers,
-  danmakuHeatStrip,
-  danmakuHeatGradient,
   onAdjustHighlightRange,
   onAdjustEditSegmentRange,
 }: PlayerControlBarProps) {
@@ -320,8 +311,6 @@ export function PlayerControlBar({
         timelinePreview={timelinePreview}
         timelineRef={timelineRef}
         aiAnchorMarkers={aiAnchorMarkers}
-        danmakuHeatStrip={danmakuHeatStrip}
-        danmakuHeatGradient={danmakuHeatGradient}
         onHideTimelinePreview={onHideTimelinePreview}
         onMarkEditSegment={onMarkEditSegment}
         onMarkHighEnergySegment={onMarkHighEnergySegment}
@@ -393,7 +382,6 @@ export function PlayerControlBar({
             hasSelectedSubtitle={hasSelectedSubtitle}
             homeMediaMode={homeMediaMode}
             isAiPanelOpen={isAiPanelOpen}
-            isDanmakuActive={danmakuEnabled}
             isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
             canGenerateMontage={canGenerateMontage}
             isHighlightAnalysisLoading={isHighlightAnalysisLoading}
@@ -408,7 +396,6 @@ export function PlayerControlBar({
             onGenerateMontage={onGenerateMontage}
             onAnalyzeHighlights={onAnalyzeHighlights}
             onOpenAiPanel={onOpenAiPanel}
-            onOpenDanmakuDialog={onOpenDanmakuDialog}
             onOpenRatingDialog={onOpenRatingDialog}
             onOpenLadaRestoration={onOpenLadaRestoration}
             onOpenTagDialog={onOpenTagDialog}

@@ -1,13 +1,11 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import type { AppTheme } from "./appBrowserUtils";
-import { defaultDanmakuPreferences, defaultPlayerPreferences, defaultPlayerSettings, playerDataStoreVersion } from "./playerConstants";
+import { defaultPlayerPreferences, defaultPlayerSettings, playerDataStoreVersion } from "./playerConstants";
 import { patchGlobalPlayerDataStore } from "./playerStorage";
 import type {
   ActorProfileStore,
   ActorTagDefinitionStore,
-  DanmakuPreferences,
-  DanmakuSelectionStore,
   FileSystemDirectoryHandle,
   HiddenVideoTag,
   PlayerDataStore,
@@ -57,8 +55,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
   const tagMergeDecisionsRef = useRef<TagMergeDecisionStore>({});
   const videosRef = useRef<VideoItem[]>([]);
   const subtitlesRef = useRef<SubtitleItem[]>([]);
-  const danmakuSelectionsRef = useRef<DanmakuSelectionStore>({});
-  const danmakuPreferencesRef = useRef<DanmakuPreferences>(defaultDanmakuPreferences);
   const duplicateDetectionResultsByModeRef = useRef<PlayerDataStore["duplicateDetections"]>({});
 
   const buildPlayerDataStore = useCallback(
@@ -78,8 +74,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
       videoEditSegments: videoEditSegmentsRef.current,
       tagMergeDecisions: tagMergeDecisionsRef.current,
       embeddedSubtitles: createPersistedEmbeddedSubtitles(subtitlesRef.current),
-      danmakuSelections: danmakuSelectionsRef.current,
-      danmakuPreferences: danmakuPreferencesRef.current,
       preferences: playerPreferencesRef.current,
       settings: playerSettingsRef.current,
       duplicateDetection: null,
@@ -105,8 +99,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
     actorProfilesRef,
     actorTagDefinitionsRef,
     buildPlayerDataStore,
-    danmakuPreferencesRef,
-    danmakuSelectionsRef,
     directoryRef,
     duplicateDetectionResultsByModeRef,
     favoriteVideoIdsRef,
@@ -139,8 +131,6 @@ type UseApplyPlayerDataStoreOptions = {
     videos: VideoItem[],
     resultsByMode: PlayerDataStore["duplicateDetections"],
   ) => void;
-  danmakuPreferencesRef: MutableRefObject<DanmakuPreferences>;
-  danmakuSelectionsRef: MutableRefObject<DanmakuSelectionStore>;
   duplicateDetectionResultsByModeRef: MutableRefObject<PlayerDataStore["duplicateDetections"]>;
   favoriteVideoIdsRef: MutableRefObject<Set<string>>;
   hasLoadedPlayerDataStoreRef: MutableRefObject<boolean>;
@@ -148,10 +138,8 @@ type UseApplyPlayerDataStoreOptions = {
   playerPreferencesRef: MutableRefObject<PlayerPreferences>;
   playerSettingsRef: MutableRefObject<PlayerPersistentSettings>;
   progressStoreRef: MutableRefObject<ProgressStore>;
-  setDanmakuPreferences: Dispatch<SetStateAction<DanmakuPreferences>>;
   setActorProfiles: Dispatch<SetStateAction<ActorProfileStore>>;
   setActorTagDefinitions: Dispatch<SetStateAction<ActorTagDefinitionStore>>;
-  setDanmakuSelections: Dispatch<SetStateAction<DanmakuSelectionStore>>;
   setFavoriteVideoIds: Dispatch<SetStateAction<Set<string>>>;
   /** 已隐藏（软删除）的影片标签：随偏好一起加载，标签管理里改名/隐藏/恢复都写它。 */
   setHiddenVideoTags: Dispatch<SetStateAction<HiddenVideoTag[]>>;
@@ -199,8 +187,6 @@ export function useApplyPlayerDataStore({
   actorProfilesRef,
   actorTagDefinitionsRef,
   activateDuplicateDetectionForMode,
-  danmakuPreferencesRef,
-  danmakuSelectionsRef,
   duplicateDetectionResultsByModeRef,
   favoriteVideoIdsRef,
   hasLoadedPlayerDataStoreRef,
@@ -208,10 +194,8 @@ export function useApplyPlayerDataStore({
   playerPreferencesRef,
   playerSettingsRef,
   progressStoreRef,
-  setDanmakuPreferences,
   setActorProfiles,
   setActorTagDefinitions,
-  setDanmakuSelections,
   setFavoriteVideoIds,
   setHiddenVideoTags,
   setHomeMediaMode,
@@ -270,8 +254,6 @@ export function useApplyPlayerDataStore({
     videoHighlightsRef.current = nextDataStore.videoHighlights;
     videoEditSegmentsRef.current = nextDataStore.videoEditSegments;
     tagMergeDecisionsRef.current = nextDataStore.tagMergeDecisions;
-    danmakuSelectionsRef.current = nextDataStore.danmakuSelections;
-    danmakuPreferencesRef.current = nextDataStore.danmakuPreferences;
     libraryMetadataRef.current = nextDataStore.metadata;
     duplicateDetectionResultsByModeRef.current = nextDataStore.duplicateDetections ?? {};
     setProgressStore(nextDataStore.progress);
@@ -308,15 +290,11 @@ export function useApplyPlayerDataStore({
     setVideoEditSegments(nextDataStore.videoEditSegments);
     setWatchActivityRevision((revision) => revision + 1);
     setTagMergeDecisions(nextDataStore.tagMergeDecisions);
-    setDanmakuSelections(nextDataStore.danmakuSelections);
-    setDanmakuPreferences(nextDataStore.danmakuPreferences);
     activateDuplicateDetectionForMode(nextDataStore.preferences.homeMediaMode, videosRef.current, nextDataStore.duplicateDetections);
   }, [
     actorProfilesRef,
     actorTagDefinitionsRef,
     activateDuplicateDetectionForMode,
-    danmakuPreferencesRef,
-    danmakuSelectionsRef,
     duplicateDetectionResultsByModeRef,
     favoriteVideoIdsRef,
     hasLoadedPlayerDataStoreRef,
@@ -324,10 +302,8 @@ export function useApplyPlayerDataStore({
     playerPreferencesRef,
     playerSettingsRef,
     progressStoreRef,
-    setDanmakuPreferences,
     setActorProfiles,
     setActorTagDefinitions,
-    setDanmakuSelections,
     setFavoriteVideoIds,
     setHiddenVideoTags,
     setHomeMediaMode,

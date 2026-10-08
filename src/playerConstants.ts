@@ -1,4 +1,4 @@
-import type { DanmakuPreferences, PlaybackMode, PlayerPreferences, PlaylistSortMode, ShortcutAction, ShortcutMap } from "./playerTypes";
+import type { PlaybackMode, PlayerPreferences, PlaylistSortMode, ShortcutAction, ShortcutMap } from "./playerTypes";
 import {
   CLEANUP_IGNORED_VIDEO_BASENAMES,
   CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES,
@@ -79,9 +79,6 @@ export const thumbnailGenerationConcurrency = 2;
 export const thumbnailCommitBatchSize = 2;
 export const playlistScrollFrameDelay = 16;
 export const playlistThumbnailScrollIdleDelay = 140;
-export const danmakuSpeedMin = 16;
-export const danmakuSpeedMax = 32;
-export const danmakuSpeedStep = 4;
 export const defaultShortcuts: ShortcutMap = {
   togglePlay: "Space",
   seekBackward: "ArrowLeft",
@@ -124,16 +121,6 @@ export const defaultPlayerSettings = {
   volume: 0.85,
   muted: false,
   skipFolderAccessPrompt: false,
-};
-
-export const defaultDanmakuPreferences: DanmakuPreferences = {
-  enabled: true,
-  opacity: 1,
-  speed: 24,
-  density: 0.7,
-  displayArea: 0.55,
-  fontSize: 20,
-  showSimplified: true,
 };
 
 export const shortcutGroups: Array<{ title: string; items: Array<{ action: ShortcutAction; label: string }> }> = [

@@ -15,7 +15,6 @@ export type LocalMediaRoot = {
   path: string;
   source?: "browser" | "local";
   localPath?: string;
-  homeMode?: "anime" | "special" | null;
 };
 
 export type LocalConfig = {

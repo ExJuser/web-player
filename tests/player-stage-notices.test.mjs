@@ -9,7 +9,6 @@ test("picture-in-picture notice never claims playback while paused", () => {
   const playing = notices.describePictureInPictureNotice({
     videoName: "第 03 集.mkv",
     isPlaying: true,
-    isDanmakuVisible: false,
   });
   assert.equal(playing.title, "正在画中画播放");
   assert.equal(playing.meta, "第 03 集.mkv");
@@ -19,25 +18,8 @@ test("picture-in-picture notice never claims playback while paused", () => {
   const paused = notices.describePictureInPictureNotice({
     videoName: "第 03 集.mkv",
     isPlaying: false,
-    isDanmakuVisible: false,
   });
   assert.equal(paused.title, "画中画已暂停");
-});
-
-test("picture-in-picture notice mentions danmaku only when danmaku is on screen", () => {
-  const withDanmaku = notices.describePictureInPictureNotice({
-    videoName: "a.mkv",
-    isPlaying: true,
-    isDanmakuVisible: true,
-  });
-  assert.match(withDanmaku.detail, /弹幕只在播放器画面里显示/);
-
-  const withoutDanmaku = notices.describePictureInPictureNotice({
-    videoName: "a.mkv",
-    isPlaying: true,
-    isDanmakuVisible: false,
-  });
-  assert.doesNotMatch(withoutDanmaku.detail, /弹幕/);
 });
 
 test("cast notice falls back when the device name is unknown", () => {

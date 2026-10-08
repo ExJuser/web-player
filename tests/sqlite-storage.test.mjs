@@ -150,8 +150,6 @@ test("sqlite store imports legacy player and photo album json once", async () =>
         },
         tagMergeDecisions: {},
         embeddedSubtitles: [],
-        danmakuSelections: {},
-        danmakuPreferences: { enabled: true },
         preferences: { homeMediaMode: "anime" },
         settings: { volume: 0.4, skipFolderAccessPrompt: true },
         metadata: { id: "global", name: "全局媒体库", videoCount: 1, scannedFiles: 1, updatedAt: 1000, mediaRoots: [] },
@@ -221,8 +219,6 @@ test("sqlite incremental writes keep unrelated player data", async () => {
       videoHighlights: {},
       tagMergeDecisions: {},
       embeddedSubtitles: [],
-      danmakuSelections: {},
-      danmakuPreferences: {},
       preferences: { homeMediaMode: "anime" },
       settings: { volume: 0.5, skipFolderAccessPrompt: false },
     });
@@ -758,8 +754,33 @@ test("sqlite initialization migrates the legacy photo album scan json", async ()
   try {
     await context.store.initialize();
     assert.equal(context.store.hasTable("photo_album_scan_caches"), false);
-    assert.equal(context.store.getMeta("schema_version"), "9");
+    assert.equal(context.store.getMeta("schema_version"), "10");
     assert.deepEqual(context.store.loadPhotoAlbumScanCacheImages("legacy-album"), [legacyImage]);
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
+test("sqlite initialization drops tables left by removed features", async () => {
+  const context = await createTempStore();
+  // 旧库在弹幕功能还在时会建这两张表；功能删除后启动迁移必须把它们丢掉，
+  // 否则"本地缓存状态"里会一直多出一个没人写得进去的分组。
+  const obsoleteTables = ["danmaku_selections", "danmaku_preferences"];
+  const legacyDb = new DatabaseSync(path.join(context.dataRoot, "web-player.sqlite"));
+  legacyDb.exec(`
+    CREATE TABLE danmaku_selections (library_id TEXT NOT NULL, video_id TEXT NOT NULL, source_id TEXT NOT NULL, source_name TEXT NOT NULL, provider TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (library_id, video_id));
+    CREATE TABLE danmaku_preferences (library_id TEXT PRIMARY KEY, preferences_json TEXT NOT NULL, updated_at INTEGER NOT NULL);
+  `);
+  legacyDb.close();
+
+  try {
+    await context.store.initialize();
+    for (const table of obsoleteTables) {
+      assert.equal(context.store.hasTable(table), false, `${table} 应被启动迁移丢弃`);
+    }
+    const groupIds = context.store.createDatabaseCacheGroupStats().map((group) => group.id);
+    assert.ok(!groupIds.includes("db-subtitle-danmaku"));
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });
