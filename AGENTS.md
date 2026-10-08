@@ -11,6 +11,7 @@
 - 使用 `rg` 搜索包含括号等正则特殊字符的内容时，优先用固定字符串或多次简单搜索。
 - 项目运行、调试和性能分析产生的日志文件统一输出到根目录的 `logs/`，禁止直接写入项目根目录。
 - 生产运行时生成的缓存、分片和临时工作文件统一放在项目根目录的 `.local-web-player-data/` 对应分类下，禁止使用系统临时目录或用户目录（Windows 下尤其不能写入 C 盘）；测试和一次性基准脚本的隔离临时目录除外。
+- `npm run build` 必须走 `scripts/build.mjs`（已挂在 `package.json` 上），不要退回 `tsc --noEmit && vite build` 裸命令：本机 esbuild 会在 `os.tmpdir()`（C 盘 Temp）里建 `esbuild-<随机串>` 目录并删不掉，`vite build` 直接以 `[vite:esbuild-transpile] remove …: Access is denied` 失败；脚本把 `TMP`/`TEMP` 指到 `.local-web-player-data/build-tmp` 才构建得出来。日常开发不需要构建——`start.cmd` 跑的是 `vite dev`（端口取 `config/app.json`），前端源码由 dev server 直接服务并走 HMR，只有 `npm run preview` 才消费 `dist/`。
 - 仓库里同一文件可能混着 CRLF 与 LF；整文件重写会把行尾统一成 CRLF，而部分测试用含 `\n` 的字面量按源码文本定位（如 `tech-debt-guard-contract.test.mjs` 找 `if (\n        !currentVideo`），行尾被改写后这些测试会以"应能定位…"失败。改完 `src/App.tsx`、`src/styles.css` 这类被测试读取的源码文件后要跑全量 `node --test`，必要时把文件转回 LF。
 
 ## 开发服务器与 API 热加载
