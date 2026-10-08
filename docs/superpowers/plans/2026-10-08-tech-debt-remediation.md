@@ -86,17 +86,19 @@
 > 两边改同一个文件时**暂存必须精确到路径甚至 hunk**（`git add <file>` 会把别人同一文件里的改动一起带走）。
 > 那份在制品已在 `b1d5413` 提交，此后的整改可以正常整文件暂存；但同一文件里若再出现别人的改动，仍按此口径处理。
 
-**批次 3（`App.tsx` 拆分）进行中——先做"渲染期副作用"这一类：**
+**批次 3（`App.tsx` 拆分）进行中。** 下表左列用**审计文档自己的编号**（§2 的 E-x / F-x）；
+没有编号的项写内容名，避免与 E-1…E-6 的原意混淆：
 
-| 项 | 提交 | 内容 |
+| 审计项 | 提交 | 内容 |
 | --- | --- | --- |
 | E-2 | `f5a43e3` | 演员元数据缓存的失效口径从"渲染期自增版本号"改为**按数据源引用比较**（`createVideoActorMetadataResolver` 接受 `identity`），删掉 `lastActorDataIdentityRef` / `actorMetadataVersionRef` 与那段渲染期代码 |
 | E-3 | `a66dde1` | 5 处 setState updater 里的副作用（改 `videosRef`/`subtitlesRef`、`revokeObjectUrl`）改为"从 ref 算好下一份 → 有变化才写 ref + setState"；新增纯函数 `src/videoListUpdates.ts`；**新增 `tests/state-updater-purity.test.mjs` 守卫**（按括号配对切出 updater 实参，断言里面没有 `.current =` / `revokeObjectUrl`） |
 | E-2 | `2ddd893` | 12 个 ref 的渲染期镜像（13 行平铺赋值）合并成一个**声明最早的 `useLayoutEffect`**；删掉只写不读的 `isScanningRef`；`useRatingDialog` 里唯一一处渲染期读 ref 改为读 state；守卫增加"组件体不得写 ref" |
 | E-4 | `aabe300` | 看图对象 URL 表收敛成单一真相 `useObjectUrlStore()`（`urls` 渲染用 / `read()` 回调读最新 / `apply()` 唯一写入口）；`usePhotoObjectUrls` 入参从三个收敛成一个 |
-| E-5 | `9aeddcf` | 播放器双栏布局口径收敛到 `src/playerLayout.ts`（纯函数 + 8 条测试）：同一套列宽计算原先在 App 里写了两遍、列间距兜底还是 16 与 12；顺带修掉 `parseFloat(...) || 兜底` 把合法的 `gap: 0`（影院/全屏变体）当成"读不到"而多减 12~16px |
-| E-6 | `9d2827e` | 媒体库扫描状态收敛到 `useMediaScanTaskController`：`isScanning` + 逐库进度轮询 + 结束后留 8 秒 + 取消扫描；三处扫描入口改用 `beginMediaScan`/`endMediaScan`，`useMediaLibraryInputController` 的入参从 `setIsScanning` 换成 `endMediaScan`，App 不再持有扫描态 setter；旧的只查 `loadFileMedia` 的源码断言升级为三个入口各自的 finally + App 不得出现 `setIsScanning` |
-| E-7 | `5686203` | 播放器快捷键的拦截口径抽成 `src/playerShortcutGuard.ts`（`resolvePlayerShortcutBlockReason` 返回命中的原因，含`form-control`）：AGENTS 那条"任何破坏性确认弹窗打开时快捷键都要停"从源码文本断言变成行为断言（`tests/player-shortcut-guard.test.mjs` 5 条，含"确认清单与分支一一对应"） |
+| E-5 | `7c251ef` | **旧数据迁移改表驱动单一实现**（`src/legacyStoreMigration.ts` + 6 条测试）：原先两套，其中 `loadDirectoryMedia` 那条只迁 3 类却把旧文件删掉——收藏/标签/统计/观看记录/内嵌字幕直接丢 |
+| F-3（布局几何两份） | `9aeddcf` | 播放器双栏布局口径收敛到 `src/playerLayout.ts`（纯函数 + 8 条测试）：同一套列宽计算原先写了两遍、列间距兜底 16 与 12 不一致；顺带修掉 `parseFloat(...) \|\| 兜底` 把合法的 `gap: 0`（影院/全屏变体）当成"读不到"而多减 12~16px |
+| （无编号）扫描状态 | `9d2827e` | 媒体库扫描状态收敛到 `useMediaScanTaskController`：`isScanning` + 逐库进度轮询 + 结束后留 8 秒 + 取消扫描；三处扫描入口改用 `beginMediaScan`/`endMediaScan`，`useMediaLibraryInputController` 的入参从 `setIsScanning` 换成 `endMediaScan`，App 不再持有扫描态 setter |
+| （无编号）快捷键拦截 | `5686203` | 播放器快捷键的拦截口径抽成 `src/playerShortcutGuard.ts`（`resolvePlayerShortcutBlockReason` 返回命中的原因，含 `form-control`）：AGENTS 那条"任何破坏性确认弹窗打开时快捷键都要停"从源码文本断言变成行为断言（5 条测试） |
 
 **E-2 的两条口径（改前先审计，别再猜）**：
 1. **为什么必须是 `useLayoutEffect` 而不是 `useEffect`**：App 里有一个 `useLayoutEffect`（播放元素与当前影片一致性检查）也读 `currentVideoIdRef`，而 layout effect 整体早于 passive effect 执行——用 `useEffect` 同步会让它读到上一提交的值。
@@ -106,10 +108,12 @@
 
 **顺手修掉一个我自己引入的测试 flake**（`6134dc4`）：批次 2.5 的会话看门狗是真实 `setInterval`（默认 20 秒），而 `tests/idle-cast-continuous-recovery.test.mjs` 用 `now: () => clock` 只控制假时钟、不控制定时器——文件在有负载时跑过 20 秒，看门狗就会在断言中间把会话收掉，表现为并行跑全量时偶发 `a TV that comes back after a transient silence is not treated as disconnected` 失败（单独跑必过）。该 harness 显式传 `sessionWatchdogIntervalMs: 0`；机制验证过：把间隔临时改成 50ms，该文件立刻 3 条失败（含偶发那条），改回 0 后 15 条全过。
 
-批次 3 剩余：删除控制器合并、legacy→global 表驱动、视图拆分、快捷键意图表（本轮只做了拦截口径，
-`resolveShortcutAction` 的按键→动作映射与那串 if/else 仍在 App 里）。
+批次 3 剩余：删除控制器合并（F-2 的 `confirmDeletePhotoAlbum` 166 行 / `removeDeletedVideoFromState` 158 行 /
+`confirmDeleteCurrentPhoto` 131 行）、视图拆分（F-1）、F-3 的"App 直接发 10 个 `fetchJson`"收敛、
+快捷键的按键→动作映射表（本轮只做了拦截口径，`resolveShortcutAction` 与那串 if/else 仍在 App 里）。
 
-基线：**1337 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
+基线：**1343 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
+`App.tsx` 9950 行。
 `App.tsx` 从批次 3 开始时的 10037 行降到 9954 行（抽取的模块都带测试）。
 
 
