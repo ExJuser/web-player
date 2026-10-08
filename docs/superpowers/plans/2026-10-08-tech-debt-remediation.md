@@ -86,6 +86,19 @@
 > 两边改同一个文件时**暂存必须精确到路径甚至 hunk**（`git add <file>` 会把别人同一文件里的改动一起带走）。
 > 那份在制品已在 `b1d5413` 提交，此后的整改可以正常整文件暂存；但同一文件里若再出现别人的改动，仍按此口径处理。
 
+**批次 3（`App.tsx` 拆分）进行中——先做"渲染期副作用"这一类：**
+
+| 项 | 提交 | 内容 |
+| --- | --- | --- |
+| E-2 | `f5a43e3` | 演员元数据缓存的失效口径从"渲染期自增版本号"改为**按数据源引用比较**（`createVideoActorMetadataResolver` 接受 `identity`），删掉 `lastActorDataIdentityRef` / `actorMetadataVersionRef` 与那段渲染期代码 |
+| E-3 | `a66dde1` | 5 处 setState updater 里的副作用（改 `videosRef`/`subtitlesRef`、`revokeObjectUrl`）改为"从 ref 算好下一份 → 有变化才写 ref + setState"；新增纯函数 `src/videoListUpdates.ts`；**新增 `tests/state-updater-purity.test.mjs` 守卫**（按括号配对切出 updater 实参，断言里面没有 `.current =` / `revokeObjectUrl`） |
+
+批次 3 剩余：其余渲染期 ref 写入（`App.tsx` 的 `currentVideoIdRef`、11 个 ref 的镜像块、`closeDocumentPictureInPictureRef`、
+`useMemo` 体内写 `seriesTitleByVideoIdRef`）、`photoObjectUrls` 双重真相、抽 `useMediaScanTaskController`、
+`playerLayout.ts`、删除控制器合并、快捷键意图表、legacy→global 表驱动、视图拆分。
+
+基线：**1322 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
+
 
 
 ---
