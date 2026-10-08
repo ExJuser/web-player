@@ -13,6 +13,21 @@ test("嗅探节奏：有任务时心跳、空闲时低频，页面不可见就�
   assert.equal(plan.resolveMediaProcessingPollIntervalMs({ hasActiveTask: false, isDocumentHidden: true }), null);
 });
 
+test("连续读不到状态时轮询要退避，成功一次就回到正常节奏", () => {
+  // 审计文档 T-9：有任务在跑时 1 秒一次的心跳，在服务端退出后会变成 1 秒一次的有效率为零的重试。
+  assert.equal(plan.resolveMediaProcessingPollIntervalMs({ hasActiveTask: true, isDocumentHidden: false, failureCount: 2 }), 1000);
+  assert.equal(plan.resolveMediaProcessingPollIntervalMs({ hasActiveTask: true, isDocumentHidden: false, failureCount: 3 }), 15_000);
+  assert.equal(plan.resolveMediaProcessingPollIntervalMs({ hasActiveTask: true, isDocumentHidden: false, failureCount: 7 }), 30_000);
+  // 空闲嗅探同样要退避，不能 5 秒一次一直敲。
+  assert.equal(plan.resolveMediaProcessingPollIntervalMs({ hasActiveTask: false, isDocumentHidden: false, failureCount: 3 }), 15_000);
+  // 成功一次（failureCount 归零）立刻恢复正常节奏。
+  assert.equal(plan.resolveMediaProcessingPollIntervalMs({ hasActiveTask: true, isDocumentHidden: false, failureCount: 0 }), 1000);
+  // 页面不可见仍然优先"不轮询"。
+  assert.equal(plan.resolveMediaProcessingPollIntervalMs({ hasActiveTask: true, isDocumentHidden: true, failureCount: 9 }), null);
+  // 不传 failureCount 时保持原有调用口径。
+  assert.equal(plan.resolveMediaProcessingPollIntervalMs({ hasActiveTask: true, isDocumentHidden: false }), 1000);
+});
+
 test("连续失败达到阈值才算失去联系", () => {
   assert.equal(plan.isMediaProcessingConnectionLost(0), false);
   assert.equal(plan.isMediaProcessingConnectionLost(1), false);
@@ -160,14 +175,33 @@ test("后台任务行把排队/在跑/结束分开说，排队行不打百分比
   assert.equal(failed.canCancel, false);
 });
 
-test("等待原因码翻成人话，未知原因不吞掉", () => {
-  assert.match(plan.describeMediaProcessingWaitReason("queue-order", 3), /前面还有 3 个/);
-  assert.match(plan.describeMediaProcessingWaitReason("gpu-busy"), /GPU/);
-  assert.match(plan.describeMediaProcessingWaitReason("gpu-exclusive"), /独占/);
-  assert.match(plan.describeMediaProcessingWaitReason("concurrency-limit"), /自动开始/);
-  assert.match(plan.describeMediaProcessingWaitReason("cpu-busy"), /CPU 核心数/);
-  assert.match(plan.describeMediaProcessingWaitReason("low-memory"), /内存/);
-  assert.match(plan.describeMediaProcessingWaitReason(undefined, 1), /前面还有 1 个/);
+test("等待原因的文案一律用服务端给的那句，客户端不再自己翻一份", () => {
+  // 客户端曾经也有一张"原因码 → 文案"的表（服务端 mediaProcessingQueuePolicy 已有一份），
+  // 两份必然漂移。现在行文案直接取服务端给的 status；这里锁住这个口径。
+  const formatRelativeTime = () => "刚刚";
+  const formatElapsed = () => "1 分钟";
+  const queued = plan.describeMediaProcessingTaskRow({
+    task: {
+      id: "task-1",
+      kind: "lada",
+      videoName: "影片.mp4",
+      state: "queued",
+      status: "排队中，并发额度已被占用，前一个跑完就自动开始",
+      error: null,
+      progress: 0,
+      attempt: 1,
+      startedAt: 0,
+      updatedAt: 2,
+      queuePosition: 1,
+      waitReason: "concurrency-limit",
+    },
+    isConnectionLost: false,
+    formatRelativeTime,
+    formatElapsed,
+  });
+  assert.equal(queued.statusText, "排队中");
+  assert.match(queued.meta, /并发额度已被占用/);
+  assert.equal(typeof plan.describeMediaProcessingWaitReason, "undefined");
 });
 
 test("嗅探到的任务不自动弹详情弹窗（刷新后队列有几条就弹几个是回归）", () => {

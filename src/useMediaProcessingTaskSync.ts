@@ -108,6 +108,8 @@ export function useMediaProcessingTaskSync({
       const intervalMs = resolveMediaProcessingPollIntervalMs({
         hasActiveTask,
         isDocumentHidden: typeof document !== "undefined" && document.visibilityState === "hidden",
+        // 连续读不到状态就退避：服务端退出后不该保持 1 秒一次的有效率为零的重试。
+        failureCount,
       });
       if (intervalMs === null) return;
       timerId = setTimeout(() => void poll(), intervalMs);

@@ -1,4 +1,5 @@
-import type { MediaProcessingTaskRunState, MediaProcessingTaskSnapshot, MediaProcessingWaitReason } from "./appTypes";
+import { resolvePollingDelayMs } from "./pollingSchedule";
+import type { MediaProcessingTaskRunState, MediaProcessingTaskSnapshot } from "./appTypes";
 
 /**
  * 后台任务"嗅探"影片处理任务（马赛克修复 / 剪辑拼接 / 高能识别）的纯口径。
@@ -63,14 +64,29 @@ export function shouldKeepMediaProcessingTaskRow({ state, taskId, dismissedTaskI
  * 下一次轮询的间隔；返回 null 表示"不要定时轮询"。
  * 页面不可见时不轮询：看不见的进度没必要刷，而且后台定时器会被降频；
  * 重新可见时由调用方立刻补一次请求。
+ *
+ * 连续失败要退避：有任务在跑时 1 秒一次的心跳在服务端退出后会变成 1 秒一次的无效重试，
+ * 界面同时挂着"失去联系"——文案是对的，但请求节奏必须跟着收（审计文档 T-9）。
+ * 节奏与退避口径复用 src/pollingSchedule.ts，成功一次即回到正常节奏。
  */
-export function resolveMediaProcessingPollIntervalMs({ hasActiveTask, isDocumentHidden }: {
+export function resolveMediaProcessingPollIntervalMs({ hasActiveTask, isDocumentHidden, failureCount = 0 }: {
   hasActiveTask: boolean;
   isDocumentHidden: boolean;
+  failureCount?: number;
 }) {
-  if (isDocumentHidden) return null;
-  return hasActiveTask ? activeMediaProcessingPollIntervalMs : idleMediaProcessingPollIntervalMs;
+  return resolvePollingDelayMs({
+    visible: !isDocumentHidden,
+    visibleMs: hasActiveTask ? activeMediaProcessingPollIntervalMs : idleMediaProcessingPollIntervalMs,
+    consecutiveFailures: failureCount,
+    backoff: mediaProcessingPollBackoff,
+  });
 }
+
+/** 连续读不到任务状态时的退避档位。 */
+export const mediaProcessingPollBackoff = [
+  { minFailures: lostMediaProcessingConnectionFailureThreshold, delayMs: 15_000 },
+  { minFailures: lostMediaProcessingConnectionFailureThreshold * 2, delayMs: 30_000 },
+];
 
 export function isMediaProcessingConnectionLost(failureCount: number) {
   return failureCount >= lostMediaProcessingConnectionFailureThreshold;
@@ -204,26 +220,6 @@ export function describeMediaProcessingTaskRow({
     canCancel: isRunning,
     canMoveToFront: false,
   };
-}
-
-/** 等待原因码翻成用户能读的一句话（服务端已给文案时优先用它，这里只做兜底与测试锚点）。 */
-export function describeMediaProcessingWaitReason(reason: MediaProcessingWaitReason | undefined, aheadCount = 0) {
-  switch (reason) {
-    case "queue-order":
-      return aheadCount > 0 ? `排队中，前面还有 ${aheadCount} 个任务` : "排队中，等待开始";
-    case "concurrency-limit":
-      return "排队中，并发额度已被占用，前一个跑完就自动开始";
-    case "gpu-busy":
-      return "排队中，等马赛克修复用完 GPU 后自动开始";
-    case "gpu-exclusive":
-      return "排队中，马赛克修复期间 GPU 独占，它跑完才轮到这一个";
-    case "cpu-busy":
-      return "排队中，CPU 核心数不够，避免两个任务互相拖慢";
-    case "low-memory":
-      return "排队中，内存余量不足，先不并发";
-    default:
-      return aheadCount > 0 ? `排队中，前面还有 ${aheadCount} 个任务` : "排队中，等待开始";
-  }
 }
 
 /** 队列摘要：任务是并发跑的，"正在运行 N 个 / 排队 N 个"必须分别说。 */

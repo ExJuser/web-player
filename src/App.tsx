@@ -9769,6 +9769,8 @@ export default function App() {
         onCancel: (taskId: string) => { void cancelMediaProcessingTask(taskId); },
         onRunInBackground: (taskId: string) => runMediaProcessingInBackground(taskId),
         onDismiss: dismissMediaProcessingTask,
+        // 结束态也要有出口：以前弹窗只有"关闭"，失败的任务只能在后台任务卡片里重试。
+        ...(canRetryMediaProcessingTask ? { onRetry: () => { void retryMediaProcessingTask(); } } : {}),
       }}
       compatibleMedia={{
         confirm: compatibleMediaConfirm,

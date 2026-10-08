@@ -19,9 +19,14 @@ type MediaProcessingTaskDialogProps = {
   onCancel: (taskId: string) => void;
   onRunInBackground: (taskId: string) => void;
   onDismiss: (taskId: string) => void;
+  /**
+   * 按上次的参数重试；只有"本次会话发起过、参数还在"时才给得出（undefined = 不给按钮）。
+   * 结束态以前只有"关闭"：失败的行留在列表里，用户要么去后台任务卡片里找重试，要么重新发起。
+   */
+  onRetry?: () => void;
 };
 
-export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, onDismiss }: MediaProcessingTaskDialogProps) {
+export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, onDismiss, onRetry }: MediaProcessingTaskDialogProps) {
   if (!task?.isDialogOpen) {
     return <ModalDialog open={false} labelledBy="media-processing-task-title" onClose={() => onCancel(task?.id ?? "")}>{null}</ModalDialog>;
   }
@@ -91,7 +96,10 @@ export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, o
         )}
         <div className="dialog-actions">
           {isFinished ? (
-            <button className="primary-button" type="button" onClick={() => onDismiss(task.id)} data-dialog-initial-focus>关闭</button>
+            <>
+              {onRetry ? <button className="secondary-button" type="button" onClick={onRetry}>重试</button> : null}
+              <button className="primary-button" type="button" onClick={() => onDismiss(task.id)} data-dialog-initial-focus>关闭</button>
+            </>
           ) : (
             <>
               <button className="secondary-button" type="button" onClick={() => onCancel(task.id)} disabled={task.state === "cancelling"} data-dialog-initial-focus>
