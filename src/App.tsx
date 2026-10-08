@@ -3496,12 +3496,25 @@ export default function App() {
           videoName: currentVideo.name,
           errorCode: videoElementError.code,
           actionLabel: compatibleMediaAction.canCreate ? compatibleMediaAction.label : "",
-          detail: currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
+          // 卡片上的说明必须和按钮说的是同一件事：换封装与转码的代价差一个量级。
+          actionMode: compatibleMediaAction.mode,
+          detail: !canUseServerMediaTools && currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
             ? "浏览器没能播放这个文件；请先在首页媒体库管理中配置本机路径，再由 ffprobe 判断能否无损生成兼容 MP4。"
-            : undefined,
+            : !canUseServerMediaTools && (!localConfig?.ffmpeg.ffmpeg || !localConfig.ffmpeg.ffprobe)
+              ? "浏览器没能播放这个文件；需要安装并配置 ffmpeg/ffprobe，才能生成或转码兼容 MP4。"
+              : undefined,
         })
       : null,
-    [compatibleMediaAction.canCreate, compatibleMediaAction.label, currentMediaLibraryRoot, currentVideo, videoElementError],
+    [
+      canUseServerMediaTools,
+      compatibleMediaAction.canCreate,
+      compatibleMediaAction.label,
+      compatibleMediaAction.mode,
+      currentMediaLibraryRoot,
+      currentVideo,
+      localConfig,
+      videoElementError,
+    ],
   );
   // 只有"还在跑/正在取消"的任务才占住"同一部影片再发起一次"的入口：失败、取消、中断的记录留在后台任务里是为了留痕，
   // 服务端其实已经空闲，拿 task 是否存在去禁用按钮就会变成"留着上次失败的行，这次再也跑不了"。

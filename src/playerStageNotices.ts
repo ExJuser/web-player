@@ -96,6 +96,12 @@ export function describeMediaElementErrorNotice(input: {
   detail?: string;
   /** 有可用的补救操作（如"生成兼容 MP4"）时给按钮文案；为空表示只解释不给按钮。 */
   actionLabel: string;
+  /**
+   * 补救操作是"只换容器"还是"重新编码"。两者对用户的代价差一个量级（转码要重跑几十分钟），
+   * 不能一律写成"只换容器、不转码"——那样会和按钮上的"转码为兼容 MP4"当场自相矛盾。
+   * 只在 `actionLabel` 非空时有意义；没有入口时传什么都一样。
+   */
+  actionMode: "remux" | "transcode";
 }): PlayerStageNoticeContent {
   if (input.detail) {
     return {
@@ -107,8 +113,10 @@ export function describeMediaElementErrorNotice(input: {
   }
   const reason = mediaElementErrorReasons[input.errorCode] ?? "浏览器没能播放这个文件，容器或编码可能不受支持。";
   const remedy = input.actionLabel
-    ? `可以先${input.actionLabel}再试（只换容器、不转码）。`
-    : "需要转码成 H.264 MP4 才能播放；当前版本不自动处理。";
+    ? input.actionMode === "transcode"
+      ? `可以先${input.actionLabel}再试（要重新编码，耗时较长）。`
+      : `可以先${input.actionLabel}再试（只换容器、不转码）。`
+    : "需要转码成 H.264 MP4 才能播放；当前没有可用的处理入口。";
   return {
     title: "此影片无法播放",
     meta: input.videoName,
