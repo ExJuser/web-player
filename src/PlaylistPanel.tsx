@@ -7,7 +7,7 @@ import { PlaylistPagination } from "./PlaylistPagination";
 import { PlaylistTools } from "./PlaylistTools";
 import { PlaylistVideoList } from "./PlaylistVideoList";
 import type { PlaylistGroupSegment } from "./playlistGrouping";
-import type { HomeMediaMode, DuplicatePlaylistVideoMeta } from "./playerUiState";
+import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import type { PlaybackRuntimeApi } from "./playbackRuntime";
@@ -38,10 +38,8 @@ type PlaylistPanelProps = {
   versionPlaylistMetaByVideoId: Map<string, VideoVersionPlaylistMeta>;
   versionRelationMembersByVideoId: ReadonlyMap<string, VideoVersionRelationMember[]>;
   favoriteVideoIds: Set<string>;
-  hasModeFilteredVideos: boolean;
+  hasLibraryVideos: boolean;
   hasVisibleVideos: boolean;
-  homeMediaMode: HomeMediaMode;
-  homeMediaModeLabel: string;
   isCurrentVideoVisible: boolean;
   isDuplicatePlaylistActive: boolean;
   isVersionPlaylistActive: boolean;
@@ -52,7 +50,7 @@ type PlaylistPanelProps = {
   isVideoDeletePending: boolean;
   mediaRootLocalPathByRootId: ReadonlyMap<string, string>;
   message: string;
-  modeFilteredVideoCount: number;
+  libraryVideoCount: number;
   pageGroupSegments: PlaylistGroupSegment[];
   playlistFilter: PlaylistFilter;
   playlistIndexById: Map<string, number>;
@@ -146,10 +144,8 @@ export function PlaylistPanel({
   versionPlaylistMetaByVideoId,
   versionRelationMembersByVideoId,
   favoriteVideoIds,
-  hasModeFilteredVideos,
+  hasLibraryVideos,
   hasVisibleVideos,
-  homeMediaMode,
-  homeMediaModeLabel,
   isCurrentVideoVisible,
   isDuplicatePlaylistActive,
   isVersionPlaylistActive,
@@ -160,7 +156,7 @@ export function PlaylistPanel({
   isVideoDeletePending,
   mediaRootLocalPathByRootId,
   message,
-  modeFilteredVideoCount,
+  libraryVideoCount,
   pageGroupSegments,
   playlistFilter,
   playlistIndexById,
@@ -301,7 +297,7 @@ export function PlaylistPanel({
       />
       <div className="playlist-header">
         <PlaylistTools
-          hasModeFilteredVideos={hasModeFilteredVideos}
+          hasLibraryVideos={hasLibraryVideos}
           hasVisibleVideos={hasVisibleVideos}
           isCurrentVideoVisible={isCurrentVideoVisible}
           isDuplicatePlaylistActive={isDuplicatePlaylistActive}
@@ -352,14 +348,13 @@ export function PlaylistPanel({
         versionPlaylistMetaByVideoId={versionPlaylistMetaByVideoId}
         versionRelationMembersByVideoId={versionRelationMembersByVideoId}
         favoriteVideoIds={favoriteVideoIds}
-        homeMediaModeLabel={homeMediaModeLabel}
         isDuplicatePlaylistActive={isDuplicatePlaylistActive}
         isRatingPlaylistActive={isRatingPlaylistActive}
         isSearchPending={isSearchPending}
         isVideoDeletePending={isVideoDeletePending}
         mediaRootLocalPathByRootId={mediaRootLocalPathByRootId}
         message={message}
-        modeFilteredVideoCount={modeFilteredVideoCount}
+        libraryVideoCount={libraryVideoCount}
         pageGroupSegments={pageGroupSegments}
         playlistIndexById={playlistIndexById}
         playlistRef={playlistRef}
@@ -368,7 +363,6 @@ export function PlaylistPanel({
         videoStats={videoStats}
         playlistScopeVideoCount={playlistScopeVideoCount}
         progressStore={progressStore}
-        showVideoMetadata={homeMediaMode === "special"}
         totalVideoCount={totalVideoCount}
         videoComments={videoComments}
         videoRatings={videoRatings}

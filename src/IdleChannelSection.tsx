@@ -10,7 +10,7 @@ import { formatCastEnhancementStatus } from "./casting/castEnhancementUi";
 import { describeIdleCastStage } from "./casting/castUiState";
 import "./idleChannel.css";
 
-export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenVideo, onUpgrade }: { controller: IdleChannelController; filmMeta: IdleFilmMeta | null; modeLabel: string; onOpenVideo: () => void; onUpgrade: () => void }) {
+export function IdleChannelSection({ controller: c, filmMeta, onOpenVideo, onUpgrade }: { controller: IdleChannelController; filmMeta: IdleFilmMeta | null; onOpenVideo: () => void; onUpgrade: () => void }) {
   const preparing = c.phase === "preparing" || c.phase === "preparePaused";
   const castStage = describeIdleCastStage(c.session);
   const source = c.current ? { manual: "人工高能 / 剪辑", signals: "信号分析", behavior: "回看行为", fallback: "预览" }[c.current.source] : "";
@@ -56,7 +56,7 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
   };
   return <section className="idle-channel" aria-label="挂机频道">
     <header className="idle-rail">
-      <div className="idle-heading"><Radio size={20} /><strong>挂机频道</strong><span>{modeLabel}</span></div>
+      <div className="idle-heading"><Radio size={20} /><strong>挂机频道</strong></div>
       <div className="idle-stats" aria-live="off">
         {/* 两个时长并排比较，必须同形：都用固定 H:MM:SS（formatTime 会在不足 1 小时时省略小时段）。 */}
         <span>本轮剩余 <b>{formatClock(c.remaining)}</b></span><span>已挂 <b>{formatClock(c.elapsed)}</b></span>
@@ -74,7 +74,7 @@ export function IdleChannelSection({ controller: c, filmMeta, modeLabel, onOpenV
           onSeeking={c.onSeeking} onSeeked={c.onSeeked} />
         {(c.session || c.castBusy) && <div className={`idle-empty is-cast-${castStage?.tone ?? "casting"}`}><Cast size={44} /><h2>{castStage?.title ?? "正在连接电视…"}</h2><p>{c.current.title}</p><p>{castStage?.detail ?? "正在把当前片段发送到电视。"}</p></div>}
       </> : <div className="idle-empty">
-        <Radio size={44} /><h2>{preparing ? (c.phase === "preparePaused" ? "准备已暂停" : "正在准备挂机频道") : c.phase === "error" ? "频道准备失败" : "当前模式还没有可用片段"}</h2>
+        <Radio size={44} /><h2>{preparing ? (c.phase === "preparePaused" ? "准备已暂停" : "正在准备挂机频道") : c.phase === "error" ? "频道准备失败" : "媒体库还没有可用片段"}</h2>
         {preparing && <><p>已检查 {c.progress.done} / {c.progress.total || "待统计"} 个候选 · 已收集 {c.progress.collected} 段（最多 {idleQueueTarget} 段）</p>{c.progress.total > 0 && <progress value={c.progress.done} max={c.progress.total} />}</>}
         <p>仅播放已有高能片段，队列播完后自动循环。</p>
       </div>}

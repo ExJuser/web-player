@@ -9,7 +9,6 @@ import { PlayerViewControls } from "./PlayerViewControls";
 import { SpecialStatsControl } from "./SpecialStatsControl";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 import { createPlaybackHistoryGradient } from "./playbackHistory";
-import type { HomeMediaMode } from "./playerUiState";
 import type { PlaybackHistory, PlaybackMode, SubtitleStylePreferences, VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
 
 type PlaybackSourceChoice = "compatible" | "original";
@@ -59,7 +58,6 @@ type PlayerControlBarProps = {
   hasSelectedSubtitle: boolean;
   holdPlaybackRate: number;
   holdRateOptions: Array<{ value: number; label: string }>;
-  homeMediaMode: HomeMediaMode;
   isAiPanelOpen: boolean;
   isCinemaMode: boolean;
   isCasting: boolean;
@@ -169,7 +167,6 @@ export function PlayerControlBar({
   hasSelectedSubtitle,
   holdPlaybackRate,
   holdRateOptions,
-  homeMediaMode,
   isAiPanelOpen,
   isCinemaMode,
   isCasting,
@@ -304,7 +301,7 @@ export function PlayerControlBar({
         isHighEnergyMarkDisabled={isHighEnergyMarkDisabled || !duration}
         isHighEnergyMarkPending={isHighEnergyMarkPending}
         highEnergyPendingStartTime={highEnergyPendingStartTime}
-        showEditSegmentControls={homeMediaMode === "special"}
+        showEditSegmentControls
         progressPercent={progressPercent}
         timelinePreview={timelinePreview}
         timelineRef={timelineRef}
@@ -378,7 +375,6 @@ export function PlayerControlBar({
             currentVideoRating={currentVideoRating}
             hasCurrentVideo={hasCurrentVideo}
             hasSelectedSubtitle={hasSelectedSubtitle}
-            homeMediaMode={homeMediaMode}
             isAiPanelOpen={isAiPanelOpen}
             isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
             canGenerateMontage={canGenerateMontage}
@@ -410,7 +406,7 @@ export function PlayerControlBar({
             isDocumentPictureInPicture={isDocumentPictureInPicture}
             isPrivacyMode={isPrivacyMode}
             normalizedVideoRotation={normalizedVideoRotation}
-            showStartFromHighEnergy={homeMediaMode === "special"}
+            showStartFromHighEnergy
             startFromHighEnergy={startFromHighEnergy}
             onRotateVideo={onRotateVideo}
             onToggleCinemaMode={onToggleCinemaMode}

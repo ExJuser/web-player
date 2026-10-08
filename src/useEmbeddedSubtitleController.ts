@@ -199,7 +199,7 @@ export function useEmbeddedSubtitleController({
     cachedEmbeddedSubtitleLookupKeysRef.current.add(lookupKey);
     void loadCachedEmbeddedSubtitlesForVideo(currentVideo, currentMediaRootId).catch((error) => {
       // 探测失败不能一直记着"这条已经查过"：否则切走再切回来也不会重试，
-      // 而特殊模式又没有内封字幕入口，用户唯一的出路变成整页刷新。
+      // 用户唯一的出路变成整页刷新。
       cachedEmbeddedSubtitleLookupKeysRef.current.delete(lookupKey);
       setMessage(
         `内封字幕探测失败：${error instanceof Error ? error.message : "请求失败"}`,

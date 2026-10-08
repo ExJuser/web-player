@@ -1397,7 +1397,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
       if (url.pathname === "/api/recommendations/feed" && request.method === "GET") {
         sendJson(response, 200, await recommendationFeed.getFeed({
-          mode: url.searchParams.get("mode"),
           cursor: url.searchParams.get("cursor"),
           limit: url.searchParams.get("limit"),
           seed: url.searchParams.get("seed"),
@@ -1420,7 +1419,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       }
 
       if (url.pathname === "/api/recommendations/status" && request.method === "GET") {
-        sendJson(response, 200, await recommendationFeed.getStatus({ mode: url.searchParams.get("mode") }));
+        sendJson(response, 200, await recommendationFeed.getStatus());
         return;
       }
 
@@ -1433,7 +1432,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       if (url.pathname === "/api/recommendations/analysis" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         const action = typeof payload?.action === "string" ? payload.action : "";
-        if (action === "upgrade") sendJson(response, 200, await recommendationFeed.startLibraryUpgrade({ mode: payload?.mode }));
+        if (action === "upgrade") sendJson(response, 200, await recommendationFeed.startLibraryUpgrade());
         else if (action === "pause") sendJson(response, 200, await recommendationFeed.pauseAnalyses());
         else if (action === "resume") sendJson(response, 200, await recommendationFeed.resumeAnalyses());
         else if (action === "cancel") sendJson(response, 200, await recommendationFeed.cancelAnalyses());

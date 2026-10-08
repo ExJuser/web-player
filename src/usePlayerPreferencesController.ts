@@ -1,20 +1,15 @@
 import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import type { AppTheme } from "./appBrowserUtils";
-import type { HomeMediaMode, PlaybackMode, PlayerPersistentSettings, PlayerPreferences, PlaylistSortMode, ShortcutMap, VideoItem } from "./playerTypes";
+import type { PlaybackMode, PlayerPersistentSettings, PlayerPreferences, PlaylistSortMode, ShortcutMap } from "./playerTypes";
 import { savePlayerPreference, savePlayerSetting } from "./playerStorage";
 
 type UsePlayerPreferencesControllerOptions = {
-  activateDuplicateDetectionForMode: (mode: HomeMediaMode, videos: VideoItem[]) => void;
-  duplicateDetectionAbortRef: MutableRefObject<AbortController | null>;
-  duplicateDetectionRunIdRef: MutableRefObject<number>;
   focusPlayer: () => void;
   playerPreferencesRef: MutableRefObject<PlayerPreferences>;
   playerSettingsRef: MutableRefObject<PlayerPersistentSettings>;
-  setHomeMediaMode: Dispatch<SetStateAction<HomeMediaMode>>;
   setHoldPlaybackRate: Dispatch<SetStateAction<number>>;
   setIsCinemaMode: Dispatch<SetStateAction<boolean>>;
-  setIsDuplicateDetectionRunning: Dispatch<SetStateAction<boolean>>;
   setIsPlaylistSortReversed: Dispatch<SetStateAction<boolean>>;
   setMessage: (message: string) => void;
   setPlaylistPage: Dispatch<SetStateAction<number>>;
@@ -27,20 +22,14 @@ type UsePlayerPreferencesControllerOptions = {
   setSubtitleStyle: Dispatch<SetStateAction<PlayerPreferences["subtitleStyle"]>>;
   setTheme: Dispatch<SetStateAction<AppTheme>>;
   theme: AppTheme;
-  videosRef: MutableRefObject<VideoItem[]>;
 };
 
 export function usePlayerPreferencesController({
-  activateDuplicateDetectionForMode,
-  duplicateDetectionAbortRef,
-  duplicateDetectionRunIdRef,
   focusPlayer,
   playerPreferencesRef,
   playerSettingsRef,
-  setHomeMediaMode,
   setHoldPlaybackRate,
   setIsCinemaMode,
-  setIsDuplicateDetectionRunning,
   setIsPlaylistSortReversed,
   setMessage,
   setPlaylistPage,
@@ -53,7 +42,6 @@ export function usePlayerPreferencesController({
   setSubtitleStyle,
   setTheme,
   theme,
-  videosRef,
 }: UsePlayerPreferencesControllerOptions) {
   const replacePlayerPreferences = useCallback((nextPreferences: PlayerPreferences) => {
     const previousPreferences = playerPreferencesRef.current;
@@ -65,7 +53,6 @@ export function usePlayerPreferencesController({
     setSeekStep(nextPreferences.seekStep);
     setHoldPlaybackRate(nextPreferences.holdPlaybackRate);
     setShortcuts(nextPreferences.shortcuts);
-    setHomeMediaMode(nextPreferences.homeMediaMode);
     setIsCinemaMode(nextPreferences.isCinemaMode);
     setStartFromHighEnergy(nextPreferences.startFromHighEnergy);
     setSubtitleStyle(nextPreferences.subtitleStyle);
@@ -78,7 +65,6 @@ export function usePlayerPreferencesController({
     });
   }, [
     playerPreferencesRef,
-    setHomeMediaMode,
     setHoldPlaybackRate,
     setIsCinemaMode,
     setIsPlaylistSortReversed,
@@ -137,28 +123,6 @@ export function usePlayerPreferencesController({
     });
   }, [playerPreferencesRef, replacePlayerPreferences]);
 
-  const updateHomeMediaMode = useCallback((nextMode: HomeMediaMode) => {
-    setPlaylistPage(1);
-    duplicateDetectionAbortRef.current?.abort();
-    duplicateDetectionAbortRef.current = null;
-    duplicateDetectionRunIdRef.current += 1;
-    setIsDuplicateDetectionRunning(false);
-    activateDuplicateDetectionForMode(nextMode, videosRef.current);
-    replacePlayerPreferences({
-      ...playerPreferencesRef.current,
-      homeMediaMode: nextMode,
-    });
-  }, [
-    activateDuplicateDetectionForMode,
-    duplicateDetectionAbortRef,
-    duplicateDetectionRunIdRef,
-    playerPreferencesRef,
-    replacePlayerPreferences,
-    setIsDuplicateDetectionRunning,
-    setPlaylistPage,
-    videosRef,
-  ]);
-
   const toggleStartFromHighEnergy = useCallback(() => {
     const nextValue = !playerPreferencesRef.current.startFromHighEnergy;
     replacePlayerPreferences({
@@ -198,7 +162,6 @@ export function usePlayerPreferencesController({
     togglePlaylistSortDirection,
     toggleStartFromHighEnergy,
     toggleTheme,
-    updateHomeMediaMode,
     updateHoldPlaybackRate,
     updatePlaybackMode,
     updatePlaylistPageSize,

@@ -56,7 +56,7 @@ export function DuplicateVideoSummaryCard({
           type="button"
           onClick={onRunDetection}
           disabled={isRunning || totalVideoCount < 2}
-          title={totalVideoCount < 2 ? "当前模式视频不足 2 个" : "手动检测重复或疑似重复视频"}
+          title={totalVideoCount < 2 ? "当前媒体库视频不足 2 个" : "手动检测重复或疑似重复视频"}
         >
           <Activity size={16} className={isRunning ? "spin-icon" : undefined} />
           {isRunning ? "检测中" : "检测重复视频"}

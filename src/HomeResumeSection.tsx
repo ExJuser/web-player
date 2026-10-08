@@ -13,7 +13,6 @@ import { generateResumeVideoThumbnail } from "./videoThumbnail";
 type HomeResumeSectionProps = {
   actionLabel: string;
   card: HomeVideoCard | null;
-  homeMediaModeLabel: string;
   isScanning: boolean;
   libraryId: string | null;
   title: string;
@@ -34,7 +33,6 @@ type ResumeThumbnailState = {
 export function HomeResumeSection({
   actionLabel,
   card,
-  homeMediaModeLabel,
   isScanning,
   libraryId,
   title,
@@ -201,10 +199,10 @@ export function HomeResumeSection({
       ) : (
         <div className="home-empty-state">
           <FolderOpen size={42} />
-          <h2>{videoCount ? `当前${homeMediaModeLabel}没有可播放视频` : "新增一个媒体库开始播放"}</h2>
+          <h2>{videoCount ? "当前媒体库没有可播放视频" : "新增一个媒体库开始播放"}</h2>
           <p>
             {videoCount
-              ? "请切换媒体模式，或确认对应媒体库已完成扫描。"
+              ? "请确认对应媒体库已完成扫描。"
               : "播放器会把你选择的目录加入全局媒体库，扫描视频、匹配字幕并保存观看进度。"}
           </p>
           {!videoCount ? (

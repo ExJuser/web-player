@@ -34,7 +34,7 @@ export function SpecialStatsControl({ disabled, stats, onRecordEmission }: Speci
   }, [isPinnedOpen]);
 
   return (
-    <div className="special-stats-control" aria-label="特殊模式统计">
+    <div className="special-stats-control" aria-label="影片统计">
       <button
         className="icon-button emission-launch-button"
         type="button"

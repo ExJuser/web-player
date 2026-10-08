@@ -20,20 +20,19 @@ import {
   type DuplicateNameSimilarityResponse,
 } from "./playerDuplicateRuntime";
 import type { PlayerDataStore, VideoItem } from "./playerTypes";
-import type { HomeMediaMode, RatingPlaylistMode } from "./playerUiState";
+import type { RatingPlaylistMode } from "./playerUiState";
 
 type UseDuplicateDetectionControllerOptions = {
   duplicateDetectionAbortRef: MutableRefObject<AbortController | null>;
   duplicateDetectionMessageRef: MutableRefObject<string>;
-  duplicateDetectionResultsByModeRef: MutableRefObject<PlayerDataStore["duplicateDetections"]>;
+  duplicateDetectionRef: MutableRefObject<PlayerDataStore["duplicateDetection"]>;
   duplicateDetectionResultScopeKeyRef: MutableRefObject<string>;
   duplicateDetectionRunIdRef: MutableRefObject<number>;
   duplicateFingerprintCacheRef: MutableRefObject<Map<string, DuplicateFingerprintCacheEntry>>;
   duplicateNameSimilarityCacheRef: MutableRefObject<Map<string, DuplicateNameSimilarityCacheEntry>>;
   duplicateVideoGroupsRef: MutableRefObject<DuplicateVideoGroup[]>;
-  homeMediaMode: HomeMediaMode;
+  libraryVideos: VideoItem[];
   localConfigRef: MutableRefObject<LocalConfig | null>;
-  modeFilteredVideos: VideoItem[];
   saveCurrentPlayerDataStore: (overrides?: Partial<PlayerDataStore>) => Promise<void>;
   setDuplicateDetectionMessage: Dispatch<SetStateAction<string>>;
   setDuplicateDetectionProgress: Dispatch<SetStateAction<DuplicateDetectionProgress | null>>;
@@ -48,15 +47,14 @@ type UseDuplicateDetectionControllerOptions = {
 export function useDuplicateDetectionController({
   duplicateDetectionAbortRef,
   duplicateDetectionMessageRef,
-  duplicateDetectionResultsByModeRef,
+  duplicateDetectionRef,
   duplicateDetectionResultScopeKeyRef,
   duplicateDetectionRunIdRef,
   duplicateFingerprintCacheRef,
   duplicateNameSimilarityCacheRef,
   duplicateVideoGroupsRef,
-  homeMediaMode,
+  libraryVideos,
   localConfigRef,
-  modeFilteredVideos,
   saveCurrentPlayerDataStore,
   setDuplicateDetectionMessage,
   setDuplicateDetectionProgress,
@@ -125,9 +123,8 @@ export function useDuplicateDetectionController({
     duplicateDetectionAbortRef.current = abortController;
     const runId = duplicateDetectionRunIdRef.current + 1;
     duplicateDetectionRunIdRef.current = runId;
-    const targetVideos = modeFilteredVideos;
-    const targetMode = homeMediaMode;
-    const targetScopeKey = createDuplicateDetectionScopeKey(targetMode, targetVideos);
+    const targetVideos = libraryVideos;
+    const targetScopeKey = createDuplicateDetectionScopeKey(targetVideos);
     const isAiConfigured = Boolean(localConfigRef.current?.ai.configured);
     let didAiEnhancementFail = false;
     let coverageNote = "";
@@ -141,12 +138,11 @@ export function useDuplicateDetectionController({
     setDuplicateDetectionMessage(
       targetVideos.length > 1
         ? `正在检测 ${targetVideos.length} 个视频的重复线索...`
-        : "当前模式视频不足 2 个，无需检测重复。",
+        : "当前媒体库视频不足 2 个，无需检测重复。",
     );
 
     try {
       const groups = await detectDuplicateVideosWithProgress(targetVideos, {
-        mode: targetMode,
         signal: abortController.signal,
         getContentFingerprint: getDuplicateFingerprint,
         getNameSimilarityScores: getDuplicateNameSimilarityScores,
@@ -176,11 +172,8 @@ export function useDuplicateDetectionController({
       const nextMessage = groups.length
         ? `检测完成，发现 ${groups.length} 组重复或疑似重复视频，可进入重复列表筛选删除${aiStatus}。${coverageSuffix}`
         : `本地检测完成，未发现重复或疑似重复视频${aiStatus}。${coverageSuffix}`;
-      const nextPersistedResult = createPersistedDuplicateDetectionResult(targetMode, groups, nextMessage, targetScopeKey);
-      const nextResultsByMode = { ...(duplicateDetectionResultsByModeRef.current ?? {}) };
-      if (nextPersistedResult) nextResultsByMode[targetMode] = nextPersistedResult;
-      else delete nextResultsByMode[targetMode];
-      duplicateDetectionResultsByModeRef.current = nextResultsByMode;
+      const nextPersistedResult = createPersistedDuplicateDetectionResult(groups, nextMessage, targetScopeKey);
+      duplicateDetectionRef.current = nextPersistedResult;
       duplicateVideoGroupsRef.current = groups;
       duplicateDetectionResultScopeKeyRef.current = targetScopeKey;
       duplicateDetectionMessageRef.current = nextMessage;
@@ -191,8 +184,7 @@ export function useDuplicateDetectionController({
       setRatingPlaylistMode(null);
       setDuplicateDetectionMessage(nextMessage);
       void saveCurrentPlayerDataStore({
-        duplicateDetection: null,
-        duplicateDetections: duplicateDetectionResultsByModeRef.current,
+        duplicateDetection: nextPersistedResult,
       }).catch(() => undefined);
     } catch (error) {
       if (duplicateDetectionRunIdRef.current !== runId) return;
@@ -211,15 +203,14 @@ export function useDuplicateDetectionController({
   }, [
     duplicateDetectionAbortRef,
     duplicateDetectionMessageRef,
-    duplicateDetectionResultsByModeRef,
+    duplicateDetectionRef,
     duplicateDetectionResultScopeKeyRef,
     duplicateDetectionRunIdRef,
     duplicateVideoGroupsRef,
     getDuplicateFingerprint,
     getDuplicateNameSimilarityScores,
-    homeMediaMode,
+    libraryVideos,
     localConfigRef,
-    modeFilteredVideos,
     saveCurrentPlayerDataStore,
     setDuplicateDetectionMessage,
     setDuplicateDetectionProgress,

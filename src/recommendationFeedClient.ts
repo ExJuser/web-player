@@ -1,5 +1,4 @@
 import { fetchLocalJson } from "./localApiClient";
-import type { HomeMediaMode } from "./playerTypes";
 import { normalizeTagKey } from "./tagUtils";
 
 export type RecommendationFeedSeriesItem = {
@@ -59,7 +58,7 @@ export type RecommendationOpenVideo = {
  * - 全库升级是几百部影片的长尾任务，必须由用户显式发起，可暂停/继续/取消，播放中自动让路。
  */
 export type RecommendationAnalysisState = {
-  /** 已按当前分析器口径产出片段池的影片数（当前媒体模式内）。 */
+  /** 已按当前分析器口径产出片段池的影片数（媒体库内）。 */
   analyzed: number;
   /** 还需要（重新）分析才能拿到片段池的影片数，含从未分析过的影片。 */
   outdated: number;
@@ -75,12 +74,11 @@ export type RecommendationAnalysisState = {
   /** 非空表示正在给播放或其他后台任务让路，界面必须说明原因，否则看起来像卡住了。 */
   yieldReason: "" | "playback" | "other-task" | "cast-enhancement";
   /** 正在进行的全库升级；没有显式发起过（或已跑完/取消）时为 null。 */
-  upgrade: { mode: HomeMediaMode; total: number; done: number; startedAt: number } | null;
+  upgrade: { total: number; done: number; startedAt: number } | null;
 };
 
 export type RecommendationFeedResponse = {
   version: number;
-  mode: HomeMediaMode;
   items: RecommendationFeedItem[];
   nextCursor: string | null;
   analysis: RecommendationAnalysisState;
@@ -88,8 +86,8 @@ export type RecommendationFeedResponse = {
 
 export type RecommendationAnalysisAction = "upgrade" | "pause" | "resume" | "cancel";
 
-export function loadRecommendationFeed(mode: HomeMediaMode, cursor?: string | null, sessionSeed?: string) {
-  const params = new URLSearchParams({ mode, limit: "8" });
+export function loadRecommendationFeed(cursor?: string | null, sessionSeed?: string) {
+  const params = new URLSearchParams({ limit: "8" });
   if (cursor) params.set("cursor", cursor);
   if (sessionSeed) params.set("seed", sessionSeed);
   return fetchLocalJson<RecommendationFeedResponse>(`/api/recommendations/feed?${params}`);
@@ -113,22 +111,21 @@ export function stripHiddenFeedTags(
   });
 }
 
-export function loadRecommendationFeedStatus(mode?: HomeMediaMode) {
-  const query = mode ? `?mode=${encodeURIComponent(mode)}` : "";
-  return fetchLocalJson<RecommendationAnalysisState>(`/api/recommendations/status${query}`);
+export function loadRecommendationFeedStatus() {
+  return fetchLocalJson<RecommendationAnalysisState>("/api/recommendations/status");
 }
 
 /**
  * 显式控制刷片分析：
- * - upgrade：按当前媒体模式建立全库升级列表并开始分析；
+ * - upgrade：建立全库升级列表并开始分析；
  * - pause/resume：中断/继续正在跑的探针，队列原地保留；
  * - cancel：丢掉队列与升级列表（这些影片之后要重新发起升级才会被分析）。
  * 返回控制后的最新状态，客户端据此直接刷新界面，不必等下一次轮询。
  */
-export function controlRecommendationAnalysis(action: RecommendationAnalysisAction, mode?: HomeMediaMode) {
+export function controlRecommendationAnalysis(action: RecommendationAnalysisAction) {
   return fetchLocalJson<RecommendationAnalysisState>("/api/recommendations/analysis", {
     method: "POST",
-    body: JSON.stringify({ action, ...(mode ? { mode } : {}) }),
+    body: JSON.stringify({ action }),
   });
 }
 

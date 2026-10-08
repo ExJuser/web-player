@@ -48,26 +48,11 @@ function isValidActivityDate(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
-function normalizeDuplicateDetections(store) {
-  const detections = {};
-  for (const mode of ["all", "anime", "special"]) {
-    const result = asObject(store.duplicateDetections)[mode];
-    if (result && typeof result === "object" && !Array.isArray(result) && Array.isArray(result.pairs)) {
-      detections[mode] = { ...result, mode };
-    }
-  }
-
-  const legacy = store.duplicateDetection;
-  if (legacy && typeof legacy === "object" && !Array.isArray(legacy) && Array.isArray(legacy.pairs)) {
-    const mode = ["all", "anime", "special"].includes(legacy.mode)
-      ? legacy.mode
-      : typeof legacy.scopeKey === "string" && ["all", "anime", "special"].includes(legacy.scopeKey.split("\n")[0])
-        ? legacy.scopeKey.split("\n")[0]
-        : null;
-    if (mode && !detections[mode]) detections[mode] = { ...legacy, mode };
-  }
-
-  return detections;
+/** 只接受"这一份"重复检测结果；没有 pair 的结果写 null，便于读取端区分"没检测过"。 */
+function normalizeDuplicateDetection(store) {
+  const result = store?.duplicateDetection;
+  if (!result || typeof result !== "object" || Array.isArray(result) || !Array.isArray(result.pairs)) return null;
+  return result.pairs.length ? result : null;
 }
 
 function allRows(statement, ...params) {
@@ -839,7 +824,7 @@ export class LocalDataSqliteStore {
     this.replaceEmbeddedSubtitlesField(libraryId, store.embeddedSubtitles);
     this.replacePlayerPreferencesField(libraryId, store.preferences);
     this.replacePlayerSettingsField(libraryId, store.settings);
-    this.replaceDuplicateDetectionsField(libraryId, store);
+    this.replaceDuplicateDetectionField(libraryId, store);
   }
 
   // 按字段整表替换。每个方法只删/写自己对应的表，供全量保存与增量 PATCH 复用；
@@ -1120,10 +1105,10 @@ export class LocalDataSqliteStore {
       .run(libraryId, stringifyJson(settings ?? {}), now());
   }
 
-  replaceDuplicateDetectionsField(libraryId, store) {
+  replaceDuplicateDetectionField(libraryId, store) {
     this.db
       .prepare("INSERT INTO duplicate_detections (library_id, detections_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(library_id) DO UPDATE SET detections_json = excluded.detections_json, updated_at = excluded.updated_at")
-      .run(libraryId, stringifyJson(normalizeDuplicateDetections(store)), now());
+      .run(libraryId, stringifyJson(normalizeDuplicateDetection(store)), now());
   }
 
   // view 为 "startup" | "deferred" 时只查询对应视图需要的表，
@@ -1333,8 +1318,7 @@ export class LocalDataSqliteStore {
         videoHighlights,
         videoEditSegments,
         embeddedSubtitles,
-        duplicateDetection: null,
-        duplicateDetections: parseJson(this.db.prepare("SELECT detections_json FROM duplicate_detections WHERE library_id = ?").get(libraryId)?.detections_json, {}),
+        duplicateDetection: parseJson(this.db.prepare("SELECT detections_json FROM duplicate_detections WHERE library_id = ?").get(libraryId)?.detections_json, null),
       } : {}),
     };
   }
@@ -1414,12 +1398,8 @@ export class LocalDataSqliteStore {
         this.replacePlayerSettingsField(libraryId, normalizedPatch.settings);
         delete normalizedPatch.settings;
       }
-      if (Object.hasOwn(normalizedPatch, "duplicateDetections")) {
-        this.replaceDuplicateDetectionsField(libraryId, { duplicateDetections: normalizedPatch.duplicateDetections });
-        delete normalizedPatch.duplicateDetections;
-        delete normalizedPatch.duplicateDetection;
-      } else if (Object.hasOwn(normalizedPatch, "duplicateDetection")) {
-        this.replaceDuplicateDetectionsField(libraryId, { duplicateDetection: normalizedPatch.duplicateDetection });
+      if (Object.hasOwn(normalizedPatch, "duplicateDetection")) {
+        this.replaceDuplicateDetectionField(libraryId, { duplicateDetection: normalizedPatch.duplicateDetection });
         delete normalizedPatch.duplicateDetection;
       }
     });

@@ -48,7 +48,6 @@ export function normalizeCommandIntentContext(source) {
     .slice(0, 20);
   return {
     view: typeof source2.view === "string" ? source2.view.trim().slice(0, 40) : "",
-    mediaMode: typeof source2.mediaMode === "string" ? source2.mediaMode.trim().slice(0, 40) : "",
     videoTitle: typeof source2.videoTitle === "string" ? source2.videoTitle.trim().slice(0, 200) : "",
     isFavorite: source2.isFavorite === true,
     tags,
@@ -73,7 +72,6 @@ export function buildCommandIntentMessages(query, candidates, context = {}) {
 
   const contextLines = [];
   if (context.view) contextLines.push(`当前视图：${context.view}`);
-  if (context.mediaMode) contextLines.push(`当前媒体模式：${context.mediaMode}`);
   if (context.videoTitle) contextLines.push(`当前影片：${context.videoTitle}`);
   if (context.videoTitle) contextLines.push(`当前影片已收藏：${context.isFavorite ? "是" : "否"}`);
   if (context.tags?.length) contextLines.push(`当前影片标签：${context.tags.join("、")}`);

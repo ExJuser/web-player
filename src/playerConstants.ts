@@ -103,7 +103,6 @@ export const defaultPlayerPreferences: PlayerPreferences = {
   seekStep: 15,
   holdPlaybackRate: 4,
   shortcuts: defaultShortcuts,
-  homeMediaMode: "anime",
   isCinemaMode: false,
   startFromHighEnergy: false,
   subtitleStyle: {

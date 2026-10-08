@@ -2,12 +2,11 @@
  * 首页侧边条卡片排序记忆。
  *
  * 卡片 key 是稳定的身份标识（与数据持久化规则一致：不用 label 这类可重复的显示文本做身份），
- * 用户拖拽或键盘调整后的顺序以 key 数组形式存于 localStorage，跨模式共享：
+ * 用户拖拽或键盘调整后的顺序以 key 数组形式存于 localStorage：
  * 条件卡片在 order 中保留位置，出现时按其顺序插入。
  */
 
 export const HOME_SIDE_CARD_KEYS = [
-  "mode",
   "mediaLibrary",
   "downloads",
   "libraryStats",

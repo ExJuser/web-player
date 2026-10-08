@@ -4,10 +4,10 @@ import type { SpecialInsightTab, SpecialModeVideoInsight } from "./specialInsigh
 
 export function createPrimaryHomeLabels(input: {
   primaryResumeCard: HomeVideoCard | null;
-  modeFilteredVideoCount: number;
+  playlistVideoCount: number;
 }) {
   return {
-    title: input.primaryResumeCard ? "继续观看" : input.modeFilteredVideoCount ? "开始观看" : "准备播放",
+    title: input.primaryResumeCard ? "继续观看" : input.playlistVideoCount ? "开始观看" : "准备播放",
     action: input.primaryResumeCard ? "继续播放" : "播放第一个视频",
   };
 }

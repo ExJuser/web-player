@@ -26,7 +26,7 @@ test("所有标签展示入口都收到隐藏清单", () => {
   assert.equal(appSource.match(/hiddenTagKeys=\{hiddenVideoTagKeys\}/g)?.length, 2);
   assert.match(
     appSource,
-    /useIdleChannelController\(isIdleVisible && !castController\.isActive, homeMediaMode, showHomeView, shortcuts, hiddenVideoTagKeys\)/,
+    /useIdleChannelController\(isIdleVisible && !castController\.isActive, showHomeView, shortcuts, hiddenVideoTagKeys\)/,
   );
 });
 

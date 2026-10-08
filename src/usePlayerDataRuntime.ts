@@ -27,7 +27,7 @@ import type {
   VideoTagStore,
   WatchActivityStore,
 } from "./playerTypes";
-import { createPersistedEmbeddedSubtitles, type HomeMediaMode } from "./playerUiState";
+import { createPersistedEmbeddedSubtitles } from "./playerUiState";
 
 export function usePlayerDataRuntime(initialVolume: number) {
   const directoryRef = useRef<FileSystemDirectoryHandle | null>(null);
@@ -55,7 +55,7 @@ export function usePlayerDataRuntime(initialVolume: number) {
   const tagMergeDecisionsRef = useRef<TagMergeDecisionStore>({});
   const videosRef = useRef<VideoItem[]>([]);
   const subtitlesRef = useRef<SubtitleItem[]>([]);
-  const duplicateDetectionResultsByModeRef = useRef<PlayerDataStore["duplicateDetections"]>({});
+  const duplicateDetectionRef = useRef<PlayerDataStore["duplicateDetection"]>(null);
 
   const buildPlayerDataStore = useCallback(
     (overrides?: Partial<PlayerDataStore>): PlayerDataStore => ({
@@ -76,8 +76,7 @@ export function usePlayerDataRuntime(initialVolume: number) {
       embeddedSubtitles: createPersistedEmbeddedSubtitles(subtitlesRef.current),
       preferences: playerPreferencesRef.current,
       settings: playerSettingsRef.current,
-      duplicateDetection: null,
-      duplicateDetections: duplicateDetectionResultsByModeRef.current,
+      duplicateDetection: duplicateDetectionRef.current,
       metadata: libraryMetadataRef.current,
       ...overrides,
     }),
@@ -100,7 +99,7 @@ export function usePlayerDataRuntime(initialVolume: number) {
     actorTagDefinitionsRef,
     buildPlayerDataStore,
     directoryRef,
-    duplicateDetectionResultsByModeRef,
+    duplicateDetectionRef,
     favoriteVideoIdsRef,
     hasLoadedPlayerDataStoreRef,
     libraryIdRef,
@@ -126,12 +125,11 @@ export function usePlayerDataRuntime(initialVolume: number) {
 type UseApplyPlayerDataStoreOptions = {
   actorProfilesRef: MutableRefObject<ActorProfileStore>;
   actorTagDefinitionsRef: MutableRefObject<ActorTagDefinitionStore>;
-  activateDuplicateDetectionForMode: (
-    mode: HomeMediaMode,
+  activateDuplicateDetectionResult: (
     videos: VideoItem[],
-    resultsByMode: PlayerDataStore["duplicateDetections"],
+    result: PlayerDataStore["duplicateDetection"],
   ) => void;
-  duplicateDetectionResultsByModeRef: MutableRefObject<PlayerDataStore["duplicateDetections"]>;
+  duplicateDetectionRef: MutableRefObject<PlayerDataStore["duplicateDetection"]>;
   favoriteVideoIdsRef: MutableRefObject<Set<string>>;
   hasLoadedPlayerDataStoreRef: MutableRefObject<boolean>;
   libraryMetadataRef: MutableRefObject<PlayerDataStore["metadata"] | undefined>;
@@ -143,7 +141,6 @@ type UseApplyPlayerDataStoreOptions = {
   setFavoriteVideoIds: Dispatch<SetStateAction<Set<string>>>;
   /** 已隐藏（软删除）的影片标签：随偏好一起加载，标签管理里改名/隐藏/恢复都写它。 */
   setHiddenVideoTags: Dispatch<SetStateAction<HiddenVideoTag[]>>;
-  setHomeMediaMode: Dispatch<SetStateAction<HomeMediaMode>>;
   setHoldPlaybackRate: Dispatch<SetStateAction<number>>;
   setIsCinemaMode: Dispatch<SetStateAction<boolean>>;
   setIsPlaylistSortReversed: Dispatch<SetStateAction<boolean>>;
@@ -184,8 +181,8 @@ type UseApplyPlayerDataStoreOptions = {
 export function useApplyPlayerDataStore({
   actorProfilesRef,
   actorTagDefinitionsRef,
-  activateDuplicateDetectionForMode,
-  duplicateDetectionResultsByModeRef,
+  activateDuplicateDetectionResult,
+  duplicateDetectionRef,
   favoriteVideoIdsRef,
   hasLoadedPlayerDataStoreRef,
   libraryMetadataRef,
@@ -196,7 +193,6 @@ export function useApplyPlayerDataStore({
   setActorTagDefinitions,
   setFavoriteVideoIds,
   setHiddenVideoTags,
-  setHomeMediaMode,
   setHoldPlaybackRate,
   setIsCinemaMode,
   setIsPlaylistSortReversed,
@@ -251,7 +247,7 @@ export function useApplyPlayerDataStore({
     videoEditSegmentsRef.current = nextDataStore.videoEditSegments;
     tagMergeDecisionsRef.current = nextDataStore.tagMergeDecisions;
     libraryMetadataRef.current = nextDataStore.metadata;
-    duplicateDetectionResultsByModeRef.current = nextDataStore.duplicateDetections ?? {};
+    duplicateDetectionRef.current = nextDataStore.duplicateDetection ?? null;
     setProgressStore(nextDataStore.progress);
     setPlaylistSortMode(nextDataStore.preferences.playlistSortMode);
     setIsPlaylistSortReversed(nextDataStore.preferences.isPlaylistSortReversed);
@@ -261,7 +257,6 @@ export function useApplyPlayerDataStore({
     setHoldPlaybackRate(nextDataStore.preferences.holdPlaybackRate);
     if (!preservePlaylistPageRef?.current) setPlaylistPage(1);
     setShortcuts(nextDataStore.preferences.shortcuts);
-    setHomeMediaMode(nextDataStore.preferences.homeMediaMode);
     setIsCinemaMode(nextDataStore.preferences.isCinemaMode);
     setStartFromHighEnergy(nextDataStore.preferences.startFromHighEnergy);
     setSubtitleStyle(nextDataStore.preferences.subtitleStyle);
@@ -284,12 +279,12 @@ export function useApplyPlayerDataStore({
     setVideoEditSegments(nextDataStore.videoEditSegments);
     setWatchActivityRevision((revision) => revision + 1);
     setTagMergeDecisions(nextDataStore.tagMergeDecisions);
-    activateDuplicateDetectionForMode(nextDataStore.preferences.homeMediaMode, videosRef.current, nextDataStore.duplicateDetections);
+    activateDuplicateDetectionResult(videosRef.current, nextDataStore.duplicateDetection ?? null);
   }, [
     actorProfilesRef,
     actorTagDefinitionsRef,
-    activateDuplicateDetectionForMode,
-    duplicateDetectionResultsByModeRef,
+    activateDuplicateDetectionResult,
+    duplicateDetectionRef,
     favoriteVideoIdsRef,
     hasLoadedPlayerDataStoreRef,
     libraryMetadataRef,
@@ -300,7 +295,6 @@ export function useApplyPlayerDataStore({
     setActorTagDefinitions,
     setFavoriteVideoIds,
     setHiddenVideoTags,
-    setHomeMediaMode,
     setHoldPlaybackRate,
     setIsCinemaMode,
     setIsPlaylistSortReversed,

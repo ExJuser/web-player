@@ -1,5 +1,4 @@
 import type {
-  HomeMediaMode,
   PlayerDataStore,
   VideoItem,
 } from "./playerTypes";
@@ -26,10 +25,9 @@ export type DuplicateNameSimilarityResponse = {
 };
 
 export function createPersistedDuplicateDetectionResult(
-  mode: HomeMediaMode,
   groups: DuplicateVideoGroup[],
   message?: string,
-  scopeKey: string = mode,
+  scopeKey?: string,
 ): PlayerDataStore["duplicateDetection"] {
   const pairsByKey = new Map<string, DuplicateVideoGroup["pairs"][number]>();
   groups.forEach((group) => {
@@ -54,7 +52,6 @@ export function createPersistedDuplicateDetectionResult(
   }));
   if (!pairs.length) return null;
   return {
-    mode,
     scopeKey,
     pairs,
     updatedAt: Date.now(),
@@ -62,24 +59,18 @@ export function createPersistedDuplicateDetectionResult(
   };
 }
 
-export function pruneDuplicateDetectionsForVideos(
-  resultsByMode: PlayerDataStore["duplicateDetections"],
+export function pruneDuplicateDetectionResult(
+  result: PlayerDataStore["duplicateDetection"],
   videos: VideoItem[],
-): NonNullable<PlayerDataStore["duplicateDetections"]> {
+): PlayerDataStore["duplicateDetection"] {
   const videoIds = new Set(videos.map((video) => video.id));
-  const nextResultsByMode: PlayerDataStore["duplicateDetections"] = {};
-  (["anime", "special"] as const).forEach((mode) => {
-    const result = resultsByMode?.[mode];
-    const pairs = result?.pairs.filter((pair) => videoIds.has(pair.aId) && videoIds.has(pair.bId)) ?? [];
-    if (result && pairs.length) {
-      nextResultsByMode[mode] = {
-        ...result,
-        pairs,
-        updatedAt: Date.now(),
-      };
-    }
-  });
-  return nextResultsByMode;
+  const pairs = result?.pairs.filter((pair) => videoIds.has(pair.aId) && videoIds.has(pair.bId)) ?? [];
+  if (!result || !pairs.length) return null;
+  return {
+    ...result,
+    pairs,
+    updatedAt: Date.now(),
+  };
 }
 
 export function createDuplicateFingerprintCacheKey(video: VideoItem) {

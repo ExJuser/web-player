@@ -14,7 +14,6 @@ type LibraryStats = {
 };
 
 type HomeLibraryStatsCardProps = {
-  homeMediaModeLabel: string;
   stats: LibraryStats;
   formatDuration: (seconds: number) => string;
   formatFileSize: (bytes: number) => string;
@@ -22,7 +21,6 @@ type HomeLibraryStatsCardProps = {
 };
 
 export function HomeLibraryStatsCard({
-  homeMediaModeLabel,
   stats,
   formatDuration,
   formatFileSize,
@@ -44,7 +42,6 @@ export function HomeLibraryStatsCard({
             <p>{stats.latestAddedAt ? `最近入库 ${formatModifiedTime(stats.latestAddedAt)}` : "暂无入库时间"}</p>
           </div>
         </div>
-        <span className="home-library-stats-mode">{homeMediaModeLabel}</span>
       </div>
 
       <div className="home-library-stats-total">

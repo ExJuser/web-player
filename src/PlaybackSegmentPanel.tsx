@@ -96,7 +96,7 @@ export function PlaybackSegmentPanel({
     <section className="playback-segment-panel" role="tabpanel" aria-label="片段列表">
       <div className="playback-segment-heading">
         <div className="playback-segment-heading-copy">
-          <span>特殊模式媒体库</span>
+          <span>媒体库片段</span>
           <strong>全库片段连播</strong>
         </div>
         {isActive ? (
@@ -217,7 +217,7 @@ export function PlaybackSegmentPanel({
           })}
         </div>
       ) : (
-        <div className="playback-segment-empty">特殊模式媒体库还没有可播放片段。</div>
+        <div className="playback-segment-empty">媒体库还没有可播放片段。</div>
       )}
 
       <PlaylistPagination

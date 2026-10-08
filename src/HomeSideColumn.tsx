@@ -9,7 +9,6 @@ import { BackgroundTasksCard } from "./BackgroundTasksCard";
 import { hasBackgroundTasksCardContent } from "./backgroundTasksSummary";
 import { HomeLibraryStatsCard } from "./HomeLibraryStatsCard";
 import { HomeMediaLibraryCard } from "./HomeMediaLibraryCard";
-import { HomeModeCard } from "./HomeModeCard";
 import { HomeRecentAddsCard } from "./HomeRecentAddsCard";
 import { HomeTagStats } from "./HomeTagStats";
 import { VideoVersionSummaryCard } from "./VideoVersionSummaryCard";
@@ -25,7 +24,6 @@ type HomeSideColumnProps = {
   duplicateSummary: ComponentProps<typeof DuplicateVideoSummaryCard> | null;
   mediaLibrary: ComponentProps<typeof HomeMediaLibraryCard>;
   downloads: ComponentProps<typeof BackgroundTasksCard>;
-  mode: ComponentProps<typeof HomeModeCard>;
   recentAdds: ComponentProps<typeof HomeRecentAddsCard> | null;
   tagStats: ComponentProps<typeof HomeTagStats> | null;
   videoVersions: ComponentProps<typeof VideoVersionSummaryCard> | null;
@@ -52,7 +50,6 @@ export function HomeSideColumn({
   duplicateSummary,
   mediaLibrary,
   downloads,
-  mode,
   recentAdds,
   tagStats,
   videoVersions,
@@ -69,7 +66,6 @@ export function HomeSideColumn({
   const cardRefs = useRef(new Map<HomeSideCardKey, HTMLDivElement>());
 
   const entries: SideCardEntry[] = [];
-  entries.push({ key: "mode", label: "媒体模式", node: <HomeModeCard {...mode} /> });
   entries.push({ key: "mediaLibrary", label: "媒体库", node: <HomeMediaLibraryCard {...mediaLibrary} /> });
   // 显示门槛与卡片的行数口径同源（见 backgroundTasksSummary）：投屏清单读取失败、
   // 只有画中画在跑这类"内容很少但必须看得见"的状态不能各写一份判断，否则首页会漏掉整张卡。

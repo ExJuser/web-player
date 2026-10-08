@@ -1,10 +1,9 @@
 import type { PlaylistSearchMatch } from "./playerPlaylistSearch";
-import type { HomeMediaMode, VideoItem } from "./playerTypes";
+import type { VideoItem } from "./playerTypes";
 
 export const VIDEO_SEARCH_PAGE_SIZE = 8;
 
 export type VideoSearchScope = {
-  key: HomeMediaMode;
   label: string;
   totalCount: number;
 };
@@ -29,11 +28,10 @@ export type VideoSearchResultViewModel = {
 };
 
 export function createVideoSearchScope(
-  mode: HomeMediaMode,
   label: string,
   videos: readonly VideoItem[],
 ): VideoSearchScope {
-  return { key: mode, label, totalCount: videos.length };
+  return { label, totalCount: videos.length };
 }
 
 export function createVideoSearchPagination(total: number, page: number, pageSize: number = VIDEO_SEARCH_PAGE_SIZE): VideoSearchPagination {

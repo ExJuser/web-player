@@ -449,8 +449,6 @@ export type DuplicateDetectionCoverage = {
   fingerprintedVideos: number;
   /** 抽样指纹完全一致的对数。 */
   fingerprintMatchedPairs: number;
-  /** 因“追番不同集”被忽略的候选对数。 */
-  animeEpisodeSkippedPairs: number;
   /** 检测是否因上限而未能覆盖全部候选。 */
   truncated: boolean;
 };
@@ -495,13 +493,7 @@ export type DuplicateNameSimilarityPair = {
   localScore: number;
 };
 
-export type DuplicateDetectionMode = "anime" | "special";
-
-export type DuplicateDetectionContext = {
-  mode?: DuplicateDetectionMode;
-};
-
-export type DuplicateDetectionOptions = DuplicateDetectionContext & {
+export type DuplicateDetectionOptions = {
   yieldEveryPairs?: number;
   signal?: AbortSignal;
   onProgress?: (progress: DuplicateDetectionProgress) => void;
@@ -534,20 +526,9 @@ const duplicateUnverifiedReason = "元数据高度重合但内容指纹未验证
 const duplicateRenamedCandidateReason = "大小一致但名称不同";
 /** 仅用于内部判断、不展示给用户的候选原因。 */
 const duplicateInternalReasons = new Set<string>([duplicateDifferentNameReason, duplicateRenamedCandidateReason]);
-/** 已确认季号且集数不同时，指纹一致也不再视为重复。 */
-const duplicateAnimeEpisodeSkipReason = "追番不同集";
 
 const duplicateNoisePattern =
   /\b(?:copy|copied|backup|web|web-dl|webrip|bluray|bdrip|hdrip|x264|x265|h264|h265|hevc|avc|aac|flac|opus|1080p|720p|2160p|4k|8k)\b/gi;
-/** S01E02 / 第 2 季 / Season 2 / 2nd Season 等季号写法。 */
-const animeSeasonPattern =
-  /\b(?:s|season\s*)0*(\d{1,2})(?:\s*e\s*\d{1,4})?\b|第\s*0*(\d{1,2})\s*[季部]|(\d{1,2})\s*(?:st|nd|rd|th)\s*season/gi;
-/**
- * 集数解析：优先 SxxExx / 第 N 集，其次方括号成组编号（[01][1080p]），最后回退到行尾裸编号。
- * 注意方括号编号必须显式允许后续再跟方括号组，否则常见番剧命名无法解析。
- */
-const animeEpisodePattern =
-  /\b(?:s\d{1,2}\s*[ex]|ep(?:isode)?|e)\s*0*(\d{1,4})(?:v\d)?\b|第\s*0*(\d{1,4})\s*[集话話]|[\[\(【（]\s*0*(\d{1,4})(?:v\d)?\s*[\]\)】）]|(?:^|[\s._-])0*(\d{1,4})(?:\s*(?:v\d|end|fin))?(?=\s*(?:[\[\(【（][^\]\)】）]*[\]\)】）]|\.[^.]+)?\s*$)/i;
 
 function normalizeDuplicateName(value: string) {
   return value
@@ -578,69 +559,6 @@ function getDuplicateNameTokens(value: string) {
 
 function isWeakDuplicateName(tokens: string[]) {
   return tokens.length === 1 && /^\d{1,3}$/.test(tokens[0]);
-}
-
-function readAnimeSeason(value: string) {
-  animeSeasonPattern.lastIndex = 0;
-  const match = animeSeasonPattern.exec(value);
-  if (!match) return null;
-  const season = Number.parseInt(match[1] ?? match[2] ?? match[3] ?? "", 10);
-  return Number.isFinite(season) && season > 0 ? season : null;
-}
-
-function stripAnimeIdentityTokens(value: string) {
-  return value
-    .replace(/\b(?:s\d{1,2}\s*[ex]|season\s*\d{1,2}|ep(?:isode)?|e)\s*\d{1,4}\b/gi, " ")
-    .replace(/第\s*\d{1,4}\s*[集话話季部]/g, " ")
-    .replace(/\b\d{1,2}\s*(?:st|nd|rd|th)\s*season\b/gi, " ")
-    .replace(/(?:^| )\d{1,4}(?: |$)/g, " ")
-    .replace(/\b(?:copy|copied)\b/gi, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function getAnimeDuplicateInfo(video: VideoItem) {
-  const fileName = (video.name || video.relativePath || "").split(/[\\/]/).at(-1) ?? "";
-  const source = `${video.relativePath || ""}/${fileName}`.normalize("NFKC");
-  const episodeMatch =
-    fileName.match(animeEpisodePattern) ??
-    source.match(animeEpisodePattern) ??
-    fileName.match(/(\d{1,4})/);
-  const episode = episodeMatch
-    ? Number.parseInt(episodeMatch[1] ?? episodeMatch[2] ?? episodeMatch[3] ?? episodeMatch[4] ?? "", 10)
-    : null;
-  const season = readAnimeSeason(fileName) ?? readAnimeSeason(source);
-  const seriesName = stripAnimeIdentityTokens(normalizeDuplicateName(fileName || video.relativePath));
-
-  return {
-    episode: Number.isFinite(episode as number) ? (episode as number) : null,
-    season,
-    seriesName,
-  };
-}
-
-function getAnimeSeriesIdentity(info: ReturnType<typeof getAnimeDuplicateInfo>) {
-  if (!info.seriesName) return "";
-  return info.season === null ? info.seriesName : `${info.seriesName}#s${info.season}`;
-}
-
-/**
- * 只有“作品身份（含季号）+ 集数”都能确认、且集数确实不同时，才认为两集不同。
- * 季号并入身份：S01E01 与 S02E01 身份不同，不会被误判成同一集。
- */
-function isAnimeDifferentEpisodePair(a: VideoItem, b: VideoItem, context?: DuplicateDetectionContext) {
-  if (context?.mode !== "anime") return false;
-  const aInfo = getAnimeDuplicateInfo(a);
-  const bInfo = getAnimeDuplicateInfo(b);
-  const aIdentity = getAnimeSeriesIdentity(aInfo);
-  const bIdentity = getAnimeSeriesIdentity(bInfo);
-  return Boolean(
-    aIdentity &&
-      aIdentity === bIdentity &&
-      aInfo.episode !== null &&
-      bInfo.episode !== null &&
-      aInfo.episode !== bInfo.episode,
-  );
 }
 
 function getDuplicateNameScore(a: VideoItem, b: VideoItem) {
@@ -683,11 +601,7 @@ function getDuplicateNameScore(a: VideoItem, b: VideoItem) {
   return { score: 0, reasons };
 }
 
-function scoreDuplicatePair(a: VideoItem, b: VideoItem, context?: DuplicateDetectionContext) {
-  if (isAnimeDifferentEpisodePair(a, b, context)) {
-    return { score: 0, reasons: [duplicateAnimeEpisodeSkipReason] };
-  }
-
+function scoreDuplicatePair(a: VideoItem, b: VideoItem) {
   const reasons: string[] = [];
   let score = 0;
 
@@ -927,7 +841,7 @@ function hasDuplicateContentFingerprintEvidence(pair: DuplicateVideoPair) {
  * 元数据只能证明“像”，不能证明“同”。
  * 达到 H 级阈值但缺少内容指纹证据的对一律降为疑似，避免不同内容仅凭名称/大小/时长被标成高度重复。
  */
-function isHarmonizedDuplicatePair(pair: DuplicateVideoPair, context?: DuplicateDetectionContext) {
+function isHarmonizedDuplicatePair(pair: DuplicateVideoPair) {
   if (pair.severity !== "duplicate") return false;
   const coverage = pair.coverage;
   if (coverage?.fingerprintMatched === true) return true;
@@ -981,13 +895,12 @@ function createDuplicateGroupFromPairs(
 function buildDuplicateVideoGroups(
   videos: VideoItem[],
   pairScores: Map<string, DuplicateVideoPair>,
-  context?: DuplicateDetectionContext,
 ): DuplicateVideoGroup[] {
   const videoById = new Map(videos.map((video) => [video.id, video]));
   const duplicatePairs: DuplicateVideoPair[] = [];
   const suspiciousPairs: DuplicateVideoPair[] = [];
   pairScores.forEach((pair) => {
-    if (isHarmonizedDuplicatePair(pair, context)) duplicatePairs.push(pair);
+    if (isHarmonizedDuplicatePair(pair)) duplicatePairs.push(pair);
     else suspiciousPairs.push(pair);
   });
 
@@ -1027,19 +940,18 @@ function buildDuplicateVideoGroups(
   );
 }
 
-export function detectDuplicateVideos(videos: VideoItem[], context: DuplicateDetectionContext = {}): DuplicateVideoGroup[] {
+export function detectDuplicateVideos(videos: VideoItem[]): DuplicateVideoGroup[] {
   const pairScores = new Map<string, DuplicateVideoPair>();
   createDuplicatePairCandidates(videos).candidates.forEach((candidate) => {
-    const pair = scoreDuplicatePair(candidate.a, candidate.b, context);
+    const pair = scoreDuplicatePair(candidate.a, candidate.b);
     mergeDuplicatePairScore(pairScores, candidate.a, candidate.b, pair);
   });
-  return buildDuplicateVideoGroups(videos, pairScores, context);
+  return buildDuplicateVideoGroups(videos, pairScores);
 }
 
 export function rebuildDuplicateVideoGroups(
   videos: VideoItem[],
   groups: DuplicateVideoGroup[],
-  context: DuplicateDetectionContext = {},
 ): DuplicateVideoGroup[] {
   const availableIds = new Set(videos.map((video) => video.id));
   const pairScores = new Map<string, DuplicateVideoPair>();
@@ -1049,24 +961,22 @@ export function rebuildDuplicateVideoGroups(
       pairScores.set(pair.key, pair);
     });
   });
-  return buildDuplicateVideoGroups(videos, pairScores, context);
+  return buildDuplicateVideoGroups(videos, pairScores);
 }
 
-export function createDuplicateDetectionScopeKey(mode: string, videos: VideoItem[]) {
-  return [
-    mode,
-    ...videos
-      .map((video) =>
-        [
-          video.id,
-          video.mediaRootId ?? "",
-          video.relativePath,
-          Math.floor(video.size || 0),
-          Math.round(video.lastModified || 0),
-        ].join("|"),
-      )
-      .sort(),
-  ].join("\n");
+export function createDuplicateDetectionScopeKey(videos: VideoItem[]) {
+  return videos
+    .map((video) =>
+      [
+        video.id,
+        video.mediaRootId ?? "",
+        video.relativePath,
+        Math.floor(video.size || 0),
+        Math.round(video.lastModified || 0),
+      ].join("|"),
+    )
+    .sort()
+    .join("\n");
 }
 
 function yieldToBrowser() {
@@ -1119,7 +1029,6 @@ function mergeContentFingerprintMatches(
   fingerprintCandidates: VideoItem[],
   fingerprintByVideoId: Map<string, string>,
   pairScores: Map<string, DuplicateVideoPair>,
-  context: DuplicateDetectionContext,
 ): ContentFingerprintStageOutcome {
   const videosByFingerprint = new Map<string, VideoItem[]>();
   const matchedPairKeys = new Set<string>();
@@ -1136,8 +1045,7 @@ function mergeContentFingerprintMatches(
       for (let bIndex = aIndex + 1; bIndex < fingerprintVideos.length; bIndex += 1) {
         const a = fingerprintVideos[aIndex];
         const b = fingerprintVideos[bIndex];
-        if (isAnimeDifferentEpisodePair(a, b, context)) continue;
-        const metadataPair = scoreDuplicatePair(a, b, context);
+        const metadataPair = scoreDuplicatePair(a, b);
         mergeDuplicatePairScore(pairScores, a, b, {
           score: Math.max(metadataPair.score, duplicateHighConfidenceThreshold),
           reasons: [duplicateFingerprintMatchReason, ...metadataPair.reasons],
@@ -1203,7 +1111,6 @@ export function calculateDuplicateDetectionPercent(
 }
 
 type DuplicateMetadataScanOptions = {
-  context: DuplicateDetectionContext;
   signal?: AbortSignal;
   yieldEveryPairs: number;
   onProgress: (processedPairs: number) => void;
@@ -1217,19 +1124,16 @@ async function scanDuplicateMetadataCandidates(
   const nameSimilarityCandidates: DuplicateNameSimilarityCandidate[] = [];
   const fingerprintCandidatePairs: DuplicateFingerprintCandidate[] = [];
   let processedPairs = 0;
-  let animeEpisodeSkippedPairs = 0;
 
   for (const candidate of candidates) {
     if (options.signal?.aborted) throw new DOMException("Duplicate detection aborted.", "AbortError");
-    const isSuppressedAnimePair = isAnimeDifferentEpisodePair(candidate.a, candidate.b, options.context);
-    const pair = scoreDuplicatePair(candidate.a, candidate.b, options.context);
+    const pair = scoreDuplicatePair(candidate.a, candidate.b);
     processedPairs += 1;
-    if (isSuppressedAnimePair) animeEpisodeSkippedPairs += 1;
     mergeDuplicatePairScore(pairScores, candidate.a, candidate.b, pair);
-    if (!isSuppressedAnimePair && shouldFingerprintCandidatePair(pair)) {
+    if (shouldFingerprintCandidatePair(pair)) {
       fingerprintCandidatePairs.push({ a: candidate.a, b: candidate.b, pair });
     }
-    if (!isSuppressedAnimePair && pair.score >= duplicateAiNameCandidateThreshold) {
+    if (pair.score >= duplicateAiNameCandidateThreshold) {
       nameSimilarityCandidates.push({ a: candidate.a, b: candidate.b, pair, pairKey: candidate.key });
     }
     if (processedPairs % options.yieldEveryPairs === 0) {
@@ -1238,11 +1142,10 @@ async function scanDuplicateMetadataCandidates(
     }
   }
 
-  return { pairScores, nameSimilarityCandidates, fingerprintCandidatePairs, processedPairs, animeEpisodeSkippedPairs };
+  return { pairScores, nameSimilarityCandidates, fingerprintCandidatePairs, processedPairs };
 }
 
 type ContentFingerprintStageOptions = {
-  context: DuplicateDetectionContext;
   signal?: AbortSignal;
   getContentFingerprint?: DuplicateDetectionOptions["getContentFingerprint"];
   maxFingerprintVideos: number;
@@ -1276,7 +1179,7 @@ async function processContentFingerprintStage(
     }
   }
 
-  const outcome = mergeContentFingerprintMatches(fingerprintCandidates, fingerprintByVideoId, pairScores, options.context);
+  const outcome = mergeContentFingerprintMatches(fingerprintCandidates, fingerprintByVideoId, pairScores);
 
   // 只有两端都真正取到指纹的候选对才算“已用内容验证”，其余记为用户可见的未覆盖范围。
   const checkedPairsByKey = new Map<string, boolean>();
@@ -1371,11 +1274,10 @@ function attachDuplicatePairCoverage(
 
 function countDowngradedDuplicatePairs(
   pairScores: Map<string, DuplicateVideoPair>,
-  context: DuplicateDetectionContext,
 ) {
   let count = 0;
   pairScores.forEach((pair) => {
-    if (pair.score >= duplicateHighConfidenceThreshold && !isHarmonizedDuplicatePair(pair, context)) count += 1;
+    if (pair.score >= duplicateHighConfidenceThreshold && !isHarmonizedDuplicatePair(pair)) count += 1;
   });
   return count;
 }
@@ -1390,9 +1292,6 @@ export function formatDuplicateDetectionCoverageNote(coverage: DuplicateDetectio
   }
   if (coverage.fingerprintBudgetSkippedPairs > 0) {
     notes.push(`${coverage.fingerprintBudgetSkippedPairs} 组候选仅依据元数据、未做内容指纹验证`);
-  }
-  if (coverage.animeEpisodeSkippedPairs > 0) {
-    notes.push(`${coverage.animeEpisodeSkippedPairs} 组因已确认属不同集被忽略`);
   }
   if (!notes.length) return "";
   return `覆盖说明：${notes.join("；")}。`;
@@ -1413,7 +1312,6 @@ export async function detectDuplicateVideosWithProgress(
   let totalNamePairs = 0;
   let phase: NonNullable<DuplicateDetectionProgress["phase"]> = "metadata";
   let skippedPairs = candidateSet.skippedPairs;
-  let animeEpisodeSkippedPairs = 0;
   let fingerprintBudgetSkippedPairs = 0;
   let fingerprintedVideos = 0;
   let fingerprintMatchedPairs = 0;
@@ -1430,7 +1328,6 @@ export async function detectDuplicateVideosWithProgress(
     fingerprintBudgetSkippedPairs,
     fingerprintedVideos,
     fingerprintMatchedPairs,
-    animeEpisodeSkippedPairs,
     truncated: skippedPairs > 0 || fingerprintBudgetSkippedPairs > 0 || aiCandidatePairs > getMaxAiNamePairs(options),
   });
 
@@ -1453,7 +1350,6 @@ export async function detectDuplicateVideosWithProgress(
 
   reportProgress();
   const metadataScan = await scanDuplicateMetadataCandidates(candidates, {
-    context: options,
     signal: options.signal,
     yieldEveryPairs,
     onProgress: (nextProcessedPairs) => {
@@ -1463,12 +1359,10 @@ export async function detectDuplicateVideosWithProgress(
   });
   const { pairScores, nameSimilarityCandidates, fingerprintCandidatePairs } = metadataScan;
   processedPairs = metadataScan.processedPairs;
-  animeEpisodeSkippedPairs = metadataScan.animeEpisodeSkippedPairs;
   aiCandidatePairs = nameSimilarityCandidates.length;
   reportProgress(50);
 
   await processContentFingerprintStage(fingerprintCandidatePairs, pairScores, {
-    context: options,
     signal: options.signal,
     getContentFingerprint: options.getContentFingerprint,
     maxFingerprintVideos: Math.max(0, options.maxFingerprintVideos ?? defaultMaxFingerprintVideos),
@@ -1516,7 +1410,7 @@ export async function detectDuplicateVideosWithProgress(
 
   if (options.signal?.aborted) throw new DOMException("Duplicate detection aborted.", "AbortError");
   attachDuplicatePairCoverage(pairScores, fingerprintCheckedPairs, fingerprintStageRan);
-  downgradedPairs = countDowngradedDuplicatePairs(pairScores, options);
+  downgradedPairs = countDowngradedDuplicatePairs(pairScores);
   reportProgress(100);
-  return buildDuplicateVideoGroups(videos, pairScores, options);
+  return buildDuplicateVideoGroups(videos, pairScores);
 }

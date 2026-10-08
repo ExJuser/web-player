@@ -5,7 +5,7 @@ import { PlaylistFilterControl } from "./PlaylistFilterControl";
 import type { PlaylistFilter, PlaylistSortMode } from "./playerTypes";
 
 type PlaylistToolsProps = {
-  hasModeFilteredVideos: boolean;
+  hasLibraryVideos: boolean;
   hasVisibleVideos: boolean;
   isCurrentVideoVisible: boolean;
   isDuplicatePlaylistActive: boolean;
@@ -29,7 +29,7 @@ type PlaylistToolsProps = {
 };
 
 export function PlaylistTools({
-  hasModeFilteredVideos,
+  hasLibraryVideos,
   hasVisibleVideos,
   isCurrentVideoVisible,
   isDuplicatePlaylistActive,
@@ -62,13 +62,13 @@ export function PlaylistTools({
         options={playlistSortOptions}
         onChange={onChangePlaylistSortMode}
         className="playlist-sort-control"
-        disabled={isPlaylistListLocked || !hasModeFilteredVideos}
+        disabled={isPlaylistListLocked || !hasLibraryVideos}
       />
       <button
         className={`playlist-order-button ${isPlaylistSortReversed ? "active" : ""}`}
         type="button"
         onClick={onTogglePlaylistSortDirection}
-        disabled={isPlaylistListLocked || !hasModeFilteredVideos}
+        disabled={isPlaylistListLocked || !hasLibraryVideos}
         title={isPlaylistSortReversed ? "切换为正序" : "切换为倒序"}
         aria-label={isPlaylistSortReversed ? "切换为正序" : "切换为倒序"}
       >
@@ -111,7 +111,7 @@ export function PlaylistTools({
           退出
         </button>
       ) : (
-        <PlaylistFilterControl disabled={!hasModeFilteredVideos} filter={playlistFilter} onChange={onChangePlaylistFilter} />
+        <PlaylistFilterControl disabled={!hasLibraryVideos} filter={playlistFilter} onChange={onChangePlaylistFilter} />
       )}
     </div>
   );

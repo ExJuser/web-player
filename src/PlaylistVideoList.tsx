@@ -24,14 +24,13 @@ type PlaylistVideoListProps = {
   versionPlaylistMetaByVideoId: Map<string, VideoVersionPlaylistMeta>;
   versionRelationMembersByVideoId: ReadonlyMap<string, VideoVersionRelationMember[]>;
   favoriteVideoIds: Set<string>;
-  homeMediaModeLabel: string;
   isDuplicatePlaylistActive: boolean;
   isRatingPlaylistActive: boolean;
   isSearchPending: boolean;
   isVideoDeletePending: boolean;
   mediaRootLocalPathByRootId: ReadonlyMap<string, string>;
   message: string;
-  modeFilteredVideoCount: number;
+  libraryVideoCount: number;
   pageGroupSegments: PlaylistGroupSegment[];
   playlistIndexById: Map<string, number>;
   playlistSortMode: PlaylistSortMode;
@@ -40,7 +39,6 @@ type PlaylistVideoListProps = {
   playlistRef: Ref<HTMLDivElement>;
   playlistScopeVideoCount: number;
   progressStore: ProgressStore;
-  showVideoMetadata: boolean;
   totalVideoCount: number;
   videoComments: VideoCommentStore;
   videoRatings: VideoRatingStore;
@@ -70,14 +68,13 @@ export function PlaylistVideoList({
   versionPlaylistMetaByVideoId,
   versionRelationMembersByVideoId,
   favoriteVideoIds,
-  homeMediaModeLabel,
   isDuplicatePlaylistActive,
   isRatingPlaylistActive,
   isSearchPending,
   isVideoDeletePending,
   mediaRootLocalPathByRootId,
   message,
-  modeFilteredVideoCount,
+  libraryVideoCount,
   pageGroupSegments,
   playlistIndexById,
   playlistSortMode,
@@ -86,7 +83,6 @@ export function PlaylistVideoList({
   playlistRef,
   playlistScopeVideoCount,
   progressStore,
-  showVideoMetadata,
   totalVideoCount,
   videoComments,
   videoRatings,
@@ -194,7 +190,6 @@ export function PlaylistVideoList({
             videoStats={videoStats}
             rating={rating}
             ratingComment={ratingComment}
-            showVideoMetadata={showVideoMetadata}
             tags={tags}
             systemTags={systemVideoTags[video.id]}
             actorTags={videoActorTags[video.id]}
@@ -218,12 +213,11 @@ export function PlaylistVideoList({
         }
       })}
       <PlaylistEmptyState
-        homeMediaModeLabel={homeMediaModeLabel}
         isDuplicatePlaylistActive={isDuplicatePlaylistActive}
         isSearchPending={isSearchPending}
         isRatingPlaylistActive={isRatingPlaylistActive}
         message={message}
-        modeFilteredVideoCount={modeFilteredVideoCount}
+        playlistVideoCount={libraryVideoCount}
         playlistScopeVideoCount={playlistScopeVideoCount}
         searchQuery=""
         totalVideoCount={totalVideoCount}

@@ -254,28 +254,7 @@ test("compatible media action is enabled for remux candidates with server file a
   );
 });
 
-test("home anime mode includes duplicate Anime media roots by label", () => {
-  assert.equal(uiState.isMediaRootInHomeMode({ id: "anime-a", label: "Anime" }, "anime"), true);
-  assert.equal(uiState.isMediaRootInHomeMode({ id: "anime-b", label: " anime " }, "anime"), true);
-});
-
-test("home special mode includes media roots with AV suffix", () => {
-  ["3DAV", "国产AV", "欧美AV", "JAV"].forEach((label) => {
-    assert.equal(uiState.isMediaRootInHomeMode({ label }, "special"), true);
-  });
-});
-
-test("home special mode excludes media roots without AV suffix", () => {
-  assert.equal(uiState.isMediaRootInHomeMode({ label: "Anime" }, "special"), false);
-  assert.equal(uiState.isMediaRootInHomeMode({ label: "AV资料备份" }, "special"), false);
-});
-
-test("home media mode helpers filter roots videos and statuses", () => {
-  const mediaRoots = [
-    { id: "all-a", label: "Movies" },
-    { id: "anime-a", label: "Anime" },
-    { id: "special-a", label: "JAV" },
-  ];
+test("media root id filters keep only the videos and statuses of the selected roots", () => {
   const videos = [
     { id: "v1", mediaRootId: "all-a" },
     { id: "v2", mediaRootId: "anime-a" },
@@ -287,12 +266,12 @@ test("home media mode helpers filter roots videos and statuses", () => {
     { id: "anime-a", status: "ready", videoCount: 1 },
     { id: "special-a", status: "ready", videoCount: 1 },
   ];
-  const animeRoots = uiState.getHomeModeMediaRoots(mediaRoots, "anime");
-  const animeRootIds = uiState.createMediaRootIdSet(animeRoots);
+  const selectedRootIds = uiState.createMediaRootIdSet([{ id: "anime-a" }, { id: "missing" }]);
 
-  assert.deepEqual(animeRoots, [mediaRoots[1]]);
-  assert.deepEqual(uiState.filterVideosByHomeMediaMode(videos, animeRootIds), [videos[1]]);
-  assert.deepEqual(uiState.filterMediaRootStatusesByHomeMediaMode(statuses, animeRootIds), [statuses[1]]);
+  assert.deepEqual(uiState.filterVideosByMediaRootIds(videos, selectedRootIds), [videos[1]]);
+  assert.deepEqual(uiState.filterMediaRootStatusesByMediaRootIds(statuses, selectedRootIds), [statuses[1]]);
+  // 没有 mediaRootId 的影片不属于任何媒体库，任何 id 集合都不该把它选进来。
+  assert.deepEqual(uiState.filterVideosByMediaRootIds(videos, uiState.createMediaRootIdSet([])), []);
 });
 
 test("library stats helper derives viewing composition capacity duration and recent additions", () => {
@@ -443,10 +422,6 @@ test("rating playlist helpers derive stats and filtered videos", () => {
   const videos = [{ id: "a" }, { id: "b" }, { id: "c" }];
   const ratings = { a: 9, b: 5 };
 
-  assert.equal(uiState.getHomeMediaModeLabel("anime"), "追番模式");
-  assert.equal(uiState.getHomeMediaModeLabel("special"), "特殊模式");
-  assert.equal(uiState.getPlayerMediaModeLabel("anime"), "追番");
-  assert.equal(uiState.getPlayerMediaModeLabel("special"), "特殊");
   assert.equal(uiState.getRatingFilterLabel("gt", 8), "评分 > 8");
   assert.equal(uiState.getActiveRatingPlaylistLabel("unrated", "评分 > 8"), "未评分");
   assert.equal(uiState.getActiveRatingPlaylistLabel("numeric", "评分 > 8"), "评分 > 8");
@@ -491,14 +466,14 @@ test("playlist pagination helpers derive labels and page size options", () => {
 test("playlist panel labels preserve playlist title branches", () => {
   const base = {
     isDuplicatePlaylistActive: false,
+    isVersionPlaylistActive: false,
     isRatingPlaylistActive: false,
     playlistVisibleCountLabel: "1-30 / 80",
     duplicateGroupCount: 0,
+    versionGroupCount: 0,
     activeRatingPlaylistLabel: "评分 > 8",
-    modeFilteredVideoCount: 80,
+    playlistVideoCount: 80,
     playlistFilter: "all",
-    homeMediaMode: "special",
-    homeMediaModeLabel: "特殊模式",
     totalVideoCount: 80,
   };
 
@@ -510,14 +485,18 @@ test("playlist panel labels preserve playlist title branches", () => {
     ariaLabel: "重复视频列表",
     title: "重复列表 · 1-30 / 80 个视频 · 3 组",
   });
+  assert.deepEqual(uiState.createPlaylistPanelLabels({ ...base, isVersionPlaylistActive: true, versionGroupCount: 2 }), {
+    ariaLabel: "剪辑与修复版本列表",
+    title: "版本列表 · 1-30 / 80 个视频 · 2 组",
+  });
   assert.deepEqual(uiState.createPlaylistPanelLabels({ ...base, isRatingPlaylistActive: true }), {
     ariaLabel: "评分视频列表",
     title: "评分列表 · 1-30 / 80 个视频 · 评分 > 8",
   });
   assert.equal(uiState.createPlaylistPanelLabels({ ...base, playlistFilter: "favorites" }).title, "1-30 / 80 / 80 个收藏");
-  assert.equal(uiState.createPlaylistPanelLabels({ ...base, homeMediaMode: "anime", homeMediaModeLabel: "追番模式" }).title, "追番模式 · 1-30 / 80 个视频");
-  assert.equal(uiState.createPlaylistPanelLabels({ ...base, modeFilteredVideoCount: 0, totalVideoCount: 2, homeMediaModeLabel: "追番模式" }).title, "当前追番模式没有视频");
-  assert.equal(uiState.createPlaylistPanelLabels({ ...base, modeFilteredVideoCount: 0, totalVideoCount: 0 }).title, "等待新增媒体库");
+  // 「当前媒体库没有视频」与「还没有媒体库」是两种状态，不能合并成一句。
+  assert.equal(uiState.createPlaylistPanelLabels({ ...base, playlistVideoCount: 0, totalVideoCount: 2 }).title, "当前媒体库没有视频");
+  assert.equal(uiState.createPlaylistPanelLabels({ ...base, playlistVideoCount: 0, totalVideoCount: 0 }).title, "等待新增媒体库");
 });
 
 test("playlist thumbnail helper prioritizes active neighbors and dedupes viewport videos", () => {
@@ -567,7 +546,7 @@ test("playlist thumbnail helper excludes active neighbors outside the current pa
 
 test("thumbnail queue ids prioritize home cards and dedupe playlist entries", () => {
   const videos = ["primary", "recent", "added", "favorite", "activity", "page"].map((id) => ({ id }));
-  const modeFilteredVideoById = new Map(videos.map((video) => [video.id, video]));
+  const libraryVideoById = new Map(videos.map((video) => [video.id, video]));
 
   // 首页可见时顺序为：主推 → 最近观看 → 最近添加 → 收藏 → 观看活动 → 播放列表，逐项跳过空值并去重
   assert.deepEqual(
@@ -578,7 +557,7 @@ test("thumbnail queue ids prioritize home cards and dedupe playlist entries", ()
       recentlyAddedHomeVideos: [videos[2], null, videos[1]],
       favoriteHomeVideos: [videos[3], null],
       watchActivityCarouselVideoIds: ["activity", "missing"],
-      modeFilteredVideoById,
+      libraryVideoById,
       playlistThumbnailVideos: [videos[5], videos[3]],
     }),
     ["primary", "recent", "added", "favorite", "activity", "page"],
@@ -592,7 +571,7 @@ test("thumbnail queue ids prioritize home cards and dedupe playlist entries", ()
       recentlyAddedHomeVideos: [videos[2]],
       favoriteHomeVideos: [videos[3]],
       watchActivityCarouselVideoIds: ["activity"],
-      modeFilteredVideoById,
+      libraryVideoById,
       playlistThumbnailVideos: [videos[5], videos[5]],
     }),
     ["page"],
@@ -720,12 +699,6 @@ test("stable series titles keep identity while playback rebuilds the playlist ar
   const shortened = uiState.createStableSeriesTitleByVideoId([videos[0]], first);
   assert.notEqual(shortened, first);
   assert.equal(shortened.size, 1);
-});
-
-test("explicit home mode keeps renamed media roots in their original mode", () => {
-  assert.equal(uiState.isMediaRootInHomeMode({ label: "我的番剧", homeMode: "anime" }, "anime"), true);
-  assert.equal(uiState.isMediaRootInHomeMode({ label: "日系影片", homeMode: "special" }, "special"), true);
-  assert.equal(uiState.isMediaRootInHomeMode({ label: "Anime", homeMode: null }, "anime"), false);
 });
 
 test("subtitle options include loaded subtitles before manual selection", () => {

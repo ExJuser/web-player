@@ -13,7 +13,6 @@ export type HomeCleanupEntry = {
 };
 
 type HomeMediaLibraryCardProps = {
-  homeMediaModeLabel: string;
   isFloatingPanel: boolean;
   isOpen: boolean;
   isScanning: boolean;
@@ -29,7 +28,6 @@ type HomeMediaLibraryCardProps = {
 };
 
 export function HomeMediaLibraryCard({
-  homeMediaModeLabel,
   isFloatingPanel,
   isOpen,
   isScanning,
@@ -62,7 +60,7 @@ export function HomeMediaLibraryCard({
         aria-controls="home-media-library-panel"
         onClick={onToggle}
       >
-        <span>{`${homeMediaModeLabel}媒体库`}</span>
+        <span>媒体库</span>
         <span>{`${readyRootCount} / ${mediaRoots.length} 可用`}</span>
         <ChevronDown className="media-library-toggle-chevron" size={16} aria-hidden="true" />
       </button>
@@ -137,7 +135,7 @@ export function HomeMediaLibraryCard({
               })}
             </div>
           ) : (
-            <div className="empty-list compact">当前模式没有匹配的媒体库。</div>
+            <div className="empty-list compact">没有匹配的媒体库。</div>
           )}
         </div>
       ) : null}

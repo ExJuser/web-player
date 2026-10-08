@@ -24,7 +24,6 @@ type PlaylistItemCardProps = {
   videoStats: VideoStatsStore;
   rating?: number;
   ratingComment?: string;
-  showVideoMetadata: boolean;
   tags: string[];
   actorTags?: string[];
   systemTags?: string[];
@@ -61,7 +60,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   videoStats,
   rating,
   ratingComment,
-  showVideoMetadata,
   tags,
   actorTags,
   systemTags,
@@ -173,7 +171,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
           </span>
           <TagChips tags={tags} actorTags={actorTags} systemTags={systemTags} limit={3} compact />
           {sortMeta ? <small className="episode-sort-meta">{sortMeta}</small> : null}
-          {showVideoMetadata && typeof rating === "number" ? <RatingChip rating={rating} /> : null}
+          {typeof rating === "number" ? <RatingChip rating={rating} /> : null}
         </span>
       </button>
       <div className="episode-card-actions">
@@ -232,12 +230,10 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
                 <Heart size={15} fill={isFavorite ? "currentColor" : "none"} />
                 {isFavorite ? "取消收藏" : "收藏影片"}
               </button>
-              {showVideoMetadata ? (
-                <button type="button" onClick={() => onOpenRating(video)}>
-                  <Star size={15} fill={typeof rating === "number" ? "currentColor" : "none"} />
-                  {typeof rating === "number" ? `修改评分 · ${rating}` : "给影片评分"}
-                </button>
-              ) : null}
+              <button type="button" onClick={() => onOpenRating(video)}>
+                <Star size={15} fill={typeof rating === "number" ? "currentColor" : "none"} />
+                {typeof rating === "number" ? `修改评分 · ${rating}` : "给影片评分"}
+              </button>
               <button type="button" onClick={() => onOpenTagEditor(video)}>
                 <Tags size={15} />编辑标签 / 演员
               </button>
@@ -277,7 +273,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
               <span className="episode-detail-label">全部标签</span>
               <TagChips tags={tags} actorTags={actorTags} systemTags={systemTags} />
             </div>
-            {showVideoMetadata && (typeof rating === "number" || ratingComment?.trim()) ? (
+            {typeof rating === "number" || ratingComment?.trim() ? (
               <div className="episode-detail-block">
                 <span className="episode-detail-label">评分与评价</span>
                 <RatingChip rating={rating} comment={ratingComment} />

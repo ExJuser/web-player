@@ -88,7 +88,7 @@ export function HomeTagStats({ coverage, taggedVideos, tags, totalTags, onSearch
           </div>
         </>
       ) : (
-        <div className="home-tag-stats-empty">当前模式暂无标签</div>
+        <div className="home-tag-stats-empty">媒体库暂无标签</div>
       )}
     </section>
   );

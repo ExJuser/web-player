@@ -5,7 +5,7 @@ const appMediaSessionAlbum = "Web Player";
 export type MediaSessionOptions = {
   /** 当前影片标题；为空表示没有正在播的影片，会话元数据要清空。 */
   title: string;
-  /** 副标题位：媒体模式或所在位置，用来区分同名文件。 */
+  /** 副标题位：所在位置，用来区分同名文件。 */
   subtitle: string;
   isPlaying: boolean;
   /** 明确播放 / 明确暂停：系统面板的 play 与 pause 是两个动作，不能都接同一个开关（会互相打架）。 */

@@ -127,12 +127,9 @@ test("detects whether a player data store contains user data", () => {
   assert.equal(
     libraryUtils.hasStoredData({
       ...emptyStore,
-      duplicateDetections: {
-        special: {
-          mode: "special",
-          updatedAt: 100,
-          pairs: [{ key: "a\u0000b", aId: "a", bId: "b", score: 120, severity: "duplicate", reasons: [] }],
-        },
+      duplicateDetection: {
+        updatedAt: 100,
+        pairs: [{ key: "a\u0000b", aId: "a", bId: "b", score: 120, severity: "duplicate", reasons: [] }],
       },
     }),
     true,

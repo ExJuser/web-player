@@ -1,10 +1,9 @@
 type PlaylistEmptyStateProps = {
-  homeMediaModeLabel: string;
   isDuplicatePlaylistActive: boolean;
   isSearchPending: boolean;
   isRatingPlaylistActive: boolean;
   message: string;
-  modeFilteredVideoCount: number;
+  playlistVideoCount: number;
   playlistScopeVideoCount: number;
   searchQuery: string;
   totalVideoCount: number;
@@ -13,12 +12,11 @@ type PlaylistEmptyStateProps = {
 };
 
 export function PlaylistEmptyState({
-  homeMediaModeLabel,
   isDuplicatePlaylistActive,
   isSearchPending,
   isRatingPlaylistActive,
   message,
-  modeFilteredVideoCount,
+  playlistVideoCount,
   playlistScopeVideoCount,
   searchQuery,
   totalVideoCount,
@@ -43,10 +41,10 @@ export function PlaylistEmptyState({
   if (isRatingPlaylistActive && !visibleVideoCount) {
     return <div className="empty-list">评分列表已清空</div>;
   }
-  if (!isDuplicatePlaylistActive && !isRatingPlaylistActive && !modeFilteredVideoCount) {
-    return <div className="empty-list">当前{homeMediaModeLabel}没有视频</div>;
+  if (!isDuplicatePlaylistActive && !isRatingPlaylistActive && !playlistVideoCount) {
+    return <div className="empty-list">当前媒体库没有视频</div>;
   }
-  if (modeFilteredVideoCount && !isDuplicatePlaylistActive && !isRatingPlaylistActive && !visibleVideoCount) {
+  if (playlistVideoCount && !isDuplicatePlaylistActive && !isRatingPlaylistActive && !visibleVideoCount) {
     return <div className="empty-list">还没有收藏的视频</div>;
   }
   return null;

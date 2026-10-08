@@ -355,7 +355,7 @@ export type TagCoverageStats = {
 
 // 统计一批条目（视频/图集）的标签覆盖率：按归一化 key 去重计数，
 // 返回覆盖率、已标注条目数、标签总数和按使用量排序的前 N 个标签。
-// 首页"特殊模式标签"与看图"标签统计"共用同一逻辑，避免两份重复实现。
+// 首页"标签统计"与看图"标签统计"共用同一逻辑，避免两份重复实现。
 export function createTagCoverageStats<T>(
   items: readonly T[],
   getTags: (item: T) => readonly string[],

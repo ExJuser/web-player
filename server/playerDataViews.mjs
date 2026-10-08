@@ -21,7 +21,6 @@ const deferredFields = [
   "videoEditSegments",
   "embeddedSubtitles",
   "duplicateDetection",
-  "duplicateDetections",
 ];
 
 function selectFields(store, fields) {

@@ -3,7 +3,7 @@ import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetS
 import type { LocalConfig } from "./mediaRootScanCache";
 import type { VideoItem, VideoStatsStore, WatchActivityStore } from "./playerTypes";
 import { savePlayerVideoStats, savePlayerWatchActivity } from "./playerStorage";
-import { createVideoStatsKey, isMediaRootInHomeMode } from "./playerUiState";
+import { createVideoStatsKey } from "./playerUiState";
 import { createLocalDateKey, createWatchActivityKey } from "./watchActivityInsights";
 
 type PlaybackStatsSession = { key: string; lastTime: number | null; hasCountedPlay: boolean };
@@ -49,7 +49,7 @@ export function usePlaybackActivityController({
       const root = video.mediaRootId
         ? localConfigRef.current?.mediaRoots.find((item) => item.id === video.mediaRootId) ?? null
         : null;
-      if (!root || !isMediaRootInHomeMode(root, "special")) return;
+      if (!root) return;
 
       const statsKey = createVideoStatsKey(video);
       const currentStats = videoStatsRef.current[statsKey] ?? {

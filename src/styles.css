@@ -2655,17 +2655,6 @@ button {
   white-space: nowrap;
 }
 
-.home-library-stats-mode {
-  flex: 0 0 auto;
-  border: 1px solid #354651;
-  border-radius: 999px;
-  padding: 4px 8px;
-  background: #192832;
-  color: #93a4b1 !important;
-  font-size: 10px !important;
-  line-height: 1.2 !important;
-}
-
 .home-library-stats-card .home-library-stats-total {
   display: grid;
   grid-template-columns: 1fr;
@@ -3418,7 +3407,6 @@ button {
 
 .home-resume-card,
 .home-section,
-.home-mode-card,
 .home-stats {
   border: 1px solid #242a31;
   border-radius: 8px;
@@ -4136,62 +4124,6 @@ button {
   display: grid;
   gap: 12px;
   padding: 14px;
-}
-
-.home-mode-card {
-  display: grid;
-  gap: 12px;
-  padding: 14px;
-}
-
-.home-mode-switch {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  padding: 4px;
-  border: 1px solid #2b323d;
-  border-radius: 8px;
-  background: #20252d;
-}
-
-.home-mode-switch button {
-  display: inline-flex;
-  min-width: 0;
-  min-height: 34px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  overflow: hidden;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 0 8px;
-  background: transparent;
-  color: #aab1bd;
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0;
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.home-mode-switch button:hover,
-.home-mode-switch button:focus-visible {
-  border-color: rgba(56, 199, 238, 0.46);
-  color: #f5f7fb;
-  outline: none;
-}
-
-.home-mode-switch button.active {
-  border-color: rgba(56, 199, 238, 0.58);
-  background: rgba(0, 161, 214, 0.18);
-  color: #79dfff;
-}
-
-.home-mode-switch svg {
-  flex: 0 0 auto;
 }
 
 .photo-dashboard {
@@ -11148,11 +11080,6 @@ button {
   color: #5f6875;
 }
 
-.playlist-tools.series-mode .playlist-sort-control,
-.playlist-tools.series-mode .playlist-order-button {
-  display: none;
-}
-
 .playlist-filter {
   display: inline-flex;
   gap: 2px;
@@ -14787,7 +14714,6 @@ button {
 
 .app-shell.theme-light .home-resume-card,
 .app-shell.theme-light .home-section,
-.app-shell.theme-light .home-mode-card,
 .app-shell.theme-light .home-stats,
 .app-shell.theme-light .photo-search-row,
 .app-shell.theme-light .photo-album-card,
@@ -14893,13 +14819,6 @@ button {
 :root[data-theme="light"] .home-library-composition-legend small,
 :root[data-theme="light"] .home-library-stats-summary dt {
   color: #697485;
-}
-
-.app-shell.theme-light .home-library-stats-mode,
-:root[data-theme="light"] .home-library-stats-mode {
-  border-color: #cbd9e1;
-  background: #f3f8fa;
-  color: #58717e !important;
 }
 
 .app-shell.theme-light .home-library-stats-summary,
@@ -15267,7 +15186,6 @@ button {
 .app-shell.theme-light .home-stats div,
 .app-shell.theme-light .home-tag-stats-summary div,
 .app-shell.theme-light .home-tag-stats-empty,
-.app-shell.theme-light .home-mode-switch,
 :root[data-theme="light"] .home-tag-stats-summary div,
 :root[data-theme="light"] .home-tag-stats-empty,
 .app-shell.theme-light .media-library-toggle,
@@ -15452,26 +15370,6 @@ button {
 
 .app-shell.theme-light .media-library-toggle {
   color: #172033;
-}
-
-.app-shell.theme-light .home-mode-switch button,
-:root[data-theme="light"] .home-mode-switch button {
-  color: #475467;
-}
-
-.app-shell.theme-light .home-mode-switch button:hover,
-.app-shell.theme-light .home-mode-switch button:focus-visible,
-:root[data-theme="light"] .home-mode-switch button:hover,
-:root[data-theme="light"] .home-mode-switch button:focus-visible {
-  border-color: rgba(0, 161, 214, 0.36);
-  color: #172033;
-}
-
-.app-shell.theme-light .home-mode-switch button.active,
-:root[data-theme="light"] .home-mode-switch button.active {
-  border-color: rgba(0, 161, 214, 0.42);
-  background: #e1f5fd;
-  color: #0077a8;
 }
 
 .app-shell.theme-light .watch-activity-summary div,
@@ -19596,7 +19494,6 @@ button {
 }
 
 /* Shared archive treatment for older home tools. */
-.home-mode-card,
 .home-library-stats-card,
 .home-cache-status-card,
 .rating-filter-card,
@@ -19607,7 +19504,6 @@ button {
   box-shadow: inset 3px 0 0 rgba(120, 174, 181, 0.1);
 }
 
-.home-mode-card .home-section-header h2,
 .home-library-stats-card .home-section-header h2,
 .home-cache-status-card .home-section-header h2,
 .rating-filter-card .home-section-header h2,
@@ -19616,7 +19512,6 @@ button {
   font-weight: 700;
 }
 
-.home-mode-switch,
 .rating-filter-stats div,
 .rating-threshold-input,
 .duplicate-video-summary,
@@ -19626,25 +19521,16 @@ button {
   background: #1a2630;
 }
 
-.home-mode-switch button.active {
-  border-color: #4e7378;
-  background: #20383d;
-  color: #bce5e7;
-}
-
-.rating-filter-stats strong,
 .home-library-stats-total strong,
 .cache-status-summary strong {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
 }
 
-.app-shell.theme-light .home-mode-card,
 .app-shell.theme-light .home-library-stats-card,
 .app-shell.theme-light .home-cache-status-card,
 .app-shell.theme-light .rating-filter-card,
 .app-shell.theme-light .duplicate-video-card,
-:root[data-theme="light"] .home-mode-card,
 :root[data-theme="light"] .home-library-stats-card,
 :root[data-theme="light"] .home-cache-status-card,
 :root[data-theme="light"] .rating-filter-card,
@@ -19654,12 +19540,10 @@ button {
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06);
 }
 
-.app-shell.theme-light .home-mode-switch,
 .app-shell.theme-light .rating-filter-stats div,
 .app-shell.theme-light .rating-threshold-input,
 .app-shell.theme-light .duplicate-video-summary,
 .app-shell.theme-light .duplicate-video-group,
-:root[data-theme="light"] .home-mode-switch,
 :root[data-theme="light"] .rating-filter-stats div,
 :root[data-theme="light"] .rating-threshold-input,
 :root[data-theme="light"] .duplicate-video-summary,

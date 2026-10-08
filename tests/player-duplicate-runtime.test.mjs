@@ -42,7 +42,6 @@ test("creates bounded duplicate sample ranges", () => {
 
 test("persists the highest duplicate pair score per key", () => {
   const result = duplicateRuntime.createPersistedDuplicateDetectionResult(
-    "anime",
     [
       {
         id: "g1",
@@ -57,8 +56,9 @@ test("persists the highest duplicate pair score per key", () => {
     "  cached  ",
   );
 
-  assert.equal(result.mode, "anime");
-  assert.equal(result.scopeKey, "anime");
+  // 单份结果不再带媒体模式字段；没给 scopeKey 时如实留空。
+  assert.equal("mode" in result, false);
+  assert.equal(result.scopeKey, undefined);
   assert.equal(result.message, "cached");
   assert.deepEqual(result.pairs, [
     { key: "a:b", aId: "a", bId: "b", score: 20, severity: "duplicate", reasons: ["high"] },
@@ -67,7 +67,6 @@ test("persists the highest duplicate pair score per key", () => {
 
 test("persists the video collection scope key", () => {
   const result = duplicateRuntime.createPersistedDuplicateDetectionResult(
-    "special",
     [{
       id: "g1",
       severity: "duplicate",
@@ -82,25 +81,32 @@ test("persists the video collection scope key", () => {
 });
 
 test("prunes persisted duplicate pairs for deleted videos", () => {
-  const result = duplicateRuntime.pruneDuplicateDetectionsForVideos(
+  const result = duplicateRuntime.pruneDuplicateDetectionResult(
     {
-      special: {
-        mode: "special",
-        pairs: [
-          { key: "a:b", aId: "a", bId: "b", score: 20, severity: "duplicate", reasons: [] },
-          { key: "a:c", aId: "a", bId: "c", score: 20, severity: "duplicate", reasons: [] },
-        ],
-        updatedAt: 1,
-      },
-      anime: {
-        mode: "anime",
-        pairs: [{ key: "x:y", aId: "x", bId: "y", score: 20, severity: "duplicate", reasons: [] }],
-        updatedAt: 1,
-      },
+      scopeKey: "all\na|100|1",
+      pairs: [
+        { key: "a:b", aId: "a", bId: "b", score: 20, severity: "duplicate", reasons: [] },
+        { key: "a:c", aId: "a", bId: "c", score: 20, severity: "duplicate", reasons: [] },
+      ],
+      updatedAt: 1,
     },
     [createVideo({ id: "a" }), createVideo({ id: "b" })],
   );
 
-  assert.deepEqual(Object.keys(result), ["special"]);
-  assert.deepEqual(result.special.pairs.map((pair) => pair.key), ["a:b"]);
+  assert.deepEqual(result.pairs.map((pair) => pair.key), ["a:b"]);
+  assert.equal(result.scopeKey, "all\na|100|1");
+});
+
+test("drops the whole result when no duplicate pair survives pruning", () => {
+  assert.equal(
+    duplicateRuntime.pruneDuplicateDetectionResult(
+      {
+        pairs: [{ key: "x:y", aId: "x", bId: "y", score: 20, severity: "duplicate", reasons: [] }],
+        updatedAt: 1,
+      },
+      [createVideo({ id: "a" })],
+    ),
+    null,
+  );
+  assert.equal(duplicateRuntime.pruneDuplicateDetectionResult(null, [createVideo({ id: "a" })]), null);
 });

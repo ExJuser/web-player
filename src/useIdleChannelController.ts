@@ -3,7 +3,7 @@ import { setNormalizedMediaVolume } from "./audioNormalization";
 import { fetchLocalJson } from "./localApiClient";
 import { volumeStep } from "./playerConstants";
 import { clamp, resolveShortcutAction, shortcutCodeFromEvent } from "./playerInteractionUtils";
-import type { HomeMediaMode, ShortcutMap } from "./playerTypes";
+import type { ShortcutMap } from "./playerTypes";
 import {
   stripHiddenFeedTags,
   type RecommendationFeedItem,
@@ -38,7 +38,6 @@ function clearStoredCast() { try { sessionStorage.removeItem(castStorageKey); } 
 
 export function useIdleChannelController(
   active: boolean,
-  mode: HomeMediaMode,
   onExit: () => void,
   shortcuts: ShortcutMap,
   /** 已被标签管理软删除的标签 key：挂机卡上的标签同样不显示。 */
@@ -119,7 +118,7 @@ export function useIdleChannelController(
     setQueue([]); setIndex(0); setRound(1); setFailures([]); setFailureCount(0);
     setPhase("preparing"); setPaused(false); setMessage(""); setHasRepeats(false); setProgress({ done: 0, total: 0, collected: 0 });
     failuresInRow.current = 0;
-    const seed = `${mode}:${Date.now()}`;
+    const seed = String(Date.now());
     void (async () => {
       let stored;
       try { stored = JSON.parse(sessionStorage.getItem(castStorageKey) || "null"); } catch { /* 可选恢复数据 */ }
@@ -127,13 +126,13 @@ export function useIdleChannelController(
         try {
           const restored = await readCastSession(stored.id);
           if (controller.signal.aborted || sequence.current !== run) return;
-          if (restored.idle && stored.mode === mode && restored.idle.index < stored.queue.length) {
+          if (restored.idle && restored.idle.index < stored.queue.length) {
             castOffset.current = stored.offset || { elapsed: 0, round: 0 };
             // 恢复投屏时把"已挂"接到电视已经播的那段上：重新进页面不该让计时从头开始。
             elapsedStartedAt.current = Date.now() - Math.max(0, (Number(stored.offset?.elapsed) || 0) + (Number(restored.idle.elapsed) || 0)) * 1000;
             setQueue(stored.queue); applySession(restored); setPhase("ready");
             setMessage("已恢复挂机投屏连接。");
-            void fetchLocalJson<RecommendationAnalysisState>(`/api/recommendations/status?mode=${mode}`, { signal: controller.signal })
+            void fetchLocalJson<RecommendationAnalysisState>("/api/recommendations/status", { signal: controller.signal })
               .then((status) => { if (!controller.signal.aborted) setAnalysis(status); })
               .catch(() => {});
             return;
@@ -150,7 +149,7 @@ export function useIdleChannelController(
       const collected = await collectIdleQueue({
         history: readIdleHistory(),
         fetchPage: async (cursor) => {
-          const params: URLSearchParams = new URLSearchParams({ mode, purpose: "idle", cursor, limit: "20", seed });
+          const params: URLSearchParams = new URLSearchParams({ purpose: "idle", cursor, limit: "20", seed });
           const response: RecommendationFeedResponse & { totalCandidates: number } = await fetchLocalJson(`/api/recommendations/feed?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
           if (controller.signal.aborted || sequence.current !== run) return null;
           return { ...response, items: stripHiddenFeedTags(response.items, hiddenTagKeysRef.current) };
@@ -171,7 +170,7 @@ export function useIdleChannelController(
       sessionRef.current = null; setSession(null);
       if (remote) { clearStoredCast(); void stopCastSession(remote.id).catch(() => {}); }
     };
-  }, [active, mode, reload, applySession]);
+  }, [active, reload, applySession]);
 
   const remoteCommand = useCallback(async (command: string, extra: Record<string, unknown> = {}) => {
     const remote = sessionRef.current;
@@ -438,16 +437,15 @@ export function useIdleChannelController(
       const next = await startDlnaCast({
         ...items[index], protocol: "dlna", deviceId, currentTime: Math.max(current.startTime, currentTime), playbackRate: 1, autoplay: !paused,
         idleQueue: items, idleIndex: index,
-        // 档位归属与播放器投屏同口径：追番 → anime，其余（含特殊库真人）→ general。
-        mediaMode: mode === "anime" ? "anime" : "general",
+        mediaMode: "general",
         enhance: { mode: enhancementPreference.mode, deviceProfile: readCastDeviceEnhancementProfile(deviceId) },
       });
       if (!activeRef.current || sequence.current !== run) { await stopCastSession(next.id); return; }
-      try { sessionStorage.setItem(castStorageKey, JSON.stringify({ id: next.id, queue, mode, offset: castOffset.current })); } catch { /* 投屏本身不依赖存储 */ }
+      try { sessionStorage.setItem(castStorageKey, JSON.stringify({ id: next.id, queue, offset: castOffset.current })); } catch { /* 投屏本身不依赖存储 */ }
       applySession(next); setDevices([]);
     } catch (error) { setMessage(withDetachedCastHint(errorText(error))); setPaused(true); pausedRef.current = true; }
     finally { castBusyRef.current = false; setCastBusy(false); }
-  }, [current, currentTime, enhancementPreference.mode, index, queue, paused, applySession, elapsed, round, mode]);
+  }, [current, currentTime, enhancementPreference.mode, index, queue, paused, applySession, elapsed, round]);
 
   const stopCast = useCallback(async () => {
     const remote = sessionRef.current;

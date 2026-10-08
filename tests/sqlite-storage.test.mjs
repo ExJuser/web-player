@@ -70,7 +70,10 @@ test("sqlite player data patch updates selected fields without clearing deferred
       items: { video1: { currentTime: 1, duration: 10, completed: false, updatedAt: 1 } },
       videoTags: { video1: ["old"] },
       embeddedSubtitles: [{ id: "subtitle1", videoId: "video1", name: "字幕", relativePath: "video.mkv", format: "vtt" }],
-      duplicateDetections: { anime: { mode: "anime", pairs: [], updatedAt: 1 } },
+      duplicateDetection: {
+        updatedAt: 1,
+        pairs: [{ key: "a\u0000b", aId: "a", bId: "b", score: 120, severity: "duplicate", reasons: ["内容指纹一致"] }],
+      },
     });
 
     context.store.patchPlayerDataStore("global", {
@@ -82,7 +85,8 @@ test("sqlite player data patch updates selected fields without clearing deferred
     assert.equal(stored.items.video1.currentTime, 5);
     assert.deepEqual(stored.videoTags.video1, ["new"]);
     assert.equal(stored.embeddedSubtitles[0].id, "subtitle1");
-    assert.deepEqual(stored.duplicateDetections.anime.pairs, []);
+    // 空 pairs 的"结果"按"没有结果"落库（normalizeDuplicateDetection），这里用真实 pair 验证增量写不会清掉它。
+    assert.equal(stored.duplicateDetection.pairs[0].key, "a\u0000b");
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });
@@ -150,7 +154,7 @@ test("sqlite store imports legacy player and photo album json once", async () =>
         },
         tagMergeDecisions: {},
         embeddedSubtitles: [],
-        preferences: { homeMediaMode: "anime" },
+        preferences: { playlistSortMode: "size" },
         settings: { volume: 0.4, skipFolderAccessPrompt: true },
         metadata: { id: "global", name: "全局媒体库", videoCount: 1, scannedFiles: 1, updatedAt: 1000, mediaRoots: [] },
       }),
@@ -180,6 +184,7 @@ test("sqlite store imports legacy player and photo album json once", async () =>
     assert.equal(playerStore.watchActivity["2026-06-29::video1"].watchedSeconds, 90);
     assert.deepEqual(playerStore.videoHighlights.video1, [{ id: "mark-1", startTime: 12, endTime: 18, tag: "名场面", updatedAt: 1200 }]);
     assert.deepEqual(playerStore.videoEditSegments.video1, [{ id: "edit-1", startTime: 5, endTime: 20, updatedAt: 1250 }]);
+    assert.equal(playerStore.preferences.playlistSortMode, "size");
     assert.equal(photoStore.progress.album1.imageIndex, 2);
     assert.equal(photoStore.coverImageByAlbumId.album1, "image-2");
     assert.deepEqual(photoStore.albumTags.album1, ["剧情", "AI-字幕"]);
@@ -219,7 +224,7 @@ test("sqlite incremental writes keep unrelated player data", async () => {
       videoHighlights: {},
       tagMergeDecisions: {},
       embeddedSubtitles: [],
-      preferences: { homeMediaMode: "anime" },
+      preferences: { playlistSortMode: "size" },
       settings: { volume: 0.5, skipFolderAccessPrompt: false },
     });
 
@@ -241,7 +246,7 @@ test("sqlite incremental writes keep unrelated player data", async () => {
       emissionCount: 0,
       updatedAt: 2300,
     });
-    context.store.setPreferenceValue("global", "homeMediaMode", "anime");
+    context.store.setPreferenceValue("global", "playlistSortMode", "rating");
     context.store.setSettingValue("global", "theme", "light");
 
     const store = context.store.loadPlayerDataStore("global");
@@ -262,7 +267,7 @@ test("sqlite incremental writes keep unrelated player data", async () => {
       emissionCount: 0,
       updatedAt: 2300,
     });
-    assert.equal(store.preferences.homeMediaMode, "anime");
+    assert.equal(store.preferences.playlistSortMode, "rating");
     assert.equal(store.settings.theme, "light");
     assert.equal(store.settings.volume, 0.5);
   } finally {
@@ -310,27 +315,26 @@ test("sqlite montage metadata migration copies descriptive data without playback
   }
 });
 
-test("sqlite player data patches preserve duplicate detections when the legacy field is null", async () => {
+test("sqlite player data patches keep the single duplicate detection result", async () => {
   const context = await createTempStore();
   try {
     await context.store.initialize();
+    const result = {
+      updatedAt: 100,
+      message: "检测完成",
+      pairs: [{
+        key: "a\u0000b",
+        aId: "a",
+        bId: "b",
+        score: 120,
+        severity: "duplicate",
+        reasons: ["内容指纹一致"],
+      }],
+    };
+    context.store.patchPlayerDataStore("global", { duplicateDetection: result });
+    // 不带该字段的增量写入不能把已落库的那一份结果擦掉。
     context.store.patchPlayerDataStore("global", {
-      duplicateDetection: null,
-      duplicateDetections: {
-        special: {
-          mode: "special",
-          updatedAt: 100,
-          message: "检测完成",
-          pairs: [{
-            key: "a\u0000b",
-            aId: "a",
-            bId: "b",
-            score: 120,
-            severity: "duplicate",
-            reasons: ["内容指纹一致"],
-          }],
-        },
-      },
+      progress: { video1: { currentTime: 5, duration: 10, completed: false, updatedAt: 200 } },
     });
 
     context.store.close();
@@ -344,19 +348,12 @@ test("sqlite player data patches preserve duplicate detections when the legacy f
     await context.store.initialize();
 
     const store = context.store.loadPlayerDataStore("global");
-    assert.deepEqual(store.duplicateDetections.special, {
-      mode: "special",
-      updatedAt: 100,
-      message: "检测完成",
-      pairs: [{
-        key: "a\u0000b",
-        aId: "a",
-        bId: "b",
-        score: 120,
-        severity: "duplicate",
-        reasons: ["内容指纹一致"],
-      }],
-    });
+    assert.deepEqual(store.duplicateDetection, result);
+    assert.equal("duplicateDetections" in store, false);
+
+    // 显式写 null 才是"没有检测结果"，读取端要能区分出来。
+    context.store.patchPlayerDataStore("global", { duplicateDetection: null });
+    assert.equal(context.store.loadPlayerDataStore("global").duplicateDetection, null);
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });
@@ -391,8 +388,10 @@ test("sqlite imports legacy duplicate detection json", async () => {
     await context.store.initialize();
     const store = context.store.loadPlayerDataStore("global");
 
-    assert.equal(store.duplicateDetections.special.mode, "special");
-    assert.equal(store.duplicateDetections.special.pairs[0].key, "a\u0000b");
+    // 单份结果按原 scopeKey 落库，不再派生媒体模式字段。
+    assert.equal(store.duplicateDetection.scopeKey, "special\nvideo-a");
+    assert.equal("mode" in store.duplicateDetection, false);
+    assert.equal(store.duplicateDetection.pairs[0].key, "a\u0000b");
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });

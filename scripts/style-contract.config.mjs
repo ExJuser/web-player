@@ -41,7 +41,7 @@ export const styleModules = [
   {
     id: "timeline-workbench",
     file: "src/styles/features/timeline-workbench.css",
-    owns: [".timeline-ai-", ".timeline-danmaku-", ".timeline-workbench-"],
+    owns: [".timeline-ai-", ".timeline-workbench-"],
     allowsForeign: [],
     hardcodedColorPolicy: "deny",
   },

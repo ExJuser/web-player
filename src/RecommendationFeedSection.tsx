@@ -6,7 +6,6 @@ import { setNormalizedMediaVolume } from "./audioNormalization";
 import { formatTime } from "./playerFormatUtils";
 import { createPlaybackRateOptions, createRateSelectOptions, rates } from "./playerConstants";
 import { savePlayerFavorite } from "./playerStorage";
-import type { HomeMediaMode } from "./playerTypes";
 import { getNextPlaybackRate } from "./documentPipWindow";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
@@ -32,8 +31,6 @@ import { useTimelinePreviewController } from "./useTimelinePreviewController";
 
 type RecommendationFeedSectionProps = {
   active: boolean;
-  mode: HomeMediaMode;
-  modeLabel: string;
   /** 服务端分析状态（App 统一持有）：页面头部要显示暂停/让路原因与升级入口。 */
   analysis: RecommendationAnalysisState | null;
   onClose: () => void;
@@ -144,7 +141,7 @@ export function finishPendingRequest(pending: Set<number>, requestId: number) {
   return pending.size;
 }
 
-export function RecommendationFeedSection({ active, mode, modeLabel, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onRetryRecommendationFailures, backgroundTasks, theme, onToggleTheme, onClose, onOpenOriginal, blockedTags, hiddenTagKeys, onRestoreBlockedTags, onTagsDismissed, volume, isMuted, onVolumeChange, onSetMuted }: RecommendationFeedSectionProps) {
+export function RecommendationFeedSection({ active, analysis, onActiveTitleChange, onAnalysisStateChange, onControlAnalysis, onRetryRecommendationFailures, backgroundTasks, theme, onToggleTheme, onClose, onOpenOriginal, blockedTags, hiddenTagKeys, onRestoreBlockedTags, onTagsDismissed, volume, isMuted, onVolumeChange, onSetMuted }: RecommendationFeedSectionProps) {
   const [isBlockedPanelOpen, setIsBlockedPanelOpen] = useState(false);
   const [isAnalysisPanelOpen, setIsAnalysisPanelOpen] = useState(false);
   const [items, setItems] = useState<RecommendationFeedItem[]>([]);
@@ -247,7 +244,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     setIsLoading(trackPendingRequest(pendingLoadRequestIdsRef.current, requestId) > 0);
     setError("");
     try {
-      const response = await loadRecommendationFeed(mode, cursor, sessionSeedRef.current);
+      const response = await loadRecommendationFeed(cursor, sessionSeedRef.current);
       if (requestId !== requestIdRef.current) return;
       if (!append) seenItemIdsRef.current.clear();
       const nextItems = stripHiddenFeedTags(response.items, hiddenTagKeys).filter((item) => {
@@ -267,7 +264,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     } finally {
       setIsLoading(finishPendingRequest(pendingLoadRequestIdsRef.current, requestId) > 0);
     }
-  }, [mode, onAnalysisStateChange, hiddenTagKeys]);
+  }, [onAnalysisStateChange, hiddenTagKeys]);
 
   // 后台分析完成后，把当前页里仍是兜底的条目按 videoId 原位替换为正式片段；
   // 不重置 activeIndex，也不改动列表长度，避免打断用户正在看的位置。
@@ -275,7 +272,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     const cursor = String(Math.floor(activeIndex / FEED_PAGE_SIZE) * FEED_PAGE_SIZE);
     const requestId = ++requestIdRef.current;
     try {
-      const response = await loadRecommendationFeed(mode, cursor, sessionSeedRef.current);
+      const response = await loadRecommendationFeed(cursor, sessionSeedRef.current);
       if (requestId !== requestIdRef.current) return;
       const visibleItems = stripHiddenFeedTags(response.items, hiddenTagKeys);
       setItems((current) => current.map((existing) => {
@@ -288,7 +285,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     } catch {
       // 刷新失败保留现有条目，等待下一次轮询。
     }
-  }, [activeIndex, mode, hiddenTagKeys]);
+  }, [activeIndex, hiddenTagKeys]);
 
   useEffect(() => {
     if (!active) return;
@@ -303,9 +300,9 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
     lastQueuedRef.current = null;
     scrollRef.current?.scrollTo({ top: 0 });
     void loadPage(null, false);
-    // mode is the reset boundary; loadPage intentionally stays out to avoid resetting after loading state changes.
+    // active is the reset boundary; loadPage intentionally stays out to avoid resetting after loading state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, mode]);
+  }, [active]);
 
   useEffect(() => {
     if (!active) return;
@@ -518,12 +515,12 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
   }, [activeIndex, items.length, moveTo]);
 
   return (
-    <section className="recommendation-feed" hidden={!active} aria-label={`${modeLabel}刷片推荐流`}>
+    <section className="recommendation-feed" hidden={!active} aria-label="刷片推荐流">
       <header className="recommendation-feed-header">
         <button className="icon-button" type="button" onClick={onClose} title="返回首页" aria-label="返回首页"><ArrowLeft size={18} /></button>
         <div>
           <strong title={activeItem?.title}>{activeItem?.title ?? "刷片"}</strong>
-          <span>{modeLabel} · {positionLabel || "正在准备"}</span>
+          <span>{positionLabel || "正在准备"}</span>
         </div>
         <p>
           <span className="recommendation-feed-analysis-state">{analysisState}</span>
@@ -575,7 +572,7 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
       */}
       {isAnalysisPanelOpen ? (
         <div className="recommendation-feed-analysis-panel" role="group" aria-label="片段分析状态">
-          <p className="recommendation-feed-analysis-title">片段分析 · {modeLabel}</p>
+          <p className="recommendation-feed-analysis-title">片段分析</p>
           <dl className="recommendation-feed-analysis-rows">
             <div><dt>进行中</dt><dd>{analysisWorkingLabel}</dd></div>
             <div><dt>已完成</dt><dd>{analysis?.analyzed ?? 0} 部拿到了片段池</dd></div>
@@ -634,8 +631,8 @@ export function RecommendationFeedSection({ active, mode, modeLabel, analysis, o
       ) : !items.length ? (
         <div className="recommendation-feed-state">
           {isLoading ? <LoaderCircle className="spin-icon" size={30} /> : <Film size={30} />}
-          <strong>{isLoading ? "正在挑选片段" : "这个模式还没有影片"}</strong>
-          <span>{isLoading ? "先从兜底片段开始，深度分析会在后台继续。" : `请先向${modeLabel}媒体库添加影片。`}</span>
+          <strong>{isLoading ? "正在挑选片段" : "媒体库里还没有影片"}</strong>
+          <span>{isLoading ? "先从兜底片段开始，深度分析会在后台继续。" : "请先向媒体库添加影片。"}</span>
           {isLoading ? null : <button type="button" className="secondary-button" onClick={onClose}>返回首页</button>}
         </div>
       ) : (

@@ -390,41 +390,7 @@ test("keeps short numeric filename matches suspicious even with AI name boost", 
   assert.equal(groups[0].score, 119);
 });
 
-test("anime mode ignores same-series different episodes with similar metadata", async () => {
-  const episodeOne = createVideo({
-    id: "anime|Show/Show - 01.mkv|1000000|1",
-    name: "Show - 01.mkv",
-    relativePath: "Show/Show - 01.mkv",
-    size: 1000000,
-    duration: 1440,
-    width: 1920,
-    height: 1080,
-  });
-  const episodeTwo = createVideo({
-    id: "anime|Show/Show - 02.mkv|1001000|2",
-    name: "Show - 02.mkv",
-    relativePath: "Show/Show - 02.mkv",
-    size: 1001000,
-    duration: 1441,
-    width: 1920,
-    height: 1080,
-  });
-
-  const syncGroups = mediaUtils.detectDuplicateVideos([episodeOne, episodeTwo], { mode: "anime" });
-  const asyncGroups = await mediaUtils.detectDuplicateVideosWithProgress([episodeOne, episodeTwo], {
-    mode: "anime",
-    getContentFingerprint: async () => "same-op-ed-sample",
-    getNameSimilarityScores: async (pairs) => {
-      assert.equal(pairs.length, 0);
-      return new Map();
-    },
-  });
-
-  assert.equal(syncGroups.length, 0);
-  assert.equal(asyncGroups.length, 0);
-});
-
-test("anime mode still detects same-episode copies", async () => {
+test("still detects same-episode copies that share content fingerprints", async () => {
   const original = createVideo({
     id: "anime-a|Show/Show - 01.mkv|1000000|1",
     name: "Show - 01.mkv",
@@ -445,7 +411,6 @@ test("anime mode still detects same-episode copies", async () => {
   });
 
   const groups = await mediaUtils.detectDuplicateVideosWithProgress([original, copy], {
-    mode: "anime",
     getContentFingerprint: async () => "same-episode",
   });
 
@@ -469,7 +434,6 @@ test("requests content fingerprints for byte-identical renamed candidates withou
 
   const fingerprintedIds = [];
   const groups = await mediaUtils.detectDuplicateVideosWithProgress([original, renamed], {
-    mode: "special",
     getContentFingerprint: async (video) => {
       fingerprintedIds.push(video.id);
       return "same-bytes";
@@ -503,7 +467,6 @@ test("downgrades high-confidence metadata pairs that content fingerprints did no
 
   let lastCoverage = null;
   const groups = await mediaUtils.detectDuplicateVideosWithProgress([first, second], {
-    mode: "special",
     getContentFingerprint: async (video) => `different-content-${video.id}`,
     onProgress: (progress) => {
       if (progress.coverage) lastCoverage = progress.coverage;
@@ -514,38 +477,6 @@ test("downgrades high-confidence metadata pairs that content fingerprints did no
   assert.equal(groups[0].severity, "suspicious");
   assert.ok(groups[0].reasons.includes("元数据高度重合但内容指纹未验证"));
   assert.equal(lastCoverage?.downgradedPairs, 1);
-});
-
-test("parses bracketed anime episode numbers and keeps season identity separate", async () => {
-  const createEpisode = (id, name, size) =>
-    createVideo({
-      id,
-      name,
-      relativePath: `Anime/${name}`,
-      size,
-      duration: 1440,
-      width: 1920,
-      height: 1080,
-    });
-
-  const bracketedOne = createEpisode("root-a|01|1", "葬送的芙莉莲 [01][1080p].mkv", 1000000);
-  const bracketedTwo = createEpisode("root-b|02|2", "葬送的芙莉莲 [02][1080p].mkv", 1001000);
-  const seasonOne = createEpisode("root-c|s1e1|1", "Frieren.S01E01.1080p.mkv", 1000000);
-  const seasonTwo = createEpisode("root-d|s2e1|2", "Frieren.S02E01.1080p.mkv", 1001000);
-
-  const bracketedGroups = await mediaUtils.detectDuplicateVideosWithProgress([bracketedOne, bracketedTwo], {
-    mode: "anime",
-    getContentFingerprint: async () => "identical-sample",
-  });
-  const crossSeasonGroups = await mediaUtils.detectDuplicateVideosWithProgress([seasonOne, seasonTwo], {
-    mode: "anime",
-    getContentFingerprint: async () => "identical-sample",
-  });
-
-  // 方括号集数现在可被解析，同作品不同集即使抽样指纹一致也不合并。
-  assert.equal(bracketedGroups.length, 0);
-  // 季号进入作品身份，跨季同集号不属于“同一作品同一集”，按内容证据处理。
-  assert.equal(crossSeasonGroups.length, 1);
 });
 
 test("reports duplicate detection coverage when candidate limits truncate the scan", async () => {
@@ -563,7 +494,6 @@ test("reports duplicate detection coverage when candidate limits truncate the sc
 
   let lastCoverage = null;
   await mediaUtils.detectDuplicateVideosWithProgress(videos, {
-    mode: "special",
     maxFingerprintVideos: 4,
     getContentFingerprint: async (video) => `fp-${video.id}`,
     onProgress: (progress) => {
@@ -577,7 +507,7 @@ test("reports duplicate detection coverage when candidate limits truncate the sc
   assert.match(mediaUtils.formatDuplicateDetectionCoverageNote(lastCoverage), /未做内容指纹验证/);
 });
 
-test("non-anime duplicate detection keeps existing similar-metadata behavior", () => {
+test("similar metadata without content evidence stays suspicious", () => {
   const first = createVideo({
     id: "special-a",
     name: "Show - 01.mkv",
@@ -597,7 +527,7 @@ test("non-anime duplicate detection keeps existing similar-metadata behavior", (
     height: 1080,
   });
 
-  const groups = mediaUtils.detectDuplicateVideos([first, second], { mode: "special" });
+  const groups = mediaUtils.detectDuplicateVideos([first, second]);
 
   assert.equal(groups.length, 1);
   assert.equal(groups[0].severity, "suspicious");
@@ -1055,16 +985,20 @@ test("limits local candidate generation for large libraries", async () => {
   assert.ok(metadataUpdate.totalPairs < (videos.length * (videos.length - 1)) / 2);
 });
 
-test("duplicate detection scope key changes with mode or video identity", () => {
+test("duplicate detection scope key is built from video identity only", () => {
   const video = createVideo({ id: "video", name: "Video.mp4", relativePath: "Video.mp4", size: 1000, lastModified: 1 });
 
   assert.notEqual(
-    mediaUtils.createDuplicateDetectionScopeKey("all", [video]),
-    mediaUtils.createDuplicateDetectionScopeKey("anime", [video]),
+    mediaUtils.createDuplicateDetectionScopeKey([video]),
+    mediaUtils.createDuplicateDetectionScopeKey([{ ...video, size: 1001 }]),
   );
   assert.notEqual(
-    mediaUtils.createDuplicateDetectionScopeKey("all", [video]),
-    mediaUtils.createDuplicateDetectionScopeKey("all", [{ ...video, size: 1001 }]),
+    mediaUtils.createDuplicateDetectionScopeKey([video]),
+    mediaUtils.createDuplicateDetectionScopeKey([{ ...video, id: "other-video" }]),
+  );
+  assert.notEqual(
+    mediaUtils.createDuplicateDetectionScopeKey([video]),
+    mediaUtils.createDuplicateDetectionScopeKey([{ ...video, relativePath: "Moved/Video.mp4" }]),
   );
 });
 
@@ -1072,8 +1006,8 @@ test("duplicate detection scope key ignores playback-populated metadata", () => 
   const video = createVideo({ id: "video", name: "Video.mp4", relativePath: "Video.mp4", size: 1000, lastModified: 1 });
 
   assert.equal(
-    mediaUtils.createDuplicateDetectionScopeKey("special", [video]),
-    mediaUtils.createDuplicateDetectionScopeKey("special", [{ ...video, duration: 100, width: 1920, height: 1080 }]),
+    mediaUtils.createDuplicateDetectionScopeKey([video]),
+    mediaUtils.createDuplicateDetectionScopeKey([{ ...video, duration: 100, width: 1920, height: 1080 }]),
   );
 });
 
@@ -1082,7 +1016,7 @@ test("duplicate detection scope key is stable when scan order changes", () => {
   const second = createVideo({ id: "second", relativePath: "B.mp4", size: 2000, lastModified: 2 });
 
   assert.equal(
-    mediaUtils.createDuplicateDetectionScopeKey("special", [first, second]),
-    mediaUtils.createDuplicateDetectionScopeKey("special", [second, first]),
+    mediaUtils.createDuplicateDetectionScopeKey([first, second]),
+    mediaUtils.createDuplicateDetectionScopeKey([second, first]),
   );
 });

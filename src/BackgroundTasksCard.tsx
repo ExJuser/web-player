@@ -34,7 +34,7 @@ export type BackgroundTasksCardProps = {
   /** 队列摘要（几个在跑、几个在等）：只在真有队列时有内容。 */
   queueHint?: string;
   compatibleMediaTask: CompatibleMediaTaskState | null;
-  duplicateDetection: { progress: number; status: string; modeLabel: string } | null;
+  duplicateDetection: { progress: number; status: string } | null;
   /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
   mediaScan: MediaScanProgress | null;
   recommendationAnalysis: RecommendationAnalysisState | null;
@@ -383,7 +383,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
   }
   if (duplicateDetection) {
     rows.unshift({
-      id: "duplicate-detection", title: `${duplicateDetection.modeLabel}重复视频检测`, kind: "重复检测",
+      id: "duplicate-detection", title: "重复视频检测", kind: "重复检测",
       state: "downloading", status: duplicateDetection.status, meta: duplicateDetection.status,
       percent: Math.min(100, Math.max(0, Math.round(duplicateDetection.progress))), taskType: "duplicate",
     });

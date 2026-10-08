@@ -2,7 +2,6 @@ import { Brain, Scissors, Sparkles, Star, Subtitles, Tags, Wrench } from "lucide
 import { useRef } from "react";
 
 import { ControlSelect } from "./ControlSelect";
-import type { HomeMediaMode } from "./playerUiState";
 
 type PlayerMediaActionControlsProps = {
   canUseEmbeddedSubtitles: boolean;
@@ -10,7 +9,6 @@ type PlayerMediaActionControlsProps = {
   currentVideoRating: number | null | undefined;
   hasCurrentVideo: boolean;
   hasSelectedSubtitle: boolean;
-  homeMediaMode: HomeMediaMode;
   isAiPanelOpen: boolean;
   isEmbeddedSubtitleLoading: boolean;
   canGenerateMontage: boolean;
@@ -37,7 +35,6 @@ export function PlayerMediaActionControls({
   currentVideoRating,
   hasCurrentVideo,
   hasSelectedSubtitle,
-  homeMediaMode,
   isAiPanelOpen,
   isEmbeddedSubtitleLoading,
   canGenerateMontage,
@@ -76,86 +73,80 @@ export function PlayerMediaActionControls({
         disabled={!hasCurrentVideo}
       />
 
-      {homeMediaMode !== "special" ? (
-        <>
+      {/* CC / AI 与影片工具、评分曾经按媒体模式二选一渲染；模式移除后统一展示，
+          否则「AI 字幕问答 / 无剧透回顾」会失去播放器里唯一的入口。 */}
+      <button
+        className="icon-button"
+        type="button"
+        onClick={onProbeEmbeddedSubtitles}
+        disabled={!canUseEmbeddedSubtitles || isEmbeddedSubtitleLoading}
+        title={canUseEmbeddedSubtitles ? "检测内封字幕" : "需要在 config/app.json 配置媒体根路径，并安装 ffmpeg/ffprobe"}
+      >
+        CC
+      </button>
+      <button
+        className={`icon-button ${isAiPanelOpen ? "active" : ""}`}
+        type="button"
+        onClick={onOpenAiPanel}
+        disabled={!hasSelectedSubtitle}
+        title={hasSelectedSubtitle ? "字幕总结和问答" : "请先选择字幕"}
+      >
+        AI
+      </button>
+      <button
+        className={`player-rating-action ${hasRating ? "active" : ""}`}
+        type="button"
+        onClick={onOpenRatingDialog}
+        disabled={!hasCurrentVideo}
+      >
+        <Star size={16} fill={hasRating ? "currentColor" : "none"} aria-hidden="true" />
+        <span>{hasRating ? `评分 ${currentVideoRating} / 10` : "给影片评分"}</span>
+      </button>
+      <details className="player-tool-menu" data-dismiss-on-outside ref={toolMenuRef}>
+        <summary aria-label="打开影片工具">
+          <Wrench size={16} aria-hidden="true" />
+          <span>影片工具</span>
+        </summary>
+        <div className="player-tool-menu-popover" role="group" aria-label="影片工具">
           <button
-            className="icon-button"
+            className={videoTagCount ? "active" : ""}
             type="button"
-            onClick={onProbeEmbeddedSubtitles}
-            disabled={!canUseEmbeddedSubtitles || isEmbeddedSubtitleLoading}
-            title={canUseEmbeddedSubtitles ? "检测内封字幕" : "需要在 config/app.json 配置媒体根路径，并安装 ffmpeg/ffprobe"}
-          >
-            CC
-          </button>
-          <button
-            className={`icon-button ${isAiPanelOpen ? "active" : ""}`}
-            type="button"
-            onClick={onOpenAiPanel}
-            disabled={!hasSelectedSubtitle}
-            title={hasSelectedSubtitle ? "字幕总结和问答" : "请先选择字幕"}
-          >
-            AI
-          </button>
-        </>
-      ) : null}
-      {homeMediaMode === "special" ? (
-        <>
-          <button
-            className={`player-rating-action ${hasRating ? "active" : ""}`}
-            type="button"
-            onClick={onOpenRatingDialog}
+            onClick={() => runToolAction(onOpenTagDialog)}
             disabled={!hasCurrentVideo}
           >
-            <Star size={16} fill={hasRating ? "currentColor" : "none"} aria-hidden="true" />
-            <span>{hasRating ? `评分 ${currentVideoRating} / 10` : "给影片评分"}</span>
+            <Tags size={17} aria-hidden="true" />
+            <span><strong>管理标签</strong><small>{videoTagCount ? `${videoTagCount} 个标签` : "整理影片信息"}</small></span>
           </button>
-          <details className="player-tool-menu" data-dismiss-on-outside ref={toolMenuRef}>
-            <summary aria-label="打开影片工具">
-              <Wrench size={16} aria-hidden="true" />
-              <span>影片工具</span>
-            </summary>
-            <div className="player-tool-menu-popover" role="group" aria-label="影片工具">
-              <button
-                className={videoTagCount ? "active" : ""}
-                type="button"
-                onClick={() => runToolAction(onOpenTagDialog)}
-                disabled={!hasCurrentVideo}
-              >
-                <Tags size={17} aria-hidden="true" />
-                <span><strong>管理标签</strong><small>{videoTagCount ? `${videoTagCount} 个标签` : "整理影片信息"}</small></span>
-              </button>
-            <button
-              type="button"
-              onClick={() => runToolAction(onAnalyzeHighlights)}
-              disabled={!canAnalyzeHighlights || isHighlightAnalysisLoading}
-              title={canAnalyzeHighlights ? "识别当前影片的多个高能片段" : "当前影片无法进行服务端分析"}
-            >
-              <Brain size={17} aria-hidden="true" />
-              <span><strong>{isHighlightAnalysisLoading ? "正在识别高能" : "智能识别高能"}</strong><small>{isHighlightAnalysisLoading ? "分析完成后自动保存片段" : "扫描当前影片并标记多个高能片段"}</small></span>
-            </button>
-            <button
-              className="lada-restoration-button"
-              type="button"
-              onClick={() => runToolAction(onOpenLadaRestoration)}
-              disabled={!canRestoreWithLada}
-              title={canRestoreWithLada ? undefined : ladaDisabledReason}
-            >
-              <Sparkles size={17} aria-hidden="true" />
-              <span><strong>创建修复版</strong><small>{canRestoreWithLada ? "使用 LADA 去除马赛克" : ladaDisabledReason}</small></span>
-            </button>
-            <button
-              type="button"
-              onClick={() => runToolAction(onGenerateMontage)}
-              disabled={!canGenerateMontage}
-              title={canGenerateMontage ? undefined : montageDisabledReason}
-            >
-              <Scissors size={17} aria-hidden="true" />
-              <span><strong>生成剪辑版</strong><small>{canGenerateMontage ? "按已标记片段生成新文件" : montageDisabledReason}</small></span>
-            </button>
-            </div>
-          </details>
-        </>
-      ) : null}
+        <button
+          type="button"
+          onClick={() => runToolAction(onAnalyzeHighlights)}
+          disabled={!canAnalyzeHighlights || isHighlightAnalysisLoading}
+          title={canAnalyzeHighlights ? "识别当前影片的多个高能片段" : "当前影片无法进行服务端分析"}
+        >
+          <Brain size={17} aria-hidden="true" />
+          <span><strong>{isHighlightAnalysisLoading ? "正在识别高能" : "智能识别高能"}</strong><small>{isHighlightAnalysisLoading ? "分析完成后自动保存片段" : "扫描当前影片并标记多个高能片段"}</small></span>
+        </button>
+        <button
+          className="lada-restoration-button"
+          type="button"
+          onClick={() => runToolAction(onOpenLadaRestoration)}
+          disabled={!canRestoreWithLada}
+          title={canRestoreWithLada ? undefined : ladaDisabledReason}
+        >
+          <Sparkles size={17} aria-hidden="true" />
+          <span><strong>创建修复版</strong><small>{canRestoreWithLada ? "使用 LADA 去除马赛克" : ladaDisabledReason}</small></span>
+        </button>
+        <button
+          type="button"
+          onClick={() => runToolAction(onGenerateMontage)}
+          disabled={!canGenerateMontage}
+          title={canGenerateMontage ? undefined : montageDisabledReason}
+        >
+          <Scissors size={17} aria-hidden="true" />
+          <span><strong>生成剪辑版</strong><small>{canGenerateMontage ? "按已标记片段生成新文件" : montageDisabledReason}</small></span>
+        </button>
+        </div>
+      </details>
     </>
   );
 }

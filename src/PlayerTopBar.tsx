@@ -112,8 +112,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
   const isPlayerTopRail = !isNonPlayerViewVisible;
-  // 特殊模式入口收成一个下拉：每个入口的显示条件、预加载与原来逐个按钮时完全一致，
-  // 新增模式只加一条菜单项，左上角宽度不再随模式数量增长。
+  // 视图入口收成一个下拉：每个入口的显示条件、预加载与原来逐个按钮时完全一致，
+  // 新增入口只加一条菜单项，左上角宽度不再随入口数量增长。
   const modeMenuItems: { id: string; label: string; icon: ReactNode; available: boolean; run: () => void; preload?: () => void }[] = [
     { id: "explore", label: "探索", icon: <Compass size={17} />, available: canShowExplore, run: onShowExplore, preload: onPreloadExplore },
     { id: "feed", label: "刷片", icon: <Clapperboard size={17} />, available: Boolean(videoCount), run: onShowFeed },

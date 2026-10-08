@@ -92,7 +92,6 @@ test("player preferences validate modes, booleans, and subtitle style", () => {
   const parsed = storage.parsePlayerPreferences({
     playlistSortMode: "rating",
     isPlaylistSortReversed: true,
-    homeMediaMode: "special",
     isCinemaMode: true,
     startFromHighEnergy: true,
     subtitleStyle: {
@@ -104,7 +103,6 @@ test("player preferences validate modes, booleans, and subtitle style", () => {
 
   assert.equal(parsed.playlistSortMode, "rating");
   assert.equal(parsed.isPlaylistSortReversed, true);
-  assert.equal(parsed.homeMediaMode, "special");
   assert.equal(parsed.isCinemaMode, true);
   assert.equal(parsed.startFromHighEnergy, true);
   assert.deepEqual(parsed.subtitleStyle, { fontSize: 32, fontFamily: "monospace", fontWeight: 700 });
@@ -112,7 +110,6 @@ test("player preferences validate modes, booleans, and subtitle style", () => {
   const invalid = storage.parsePlayerPreferences({
     playlistSortMode: "invalid",
     isPlaylistSortReversed: "true",
-    homeMediaMode: "all",
     isCinemaMode: 1,
     startFromHighEnergy: "true",
     subtitleStyle: {
@@ -124,7 +121,6 @@ test("player preferences validate modes, booleans, and subtitle style", () => {
 
   assert.equal(invalid.playlistSortMode, "name");
   assert.equal(invalid.isPlaylistSortReversed, false);
-  assert.equal(invalid.homeMediaMode, "anime");
   assert.equal(invalid.isCinemaMode, false);
   assert.equal(invalid.startFromHighEnergy, false);
   assert.deepEqual(invalid.subtitleStyle, { fontSize: 16, fontFamily: "sans-serif", fontWeight: 600 });
@@ -364,7 +360,6 @@ test("player data store saves watch activity in full payload", async () => {
       preferences: storage.defaultPlayerPreferences,
       settings: storage.defaultPlayerSettings,
       duplicateDetection: null,
-      duplicateDetections: {},
       metadata: undefined,
     });
 
@@ -384,24 +379,27 @@ test("player data store saves watch activity in full payload", async () => {
   }
 });
 
-test("player preferences remember the home media mode", () => {
+test("player preferences ignore the removed home media mode field", () => {
   const parsed = storage.parsePlayerDataStore(JSON.stringify({
-    version: 5,
+    version: 6,
     items: {},
     favorites: [],
     preferences: {
       homeMediaMode: "anime",
+      playlistSortMode: "size",
     },
   }));
 
-  assert.equal(parsed.preferences.homeMediaMode, "anime");
+  // 旧数据里的 homeMediaMode 不迁移也不保留：读不到就是没有。
+  assert.equal("homeMediaMode" in parsed.preferences, false);
+  assert.equal(parsed.preferences.playlistSortMode, "size");
 
   const oldStore = storage.parsePlayerDataStore(JSON.stringify({
     version: 4,
     items: {},
     favorites: [],
   }));
-  assert.equal(oldStore.preferences.homeMediaMode, "anime");
+  assert.equal("homeMediaMode" in oldStore.preferences, false);
 });
 
 test("player preferences remember stat playlist sort modes", () => {
@@ -455,14 +453,15 @@ test("default player data store contains tag containers", () => {
   assert.deepEqual(store.videoStats, {});
   assert.deepEqual(store.tagMergeDecisions, {});
   assert.deepEqual(store.videoHighlights, {});
-  assert.equal(store.preferences.homeMediaMode, "anime");
+  // 单份重复检测结果 + 没有独立的模式偏好；按模式分组的旧容器已删除。
   assert.equal(store.duplicateDetection, null);
-  assert.deepEqual(store.duplicateDetections, {});
+  assert.equal("duplicateDetections" in store, false);
+  assert.equal("homeMediaMode" in store.preferences, false);
 });
 
-test("player data stores migrate legacy duplicate detection into its media mode", () => {
+test("player data stores parse the single duplicate detection result", () => {
   const parsed = storage.parsePlayerDataStore(JSON.stringify({
-    version: 5,
+    version: 6,
     items: {},
     duplicateDetection: {
       scopeKey: "special\nvideo-a",
@@ -489,7 +488,6 @@ test("player data stores migrate legacy duplicate detection into its media mode"
   }));
 
   assert.deepEqual(parsed.duplicateDetection, {
-    mode: "special",
     scopeKey: "special\nvideo-a",
     updatedAt: 100,
     message: "检测完成",
@@ -502,12 +500,12 @@ test("player data stores migrate legacy duplicate detection into its media mode"
       reasons: ["内容指纹一致"],
     }],
   });
-  assert.deepEqual(parsed.duplicateDetections, {
-    special: parsed.duplicateDetection,
-  });
+  // 结果里不再有媒体模式字段，也不再有按模式分组的容器。
+  assert.equal("mode" in parsed.duplicateDetection, false);
+  assert.equal("duplicateDetections" in parsed, false);
 });
 
-test("player data stores persist duplicate detection results per media mode", () => {
+test("player data stores ignore the removed per-mode duplicate detection map", () => {
   const parsed = storage.parsePlayerDataStore(JSON.stringify({
     version: 5,
     items: {},
@@ -536,23 +534,12 @@ test("player data stores persist duplicate detection results per media mode", ()
           reasons: ["名称规范化一致"],
         }],
       },
-      all: {
-        mode: "special",
-        pairs: [{
-          key: "x\u0000y",
-          aId: "x",
-          bId: "y",
-          score: 120,
-          severity: "duplicate",
-          reasons: ["内容指纹一致"],
-        }],
-      },
     },
   }));
 
-  assert.equal(parsed.duplicateDetections.special.mode, "special");
-  assert.equal(parsed.duplicateDetections.anime.mode, "anime");
-  assert.equal(parsed.duplicateDetections.all, undefined);
+  // 旧的按模式存的数据不再迁移：读不到就是没有。
+  assert.equal(parsed.duplicateDetection, null);
+  assert.equal("duplicateDetections" in parsed, false);
 });
 
 test("media root scan cache preserves and validates nfo metadata", () => {
@@ -607,7 +594,6 @@ test("media root scan cache rejects the stale NFO metadata cache written before 
 test("duplicate detection parsing keeps valid pairs while normalizing bounded metadata", () => {
   const message = `  ${"完成".repeat(120)}  `;
   const parsed = storage.parseDuplicateDetectionResult({
-    mode: "anime",
     scopeKey: "   ",
     updatedAt: -2.6,
     message,
@@ -632,8 +618,9 @@ test("duplicate detection parsing keeps valid pairs while normalizing bounded me
     ],
   });
 
-  assert.equal(parsed.mode, "anime");
-  assert.equal(parsed.scopeKey, "anime");
+  // 单份结果只保留视频身份键；空 scopeKey 不再是"模式名"，如实留空。
+  assert.equal("mode" in parsed, false);
+  assert.equal(parsed.scopeKey, undefined);
   assert.equal(parsed.updatedAt, 0);
   assert.equal(parsed.message.length, 200);
   assert.deepEqual(parsed.pairs, [{

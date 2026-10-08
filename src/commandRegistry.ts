@@ -15,7 +15,6 @@ import {
 } from "./playerConstants";
 import type {
   ActiveView,
-  HomeMediaMode,
   PlaybackMode,
   PlaylistSortMode,
 } from "./playerTypes";
@@ -48,7 +47,6 @@ export type CommandRegistryContext = {
   isPictureInPictureSupported?: boolean;
   isCinemaMode: boolean;
   theme: AppTheme;
-  mediaMode: HomeMediaMode;
   playbackMode: PlaybackMode;
   playbackRate: number;
   seekStep: number;
@@ -105,7 +103,7 @@ export type CommandRegistryContext = {
   idleEntryDisabledReason?: string;
   /** 挂机里"回到当前片段所属影片"：退出频道并在播放器里续看。 */
   openIdleCurrentVideo: () => void;
-  /** 当前模式下可移除的媒体库，用来为每个库注册一条移除命令。 */
+  /** 可移除的媒体库，用来为每个库注册一条移除命令。 */
   removableMediaRoots: Array<{ id: string; label: string; basename: string; path: string; source?: "browser" | "local"; localPath?: string }>;
   isLibraryScanning: boolean;
   requestRemoveMediaRoot: (root: { id: string; label: string; basename: string; path: string; source?: "browser" | "local"; localPath?: string }) => void;
@@ -114,7 +112,7 @@ export type CommandRegistryContext = {
   failedRecommendationAnalysisCount: number;
   /** 显式发起全库片段升级（进入刷片页只分析当前页，全库重算必须由用户点一下）。 */
   startRecommendationUpgrade: () => void;
-  /** 当前媒体模式下还需要分析的影片数：为 0 时升级命令保留但给出禁用原因。 */
+  /** 媒体库里还需要分析的影片数：为 0 时升级命令保留但给出禁用原因。 */
   recommendationUpgradeCount: number;
   /** 暂停/继续刷片片段分析，标题与禁用原因都跟随当前状态。 */
   toggleRecommendationAnalysisPause: () => void;
@@ -133,7 +131,6 @@ export type CommandRegistryContext = {
   updatePlaybackMode: (mode: PlaybackMode) => void;
   updateSeekStep: (seconds: number) => void;
   updateHoldPlaybackRate: (rate: number) => void;
-  updateHomeMediaMode: (mode: HomeMediaMode) => void;
   toggleStartFromHighEnergy: () => void;
   setPlaybackRate: (rate: number) => void;
   toggleTheme: () => void;
@@ -245,7 +242,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     isPictureInPictureSupported,
     isCinemaMode,
     theme,
-    mediaMode,
     playbackMode,
     playbackRate,
     seekStep,
@@ -344,7 +340,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     keywords: ["upgrade", "shengji", "shuapian", "analysis"],
     disabledReason: context.recommendationUpgradeCount > 0
       ? undefined
-      : "当前媒体模式没有需要升级的影片",
+      : "当前媒体库没有需要升级的影片",
     run: () => context.startRecommendationUpgrade(),
   });
   add({
@@ -412,22 +408,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
       hint: playlistPageSize === size ? "当前" : undefined,
       run: () => context.updatePlaylistPageSize(size),
     });
-  });
-  add({
-    id: "library.mode.anime",
-    title: "媒体模式：追番",
-    group: "媒体库",
-    keywords: ["anime", "zhuifan", "bangumi"],
-    hint: mediaMode === "anime" ? "当前" : undefined,
-    run: () => context.updateHomeMediaMode("anime"),
-  });
-  add({
-    id: "library.mode.special",
-    title: "媒体模式：特殊",
-    group: "媒体库",
-    keywords: ["special", "teshu"],
-    hint: mediaMode === "special" ? "当前" : undefined,
-    run: () => context.updateHomeMediaMode("special"),
   });
 
   // —— 播放偏好 ——
@@ -567,7 +547,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: "为当前影片评分",
     group: "整理",
     keywords: ["rating", "pingfen"],
-    disabledReason: videoDisabled ?? (hasRatingEntry ? undefined : "当前媒体模式不显示评分"),
+    disabledReason: videoDisabled ?? (hasRatingEntry ? undefined : "当前媒体库不显示评分"),
     run: () => context.openCurrentVideoRating(),
   });
   add({
@@ -722,7 +702,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: "无剧透回顾",
     group: "字幕与 AI",
     keywords: ["recap", "huigu", "ai"],
-    disabledReason: isAiConfigured ? undefined : needsAiReason,
+    disabledReason: (hasSelectedSubtitle ? undefined : needsSubtitleReason) ?? (isAiConfigured ? undefined : needsAiReason),
     run: () => context.loadProgressRecap(),
   });
 
@@ -730,7 +710,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "system.shortcuts", title: "快捷键设置", group: "系统", keywords: ["shortcut", "kuaijiejian", "keymap"], run: () => context.openShortcutDialog() });
   add({ id: "system.cache", title: "本地缓存状态", group: "系统", keywords: ["cache", "huancun", "bendihuancun", "本地缓存"], run: () => context.openCacheStatusDialog() });
   add({ id: "system.addLibrary", title: "新增媒体库", group: "系统", keywords: ["library", "meitiku", "folder"], run: () => context.requestAddMediaLibrary() });
-  add({ id: "system.duplicate", title: "检测重复视频", group: "系统", keywords: ["duplicate", "chongfu"], disabledReason: isDuplicateVideoDetectionRunning ? "重复视频检测正在进行" : duplicateVideoCandidateCount < 2 ? "当前模式视频不足 2 个" : undefined, run: () => context.runDuplicateVideoDetection() });
+  add({ id: "system.duplicate", title: "检测重复视频", group: "系统", keywords: ["duplicate", "chongfu"], disabledReason: isDuplicateVideoDetectionRunning ? "重复视频检测正在进行" : duplicateVideoCandidateCount < 2 ? "当前媒体库视频不足 2 个" : undefined, run: () => context.runDuplicateVideoDetection() });
   // 库外文件清理：入口、重新扫描、暂停/继续/取消、重试失败项、选择低风险项都要能在命令面板里跑。
   add({
     id: "system.cleanup",

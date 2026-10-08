@@ -270,7 +270,6 @@ import {
 import { preserveUnreadableRootItems } from "./mediaLibraryMerge";
 import {
   createPersistedDuplicateDetectionResult,
-  pruneDuplicateDetectionsForVideos,
   type DuplicateFingerprintCacheEntry,
   type DuplicateNameSimilarityCacheEntry,
 } from "./playerDuplicateRuntime";
@@ -364,21 +363,17 @@ import {
   getCompatibleMediaAction,
   getDuplicatePlaylistVideos,
   getRatingFilterLabel,
-  getHomeMediaModeLabel,
   getPlayableVideoUrl,
   createSubtitleControlOptions,
   createVideoStatsKey,
-  filterMediaRootStatusesByHomeMediaMode,
-  filterVideosByHomeMediaMode,
-  getHomeModeMediaRoots,
+  filterMediaRootStatusesByMediaRootIds,
+  filterVideosByMediaRootIds,
   getFavoritePlaylistVideos,
-  isMediaRootInHomeMode,
   isVideoVisible,
   resolvePlaylistIndexVideos,
   resolveSelectedWatchActivityDay,
   resolveVisiblePlaylistVideos,
   resolveSubtitleSelection,
-  type HomeMediaMode,
   type RatingFilterOperator,
   type RatingPlaylistMode,
 } from "./playerUiState";
@@ -659,7 +654,7 @@ export default function App() {
     actorTagDefinitionsRef,
     buildPlayerDataStore,
     directoryRef,
-    duplicateDetectionResultsByModeRef,
+    duplicateDetectionRef,
     favoriteVideoIdsRef,
     hasLoadedPlayerDataStoreRef,
     libraryIdRef,
@@ -1015,11 +1010,7 @@ export default function App() {
   const [playlistContentView, setPlaylistContentView] = useState<"videos" | "segments">("videos");
   const [playbackSegmentFilter, setPlaybackSegmentFilter] = useState<PlaybackSegmentFilter>("all");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultPlayerPreferences.shortcuts);
-  const [homeMediaMode, setHomeMediaMode] = useState<HomeMediaMode>(defaultPlayerPreferences.homeMediaMode);
   const [favoriteHomeLimit, setFavoriteHomeLimit] = useState(homeFavoriteBatchSize);
-  useEffect(() => {
-    if (homeMediaMode !== "special" && playlistContentView === "segments") setPlaylistContentView("videos");
-  }, [homeMediaMode, playlistContentView]);
   const [isCinemaMode, setIsCinemaMode] = useState(defaultPlayerPreferences.isCinemaMode);
   const [startFromHighEnergy, setStartFromHighEnergy] = useState(defaultPlayerPreferences.startFromHighEnergy);
   const [subtitleStyle, setSubtitleStyle] = useState(defaultPlayerPreferences.subtitleStyle);
@@ -1175,21 +1166,21 @@ export default function App() {
           result.cleared ? `已重新排队 ${result.cleared} 部影片的片段分析。` : "没有需要重试的影片。",
           result.cleared ? "info" : "warning",
         );
-        setRecommendationAnalysis(await loadRecommendationFeedStatus(homeMediaMode));
+        setRecommendationAnalysis(await loadRecommendationFeedStatus());
       })
       .catch((error) => {
         setMessage(error instanceof Error ? error.message : "重试失败项失败。", "error");
       });
-  }, [homeMediaMode, setMessage]);
+  }, [setMessage]);
 
   /** 刷片分析的显式控制：全库升级 / 暂停 / 继续 / 取消。 */
   const controlRecommendationAnalysis = useCallback((action: RecommendationAnalysisAction) => {
-    void controlRecommendationAnalysisApi(action, homeMediaMode)
+    void controlRecommendationAnalysisApi(action)
       .then((status) => setRecommendationAnalysis(status))
       .catch((error) => {
         setMessage(error instanceof Error ? error.message : "刷片分析操作失败。", "error");
       });
-  }, [homeMediaMode, setMessage]);
+  }, [setMessage]);
   const toggleRecommendationAnalysisPause = useCallback(() => {
     controlRecommendationAnalysis(recommendationAnalysis?.paused ? "resume" : "pause");
   }, [controlRecommendationAnalysis, recommendationAnalysis?.paused]);
@@ -1199,8 +1190,7 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    // 带上媒体模式：进度口径按模式过滤，切模式后"待升级"数量才是对的。
-    const syncStatus = () => loadRecommendationFeedStatus(homeMediaMode)
+    const syncStatus = () => loadRecommendationFeedStatus()
       .then((status) => {
         if (!cancelled) setRecommendationAnalysis(status);
       })
@@ -1212,7 +1202,7 @@ export default function App() {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [homeMediaMode, isRecommendationAnalysisActive]);
+  }, [isRecommendationAnalysisActive]);
 
   /**
    * 看图阅读页看不到图集列表工具栏的状态行，而阅读页又不允许浮层遮挡图片，
@@ -1324,29 +1314,20 @@ export default function App() {
     setSelectedSubtitleId(nextSubtitleId);
   }, []);
 
-  const getVideosForHomeMode = useCallback((items: VideoItem[], mode: HomeMediaMode) => {
-    const modeRootIds = new Set(
-      (localConfigRef.current?.mediaRoots ?? [])
-        .filter((root) => isMediaRootInHomeMode(root, mode))
-        .map((root) => root.id),
-    );
-    return items.filter((item) => Boolean(item.mediaRootId && modeRootIds.has(item.mediaRootId)));
+  /** 只保留仍配置在媒体库里的影片：库被移除后缓存里可能还留着它的条目。 */
+  const getLibraryVideos = useCallback((items: VideoItem[]) => {
+    const libraryRootIds = new Set((localConfigRef.current?.mediaRoots ?? []).map((root) => root.id));
+    return items.filter((item) => Boolean(item.mediaRootId && libraryRootIds.has(item.mediaRootId)));
   }, []);
 
-  const activateDuplicateDetectionForMode = useCallback((
-    mode: HomeMediaMode,
+  const activateDuplicateDetectionResult = useCallback((
     items: VideoItem[],
-    resultsByMode: PlayerDataStore["duplicateDetections"] = duplicateDetectionResultsByModeRef.current,
+    persisted: PlayerDataStore["duplicateDetection"] = duplicateDetectionRef.current,
   ) => {
-    const persisted = resultsByMode?.[mode] ?? null;
-    const modeVideos = getVideosForHomeMode(items, mode);
-    const currentScopeKey = createDuplicateDetectionScopeKey(mode, modeVideos);
+    const libraryVideos = getLibraryVideos(items);
+    const currentScopeKey = createDuplicateDetectionScopeKey(libraryVideos);
     if (!persisted || persisted.scopeKey !== currentScopeKey) {
-      if (persisted) {
-        const nextResultsByMode = { ...(resultsByMode ?? {}) };
-        delete nextResultsByMode[mode];
-        duplicateDetectionResultsByModeRef.current = nextResultsByMode;
-      }
+      duplicateDetectionRef.current = null;
       duplicateVideoGroupsRef.current = [];
       duplicateDetectionResultScopeKeyRef.current = currentScopeKey;
       duplicateDetectionMessageRef.current = "尚未检测重复视频。";
@@ -1360,18 +1341,16 @@ export default function App() {
       return;
     }
 
-    const restoredGroups = rebuildDuplicateVideoGroups(modeVideos, [{
+    const restoredGroups = rebuildDuplicateVideoGroups(libraryVideos, [{
       id: "persisted",
       severity: "suspicious",
       score: 0,
       reasons: [],
       videos: [],
       pairs: persisted.pairs,
-    }], { mode });
+    }]);
     if (!restoredGroups.length) {
-      const nextResultsByMode = { ...(resultsByMode ?? {}) };
-      delete nextResultsByMode[mode];
-      duplicateDetectionResultsByModeRef.current = nextResultsByMode;
+      duplicateDetectionRef.current = null;
       duplicateVideoGroupsRef.current = [];
       duplicateDetectionResultScopeKeyRef.current = currentScopeKey;
       duplicateDetectionMessageRef.current = "尚未检测重复视频。";
@@ -1386,11 +1365,7 @@ export default function App() {
     }
 
     const message = persisted.message || `已恢复上次重复检测结果，发现 ${restoredGroups.length} 组重复或疑似重复视频。`;
-    const nextResultsByMode = {
-      ...(resultsByMode ?? {}),
-      [mode]: createPersistedDuplicateDetectionResult(mode, restoredGroups, message, currentScopeKey),
-    };
-    duplicateDetectionResultsByModeRef.current = nextResultsByMode;
+    duplicateDetectionRef.current = createPersistedDuplicateDetectionResult(restoredGroups, message, currentScopeKey);
     duplicateVideoGroupsRef.current = restoredGroups;
     duplicateDetectionResultScopeKeyRef.current = currentScopeKey;
     duplicateDetectionMessageRef.current = message;
@@ -1401,7 +1376,7 @@ export default function App() {
     setIsDuplicatePlaylistActive(false);
     setRatingPlaylistMode(null);
     setDuplicateDetectionMessage(message);
-  }, [getVideosForHomeMode]);
+  }, [getLibraryVideos]);
 
   const resetPhotoAlbumObjectUrls = useCallback(() => {
     photoAlbumsRef.current.forEach((album) => {
@@ -1472,8 +1447,8 @@ export default function App() {
   const applyPlayerDataStore = useApplyPlayerDataStore({
     actorProfilesRef,
     actorTagDefinitionsRef,
-    activateDuplicateDetectionForMode,
-    duplicateDetectionResultsByModeRef,
+    activateDuplicateDetectionResult,
+    duplicateDetectionRef,
     favoriteVideoIdsRef,
     hasLoadedPlayerDataStoreRef,
     libraryMetadataRef,
@@ -1484,7 +1459,6 @@ export default function App() {
     setActorTagDefinitions,
     setFavoriteVideoIds,
     setHiddenVideoTags,
-    setHomeMediaMode,
     setHoldPlaybackRate,
     setIsCinemaMode,
     setIsPlaylistSortReversed,
@@ -1529,14 +1503,10 @@ export default function App() {
 
       videoHighlightsRef.current = deferred.videoHighlights;
       videoEditSegmentsRef.current = deferred.videoEditSegments;
-      duplicateDetectionResultsByModeRef.current = deferred.duplicateDetections ?? {};
+      duplicateDetectionRef.current = deferred.duplicateDetection ?? null;
       setVideoHighlights(deferred.videoHighlights);
       setVideoEditSegments(deferred.videoEditSegments);
-      activateDuplicateDetectionForMode(
-        playerPreferencesRef.current.homeMediaMode,
-        videosRef.current,
-        deferred.duplicateDetections,
-      );
+      activateDuplicateDetectionResult(videosRef.current, deferred.duplicateDetection ?? null);
 
       const restoredEmbeddedSubtitles = await restoreCachedEmbeddedSubtitles(
         deferred.embeddedSubtitles,
@@ -1557,7 +1527,7 @@ export default function App() {
       performance.mark("startup:deferred-data-ready");
     })();
     await deferredPlayerDataPromiseRef.current;
-  }, [activateDuplicateDetectionForMode, duplicateDetectionResultsByModeRef, libraryIdRef, playerPreferencesRef, subtitlesRef, videoEditSegmentsRef, videoHighlightsRef, videosRef]);
+  }, [activateDuplicateDetectionResult, duplicateDetectionRef, libraryIdRef, subtitlesRef, videoEditSegmentsRef, videoHighlightsRef, videosRef]);
 
   const scanPhotoLibraryRoots = useCallback(async (
     roots: PhotoAlbumLibraryRoot[],
@@ -1817,7 +1787,6 @@ export default function App() {
   useEffect(() => {
     const shouldLoadForPhotoView = activeView === "photos" || activeView === "photoViewer";
     const shouldLoadForMosaic = activeView === "explore"
-      && homeMediaMode === "special"
       && specialHomeSection === "creative"
       && creativeFeature === "mosaic";
     if ((!shouldLoadForPhotoView && !shouldLoadForMosaic) || hasLoadedPhotoAlbums || isPhotoAlbumsLoading || photoAlbumAutoLoadAttemptedRef.current) return;
@@ -1915,33 +1884,32 @@ export default function App() {
     applyPhotoAlbumStore,
     applyServerPhotoAlbumScan,
     hasLoadedPhotoAlbums,
-    homeMediaMode,
     isPhotoAlbumsLoading,
     scanPhotoLibraryRoots,
     creativeFeature,
     specialHomeSection,
   ]);
 
-  const homeModeMediaRoots = useMemo(
-    () => getHomeModeMediaRoots(localConfig?.mediaRoots ?? [], homeMediaMode),
-    [homeMediaMode, localConfig],
+  const configuredMediaRoots = useMemo(
+    () => localConfig?.mediaRoots ?? [],
+    [localConfig],
   );
   const mediaRootLabelsById = useMemo(
     () => Object.fromEntries((localConfig?.mediaRoots ?? []).map((root) => [root.id, root.label])),
     [localConfig],
   );
   const videoById = useMemo(() => new Map(videos.map((video) => [video.id, video])), [videos]);
-  const homeModeMediaRootIds = useMemo(
-    () => createMediaRootIdSet(homeModeMediaRoots),
-    [homeModeMediaRoots],
+  const configuredMediaRootIds = useMemo(
+    () => createMediaRootIdSet(configuredMediaRoots),
+    [configuredMediaRoots],
   );
-  const modeFilteredVideos = useMemo(
-    () => filterVideosByHomeMediaMode(videos, homeModeMediaRootIds),
-    [homeModeMediaRootIds, videos],
+  const libraryVideos = useMemo(
+    () => filterVideosByMediaRootIds(videos, configuredMediaRootIds),
+    [configuredMediaRootIds, videos],
   );
   const currentDuplicateDetectionScopeKey = useMemo(
-    () => createDuplicateDetectionScopeKey(homeMediaMode, modeFilteredVideos),
-    [homeMediaMode, modeFilteredVideos],
+    () => createDuplicateDetectionScopeKey(libraryVideos),
+    [libraryVideos],
   );
   const isDuplicateDetectionResultCurrent = Boolean(
     duplicateDetectionResultScopeKey && duplicateDetectionResultScopeKey === currentDuplicateDetectionScopeKey,
@@ -1950,14 +1918,14 @@ export default function App() {
     () => (isDuplicateDetectionResultCurrent ? duplicateVideoGroups : []),
     [duplicateVideoGroups, isDuplicateDetectionResultCurrent],
   );
-  const modeFilteredMediaRootStatuses = useMemo(
-    () => filterMediaRootStatusesByHomeMediaMode(mediaRootStatuses, homeModeMediaRootIds),
-    [homeModeMediaRootIds, mediaRootStatuses],
+  const libraryMediaRootStatuses = useMemo(
+    () => filterMediaRootStatusesByMediaRootIds(mediaRootStatuses, configuredMediaRootIds),
+    [configuredMediaRootIds, mediaRootStatuses],
   );
   // 首页媒体库卡片那一行「库外文件 N 个」：数字来自最近一次扫描结果。
   // 没扫过就没有这个字段——显示「扫描后可见」，不能拿 0 冒充"没有库外文件"。
   const cleanupEntry = useMemo(() => {
-    const statuses = modeFilteredMediaRootStatuses.filter((status) => typeof status.outOfLibrary?.count === "number");
+    const statuses = libraryMediaRootStatuses.filter((status) => typeof status.outOfLibrary?.count === "number");
     if (!statuses.length) return null;
     const count = statuses.reduce((sum, status) => sum + (status.outOfLibrary?.count ?? 0), 0);
     const bytes = statuses.reduce((sum, status) => sum + (status.outOfLibrary?.bytes ?? 0), 0);
@@ -1967,9 +1935,7 @@ export default function App() {
       isComplete: statuses.every((status) => status.status === "ready"),
       formattedBytes: formatCleanupBytes(bytes),
     };
-  }, [modeFilteredMediaRootStatuses]);
-  const homeMediaModeLabel = getHomeMediaModeLabel(homeMediaMode);
-  const isRatingFilterEnabled = homeMediaMode === "special";
+  }, [libraryMediaRootStatuses]);
   // 演员元数据逐视频缓存：大媒体库上每次收藏/标签变化都会触发全量重算
   // （2 万视频约 1 秒），缓存命中后同一依赖变化的遍历只需约 12ms。
   const actorMetadataResolverRef = useRef(createVideoActorMetadataResolver());
@@ -1998,11 +1964,11 @@ export default function App() {
 
   const videoActorSearchMetadata = useMemo(() => {
     const metadata: Record<string, VideoActorMetadata> = {};
-    modeFilteredVideos.forEach((video) => {
+    libraryVideos.forEach((video) => {
       metadata[video.id] = resolveVideoActorMetadata(video);
     });
     return metadata;
-  }, [modeFilteredVideos, resolveVideoActorMetadata]);
+  }, [libraryVideos, resolveVideoActorMetadata]);
   const videoActorTags = useMemo(
     () => Object.fromEntries(Object.entries(videoActorSearchMetadata).map(([videoId, metadata]) => [videoId, metadata.names])),
     [videoActorSearchMetadata],
@@ -2023,14 +1989,14 @@ export default function App() {
   const playlistVideos = useMemo(
     () =>
       getSortedVideos(
-        modeFilteredVideos,
+        libraryVideos,
         playlistSortMode,
         isPlaylistSortReversed,
         videoStatsRef.current,
         primaryActorNameByVideoId,
         videoRatings,
       ),
-    [isPlaylistSortReversed, modeFilteredVideos, playlistSortMode, primaryActorNameByVideoId, videoRatings, videoStatsRevision],
+    [isPlaylistSortReversed, libraryVideos, playlistSortMode, primaryActorNameByVideoId, videoRatings, videoStatsRevision],
   );
   const ratingFilterLabel = getRatingFilterLabel(ratingFilterOperator, ratingFilterThreshold);
   const ratingPlaylistVideos = useMemo(
@@ -2038,20 +2004,20 @@ export default function App() {
       filterRatingPlaylistVideos(
         playlistVideos,
         videoRatings,
-        isRatingFilterEnabled ? ratingPlaylistMode : null,
+        ratingPlaylistMode,
         ratingFilterOperator,
         ratingFilterThreshold,
       ),
-    [isRatingFilterEnabled, playlistVideos, ratingFilterOperator, ratingFilterThreshold, ratingPlaylistMode, videoRatings],
+    [playlistVideos, ratingFilterOperator, ratingFilterThreshold, ratingPlaylistMode, videoRatings],
   );
   // 系列标题索引在播放期间必须保持身份稳定：播放进度每 5 秒落一次库会让 playlistVideos 换新数组，
   // 索引跟着换身份就会一路推到搜索记录集与 worker（右侧搜索结果于是周期性重建）。值没变就沿用旧 Map。
   const seriesTitleByVideoIdRef = useRef<Map<string, string> | null>(null);
   const seriesTitleByVideoId = useMemo(() => {
-    const titles = createStableSeriesTitleByVideoId(modeFilteredVideos, seriesTitleByVideoIdRef.current);
+    const titles = createStableSeriesTitleByVideoId(libraryVideos, seriesTitleByVideoIdRef.current);
     seriesTitleByVideoIdRef.current = titles;
     return titles;
-  }, [modeFilteredVideos]);
+  }, [libraryVideos]);
   const currentVideo = useMemo(
     () => (currentVideoId ? videoById.get(currentVideoId) ?? null : null),
     [currentVideoId, videoById],
@@ -2395,18 +2361,16 @@ export default function App() {
     });
   }, [activeDuplicateVideoGroups, isVideoVersionRelationsReady, updateVideoVersionRelationGroups, videoVersionRelationGroups, videos]);
   const videoVersionGroups = useMemo(
-    () => homeMediaMode === "special" ? createVideoVersionGroups(modeFilteredVideos) : [],
-    [homeMediaMode, modeFilteredVideos],
+    () => createVideoVersionGroups(libraryVideos),
+    [libraryVideos],
   );
   const versionPlaylistVideos = useMemo(
     () => videoVersionGroups.flatMap((group) => group.videos),
     [videoVersionGroups],
   );
   const versionPlaylistMetaByVideoId = useMemo(
-    () => homeMediaMode === "special"
-      ? createVideoVersionPlaylistMetaFromRelationGroups(resolvedVideoVersionRelationGroups)
-      : new Map(),
-    [homeMediaMode, resolvedVideoVersionRelationGroups],
+    () => createVideoVersionPlaylistMetaFromRelationGroups(resolvedVideoVersionRelationGroups),
+    [resolvedVideoVersionRelationGroups],
   );
   const tagPlaylistVideos = useMemo(
     () => tagPlaylistSelection
@@ -2434,13 +2398,13 @@ export default function App() {
       if (!isVideoSearchActive) return playlistSearchRecordsRef.current.records;
       const libraryLabelByVideoId: Record<string, string> = {};
       const seriesByVideoId = new Map<string, string>();
-      modeFilteredVideos.forEach((video) => {
+      libraryVideos.forEach((video) => {
         libraryLabelByVideoId[video.id] = (video.mediaRootId ? mediaRootLabelsById[video.mediaRootId] : "") || fallbackMediaRootLabelForVideo(video);
         seriesByVideoId.set(video.id, seriesTitleByVideoId.get(video.id) ?? inferSeriesTitle(video));
       });
       const cache = createStablePlaylistSearchRecords(
         createPlaylistSearchRecordInputs({
-          videos: modeFilteredVideos,
+          videos: libraryVideos,
           tagsByVideoId: effectiveVideoTags,
           scoreByVideoId: videoRatings,
           seriesByVideoId,
@@ -2454,14 +2418,14 @@ export default function App() {
       playlistSearchRecordsRef.current = cache;
       return cache.records;
     },
-    [effectiveVideoTags, isVideoSearchActive, mediaRootLabelsById, modeFilteredVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoRatings],
+    [effectiveVideoTags, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoRatings],
   );
   const deferredVideoSearchQuery = useDeferredValue(videoSearchQuery);
   const effectiveVideoSearchQuery = videoSearchQuery.trim() ? deferredVideoSearchQuery : "";
   const isDeferredVideoSearchPending = Boolean(videoSearchQuery.trim())
     && deferredVideoSearchQuery !== videoSearchQuery;
   const videoSearchResult = useLibrarySearch(
-    modeFilteredVideos,
+    libraryVideos,
     playlistSearchRecords,
     effectiveVideoSearchQuery,
   );
@@ -2469,8 +2433,8 @@ export default function App() {
   const searchResultVideos = isVideoSearchActive ? videoSearchResult.videos : [];
   const visibleVideos = isVideoSearchActive ? searchResultVideos : playlistScopeVideos;
   const videoSearchScope = useMemo(
-    () => createVideoSearchScope(homeMediaMode, homeMediaMode === "anime" ? "追番" : "特殊影片", modeFilteredVideos),
-    [homeMediaMode, modeFilteredVideos],
+    () => createVideoSearchScope("全部影片", libraryVideos),
+    [libraryVideos],
   );
   const videoSearchPagination = useMemo(
     () => createVideoSearchPagination(searchResultVideos.length, videoSearchPage, videoSearchPageSize),
@@ -2478,7 +2442,7 @@ export default function App() {
   );
   useEffect(() => {
     setVideoSearchPage(1);
-  }, [homeMediaMode, videoSearchPageSize]);
+  }, [videoSearchPageSize]);
   const videoSearchResults = useMemo<VideoSearchResultViewModel[]>(
     () => isVideoSearchPending
       ? []
@@ -2622,11 +2586,6 @@ export default function App() {
     }
   }, [ratingPlaylistMode, ratingPlaylistVideos.length]);
   useEffect(() => {
-    if (!isRatingFilterEnabled && ratingPlaylistMode) {
-      setRatingPlaylistMode(null);
-    }
-  }, [isRatingFilterEnabled, ratingPlaylistMode]);
-  useEffect(() => {
     if (!tagPlaylistSelection || tagPlaylistVideos.length) return;
     setTagPlaylistSelection(null);
     setVideoSearchQuery("");
@@ -2648,33 +2607,30 @@ export default function App() {
   // 首页卡片候选"先筛后建卡"：进度保存（播放中每 5s 一次）会重建这些 memo，
   // 只对候选视频构建卡片对象，避免对全库 2 万视频建卡后丢弃（实测单次约 23ms → 亚毫秒级）。
   const primaryResumeVideo = useMemo(
-    () => findPrimaryResumableVideo(modeFilteredVideos, progressStore, isResumableProgress),
-    [modeFilteredVideos, progressStore],
+    () => findPrimaryResumableVideo(libraryVideos, progressStore, isResumableProgress),
+    [libraryVideos, progressStore],
   );
   const primaryResumeCard = useMemo(
     () => (primaryResumeVideo ? createHomeVideoCard(primaryResumeVideo) : null),
     [createHomeVideoCard, primaryResumeVideo],
   );
   const recentHomeCards = useMemo(
-    () => getRecentHomeCandidateVideos(modeFilteredVideos, progressStore).map(createHomeVideoCard),
-    [createHomeVideoCard, modeFilteredVideos, progressStore],
+    () => getRecentHomeCandidateVideos(libraryVideos, progressStore).map(createHomeVideoCard),
+    [createHomeVideoCard, libraryVideos, progressStore],
   );
   const favoriteHomeCards = useMemo(
-    () => getFavoriteHomeCandidateVideos(modeFilteredVideos, favoriteVideoIds, progressStore, favoriteHomeLimit).map(createHomeVideoCard),
-    [createHomeVideoCard, favoriteHomeLimit, favoriteVideoIds, modeFilteredVideos, progressStore],
+    () => getFavoriteHomeCandidateVideos(libraryVideos, favoriteVideoIds, progressStore, favoriteHomeLimit).map(createHomeVideoCard),
+    [createHomeVideoCard, favoriteHomeLimit, favoriteVideoIds, libraryVideos, progressStore],
   );
   const isHomeViewVisible = activeView === "home" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isExploreViewVisible = activeView === "explore" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isRecommendationFeedVisible = activeView === "feed" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const shouldKeepMosaicExploreMounted = appRoute.kind === "photoViewer" && appRoute.returnTo === "mosaic";
   const shouldLoadWatchActivity = isExploreViewVisible
-    && isRatingFilterEnabled
     && specialHomeSection === "overview";
   const shouldLoadSpecialInsights = isExploreViewVisible
-    && homeMediaMode === "special"
     && specialHomeSection === "overview";
   const shouldLoadGrowthRings = isExploreViewVisible
-    && homeMediaMode === "special"
     && specialHomeSection === "creative"
     && creativeFeature === "rings";
   const isPhotoAlbumViewVisible =
@@ -2689,14 +2645,13 @@ export default function App() {
   // （统计只被首页 JSX 消费，非首页时返回 null 不会被读取）。
   const libraryStats = useMemo(
     () => (isHomeViewVisible
-      ? createLibraryStats({ videos: modeFilteredVideos, progressStore, favoriteVideoIds })
+      ? createLibraryStats({ videos: libraryVideos, progressStore, favoriteVideoIds })
       : null),
-    [favoriteVideoIds, isHomeViewVisible, modeFilteredVideos, progressStore],
+    [favoriteVideoIds, isHomeViewVisible, libraryVideos, progressStore],
   );
   const homeTagStats = useMemo(() => {
-    if (homeMediaMode !== "special") return null;
     const stats = createTagCoverageStats(
-      modeFilteredVideos,
+      libraryVideos,
       (video) => effectiveVideoTags[video.id] ?? [],
       { limit: 10, trimLabel: true },
     );
@@ -2706,44 +2661,43 @@ export default function App() {
       totalTags: stats.totalTags,
       tags: stats.tags.map((entry) => ({ key: entry.key, label: entry.label, videoCount: entry.count })),
     };
-  }, [effectiveVideoTags, homeMediaMode, modeFilteredVideos]);
+  }, [effectiveVideoTags, libraryVideos]);
   const homeTagExplorerVideos = useMemo(
-    () => homeMediaMode === "special" ? modeFilteredVideos.map(createHomeVideoCard) : [],
-    [createHomeVideoCard, homeMediaMode, modeFilteredVideos],
+    () => libraryVideos.map(createHomeVideoCard),
+    [createHomeVideoCard, libraryVideos],
   );
   // 最近入库：仅探索概览可见时计算，按文件时间倒序取最近 12 部（先筛后建卡，避免全库建卡）。
   const recentlyAddedCards = useMemo(
     () => {
       if (!isExploreViewVisible || specialHomeSection !== "overview") return [];
-      return [...modeFilteredVideos]
+      return [...libraryVideos]
         .filter((video) => video.lastModified > 0)
         .sort((a, b) => b.lastModified - a.lastModified)
         .slice(0, 12)
         .map(createHomeVideoCard);
     },
-    [createHomeVideoCard, isExploreViewVisible, modeFilteredVideos, specialHomeSection],
+    [createHomeVideoCard, isExploreViewVisible, libraryVideos, specialHomeSection],
   );
-  // 侧边条“最近添加”迷你卡：当前媒体模式按文件时间倒序取最近 5 部（同样先筛后建卡）。
+  // 侧边条“最近添加”迷你卡：按文件时间倒序取最近 5 部（同样先筛后建卡）。
   const homeRecentAddsCards = useMemo(
     () => {
       if (!isHomeViewVisible) return [];
-      return [...modeFilteredVideos]
+      return [...libraryVideos]
         .filter((video) => video.lastModified > 0)
         .sort((a, b) => b.lastModified - a.lastModified)
         .slice(0, 5)
         .map(createHomeVideoCard);
     },
-    [createHomeVideoCard, isHomeViewVisible, modeFilteredVideos],
+    [createHomeVideoCard, isHomeViewVisible, libraryVideos],
   );
   const specialModeInsights = useMemo(
     () => {
-      if (homeMediaMode !== "special") return null;
       if (shouldLoadSpecialInsights) {
-        return buildSpecialModeInsights(modeFilteredVideos, videoStatsRef.current, effectiveVideoTags, progressStore);
+        return buildSpecialModeInsights(libraryVideos, videoStatsRef.current, effectiveVideoTags, progressStore);
       }
       return {
         summary: {
-          totalVideos: modeFilteredVideos.length,
+          totalVideos: libraryVideos.length,
           taggedVideos: 0,
           tagCoverage: 0,
           totalPlayedSeconds: 0,
@@ -2760,7 +2714,7 @@ export default function App() {
         tagsByEmissionCount: [],
       };
     },
-    [effectiveVideoTags, homeMediaMode, modeFilteredVideos, progressStore, shouldLoadSpecialInsights, videoStatsRevision],
+    [effectiveVideoTags, libraryVideos, progressStore, shouldLoadSpecialInsights, videoStatsRevision],
   );
   useEffect(() => {
     const nextProfiles = reconcileActorProfiles({
@@ -2774,7 +2728,7 @@ export default function App() {
   }, [actorProfilesRef, actorTagDefinitionsRef, persistActorState, videoActorOverridesRef, videoTags, videoTagsRef, videos]);
 
   const actorInsights = useMemo(() => buildActorInsights({
-    videos: modeFilteredVideos,
+    videos: libraryVideos,
     profiles: actorProfiles,
     videoTags,
     visibleVideoTags,
@@ -2782,7 +2736,7 @@ export default function App() {
     videoActorOverrides,
     videoStats: videoStatsRef.current,
     watchActivity: watchActivityRef.current,
-  }), [actorProfiles, actorTagDefinitions, modeFilteredVideos, videoActorOverrides, videoStatsRevision, videoTags, visibleVideoTags, watchActivityRevision]);
+  }), [actorProfiles, actorTagDefinitions, libraryVideos, videoActorOverrides, videoStatsRevision, videoTags, visibleVideoTags, watchActivityRevision]);
   useEffect(() => {
     if (
       appRoute.kind !== "explore"
@@ -2798,9 +2752,9 @@ export default function App() {
   }, [actorInsights.actors, appRoute, hasInitialMediaLoadSettled, navigateAppRoute]);
   const growthRingForest = useMemo(
     () => shouldLoadGrowthRings
-      ? buildVideoGrowthRingForest(watchActivityRef.current, modeFilteredVideos)
+      ? buildVideoGrowthRingForest(watchActivityRef.current, libraryVideos)
       : { rings: [], totalWatchedSeconds: 0, activeDays: 0, firstWatchedDate: null, lastWatchedDate: null },
-    [modeFilteredVideos, shouldLoadGrowthRings, watchActivityRevision],
+    [libraryVideos, shouldLoadGrowthRings, watchActivityRevision],
   );
   const actorEditVideo = actorEditVideoId ? videoById.get(actorEditVideoId) ?? null : null;
   const actorEditResolved = actorEditVideo ? resolveVideoActors({
@@ -2837,8 +2791,8 @@ export default function App() {
   }, [actorEditVideo, actorProfilesRef, actorTagDefinitionsRef, persistActorState, videoActorOverridesRef]);
 
   const watchActivityVideos = useMemo(
-    () => (shouldLoadWatchActivity ? modeFilteredVideos : []),
-    [modeFilteredVideos, shouldLoadWatchActivity],
+    () => (shouldLoadWatchActivity ? libraryVideos : []),
+    [libraryVideos, shouldLoadWatchActivity],
   );
   const watchActivityInsights = useMemo(
     () => {
@@ -2866,15 +2820,15 @@ export default function App() {
     () => groupWatchActivityDaysByMonth(watchActivityInsights.days),
     [watchActivityInsights.days],
   );
-  const modeFilteredVideoById = useMemo(() => new Map(modeFilteredVideos.map((video) => [video.id, video])), [modeFilteredVideos]);
+  const libraryVideoById = useMemo(() => new Map(libraryVideos.map((video) => [video.id, video])), [libraryVideos]);
   const watchActivityCarouselCardsByDate = useMemo(
     () =>
       createWatchActivityCarouselCardsByDate({
         days: watchActivityInsights.days,
-        videoById: modeFilteredVideoById,
+        videoById: libraryVideoById,
         createCard: createHomeVideoCard,
       }),
-    [createHomeVideoCard, modeFilteredVideoById, watchActivityInsights.days],
+    [createHomeVideoCard, libraryVideoById, watchActivityInsights.days],
   );
   const watchActivityCarouselVideoIds = useMemo(
     () => createWatchActivityCarouselVideoIds(watchActivityCarouselCardsByDate),
@@ -2888,34 +2842,34 @@ export default function App() {
     () =>
       createSelectedWatchActivityCards({
         day: selectedWatchActivityDay,
-        videos: modeFilteredVideos,
+        videos: libraryVideos,
         activityStore: watchActivityRef.current,
         createCard: createHomeVideoCard,
       }),
-    [createHomeVideoCard, modeFilteredVideos, selectedWatchActivityDay, watchActivityRevision],
+    [createHomeVideoCard, libraryVideos, selectedWatchActivityDay, watchActivityRevision],
   );
   const actorThumbnailVideos = useMemo(() => {
-    if (homeMediaMode !== "special" || specialHomeSection !== "actors") return [];
+    if (specialHomeSection !== "actors") return [];
     return actorThumbnailVideoIds.flatMap((videoId) => {
-      const video = modeFilteredVideoById.get(videoId);
+      const video = libraryVideoById.get(videoId);
       return video ? [video] : [];
     });
-  }, [actorThumbnailVideoIds, homeMediaMode, modeFilteredVideoById, specialHomeSection]);
+  }, [actorThumbnailVideoIds, libraryVideoById, specialHomeSection]);
   const growthRingThumbnailVideos = useMemo(() => {
-    if (homeMediaMode !== "special" || specialHomeSection !== "creative" || creativeFeature !== "rings") return [];
+    if (specialHomeSection !== "creative" || creativeFeature !== "rings") return [];
     return growthRingThumbnailVideoIds.flatMap((videoId) => {
-      const video = modeFilteredVideoById.get(videoId);
+      const video = libraryVideoById.get(videoId);
       return video ? [video] : [];
     });
-  }, [creativeFeature, growthRingThumbnailVideoIds, homeMediaMode, modeFilteredVideoById, specialHomeSection]);
+  }, [creativeFeature, growthRingThumbnailVideoIds, libraryVideoById, specialHomeSection]);
   const tagExplorerThumbnailVideos = useMemo(
     () => isTagExplorerOpen
       ? tagExplorerThumbnailVideoIds.flatMap((videoId) => {
-          const video = modeFilteredVideoById.get(videoId);
+          const video = libraryVideoById.get(videoId);
           return video ? [video] : [];
         })
       : [],
-    [isTagExplorerOpen, modeFilteredVideoById, tagExplorerThumbnailVideoIds],
+    [isTagExplorerOpen, libraryVideoById, tagExplorerThumbnailVideoIds],
   );
   const thumbnailQueueVideoIds = useMemo(
     () =>
@@ -2926,7 +2880,7 @@ export default function App() {
         recentlyAddedHomeVideos: isHomeViewVisible ? homeRecentAddsCards.map((card) => card.video) : [],
         favoriteHomeVideos: isHomeViewVisible ? favoriteHomeCards.map((card) => card.video) : [],
         watchActivityCarouselVideoIds: isExploreViewVisible ? watchActivityCarouselVideoIds : [],
-        modeFilteredVideoById,
+        libraryVideoById,
         playlistThumbnailVideos: isExploreViewVisible
           ? [...actorThumbnailVideos, ...growthRingThumbnailVideos]
           : isHomeViewVisible
@@ -2942,7 +2896,7 @@ export default function App() {
       isHomeViewVisible,
       isExploreViewVisible,
       isThumbnailDashboardVisible,
-      modeFilteredVideoById,
+      libraryVideoById,
       playlistThumbnailVideos,
       playlistContentView,
       primaryHomeCard,
@@ -2958,15 +2912,14 @@ export default function App() {
   const { cancelDuplicateVideoDetection, runDuplicateVideoDetection } = useDuplicateDetectionController({
     duplicateDetectionAbortRef,
     duplicateDetectionMessageRef,
-    duplicateDetectionResultsByModeRef,
+    duplicateDetectionRef,
     duplicateDetectionResultScopeKeyRef,
     duplicateDetectionRunIdRef,
     duplicateFingerprintCacheRef,
     duplicateNameSimilarityCacheRef,
     duplicateVideoGroupsRef,
-    homeMediaMode,
     localConfigRef,
-    modeFilteredVideos,
+    libraryVideos,
     saveCurrentPlayerDataStore,
     setDuplicateDetectionMessage,
     setDuplicateDetectionProgress,
@@ -3007,14 +2960,12 @@ export default function App() {
   });
   const currentVideoHighlights = currentVideo ? videoHighlights[currentVideo.id] ?? [] : [];
   const currentVideoEditSegments = currentVideo ? videoEditSegments[currentVideo.id] ?? [] : [];
-  const libraryPlaybackSegments = useMemo(() => homeMediaMode === "special"
-    ? createLibraryPlaybackSegments(playlistVideos.map((video) => ({
+  const libraryPlaybackSegments = useMemo(() => createLibraryPlaybackSegments(playlistVideos.map((video) => ({
         id: video.id,
         duration: video.id === currentVideoId ? duration || video.duration : video.duration,
         highlights: videoHighlights[video.id] ?? [],
         editSegments: videoEditSegments[video.id] ?? [],
-      })), playbackSegmentFilter)
-    : [], [currentVideoId, duration, homeMediaMode, playbackSegmentFilter, playlistVideos, videoEditSegments, videoHighlights]);
+      })), playbackSegmentFilter), [currentVideoId, duration, playbackSegmentFilter, playlistVideos, videoEditSegments, videoHighlights]);
   const segmentPlayback = usePlaybackSegmentController({
     segments: libraryPlaybackSegments,
     selectVideoRef,
@@ -3567,10 +3518,8 @@ export default function App() {
             ? "未检测到 D:\\lada\\lada-cli.exe。"
             : "";
   const canRestoreWithLada = !ladaRestorationDisabledReason;
-  const isCurrentVideoSpecialMedia = Boolean(
-    currentVideo && currentMediaLibraryRoot && isMediaRootInHomeMode(currentMediaLibraryRoot, "special"),
-  );
-  const canRecordEmission = Boolean(currentVideo && homeMediaMode === "special" && isCurrentVideoSpecialMedia);
+  // 发射（打点）统计对全部影片生效：媒体模式移除后不再按媒体库分类。
+  const canRecordEmission = Boolean(currentVideo);
   const currentVideoSpecialStats = useMemo(() => {
     if (!currentVideo) {
       return {
@@ -4108,14 +4057,13 @@ export default function App() {
 
   useEffect(() => {
     if (libraryId !== "global" || hasHydratedDeferredPlayerDataRef.current) return;
-    const delay = activeView === "home" && homeMediaMode !== "special" ? 1000 : 0;
     const timer = window.setTimeout(() => {
       void hydrateDeferredPlayerData().catch(() => {
         deferredPlayerDataPromiseRef.current = null;
       });
-    }, delay);
+    }, 0);
     return () => window.clearTimeout(timer);
-  }, [activeView, homeMediaMode, hydrateDeferredPlayerData, libraryId]);
+  }, [activeView, hydrateDeferredPlayerData, libraryId]);
 
   const requestRemoveMediaRoot = useCallback((root: LocalMediaRoot) => {
     setMediaRootRemoveCandidate(root);
@@ -4306,7 +4254,6 @@ export default function App() {
     currentVideo,
     currentMediaRootId,
     sourceChoice: currentVideoSourceChoice,
-    mediaMode: homeMediaMode === "anime" ? "anime" : "general",
     playbackRuntime,
     videoRef,
     setMessage,
@@ -4386,23 +4333,17 @@ export default function App() {
     togglePlaylistSortDirection,
     toggleStartFromHighEnergy,
     toggleTheme,
-    updateHomeMediaMode,
     updateHoldPlaybackRate,
     updatePlaybackMode,
     updatePlaylistPageSize,
     updatePlaylistSortMode,
     updateSeekStep,
   } = usePlayerPreferencesController({
-    activateDuplicateDetectionForMode,
-    duplicateDetectionAbortRef,
-    duplicateDetectionRunIdRef,
     focusPlayer,
     playerPreferencesRef,
     playerSettingsRef,
-    setHomeMediaMode,
     setHoldPlaybackRate,
     setIsCinemaMode,
-    setIsDuplicateDetectionRunning,
     setIsPlaylistSortReversed,
     setMessage,
     setPlaylistPage,
@@ -4415,13 +4356,7 @@ export default function App() {
     setSubtitleStyle,
     setTheme,
     theme,
-    videosRef,
   });
-
-  useEffect(() => {
-    if (appRoute.kind !== "explore" || homeMediaMode === "special") return;
-    updateHomeMediaMode("special");
-  }, [appRoute.kind, homeMediaMode, updateHomeMediaMode]);
 
   const updateSubtitleStyle = useCallback((nextStyle: SubtitleStylePreferences) => {
     replacePlayerPreferences({
@@ -4921,32 +4856,23 @@ export default function App() {
         delete nextChoices[video.id];
         return nextChoices;
       });
-      const modeRootIds = new Set(
-        (localConfigRef.current?.mediaRoots ?? [])
-          .filter((root) => isMediaRootInHomeMode(root, homeMediaMode))
-          .map((root) => root.id),
-      );
-      const nextDuplicateVideos = nextVideos.filter((item) => Boolean(item.mediaRootId && modeRootIds.has(item.mediaRootId)));
-      let nextResultsByMode = pruneDuplicateDetectionsForVideos(duplicateDetectionResultsByModeRef.current ?? {}, nextVideos);
+      const libraryRootIds = new Set((localConfigRef.current?.mediaRoots ?? []).map((root) => root.id));
+      const nextDuplicateVideos = nextVideos.filter((item) => Boolean(item.mediaRootId && libraryRootIds.has(item.mediaRootId)));
       if (duplicateDetectionResultScopeKeyRef.current) {
-        const nextDuplicateGroups = rebuildDuplicateVideoGroups(nextDuplicateVideos, duplicateVideoGroupsRef.current, { mode: homeMediaMode });
+        const nextDuplicateGroups = rebuildDuplicateVideoGroups(nextDuplicateVideos, duplicateVideoGroupsRef.current);
         const nextMessage = nextDuplicateGroups.length ? "重复检测结果已根据删除操作更新。" : "重复列表已清空。";
-        const nextScopeKey = createDuplicateDetectionScopeKey(homeMediaMode, nextDuplicateVideos);
-        const nextPersistedResult = createPersistedDuplicateDetectionResult(homeMediaMode, nextDuplicateGroups, nextMessage, nextScopeKey);
-        if (nextPersistedResult) {
-          nextResultsByMode[homeMediaMode] = nextPersistedResult;
-        } else {
-          delete nextResultsByMode[homeMediaMode];
-        }
-        duplicateDetectionResultsByModeRef.current = nextResultsByMode;
+        const nextScopeKey = createDuplicateDetectionScopeKey(nextDuplicateVideos);
+        const nextPersistedResult = createPersistedDuplicateDetectionResult(nextDuplicateGroups, nextMessage, nextScopeKey);
+        duplicateDetectionRef.current = nextPersistedResult;
         duplicateVideoGroupsRef.current = nextDuplicateGroups;
         duplicateDetectionResultScopeKeyRef.current = nextScopeKey;
         duplicateDetectionMessageRef.current = nextMessage;
         setDuplicateVideoGroups(nextDuplicateGroups);
         setDuplicateDetectionResultScopeKey(nextScopeKey);
         setDuplicateDetectionMessage(nextMessage);
+      } else {
+        duplicateDetectionRef.current = null;
       }
-      duplicateDetectionResultsByModeRef.current = nextResultsByMode;
       setSubtitles(nextSubtitles);
       const currentGlobalMetadata = isPlayerGlobalMetadata(libraryMetadataRef.current) ? libraryMetadataRef.current : null;
       const nextMediaRootStatuses = (currentGlobalMetadata?.mediaRoots ?? mediaRootStatuses).map((status) =>
@@ -4987,8 +4913,7 @@ export default function App() {
           videoHighlights: nextVideoHighlights,
           videoEditSegments: nextVideoEditSegments,
           embeddedSubtitles: createPersistedEmbeddedSubtitles(subtitlesRef.current),
-          duplicateDetection: null,
-          duplicateDetections: duplicateDetectionResultsByModeRef.current,
+          duplicateDetection: duplicateDetectionRef.current,
         }),
         loadCachedMediaRootScan()
           .then((cache) => {
@@ -5024,7 +4949,7 @@ export default function App() {
           .catch(() => undefined),
       ]);
     },
-    [homeMediaMode, mediaRootStatuses, saveCurrentPlayerDataStore, updateVideoVersionRelationGroups],
+    [duplicateDetectionRef, mediaRootStatuses, saveCurrentPlayerDataStore, updateVideoVersionRelationGroups],
   );
 
   const deleteBrowserVideoFile = useCallback(async (video: VideoItem) => {
@@ -5383,12 +5308,11 @@ export default function App() {
 
   const returnFromPhotoViewer = useCallback(() => {
     if (appRoute.kind === "photoViewer" && appRoute.returnTo === "mosaic") {
-      updateHomeMediaMode("special");
       navigateAppRoute({ kind: "explore", section: "creative", feature: "mosaic" });
       return;
     }
     showPhotoAlbumList();
-  }, [appRoute, navigateAppRoute, showPhotoAlbumList, updateHomeMediaMode]);
+  }, [appRoute, navigateAppRoute, showPhotoAlbumList]);
 
   const appliedPhotoViewerRouteRef = useRef<string | null>(null);
   useEffect(() => {
@@ -6224,7 +6148,6 @@ export default function App() {
         seekStep,
         holdPlaybackRate,
         shortcuts,
-        homeMediaMode,
         isCinemaMode,
         startFromHighEnergy,
         subtitleStyle,
@@ -6247,7 +6170,7 @@ export default function App() {
       subtitlesRef.current = nextSubtitles;
       setVideos(media.videos);
       setSubtitles(nextSubtitles);
-      activateDuplicateDetectionForMode(homeMediaMode, media.videos);
+      activateDuplicateDetectionResult(media.videos);
       updateSelectedSubtitleId("off");
       setPlaylistPage(1);
       setPlaylistFilter("all");
@@ -6263,10 +6186,9 @@ export default function App() {
       }
     },
     [
-      activateDuplicateDetectionForMode,
+      activateDuplicateDetectionResult,
       isCinemaMode,
       isPlaylistSortReversed,
-      homeMediaMode,
       playlistPageSize,
       playlistSortMode,
       revokeVideoUrls,
@@ -6413,9 +6335,7 @@ export default function App() {
       progressCompleted: progress?.completed,
       progressDuration: progress?.duration,
       highlights: videoHighlightsRef.current[currentVideo.id],
-      startFromHighEnergy:
-        playerPreferencesRef.current.homeMediaMode === "special"
-        && playerPreferencesRef.current.startFromHighEnergy,
+      startFromHighEnergy: playerPreferencesRef.current.startFromHighEnergy,
       forceBeginning: shouldStartFromBeginning,
     });
 
@@ -7794,7 +7714,7 @@ export default function App() {
    */
   useMediaSession({
     title: currentVideo?.name.replace(/\.[^.]+$/, "") ?? "",
-    subtitle: homeMediaModeLabel,
+    subtitle: "",
     isPlaying: playbackRuntime.getIsPlaying(),
     onPlay: () => {
       const element = activeVideoElement();
@@ -7889,7 +7809,7 @@ export default function App() {
 
   const primaryHomeLabels = createPrimaryHomeLabels({
     primaryResumeCard,
-    modeFilteredVideoCount: modeFilteredVideos.length,
+    playlistVideoCount: libraryVideos.length,
   });
   const primaryHomeTitle = primaryHomeLabels.title;
   const primaryHomeAction = primaryHomeLabels.action;
@@ -8000,7 +7920,7 @@ export default function App() {
     : "";
   const duplicateDetectionDisplayMessage =
     duplicateVideoGroups.length && !isDuplicateDetectionResultCurrent && !isDuplicateDetectionRunning
-      ? "媒体库或媒体模式已变化，请重新检测重复视频。"
+      ? "媒体库已变化，请重新检测重复视频。"
       : duplicateDetectionMessage;
   const currentPhoto = selectedPhotoAlbum?.images[currentPhotoIndex] ?? null;
   const currentPhotoUrl = getPhotoImageUrl(currentPhoto);
@@ -8060,7 +7980,7 @@ export default function App() {
   };
   const isCurrentHighEnergyMarkPending = pendingHighEnergyStart?.videoId === currentVideo?.id;
   const isCurrentEditSegmentMarkPending = pendingEditSegmentStart?.videoId === currentVideo?.id;
-  const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isVersionPlaylistActive, isRatingPlaylistActive, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, versionGroupCount: videoVersionGroups.length, activeRatingPlaylistLabel, modeFilteredVideoCount: modeFilteredVideos.length, playlistFilter, homeMediaMode, homeMediaModeLabel, totalVideoCount: videos.length });
+  const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isVersionPlaylistActive, isRatingPlaylistActive, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, versionGroupCount: videoVersionGroups.length, activeRatingPlaylistLabel, playlistVideoCount: libraryVideos.length, playlistFilter, totalVideoCount: videos.length });
   const playlistPanelAriaLabel = isTagPlaylistActive ? "标签组合播放列表" : defaultPlaylistPanelLabels.ariaLabel;
 
   useEffect(() => {
@@ -8248,7 +8168,7 @@ export default function App() {
   }, [currentVideo, formatTime, setMessage]);
 
   // 挂机不渲染常驻音量滑块，靠画面滚轮与音量快捷键（跟随用户配置，默认 ↑/↓）调节。
-  const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, homeMediaMode, showHomeView, shortcuts, hiddenVideoTagKeys);
+  const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, showHomeView, shortcuts, hiddenVideoTagKeys);
   // 服务端仍在进行的投屏会话清单：挂机投屏由服务端推进，网页异常中断后电视还在播，
   // 只有这份清单能让首页后台任务把它显示出来并手动断开（否则同一台电视永远卡在 deviceBusy）。
   const castSessionsMonitor = useCastSessionsMonitor({
@@ -8344,7 +8264,6 @@ export default function App() {
     isPictureInPictureSupported: resolvePictureInPictureWindowMode(window) !== null,
     isCinemaMode,
     theme,
-    mediaMode: homeMediaMode,
     playbackMode,
     playbackRate,
     seekStep,
@@ -8377,10 +8296,10 @@ export default function App() {
       general: Boolean(castController.enhancementCapabilities?.profiles.general.available),
     },
     setCastEnhancementMode: (mode) => { void castController.setEnhancementMode(mode); },
-    hasRatingEntry: homeMediaMode === "special",
+    hasRatingEntry: true,
     hasSelectedPhotoAlbum: Boolean(selectedPhotoAlbum),
     hasAvailablePhotoAlbums: visiblePhotoAlbums.length > 0 && !isPhotoAlbumsLoading,
-    duplicateVideoCandidateCount: modeFilteredVideos.length,
+    duplicateVideoCandidateCount: libraryVideos.length,
     isDuplicateVideoDetectionRunning: isDuplicateDetectionRunning,
     isPhotoImmersive,
     canDeleteCurrentPhoto: Boolean(currentPhoto),
@@ -8390,7 +8309,7 @@ export default function App() {
     idle: idleController,
     idleEntryDisabledReason: castController.isActive ? "请先停止当前影片投屏" : undefined,
     openIdleCurrentVideo,
-    removableMediaRoots: homeModeMediaRoots,
+    removableMediaRoots: configuredMediaRoots,
     isLibraryScanning: isScanning,
     requestRemoveMediaRoot,
     retryRecommendationAnalysis,
@@ -8411,7 +8330,6 @@ export default function App() {
     updatePlaybackMode,
     updateSeekStep,
     updateHoldPlaybackRate,
-    updateHomeMediaMode,
     toggleStartFromHighEnergy,
     setPlaybackRate: handlePlaybackRateChange,
     toggleTheme,
@@ -8496,7 +8414,6 @@ export default function App() {
 
   const getCommandIntentContext = useCallback((): CommandIntentContext => ({
     view: activeView,
-    mediaMode: homeMediaMode,
     ...(currentVideo
       ? {
           videoTitle: currentVideo.name,
@@ -8504,7 +8421,7 @@ export default function App() {
           tags: videoTags[currentVideo.id] ?? [],
         }
       : {}),
-  }), [activeView, currentVideo, favoriteVideoIds, homeMediaMode, videoTags]);
+  }), [activeView, currentVideo, favoriteVideoIds, videoTags]);
 
   const commandPalette = useCommandPaletteController({
     commands: appCommands,
@@ -8542,7 +8459,6 @@ export default function App() {
     duplicateDetection: isDuplicateDetectionRunning ? {
       progress: duplicateDetectionPercent,
       status: duplicateDetectionDisplayMessage,
-      modeLabel: homeMediaModeLabel,
     } : null,
     recommendationAnalysis: showRecommendationAnalysis ? recommendationAnalysis : null,
     // 画中画与投屏是同一类"画面已经搬走"：小窗在别的视图里也活着，后台任务卡片是唯一的常驻清单。
@@ -8640,7 +8556,7 @@ export default function App() {
       <section className="player-column" ref={playerColumnRef}>
         <PlayerTopBar
           ref={topBarRef}
-          canShowExplore={homeMediaMode === "special"}
+          canShowExplore
           currentVideoId={currentVideo?.id ?? null}
           videoSearchQuery={videoSearchQuery}
           videoSearchPage={videoSearchPagination.page}
@@ -8716,7 +8632,6 @@ export default function App() {
               <HomeResumeSection
                 actionLabel={primaryHomeAction}
                 card={primaryHomeCard}
-                homeMediaModeLabel={homeMediaModeLabel}
                 isScanning={isScanning}
                 libraryId={libraryId}
                 title={primaryHomeTitle}
@@ -8748,29 +8663,18 @@ export default function App() {
                   onOpen: openCacheStatusDialog,
                 }}
                 libraryStats={{
-                  homeMediaModeLabel,
                   stats: libraryStats!,
                   formatDuration: formatCumulativeDuration,
                   formatFileSize,
                   formatModifiedTime,
                 }}
-                mode={{
-                  homeMediaMode,
-                  homeMediaModeLabel,
-                  onModeChange: (nextMode) => {
-                    setTagPlaylistSelection(null);
-                    setVideoSearchQuery("");
-                    updateHomeMediaMode(nextMode);
-                  },
-                }}
                 mediaLibrary={{
-                  homeMediaModeLabel,
-                  isFloatingPanel: homeMediaMode === "special",
+                  isFloatingPanel: true,
                   isOpen: isMediaLibraryPanelOpen,
                   isScanning,
                   mediaRootCount: localConfig?.mediaRoots.length ?? 0,
-                  mediaRoots: homeModeMediaRoots,
-                  mediaRootStatuses: modeFilteredMediaRootStatuses,
+                  mediaRoots: configuredMediaRoots,
+                  mediaRootStatuses: libraryMediaRootStatuses,
                   cleanupEntry,
                   onEdit: openMediaRootEditDialog,
                   onOpenCleanup: showCleanupView,
@@ -8794,15 +8698,15 @@ export default function App() {
                 onOpenPlaylist: openDuplicatePlaylist,
                 onRunDetection: () => void runDuplicateVideoDetection(),
                 progress: duplicateDetectionProgress,
-                totalVideoCount: modeFilteredVideos.length,
+                totalVideoCount: libraryVideos.length,
               }}
-              videoVersions={homeMediaMode === "special" ? {
+              videoVersions={{
                 editCount: videoVersionGroups.reduce((count, group) => count + group.edits.length, 0),
                 groupCount: videoVersionGroups.length,
                 restoredCount: videoVersionGroups.reduce((count, group) => count + group.restored.length, 0),
                 videoCount: versionPlaylistVideos.length,
                 onOpenPlaylist: openVersionPlaylist,
-              } : null}
+              }}
               recentAdds={homeRecentAddsCards.length ? {
                 cards: homeRecentAddsCards,
                 formatRelativeTime,
@@ -8815,7 +8719,7 @@ export default function App() {
 
         {isIdleVisible ? (
           <LazyFeatureBoundary label="挂机频道">
-            {castController.isActive ? <section><p>请先停止当前影片投屏，再打开挂机频道。</p><button type="button" onClick={showHomeView}>返回首页</button></section> : <IdleChannelSection controller={idleController} filmMeta={idleFilmMeta} modeLabel={homeMediaModeLabel} onOpenVideo={openIdleCurrentVideo} onUpgrade={() => { void idleController.leave(showRecommendationFeed); }} />}
+            {castController.isActive ? <section><p>请先停止当前影片投屏，再打开挂机频道。</p><button type="button" onClick={showHomeView}>返回首页</button></section> : <IdleChannelSection controller={idleController} filmMeta={idleFilmMeta} onOpenVideo={openIdleCurrentVideo} onUpgrade={() => { void idleController.leave(showRecommendationFeed); }} />}
           </LazyFeatureBoundary>
         ) : null}
 
@@ -8833,8 +8737,6 @@ export default function App() {
           <LazyFeatureBoundary label="刷片推荐流">
             <RecommendationFeedSection
               active={isRecommendationFeedVisible}
-              mode={homeMediaMode}
-              modeLabel={homeMediaModeLabel}
               analysis={recommendationAnalysis}
               onActiveTitleChange={setRecommendationFeedTitle}
               onAnalysisStateChange={updateRecommendationAnalysis}
@@ -8900,8 +8802,7 @@ export default function App() {
                     onThumbnailError={markVideoThumbnailFailed}
                   />
 
-                  {isRatingFilterEnabled ? (
-                    <WatchActivitySection
+                  <WatchActivitySection
                       carouselCardsByDate={watchActivityCarouselCardsByDate}
                       cards={selectedWatchActivityCards}
                       insights={watchActivityInsights}
@@ -8923,7 +8824,6 @@ export default function App() {
                       onSelectDate={setSelectedWatchActivityDate}
                       onThumbnailError={markVideoThumbnailFailed}
                     />
-                  ) : null}
 
                   <HomeSpecialInsightsSection
                     activeTab={specialInsightTab}
@@ -8974,7 +8874,7 @@ export default function App() {
                     <LazyFeatureBoundary label="千图成像">
                       <MosaicStudioSection
                         albums={photoAlbums}
-                        videos={modeFilteredVideos}
+                        videos={libraryVideos}
                         onOpenAlbum={openMosaicPhotoAlbum}
                         onOpenVideo={openVideoFromHome}
                       />
@@ -9220,7 +9120,6 @@ export default function App() {
             hasSelectedSubtitle={Boolean(selectedSubtitle)}
             holdPlaybackRate={holdPlaybackRate}
             holdRateOptions={holdRateSelectOptions}
-            homeMediaMode={homeMediaMode}
             isAiPanelOpen={isAiPanelOpen}
             isCinemaMode={isCinemaMode}
             isCasting={castController.isActive}
@@ -9362,10 +9261,8 @@ export default function App() {
           versionPlaylistMetaByVideoId={versionPlaylistMetaByVideoId}
           versionRelationMembersByVideoId={videoVersionRelationIndex.membersByVideoId}
           favoriteVideoIds={favoriteVideoIds}
-          hasModeFilteredVideos={Boolean(modeFilteredVideos.length)}
+          hasLibraryVideos={Boolean(libraryVideos.length)}
           hasVisibleVideos={Boolean(visibleVideos.length)}
-          homeMediaMode={homeMediaMode}
-          homeMediaModeLabel={homeMediaModeLabel}
           isCurrentVideoVisible={isCurrentVideoVisible}
           isDuplicatePlaylistActive={isDuplicatePlaylistActive}
           isVersionPlaylistActive={isVersionPlaylistActive}
@@ -9376,7 +9273,7 @@ export default function App() {
           isVideoDeletePending={isVideoDeletePending}
           mediaRootLocalPathByRootId={mediaRootLocalPathByRootId}
           message={message}
-          modeFilteredVideoCount={modeFilteredVideos.length}
+          libraryVideoCount={libraryVideos.length}
           pageGroupSegments={pagedPlaylistGroupSegments}
           playlistFilter={playlistFilter}
           playlistIndexById={playlistIndexById}
@@ -9408,7 +9305,7 @@ export default function App() {
           playbackSegmentVideosById={videoById}
           isSegmentPlaybackActive={segmentPlayback.isActive}
           libraryId={libraryId}
-          showPlaybackSegments={homeMediaMode === "special"}
+          showPlaybackSegments
           progressStore={progressStore}
           totalVideoCount={videos.length}
           visiblePlaylistPage={visiblePlaylistPage}

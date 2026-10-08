@@ -36,7 +36,6 @@ function createHarness(overrides = {}) {
     isPictureInPicture: false,
     isCinemaMode: false,
     theme: "dark",
-    mediaMode: "anime",
     playbackMode: "sequential",
     playbackRate: 1,
     seekStep: 15,
@@ -94,7 +93,6 @@ function createHarness(overrides = {}) {
     updatePlaybackMode: record("updatePlaybackMode"),
     updateSeekStep: record("updateSeekStep"),
     updateHoldPlaybackRate: record("updateHoldPlaybackRate"),
-    updateHomeMediaMode: record("updateHomeMediaMode"),
     toggleStartFromHighEnergy: record("toggleStartFromHighEnergy"),
     setPlaybackRate: record("setPlaybackRate"),
     toggleTheme: record("toggleTheme"),
@@ -330,9 +328,12 @@ test("capability guards explain why a command is unavailable", () => {
   // 没有会话内参数就说清为什么给不出重试，而不是藏起来。
   assert.match(byId.get("player.task.retry").disabledReason, /重试只在本次会话内有效/);
   assert.equal(byId.get("player.cinema").disabledReason, undefined);
-  assert.equal(byId.get("system.duplicate").disabledReason, "当前模式视频不足 2 个");
+  assert.equal(byId.get("system.duplicate").disabledReason, "当前媒体库视频不足 2 个");
   assert.equal(byId.get("photos.random").disabledReason, "当前没有可打开的图集");
   assert.equal(byId.get("system.shortcuts").disabledReason, undefined);
+  // 媒体模式概念已移除：不再有切换追番 / 特殊模式的命令。
+  assert.equal(byId.get("library.mode.anime"), undefined);
+  assert.equal(byId.get("library.mode.special"), undefined);
 
   const withoutVideo = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
   assert.equal(withoutVideo.get("player.cinema").disabledReason, "先打开一部影片");
@@ -395,7 +396,7 @@ test("compatible media task commands expose pause resume and cancel by state", (
 test("feed analysis commands stay listed with a state-aware reason", () => {
   const idle = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
   assert.equal(idle.get("feed.retry-failed-analysis").disabledReason, "当前没有分析失败的影片");
-  assert.equal(idle.get("feed.upgrade-library").disabledReason, "当前媒体模式没有需要升级的影片");
+  assert.equal(idle.get("feed.upgrade-library").disabledReason, "当前媒体库没有需要升级的影片");
   assert.equal(idle.get("feed.toggle-analysis").title, "刷片 · 暂停片段分析");
   assert.equal(idle.get("feed.toggle-analysis").disabledReason, "当前没有正在进行的片段分析");
 

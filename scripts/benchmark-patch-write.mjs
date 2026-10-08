@@ -79,11 +79,9 @@ function buildStore() {
     videoEditSegments: {},
     tagMergeDecisions: {},
     embeddedSubtitles: [],
-    danmakuSelections: {},
-    danmakuPreferences: { enabled: true },
-    preferences: { homeMediaMode: "anime" },
+    preferences: {},
     settings: { volume: 0.85, skipFolderAccessPrompt: false },
-    duplicateDetections: {},
+    duplicateDetection: null,
   };
 }
 

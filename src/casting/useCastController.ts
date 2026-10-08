@@ -37,7 +37,6 @@ type UseCastControllerOptions = {
   currentVideo: VideoItem | null;
   currentMediaRootId: string | null;
   sourceChoice: "compatible" | "original";
-  mediaMode: "anime" | "general";
   playbackRuntime: PlaybackRuntimeApi;
   videoRef: MutableRefObject<HTMLVideoElement | null>;
   setMessage: (message: string) => void;
@@ -89,7 +88,6 @@ export function useCastController({
   currentVideo,
   currentMediaRootId,
   sourceChoice,
-  mediaMode,
   playbackRuntime,
   videoRef,
   setMessage,
@@ -250,7 +248,8 @@ export function useCastController({
         currentTime,
         playbackRate,
         autoplay,
-        mediaMode,
+        // 画质增强 auto 档的推断输入：媒体模式已移除，只能按通用实拍推断（用户仍可手选动画档）。
+        mediaMode: "general",
         enhance: {
           mode: enhancementPreference.mode,
           deviceProfile: readCastDeviceEnhancementProfile(deviceId),
@@ -269,7 +268,7 @@ export function useCastController({
     } finally {
       setIsConnecting(false);
     }
-  }, [applySession, clearNativeElement, currentMediaRootId, currentVideo, enhancementPreference.mode, isConnecting, lockCurrentLocalPlayback, mediaMode, playbackRuntime, releaseLocalPlaybackLock, setMessage, sourceChoice, videoRef]);
+  }, [applySession, clearNativeElement, currentMediaRootId, currentVideo, enhancementPreference.mode, isConnecting, lockCurrentLocalPlayback, playbackRuntime, releaseLocalPlaybackLock, setMessage, sourceChoice, videoRef]);
 
   const finishNativeDisconnect = useCallback(() => {
     const active = sessionRef.current;

@@ -7,15 +7,15 @@ const viewModel = await importTsModule(new URL("../src/appViewModel.ts", import.
 
 test("creates primary home labels without changing existing copy", () => {
   assert.deepEqual(
-    viewModel.createPrimaryHomeLabels({ primaryResumeCard: { video: { id: "v1" } }, modeFilteredVideoCount: 1 }),
+    viewModel.createPrimaryHomeLabels({ primaryResumeCard: { video: { id: "v1" } }, playlistVideoCount: 1 }),
     { title: "继续观看", action: "继续播放" },
   );
   assert.deepEqual(
-    viewModel.createPrimaryHomeLabels({ primaryResumeCard: null, modeFilteredVideoCount: 2 }),
+    viewModel.createPrimaryHomeLabels({ primaryResumeCard: null, playlistVideoCount: 2 }),
     { title: "开始观看", action: "播放第一个视频" },
   );
   assert.deepEqual(
-    viewModel.createPrimaryHomeLabels({ primaryResumeCard: null, modeFilteredVideoCount: 0 }),
+    viewModel.createPrimaryHomeLabels({ primaryResumeCard: null, playlistVideoCount: 0 }),
     { title: "准备播放", action: "播放第一个视频" },
   );
 });

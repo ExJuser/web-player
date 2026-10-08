@@ -34,8 +34,8 @@ function measure(label, fn) {
 
 console.log(`视频规模: ${COUNT}`);
 console.log("-".repeat(64));
-const filterMs = measure("filterVideosByHomeMediaMode（全量过滤）", () => {
-  uiState.filterVideosByHomeMediaMode(videos, modeRootIds, "anime");
+const filterMs = measure("filterVideosByMediaRootIds（全量过滤）", () => {
+  uiState.filterVideosByMediaRootIds(videos, modeRootIds);
 });
 const sortMs = measure("getSortedVideos name（全库排序，含昂贵比较器）", () => {
   mediaUtils.getSortedVideos(videos, "name", false, {});
@@ -49,7 +49,7 @@ const firstMs = measure("getFirstSortedVideo name（单遍求首元素）", () =
   mediaUtils.getFirstSortedVideo(videos, "name", false, {});
 });
 const batchMs = measure("合并后单次提交（filter+sort）", () => {
-  uiState.filterVideosByHomeMediaMode(videos, modeRootIds, "anime");
+  uiState.filterVideosByMediaRootIds(videos, modeRootIds);
   mediaUtils.getSortedVideos(videos, "name", false, {});
 });
 console.log("-".repeat(64));

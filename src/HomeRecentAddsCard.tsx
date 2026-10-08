@@ -8,7 +8,7 @@ type HomeRecentAddsCardProps = {
   onThumbnailError: (videoId: string) => void;
 };
 
-// 首页侧边条“最近添加”迷你卡：按文件时间展示最新进入当前媒体模式的影片，
+// 首页侧边条“最近添加”迷你卡：按文件时间展示最新入库的影片，
 // 单行紧凑布局（缩略图 + 标题 + 相对时间），点击直达播放。无卡片时不渲染整块。
 export function HomeRecentAddsCard({
   cards,

@@ -51,11 +51,6 @@ function stableNumber(value) {
   return hash >>> 0;
 }
 
-function modeMatchesRoot(root, mode) {
-  const label = String(root?.label ?? "").trim();
-  return mode === "anime" ? label.toLowerCase() === "anime" : label.toUpperCase().endsWith("AV");
-}
-
 function videoFingerprint(video) {
   return `${video.id}|${video.size}|${video.lastModified}|${ANALYZER_VERSION}`;
 }
@@ -66,10 +61,10 @@ function videoSeriesKey(video) {
 }
 
 /** 同系列影片入口：与当前影片同目录的相邻影片（最近修改优先），供"看下一部/同系列"跳转。 */
-function buildSeriesEntries(video, modeVideos, limit = 4) {
+function buildSeriesEntries(video, libraryVideos, limit = 4) {
   const key = videoSeriesKey(video);
   if (!key) return undefined;
-  const siblings = modeVideos
+  const siblings = libraryVideos
     .filter((candidate) => candidate.id !== video.id && videoSeriesKey(candidate) === key)
     .sort((left, right) => Number(right.lastModified || 0) - Number(left.lastModified || 0))
     .slice(0, limit);
@@ -669,11 +664,11 @@ function unanalyzableVideoIds(scan) {
  * 旧版本结果虽然不在排队，但用户拿不到片段池，必须算作"待升级"——否则升级期间进度看起来虚高且不动。
  * `unanalyzable` 单独计数：这些影片不是"待升级"，而是缺条件，重试多少次都不会成功，必须让用户看到原因。
  *
- * 计数以**媒体库扫描结果**为分母（当前模式的全部影片），而不是以缓存行：
+ * 计数以**媒体库扫描结果**为分母（当前媒体库的全部影片），而不是以缓存行：
  * 从未分析过的影片压根没有缓存行，只遍历缓存会把它们漏掉，于是"待升级 0 部"却明显还有一堆没分析，
- * 界面上也就没法告诉用户"还可以升级 N 部"。传了 `mode` 时按该模式过滤；没有 `mode` 时退回遍历缓存行。
+ * 界面上也就没法告诉用户"还可以升级 N 部"。扫不到媒体库时退回遍历缓存行。
  */
-function summarizeAnalysis({ segments, scan, mode, queued, analyzing, active, unanalyzable }) {
+function summarizeAnalysis({ segments, scan, queued, analyzing, active, unanalyzable }) {
   let analyzed = 0;
   let outdated = 0;
   let failed = 0;
@@ -685,12 +680,8 @@ function summarizeAnalysis({ segments, scan, mode, queued, analyzing, active, un
     if (fingerprintAnalyzerVersion(segment) === ANALYZER_VERSION && !segment?.analysisPending) return "analyzed";
     return unanalyzable?.has(videoId) ? "unavailable" : "outdated";
   };
-  const modeRootIds = mode && scan
-    ? new Set(scan.roots.filter((item) => modeMatchesRoot(item.root, mode)).map((item) => item.root.id))
-    : null;
-  if (modeRootIds) {
+  if (scan) {
     for (const video of scan.videos) {
-      if (!modeRootIds.has(video.mediaRootId)) continue;
       const bucket = countSegment(video.id, segments?.[video.id]);
       if (bucket === "failed") failed += 1;
       else if (bucket === "analyzed") analyzed += 1;
@@ -740,8 +731,6 @@ export function createRecommendationFeedService({
   let runPromise = null;
   // 取消时递增：被中断的在跑任务靠它判断"这次中断是暂停还是取消"，取消的不能自己塞回队列。
   let analysisRunId = 0;
-  // 最近一次被请求/升级的媒体模式：进度口径按它过滤（没有它时退回遍历缓存行）。
-  let activeMode = null;
 
   const loadStoreSnapshot = async () => {
     if (storeSnapshot && Date.now() - storeSnapshotAt < STORE_SNAPSHOT_TTL_MS) return storeSnapshot;
@@ -1096,22 +1085,19 @@ export function createRecommendationFeedService({
   };
 
   /**
-   * 建立/刷新全库升级列表：把当前媒体模式下所有"还没拿到当前分析器结果"的影片排进待升级队列。
+   * 建立/刷新全库升级列表：把媒体库里所有"还没拿到当前分析器结果"的影片排进待升级队列。
    * 只由 startLibraryUpgrade（用户在刷片页或后台任务卡片里显式点"升级全库片段"）调用：
    * 全库重算是几百部影片 × 十几个 ffmpeg 探针的长尾任务，不能绑在"打开刷片页"上自动跑。
    */
-  const refreshUpgradeSweep = ({ mode, config, scan, store, cache }) => {
-    const rootIds = new Set(scan.roots.filter((item) => modeMatchesRoot(item.root, mode)).map((item) => item.root.id));
+  const refreshUpgradeSweep = ({ config, scan, store, cache }) => {
     const unanalyzable = unanalyzableVideoIds(scan);
     const videos = scan.videos
-      .filter((video) => rootIds.has(video.mediaRootId))
       .filter((video) => !cache.feedback[video.id]?.dismissed)
       .filter((video) => needsAnalysis(video, cache.segments[video.id], unanalyzable));
     // index = 下一个待派发；doneIds = 已处理完的影片（成功或失败都算处理完，中断不算）。
     // 用 id 集合而不是计数器：升级列表里可能混着"当前页/重试"已经排过队的影片，
     // 那些任务不是 background，收尾时也要算进来，否则进度永远差几部、升级行一旦挂上就消不掉。
     upgradeSweep = {
-      mode,
       config,
       scan,
       store,
@@ -1162,7 +1148,6 @@ export function createRecommendationFeedService({
       ...summarizeAnalysis({
         segments: cache.segments,
         scan,
-        mode: activeMode,
         queued,
         analyzing: isAnalyzing,
         active: Array.from(activeAnalyses.values()),
@@ -1172,7 +1157,7 @@ export function createRecommendationFeedService({
       // 暂停/让路都必须让界面说得出原因，否则看起来就是"卡住了"。
       yieldReason: analysisPaused || !analysisQueue.length ? "" : yieldReasonFor(analysisQueue[0]),
       upgrade: upgradeSweep
-        ? { mode: upgradeSweep.mode, total: upgradeSweep.videos.length, done: upgradeSweep.doneIds.size, startedAt: upgradeSweep.startedAt }
+        ? { total: upgradeSweep.videos.length, done: upgradeSweep.doneIds.size, startedAt: upgradeSweep.startedAt }
         : null,
     };
   };
@@ -1269,30 +1254,26 @@ export function createRecommendationFeedService({
       onProgress?.({ percent: 99, message: `已识别 ${generated.length} 个高能片段，正在保存...` });
       return { videoId: video.id, duration, generated: generated.length, preserved: manual.length + adjustedAuto.length, highlights: nextHighlights };
     },
-    async getFeed({ mode, cursor = 0, limit = 8, seed = "", purpose = "feed" }) {
-      const normalizedMode = mode === "special" ? "special" : "anime";
-      activeMode = normalizedMode;
+    async getFeed({ cursor = 0, limit = 8, seed = "", purpose = "feed" }) {
       const [config, scan, cache, store] = await Promise.all([
         loadConfig(), scanMediaRoots(), loadCache(), loadStoreSnapshot(),
       ]);
-      const rootIds = new Set(scan.roots.filter((item) => modeMatchesRoot(item.root, normalizedMode)).map((item) => item.root.id));
-      const modeVideos = scan.videos.filter((video) => rootIds.has(video.mediaRootId));
+      const libraryVideos = scan.videos;
       const idleUnavailable = purpose === "idle" ? unanalyzableVideoIds(scan) : null;
       // 负反馈过滤：单片屏蔽（dismissed）与标签级屏蔽（recommendationDismissedTags，来自"不感兴趣：这类标签"）。
       const dismissedTags = new Set(
         Array.isArray(store?.settings?.recommendationDismissedTags) ? store.settings.recommendationDismissedTags : [],
       );
-      const eligibleVideos = modeVideos.filter((video) => {
+      const eligibleVideos = libraryVideos.filter((video) => {
         if (cache.feedback[video.id]?.dismissed) return false;
         const tags = store?.videoTags?.[video.id];
         return !(Array.isArray(tags) && tags.some((tag) => dismissedTags.has(tag)));
       });
       const dateKey = new Date().toISOString().slice(0, 10);
       const now = Date.now();
-      if (!sortedSnapshot || sortedSnapshot.mode !== normalizedMode || sortedSnapshot.dateKey !== dateKey) {
+      if (!sortedSnapshot || sortedSnapshot.dateKey !== dateKey) {
         // 多路召回：相关/热度/新片/重温四路确定性通道按权重交错，探索路（seed 相关）不进快照。
         sortedSnapshot = {
-          mode: normalizedMode,
           dateKey,
           videos: interleaveChannels({
             relevant: rankVideos(eligibleVideos, store, cache.feedback, cache.segments),
@@ -1381,7 +1362,7 @@ export function createRecommendationFeedService({
           stats: (stat && (Number(stat.playCount) > 0 || Number(stat.totalPlayedSeconds) > 0))
             ? { playCount: Number(stat.playCount) || 0, totalPlayedSeconds: Number(stat.totalPlayedSeconds) || 0 }
             : undefined,
-          series: buildSeriesEntries(video, modeVideos, 4),
+          series: buildSeriesEntries(video, libraryVideos, 4),
         };
       });
       // 当前页优先立刻排队。全库升级不在这里启动：那是一次几百部影片的长尾重算，
@@ -1393,7 +1374,6 @@ export function createRecommendationFeedService({
         .map((video) => ({ config, scan, store, video, feedback: cache.feedback[video.id] })));
       return {
         version: 1,
-        mode: normalizedMode,
         items,
         nextCursor: page.length && (!idle || start + page.length < totalCandidates) ? String(start + page.length) : null,
         ...(idle ? { totalCandidates } : {}),
@@ -1495,9 +1475,7 @@ export function createRecommendationFeedService({
       return { ok: true, restoredTags, restoredVideoId: videoId || null };
     },
 
-    async getStatus({ mode } = {}) {
-      const normalizedMode = mode === "special" ? "special" : mode === "anime" ? "anime" : null;
-      if (normalizedMode) activeMode = normalizedMode;
+    async getStatus() {
       return buildStatus();
     },
 
@@ -1505,14 +1483,12 @@ export function createRecommendationFeedService({
      * 显式启动全库片段升级（几百部影片的长尾重算，见 refreshUpgradeSweep）。
      * 进入刷片页只分析当前页，全库升级必须由用户主动发起，这样才能暂停、取消、并在播放时让路。
      */
-    async startLibraryUpgrade({ mode } = {}) {
-      const normalizedMode = mode === "special" ? "special" : "anime";
-      activeMode = normalizedMode;
+    async startLibraryUpgrade() {
       const [config, scan, cache, store] = await Promise.all([
         loadConfig(), scanMediaRoots(), loadCache(), loadStoreSnapshot(),
       ]);
       analysisPaused = false;
-      const total = refreshUpgradeSweep({ mode: normalizedMode, config, scan, store, cache });
+      const total = refreshUpgradeSweep({ config, scan, store, cache });
       refillAnalysisQueue();
       return { ok: true, total, ...(await buildStatus()) };
     },

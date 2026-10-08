@@ -31,7 +31,6 @@ test("candidate normalization trims, dedupes, bounds fields, and validates input
 test("context normalization bounds free text and tag counts", () => {
   const context = normalizeCommandIntentContext({
     view: "x".repeat(80),
-    mediaMode: "anime",
     videoTitle: "y".repeat(300),
     isFavorite: true,
     tags: Array.from({ length: 40 }, (_, index) => `tag-${index}`),
@@ -39,9 +38,8 @@ test("context normalization bounds free text and tag counts", () => {
   assert.equal(context.view.length, 40);
   assert.equal(context.videoTitle.length, 200);
   assert.equal(context.tags.length, 20);
-  assert.equal(context.mediaMode, "anime");
   assert.equal(context.isFavorite, true);
-  assert.deepEqual(normalizeCommandIntentContext(null), { view: "", mediaMode: "", videoTitle: "", isFavorite: false, tags: [] });
+  assert.deepEqual(normalizeCommandIntentContext(null), { view: "", videoTitle: "", isFavorite: false, tags: [] });
 });
 
 test("prompt lists candidates with id, group, keywords, and input hints", () => {

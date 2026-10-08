@@ -36,8 +36,8 @@ test("video search pagination preserves result order for the current page", () =
   assert.deepEqual(result.items.map(({ id }) => id), ["video-9", "video-10", "video-11", "video-12", "video-13", "video-14", "video-15", "video-16"]);
 });
 
-test("video search scope is identified by media mode and counts only that scope", () => {
-  const scope = model.createVideoSearchScope("anime", "追番", createVideos(12));
-  assert.deepEqual(scope, { key: "anime", label: "追番", totalCount: 12 });
-  assert.equal(model.formatVideoSearchScopeLabel(scope), "范围：追番 · 12 部影片");
+test("video search scope counts every video in the current library", () => {
+  const scope = model.createVideoSearchScope("全部影片", createVideos(12));
+  assert.deepEqual(scope, { label: "全部影片", totalCount: 12 });
+  assert.equal(model.formatVideoSearchScopeLabel(scope), "范围：全部影片 · 12 部影片");
 });

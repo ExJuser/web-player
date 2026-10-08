@@ -29,7 +29,6 @@ export type CommandIntentCandidate = Pick<AppCommand, "id" | "title" | "group" |
 
 export type CommandIntentContext = {
   view?: string;
-  mediaMode?: string;
   videoTitle?: string;
   isFavorite?: boolean;
   tags?: string[];

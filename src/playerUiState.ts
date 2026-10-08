@@ -7,10 +7,8 @@ import {
 import { playlistPageSizeOptions } from "./playerConstants";
 import { compareNaturalRelativePath } from "./playerMediaUtils";
 import { inferSeriesTitle, type SeriesVideo } from "./playerSeriesUtils";
-import type { HomeMediaMode, VideoNfoReleaseDate } from "./playerTypes";
+import type { VideoNfoReleaseDate } from "./playerTypes";
 import { createWatchActivityKey, type WatchActivityDayInsight } from "./watchActivityInsights";
-
-export type { HomeMediaMode };
 
 export type RatingFilterOperator = "gt" | "lt" | "eq";
 export type RatingPlaylistMode = "numeric" | "unrated";
@@ -27,7 +25,6 @@ type MediaRootForUi = {
   label?: string;
   source?: "browser" | "local";
   localPath?: string;
-  homeMode?: "anime" | "special" | null;
 };
 
 type SeriesVideoForUi = SeriesVideo & {
@@ -38,10 +35,6 @@ type MediaRootStatusForUi = {
   status: "ready" | "needsAccess" | "error";
   videoCount: number;
   error?: string;
-};
-
-type MediaRootStatusWithIdForUi = MediaRootStatusForUi & {
-  id: string;
 };
 
 type VideoForCompatibilityUi = {
@@ -87,10 +80,6 @@ type IdentifiedVideoForUi = {
   duration?: number;
   lastModified?: number;
   size?: number;
-};
-
-type ModeVideoForUi = IdentifiedVideoForUi & {
-  mediaRootId?: string;
 };
 
 type ProgressForUi = {
@@ -275,29 +264,18 @@ export function getCompatibleMediaAction(video: VideoForCompatibilityUi | null |
   };
 }
 
-export function isMediaRootInHomeMode(root: MediaRootForUi, mode: HomeMediaMode) {
-  if (root.homeMode !== undefined) return root.homeMode === mode;
-  const normalizedLabel = (root.label ?? "").trim();
-  if (mode === "anime") return normalizedLabel.toLowerCase() === "anime";
-  return normalizedLabel.toUpperCase().endsWith("AV");
-}
-
-export function getHomeModeMediaRoots<Root extends MediaRootForUi>(roots: Root[], mode: HomeMediaMode) {
-  return roots.filter((root) => isMediaRootInHomeMode(root, mode));
-}
-
 export function createMediaRootIdSet(roots: Array<{ id?: string }>) {
   return new Set(roots.map((root) => root.id));
 }
 
-export function filterVideosByHomeMediaMode<Video extends ModeVideoForUi>(
+export function filterVideosByMediaRootIds<Video extends IdentifiedVideoForUi & { mediaRootId?: string }>(
   videos: Video[],
   mediaRootIds: ReadonlySet<string | undefined>,
 ) {
   return videos.filter((video) => Boolean(video.mediaRootId && mediaRootIds.has(video.mediaRootId)));
 }
 
-export function filterMediaRootStatusesByHomeMediaMode<Status extends MediaRootStatusWithIdForUi>(
+export function filterMediaRootStatusesByMediaRootIds<Status extends MediaRootStatusForUi & { id: string }>(
   statuses: Status[],
   mediaRootIds: ReadonlySet<string | undefined>,
 ) {
@@ -409,14 +387,6 @@ export function createVideoStatsKey(video: VideoForStatsUi) {
 export function getRatingFilterLabel(operator: RatingFilterOperator, threshold: number) {
   const symbol = operator === "gt" ? ">" : operator === "lt" ? "<" : "=";
   return `评分 ${symbol} ${threshold}`;
-}
-
-export function getHomeMediaModeLabel(mode: HomeMediaMode) {
-  return mode === "anime" ? "追番模式" : "特殊模式";
-}
-
-export function getPlayerMediaModeLabel(mode: HomeMediaMode) {
-  return mode === "anime" ? "追番" : "特殊";
 }
 
 export function getActiveRatingPlaylistLabel(mode: RatingPlaylistMode | null, filterLabel: string) {
@@ -563,10 +533,8 @@ export function createPlaylistPanelLabels(input: {
   duplicateGroupCount: number;
   versionGroupCount: number;
   activeRatingPlaylistLabel: string;
-  modeFilteredVideoCount: number;
+  playlistVideoCount: number;
   playlistFilter: "all" | "favorites";
-  homeMediaMode: HomeMediaMode;
-  homeMediaModeLabel: string;
   totalVideoCount: number;
 }) {
   const ariaLabel = input.isDuplicatePlaylistActive
@@ -583,14 +551,12 @@ export function createPlaylistPanelLabels(input: {
       ? `版本列表 · ${input.playlistVisibleCountLabel} 个视频 · ${input.versionGroupCount} 组`
     : input.isRatingPlaylistActive
       ? `评分列表 · ${input.playlistVisibleCountLabel} 个视频 · ${input.activeRatingPlaylistLabel}`
-      : input.modeFilteredVideoCount
+      : input.playlistVideoCount
         ? input.playlistFilter === "favorites"
-          ? `${input.playlistVisibleCountLabel} / ${input.modeFilteredVideoCount} 个收藏`
-          : input.homeMediaMode === "special"
-            ? `${input.playlistVisibleCountLabel} 个视频`
-            : `${input.homeMediaModeLabel} · ${input.playlistVisibleCountLabel} 个视频`
+          ? `${input.playlistVisibleCountLabel} / ${input.playlistVideoCount} 个收藏`
+          : `${input.playlistVisibleCountLabel} 个视频`
         : input.totalVideoCount
-          ? `当前${input.homeMediaModeLabel}没有视频`
+          ? "当前媒体库没有视频"
           : "等待新增媒体库";
 
   return { ariaLabel, title };
@@ -638,7 +604,7 @@ export function createThumbnailQueueVideoIds<Video extends IdentifiedVideoForUi>
   recentlyAddedHomeVideos: Array<Video | null | undefined>;
   favoriteHomeVideos: Array<Video | null | undefined>;
   watchActivityCarouselVideoIds: string[];
-  modeFilteredVideoById: ReadonlyMap<string, Video>;
+  libraryVideoById: ReadonlyMap<string, Video>;
   playlistThumbnailVideos: Video[];
 }) {
   const queuedVideos = input.isHomeViewVisible
@@ -647,7 +613,7 @@ export function createThumbnailQueueVideoIds<Video extends IdentifiedVideoForUi>
         ...input.recentHomeVideos,
         ...input.recentlyAddedHomeVideos,
         ...input.favoriteHomeVideos,
-        ...input.watchActivityCarouselVideoIds.map((videoId) => input.modeFilteredVideoById.get(videoId)),
+        ...input.watchActivityCarouselVideoIds.map((videoId) => input.libraryVideoById.get(videoId)),
         ...input.playlistThumbnailVideos,
       ]
     : input.playlistThumbnailVideos;

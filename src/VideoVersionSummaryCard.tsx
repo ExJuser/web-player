@@ -25,7 +25,7 @@ export function VideoVersionSummaryCard({ editCount, groupCount, restoredCount, 
           type="button"
           onClick={onOpenPlaylist}
           disabled={!videoCount}
-          title={videoCount ? "分组比较原版与剪辑版、修复版" : "当前模式暂无剪辑版或修复版"}
+          title={videoCount ? "分组比较原版与剪辑版、修复版" : "媒体库暂无剪辑版或修复版"}
         >
           <Play size={16} />
           进入版本列表

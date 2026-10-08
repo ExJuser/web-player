@@ -23,7 +23,7 @@ export const maxManagedTagLength = 120;
 export type TagManagerEntry = {
   key: string;
   label: string;
-  /** 使用该标签的影片数（全库口径，不分媒体模式）。 */
+  /** 使用该标签的影片数（全库口径，不分媒体库）。 */
   videoCount: number;
   isHidden: boolean;
   /** 隐藏时间；未隐藏时为 null。 */

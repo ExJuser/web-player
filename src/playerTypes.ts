@@ -313,7 +313,6 @@ export type PersistedDuplicateVideoPair = {
 };
 
 export type PersistedDuplicateDetectionResult = {
-  mode: HomeMediaMode;
   scopeKey?: string;
   pairs: PersistedDuplicateVideoPair[];
   updatedAt: number;
@@ -339,7 +338,6 @@ export type PlayerDataStore = {
   preferences: PlayerPreferences;
   settings: PlayerPersistentSettings;
   duplicateDetection?: PersistedDuplicateDetectionResult | null;
-  duplicateDetections?: Partial<Record<HomeMediaMode, PersistedDuplicateDetectionResult>>;
   metadata?: PlayerLibraryMetadata | PlayerGlobalMetadata;
 };
 
@@ -368,7 +366,6 @@ export type PlayerDeferredData = Pick<
   | "videoEditSegments"
   | "embeddedSubtitles"
   | "duplicateDetection"
-  | "duplicateDetections"
 >;
 
 export type PlaylistFilter = "all" | "favorites";
@@ -384,7 +381,6 @@ export type PlaylistSortMode =
   | "playCount"
   | "emissionCount";
 export type PlaybackMode = "sequential" | "single-loop" | "list-loop" | "shuffle" | "favorites-only";
-export type HomeMediaMode = "anime" | "special";
 export type ActiveView = "home" | "explore" | "feed" | "idle" | "cleanup" | "player" | "photos" | "photoViewer";
 export type AutoNextPrompt = {
   nextVideoId: string;
@@ -440,7 +436,6 @@ export type PlayerPreferences = {
   seekStep: number;
   holdPlaybackRate: number;
   shortcuts: ShortcutMap;
-  homeMediaMode: HomeMediaMode;
   isCinemaMode: boolean;
   startFromHighEnergy: boolean;
   subtitleStyle: SubtitleStylePreferences;
