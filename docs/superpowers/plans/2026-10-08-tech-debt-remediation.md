@@ -31,6 +31,26 @@
 
 批次 0 结束时基线：**1277 项测试全绿**（审计时 1249）、`tsc --noEmit` 零错误、`check:styles` 通过。
 
+### 0.2 批次 1（共享口径收敛）执行记录
+
+| # | 提交 | 内容 |
+| --- | --- | --- |
+| 1.1 | `07a3cd8` | 新增 `shared/mediaConstants.mjs`：扩展名集合、50MB 阈值、忽略名单、4 个持久化版本号收敛成一份；`src/libraryCleanupCore.mjs`、`src/playerConstants.ts`、`src/photoAlbumStorage.ts`、`server/mediaRoots.mjs`、`server/sqliteStorage.mjs` 全部改为 import（保留原导出名），契约测试补断言"两侧确实同源" |
+| 1.2 | `8a17fea` | 新增 `shared/hashUtils.mjs` + 「冻结输出」测试：FNV-1a 从 10 份实现收敛（`fnv1aNumber`/`fnv1aBase36`/`fnv1aNumberSeeded`，以及刻意保留的 `fnv1aNumberOverCodePoints`——刷片流用它，与前者在 emoji 等代理对上结果不同） |
+| 1.3 | `095ec5b` | 新增 `shared/mediaIdentity.mjs` + 测试：`normalizeTagKey`、`createGlobalVideoId`、`parseGlobalVideoId`、`isGlobalVideoId` 收敛（含服务端内联拼串与校验正则）；`normalizeActorKey` 两侧口径本就不同，**待产品确认后再统一** |
+| 1.5 | `2dc3395` | 新增 `server/ffmpegProgress.mjs`：mediaCompatibility 与 highlightMontage 的 `-progress` 解析合一（文案仍由调用方给，用户可见文字未变） |
+| 1.6 | `5342be5` | `writeJsonFile` 改同目录 temp+rename，`updateIndex` 改走它；`readJsonFile` 只在 ENOENT 时回落默认值，IO 故障抛出、内容损坏留档 `.corrupt-<时间戳>` |
+
+批次 1 已完成 1.1、1.2、1.3、1.5、1.6；**1.4（`videoVersionRelations` 整份重复）按计划留到下一轮**，因为它要先把两份 227 行实现逐函数比对确认等价、再搬进 `shared/`，属于"必须先补对照期望值测试再搬"的一类（现有测试是对两份实现跑同一组断言，只能证明"两边一致"）。
+
+基线：**1290 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过。
+
+> **环境备注（需要单独处理）**：`npm run build` 在当前机器上会在 `vite:esbuild-transpile` 阶段报
+> `remove C:\Users\…\Temp\esbuild-…: Access is denied.`。该失败在批次 1 之前的 HEAD 上同样复现，
+> 与本次改动无关；把 `TEMP`/`TMP` 指向项目内的 `.local-web-player-data/build-tmp` 后构建正常
+> （这也正好符合 AGENTS「临时文件不放系统临时目录」的要求）。建议在批次 6 给 build/dev 脚本
+> 固定项目内临时目录。
+
 **尚未开始**：批次 1（`shared/` 口径收敛）、批次 2（长任务出口）、批次 3（`App.tsx` 拆分）、批次 4（样式治理）、批次 5（命令总线与 a11y）、批次 6（工程化）。批次 0 之外仍未修的相关条目：服务端媒体库扫描取消路由（D-3，属批次 2）、`shared/` 常量搬迁（C-1~C-3，属批次 1）。
 
 ---
