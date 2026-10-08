@@ -78,6 +78,7 @@ import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { useObjectUrlStore } from "./useObjectUrlStore";
 import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
+import { shouldRunShortcutAction } from "./shortcutActionPolicy";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
 import { deleteMediaVideo, renameMediaVideo } from "./mediaVideoClient";
@@ -7278,10 +7279,10 @@ export default function App() {
           event.preventDefault();
           if (globalShortcutAction === "toggleShortcuts") {
             toggleShortcutDialog();
-          } else if (!event.repeat && globalShortcutAction === "togglePrivacy") {
-            togglePrivacyMode();
-          } else if (!event.repeat && globalShortcutAction === "toggleCinema") {
-            toggleCinemaMode();
+          } else if (shouldRunShortcutAction(globalShortcutAction, event)) {
+            // 忽略按键重复与否由 shortcutActionPolicy 统一决定（这里只剩 privacy / cinema 两种）。
+            if (globalShortcutAction === "togglePrivacy") togglePrivacyMode();
+            else if (globalShortcutAction === "toggleCinema") toggleCinemaMode();
           }
           return;
         }
@@ -7315,7 +7316,8 @@ export default function App() {
       const playbackShortcutAction = resolveShortcutAction(activeShortcuts, eventCode, "playback");
       if (playbackShortcutAction === "togglePlay") {
         event.preventDefault();
-        if (!event.repeat) {
+        // 是否忽略按键重复由 shortcutActionPolicy 统一决定。
+        if (shouldRunShortcutAction(playbackShortcutAction, event)) {
           togglePlay();
         }
         return;
@@ -7323,7 +7325,8 @@ export default function App() {
 
       if (playbackShortcutAction === "toggleMute") {
         event.preventDefault();
-        if (!event.repeat) {
+        // 是否忽略按键重复由 shortcutActionPolicy 统一决定。
+        if (shouldRunShortcutAction(playbackShortcutAction, event)) {
           togglePlaybackMute();
         }
         return;
@@ -7331,7 +7334,8 @@ export default function App() {
 
       if (playbackShortcutAction === "toggleFullscreen") {
         event.preventDefault();
-        if (!event.repeat) {
+        // 是否忽略按键重复由 shortcutActionPolicy 统一决定。
+        if (shouldRunShortcutAction(playbackShortcutAction, event)) {
           void toggleFullscreen();
         }
         return;
@@ -7339,7 +7343,8 @@ export default function App() {
 
       if (playbackShortcutAction === "toggleFavorite") {
         event.preventDefault();
-        if (!event.repeat) {
+        // 是否忽略按键重复由 shortcutActionPolicy 统一决定。
+        if (shouldRunShortcutAction(playbackShortcutAction, event)) {
           toggleCurrentFavorite();
         }
         return;
@@ -7347,7 +7352,8 @@ export default function App() {
 
       if (playbackShortcutAction === "playNext") {
         event.preventDefault();
-        if (!event.repeat) {
+        // 是否忽略按键重复由 shortcutActionPolicy 统一决定。
+        if (shouldRunShortcutAction(playbackShortcutAction, event)) {
           playNextInCurrentContext();
         }
         return;
@@ -7355,7 +7361,8 @@ export default function App() {
 
       if (playbackShortcutAction === "playPrevious") {
         event.preventDefault();
-        if (!event.repeat) {
+        // 是否忽略按键重复由 shortcutActionPolicy 统一决定。
+        if (shouldRunShortcutAction(playbackShortcutAction, event)) {
           playPreviousInCurrentContext();
         }
         return;
