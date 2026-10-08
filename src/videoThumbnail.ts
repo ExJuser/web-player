@@ -18,6 +18,18 @@ import { getPlayerFrameAspectRatio, getVideoDisplaySize } from "./videoThumbnail
 export { parseMp4MovieDuration, readUint64, selectTrustedDuration } from "./videoMetadataUtils";
 export { getPlayerFrameAspectRatio, getVideoDisplaySize } from "./videoThumbnailUtils";
 
+/**
+ * 把一张缩略图的 URL 读成 Blob（演员独立封面导出等场景）。
+ *
+ * 审计文档 F-3：App 原先自己写 `fetch(url)` + 检查 `ok` + `blob()`，
+ * "读不到要报什么错"这件事散在视图层。
+ */
+export async function fetchThumbnailBlob(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("无法读取影片缩略图。");
+  return response.blob();
+}
+
 export function waitForMediaEvent(
   element: HTMLVideoElement,
   eventName: keyof HTMLMediaElementEventMap,

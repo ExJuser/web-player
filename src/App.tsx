@@ -80,6 +80,7 @@ import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
 import { shouldRunShortcutAction } from "./shortcutActionPolicy";
 import { resolveAppShellClassName } from "./appShellClassName";
+import { fetchThumbnailBlob } from "./videoThumbnail";
 import { fetchTranslatedSubtitle } from "./subtitleClient";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
@@ -4094,9 +4095,7 @@ export default function App() {
         if (loaded.metadata) updateVideoMetadata(video.id, loaded.metadata);
         playlistThumbnailStore.setMany([{ videoId: video.id, status: "ready", url: thumbnailUrl }]);
       }
-      const thumbnailResponse = await fetch(thumbnailUrl);
-      if (!thumbnailResponse.ok) throw new Error("无法读取影片缩略图。");
-      await writeActorCover(libraryIdRef.current, actorId, await thumbnailResponse.blob());
+      await writeActorCover(libraryIdRef.current, actorId, await fetchThumbnailBlob(thumbnailUrl));
       setActorCoverVersions((versions) => ({ ...versions, [actorId]: (versions[actorId] ?? 0) + 1 }));
       setMessage("演员独立封面已保存。");
     } catch (error) {
