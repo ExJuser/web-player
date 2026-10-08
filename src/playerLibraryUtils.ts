@@ -8,6 +8,7 @@ import {
   VIDEO_EXTENSIONS,
 } from "./playerConstants";
 import { fnv1aBase36 } from "../shared/hashUtils.mjs";
+import { createGlobalVideoId as createGlobalVideoIdShared, parseGlobalVideoId as parseGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
 import type { MediaCollection, PersistedEmbeddedSubtitle, PlayerDataStore, PlayerLibraryMetadata, VideoItem } from "./playerTypes";
 import { createWatchActivityKey } from "./watchActivityInsights";
 
@@ -81,7 +82,8 @@ export function createLegacyVideoId(relativePath: string, file: FileFingerprint)
 }
 
 export function createGlobalVideoId(rootId: string, relativePath: string, file: FileFingerprint) {
-  return `${rootId}|${relativePath}|${file.size}|${file.lastModified}`;
+  // 格式本体在 shared/mediaIdentity.mjs：服务端生成同一个 id，多一段少一段就是"进度/标签全丢"。
+  return createGlobalVideoIdShared(rootId, relativePath, file.size, file.lastModified);
 }
 
 export function createPhotoAlbumFolderId(rootId: string, relativePath: string) {
@@ -159,16 +161,10 @@ function basenameFingerprintKey(relativePath: string, size: number, lastModified
 }
 
 function parseGlobalVideoId(id: string) {
-  const firstSeparator = id.indexOf("|");
-  const lastSeparator = id.lastIndexOf("|");
-  const sizeSeparator = lastSeparator > firstSeparator ? id.lastIndexOf("|", lastSeparator - 1) : -1;
-  if (firstSeparator <= 0 || sizeSeparator <= firstSeparator || lastSeparator <= sizeSeparator) return null;
-
-  const relativePath = id.slice(firstSeparator + 1, sizeSeparator);
-  const size = Number(id.slice(sizeSeparator + 1, lastSeparator));
-  const lastModified = Number(id.slice(lastSeparator + 1));
-  if (!relativePath || !Number.isFinite(size) || !Number.isFinite(lastModified)) return null;
-  return { relativePath, size, lastModified };
+  // 解析口径本体在 shared/mediaIdentity.mjs；这里只保留调用方需要的三个字段。
+  const parsed = parseGlobalVideoIdShared(id);
+  if (!parsed) return null;
+  return { relativePath: parsed.relativePath, size: parsed.size, lastModified: parsed.lastModified };
 }
 
 function addUniqueMapping(map: Map<string, string | null>, key: string, id: string) {

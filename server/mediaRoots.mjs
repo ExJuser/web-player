@@ -17,6 +17,7 @@ import {
   VIDEO_EXTENSIONS,
 } from "../shared/mediaConstants.mjs";
 import { hashValue } from "./hashUtils.mjs";
+import { createGlobalVideoId as createGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { isMediaTaskArtifactDirectoryName, isMediaTaskArtifactName } from "./mediaTaskArtifacts.mjs";
 
@@ -433,7 +434,8 @@ function serverPathForRoot(root) {
 }
 
 function createGlobalMediaId(rootId, relativePath, size, lastModified) {
-  return `${rootId}|${relativePath}|${size}|${lastModified}`;
+  // 格式本体在 shared/mediaIdentity.mjs：客户端生成同一个 id，多一段少一段就是"进度/标签全丢"。
+  return createGlobalVideoIdShared(rootId, relativePath, size, lastModified);
 }
 
 function createStableFolderId(rootId, relativePath) {

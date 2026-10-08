@@ -1,6 +1,7 @@
 import { access, link, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { createGlobalVideoId as createGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
 import { probeMediaFile } from "./mediaCompatibility.mjs";
 import { createMontageTemporaryPath } from "./mediaTaskArtifacts.mjs";
 
@@ -333,7 +334,8 @@ export async function createHighlightMontage({
     const outputStat = await stat(committed.outputPath);
     const outputRelativePath = createOutputRelativePath(relativePath, committed.fileName);
     const lastModified = Math.round(outputStat.mtimeMs);
-    const videoId = `${rootId}|${outputRelativePath}|${outputStat.size}|${lastModified}`;
+    // 与 mediaRoots 的 createGlobalMediaId 同一个口径（本体在 shared/mediaIdentity.mjs）。
+    const videoId = createGlobalVideoIdShared(rootId, outputRelativePath, outputStat.size, lastModified);
     let completedDuration = outputDuration;
     if (normalizedMode === "lossless") {
       const outputProbe = await probeMediaFile(runProcess, committed.outputPath);

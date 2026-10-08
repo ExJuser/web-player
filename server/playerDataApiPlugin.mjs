@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { hostname, networkInterfaces } from "node:os";
 import path from "node:path";
 import { createAllowedApiHosts, evaluateApiRequestGuard, parseAllowedHostsExtra } from "./apiRequestGuard.mjs";
+import { isGlobalVideoId } from "../shared/mediaIdentity.mjs";
 import {
   classifyMediaProbe,
   createCompatibleMediaUrl,
@@ -670,7 +671,7 @@ function relationLibraryId(url, payload) {
 async function validateVideoVersionRelationGroup(config, group) {
   const configuredRootIds = new Set(normalizeMediaRootsFromConfig(config).map((root) => root.id));
   for (const member of group.members) {
-    if (!/^[^|]+\|.+\|-?\d+(?:\.\d+)?\|-?\d+(?:\.\d+)?$/.test(member.videoId)) {
+    if (!isGlobalVideoId(member.videoId)) {
       throw createApiError(400, "视频关系成员必须使用包含 mediaRootId 的全局视频 ID。");
     }
     const rootId = member.videoId.slice(0, member.videoId.indexOf("|"));

@@ -7,6 +7,7 @@ import {
   PLAYER_DATA_STORE_VERSION,
   SCHEMA_VERSION,
 } from "../shared/mediaConstants.mjs";
+import { normalizeTagKey as normalizeTagKeyShared } from "../shared/mediaIdentity.mjs";
 import { readJsonFile } from "./jsonFiles.mjs";
 
 // 版本号本体在 shared/mediaConstants.mjs：客户端按自己的同名常量校验服务端返回的 `version`，
@@ -39,11 +40,8 @@ function parseJson(value, fallback) {
 }
 
 function normalizeTagKey(value) {
-  return String(value ?? "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[\s\p{P}\p{S}]+/gu, "")
-    .trim();
+  // 口径本体在 shared/mediaIdentity.mjs：标签身份必须与客户端算出同一个键。
+  return normalizeTagKeyShared(value);
 }
 
 function normalizeActorKey(value) {

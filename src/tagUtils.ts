@@ -1,3 +1,4 @@
+import { normalizeTagKey as normalizeTagKeyShared } from "../shared/mediaIdentity.mjs";
 import { getSubtitlePathMatchPriority } from "./playerLibraryUtils";
 import type { RecentVideoTag, SubtitleItem, VideoItem, VideoNfoMetadata, VideoNfoTagSource, VideoTagStore } from "./playerTypes";
 
@@ -142,16 +143,13 @@ const synonymGroups = [
 
 // 归一化结果缓存：标签数量有限（通常几百到几千），Map 缓存避免
 // 大媒体库上对同一标签反复执行 NFKC + 正则归一化（万级视频 × 重复标签可差出数量级）。
+// 归一化口径本体在 shared/mediaIdentity.mjs（服务端同源），这里只加缓存。
 const normalizeTagKeyCache = new Map<string, string>();
 
 export function normalizeTagKey(tag: string) {
   const cached = normalizeTagKeyCache.get(tag);
   if (cached !== undefined) return cached;
-  const normalized = tag
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[\s\p{P}\p{S}]+/gu, "")
-    .trim();
+  const normalized = normalizeTagKeyShared(tag);
   normalizeTagKeyCache.set(tag, normalized);
   return normalized;
 }
