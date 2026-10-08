@@ -80,6 +80,7 @@ import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
 import { shouldRunShortcutAction } from "./shortcutActionPolicy";
 import { resolveAppShellClassName } from "./appShellClassName";
+import { fetchTranslatedSubtitle } from "./subtitleClient";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
 import { deleteMediaVideo, renameMediaVideo } from "./mediaVideoClient";
@@ -3391,11 +3392,8 @@ export default function App() {
     if (!currentVideo || !currentMediaRootId || !supportsServerFileAccess(currentMediaLibraryRoot)) return;
 
     let isCancelled = false;
-    void fetchJson<{ subtitle: SubtitleItem | null }>("/api/subtitles/translated", {
-      method: "POST",
-      body: JSON.stringify({ rootId: currentMediaRootId, relativePath: currentVideo.relativePath }),
-    })
-      .then(({ subtitle }) => {
+    void fetchTranslatedSubtitle({ rootId: currentMediaRootId, relativePath: currentVideo.relativePath })
+      .then((subtitle) => {
         if (isCancelled) return;
         if (!subtitle) {
           const removedSubtitles = subtitlesRef.current.filter((item) =>
