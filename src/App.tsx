@@ -101,7 +101,7 @@ import type { HighlightMontageConfirmState, HighlightMontageResultState } from "
 import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestorationResultState } from "./LadaRestorationDialogs";
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
-import { isActiveMediaProcessingTask, toMediaProcessingTaskState } from "./mediaProcessingTaskClient";
+import { hasUnfinishedMediaProcessingTasks, isActiveMediaProcessingTask, isQueuedMediaProcessingTask, mergeMediaProcessingTaskState } from "./mediaProcessingTaskClient";
 import { isMediaProcessingTaskRowState } from "./mediaProcessingTaskSyncPlan";
 import {
   controlRecommendationAnalysis as controlRecommendationAnalysisApi,
@@ -817,7 +817,7 @@ export default function App() {
   const compatibleMediaAbortControllerRef = useRef<AbortController | null>(null);
   const [compatibleMediaMessage, setCompatibleMediaMessage] = useState("");
   const [highlightMontageConfirm, setHighlightMontageConfirm] = useState<HighlightMontageConfirmState | null>(null);
-  const [mediaProcessingTask, setMediaProcessingTask] = useState<MediaProcessingTaskState | null>(null);
+  const [mediaProcessingTasks, setMediaProcessingTasks] = useState<MediaProcessingTaskState[]>([]);
   /**
    * 本次会话里最后一次发起的影片处理请求（剪辑/修复的完整参数）。
    * 失败后要能"按原参数重试"，而这个请求体只在发起时存在，刷新后服务端并没有存过它。
@@ -3677,12 +3677,24 @@ export default function App() {
       : null,
     [compatibleMediaAction.canCreate, compatibleMediaAction.label, currentMediaLibraryRoot, currentVideo, videoElementError],
   );
-  // 只有"还在跑/正在取消"的任务才占住入口：失败、取消、中断的记录留在后台任务里是为了留痕，
+  // 只有"还在跑/正在取消"的任务才占住"同一部影片再发起一次"的入口：失败、取消、中断的记录留在后台任务里是为了留痕，
   // 服务端其实已经空闲，拿 task 是否存在去禁用按钮就会变成"留着上次失败的行，这次再也跑不了"。
-  const hasActiveMediaProcessingTask = isActiveMediaProcessingTask(mediaProcessingTask);
-  const highlightMontageDisabledReason = hasActiveMediaProcessingTask
-    ? "已有影片处理任务正在运行。"
-    : !currentVideo
+  // 排队中的任务同样不占入口——队列的用法就是"先排上，回头再来看"。
+  const hasActiveMediaProcessingTask = mediaProcessingTasks.some((task) => isActiveMediaProcessingTask(task));
+  const hasQueuedMediaProcessingTask = mediaProcessingTasks.some((task) => isQueuedMediaProcessingTask(task));
+  const hasUnfinishedMediaProcessingTask = hasUnfinishedMediaProcessingTasks(mediaProcessingTasks);
+  // 详情弹窗总要看一条：优先"用户正在看的"，其次真正在跑的，再次排在队首的，最后才是留痕的结束记录。
+  const mediaProcessingTask = useMemo(() => (
+    mediaProcessingTasks.find((task) => task.isDialogOpen)
+    ?? mediaProcessingTasks.find((task) => isActiveMediaProcessingTask(task))
+    ?? mediaProcessingTasks.find((task) => isQueuedMediaProcessingTask(task))
+    ?? mediaProcessingTasks.at(-1)
+    ?? null
+  ), [mediaProcessingTasks]);
+  // 队列现在支持并发与排队，所以"已有任务在跑"不再禁用发起入口，只提示新任务会排到队尾。
+  const mediaProcessingQueueHint = hasUnfinishedMediaProcessingTask
+    ? `后台任务队列：${mediaProcessingTasks.filter((task) => isActiveMediaProcessingTask(task)).length} 个正在运行，${mediaProcessingTasks.filter((task) => isQueuedMediaProcessingTask(task)).length} 个等待中。新发起的任务会排到队尾，前一个跑完自动开始。`
+    : "";  const highlightMontageDisabledReason = !currentVideo
       ? "请先选择影片。"
       : !currentVideoEditSegments.length
         ? "请先用剪刀标记要保留的片段。"
@@ -3694,9 +3706,7 @@ export default function App() {
               ? "需要先安装 ffmpeg 和 ffprobe。"
               : "";
   const canGenerateHighlightMontage = !highlightMontageDisabledReason;
-  const ladaRestorationDisabledReason = hasActiveMediaProcessingTask
-    ? "已有影片处理任务正在运行。"
-    : !currentVideo
+  const ladaRestorationDisabledReason = !currentVideo
       ? "请先选择影片。"
       : !currentMediaRootId || !currentMediaLibraryRoot
         ? "当前影片没有可解析的媒体根目录。"
@@ -6998,7 +7008,8 @@ export default function App() {
   }, [canGenerateHighlightMontage, currentMediaRootId, currentVideo, currentVideoEditSegments, currentVideoHighlights, currentVideoResolvedActors.actorIds, currentVideoVersionGroup]);
 
   const analyzeCurrentHighlights = useCallback(async () => {
-    if (!currentVideo || !currentMediaRootId || isHighlightAnalysisLoading || hasActiveMediaProcessingTask) return;
+    // 同一部影片连点两次没有意义（第二次只会拿到一条重复的排队任务）；别的任务在跑不影响发起。
+    if (!currentVideo || !currentMediaRootId || isHighlightAnalysisLoading) return;
     setIsHighlightAnalysisLoading(true);
     setMessage("正在扫描当前影片的高能片段...", "progress");
     try {
@@ -7006,13 +7017,13 @@ export default function App() {
         method: "POST",
         body: JSON.stringify({ videoId: currentVideo.id, videoName: currentVideo.name, mode: "balanced" }),
       });
-      setMediaProcessingTask((current) => toMediaProcessingTaskState(result.task, current));
+      setMediaProcessingTasks((current) => mergeMediaProcessingTaskState(current, result.task));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "高能片段识别失败。", "error");
     } finally {
       setIsHighlightAnalysisLoading(false);
     }
-  }, [currentMediaRootId, currentVideo, fetchJson, hasActiveMediaProcessingTask, isHighlightAnalysisLoading, setMessage]);
+  }, [currentMediaRootId, currentVideo, fetchJson, isHighlightAnalysisLoading, setMessage]);
 
 
   const openLadaRestorationConfirm = useCallback(async () => {
@@ -7124,28 +7135,29 @@ export default function App() {
 
   const { createMontage: createHighlightMontage } = useHighlightMontageController({
     confirm: highlightMontageConfirm,
-    // 控制器只关心"有没有在跑的任务"，留痕的结束记录不该挡住下一次剪辑。
-    task: hasActiveMediaProcessingTask ? mediaProcessingTask : null,
     setConfirm: setHighlightMontageConfirm,
     setResult: setHighlightMontageResult,
-    setTask: setMediaProcessingTask,
+    setTasks: setMediaProcessingTasks,
     setMessage,
     onRequest: (payload) => setLastMediaProcessingRequest({ kind: "montage", payload }),
   });
 
   const { createRestoration: createLadaRestoration } = useLadaRestorationController({
     confirm: ladaRestorationConfirm,
-    task: hasActiveMediaProcessingTask ? mediaProcessingTask : null,
     setConfirm: setLadaRestorationConfirm,
     setResult: setLadaRestorationResult,
-    setTask: setMediaProcessingTask,
+    setTasks: setMediaProcessingTasks,
     setMessage,
     onRequest: (payload) => setLastMediaProcessingRequest({ kind: "lada", payload }),
   });
 
-  const { cancelTask: cancelMediaProcessingTask, dismissTask: dismissMediaProcessingTask } = useMediaProcessingTaskSync({
-    task: mediaProcessingTask,
-    setTask: setMediaProcessingTask,
+  const {
+    cancelTask: cancelMediaProcessingTask,
+    dismissTask: dismissMediaProcessingTask,
+    moveTaskToFront: moveMediaProcessingTaskToFront,
+  } = useMediaProcessingTaskSync({
+    tasks: mediaProcessingTasks,
+    setTasks: setMediaProcessingTasks,
     setHighlightMontageResult,
     setLadaRestorationResult,
     setMessage,
@@ -7159,33 +7171,55 @@ export default function App() {
    */
   const retryMediaProcessingTask = useCallback(async () => {
     const request = lastMediaProcessingRequest;
-    if (!request || hasActiveMediaProcessingTask) return;
+    // 已经在跑不挡重试：重试同样是"排到队尾"，拦下来只会让用户守着队列不敢动。
+    if (!request) return;
     const endpoint = request.kind === "montage" ? "/api/media/highlight-montage" : "/api/media/lada/restore";
     try {
       const response = await fetchJson<{ task: MediaProcessingTaskState }>(endpoint, {
         method: "POST",
         body: JSON.stringify(request.payload),
       });
-      setMediaProcessingTask((current) => ({ ...toMediaProcessingTaskState(response.task, current), isDialogOpen: false }));
+      // 重试是"再排一条"，不是把用户正在看的弹窗换掉，所以新任务默认收在列表里。
+      const { isDialogOpen: _isDialogOpen, isConnectionLost: _isConnectionLost, ...snapshot } = response.task;
+      setMediaProcessingTasks((current) => mergeMediaProcessingTaskState(current, snapshot));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "重试影片处理任务失败。");
     }
-  }, [fetchJson, hasActiveMediaProcessingTask, lastMediaProcessingRequest, setMessage]);
+  }, [fetchJson, lastMediaProcessingRequest, setMessage]);
 
   const canRetryMediaProcessingTask = Boolean(
     lastMediaProcessingRequest
     && mediaProcessingTask
-    && !hasActiveMediaProcessingTask
     && isMediaProcessingTaskRowState(mediaProcessingTask.state),
   );
 
-  const reopenMediaProcessingTask = useCallback(() => {
-    setMediaProcessingTask((current) => current ? { ...current, isDialogOpen: true } : current);
+  /** 打开某一条任务的详情：按 id 定位，队列里同时有好几条时不能"打开最后一条"。 */
+  const reopenMediaProcessingTask = useCallback((taskId?: string) => {
+    setMediaProcessingTasks((current) => {
+      const targetId = taskId ?? current.find((task) => isActiveMediaProcessingTask(task))?.id ?? current.at(-1)?.id;
+      if (!targetId) return current;
+      return current.map((task) => ({ ...task, isDialogOpen: task.id === targetId }));
+    });
   }, []);
 
-  const runMediaProcessingInBackground = useCallback(() => {
-    setMediaProcessingTask((current) => current ? { ...current, isDialogOpen: false } : current);
+  /** 收起当前弹窗（"后台运行"）：只收起正在看的那条，队列本身不动。 */
+  const runMediaProcessingInBackground = useCallback((taskId?: string) => {
+    setMediaProcessingTasks((current) => {
+      const targetId = taskId ?? current.find((task) => task.isDialogOpen)?.id;
+      if (!targetId) return current;
+      return current.map((task) => (task.id === targetId ? { ...task, isDialogOpen: false } : task));
+    });
   }, []);
+
+  /** 命令面板与弹窗默认操作的那条：在跑的优先，其次排队，最后是留痕记录。 */
+  const primaryMediaProcessingTaskId = mediaProcessingTask?.id ?? "";
+  const cancelPrimaryMediaProcessingTask = useCallback(() => {
+    if (primaryMediaProcessingTaskId) void cancelMediaProcessingTask(primaryMediaProcessingTaskId);
+  }, [cancelMediaProcessingTask, primaryMediaProcessingTaskId]);
+  const moveQueuedMediaProcessingTaskToFront = useCallback(() => {
+    const queued = mediaProcessingTasks.find((task) => isQueuedMediaProcessingTask(task));
+    if (queued) void moveMediaProcessingTaskToFront(queued.id);
+  }, [mediaProcessingTasks, moveMediaProcessingTaskToFront]);
 
   const {
     fetchDanmakuFromUrl,
@@ -8625,8 +8659,9 @@ export default function App() {
     compatibleMediaDisabledReason,
     hasActiveCompatibleMediaTask: compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling",
     hasPausedCompatibleMediaTask: compatibleMediaTask?.state === "paused",
-    hasMediaProcessingTask: Boolean(mediaProcessingTask),
+    hasMediaProcessingTask: mediaProcessingTasks.length > 0,
     hasActiveMediaProcessingTask,
+    hasQueuedMediaProcessingTask,
     canRetryMediaProcessingTask,
     managedVideoTagCount: tagManager.entries.length,
     openTagManager: tagManager.open,
@@ -8719,8 +8754,9 @@ export default function App() {
     pauseCompatibleMediaTask: pauseCompatibleMediaGeneration,
     resumeCompatibleMediaTask: resumeCompatibleMediaGeneration,
     cancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
-    reopenMediaProcessingTask,
-    cancelMediaProcessingTask,
+    reopenMediaProcessingTask: () => reopenMediaProcessingTask(),
+    cancelMediaProcessingTask: cancelPrimaryMediaProcessingTask,
+    moveQueuedMediaProcessingTaskToFront,
     retryMediaProcessingTask,
     openShortcutDialog: toggleShortcutDialog,
     openCacheStatusDialog,
@@ -8805,7 +8841,9 @@ export default function App() {
     stoppingCastIds: castSessionsMonitor.stoppingIds,
     castSessionsNotice: castSessionsMonitor.notice,
     onRetryCastSessions: () => { void castSessionsMonitor.refreshNow(); },
-    task: mediaProcessingTask,
+    tasks: mediaProcessingTasks,
+    // 队列摘要（几个在跑、几个在等）跟着 props 一起走，卡片只在"真有队列"时显示它。
+    queueHint: mediaProcessingQueueHint,
     compatibleMediaTask,
     mediaScan: describeMediaScanProgress(mediaScanStatus),
     duplicateDetection: isDuplicateDetectionRunning ? {
@@ -8844,9 +8882,10 @@ export default function App() {
     onOpenPictureInPicturePlayer: openPlayerView,
     onTogglePictureInPicturePlayback: () => { void togglePlay(); },
     onExitPictureInPicture: () => { void togglePictureInPicture(); },
-    onOpenTask: reopenMediaProcessingTask,
-    onCancelTask: cancelMediaProcessingTask,
+    onOpenTask: (taskId: string) => reopenMediaProcessingTask(taskId),
+    onCancelTask: (taskId: string) => { void cancelMediaProcessingTask(taskId); },
     onDismissTask: dismissMediaProcessingTask,
+    onMoveTaskToFront: (taskId: string) => { void moveMediaProcessingTaskToFront(taskId); },
     // 只有"本次会话发起过、而且已经被判定为失败/取消/中断"的任务才给得出重试参数。
     onRetryTask: canRetryMediaProcessingTask ? () => { void retryMediaProcessingTask(); } : undefined,
     onOpenCompatibleMediaTask: reopenCompatibleMediaTask,
@@ -10080,8 +10119,8 @@ export default function App() {
       }}
       mediaProcessingTask={{
         task: mediaProcessingTask,
-        onCancel: cancelMediaProcessingTask,
-        onRunInBackground: runMediaProcessingInBackground,
+        onCancel: (taskId: string) => { void cancelMediaProcessingTask(taskId); },
+        onRunInBackground: (taskId: string) => runMediaProcessingInBackground(taskId),
         onDismiss: dismissMediaProcessingTask,
       }}
       compatibleMedia={{

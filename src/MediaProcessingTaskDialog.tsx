@@ -15,14 +15,15 @@ export type MediaProcessingTaskState = MediaProcessingTaskSnapshot & {
 
 type MediaProcessingTaskDialogProps = {
   task: MediaProcessingTaskState | null;
-  onCancel: () => void;
-  onRunInBackground: () => void;
-  onDismiss: () => void;
+  /** 取消这一条任务：弹窗里的按钮要作用在"用户正在看的这条"上，队列里可能同时有好几条。 */
+  onCancel: (taskId: string) => void;
+  onRunInBackground: (taskId: string) => void;
+  onDismiss: (taskId: string) => void;
 };
 
 export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, onDismiss }: MediaProcessingTaskDialogProps) {
   if (!task?.isDialogOpen) {
-    return <ModalDialog open={false} labelledBy="media-processing-task-title" onClose={onCancel}>{null}</ModalDialog>;
+    return <ModalDialog open={false} labelledBy="media-processing-task-title" onClose={() => onCancel(task?.id ?? "")}>{null}</ModalDialog>;
   }
   const isLada = task.kind === "lada";
   const isHighlightAnalysis = task.kind === "highlight-analysis";
@@ -32,7 +33,13 @@ export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, o
     || task.state === "cancelled"
     || task.state === "interrupted"
     || task.state === "completed";
-  const title = isFinished ? `${subject}任务已结束` : `正在${isHighlightAnalysis ? "识别高能片段" : isLada ? "修复马赛克" : "生成剪辑版"}`;
+  // 排队中的任务还没开始跑：标题不能说"正在修复"，进度条也不能打出来。
+  const isQueued = task.state === "queued";
+  const title = isFinished
+    ? `${subject}任务已结束`
+    : isQueued
+      ? `${subject}已加入队列`
+      : `正在${isHighlightAnalysis ? "识别高能片段" : isLada ? "修复马赛克" : "生成剪辑版"}`;
   const progressLabel = `${subject}进度`;
   const Icon = isLada ? Sparkles : isHighlightAnalysis ? Brain : Scissors;
   const stateText = task.state === "failed"
@@ -47,18 +54,19 @@ export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, o
   const detail = isFinished ? (task.error || stateText) : task.status;
   // 读不到服务端状态时不能在弹窗里继续演"正在修复"：进度条会一直卡在最后一次的数字上。
   const isConnectionLost = !isFinished && task.isConnectionLost === true;
+  const queueAhead = Math.max(0, Math.floor(Number(task.queuePosition) || 0));
 
   return (
     <ModalDialog
       open
       labelledBy="media-processing-task-title"
       describedBy="media-processing-task-description"
-      onClose={isFinished ? onDismiss : onCancel}
+      onClose={isFinished ? () => onDismiss(task.id) : () => onCancel(task.id)}
       closeOnBackdrop={false}
       busy={task.state === "cancelling"}
       className="compatible-media-dialog highlight-montage-dialog"
     >
-        <div className="dialog-icon"><Icon size={28} className={isFinished || isConnectionLost ? undefined : "spin-icon"} /></div>
+        <div className="dialog-icon"><Icon size={28} className={isFinished || isConnectionLost || isQueued ? undefined : "spin-icon"} /></div>
         <div className="dialog-copy">
           <h2 id="media-processing-task-title">{title}</h2>
           <p id="media-processing-task-description">
@@ -66,14 +74,16 @@ export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, o
               ? "这条记录会一直留到关掉为止；关掉后原因不再显示。"
               : isConnectionLost
                 ? "读不到任务状态（后台服务可能已退出或正在重启），页面会继续重试；任务不会因为读不到就消失。"
-                : "可以收起到后台继续使用播放器；刷新或关闭页面不会取消任务。"}
+                : isQueued
+                  ? `后台任务队列里排在它前面的还有 ${queueAhead} 个；前面的任务跑完会自动开始，不需要守着这一页。`
+                  : "可以收起到后台继续使用播放器；刷新或关闭页面不会取消任务。"}
           </p>
         </div>
         <div className="compatible-media-dialog-file">
           <strong>{task.videoName}</strong>
           <span>{isConnectionLost ? `失去联系，最后一次上报的进度是 ${Math.round(task.progress)}%` : detail}</span>
         </div>
-        {isFinished || isConnectionLost ? null : (
+        {isFinished || isConnectionLost || isQueued ? null : (
           <div className="compatible-media-progress" aria-label={`${progressLabel} ${Math.round(task.progress)}%`}>
             <div className="compatible-media-progress-track"><span style={{ width: `${task.progress}%` }} /></div>
             <small>{Math.round(task.progress)}%</small>
@@ -81,13 +91,13 @@ export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, o
         )}
         <div className="dialog-actions">
           {isFinished ? (
-            <button className="primary-button" type="button" onClick={onDismiss} data-dialog-initial-focus>关闭</button>
+            <button className="primary-button" type="button" onClick={() => onDismiss(task.id)} data-dialog-initial-focus>关闭</button>
           ) : (
             <>
-              <button className="secondary-button" type="button" onClick={onCancel} disabled={task.state === "cancelling"} data-dialog-initial-focus>
-                {task.state === "cancelling" ? "正在取消" : "取消任务"}
+              <button className="secondary-button" type="button" onClick={() => onCancel(task.id)} disabled={task.state === "cancelling"} data-dialog-initial-focus>
+                {task.state === "cancelling" ? "正在取消" : isQueued ? "取消排队" : "取消任务"}
               </button>
-              <button className="primary-button" type="button" onClick={onRunInBackground}>后台运行</button>
+              <button className="primary-button" type="button" onClick={() => onRunInBackground(task.id)}>后台运行</button>
             </>
           )}
         </div>

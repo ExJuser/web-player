@@ -72,6 +72,8 @@ export type CommandRegistryContext = {
   hasMediaProcessingTask: boolean;
   /** 有影片处理任务真的在跑（失败/中断的留痕行不算）：只有它才占住"再发起一次"的入口。 */
   hasActiveMediaProcessingTask: boolean;
+  /** 队列里还有等待中的任务：取消/置顶这两条命令要对它们说得清。 */
+  hasQueuedMediaProcessingTask: boolean;
   /** 本次会话发起过的任务已经失败/取消/中断，且参数还留着：可以按原参数重试。 */
   canRetryMediaProcessingTask: boolean;
   /**
@@ -179,6 +181,8 @@ export type CommandRegistryContext = {
   cancelCompatibleMediaTask: () => void;
   reopenMediaProcessingTask: () => void;
   cancelMediaProcessingTask: () => void;
+  /** 把排队中的影片处理任务移到队首：队列只按顺序放行。 */
+  moveQueuedMediaProcessingTaskToFront: () => void;
   retryMediaProcessingTask: () => Promise<void> | void;
 
   // —— 系统与看图 ——
@@ -663,8 +667,19 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: "取消影片处理任务",
     group: "创造性输出",
     keywords: ["cancel", "quxiao", "task", "马赛克修复", "剪辑拼接", "高能识别"],
-    disabledReason: context.hasActiveMediaProcessingTask ? undefined : "当前没有正在运行的马赛克修复 / 剪辑拼接任务",
+    // 排队中的任务也要能取消：排了两小时的任务收不回来，等于队列只能进不能出。
+    disabledReason: context.hasActiveMediaProcessingTask || context.hasQueuedMediaProcessingTask
+      ? undefined
+      : "当前没有正在运行或排队中的马赛克修复 / 剪辑拼接任务",
     run: () => context.cancelMediaProcessingTask(),
+  });
+  add({
+    id: "player.task.priority",
+    title: "把排队中的影片处理任务置顶",
+    group: "创造性输出",
+    keywords: ["queue", "duilie", "priority", "zhiding", "置顶", "排队", "task"],
+    disabledReason: context.hasQueuedMediaProcessingTask ? undefined : "当前没有排队中的影片处理任务",
+    run: () => context.moveQueuedMediaProcessingTaskToFront(),
   });
   add({
     id: "player.task.retry",

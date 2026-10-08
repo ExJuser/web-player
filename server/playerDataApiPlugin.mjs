@@ -86,6 +86,7 @@ import { sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writ
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
 import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "./mediaProcessingTask.mjs";
+import { normalizeMediaProcessingConcurrency } from "./mediaProcessingQueuePolicy.mjs";
 import { recoverMediaProcessingTask } from "./mediaProcessingTaskRecovery.mjs";
 import { detectTools, killActiveChildProcessesSync, runProcess, terminateActiveChildProcesses } from "./processRunner.mjs";
 import { formatRemoteFetchError, requestExternalJson, requestExternalText } from "./remoteFetch.mjs";
@@ -1194,6 +1195,17 @@ async function updateIndex(libraryId, metadata) {
   await writeFile(indexPath, `${JSON.stringify(index, null, 2)}\n`, "utf8");
 }
 
+/**
+ * 影片处理任务（马赛克修复 / 剪辑拼接 / 高能识别）的并发上限。
+ *
+ * 默认 2：资源够时放行第二个任务，不够时调度策略自己会退回串行（见 `mediaProcessingQueuePolicy`）。
+ * 用环境变量覆盖是因为插件是同步构造的，读 config/app.json 要 async——真放 3 个 ffmpeg
+ * 重编码的机器毕竟是少数，需要时设 `WEB_PLAYER_MEDIA_TASK_CONCURRENCY=3` 即可。
+ */
+function mediaProcessingTaskConcurrency() {
+  return normalizeMediaProcessingConcurrency(process.env?.WEB_PLAYER_MEDIA_TASK_CONCURRENCY);
+}
+
 export function playerDataApiPlugin({ projectRoot, env }) {
   initializeApiServices(projectRoot);
   const videoThumbnailService = createVideoThumbnailService({ cacheRoot: thumbnailsRoot, runProcess, maxConcurrency: 1 });
@@ -1229,19 +1241,23 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     prepareShaderPaths: prepareEnhancementShaderPaths,
   });
   const mediaProcessingTaskManager = createMediaProcessingTaskManager({
-    persist: (snapshot) => persistMediaProcessingTaskSnapshot(snapshot),
+    persist: (snapshots) => persistMediaProcessingTaskQueue(snapshots),
+    concurrency: mediaProcessingTaskConcurrency(),
   });
   const mediaProcessingTaskApi = createMediaProcessingTaskApi(mediaProcessingTaskManager);
 
   // 任务快照落库是"串行 + 后台"的：调用方（进度回调）不能因为磁盘慢而卡住，
-  // 但写入顺序必须保持——否则迟到的旧快照会盖掉新状态。
+  // 但写入顺序必须保持——否则迟到的旧队列会盖掉新状态。
   let mediaProcessingTaskWriteChain = Promise.resolve();
-  function persistMediaProcessingTaskSnapshot(snapshot) {
+  function persistMediaProcessingTaskQueue(snapshots) {
+    const queue = Array.isArray(snapshots) ? snapshots : [];
     mediaProcessingTaskWriteChain = mediaProcessingTaskWriteChain
       .then(() => getLocalDataStore())
-      .then((store) => store.saveMediaProcessingTask(snapshot))
+      .then((store) => (store.saveMediaProcessingTaskQueue
+        ? store.saveMediaProcessingTaskQueue(queue)
+        : queue.at(-1) ? store.saveMediaProcessingTask(queue.at(-1)) : null))
       .catch((error) => {
-        console.error(`[media-task] 任务快照落库失败：${error?.message ?? error}`);
+        console.error(`[media-task] 任务队列落库失败：${error?.message ?? error}`);
       });
     return mediaProcessingTaskWriteChain;
   }
@@ -1572,8 +1588,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     scanMediaRoots: scanMediaRootsOnce,
     isPlaybackActive: isPlaybackHeartbeatFresh,
     isEnhancementActive: () => enhancementCastActive,
-    // 统一后台任务（高能识别、马赛克修复、剪辑拼接）同一时刻只有一个，正在跑就别再开刷片探针。
-    isOtherAnalysisRunning: () => mediaProcessingTaskApi.get()?.task?.state === "running",
+    // 统一后台队列（高能识别、马赛克修复、剪辑拼接）里只要还有在跑的重任务，就别再开刷片探针。
+    // 口径按整条队列判断：只看"当前那条"会在并发两个任务时漏掉另一个。
+    isOtherAnalysisRunning: () => mediaProcessingTaskManager.hasUnfinishedTasks(),
   });
 
   const middleware = async (request, response, next) => {
@@ -1727,7 +1744,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
             },
           }));
         } catch (error) {
-          sendJson(response, 409, { error: error instanceof Error ? error.message : "已有影片处理任务正在运行。" });
+          sendJson(response, 409, { error: error instanceof Error ? error.message : "加入后台任务队列失败。" });
         }
         return;
       }
@@ -2300,6 +2317,17 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      // 排队中的任务置顶：队列只按顺序放行，没有这个入口用户只能把前面的任务逐个取消。
+      if (url.pathname === "/api/media/processing-task/priority" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        try {
+          sendJson(response, 200, mediaProcessingTaskApi.moveToFront(payload));
+        } catch (error) {
+          sendJson(response, 404, { error: error instanceof Error ? error.message : "媒体处理任务不存在或已结束。" });
+        }
+        return;
+      }
+
       if (url.pathname === "/api/media/highlight-montage" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         const config = await loadAppConfig();
@@ -2345,7 +2373,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
             }),
           }));
         } catch (error) {
-          sendJson(response, 409, { error: error instanceof Error ? error.message : "已有影片处理任务正在运行。" });
+          sendJson(response, 409, { error: error instanceof Error ? error.message : "加入后台任务队列失败。" });
         }
         return;
       }
@@ -2398,7 +2426,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
             }),
           }));
         } catch (error) {
-          sendJson(response, 409, { error: error instanceof Error ? error.message : "已有影片处理任务正在运行。" });
+          sendJson(response, 409, { error: error instanceof Error ? error.message : "加入后台任务队列失败。" });
         }
         return;
       }

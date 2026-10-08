@@ -716,3 +716,28 @@ test("服务重启后第一次查询就能看到上次中断的影片处理任�
     }
   }
 });
+
+test("任务队列接口一次给回整条队列，并给出取消与置顶两个出口", async () => {
+  const fixture = await createPluginFixture();
+  try {
+    // 空队列时两个字段都要在：`tasks: []` 是"确实没有任务"，不能靠缺字段表达。
+    const empty = await requestJson(fixture.middleware, { url: "/api/media/processing-task" });
+    assert.equal(empty.status, 200);
+    assert.equal(empty.payload.task, null);
+    assert.deepEqual(empty.payload.tasks, []);
+
+    // 不存在的任务：取消与置顶都要给 404（而不是 200 + 空响应，让界面以为成功）。
+    const missingCancel = await requestJson(fixture.middleware, { method: "DELETE", url: "/api/media/processing-task", body: { id: "nope" } });
+    assert.equal(missingCancel.status, 404);
+    assert.match(missingCancel.payload.error, /不存在或已结束/);
+    const missingPriority = await requestJson(fixture.middleware, { method: "POST", url: "/api/media/processing-task/priority", body: { id: "nope" } });
+    assert.equal(missingPriority.status, 404);
+    assert.match(missingPriority.payload.error, /不存在或已结束/);
+  } finally {
+    try {
+      await rm(fixture.projectRoot, { recursive: true, force: true });
+    } catch {
+      // Windows 上 sqlite 连接仍开着时可能 EBUSY，临时目录由系统回收。
+    }
+  }
+});

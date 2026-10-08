@@ -118,7 +118,20 @@ export type LadaRestorationResult = {
   role?: "restored";
 };
 
-export type MediaProcessingTaskRunState = "running" | "cancelling" | "completed" | "failed" | "cancelled" | "interrupted";
+export type MediaProcessingTaskRunState = "queued" | "running" | "cancelling" | "completed" | "failed" | "cancelled" | "interrupted";
+
+/**
+ * 排队中的任务为什么还没开始。
+ * 服务端算好原因码，界面只负责翻译：两边各写一份就会出现"界面说在等 GPU、实际是被核数卡住"。
+ */
+export type MediaProcessingWaitReason =
+  | ""
+  | "queue-order"
+  | "concurrency-limit"
+  | "gpu-busy"
+  | "gpu-exclusive"
+  | "cpu-busy"
+  | "low-memory";
 
 export type AppTaskKind =
   | "media-scan"
@@ -163,6 +176,12 @@ type MediaProcessingTaskSnapshotBase = {
   /** 第几次尝试：投屏画质增强让路会把任务从头重新拉起，attempt 让这件事有账可查。 */
   attempt?: number;
   pausedForEnhancement?: boolean;
+  /**
+   * 排队位置（前面还有几个没结束的任务）与等待原因码。
+   * 只有排队中的任务会带；`queuePosition === 0` 表示下一个就是它。
+   */
+  queuePosition?: number;
+  waitReason?: MediaProcessingWaitReason;
 };
 
 export type MediaProcessingTaskSnapshot = MediaProcessingTaskSnapshotBase & (

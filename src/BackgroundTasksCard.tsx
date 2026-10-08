@@ -2,6 +2,7 @@ import { AlertTriangle, Cast, Gauge, Pause, PictureInPicture2, Play, Sparkles } 
 import { useId, useState } from "react";
 import { describePictureInPictureTaskRow, type PictureInPictureTaskInfo } from "./backgroundPictureInPictureTask";
 import { countBackgroundTasks } from "./backgroundTasksSummary";
+import { describeMediaProcessingTaskRow } from "./mediaProcessingTaskSyncPlan";
 import { describeCastSessionRow, castSessionStateText } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
@@ -28,7 +29,10 @@ export type BackgroundTasksCardProps = {
   castSessionsNotice: string;
   /** 重新读取投屏会话清单：读不到要有出口，不能只留一句报错。 */
   onRetryCastSessions: () => void;
-  task: MediaProcessingTaskState | null;
+  /** 影片处理任务队列（马赛克修复 / 剪辑拼接 / 高能识别）：等待中的任务也各占一行。 */
+  tasks: MediaProcessingTaskState[];
+  /** 队列摘要（几个在跑、几个在等）：只在真有队列时有内容。 */
+  queueHint?: string;
   compatibleMediaTask: CompatibleMediaTaskState | null;
   duplicateDetection: { progress: number; status: string; modeLabel: string } | null;
   /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
@@ -64,10 +68,12 @@ export type BackgroundTasksCardProps = {
   onOpenPictureInPicturePlayer: () => void;
   onTogglePictureInPicturePlayback: () => void;
   onExitPictureInPicture: () => void;
-  onOpenTask: () => void;
-  onCancelTask: () => void;
-  /** 关闭已结束（失败/取消/中断/完成）的任务行。 */
-  onDismissTask: () => void;
+  onOpenTask: (taskId: string) => void;
+  onCancelTask: (taskId: string) => void;
+  /** 关闭已结束（失败/取消/中断/完成）的任务行，按任务 id。 */
+  onDismissTask: (taskId: string) => void;
+  /** 把排队中的任务插到队首：队列只按顺序放行，没有它用户只能把前面的任务逐个取消。 */
+  onMoveTaskToFront: (taskId: string) => void;
   /**
    * 按原参数重试失败/取消/中断的影片处理任务。
    * 只有"本次会话发起过那条任务"才给得出参数，给不出时传 undefined，按钮不出现。
@@ -160,7 +166,8 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     stoppingCastIds,
     castSessionsNotice,
     onRetryCastSessions,
-    task,
+    tasks,
+    queueHint,
     compatibleMediaTask,
     duplicateDetection,
     mediaScan,
@@ -178,6 +185,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onOpenTask,
     onCancelTask,
     onDismissTask,
+    onMoveTaskToFront,
     onRetryTask,
     onOpenCompatibleMediaTask,
     onPauseCompatibleMediaTask,
@@ -380,39 +388,23 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
       percent: Math.min(100, Math.max(0, Math.round(duplicateDetection.progress))), taskType: "duplicate",
     });
   }
-  if (task) {
-    // 失败/取消/中断的任务会一直留在卡片里直到用户关闭：否则任务行一消失，用户既看不到原因也没有痕迹。
-    const isFailedTask = task.state === "failed";
-    const isCancelledTask = task.state === "cancelled";
-    // 中断只在服务重启时会写：它既不是失败也不是完成，文案必须分开，
-    // 否则"上次跑到一半被重启打断"会被读成"这个视频修不了"。
-    const isInterruptedTask = task.state === "interrupted";
-    const isFinishedTask = isFailedTask || isCancelledTask || isInterruptedTask || task.state === "completed";
-    // 让路重跑与失联是两件不同的事，都要说清：前者是"又从头来了一遍"，后者是"读不到状态了"。
-    const retriedText = !isFinishedTask && (task.attempt ?? 0) > 1 ? `第 ${task.attempt} 次尝试` : "";
-    const lostText = task.isConnectionLost
-      ? `失去联系，最后一次上报 ${formatRelativeTime(task.updatedAt ?? 0)}`
-      : "";
-    const elapsedText = !isFinishedTask && task.startedAt
-      ? `已运行 ${formatAnalysisElapsed(task.startedAt)}`
-      : "";
+  // 队列里每一条任务各占一行：等待中的也要看得见（含排队位置与等待原因），
+  // 否则用户不知道后面压着什么，也就无从取消/置顶/取舍。
+  for (const task of tasks) {
+    const row = describeMediaProcessingTaskRow({
+      task,
+      isConnectionLost: task.isConnectionLost === true,
+      formatRelativeTime,
+      formatElapsed: formatAnalysisElapsed,
+    });
     rows.unshift({
-      id: `processing:${task.id}`, title: task.videoName,
+      id: `processing:${task.id}`,
+      title: task.videoName,
       kind: task.kind === "lada" ? "马赛克修复" : task.kind === "highlight-analysis" ? "高能识别" : "剪辑拼接",
-      state: isFailedTask || task.isConnectionLost ? "failed" : isFinishedTask ? "paused" : "downloading",
-      status: isFailedTask
-        ? "处理失败"
-        : isCancelledTask
-          ? "已取消"
-          : isInterruptedTask
-            ? "已中断"
-            : task.isConnectionLost
-              ? "失去联系"
-              : isFinishedTask ? "已完成" : task.status,
-      meta: isFinishedTask
-        ? (task.error || task.status)
-        : [lostText || task.status, retriedText, elapsedText].filter(Boolean).join(" · "),
-      percent: isFinishedTask ? null : Math.min(100, Math.max(0, Math.round(task.progress))),
+      state: row.kindState,
+      status: row.statusText,
+      meta: row.meta,
+      percent: row.percent,
       taskType: "processing",
     });
   }
@@ -465,6 +457,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
         ) : null}
       </div>
       {!taskCount && !hasDownloadNotice && !castSessionsNotice ? <p className="media-download-state">暂无后台任务</p> : null}
+      {queueHint ? <p className="media-download-state media-processing-queue-hint">{queueHint}</p> : null}
       {hasDownloadNotice ? (
         <p className="media-download-state" aria-live="polite">{downloadStatusText}</p>
       ) : null}
@@ -543,6 +536,9 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                 <strong className="media-download-title">{row.title}</strong>
                 {row.taskType === "recommendation" ? (
                   <span className="media-recommendation-status"><Sparkles size={12} aria-hidden="true" />{row.status}</span>
+                ) : row.state === "queued" ? (
+                  // 排队中的行不打百分比：它还没开始跑，一个 0% 会被读成"卡住了"。
+                  <span className="media-download-queued-badge">排队中</span>
                 ) : row.percent === null ? null : <span className="media-download-percent">{row.percent}%</span>}
               </div>
               <div className="media-download-meta">{row.kind} · {row.meta}</div>
@@ -574,26 +570,36 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                   <div className="media-download-progress-fill" style={{ width: `${row.percent}%` }} />
                 </div>
               )}
-              {row.taskType === "processing" ? (
-                <div className="dialog-actions">
-                  {task && (task.state === "failed" || task.state === "cancelled" || task.state === "interrupted" || task.state === "completed") ? (
-                    <>
-                      {/* 失败/取消/中断要能就地按原参数重来一次；只有本次会话发起过的任务才有参数。 */}
-                      {onRetryTask && task.state !== "completed" ? (
-                        <button className="secondary-button" type="button" onClick={onRetryTask}>重试</button>
-                      ) : null}
-                      <button className="secondary-button" type="button" onClick={onDismissTask}>关闭</button>
-                    </>
-                  ) : (
-                    <>
-                      <button className="secondary-button" type="button" onClick={onOpenTask}>查看详情</button>
-                      <button className="secondary-button" type="button" onClick={onCancelTask} disabled={task?.state === "cancelling"}>
-                        {task?.state === "cancelling" ? "正在取消" : "取消任务"}
-                      </button>
-                    </>
-                  )}
-                </div>
-              ) : null}
+              {row.taskType === "processing" ? (() => {
+                const rowTask = tasks.find((candidate) => `processing:${candidate.id}` === row.id);
+                if (!rowTask) return null;
+                const isFinished = rowTask.state === "failed" || rowTask.state === "cancelled"
+                  || rowTask.state === "interrupted" || rowTask.state === "completed";
+                return (
+                  <div className="dialog-actions">
+                    {isFinished ? (
+                      <>
+                        {/* 失败/取消/中断要能就地按原参数重来一次；只有本次会话发起过的任务才有参数。 */}
+                        {onRetryTask && rowTask.state !== "completed" ? (
+                          <button className="secondary-button" type="button" onClick={onRetryTask}>重试</button>
+                        ) : null}
+                        <button className="secondary-button" type="button" onClick={() => onDismissTask(rowTask.id)}>关闭</button>
+                      </>
+                    ) : (
+                      <>
+                        <button className="secondary-button" type="button" onClick={() => onOpenTask(rowTask.id)}>查看详情</button>
+                        {/* 排队中的任务也要能置顶：队列只按顺序放行，否则用户只能把前面的任务逐个取消。 */}
+                        {rowTask.state === "queued" ? (
+                          <button className="secondary-button" type="button" onClick={() => onMoveTaskToFront(rowTask.id)}>置顶</button>
+                        ) : null}
+                        <button className="secondary-button" type="button" onClick={() => onCancelTask(rowTask.id)} disabled={rowTask.state === "cancelling"}>
+                          {rowTask.state === "cancelling" ? "正在取消" : "取消任务"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                );
+              })() : null}
               {row.taskType === "compatible" ? (
                 <div className="dialog-actions">
                   {compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling" ? (

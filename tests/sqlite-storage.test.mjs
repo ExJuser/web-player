@@ -1027,8 +1027,43 @@ test("影片处理任务快照可跨进程读回，未完成任务单独列出�
       });
     }
     const remaining = context.store.db.prepare("SELECT COUNT(*) AS count FROM media_processing_tasks").get().count;
-    assert.equal(remaining, 20);
+    // 上限 200：队列里可能同时躺着几十个等待任务，按"最近 20 条"修剪会把它们连行删掉。
+    assert.equal(remaining, 26);
     assert.equal(context.store.loadMediaProcessingTaskSnapshot().id, "history-24");
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
+test("整条任务队列可落库读回，排队中的任务身份与顺序都不丢", async () => {
+  const context = await createTempStore();
+  try {
+    await context.store.initialize();
+    context.store.saveMediaProcessingTaskQueue([
+      { id: "queue-1", kind: "lada", videoName: "A.mkv", sourcePath: "D:\\Media\\A.mkv", state: "running", startedAt: 100, updatedAt: 200 },
+      { id: "queue-2", kind: "montage", videoName: "B.mkv", sourcePath: "D:\\Media\\B.mkv", state: "queued", startedAt: 300, updatedAt: 400 },
+      { id: "queue-3", kind: "highlight-analysis", videoName: "C.mkv", state: "queued", startedAt: 500, updatedAt: 600 },
+    ]);
+
+    // 排队顺序就是发起顺序，读回来必须一致（否则重启后队列会被重排）。
+    assert.deepEqual(
+      context.store.loadMediaProcessingTaskQueue().map((snapshot) => snapshot.id),
+      ["queue-1", "queue-2", "queue-3"],
+    );
+    // 排队中的任务也算"未完成"，重启时才会被认领成 interrupted。
+    assert.deepEqual(
+      context.store.loadUnfinishedMediaProcessingTaskSnapshots().map((snapshot) => snapshot.id),
+      ["queue-1", "queue-2", "queue-3"],
+    );
+
+    context.store.saveMediaProcessingTaskQueue([
+      { id: "queue-2", kind: "montage", videoName: "B.mkv", state: "cancelled", startedAt: 300, updatedAt: 700, finishedAt: 700 },
+    ]);
+    assert.deepEqual(
+      context.store.loadMediaProcessingTaskQueue().map((snapshot) => `${snapshot.id}:${snapshot.state}`),
+      ["queue-1:running", "queue-2:cancelled", "queue-3:queued"],
+    );
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });

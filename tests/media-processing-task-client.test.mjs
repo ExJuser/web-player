@@ -30,6 +30,51 @@ test("recognizes running and cancelling tasks as active", () => {
   assert.equal(client.isActiveMediaProcessingTask({ state: "completed" }), false);
   assert.equal(client.isActiveMediaProcessingTask({ state: "failed" }), false);
   assert.equal(client.isActiveMediaProcessingTask({ state: "cancelled" }), false);
+  // 排队中的任务还没占资源：它不该挡住"再发起一次"，但要有自己的行与取消入口。
+  assert.equal(client.isActiveMediaProcessingTask({ state: "queued" }), false);
+  assert.equal(client.isQueuedMediaProcessingTask({ state: "queued" }), true);
+  assert.equal(client.isQueuedMediaProcessingTask({ state: "running" }), false);
+});
+
+test("routes queued snapshots to the queued action instead of the active one", () => {
+  const queued = {
+    id: "task-queued",
+    kind: "lada",
+    videoName: "Movie.mp4",
+    progress: 0,
+    status: "排队中，前面还有 2 个任务",
+    state: "queued",
+    result: null,
+    error: null,
+    queuePosition: 2,
+    waitReason: "queue-order",
+  };
+  assert.deepEqual(client.resolveMediaProcessingTaskAction(queued, null), {
+    type: "queued",
+    task: { ...queued, isDialogOpen: true },
+  });
+});
+
+test("merges a newly submitted task into the local queue without dropping the others", () => {
+  const running = { id: "task-running", state: "running", videoName: "A" };
+  const queued = { id: "task-queued", state: "queued", videoName: "B" };
+  const created = { id: "task-new", state: "queued", videoName: "C", progress: 0, status: "排队中", error: null, result: null };
+
+  const merged = client.mergeMediaProcessingTaskState([running, queued], created);
+  assert.deepEqual(merged.map((task) => task.id), ["task-running", "task-queued", "task-new"]);
+  assert.equal(merged.at(-1).isDialogOpen, true);
+
+  // 同 id 重复提交（双击/网络重发）只覆盖那一行，不产生重复条目。
+  const replaced = client.mergeMediaProcessingTaskState(merged, { ...created, status: "排队中，前面还有 1 个任务" });
+  assert.deepEqual(replaced.map((task) => task.id), ["task-running", "task-queued", "task-new"]);
+  assert.equal(replaced.at(-1).status, "排队中，前面还有 1 个任务");
+});
+
+test("hasUnfinishedMediaProcessingTasks counts queued rows so the entry stays visible", () => {
+  assert.equal(client.hasUnfinishedMediaProcessingTasks([{ state: "queued" }]), true);
+  assert.equal(client.hasUnfinishedMediaProcessingTasks([{ state: "running" }]), true);
+  assert.equal(client.hasUnfinishedMediaProcessingTasks([{ state: "completed" }, { state: "failed" }]), false);
+  assert.equal(client.hasUnfinishedMediaProcessingTasks([]), false);
 });
 
 test("resolves active and completed snapshots into ui actions", () => {

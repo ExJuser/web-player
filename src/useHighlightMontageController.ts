@@ -8,22 +8,25 @@ import type {
 } from "./HighlightMontageDialogs";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { fetchLocalJson as fetchJson } from "./localApiClient";
-import { toMediaProcessingTaskState } from "./mediaProcessingTaskClient";
+import { mergeMediaProcessingTaskState } from "./mediaProcessingTaskClient";
 
 type UseHighlightMontageControllerOptions = {
   confirm: HighlightMontageConfirmState | null;
-  task: MediaProcessingTaskState | null;
   setConfirm: Dispatch<SetStateAction<HighlightMontageConfirmState | null>>;
   setResult: Dispatch<SetStateAction<HighlightMontageResultState | null>>;
-  setTask: Dispatch<SetStateAction<MediaProcessingTaskState | null>>;
+  setTasks: Dispatch<SetStateAction<MediaProcessingTaskState[]>>;
   setMessage: (message: string) => void;
   /** 发起时把参数交出去：失败后要能按原参数重试（参数只在本次会话里有效）。 */
   onRequest?: (payload: Record<string, unknown>) => void;
 };
 
-export function useHighlightMontageController({ confirm, task, setConfirm, setResult, setTask, setMessage, onRequest }: UseHighlightMontageControllerOptions) {
+/**
+ * 发起剪辑拼接。
+ * 与马赛克修复一样，不再拦"已有任务在跑"：第二个任务由服务端队列排队执行。
+ */
+export function useHighlightMontageController({ confirm, setConfirm, setResult, setTasks, setMessage, onRequest }: UseHighlightMontageControllerOptions) {
   const createMontage = useCallback(async (mode: HighlightMontageMode) => {
-    if (!confirm || task) return;
+    if (!confirm) return;
     const request = confirm;
     setConfirm(null);
     setResult(null);
@@ -43,11 +46,11 @@ export function useHighlightMontageController({ confirm, task, setConfirm, setRe
         method: "POST",
         body: JSON.stringify(payload),
       });
-      setTask((current) => toMediaProcessingTaskState(response.task, current));
+      setTasks((current) => mergeMediaProcessingTaskState(current, response.task));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "生成剪辑版失败。");
     }
-  }, [confirm, onRequest, setConfirm, setMessage, setResult, setTask, task]);
+  }, [confirm, onRequest, setConfirm, setMessage, setResult, setTasks]);
 
   return { createMontage };
 }

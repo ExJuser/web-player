@@ -8113,6 +8113,35 @@ button {
   background: var(--color-text-muted);
 }
 
+/* 排队中的行不能用"正在跑"的观感：边框与徽标都用中性色，一眼能看出它还没开始。 */
+.media-download-row.is-queued {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+}
+
+.media-download-queued-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* 队列摘要：说清"几个在跑、几个在等"，不是状态提示，所以用正文色而不是警示色。 */
+.media-processing-queue-hint {
+  margin: 0 0 6px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .media-download-row.is-failed .media-download-percent,
 .media-download-row.is-failed .media-download-state {
   color: var(--color-state-danger);

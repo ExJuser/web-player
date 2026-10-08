@@ -6,9 +6,9 @@ import { readJsonFile } from "./jsonFiles.mjs";
 const schemaVersion = 9;
 const playerStoreVersion = 6;
 const photoAlbumStoreVersion = 1;
-// 影片处理任务快照保留条数：够看清"上一次为什么失败/什么时候跑完"即可，
-// 这是排查用历史，不能随任务次数无限增长。
-const mediaProcessingTaskHistoryLimit = 20;
+// 影片处理任务快照保留条数：既要够看清"上一次为什么失败/什么时候跑完"，
+// 又要装得下还没跑的等待队列（几十个排队任务是正常用法，按 20 条修剪会把它们删掉）。
+const mediaProcessingTaskHistoryLimit = 200;
 
 function now() {
   return Date.now();
@@ -163,7 +163,7 @@ export const databaseCacheGroupDefinitions = [
     tables: ["media_processing_tasks"],
     updatedAtColumn: "updated_at",
     clearable: true,
-    note: "马赛克修复 / 剪辑拼接 / 高能识别的任务快照（只留最近若干条）：清除后正在跑的任务不会中断，但刷新页面就看不到它的进度与失败原因。",
+    note: "马赛克修复 / 剪辑拼接 / 高能识别的任务队列与历史快照（等待中、在跑与最近的结束记录）：清除后正在跑的任务不会中断，但排队中的任务会连身份一起丢掉、刷新页面也看不到进度与失败原因。",
   },
   {
     id: "db-media-root-scan",
@@ -2190,38 +2190,84 @@ export class LocalDataSqliteStore {
     const startedAt = Number(snapshot?.startedAt) || now();
     const updatedAt = Number(snapshot?.updatedAt) || now();
     const finishedAt = Number(snapshot?.finishedAt) || null;
+    this.db
+      .prepare(`
+        INSERT INTO media_processing_tasks (task_id, kind, state, snapshot_json, started_at, updated_at, finished_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(task_id) DO UPDATE SET
+          kind = excluded.kind,
+          state = excluded.state,
+          snapshot_json = excluded.snapshot_json,
+          started_at = excluded.started_at,
+          updated_at = excluded.updated_at,
+          finished_at = excluded.finished_at
+      `)
+      .run(
+        taskId,
+        String(snapshot?.kind ?? ""),
+        String(snapshot?.state ?? ""),
+        stringifyJson(snapshot),
+        startedAt,
+        updatedAt,
+        finishedAt,
+      );
+    this.pruneMediaProcessingTasks();
+    return snapshot;
+  }
+
+  /**
+   * 整条任务队列落库：一行一条。
+   *
+   * 队列里的任务身份、排队位置与失败原因都要能在刷新与服务重启后读回来，
+   * 所以写的是"整份队列"而不是只有当前那条——只写当前那条的话，排队中的任务
+   * 在重启后连它被发起过都不知道。
+   */
+  saveMediaProcessingTaskQueue(snapshots) {
+    const rows = Array.isArray(snapshots) ? snapshots.filter((snapshot) => String(snapshot?.id ?? "").trim()) : [];
+    if (!rows.length) return [];
     this.transaction(() => {
-      this.db
-        .prepare(`
-          INSERT INTO media_processing_tasks (task_id, kind, state, snapshot_json, started_at, updated_at, finished_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(task_id) DO UPDATE SET
-            kind = excluded.kind,
-            state = excluded.state,
-            snapshot_json = excluded.snapshot_json,
-            started_at = excluded.started_at,
-            updated_at = excluded.updated_at,
-            finished_at = excluded.finished_at
-        `)
-        .run(
+      const save = this.db.prepare(`
+        INSERT INTO media_processing_tasks (task_id, kind, state, snapshot_json, started_at, updated_at, finished_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(task_id) DO UPDATE SET
+          kind = excluded.kind,
+          state = excluded.state,
+          snapshot_json = excluded.snapshot_json,
+          started_at = excluded.started_at,
+          updated_at = excluded.updated_at,
+          finished_at = excluded.finished_at
+      `);
+      for (const snapshot of rows) {
+        const taskId = String(snapshot.id).trim();
+        save.run(
           taskId,
           String(snapshot?.kind ?? ""),
           String(snapshot?.state ?? ""),
           stringifyJson(snapshot),
-          startedAt,
-          updatedAt,
-          finishedAt,
+          Number(snapshot?.startedAt) || now(),
+          Number(snapshot?.updatedAt) || now(),
+          Number(snapshot?.finishedAt) || null,
         );
-      this.db
-        .prepare(`
-          DELETE FROM media_processing_tasks
-          WHERE task_id NOT IN (
-            SELECT task_id FROM media_processing_tasks ORDER BY updated_at DESC LIMIT ?
-          )
-        `)
-        .run(mediaProcessingTaskHistoryLimit);
+      }
+      this.pruneMediaProcessingTasks();
     });
-    return snapshot;
+    return rows;
+  }
+
+  /**
+   * 修剪任务行。
+   * 上限放宽到 200：队列里可能同时躺着几十个等待任务，只留"最近 20 条"会把
+   * 还没跑的任务连行一起删掉，重启后任务凭空消失。
+   */
+  pruneMediaProcessingTasks() {
+    return this.db
+      .prepare(`
+        DELETE FROM media_processing_tasks
+        WHERE task_id NOT IN (
+          SELECT task_id FROM media_processing_tasks ORDER BY updated_at DESC LIMIT ?
+        )
+      `)
+      .run(mediaProcessingTaskHistoryLimit);
   }
 
   loadMediaProcessingTaskSnapshot(taskId = "") {
@@ -2231,9 +2277,35 @@ export class LocalDataSqliteStore {
     return row ? parseJson(row.snapshot_json, null) : null;
   }
 
-  /** 服务重启后要认领的任务：上次结束时还停在"跑/正在取消"的那些。 */
+  /**
+   * 读回整条任务队列，按发起时间排序（排队顺序就是发起顺序）。
+   *
+   * 列里存着别处残留的旧快照（历史行可能比整份队列新），所以先取"最新那份队列快照"
+   * 里的任务，再用其它行的快照补齐——两边都不丢。
+   */
+  loadMediaProcessingTaskQueue() {
+    const rows = allRows(this.db.prepare(
+      "SELECT snapshot_json FROM media_processing_tasks ORDER BY started_at ASC, updated_at ASC",
+    ));
+    const byId = new Map();
+    for (const row of rows) {
+      const snapshot = parseJson(row.snapshot_json, null);
+      if (!snapshot?.id) continue;
+      byId.set(snapshot.id, snapshot);
+    }
+    const latestQueue = parseJson(
+      this.db.prepare("SELECT snapshot_json FROM media_processing_tasks ORDER BY updated_at DESC LIMIT 1").get()?.snapshot_json,
+      null,
+    );
+    for (const snapshot of Array.isArray(latestQueue) ? latestQueue : []) {
+      if (snapshot?.id && !byId.has(snapshot.id)) byId.set(snapshot.id, snapshot);
+    }
+    return [...byId.values()].sort((a, b) => (Number(a?.startedAt) || 0) - (Number(b?.startedAt) || 0));
+  }
+
+  /** 服务重启后要认领的任务：上次结束时还没结束（排队/在跑/正在取消）的那些。 */
   loadUnfinishedMediaProcessingTaskSnapshots() {
-    return allRows(this.db.prepare("SELECT snapshot_json FROM media_processing_tasks WHERE state IN ('running', 'cancelling') ORDER BY updated_at DESC"))
+    return allRows(this.db.prepare("SELECT snapshot_json FROM media_processing_tasks WHERE state IN ('queued', 'running', 'cancelling') ORDER BY started_at ASC"))
       .map((row) => parseJson(row.snapshot_json, null))
       .filter(Boolean);
   }
