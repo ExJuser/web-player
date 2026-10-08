@@ -112,6 +112,9 @@ function createHarness(overrides = {}) {
     openCurrentVideoTags: record("openCurrentVideoTags"),
     openTagManager: record("openTagManager"),
     managedVideoTagCount: 0,
+    videoSearchHistoryCount: 0,
+    clearVideoSearchHistory: record("clearVideoSearchHistory"),
+    startVideoSearch: record("startVideoSearch"),
     openCurrentVideoRating: record("openCurrentVideoRating"),
     copyCurrentVideoActorName: record("copyCurrentVideoActorName"),
     requestRenameCurrentVideo: record("requestRenameCurrentVideo"),
@@ -426,6 +429,32 @@ test("tag manager command stays listed with a count hint and a state-aware reaso
   assert.equal(byId.get("library.tags.manage").hint, "12 个标签");
   withTags.run("library.tags.manage");
   assert.deepEqual(withTags.calls, [["openTagManager"]]);
+});
+
+test("search history command keeps a count hint and a state-aware reason", () => {
+  const empty = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
+  // 没有历史时条目保留并说明原因，而不是给一个点进去什么也没发生的入口。
+  assert.equal(empty.get("library.search.clearHistory").disabledReason, "还没有搜索历史");
+  assert.equal(empty.get("library.search.clearHistory").hint, undefined);
+  assert.equal(empty.get("library.search").disabledReason, undefined, "搜索影片与有没有历史无关");
+
+  const withHistory = createHarness({ videoSearchHistoryCount: 3 });
+  const byId = new Map(createAppCommands(withHistory.context).map((command) => [command.id, command]));
+  assert.equal(byId.get("library.search.clearHistory").disabledReason, undefined);
+  assert.equal(byId.get("library.search.clearHistory").hint, "3 条");
+  withHistory.run("library.search.clearHistory");
+  assert.deepEqual(withHistory.calls, [["clearVideoSearchHistory"]]);
+
+  // AI 意图带来的 text 要原样交给搜索；没有 text 时也要走同一条（聚焦搜索框）。
+  const search = createHarness();
+  search.commands.find((command) => command.id === "library.search").run({ text: "无职转生" });
+  search.commands.find((command) => command.id === "library.search").run();
+  assert.deepEqual(search.calls, [["startVideoSearch", "无职转生"], ["startVideoSearch", ""]]);
+  assert.equal(createAppCommands(createHarness().context).find((command) => command.id === "library.search").input, "text");
+
+  const blocked = createHarness({ videoSearchHistoryCount: 0 });
+  blocked.run("library.search.clearHistory");
+  assert.deepEqual(blocked.calls, [], "没有历史时不允许真清空");
 });
 
 test("photo commands follow the current album and viewing context", () => {

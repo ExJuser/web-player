@@ -2,8 +2,10 @@ import { LoaderCircle, Search, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { moveListboxIndex, type ListboxNavigationKey } from "./listboxNavigation";
+import { formatRelativeTime } from "./playerFormatUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import { formatVideoSearchScopeLabel, VIDEO_SEARCH_PAGE_SIZE, type VideoSearchResultViewModel, type VideoSearchScope } from "./videoSearchModel";
+import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
 import { VideoSearchPagination } from "./VideoSearchPagination";
 import { VideoSearchResultItem } from "./VideoSearchResultItem";
 
@@ -21,11 +23,22 @@ type VideoSearchViewProps = {
   resultCount: number;
   results: readonly VideoSearchResultViewModel[];
   scope: VideoSearchScope;
+  /** 最近搜索过的关键词，最新的在前；空数组时不展示历史面板。 */
+  searchHistory: readonly VideoSearchHistoryEntry[];
   playlistThumbnailStore: PlaylistThumbnailStore;
+  /**
+   * 待处理的聚焦请求（0 表示没有）：命令面板 / AI 说"搜索某部片"时搜索框并没有焦点，
+   * 而首页浮层只在聚焦时才展开结果，所以要由外部把焦点送回输入框。
+   * 处理完必须回报一次（父级把 token 归零），否则之后无关的重新挂载会凭空抢焦点。
+   */
+  focusRequestToken?: number;
   onChangeQuery: (query: string) => void;
   onClear: () => void;
+  onClearSearchHistory: () => void;
+  onFocusRequestHandled: () => void;
   onOpenResult: (videoId: string) => void;
   onRequestPage: (page: number) => void;
+  onSelectSearchHistory: (query: string) => void;
   onThumbnailError: (videoId: string) => void;
 };
 
@@ -43,11 +56,16 @@ export function VideoSearchView({
   resultCount,
   results,
   scope,
+  searchHistory,
   playlistThumbnailStore,
+  focusRequestToken,
   onChangeQuery,
   onClear,
+  onClearSearchHistory,
+  onFocusRequestHandled,
   onOpenResult,
   onRequestPage,
+  onSelectSearchHistory,
   onThumbnailError,
 }: VideoSearchViewProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -55,10 +73,14 @@ export function VideoSearchView({
   const isComposingRef = useRef(false);
   const [isFocused, setIsFocused] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [isHistoryClearPending, setIsHistoryClearPending] = useState(false);
   const optionIdPrefix = `video-search-option-${useId().replace(/:/g, "")}`;
   const resultsId = `${optionIdPrefix}-results`;
+  const historyTitleId = `${optionIdPrefix}-history-title`;
   const hasQuery = Boolean(query.trim());
   const shouldShowResults = Boolean(isVisible && hasQuery && (!isPopup || isFocused));
+  // 还没输入关键词、输入框刚被点开时展示搜索历史：它就是"开始搜之前"的那一屏。
+  const shouldShowHistory = Boolean(!hasQuery && isFocused && searchHistory.length);
   const activeOptionId = !isPending && activeIndex >= 0 && activeIndex < results.length
     ? `${optionIdPrefix}-${activeIndex}`
     : undefined;
@@ -95,6 +117,33 @@ export function VideoSearchView({
     document.getElementById(activeOptionId)?.scrollIntoView({ block: "nearest" });
   }, [activeOptionId]);
 
+  // 关掉历史面板（输入了关键词 / 失焦）就收起"确认清空"，避免下次点开还停在上一次的确认态。
+  useEffect(() => {
+    if (!shouldShowHistory) setIsHistoryClearPending(false);
+  }, [shouldShowHistory]);
+
+  useEffect(() => {
+    // token 是"一次待处理的请求"而不是单调递增的计数：处理完立刻归零，
+    // 这样"命令先跑、搜索框随后才挂载"（例如从刷片页回首页）也能聚焦一次，
+    // 而之后无关的重新挂载不会抢走焦点。
+    if (!focusRequestToken) return;
+    inputRef.current?.focus();
+    onFocusRequestHandled();
+  }, [focusRequestToken, onFocusRequestHandled]);
+
+  const selectHistoryQuery = (historyQuery: string) => {
+    // 回填关键词后面板会立刻消失：先把焦点交还输入框，
+    // 否则焦点跟着被卸载的标签落到 body，首页浮层会连结果一起收起。
+    inputRef.current?.focus();
+    onSelectSearchHistory(historyQuery);
+  };
+
+  const confirmClearHistory = () => {
+    setIsHistoryClearPending(false);
+    inputRef.current?.focus();
+    onClearSearchHistory();
+  };
+
   const isComposing = (event: KeyboardEvent<HTMLInputElement>) => (
     event.nativeEvent.isComposing || isComposingRef.current || event.key === "Process"
   );
@@ -123,6 +172,12 @@ export function VideoSearchView({
       return;
     }
     if (event.key === "Escape") {
+      if (isHistoryClearPending) {
+        // 正在确认清空历史时，Escape 只取消这一次确认，不顺手把搜索框也关掉。
+        event.preventDefault();
+        setIsHistoryClearPending(false);
+        return;
+      }
       if (!hasQuery) {
         event.currentTarget.blur();
         return;
@@ -135,16 +190,21 @@ export function VideoSearchView({
   };
 
   return (
-    <section className={`video-search ${isPopup ? "video-search-popup" : "video-search-inline"}${shouldShowResults ? " has-results" : ""}${className ? ` ${className}` : ""}`} aria-label="影片搜索">
+    <section
+      className={`video-search ${isPopup ? "video-search-popup" : "video-search-inline"}${shouldShowResults ? " has-results" : ""}${className ? ` ${className}` : ""}`}
+      aria-label="影片搜索"
+      // 聚焦范围是整个搜索区而不是输入框本身：否则用 Tab 移到搜索历史标签或分页按钮时，
+      // 输入框先失焦 → 浮层在焦点落进去之前就被卸载了（键盘用户永远点不到历史标签）。
+      onFocus={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsFocused(true);
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsFocused(false);
+      }}
+    >
       <form
         className={`video-search-form ${hasQuery ? "has-query" : ""}`}
         role="search"
-        onFocus={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setIsFocused(true);
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setIsFocused(false);
-        }}
         onSubmit={(event) => {
           event.preventDefault();
           if (isComposingRef.current || isPending) return;
@@ -215,6 +275,56 @@ export function VideoSearchView({
               onRequestPage={onRequestPage}
             />
           ) : null}
+        </div>
+      ) : null}
+      {shouldShowHistory ? (
+        <div className="video-search-history" role="group" aria-labelledby={historyTitleId}>
+          <div className="video-search-history-head">
+            <span className="video-search-history-title" id={historyTitleId}>搜索历史</span>
+            {isHistoryClearPending ? (
+              <span className="video-search-history-actions">
+                <span className="video-search-history-confirm-text">清空 {searchHistory.length} 条？</span>
+                <button
+                  className="video-search-history-danger"
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={confirmClearHistory}
+                >
+                  确认清空
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => { setIsHistoryClearPending(false); inputRef.current?.focus(); }}
+                >
+                  取消
+                </button>
+              </span>
+            ) : (
+              <button
+                className="video-search-history-clear"
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setIsHistoryClearPending(true)}
+              >
+                清空搜索历史
+              </button>
+            )}
+          </div>
+          <div className="video-search-history-chips">
+            {searchHistory.map((entry) => (
+              <button
+                key={entry.query}
+                className="video-search-history-chip"
+                type="button"
+                title={entry.searchedAt ? `最近搜索：${formatRelativeTime(entry.searchedAt)}` : undefined}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => selectHistoryQuery(entry.query)}
+              >
+                {entry.query}
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
       {!isPopup && !hasQuery ? (

@@ -87,6 +87,7 @@ import { useTimelinePreviewController } from "./useTimelinePreviewController";
 import { usePlayerToolActions } from "./usePlayerToolActions";
 import { usePictureInPictureState } from "./usePictureInPictureState";
 import { useVideoSelectionController } from "./useVideoSelectionController";
+import { useVideoSearchHistory } from "./useVideoSearchHistory";
 import { useVideoEditSegmentController } from "./useVideoEditSegmentController";
 import { useVideoTagController } from "./useVideoTagController";
 import { useTagDialogDraft } from "./useTagDialogDraft";
@@ -1005,6 +1006,16 @@ export default function App() {
   const [playlistPageInput, setPlaylistPageInput] = useState("1");
   const [videoSearchQuery, setVideoSearchQuery] = useState("");
   const [videoSearchPage, setVideoSearchPage] = useState(1);
+  // 搜索历史的"关键词回填 + 聚焦输入框"：命令面板与历史标签都走这条。
+  // 这是一个**待处理请求**（非 0 即有请求），由搜索框聚焦后回报归零：
+  // 首页浮层只在聚焦时才展开结果，而"从刷片页回首页再搜"时搜索框是请求之后才挂载的，
+  // 用递增计数会让它在挂载时错过、用布尔量又会让之后无关的重挂载抢焦点。
+  const [videoSearchFocusToken, setVideoSearchFocusToken] = useState(0);
+  const {
+    entries: videoSearchHistoryEntries,
+    remember: rememberVideoSearchQuery,
+    clear: clearVideoSearchHistory,
+  } = useVideoSearchHistory();
   const [sidebarSearchPageSize, setSidebarSearchPageSize] = useState<number>(VIDEO_SEARCH_PAGE_SIZE);
   const videoSearchPageSize = activeView === "home" ? VIDEO_SEARCH_PAGE_SIZE : sidebarSearchPageSize;
   const [playlistContentView, setPlaylistContentView] = useState<"videos" | "segments">("videos");
@@ -4647,9 +4658,11 @@ export default function App() {
   }, [isDuplicatePlaylistActive, isRatingPlaylistActive, isVideoSearchActive, isVersionPlaylistActive, selectVideo]);
 
   const openVideoSearchResult = useCallback((videoId: string) => {
+    // 打开一条搜索结果说明这次搜索真的有用：记进搜索历史（同一关键词会被提到最前）。
+    rememberVideoSearchQuery(videoSearchQuery);
     if (videoId === currentVideoId && !isHomeViewVisible) return;
     selectVideo(videoId, { preservePlaylistContext: true });
-  }, [currentVideoId, isHomeViewVisible, selectVideo]);
+  }, [currentVideoId, isHomeViewVisible, rememberVideoSearchQuery, selectVideo, videoSearchQuery]);
 
   const selectVideoVersion = useCallback((videoId: string) => {
     selectVideo(videoId, { keepVersionPlaylist: isVersionPlaylistActive });
@@ -5206,6 +5219,27 @@ export default function App() {
   const clearVideoSearch = useCallback(() => {
     updateVideoSearchQuery("");
   }, [updateVideoSearchQuery]);
+
+  /**
+   * 按关键词发起一次搜索：记入搜索历史、回填搜索框，并把焦点交还给它。
+   * 搜索历史标签、命令面板与 AI 意图（"搜索某某"）共用这一条；
+   * 当前视图里没有搜索框（刷片 / 看图 / 挂机 / 清理）时先回首页，
+   * 否则命令执行完界面上不会发生任何可见的事。
+   */
+  const startVideoSearch = useCallback((query: string) => {
+    const trimmed = query.trim();
+    if (trimmed) {
+      rememberVideoSearchQuery(trimmed);
+      updateVideoSearchQuery(trimmed);
+    }
+    if (!isHomeViewVisible && isNonPlayerViewVisible) showHomeView();
+    // token 非 0 即"有一次待聚焦的请求"：搜索框挂载后自己聚焦，处理完回报归零。
+    setVideoSearchFocusToken((token) => token + 1);
+  }, [isHomeViewVisible, isNonPlayerViewVisible, rememberVideoSearchQuery, showHomeView, updateVideoSearchQuery]);
+
+  const handleVideoSearchFocusRequest = useCallback(() => {
+    setVideoSearchFocusToken(0);
+  }, []);
 
   const requestVideoSearchPage = useCallback((page: number) => {
     setVideoSearchPage(createVideoSearchPagination(searchResultVideos.length, page, videoSearchPageSize).page);
@@ -8287,6 +8321,9 @@ export default function App() {
     managedVideoTagCount: tagManager.entries.length,
     openTagManager: tagManager.open,
     openTagSearch: () => setIsTagExplorerOpen(true),
+    videoSearchHistoryCount: videoSearchHistoryEntries.length,
+    clearVideoSearchHistory,
+    startVideoSearch,
     detachedCastSessions: detachedCastCommands,
     stopDetachedCast: (sessionId: string) => { void castSessionsMonitor.stopSession(sessionId); },
     castEnhancementMode: castController.enhancementPreference.mode,
@@ -8565,6 +8602,8 @@ export default function App() {
           videoSearchResultCount={searchResultVideos.length}
           videoSearchResults={videoSearchResults}
           videoSearchScope={videoSearchScope}
+          videoSearchHistory={videoSearchHistoryEntries}
+          videoSearchFocusToken={videoSearchFocusToken}
           backgroundTasks={backgroundTasksProps}
           isExploreViewVisible={isExploreViewVisible}
           isVideoSearchPending={isVideoSearchPending}
@@ -8583,6 +8622,9 @@ export default function App() {
           onAddMediaLibrary={requestAddMediaLibrary}
           onChangeVideoSearch={updateVideoSearchQuery}
           onClearVideoSearch={clearVideoSearch}
+          onClearVideoSearchHistory={clearVideoSearchHistory}
+          onSelectVideoSearchHistory={startVideoSearch}
+          onHandleVideoSearchFocusRequest={handleVideoSearchFocusRequest}
           onThumbnailError={markVideoThumbnailFailed}
           onOpenVideoSearchResult={openVideoSearchResult}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
@@ -9295,6 +9337,8 @@ export default function App() {
           videoSearchResults={videoSearchResults}
           videoSearchQuery={videoSearchQuery}
           videoSearchScope={videoSearchScope}
+          videoSearchHistory={videoSearchHistoryEntries}
+          videoSearchFocusToken={videoSearchFocusToken}
           playlistScrollTop={playlistViewport.scrollTop}
           playlistSortMode={playlistSortMode}
           playlistSortOptions={playlistSortOptions}
@@ -9335,6 +9379,9 @@ export default function App() {
           onClearVideoSearch={() => {
             clearVideoSearch();
           }}
+          onClearVideoSearchHistory={clearVideoSearchHistory}
+          onSelectVideoSearchHistory={startVideoSearch}
+          onHandleVideoSearchFocusRequest={handleVideoSearchFocusRequest}
           onOpenVideoSearchResult={openVideoSearchResult}
           onRequestVideoSearchPage={requestVideoSearchPage}
           onClearDuplicatePlaylist={() => {

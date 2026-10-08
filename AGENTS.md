@@ -67,6 +67,7 @@
 - 命令检索必须覆盖中文、拼音全拼与首字母；`pinyin-pro` 走 `preloadPinyinSearch` 按需加载，并缓存命令标题的拼音结果，不进主包、不每个渲染重算。
 - AI 意图解析只在候选命令集合内选择；`commandId` 未命中就整条丢弃，不展示模型的自由文本解释（与 AI 搜索同一口径）。
 - “最近使用命令”这类纯 UI 便利数据放 localStorage，不改 `playerDataStoreVersion`（该版本必须与 `server/sqliteStorage.mjs` 同步）。
+- 搜索历史（`src/videoSearchHistory.ts` + `useVideoSearchHistory`，只落 localStorage）只记**真的打开了结果**的搜索与显式发起的搜索，不逐条注册成命令——服务端 AI 候选上限 80 条，逐条注册会把常用命令挤出模型视野；清空必须走应用内就地确认。搜索区的聚焦判定挂在整块 `section.video-search` 上，挂到输入框会让 Tab 移到历史标签时浮层先被卸载。
 - 时间轴新增标记类型只能放进既有 34px 轨道内的空带（高能带下方与剪辑带上方各约 5px），不增加轨道高度、不新增覆盖视频画面的常驻行。
 - AI 摘要 / 问答结果没有可靠时间戳：锚点时间由客户端从字幕反推，必须带 `inferred` 并在 UI 标注“AI 推断”，不能冒充模型输出的时间点。
 - 时间轴标记拖拽只在过程中更新本地预览、松手才写库；命中区按标记宽度左右 28% 判定调整边界、中间判定整体平移，纯计算集中在 `src/timelineMarkerDrag.ts`。

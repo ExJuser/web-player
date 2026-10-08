@@ -5,6 +5,7 @@ import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
+import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
 import { VideoSearchView } from "./VideoSearchView";
 import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearchModel";
 
@@ -22,6 +23,10 @@ type PlayerTopBarProps = {
   videoSearchResultCount: number;
   videoSearchResults: readonly VideoSearchResultViewModel[];
   videoSearchScope: VideoSearchScope;
+  /** 最近搜索过的关键词（最新在前）：首页浮层在没有关键词时展示它。 */
+  videoSearchHistory: readonly VideoSearchHistoryEntry[];
+  /** 待处理的聚焦请求（0 表示没有）：命令面板 / AI 发起搜索后把焦点送回搜索框。 */
+  videoSearchFocusToken: number;
   isExploreViewVisible: boolean;
   isVideoSearchPending: boolean;
   backgroundTasks: BackgroundTasksCardProps;
@@ -41,6 +46,10 @@ type PlayerTopBarProps = {
   onThumbnailError: (videoId: string) => void;
   onChangeVideoSearch: (query: string) => void;
   onClearVideoSearch: () => void;
+  onClearVideoSearchHistory: () => void;
+  onSelectVideoSearchHistory: (query: string) => void;
+  /** 聚焦请求已处理：父级据此把 token 归零。 */
+  onHandleVideoSearchFocusRequest: () => void;
   onOpenVideoSearchResult: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
   onCopyCurrentVideoActorName: () => void;
@@ -69,6 +78,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     videoSearchResultCount,
     videoSearchResults,
     videoSearchScope,
+    videoSearchHistory,
+    videoSearchFocusToken,
     isExploreViewVisible,
     isVideoSearchPending,
     backgroundTasks,
@@ -88,6 +99,9 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onThumbnailError,
     onChangeVideoSearch,
     onClearVideoSearch,
+    onClearVideoSearchHistory,
+    onSelectVideoSearchHistory,
+    onHandleVideoSearchFocusRequest,
     onOpenVideoSearchResult,
     onCopyCurrentVideoAvid,
     onCopyCurrentVideoActorName,
@@ -257,11 +271,16 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             resultCount={videoSearchResultCount}
             results={videoSearchResults}
             scope={videoSearchScope}
+            searchHistory={videoSearchHistory}
+            focusRequestToken={videoSearchFocusToken}
             playlistThumbnailStore={playlistThumbnailStore}
             onChangeQuery={onChangeVideoSearch}
             onClear={onClearVideoSearch}
+            onClearSearchHistory={onClearVideoSearchHistory}
+            onFocusRequestHandled={onHandleVideoSearchFocusRequest}
             onOpenResult={onOpenVideoSearchResult}
             onRequestPage={onRequestVideoSearchPage}
+            onSelectSearchHistory={onSelectVideoSearchHistory}
             onThumbnailError={onThumbnailError}
           />
         ) : recommendationFeedTitle ? (

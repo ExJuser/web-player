@@ -90,6 +90,17 @@ export type CommandRegistryContext = {
   openTagManager: () => void;
   /** 打开标签搜索：自由组合包含与排除条件。 */
   openTagSearch: () => void;
+  /** 已保存的搜索历史条数：为 0 时"清空搜索历史"保留条目并给出禁用原因。 */
+  videoSearchHistoryCount: number;
+  /** 清空搜索历史（localStorage 里的纯 UI 便利数据，不动 sqlite 偏好）。 */
+  clearVideoSearchHistory: () => void;
+  /**
+   * 按关键词发起一次影片搜索：回填搜索框、记入历史并聚焦。
+   * 搜索历史里的标签与 AI 意图（"搜索某某"）共用这一条；
+   * 历史条目本身不逐条注册命令——服务端候选上限是 80 条，
+   * 逐条注册会把真正常用的命令挤出模型视野。
+   */
+  startVideoSearch: (query: string) => void;
   duplicateVideoCandidateCount: number;
   isDuplicateVideoDetectionRunning: boolean;
   isPhotoImmersive: boolean;
@@ -541,6 +552,25 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     hint: context.managedVideoTagCount ? `${context.managedVideoTagCount} 个可选标签` : undefined,
     disabledReason: context.managedVideoTagCount ? undefined : "当前媒体库还没有影片标签",
     run: () => context.openTagSearch(),
+  });
+  add({
+    id: "library.search",
+    title: "搜索影片",
+    group: "整理",
+    keywords: ["search", "sousuo", "chazhao", "查找", "影片搜索"],
+    input: "text",
+    hint: "可以说「搜索无职转生」",
+    // 没有 text 时也走同一条：把焦点交回搜索框（并打开历史面板），而不是什么都不发生。
+    run: (payload) => context.startVideoSearch(payload?.text ?? ""),
+  });
+  add({
+    id: "library.search.clearHistory",
+    title: "清空搜索历史",
+    group: "整理",
+    keywords: ["search", "history", "sousuo", "lishi", "qingkong", "clear", "搜索历史"],
+    hint: context.videoSearchHistoryCount ? `${context.videoSearchHistoryCount} 条` : undefined,
+    disabledReason: context.videoSearchHistoryCount ? undefined : "还没有搜索历史",
+    run: () => context.clearVideoSearchHistory(),
   });
   add({
     id: "player.rating",

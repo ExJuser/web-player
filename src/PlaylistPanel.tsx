@@ -25,6 +25,7 @@ import type {
   VideoVersionRole,
 } from "./playerTypes";
 import { VideoSearchView } from "./VideoSearchView";
+import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
 import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearchModel";
 
 type PlaylistPanelProps = {
@@ -72,6 +73,10 @@ type PlaylistPanelProps = {
   videoSearchResults: readonly VideoSearchResultViewModel[];
   videoSearchQuery: string;
   videoSearchScope: VideoSearchScope;
+  /** 最近搜索过的关键词（最新在前）：搜索框空着且聚焦时展示。 */
+  videoSearchHistory: readonly VideoSearchHistoryEntry[];
+  /** 待处理的聚焦请求（0 表示没有）：命令面板 / AI 发起搜索后把焦点送回搜索框。 */
+  videoSearchFocusToken: number;
   playlistScrollTop: number;
   playlistSortMode: PlaylistSortMode;
   playlistSortOptions: Array<{ value: PlaylistSortMode; label: string }>;
@@ -102,6 +107,10 @@ type PlaylistPanelProps = {
   onChangePlaylistSortMode: (sortMode: PlaylistSortMode) => void;
   onChangeVideoSearch: (query: string) => void;
   onClearVideoSearch: () => void;
+  onClearVideoSearchHistory: () => void;
+  onSelectVideoSearchHistory: (query: string) => void;
+  /** 聚焦请求已处理：父级据此把 token 归零。 */
+  onHandleVideoSearchFocusRequest: () => void;
   onOpenVideoSearchResult: (videoId: string) => void;
   onRequestVideoSearchPage: (page: number) => void;
   onClearDuplicatePlaylist: () => void;
@@ -178,6 +187,8 @@ export function PlaylistPanel({
   videoSearchResults,
   videoSearchQuery,
   videoSearchScope,
+  videoSearchHistory,
+  videoSearchFocusToken,
   playlistScrollTop,
   playlistSortMode,
   playlistSortOptions,
@@ -208,6 +219,9 @@ export function PlaylistPanel({
   onChangePlaylistSortMode,
   onChangeVideoSearch,
   onClearVideoSearch,
+  onClearVideoSearchHistory,
+  onSelectVideoSearchHistory,
+  onHandleVideoSearchFocusRequest,
   onOpenVideoSearchResult,
   onRequestVideoSearchPage,
   onClearDuplicatePlaylist,
@@ -333,11 +347,16 @@ export function PlaylistPanel({
         resultCount={videoSearchResultCount}
         results={videoSearchResults}
         scope={videoSearchScope}
+        searchHistory={videoSearchHistory}
+        focusRequestToken={videoSearchFocusToken}
         playlistThumbnailStore={playlistThumbnailStore}
         onChangeQuery={onChangeVideoSearch}
         onClear={onClearVideoSearch}
+        onClearSearchHistory={onClearVideoSearchHistory}
+        onFocusRequestHandled={onHandleVideoSearchFocusRequest}
         onOpenResult={onOpenVideoSearchResult}
         onRequestPage={onRequestVideoSearchPage}
+        onSelectSearchHistory={onSelectVideoSearchHistory}
         onThumbnailError={onThumbnailError}
       />
 
