@@ -8585,7 +8585,11 @@ export default function App() {
           summaryFallbackText={currentVideoSummaryFallbackText}
           theme={theme}
           videoCount={videos.length}
-          versionItems={currentVersionSwitcherItems}
+          versions={{
+            items: currentVersionSwitcherItems,
+            onManage: openVideoVersionRelationDialog,
+            onSelect: selectVideoVersion,
+          }}
           onAddMediaLibrary={requestAddMediaLibrary}
           onThumbnailError={markVideoThumbnailFailed}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
@@ -8593,8 +8597,6 @@ export default function App() {
           onCopyCurrentVideoActorName={copyCurrentVideoActorName}
           playlistThumbnailStore={playlistThumbnailStore}
           onToggleTheme={toggleTheme}
-          onManageVersions={openVideoVersionRelationDialog}
-          onSelectVersion={selectVideoVersion}
         />
 
         {/* 全局提示条是固定浮层（见 .app-notice），不参与布局流——之前挂在顶栏下方的信息轨里，
@@ -9391,7 +9393,6 @@ export default function App() {
             }
             selectVideo(selectedVideo.id);
           }}
-          onSelectVersion={selectVideoVersion}
           onThumbnailError={markPlaylistThumbnailFailed}
           onTogglePlaylistSortDirection={togglePlaylistSortDirection}
           onCloseArchiveTab={closePlaylistArchiveTab}

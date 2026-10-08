@@ -46,6 +46,13 @@ export type PlayerTopBarNavigationProps = {
   onPreloadPhotoAlbums?: () => void;
 };
 
+/** 版本切换：候选列表 + 管理/选择两个回调。 */
+export type PlayerTopBarVersionsProps = {
+  items: PlayerVersionSwitcherItem[];
+  onManage: () => void;
+  onSelect: (videoId: string) => void;
+};
+
 type PlayerTopBarProps = {
   currentVideoId: string | null;
   /** 当前影片唯一一位演员的名字；没有演员或有多个演员时为空串（此时不提供复制入口）。 */
@@ -64,7 +71,8 @@ type PlayerTopBarProps = {
   summaryFallbackText: string;
   theme: "dark" | "light";
   videoCount: number;
-  versionItems: PlayerVersionSwitcherItem[];
+  /** 版本切换（候选 + 两个回调）打包：原先三行平铺。 */
+  versions: PlayerTopBarVersionsProps;
   playabilityMessage: string;
   recommendationFeedTitle: string;
   onAddMediaLibrary: () => void;
@@ -74,8 +82,6 @@ type PlayerTopBarProps = {
   /** 视图切换与预加载（7 个回调打包，原先平铺在 props 里）。 */
   navigation: PlayerTopBarNavigationProps;
   onToggleTheme: () => void;
-  onManageVersions: () => void;
-  onSelectVersion: (videoId: string) => void;
 };
 
 export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function PlayerTopBar(
@@ -95,7 +101,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     summaryFallbackText,
     theme,
     videoCount,
-    versionItems,
+    versions,
     playabilityMessage,
     recommendationFeedTitle,
     onAddMediaLibrary,
@@ -104,8 +110,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onCopyCurrentVideoActorName,
     navigation,
     onToggleTheme,
-    onManageVersions,
-    onSelectVersion,
   },
   ref
 ) {
@@ -140,6 +144,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onPreloadExplore,
     onPreloadPhotoAlbums,
   } = navigation;
+  // 同上：版本切换的三项解构回原名。
+  const { items: versionItems, onManage: onManageVersions, onSelect: onSelectVersion } = versions;
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
