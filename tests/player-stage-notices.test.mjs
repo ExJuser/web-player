@@ -49,6 +49,7 @@ test("pip detection only matches this player's video element", () => {
 const unplayableBase = {
   videoName: "第 01 话.Flv",
   containerUndemuxable: true,
+  videoTrackUndecoded: false,
   hasCompatibleMedia: false,
   detail: "此容器浏览器不能解封装，但内部编码可播：生成兼容 MP4 只换容器，不转码。",
   actionLabel: "生成兼容 MP4",
@@ -85,6 +86,56 @@ test("unplayable VC-1 notice offers the server-confirmed transcode action", () =
   const withoutDetail = notices.describeUnplayableMediaNotice({ ...unplayableBase, detail: "", actionLabel: "" });
   assert.doesNotMatch(withoutDetail.detail, /undefined/);
   assert.match(withoutDetail.detail, /转码/);
+});
+
+// "有视频轨却一帧都解不出来"是独立于容器的第三个口径。实测（headless Chrome 154）播
+// mpeg4 / MPEG-4 Part 2 的 MP4 时：error 为 null、readyState 4、音频照放、videoWidth 0、
+// totalVideoFrames 0——既不满足容器不解封装，也永远不会有 error 事件，
+// 于是用户只看到"有声黑屏 + 一句话都没有"。
+test("video track without picture needs both a probed track and a dimensionless element", () => {
+  const undecoded = { readyState: 4, videoWidth: 0, probedVideoCodec: "mpeg4" };
+  assert.equal(notices.isVideoTrackUndecoded(undecoded), true);
+  // 有画面尺寸就是真的解出来了，不能报"解不开"。
+  assert.equal(notices.isVideoTrackUndecoded({ ...undecoded, videoWidth: 1280 }), false);
+  // 纯音频文件没有视频轨（ffprobe 没报 videoCodec），videoWidth 为 0 是正常的。
+  assert.equal(notices.isVideoTrackUndecoded({ ...undecoded, probedVideoCodec: undefined }), false);
+  assert.equal(notices.isVideoTrackUndecoded({ ...undecoded, probedVideoCodec: "" }), false);
+  // 元数据都还没到就没有结论：换片的瞬间元素会先回到 readyState 0。
+  assert.equal(notices.isVideoTrackUndecoded({ ...undecoded, readyState: 0 }), false);
+  assert.equal(notices.isVideoTrackUndecoded({ ...undecoded, readyState: 1 }), false);
+});
+
+test("undecoded video track notice offers the transcode action instead of a silent black screen", () => {
+  const notice = notices.describeUnplayableMediaNotice({
+    ...unplayableBase,
+    videoName: "259LUXU-714.mp4",
+    containerUndemuxable: false,
+    videoTrackUndecoded: true,
+    detail: "mpeg4 视频编码可转码为 H.264 兼容 MP4。",
+    actionLabel: "转码为兼容 MP4",
+  });
+
+  assert.equal(notice.title, "此影片在本机显示不出画面");
+  assert.equal(notice.meta, "259LUXU-714.mp4");
+  assert.equal(notice.actionLabel, "转码为兼容 MP4");
+  assert.match(notice.detail, /mpeg4/);
+
+  // 没探测到视频编码时不能只凭元素状态弹卡（可能是纯音频文件）。
+  assert.equal(
+    notices.describeUnplayableMediaNotice({ ...unplayableBase, containerUndemuxable: false, videoTrackUndecoded: false }),
+    null,
+  );
+  // 没有可用入口时也照样把原因说清楚（例如浏览器媒体库缺本机路径）。
+  const withoutAction = notices.describeUnplayableMediaNotice({
+    ...unplayableBase,
+    containerUndemuxable: false,
+    videoTrackUndecoded: true,
+    detail: "",
+    actionLabel: "",
+  });
+  assert.equal(withoutAction.actionLabel, "");
+  assert.match(withoutAction.detail, /只有声音/);
+  assert.doesNotMatch(withoutAction.detail, /undefined/);
 });
 
 // 容器层面没有预判、浏览器又真的放不出来时（编码 unsupported、浏览器媒体库没有本机路径），

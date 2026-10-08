@@ -49,32 +49,72 @@ export function describeCastNotice(input: { deviceName: string; videoName: strin
 }
 
 /**
+ * 「浏览器到底有没有解出画面」的判定：有视频轨，却一直给不出画面尺寸。
+ *
+ * 这是第三个口径，专治前两个都盖不住的文件。实测（headless Chrome 154）播
+ * mpeg4 / MPEG-4 Part 2 的 MP4：`error === null`、`readyState === 4`、`paused === false`、
+ * 时间在走、`videoWidth === 0`、`totalVideoFrames === 0`——它只是把解不开的视频轨丢掉、
+ * 照常放音频。于是"容器不解封装"与"媒体元素报错"两个条件都不成立，
+ * 用户看到的是**有声黑屏、一句话都没有**。
+ *
+ * 两个事实缺一不可：
+ * - 服务端 ffprobe 说这个文件**有**视频轨（`probedVideoCodec` 存在）——排除纯音频文件；
+ * - 画面元素已经拿到数据（`readyState >= HAVE_CURRENT_DATA`）却仍是 `videoWidth === 0`
+ *   ——浏览器根本没解出画面尺寸。
+ * 这是拿引擎实测说话、不按扩展名猜，任何这个内核解不开的编码都盖得住。
+ */
+export function isVideoTrackUndecoded(input: {
+  readyState: number;
+  videoWidth: number;
+  /** 服务端 ffprobe 报出的视频编码；为空表示"没有视频轨，或者还没探测"。 */
+  probedVideoCodec?: string | null;
+}): boolean {
+  if (!input.probedVideoCodec) return false;
+  // HAVE_CURRENT_DATA：到这里解码器存不存在、画面尺寸是多少都已经确定了。
+  if (!(input.readyState >= 2)) return false;
+  return !(input.videoWidth > 0);
+}
+
+/**
  * 画面区中央的"这个文件浏览器播不了"提示。
  *
- * 只在服务端确认容器根本不被浏览器解封装（`containerUndemuxable`，如 .flv/.avi/.wmv）时才给内容：
- * 这种情况画面必然是黑的，把原因和可用的补救操作放在画面中央，和投屏/画中画提示同一套卡片。
+ * 两种情况都给内容，且都是"画面必然是黑的"：
+ * - 服务端确认容器根本不被浏览器解封装（`containerUndemuxable`，如 .flv/.avi/.wmv）；
+ * - 引擎实测有视频轨却解不出画面（`videoTrackUndecoded`，见 `isVideoTrackUndecoded`）。
  *
- * 编码层面的 `unsupported`（如 HEVC、10-bit）**不能**这样断言——用户机器上有可能真的能放
- * （硬解或系统解码器），误报一张"播不了"的大卡片比不报更糟；那种情况只在影片信息的
- * "播放兼容 / 编码"字段里如实标注，不占用画面区。
+ * 编码层面的 `unsupported`（如 HEVC、10-bit）**不能**只凭探测结果就这样断言——用户机器上有可能
+ * 真的能放（硬解或系统解码器），误报一张"播不了"的大卡片比不报更糟；那种情况只在影片信息的
+ * "播放兼容 / 编码"字段里如实标注，要等引擎实测（`videoTrackUndecoded`）才占用画面区。
  */
 export function describeUnplayableMediaNotice(input: {
   videoName: string;
   containerUndemuxable: boolean;
+  /** 引擎实测：ffprobe 说有视频轨，画面元素却一帧都解不出来。 */
+  videoTrackUndecoded: boolean;
   /** 已经生成过兼容 MP4 时画面能正常播，不能再盖一层"播不了"。 */
   hasCompatibleMedia: boolean;
   detail: string;
   actionLabel: string;
 }): PlayerStageNoticeContent | null {
-  if (!input.containerUndemuxable || input.hasCompatibleMedia) return null;
-  const canRemux = Boolean(input.actionLabel);
+  if (input.hasCompatibleMedia) return null;
+  const hasAction = Boolean(input.actionLabel);
+  if (input.containerUndemuxable) {
+    return {
+      title: hasAction ? "此格式浏览器不能直接播放" : "此格式当前无法播放",
+      meta: input.videoName,
+      detail: input.detail || (hasAction
+        ? "内部编码本身可播，生成兼容 MP4 只换容器、不转码。"
+        : "需要先转码成 H.264 MP4 才能播放，当前版本不自动处理。"),
+      actionLabel: hasAction ? input.actionLabel : "",
+    };
+  }
+  if (!input.videoTrackUndecoded) return null;
+  // 容器和里面的编码都读得出来，只是这个内核没有对应的解码器：画面必然是黑的，声音照常。
   return {
-    title: canRemux ? "此格式浏览器不能直接播放" : "此格式当前无法播放",
+    title: "此影片在本机显示不出画面",
     meta: input.videoName,
-    detail: input.detail || (canRemux
-      ? "内部编码本身可播，生成兼容 MP4 只换容器、不转码。"
-      : "需要先转码成 H.264 MP4 才能播放，当前版本不自动处理。"),
-    actionLabel: canRemux ? input.actionLabel : "",
+    detail: input.detail || "浏览器没有解出任何画面帧，只有声音；转码为 H.264 兼容 MP4 后才能看到画面。",
+    actionLabel: hasAction ? input.actionLabel : "",
   };
 }
 

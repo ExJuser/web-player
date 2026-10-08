@@ -504,7 +504,7 @@ import { createPlaylistVideoGroups, slicePlaylistGroupsForPage } from "./playlis
 import { playlistThumbnailStore } from "./playlistThumbnailStore";
 import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
-import { describeMediaElementErrorNotice, describeUnplayableMediaNotice } from "./playerStageNotices";
+import { describeMediaElementErrorNotice, describeUnplayableMediaNotice, isVideoTrackUndecoded } from "./playerStageNotices";
 import { PlayerTopBar } from "./PlayerTopBar";
 import type { PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
@@ -817,6 +817,10 @@ export default function App() {
   const [playbackSourceChoices, setPlaybackSourceChoices] = useState<Record<string, PlaybackSourceChoice>>({});
   // 画面元素自己报的错（解码失败 / 读不到数据）。以前这里什么都不记，格式放不了时只剩一块黑屏。
   const [videoElementError, setVideoElementError] = useState<{ videoId: string; code: number } | null>(null);
+  // 画面元素**没有报错**但压根没解出画面的实测事实（`videoWidth` / `readyState`）。
+  // mpeg4 这类"内核没有解码器"的文件就落在这里：error 为 null、音频照放、画面全黑，
+  // 只有把元素的实际状态记下来才判得出来（口径见 `isVideoTrackUndecoded`）。
+  const [videoElementPicture, setVideoElementPicture] = useState<{ videoId: string; videoWidth: number; readyState: number } | null>(null);
   const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
   const [aiTab, setAiTab] = useState<AiSubtitleTab>("summary");
   const [subtitleSummary, setSubtitleSummary] = useState("");
@@ -3473,10 +3477,26 @@ export default function App() {
   const isCompatibleMediaRepair = compatibleMediaAction.canCreate && currentVideo?.playability?.status === "direct";
   // 文件格式浏览器播不了（容器不解封装）时，提示与"生成兼容 MP4"按钮放在画面区中央，
   // 和投屏/画中画提示同一套卡片——放进播放设置里等于把原因藏起来，用户只看到黑屏。
+  //
+  // `videoTrackUndecoded` 是第三个口径：容器能解封装、媒体元素又不报错（Chromium 播 mpeg4 就是
+  // 这样：error 为 null、音频照放、一帧画面都没有），前两条路都盖不住，只能靠引擎实测的事实。
+  const videoTrackUndecoded = useMemo(
+    () => Boolean(
+      currentVideo &&
+      videoElementPicture?.videoId === currentVideo.id &&
+      isVideoTrackUndecoded({
+        readyState: videoElementPicture.readyState,
+        videoWidth: videoElementPicture.videoWidth,
+        probedVideoCodec: currentVideo.playability?.videoCodec,
+      }),
+    ),
+    [currentVideo, videoElementPicture],
+  );
   const unplayableMediaNotice = useMemo(
     () => describeUnplayableMediaNotice({
       videoName: currentVideo?.name ?? "",
       containerUndemuxable: Boolean(currentVideo?.playability?.containerUndemuxable),
+      videoTrackUndecoded,
       hasCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl),
       detail: !canUseServerMediaTools && currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
         ? "请先在首页媒体库管理中配置本机路径，再检测并生成兼容 MP4。"
@@ -3485,7 +3505,7 @@ export default function App() {
           : currentVideo?.playability?.reason ?? "",
       actionLabel: compatibleMediaVideoId ? "查看生成进度" : compatibleMediaAction.label,
     }),
-    [canUseServerMediaTools, compatibleMediaAction.label, compatibleMediaVideoId, currentMediaLibraryRoot, currentVideo, localConfig],
+    [canUseServerMediaTools, compatibleMediaAction.label, compatibleMediaVideoId, currentMediaLibraryRoot, currentVideo, localConfig, videoTrackUndecoded],
   );
   // 浏览器**真的**报了错（解码失败、读不到文件）时，画面是黑的而探测层面可能毫无预判
   // （例如浏览器媒体库没有本机路径、或编码层面 unsupported）。这种情况必须把实测结果放到画面区，
@@ -6332,9 +6352,27 @@ export default function App() {
         autoPlayPromise = null;
       });
     };
+    /**
+     * 把画面元素"到底有没有解出画面"记下来，供 `isVideoTrackUndecoded` 判定。
+     *
+     * 只挂在这一个元素上、且只认当前影片：换片时元素会先回到 `readyState = 0`，
+     * 那时不会得出任何结论（判定要求 >= HAVE_CURRENT_DATA），不会把上一部的结论留在画面上。
+     * 值没变就返回原对象，避免 `timeupdate` 每秒几次把整棵 App 重渲染。
+     */
+    const handleVideoTrackPicture = () => {
+      if (activeVideoElement() !== element || currentVideoIdRef.current !== currentVideo.id) return;
+      const videoWidth = element.videoWidth;
+      const readyState = element.readyState;
+      setVideoElementPicture((previous) => (
+        previous?.videoId === currentVideo.id && previous.videoWidth === videoWidth && previous.readyState === readyState
+          ? previous
+          : { videoId: currentVideo.id, videoWidth, readyState }
+      ));
+    };
     const handleCanPlay = () => {
       isMainVideoLoadingRef.current = false;
       setIsMainVideoLoading(false);
+      handleVideoTrackPicture();
       attemptPendingAutoPlay();
     };
     const handleError = () => {
@@ -6346,6 +6384,9 @@ export default function App() {
 
     element.addEventListener("loadedmetadata", handleLoadedMetadata, { once: true });
     element.addEventListener("canplay", handleCanPlay, { once: true });
+    // `canplay` 只来一次，而"有没有画面"要在整个播放过程中都成立：换到兼容 MP4、
+    // 或在播放中途换片源之后，得靠持续事件把结论刷新过来（值没变时不会触发重渲染）。
+    element.addEventListener("timeupdate", handleVideoTrackPicture);
     element.addEventListener("error", handleError, { once: true });
     element.playbackRate = isHoldSpeedActiveRef.current ? holdPlaybackRateRef.current : playbackRateRef.current;
     if (element.readyState < HTMLMediaElement.HAVE_METADATA) {
@@ -6366,6 +6407,7 @@ export default function App() {
       if (autoPlayRetryTimeout !== null) clearTimeout(autoPlayRetryTimeout);
       element.removeEventListener("loadedmetadata", handleLoadedMetadata);
       element.removeEventListener("canplay", handleCanPlay);
+      element.removeEventListener("timeupdate", handleVideoTrackPicture);
       element.removeEventListener("error", handleError);
       // 收掉本次登记的加载状态。只靠 canplay / error 两个出口是不够的：加载中删掉当前影片、
       // 或它从库里消失时 `currentVideo` 变 null，effect 提前 return，再没有事件会来，
