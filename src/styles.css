@@ -7766,6 +7766,12 @@ button {
   background: var(--color-surface-2);
 }
 
+/* 行内任何子项都不许把自己的 min-content 宽度顶到卡片上：
+   侧边栏卡片只有两三百像素，一个 3×92px 的常驻动作行会把整行（连标题行的「排队中」徽标）撑出卡片边界。 */
+.media-download-row > * {
+  min-width: 0;
+}
+
 .media-cast-row {
   border-color: color-mix(in srgb, var(--accent-primary) 34%, transparent);
   background:

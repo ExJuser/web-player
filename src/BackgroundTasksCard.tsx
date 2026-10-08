@@ -576,7 +576,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                 const isFinished = rowTask.state === "failed" || rowTask.state === "cancelled"
                   || rowTask.state === "interrupted" || rowTask.state === "completed";
                 return (
-                  <div className="dialog-actions">
+                  <div className="dialog-actions media-download-actions">
                     {isFinished ? (
                       <>
                         {/* 失败/取消/中断要能就地按原参数重来一次；只有本次会话发起过的任务才有参数。 */}
@@ -601,7 +601,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                 );
               })() : null}
               {row.taskType === "compatible" ? (
-                <div className="dialog-actions">
+                <div className="dialog-actions media-download-actions">
                   {compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling" ? (
                     <>
                       <button className="secondary-button" type="button" onClick={onOpenCompatibleMediaTask}>查看详情</button>
@@ -626,7 +626,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                 </div>
               ) : null}
               {row.taskType === "duplicate" ? (
-                <div className="dialog-actions">
+                <div className="dialog-actions media-download-actions">
                   <button className="secondary-button" type="button" onClick={onOpenDuplicateDetection}>返回检测页</button>
                   <button className="secondary-button" type="button" onClick={onCancelDuplicateDetection}>取消任务</button>
                 </div>
