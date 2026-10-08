@@ -21,6 +21,31 @@ function lineNumber(source, index) {
   return source.slice(0, index).split("\n").length;
 }
 
+/**
+ * 样式契约的覆盖率（审计文档 §4 批次 4 的"盲区"）：模块契约只管到
+ * `src/styles/features/*.css`，`src/styles.css` 与 `src/responsive.css` 不在任何模块名下。
+ * 不做断言，只报告——先把数字摆出来，再决定怎么拆。
+ */
+function measureStyleCoverage() {
+  const collect = (directory) => fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) return collect(entryPath);
+    return entry.name.endsWith(".css") ? [entryPath] : [];
+  });
+  const countLines = (filePath) => read(filePath).split("\n").length;
+  const moduleFiles = new Set(styleModules.map((module) => resolveProjectPath(module.file)));
+  const allFiles = collect(resolveProjectPath("src"));
+  const totalLines = allFiles.reduce((sum, filePath) => sum + countLines(filePath), 0);
+  const coveredLines = allFiles
+    .filter((filePath) => moduleFiles.has(filePath))
+    .reduce((sum, filePath) => sum + countLines(filePath), 0);
+  return {
+    totalLines,
+    coveredLines,
+    percent: totalLines ? Math.round((coveredLines / totalLines) * 100) : 0,
+  };
+}
+
 function lineAt(source, index) {
   const start = source.lastIndexOf("\n", index - 1) + 1;
   const end = source.indexOf("\n", index);
@@ -229,4 +254,11 @@ if (errors.length > 0) {
   process.exitCode = 1;
 } else {
   console.log("Style contract check passed.");
+  // 覆盖率是这套契约当前最大的缺口（审计文档 §4 批次 4：模块契约只覆盖约四分之一）：
+  // 把它打出来，别让"77% 的 CSS 没有模块归属"这件事只存在于审计文档里。
+  const coverage = measureStyleCoverage();
+  console.log(
+    `Style module coverage: ${coverage.coveredLines}/${coverage.totalLines} 行`
+    + `（${coverage.percent}% 由模块契约管辖，其余在 styles.css / responsive.css 里）`,
+  );
 }
