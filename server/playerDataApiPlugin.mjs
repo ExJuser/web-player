@@ -45,8 +45,9 @@ import {
   findTranslatedSubtitle,
   normalizeMediaRoots as normalizeMediaRootsFromConfig,
   removeMediaRoot as removeMediaRootFromConfig,
-  resolveImagePreviewSourcePath as resolveImagePreviewSourcePathFromConfig,
+  resolveImagePreviewSourcePathInsideRealRoot as resolveImagePreviewSourcePathInsideRealRootFromConfig,
   resolveMediaPath as resolveMediaPathFromConfig,
+  resolveMediaPathInsideRealRoot as resolveMediaPathInsideRealRootFromConfig,
   resolvePhotoPath as resolvePhotoPathFromConfig,
   resolveVideoPath as resolveVideoPathFromConfig,
   scanConfiguredPhotoAlbums,
@@ -454,6 +455,7 @@ function classifyClientRequestError(error) {
     || message.startsWith("Unsupported photo file.")
     || message.startsWith("Unsupported image preview file.")
     || message.startsWith("Resolved video path is outside")
+    || message.startsWith("Resolved media path is outside")
     || message.startsWith("请输入有效的影片文件名")
     || message.startsWith("目标文件名已存在")
     || message.startsWith("Resolved photo album path is outside")
@@ -2015,7 +2017,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 409, { error: "浏览器媒体库需要先配置本机路径，才能由服务端转换图片预览。" });
           return;
         }
-        const sourcePath = resolveImagePreviewSourcePathFromConfig(config, rootId, relativePath);
+        const sourcePath = await resolveImagePreviewSourcePathInsideRealRootFromConfig(config, rootId, relativePath);
         await ensureFileExists(sourcePath);
         if (!(await getTools()).ffmpeg) {
           sendJson(response, 409, { error: "未检测到 ffmpeg，无法把这张图片转成浏览器可显示的样子。" });
@@ -2033,7 +2035,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       if (mediaMatch && request.method === "GET") {
         const rootId = decodeURIComponent(mediaMatch[1]);
         const relativePath = mediaMatch[2].split("/").map((segment) => decodeURIComponent(segment)).join("/");
-        const filePath = resolveMediaPathFromConfig(await loadAppConfig(), rootId, relativePath);
+        // 这里会真正把文件内容发给调用方，必须用 realpath 确认路径没有靠符号链接逃出媒体根。
+        const filePath = await resolveMediaPathInsideRealRootFromConfig(await loadAppConfig(), rootId, relativePath);
         await sendMediaFile(request, response, filePath);
         return;
       }

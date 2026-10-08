@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, realpath, stat, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -11,6 +11,7 @@ import {
   normalizeMediaRoots,
   removeMediaRoot,
   resolveMediaPath,
+  resolveMediaPathInsideRealRoot,
   resolvePhotoPath,
   scanConfiguredPhotoAlbums,
   resolveVideoPath,
@@ -485,5 +486,82 @@ test("photo album scan uses photo albums roots independently of media roots", as
     assert.deepEqual(result.metadata.mediaRoots.map((root) => root.id), ["photo-albums-local"]);
     assert.equal(result.albums.some((album) => album.id === "videos|Should Not Scan"), false);
     assert.equal(result.albums.some((album) => album.relativePath === "Set 01"), true);
+  });
+});
+
+// 审计文档 A-2：注册本机路径的媒体库时必须证明"这是一个存在的目录"，
+// 否则任意绝对路径都能进配置，随后就能被 /api/media/<rootId>/<path> 读出来。
+test("upsertMediaRoot requires a local root to be an existing absolute directory", async () => {
+  await withTempConfig(async ({ directory, configPath }) => {
+    await writeFile(configPath, JSON.stringify({ media: { roots: [] } }));
+
+    await assert.rejects(
+      upsertMediaRoot(configPath, { label: "Server", path: "relative/dir", source: "local" }),
+      /绝对路径/,
+    );
+    await assert.rejects(
+      upsertMediaRoot(configPath, { label: "Server", path: path.join(directory, "missing"), source: "local" }),
+      /已存在的目录/,
+    );
+
+    const filePath = path.join(directory, "note.txt");
+    await writeFile(filePath, "x");
+    await assert.rejects(
+      upsertMediaRoot(configPath, { label: "Server", path: filePath, source: "local" }),
+      /已存在的目录/,
+    );
+
+    const root = await upsertMediaRoot(configPath, { label: "Server", path: directory, source: "local" });
+    assert.equal(root.source, "local");
+    assert.equal(root.path, path.resolve(directory));
+  });
+});
+
+test("browser roots still register without touching the filesystem", async () => {
+  await withTempConfig(async ({ configPath }) => {
+    await writeFile(configPath, JSON.stringify({ media: { roots: [] } }));
+    const root = await upsertMediaRoot(configPath, { label: "Anime", path: "Anime", source: "browser" });
+    assert.equal(root.source, "browser");
+    assert.equal(root.path, "Anime");
+  });
+});
+
+test("resolveMediaPathInsideRealRoot rejects paths that escape through a link", async (t) => {
+  await withTempConfig(async ({ directory }) => {
+    const rootDir = path.join(directory, "library");
+    const outsideDir = path.join(directory, "outside");
+    await mkdir(rootDir, { recursive: true });
+    await mkdir(outsideDir, { recursive: true });
+    await writeFile(path.join(rootDir, "ok.mp4"), "ok");
+    await writeFile(path.join(outsideDir, "secret.mp4"), "secret");
+
+    let linkCreated = true;
+    try {
+      // Windows 上目录 junction 不需要管理员权限；POSIX 上就是普通目录符号链接。
+      await symlink(outsideDir, path.join(rootDir, "escape"), process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      linkCreated = false;
+    }
+
+    const config = { media: { roots: [{ id: "lib", label: "Lib", path: rootDir, source: "local" }] } };
+
+    assert.equal(
+      await resolveMediaPathInsideRealRoot(config, "lib", "ok.mp4"),
+      await realpath(path.join(rootDir, "ok.mp4")),
+    );
+    // 文件不存在时按原样返回：读不到就没有泄漏面，也不改变既有的错误语义。
+    assert.equal(
+      await resolveMediaPathInsideRealRoot(config, "lib", "missing.mp4"),
+      path.resolve(rootDir, "missing.mp4"),
+    );
+
+    if (!linkCreated) {
+      t.diagnostic("当前环境不允许创建目录链接，跳过符号链接逃逸用例");
+      return;
+    }
+    await assert.rejects(
+      resolveMediaPathInsideRealRoot(config, "lib", "escape/secret.mp4"),
+      /outside the configured media root/,
+    );
   });
 });

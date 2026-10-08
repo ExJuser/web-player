@@ -222,6 +222,19 @@ export async function upsertMediaRoot(configPath, payload) {
   if (!rawPath) throw new Error("Media library path is required.");
 
   const rootPath = source === "browser" ? rawPath : path.resolve(rawPath);
+  // 本机路径的媒体库必须在注册时就证明"这是一个存在的目录"：
+  // 不校验的话，任意绝对路径都能被注册成媒体库，随后就能通过 /api/media/<rootId>/<path> 读文件。
+  // 浏览器库不走这条（它的 path 只是目录名，真实路径在 localPath，由 updateMediaRootInfo 校验）。
+  if (source === "local") {
+    if (!path.isAbsolute(rawPath)) throw new Error("媒体库路径必须是绝对路径。");
+    let entryStat;
+    try {
+      entryStat = await stat(rootPath);
+    } catch {
+      throw new Error("媒体库路径必须是已存在的目录。");
+    }
+    if (!entryStat.isDirectory()) throw new Error("媒体库路径必须是已存在的目录。");
+  }
   // browser 根的 `path` 就是浏览器目录名（File System Access API 不给盘符），
   // 所以不同盘符下的同名目录会撞在一起：F:\学习资料 与 G:\学习资料 都是 "学习资料"。
   // 客户端只有在用户明确选了“添加为新媒体库”时才带这个开关（它先做过句柄 isSameEntry
@@ -1031,6 +1044,51 @@ export function resolveVideoPath(config, rootId, relativePath) {
   }
 }
 
+/**
+ * 在 `resolveMediaPath` 之上再确认"真实路径确实落在媒体根里"。
+ *
+ * `resolveMediaPath` 只能做字符串前缀判断，媒体根里的符号链接 / junction 可以指向根外，
+ * 于是前缀检查通过、文件却来自根外（审计文档 A-2）。真正打开文件之前必须用 `realpath`
+ * 把两侧都解析成真实路径再比一次。
+ *
+ * 文件本身不存在时（ENOENT）按原样返回：读不到就没有泄漏面，交给调用方沿用原来的
+ * "文件不存在"处理，不改变既有状态码。
+ */
+export async function resolveMediaPathInsideRealRoot(config, rootId, relativePath, allowedExtensions = mediaExtensions) {
+  return assertResolvedPathInsideRealRoot(config, rootId, resolveMediaPath(config, rootId, relativePath, allowedExtensions));
+}
+
+/** 前面已经解析出绝对路径时（例如要沿用 `resolveImagePreviewSourcePath` 的错误文案）直接走这一步。 */
+export async function assertResolvedPathInsideRealRoot(config, rootId, resolvedPath) {
+  const root = mediaRootsForPathResolution(config).find((item) => item.id === rootId);
+  if (!root) throw new Error("Unknown media root.");
+  const rootPath = serverPathForRoot(root);
+  if (!rootPath || !path.isAbsolute(rootPath)) {
+    throw new Error("Browser media libraries need a configured local absolute path before server file access.");
+  }
+
+  let realRoot;
+  try {
+    realRoot = await realpath(path.resolve(rootPath));
+  } catch (error) {
+    if (error?.code === "ENOENT") return resolvedPath;
+    throw error;
+  }
+  let realTarget;
+  try {
+    realTarget = await realpath(resolvedPath);
+  } catch (error) {
+    if (error?.code === "ENOENT") return resolvedPath;
+    throw error;
+  }
+
+  const rootWithSeparator = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`;
+  if (realTarget !== realRoot && !realTarget.startsWith(rootWithSeparator)) {
+    throw new Error("Resolved media path is outside the configured media root.");
+  }
+  return realTarget;
+}
+
 export async function findTranslatedSubtitle(config, rootId, relativePath) {
   const videoPath = resolveVideoPath(config, rootId, relativePath);
   await ensureFileExists(videoPath);
@@ -1089,6 +1147,11 @@ export function resolveImagePreviewSourcePath(config, rootId, relativePath) {
     }
     throw error;
   }
+}
+
+/** 与 `resolveMediaPathInsideRealRoot` 同理：转码预览也要先确认真实路径没逃出媒体根。 */
+export async function resolveImagePreviewSourcePathInsideRealRoot(config, rootId, relativePath) {
+  return assertResolvedPathInsideRealRoot(config, rootId, resolveImagePreviewSourcePath(config, rootId, relativePath));
 }
 
 export async function deleteConfiguredPhotoAlbum(config, rootId, relativePath) {
