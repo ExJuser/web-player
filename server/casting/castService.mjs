@@ -159,6 +159,10 @@ export function createCastService(options) {
   const idleStatusFailureCount = Math.max(1, numberOption(options.idleStatusFailureCount, 3));
   /** 失联多久之后结束这条挂机会话：否则它会一直占着设备，同一台电视再也投不上（deviceBusy）。 */
   const idleUnreachableStopMs = Math.max(0, numberOption(options.idleUnreachableStopMs, 90_000));
+  /** 多久没有客户端联系就算"可能已经没人管了"：由服务端自己探一次电视（普通投屏与挂机共用）。 */
+  const unreachableSessionTtlMs = Math.max(0, numberOption(options.unreachableSessionTtlMs, 90_000));
+  /** 服务端看门狗节奏；设 0 可以关掉（测试里只想要确定性行为时用）。 */
+  const sessionWatchdogIntervalMs = Math.max(0, numberOption(options.sessionWatchdogIntervalMs, 20_000));
   /** 提前多久把下一批封装好（离片尾还有这么多秒就开始预取）。 */
   const prefetchLeadSeconds = Math.max(0, numberOption(options.prefetchLeadSeconds, 45));
   /**
@@ -187,6 +191,7 @@ export function createCastService(options) {
   let discoveryPromise = null;
   let ffmpegAvailable = null;
   let enhancementOwnerSessionId = null;
+  let sessionWatchdogTimer = null;
 
   /** ffmpeg 探测只在第一次需要时做一次；连续流模式必须依赖它。 */
   const ffmpegReady = async () => {
@@ -1402,6 +1407,63 @@ export function createCastService(options) {
     await session.continuous?.stream?.close?.().catch(() => undefined);
   };
 
+  /** 同步版本的收尾（会话表先释放掉设备，底层流的关闭放后台）；供看门狗与清单使用。 */
+  const reapSession = (session, reason) => {
+    if (!sessions.has(session.id)) return;
+    stopIdleTimer(session);
+    sessions.delete(session.id);
+    releaseEnhancement(session);
+    gateway.revoke(session.tokenId);
+    session.state = "disconnected";
+    session.endedReason = reason;
+    session.lastUpdatedAt = now();
+    void session.continuous?.shutdown?.().catch(() => undefined);
+    void session.continuous?.stream?.close?.().catch(() => undefined);
+  };
+
+  /**
+   * 这条会话是不是已经联系不上了。
+   *
+   * 客户端不轮询（页面关了、异常中断）时 `failures` 永远不会涨、`state` 永远是 casting，
+   * 会话就会一直占着设备：用户再投只会拿到 deviceBusy，除了手动断开没有任何出路
+   * （审计文档 S-7 / AGENTS「持续失联后服务端自己收掉这条会话」）。
+   * 所以由服务端自己探一次电视：探得通就刷新活跃时间（电视还在播，会话该留着给用户手动断开），
+   * 探不通就按普通投屏同一口径计数，连续失败即标失联。
+   */
+  const isSessionUnreachable = async (session, failureThreshold = idleStatusFailureCount) => {
+    if (session.state === "disconnected") return true;
+    if (now() - (session.lastUpdatedAt ?? 0) < unreachableSessionTtlMs) return false;
+    try {
+      await enqueue(session, async () => {
+        await session.transport.getStatus();
+        session.lastUpdatedAt = now();
+        session.failures = 0;
+      });
+      return false;
+    } catch {
+      // 与 getSession 的失败计数走同一份阈值：电视拔网/退出投屏时两端得出同一个结论。
+      session.failures = (session.failures ?? 0) + 1;
+      if (session.failures >= failureThreshold) session.state = "disconnected";
+      return session.state === "disconnected";
+    }
+  };
+
+  /** 服务端看门狗：页面没了也要能把失联会话收掉，否则同一台电视再也投不上。 */
+  const sessionWatchdogTick = async () => {
+    for (const session of [...sessions.values()]) {
+      if (!await isSessionUnreachable(session)) continue;
+      await closeIdleSession(session, "投屏会话已失联，服务端自动收尾").catch(() => undefined);
+    }
+  };
+
+  const ensureSessionWatchdog = () => {
+    if (sessionWatchdogTimer || sessionWatchdogIntervalMs <= 0) return;
+    sessionWatchdogTimer = setInterval(() => {
+      void sessionWatchdogTick().catch(() => undefined);
+    }, sessionWatchdogIntervalMs);
+    sessionWatchdogTimer.unref?.();
+  };
+
   return {
     async discover() {
       if (!discoveryPromise) {
@@ -1427,6 +1489,15 @@ export function createCastService(options) {
       }
       const device = devices.get(String(payload?.deviceId || ""));
       if (!device || device.expiresAt <= Date.now()) throw new CastServiceError(404, "deviceNotFound", "投屏设备已离线，请重新搜索。");
+      // 挡路的会话如果已经联系不上，先由服务端收掉再判断：否则页面关了以后这台电视再也投不上。
+      // 这里只探一次就判定：既然它已经超过保留时间没人联系、现在又探不通，两个独立信号够了
+      // （看门狗那条路径仍按普通投屏的连续失败口径计数，避免网络抖动误杀）。
+      const busySessions = [...sessions.values()].filter((active) => active.device.id === device.id && (idleItems || active.idle));
+      for (const blocking of busySessions) {
+        if (await isSessionUnreachable(blocking, 1)) {
+          await closeIdleSession(blocking, "投屏会话已失联，服务端自动收尾").catch(() => undefined);
+        }
+      }
       if ([...sessions.values()].some((active) => active.device.id === device.id && (idleItems || active.idle))) throw new CastServiceError(409, "deviceBusy", "该设备已有投屏会话，请先停止原投屏。");
       const currentTime = Math.max(0, Number(payload?.currentTime) || 0);
       const playbackRate = Number(payload?.playbackRate ?? 1);
@@ -1550,6 +1621,8 @@ export function createCastService(options) {
           : (enhanceMode !== "off" && !resolvedEnhancement.plan ? { errorCode: "enhanceDegraded" } : {})),
       };
       sessions.set(session.id, session);
+      // 有会话在跑才需要看门狗：页面关了以后由它替客户端发现"电视已经联系不上"。
+      ensureSessionWatchdog();
       try {
         await enqueue(session, async () => {
           if (continuous) return;
@@ -1844,14 +1917,26 @@ export function createCastService(options) {
      * 没有这份清单，首页后台任务就看不到这条会话，用户也没法手动断开（设备一直被 deviceBusy 挡着）。
      */
     listSessions() {
+      // 已知失联且超过保留时间的会话先收掉：清单是客户端唯一能看到出口的地方，
+      // 让它同时承担"顺手清理"，页面关掉之后再打开也不会看到一条永远断不掉的会话。
+      const staleDeadline = now() - unreachableSessionTtlMs;
+      for (const session of [...sessions.values()]) {
+        if (session.state === "disconnected" && (session.lastUpdatedAt ?? 0) <= staleDeadline) {
+          reapSession(session, "投屏会话已失联，服务端自动收尾");
+        }
+      }
       const active = [...sessions.values()];
-      active.forEach((session) => gateway.extend(session.tokenId));
+      // 只给还在播/收尾中的会话续媒体 token：给失联会话续期会让它永远不被回收。
+      active.forEach((session) => {
+        if (session.state !== "disconnected") gateway.extend(session.tokenId);
+      });
       return { sessions: active.map(publicSession), updatedAt: Date.now() };
     },
     async getSession(id) {
       const session = sessions.get(id);
       if (!session) throw new CastServiceError(404, "deviceNotFound", "投屏会话不存在。");
-      gateway.extend(session.tokenId);
+      // 失联会话不再续媒体 token：续了它就不会过期，等于永远占着设备。
+      if (session.state !== "disconnected") gateway.extend(session.tokenId);
       // 读会话状态不能被"上一次命令失败"连坐：命令（例如 setEnhancement 拿到 409）会让
       // `session.queue` 停在 rejected 上，直接 await 就会把同一个旧错误当成读取失败报给客户端，
       // 于是界面上会多出一条莫名其妙的"无法读取电视状态"。心跳很快会换掉这条队列，
@@ -2210,6 +2295,8 @@ export function createCastService(options) {
       return { id, expiresAt };
     },
     async close() {
+      if (sessionWatchdogTimer) clearInterval(sessionWatchdogTimer);
+      sessionWatchdogTimer = null;
       sessions.forEach(stopIdleTimer);
       await Promise.allSettled(Array.from(sessions.values()).map((session) => enqueue(session, () => session.transport.stop())));
       await Promise.allSettled(Array.from(sessions.values()).map((session) => session.continuous?.shutdown?.()));
