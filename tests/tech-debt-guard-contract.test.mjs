@@ -37,19 +37,12 @@ test("扫描态的写入口只有 useMediaScanTaskController", () => {
   );
 });
 
-test("player shortcuts stop while any destructive confirmation is open", () => {
-  const start = appSource.indexOf("if (\n        !currentVideo");
-  const end = appSource.indexOf(") return;", start);
-  assert.ok(start >= 0 && end > start, "应能定位播放器快捷键守卫");
-  const guard = appSource.slice(start, end);
-  for (const state of [
-    "isShortcutDialogOpen",
-    "videoDeleteCandidate",
-    "photoDeleteCandidate",
-    "photoAlbumDeleteCandidate",
-    "isClearCacheConfirmOpen",
-    "compatibleMediaConfirm",
-  ]) {
-    assert.match(guard, new RegExp(`\\|\\| ${state}\\b`), `快捷键守卫缺少 ${state}`);
-  }
+test("播放器快捷键的拦截口径只走 playerShortcutGuard", () => {
+  // 行为断言已经搬到 tests/player-shortcut-guard.test.mjs（每个弹窗、输入框焦点、无影片、顺序），
+  // 这里只保证 App 真的走那份口径，而不是又长出第二条 || 长表达式（以前这条测试靠 indexOf
+  // 匹配那段源码，抽走之后必然失败——它测的是"文本长得像"，不是行为）。
+  assert.match(appSource, /resolvePlayerShortcutBlockReason\(\{/, "App 必须走抽出来的拦截口径");
+  // 旧写法是 `!currentVideo\n || isShortcutDialogOpen || …` 的多行长表达式：不要再写回来。
+  // （别用宽泛的 /\|\| videoDeleteCandidate/ 之类去匹配：删除弹窗的 previewMeta 里也有 `|| videoDeleteCandidate`。）
+  assert.doesNotMatch(appSource, /!\s*currentVideo\s*\n\s*\|\|/, "不要再写回条件长表达式");
 });

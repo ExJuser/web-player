@@ -77,6 +77,7 @@ import { setNormalizedMediaVolume } from "./audioNormalization";
 import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { useObjectUrlStore } from "./useObjectUrlStore";
 import { useMediaScanTaskController } from "./useMediaScanTaskController";
+import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
 import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
@@ -7377,16 +7378,18 @@ export default function App() {
         }
       }
 
-      if (
-        !currentVideo
-        || isShortcutDialogOpen
-        || photoDeleteCandidate
-        || photoAlbumDeleteCandidate
-        || videoDeleteCandidate
-        || isClearCacheConfirmOpen
-        || compatibleMediaConfirm
-        || isFormControl(event.target)
-      ) return;
+      // 破坏性确认弹窗打开、焦点在输入框里、或没有当前影片时不处理：
+      // 口径抽在 playerShortcutGuard（可断言行为，不靠源码文本）。
+      if (resolvePlayerShortcutBlockReason({
+        hasCurrentVideo: Boolean(currentVideo),
+        isShortcutDialogOpen,
+        hasPhotoDeleteCandidate: Boolean(photoDeleteCandidate),
+        hasPhotoAlbumDeleteCandidate: Boolean(photoAlbumDeleteCandidate),
+        hasVideoDeleteCandidate: Boolean(videoDeleteCandidate),
+        isClearCacheConfirmOpen,
+        hasCompatibleMediaConfirm: Boolean(compatibleMediaConfirm),
+        isFormControl: isFormControl(event.target),
+      })) return;
 
       if (isPrivacyMode) {
         const privacyShortcutAction = resolveShortcutAction(activeShortcuts, eventCode, "privacy");
