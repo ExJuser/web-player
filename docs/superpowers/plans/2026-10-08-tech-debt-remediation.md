@@ -15,6 +15,26 @@
 - **本轮修正了上一轮的两处误判**（见附录 B）：`assert.match(x?.groups?.body ?? "", /…/)` **不是永真断言**（空串匹配不上非平凡正则，断言会失败）；`PhotoAlbumPagination` 没有页码列表项，`aria-current="page"` 无对象可标，不该按缺陷处理。
 - 严重度沿用上一轮定义：**P0** 正确性 / 用户数据 / 安全 / 可复现功能不可用；**P1** 显著维护成本、性能隐患或明确规则被违反；**P2** 整洁性与一致性。
 
+### 0.1 执行记录
+
+**批次 0（护栏与止血）已完成**，每项一个独立提交，可单独回滚：
+
+| # | 提交 | 内容 |
+| --- | --- | --- |
+| 0.1 | `8493d95` | 新增 `tests/store-version-contract.test.mjs`：双端版本号、看图存档/扫描缓存版本、媒体扩展名集合必须一致（已实测拿掉一侧即红）；服务端补常量导出，客户端去掉 2 处硬编码 `version: 1` |
+| 0.2 | `0e694ab` | 新增 `server/apiRequestGuard.mjs`：`/api/*` 拒绝 `Sec-Fetch-Site: cross-site`、拒绝 Origin 与 Host 不同源、拒绝不可信 Host（DNS rebinding）；非浏览器客户端照常放行，`/api/` 路径/方法/响应结构不变 |
+| 0.3 | `a36c92b` | `upsertMediaRoot` 对 `source=local` 补绝对路径与目录存在性校验；新增 `resolveMediaPathInsideRealRoot`，`/api/media/<rootId>/<path>` 与图片预览读取前用 `realpath` 确认没逃出媒体根 |
+| 0.4 | `785bd46` | `markInterrupted()` 现在真的停掉删除协程（以前只改状态字），并挂进所有权 `dispose` 与 `httpServer.close` |
+| 0.5 | `e9cc9f8` | 删 5 个孤立组件（328 行）、15 个真死导出、`App.tsx` 3 个零引用回调 |
+| 0.6 | `9c362e2` | 新增 `src/pollingSchedule.ts` 并接入清理页重扫（含失败退避与失败出口）、App 扫描进度、刷片分析状态、挂机投屏会话 |
+| 0.7 / 0.8 | `d848d14` | 两处拖拽补 `pointercancel` 收尾；删 `loadInventory` 的 `silent` 死分支；`resolveLadaOptions` 去掉双非空断言 |
+
+批次 0 结束时基线：**1277 项测试全绿**（审计时 1249）、`tsc --noEmit` 零错误、`check:styles` 通过。
+
+**尚未开始**：批次 1（`shared/` 口径收敛）、批次 2（长任务出口）、批次 3（`App.tsx` 拆分）、批次 4（样式治理）、批次 5（命令总线与 a11y）、批次 6（工程化）。批次 0 之外仍未修的相关条目：服务端媒体库扫描取消路由（D-3，属批次 2）、`shared/` 常量搬迁（C-1~C-3，属批次 1）。
+
+---
+
 ## 1. 审计口径与基线
 
 ### 1.1 基线快照
