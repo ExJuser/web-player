@@ -88,7 +88,10 @@
 - 任务状态必须落库并带 `startedAt/updatedAt/finishedAt/attempt`，整条队列一起落（`saveMediaProcessingTaskQueue` / `loadMediaProcessingTaskQueue`，表 `media_processing_tasks` 上限 200 条）：只写"当前那条"的话，排队中的任务在重启后连身份都没有；只留 20 条会把还没跑的任务连行删掉。
 - 调度口径只有一份，在 `server/mediaProcessingQueuePolicy.mjs`：默认串行，CPU 核数（`availableParallelism` ≥ 4）与内存余量足够且用户并发上限 > 1 时才放行第二个；马赛克修复按 GPU 独占处理（它自己已经多路并行，叠第二个只会两边都变慢）；高能识别不占重任务额度。核数/内存这两条只拦"再来一个并发"，**不能拦住第一个任务**，否则任务会永远停在"排队中"而用户毫无办法。
 - 排队中的任务也要有出口：取消（排队态直接移出队列，不是 abort）、置顶（`POST /api/media/processing-task/priority`），并注册到 `commandRegistry.ts`（`player.task.priority`）。入口的禁用口径按 `running/cancelling` 判断（`isActiveMediaProcessingTask`），拿"有没有任务记录"去禁用会变成"上次失败的行没关掉，这次永远跑不了"；发起方也不再因"已有任务在跑"被拦下。
-- 重启后未完成的任务标 `interrupted`（不是 `failed`，也不是完成），并把残留产物的清扫结果写进原因里；`interrupt` 必须按持久化那批任务的 id 收尾，用户重启后立刻又发起的新任务不能被一起标成"上次中断"。
+- 重启后未完成的任务标 `interrupted`（不是 `failed`，也不是完成），并把残留产物的清扫结果写进原因里；`interrupt` 必须按持久化那批任务的 id 收尾，用户重启后立刻又发起的新任务不能被一起标成"上次中断"，有活运行体（`activePromise`）或 `externalOwner` 的任务同样不许动。
+- 同一进程里任务队列只能有**一个所有者**：dev server 热重启（vite 配置或 `server/*.mjs` 变化）会在同一个进程里重建插件实例，旧实例的任务、定时器与 ffmpeg/lada-cli 子进程都还活着。新实例必须先用 `server/mediaProcessingTaskOwnership.mjs` 收掉上一个所有者（`manager.shutdown()`：abort 运行体、停掉一切回写、不放行新任务；再 `terminateActiveChildProcesses` 杀进程树），并 `await` 它的收尾 Promise 之后才清扫残留。旧实例还要自己活下来，就会出现"任务明明在跑到 7.9GB、界面却显示已中断 0%"的假失败。模块级变量挡不住这件事（vite 会重新打包配置模块图），登记表必须挂 `globalThis`。
+- 关停时**不写终态**：数据库留在 `running`/`queued`，下一个实例的恢复逻辑才认得出"上次没跑完"并清扫残留产物；写 `failed`/`cancelled` 会让几 GB 的僵尸目录永远留在媒体库（`loadUnfinishedMediaProcessingTaskSnapshots` 只认未完成态）。
+- 清扫残留产物要**逐条任务**做（`sweepMediaTaskArtifacts` 只认与源片同名的产物，按目录去重会漏掉同目录另一部影片的残留），清扫结果里的 `kept`（文件还被活着的进程占着）是"另一个进程正在跑它"的证据：这类任务按**外部任务**恢复（`externalOwner`，状态保持 `running`、进度从数据库刷新、取消要说清"去那个进程取消"），绝不能标成 `interrupted`。
 - 客户端嗅探拿的是整条队列（响应里 `tasks`，`task` 保留为"主要那条"以兼容旧调用方），排队行要有自己的行、排队位置与等待原因；去重记录（结果/提示只交付一次、关过的行不再出现）必须按 id 集合存，只记"上一条 id"会让并发第二条的结果再弹一次。这些口径集中在 `src/mediaProcessingTaskSyncPlan.ts`。
 - 落库节流按**每条任务各自计时**：并发两个任务共用一份时间戳时，一个任务写完会把另一个任务的进度挡掉，重启后它只剩很旧的百分比。
 

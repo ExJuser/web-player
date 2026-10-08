@@ -54,6 +54,8 @@ export function createMediaProcessingTaskManager({
   let pumpScheduled = false;
   let pumpRunning = false;
   let lastPlanSignature = "";
+  /** 关停中：不再放行任务、不再回写快照（数据库要留在"上次没跑完"给下一个实例认领）。 */
+  let shuttingDown = false;
   const settleWaiters = [];
 
   const findTask = (taskId) => tasks.find((task) => task.id === taskId) ?? null;
@@ -83,6 +85,8 @@ export function createMediaProcessingTaskManager({
       finishedAt: task.finishedAt,
       attempt: task.attempt,
       pausedForEnhancement: task.pausedForEnhancement,
+      /** 由另一个进程执行：进度来自数据库，界面按"在跑"显示（取消要去那个进程）。 */
+      externalOwner: Boolean(task.externalOwner),
       /** 排队位置（前面还有几个没结束的任务）：0 表示下一个就是它。 */
       queuePosition: isWaiting ? aheadCount : undefined,
       /** 等待原因码：界面按它给文案，不在渲染层猜。 */
@@ -103,7 +107,9 @@ export function createMediaProcessingTaskManager({
    * 一个任务写完就会把另一个任务的进度挡掉，重启后它只剩很旧的百分比。
    */
   const persistTask = (task, { force = false } = {}) => {
-    if (!persist) return;
+    // 关停后一个字都不写：数据库必须停在"上次还没跑完"，下一个实例的恢复逻辑才认得出
+    // 这条任务要标 interrupted、要清扫它留在源片目录里的半成品（见 `shutdown`）。
+    if (!persist || shuttingDown) return;
     const at = now();
     if (!force && task && at - (Number(task.lastPersistedAt) || 0) < persistIntervalMs) return;
     if (task) task.lastPersistedAt = at;
@@ -200,6 +206,8 @@ export function createMediaProcessingTaskManager({
    * 定时器会让任务结束后白等一个间隔才开始，而这里必须立刻接上。
    */
   function maybePump({ force = false } = {}) {
+    // 关停中不许再放行：新起的子进程没人收尾，正是"旧实例继续写盘"的来源。
+    if (shuttingDown) return;
     const plan = resolvePlan();
     lastPlan = plan;
     const onlyWaitingPlaceholders = plan.startableTaskIds.every((taskId) => !findTask(taskId)?.run);
@@ -271,11 +279,18 @@ export function createMediaProcessingTaskManager({
     return snapshot;
   };
 
-  /** 服务重启后认领一条持久化的任务快照：原来的运行体已经没了，未完成的只能先落回队列。 */
-  const restoreOne = (persisted) => {
+  /**
+   * 服务重启后认领一条持久化的任务快照：原来的运行体已经没了，未完成的只能先落回队列。
+   *
+   * `externallyOwned` 是另一种情形：残留产物还被活着的进程占着，说明**另一个进程正在跑它**
+   * （dev server 热重启留下的旧实例、或同一台机器上的第二个服务）。这种任务不能当"上次没跑完"
+   * 收尾——那正是用户看到的假失败：界面显示"已中断"，两路 lada-cli 却还在写盘。它的进度只能
+   * 从数据库读（`refreshExternallyOwnedTasks`），本进程不接管、也不放行。
+   */
+  const restoreOne = (persisted, { externallyOwned = false } = {}) => {
     if (!persisted?.id) return null;
-    // 恢复的任务没有运行体：队列泵会跳过它，等 `interrupt` 把它标成"已中断"。
-    const state = isUnfinishedMediaProcessingTaskState(persisted.state) ? "queued" : persisted.state;
+    const unfinished = isUnfinishedMediaProcessingTaskState(persisted.state);
+    const state = externallyOwned ? (unfinished ? "running" : persisted.state) : (unfinished ? "queued" : persisted.state);
     const task = {
       id: persisted.id,
       kind: persisted.kind,
@@ -291,6 +306,8 @@ export function createMediaProcessingTaskManager({
       finishedAt: Number(persisted.finishedAt) || null,
       attempt: Number(persisted.attempt) || 0,
       pausedForEnhancement: false,
+      /** 由另一个进程执行：本进程没有它的运行体，进度只能从数据库刷新。 */
+      externalOwner: externallyOwned,
       lastPersistedAt: 0,
       controller: null,
       activePromise: null,
@@ -338,15 +355,57 @@ export function createMediaProcessingTaskManager({
       return restored ? freshSnapshotOf(restored) : null;
     },
     /** 整条队列一起认领：排队中的任务也要有自己的身份，否则重启后连它被发起过都不知道。 */
-    restoreQueue(persisted) {
+    restoreQueue(persisted, { externallyOwnedIds = null } = {}) {
       if (tasks.length || !Array.isArray(persisted)) {
         lastPlan = resolvePlan();
         return taskSnapshots();
       }
-      for (const entry of persisted) restoreOne(entry);
+      const externallyOwned = externallyOwnedIds instanceof Set
+        ? externallyOwnedIds
+        : new Set(Array.isArray(externallyOwnedIds) ? externallyOwnedIds : []);
+      for (const entry of persisted) restoreOne(entry, { externallyOwned: externallyOwned.has(entry?.id) });
       schedulePump();
       lastPlan = resolvePlan();
       return taskSnapshots();
+    },
+    /** 有没有"由别的进程执行、进度只能从数据库读"的任务（心跳轮询靠它决定要不要读库）。 */
+    hasExternallyOwnedTasks() {
+      return tasks.some((task) => task.externalOwner);
+    },
+    /**
+     * 用数据库里的最新快照刷新外部任务的进度与状态。
+     *
+     * 这些任务不归本进程管，进度只有数据库这一个来源；读不到那条记录就保持上一次的值，
+     * 不编造百分比，也不把它当成本进程的任务去收尾。对方跑完（终态）后标记摘掉，
+     * 它就退化成一条普通的历史记录。
+     */
+    refreshExternallyOwnedTasks(snapshots) {
+      const byId = new Map(
+        (Array.isArray(snapshots) ? snapshots : [])
+          .filter((snapshot) => snapshot?.id)
+          .map((snapshot) => [snapshot.id, snapshot]),
+      );
+      let refreshed = 0;
+      for (const task of tasks) {
+        if (!task.externalOwner) continue;
+        const persisted = byId.get(task.id);
+        if (!persisted) continue;
+        const updatedAt = Number(persisted.updatedAt) || 0;
+        // 只认更新的快照：迟到的旧队列不能把进度倒回去。
+        if (updatedAt < Number(task.updatedAt)) continue;
+        task.progress = Math.max(0, Math.min(100, Number(persisted.progress) || 0));
+        if (typeof persisted.status === "string" && persisted.status) task.status = persisted.status;
+        if (typeof persisted.state === "string" && persisted.state) task.state = persisted.state;
+        task.updatedAt = updatedAt || Number(task.updatedAt) || now();
+        task.finishedAt = Number(persisted.finishedAt) || null;
+        task.result = persisted.result ?? null;
+        task.error = persisted.error ?? null;
+        task.attempt = Number(persisted.attempt) || task.attempt;
+        // 对方已经收尾：这行变成普通记录，本进程不再需要为它读库。
+        if (isTerminalMediaProcessingTaskState(task.state)) task.externalOwner = false;
+        refreshed += 1;
+      }
+      return refreshed;
     },
     /**
      * 把认领回来的未完成任务标记成"已中断"。
@@ -359,6 +418,12 @@ export function createMediaProcessingTaskManager({
       const wanted = Array.isArray(ids) ? new Set(ids) : null;
       const targets = tasks
         .filter((task) => isUnfinishedMediaProcessingTaskState(task.state))
+        // 有活运行体的任务一个都不能动：`interrupt` 的语义是"上次没跑完，这次开机收尾"，
+        // 而手上有运行体的任务正在跑。把它标成已中断只会让界面显示失败、进度停更，
+        // 子进程却继续往盘里写（实测就是这个假失败：显示已中断 0%，两路 lada-cli 写到 7.9GB）。
+        .filter((task) => !task.activePromise)
+        // 由别的进程执行的任务也一样：它不是"上次没跑完"，标成中断就是假失败。
+        .filter((task) => !task.externalOwner)
         .filter((task) => !id || task.id === id)
         .filter((task) => !wanted || wanted.has(task.id))
         // 从新到旧收尾：只剩最老那条时，`get()` 拿到的正是它，恢复逻辑照旧读得到"上次那条"。
@@ -387,6 +452,11 @@ export function createMediaProcessingTaskManager({
       const task = findTask(taskId);
       if (!task || !isUnfinishedMediaProcessingTaskState(task.state)) {
         throw new Error("媒体处理任务不存在或已结束。");
+      }
+      // 这条任务由另一个进程执行：本进程 abort 不了它，标成已取消只会让界面撒谎、
+      // 而那边照旧写盘。要说清去哪里取消，不能让用户以为点一下就好了。
+      if (task.externalOwner) {
+        throw new Error("该任务由另一个服务进程执行，请在那个进程里取消。");
       }
       if (task.state === "queued") {
         task.state = "cancelled";
@@ -464,6 +534,31 @@ export function createMediaProcessingTaskManager({
         });
       }
       return taskSnapshots();
+    },
+    /**
+     * 关停这个管理器：不再放行新任务、把在跑任务的运行体 abort 掉（run 实现收到 signal 会杀掉
+     * 自己的 ffmpeg/lada-cli），并且**停掉所有回写**。
+     *
+     * 故意不写终态：数据库留着"上次还没跑完"（`running`/`queued`）才是真话——下一个实例的恢复
+     * 逻辑正是按这个口径把任务标 `interrupted`，并清扫它留在源片目录里的半成品。这里要是写
+     * `failed`/`cancelled`，残留产物就再也没人认领了（`loadUnfinishedMediaProcessingTaskSnapshots`
+     * 只认 `queued`/`running`/`cancelling`），媒体库里会留下几 GB 的僵尸目录。
+     *
+     * 这就是"进程直接被杀"的那条路径，dev server 热重启时必须走它：否则旧实例会带着子进程
+     * 继续写盘，新实例却把任务报成"上次已中断"（见 `mediaProcessingTaskOwnership.mjs`）。
+     */
+    shutdown() {
+      if (shuttingDown) return taskSnapshots();
+      shuttingDown = true;
+      lastPlan = resolvePlan();
+      const snapshots = taskSnapshots();
+      for (const task of tasks) {
+        if (!isUnfinishedMediaProcessingTaskState(task.state)) continue;
+        task.pausedForEnhancement = false;
+        if (task.controller && !task.controller.signal.aborted) task.controller.abort();
+      }
+      settlePumpWaiters();
+      return snapshots;
     },
     /** 等队列彻底安静下来（服务重启/关停时用）：超时也返回，不能让退出流程挂死。 */
     async waitForIdle({ timeoutMs = 5000 } = {}) {

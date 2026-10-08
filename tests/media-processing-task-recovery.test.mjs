@@ -66,7 +66,7 @@ test("整条队列一起认领：排队中的任务也要标中断，不能一�
   const store = createStore([
     { id: "q1", kind: "lada", videoName: "A.mkv", sourcePath: "D:\\MediaOne\\A.mkv", state: "running", startedAt: 1, updatedAt: 2 },
     { id: "q2", kind: "montage", videoName: "B.mkv", sourcePath: "D:\\MediaTwo\\B.mkv", state: "queued", startedAt: 3, updatedAt: 4 },
-    // 同目录的第二条任务不该触发第二次清扫：残留产物是按目录扫的。
+    // 同目录的第二条任务也要各自扫一次：产物名带片名，按目录去重会把它的残留整条跳过。
     { id: "q3", kind: "highlight-analysis", videoName: "C.mkv", sourcePath: "D:\\MediaTwo\\C.mkv", state: "queued", startedAt: 5, updatedAt: 6 },
   ]);
   const manager = createMediaProcessingTaskManager({ persist: (queue) => store.saveMediaProcessingTaskQueue(queue) });
@@ -80,10 +80,36 @@ test("整条队列一起认领：排队中的任务也要标中断，不能一�
     },
   });
 
-  assert.deepEqual(swept, ["D:\\MediaOne\\A.mkv", "D:\\MediaTwo\\B.mkv"]);
+  assert.deepEqual(swept, ["D:\\MediaOne\\A.mkv", "D:\\MediaTwo\\B.mkv", "D:\\MediaTwo\\C.mkv"]);
   assert.equal(primary.id, "q1");
   assert.deepEqual(manager.list().map((task) => task.state), ["interrupted", "interrupted", "interrupted"]);
   assert.equal(manager.hasUnfinishedTasks(), false);
+});
+
+test("残留产物还被活着的进程占着：那条任务按外部任务恢复，不标成'上次中断'", async () => {
+  const store = createStore([
+    { id: "live-task", kind: "lada", videoName: "Live.mkv", sourcePath: "D:\\Media\\Live.mkv", progress: 61, status: "正在并行修复影片 61%", state: "running", startedAt: 1, updatedAt: 2 },
+    { id: "dead-task", kind: "lada", videoName: "Dead.mkv", sourcePath: "D:\\Media\\Dead.mkv", state: "running", startedAt: 3, updatedAt: 4 },
+  ]);
+  const manager = createMediaProcessingTaskManager({ persist: (queue) => store.saveMediaProcessingTaskQueue(queue) });
+  const primary = await recoverMediaProcessingTask({
+    store,
+    manager,
+    sweep: async (sourcePath) => (sourcePath.endsWith("Live.mkv")
+      ? { removed: [], failed: [], kept: ["D:\\Media\\.Live-lada-1234-abcd\\work\\output.tmp.mp4"] }
+      : { removed: ["D:\\Media\\.Dead-lada-9999-abcd"], failed: [], kept: [] }),
+  });
+
+  // 还在写的任务归正在跑它的进程收尾：标成已中断就是用户看到的假失败。
+  const live = manager.get("live-task");
+  assert.equal(live.state, "running");
+  assert.equal(live.externalOwner, true);
+  assert.equal(live.progress, 61);
+  assert.equal(store.lastSavedQueue().some((entry) => entry.id === "live-task" && entry.state === "interrupted"), false);
+  assert.equal(primary.id, "dead-task");
+  assert.equal(primary.state, "interrupted");
+  assert.match(primary.error, /已清理 1 个残留临时产物/);
+  assert.match(primary.error, /1 个任务仍在被其他进程执行/);
 });
 
 test("清扫失败不抛错，也不把中断说成失败", async () => {

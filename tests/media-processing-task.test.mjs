@@ -420,6 +420,81 @@ test("整条队列一起认领：排队中的任务重启后仍然在队列里",
   assert.equal(manager.hasUnfinishedTasks(), false);
 });
 
+test("关停时不写终态、不再放行新任务，把数据库留在'上次没跑完'", async () => {
+  const persisted = [];
+  const manager = createManager({ persist: (queue) => persisted.push(queue), concurrency: 1 });
+  const abortedSignals = [];
+  manager.start({
+    kind: "lada",
+    videoName: "Running.mkv",
+    initialStatus: "准备",
+    // 真实 run 实现收到 abort 会杀掉自己的 lada-cli 并以失败收场；这里复现同一形状。
+    run: ({ signal }) => new Promise((_, reject) => {
+      abortedSignals.push(signal);
+      signal.addEventListener("abort", () => reject(new Error("媒体处理任务已取消。")), { once: true });
+    }),
+  });
+  const queued = manager.start({ kind: "lada", videoName: "Queued.mkv", initialStatus: "准备", run: () => new Promise(() => {}) });
+  await flushPromises();
+  const launched = manager.get().state;
+  assert.equal(launched, "running");
+
+  const before = persisted.length;
+  manager.shutdown();
+  await flushPromises();
+
+  // 在跑的任务被 abort（run 实现据此杀掉自己的 ffmpeg/lada-cli），排队的不再放行。
+  assert.equal(abortedSignals[0].aborted, true);
+  // 关停后一个字都不再写：数据库必须停在 running/queued，恢复逻辑才认得出"上次没跑完"，
+  // 写 failed/cancelled 会让残留产物再也没人认领。
+  assert.equal(persisted.length, before);
+  assert.equal(persisted.at(-1).find((task) => task.videoName === "Running.mkv").state, "running");
+  assert.equal(manager.get(queued.id).state, "queued");
+  assert.equal(manager.hasUnfinishedTasks(), true);
+});
+
+test("还在跑的任务不能被 interrupt 标成'上次中断'", async () => {
+  const manager = createManager({ concurrency: 1 });
+  const runner = createManualRunner();
+  const created = manager.start({ kind: "lada", videoName: "Running.mkv", initialStatus: "准备", run: runner.run("Running") });
+  const queued = manager.start({ kind: "lada", videoName: "Queued.mkv", initialStatus: "准备", run: runner.run("Queued") });
+  await flushPromises();
+
+  manager.interrupt({ reason: "服务重启，上次任务已中断。" });
+  // 有活运行体的任务照旧 running：标成已中断只会让界面显示失败，子进程却还在写盘。
+  assert.equal(manager.get(created.id).state, "running");
+  // 排队中的确实是"上次没跑完"，照旧收尾。
+  assert.equal(manager.get(queued.id).state, "interrupted");
+});
+
+test("外部任务只按数据库刷新进度，跑完就退化成普通记录，且不能被本进程取消", async () => {
+  const manager = createManager();
+  manager.restoreQueue(
+    [
+      { id: "ext", kind: "lada", videoName: "Ext.mkv", sourcePath: "D:\\Ext.mkv", progress: 61, status: "正在并行修复影片 61%", state: "running", startedAt: 1, updatedAt: 10 },
+    ],
+    { externallyOwnedIds: new Set(["ext"]) },
+  );
+  assert.equal(manager.hasExternallyOwnedTasks(), true);
+  assert.equal(manager.get("ext").state, "running");
+  // 不归本进程管：取消要说清去哪里取消，不能标成已取消而那边照旧写盘。
+  assert.throws(() => manager.cancel("ext"), /另一个服务进程/);
+
+  // 迟到的旧快照不能把进度倒回去。
+  assert.equal(manager.refreshExternallyOwnedTasks([{ id: "ext", progress: 20, state: "running", updatedAt: 5 }]), 0);
+  assert.equal(manager.get("ext").progress, 61);
+
+  assert.equal(manager.refreshExternallyOwnedTasks([{ id: "ext", progress: 72, status: "正在并行修复影片 72%", state: "running", updatedAt: 20 }]), 1);
+  assert.equal(manager.get("ext").progress, 72);
+  assert.match(manager.get("ext").status, /72%/);
+
+  // 对方收尾后它就是一条普通记录：不再需要为本进程之外的任务读库。
+  manager.refreshExternallyOwnedTasks([{ id: "ext", progress: 100, status: "已生成 Ext.restored.mp4", state: "completed", updatedAt: 30, finishedAt: 30 }]);
+  assert.equal(manager.get("ext").state, "completed");
+  assert.equal(manager.hasExternallyOwnedTasks(), false);
+  assert.throws(() => manager.cancel("ext"), /任务不存在或已结束/);
+});
+
 test("等待原因的文案说清原因与接下来会怎样", () => {
   assert.match(describeMediaProcessingWaitReason(mediaProcessingWaitReasons.queueOrder, { aheadCount: 3 }), /前面还有 3 个/);
   assert.match(describeMediaProcessingWaitReason(mediaProcessingWaitReasons.gpuBusy), /GPU/);

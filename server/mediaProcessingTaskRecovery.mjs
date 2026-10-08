@@ -7,6 +7,9 @@
  * - 上次刚刚结束（几分钟内）：只把终态恢复进内存，让还没取走结果的页面仍然能取到，
  *   否则"服务正好在交付结果前重启"会让用户的等待白费。太久以前的完成记录不再恢复，
  *   否则每次开机都会弹一次早就看过的结果。
+ * - 残留产物还被活着的进程占着的任务**不认领**：那是另一个进程正在跑它，标成"已中断"就是
+ *   假失败（详见 `sweepInterruptedArtifacts`）。它按"外部任务"恢复：进度从数据库刷新，
+ *   界面照样看得见它在动，只是不归本进程收尾。
  *
  * 整条队列一起认领：只认领"当前那条"的话，排队中的任务在重启后会连身份都没有。
  */
@@ -14,7 +17,7 @@ import { describeMediaTaskArtifactSweep, sweepMediaTaskArtifacts } from "./media
 import { isUnfinishedMediaProcessingTaskState } from "./mediaProcessingTask.mjs";
 
 export const interruptedMediaProcessingTaskReason = "服务重启，上次任务已中断。";
-/** 认领时最多一次收拾多少个源片目录：队列很长时不能把启动流程拖死。 */
+/** 认领时最多一次收拾多少条任务的残留产物：队列很长时不能把启动流程拖死。 */
 export const interruptedMediaProcessingTaskSweepLimit = 12;
 /**
  * 终态快照的恢复窗口。
@@ -34,51 +37,36 @@ function loadPersistedSnapshots(store) {
 }
 
 /**
- * 取所在目录。
- * 不能用 `path.dirname`：源片路径是 Windows 反斜杠写法，在 Linux/macOS 上 `dirname`
- * 会把整串当成文件名、所有影片都算同一个目录，去重之后只扫第一条，其余残留永远留在盘上。
- */
-function sourceDirectoryOf(sourcePath) {
-  const normalized = String(sourcePath ?? "").replace(/[\\/]+$/, "");
-  const separatorIndex = Math.max(normalized.lastIndexOf("\\"), normalized.lastIndexOf("/"));
-  return separatorIndex <= 0 ? normalized : normalized.slice(0, separatorIndex);
-}
-
-/**
- * 清扫未完成任务留在源片目录里的半成品。
+ * 清扫未完成任务留在源片目录里的半成品，并判断哪些任务其实"还有人正在跑"。
  *
- * **按目录去重，不是按影片去重**：一个目录里可能排着好几部影片的修复任务，
- * 但残留产物是按目录扫的（`sweepMediaTaskArtifacts` 扫的是源片所在目录），所以同一目录只扫一次。
+ * **逐条任务扫，不按目录去重**：`sweepMediaTaskArtifacts` 只认与源片同名的产物
+ * （`.片名-lada-*` / `.片名-edit-*`），同一目录里另一部影片的残留按目录去重会被整条跳过，
+ * 那些半成品就永远留在盘上。
+ *
+ * 清扫结果里的 `kept` 是"文件还被活着的进程占着"的直接证据：这条任务不是死进程留下的，
+ * 而是有人正在写它，**绝不能标成"上次中断"**——那正是用户看到的假失败（界面显示已中断
+ * 0%，两路 lada-cli 却还在把临时文件写到 7.9GB）。这种任务交回给正在跑它的那个进程收尾。
  */
 async function sweepInterruptedArtifacts(unfinished, { sweep, sweepLimit }) {
-  let removed = 0;
-  const failed = [];
-  const kept = [];
-  const sweptDirectories = new Set();
+  const perTask = new Map();
   let sweptCount = 0;
   for (const snapshot of unfinished) {
     if (sweptCount >= sweepLimit) break;
     const sourcePath = typeof snapshot.sourcePath === "string" ? snapshot.sourcePath : "";
     if (!sourcePath) continue;
-    const directory = sourceDirectoryOf(sourcePath);
-    if (!directory || sweptDirectories.has(directory)) continue;
-    sweptDirectories.add(directory);
     sweptCount += 1;
     const result = await sweep(sourcePath).catch((error) => ({
       removed: [],
       failed: [{ path: sourcePath, message: error instanceof Error ? error.message : "清理残留临时产物失败。" }],
       kept: [],
     }));
-    removed += Array.isArray(result?.removed) ? result.removed.length : 0;
-    if (Array.isArray(result?.failed)) failed.push(...result.failed);
-    if (Array.isArray(result?.kept)) kept.push(...result.kept);
+    perTask.set(snapshot.id, {
+      removed: Array.isArray(result?.removed) ? result.removed : [],
+      failed: Array.isArray(result?.failed) ? result.failed : [],
+      kept: Array.isArray(result?.kept) ? result.kept : [],
+    });
   }
-  // 这里只需要条数，具体路径没必要堆在任务状态里。
-  return describeMediaTaskArtifactSweep({
-    removed: new Array(removed).fill(""),
-    failed,
-    kept,
-  });
+  return perTask;
 }
 
 export async function recoverMediaProcessingTask({
@@ -99,19 +87,35 @@ export async function recoverMediaProcessingTask({
     return Boolean(finishedAt) && now() - finishedAt <= terminalRestoreWindowMs;
   });
 
+  const sweepByTask = await sweepInterruptedArtifacts(unfinished, { sweep, sweepLimit });
+  // 文件还被活着的进程占着的任务不认领：它归正在跑它的那个进程收尾，标成"已中断"就是撒谎。
+  const claimed = unfinished.filter((snapshot) => !(sweepByTask.get(snapshot.id)?.kept.length));
+  const claimedIds = new Set(claimed.map((snapshot) => snapshot.id));
+  const stillRunning = unfinished.filter((snapshot) => !claimedIds.has(snapshot.id));
+
   // 认领时可能已经被新任务抢占（用户重启后立刻又发起了一次）：`restoreQueue` 不抢，
   // 下面的 interrupt 也只按 id 动"上次那条"，绝不把新任务标成"上次中断"。
-  if (manager.restoreQueue) manager.restoreQueue([...recentTerminal, ...unfinished]);
-  else manager.restore(persisted[0]);
+  // 还在跑的按"外部任务"恢复：进度从数据库读，界面看得见它在动，但不归本进程收尾。
+  const restorePayload = [...recentTerminal, ...claimed, ...stillRunning];
+  if (manager.restoreQueue) {
+    manager.restoreQueue(restorePayload, { externallyOwnedIds: new Set(stillRunning.map((snapshot) => snapshot.id)) });
+  } else {
+    manager.restore(persisted[0]);
+  }
 
-  if (!unfinished.length) return null;
+  if (!claimed.length) return null;
 
-  const sweepText = await sweepInterruptedArtifacts(unfinished, { sweep, sweepLimit });
-  const reason = sweepText ? `${interruptedMediaProcessingTaskReason}${sweepText}。` : interruptedMediaProcessingTaskReason;
+  const removedCount = claimed.reduce((total, snapshot) => total + (sweepByTask.get(snapshot.id)?.removed.length ?? 0), 0);
+  const failed = claimed.flatMap((snapshot) => sweepByTask.get(snapshot.id)?.failed ?? []);
+  // 这里只需要条数，具体路径没必要堆在任务状态里。
+  const sweepText = describeMediaTaskArtifactSweep({ removed: new Array(removedCount).fill(""), failed, kept: [] });
+  // 不认领的那几条要说出来：否则用户只看到"已中断"，不知道还有任务在别的进程里跑。
+  const stillRunningText = stillRunning.length ? `${stillRunning.length} 个任务仍在被其他进程执行，未按中断收尾。` : "";
+  const reason = `${interruptedMediaProcessingTaskReason}${sweepText}${sweepText ? "。" : ""}${stillRunningText}`;
   // 只收尾"上次那批"（按 id）：用户重启后可能已经立刻发起了新任务，
   // 按"所有未完成任务"收尾会把新任务也标成"上次中断"。
-  manager.interrupt({ ids: unfinished.map((snapshot) => snapshot.id), reason });
+  manager.interrupt({ ids: claimed.map((snapshot) => snapshot.id), reason });
   // 返回"上次最主要的那条"（最早的未完成任务），页面与恢复提示都按它说话。
-  const primary = unfinished[0];
+  const primary = claimed[0];
   return manager.get(primary.id) ?? manager.get();
 }

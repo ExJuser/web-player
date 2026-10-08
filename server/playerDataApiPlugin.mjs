@@ -70,6 +70,7 @@ import { sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writ
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
 import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "./mediaProcessingTask.mjs";
+import { claimMediaProcessingTaskOwnership } from "./mediaProcessingTaskOwnership.mjs";
 import { normalizeMediaProcessingConcurrency } from "./mediaProcessingQueuePolicy.mjs";
 import { recoverMediaProcessingTask } from "./mediaProcessingTaskRecovery.mjs";
 import { detectTools, killActiveChildProcessesSync, runProcess, terminateActiveChildProcesses } from "./processRunner.mjs";
@@ -983,6 +984,16 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   }
 
   /**
+   * 这个插件实例的任务队列所有权。
+   *
+   * dev server 热重启（vite 配置或 `server/*.mjs` 变化）会在同一个进程里重建插件实例：旧实例
+   * 的任务与 ffmpeg/lada-cli 子进程都还活着，新实例的恢复逻辑却会把它们标成"上次任务已中断"，
+   * 界面上就同时出现"已中断"和"其实还在写盘"。所以启动时先认领所有权，把上一个实例收掉
+   * （见 `mediaProcessingTaskOwnership.mjs`）。
+   */
+  let mediaProcessingTaskOwnership = null;
+
+  /**
    * 认领服务重启前没跑完的任务（并清扫它留在源片目录里的半成品）。
    * 失败不能让 dev server 起不来，但也不能只做一次就永远放弃：清掉缓存 Promise，下次请求再试。
    */
@@ -993,6 +1004,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const store = await getLocalDataStore();
         // 先等已排队的快照写完，再读"最新状态"，否则可能读回被新进度覆盖前的旧快照。
         await mediaProcessingTaskWriteChain;
+        // 再等上一个任务队列所有者真的收完（子进程退出）：否则刚被 kill 的 lada-cli/ffmpeg
+        // 还占着临时文件，清扫会把残留产物当成"仍在使用"跳过，留在盘上。
+        await mediaProcessingTaskOwnership?.previousSettled;
         return recoverMediaProcessingTask({ store, manager: mediaProcessingTaskManager });
       })().catch((error) => {
         mediaProcessingTaskRecoveryPromise = null;
@@ -1013,6 +1027,19 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
   function shutdownMediaProcessingRuntime() {
     return terminateActiveChildProcesses({ killTree: true }).catch(() => undefined);
+  }
+
+  /**
+   * 由另一个进程执行的任务：进度只有数据库这一个来源，刷新后再回答客户端。
+   *
+   * 只在真有这类任务时才读库（正常情况一条都没有）：心跳轮询是每秒一次的，
+   * 不能让每次轮询都顺手查一遍数据库。
+   */
+  async function refreshExternallyOwnedMediaProcessingTasks() {
+    if (typeof mediaProcessingTaskManager.hasExternallyOwnedTasks !== "function") return;
+    if (!mediaProcessingTaskManager.hasExternallyOwnedTasks()) return;
+    const store = await getLocalDataStore();
+    mediaProcessingTaskManager.refreshExternallyOwnedTasks(store.loadMediaProcessingTaskQueue?.() ?? []);
   }
 
   const startMediaProcessingTask = (input) => {
@@ -2022,6 +2049,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         // 先认领上次没跑完的任务：否则页面刷新后只会看到"暂无后台任务"，
         // 而残留进程还在往磁盘里写。
         await recoverInterruptedMediaProcessingTasks();
+        // 还在被别的进程执行的任务：进度从数据库刷新，别让界面挂着旧百分比装作在跑。
+        await refreshExternallyOwnedMediaProcessingTasks();
         sendJson(response, 200, mediaProcessingTaskApi.get());
         return;
       }
@@ -2773,11 +2802,23 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   };
 
   const onServerStarted = (server) => {
+    // 先认领所有权再恢复：热重启时把上一个实例的任务与子进程收掉，否则两边都以为自己是主人
+    // ——旧实例继续往盘里写，新实例把任务报成"上次已中断"（用户看到的就是这种假失败）。
+    mediaProcessingTaskOwnership ??= claimMediaProcessingTaskOwnership({
+      dispose: async () => {
+        mediaProcessingTaskManager.shutdown();
+        await shutdownMediaProcessingRuntime();
+      },
+    });
     server.middlewares.use(middleware);
     // 启动即认领上次没跑完的影片处理任务并清扫残留产物（不 await：不能阻塞 dev server 起来）。
     void recoverInterruptedMediaProcessingTasks();
     registerChildProcessExitGuard();
     server.httpServer?.once("close", () => {
+      mediaProcessingTaskOwnership?.release();
+      // 关停时不写终态：数据库留在"上次没跑完"，下一个实例的恢复逻辑才认得出要标 interrupted、
+      // 要清扫哪条任务的残留产物。
+      mediaProcessingTaskManager.shutdown();
       void castServicePromise?.then((service) => service.close()).catch(() => undefined);
       // 服务要走人了：把还在跑的 ffmpeg / lada-cli 一起收掉，别留孤儿进程继续写盘。
       void shutdownMediaProcessingRuntime();
