@@ -168,6 +168,11 @@ export function loadMediaScanStatus() {
   return fetchLocalJson<MediaScanTaskSnapshot>("/api/media-roots/scan-status");
 }
 
+/** 触发一次全量媒体库扫描（审计文档 F-3：这个接口原先由 App 自己 fetchJson 调）。 */
+export function scanMediaRoots() {
+  return fetchLocalJson<MediaRootsScanResponse>("/api/media-roots/scan");
+}
+
 /**
  * 取消正在进行的媒体库扫描。
  * 大库一轮几十分钟，没有这个出口用户只能干等（审计文档 D-3）。

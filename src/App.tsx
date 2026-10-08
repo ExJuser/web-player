@@ -80,6 +80,7 @@ import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
+import { deleteMediaVideo, renameMediaVideo } from "./mediaVideoClient";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
 import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
@@ -106,12 +107,20 @@ import { useVideoSearchHistory } from "./useVideoSearchHistory";
 import { useVideoEditSegmentController } from "./useVideoEditSegmentController";
 import { useVideoTagController } from "./useVideoTagController";
 import { useTagDialogDraft } from "./useTagDialogDraft";
-import { normalizeClientLocalConfig, shouldAutoScanGlobalMediaLibrary, supportsServerFileAccess } from "./localConfigClient";
+import {
+  loadLocalConfig,
+  normalizeClientLocalConfig,
+  removeLocalMediaRoot,
+  shouldAutoScanGlobalMediaLibrary,
+  supportsServerFileAccess,
+  upsertLocalMediaRoot,
+} from "./localConfigClient";
 import { summarizeVideoEditSegments } from "./videoEditUtils";
 import { createLibraryPlaybackSegments, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
 import type { HighlightMontageConfirmState, HighlightMontageResultState } from "./HighlightMontageDialogs";
 import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestorationResultState } from "./LadaRestorationDialogs";
 import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
+import { loadLadaCapabilities } from "./ladaClient";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { hasUnfinishedMediaProcessingTasks, isActiveMediaProcessingTask, isQueuedMediaProcessingTask, mergeMediaProcessingTaskState } from "./mediaProcessingTaskClient";
 import { isMediaProcessingTaskRowState } from "./mediaProcessingTaskSyncPlan";
@@ -321,6 +330,7 @@ import {
   alignCachedMediaRootScanWithConfig,
   createCachedMediaRootScan,
   describeMediaScanProgress,
+  scanMediaRoots,
   type LocalConfig,
   type LocalMediaRoot,
   type MediaRootsScanResponse,
@@ -3668,14 +3678,11 @@ export default function App() {
       const label = (await requestMediaRootLabel(directory.name))?.trim();
       if (!label) return null;
 
-      const response = await fetchJson<UpsertMediaRootResponse>("/api/local-config/media-root", {
-        method: "POST",
-        body: JSON.stringify({
-          label,
-          path: directory.name,
-          source: "browser",
-          ...(allowDuplicatePath ? { allowDuplicatePath: true } : {}),
-        }),
+      const response = await upsertLocalMediaRoot({
+        label,
+        path: directory.name,
+        source: "browser",
+        ...(allowDuplicatePath ? { allowDuplicatePath: true } : {}),
       });
       const nextConfig = normalizeClientLocalConfig(response);
       setLocalConfig(nextConfig);
@@ -3741,7 +3748,7 @@ export default function App() {
 
   useEffect(() => {
     let isCancelled = false;
-    fetchJson<LocalConfig>("/api/local-config")
+    loadLocalConfig()
       .then((config) => {
         if (isCancelled) return;
         const normalizedConfig = normalizeClientLocalConfig(config);
@@ -3887,7 +3894,7 @@ export default function App() {
     setMessage("正在扫描全局媒体库...", "progress");
     try {
       const [scan, storedData] = await Promise.all([
-        fetchJson<MediaRootsScanResponse>("/api/media-roots/scan"),
+        scanMediaRoots(),
         loadGlobalPlayerDataStore().catch(() => null),
       ]);
       let nextDataStore = storedData ?? createDefaultPlayerDataStore(scan.metadata);
@@ -4026,10 +4033,7 @@ export default function App() {
     if (!candidate || isMediaRootRemovePending) return;
     setIsMediaRootRemovePending(true);
     try {
-      const response = await fetchJson<LocalConfig & { mediaRoot: LocalMediaRoot }>("/api/local-config/media-root", {
-        method: "DELETE",
-        body: JSON.stringify({ id: candidate.id }),
-      });
+      const response = await removeLocalMediaRoot(candidate.id);
       const nextConfig = normalizeClientLocalConfig(response);
       setLocalConfig(nextConfig);
       localConfigRef.current = nextConfig;
@@ -4368,7 +4372,7 @@ export default function App() {
     skipNextPlaylistAutoScrollRef.current = true;
     try {
       if (!video.mediaRootId) throw new Error("当前视频缺少媒体库信息，无法定位磁盘文件。");
-      const result = await fetchJson<{ relativePath?: string }>("/api/media/video/rename", { method: "POST", body: JSON.stringify({ rootId: video.mediaRootId, relativePath: video.relativePath, newName: nextName }) });
+      const result = await renameMediaVideo({ rootId: video.mediaRootId, relativePath: video.relativePath, newName: nextName });
       if (!result.relativePath) throw new Error("重命名结果缺少影片路径。");
       const isRenamingCurrentVideo = currentVideoIdRef.current === video.id;
       const element = activeVideoElement();
@@ -4953,13 +4957,7 @@ export default function App() {
         await deleteBrowserVideoFile(video);
       } else {
         if (!video.mediaRootId) throw new Error("当前视频缺少媒体库信息，无法定位磁盘文件。");
-        await fetchJson<{ deleted: boolean }>("/api/media/video", {
-          method: "DELETE",
-          body: JSON.stringify({
-            rootId: video.mediaRootId,
-            relativePath: video.relativePath,
-          }),
-        });
+        await deleteMediaVideo({ rootId: video.mediaRootId, relativePath: video.relativePath });
       }
 
       if (isDeletingCurrentVideo) {
@@ -6670,7 +6668,7 @@ export default function App() {
       error: "",
     });
     try {
-      const capabilities = await fetchJson<LadaCapabilities>("/api/media/lada/options");
+      const capabilities = await loadLadaCapabilities();
       const options = resolveLadaOptions(readStoredLadaOptions(), capabilities);
       setLadaRestorationConfirm((current) => current && `${current.rootId}|${current.relativePath}` === requestKey
         ? { ...current, capabilities, options, isLoading: false }
