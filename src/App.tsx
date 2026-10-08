@@ -79,6 +79,7 @@ import { useObjectUrlStore } from "./useObjectUrlStore";
 import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
 import { shouldRunShortcutAction } from "./shortcutActionPolicy";
+import { resolveAppShellClassName } from "./appShellClassName";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
 import { deleteMediaVideo, renameMediaVideo } from "./mediaVideoClient";
@@ -8508,10 +8509,29 @@ export default function App() {
     );
   }, [loadGlobalMediaLibrary, setMessage]);
 
+  /**
+   * 界面当前处于哪些状态：类名口径在 appShellClassName.ts（纯函数 + 测试）。
+   * 它同时是"视图拆分"的切分依据——哪些状态决定看到哪个视图，现在是一份可断言的清单。
+   */
+  const appShellClassName = resolveAppShellClassName({
+    theme,
+    isDragActive,
+    isPrivacyMode,
+    isCinemaMode,
+    isPhotoImmersive,
+    activeView,
+    isIdleVisible,
+    isRecommendationFeedVisible,
+    isNonPlayerViewVisible,
+    isPlaylistCollapsed,
+    isFullscreen,
+    isFullscreenPlaylistOpen,
+  });
   return (
     <>
     <main
-      className={`app-shell theme-${theme} ${isDragActive ? "drag-active" : ""} ${isPrivacyMode ? "privacy-mode" : ""} ${isCinemaMode ? "cinema-mode" : ""} ${isPhotoImmersive ? "photo-immersive" : ""} ${activeView === "photoViewer" ? "photo-viewer-view" : ""} ${isIdleVisible ? "idle-view" : ""} ${isRecommendationFeedVisible ? "feed-view" : ""} ${isNonPlayerViewVisible ? "home-view" : ""} ${isPlaylistCollapsed && !isFullscreen ? "playlist-collapsed" : ""} ${isFullscreen ? "player-fullscreen" : ""} ${isFullscreenPlaylistOpen ? "fullscreen-playlist-open" : ""}`}
+      className={appShellClassName}
+
       ref={appShellRef}
       style={shellStyle}
       onDragOver={handleDragOver}
