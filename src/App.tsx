@@ -8579,10 +8579,12 @@ export default function App() {
           isPrivacyMode={isPrivacyMode}
           isScanning={isScanning}
           // 仅首页可见时渲染本分支，此时 libraryStats 必非空（门控依赖 isHomeViewVisible）
-          metadataRows={currentVideoMetadataRows}
-          playabilityMessage={currentVideoPlayabilityMessage}
-          recommendationFeedTitle={isRecommendationFeedVisible ? recommendationFeedTitle : ""}
-          summaryFallbackText={currentVideoSummaryFallbackText}
+          info={{
+            metadataRows: currentVideoMetadataRows,
+            playabilityMessage: currentVideoPlayabilityMessage,
+            recommendationFeedTitle: isRecommendationFeedVisible ? recommendationFeedTitle : "",
+            summaryFallbackText: currentVideoSummaryFallbackText,
+          }}
           theme={theme}
           videoCount={videos.length}
           versions={{

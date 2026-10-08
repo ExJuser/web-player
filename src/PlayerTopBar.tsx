@@ -53,6 +53,14 @@ export type PlayerTopBarVersionsProps = {
   onSelect: (videoId: string) => void;
 };
 
+/** 顶栏展示的信息：元数据行、无影片时的兜底标题、兼容性提示、片单标题。 */
+export type PlayerTopBarInfoProps = {
+  metadataRows: readonly VideoMetadataRow[];
+  summaryFallbackText: string;
+  playabilityMessage: string;
+  recommendationFeedTitle: string;
+};
+
 type PlayerTopBarProps = {
   currentVideoId: string | null;
   /** 当前影片唯一一位演员的名字；没有演员或有多个演员时为空串（此时不提供复制入口）。 */
@@ -66,15 +74,13 @@ type PlayerTopBarProps = {
   isNonPlayerViewVisible: boolean;
   isPrivacyMode: boolean;
   isScanning: boolean;
-  metadataRows: readonly VideoMetadataRow[];
+  /** 顶栏要显示的信息（元数据行 / 兜底标题 / 兼容提示 / 片单标题）打包。 */
+  info: PlayerTopBarInfoProps;
   playlistThumbnailStore: PlaylistThumbnailStore;
-  summaryFallbackText: string;
   theme: "dark" | "light";
   videoCount: number;
   /** 版本切换（候选 + 两个回调）打包：原先三行平铺。 */
   versions: PlayerTopBarVersionsProps;
-  playabilityMessage: string;
-  recommendationFeedTitle: string;
   onAddMediaLibrary: () => void;
   onThumbnailError: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
@@ -96,14 +102,11 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     isNonPlayerViewVisible,
     isPrivacyMode,
     isScanning,
-    metadataRows,
+    info,
     playlistThumbnailStore,
-    summaryFallbackText,
     theme,
     videoCount,
     versions,
-    playabilityMessage,
-    recommendationFeedTitle,
     onAddMediaLibrary,
     onThumbnailError,
     onCopyCurrentVideoAvid,
@@ -146,6 +149,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   } = navigation;
   // 同上：版本切换的三项解构回原名。
   const { items: versionItems, onManage: onManageVersions, onSelect: onSelectVersion } = versions;
+  // 同上：顶栏信息的四项解构回原名。
+  const { metadataRows, summaryFallbackText, playabilityMessage, recommendationFeedTitle } = info;
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
