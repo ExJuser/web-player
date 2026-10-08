@@ -99,6 +99,7 @@
 | F-3（布局几何两份） | `9aeddcf` | 播放器双栏布局口径收敛到 `src/playerLayout.ts`（纯函数 + 8 条测试）：同一套列宽计算原先写了两遍、列间距兜底 16 与 12 不一致；顺带修掉 `parseFloat(...) \|\| 兜底` 把合法的 `gap: 0`（影院/全屏变体）当成"读不到"而多减 12~16px |
 | （无编号）扫描状态 | `9d2827e` | 媒体库扫描状态收敛到 `useMediaScanTaskController`：`isScanning` + 逐库进度轮询 + 结束后留 8 秒 + 取消扫描；三处扫描入口改用 `beginMediaScan`/`endMediaScan`，`useMediaLibraryInputController` 的入参从 `setIsScanning` 换成 `endMediaScan`，App 不再持有扫描态 setter |
 | （无编号）快捷键拦截 | `5686203` | 播放器快捷键的拦截口径抽成 `src/playerShortcutGuard.ts`（`resolvePlayerShortcutBlockReason` 返回命中的原因，含 `form-control`）：AGENTS 那条"任何破坏性确认弹窗打开时快捷键都要停"从源码文本断言变成行为断言（5 条测试） |
+| F-2（删片状态收尾） | `b3417be` | 删片时"从十四类按影片存的数据里摘掉它"抽成 `src/videoStoreRemoval.ts`（纯函数 + 4 条测试）+ `videoScopedStoreKinds` 清单：新增一类带影片维度的数据时有明确落点，漏掉只会留下孤儿行 |
 
 **E-2 的两条口径（改前先审计，别再猜）**：
 1. **为什么必须是 `useLayoutEffect` 而不是 `useEffect`**：App 里有一个 `useLayoutEffect`（播放元素与当前影片一致性检查）也读 `currentVideoIdRef`，而 layout effect 整体早于 passive effect 执行——用 `useEffect` 同步会让它读到上一提交的值。
@@ -108,12 +109,12 @@
 
 **顺手修掉一个我自己引入的测试 flake**（`6134dc4`）：批次 2.5 的会话看门狗是真实 `setInterval`（默认 20 秒），而 `tests/idle-cast-continuous-recovery.test.mjs` 用 `now: () => clock` 只控制假时钟、不控制定时器——文件在有负载时跑过 20 秒，看门狗就会在断言中间把会话收掉，表现为并行跑全量时偶发 `a TV that comes back after a transient silence is not treated as disconnected` 失败（单独跑必过）。该 harness 显式传 `sessionWatchdogIntervalMs: 0`；机制验证过：把间隔临时改成 50ms，该文件立刻 3 条失败（含偶发那条），改回 0 后 15 条全过。
 
-批次 3 剩余：删除控制器合并（F-2 的 `confirmDeletePhotoAlbum` 166 行 / `removeDeletedVideoFromState` 158 行 /
-`confirmDeleteCurrentPhoto` 131 行）、视图拆分（F-1）、F-3 的"App 直接发 10 个 `fetchJson`"收敛、
+批次 3 剩余：删除控制器剩余的合并（`confirmDeletePhotoAlbum` 166 行 / `confirmDeleteCurrentPhoto` 131 行）、
+视图拆分（F-1）、F-3 的"App 直接发 10 个 `fetchJson`"收敛、
 快捷键的按键→动作映射表（本轮只做了拦截口径，`resolveShortcutAction` 与那串 if/else 仍在 App 里）。
 
-基线：**1343 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
-`App.tsx` 9950 行。
+基线：**1347 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
+`App.tsx` 9859 行。
 `App.tsx` 从批次 3 开始时的 10037 行降到 9954 行（抽取的模块都带测试）。
 
 
