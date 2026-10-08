@@ -78,6 +78,7 @@ import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { useObjectUrlStore } from "./useObjectUrlStore";
 import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
+import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
 import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
@@ -3821,101 +3822,9 @@ export default function App() {
       const legacyMetadata = createLibraryMetadata({ name: root.basename } as FileSystemDirectoryHandle, legacyMedia);
       const legacyStore = await loadPlayerDataStore(legacyMetadata.id, legacyMetadata).catch(() => null);
       if (!legacyStore || !hasStoredData(legacyStore)) return baseStore;
-
       const legacyToGlobalId = new Map(rootVideos.map((video) => [video.legacyId ?? createLegacyVideoId(video.relativePath, video), video.id]));
-      let didImport = false;
-      const nextProgress = { ...baseStore.progress };
-      Object.entries(legacyStore.progress).forEach(([legacyId, progress]) => {
-        const globalId = legacyToGlobalId.get(legacyId);
-        if (globalId && !nextProgress[globalId]) {
-          nextProgress[globalId] = progress;
-          didImport = true;
-        }
-      });
-
-      const favoriteIds = new Set(baseStore.favorites);
-      legacyStore.favorites.forEach((legacyId) => {
-        const globalId = legacyToGlobalId.get(legacyId);
-        if (globalId && !favoriteIds.has(globalId)) {
-          favoriteIds.add(globalId);
-          didImport = true;
-        }
-      });
-
-      const nextVideoTags = { ...baseStore.videoTags };
-      Object.entries(legacyStore.videoTags).forEach(([legacyId, tags]) => {
-        const globalId = legacyToGlobalId.get(legacyId);
-        if (globalId && !nextVideoTags[globalId]) {
-          nextVideoTags[globalId] = tags;
-          didImport = true;
-        }
-      });
-
-      const nextVideoRatings = { ...baseStore.videoRatings };
-      Object.entries(legacyStore.videoRatings).forEach(([legacyId, rating]) => {
-        const globalId = legacyToGlobalId.get(legacyId);
-        if (globalId && nextVideoRatings[globalId] === undefined) {
-          nextVideoRatings[globalId] = rating;
-          didImport = true;
-        }
-      });
-
-      const nextVideoComments = { ...baseStore.videoComments };
-      Object.entries(legacyStore.videoComments).forEach(([legacyId, comment]) => {
-        const globalId = legacyToGlobalId.get(legacyId);
-        if (globalId && !nextVideoComments[globalId]) {
-          nextVideoComments[globalId] = comment;
-          didImport = true;
-        }
-      });
-
-      const nextVideoStats = { ...baseStore.videoStats };
-      Object.entries(legacyStore.videoStats).forEach(([statsKey, stats]) => {
-        if (!nextVideoStats[statsKey]) {
-          nextVideoStats[statsKey] = stats;
-          didImport = true;
-        }
-      });
-
-      const nextWatchActivity = { ...baseStore.watchActivity };
-      Object.values(legacyStore.watchActivity).forEach((activity) => {
-        const globalId = legacyToGlobalId.get(activity.videoId);
-        if (!globalId) return;
-        const key = createWatchActivityKey(activity.date, globalId);
-        if (nextWatchActivity[key]) return;
-        nextWatchActivity[key] = { ...activity, videoId: globalId };
-        didImport = true;
-      });
-
-      const nextEmbeddedSubtitles = [...baseStore.embeddedSubtitles];
-      const existingSubtitleKeys = new Set(nextEmbeddedSubtitles.map((subtitle) => `${subtitle.videoId}:${subtitle.embeddedTrack.streamIndex}`));
-      legacyStore.embeddedSubtitles.forEach((subtitle) => {
-        const globalId = legacyToGlobalId.get(subtitle.videoId);
-        if (!globalId) return;
-        const key = `${globalId}:${subtitle.embeddedTrack.streamIndex}`;
-        if (existingSubtitleKeys.has(key)) return;
-        existingSubtitleKeys.add(key);
-        nextEmbeddedSubtitles.push({ ...subtitle, videoId: globalId });
-        didImport = true;
-      });
-
-      const nextTagMergeDecisions = { ...baseStore.tagMergeDecisions, ...legacyStore.tagMergeDecisions };
-      if (Object.keys(nextTagMergeDecisions).length !== Object.keys(baseStore.tagMergeDecisions).length) didImport = true;
-
-      return didImport
-        ? {
-            ...baseStore,
-            progress: nextProgress,
-            favorites: Array.from(favoriteIds),
-            videoRatings: nextVideoRatings,
-            videoComments: nextVideoComments,
-            videoTags: nextVideoTags,
-            videoStats: nextVideoStats,
-            watchActivity: nextWatchActivity,
-            tagMergeDecisions: nextTagMergeDecisions,
-            embeddedSubtitles: nextEmbeddedSubtitles,
-          }
-        : baseStore;
+      // 迁移口径只有一份（src/legacyStoreMigration.ts）：loadDirectoryMedia 那条路径也走它。
+      return mergeLegacyPlayerDataStore({ baseStore, legacyStore, legacyToGlobalId }).store;
     },
     [],
   );
@@ -6002,23 +5911,16 @@ export default function App() {
 
         const legacyDataStore = await loadLegacyPlayerDataStore(directory);
         if (legacyDataStore) {
+          // 与 importLegacyStoreForScannedRoot 共用同一份表驱动迁移（审计文档 E-5）。
+          // 这里以前只迁 progress/ratings/comments 就把旧文件删了——收藏、标签、统计、
+          // 观看记录、内嵌字幕会直接丢。
           const legacyToGlobalId = new Map(media.videos.map((video) => [createLegacyVideoId(video.relativePath, video), video.id]));
-          const nextProgress = { ...nextDataStore.progress };
-          Object.entries(legacyDataStore.progress).forEach(([legacyId, progress]) => {
-            const globalId = legacyToGlobalId.get(legacyId);
-            if (globalId && !nextProgress[globalId]) nextProgress[globalId] = progress;
+          const merged = mergeLegacyPlayerDataStore({
+            baseStore: nextDataStore,
+            legacyStore: legacyDataStore,
+            legacyToGlobalId,
           });
-          const nextVideoRatings = { ...nextDataStore.videoRatings };
-          Object.entries(legacyDataStore.videoRatings).forEach(([legacyId, rating]) => {
-            const globalId = legacyToGlobalId.get(legacyId);
-            if (globalId && nextVideoRatings[globalId] === undefined) nextVideoRatings[globalId] = rating;
-          });
-          const nextVideoComments = { ...nextDataStore.videoComments };
-          Object.entries(legacyDataStore.videoComments).forEach(([legacyId, comment]) => {
-            const globalId = legacyToGlobalId.get(legacyId);
-            if (globalId && !nextVideoComments[globalId]) nextVideoComments[globalId] = comment;
-          });
-          nextDataStore = { ...nextDataStore, progress: nextProgress, videoRatings: nextVideoRatings, videoComments: nextVideoComments };
+          nextDataStore = merged.store;
           try {
             await deleteLegacyPlayerDataStore(directory);
           } catch {
