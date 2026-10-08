@@ -110,12 +110,12 @@
 
 **顺手修掉一个我自己引入的测试 flake**（`6134dc4`）：批次 2.5 的会话看门狗是真实 `setInterval`（默认 20 秒），而 `tests/idle-cast-continuous-recovery.test.mjs` 用 `now: () => clock` 只控制假时钟、不控制定时器——文件在有负载时跑过 20 秒，看门狗就会在断言中间把会话收掉，表现为并行跑全量时偶发 `a TV that comes back after a transient silence is not treated as disconnected` 失败（单独跑必过）。该 harness 显式传 `sessionWatchdogIntervalMs: 0`；机制验证过：把间隔临时改成 50ms，该文件立刻 3 条失败（含偶发那条），改回 0 后 15 条全过。
 
-批次 3 剩余：删除控制器剩余的合并（`confirmDeletePhotoAlbum` 166 行 / `confirmDeleteCurrentPhoto` 131 行）、
+批次 3 剩余：`confirmDeletePhotoAlbum` / `confirmDeleteCurrentPhoto` 的**控制器**抽取（纯逻辑已经抽过：两者都走 `photoAlbumDeletionState`，本轮已加源码守卫钉住；剩下的长是权限检查、文件删除、落库与回执）、
 视图拆分（F-1）、F-3 剩余的 3 处直连接口（translated 字幕探测、缩略图裸 `fetch`、highlights/analyze
 与处理任务端点——留待与对应控制器一起搬）、
 快捷键的按键→动作映射表（本轮只做了拦截口径，`resolveShortcutAction` 与那串 if/else 仍在 App 里）。
 
-基线：**1347 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
+基线：**1349 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
 `App.tsx` 9861 行（批次 3 开始时 10037 行；抽出的模块都带测试）。
 
 
