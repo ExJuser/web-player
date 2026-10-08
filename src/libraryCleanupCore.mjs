@@ -7,13 +7,20 @@
 // 影片扫描和客户端的小视频过滤直接引用这里的常量，避免三份副本漂移。
 
 import { isMediaTaskArtifactName } from "./mediaTaskArtifactNames.mjs";
+import {
+  IGNORED_VIDEO_BASENAMES,
+  IMAGE_PREVIEW_EXTENSIONS,
+  SMALL_VIDEO_THRESHOLD_BYTES,
+  SUBTITLE_EXTENSIONS,
+  VIDEO_EXTENSIONS,
+} from "../shared/mediaConstants.mjs";
 
-export const CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES = 50 * 1024 * 1024;
+// 跨端口径（影片扩展名 / 小视频阈值 / 忽略名）的唯一事实来源在 shared/mediaConstants.mjs，
+// 这里只是按本模块的历史名字再导出一次，避免改动全部调用方。
+export const CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES = SMALL_VIDEO_THRESHOLD_BYTES;
 
 /** 与 server/mediaRoots.mjs 的 videoExtensions 同集合（库内影片）。 */
-export const CLEANUP_VIDEO_EXTENSIONS = Object.freeze([
-  ".mp4", ".webm", ".ogg", ".mov", ".m4v", ".mkv", ".wmv", ".avi", ".flv",
-]);
+export const CLEANUP_VIDEO_EXTENSIONS = VIDEO_EXTENSIONS;
 
 /** 是视频，但不在白名单里：库看不见，浏览器入口也不认。 */
 export const CLEANUP_OTHER_VIDEO_EXTENSIONS = Object.freeze([
@@ -40,7 +47,7 @@ export const CLEANUP_OTHER_SUBTITLE_EXTENSIONS = Object.freeze([
 ]);
 
 /** 库内字幕（受保护）。 */
-export const CLEANUP_SUBTITLE_EXTENSIONS = Object.freeze([".srt", ".vtt"]);
+export const CLEANUP_SUBTITLE_EXTENSIONS = SUBTITLE_EXTENSIONS;
 
 export const CLEANUP_AUDIO_EXTENSIONS = Object.freeze([
   ".mp3", ".flac", ".aac", ".wav", ".m4a", ".ape", ".ogg", ".opus", ".wma",
@@ -58,15 +65,15 @@ export const CLEANUP_IMAGE_EXTENSIONS = Object.freeze([
  * 是图片，但浏览器解不了，必须由服务端 ffmpeg 转成 PNG 才能预览（目前只有 TIFF）。
  * 这些扩展名既不能进 `/api/media` 的 photoExtensions，也不能靠 `<img>` 直接显示。
  */
-export const CLEANUP_SERVER_TRANSCODE_IMAGE_EXTENSIONS = Object.freeze([".tif", ".tiff"]);
+export const CLEANUP_SERVER_TRANSCODE_IMAGE_EXTENSIONS = IMAGE_PREVIEW_EXTENSIONS;
 
 /** 光盘/种子附属物。 */
 export const CLEANUP_DISC_MISC_EXTENSIONS = Object.freeze([
   ".torrent", ".cue", ".mds", ".mdf", ".sfv",
 ]);
 
-/** 被按名忽略的库内视频 basename，与 server/mediaRoots.mjs 的 ignoredVideoBasenames 一致。 */
-export const CLEANUP_IGNORED_VIDEO_BASENAMES = Object.freeze(["theme_video", "trailer"]);
+/** 被按名忽略的库内视频 basename（跨端口径，本体在 shared/mediaConstants.mjs）。 */
+export const CLEANUP_IGNORED_VIDEO_BASENAMES = IGNORED_VIDEO_BASENAMES;
 
 /** 明确属于「影片素材」的目录名（小写）。 */
 export const CLEANUP_MATERIAL_DIRECTORY_NAMES = Object.freeze([

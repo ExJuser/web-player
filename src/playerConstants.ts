@@ -1,20 +1,24 @@
 import type { PlaybackMode, PlayerPreferences, PlaylistSortMode, ShortcutAction, ShortcutMap } from "./playerTypes";
+// 跨端口径的常量本体都在 shared/mediaConstants.mjs（服务端同名常量同源），这里只做前端需要的包装。
 import {
-  CLEANUP_IGNORED_VIDEO_BASENAMES,
-  CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES,
-  CLEANUP_VIDEO_EXTENSIONS,
-} from "./libraryCleanupCore.mjs";
+  IGNORED_VIDEO_BASENAMES as SHARED_IGNORED_VIDEO_BASENAMES,
+  PHOTO_EXTENSIONS as SHARED_PHOTO_EXTENSIONS,
+  PLAYER_DATA_STORE_VERSION,
+  PHOTO_ALBUM_STORE_VERSION,
+  SMALL_VIDEO_THRESHOLD_BYTES,
+  SUBTITLE_EXTENSIONS as SHARED_SUBTITLE_EXTENSIONS,
+  VIDEO_EXTENSIONS as SHARED_VIDEO_EXTENSIONS,
+} from "../shared/mediaConstants.mjs";
 
-export const VIDEO_EXTENSIONS = new Set(CLEANUP_VIDEO_EXTENSIONS);
-export const SUBTITLE_EXTENSIONS = new Set([".srt", ".vtt"]);
-export const PHOTO_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
-// PlayerDataStore 的持久化版本；服务端 sqliteStorage.mjs 的 playerStoreVersion 必须与其保持一致。
-export const playerDataStoreVersion = 6;
-// 看图全局存档（收藏 / 进度 / 封面 / 标签 / 偏好）的持久化版本；
-// 服务端 sqliteStorage.mjs 的 photoAlbumStoreVersion 必须与其保持一致（有 tests/store-version-contract.test.mjs 断言）。
-export const photoAlbumStoreVersion = 1;
-export const MIN_LOCAL_VIDEO_SIZE_BYTES = CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES;
-export const IGNORED_VIDEO_BASENAMES = new Set(CLEANUP_IGNORED_VIDEO_BASENAMES);
+export const VIDEO_EXTENSIONS = new Set(SHARED_VIDEO_EXTENSIONS);
+export const SUBTITLE_EXTENSIONS = new Set(SHARED_SUBTITLE_EXTENSIONS);
+export const PHOTO_EXTENSIONS = new Set(SHARED_PHOTO_EXTENSIONS);
+// PlayerDataStore 的持久化版本；服务端 sqliteStorage.mjs 的 playerStoreVersion 与它同源。
+export const playerDataStoreVersion = PLAYER_DATA_STORE_VERSION;
+// 看图全局存档（收藏 / 进度 / 封面 / 标签 / 偏好）的持久化版本。
+export const photoAlbumStoreVersion = PHOTO_ALBUM_STORE_VERSION;
+export const MIN_LOCAL_VIDEO_SIZE_BYTES = SMALL_VIDEO_THRESHOLD_BYTES;
+export const IGNORED_VIDEO_BASENAMES = new Set(SHARED_IGNORED_VIDEO_BASENAMES);
 export const PROGRESS_FILE_NAME = ".local-web-player-progress.json";
 export const RECENT_FOLDER_DB_NAME = "local-web-player";
 export const RECENT_FOLDER_STORE_NAME = "handles";

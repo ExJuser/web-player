@@ -1,7 +1,10 @@
 import type { CachedPhotoAlbumScan, PhotoAlbum, PhotoAlbumImage, PhotoAlbumPreferences, PhotoAlbumProgress, PhotoAlbumSortDirection, PhotoAlbumSortMode, PhotoAlbumStore } from "./playerTypes";
 import { collator, photoAlbumStoreVersion } from "./playerConstants";
+import { PHOTO_ALBUM_SCAN_CACHE_VERSION } from "../shared/mediaConstants.mjs";
 import { getTagSearchScore, normalizeTagKey, parseTagInput } from "./tagUtils";
-export const photoAlbumScanCacheVersion = 1;
+// 看图扫描缓存的版本：服务端 sqliteStorage.mjs 用同一个 shared 常量写 `version`，
+// 客户端按它校验，两侧不一致会把整份缓存判废。
+export const photoAlbumScanCacheVersion = PHOTO_ALBUM_SCAN_CACHE_VERSION;
 
 export const photoAlbumSortOptions: Array<{ value: PhotoAlbumSortMode; label: string }> = [
   { value: "updated", label: "最近更新" },

@@ -3,6 +3,12 @@ import test from "node:test";
 
 import { importTsModule } from "./importTsModule.mjs";
 import {
+  PHOTO_ALBUM_SCAN_CACHE_VERSION,
+  PHOTO_ALBUM_STORE_VERSION,
+  PLAYER_DATA_STORE_VERSION,
+  SCHEMA_VERSION,
+} from "../shared/mediaConstants.mjs";
+import {
   photoAlbumScanCacheVersion,
   photoAlbumStoreVersion,
   playerStoreVersion,
@@ -43,6 +49,14 @@ test("photo album scan cache version stays in sync with the client validator", (
 test("schema version is pinned to the current migration target", () => {
   // 改这里必须同时给出迁移步骤（审计文档 B-1），所以刻意写死期望值。
   assert.equal(schemaVersion, 10);
+});
+
+test("both sides read the version numbers from the shared module", () => {
+  // 这一条是"只允许一份实现"本身：两侧都必须是 shared/mediaConstants.mjs 的再导出。
+  assert.equal(playerStoreVersion, PLAYER_DATA_STORE_VERSION);
+  assert.equal(photoAlbumStoreVersion, PHOTO_ALBUM_STORE_VERSION);
+  assert.equal(photoAlbumScanCacheVersion, PHOTO_ALBUM_SCAN_CACHE_VERSION);
+  assert.equal(schemaVersion, SCHEMA_VERSION);
 });
 
 test("media extension sets stay in sync between src and server", () => {

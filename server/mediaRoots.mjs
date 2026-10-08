@@ -3,13 +3,19 @@ import { availableParallelism } from "node:os";
 import path from "node:path";
 import { createMatchingNfoNameLookup, maxActorNfoBytes, parseVideoNfoBytes } from "../src/actorNfoCore.mjs";
 import {
-  CLEANUP_IGNORED_VIDEO_BASENAMES,
-  CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES,
-  CLEANUP_VIDEO_EXTENSIONS,
   classifyOutOfLibraryEntry,
   isProtectedLibraryFile,
   OUT_OF_LIBRARY_CATEGORIES,
 } from "../src/libraryCleanupCore.mjs";
+// 媒体扩展名 / 小视频阈值 / 忽略名单是跨端口径，本体在 shared/mediaConstants.mjs。
+import {
+  IGNORED_VIDEO_BASENAMES,
+  IMAGE_PREVIEW_EXTENSIONS,
+  PHOTO_EXTENSIONS,
+  SMALL_VIDEO_THRESHOLD_BYTES,
+  SUBTITLE_EXTENSIONS,
+  VIDEO_EXTENSIONS,
+} from "../shared/mediaConstants.mjs";
 import { hashValue } from "./hashUtils.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { isMediaTaskArtifactDirectoryName, isMediaTaskArtifactName } from "./mediaTaskArtifacts.mjs";
@@ -17,20 +23,20 @@ import { isMediaTaskArtifactDirectoryName, isMediaTaskArtifactName } from "./med
 // `.wmv/.avi/.flv` 的容器不在浏览器支持范围内，入库只是让它们「看得见」：
 // 能不能直接播由 mediaCompatibility 按 ffprobe 结果判定（内部是 H.264 的可以无损转封装成 MP4）。
 // 这三个集合是"跨端口径"：src/playerConstants.ts 里有同名常量，两侧必须一致。
-// 导出只为让 `tests/store-version-contract.test.mjs` 能直接比对（批次 1 会收敛到 shared/mediaConstants.mjs）。
-export const videoExtensions = new Set(CLEANUP_VIDEO_EXTENSIONS);
-export const subtitleExtensions = new Set([".srt", ".vtt"]);
-export const photoExtensions = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
+// 导出只为让 `tests/store-version-contract.test.mjs` 能直接比对（本体已收敛到 shared/mediaConstants.mjs）。
+export const videoExtensions = new Set(VIDEO_EXTENSIONS);
+export const subtitleExtensions = new Set(SUBTITLE_EXTENSIONS);
+export const photoExtensions = new Set(PHOTO_EXTENSIONS);
 // 浏览器不解码 TIFF（只有 macOS 上的 Safari 靠系统 ImageIO 能显示），所以它既不能进
 // photoExtensions（并进去就是一张裂图），也不能进 mediaExtensions；预览由服务端
 // ffmpeg 转成 PNG 单独提供，见 server/imagePreviewService.mjs 与 /api/media/image-preview。
-const imagePreviewExtensions = new Set([".tif", ".tiff"]);
+const imagePreviewExtensions = new Set(IMAGE_PREVIEW_EXTENSIONS);
 const mediaExtensions = new Set([...videoExtensions, ...subtitleExtensions, ...photoExtensions]);
-const smallVideoFileThresholdBytes = CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES;
+const smallVideoFileThresholdBytes = SMALL_VIDEO_THRESHOLD_BYTES;
 const fileOperationConcurrency = Math.min(8, Math.max(2, availableParallelism()));
 let activeFileOperations = 0;
 const pendingFileOperations = [];
-const ignoredVideoBasenames = new Set(CLEANUP_IGNORED_VIDEO_BASENAMES);
+const ignoredVideoBasenames = new Set(IGNORED_VIDEO_BASENAMES);
 // 8：目录记录新增空文件夹清理条目；旧缓存没有这类条目，必须重建。
 // 7：清理侧 `CLEANUP_IMAGE_EXTENSIONS` 纳入 `.tiff`，目录记录里存的是「当时算出来的
 // category/selectionRisk」，不 bump 会继续复用旧记录，`.tiff` 会一直留在「其他」类别。

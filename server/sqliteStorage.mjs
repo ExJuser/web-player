@@ -1,17 +1,22 @@
 import { mkdir, readdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import {
+  PHOTO_ALBUM_SCAN_CACHE_VERSION,
+  PHOTO_ALBUM_STORE_VERSION,
+  PLAYER_DATA_STORE_VERSION,
+  SCHEMA_VERSION,
+} from "../shared/mediaConstants.mjs";
 import { readJsonFile } from "./jsonFiles.mjs";
 
-// 10：已移除的"弹幕"功能留下的两张旧表由启动迁移丢弃（见 dropObsoleteFeatureTables）。
+// 版本号本体在 shared/mediaConstants.mjs：客户端按自己的同名常量校验服务端返回的 `version`，
+// 两侧不一致就把整份缓存静默判废，所以只允许有一份定义（契约测试 tests/store-version-contract.test.mjs）。
 //
-// 这几个版本号会被 `tests/store-version-contract.test.mjs` 与 src 侧的对应常量比对：
-// 客户端按自己的版本号校验服务端返回的 `version`，两侧不一致就把整份缓存静默判废。
-// 所以它们是"跨端口径"，改动必须是一次有意识的同步（批次 1 会收敛到 shared/mediaConstants.mjs）。
-export const schemaVersion = 10;
-export const playerStoreVersion = 6;
-export const photoAlbumStoreVersion = 1;
-export const photoAlbumScanCacheVersion = 1;
+// 10：已移除的"弹幕"功能留下的两张旧表由启动迁移丢弃（见 dropObsoleteFeatureTables）。
+export const schemaVersion = SCHEMA_VERSION;
+export const playerStoreVersion = PLAYER_DATA_STORE_VERSION;
+export const photoAlbumStoreVersion = PHOTO_ALBUM_STORE_VERSION;
+export const photoAlbumScanCacheVersion = PHOTO_ALBUM_SCAN_CACHE_VERSION;
 // 影片处理任务快照保留条数：既要够看清"上一次为什么失败/什么时候跑完"，
 // 又要装得下还没跑的等待队列（几十个排队任务是正常用法，按 20 条修剪会把它们删掉）。
 const mediaProcessingTaskHistoryLimit = 200;
