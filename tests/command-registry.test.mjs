@@ -56,6 +56,8 @@ function createHarness(overrides = {}) {
     hasActiveMediaProcessingTask: false,
     hasQueuedMediaProcessingTask: false,
     canRetryMediaProcessingTask: false,
+    thumbnailQueueFailedCount: 0,
+    retryFailedThumbnails: record("retryFailedThumbnails"),
     detachedCastSessions: [],
     stopDetachedCast: record("stopDetachedCast"),
     castEnhancementMode: "off",
@@ -330,6 +332,8 @@ test("capability guards explain why a command is unavailable", () => {
   assert.equal(byId.get("player.task.priority").disabledReason, "当前没有排队中的影片处理任务");
   // 没有会话内参数就说清为什么给不出重试，而不是藏起来。
   assert.match(byId.get("player.task.retry").disabledReason, /重试只在本次会话内有效/);
+  // 缩略图失败项也要能查出来并重试：没有失败项时给原因，不藏条目。
+  assert.equal(byId.get("player.thumbnail.retry").disabledReason, "当前没有生成失败的缩略图");
   assert.equal(byId.get("player.cinema").disabledReason, undefined);
   assert.equal(byId.get("system.duplicate").disabledReason, "当前媒体库视频不足 2 个");
   assert.equal(byId.get("photos.random").disabledReason, "当前没有可打开的图集");

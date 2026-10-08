@@ -2,6 +2,7 @@ import { AlertTriangle, Cast, Gauge, Pause, PictureInPicture2, Play, Sparkles } 
 import { useId, useState } from "react";
 import { describePictureInPictureTaskRow, type PictureInPictureTaskInfo } from "./backgroundPictureInPictureTask";
 import { countBackgroundTasks } from "./backgroundTasksSummary";
+import { describeThumbnailQueueRow, type ThumbnailQueueProgress } from "./thumbnailQueuePlan";
 import { describeMediaProcessingTaskRow } from "./mediaProcessingTaskSyncPlan";
 import { describeCastSessionRow, castSessionStateText } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
@@ -79,6 +80,13 @@ export type BackgroundTasksCardProps = {
    * 只有"本次会话发起过那条任务"才给得出参数，给不出时传 undefined，按钮不出现。
    */
   onRetryTask?: () => void;
+  /**
+   * 缩略图生成队列的进度与失败清单。**只在有失败项时出行**（见 thumbnailQueuePlan）：
+   * 正常生成中列表里每张卡片自己有 loading 态，需要出口的是"失败了却只有一张空占位"。
+   */
+  thumbnailQueue: ThumbnailQueueProgress | null;
+  /** 重试失败的缩略图：未就绪的项本来就等于上次没成功的项。 */
+  onRetryThumbnails: () => void;
   onOpenCompatibleMediaTask: () => void;
   onPauseCompatibleMediaTask: () => void;
   onResumeCompatibleMediaTask: () => void;
@@ -204,6 +212,8 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onPauseCleanup,
     onResumeCleanup,
     onCancelCleanup,
+    thumbnailQueue,
+    onRetryThumbnails,
     mediaRoots,
     downloads,
     downloadMonitorStatus,
@@ -289,7 +299,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     status: string;
     meta: string;
     percent: number | null;
-    taskType: "processing" | "compatible" | "duplicate" | "recommendation" | "cleanup" | null;
+    taskType: "processing" | "compatible" | "duplicate" | "recommendation" | "cleanup" | "thumbnail" | null;
     /** 「库里已经有这部片」的提示行；只有下载行会带它。 */
     libraryMatchText?: string;
   }> = sortedDownloads.map((item) => {
@@ -386,6 +396,19 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
       id: "duplicate-detection", title: "重复视频检测", kind: "重复检测",
       state: "downloading", status: duplicateDetection.status, meta: duplicateDetection.status,
       percent: Math.min(100, Math.max(0, Math.round(duplicateDetection.progress))), taskType: "duplicate",
+    });
+  }
+  const thumbnailRow = thumbnailQueue ? describeThumbnailQueueRow(thumbnailQueue) : null;
+  if (thumbnailRow) {
+    rows.unshift({
+      id: "thumbnail-queue", title: "缩略图生成", kind: "缩略图",
+      // 失败项还在但队列没跑 = 有东西等着用户重试，用 paused 而不是 failed：
+      // 这不是"任务失败"，而是"有 N 张图没能生成，可以重来"。
+      state: thumbnailQueue?.isRunning ? "downloading" : "paused",
+      status: thumbnailRow.statusText,
+      meta: thumbnailRow.meta,
+      percent: thumbnailRow.percent,
+      taskType: "thumbnail",
     });
   }
   // 队列里每一条任务各占一行：等待中的也要看得见（含排队位置与等待原因），
@@ -570,6 +593,13 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                   <div className="media-download-progress-fill" style={{ width: `${row.percent}%` }} />
                 </div>
               )}
+              {row.taskType === "thumbnail" ? (
+                <div className="dialog-actions media-download-actions">
+                  <button className="secondary-button" type="button" onClick={onRetryThumbnails} disabled={thumbnailQueue?.isRunning === true}>
+                    {thumbnailQueue?.isRunning ? "正在重试" : "重试失败项"}
+                  </button>
+                </div>
+              ) : null}
               {row.taskType === "processing" ? (() => {
                 const rowTask = tasks.find((candidate) => `processing:${candidate.id}` === row.id);
                 if (!rowTask) return null;

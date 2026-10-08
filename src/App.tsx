@@ -83,6 +83,7 @@ import { useProgressFavoritesController } from "./useProgressFavoritesController
 import { useRatingDialog } from "./useRatingDialog";
 import { useShortcutSettings } from "./useShortcutSettings";
 import { useThumbnailQueueController, type ThumbnailQueueUpdate } from "./useThumbnailQueueController";
+import type { ThumbnailQueueProgress } from "./thumbnailQueuePlan";
 import { useTimelinePreviewController } from "./useTimelinePreviewController";
 import { usePlayerToolActions } from "./usePlayerToolActions";
 import { usePictureInPictureState } from "./usePictureInPictureState";
@@ -1033,6 +1034,10 @@ export default function App() {
   const [subtitleStyle, setSubtitleStyle] = useState(defaultPlayerPreferences.subtitleStyle);
   const [isScanning, setIsScanning] = useState(false);
   const [mediaScanStatus, setMediaScanStatus] = useState<MediaScanTaskSnapshot | null>(null);
+  // 缩略图生成队列：只保留"有失败项"的那一份（正常生成中不占后台任务卡片的位置），
+  // retryToken 变化即重跑一轮队列。
+  const [thumbnailQueueProgress, setThumbnailQueueProgress] = useState<ThumbnailQueueProgress | null>(null);
+  const [thumbnailRetryToken, setThumbnailRetryToken] = useState(0);
   // 扫描期间轮询服务端的逐库进度：以前界面只有"扫描中"+转圈，用户无法判断是不是卡住了。
   // 页面不可见时停下（回到可见立刻补一次），别让后台标签页一直打本机接口。
   useEffect(() => {
@@ -6317,6 +6322,10 @@ export default function App() {
     thumbnailQueueVideoIdsKey,
     thumbnailVariant: isThumbnailDashboardVisible ? "standard" : "playlist",
     videosRef,
+    // 队列只把"有失败项"报到界面：正常生成时每张卡片自己有 loading 态，
+    // 失败项才是没有出口的那一种（后台任务卡片那一行 + 重试入口）。
+    onProgress: (progress) => setThumbnailQueueProgress(progress.failed.length ? progress : null),
+    retryToken: thumbnailRetryToken,
   });
 
   useEffect(() => () => playlistThumbnailStore.clear(), [libraryId, playlistThumbnailStore]);
@@ -8371,6 +8380,8 @@ export default function App() {
     hasActiveMediaProcessingTask,
     hasQueuedMediaProcessingTask,
     canRetryMediaProcessingTask,
+    thumbnailQueueFailedCount: thumbnailQueueProgress?.failed.length ?? 0,
+    retryFailedThumbnails: () => setThumbnailRetryToken((token) => token + 1),
     managedVideoTagCount: tagManager.entries.length,
     openTagManager: tagManager.open,
     openTagSearch: () => setIsTagExplorerOpen(true),
@@ -8573,6 +8584,8 @@ export default function App() {
     onPauseCleanup: () => getCleanupConsoleActions()?.pause(),
     onResumeCleanup: () => getCleanupConsoleActions()?.resume(),
     onCancelCleanup: () => getCleanupConsoleActions()?.cancel(),
+    thumbnailQueue: thumbnailQueueProgress,
+    onRetryThumbnails: () => setThumbnailRetryToken((token) => token + 1),
     playbackRuntime,
     onOpenCast: openBackgroundCast,
     onToggleCast: toggleBackgroundCast,

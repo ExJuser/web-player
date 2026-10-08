@@ -72,6 +72,13 @@ export type CommandRegistryContext = {
   /** 本次会话发起过的任务已经失败/取消/中断，且参数还留着：可以按原参数重试。 */
   canRetryMediaProcessingTask: boolean;
   /**
+   * 缩略图生成队列里失败了几张（0 = 没有）。
+   * 失败项以前只表现为一张空占位，既不知道为什么也没法重来，所以它必须有命令入口。
+   */
+  thumbnailQueueFailedCount: number;
+  /** 重试失败的缩略图：未就绪的项本来就等于上次没成功的项。 */
+  retryFailedThumbnails: () => void;
+  /**
    * 界面已不掌控、但服务端仍在进行的投屏会话（挂机投屏最常见：网页异常中断后电视还在播）。
    * 后台任务卡片给出断开按钮，命令面板走同一份清单，避免只做一个入口。
    */
@@ -691,6 +698,15 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     // 参数只在本次会话里记着：刷新之后服务端没有存过请求体，这里要如实说清为什么给不出重试。
     disabledReason: context.canRetryMediaProcessingTask ? undefined : "没有可按原参数重试的失败任务（重试只在本次会话内有效）",
     run: () => { void context.retryMediaProcessingTask(); },
+  });
+  add({
+    id: "player.thumbnail.retry",
+    title: "重试失败的缩略图",
+    group: "系统",
+    keywords: ["thumbnail", "suolvetu", "retry", "chongshi", "缩略图", "封面"],
+    // 失败项没有出口时只会表现为一张空占位：这条命令必须有，且要说清"为什么现在不能点"。
+    disabledReason: context.thumbnailQueueFailedCount > 0 ? undefined : "当前没有生成失败的缩略图",
+    run: () => context.retryFailedThumbnails(),
   });
 
   // —— 字幕与 AI ——
