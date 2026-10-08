@@ -16,7 +16,8 @@ type UseMediaLibraryInputControllerOptions = {
   loadFileMedia: (files: FileList | File[], messageSuffix?: string) => Promise<void>;
   playerSettingsRef: MutableRefObject<PlayerPersistentSettings>;
   setSkipFolderAccessPrompt: Dispatch<SetStateAction<boolean>>;
-  setIsScanning: Dispatch<SetStateAction<boolean>>;
+  /** 结束扫描态：权限拒绝、用户取消、提前返回时都要复位（口径在 useMediaScanTaskController）。 */
+  endMediaScan: () => void;
   setMessage: (message: string) => void;
   skipFolderAccessPrompt: boolean;
 };
@@ -26,7 +27,7 @@ export function useMediaLibraryInputController({
   loadFileMedia,
   playerSettingsRef,
   setSkipFolderAccessPrompt,
-  setIsScanning,
+  endMediaScan,
   setMessage,
   skipFolderAccessPrompt,
 }: UseMediaLibraryInputControllerOptions) {
@@ -34,10 +35,10 @@ export function useMediaLibraryInputController({
   const [isFolderDialogOpen, setIsFolderDialogOpen] = useState(false);
 
   const showDirectoryPickerUnsupportedMessage = useCallback(() => {
-    setIsScanning(false);
+    endMediaScan();
     setIsFolderDialogOpen(false);
     setMessage("当前浏览器不支持无上传确认的文件夹选择，请使用支持 File System Access API 的浏览器。");
-  }, [setIsScanning, setMessage]);
+  }, [endMediaScan, setMessage]);
 
   const chooseMediaLibraryDirectory = useCallback(async () => {
     if (!window.showDirectoryPicker) {
@@ -55,9 +56,9 @@ export function useMediaLibraryInputController({
         setMessage("新增媒体库失败，请确认浏览器权限后重试。");
       }
     } finally {
-      setIsScanning(false);
+      endMediaScan();
     }
-  }, [loadDirectoryMedia, setIsScanning, setMessage, showDirectoryPickerUnsupportedMessage]);
+  }, [loadDirectoryMedia, endMediaScan, setMessage, showDirectoryPickerUnsupportedMessage]);
 
   const requestAddMediaLibrary = useCallback(() => {
     if (!window.showDirectoryPicker) {
@@ -116,10 +117,10 @@ export function useMediaLibraryInputController({
       } catch {
         setMessage("无法读取拖入的媒体，请确认浏览器权限后重试。");
       } finally {
-        setIsScanning(false);
+        endMediaScan();
       }
     },
-    [loadDirectoryMedia, loadFileMedia, setIsScanning, setMessage],
+    [loadDirectoryMedia, loadFileMedia, endMediaScan, setMessage],
   );
 
   const updateSkipFolderAccessPrompt = useCallback((checked: boolean) => {

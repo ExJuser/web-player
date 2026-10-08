@@ -76,6 +76,7 @@ import { usePlayerVolumeController } from "./usePlayerVolumeController";
 import { setNormalizedMediaVolume } from "./audioNormalization";
 import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { useObjectUrlStore } from "./useObjectUrlStore";
+import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
 import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
@@ -315,14 +316,11 @@ import {
 import { parseSubtitleCues, type SubtitleCue } from "./subtitleUtils";
 import {
   alignCachedMediaRootScanWithConfig,
-  cancelMediaRootScan,
   createCachedMediaRootScan,
   describeMediaScanProgress,
-  loadMediaScanStatus,
   type LocalConfig,
   type LocalMediaRoot,
   type MediaRootsScanResponse,
-  type MediaScanTaskSnapshot,
   type ScannedServerVideo,
   type UpsertMediaRootResponse,
 } from "./mediaRootScanCache";
@@ -486,7 +484,6 @@ import { PlaylistPanel } from "./PlaylistPanel";
 import type { PlaylistArchiveTab } from "./PlaylistArchiveTabs";
 import { createPlaylistVideoGroups, slicePlaylistGroupsForPage } from "./playlistGrouping";
 import { playlistThumbnailStore } from "./playlistThumbnailStore";
-import { isDocumentVisible, resolvePollingDelayMs } from "./pollingSchedule";
 import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
 import { describeMediaElementErrorNotice, describeUnplayableMediaNotice } from "./playerStageNotices";
@@ -1043,51 +1040,18 @@ export default function App() {
   const [isCinemaMode, setIsCinemaMode] = useState(defaultPlayerPreferences.isCinemaMode);
   const [startFromHighEnergy, setStartFromHighEnergy] = useState(defaultPlayerPreferences.startFromHighEnergy);
   const [subtitleStyle, setSubtitleStyle] = useState(defaultPlayerPreferences.subtitleStyle);
-  const [isScanning, setIsScanning] = useState(false);
-  const [mediaScanStatus, setMediaScanStatus] = useState<MediaScanTaskSnapshot | null>(null);
+  // 媒体库扫描状态（isScanning + 服务端逐库进度 + 取消）收敛在控制器里，见 useMediaScanTaskController。
+  const {
+    beginMediaScan,
+    cancelRunningMediaScan,
+    endMediaScan,
+    isScanning,
+    mediaScanStatus,
+  } = useMediaScanTaskController({ setMessage: (text, tone) => setMessage(text, tone) });
   // 缩略图生成队列：只保留"有失败项"的那一份（正常生成中不占后台任务卡片的位置），
   // retryToken 变化即重跑一轮队列。
   const [thumbnailQueueProgress, setThumbnailQueueProgress] = useState<ThumbnailQueueProgress | null>(null);
   const [thumbnailRetryToken, setThumbnailRetryToken] = useState(0);
-  // 扫描期间轮询服务端的逐库进度：以前界面只有"扫描中"+转圈，用户无法判断是不是卡住了。
-  // 页面不可见时停下（回到可见立刻补一次），别让后台标签页一直打本机接口。
-  useEffect(() => {
-    if (!isScanning) return undefined;
-    let cancelled = false;
-    let timerId: number | null = null;
-    function schedule() {
-      const delay = resolvePollingDelayMs({ visible: isDocumentVisible(), visibleMs: 1500 });
-      if (delay === null || cancelled) return;
-      timerId = window.setTimeout(() => { void poll(); }, delay);
-    }
-    async function poll() {
-      timerId = null;
-      try {
-        const snapshot = await loadMediaScanStatus();
-        if (cancelled) return;
-        setMediaScanStatus(snapshot);
-      } catch {
-        // 读不到进度不该让轮询停摆，也不该清掉上一次的进度：按节奏重试即可。
-      }
-      schedule();
-    }
-    const onVisibilityChange = () => {
-      if (isDocumentVisible() && timerId === null && !cancelled) void poll();
-    };
-    void poll();
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      cancelled = true;
-      if (timerId !== null) window.clearTimeout(timerId);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [isScanning]);
-  // 扫描结束后把最后一次结果多留一会儿，让用户能看到"扫了多少个文件"。
-  useEffect(() => {
-    if (isScanning) return undefined;
-    const timerId = window.setTimeout(() => setMediaScanStatus(null), 8_000);
-    return () => window.clearTimeout(timerId);
-  }, [isScanning]);
   const [isMainVideoLoading, setIsMainVideoLoading] = useState(false);
   const [isMediaLibraryPanelOpen, setIsMediaLibraryPanelOpen] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState(false);
@@ -1208,30 +1172,6 @@ export default function App() {
       { label: "撤销", run: () => restoreBlockedTags(clean) },
     );
   }, [notify, restoreBlockedTags]);
-
-  /**
-   * 取消正在进行的媒体库扫描。
-   * 服务端 abort 本轮扫描（`DELETE /api/media-roots/scan`），客户端立刻把状态切成"已取消"：
-   * 大库一轮几十分钟，没有这个出口用户只能干等（审计文档 D-3）。
-   */
-  const cancelRunningMediaScan = useCallback(async () => {
-    try {
-      await cancelMediaRootScan();
-      setIsScanning(false);
-      setMediaScanStatus({
-        status: "cancelled",
-        rootsTotal: 0,
-        rootsCompleted: 0,
-        visitedFiles: 0,
-        reusedFiles: 0,
-        changedFiles: 0,
-        error: "扫描已取消。",
-      });
-      setMessage("已取消媒体库扫描。");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "取消媒体库扫描失败。", "error");
-    }
-  }, [setMessage]);
 
   /** 手动重试分析失败的影片（否则只能等 1 小时退避，且失败状态在队列跑完后会消失）。 */
   const retryRecommendationAnalysis = useCallback(() => {
@@ -4031,7 +3971,7 @@ export default function App() {
   const loadGlobalMediaLibrary = useCallback(async () => {
     if (!localConfigRef.current) return;
     performance.mark("startup:scan-start");
-    setIsScanning(true);
+    beginMediaScan();
     setVideoSearchQuery("");
     setMessage("正在扫描全局媒体库...", "progress");
     try {
@@ -4119,7 +4059,7 @@ export default function App() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "扫描全局媒体库失败。", "error");
     } finally {
-      setIsScanning(false);
+      endMediaScan();
     }
   }, [applyPlayerDataStore, importLegacyStoreForScannedRoot]);
 
@@ -5973,7 +5913,7 @@ export default function App() {
       options?: { remember?: boolean; restored?: boolean; promptForLabel?: boolean },
     ) => {
       setIsFolderDialogOpen(false);
-      setIsScanning(true);
+      beginMediaScan();
       setMessage(options?.restored ? "正在恢复授权媒体库..." : "正在扫描媒体库...", "progress");
 
       try {
@@ -6177,7 +6117,7 @@ export default function App() {
           await writeRecentFolderHandle(directory).catch(() => undefined);
         }
       } finally {
-        setIsScanning(false);
+        endMediaScan();
       }
     },
     [
@@ -6197,7 +6137,7 @@ export default function App() {
   const loadFileMedia = useCallback(
     async (files: FileList | File[], messageSuffix = "播放进度仅在本次会话保留") => {
       setIsFolderDialogOpen(false);
-      setIsScanning(true);
+      beginMediaScan();
       setVideoSearchQuery("");
       setMessage("正在扫描媒体文件...", "progress");
       try {
@@ -6266,7 +6206,7 @@ export default function App() {
           : "没有找到可播放的视频文件",
       );
       } finally {
-        setIsScanning(false);
+        endMediaScan();
       }
     },
     [
@@ -6296,7 +6236,7 @@ export default function App() {
     loadDirectoryMedia,
     loadFileMedia,
     playerSettingsRef,
-    setIsScanning,
+    endMediaScan,
     setMessage,
     setSkipFolderAccessPrompt,
     skipFolderAccessPrompt,
