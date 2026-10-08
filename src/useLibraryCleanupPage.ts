@@ -300,10 +300,11 @@ export function useLibraryCleanupPage(options: {
 
   useEffect(() => () => browseAbortRef.current?.abort(), []);
 
-  const loadInventory = useCallback(async (targetFilter: CleanupFilter, targetPage: number, targetPageSize: number, { silent = false } = {}) => {
+  // 清单是可见条目的兼容摘要：加载进度由 `loadBrowse` 的 isLoading 负责，
+  // 所以这里不再自带"转圈"开关（以前那个 `silent` 分支的 5 个调用点全传 true，是死分支）。
+  const loadInventory = useCallback(async (targetFilter: CleanupFilter, targetPage: number, targetPageSize: number) => {
     const seq = requestSeq.current + 1;
     requestSeq.current = seq;
-    if (!silent) setIsLoading(true);
     try {
       const response = await fetchLocalJson<CleanupInventoryResponse>(
         createInventoryQuery(targetFilter, targetPage, targetPageSize),
@@ -316,14 +317,12 @@ export function useLibraryCleanupPage(options: {
       if (requestSeq.current !== seq) return null;
       setLoadError(error instanceof Error ? error.message : "清单加载失败。");
       return null;
-    } finally {
-      if (!silent && requestSeq.current === seq) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
     // 旧清单只保留作兼容摘要；可见条目由 browse 按固定批次渐进加载。
-    void loadInventory(filter, 1, cleanupLazyBatchSize, { silent: true });
+    void loadInventory(filter, 1, cleanupLazyBatchSize);
   }, [filter, loadInventory]);
 
   useEffect(() => {
@@ -386,7 +385,7 @@ export function useLibraryCleanupPage(options: {
           setSelection(null);
           setPreparation(null);
           setIsPreparing(true);
-          void loadInventory(filter, 1, cleanupLazyBatchSize, { silent: true }).finally(() => {
+          void loadInventory(filter, 1, cleanupLazyBatchSize).finally(() => {
             setIsPreparing(false);
           });
           void loadBrowse(location, view, filter, 1);
@@ -728,7 +727,7 @@ export function useLibraryCleanupPage(options: {
     // 删除后清单与首页统计同时收敛。「已清理 N 个」的提示由 App 侧的全局提示条负责，
     // 这里不再另存一份（那行 <p> 从来不会显示：有 deletedNotice 时 result 一定已经有值）。
     setSelection(null);
-    await loadInventory(filter, 1, cleanupLazyBatchSize, { silent: true });
+    await loadInventory(filter, 1, cleanupLazyBatchSize);
     await loadBrowse(location, view, filter, 1);
     onTaskFinished?.(finished);
   }, [filter, loadBrowse, loadInventory, location, onTaskFinished, runDeletion, view]);
@@ -753,7 +752,7 @@ export function useLibraryCleanupPage(options: {
       const finished = await runDeletion(prepared.confirmationId);
       if (!finished) return;
       setResult(finished);
-      await loadInventory(filter, 1, cleanupLazyBatchSize, { silent: true });
+      await loadInventory(filter, 1, cleanupLazyBatchSize);
       onTaskFinished?.(finished);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "重试失败项失败，请先重新扫描媒体库。");
@@ -995,7 +994,7 @@ export function useLibraryCleanupPage(options: {
     isDirectorySelected,
     isDirectoryIndeterminate,
     actions: {
-      load: () => { void loadInventory(filter, 1, cleanupLazyBatchSize, { silent: true }); void loadBrowse(location, view, filter, 1); },
+      load: () => { void loadInventory(filter, 1, cleanupLazyBatchSize); void loadBrowse(location, view, filter, 1); },
       rescan,
       setFilter,
       loadNextPage,

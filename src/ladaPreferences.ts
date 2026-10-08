@@ -59,11 +59,12 @@ export function writeStoredLadaOptions(options: LadaRestoreOptions, storage: Sto
 
 export function resolveLadaOptions(source: Partial<LadaRestoreOptions> | null, capabilities: LadaCapabilities): LadaRestoreOptions {
   const defaults = capabilities.defaults;
+  // 用 find 取值而不是 `source!.device!`：断言在 source 与字段同时可空时是类型谎言。
+  const device = capabilities.devices.find((item) => item.value === source?.device)?.value;
+  const encodingPreset = capabilities.encodingPresets.find((item) => item.value === source?.encodingPreset)?.value;
   return {
-    device: capabilities.devices.some((item) => item.value === source?.device) ? source!.device! : defaults.device,
-    encodingPreset: capabilities.encodingPresets.some((item) => item.value === source?.encodingPreset)
-      ? source!.encodingPreset!
-      : defaults.encodingPreset,
+    device: device ?? defaults.device,
+    encodingPreset: encodingPreset ?? defaults.encodingPreset,
     fp16: typeof source?.fp16 === "boolean" ? source.fp16 : defaults.fp16,
     detectFaceMosaics: typeof source?.detectFaceMosaics === "boolean"
       ? source.detectFaceMosaics

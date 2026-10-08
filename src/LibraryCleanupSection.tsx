@@ -161,6 +161,7 @@ export function LibraryCleanupSection({
     const handlePointerUp = () => {
       document.removeEventListener("pointermove", handlePointerMove);
       document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("pointercancel", handlePointerUp);
       setIsPreviewResizing(false);
       // 只在松手时落盘，拖动过程中不反复写 localStorage。
       writeCleanupPreviewWidth(typeof window === "undefined" ? null : window.localStorage, current);
@@ -168,6 +169,8 @@ export function LibraryCleanupSection({
 
     document.addEventListener("pointermove", handlePointerMove);
     document.addEventListener("pointerup", handlePointerUp, { once: true });
+    // 触摸/笔被系统取消时不会有 pointerup：漏了它，pointermove 会永久留在 document 上。
+    document.addEventListener("pointercancel", handlePointerUp, { once: true });
   };
 
   const handlePreviewResizeKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {

@@ -3335,13 +3335,17 @@ export default function App() {
       const handlePointerMove = (moveEvent: PointerEvent) => {
         updatePlaylistWidthFromPointer(moveEvent.clientX);
       };
-      const handlePointerUp = () => {
+      // pointercancel 也要收：触摸/笔被系统取消时不会再有 pointerup，
+      // 只挂 pointerup 会把 pointermove 永久留在 document 上，之后每次拖拽再叠一层。
+      const handlePointerEnd = () => {
         document.removeEventListener("pointermove", handlePointerMove);
-        document.removeEventListener("pointerup", handlePointerUp);
+        document.removeEventListener("pointerup", handlePointerEnd);
+        document.removeEventListener("pointercancel", handlePointerEnd);
       };
 
       document.addEventListener("pointermove", handlePointerMove);
-      document.addEventListener("pointerup", handlePointerUp, { once: true });
+      document.addEventListener("pointerup", handlePointerEnd, { once: true });
+      document.addEventListener("pointercancel", handlePointerEnd, { once: true });
     },
     [updatePlaylistWidthFromPointer],
   );
