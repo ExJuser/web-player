@@ -1089,3 +1089,24 @@ test("整条任务队列可落库读回，排队中的任务身份与顺序都�
     await rm(context.root, { recursive: true, force: true });
   }
 });
+
+// 审计文档 S-12：每次全量重扫都会插一行 media_scan_runs，目录/条目表都有按 run 的清理，
+// 只有这张表没有——不设上限就会随使用时间一直长。
+test("media scan runs keep only the most recent history", async () => {
+  const context = await createTempStore();
+  try {
+    await context.store.initialize();
+    for (let index = 0; index < 60; index += 1) {
+      context.store.startMediaScanRun({ runId: `run-${index}`, status: "completed", startedAt: 1_000 + index });
+    }
+    const rows = context.store.db.prepare("SELECT run_id FROM media_scan_runs ORDER BY started_at DESC").all();
+    assert.equal(rows.length, 50, "只保留最近 50 次扫描记录");
+    assert.equal(rows[0].run_id, "run-59");
+    // 最新一条仍然读得回来（状态查询按 started_at DESC LIMIT 1）。
+    assert.equal(context.store.loadMediaScanTaskSnapshot("run-59")?.runId, "run-59");
+    assert.equal(context.store.loadMediaScanTaskSnapshot()?.runId, "run-59");
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});

@@ -21,6 +21,8 @@ export const photoAlbumScanCacheVersion = PHOTO_ALBUM_SCAN_CACHE_VERSION;
 // 影片处理任务快照保留条数：既要够看清"上一次为什么失败/什么时候跑完"，
 // 又要装得下还没跑的等待队列（几十个排队任务是正常用法，按 20 条修剪会把它们删掉）。
 const mediaProcessingTaskHistoryLimit = 200;
+// 扫描记录同样只保留最近若干次：状态查询只取最新一条，历史行只用于"上一次扫成什么样"。
+const mediaScanRunHistoryLimit = 50;
 
 function now() {
   return Date.now();
@@ -2076,6 +2078,9 @@ export class LocalDataSqliteStore {
     this.db
       .prepare("INSERT INTO media_scan_runs (run_id, status, stats_json, started_at, completed_at, error) VALUES (?, ?, ?, ?, NULL, NULL)")
       .run(runId, snapshot?.status || "running", stringifyJson(snapshot), startedAt);
+    // 每次全量重扫都会插一行：不设上限的话这里会随使用时间无限增长
+    // （目录/条目表都有按 run 的自动清理，只有 runs 表没有；清理只能靠用户手动清分组）。
+    this.pruneMediaScanRuns();
   }
 
   updateMediaScanRun(snapshot) {
@@ -2189,6 +2194,18 @@ export class LocalDataSqliteStore {
         )
       `)
       .run(mediaProcessingTaskHistoryLimit);
+  }
+
+  /** 只保留最近若干次扫描记录：状态查询按 started_at DESC LIMIT 1 取值，历史行没有别的作用。 */
+  pruneMediaScanRuns() {
+    return this.db
+      .prepare(`
+        DELETE FROM media_scan_runs
+        WHERE run_id NOT IN (
+          SELECT run_id FROM media_scan_runs ORDER BY started_at DESC LIMIT ?
+        )
+      `)
+      .run(mediaScanRunHistoryLimit);
   }
 
   loadMediaProcessingTaskSnapshot(taskId = "") {

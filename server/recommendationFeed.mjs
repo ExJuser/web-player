@@ -1160,6 +1160,20 @@ export function createRecommendationFeedService({
   };
 
   return {
+    /**
+     * 丢掉进程内的派生缓存（片段池 / 反馈 / 候选快照 / 播放数据快照）。
+     *
+     * 用户在「本地缓存」里清掉刷片片段池之后必须调用它：不清的话界面数字与推荐候选
+     * 继续用内存里的旧数据，而且下一次分析会把这批旧数据又写回数据库
+     * （审计文档 B-3「派生的缓存要有清理或自愈路径」）。
+     */
+    resetCache() {
+      cachePromise = undefined;
+      sortedSnapshot = null;
+      storeSnapshot = null;
+      storeSnapshotAt = 0;
+    },
+
     async analyzeHighlights({ videoId, mode = "balanced", limit, signal, onProgress } = {}) {
       const normalizedVideoId = typeof videoId === "string" ? videoId.trim() : "";
       if (!normalizedVideoId) throw new Error("缺少影片 ID。");

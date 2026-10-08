@@ -1450,3 +1450,37 @@ test("series entries carry playable fields so the client can open a missing sibl
   assert.equal(sibling.mediaRootId, "root");
   assert.equal(sibling.duration, 1234);
 });
+
+// 审计文档 B-3：片段池/反馈是从数据库读出来常驻内存的。用户在「本地缓存」里清掉
+// 「刷片片段池」之后，服务端必须丢掉进程内副本——否则界面数字与推荐候选继续用旧数据，
+// 下一次分析还会把这批旧数据写回数据库。
+test("清掉刷片片段池后服务端要重新从数据库读缓存", async () => {
+  let loadCount = 0;
+  const service = createRecommendationFeedService({
+    loadConfig: async () => ({}),
+    loadPlayerStore: async () => ({}),
+    loadRecommendationStore: async () => {
+      loadCount += 1;
+      return {
+        loadRecommendationCache: () => ({ segments: {}, feedback: {} }),
+        saveRecommendationSegment: () => undefined,
+        saveRecommendationFeedback: () => undefined,
+        settings: {},
+        setSettingValue: () => undefined,
+      };
+    },
+    resolveMediaPath: () => "",
+    resolveVideoPath: () => "",
+    runProcess: async () => "",
+    scanMediaRoots: async () => ({ roots: [], videos: [], subtitles: [] }),
+  });
+
+  await service.getStatus();
+  assert.equal(loadCount, 1);
+  await service.getStatus();
+  assert.equal(loadCount, 1, "同一进程里缓存只加载一次");
+
+  service.resetCache();
+  await service.getStatus();
+  assert.equal(loadCount, 2, "resetCache 之后必须重新加载");
+});

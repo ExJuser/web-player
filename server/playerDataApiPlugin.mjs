@@ -1999,6 +1999,11 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           thumbnailMemoryCache.clear();
           result.status = await createCacheStatus(thumbnailMemoryCache.stats());
         }
+        // 刷片片段池是从数据库加载后常驻内存的：清完必须让服务丢掉进程内副本，
+        // 否则界面数字与推荐候选继续用旧数据，下一次分析还会把旧数据写回库（审计文档 B-3）。
+        if (result.cleared.some((id) => String(id).startsWith("db-recommendation-"))) {
+          recommendationFeed.resetCache();
+        }
         sendJson(response, 200, result);
         return;
       }
