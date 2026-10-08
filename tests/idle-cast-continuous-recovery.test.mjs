@@ -88,6 +88,11 @@ async function createHarness({ items, indicesFor, segmentSeconds = 10, status, t
     gateway,
     idlePollMs: 20,
     now: () => clock,
+    // 这些用例用 `now: () => clock` 自己控制失联与宽限期，而服务端的"会话看门狗"是真实
+    // `setInterval`（默认 20 秒）：整个文件在有负载时可能跑过 20 秒，看门狗就会在断言中间
+    // 把会话收掉（并行跑全量时偶发"电视回来后没恢复"）。看门狗本身的行为由
+    // tests/cast-session-list.test.mjs 的用例确定性覆盖，这里关掉真实定时器。
+    sessionWatchdogIntervalMs: 0,
     ...(previousReleaseDelayMs === null ? {} : { previousReleaseDelayMs }),
     ...serviceOptions,
     createContinuousStream: () => {
