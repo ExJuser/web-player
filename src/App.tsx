@@ -8546,18 +8546,27 @@ export default function App() {
           ref={topBarRef}
           canShowExplore
           currentVideoId={currentVideo?.id ?? null}
-          videoSearchQuery={videoSearchQuery}
-          videoSearchPage={videoSearchPagination.page}
-          videoSearchPageCount={videoSearchPagination.pageCount}
-          videoSearchPageSize={videoSearchPageSize}
-          videoSearchResultCount={searchResultVideos.length}
-          videoSearchResults={videoSearchResults}
-          videoSearchScope={videoSearchScope}
-          videoSearchHistory={videoSearchHistoryEntries}
-          videoSearchFocusToken={videoSearchFocusToken}
+          search={{
+            query: videoSearchQuery,
+            page: videoSearchPagination.page,
+            pageCount: videoSearchPagination.pageCount,
+            pageSize: videoSearchPageSize,
+            resultCount: searchResultVideos.length,
+            results: videoSearchResults,
+            scope: videoSearchScope,
+            history: videoSearchHistoryEntries,
+            focusToken: videoSearchFocusToken,
+            isPending: isVideoSearchPending,
+            onChange: updateVideoSearchQuery,
+            onClear: clearVideoSearch,
+            onClearHistory: clearVideoSearchHistory,
+            onSelectHistory: startVideoSearch,
+            onHandleFocusRequest: handleVideoSearchFocusRequest,
+            onOpenResult: openVideoSearchResult,
+            onRequestPage: requestVideoSearchPage,
+          }}
           backgroundTasks={backgroundTasksProps}
           isExploreViewVisible={isExploreViewVisible}
-          isVideoSearchPending={isVideoSearchPending}
           isHomeViewVisible={isHomeViewVisible}
           isNonPlayerViewVisible={isNonPlayerViewVisible}
           isPrivacyMode={isPrivacyMode}
@@ -8571,17 +8580,10 @@ export default function App() {
           videoCount={videos.length}
           versionItems={currentVersionSwitcherItems}
           onAddMediaLibrary={requestAddMediaLibrary}
-          onChangeVideoSearch={updateVideoSearchQuery}
-          onClearVideoSearch={clearVideoSearch}
-          onClearVideoSearchHistory={clearVideoSearchHistory}
-          onSelectVideoSearchHistory={startVideoSearch}
-          onHandleVideoSearchFocusRequest={handleVideoSearchFocusRequest}
           onThumbnailError={markVideoThumbnailFailed}
-          onOpenVideoSearchResult={openVideoSearchResult}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
           currentVideoActorName={currentVideoActorName}
           onCopyCurrentVideoActorName={copyCurrentVideoActorName}
-          onRequestVideoSearchPage={requestVideoSearchPage}
           playlistThumbnailStore={playlistThumbnailStore}
           onShowExplore={showExploreView}
           onShowFeed={showRecommendationFeed}

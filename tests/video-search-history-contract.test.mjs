@@ -43,13 +43,18 @@ test("both search entries pass the shared history props through", () => {
     assert.match(source, /onClearSearchHistory=\{onClearVideoSearchHistory\}/, `${label} 要透传清空历史`);
     assert.match(source, /onSelectSearchHistory=\{onSelectVideoSearchHistory\}/, `${label} 要透传回填历史`);
   }
-  assert.match(appSource, /videoSearchHistory=\{videoSearchHistoryEntries\}/);
-  assert.match(appSource, /onClearVideoSearchHistory=\{clearVideoSearchHistory\}/);
-  assert.match(appSource, /onSelectVideoSearchHistory=\{startVideoSearch\}/);
+  // App 侧：搜索相关的十六项已经打包成一个 search 对象传进播放器顶栏与侧边搜索
+  // （审计文档 F-1 第 2 步：48 个 props 收敛到 33 个），所以这里断言的是对象里的字段。
+  assert.match(appSource, /history: videoSearchHistoryEntries,/);
+  assert.match(appSource, /onClearHistory: clearVideoSearchHistory,/);
+  assert.match(appSource, /onSelectHistory: startVideoSearch,/);
+  const focusRequestPassThroughs = appSource.match(
+    /onHandleFocusRequest: handleVideoSearchFocusRequest,|onHandleVideoSearchFocusRequest=\{handleVideoSearchFocusRequest\}/g,
+  )?.length;
   assert.equal(
-    appSource.match(/onHandleVideoSearchFocusRequest=\{handleVideoSearchFocusRequest\}/g)?.length,
+    focusRequestPassThroughs,
     2,
-    "首页浮层与播放器侧边搜索都要能归零聚焦请求",
+    "首页浮层与播放器侧边搜索都要能归零聚焦请求（播放器顶栏走打包后的 search 对象，另一处仍是平铺 prop）",
   );
   assert.match(appSource, /const handleVideoSearchFocusRequest = useCallback\(\(\) => \{\s*\n\s*setVideoSearchFocusToken\(0\);/);
 });

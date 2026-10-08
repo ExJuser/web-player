@@ -11,24 +11,38 @@ import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearch
 
 type VideoMetadataRow = readonly [string, string];
 
+/** 搜索相关的十六项：数据 + 回调一起打包，避免调用点铺四十多行。 */
+export type PlayerTopBarSearchProps = {
+  query: string;
+  page: number;
+  pageCount: number;
+  pageSize: number;
+  resultCount: number;
+  results: readonly VideoSearchResultViewModel[];
+  scope: VideoSearchScope;
+  /** 最近搜索过的关键词（最新在前）：首页浮层在没有关键词时展示它。 */
+  history: readonly VideoSearchHistoryEntry[];
+  /** 待处理的聚焦请求（0 表示没有）：命令面板 / AI 发起搜索后把焦点送回搜索框。 */
+  focusToken: number;
+  isPending: boolean;
+  onChange: (query: string) => void;
+  onClear: () => void;
+  onClearHistory: () => void;
+  onSelectHistory: (query: string) => void;
+  /** 聚焦请求已处理：父级据此把 token 归零。 */
+  onHandleFocusRequest: () => void;
+  onOpenResult: (videoId: string) => void;
+  onRequestPage: (page: number) => void;
+};
+
 type PlayerTopBarProps = {
   currentVideoId: string | null;
   /** 当前影片唯一一位演员的名字；没有演员或有多个演员时为空串（此时不提供复制入口）。 */
   currentVideoActorName: string;
   canShowExplore: boolean;
-  videoSearchQuery: string;
-  videoSearchPage: number;
-  videoSearchPageCount: number;
-  videoSearchPageSize: number;
-  videoSearchResultCount: number;
-  videoSearchResults: readonly VideoSearchResultViewModel[];
-  videoSearchScope: VideoSearchScope;
-  /** 最近搜索过的关键词（最新在前）：首页浮层在没有关键词时展示它。 */
-  videoSearchHistory: readonly VideoSearchHistoryEntry[];
-  /** 待处理的聚焦请求（0 表示没有）：命令面板 / AI 发起搜索后把焦点送回搜索框。 */
-  videoSearchFocusToken: number;
+  /** 搜索相关的十六项（数据 + 回调）打包：原先平铺在这里，调用点要铺四十多行。 */
+  search: PlayerTopBarSearchProps;
   isExploreViewVisible: boolean;
-  isVideoSearchPending: boolean;
   backgroundTasks: BackgroundTasksCardProps;
   isHomeViewVisible: boolean;
   isNonPlayerViewVisible: boolean;
@@ -44,16 +58,8 @@ type PlayerTopBarProps = {
   recommendationFeedTitle: string;
   onAddMediaLibrary: () => void;
   onThumbnailError: (videoId: string) => void;
-  onChangeVideoSearch: (query: string) => void;
-  onClearVideoSearch: () => void;
-  onClearVideoSearchHistory: () => void;
-  onSelectVideoSearchHistory: (query: string) => void;
-  /** 聚焦请求已处理：父级据此把 token 归零。 */
-  onHandleVideoSearchFocusRequest: () => void;
-  onOpenVideoSearchResult: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
   onCopyCurrentVideoActorName: () => void;
-  onRequestVideoSearchPage: (page: number) => void;
   onShowExplore: () => void;
   onShowFeed: () => void;
   onShowIdle: () => void;
@@ -71,17 +77,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     currentVideoId,
     currentVideoActorName,
     canShowExplore,
-    videoSearchQuery,
-    videoSearchPage,
-    videoSearchPageCount,
-    videoSearchPageSize,
-    videoSearchResultCount,
-    videoSearchResults,
-    videoSearchScope,
-    videoSearchHistory,
-    videoSearchFocusToken,
+    search,
     isExploreViewVisible,
-    isVideoSearchPending,
     backgroundTasks,
     isHomeViewVisible,
     isNonPlayerViewVisible,
@@ -97,15 +94,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     recommendationFeedTitle,
     onAddMediaLibrary,
     onThumbnailError,
-    onChangeVideoSearch,
-    onClearVideoSearch,
-    onClearVideoSearchHistory,
-    onSelectVideoSearchHistory,
-    onHandleVideoSearchFocusRequest,
-    onOpenVideoSearchResult,
     onCopyCurrentVideoAvid,
     onCopyCurrentVideoActorName,
-    onRequestVideoSearchPage,
     onShowExplore,
     onShowFeed,
     onShowIdle,
@@ -119,6 +109,27 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   },
   ref
 ) {
+  // 搜索相关的十六项从 search 里解构回原名：组件内部两百多行引用一个字都不用改，
+  // 收敛的收益落在调用点（App 那边四十多行 props 变成一段 search={{...}}）。
+  const {
+    query: videoSearchQuery,
+    page: videoSearchPage,
+    pageCount: videoSearchPageCount,
+    pageSize: videoSearchPageSize,
+    resultCount: videoSearchResultCount,
+    results: videoSearchResults,
+    scope: videoSearchScope,
+    history: videoSearchHistory,
+    focusToken: videoSearchFocusToken,
+    isPending: isVideoSearchPending,
+    onChange: onChangeVideoSearch,
+    onClear: onClearVideoSearch,
+    onClearHistory: onClearVideoSearchHistory,
+    onSelectHistory: onSelectVideoSearchHistory,
+    onHandleFocusRequest: onHandleVideoSearchFocusRequest,
+    onOpenResult: onOpenVideoSearchResult,
+    onRequestPage: onRequestVideoSearchPage,
+  } = search;
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
