@@ -149,7 +149,7 @@ F-1 剩余计划因此改为（按价值排序）：
 2. **F-1 第 3 步**：画面块抽 `PlayerStage`（`App.tsx` 里 `player-frame` 那个 `<div>`，约 216 行）。
 3. **F-3 最后 1 处**：`/api/highlights/analyze` 与处理任务端点，与任务控制器一起搬。
 4. `confirmDelete*` 控制器搬迁（纯逻辑与守卫都已就位）。
-5. **批次 4**（样式治理 + `check:styles` 盲区）、**批次 5**（命令总线与 a11y）、**批次 6**（工程化，含把
+5. **批次 4**（样式治理；`check:styles` 现已每次报告覆盖率：实测 23% 由 9 个 feature 模块管辖，`styles.css` 21305 行与 `responsive.css` 是盲区——先决定是继续拆模块文件还是给盲区加守卫，见 `460e8dc`）、**批次 5**（命令总线与 a11y）、**批次 6**（工程化，含把
    `tech-debt-guard-contract` 这类 indexOf 源码断言换成行为断言——本会话已顺手升级过两条）。
 6. 待产品定口径：`normalizeActorKey`（客户端 `src/actorNfoCore.mjs` 与服务端 `src/sqliteStorage.mjs`
    对空格/标点的处理不同）。
