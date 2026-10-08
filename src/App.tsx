@@ -2003,17 +2003,13 @@ export default function App() {
   }, [libraryMediaRootStatuses]);
   // 演员元数据逐视频缓存：大媒体库上每次收藏/标签变化都会触发全量重算
   // （2 万视频约 1 秒），缓存命中后同一依赖变化的遍历只需约 12ms。
+  // 失效口径按数据源**引用**比较（见 actorUtils 的 identity），
+  // 不再在渲染期维护自增版本号——那是渲染期副作用（审计文档 E-2）。
   const actorMetadataResolverRef = useRef(createVideoActorMetadataResolver());
-  const actorMetadataVersionRef = useRef(0);
-  const lastActorDataIdentityRef = useRef<readonly [unknown, unknown, unknown]>([null, null, null]);
-  if (
-    lastActorDataIdentityRef.current[0] !== actorProfiles
-    || lastActorDataIdentityRef.current[1] !== actorTagDefinitions
-    || lastActorDataIdentityRef.current[2] !== videoActorOverrides
-  ) {
-    lastActorDataIdentityRef.current = [actorProfiles, actorTagDefinitions, videoActorOverrides];
-    actorMetadataVersionRef.current += 1;
-  }
+  const actorMetadataIdentity = useMemo(
+    () => [actorProfiles, actorTagDefinitions, videoActorOverrides] as const,
+    [actorProfiles, actorTagDefinitions, videoActorOverrides],
+  );
 
   const resolveVideoActorMetadata = useCallback(
     (video: VideoItem) => actorMetadataResolverRef.current({
@@ -2022,9 +2018,9 @@ export default function App() {
       tagDefinitions: actorTagDefinitions,
       overrides: videoActorOverrides,
       tags: videoTags[video.id] ?? [],
-      versionKey: String(actorMetadataVersionRef.current),
+      identity: actorMetadataIdentity,
     }),
-    [actorProfiles, actorTagDefinitions, videoActorOverrides, videoTags],
+    [actorMetadataIdentity, actorProfiles, actorTagDefinitions, videoActorOverrides, videoTags],
   );
 
   const videoActorSearchMetadata = useMemo(() => {

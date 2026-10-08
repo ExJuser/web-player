@@ -25,22 +25,26 @@ export type VideoActorMetadata = {
 
 /**
  * 按 videoId 缓存的演员元数据解析器：大媒体库上每次"收藏切换/标签编辑"等都会
- * 触发全量重算，逐视频缓存（key 含输入版本）后只有真正变化的视频才重新解析。
+ * 触发全量重算，逐视频缓存（key 含输入身份）后只有真正变化的视频才重新解析。
  * 返回的 resolver 是状态ful 的，通常在组件内用 ref 持有一份。
+ *
+ * `identity` 是"解析结果会依赖的那些数据源"（演员档案 / 演员标签定义 / 逐影片覆盖），
+ * 按**引用**比较：以前调用方在渲染期维护一个自增的版本号传进来（渲染期副作用，
+ * StrictMode 与并发渲染下会重复自增），现在把身份本身交进来，调用方不需要再维护计数器。
  */
 export function createVideoActorMetadataResolver() {
-  const cache = new Map<string, { key: string; value: VideoActorMetadata }>();
+  const cache = new Map<string, { identity: readonly unknown[]; tagsKey: string; value: VideoActorMetadata }>();
   return function resolveVideoActorMetadata(input: {
     video: VideoItem;
     profiles: ActorProfileStore;
     tagDefinitions: ActorTagDefinitionStore;
     overrides: VideoActorOverrideStore;
     tags: string[];
-    versionKey: string;
+    identity: readonly unknown[];
   }): VideoActorMetadata {
-    const key = `${input.video.id}\u0000${input.versionKey}\u0000${input.tags.join("\u0000")}`;
+    const tagsKey = input.tags.join("\u0000");
     const cached = cache.get(input.video.id);
-    if (cached && cached.key === key) return cached.value;
+    if (cached && cached.tagsKey === tagsKey && isSameIdentity(cached.identity, input.identity)) return cached.value;
     const resolved = resolveVideoActors({
       video: input.video,
       profiles: input.profiles,
@@ -53,9 +57,15 @@ export function createVideoActorMetadataResolver() {
       names: profiles.map((profile) => profile.name),
       aliases: profiles.flatMap((profile) => profile.aliases.map((alias) => alias.label)),
     };
-    cache.set(input.video.id, { key, value });
+    cache.set(input.video.id, { identity: input.identity, tagsKey, value });
     return value;
   };
+}
+
+/** 数据源逐个按引用比较：任一换了引用就要让缓存失效。 */
+function isSameIdentity(previous: readonly unknown[], next: readonly unknown[]) {
+  if (previous.length !== next.length) return false;
+  return previous.every((value, index) => value === next[index]);
 }
 
 export type ActorVideoEntry = {

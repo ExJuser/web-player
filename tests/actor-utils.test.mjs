@@ -112,12 +112,13 @@ test("media scan cache preserves optional nfo actor hints and accepts old videos
   assert.equal(storage.parseCachedMediaRootScan(JSON.stringify(base)).videos[0].actorHints, undefined);
 });
 
-test("video actor metadata resolver caches per version and recomputes on version change", () => {
+test("video actor metadata resolver caches per identity and recomputes when a source changes", () => {
   const profiles = { actor1: { id: "actor1", name: "演员甲", aliases: [], updatedAt: 1 } };
   const tagDefinitions = { "演员甲": { key: "演员甲", label: "演员甲", updatedAt: 1 } };
   const overrides = {};
   const resolver = actors.createVideoActorMetadataResolver();
   const target = video("v1", { size: 1, lastModified: 1 });
+  const identity = [profiles, tagDefinitions, overrides];
 
   const first = resolver({
     video: target,
@@ -125,20 +126,35 @@ test("video actor metadata resolver caches per version and recomputes on version
     tagDefinitions,
     overrides,
     tags: ["演员甲"],
-    versionKey: "1",
+    identity,
   });
   assert.deepEqual(first.names, ["演员甲"]);
 
-  // 相同版本与输入：命中缓存，返回同一对象引用
+  // 同一份数据源与标签：命中缓存，返回同一对象引用
   const second = resolver({
     video: target,
     profiles,
     tagDefinitions,
     overrides,
     tags: ["演员甲"],
-    versionKey: "1",
+    identity,
   });
   assert.equal(second, first);
+
+  // 标签不变、只有数据源换了引用：必须重算。
+  // （这条断言紧跟在缓存命中之后：中间夹一次标签变化的话，标签键已经失效，
+  //   即使身份比较写坏也能"碰巧"通过——drift check 就是这么发现漏测的。）
+  const renamedProfiles = { "演员甲": { id: "演员甲", name: "演员乙", aliases: [{ key: "演员甲", label: "演员甲" }], updatedAt: 2 } };
+  const withRenamedProfiles = resolver({
+    video: target,
+    profiles: renamedProfiles,
+    tagDefinitions,
+    overrides,
+    tags: ["演员甲"],
+    identity: [renamedProfiles, tagDefinitions, overrides],
+  });
+  assert.deepEqual(withRenamedProfiles.names, ["演员乙"]);
+  assert.notEqual(withRenamedProfiles, second);
 
   // 标签变化：重新解析
   const withTagChange = resolver({
@@ -147,20 +163,32 @@ test("video actor metadata resolver caches per version and recomputes on version
     tagDefinitions,
     overrides,
     tags: [],
-    versionKey: "1",
+    identity,
   });
   assert.deepEqual(withTagChange.names, []);
   assert.notEqual(withTagChange, first);
 
-  // 版本变化（演员改名）：同一标签通过别名仍解析到该演员，但返回新名字
-  const updatedProfiles = { "演员甲": { id: "演员甲", name: "演员乙", aliases: [{ key: "演员甲", label: "演员甲" }], updatedAt: 2 } };
-  const withVersionChange = resolver({
+  // 数据源长度不同也不能误判成"同一份"（调用方少传一个数据源时必须重算）
+  const shorterIdentity = resolver({
     video: target,
-    profiles: updatedProfiles,
+    profiles,
+    tagDefinitions,
+    overrides,
+    tags: [],
+    identity: [profiles],
+  });
+  assert.deepEqual(shorterIdentity.names, []);
+  assert.notEqual(shorterIdentity, withTagChange);
+
+  // 换回原数据源与原标签：缓存里存的是最后一次的身份，必须重新解析回原结果
+  const backToOriginal = resolver({
+    video: target,
+    profiles,
     tagDefinitions,
     overrides,
     tags: ["演员甲"],
-    versionKey: "2",
+    identity,
   });
-  assert.deepEqual(withVersionChange.names, ["演员乙"]);
+  assert.deepEqual(backToOriginal.names, ["演员甲"]);
+  assert.notEqual(backToOriginal, withTagChange);
 });
