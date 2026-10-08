@@ -35,6 +35,13 @@ export type CommandRegistryContext = {
   currentVideoActorName: string;
   isCurrentVideoFavorite: boolean;
   isAiConfigured: boolean;
+  /**
+   * AI 正在生成（总结/问答/回顾）。
+   * 生成中同一端点不能再入一次（两轮流会往同一个 state 拼答案），但"取消生成"必须可用。
+   */
+  isAiLoading: boolean;
+  /** 取消当前 AI 生成；返回是否真的取消掉了。 */
+  cancelAiGeneration: () => boolean;
   isPrivacyMode: boolean;
   /** 画面是否正在画中画小窗里（定制小窗与浏览器原生小窗都算），用于把"画中画"命令改写成"退出画中画"。 */
   isPictureInPicture: boolean;
@@ -254,6 +261,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     currentVideoLabel,
     isCurrentVideoFavorite,
     isAiConfigured,
+    isAiLoading,
     isPrivacyMode,
     isPictureInPicture,
     isDocumentPictureInPicture,
@@ -287,6 +295,8 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   const commands: AppCommand[] = [];
   const videoDisabled = activeView === "idle" ? "挂机中请使用挂机控制命令" : hasCurrentVideo ? undefined : needsVideoReason;
   const videoHint = hasCurrentVideo && currentVideoLabel ? currentVideoLabel : undefined;
+  /** AI 生成进行中：同一端点不能重入，但取消入口必须可用。 */
+  const aiBusyReason = "AI 正在生成，请先等待或取消当前生成";
   const photoViewerDisabled = activeView === "photoViewer" && hasSelectedPhotoAlbum ? undefined : "先打开一本图集";
 
   const add = (command: AppCommand) => {
@@ -732,7 +742,10 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: "生成字幕总结",
     group: "字幕与 AI",
     keywords: ["summary", "zongjie", "ai"],
-    disabledReason: (hasSelectedSubtitle ? undefined : needsSubtitleReason) ?? (isAiConfigured ? undefined : needsAiReason),
+    // 已经在生成时不能再起一轮：两轮流一起追加 delta 会拼出前后不接的答案（审计文档 T-2）。
+    disabledReason: (isAiLoading ? aiBusyReason : undefined)
+      ?? (hasSelectedSubtitle ? undefined : needsSubtitleReason)
+      ?? (isAiConfigured ? undefined : needsAiReason),
     run: () => context.loadSubtitleSummary(),
   });
   add({
@@ -740,7 +753,9 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: "基于字幕提问",
     group: "字幕与 AI",
     keywords: ["ask", "question", "tiwen", "ai"],
-    disabledReason: (hasSelectedSubtitle ? undefined : needsSubtitleReason) ?? (isAiConfigured ? undefined : needsAiReason),
+    disabledReason: (isAiLoading ? aiBusyReason : undefined)
+      ?? (hasSelectedSubtitle ? undefined : needsSubtitleReason)
+      ?? (isAiConfigured ? undefined : needsAiReason),
     run: () => context.askSubtitleQuestion(),
   });
   add({
@@ -748,8 +763,19 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: "无剧透回顾",
     group: "字幕与 AI",
     keywords: ["recap", "huigu", "ai"],
-    disabledReason: (hasSelectedSubtitle ? undefined : needsSubtitleReason) ?? (isAiConfigured ? undefined : needsAiReason),
+    disabledReason: (isAiLoading ? aiBusyReason : undefined)
+      ?? (hasSelectedSubtitle ? undefined : needsSubtitleReason)
+      ?? (isAiConfigured ? undefined : needsAiReason),
     run: () => context.loadProgressRecap(),
+  });
+  add({
+    id: "player.ai.cancel",
+    title: "取消 AI 生成",
+    group: "字幕与 AI",
+    keywords: ["cancel", "quxiao", "ai", "tingzhi"],
+    // 长任务必须有退出通道，而且要同时能被命令面板/AI 意图触达（AGENTS「长任务与状态自检」）。
+    disabledReason: isAiLoading ? undefined : "当前没有正在生成的 AI 结果",
+    run: () => { context.cancelAiGeneration(); },
   });
 
   // —— 系统 ——

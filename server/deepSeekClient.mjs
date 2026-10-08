@@ -21,6 +21,8 @@ export async function callDeepSeek(env, messages, options = {}) {
       "Content-Type": "application/json",
       Authorization: `Bearer ${env.DEEPSEEK_API_KEY}`,
     },
+    // 页面关掉/点了取消就 abort：以前请求照跑到结束，token 白烧（审计文档 T-2）。
+    ...(options.signal ? { signal: options.signal } : {}),
     body: JSON.stringify({
       model: env.DEEPSEEK_MODEL || "deepseek-chat",
       temperature: 0.3,
@@ -46,6 +48,7 @@ export async function streamDeepSeek(env, messages, onDelta, options = {}) {
       "Content-Type": "application/json",
       Authorization: `Bearer ${env.DEEPSEEK_API_KEY}`,
     },
+    ...(options.signal ? { signal: options.signal } : {}),
     body: JSON.stringify({
       model: env.DEEPSEEK_MODEL || "deepseek-chat",
       temperature: 0.3,

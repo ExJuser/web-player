@@ -802,8 +802,31 @@ async function streamCreateCompatibleMedia(config, payload, request, response) {
   }
 }
 
+/**
+ * AI 流式请求的中断口：页面关掉、切走、或用户点"取消"时客户端会断开 NDJSON 连接，
+ * 必须把正在跑的 DeepSeek 调用一起 abort——以前服务端会照跑到结束，token 白烧。
+ */
+function createAiStreamAbort(response) {
+  const controller = new AbortController();
+  let finished = false;
+  response.on("close", () => {
+    if (!finished) controller.abort();
+  });
+  return {
+    signal: controller.signal,
+    /** 正常收尾：此后 response 的 close 不再当成"客户端主动断开"。 */
+    close() { finished = true; },
+  };
+}
+
+/** 客户端主动断开不是"生成失败"：这条错误不该写回客户端，也不该进日志当故障。 */
+function isAiStreamAborted(error) {
+  return error?.name === "AbortError" || error?.code === "ABORT_ERR";
+}
+
 async function streamSubtitleSummary(env, payload, response) {
   sendNdjson(response, 200);
+  const abort = createAiStreamAbort(response);
   try {
     const subtitleText = typeof payload?.subtitleText === "string" ? payload.subtitleText.trim() : "";
     if (!subtitleText) throw new Error("Subtitle text is required.");
@@ -814,6 +837,7 @@ async function streamSubtitleSummary(env, payload, response) {
     const chunks = chunkText(subtitleText);
     const parts = [];
     for (let index = 0; index < chunks.length; index += 1) {
+      if (abort.signal.aborted) throw new DOMException("Aborted", "AbortError");
       if (chunks.length > 1) {
         writeStreamEvent(response, { type: "message", text: `正在分析第 ${index + 1}/${chunks.length} 段字幕...` });
       }
@@ -821,7 +845,7 @@ async function streamSubtitleSummary(env, payload, response) {
         await callDeepSeek(env, [
           { role: "system", content: "你是一个视频字幕分析助手。只根据字幕内容总结，不要编造。输出简洁中文，控制在 80-120 字。" },
           { role: "user", content: `视频：${payload?.videoName || "未命名"}\n\n请概括这段字幕的关键事件、人物关系和情绪变化：\n\n${chunks[index]}` },
-        ]),
+        ], { signal: abort.signal }),
       );
     }
 
@@ -841,19 +865,23 @@ async function streamSubtitleSummary(env, payload, response) {
     let summary = "";
     summary = await streamDeepSeek(env, messages, (delta) => {
       writeStreamEvent(response, { type: "delta", text: delta });
-    });
+    }, { signal: abort.signal });
     const result = { summary, updatedAt: Date.now() };
     await writeJsonFile(cachePath, result);
     writeStreamEvent(response, { type: "done" });
   } catch (error) {
-    writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "Failed to summarize subtitles." });
+    if (!isAiStreamAborted(error)) {
+      writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "Failed to summarize subtitles." });
+    }
   } finally {
+    abort.close();
     response.end();
   }
 }
 
 async function streamSubtitleAnswer(env, payload, response) {
   sendNdjson(response, 200);
+  const abort = createAiStreamAbort(response);
   try {
     const question = typeof payload?.question === "string" ? payload.question.trim() : "";
     const chunks = Array.isArray(payload?.chunks) ? payload.chunks : [];
@@ -879,19 +907,24 @@ async function streamSubtitleAnswer(env, payload, response) {
       (delta) => {
         writeStreamEvent(response, { type: "delta", text: delta });
       },
+      { signal: abort.signal },
     );
     const result = { answer, updatedAt: Date.now() };
     await writeJsonFile(cachePath, result);
     writeStreamEvent(response, { type: "done" });
   } catch (error) {
-    writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "Failed to answer subtitle question." });
+    if (!isAiStreamAborted(error)) {
+      writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "Failed to answer subtitle question." });
+    }
   } finally {
+    abort.close();
     response.end();
   }
 }
 
 async function streamProgressRecap(env, payload, response) {
   sendNdjson(response, 200);
+  const abort = createAiStreamAbort(response);
   try {
     const viewedText = typeof payload?.viewedText === "string" ? payload.viewedText.trim() : "";
     const currentTime = Number(payload?.currentTime);
@@ -921,13 +954,17 @@ async function streamProgressRecap(env, payload, response) {
       (delta) => {
         writeStreamEvent(response, { type: "delta", text: delta });
       },
+      { signal: abort.signal },
     );
     const result = { recap, updatedAt: Date.now() };
     await writeJsonFile(cachePath, result);
     writeStreamEvent(response, { type: "done" });
   } catch (error) {
-    writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "Failed to generate progress recap." });
+    if (!isAiStreamAborted(error)) {
+      writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "Failed to generate progress recap." });
+    }
   } finally {
+    abort.close();
     response.end();
   }
 }

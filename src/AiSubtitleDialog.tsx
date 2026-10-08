@@ -22,6 +22,8 @@ type AiSubtitleDialogProps = {
   onLoadSummary: () => void;
   onAskQuestion: () => void;
   onLoadRecap: () => void;
+  /** 取消正在进行的生成：长任务必须有退出通道，不能只有"处理中..."。 */
+  onCancel: () => void;
   formatTime: (seconds: number) => string;
 };
 
@@ -43,6 +45,7 @@ export function AiSubtitleDialog({
   onLoadSummary,
   onAskQuestion,
   onLoadRecap,
+  onCancel,
   formatTime,
 }: AiSubtitleDialogProps) {
   const { currentTime } = usePlaybackSnapshot(playbackRuntime);
@@ -114,7 +117,12 @@ export function AiSubtitleDialog({
             <div className="ai-output">{subtitleAnswer || aiMessage || "回答会显示在这里。"}</div>
           </form>
         )}
-        {isAiLoading ? <div className="ai-loading">处理中...</div> : null}
+        {isAiLoading ? (
+          <div className="ai-loading">
+            <span>处理中...</span>
+            <button className="secondary-button" type="button" onClick={onCancel}>取消生成</button>
+          </div>
+        ) : null}
     </ModalDialog>
   );
 }

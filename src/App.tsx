@@ -7013,6 +7013,7 @@ export default function App() {
 
   const {
     askSubtitleQuestion,
+    cancelAiGeneration,
     loadProgressRecap,
     loadSubtitleSummary,
   } = useAiSubtitleController({
@@ -8354,6 +8355,8 @@ export default function App() {
     currentVideoActorName,
     isCurrentVideoFavorite: Boolean(currentVideo && favoriteVideoIds.has(currentVideo.id)),
     isAiConfigured: Boolean(localConfig?.ai.configured),
+    isAiLoading,
+    cancelAiGeneration,
     isPrivacyMode,
     isPictureInPicture,
     isDocumentPictureInPicture: isDocumentPictureInPictureOpen,
@@ -9969,6 +9972,7 @@ export default function App() {
       onLoadSummary={() => void loadSubtitleSummary()}
       onAskQuestion={() => void askSubtitleQuestion()}
       onLoadRecap={() => void loadProgressRecap()}
+      onCancel={cancelAiGeneration}
       formatTime={formatTime}
     />
     <ShortcutDialog

@@ -32,6 +32,8 @@ function createHarness(overrides = {}) {
     currentVideoActorName: "",
     isCurrentVideoFavorite: false,
     isAiConfigured: false,
+    isAiLoading: false,
+    cancelAiGeneration: record("cancelAiGeneration"),
     isPrivacyMode: false,
     isPictureInPicture: false,
     isCinemaMode: false,
@@ -334,6 +336,24 @@ test("capability guards explain why a command is unavailable", () => {
   assert.match(byId.get("player.task.retry").disabledReason, /重试只在本次会话内有效/);
   // 缩略图失败项也要能查出来并重试：没有失败项时给原因，不藏条目。
   assert.equal(byId.get("player.thumbnail.retry").disabledReason, "当前没有生成失败的缩略图");
+  // AI 生成中不能重入（两轮流会往同一个 state 拼答案），但取消入口必须可用。
+  assert.equal(byId.get("player.ai.cancel").disabledReason, "当前没有正在生成的 AI 结果");
+  const aiBusy = new Map(createAppCommands(createHarness({
+    isAiConfigured: true,
+    hasSelectedSubtitle: true,
+    isAiLoading: true,
+  }).context).map((command) => [command.id, command]));
+  assert.match(aiBusy.get("player.ai.summary").disabledReason, /AI 正在生成/);
+  assert.match(aiBusy.get("player.ai.ask").disabledReason, /AI 正在生成/);
+  assert.match(aiBusy.get("player.ai.recap").disabledReason, /AI 正在生成/);
+  assert.equal(aiBusy.get("player.ai.cancel").disabledReason, undefined);
+  const aiIdle = new Map(createAppCommands(createHarness({
+    isAiConfigured: true,
+    hasSelectedSubtitle: true,
+    isAiLoading: false,
+  }).context).map((command) => [command.id, command]));
+  assert.equal(aiIdle.get("player.ai.summary").disabledReason, undefined);
+  assert.equal(aiIdle.get("player.ai.cancel").disabledReason, "当前没有正在生成的 AI 结果");
   assert.equal(byId.get("player.cinema").disabledReason, undefined);
   assert.equal(byId.get("system.duplicate").disabledReason, "当前媒体库视频不足 2 个");
   assert.equal(byId.get("photos.random").disabledReason, "当前没有可打开的图集");
