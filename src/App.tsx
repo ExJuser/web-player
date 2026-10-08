@@ -102,7 +102,6 @@ import { hasUnfinishedMediaProcessingTasks, isActiveMediaProcessingTask, isQueue
 import { isMediaProcessingTaskRowState } from "./mediaProcessingTaskSyncPlan";
 import {
   controlRecommendationAnalysis as controlRecommendationAnalysisApi,
-  loadRecommendationBlocks,
   loadRecommendationFeedStatus,
   restoreRecommendationBlock,
   retryRecommendationFailures,
@@ -1152,11 +1151,6 @@ export default function App() {
    * 这里保留当前被屏蔽的标签，既给就地"撤销"，也在刷片页提供集中管理入口。
    */
   const [blockedRecommendationTags, setBlockedRecommendationTags] = useState<string[]>([]);
-  const refreshRecommendationBlocks = useCallback(() => {
-    void loadRecommendationBlocks()
-      .then((blocks) => setBlockedRecommendationTags(blocks.tags))
-      .catch(() => undefined);
-  }, []);
   const restoreBlockedTags = useCallback((tags: string[]) => {
     const clean = Array.from(new Set(tags.filter(Boolean)));
     if (!clean.length) return;
@@ -3224,26 +3218,6 @@ export default function App() {
     previousPhotoAlbumPageSizeRef.current = photoAlbumPageSize;
     setPhotoAlbumPage(Math.floor(previousPageStart / photoAlbumPageSize) + 1);
   }, [photoAlbumPage, photoAlbumPageSize]);
-  const findMatchedSubtitleForVideo = useCallback(
-    (video: VideoItem) => {
-      let matchedSubtitle: SubtitleItem | null = null;
-      let matchedPriority = Number.POSITIVE_INFINITY;
-      subtitles.forEach((subtitle) => {
-        if (subtitle.isManual) return;
-        const hasCompatibleRoot = subtitle.mediaRootId === undefined || subtitle.mediaRootId === video.mediaRootId;
-        const pathPriority = hasCompatibleRoot
-          ? getSubtitlePathMatchPriority(video.relativePath, subtitle.relativePath)
-          : null;
-        const priority = pathPriority ?? (subtitle.videoId === video.id ? 2 : null);
-        if (priority !== null && priority < matchedPriority) {
-          matchedSubtitle = subtitle;
-          matchedPriority = priority;
-        }
-      });
-      return matchedSubtitle;
-    },
-    [subtitles],
-  );
   const currentVideoSubtitles = useMemo(() => {
     if (!currentVideo) return [];
     return subtitles
@@ -3819,25 +3793,6 @@ export default function App() {
       }
     });
   }, []);
-
-  const clearLoadedMedia = useCallback(() => {
-    cancelAutoNextPrompt();
-    activeVideoElement()?.pause();
-    revokeVideoUrls(videosRef.current);
-    subtitlesRef.current.forEach((subtitle) => {
-      revokeObjectUrl(subtitle.url);
-    });
-    videosRef.current = [];
-    subtitlesRef.current = [];
-    setVideos([]);
-    setSubtitles([]);
-    setCurrentVideoId(null);
-    updateSelectedSubtitleId("off");
-    setCurrentTime(0);
-    setDuration(0);
-    setIsPlaying(false);
-    setVideoSearchQuery("");
-  }, [cancelAutoNextPrompt, revokeVideoUrls, updateSelectedSubtitleId]);
 
   const importLegacyStoreForScannedRoot = useCallback(
     async (root: LocalMediaRoot, rootVideos: ScannedServerVideo[], baseStore: PlayerDataStore) => {

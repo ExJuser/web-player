@@ -30,12 +30,6 @@ export async function ensureDirectoryReadPermission(directory: FileSystemDirecto
   return nextPermission !== "denied";
 }
 
-export async function hasDirectoryReadPermission(directory: FileSystemDirectoryHandle) {
-  const descriptor = { mode: "read" as const };
-  const currentPermission = await directory.queryPermission?.(descriptor);
-  return currentPermission === undefined || currentPermission === "granted";
-}
-
 export async function resolveBrowserVideoParentDirectory(rootDirectory: FileSystemDirectoryHandle, relativePath: string) {
   const parts = relativePath.replace(/\\/g, "/").split("/").filter(Boolean);
   let directory = rootDirectory;

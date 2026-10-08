@@ -58,11 +58,3 @@ export function hasBackgroundTasksCardContent(tasks: BackgroundTaskPresence): bo
     || tasks.downloadMonitorStatus === "error",
   );
 }
-
-/**
- * 库外文件清理在后台任务里的唯一门槛：只有"运行中/已暂停"才出行。
- * 已完成的结果留在清理页的结果面板里——用户可能已经看过，再挂一行只会让后台任务越来越长。
- */
-export function cleanupBackgroundTaskRowCount(status: string | undefined): number {
-  return status === "running" || status === "paused" ? 1 : 0;
-}

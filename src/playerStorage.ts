@@ -1668,13 +1668,6 @@ export async function readPhotoAlbumFolderHandle() {
   )) ?? null;
 }
 
-export async function writePhotoAlbumFolderHandle(directory: FileSystemDirectoryHandle) {
-  if (!("indexedDB" in window)) return;
-  await runObjectStoreRequest<IDBValidKey>(RECENT_FOLDER_STORE_NAME, "readwrite", (store) =>
-    store.put(directory, PHOTO_ALBUM_FOLDER_KEY),
-  );
-}
-
 export async function clearPhotoAlbumFolderHandle() {
   if (!("indexedDB" in window)) return;
   await runObjectStoreRequest<undefined>(RECENT_FOLDER_STORE_NAME, "readwrite", (store) =>
@@ -1729,14 +1722,6 @@ export async function readPhotoAlbumLibraryRoots(): Promise<PhotoAlbumLibraryRoo
   await writePhotoAlbumLibraryRoots([migratedRoot]);
   await clearPhotoAlbumFolderHandle();
   return [migratedRoot];
-}
-
-export async function clearPhotoAlbumLibraryRoots() {
-  if (!("indexedDB" in window)) return;
-  await runObjectStoreRequest<undefined>(RECENT_FOLDER_STORE_NAME, "readwrite", (store) =>
-    store.delete(PHOTO_ALBUM_FOLDERS_KEY),
-  );
-  await clearPhotoAlbumFolderHandle();
 }
 
 export async function hasDirectoryWritePermission(directory: FileSystemDirectoryHandle) {

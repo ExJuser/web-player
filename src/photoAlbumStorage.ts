@@ -517,14 +517,6 @@ export async function saveCachedPhotoAlbumScan(scan: CachedPhotoAlbumScan) {
   if (!response.ok) throw new Error(await readApiError(response));
 }
 
-export async function clearCachedPhotoAlbumScan() {
-  const response = await fetch("/api/photo-albums/scan-cache", {
-    method: "DELETE",
-    headers: { Accept: "application/json" },
-  });
-  if (!response.ok) throw new Error(await readApiError(response));
-}
-
 export async function savePhotoAlbumProgress(albumId: string, progress: PhotoAlbumProgress) {
   const response = await fetch(`/api/photo-albums/progress/${encodeURIComponent(albumId)}`, {
     method: "PUT",

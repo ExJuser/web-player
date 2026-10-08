@@ -134,17 +134,6 @@ export function retryRecommendationFailures() {
   return fetchLocalJson<{ ok: true; cleared: number }>("/api/recommendations/retry-failed", { method: "POST" });
 }
 
-export type RecommendationBlockedState = {
-  /** 标签级全局黑名单（"不感兴趣：这类标签"写入 settings 的那一份）。 */
-  tags: string[];
-  videoIds: string[];
-};
-
-/** 当前被"不感兴趣"屏蔽掉的标签与影片。 */
-export function loadRecommendationBlocks() {
-  return fetchLocalJson<RecommendationBlockedState>("/api/recommendations/blocks");
-}
-
 /** 撤销屏蔽：按标签或按影片恢复。 */
 export function restoreRecommendationBlock(payload: { tags?: string[]; videoId?: string }) {
   return fetchLocalJson<{ ok: true; restoredTags: string[]; restoredVideoId: string | null }>(

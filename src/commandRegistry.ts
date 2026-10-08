@@ -920,10 +920,6 @@ export function getRunnableCommands(commands: AppCommand[]) {
   return commands.filter((command) => !command.disabledReason);
 }
 
-export function getCommandIds(commands: AppCommand[]) {
-  return commands.map((command) => command.id);
-}
-
 export function assertUniqueCommandIds(commands: AppCommand[]) {
   const seen = new Set<string>();
   const duplicates: string[] = [];

@@ -121,21 +121,6 @@ export type AppTaskKind =
   | "highlight-analysis"
   | "mosaic";
 
-export type AppTask = {
-  id: string;
-  kind: AppTaskKind;
-  title: string;
-  status: string;
-  state: "pending" | "running" | "cancelling" | "completed" | "failed" | "cancelled";
-  progress: number;
-  startedAt: number;
-  completedAt?: number;
-  error?: string | null;
-  result?: unknown;
-  canCancel?: boolean;
-  canRetry?: boolean;
-};
-
 type MediaProcessingTaskSnapshotBase = {
   id: string;
   videoName: string;

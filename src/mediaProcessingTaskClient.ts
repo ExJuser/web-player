@@ -75,20 +75,6 @@ export function mergeMediaProcessingTaskState(
   return current.map((candidate, candidateIndex) => (candidateIndex === index ? next : candidate));
 }
 
-/**
- * 把远端队列映射成本地状态。
- * 同一行不变时复用旧对象：空闲嗅探每 5 秒一次，每次都新建对象会让整张后台任务卡片白重渲染。
- */
-export function toMediaProcessingTaskStates(
-  tasks: MediaProcessingTaskSnapshot[],
-  current: MediaProcessingTaskState[],
-): MediaProcessingTaskState[] {
-  return tasks.map((task) => {
-    const previous = current.find((candidate) => candidate.id === task.id) ?? null;
-    return { ...toMediaProcessingTaskState(task, previous), isConnectionLost: false };
-  });
-}
-
 export function resolveMediaProcessingTaskAction(
   task: MediaProcessingTaskSnapshot | null,
   current: MediaProcessingTaskState | null,

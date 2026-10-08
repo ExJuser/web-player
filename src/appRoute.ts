@@ -108,9 +108,6 @@ export function serializeAppRoute(route: AppRoute) {
   }
 }
 
-export type ActorRoute = Extract<ExploreRoute, { section: "actors" }>;
-export type CreativeRoute = Extract<ExploreRoute, { section: "creative" }>;
-
 export function activeViewForRoute(route: AppRoute): ActiveView {
   switch (route.kind) {
     case "home":

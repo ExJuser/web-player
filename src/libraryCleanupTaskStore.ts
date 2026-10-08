@@ -60,15 +60,6 @@ export function resetCleanupTask() {
   emit();
 }
 
-/** 任务结束（完成/失败）后保留结果，直到用户开始下一次清理或手动清空。 */
-export function hasActiveCleanupTask(current: CleanupTaskSnapshot = snapshot): boolean {
-  return current.phase === "preparing" || current.phase === "running" || current.phase === "paused";
-}
-
-export function hasCleanupTaskContent(current: CleanupTaskSnapshot = snapshot): boolean {
-  return current.phase !== "idle";
-}
-
 /**
  * 清理页注册给 App 的"当前状态 + 动作"。
  *
