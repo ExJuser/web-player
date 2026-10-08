@@ -86,6 +86,14 @@ import { useShortcutSettings } from "./useShortcutSettings";
 import { useThumbnailQueueController, type ThumbnailQueueUpdate } from "./useThumbnailQueueController";
 import type { ThumbnailQueueProgress } from "./thumbnailQueuePlan";
 import { updateVideoInList } from "./videoListUpdates";
+import {
+  isSameAdaptivePlayerColumns,
+  parseCssNumber,
+  playlistResizeDefaultWidth,
+  playlistResizeMinWidth,
+  resolveAdaptivePlayerColumns,
+  resolvePlaylistMaxWidth,
+} from "./playerLayout";
 import { useTimelinePreviewController } from "./useTimelinePreviewController";
 import { usePlayerToolActions } from "./usePlayerToolActions";
 import { usePictureInPictureState } from "./usePictureInPictureState";
@@ -525,10 +533,8 @@ const PhotoViewerSection = lazy(() =>
 const RecommendationFeedSection = lazy(() =>
   loadRecommendationFeed().then((module) => ({ default: module.RecommendationFeedSection })));
 
-const playlistResizeMinWidth = 400;
-const playlistResizeDefaultWidth = 460;
-const playlistResizeMaxWidth = 560;
-const playlistAutoFitMinWidth = 280;
+// 侧边列表宽度的口径统一在 playerLayout.ts（自适应分配与手动拖拽共用一份）。
+
 const serverPhotoAlbumCacheRootId = "server-photo-albums";
 const homeFavoriteBatchSize = 10;
 
@@ -3381,15 +3387,12 @@ export default function App() {
 
     const shellRect = shell.getBoundingClientRect();
     const shellStyles = window.getComputedStyle(shell);
-    const paddingLeft = Number.parseFloat(shellStyles.paddingLeft) || 0;
-    const paddingRight = Number.parseFloat(shellStyles.paddingRight) || 0;
-    const gap = Number.parseFloat(shellStyles.columnGap) || 12;
-    const minPlayerWidth = 420;
+    const paddingLeft = parseCssNumber(shellStyles.paddingLeft, 0);
+    const paddingRight = parseCssNumber(shellStyles.paddingRight, 0);
+    const columnGap = parseCssNumber(shellStyles.columnGap, 12);
     const availableWidth = shell.clientWidth - paddingLeft - paddingRight;
-    const maxWidth = Math.max(
-      playlistResizeMinWidth,
-      Math.min(playlistResizeMaxWidth, availableWidth - gap - minPlayerWidth),
-    );
+    // 与自适应分配共用同一份上限口径（以前两处各写一遍，兜底值还不一样）。
+    const maxWidth = resolvePlaylistMaxWidth({ availableWidth, columnGap });
     const pointerWidth = shellRect.right - clientX - paddingRight;
     setPlaylistWidthOverride(Math.round(clamp(pointerWidth, playlistResizeMinWidth, maxWidth)));
   }, []);
@@ -5908,69 +5911,44 @@ export default function App() {
       const shell = appShellRef.current;
       const playerColumn = playerColumnRef.current;
       const frame = playerRef.current;
-      if (!shell || !playerColumn || !frame || window.innerWidth <= 980) {
+      if (!shell || !playerColumn || !frame) {
         setAdaptiveColumns(null);
         return;
       }
 
       const shellStyles = window.getComputedStyle(shell);
-      const gap = Number.parseFloat(shellStyles.columnGap) || 16;
+      const columnGap = parseCssNumber(shellStyles.columnGap, 12);
       const paddingX =
-        (Number.parseFloat(shellStyles.paddingLeft) || 0) +
-        (Number.parseFloat(shellStyles.paddingRight) || 0);
+        parseCssNumber(shellStyles.paddingLeft, 0) + parseCssNumber(shellStyles.paddingRight, 0);
       const availableWidth = shell.clientWidth - paddingX;
       const playerColumnStyles = window.getComputedStyle(playerColumn);
-      const playerColumnGap = Number.parseFloat(playerColumnStyles.rowGap) || 14;
+      const playerColumnGap = parseCssNumber(playerColumnStyles.rowGap, 14);
       const topBarHeight = topBarRef.current?.getBoundingClientRect().height ?? 0;
-      const controlsHeight = 0;
       const frameStyles = window.getComputedStyle(frame);
-      const frameBorderX =
-        (Number.parseFloat(frameStyles.borderLeftWidth) || 0) + (Number.parseFloat(frameStyles.borderRightWidth) || 0);
-      const frameBorderY =
-        (Number.parseFloat(frameStyles.borderTopWidth) || 0) + (Number.parseFloat(frameStyles.borderBottomWidth) || 0);
-      const maxFrameHeight = Math.max(240, Math.floor(playerColumn.clientHeight - topBarHeight - playerColumnGap));
-      const maxVideoHeight = Math.max(180, Math.floor(maxFrameHeight - controlsHeight - frameBorderY));
-      const minPlayerWidth = 420;
-      const minPlaylistWidth = playlistWidthOverride == null ? playlistAutoFitMinWidth : playlistResizeMinWidth;
-      const sourceVideoAspectRatio = Number.isFinite(videoAspectRatio) && videoAspectRatio > 0 ? videoAspectRatio : 16 / 9;
-      const activeVideoAspectRatio = isVideoSideways ? 1 / sourceVideoAspectRatio : sourceVideoAspectRatio;
-      const maxVideoWidth = Math.max(1, Math.floor(availableWidth - gap - minPlaylistWidth - frameBorderX));
-      let videoHeight = maxVideoHeight;
-      let videoWidth = Math.round(videoHeight * activeVideoAspectRatio);
-      if (videoWidth > maxVideoWidth) {
-        videoWidth = maxVideoWidth;
-        videoHeight = Math.round(videoWidth / activeVideoAspectRatio);
-      }
-      const remainingPlaylistWidth = Math.round(
-        availableWidth - gap - Math.max(minPlayerWidth, videoWidth + frameBorderX),
-      );
-      const availablePlaylistWidth = availableWidth - gap - minPlayerWidth;
-      /**
-       * 自适应分配同样给侧边列表封顶，上限就是手动能拖到的最大值。
-       * 竖屏影片铺满列高只需要很窄的播放器列（列高 × 视频宽高比），不封顶时剩余宽度全塞给列表，
-       * 列表会被撑到 1500px 以上、条目卡片整片留白。封顶腾出来的宽度交给播放器列，
-       * 播放器边框与顶部信息轨保持整列宽——不要去收窄或居中它们（那样顶栏和画面会缩成屏幕中间一条浮岛）。
-       */
-      const maxPlaylistWidth = Math.max(
-        minPlaylistWidth,
-        Math.min(playlistResizeMaxWidth, availablePlaylistWidth),
-      );
-      const targetPlaylistWidth = playlistWidthOverride ?? remainingPlaylistWidth;
-      const playlistWidth = Math.round(clamp(targetPlaylistWidth, minPlaylistWidth, maxPlaylistWidth));
-      const playerWidth = Math.max(minPlayerWidth, Math.round(availableWidth - gap - playlistWidth));
-      const playerHeight = maxFrameHeight;
+      const frameBorderX = parseCssNumber(frameStyles.borderLeftWidth, 0) + parseCssNumber(frameStyles.borderRightWidth, 0);
+      const frameBorderY = parseCssNumber(frameStyles.borderTopWidth, 0) + parseCssNumber(frameStyles.borderBottomWidth, 0);
 
-      setAdaptiveColumns((previous) => {
-        if (
-          previous &&
-          Math.abs(previous.playerWidth - playerWidth) < 2 &&
-          Math.abs(previous.playerHeight - playerHeight) < 2 &&
-          Math.abs(previous.playlistWidth - playlistWidth) < 2
-        ) {
-          return previous;
-        }
-        return { playerWidth, playerHeight, playlistWidth };
+      const nextColumns = resolveAdaptivePlayerColumns({
+        availableWidth,
+        playerColumnHeight: playerColumn.clientHeight,
+        topBarHeight,
+        playerColumnGap,
+        columnGap,
+        frameBorderX,
+        frameBorderY,
+        playlistWidthOverride,
+        videoAspectRatio,
+        isVideoSideways,
+        viewportWidth: window.innerWidth,
       });
+      if (!nextColumns) {
+        setAdaptiveColumns(null);
+        return;
+      }
+
+      setAdaptiveColumns((previous) => (
+        isSameAdaptivePlayerColumns(previous, nextColumns) ? previous : nextColumns
+      ));
     };
 
     updateAdaptiveColumns();
