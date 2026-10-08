@@ -561,3 +561,39 @@ test("服务重启把未完成任务标成 interrupted 而不是失败", () => {
   controller.markInterrupted();
   assert.equal(controller.getState().status, "idle");
 });
+
+test("interrupted 任务必须真的停下删除协程，不能只改状态字", async () => {
+  const items = [
+    { rootId: "root", relativePath: "a.mkv", name: "a.mkv", size: 1, category: "archive" },
+    { rootId: "root", relativePath: "b.mkv", name: "b.mkv", size: 1, category: "archive" },
+    { rootId: "root", relativePath: "c.mkv", name: "c.mkv", size: 1, category: "archive" },
+  ];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const removed = [];
+  const controller = createCleanupTaskController({
+    verifyEntry: async (entry) => {
+      if (entry.relativePath === "b.mkv") await gate;
+      return { ok: true, absolutePath: `C:/unused/${entry.name}` };
+    },
+    removeFile: async (filePath) => { removed.push(filePath); },
+    concurrency: 1,
+  });
+
+  const runPromise = controller.start({ confirmationId: "c-interrupt", inventoryId: "inv", items });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(controller.isRunning(), true);
+
+  controller.markInterrupted();
+  const interrupted = controller.getState();
+  assert.equal(interrupted.status, "completed");
+  assert.equal(interrupted.result.aborted, true);
+  assert.match(interrupted.error, /中断/);
+  assert.equal(controller.isRunning(), false);
+
+  // 放行在途那一个：它跑完是允许的，但后面的条目绝不能再被领取删除。
+  // 修复前这里会继续把 b、c 一起删掉。
+  release();
+  await runPromise;
+  assert.deepEqual(removed, ["C:/unused/a.mkv"], "中断后不得再领取并删除剩余条目");
+});

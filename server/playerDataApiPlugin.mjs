@@ -2827,6 +2827,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       dispose: async () => {
         mediaProcessingTaskManager.shutdown();
         await shutdownMediaProcessingRuntime();
+        // 库外清理的删除协程不在影片处理任务队列里，必须单独收：漏了它，热重启后旧实例
+        // 继续删盘，新实例的 /cleanup-task 却是 idle（用户看不到任务，也没有暂停/取消入口）。
+        cleanupTask.markInterrupted();
       },
     });
     server.middlewares.use(middleware);
@@ -2838,6 +2841,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       // 关停时不写终态：数据库留在"上次没跑完"，下一个实例的恢复逻辑才认得出要标 interrupted、
       // 要清扫哪条任务的残留产物。
       mediaProcessingTaskManager.shutdown();
+      // 服务要走了，删除协程同样不能继续跑（它做的事不可逆）。
+      cleanupTask.markInterrupted();
       void castServicePromise?.then((service) => service.close()).catch(() => undefined);
       // 服务要走人了：把还在跑的 ffmpeg / lada-cli 一起收掉，别留孤儿进程继续写盘。
       void shutdownMediaProcessingRuntime();

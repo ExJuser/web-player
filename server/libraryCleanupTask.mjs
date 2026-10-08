@@ -249,13 +249,23 @@ export function createCleanupTaskController({
       if (!task.draining) finish(task);
       return publicState(true);
     },
-    /** 进程重启后未完成的任务标记为 interrupted，而不是失败。 */
+    /**
+     * 进程重启 / 所有权交接后把未完成的任务收成 interrupted，**并且真的停掉删除协程**。
+     *
+     * 只改状态字是不够的：工作协程认的是 `paused` / `aborted` / `cancelled`，
+     * 少了这三样它会在旧实例里继续删盘，而新实例的 `getState()` 已经是 idle
+     * ——用户看到"没有任务"，磁盘却在被删（审计文档 A-3）。
+     */
     markInterrupted() {
       if (!task) return;
       if (task.status === "running" || task.status === "paused") {
-        task.status = "completed";
+        task.cancelled = true;
+        task.paused = false;
+        task.abortController.abort();
         task.result.aborted = true;
+        task.status = "completed";
         task.error = "服务重启，任务已中断";
+        task.finishedAt = now();
         task.resolveCompletion?.();
         task.resolveCompletion = null;
       }
