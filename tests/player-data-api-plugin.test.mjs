@@ -130,6 +130,19 @@ async function requestRaw(middleware, { method = "GET", url, body = null, header
   return { status: response.statusCode, body: response.getBody() };
 }
 
+// 完全自定义请求头：用来驱动来源校验（审计文档 A-1）。
+async function requestWithHeaders(middleware, { method = "GET", url, headers = {}, body = null }) {
+  const response = createMockResponse();
+  await middleware(createMockRequest({ method, url, body, headers }), response, () => {});
+  let payload = null;
+  try {
+    payload = response.getBody() ? JSON.parse(response.getBody()) : null;
+  } catch {
+    payload = null;
+  }
+  return { status: response.statusCode, payload };
+}
+
 let fixture;
 
 test.before(async () => {
@@ -153,6 +166,40 @@ test("non-api urls fall through to next middleware", async () => {
 
 test("unknown api routes return 404", async () => {
   const { status } = await requestJson(fixture.middleware, { url: "/api/does-not-exist" });
+  assert.equal(status, 404);
+});
+
+test("rejects cross-site requests before dispatch", async () => {
+  const { status, payload } = await requestWithHeaders(fixture.middleware, {
+    url: "/api/player-data/global",
+    headers: { "sec-fetch-site": "cross-site" },
+  });
+  assert.equal(status, 403);
+  assert.match(payload.error, /跨站/);
+});
+
+test("rejects requests whose Host is not trusted (DNS rebinding)", async () => {
+  const { status, payload } = await requestWithHeaders(fixture.middleware, {
+    url: "/api/player-data/global",
+    headers: { host: "evil.example:3001" },
+  });
+  assert.equal(status, 403);
+  assert.match(payload.error, /evil\.example/);
+});
+
+test("rejects another local port driving the API", async () => {
+  const { status } = await requestWithHeaders(fixture.middleware, {
+    url: "/api/player-data/global",
+    headers: { host: "127.0.0.1:3001", origin: "http://127.0.0.1:8080" },
+  });
+  assert.equal(status, 403);
+});
+
+test("accepts same-origin browser requests", async () => {
+  const { status } = await requestWithHeaders(fixture.middleware, {
+    url: "/api/does-not-exist",
+    headers: { host: "127.0.0.1:3001", origin: "http://127.0.0.1:3001", "sec-fetch-site": "same-origin" },
+  });
   assert.equal(status, 404);
 });
 

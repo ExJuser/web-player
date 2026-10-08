@@ -1,6 +1,8 @@
 import { mkdir, readFile, rename, rm, rmdir, stat, writeFile, lstat, realpath } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { hostname, networkInterfaces } from "node:os";
 import path from "node:path";
+import { createAllowedApiHosts, evaluateApiRequestGuard, parseAllowedHostsExtra } from "./apiRequestGuard.mjs";
 import {
   classifyMediaProbe,
   createCompatibleMediaUrl,
@@ -929,6 +931,13 @@ function mediaProcessingTaskConcurrency() {
 
 export function playerDataApiPlugin({ projectRoot, env }) {
   initializeApiServices(projectRoot);
+  // `/api/*` 的请求来源校验（审计文档 A-1）：信任名单按"回环地址 + 本机网卡地址 + 主机名"建立，
+  // 需要额外放行自定义域名时用 LOCAL_WEB_PLAYER_ALLOWED_HOSTS 显式加。
+  const allowedApiHosts = createAllowedApiHosts({
+    hostname: hostname(),
+    interfaces: networkInterfaces(),
+    extraHosts: parseAllowedHostsExtra(env?.LOCAL_WEB_PLAYER_ALLOWED_HOSTS ?? process.env?.LOCAL_WEB_PLAYER_ALLOWED_HOSTS),
+  });
   const videoThumbnailService = createVideoThumbnailService({ cacheRoot: thumbnailsRoot, runProcess, maxConcurrency: 1 });
   const imagePreviewService = createImagePreviewService({ cacheRoot: imagePreviewsRoot, runProcess, maxConcurrency: 1 });
   const thumbnailMemoryCache = createThumbnailMemoryCache();
@@ -1343,6 +1352,13 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   const middleware = async (request, response, next) => {
     if (!request.url?.startsWith("/api/")) {
       next();
+      return;
+    }
+
+    // 本机端口对任意网页可见：先判定来源，再进入业务分发。
+    const requestGuard = evaluateApiRequestGuard({ headers: request.headers, allowedHosts: allowedApiHosts });
+    if (!requestGuard.ok) {
+      sendJson(response, requestGuard.status, { error: requestGuard.error });
       return;
     }
 
