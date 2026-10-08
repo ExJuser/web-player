@@ -1,6 +1,10 @@
+import { parseVideoVersion } from "../shared/videoVersionRelations.mjs";
 import type { VideoVersionRole } from "./playerTypes";
 
 export type VideoVersionKind = Exclude<VideoVersionRole, "original">;
+
+// 解析口径的本体在 shared/videoVersionRelations.mjs（服务端同一份实现），这里只做再导出。
+export { parseVideoVersion };
 
 type VersionedVideo = {
   id: string;
@@ -35,32 +39,6 @@ function getParentPath(relativePath: string) {
   const normalized = relativePath.replace(/\\/g, "/");
   const separatorIndex = normalized.lastIndexOf("/");
   return separatorIndex >= 0 ? normalized.slice(0, separatorIndex) : "";
-}
-
-export function parseVideoVersion(fileName: string): { baseName: string; kind: VideoVersionKind; role: VideoVersionRole; sequence: number } | null {
-  const { stem } = splitFileName(fileName);
-  const restoredMatch = stem.match(/^(.*?)\.restored(?:-(\d+))?$/i);
-  if (restoredMatch?.[1]) {
-    const restorationSource = restoredMatch[1].replace(/\.highlights$/i, "");
-    const sourceEditMatch = restorationSource.match(/^(.*?)-edit(?:-(\d+))?$/i);
-    return {
-      baseName: sourceEditMatch?.[1] || restorationSource,
-      kind: "restored",
-      role: "restored",
-      sequence: Number(restoredMatch[2] || 1),
-    };
-  }
-
-  const editMatch = stem.match(/^(.*?)-edit(?:-(\d+))?$/i);
-  if (editMatch?.[1]) {
-    return {
-      baseName: editMatch[1],
-      kind: "edit",
-      role: "edit",
-      sequence: Number(editMatch[2] || 1),
-    };
-  }
-  return null;
 }
 
 export function createVideoVersionFileName(fileName: string, role: VideoVersionRole) {
