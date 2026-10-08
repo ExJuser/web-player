@@ -126,9 +126,37 @@
 F-1 剩余计划因此改为（按价值排序）：
 
 1. **继续控制器抽取**：每抽一块 App 就少几十到几百行，且新模块能带测试；
-2. **收敛 `PlayerTopBar` 的 props 契约**：它现在吃 474 行、上百个 props，其中不少可以从更少的输入推导（组件本体只有 310 行）；
+2. **收敛 `PlayerTopBar` 的 props 契约**：已完成第一步（16 个搜索 props → `search` 对象，48 → 32）；剩余 32 个里背景任务 / 主题 / 版本切换各成组，可继续按同一手法收（解构别名让组件内部零改动）；
 3. **播放器画面块抽成 `PlayerStage`**：`player-frame` 那 216 行已经是一个自洽单元（一堆指针事件 + 多路播放分支），是 JSX 侧唯一值得动的一刀；
 4. 两个条件块的收纳收益最小，放最后。
+
+### 交接清单（2026-10-08 会话结束时的真实状态）
+
+**基线**：`node --test` **1359 项全绿**、`npx tsc --noEmit` 零错误、`npm run check:styles` 通过、
+`npm run build` 通过（Windows 上若报 `remove C:\…\Temp\esbuild-…: Access is denied.`，
+先 `$env:TEMP = (Resolve-Path ".local-web-player-data\build-tmp").Path` 再跑——环境问题，与代码无关）。
+
+**行数**：`App.tsx` 9892（会话开始时 10037）、`styles.css` 21305、`commandRegistry.ts` 986。
+
+**新增模块 12 个**（都带测试或守卫）：`appShellClassName`、`ladaClient`、`legacyStoreMigration`、
+`mediaVideoClient`、`playerLayout`、`playerShortcutGuard`、`shortcutActionPolicy`、`subtitleClient`、
+`useMediaScanTaskController`、`useObjectUrlStore`、`videoListUpdates`、`videoStoreRemoval`。
+
+**下一轮的起点（按建议顺序）**：
+
+1. **批次 2 遗留**：看图扫描补 `onProgress` / `signal`（长扫描目前无进度、不可取消，是用户可感知的缺口）。
+   参考实现：服务端那条已做完（`throwIfScanAborted` + `DELETE /api/media-roots/scan` + `useMediaScanTaskController`）。
+2. **F-1 第 3 步**：画面块抽 `PlayerStage`（`App.tsx` 里 `player-frame` 那个 `<div>`，约 216 行）。
+3. **F-3 最后 1 处**：`/api/highlights/analyze` 与处理任务端点，与任务控制器一起搬。
+4. `confirmDelete*` 控制器搬迁（纯逻辑与守卫都已就位）。
+5. **批次 4**（样式治理 + `check:styles` 盲区）、**批次 5**（命令总线与 a11y）、**批次 6**（工程化，含把
+   `tech-debt-guard-contract` 这类 indexOf 源码断言换成行为断言——本会话已顺手升级过两条）。
+6. 待产品定口径：`normalizeActorKey`（客户端 `src/actorNfoCore.mjs` 与服务端 `src/sqliteStorage.mjs`
+   对空格/标点的处理不同）。
+
+**三条已记档的并行 flake**（遇到先单独跑再判断）：`cast-media-gateway` 两条流式用例、
+`idle-cast-enhancement-ffmpeg` 的挂机增强连续流（单独跑 11.7 秒）。`idle-cast-continuous-recovery`
+那条的真实成因已定位并修掉（`6134dc4`）。
 
 **E-2 的两条口径（改前先审计，别再猜）**：
 1. **为什么必须是 `useLayoutEffect` 而不是 `useEffect`**：App 里有一个 `useLayoutEffect`（播放元素与当前影片一致性检查）也读 `currentVideoIdRef`，而 layout effect 整体早于 passive effect 执行——用 `useEffect` 同步会让它读到上一提交的值。
