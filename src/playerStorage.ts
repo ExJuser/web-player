@@ -61,6 +61,7 @@ import {
   RECENT_FOLDER_STORE_NAME,
   PHOTO_ALBUM_FOLDER_KEY,
   PHOTO_ALBUM_FOLDERS_KEY,
+  VIDEO_MEDIA_ROOT_HANDLES_KEY,
   thumbnailCacheVersion,
   playlistThumbnailCacheVersion,
   resumeThumbnailCacheVersion,
@@ -1623,6 +1624,38 @@ export async function clearRecentFolderHandle() {
   if (!("indexedDB" in window)) return;
   await runObjectStoreRequest<undefined>(RECENT_FOLDER_STORE_NAME, "readwrite", (store) =>
     store.delete(RECENT_FOLDER_KEY),
+  );
+}
+
+export type StoredVideoMediaRootDirectory = {
+  rootId: string;
+  directory: FileSystemDirectoryHandle;
+};
+
+// 目录句柄只能留在浏览器里（不可 JSON 化），所以它和看图媒体库一样进 IndexedDB。
+// 只有"用户亲自选过目录"的媒体库才有句柄：旧配置里的浏览器媒体库没有，
+// 它被重新选中时由用户裁决，但不会因此获得身份（见 src/mediaRootDirectoryIdentity.ts）。
+export async function readVideoMediaRootDirectories(): Promise<StoredVideoMediaRootDirectory[]> {
+  if (!("indexedDB" in window)) return [];
+  const stored = await runObjectStoreRequest<unknown>(RECENT_FOLDER_STORE_NAME, "readonly", (store) =>
+    store.get(VIDEO_MEDIA_ROOT_HANDLES_KEY),
+  );
+  if (!Array.isArray(stored)) return [];
+  return stored.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const rootId = typeof (entry as { rootId?: unknown }).rootId === "string"
+      ? ((entry as { rootId: string }).rootId).trim()
+      : "";
+    const directory = (entry as { directory?: FileSystemDirectoryHandle }).directory;
+    if (!rootId || directory?.kind !== "directory") return [];
+    return [{ rootId, directory }];
+  });
+}
+
+export async function writeVideoMediaRootDirectories(entries: StoredVideoMediaRootDirectory[]) {
+  if (!("indexedDB" in window)) return;
+  await runObjectStoreRequest<IDBValidKey>(RECENT_FOLDER_STORE_NAME, "readwrite", (store) =>
+    store.put(entries, VIDEO_MEDIA_ROOT_HANDLES_KEY),
   );
 }
 

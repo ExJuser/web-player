@@ -1,5 +1,6 @@
-import { FolderOpen, HardDrive, Pencil, RefreshCw, X } from "lucide-react";
+import { FolderOpen, FolderPlus, HardDrive, Pencil, RefreshCw, X } from "lucide-react";
 
+import { formatMediaRootDirectoryClaim } from "./mediaRootDirectoryMatch.mjs";
 import { ModalDialog } from "./ModalDialog";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 
@@ -20,6 +21,15 @@ type ExistingMediaRootDialogProps = {
   mediaKind?: "video" | "photo";
   onCancel: () => void;
   onRescan: () => void;
+};
+
+type AmbiguousMediaRootDialogProps = {
+  isOpen: boolean;
+  directoryName: string;
+  candidates: LocalMediaRoot[];
+  onCancel: () => void;
+  onRescanExisting: () => void;
+  onAddNew: () => void;
 };
 
 type MediaRootEditDialogViewProps = {
@@ -112,6 +122,74 @@ export function ExistingMediaRootDialog({
             重新扫描
           </button>
         </div>
+    </ModalDialog>
+  );
+}
+
+/**
+ * 同名目录裁决弹窗。
+ *
+ * 以前这里只有一个“该媒体库已添加”：目录名相同就被当成已经添加过，
+ * 于是 `F:\学习资料` 会挡掉 `G:\学习资料`，而“重新扫描”还会拿前者的 rootId
+ * 去装后者的文件。浏览器句柄证明不了是同一个目录时，必须让用户自己选，
+ * 并且把已有库的本机路径摆出来——用户只能靠它区分同名的两个目录。
+ */
+export function AmbiguousMediaRootDialog({
+  isOpen,
+  directoryName,
+  candidates,
+  onCancel,
+  onRescanExisting,
+  onAddNew,
+}: AmbiguousMediaRootDialogProps) {
+  const onlyCandidate = candidates.length === 1 ? candidates[0] : null;
+
+  return (
+    <ModalDialog
+      open={isOpen}
+      labelledBy="ambiguous-media-root-title"
+      describedBy="ambiguous-media-root-description"
+      onClose={onCancel}
+      className="media-root-label-dialog"
+    >
+      <button aria-label="关闭" className="dialog-close" type="button" onClick={onCancel}>
+        <X size={18} />
+      </button>
+      <div className="dialog-icon">
+        <FolderOpen size={28} />
+      </div>
+      <div className="dialog-copy">
+        <h2 id="ambiguous-media-root-title">已有同名媒体库</h2>
+        <p id="ambiguous-media-root-description">
+          {onlyCandidate
+            ? `“${directoryName}”这个名字已经属于 ${formatMediaRootDirectoryClaim(onlyCandidate)}。目录名相同不等于同一个文件夹：如果它就是你现在选的文件夹，选“重新扫描已有媒体库”；如果是另一份同名目录（比如换了盘符），选“添加为新媒体库”。`
+            : `“${directoryName}”这个名字已经有 ${candidates.length} 个媒体库，而目录名相同不等于同一个文件夹。要继续用你现在选的文件夹，选“添加为新媒体库”；要刷新其中某一个，请回媒体库列表用“刷新全部媒体库”。`}
+        </p>
+      </div>
+      {onlyCandidate ? null : (
+        <div className="media-root-candidate-list">
+          {candidates.map((candidate) => (
+            <code className="media-root-candidate" key={candidate.id}>
+              {formatMediaRootDirectoryClaim(candidate)}
+            </code>
+          ))}
+        </div>
+      )}
+      <div className="dialog-actions">
+        <button className="secondary-button" type="button" onClick={onCancel}>
+          取消
+        </button>
+        {onlyCandidate ? (
+          <button className="secondary-button" type="button" onClick={onRescanExisting}>
+            <RefreshCw size={18} />
+            重新扫描已有媒体库
+          </button>
+        ) : null}
+        <button className="primary-button" type="button" onClick={onAddNew}>
+          <FolderPlus size={18} />
+          添加为新媒体库
+        </button>
+      </div>
     </ModalDialog>
   );
 }

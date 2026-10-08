@@ -461,6 +461,12 @@ import { HomeSpecialInsightsSection } from "./HomeSpecialInsightsSection";
 import { RecentlyAddedSection } from "./RecentlyAddedSection";
 import { HomeListCard } from "./HomeVideoCards";
 import { MediaRootDialogsGroup } from "./MediaRootDialogsGroup";
+import { findMediaRootsByDirectoryName, resolveMediaRootAddDecision } from "./mediaRootDirectoryMatch.mjs";
+import {
+  findMediaRootIdByDirectory,
+  forgetMediaRootDirectory,
+  rememberMediaRootDirectory,
+} from "./mediaRootDirectoryIdentity";
 import { CreativeWorkshopSection, type CreativeFeature } from "./CreativeWorkshopSection";
 import { PhotoAlbumCard } from "./PhotoAlbumCard";
 import { PhotoAlbumTagDialog } from "./PhotoAlbumTagDialog";
@@ -1102,10 +1108,13 @@ export default function App() {
     endTime: number;
   } | null>(null);
   const {
+    ambiguousMediaRootPrompt,
+    closeAmbiguousMediaRootPrompt,
     closeExistingMediaRootPrompt,
     closeMediaRootLabelPrompt,
     existingMediaRootPrompt,
     mediaRootLabelPrompt,
+    requestAmbiguousMediaRootResolution,
     requestExistingMediaRootRescan,
     requestMediaRootLabel,
     submitMediaRootLabelPrompt,
@@ -3607,21 +3616,61 @@ export default function App() {
   }, []);
 
   const resolveMediaRootId = useCallback((directoryName: string) => {
-    const roots = localConfigRef.current?.mediaRoots ?? [];
-    const matches = roots.filter((root) => root.basename === directoryName);
+    const matches = findMediaRootsByDirectoryName(localConfigRef.current?.mediaRoots ?? [], directoryName);
     return matches.length === 1 ? matches[0].id : null;
   }, []);
 
-  const ensureMediaRootForDirectory = useCallback(
+  /**
+   * 目录 → 媒体根：先看句柄证据，再退回目录名。
+   *
+   * 目录名不是身份（`F:\学习资料` 与 `G:\学习资料` 同名），所以句柄 `isSameEntry`
+   * 证明成立时优先采信；证明不了才退回"同名且唯一"的老口径。
+   */
+  const resolveMediaRootIdForDirectory = useCallback(
     async (directory: FileSystemDirectoryHandle) => {
-      const existingRootId = resolveMediaRootId(directory.name);
-      if (existingRootId) {
-        const existingRoot = localConfigRef.current?.mediaRoots.find((root) => root.id === existingRootId);
-        const shouldRescan = await requestExistingMediaRootRescan(
-          directory.name,
-          existingRoot?.label ?? directory.name,
-        );
-        return shouldRescan ? existingRootId : null;
+      const roots = localConfigRef.current?.mediaRoots ?? [];
+      const handleMatchedRootId = await findMediaRootIdByDirectory(
+        directory,
+        roots.map((root) => root.id),
+      ).catch(() => null);
+      if (handleMatchedRootId) return handleMatchedRootId;
+      return resolveMediaRootId(directory.name);
+    },
+    [resolveMediaRootId],
+  );
+
+  const ensureMediaRootForDirectory = useCallback(
+    async (directory: FileSystemDirectoryHandle): Promise<{ id: string; note: string } | null> => {
+      const roots = localConfigRef.current?.mediaRoots ?? [];
+      const handleMatchedRootId = await findMediaRootIdByDirectory(
+        directory,
+        roots.map((root) => root.id),
+      ).catch(() => null);
+      const decision = resolveMediaRootAddDecision({
+        roots,
+        directoryName: directory.name,
+        handleMatchedRootId,
+      });
+
+      // 句柄已经证明这个目录就是某个已有库：这才是"该媒体库已添加"。
+      if (decision.kind === "existing") {
+        const shouldRescan = await requestExistingMediaRootRescan(directory.name, decision.root.label);
+        return shouldRescan ? { id: decision.root.id, note: "" } : null;
+      }
+
+      // 有同名库但句柄证明不了是不是同一个目录（旧配置没有句柄）：交给用户裁决。
+      // 以前这里按目录名直接判定"已添加"，于是 F:\学习资料 挡掉了 G:\学习资料，
+      // 点"重新扫描"还会拿前者的 rootId 去装后者的文件。
+      let allowDuplicatePath = false;
+      if (decision.kind === "ambiguous") {
+        const resolution = await requestAmbiguousMediaRootResolution(directory.name, decision.candidates);
+        if (resolution === "existing" && decision.candidates.length === 1) {
+          // 用户说"就是这个库"只对本次生效：用户判断不是句柄证据，写进身份表以后
+          // 再选同一个目录就会被判成"已添加"，反而又加不进去了。
+          return { id: decision.candidates[0].id, note: "" };
+        }
+        if (resolution !== "new") return null;
+        allowDuplicatePath = true;
       }
 
       const label = (await requestMediaRootLabel(directory.name))?.trim();
@@ -3629,14 +3678,27 @@ export default function App() {
 
       const response = await fetchJson<UpsertMediaRootResponse>("/api/local-config/media-root", {
         method: "POST",
-        body: JSON.stringify({ label, path: directory.name, source: "browser" }),
+        body: JSON.stringify({
+          label,
+          path: directory.name,
+          source: "browser",
+          ...(allowDuplicatePath ? { allowDuplicatePath: true } : {}),
+        }),
       });
       const nextConfig = normalizeClientLocalConfig(response);
       setLocalConfig(nextConfig);
       localConfigRef.current = nextConfig;
-      return response.mediaRoot.id;
+      await rememberMediaRootDirectory(response.mediaRoot.id, directory).catch(() => undefined);
+      return {
+        id: response.mediaRoot.id,
+        // 同名新增出来的库在列表里只能靠本机路径区分，而且没有本机路径时服务端扫描、
+        // 缩略图、清理都不生效。这条提醒挂在扫描结束的回执上（扫描中的进度文案会覆盖提示条）。
+        note: allowDuplicatePath
+          ? `；「${label}」与同名的媒体库在列表里按本机路径区分，请为它配置本机路径，服务端扫描、缩略图和清理才会生效`
+          : "",
+      };
     },
-    [requestExistingMediaRootRescan, requestMediaRootLabel, resolveMediaRootId],
+    [requestAmbiguousMediaRootResolution, requestExistingMediaRootRescan, requestMediaRootLabel],
   );
 
   const {
@@ -4091,6 +4153,8 @@ export default function App() {
       const nextConfig = normalizeClientLocalConfig(response);
       setLocalConfig(nextConfig);
       localConfigRef.current = nextConfig;
+      // 句柄是媒体库的身份证据，库没了就一起丢掉，避免它继续参与同目录判定。
+      await forgetMediaRootDirectory(candidate.id).catch(() => undefined);
       setMediaRootRemoveCandidate(null);
       setMessage(`已移除媒体库「${candidate.label}」，磁盘上的文件没有被改动。`);
       // 媒体库内容变了，刷新一次让列表与服务端的根状态一致。
@@ -5939,9 +6003,11 @@ export default function App() {
           return;
         }
 
-        const nextMediaRootId = options?.promptForLabel
+        const resolvedMediaRoot = options?.promptForLabel
           ? await ensureMediaRootForDirectory(directory)
-          : resolveMediaRootId(directory.name);
+          : { id: await resolveMediaRootIdForDirectory(directory), note: "" };
+        const nextMediaRootId = resolvedMediaRoot?.id ?? null;
+        const mediaRootAddNote = resolvedMediaRoot?.note ?? "";
         if (options?.promptForLabel && !nextMediaRootId) {
           if (options?.remember) {
             await clearRecentFolderHandle().catch(() => undefined);
@@ -6120,8 +6186,8 @@ export default function App() {
         }
         setMessage(
           media.videos.length
-            ? `${options?.restored ? "已恢复" : "已加载"} ${media.videos.length} 个视频，已过滤 ${media.filteredSmallVideos} 个小文件或特殊命名视频`
-            : "这个文件夹里没有可播放的视频文件",
+            ? `${options?.restored ? "已恢复" : "已加载"} ${media.videos.length} 个视频，已过滤 ${media.filteredSmallVideos} 个小文件或特殊命名视频${mediaRootAddNote}`
+            : `这个文件夹里没有可播放的视频文件${mediaRootAddNote}`,
         );
 
         if (options?.remember) {
@@ -6138,6 +6204,7 @@ export default function App() {
       importLegacyStoreForScannedRoot,
       mediaRootStatuses,
       resolveMediaRootId,
+      resolveMediaRootIdForDirectory,
       revokeReplacedMediaRootVideoUrls,
       revokeVideoUrls,
       navigateAppRoute,
@@ -9651,6 +9718,13 @@ export default function App() {
         mediaKind: existingMediaRootPrompt.mediaKind,
         onCancel: () => closeExistingMediaRootPrompt(false),
         onRescan: () => closeExistingMediaRootPrompt(true),
+      } : null}
+      ambiguousRoot={ambiguousMediaRootPrompt ? {
+        directoryName: ambiguousMediaRootPrompt.directoryName,
+        candidates: ambiguousMediaRootPrompt.candidates,
+        onCancel: () => closeAmbiguousMediaRootPrompt(null),
+        onRescanExisting: () => closeAmbiguousMediaRootPrompt("existing"),
+        onAddNew: () => closeAmbiguousMediaRootPrompt("new"),
       } : null}
       edit={mediaRootEditDialog ? {
         root: mediaRootEditDialog.root,

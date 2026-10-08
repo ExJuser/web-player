@@ -12758,6 +12758,28 @@ button {
   color: #b9e9f8;
 }
 
+/* 同名媒体库裁决弹窗的候选列表：同名目录只能靠本机路径区分，
+   这里必须让路径整条可读（换行而不是省略号截断），否则用户没法判断选的是哪一个。 */
+.media-root-candidate-list {
+  display: grid;
+  gap: 6px;
+  grid-column: 2;
+  min-width: 0;
+}
+
+.media-root-candidate {
+  padding: 8px 10px;
+  border: 1px solid #303743;
+  border-radius: 6px;
+  background: #20252d;
+  color: #dce2ec;
+  font-family: var(--font-data);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .dialog-inline-error {
   grid-column: 2;
   color: #ff9b9b;
@@ -16029,6 +16051,12 @@ button {
   color: #075985;
 }
 
+.app-shell.theme-light .media-root-candidate {
+  border-color: #d7e0ea;
+  background: #f8fafc;
+  color: #243044;
+}
+
 .app-shell.theme-light .media-root-label-field input {
   color: #172033;
 }
@@ -16665,6 +16693,12 @@ button {
   border-color: rgba(0, 119, 168, 0.24);
   background: #eaf7fc;
   color: #075985;
+}
+
+:root[data-theme="light"] .media-root-label-dialog .media-root-candidate {
+  border-color: #d7e0ea;
+  background: #f8fafc;
+  color: #243044;
 }
 
 :root[data-theme="light"] .dialog-copy h2,

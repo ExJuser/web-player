@@ -126,6 +126,7 @@
 ## 媒体库与扫描
 
 - 依赖 `ffmpeg`/`ffprobe` 前必须确认 `source !== "browser"` 或存在已验证的 `localPath`；不要让入口可点击后才报错。
+- 影片媒体库的身份不是目录名：浏览器目录只给句柄和目录名（不提供盘符），`F:\学习资料` 与 `G:\学习资料` 在配置里都叫“学习资料”。新增目录时必须先用句柄 `isSameEntry` 证明（句柄按 rootId 存 IndexedDB，见 `src/mediaRootDirectoryIdentity.ts`，移除媒体库时一起丢掉）；证明不了又存在同名库时由用户在“已有同名媒体库”弹窗里选“重新扫描已有媒体库 / 添加为新媒体库”（纯判定在 `src/mediaRootDirectoryMatch.mjs`），**绝不按目录名替用户认定“该媒体库已添加”**——那会让用户既加不进新目录，点“重新扫描”还会拿旧库的 rootId 去装另一个目录扫出来的文件。只有用户明确选了“添加为新库”，客户端才带 `allowDuplicatePath`，服务端 `upsertMediaRoot` 也只对 `source === "browser"` 放行同名 `path`（browser 的 `path` 仍是浏览器目录名，真实路径只写 `localPath`）。
 - 拉起系统文件管理器定位文件时不要用 `explorer.exe /select,<路径>`：实测它对 `G:\番剧\约会大作战\[DBD-Raws]…` 这类长中文/方括号路径会被 explorer 完全无视并把「文档」打开（同一个 `/select,` 换成 `C:\Windows\notepad.exe` 却正常），表现就是“点「打开」跳到文档目录”；改为只传**所在目录**这一个参数，接口同时回 `absolutePath` 与 `directory`，提示条按 `directory` 回话。该类调用一律 `shell: false`、路径作为单个参数、cwd 固定为数据目录。
 - 不要在首页或全局扫描阶段批量对每个视频运行 `ffprobe`/`ffmpeg`；兼容性探测按需触发、缓存结果或限制并发。
 - 全局媒体库服务端扫描必须复用小文件和特殊命名视频过滤规则，如 `theme_video`、`trailer`。

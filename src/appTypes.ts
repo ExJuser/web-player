@@ -21,6 +21,18 @@ export type ExistingMediaRootPrompt = {
   resolve: (shouldRescan: boolean) => void;
 };
 
+/**
+ * 同名目录裁决：目录名相同不代表同一个文件夹（F:\学习资料 vs G:\学习资料）。
+ * 浏览器句柄证明不了身份时不能替用户认定“已添加”，只能问。
+ */
+export type AmbiguousMediaRootResolution = "existing" | "new" | null;
+
+export type AmbiguousMediaRootPrompt = {
+  directoryName: string;
+  candidates: LocalMediaRoot[];
+  resolve: (resolution: AmbiguousMediaRootResolution) => void;
+};
+
 export type MediaRootLabelPrompt = {
   directoryName: string;
   mediaKind?: "video" | "photo";

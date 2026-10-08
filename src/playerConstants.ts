@@ -18,6 +18,9 @@ export const RECENT_FOLDER_STORE_NAME = "handles";
 export const RECENT_FOLDER_KEY = "recent-folder";
 export const PHOTO_ALBUM_FOLDER_KEY = "photo-album-folder";
 export const PHOTO_ALBUM_FOLDERS_KEY = "photo-album-folders";
+// 影片媒体库的目录句柄（rootId → 句柄）。目录名不是身份：F:\学习资料 与 G:\学习资料
+// 都叫“学习资料”，只有句柄 isSameEntry 能证明是不是同一个目录。
+export const VIDEO_MEDIA_ROOT_HANDLES_KEY = "video-media-root-handles";
 export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 export const rates = [0.5, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 export const seekSteps = [5, 10, 15];

@@ -17,6 +17,7 @@ import {
   scanConfiguredMediaRoots,
   updateMediaRootInfo,
   updateMediaRootLocalPath,
+  upsertMediaRoot,
 } from "../server/mediaRoots.mjs";
 
 async function withTempConfig(fn) {
@@ -172,6 +173,83 @@ test("removing a media root only drops it from the config and keeps the others",
 
     await assert.rejects(removeMediaRoot(configPath, { id: "first" }), /Unknown media root/);
     await assert.rejects(removeMediaRoot(configPath, {}), /Media library id is required/);
+  });
+});
+
+test("同名浏览器目录在用户确认后可以各占一条媒体库", async () => {
+  await withTempConfig(async ({ configPath }) => {
+    await writeFile(configPath, JSON.stringify({
+      media: {
+        roots: [
+          { id: "media-f", label: "JAV", path: "学习资料", source: "browser", localPath: "F:\\学习资料" },
+        ],
+      },
+    }));
+
+    const created = await upsertMediaRoot(configPath, {
+      label: "JAV-G",
+      path: "学习资料",
+      source: "browser",
+      allowDuplicatePath: true,
+    });
+    const roots = normalizeMediaRoots(JSON.parse(await readFile(configPath, "utf8")));
+
+    assert.equal(roots.length, 2);
+    assert.notEqual(created.id, "media-f");
+    // 原有那条不能被改名、也不能丢 localPath：同名新增不许动别的库。
+    assert.deepEqual(
+      roots.map((root) => [root.id, root.label, root.localPath]),
+      [
+        ["media-f", "JAV", path.resolve("F:\\学习资料")],
+        [created.id, "JAV-G", undefined],
+      ],
+    );
+    assert.deepEqual(roots.map((root) => root.basename), ["学习资料", "学习资料"]);
+  });
+});
+
+test("没有用户确认时同一个浏览器目录名仍然只保留一条媒体库", async () => {
+  await withTempConfig(async ({ configPath }) => {
+    await writeFile(configPath, JSON.stringify({
+      media: {
+        roots: [
+          { id: "media-f", label: "JAV", path: "学习资料", source: "browser", localPath: "F:\\学习资料" },
+        ],
+      },
+    }));
+
+    const updated = await upsertMediaRoot(configPath, {
+      label: "改个名",
+      path: "学习资料",
+      source: "browser",
+    });
+    const roots = normalizeMediaRoots(JSON.parse(await readFile(configPath, "utf8")));
+
+    assert.equal(updated.id, "media-f");
+    assert.equal(roots.length, 1);
+    assert.equal(roots[0].label, "改个名");
+    assert.equal(roots[0].localPath, path.resolve("F:\\学习资料"));
+  });
+});
+
+test("local 源不吃同名新增开关（服务端路径撞车会变成同一批影片进两个库）", async () => {
+  await withTempConfig(async ({ directory, configPath }) => {
+    const firstPath = path.join(directory, "Media");
+    await mkdir(firstPath);
+    await writeFile(configPath, JSON.stringify({
+      media: { roots: [{ id: "local-media", label: "本机", path: firstPath }] },
+    }));
+
+    const updated = await upsertMediaRoot(configPath, {
+      label: "又来一个",
+      path: firstPath,
+      source: "local",
+      allowDuplicatePath: true,
+    });
+    const roots = normalizeMediaRoots(JSON.parse(await readFile(configPath, "utf8")));
+
+    assert.equal(updated.id, "local-media");
+    assert.equal(roots.length, 1);
   });
 });
 

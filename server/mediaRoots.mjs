@@ -220,11 +220,17 @@ export async function upsertMediaRoot(configPath, payload) {
   if (!rawPath) throw new Error("Media library path is required.");
 
   const rootPath = source === "browser" ? rawPath : path.resolve(rawPath);
+  // browser 根的 `path` 就是浏览器目录名（File System Access API 不给盘符），
+  // 所以不同盘符下的同名目录会撞在一起：F:\学习资料 与 G:\学习资料 都是 "学习资料"。
+  // 客户端只有在用户明确选了“添加为新媒体库”时才带这个开关（它先做过句柄 isSameEntry
+  // 证据和用户裁决）；不带开关时保持老口径——同一目录重复提交不该产生第二个库，
+  // 否则媒体库会因为一次误点凭空多出一条。
+  const allowDuplicatePath = source === "browser" && payload?.allowDuplicatePath === true;
   const config = await readJsonFile(configPath, { server: { port: 3001 }, media: { roots: [] } });
   const media = config.media && typeof config.media === "object" ? config.media : {};
   const roots = Array.isArray(media.roots) ? media.roots : [];
   const normalizedRoots = normalizeMediaRoots(config);
-  const existing = normalizedRoots.find((root) => root.path === rootPath);
+  const existing = allowDuplicatePath ? undefined : normalizedRoots.find((root) => root.path === rootPath);
   const nextRoot = {
     id: existing?.id ?? createMediaRootId(rootPath, normalizedRoots),
     label,

@@ -2,12 +2,14 @@ import type { ComponentProps } from "react";
 
 import { FolderAccessDialog } from "./FolderAccessDialog";
 import {
+  AmbiguousMediaRootDialog,
   ExistingMediaRootDialog,
   MediaRootLabelDialog,
   MediaRootEditDialogView,
 } from "./MediaRootPromptDialogs";
 
 type MediaRootDialogsGroupProps = {
+  ambiguousRoot: Omit<ComponentProps<typeof AmbiguousMediaRootDialog>, "isOpen"> | null;
   existingRoot: Omit<ComponentProps<typeof ExistingMediaRootDialog>, "isOpen"> | null;
   folderAccess: ComponentProps<typeof FolderAccessDialog>;
   label: Omit<ComponentProps<typeof MediaRootLabelDialog>, "isOpen"> | null;
@@ -15,6 +17,7 @@ type MediaRootDialogsGroupProps = {
 };
 
 export function MediaRootDialogsGroup({
+  ambiguousRoot,
   existingRoot,
   folderAccess,
   label,
@@ -38,6 +41,14 @@ export function MediaRootDialogsGroup({
         mediaKind={existingRoot?.mediaKind}
         onCancel={existingRoot?.onCancel ?? (() => undefined)}
         onRescan={existingRoot?.onRescan ?? (() => undefined)}
+      />
+      <AmbiguousMediaRootDialog
+        isOpen={Boolean(ambiguousRoot)}
+        directoryName={ambiguousRoot?.directoryName ?? ""}
+        candidates={ambiguousRoot?.candidates ?? []}
+        onCancel={ambiguousRoot?.onCancel ?? (() => undefined)}
+        onRescanExisting={ambiguousRoot?.onRescanExisting ?? (() => undefined)}
+        onAddNew={ambiguousRoot?.onAddNew ?? (() => undefined)}
       />
       <MediaRootEditDialogView
         isOpen={Boolean(edit)}

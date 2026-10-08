@@ -1,13 +1,17 @@
 import { useCallback, useState } from "react";
 
 import type {
+  AmbiguousMediaRootPrompt,
+  AmbiguousMediaRootResolution,
   ExistingMediaRootPrompt,
   MediaRootLabelPrompt,
 } from "./appTypes";
+import type { LocalMediaRoot } from "./mediaRootScanCache";
 
 export function useMediaRootPrompts() {
   const [mediaRootLabelPrompt, setMediaRootLabelPrompt] = useState<MediaRootLabelPrompt | null>(null);
   const [existingMediaRootPrompt, setExistingMediaRootPrompt] = useState<ExistingMediaRootPrompt | null>(null);
+  const [ambiguousMediaRootPrompt, setAmbiguousMediaRootPrompt] = useState<AmbiguousMediaRootPrompt | null>(null);
 
   const requestMediaRootLabel = useCallback((directoryName: string, mediaKind: "video" | "photo" = "video") => {
     return new Promise<string | null>((resolve) => {
@@ -21,6 +25,12 @@ export function useMediaRootPrompts() {
     });
   }, []);
 
+  const requestAmbiguousMediaRootResolution = useCallback((directoryName: string, candidates: LocalMediaRoot[]) => {
+    return new Promise<AmbiguousMediaRootResolution>((resolve) => {
+      setAmbiguousMediaRootPrompt({ directoryName, candidates, resolve });
+    });
+  }, []);
+
   const closeExistingMediaRootPrompt = useCallback(
     (shouldRescan: boolean) => {
       if (!existingMediaRootPrompt) return;
@@ -28,6 +38,15 @@ export function useMediaRootPrompts() {
       setExistingMediaRootPrompt(null);
     },
     [existingMediaRootPrompt],
+  );
+
+  const closeAmbiguousMediaRootPrompt = useCallback(
+    (resolution: AmbiguousMediaRootResolution) => {
+      if (!ambiguousMediaRootPrompt) return;
+      ambiguousMediaRootPrompt.resolve(resolution);
+      setAmbiguousMediaRootPrompt(null);
+    },
+    [ambiguousMediaRootPrompt],
   );
 
   const closeMediaRootLabelPrompt = useCallback(
@@ -50,10 +69,13 @@ export function useMediaRootPrompts() {
   }, [closeMediaRootLabelPrompt, mediaRootLabelPrompt]);
 
   return {
+    ambiguousMediaRootPrompt,
+    closeAmbiguousMediaRootPrompt,
     closeExistingMediaRootPrompt,
     closeMediaRootLabelPrompt,
     existingMediaRootPrompt,
     mediaRootLabelPrompt,
+    requestAmbiguousMediaRootResolution,
     requestExistingMediaRootRescan,
     requestMediaRootLabel,
     submitMediaRootLabelPrompt,
