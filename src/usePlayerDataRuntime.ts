@@ -147,14 +147,12 @@ type UseApplyPlayerDataStoreOptions = {
   setHoldPlaybackRate: Dispatch<SetStateAction<number>>;
   setIsCinemaMode: Dispatch<SetStateAction<boolean>>;
   setIsPlaylistSortReversed: Dispatch<SetStateAction<boolean>>;
-  setIsSeriesMode: Dispatch<SetStateAction<boolean>>;
   setPlaylistPage: Dispatch<SetStateAction<number>>;
   preservePlaylistPageRef?: { current: boolean };
   setPlaylistPageSize: Dispatch<SetStateAction<number>>;
   setPlaylistSortMode: Dispatch<SetStateAction<PlaylistSortMode>>;
   setPlaybackMode: Dispatch<SetStateAction<PlaybackMode>>;
   setProgressStore: Dispatch<SetStateAction<ProgressStore>>;
-  setSelectedSeriesKey: Dispatch<SetStateAction<string>>;
   setSeekStep: Dispatch<SetStateAction<number>>;
   setShortcuts: Dispatch<SetStateAction<ShortcutMap>>;
   setSkipFolderAccessPrompt: Dispatch<SetStateAction<boolean>>;
@@ -202,14 +200,12 @@ export function useApplyPlayerDataStore({
   setHoldPlaybackRate,
   setIsCinemaMode,
   setIsPlaylistSortReversed,
-  setIsSeriesMode,
   setPlaylistPage,
   preservePlaylistPageRef,
   setPlaylistPageSize,
   setPlaylistSortMode,
   setPlaybackMode,
   setProgressStore,
-  setSelectedSeriesKey,
   setSeekStep,
   setShortcuts,
   setSkipFolderAccessPrompt,
@@ -266,8 +262,6 @@ export function useApplyPlayerDataStore({
     if (!preservePlaylistPageRef?.current) setPlaylistPage(1);
     setShortcuts(nextDataStore.preferences.shortcuts);
     setHomeMediaMode(nextDataStore.preferences.homeMediaMode);
-    setIsSeriesMode(nextDataStore.preferences.isSeriesMode);
-    setSelectedSeriesKey(nextDataStore.preferences.selectedSeriesKey);
     setIsCinemaMode(nextDataStore.preferences.isCinemaMode);
     setStartFromHighEnergy(nextDataStore.preferences.startFromHighEnergy);
     setSubtitleStyle(nextDataStore.preferences.subtitleStyle);
@@ -310,13 +304,11 @@ export function useApplyPlayerDataStore({
     setHoldPlaybackRate,
     setIsCinemaMode,
     setIsPlaylistSortReversed,
-    setIsSeriesMode,
     setPlaylistPage,
     setPlaylistPageSize,
     setPlaylistSortMode,
     setPlaybackMode,
     setProgressStore,
-    setSelectedSeriesKey,
     setSeekStep,
     setShortcuts,
     setSkipFolderAccessPrompt,

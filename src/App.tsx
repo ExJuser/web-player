@@ -46,13 +46,11 @@ import {
 import { ROCKET_LAUNCH_EFFECT_DURATION_MS } from "./rocketLaunchParticles";
 import { useAiSubtitleController } from "./useAiSubtitleController";
 import { useAutoNextController } from "./useAutoNextController";
-import { useBangumiMatchController } from "./useBangumiMatchController";
 import { useCacheStatusDialog } from "./useCacheStatusDialog";
 import { useCompatibleMediaController } from "./useCompatibleMediaController";
 import { useDraggableDialog } from "./useDraggableDialog";
 import { useDuplicateDetectionController } from "./useDuplicateDetectionController";
 import { useEmbeddedSubtitleController } from "./useEmbeddedSubtitleController";
-import { useHomeProgressRecapController } from "./useHomeProgressRecapController";
 import { useHighEnergySegmentController } from "./useHighEnergySegmentController";
 import { useHighlightMontageController } from "./useHighlightMontageController";
 import { useLadaRestorationController } from "./useLadaRestorationController";
@@ -347,15 +345,12 @@ import {
   createDuplicatePlaylistMetaByVideoId,
   createLibraryStats,
   createMediaRootIdSet,
-  createNextEpisodeCard,
   createPlaylistPanelLabels,
   createPlaylistPageLabels,
   createPlaylistPageSizeSelectOptions,
   createPlaylistThumbnailVideos,
   createPrimaryHomeCard,
   createThumbnailQueueVideoIds,
-  createSeriesOptions,
-  createSeriesOptionsKey,
   createSelectedWatchActivityCards,
   createStableSeriesTitleByVideoId,
   createVideoMetadataRows,
@@ -363,13 +358,10 @@ import {
   createVideoIndexById,
   createWatchActivityCarouselCardsByDate,
   createWatchActivityCarouselVideoIds,
-  filterVideosBySeries,
   filterRatingPlaylistVideos,
   formatPlaylistVisibleCountLabel,
-  getActiveSeriesOption,
   getActiveRatingPlaylistLabel,
   getCompatibleMediaAction,
-  getCurrentSeriesKey,
   getDuplicatePlaylistVideos,
   getRatingFilterLabel,
   getHomeMediaModeLabel,
@@ -386,8 +378,6 @@ import {
   resolveSelectedWatchActivityDay,
   resolveVisiblePlaylistVideos,
   resolveSubtitleSelection,
-  shouldShowHomeRecapCard,
-  shouldShowNextEpisodeCard,
   type HomeMediaMode,
   type RatingFilterOperator,
   type RatingPlaylistMode,
@@ -466,7 +456,6 @@ import {
 } from "./CompatibleMediaDialogs";
 import { DeletionDialogs } from "./DeletionDialogs";
 import { HighEnergyTagDialog } from "./HighEnergyTagDialog";
-import { HomeNextEpisodeSection } from "./HomeNextEpisodeSection";
 import { HomeRecentSection } from "./HomeRecentSection";
 import { HomeResumeSection } from "./HomeResumeSection";
 import { HomeSideColumn } from "./HomeSideColumn";
@@ -482,7 +471,7 @@ import { PhotoAlbumTagDialog } from "./PhotoAlbumTagDialog";
 import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import { PlaylistPanel } from "./PlaylistPanel";
 import type { PlaylistArchiveTab } from "./PlaylistArchiveTabs";
-import { createPlaylistVideoGroups, resolvePlaylistGroupingSortMode, slicePlaylistGroupsForPage } from "./playlistGrouping";
+import { createPlaylistVideoGroups, slicePlaylistGroupsForPage } from "./playlistGrouping";
 import { playlistThumbnailStore } from "./playlistThumbnailStore";
 import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
@@ -568,7 +557,6 @@ type PlaylistArchiveTabKind = "library" | "search" | "favorites" | "duplicate" |
 type PlaylistArchiveTabState = PlaylistArchiveTab & {
   kind: PlaylistArchiveTabKind;
   filter: PlaylistFilter;
-  isSeriesMode: boolean;
   page: number;
   searchPage: number;
   searchReturnPage?: number;
@@ -577,7 +565,6 @@ type PlaylistArchiveTabState = PlaylistArchiveTab & {
   ratingMode: RatingPlaylistMode | null;
   reversed: boolean;
   scrollTop: number;
-  selectedSeriesKey: string;
   sortMode: PlaylistSortMode;
   tagSelection: TagExplorerSelection | null;
 };
@@ -808,10 +795,6 @@ export default function App() {
   const [subtitleRecap, setSubtitleRecap] = useState("");
   const [aiMessage, setAiMessage] = useState("");
   const [isAiLoading, setIsAiLoading] = useState(false);
-  const [homeProgressRecap, setHomeProgressRecap] = useState("");
-  const [homeProgressRecapMessage, setHomeProgressRecapMessage] = useState("");
-  const [homeProgressRecapVideoId, setHomeProgressRecapVideoId] = useState("");
-  const [isHomeProgressRecapLoading, setIsHomeProgressRecapLoading] = useState(false);
   const [specialInsightTab, setSpecialInsightTab] = useState<SpecialInsightTab>("played");
   const [duplicateVideoGroups, setDuplicateVideoGroups] = useState<DuplicateVideoGroup[]>([]);
   const [duplicateDetectionProgress, setDuplicateDetectionProgress] = useState<DuplicateDetectionProgress | null>(null);
@@ -1037,8 +1020,6 @@ export default function App() {
   useEffect(() => {
     if (homeMediaMode !== "special" && playlistContentView === "segments") setPlaylistContentView("videos");
   }, [homeMediaMode, playlistContentView]);
-  const [isSeriesMode, setIsSeriesMode] = useState(defaultPlayerPreferences.isSeriesMode);
-  const [selectedSeriesKey, setSelectedSeriesKey] = useState(defaultPlayerPreferences.selectedSeriesKey);
   const [isCinemaMode, setIsCinemaMode] = useState(defaultPlayerPreferences.isCinemaMode);
   const [startFromHighEnergy, setStartFromHighEnergy] = useState(defaultPlayerPreferences.startFromHighEnergy);
   const [subtitleStyle, setSubtitleStyle] = useState(defaultPlayerPreferences.subtitleStyle);
@@ -1065,7 +1046,6 @@ export default function App() {
     return () => window.clearTimeout(timerId);
   }, [isScanning]);
   const [isMainVideoLoading, setIsMainVideoLoading] = useState(false);
-  const [isSeriesMenuOpen, setIsSeriesMenuOpen] = useState(false);
   const [isMediaLibraryPanelOpen, setIsMediaLibraryPanelOpen] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState(false);
   const [theme, setTheme] = useState<AppTheme>(readStoredTheme);
@@ -1314,14 +1294,12 @@ export default function App() {
     marker: "库",
     closable: false,
     filter: "all",
-    isSeriesMode: defaultPlayerPreferences.isSeriesMode,
     page: 1,
     searchPage: 1,
     query: "",
     ratingMode: null,
     reversed: defaultPlayerPreferences.isPlaylistSortReversed,
     scrollTop: 0,
-    selectedSeriesKey: defaultPlayerPreferences.selectedSeriesKey,
     sortMode: defaultPlayerPreferences.playlistSortMode,
     tagSelection: null,
   }]);
@@ -1510,13 +1488,11 @@ export default function App() {
     setHoldPlaybackRate,
     setIsCinemaMode,
     setIsPlaylistSortReversed,
-    setIsSeriesMode,
     setPlaylistPage,
     setPlaylistPageSize,
     setPlaylistSortMode,
     setPlaybackMode,
     setProgressStore,
-    setSelectedSeriesKey,
     setSeekStep,
     setShortcuts,
     setSkipFolderAccessPrompt,
@@ -2048,13 +2024,13 @@ export default function App() {
     () =>
       getSortedVideos(
         modeFilteredVideos,
-        isSeriesMode ? "name" : playlistSortMode,
-        isSeriesMode ? false : isPlaylistSortReversed,
+        playlistSortMode,
+        isPlaylistSortReversed,
         videoStatsRef.current,
         primaryActorNameByVideoId,
         videoRatings,
       ),
-    [isPlaylistSortReversed, isSeriesMode, modeFilteredVideos, playlistSortMode, primaryActorNameByVideoId, videoRatings, videoStatsRevision],
+    [isPlaylistSortReversed, modeFilteredVideos, playlistSortMode, primaryActorNameByVideoId, videoRatings, videoStatsRevision],
   );
   const ratingFilterLabel = getRatingFilterLabel(ratingFilterOperator, ratingFilterThreshold);
   const ratingPlaylistVideos = useMemo(
@@ -2068,10 +2044,6 @@ export default function App() {
       ),
     [isRatingFilterEnabled, playlistVideos, ratingFilterOperator, ratingFilterThreshold, ratingPlaylistMode, videoRatings],
   );
-  const seriesOptions = useMemo(
-    () => createSeriesOptions(playlistVideos, localConfig?.mediaRoots ?? []),
-    [localConfig, playlistVideos],
-  );
   // 系列标题索引在播放期间必须保持身份稳定：播放进度每 5 秒落一次库会让 playlistVideos 换新数组，
   // 索引跟着换身份就会一路推到搜索记录集与 worker（右侧搜索结果于是周期性重建）。值没变就沿用旧 Map。
   const seriesTitleByVideoIdRef = useRef<Map<string, string> | null>(null);
@@ -2080,15 +2052,6 @@ export default function App() {
     seriesTitleByVideoIdRef.current = titles;
     return titles;
   }, [modeFilteredVideos]);
-  // 预计算播放列表每视频的系列 key：供下集卡片 O(1) 查表，避免其每次重算逐视频 inferSeriesTitle。
-  const playlistSeriesKeyByVideoId = useMemo(
-    () => new Map(playlistVideos.map((video) => [video.id, scopedSeriesKeyForVideo(video, seriesTitleByVideoId.get(video.id) ?? inferSeriesTitle(video))])),
-    [playlistVideos, seriesTitleByVideoId],
-  );
-  const seriesFilteredVideos = useMemo(
-    () => filterVideosBySeries(playlistVideos, seriesOptions, seriesTitleByVideoId, isSeriesMode, selectedSeriesKey),
-    [isSeriesMode, playlistVideos, selectedSeriesKey, seriesOptions, seriesTitleByVideoId],
-  );
   const currentVideo = useMemo(
     () => (currentVideoId ? videoById.get(currentVideoId) ?? null : null),
     [currentVideoId, videoById],
@@ -2371,36 +2334,12 @@ export default function App() {
     videoTags,
     videoTagsRef,
   });
-  const seriesOptionsKey = useMemo(() => createSeriesOptionsKey(seriesOptions), [seriesOptions]);
-  const currentSeriesKey = useMemo(
-    () => getCurrentSeriesKey(currentVideo, seriesTitleByVideoId),
-    [currentVideo, seriesTitleByVideoId],
-  );
-  const activeBangumiSeries = useMemo(
-    () => getActiveSeriesOption(seriesOptions, { isSeriesMode, selectedSeriesKey, currentSeriesKey }),
-    [currentSeriesKey, isSeriesMode, selectedSeriesKey, seriesOptions],
-  );
-  const {
-    activeMatch: activeBangumiMatch,
-    buttonTitle: bangumiButtonTitle,
-    canOpenSubject: canOpenBangumiSubject,
-    openSubject: openBangumiSubject,
-  } = useBangumiMatchController({
-    activeSeries: activeBangumiSeries,
-    bangumiConfigured: Boolean(localConfig?.bangumi.configured),
-    isSeriesMode,
-    libraryId,
-    playlistVideos,
-    seriesOptions,
-    seriesOptionsKey,
-    seriesTitleByVideoId,
-  });
   const currentVideoSourceAspectRatio = currentVideo?.width && currentVideo.height ? currentVideo.width / currentVideo.height : 9 / 16;
   const normalizedVideoRotation = ((videoRotation % 360) + 360) % 360;
   const isVideoSideways = normalizedVideoRotation === 90 || normalizedVideoRotation === 270;
   const favoritePlaylistVideos = useMemo(
-    () => getFavoritePlaylistVideos(seriesFilteredVideos, favoriteVideoIds),
-    [favoriteVideoIds, seriesFilteredVideos],
+    () => getFavoritePlaylistVideos(playlistVideos, favoriteVideoIds),
+    [favoriteVideoIds, playlistVideos],
   );
   const duplicatePlaylistVideos = useMemo(
     () => getDuplicatePlaylistVideos(videos, activeDuplicateVideoGroups),
@@ -2478,12 +2417,12 @@ export default function App() {
   const playlistScopeVideos = useMemo(
     () => {
       const resolvedVideos = resolveVisiblePlaylistVideos({
-        isDuplicatePlaylistActive, duplicatePlaylistVideos, isVersionPlaylistActive, versionPlaylistVideos, ratingPlaylistMode, ratingPlaylistVideos, playlistFilter, favoritePlaylistVideos, seriesFilteredVideos,
+        isDuplicatePlaylistActive, duplicatePlaylistVideos, isVersionPlaylistActive, versionPlaylistVideos, ratingPlaylistMode, ratingPlaylistVideos, playlistFilter, favoritePlaylistVideos, playlistVideos,
       });
       if (isDuplicatePlaylistActive || isVersionPlaylistActive || ratingPlaylistMode) return resolvedVideos;
       return tagPlaylistSelection ? tagPlaylistVideos : resolvedVideos;
     },
-    [duplicatePlaylistVideos, favoritePlaylistVideos, isDuplicatePlaylistActive, isVersionPlaylistActive, playlistFilter, ratingPlaylistMode, ratingPlaylistVideos, seriesFilteredVideos, tagPlaylistSelection, tagPlaylistVideos, versionPlaylistVideos],
+    [duplicatePlaylistVideos, favoritePlaylistVideos, isDuplicatePlaylistActive, isVersionPlaylistActive, playlistFilter, playlistVideos, ratingPlaylistMode, ratingPlaylistVideos, tagPlaylistSelection, tagPlaylistVideos, versionPlaylistVideos],
   );
   // 搜索未激活时不构建搜索记录（避免每次依赖变化都全量重算并向 worker 推更新）；
   // 激活后构建并按内容缓存：只有记录内容真的变了才换身份，否则播放中的周期性重算
@@ -2565,11 +2504,6 @@ export default function App() {
     tagPlaylistSelection && !isDuplicatePlaylistActive && !isVersionPlaylistActive && !isRatingPlaylistActive,
   );
   const activeRatingPlaylistLabel = getActiveRatingPlaylistLabel(ratingPlaylistMode, ratingFilterLabel);
-  const isPlaylistSeriesMode = isSeriesMode
-    && !isDuplicatePlaylistActive
-    && !isVersionPlaylistActive
-    && !isRatingPlaylistActive
-    && !isTagPlaylistActive;
   const playlistIndexById = useMemo(
     () => createVideoIndexById(
       isTagPlaylistActive
@@ -2592,16 +2526,16 @@ export default function App() {
   );
   // 分组在完整播放列表范围内计算，再按页切片：同系列/重复组/同演员不会被分页切线拆成两组，
   // 跨页的续段由 PlaylistVideoList 显示“（续）”和整组数量。
-  // 排序口径跟随 playlistVideos：系列模式强制文件名排序，因此分组也必须按文件名判定。
+  // 排序口径跟随 playlistVideos：分组判定必须与列表排序一致，否则会出现“排好序却不分组”的空档。
   const playlistVideoGroups = useMemo(
     () => createPlaylistVideoGroups(
       playlistScopeVideos,
-      resolvePlaylistGroupingSortMode(isSeriesMode, playlistSortMode),
+      playlistSortMode,
       isDuplicatePlaylistActive,
       duplicatePlaylistMetaByVideoId,
       primaryActorNameByVideoId,
     ),
-    [duplicatePlaylistMetaByVideoId, isDuplicatePlaylistActive, isSeriesMode, playlistScopeVideos, playlistSortMode, primaryActorNameByVideoId],
+    [duplicatePlaylistMetaByVideoId, isDuplicatePlaylistActive, playlistScopeVideos, playlistSortMode, primaryActorNameByVideoId],
   );
   const pagedPlaylistGroupSegments = useMemo(
     () => slicePlaylistGroupsForPage(playlistVideoGroups, pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),
@@ -2728,20 +2662,6 @@ export default function App() {
   const favoriteHomeCards = useMemo(
     () => getFavoriteHomeCandidateVideos(modeFilteredVideos, favoriteVideoIds, progressStore, favoriteHomeLimit).map(createHomeVideoCard),
     [createHomeVideoCard, favoriteHomeLimit, favoriteVideoIds, modeFilteredVideos, progressStore],
-  );
-  const nextEpisodeCard = useMemo(
-    () =>
-      createNextEpisodeCard({
-        enabled: shouldShowNextEpisodeCard(homeMediaMode),
-        primaryResumeCard,
-        recentHomeCards,
-        currentVideo,
-        playlistVideos,
-        seriesTitleByVideoId,
-        seriesKeyByVideoId: playlistSeriesKeyByVideoId,
-        createCard: createHomeVideoCard,
-      }),
-    [createHomeVideoCard, currentVideo, homeMediaMode, playlistVideos, primaryResumeCard, recentHomeCards, seriesTitleByVideoId, playlistSeriesKeyByVideoId],
   );
   const isHomeViewVisible = activeView === "home" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isExploreViewVisible = activeView === "explore" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
@@ -3002,7 +2922,6 @@ export default function App() {
       createThumbnailQueueVideoIds({
         isHomeViewVisible: isThumbnailDashboardVisible,
         primaryHomeVideo: isHomeViewVisible ? primaryHomeCard?.video : null,
-        nextEpisodeVideo: isHomeViewVisible ? nextEpisodeCard?.video : null,
         recentHomeVideos: isHomeViewVisible ? recentHomeCards.map((card) => card.video) : [],
         recentlyAddedHomeVideos: isHomeViewVisible ? homeRecentAddsCards.map((card) => card.video) : [],
         favoriteHomeVideos: isHomeViewVisible ? favoriteHomeCards.map((card) => card.video) : [],
@@ -3024,7 +2943,6 @@ export default function App() {
       isExploreViewVisible,
       isThumbnailDashboardVisible,
       modeFilteredVideoById,
-      nextEpisodeCard,
       playlistThumbnailVideos,
       playlistContentView,
       primaryHomeCard,
@@ -3355,27 +3273,6 @@ export default function App() {
     },
     [subtitles],
   );
-  const homeRecapCard = primaryResumeCard;
-  const shouldShowHomeRecap = shouldShowHomeRecapCard(homeMediaMode);
-  const homeRecapVideoId = homeRecapCard?.video.id ?? "";
-  const homeRecapSubtitle = useMemo(
-    () => (shouldShowHomeRecap && homeRecapCard ? findMatchedSubtitleForVideo(homeRecapCard.video) : null),
-    [findMatchedSubtitleForVideo, homeRecapCard, shouldShowHomeRecap],
-  );
-  const homeRecapMediaRootId = homeRecapCard?.video.mediaRootId ?? mediaRootId;
-  const homeRecapMediaRoot = useMemo(() => {
-    const roots = localConfig?.mediaRoots ?? [];
-    return homeRecapMediaRootId ? roots.find((root) => root.id === homeRecapMediaRootId) ?? null : null;
-  }, [homeRecapMediaRootId, localConfig]);
-  const canUseHomeEmbeddedSubtitles = Boolean(
-    shouldShowHomeRecap &&
-      homeRecapCard &&
-      homeRecapMediaRootId &&
-      supportsServerFileAccess(homeRecapMediaRoot) &&
-      localConfig?.ffmpeg.ffmpeg &&
-      localConfig.ffmpeg.ffprobe,
-  );
-  const canUseHomeRecapSubtitle = Boolean(homeRecapSubtitle || canUseHomeEmbeddedSubtitles);
   const currentVideoSubtitles = useMemo(() => {
     if (!currentVideo) return [];
     return subtitles
@@ -3845,7 +3742,6 @@ export default function App() {
           ffmpeg: { ffmpeg: false, ffprobe: false },
           lada: { available: false },
           ai: { configured: false, model: "deepseek-chat" },
-          bangumi: { configured: false, proxyConfigured: false },
         });
       });
     return () => {
@@ -4476,9 +4372,6 @@ export default function App() {
     setVideoActorOverrides({});
     setWatchActivityRevision((revision) => revision + 1);
     setTagMergeDecisions({});
-    setHomeProgressRecap("");
-    setHomeProgressRecapMessage("");
-    setHomeProgressRecapVideoId("");
 
     const element = activeVideoElement();
     if (element && Number.isFinite(element.duration)) {
@@ -4499,7 +4392,6 @@ export default function App() {
     updatePlaylistPageSize,
     updatePlaylistSortMode,
     updateSeekStep,
-    updateSelectedSeries,
   } = usePlayerPreferencesController({
     activateDuplicateDetectionForMode,
     duplicateDetectionAbortRef,
@@ -4512,14 +4404,11 @@ export default function App() {
     setIsCinemaMode,
     setIsDuplicateDetectionRunning,
     setIsPlaylistSortReversed,
-    setIsSeriesMenuOpen,
-    setIsSeriesMode,
     setMessage,
     setPlaylistPage,
     setPlaylistPageSize,
     setPlaylistSortMode,
     setPlaybackMode,
-    setSelectedSeriesKey,
     setSeekStep,
     setShortcuts,
     setStartFromHighEnergy,
@@ -4783,7 +4672,6 @@ export default function App() {
     autoSubtitleSelectionVideoIdRef,
     cancelAutoNextPrompt,
     focusPlayer,
-    homeMediaMode,
     isMainVideoLoadingRef,
     pendingAutoPlayVideoIdRef,
     persistCurrentProgress,
@@ -4791,7 +4679,6 @@ export default function App() {
     replacePlayerPreferences,
     resetTimelinePreview,
     resetHoldSpeedState,
-    seriesTitleByVideoId,
     onNavigateToPlayer: navigateToPlayerRoute,
     setCurrentTime,
     setCurrentVideoId,
@@ -4800,7 +4687,6 @@ export default function App() {
     setIsVersionPlaylistActive,
     setIsMainVideoLoading,
     setIsPlaying,
-    setIsSeriesMenuOpen,
     setPlaylistFilter,
     setPlaylistPage,
     setRatingPlaylistMode,
@@ -4812,13 +4698,13 @@ export default function App() {
   useEffect(() => {
     selectVideoRef.current = (videoId) => {
       if (isVideoSearchActive) {
-        selectVideo(videoId, { preservePlaylistContext: true, syncSeriesMode: false });
+        selectVideo(videoId, { preservePlaylistContext: true });
       } else if (isDuplicatePlaylistActive) {
-        selectVideo(videoId, { keepDuplicatePlaylist: true, syncSeriesMode: false });
+        selectVideo(videoId, { keepDuplicatePlaylist: true });
       } else if (isVersionPlaylistActive) {
-        selectVideo(videoId, { keepVersionPlaylist: true, syncSeriesMode: false });
+        selectVideo(videoId, { keepVersionPlaylist: true });
       } else if (isRatingPlaylistActive) {
-        selectVideo(videoId, { keepRatingPlaylist: true, syncSeriesMode: false });
+        selectVideo(videoId, { keepRatingPlaylist: true });
       } else {
         selectVideo(videoId);
       }
@@ -4827,17 +4713,11 @@ export default function App() {
 
   const openVideoSearchResult = useCallback((videoId: string) => {
     if (videoId === currentVideoId && !isHomeViewVisible) return;
-    selectVideo(videoId, {
-      preservePlaylistContext: true,
-      syncSeriesMode: false,
-    });
+    selectVideo(videoId, { preservePlaylistContext: true });
   }, [currentVideoId, isHomeViewVisible, selectVideo]);
 
   const selectVideoVersion = useCallback((videoId: string) => {
-    selectVideo(videoId, {
-      keepVersionPlaylist: isVersionPlaylistActive,
-      syncSeriesMode: false,
-    });
+    selectVideo(videoId, { keepVersionPlaylist: isVersionPlaylistActive });
   }, [isVersionPlaylistActive, selectVideo]);
 
   const openVideoVersionRelationDialog = useCallback(() => {
@@ -5293,7 +5173,7 @@ export default function App() {
       videosRef.current = [...videosRef.current, fallbackVideo];
       setVideos((current) => (current.some((candidate) => candidate.id === videoId) ? current : [...current, fallbackVideo]));
     }
-    selectVideo(videoId, { syncSeriesMode: false });
+    selectVideo(videoId);
   }, [selectVideo]);
 
   const openDuplicateVideo = useCallback(
@@ -5301,9 +5181,7 @@ export default function App() {
       selectVideo(video.id, {
         keepDuplicatePlaylist: options?.keepDuplicatePlaylist,
         keepRatingPlaylist: false,
-        syncSeriesMode: false,
-      });
-    },
+      });    },
     [selectVideo],
   );
 
@@ -5320,9 +5198,7 @@ export default function App() {
     setIsVersionPlaylistActive(false);
     setRatingPlaylistMode(null);
     setPlaylistFilter("all");
-    setIsSeriesMode(false);
-    setIsSeriesMenuOpen(false);
-    selectVideo(firstVideo.id, { syncSeriesMode: false });
+    selectVideo(firstVideo.id);
   }, [effectiveVideoTags, playlistVideos, selectVideo]);
 
   const openDuplicatePlaylist = useCallback(() => {
@@ -5334,8 +5210,7 @@ export default function App() {
     setIsDuplicatePlaylistActive(true);
     setRatingPlaylistMode(null);
     setPlaylistFilter("all");
-    setIsSeriesMenuOpen(false);
-    selectVideo(firstVideo.id, { keepDuplicatePlaylist: true, syncSeriesMode: false });
+    selectVideo(firstVideo.id, { keepDuplicatePlaylist: true });
   }, [duplicatePlaylistVideos, selectVideo]);
 
   const openVersionPlaylist = useCallback(() => {
@@ -5348,8 +5223,7 @@ export default function App() {
     setIsVersionPlaylistActive(true);
     setRatingPlaylistMode(null);
     setPlaylistFilter("all");
-    setIsSeriesMenuOpen(false);
-    selectVideo(firstVideo.id, { keepVersionPlaylist: true, syncSeriesMode: false });
+    selectVideo(firstVideo.id, { keepVersionPlaylist: true });
   }, [selectVideo, versionPlaylistVideos]);
 
   const openFavoritePlaylist = useCallback(() => {
@@ -5361,10 +5235,8 @@ export default function App() {
     setIsDuplicatePlaylistActive(false);
     setIsVersionPlaylistActive(false);
     setRatingPlaylistMode(null);
-    setIsSeriesMode(false);
-    setIsSeriesMenuOpen(false);
     setPlaylistFilter("favorites");
-    selectVideo(firstVideo.id, { syncSeriesMode: false });
+    selectVideo(firstVideo.id);
   }, [favoriteHomeCards, selectVideo]);
 
   const loadMoreFavoriteHomeCards = useCallback(() => {
@@ -6353,8 +6225,6 @@ export default function App() {
         holdPlaybackRate,
         shortcuts,
         homeMediaMode,
-        isSeriesMode,
-        selectedSeriesKey,
         isCinemaMode,
         startFromHighEnergy,
         subtitleStyle,
@@ -6369,8 +6239,6 @@ export default function App() {
       setActorTagDefinitions({});
       setVideoActorOverrides({});
       setTagMergeDecisions({});
-      setIsSeriesMode(playerPreferencesRef.current.isSeriesMode);
-      setSelectedSeriesKey(playerPreferencesRef.current.selectedSeriesKey);
       revokeVideoUrls(videosRef.current);
       subtitlesRef.current.forEach((subtitle) => {
         revokeObjectUrl(subtitle.url);
@@ -6398,12 +6266,10 @@ export default function App() {
       activateDuplicateDetectionForMode,
       isCinemaMode,
       isPlaylistSortReversed,
-      isSeriesMode,
       homeMediaMode,
       playlistPageSize,
       playlistSortMode,
       revokeVideoUrls,
-      selectedSeriesKey,
       shortcuts,
       subtitleStyle,
       navigateAppRoute,
@@ -7146,21 +7012,6 @@ export default function App() {
     setSubtitleRecap,
     setSubtitleSummary,
     subtitleQuestion,
-  });
-
-  const { loadHomeProgressRecap } = useHomeProgressRecapController({
-    homeRecapCard,
-    homeRecapMediaRootId,
-    homeRecapSubtitle,
-    homeRecapVideoId,
-    loadEmbeddedSubtitleForVideo,
-    localConfig,
-    probeEmbeddedSubtitleTracksForVideo,
-    setHomeProgressRecap,
-    setHomeProgressRecapMessage,
-    setHomeProgressRecapVideoId,
-    setIsHomeProgressRecapLoading,
-    shouldShowHomeRecap,
   });
 
   const getPhotoRuntimeCacheItems = useCallback((): CacheStatusItem[] => {
@@ -8209,7 +8060,7 @@ export default function App() {
   };
   const isCurrentHighEnergyMarkPending = pendingHighEnergyStart?.videoId === currentVideo?.id;
   const isCurrentEditSegmentMarkPending = pendingEditSegmentStart?.videoId === currentVideo?.id;
-  const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isVersionPlaylistActive, isRatingPlaylistActive, isPlaylistSeriesMode, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, versionGroupCount: videoVersionGroups.length, activeRatingPlaylistLabel, modeFilteredVideoCount: modeFilteredVideos.length, playlistFilter, homeMediaMode, homeMediaModeLabel, totalVideoCount: videos.length });
+  const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isVersionPlaylistActive, isRatingPlaylistActive, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, versionGroupCount: videoVersionGroups.length, activeRatingPlaylistLabel, modeFilteredVideoCount: modeFilteredVideos.length, playlistFilter, homeMediaMode, homeMediaModeLabel, totalVideoCount: videos.length });
   const playlistPanelAriaLabel = isTagPlaylistActive ? "标签组合播放列表" : defaultPlaylistPanelLabels.ariaLabel;
 
   useEffect(() => {
@@ -8235,7 +8086,6 @@ export default function App() {
       ...tabIdentity,
       closable: tabIdentity.id !== "library",
       filter: playlistFilter,
-      isSeriesMode,
       page: trimmedSearchQuery ? videoSearchPage : visiblePlaylistPage,
       searchPage: videoSearchPage,
       ...(trimmedSearchQuery && searchReturnSnapshotRef.current ? {
@@ -8246,7 +8096,6 @@ export default function App() {
       ratingMode: ratingPlaylistMode,
       reversed: isPlaylistSortReversed,
       scrollTop: playlistViewport.scrollTop,
-      selectedSeriesKey,
       sortMode: playlistSortMode,
       tagSelection: tagPlaylistSelection,
     };
@@ -8264,10 +8113,8 @@ export default function App() {
     activeRatingPlaylistLabel,
     activePlaylistArchiveTabId,
     isDuplicatePlaylistActive,
-    isPlaylistSeriesMode,
     isPlaylistSortReversed,
     isRatingPlaylistActive,
-    isSeriesMode,
     isTagPlaylistActive,
     isVersionPlaylistActive,
     playlistFilter,
@@ -8276,7 +8123,6 @@ export default function App() {
     playlistSortMode,
     playlistViewport.scrollTop,
     ratingPlaylistMode,
-    selectedSeriesKey,
     tagPlaylistSelection,
     visiblePlaylistPage,
   ]);
@@ -8296,9 +8142,6 @@ export default function App() {
     setPlaylistFilter(tab.filter);
     setPlaylistSortMode(tab.sortMode);
     setIsPlaylistSortReversed(tab.reversed);
-    setIsSeriesMode(tab.isSeriesMode);
-    setSelectedSeriesKey(tab.selectedSeriesKey);
-    setIsSeriesMenuOpen(false);
     setIsDuplicatePlaylistActive(tab.kind === "duplicate");
     setIsVersionPlaylistActive(tab.kind === "version");
     setRatingPlaylistMode(tab.kind === "rating" ? tab.ratingMode : null);
@@ -8502,7 +8345,6 @@ export default function App() {
     isCinemaMode,
     theme,
     mediaMode: homeMediaMode,
-    isSeriesMode,
     playbackMode,
     playbackRate,
     seekStep,
@@ -8886,14 +8728,6 @@ export default function App() {
                 onThumbnailError={markVideoThumbnailFailed}
               />
 
-              {nextEpisodeCard ? (
-                <HomeNextEpisodeSection
-                  card={nextEpisodeCard}
-                  onOpenVideo={openVideoFromHome}
-                  onThumbnailError={markVideoThumbnailFailed}
-                />
-              ) : null}
-
               <FavoriteHomeSection
                 cards={favoriteHomeCards}
                 totalCount={libraryStats!.favorites}
@@ -8949,22 +8783,6 @@ export default function App() {
                 ...homeTagStats,
                 onSearchTags: () => setIsTagExplorerOpen(true),
                 onManageTags: tagManager.open,
-              } : null}
-              recap={shouldShowHomeRecap ? {
-                canUseEmbeddedSubtitles: canUseHomeEmbeddedSubtitles,
-                canUseRecapSubtitle: canUseHomeRecapSubtitle,
-                formatProgressLabel: formatHomeProgressLabel,
-                homeRecapCard,
-                homeRecapMediaRoot,
-                homeRecapSubtitle,
-                homeRecapVideoId,
-                homeProgressRecap,
-                homeProgressRecapMessage,
-                homeProgressRecapVideoId,
-                isAiConfigured: Boolean(localConfig?.ai.configured),
-                isLoading: isHomeProgressRecapLoading,
-                onConfigureLocalPath: openMediaRootEditDialog,
-                onLoadRecap: () => void loadHomeProgressRecap(),
               } : null}
               duplicateSummary={{
                 coverageNote: duplicateDetectionCoverageNote,
@@ -9417,7 +9235,6 @@ export default function App() {
             isMuted={castController.isActive ? castController.session?.volume === 0 : isMuted}
             isDocumentPictureInPicture={isDocumentPictureInPictureOpen}
             isPrivacyMode={isPrivacyMode}
-            isSeriesMode={isSeriesMode}
             ladaDisabledReason={ladaRestorationDisabledReason}
             normalizedVideoRotation={normalizedVideoRotation}
             montageDisabledReason={highlightMontageDisabledReason}
@@ -9428,7 +9245,7 @@ export default function App() {
             seekStep={seekStep}
             seekStepOptions={seekStepSelectOptions}
             selectedSubtitleId={selectedSubtitleId}
-            showPlaybackMode={!isSeriesMode}
+            showPlaybackMode
             startFromHighEnergy={startFromHighEnergy}
             subtitleControlOptions={subtitleControlOptions}
             subtitleStyle={subtitleStyle}
@@ -9539,8 +9356,6 @@ export default function App() {
           activeArchiveTabId={activePlaylistArchiveTabId}
           archiveTabs={playlistArchiveTabs}
           ariaLabel={playlistPanelAriaLabel}
-          bangumiButtonTitle={bangumiButtonTitle}
-          canOpenBangumiSubject={canOpenBangumiSubject}
           currentVideoId={currentVideoId}
           completedSegmentIds={segmentPlayback.completedSegmentIds}
           duplicatePlaylistMetaByVideoId={duplicatePlaylistMetaByVideoId}
@@ -9551,16 +9366,13 @@ export default function App() {
           hasVisibleVideos={Boolean(visibleVideos.length)}
           homeMediaMode={homeMediaMode}
           homeMediaModeLabel={homeMediaModeLabel}
-          isBangumiLoading={activeBangumiMatch?.status === "loading"}
           isCurrentVideoVisible={isCurrentVideoVisible}
           isDuplicatePlaylistActive={isDuplicatePlaylistActive}
           isVersionPlaylistActive={isVersionPlaylistActive}
           isTagPlaylistActive={isTagPlaylistActive}
-          isPlaylistSeriesMode={isPlaylistSeriesMode}
           isPlaylistSortReversed={isPlaylistSortReversed}
           isRatingPlaylistActive={isRatingPlaylistActive}
           isSearchPending={isVideoSearchPending}
-          isSeriesMenuOpen={isSeriesMenuOpen}
           isVideoDeletePending={isVideoDeletePending}
           mediaRootLocalPathByRootId={mediaRootLocalPathByRootId}
           message={message}
@@ -9598,9 +9410,6 @@ export default function App() {
           libraryId={libraryId}
           showPlaybackSegments={homeMediaMode === "special"}
           progressStore={progressStore}
-          selectedSeriesKey={selectedSeriesKey}
-          seriesOptions={seriesOptions}
-          seriesTitleByVideoId={seriesTitleByVideoId}
           totalVideoCount={videos.length}
           visiblePlaylistPage={visiblePlaylistPage}
           visibleVideoCount={playlistScopeVideos.length}
@@ -9656,7 +9465,6 @@ export default function App() {
           onRenameVideo={requestRenameVideo}
           onMarkVideoVersion={markVideoVersion}
           onFavoriteToggle={toggleFavorite}
-          onOpenBangumiSubject={openBangumiSubject}
           onOpenRating={openVideoRatingDialog}
           onOpenTagEditor={openTagEditorFor}
           onCopyPath={copyVideoLocalPath}
@@ -9670,7 +9478,6 @@ export default function App() {
           onScrollPlaylist={markPlaylistUserScroll}
           onScrollPlaylistToCurrent={() => scrollToCurrentPlaylistItem()}
           onScrollPlaylistToTop={() => scrollPlaylistToTop()}
-          onSelectSeries={updateSelectedSeries}
           onSelectVideo={(selectedVideo, isActive) => {
             if (isActive) return;
             if (isDuplicatePlaylistActive) {
@@ -9678,11 +9485,11 @@ export default function App() {
               return;
             }
             if (isVersionPlaylistActive) {
-              selectVideo(selectedVideo.id, { keepVersionPlaylist: true, syncSeriesMode: false });
+              selectVideo(selectedVideo.id, { keepVersionPlaylist: true });
               return;
             }
             if (isRatingPlaylistActive) {
-              selectVideo(selectedVideo.id, { keepRatingPlaylist: true, syncSeriesMode: false });
+              selectVideo(selectedVideo.id, { keepRatingPlaylist: true });
               return;
             }
             selectVideo(selectedVideo.id);
@@ -9690,7 +9497,6 @@ export default function App() {
           onSelectVersion={selectVideoVersion}
           onThumbnailError={markPlaylistThumbnailFailed}
           onTogglePlaylistSortDirection={togglePlaylistSortDirection}
-          onToggleSeriesMenu={() => setIsSeriesMenuOpen((isOpen) => !isOpen)}
           onCloseArchiveTab={closePlaylistArchiveTab}
           onCollapse={() => isFullscreen ? setIsFullscreenPlaylistOpen(false) : setIsPlaylistCollapsed(true)}
           onStartSegmentPlayback={segmentPlayback.startPlayback}

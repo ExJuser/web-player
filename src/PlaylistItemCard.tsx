@@ -24,7 +24,6 @@ type PlaylistItemCardProps = {
   videoStats: VideoStatsStore;
   rating?: number;
   ratingComment?: string;
-  seriesTitle?: string;
   showVideoMetadata: boolean;
   tags: string[];
   actorTags?: string[];
@@ -62,7 +61,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   videoStats,
   rating,
   ratingComment,
-  seriesTitle,
   showVideoMetadata,
   tags,
   actorTags,
@@ -171,7 +169,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
           <strong className="episode-title">{video.name}</strong>
           <span className="episode-meta-row episode-primary-meta">
             <small className="episode-parent-path">{parentPath}</small>
-            {seriesTitle ? <small className="episode-series">{seriesTitle}</small> : null}
             {versionMeta ? <span className={`episode-version-badge version-${versionMeta.role}`}>{versionLabel}</span> : null}
           </span>
           <TagChips tags={tags} actorTags={actorTags} systemTags={systemTags} limit={3} compact />

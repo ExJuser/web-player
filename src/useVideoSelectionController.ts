@@ -1,14 +1,12 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
-import type { HomeMediaMode, PlayerPreferences, PlaylistFilter, VideoItem } from "./playerTypes";
-import { inferSeriesTitle, scopedSeriesKeyForVideo } from "./playerSeriesUtils";
-import { resolvePlayerEntrySeriesMode, type RatingPlaylistMode } from "./playerUiState";
+import type { PlayerPreferences, PlaylistFilter, VideoItem } from "./playerTypes";
+import type { RatingPlaylistMode } from "./playerUiState";
 
 type SelectVideoOptions = {
   autoPlay?: boolean;
   focus?: boolean;
   preservePlaylistContext?: boolean;
-  syncSeriesMode?: boolean;
   updateRoute?: boolean;
   keepDuplicatePlaylist?: boolean;
   keepVersionPlaylist?: boolean;
@@ -19,7 +17,6 @@ type UseVideoSelectionControllerOptions = {
   autoSubtitleSelectionVideoIdRef: MutableRefObject<string | null>;
   cancelAutoNextPrompt: () => void;
   focusPlayer: () => void;
-  homeMediaMode: HomeMediaMode;
   isMainVideoLoadingRef: MutableRefObject<boolean>;
   pendingAutoPlayVideoIdRef: MutableRefObject<string | null>;
   persistCurrentProgress: () => void;
@@ -27,7 +24,6 @@ type UseVideoSelectionControllerOptions = {
   replacePlayerPreferences: (nextPreferences: PlayerPreferences) => void;
   resetTimelinePreview: () => void;
   resetHoldSpeedState: () => void;
-  seriesTitleByVideoId: Map<string, string>;
   onNavigateToPlayer: (videoId: string) => void;
   setCurrentTime: Dispatch<SetStateAction<number>>;
   setCurrentVideoId: Dispatch<SetStateAction<string | null>>;
@@ -36,7 +32,6 @@ type UseVideoSelectionControllerOptions = {
   setIsVersionPlaylistActive: Dispatch<SetStateAction<boolean>>;
   setIsMainVideoLoading: Dispatch<SetStateAction<boolean>>;
   setIsPlaying: Dispatch<SetStateAction<boolean>>;
-  setIsSeriesMenuOpen: Dispatch<SetStateAction<boolean>>;
   setPlaylistFilter: Dispatch<SetStateAction<PlaylistFilter>>;
   setPlaylistPage: Dispatch<SetStateAction<number>>;
   setRatingPlaylistMode: Dispatch<SetStateAction<RatingPlaylistMode | null>>;
@@ -49,7 +44,6 @@ export function useVideoSelectionController({
   autoSubtitleSelectionVideoIdRef,
   cancelAutoNextPrompt,
   focusPlayer,
-  homeMediaMode,
   isMainVideoLoadingRef,
   pendingAutoPlayVideoIdRef,
   persistCurrentProgress,
@@ -57,7 +51,6 @@ export function useVideoSelectionController({
   replacePlayerPreferences,
   resetTimelinePreview,
   resetHoldSpeedState,
-  seriesTitleByVideoId,
   onNavigateToPlayer,
   setCurrentTime,
   setCurrentVideoId,
@@ -66,7 +59,6 @@ export function useVideoSelectionController({
   setIsVersionPlaylistActive,
   setIsMainVideoLoading,
   setIsPlaying,
-  setIsSeriesMenuOpen,
   setPlaylistFilter,
   setPlaylistPage,
   setRatingPlaylistMode,
@@ -74,53 +66,12 @@ export function useVideoSelectionController({
   updateSelectedSubtitleId,
   videosRef,
 }: UseVideoSelectionControllerOptions) {
-  const syncSeriesModeForPlayerEntry = useCallback(
-    (videoId: string) => {
-      const targetVideo = videosRef.current.find((video) => video.id === videoId) ?? null;
-      const targetSeriesKey = targetVideo
-        ? scopedSeriesKeyForVideo(targetVideo, seriesTitleByVideoId.get(targetVideo.id) ?? inferSeriesTitle(targetVideo))
-        : null;
-      const nextSeriesMode = resolvePlayerEntrySeriesMode(homeMediaMode, targetSeriesKey);
-      const currentPreferences = playerPreferencesRef.current;
-
-      setIsSeriesMenuOpen(false);
-      if (nextSeriesMode.resetPlaylistFilter) {
-        setPlaylistPage(1);
-        setPlaylistFilter("all");
-      }
-
-      if (
-        currentPreferences.isSeriesMode === nextSeriesMode.isSeriesMode &&
-        currentPreferences.selectedSeriesKey === nextSeriesMode.selectedSeriesKey
-      ) {
-        return;
-      }
-
-      replacePlayerPreferences({
-        ...currentPreferences,
-        isSeriesMode: nextSeriesMode.isSeriesMode,
-        selectedSeriesKey: nextSeriesMode.selectedSeriesKey,
-      });
-    },
-    [
-      homeMediaMode,
-      playerPreferencesRef,
-      replacePlayerPreferences,
-      seriesTitleByVideoId,
-      setIsSeriesMenuOpen,
-      setPlaylistFilter,
-      setPlaylistPage,
-      videosRef,
-    ],
-  );
-
   const selectVideo = useCallback(
     (videoId: string, options?: SelectVideoOptions) => {
       if (!videosRef.current.some((video) => video.id === videoId)) return;
       cancelAutoNextPrompt();
       persistCurrentProgress();
       resetHoldSpeedState();
-      if (options?.syncSeriesMode !== false) syncSeriesModeForPlayerEntry(videoId);
       if (!options?.preservePlaylistContext) {
         if (!options?.keepDuplicatePlaylist) {
           setPlaylistPage(1);
@@ -168,7 +119,6 @@ export function useVideoSelectionController({
       setPlaylistPage,
       setRatingPlaylistMode,
       setVideoAspectRatio,
-      syncSeriesModeForPlayerEntry,
       updateSelectedSubtitleId,
     ],
   );

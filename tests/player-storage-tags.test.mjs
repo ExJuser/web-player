@@ -88,13 +88,11 @@ test("player preferences parse playback controls with defaults", () => {
   assert.equal(invalid.holdPlaybackRate, 4);
 });
 
-test("player preferences validate modes, booleans, subtitle style, and legacy series fields", () => {
+test("player preferences validate modes, booleans, and subtitle style", () => {
   const parsed = storage.parsePlayerPreferences({
     playlistSortMode: "rating",
     isPlaylistSortReversed: true,
     homeMediaMode: "special",
-    isSeriesMode: true,
-    selectedSeriesKey: "legacy-series",
     isCinemaMode: true,
     startFromHighEnergy: true,
     subtitleStyle: {
@@ -107,8 +105,6 @@ test("player preferences validate modes, booleans, subtitle style, and legacy se
   assert.equal(parsed.playlistSortMode, "rating");
   assert.equal(parsed.isPlaylistSortReversed, true);
   assert.equal(parsed.homeMediaMode, "special");
-  assert.equal(parsed.isSeriesMode, false);
-  assert.equal(parsed.selectedSeriesKey, "all");
   assert.equal(parsed.isCinemaMode, true);
   assert.equal(parsed.startFromHighEnergy, true);
   assert.deepEqual(parsed.subtitleStyle, { fontSize: 32, fontFamily: "monospace", fontWeight: 700 });

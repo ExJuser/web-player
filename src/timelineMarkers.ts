@@ -122,6 +122,6 @@ export function sortTimelineMarkers(markers: TimelineMarker[]) {
 export function getMarkerLabelParts(marker: TimelineMarker) {
   return {
     primary: marker.label,
-    secondary: marker.inferred ? "AI 推断" : marker.kind === "highlight" ? "高能" : "剪辑",
+    secondary: marker.inferred ? "AI 推断" : marker.kind === "highlight" ? "高能" : marker.kind === "edit" ? "剪辑" : "AI 锚点",
   };
 }

@@ -11,7 +11,6 @@ import { HomeLibraryStatsCard } from "./HomeLibraryStatsCard";
 import { HomeMediaLibraryCard } from "./HomeMediaLibraryCard";
 import { HomeModeCard } from "./HomeModeCard";
 import { HomeRecentAddsCard } from "./HomeRecentAddsCard";
-import { HomeRecapCard } from "./HomeRecapCard";
 import { HomeTagStats } from "./HomeTagStats";
 import { VideoVersionSummaryCard } from "./VideoVersionSummaryCard";
 import {
@@ -27,7 +26,6 @@ type HomeSideColumnProps = {
   mediaLibrary: ComponentProps<typeof HomeMediaLibraryCard>;
   downloads: ComponentProps<typeof BackgroundTasksCard>;
   mode: ComponentProps<typeof HomeModeCard>;
-  recap: ComponentProps<typeof HomeRecapCard> | null;
   recentAdds: ComponentProps<typeof HomeRecentAddsCard> | null;
   tagStats: ComponentProps<typeof HomeTagStats> | null;
   videoVersions: ComponentProps<typeof VideoVersionSummaryCard> | null;
@@ -55,7 +53,6 @@ export function HomeSideColumn({
   mediaLibrary,
   downloads,
   mode,
-  recap,
   recentAdds,
   tagStats,
   videoVersions,
@@ -84,7 +81,6 @@ export function HomeSideColumn({
   if (recentAdds) {
     entries.push({ key: "recentAdds", label: "最近添加", node: <HomeRecentAddsCard {...recentAdds} /> });
   }
-  if (recap) entries.push({ key: "recap", label: "无剧透回顾", node: <HomeRecapCard {...recap} /> });
   if (tagStats) entries.push({ key: "tagStats", label: "标签统计", node: <HomeTagStats {...tagStats} /> });
   if (duplicateSummary) {
     entries.push({ key: "duplicate", label: "重复视频", node: <DuplicateVideoSummaryCard {...duplicateSummary} /> });

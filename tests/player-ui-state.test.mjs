@@ -375,7 +375,7 @@ test("playlist visibility helpers preserve playlist priority and indexes", () =>
       ratingPlaylistVideos: ratingVideos,
       playlistFilter: "favorites",
       favoritePlaylistVideos: favoriteVideos,
-      seriesFilteredVideos: allVideos,
+      playlistVideos: allVideos,
     }),
     duplicateVideos,
   );
@@ -387,7 +387,7 @@ test("playlist visibility helpers preserve playlist priority and indexes", () =>
       ratingPlaylistVideos: ratingVideos,
       playlistFilter: "favorites",
       favoritePlaylistVideos: favoriteVideos,
-      seriesFilteredVideos: allVideos,
+      playlistVideos: allVideos,
     }),
     ratingVideos,
   );
@@ -399,48 +399,13 @@ test("playlist visibility helpers preserve playlist priority and indexes", () =>
       ratingPlaylistVideos: ratingVideos,
       playlistFilter: "favorites",
       favoritePlaylistVideos: favoriteVideos,
-      seriesFilteredVideos: allVideos,
+      playlistVideos: allVideos,
     }),
     favoriteVideos,
   );
   assert.deepEqual(Array.from(uiState.createVideoIndexById(allVideos).entries()), [["all", 0], ["fav", 1], ["series", 2]]);
   assert.equal(uiState.isVideoVisible("fav", allVideos), true);
   assert.equal(uiState.isVideoVisible(null, allVideos), false);
-});
-
-test("next episode helper follows the active series source", () => {
-  const videos = [
-    { id: "s1", relativePath: "Show/01.mkv", lastModified: 1 },
-    { id: "s2", relativePath: "Show/02.mkv", lastModified: 2 },
-    { id: "s3", relativePath: "Show/03.mkv", lastModified: 3 },
-    { id: "other", relativePath: "Other/01.mkv", lastModified: 4 },
-  ];
-  const createCard = (video) => ({ video });
-
-  assert.equal(
-    uiState.createNextEpisodeCard({
-      enabled: true,
-      primaryResumeCard: createCard(videos[0]),
-      recentHomeCards: [],
-      currentVideo: null,
-      playlistVideos: videos,
-      seriesTitleByVideoId: new Map(),
-      createCard,
-    }).video.id,
-    "s2",
-  );
-  assert.equal(
-    uiState.createNextEpisodeCard({
-      enabled: false,
-      primaryResumeCard: createCard(videos[0]),
-      recentHomeCards: [],
-      currentVideo: null,
-      playlistVideos: videos,
-      seriesTitleByVideoId: new Map(),
-      createCard,
-    }),
-    null,
-  );
 });
 
 test("video stats key is stable across media roots", () => {
@@ -527,7 +492,6 @@ test("playlist panel labels preserve playlist title branches", () => {
   const base = {
     isDuplicatePlaylistActive: false,
     isRatingPlaylistActive: false,
-    isPlaylistSeriesMode: false,
     playlistVisibleCountLabel: "1-30 / 80",
     duplicateGroupCount: 0,
     activeRatingPlaylistLabel: "评分 > 8",
@@ -602,35 +566,34 @@ test("playlist thumbnail helper excludes active neighbors outside the current pa
 });
 
 test("thumbnail queue ids prioritize home cards and dedupe playlist entries", () => {
-  const videos = ["primary", "next", "recent", "added", "favorite", "activity", "page"].map((id) => ({ id }));
+  const videos = ["primary", "recent", "added", "favorite", "activity", "page"].map((id) => ({ id }));
   const modeFilteredVideoById = new Map(videos.map((video) => [video.id, video]));
 
-  // 首页可见时顺序为：主推 → 下一集 → 最近观看 → 最近添加 → 收藏 → 观看活动 → 播放列表，逐项跳过空值并去重
+  // 首页可见时顺序为：主推 → 最近观看 → 最近添加 → 收藏 → 观看活动 → 播放列表，逐项跳过空值并去重
   assert.deepEqual(
     uiState.createThumbnailQueueVideoIds({
       isHomeViewVisible: true,
       primaryHomeVideo: videos[0],
-      nextEpisodeVideo: videos[1],
-      recentHomeVideos: [videos[2], videos[0]],
-      recentlyAddedHomeVideos: [videos[3], null, videos[2]],
-      favoriteHomeVideos: [videos[4], null],
-      watchActivityCarouselVideoIds: ["activity", "missing", "next"],
+      recentHomeVideos: [videos[1], videos[0]],
+      recentlyAddedHomeVideos: [videos[2], null, videos[1]],
+      favoriteHomeVideos: [videos[3], null],
+      watchActivityCarouselVideoIds: ["activity", "missing"],
       modeFilteredVideoById,
-      playlistThumbnailVideos: [videos[6], videos[4]],
+      playlistThumbnailVideos: [videos[5], videos[3]],
     }),
-    ["primary", "next", "recent", "added", "favorite", "activity", "page"],
+    ["primary", "recent", "added", "favorite", "activity", "page"],
   );
 
   // 首页不可见时只排播放列表缩略图，最近观看 / 最近添加 / 收藏 / 观看活动都不参与
   assert.deepEqual(
     uiState.createThumbnailQueueVideoIds({
       isHomeViewVisible: false,
-      recentHomeVideos: [videos[2]],
-      recentlyAddedHomeVideos: [videos[3]],
-      favoriteHomeVideos: [videos[4]],
+      recentHomeVideos: [videos[1]],
+      recentlyAddedHomeVideos: [videos[2]],
+      favoriteHomeVideos: [videos[3]],
       watchActivityCarouselVideoIds: ["activity"],
       modeFilteredVideoById,
-      playlistThumbnailVideos: [videos[6], videos[6]],
+      playlistThumbnailVideos: [videos[5], videos[5]],
     }),
     ["page"],
   );
@@ -736,30 +699,6 @@ test("duplicate playlist group entries keep numbering and sizes consistent with 
   assert.deepEqual(Array.from(renderedGroupSizes.keys()).sort((a, b) => a - b), [1, 2, 3]);
 });
 
-test("series helpers derive options and filter selected series", () => {
-  const videos = [
-    { id: "v1", name: "01.mkv", relativePath: "Show A/01.mkv", mediaRootId: "anime" },
-    { id: "v2", name: "02.mkv", relativePath: "Show A/02.mkv", mediaRootId: "anime" },
-    { id: "v3", name: "01.mkv", relativePath: "Show B/01.mkv", mediaRootId: "anime" },
-  ];
-  const options = uiState.createSeriesOptions(videos, [{ id: "anime", label: "Anime" }]);
-  const titlesById = uiState.createSeriesTitleByVideoId(videos);
-
-  assert.deepEqual(options, [
-    { key: "anime:show a", title: "Show A", count: 2, mediaRootLabel: "Anime" },
-    { key: "anime:show b", title: "Show B", count: 1, mediaRootLabel: "Anime" },
-  ]);
-  assert.equal(titlesById.get("v1"), "Show A");
-  assert.deepEqual(uiState.filterVideosBySeries(videos, options, titlesById, true, "anime:show a"), [videos[0], videos[1]]);
-  assert.equal(uiState.createSeriesOptionsKey(options), "anime:show a\tShow A\t2\nanime:show b\tShow B\t1");
-  assert.equal(uiState.getCurrentSeriesKey(videos[2], titlesById), "anime:show b");
-  assert.deepEqual(
-    uiState.getActiveSeriesOption(options, { isSeriesMode: true, selectedSeriesKey: "all", currentSeriesKey: "anime:show b" }),
-    options[1],
-  );
-  assert.equal(uiState.getActiveSeriesOption(options, { isSeriesMode: false, selectedSeriesKey: "all", currentSeriesKey: "" }), null);
-});
-
 test("stable series titles keep identity while playback rebuilds the playlist array", () => {
   const videos = [
     { id: "v1", name: "01.mkv", relativePath: "Show A/01.mkv", mediaRootId: "anime" },
@@ -783,37 +722,10 @@ test("stable series titles keep identity while playback rebuilds the playlist ar
   assert.equal(shortened.size, 1);
 });
 
-test("home recap card entry is shown only in anime mode", () => {
-  assert.equal(uiState.shouldShowHomeRecapCard("anime"), true);
-  assert.equal(uiState.shouldShowHomeRecapCard("special"), false);
-});
-
 test("explicit home mode keeps renamed media roots in their original mode", () => {
   assert.equal(uiState.isMediaRootInHomeMode({ label: "我的番剧", homeMode: "anime" }, "anime"), true);
   assert.equal(uiState.isMediaRootInHomeMode({ label: "日系影片", homeMode: "special" }, "special"), true);
   assert.equal(uiState.isMediaRootInHomeMode({ label: "Anime", homeMode: null }, "anime"), false);
-});
-
-test("next episode card is hidden in special mode", () => {
-  assert.equal(uiState.shouldShowNextEpisodeCard("anime"), true);
-  assert.equal(uiState.shouldShowNextEpisodeCard("special"), false);
-});
-
-test("anime player entry enables series mode for the current folder series", () => {
-  assert.deepEqual(uiState.resolvePlayerEntrySeriesMode("anime", "root-1::show-a"), {
-    isSeriesMode: true,
-    selectedSeriesKey: "root-1::show-a",
-    resetPlaylistFilter: true,
-  });
-});
-
-test("non-anime player entry uses regular playlist mode", () => {
-  assert.deepEqual(uiState.resolvePlayerEntrySeriesMode("special", "root-1::show-a"), {
-    isSeriesMode: false,
-    selectedSeriesKey: "all",
-    resetPlaylistFilter: false,
-  });
-  assert.equal(uiState.resolvePlayerEntrySeriesMode("special", null).isSeriesMode, false);
 });
 
 test("subtitle options include loaded subtitles before manual selection", () => {

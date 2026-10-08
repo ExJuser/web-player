@@ -1,17 +1,11 @@
-export type ClientBangumiConfig = {
-  configured: boolean;
-  proxyConfigured: boolean;
-};
-
 export type ClientLadaConfig = { available: boolean };
 
-export function normalizeClientLocalConfig<T extends { bangumi?: ClientBangumiConfig; lada?: ClientLadaConfig; casting?: { enabled: boolean; gatewayPort: number } }>(
+export function normalizeClientLocalConfig<T extends { lada?: ClientLadaConfig; casting?: { enabled: boolean; gatewayPort: number } }>(
   config: T,
-): T & { bangumi: ClientBangumiConfig; lada: ClientLadaConfig; casting: { enabled: boolean; gatewayPort: number } } {
+): T & { lada: ClientLadaConfig; casting: { enabled: boolean; gatewayPort: number } } {
   return {
     ...config,
     casting: config.casting ?? { enabled: true, gatewayPort: 3002 },
-    bangumi: config.bangumi ?? { configured: false, proxyConfigured: false },
     lada: config.lada ?? { available: false },
   };
 }

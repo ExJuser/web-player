@@ -23,7 +23,6 @@ export type LocalConfig = {
   ffmpeg: { ffmpeg: boolean; ffprobe: boolean };
   lada: { available: boolean };
   ai: { configured: boolean; model: string };
-  bangumi: { configured: boolean; proxyConfigured: boolean };
 };
 
 export type ScannedServerVideo = VideoItem & {

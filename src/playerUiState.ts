@@ -4,10 +4,9 @@ import {
   formatResolution,
   formatTime,
 } from "./playerFormatUtils";
-import { fallbackMediaRootLabelForVideo } from "./mediaPathUtils";
-import { collator, playlistPageSizeOptions } from "./playerConstants";
+import { playlistPageSizeOptions } from "./playerConstants";
 import { compareNaturalRelativePath } from "./playerMediaUtils";
-import { inferSeriesTitle, scopedSeriesKeyForVideo, type SeriesVideo } from "./playerSeriesUtils";
+import { inferSeriesTitle, type SeriesVideo } from "./playerSeriesUtils";
 import type { HomeMediaMode, VideoNfoReleaseDate } from "./playerTypes";
 import { createWatchActivityKey, type WatchActivityDayInsight } from "./watchActivityInsights";
 
@@ -21,13 +20,6 @@ export type DuplicatePlaylistVideoMeta = {
   groupSize: number;
   severity: string;
   reasons: string[];
-};
-
-export type SeriesOption = {
-  key: string;
-  title: string;
-  count: number;
-  mediaRootLabel?: string;
 };
 
 type MediaRootForUi = {
@@ -403,33 +395,6 @@ export function createFavoriteHomeCards<Video extends HomeCardVideoForUi, Progre
     .slice(0, limit);
 }
 
-export function createNextEpisodeCard<Video extends HomeCardVideoForUi, Progress extends ProgressForUi, Card extends HomeCardForUi<Video, Progress>>(input: {
-  enabled: boolean;
-  primaryResumeCard?: Card | null;
-  recentHomeCards: Card[];
-  currentVideo?: Video | null;
-  playlistVideos: Video[];
-  seriesTitleByVideoId: ReadonlyMap<string, string>;
-  // 可选：调用方预计算的 视频 id → 系列 key 映射，避免逐视频重复 inferSeriesTitle（大库下每次重算可省数十 ms）。
-  seriesKeyByVideoId?: ReadonlyMap<string, string>;
-  createCard: (video: Video) => Card;
-}) {
-  if (!input.enabled) return null;
-  const sourceVideo = input.primaryResumeCard?.video ?? input.recentHomeCards[0]?.video ?? input.currentVideo;
-  if (!sourceVideo) return null;
-  const sourceSeriesKey = input.seriesKeyByVideoId?.get(sourceVideo.id)
-    ?? scopedSeriesKeyForVideo(sourceVideo, input.seriesTitleByVideoId.get(sourceVideo.id) ?? inferSeriesTitle(sourceVideo));
-  let foundSource = false;
-  for (const video of input.playlistVideos) {
-    const seriesKey = input.seriesKeyByVideoId?.get(video.id)
-      ?? scopedSeriesKeyForVideo(video, input.seriesTitleByVideoId.get(video.id) ?? inferSeriesTitle(video));
-    if (seriesKey !== sourceSeriesKey) continue;
-    if (foundSource) return input.createCard(video);
-    if (video.id === sourceVideo.id) foundSource = true;
-  }
-  return null;
-}
-
 export function createPrimaryHomeCard<Card>(primaryResumeCard: Card | null | undefined, firstPlaylistCard: Card | null | undefined) {
   return primaryResumeCard ?? firstPlaylistCard ?? null;
 }
@@ -471,13 +436,13 @@ export function resolveVisiblePlaylistVideos<Video>(input: {
   ratingPlaylistVideos: Video[];
   playlistFilter: "all" | "favorites";
   favoritePlaylistVideos: Video[];
-  seriesFilteredVideos: Video[];
+  playlistVideos: Video[];
 }) {
   if (input.isDuplicatePlaylistActive) return input.duplicatePlaylistVideos;
   if (input.isVersionPlaylistActive) return input.versionPlaylistVideos;
   if (input.ratingPlaylistMode) return input.ratingPlaylistVideos;
   if (input.playlistFilter === "favorites") return input.favoritePlaylistVideos;
-  return input.seriesFilteredVideos;
+  return input.playlistVideos;
 }
 
 export function createVideoIndexById<Video extends IdentifiedVideoForUi>(videos: Video[]) {
@@ -594,7 +559,6 @@ export function createPlaylistPanelLabels(input: {
   isDuplicatePlaylistActive: boolean;
   isVersionPlaylistActive: boolean;
   isRatingPlaylistActive: boolean;
-  isPlaylistSeriesMode: boolean;
   playlistVisibleCountLabel: string;
   duplicateGroupCount: number;
   versionGroupCount: number;
@@ -611,9 +575,7 @@ export function createPlaylistPanelLabels(input: {
       ? "剪辑与修复版本列表"
     : input.isRatingPlaylistActive
       ? "评分视频列表"
-      : input.isPlaylistSeriesMode
-        ? "追番列表"
-        : "播放列表";
+      : "播放列表";
 
   const title = input.isDuplicatePlaylistActive
     ? `重复列表 · ${input.playlistVisibleCountLabel} 个视频 · ${input.duplicateGroupCount} 组`
@@ -624,11 +586,9 @@ export function createPlaylistPanelLabels(input: {
       : input.modeFilteredVideoCount
         ? input.playlistFilter === "favorites"
           ? `${input.playlistVisibleCountLabel} / ${input.modeFilteredVideoCount} 个收藏`
-          : input.isPlaylistSeriesMode
-            ? `${input.playlistVisibleCountLabel} / ${input.modeFilteredVideoCount} 个视频`
-            : input.homeMediaMode === "special"
-              ? `${input.playlistVisibleCountLabel} 个视频`
-              : `${input.homeMediaModeLabel} · ${input.playlistVisibleCountLabel} 个视频`
+          : input.homeMediaMode === "special"
+            ? `${input.playlistVisibleCountLabel} 个视频`
+            : `${input.homeMediaModeLabel} · ${input.playlistVisibleCountLabel} 个视频`
         : input.totalVideoCount
           ? `当前${input.homeMediaModeLabel}没有视频`
           : "等待新增媒体库";
@@ -674,7 +634,6 @@ export function createPlaylistThumbnailVideos<Video extends IdentifiedVideoForUi
 export function createThumbnailQueueVideoIds<Video extends IdentifiedVideoForUi>(input: {
   isHomeViewVisible: boolean;
   primaryHomeVideo?: Video | null;
-  nextEpisodeVideo?: Video | null;
   recentHomeVideos: Array<Video | null | undefined>;
   recentlyAddedHomeVideos: Array<Video | null | undefined>;
   favoriteHomeVideos: Array<Video | null | undefined>;
@@ -685,7 +644,6 @@ export function createThumbnailQueueVideoIds<Video extends IdentifiedVideoForUi>
   const queuedVideos = input.isHomeViewVisible
     ? [
         input.primaryHomeVideo,
-        input.nextEpisodeVideo,
         ...input.recentHomeVideos,
         ...input.recentlyAddedHomeVideos,
         ...input.favoriteHomeVideos,
@@ -846,31 +804,6 @@ export function createDuplicatePlaylistMetaByVideoId<Video extends RatedVideoFor
   return metaById;
 }
 
-export function createSeriesOptions<Video extends SeriesVideoForUi>(
-  videos: Video[],
-  mediaRoots: MediaRootForUi[] = [],
-) {
-  const mediaRootsById = new Map(mediaRoots.map((root) => [root.id, root]));
-  const seriesByKey = new Map<string, SeriesOption>();
-  videos.forEach((video) => {
-    const title = inferSeriesTitle(video);
-    const key = scopedSeriesKeyForVideo(video, title);
-    const mediaRoot = video.mediaRootId ? mediaRootsById.get(video.mediaRootId) : null;
-    const existing = seriesByKey.get(key);
-    if (existing) {
-      existing.count += 1;
-    } else {
-      seriesByKey.set(key, {
-        key,
-        title,
-        count: 1,
-        mediaRootLabel: mediaRoot?.label ?? (video.mediaRootId ? fallbackMediaRootLabelForVideo(video) : undefined),
-      });
-    }
-  });
-  return Array.from(seriesByKey.values()).sort((a, b) => collator.compare(a.title, b.title));
-}
-
 export function createSeriesTitleByVideoId<Video extends SeriesVideoForUi>(videos: Video[]) {
   const titles = new Map<string, string>();
   videos.forEach((video) => titles.set(video.id, inferSeriesTitle(video)));
@@ -899,67 +832,6 @@ function hasSameSeriesTitleEntries(left: ReadonlyMap<string, string>, right: Rea
     if (left.get(videoId) !== title) return false;
   }
   return true;
-}
-
-export function filterVideosBySeries<Video extends SeriesVideoForUi>(
-  videos: Video[],
-  options: SeriesOption[],
-  titlesByVideoId: ReadonlyMap<string, string>,
-  isSeriesMode: boolean,
-  selectedSeriesKey: string,
-) {
-  if (!isSeriesMode || selectedSeriesKey === "all") return videos;
-  if (!options.some((series) => series.key === selectedSeriesKey)) return videos;
-  return videos.filter((video) => scopedSeriesKeyForVideo(video, titlesByVideoId.get(video.id) ?? "") === selectedSeriesKey);
-}
-
-export function createSeriesOptionsKey(options: SeriesOption[]) {
-  return options.map((series) => `${series.key}\t${series.title}\t${series.count}`).join("\n");
-}
-
-export function getCurrentSeriesKey<Video extends SeriesVideoForUi>(
-  currentVideo: Video | null | undefined,
-  titlesByVideoId: ReadonlyMap<string, string>,
-) {
-  return currentVideo ? scopedSeriesKeyForVideo(currentVideo, titlesByVideoId.get(currentVideo.id) ?? inferSeriesTitle(currentVideo)) : "";
-}
-
-export function getActiveSeriesOption(
-  options: SeriesOption[],
-  input: { isSeriesMode: boolean; selectedSeriesKey: string; currentSeriesKey: string },
-) {
-  if (!input.isSeriesMode) return null;
-  if (input.selectedSeriesKey !== "all") {
-    return options.find((series) => series.key === input.selectedSeriesKey) ?? null;
-  }
-  if (input.currentSeriesKey) {
-    return options.find((series) => series.key === input.currentSeriesKey) ?? null;
-  }
-  return options[0] ?? null;
-}
-
-export function shouldShowHomeRecapCard(mode: HomeMediaMode) {
-  return mode === "anime";
-}
-
-export function shouldShowNextEpisodeCard(mode: HomeMediaMode) {
-  return mode === "anime";
-}
-
-export function resolvePlayerEntrySeriesMode(mode: HomeMediaMode, seriesKey: string | null | undefined) {
-  if (mode === "anime") {
-    return {
-      isSeriesMode: true,
-      selectedSeriesKey: seriesKey || "all",
-      resetPlaylistFilter: true,
-    };
-  }
-
-  return {
-    isSeriesMode: false,
-    selectedSeriesKey: "all",
-    resetPlaylistFilter: false,
-  };
 }
 
 export function createSubtitleControlOptions(subtitles: SubtitleForUi[]) {

@@ -441,8 +441,6 @@ export type PlayerPreferences = {
   holdPlaybackRate: number;
   shortcuts: ShortcutMap;
   homeMediaMode: HomeMediaMode;
-  isSeriesMode: boolean;
-  selectedSeriesKey: string;
   isCinemaMode: boolean;
   startFromHighEnergy: boolean;
   subtitleStyle: SubtitleStylePreferences;

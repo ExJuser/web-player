@@ -28,7 +28,6 @@ type PlaylistVideoListProps = {
   isDuplicatePlaylistActive: boolean;
   isRatingPlaylistActive: boolean;
   isSearchPending: boolean;
-  isPlaylistSeriesMode: boolean;
   isVideoDeletePending: boolean;
   mediaRootLocalPathByRootId: ReadonlyMap<string, string>;
   message: string;
@@ -41,7 +40,6 @@ type PlaylistVideoListProps = {
   playlistRef: Ref<HTMLDivElement>;
   playlistScopeVideoCount: number;
   progressStore: ProgressStore;
-  seriesTitleByVideoId: Map<string, string>;
   showVideoMetadata: boolean;
   totalVideoCount: number;
   videoComments: VideoCommentStore;
@@ -76,7 +74,6 @@ export function PlaylistVideoList({
   isDuplicatePlaylistActive,
   isRatingPlaylistActive,
   isSearchPending,
-  isPlaylistSeriesMode,
   isVideoDeletePending,
   mediaRootLocalPathByRootId,
   message,
@@ -89,7 +86,6 @@ export function PlaylistVideoList({
   playlistRef,
   playlistScopeVideoCount,
   progressStore,
-  seriesTitleByVideoId,
   showVideoMetadata,
   totalVideoCount,
   videoComments,
@@ -173,7 +169,6 @@ export function PlaylistVideoList({
         const isCompleted = Boolean(progress?.completed);
         const playlistIndex = playlistIndexById.get(video.id) ?? 0;
         const isFavorite = favoriteVideoIds.has(video.id);
-        const seriesTitle = isPlaylistSeriesMode ? seriesTitleByVideoId.get(video.id) : "";
         const duplicateMeta = isDuplicatePlaylistActive ? duplicatePlaylistMetaByVideoId.get(video.id) : null;
         const versionMeta = versionPlaylistMetaByVideoId.get(video.id) ?? null;
         const rating = videoRatings[video.id];
@@ -199,7 +194,6 @@ export function PlaylistVideoList({
             videoStats={videoStats}
             rating={rating}
             ratingComment={ratingComment}
-            seriesTitle={seriesTitle}
             showVideoMetadata={showVideoMetadata}
             tags={tags}
             systemTags={systemVideoTags[video.id]}

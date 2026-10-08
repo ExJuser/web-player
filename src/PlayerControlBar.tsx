@@ -75,7 +75,6 @@ type PlayerControlBarProps = {
   /** 画面是否正在定制画中画小窗里；它不影响原生 `document.pictureInPictureElement`。 */
   isDocumentPictureInPicture: boolean;
   isPrivacyMode: boolean;
-  isSeriesMode: boolean;
   ladaDisabledReason: string;
   normalizedVideoRotation: number;
   montageDisabledReason: string;
@@ -187,7 +186,6 @@ export function PlayerControlBar({
   isMuted,
   isDocumentPictureInPicture,
   isPrivacyMode,
-  isSeriesMode,
   ladaDisabledReason,
   normalizedVideoRotation,
   montageDisabledReason,
@@ -386,7 +384,6 @@ export function PlayerControlBar({
             canGenerateMontage={canGenerateMontage}
             isHighlightAnalysisLoading={isHighlightAnalysisLoading}
             canAnalyzeHighlights={canAnalyzeHighlights}
-            isSeriesMode={isSeriesMode}
             ladaDisabledReason={ladaDisabledReason}
             montageDisabledReason={montageDisabledReason}
             selectedSubtitleId={selectedSubtitleId}

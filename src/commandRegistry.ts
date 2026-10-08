@@ -49,7 +49,6 @@ export type CommandRegistryContext = {
   isCinemaMode: boolean;
   theme: AppTheme;
   mediaMode: HomeMediaMode;
-  isSeriesMode: boolean;
   playbackMode: PlaybackMode;
   playbackRate: number;
   seekStep: number;
@@ -723,7 +722,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: "无剧透回顾",
     group: "字幕与 AI",
     keywords: ["recap", "huigu", "ai"],
-    disabledReason: (mediaMode === "anime" ? undefined : "只在追番模式可用") ?? (isAiConfigured ? undefined : needsAiReason),
+    disabledReason: isAiConfigured ? undefined : needsAiReason,
     run: () => context.loadProgressRecap(),
   });
 

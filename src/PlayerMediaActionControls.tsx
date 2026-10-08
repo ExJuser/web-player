@@ -16,7 +16,6 @@ type PlayerMediaActionControlsProps = {
   canGenerateMontage: boolean;
   isHighlightAnalysisLoading: boolean;
   canAnalyzeHighlights: boolean;
-  isSeriesMode: boolean;
   ladaDisabledReason: string;
   montageDisabledReason: string;
   selectedSubtitleId: string;
@@ -44,7 +43,6 @@ export function PlayerMediaActionControls({
   canGenerateMontage,
   isHighlightAnalysisLoading,
   canAnalyzeHighlights,
-  isSeriesMode,
   ladaDisabledReason,
   montageDisabledReason,
   selectedSubtitleId,

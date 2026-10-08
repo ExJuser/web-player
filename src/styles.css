@@ -3688,7 +3688,6 @@ button {
 }
 
 .home-resume-source,
-.home-next-card small,
 .home-list-copy small,
 .home-section-header span {
   overflow: hidden;
@@ -5965,15 +5964,6 @@ button {
   gap: 12px;
 }
 
-.home-next-card {
-  display: grid;
-  grid-template-columns: 132px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.home-next-card strong,
 .home-list-copy strong {
   display: block;
   overflow: hidden;
@@ -8113,86 +8103,6 @@ button {
 .app-shell.theme-light .media-download-progress-track,
 :root[data-theme="light"] .media-download-progress-track {
   background: #d7e0ea;
-}
-
-.home-recap-card {
-  align-content: start;
-}
-
-.home-recap-target {
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-}
-
-.home-recap-target > svg {
-  width: 38px;
-  height: 38px;
-  padding: 8px;
-  border: 1px solid rgba(121, 223, 255, 0.28);
-  border-radius: 8px;
-  background: rgba(0, 161, 214, 0.12);
-  color: #79dfff;
-}
-
-.home-recap-target div {
-  min-width: 0;
-}
-
-.home-recap-target strong,
-.home-recap-target span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.home-recap-target strong {
-  color: #f5f7fb;
-  font-size: 14px;
-}
-
-.home-recap-target span {
-  margin-top: 4px;
-  color: #8e97a5;
-  font-size: 12px;
-}
-
-.home-recap-output {
-  min-height: 96px;
-  padding: 10px;
-  border: 1px solid #2b323d;
-  border-radius: 8px;
-  background: #20252d;
-  color: #dce2ec;
-  font-size: 13px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-}
-
-.home-recap-output::-webkit-scrollbar {
-  width: 10px;
-}
-
-.home-recap-output::-webkit-scrollbar-track {
-  border-radius: 999px;
-  background: rgba(20, 22, 26, 0.35);
-}
-
-.home-recap-output::-webkit-scrollbar-thumb {
-  min-height: 48px;
-  border: 2px solid rgba(20, 22, 26, 0.35);
-  border-radius: 999px;
-  background: rgba(142, 151, 165, 0.58);
-}
-
-.home-recap-output::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 161, 214, 0.72);
-}
-
-.home-recap-button {
-  width: 100%;
 }
 
 .empty-list.compact {
@@ -11204,7 +11114,6 @@ button {
 
 .playlist-order-button,
 .playlist-top-button,
-.bangumi-link-button,
 .playlist-locate-button {
   display: inline-flex;
   align-items: center;
@@ -11220,13 +11129,11 @@ button {
 
 .playlist-order-button:hover,
 .playlist-top-button:hover,
-.bangumi-link-button:hover,
 .playlist-locate-button:hover {
   background: #2a303a;
 }
 
-.playlist-order-button.active,
-.bangumi-link-button.active {
+.playlist-order-button.active {
   border-color: #00a1d6;
   background: #07394a;
   color: #79dfff;
@@ -11234,22 +11141,11 @@ button {
 
 .playlist-order-button:disabled,
 .playlist-top-button:disabled,
-.bangumi-link-button:disabled,
 .playlist-locate-button:disabled {
   cursor: not-allowed;
   border-color: #303743;
   background: #191d23;
   color: #5f6875;
-}
-
-.bangumi-link-button.loading svg {
-  animation: bangumi-link-spin 0.9s linear infinite;
-}
-
-@keyframes bangumi-link-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .playlist-tools.series-mode .playlist-sort-control,
@@ -11782,10 +11678,6 @@ button {
   white-space: nowrap;
 }
 
-.episode-main .episode-series {
-  color: #79dfff;
-}
-
 .episode-meta-row {
   display: flex;
   align-items: center;
@@ -11816,19 +11708,6 @@ button {
 .episode-meta-row .episode-parent-path {
   flex: 0 1 auto;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.episode-meta-row .episode-series {
-  flex: 0 1 auto;
-  max-width: 100%;
-  overflow: visible;
-  text-overflow: clip;
-}
-
-.episode-primary-meta .episode-series {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -14396,7 +14275,6 @@ button {
 :root[data-theme="light"] .photo-album-path,
 .app-shell.theme-light .photo-viewer-header span,
 .app-shell.theme-light .photo-page-indicator span,
-.app-shell.theme-light .home-next-card small,
 .app-shell.theme-light .home-list-copy small,
 .app-shell.theme-light .home-section-header span,
 .app-shell.theme-light .home-section-toggle > span,
@@ -14437,10 +14315,8 @@ button {
 :root[data-theme="light"] .photo-album-title-row > button:first-child,
 .app-shell.theme-light .photo-viewer-header strong,
 .app-shell.theme-light .photo-page-indicator strong,
-.app-shell.theme-light .home-next-card strong,
 .app-shell.theme-light .home-list-copy strong,
 .app-shell.theme-light .home-stats strong,
-.app-shell.theme-light .home-recap-target strong,
 .app-shell.theme-light .cache-status-summary strong,
 .app-shell.theme-light .cache-status-overview strong,
 .app-shell.theme-light .cache-status-pagination strong,
@@ -14460,8 +14336,7 @@ button {
 }
 
 .app-shell.theme-light .home-section-eyebrow,
-.app-shell.theme-light .home-resume-copy p,
-.app-shell.theme-light .episode-main .episode-series {
+.app-shell.theme-light .home-resume-copy p {
   color: #0077b6;
 }
 
@@ -14473,7 +14348,6 @@ button {
 :root[data-theme="light"] .control-toggle,
 .app-shell.theme-light .playlist-order-button,
 .app-shell.theme-light .playlist-top-button,
-.app-shell.theme-light .bangumi-link-button,
 .app-shell.theme-light .playlist-locate-button,
 .app-shell.theme-light .playlist-page-button,
 .app-shell.theme-light .playlist-clear-button,
@@ -14689,8 +14563,7 @@ button {
 .app-shell.theme-light .icon-button.cinema-toggle.active,
 .app-shell.theme-light .control-toggle.active,
 :root[data-theme="light"] .control-toggle.active,
-.app-shell.theme-light .playlist-order-button.active,
-.app-shell.theme-light .bangumi-link-button.active {
+.app-shell.theme-light .playlist-order-button.active {
   border-color: #00a1d6;
   background: #e1f5fd;
   color: #0077a8;
@@ -14701,7 +14574,6 @@ button {
 .app-shell.theme-light .dialog-close:hover,
 .app-shell.theme-light .playlist-order-button:hover,
 .app-shell.theme-light .playlist-top-button:hover,
-.app-shell.theme-light .bangumi-link-button:hover,
 .app-shell.theme-light .playlist-locate-button:hover,
 .app-shell.theme-light .playlist-page-button:hover,
 .app-shell.theme-light .playlist-clear-button:hover,
@@ -14713,7 +14585,6 @@ button {
 .app-shell.theme-light .icon-button:disabled,
 .app-shell.theme-light .playlist-order-button:disabled,
 .app-shell.theme-light .playlist-top-button:disabled,
-.app-shell.theme-light .bangumi-link-button:disabled,
 .app-shell.theme-light .playlist-locate-button:disabled,
 .app-shell.theme-light .playlist-page-button:disabled,
 .app-shell.theme-light .playlist-clear-button:disabled,
@@ -15401,7 +15272,6 @@ button {
 :root[data-theme="light"] .home-tag-stats-empty,
 .app-shell.theme-light .media-library-toggle,
 .app-shell.theme-light .media-library-row,
-.app-shell.theme-light .home-recap-output,
 .app-shell.theme-light .cache-status-overview div,
 .app-shell.theme-light .cache-status-row,
 .app-shell.theme-light .embedded-subtitle-track,
@@ -16131,24 +16001,6 @@ button {
   color: #475467;
 }
 
-.app-shell.theme-light .home-recap-output {
-  color: #243044;
-  scrollbar-color: #98a2b3 #eef2f6;
-}
-
-.app-shell.theme-light .home-recap-output::-webkit-scrollbar-track {
-  background: rgba(226, 232, 240, 0.72);
-}
-
-.app-shell.theme-light .home-recap-output::-webkit-scrollbar-thumb {
-  border-color: rgba(226, 232, 240, 0.72);
-  background: rgba(100, 116, 139, 0.52);
-}
-
-.app-shell.theme-light .home-recap-output::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 161, 214, 0.62);
-}
-
 .app-shell.theme-light .video-search-form input,
 :root[data-theme="light"] .video-search-form input {
   border-color: #cfd8e3;
@@ -16490,8 +16342,7 @@ button {
 }
 
 .app-shell.theme-light .dialog-icon,
-.app-shell.theme-light .cache-status-summary > svg,
-.app-shell.theme-light .home-recap-target > svg {
+.app-shell.theme-light .cache-status-summary > svg {
   border-color: rgba(0, 161, 214, 0.28);
   background: rgba(0, 161, 214, 0.1);
   color: #0077a8;
@@ -19476,15 +19327,6 @@ button {
 
   .home-recent-section .home-list-grid {
     grid-template-columns: 1fr;
-  }
-
-  .home-next-card {
-    grid-template-columns: 92px minmax(0, 1fr);
-  }
-
-  .home-next-card .secondary-button {
-    grid-column: 1 / -1;
-    width: 100%;
   }
 
   .media-library-current,

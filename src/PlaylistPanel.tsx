@@ -7,7 +7,7 @@ import { PlaylistPagination } from "./PlaylistPagination";
 import { PlaylistTools } from "./PlaylistTools";
 import { PlaylistVideoList } from "./PlaylistVideoList";
 import type { PlaylistGroupSegment } from "./playlistGrouping";
-import type { HomeMediaMode, SeriesOption, DuplicatePlaylistVideoMeta } from "./playerUiState";
+import type { HomeMediaMode, DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import type { PlaybackRuntimeApi } from "./playbackRuntime";
@@ -32,8 +32,6 @@ type PlaylistPanelProps = {
   ariaLabel: string;
   activeArchiveTabId: string;
   archiveTabs: PlaylistArchiveTab[];
-  bangumiButtonTitle: string;
-  canOpenBangumiSubject: boolean;
   currentVideoId: string | null;
   completedSegmentIds: Set<string>;
   duplicatePlaylistMetaByVideoId: Map<string, DuplicatePlaylistVideoMeta>;
@@ -44,16 +42,13 @@ type PlaylistPanelProps = {
   hasVisibleVideos: boolean;
   homeMediaMode: HomeMediaMode;
   homeMediaModeLabel: string;
-  isBangumiLoading: boolean;
   isCurrentVideoVisible: boolean;
   isDuplicatePlaylistActive: boolean;
   isVersionPlaylistActive: boolean;
   isTagPlaylistActive: boolean;
-  isPlaylistSeriesMode: boolean;
   isPlaylistSortReversed: boolean;
   isRatingPlaylistActive: boolean;
   isSearchPending: boolean;
-  isSeriesMenuOpen: boolean;
   isVideoDeletePending: boolean;
   mediaRootLocalPathByRootId: ReadonlyMap<string, string>;
   message: string;
@@ -91,9 +86,6 @@ type PlaylistPanelProps = {
   libraryId: string | null;
   showPlaybackSegments: boolean;
   progressStore: ProgressStore;
-  selectedSeriesKey: string;
-  seriesOptions: SeriesOption[];
-  seriesTitleByVideoId: Map<string, string>;
   totalVideoCount: number;
   visiblePlaylistPage: number;
   visibleVideoCount: number;
@@ -124,7 +116,6 @@ type PlaylistPanelProps = {
   onRenameVideo: (video: VideoItem) => void;
   onMarkVideoVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
-  onOpenBangumiSubject: () => void;
   onOpenRating: (video: VideoItem) => void;
   onOpenTagEditor: (video: VideoItem) => void;
   onPageInputChange: (value: string) => void;
@@ -134,12 +125,10 @@ type PlaylistPanelProps = {
   onScrollPlaylist: () => void;
   onScrollPlaylistToCurrent: () => void;
   onScrollPlaylistToTop: () => void;
-  onSelectSeries: (seriesKey: string) => void;
   onSelectVideo: (video: VideoItem, isActive: boolean) => void;
   onSelectVersion?: (videoId: string) => void;
   onThumbnailError: (videoId: string) => void;
   onTogglePlaylistSortDirection: () => void;
-  onToggleSeriesMenu: () => void;
   onCloseArchiveTab: (tabId: string) => void;
   onCollapse: () => void;
   onStartSegmentPlayback: (segmentId?: string) => void;
@@ -151,8 +140,6 @@ export function PlaylistPanel({
   ariaLabel,
   activeArchiveTabId,
   archiveTabs,
-  bangumiButtonTitle,
-  canOpenBangumiSubject,
   currentVideoId,
   completedSegmentIds,
   duplicatePlaylistMetaByVideoId,
@@ -163,16 +150,13 @@ export function PlaylistPanel({
   hasVisibleVideos,
   homeMediaMode,
   homeMediaModeLabel,
-  isBangumiLoading,
   isCurrentVideoVisible,
   isDuplicatePlaylistActive,
   isVersionPlaylistActive,
   isTagPlaylistActive,
-  isPlaylistSeriesMode,
   isPlaylistSortReversed,
   isRatingPlaylistActive,
   isSearchPending,
-  isSeriesMenuOpen,
   isVideoDeletePending,
   mediaRootLocalPathByRootId,
   message,
@@ -210,9 +194,6 @@ export function PlaylistPanel({
   libraryId,
   showPlaybackSegments,
   progressStore,
-  selectedSeriesKey,
-  seriesOptions,
-  seriesTitleByVideoId,
   totalVideoCount,
   visiblePlaylistPage,
   visibleVideoCount,
@@ -243,7 +224,6 @@ export function PlaylistPanel({
   onRenameVideo,
   onMarkVideoVersion,
   onFavoriteToggle,
-  onOpenBangumiSubject,
   onOpenRating,
   onOpenTagEditor,
   onPageInputChange,
@@ -253,12 +233,10 @@ export function PlaylistPanel({
   onScrollPlaylist,
   onScrollPlaylistToCurrent,
   onScrollPlaylistToTop,
-  onSelectSeries,
   onSelectVideo,
   onSelectVersion,
   onThumbnailError,
   onTogglePlaylistSortDirection,
-  onToggleSeriesMenu,
   onCloseArchiveTab,
   onCollapse,
   onStartSegmentPlayback,
@@ -323,37 +301,27 @@ export function PlaylistPanel({
       />
       <div className="playlist-header">
         <PlaylistTools
-          bangumiButtonTitle={bangumiButtonTitle}
-          canOpenBangumiSubject={canOpenBangumiSubject}
           hasModeFilteredVideos={hasModeFilteredVideos}
           hasVisibleVideos={hasVisibleVideos}
-          isBangumiLoading={isBangumiLoading}
           isCurrentVideoVisible={isCurrentVideoVisible}
           isDuplicatePlaylistActive={isDuplicatePlaylistActive}
           isVersionPlaylistActive={isVersionPlaylistActive}
           isTagPlaylistActive={isTagPlaylistActive}
-          isPlaylistSeriesMode={isPlaylistSeriesMode}
           isPlaylistSortReversed={isPlaylistSortReversed}
           isRatingPlaylistActive={isRatingPlaylistActive}
-          isSeriesMenuOpen={isSeriesMenuOpen}
           playlistFilter={playlistFilter}
           playlistScrollTop={playlistScrollTop}
           playlistSortMode={playlistSortMode}
           playlistSortOptions={playlistSortOptions}
-          selectedSeriesKey={selectedSeriesKey}
-          seriesOptions={seriesOptions}
           onChangePlaylistFilter={onChangePlaylistFilter}
           onChangePlaylistSortMode={onChangePlaylistSortMode}
           onClearDuplicatePlaylist={onClearDuplicatePlaylist}
           onClearTagPlaylist={onClearTagPlaylist}
           onClearVersionPlaylist={onClearVersionPlaylist}
           onClearRatingPlaylist={onClearRatingPlaylist}
-          onOpenBangumiSubject={onOpenBangumiSubject}
           onScrollPlaylistToCurrent={onScrollPlaylistToCurrent}
           onScrollPlaylistToTop={onScrollPlaylistToTop}
-          onSelectSeries={onSelectSeries}
           onTogglePlaylistSortDirection={onTogglePlaylistSortDirection}
-          onToggleSeriesMenu={onToggleSeriesMenu}
         />
       </div>
 
@@ -388,7 +356,6 @@ export function PlaylistPanel({
         isDuplicatePlaylistActive={isDuplicatePlaylistActive}
         isRatingPlaylistActive={isRatingPlaylistActive}
         isSearchPending={isSearchPending}
-        isPlaylistSeriesMode={isPlaylistSeriesMode}
         isVideoDeletePending={isVideoDeletePending}
         mediaRootLocalPathByRootId={mediaRootLocalPathByRootId}
         message={message}
@@ -401,7 +368,6 @@ export function PlaylistPanel({
         videoStats={videoStats}
         playlistScopeVideoCount={playlistScopeVideoCount}
         progressStore={progressStore}
-        seriesTitleByVideoId={seriesTitleByVideoId}
         showVideoMetadata={homeMediaMode === "special"}
         totalVideoCount={totalVideoCount}
         videoComments={videoComments}

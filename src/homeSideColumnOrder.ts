@@ -3,7 +3,7 @@
  *
  * 卡片 key 是稳定的身份标识（与数据持久化规则一致：不用 label 这类可重复的显示文本做身份），
  * 用户拖拽或键盘调整后的顺序以 key 数组形式存于 localStorage，跨模式共享：
- * 条件卡片（如“无剧透回顾”仅在追番模式出现）在 order 中保留位置，出现时按其顺序插入。
+ * 条件卡片在 order 中保留位置，出现时按其顺序插入。
  */
 
 export const HOME_SIDE_CARD_KEYS = [
@@ -13,7 +13,6 @@ export const HOME_SIDE_CARD_KEYS = [
   "libraryStats",
   "cacheStatus",
   "recentAdds",
-  "recap",
   "tagStats",
   "duplicate",
   "videoVersions",

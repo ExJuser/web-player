@@ -103,7 +103,7 @@ test("detects whether a player data store contains user data", () => {
   assert.equal(
     libraryUtils.hasStoredData({
       ...emptyStore,
-      preferences: { ...emptyStore.preferences, selectedSeriesKey: "root:show" },
+      preferences: { ...emptyStore.preferences, playlistSortMode: "size" },
     }),
     true,
   );

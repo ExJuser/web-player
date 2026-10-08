@@ -685,8 +685,6 @@ export function parsePlayerPreferences(source: unknown): PlayerPreferences {
       storedHomeMediaModes,
       defaultPlayerPreferences.homeMediaMode,
     ),
-    isSeriesMode: defaultPlayerPreferences.isSeriesMode,
-    selectedSeriesKey: defaultPlayerPreferences.selectedSeriesKey,
     isCinemaMode: readStoredBoolean(preferences.isCinemaMode, defaultPlayerPreferences.isCinemaMode),
     startFromHighEnergy: readStoredBoolean(preferences.startFromHighEnergy, defaultPlayerPreferences.startFromHighEnergy),
     subtitleStyle: parseStoredSubtitleStyle(preferences.subtitleStyle),
@@ -712,11 +710,7 @@ export function parsePlayerSettings(source: unknown): PlayerPersistentSettings {
 }
 
 export function getPersistedPlayerPreferences(preferences: PlayerPreferences): PlayerPreferences {
-  return {
-    ...preferences,
-    isSeriesMode: defaultPlayerPreferences.isSeriesMode,
-    selectedSeriesKey: defaultPlayerPreferences.selectedSeriesKey,
-  };
+  return { ...preferences };
 }
 
 export function parsePlayerDataStore(raw: string): PlayerDataStore {

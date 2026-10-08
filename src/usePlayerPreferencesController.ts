@@ -16,15 +16,12 @@ type UsePlayerPreferencesControllerOptions = {
   setIsCinemaMode: Dispatch<SetStateAction<boolean>>;
   setIsDuplicateDetectionRunning: Dispatch<SetStateAction<boolean>>;
   setIsPlaylistSortReversed: Dispatch<SetStateAction<boolean>>;
-  setIsSeriesMenuOpen: Dispatch<SetStateAction<boolean>>;
-  setIsSeriesMode: Dispatch<SetStateAction<boolean>>;
   setMessage: (message: string) => void;
   setPlaylistPage: Dispatch<SetStateAction<number>>;
   setPlaylistPageSize: Dispatch<SetStateAction<number>>;
   setPlaylistSortMode: Dispatch<SetStateAction<PlaylistSortMode>>;
   setPlaybackMode: Dispatch<SetStateAction<PlaybackMode>>;
   setSeekStep: Dispatch<SetStateAction<number>>;
-  setSelectedSeriesKey: Dispatch<SetStateAction<string>>;
   setShortcuts: Dispatch<SetStateAction<ShortcutMap>>;
   setStartFromHighEnergy: Dispatch<SetStateAction<boolean>>;
   setSubtitleStyle: Dispatch<SetStateAction<PlayerPreferences["subtitleStyle"]>>;
@@ -45,15 +42,12 @@ export function usePlayerPreferencesController({
   setIsCinemaMode,
   setIsDuplicateDetectionRunning,
   setIsPlaylistSortReversed,
-  setIsSeriesMenuOpen,
-  setIsSeriesMode,
   setMessage,
   setPlaylistPage,
   setPlaylistPageSize,
   setPlaylistSortMode,
   setPlaybackMode,
   setSeekStep,
-  setSelectedSeriesKey,
   setShortcuts,
   setStartFromHighEnergy,
   setSubtitleStyle,
@@ -72,8 +66,6 @@ export function usePlayerPreferencesController({
     setHoldPlaybackRate(nextPreferences.holdPlaybackRate);
     setShortcuts(nextPreferences.shortcuts);
     setHomeMediaMode(nextPreferences.homeMediaMode);
-    setIsSeriesMode(nextPreferences.isSeriesMode);
-    setSelectedSeriesKey(nextPreferences.selectedSeriesKey);
     setIsCinemaMode(nextPreferences.isCinemaMode);
     setStartFromHighEnergy(nextPreferences.startFromHighEnergy);
     setSubtitleStyle(nextPreferences.subtitleStyle);
@@ -90,13 +82,11 @@ export function usePlayerPreferencesController({
     setHoldPlaybackRate,
     setIsCinemaMode,
     setIsPlaylistSortReversed,
-    setIsSeriesMode,
     setMessage,
     setPlaylistPageSize,
     setPlaylistSortMode,
     setPlaybackMode,
     setSeekStep,
-    setSelectedSeriesKey,
     setShortcuts,
     setStartFromHighEnergy,
     setSubtitleStyle,
@@ -178,15 +168,6 @@ export function usePlayerPreferencesController({
     setMessage(nextValue ? "已开启：从高能点开始播放。" : "已关闭：从高能点开始播放。");
   }, [playerPreferencesRef, replacePlayerPreferences, setMessage]);
 
-  const updateSelectedSeries = useCallback((nextSeriesKey: string) => {
-    setPlaylistPage(1);
-    replacePlayerPreferences({
-      ...playerPreferencesRef.current,
-      selectedSeriesKey: nextSeriesKey,
-    });
-    setIsSeriesMenuOpen(false);
-  }, [playerPreferencesRef, replacePlayerPreferences, setIsSeriesMenuOpen, setPlaylistPage]);
-
   const toggleCinemaMode = useCallback(() => {
     const nextValue = !playerPreferencesRef.current.isCinemaMode;
     replacePlayerPreferences({
@@ -223,6 +204,5 @@ export function usePlayerPreferencesController({
     updatePlaylistPageSize,
     updatePlaylistSortMode,
     updateSeekStep,
-    updateSelectedSeries,
   };
 }

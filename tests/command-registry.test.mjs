@@ -37,7 +37,6 @@ function createHarness(overrides = {}) {
     isCinemaMode: false,
     theme: "dark",
     mediaMode: "anime",
-    isSeriesMode: false,
     playbackMode: "sequential",
     playbackRate: 1,
     seekStep: 15,

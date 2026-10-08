@@ -1,100 +1,60 @@
 import { ArrowDownUp, ArrowUp, LocateFixed } from "lucide-react";
 
-import { BangumiLinkButton } from "./BangumiLinkButton";
 import { ControlSelect } from "./ControlSelect";
 import { PlaylistFilterControl } from "./PlaylistFilterControl";
-import { SeriesMenu } from "./SeriesMenu";
 import type { PlaylistFilter, PlaylistSortMode } from "./playerTypes";
-import type { SeriesOption } from "./playerUiState";
 
 type PlaylistToolsProps = {
-  bangumiButtonTitle: string;
-  canOpenBangumiSubject: boolean;
   hasModeFilteredVideos: boolean;
   hasVisibleVideos: boolean;
-  isBangumiLoading: boolean;
   isCurrentVideoVisible: boolean;
   isDuplicatePlaylistActive: boolean;
   isVersionPlaylistActive: boolean;
   isTagPlaylistActive: boolean;
-  isPlaylistSeriesMode: boolean;
   isPlaylistSortReversed: boolean;
   isRatingPlaylistActive: boolean;
-  isSeriesMenuOpen: boolean;
   playlistFilter: PlaylistFilter;
   playlistSortMode: PlaylistSortMode;
   playlistSortOptions: Array<{ value: PlaylistSortMode; label: string }>;
   playlistScrollTop: number;
-  selectedSeriesKey: string;
-  seriesOptions: SeriesOption[];
   onChangePlaylistFilter: (filter: PlaylistFilter) => void;
   onChangePlaylistSortMode: (sortMode: PlaylistSortMode) => void;
   onClearDuplicatePlaylist: () => void;
   onClearTagPlaylist: () => void;
   onClearVersionPlaylist: () => void;
   onClearRatingPlaylist: () => void;
-  onOpenBangumiSubject: () => void;
   onScrollPlaylistToCurrent: () => void;
   onScrollPlaylistToTop: () => void;
-  onSelectSeries: (seriesKey: string) => void;
   onTogglePlaylistSortDirection: () => void;
-  onToggleSeriesMenu: () => void;
 };
 
 export function PlaylistTools({
-  bangumiButtonTitle,
-  canOpenBangumiSubject,
   hasModeFilteredVideos,
   hasVisibleVideos,
-  isBangumiLoading,
   isCurrentVideoVisible,
   isDuplicatePlaylistActive,
   isVersionPlaylistActive,
   isTagPlaylistActive,
-  isPlaylistSeriesMode,
   isPlaylistSortReversed,
   isRatingPlaylistActive,
-  isSeriesMenuOpen,
   playlistFilter,
   playlistScrollTop,
   playlistSortMode,
   playlistSortOptions,
-  selectedSeriesKey,
-  seriesOptions,
   onChangePlaylistFilter,
   onChangePlaylistSortMode,
   onClearDuplicatePlaylist,
   onClearTagPlaylist,
   onClearVersionPlaylist,
   onClearRatingPlaylist,
-  onOpenBangumiSubject,
   onScrollPlaylistToCurrent,
   onScrollPlaylistToTop,
-  onSelectSeries,
   onTogglePlaylistSortDirection,
-  onToggleSeriesMenu,
 }: PlaylistToolsProps) {
   const isPlaylistListLocked = isDuplicatePlaylistActive || isVersionPlaylistActive || isRatingPlaylistActive;
 
   return (
-    <div className={`playlist-tools ${isPlaylistSeriesMode ? "series-mode" : ""}`}>
-      {isPlaylistSeriesMode ? (
-        <SeriesMenu
-          isOpen={isSeriesMenuOpen}
-          options={seriesOptions}
-          selectedSeriesKey={selectedSeriesKey}
-          onSelectSeries={onSelectSeries}
-          onToggleOpen={onToggleSeriesMenu}
-        />
-      ) : null}
-      {isPlaylistSeriesMode ? (
-        <BangumiLinkButton
-          canOpen={canOpenBangumiSubject}
-          isLoading={isBangumiLoading}
-          title={bangumiButtonTitle}
-          onOpen={onOpenBangumiSubject}
-        />
-      ) : null}
+    <div className="playlist-tools">
       <ControlSelect
         label="排序"
         ariaLabel="播放列表排序方式"
@@ -150,9 +110,9 @@ export function PlaylistTools({
         <button className="playlist-clear-button" type="button" onClick={onClearTagPlaylist} title="退出标签片单">
           退出
         </button>
-      ) : !isPlaylistSeriesMode ? (
+      ) : (
         <PlaylistFilterControl disabled={!hasModeFilteredVideos} filter={playlistFilter} onChange={onChangePlaylistFilter} />
-      ) : null}
+      )}
     </div>
   );
 }

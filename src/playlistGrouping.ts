@@ -28,14 +28,6 @@ export type PlaylistGroupSegment = {
 };
 
 /**
- * 分组口径必须与播放列表的实际排序一致：系列模式下 App 强制按文件名排序（忽略用户的排序偏好），
- * 其余模式沿用用户选择的排序。两者不一致时会出现“按名字排好序却不分组”的空档。
- */
-export function resolvePlaylistGroupingSortMode(isSeriesMode: boolean, playlistSortMode: PlaylistSortMode): PlaylistSortMode {
-  return isSeriesMode ? "name" : playlistSortMode;
-}
-
-/**
  * 在**整个播放列表范围**内分组，而不是逐页分组。
  * 相邻规则与旧实现一致：重复模式按重复组序号，文件名排序按番号前缀，
  * 演员名称排序按第一位演员名，其余一个视频一组。

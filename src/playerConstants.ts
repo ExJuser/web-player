@@ -104,8 +104,6 @@ export const defaultPlayerPreferences: PlayerPreferences = {
   holdPlaybackRate: 4,
   shortcuts: defaultShortcuts,
   homeMediaMode: "anime",
-  isSeriesMode: false,
-  selectedSeriesKey: "all",
   isCinemaMode: false,
   startFromHighEnergy: false,
   subtitleStyle: {

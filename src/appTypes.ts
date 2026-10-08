@@ -21,29 +21,6 @@ export type ExistingMediaRootPrompt = {
   resolve: (shouldRescan: boolean) => void;
 };
 
-export type BangumiSubject = {
-  id: number;
-  name: string;
-  nameCn: string;
-  url: string;
-  score?: number;
-  rank?: number;
-  date?: string;
-  matchScore?: number;
-};
-
-export type BangumiSeriesMatch = {
-  status: "loading" | "matched" | "none" | "error";
-  seriesKey: string;
-  title: string;
-  subject: BangumiSubject | null;
-  confidence: "high" | "medium" | "low" | "none";
-  source: "bangumi" | "ai" | "cache" | "none" | "error";
-  candidates: BangumiSubject[];
-  error?: string;
-  updatedAt?: number;
-};
-
 export type MediaRootLabelPrompt = {
   directoryName: string;
   mediaKind?: "video" | "photo";

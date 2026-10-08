@@ -28,9 +28,5 @@ export function createPublicLocalConfig(config, tools, env = {}, ladaAvailable =
       configured: Boolean(env.DEEPSEEK_API_KEY),
       model: env.DEEPSEEK_MODEL || "deepseek-chat",
     },
-    bangumi: {
-      configured: Boolean(env.BANGUMI_USER_AGENT && env.BANGUMI_ACCESS_TOKEN),
-      proxyConfigured: Boolean(env.BANGUMI_LENS_PROXY),
-    },
   };
 }

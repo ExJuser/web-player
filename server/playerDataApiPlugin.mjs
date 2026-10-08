@@ -62,14 +62,6 @@ import {
 } from "./aiStreamCache.mjs";
 import { scoreDuplicateNameSimilarityWithAi, suggestTagMergeWithAi } from "./aiLibraryService.mjs";
 import { resolveCommandIntentWithAi } from "./aiCommandService.mjs";
-import {
-  createBangumiMatchResult,
-  normalizeBangumiMatchPayload,
-  normalizeBangumiSearchPayload,
-  normalizeBangumiTitle,
-  publicBangumiCandidate,
-} from "./bangumiMatchUtils.mjs";
-import { requestBangumiJson } from "./bangumiClient.mjs";
 import { clearLocalCacheItems, createCacheStatus as createLocalCacheStatus } from "./cacheStatus.mjs";
 import { callDeepSeek, chunkText, streamDeepSeek } from "./deepSeekClient.mjs";
 import { createEmbeddedSubtitleService } from "./embeddedSubtitles.mjs";
@@ -149,7 +141,6 @@ let castingRoot;
 let castSegmentsRoot;
 let castWorkingRoot;
 let aiRoot;
-let bangumiMatchesRoot;
 let indexPath;
 let globalDataPath;
 let appConfigPath;
@@ -174,8 +165,6 @@ function initializeApiServices(projectRoot) {
   castSegmentsRoot = path.join(castingRoot, "segments");
   castWorkingRoot = path.join(castingRoot, "work");
   aiRoot = path.join(dataRoot, "ai");
-  const bangumiRoot = path.join(dataRoot, "bangumi");
-  bangumiMatchesRoot = path.join(bangumiRoot, "matches");
   indexPath = path.join(dataRoot, "index.json");
   globalDataPath = path.join(dataRoot, "global.json");
   appConfigPath = path.resolve(projectRoot, "config", "app.json");
@@ -201,14 +190,6 @@ async function readTextFile(filePath, fallback = null) {
 
 function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes: 0 }) {
   return [
-    {
-      id: "bangumi-matches",
-      label: "Bangumi 匹配",
-      path: bangumiMatchesRoot,
-      storage: "disk",
-      countKind: "files",
-      note: "追番模式里影片与 Bangumi 条目的匹配结果：清除后按需重新匹配。",
-    },
     { id: "global", label: "全局播放数据", path: globalDataPath, clearable: false, storage: "disk", countKind: "files", note: "旧版全局数据文件：迁移进数据库后仅作后备，不清除。" },
     { id: "libraries", label: "播放数据", path: librariesRoot, clearable: false, storage: "disk", countKind: "files", note: "旧版分库数据文件：迁移进数据库后仅作后备，不清除。" },
     {
@@ -918,119 +899,6 @@ async function streamProgressRecap(env, payload, response) {
     writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "Failed to generate progress recap." });
   } finally {
     response.end();
-  }
-}
-
-async function searchBangumiSubjects(env, title) {
-  const queries = Array.from(new Set([title.trim(), normalizeBangumiTitle(title)].filter(Boolean))).slice(0, 2);
-  const subjectsById = new Map();
-  for (const query of queries) {
-    const payload = await requestBangumiJson(env, "/v0/search/subjects?limit=5", {
-      keyword: query,
-      sort: "match",
-      filter: { type: [2] },
-    });
-    normalizeBangumiSearchPayload(payload, title).forEach((subject) => {
-      const existing = subjectsById.get(subject.id);
-      if (!existing || subject.matchScore > existing.matchScore) {
-        subjectsById.set(subject.id, subject);
-      }
-    });
-  }
-  return Array.from(subjectsById.values()).sort((a, b) => b.matchScore - a.matchScore || (b.score ?? 0) - (a.score ?? 0));
-}
-
-async function selectBangumiCandidateWithAi(env, title, samples, candidates) {
-  if (!env.DEEPSEEK_API_KEY || !candidates.length) return null;
-  const catalog = candidates
-    .slice(0, 5)
-    .map(
-      (candidate, index) =>
-        `${index + 1}. id=${candidate.id} | name=${candidate.name || "-"} | name_cn=${candidate.nameCn || "-"} | date=${candidate.date || "-"} | rank=${candidate.rank ?? "-"} | matchScore=${candidate.matchScore}`,
-    )
-    .join("\n");
-  const raw = await callDeepSeek(env, [
-    {
-      role: "system",
-      content:
-        "You match a local anime series title to one Bangumi candidate. Return strict JSON only: {\"subjectId\":123,\"confidence\":\"medium\",\"reason\":\"short Chinese reason\"}. Use null subjectId if no candidate is reliable. Never invent ids.",
-    },
-    {
-      role: "user",
-      content: `Local series title: ${title}\nSample files:\n${samples.slice(0, 8).join("\n") || "-"}\n\nBangumi candidates:\n${catalog}`,
-    },
-  ]);
-  const parsed = parseAiJsonObject(raw);
-  const selectedId = Number(parsed?.subjectId ?? parsed?.id);
-  return candidates.find((candidate) => candidate.id === selectedId) ?? null;
-}
-
-async function matchBangumiSeries(env, rawPayload) {
-  const payload = normalizeBangumiMatchPayload(rawPayload);
-  if (!payload.libraryId || !payload.seriesKey || !payload.title) {
-    return createBangumiMatchResult(payload, "error", { error: "Bangumi match payload is incomplete." });
-  }
-
-  const cacheId = hashValue(`bangumi|${payload.libraryId}|${payload.seriesKey}|${payload.title}`);
-  const cachePath = path.join(bangumiMatchesRoot, `${cacheId}.json`);
-  if (!payload.force) {
-    const cached = await readJsonFile(cachePath, null);
-    if (cached?.status) return { ...cached, source: "cache" };
-  }
-
-  if (!env.BANGUMI_USER_AGENT || !env.BANGUMI_ACCESS_TOKEN) {
-    return createBangumiMatchResult(payload, "error", { error: "Bangumi is not configured." });
-  }
-
-  try {
-    const candidates = await searchBangumiSubjects(env, payload.title);
-    if (!candidates.length) {
-      const result = createBangumiMatchResult(payload, "none");
-      await writeJsonFile(cachePath, result);
-      return result;
-    }
-
-    const top = candidates[0];
-    const next = candidates[1];
-    const gap = top.matchScore - (next?.matchScore ?? 0);
-    if (top.matchScore >= 92 || (top.matchScore >= 82 && gap >= 18)) {
-      const result = createBangumiMatchResult(payload, "matched", {
-        subject: publicBangumiCandidate(top),
-        confidence: "high",
-        source: "bangumi",
-        candidates: candidates.slice(0, 5).map(publicBangumiCandidate),
-      });
-      await writeJsonFile(cachePath, result);
-      return result;
-    }
-
-    const aiSelected = await selectBangumiCandidateWithAi(
-      env,
-      payload.title,
-      [...payload.sampleVideoNames, ...payload.sampleRelativePaths],
-      candidates,
-    );
-    if (aiSelected) {
-      const result = createBangumiMatchResult(payload, "matched", {
-        subject: publicBangumiCandidate(aiSelected),
-        confidence: "medium",
-        source: "ai",
-        candidates: candidates.slice(0, 5).map(publicBangumiCandidate),
-      });
-      await writeJsonFile(cachePath, result);
-      return result;
-    }
-
-    const result = createBangumiMatchResult(payload, "none", {
-      confidence: top.matchScore >= 60 ? "low" : "none",
-      candidates: candidates.slice(0, 5).map(publicBangumiCandidate),
-    });
-    await writeJsonFile(cachePath, result);
-    return result;
-  } catch (error) {
-    return createBangumiMatchResult(payload, "error", {
-      error: error instanceof Error ? error.message : "Failed to match Bangumi subject.",
-    });
   }
 }
 
@@ -2710,12 +2578,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       if (url.pathname === "/api/ai/tags/merge-suggestion" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         sendJson(response, 200, await suggestTagMergeWithAi(env, payload));
-        return;
-      }
-
-      if (url.pathname === "/api/bangumi/series/match" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        sendJson(response, 200, await matchBangumiSeries(env, payload));
         return;
       }
 

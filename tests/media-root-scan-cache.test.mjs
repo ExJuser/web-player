@@ -77,7 +77,6 @@ test("aligns cached media root scan with current config", () => {
     ],
     ffmpeg: { ffmpeg: false, ffprobe: false },
     ai: { configured: false, model: "" },
-    bangumi: { configured: false, proxyConfigured: false },
   });
 
   assert.deepEqual(aligned.videos.map((video) => video.id), ["keep"]);
