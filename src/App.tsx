@@ -474,6 +474,7 @@ import { PlaylistPanel } from "./PlaylistPanel";
 import type { PlaylistArchiveTab } from "./PlaylistArchiveTabs";
 import { createPlaylistVideoGroups, slicePlaylistGroupsForPage } from "./playlistGrouping";
 import { playlistThumbnailStore } from "./playlistThumbnailStore";
+import { isDocumentVisible, resolvePollingDelayMs } from "./pollingSchedule";
 import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
 import { describeMediaElementErrorNotice, describeUnplayableMediaNotice } from "./playerStageNotices";
@@ -1033,17 +1034,36 @@ export default function App() {
   const [isScanning, setIsScanning] = useState(false);
   const [mediaScanStatus, setMediaScanStatus] = useState<MediaScanTaskSnapshot | null>(null);
   // 扫描期间轮询服务端的逐库进度：以前界面只有"扫描中"+转圈，用户无法判断是不是卡住了。
+  // 页面不可见时停下（回到可见立刻补一次），别让后台标签页一直打本机接口。
   useEffect(() => {
     if (!isScanning) return undefined;
     let cancelled = false;
-    const poll = () => loadMediaScanStatus()
-      .then((snapshot) => { if (!cancelled) setMediaScanStatus(snapshot); })
-      .catch(() => undefined);
+    let timerId: number | null = null;
+    function schedule() {
+      const delay = resolvePollingDelayMs({ visible: isDocumentVisible(), visibleMs: 1500 });
+      if (delay === null || cancelled) return;
+      timerId = window.setTimeout(() => { void poll(); }, delay);
+    }
+    async function poll() {
+      timerId = null;
+      try {
+        const snapshot = await loadMediaScanStatus();
+        if (cancelled) return;
+        setMediaScanStatus(snapshot);
+      } catch {
+        // 读不到进度不该让轮询停摆，也不该清掉上一次的进度：按节奏重试即可。
+      }
+      schedule();
+    }
+    const onVisibilityChange = () => {
+      if (isDocumentVisible() && timerId === null && !cancelled) void poll();
+    };
     void poll();
-    const intervalId = window.setInterval(poll, 1500);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       cancelled = true;
-      window.clearInterval(intervalId);
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [isScanning]);
   // 扫描结束后把最后一次结果多留一会儿，让用户能看到"扫了多少个文件"。

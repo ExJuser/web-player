@@ -7,6 +7,7 @@ import { formatTime } from "./playerFormatUtils";
 import { createPlaybackRateOptions, createRateSelectOptions, rates } from "./playerConstants";
 import { savePlayerFavorite } from "./playerStorage";
 import { getNextPlaybackRate } from "./documentPipWindow";
+import { isDocumentVisible, resolvePollingDelayMs } from "./pollingSchedule";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
 import {
@@ -307,22 +308,38 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
-    const intervalId = window.setInterval(() => {
-      void loadRecommendationFeedStatus()
-        .then((status) => {
-          if (cancelled) return;
-          setAnalysisQueued(status.queued);
-          onAnalysisStateChange(status);
-          const last = lastQueuedRef.current;
-          lastQueuedRef.current = status.queued;
-          // 队列从非空变为清空，说明本轮兜底条目基本都有正式片段了，刷新当前页替换。
-          if (last != null && last > 0 && status.queued === 0) void refreshCurrentPage();
-        })
-        .catch(() => undefined);
-    }, 3_000);
+    let timerId: number | null = null;
+    function schedule() {
+      // 页面不可见时停下（回到可见立刻补一次）：刷片状态 3 秒一跳，后台标签页不该继续全速打接口。
+      const delay = resolvePollingDelayMs({ visible: isDocumentVisible(), visibleMs: 3_000 });
+      if (delay === null || cancelled) return;
+      timerId = window.setTimeout(() => { void poll(); }, delay);
+    }
+    async function poll() {
+      timerId = null;
+      try {
+        const status = await loadRecommendationFeedStatus();
+        if (cancelled) return;
+        setAnalysisQueued(status.queued);
+        onAnalysisStateChange(status);
+        const last = lastQueuedRef.current;
+        lastQueuedRef.current = status.queued;
+        // 队列从非空变为清空，说明本轮兜底条目基本都有正式片段了，刷新当前页替换。
+        if (last != null && last > 0 && status.queued === 0) void refreshCurrentPage();
+      } catch {
+        // 读不到状态不该让轮询停摆，也不该清掉已有状态：按节奏重试即可。
+      }
+      schedule();
+    }
+    const onVisibilityChange = () => {
+      if (isDocumentVisible() && timerId === null && !cancelled) void poll();
+    };
+    void poll();
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       cancelled = true;
-      window.clearInterval(intervalId);
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [active, onAnalysisStateChange, refreshCurrentPage]);
 

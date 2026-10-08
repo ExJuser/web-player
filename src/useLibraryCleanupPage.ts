@@ -53,9 +53,17 @@ import {
   updateCleanupTask,
 } from "./libraryCleanupTaskStore";
 import type { MediaScanTaskSnapshot } from "./mediaRootScanCache";
+import { isDocumentVisible, resolvePollingDelayMs, type PollingBackoffStep } from "./pollingSchedule";
 
 type CleanupInventoryResponse = CleanupInventory;
 const cleanupLazyBatchSize = 50;
+// 重扫进度：可见时 1.2 秒一跳；连续读不到就退避，连续失败到上限就如实报错并让按钮恢复可用。
+const scanStatusPollingIntervalMs = 1_200;
+const scanStatusPollingFailureLimit = 5;
+const scanStatusPollingBackoff: PollingBackoffStep[] = [
+  { minFailures: 2, delayMs: 4_000 },
+  { minFailures: 3, delayMs: 10_000 },
+];
 
 function createInventoryQuery(filter: CleanupFilter, page: number, pageSize: number) {
   const params = new URLSearchParams();
@@ -375,26 +383,64 @@ export function useLibraryCleanupPage(options: {
   useEffect(() => {
     if (!isScanning) return undefined;
     let cancelled = false;
-    const timer = window.setInterval(() => {
-      void fetchLocalJson<MediaScanTaskSnapshot>("/api/media-roots/scan-status").then((snapshot) => {
+    let timerId: number | null = null;
+    let consecutiveFailures = 0;
+    function schedule() {
+      const delay = resolvePollingDelayMs({
+        visible: isDocumentVisible(),
+        visibleMs: scanStatusPollingIntervalMs,
+        consecutiveFailures,
+        backoff: scanStatusPollingBackoff,
+      });
+      if (delay === null || cancelled) return;
+      timerId = window.setTimeout(() => { void poll(); }, delay);
+    }
+    async function poll() {
+      timerId = null;
+      let snapshot: MediaScanTaskSnapshot;
+      try {
+        snapshot = await fetchLocalJson<MediaScanTaskSnapshot>("/api/media-roots/scan-status");
+      } catch (error) {
         if (cancelled) return;
-        setScanProgress(snapshot);
-        if (snapshot.status !== "running") {
+        consecutiveFailures += 1;
+        // 读不到状态必须说出来并给出口：以前这里 catch 掉之后 isScanning 永远是 true，
+        // 「重新扫描媒体库」按钮会永久停在"扫描中"且禁用，只能刷新页面。
+        if (consecutiveFailures >= scanStatusPollingFailureLimit) {
           setScanProgress(null);
-          // 新扫完一轮 → 旧选择与旧确认都作废，不能把旧路径静默套到新文件上。
-          setSelection(null);
-          setPreparation(null);
-          setIsPreparing(true);
-          void loadInventory(filter, 1, cleanupLazyBatchSize).finally(() => {
-            setIsPreparing(false);
-          });
-          void loadBrowse(location, view, filter, 1);
+          setLoadError(error instanceof Error
+            ? `读取扫描状态失败：${error.message}。请重试或刷新页面。`
+            : "读取扫描状态失败，请重试或刷新页面。");
+          return;
         }
-      }).catch(() => undefined);
-    }, 1200);
+        schedule();
+        return;
+      }
+      if (cancelled) return;
+      consecutiveFailures = 0;
+      setScanProgress(snapshot);
+      if (snapshot.status !== "running") {
+        setScanProgress(null);
+        // 新扫完一轮 → 旧选择与旧确认都作废，不能把旧路径静默套到新文件上。
+        setSelection(null);
+        setPreparation(null);
+        setIsPreparing(true);
+        void loadInventory(filter, 1, cleanupLazyBatchSize).finally(() => {
+          setIsPreparing(false);
+        });
+        void loadBrowse(location, view, filter, 1);
+        return;
+      }
+      schedule();
+    }
+    const onVisibilityChange = () => {
+      if (isDocumentVisible() && timerId === null && !cancelled) void poll();
+    };
+    void poll();
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [filter, isScanning, loadBrowse, loadInventory, location, view]);
 

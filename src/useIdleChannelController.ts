@@ -3,6 +3,7 @@ import { setNormalizedMediaVolume } from "./audioNormalization";
 import { fetchLocalJson } from "./localApiClient";
 import { volumeStep } from "./playerConstants";
 import { clamp, resolveShortcutAction, shortcutCodeFromEvent } from "./playerInteractionUtils";
+import { isDocumentVisible, resolvePollingDelayMs } from "./pollingSchedule";
 import type { ShortcutMap } from "./playerTypes";
 import {
   stripHiddenFeedTags,
@@ -299,14 +300,25 @@ export function useIdleChannelController(
 
   useEffect(() => {
     if (!active || !session) return;
+    const castSessionId = session.id;
     let disposed = false;
+    let timerId: number | null = null;
     let pending = false;
-    const timer = window.setInterval(() => {
-      if (pending) return;
+    function schedule() {
+      // 页面不可见时停下（回到可见立刻补一次）：挂机队列由服务端推进，
+      // 后台标签页每秒打一次本机接口只是白耗电与白重渲染。
+      const delay = resolvePollingDelayMs({ visible: isDocumentVisible(), visibleMs: 1500 });
+      if (delay === null || disposed) return;
+      timerId = window.setTimeout(() => { void poll(); }, delay);
+    }
+    async function poll() {
+      timerId = null;
+      if (pending) { schedule(); return; }
       pending = true;
-      void readCastSession(session.id).then((next) => {
+      try {
+        const next = await readCastSession(castSessionId);
         if (!disposed) applySession(next);
-      }).catch((error) => {
+      } catch (error) {
         if (disposed) return;
         // 电视会话在服务端已经不存在（被首页后台任务断开、服务重启、异常中断）：
         // 一直报错刷屏没用，如实回到本机挂机，让用户能继续用这一页。
@@ -318,9 +330,21 @@ export function useIdleChannelController(
           return;
         }
         setMessage(`无法读取电视状态：${errorText(error)}。可重试连接或停止投屏。`);
-      }).finally(() => { pending = false; });
-    }, 1500);
-    return () => { disposed = true; clearInterval(timer); };
+      } finally {
+        pending = false;
+      }
+      schedule();
+    }
+    const onVisibilityChange = () => {
+      if (isDocumentVisible() && timerId === null && !disposed) void poll();
+    };
+    void poll();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      disposed = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [active, session?.id, applySession]);
 
   useEffect(() => {
