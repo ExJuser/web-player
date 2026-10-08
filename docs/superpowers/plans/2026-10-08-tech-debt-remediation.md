@@ -105,6 +105,7 @@
 | F-1（视图拆分，第一步） | `4e5913d` | 外壳类名抽成 `src/appShellClassName.ts`（状态→类名清单 + 5 条测试）：原先是一行 15 个插值的模板串，「界面处于哪些状态」只以 class 形式存在；这份清单同时是后续按视图拆 JSX 的切分依据 |
 | F-1（props 契约，第二步） | `f28f121` | `PlayerTopBar` 的 16 个搜索相关 props 打包成 `search: PlayerTopBarSearchProps`（48 → 32 个 props）；组件内部靠解构别名一个字没改，风险集中在类型与调用点。过程里被 CRLF、continue 顺序、以及 `backgroundTasks={...}` 在 App 里出现两处各绊了一次（错插的块被 tsc 立刻指出） |
 | F-1（props 契约，第三步） | `017903d` | `PlayerTopBar` 的 7 个导航回调打包成 `navigation`；自身 props 48 → 26（另有 search / navigation 两个打包类型）。手法同上：签名解构回原名，组件内部零改动 |
+| F-1（props 契约，第四步） | `dee1f1d` | `versionItems` / `onManageVersions` / `onSelectVersion` 打包成 `versions`：自身 props 26 → 24（另有 search / navigation / versions 三个打包类型）。合计 48 → 24 |
 | F-2（按键处理） | `0b8f88d` | 按键重复策略收敛成 `src/shortcutActionPolicy.ts`（清单 + `shouldRunShortcutAction`，5 条测试）：原先十来处各自写 `if (!event.repeat)`；刻意保留 `toggleShortcuts` 允许重复的现状并在注释里写明原因（改它属行为变化） |
 | F-3（App 直连接口） | `f7da8b7` + `86d491c` + `c6f26ca` | App 原先自己 fetchJson 打 10 个接口，已把归属明确的 8 个交回 client 模块：`mediaRootScanCache.scanMediaRoots`、`localConfigClient` 的三个、新建 `mediaVideoClient`（重命名/删除）、`ladaClient`（能力探测）与 `subtitleClient`（translated 字幕探测）；后两个都单列 client 而不是塞进纯逻辑模块——纯逻辑模块被测试直接 import，node 测试加载器不解析无扩展名相对导入，加进 `localApiClient` 会让测试连模块都加载不了 |
 | F-2（删片状态收尾） | `b3417be` | 删片时"从十四类按影片存的数据里摘掉它"抽成 `src/videoStoreRemoval.ts`（纯函数 + 4 条测试）+ `videoScopedStoreKinds` 清单：新增一类带影片维度的数据时有明确落点，漏掉只会留下孤儿行 |
