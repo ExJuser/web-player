@@ -79,6 +79,7 @@ import { useObjectUrlStore } from "./useObjectUrlStore";
 import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
+import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
 import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
@@ -4730,32 +4731,38 @@ export default function App() {
   const removeDeletedVideoFromState = useCallback(
     async (video: VideoItem) => {
       const deletedAt = Date.now();
-      const nextVideos = videosRef.current.filter((item) => item.id !== video.id);
-      const nextProgress = { ...progressStoreRef.current };
-      const nextVideoTags = { ...videoTagsRef.current };
-      const nextVideoActorOverrides = { ...videoActorOverridesRef.current };
-      const nextVideoRatings = { ...videoRatingsRef.current };
-      const nextVideoComments = { ...videoCommentsRef.current };
-      const nextVideoStats = { ...videoStatsRef.current };
-      const nextWatchActivity = Object.fromEntries(
-        Object.entries(watchActivityRef.current).filter(([, activity]) => activity.videoId !== video.id),
-      );
-      const nextVideoHighlights = { ...videoHighlightsRef.current };
-      const nextVideoEditSegments = { ...videoEditSegmentsRef.current };
-      const nextFavorites = new Set(favoriteVideoIdsRef.current);
-      const nextSubtitles = subtitlesRef.current.filter((subtitle) => subtitle.videoId !== video.id);
-      const affectedVersionRelationGroups = videoVersionRelationGroupsRef.current.filter((group) => group.members.some((member) => member.videoId === video.id));
-      const nextVersionRelations = removeVideoVersionRelationVideoId(videoVersionRelationGroupsRef.current, video.id);
-
-      delete nextProgress[video.id];
-      delete nextVideoTags[video.id];
-      delete nextVideoActorOverrides[video.id];
-      delete nextVideoRatings[video.id];
-      delete nextVideoComments[video.id];
-      delete nextVideoStats[createVideoStatsKey(video)];
-      delete nextVideoHighlights[video.id];
-      delete nextVideoEditSegments[video.id];
-      nextFavorites.delete(video.id);
+      // "从所有按影片存的数据里摘掉它"是一份可测的清单（src/videoStoreRemoval.ts）：
+      // 漏一个 store 的后果是残留孤儿数据，在两百行命令式代码里看不出来。
+      const removed = removeVideoFromPlayerStores({
+        videoId: video.id,
+        statsKey: createVideoStatsKey(video),
+        videos: videosRef.current,
+        progress: progressStoreRef.current,
+        videoTags: videoTagsRef.current,
+        videoActorOverrides: videoActorOverridesRef.current,
+        videoRatings: videoRatingsRef.current,
+        videoComments: videoCommentsRef.current,
+        videoStats: videoStatsRef.current,
+        watchActivity: watchActivityRef.current,
+        videoHighlights: videoHighlightsRef.current,
+        videoEditSegments: videoEditSegmentsRef.current,
+        favoriteVideoIds: favoriteVideoIdsRef.current,
+        subtitles: subtitlesRef.current,
+        videoVersionRelationGroups: videoVersionRelationGroupsRef.current,
+      });
+      const nextVideos = removed.videos;
+      const nextProgress = removed.progress;
+      const nextVideoTags = removed.videoTags;
+      const nextVideoActorOverrides = removed.videoActorOverrides;
+      const nextVideoRatings = removed.videoRatings;
+      const nextVideoComments = removed.videoComments;
+      const nextVideoStats = removed.videoStats;
+      const nextWatchActivity = removed.watchActivity;
+      const nextVideoHighlights = removed.videoHighlights;
+      const nextVideoEditSegments = removed.videoEditSegments;
+      const nextFavorites = removed.favoriteVideoIds;
+      const nextSubtitles = removed.subtitles;
+      const nextVersionRelations = removed.videoVersionRelationGroups;
 
       revokeObjectUrl(video.thumbnailUrl);
       revokeObjectUrl(video.url);
@@ -4835,7 +4842,9 @@ export default function App() {
       setMediaRootStatuses(nextMediaRootStatuses);
 
       await Promise.all([
-        ...affectedVersionRelationGroups
+        // 含这部影片的版本关系分组要逐个把成员摘掉（服务端按分组 id 处理）。
+        ...videoVersionRelationGroupsRef.current
+          .filter((group) => group.members.some((member) => member.videoId === video.id))
           .map((group) => removeVideoVersionRelationMember(group.id, video.id).catch(() => undefined)),
         saveCurrentPlayerDataStore({
           ...(libraryMetadataRef.current ? { metadata: libraryMetadataRef.current } : {}),
