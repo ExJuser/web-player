@@ -1,5 +1,6 @@
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { createFfmpegProgressState, parseFfmpegProgressChunk } from "./ffmpegProgress.mjs";
 import { hashValue } from "./hashUtils.mjs";
 import { isImageSubtitleCodec } from "./subtitleCodecUtils.mjs";
 
@@ -403,46 +404,17 @@ async function createVideoPlayability({ root, video, filePath, compatibleMediaRo
   }
 }
 
-function parseFfmpegTimestamp(value) {
-  const text = String(value || "").trim();
-  const match = /^(\d+):(\d+):(\d+(?:\.\d+)?)$/.exec(text);
-  if (!match) return null;
-  return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+function createProgressMessages(operationLabel) {
+  return {
+    percent: (percent) => `正在${operationLabel} ${percent}%`,
+    bytes: (bytes) => `正在${operationLabel}，已写入 ${formatProgressBytes(bytes)}`,
+    end: "生成完成，正在写入缓存...",
+  };
 }
 
-function parseFfmpegProgressChunk(chunk, state, durationSeconds, onProgress, operationLabel = "复制媒体流") {
-  state.buffer += chunk.toString("utf8");
-  const lines = state.buffer.split(/\r?\n/);
-  state.buffer = lines.pop() ?? "";
-
-  for (const line of lines) {
-    const index = line.indexOf("=");
-    if (index <= 0) continue;
-    const key = line.slice(0, index);
-    const value = line.slice(index + 1);
-    let currentSeconds = null;
-    if (key === "out_time_us" || key === "out_time_ms") {
-      currentSeconds = Number(value) / 1_000_000;
-    } else if (key === "out_time") {
-      currentSeconds = parseFfmpegTimestamp(value);
-    } else if (key === "total_size" && !(durationSeconds > 0)) {
-      const processedBytes = Number(value);
-      if (Number.isFinite(processedBytes) && processedBytes >= 0 && processedBytes !== state.lastProcessedBytes) {
-        state.lastProcessedBytes = processedBytes;
-        onProgress?.({ processedBytes, message: `正在${operationLabel}，已写入 ${formatProgressBytes(processedBytes)}` });
-      }
-    } else if (key === "progress" && value === "end") {
-      onProgress?.({ percent: 100, message: "生成完成，正在写入缓存..." });
-    }
-
-    if (currentSeconds !== null && Number.isFinite(currentSeconds) && durationSeconds > 0) {
-      const percent = Math.max(1, Math.min(99, Math.round((currentSeconds / durationSeconds) * 100)));
-      if (percent !== state.lastPercent) {
-        state.lastPercent = percent;
-        onProgress?.({ percent, message: `正在${operationLabel} ${percent}%` });
-      }
-    }
-  }
+function reportFfmpegProgress(chunk, state, durationSeconds, onProgress, operationLabel) {
+  // 解析与去抖在 server/ffmpegProgress.mjs（与 highlightMontage 同一份），这里只给文案。
+  parseFfmpegProgressChunk(chunk, state, durationSeconds, onProgress, createProgressMessages(operationLabel));
 }
 
 function formatProgressBytes(bytes) {
@@ -464,7 +436,7 @@ export async function remuxCompatibleMedia({ runProcess, sourcePath, sourceSize 
   await mkdir(path.dirname(outputPath), { recursive: true });
   const temporaryOutputPath = `${outputPath}.tmp.mp4`;
   await rm(temporaryOutputPath, { force: true });
-  const progressState = { buffer: "", lastPercent: 0, lastProcessedBytes: -1 };
+  const progressState = createFfmpegProgressState();
   onProgress?.({ ...(durationSeconds > 0 ? { percent: 0 } : {}), message: "正在启动 ffmpeg..." });
   try {
     await runProcess(
@@ -475,7 +447,7 @@ export async function remuxCompatibleMedia({ runProcess, sourcePath, sourceSize 
         timeoutMessage: "生成兼容 MP4 超时。",
         signal,
         abortMessage: "已取消生成兼容 MP4。",
-        onStdout: (chunk) => parseFfmpegProgressChunk(chunk, progressState, durationSeconds, onProgress),
+        onStdout: (chunk) => reportFfmpegProgress(chunk, progressState, durationSeconds, onProgress, "复制媒体流"),
       },
     );
     onProgress?.({ ...(durationSeconds > 0 ? { percent: 100 } : {}), message: "正在校验兼容 MP4..." });
@@ -492,7 +464,7 @@ export async function transcodeCompatibleMedia({ runProcess, sourcePath, sourceS
   await mkdir(path.dirname(outputPath), { recursive: true });
   const temporaryOutputPath = `${outputPath}.tmp.mp4`;
   await rm(temporaryOutputPath, { force: true });
-  const progressState = { buffer: "", lastPercent: 0, lastProcessedBytes: -1 };
+  const progressState = createFfmpegProgressState();
   onProgress?.({ ...(durationSeconds > 0 ? { percent: 0 } : {}), message: "正在启动 ffmpeg 转码..." });
   const runTranscode = async (selectedVideoEncoder) => {
     await runProcess(
@@ -503,7 +475,7 @@ export async function transcodeCompatibleMedia({ runProcess, sourcePath, sourceS
         timeoutMessage: "转码兼容 MP4 超时。",
         signal,
         abortMessage: "已取消转码兼容 MP4。",
-        onStdout: (chunk) => parseFfmpegProgressChunk(chunk, progressState, durationSeconds, onProgress, "转码"),
+        onStdout: (chunk) => reportFfmpegProgress(chunk, progressState, durationSeconds, onProgress, "转码"),
       },
     );
   };

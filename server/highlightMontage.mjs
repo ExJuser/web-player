@@ -2,6 +2,7 @@ import { access, link, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createGlobalVideoId as createGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
+import { createFfmpegProgressState, parseFfmpegProgressChunk } from "./ffmpegProgress.mjs";
 import { probeMediaFile } from "./mediaCompatibility.mjs";
 import { createMontageTemporaryPath } from "./mediaTaskArtifacts.mjs";
 
@@ -209,29 +210,10 @@ export function createHighlightMontageArgs(sourcePath, outputPath, segments, { h
 }
 
 export function parseProgressChunk(chunk, state, durationSeconds, onProgress) {
-  state.buffer += chunk.toString("utf8");
-  const lines = state.buffer.split(/\r?\n/);
-  state.buffer = lines.pop() ?? "";
-  for (const line of lines) {
-    const separator = line.indexOf("=");
-    if (separator <= 0) continue;
-    const key = line.slice(0, separator);
-    const value = line.slice(separator + 1);
-    let seconds = null;
-    if (key === "out_time_us" || key === "out_time_ms") {
-      seconds = Number(value) / 1_000_000;
-    } else if (key === "out_time") {
-      const match = /^(\d+):(\d+):(\d+(?:\.\d+)?)$/.exec(value);
-      if (match) seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-    }
-    if (seconds !== null && Number.isFinite(seconds) && durationSeconds > 0) {
-      const percent = Math.max(1, Math.min(99, Math.round((seconds / durationSeconds) * 100)));
-      if (percent !== state.lastPercent) {
-        state.lastPercent = percent;
-        onProgress?.({ percent, message: `正在生成剪辑版 ${percent}%` });
-      }
-    }
-  }
+  // 解析与去抖在 server/ffmpegProgress.mjs（与 mediaCompatibility 同一份）；这里只保留剪辑版文案。
+  parseFfmpegProgressChunk(chunk, state, durationSeconds, onProgress, {
+    percent: (percent) => `正在生成剪辑版 ${percent}%`,
+  });
 }
 
 function montageOutputExtension(sourcePath, mode) {
@@ -300,7 +282,7 @@ export async function createHighlightMontage({
   onProgress?.({ percent: 0, message: "正在准备剪辑任务..." });
 
   try {
-    const progressState = { buffer: "", lastPercent: 0 };
+    const progressState = createFfmpegProgressState();
     await rm(temporaryPath, { force: true });
     await rm(concatPath, { force: true });
     const hasAudio = streams.some((stream) => stream?.codec_type === "audio");
