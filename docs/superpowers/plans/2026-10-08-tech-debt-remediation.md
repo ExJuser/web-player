@@ -79,8 +79,11 @@
 
 基线：**1314 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
 
-> 备注：`node --test` 全量跑时偶发 `cast-media-gateway` 的两条流式用例失败（同一次改动重跑即绿），
-> 属并行负载下的既有 flake，与本次改动无关；单文件运行稳定通过。
+> 备注：`node --test` 全量跑时偶发几条**真实定时器 / 真实 ffmpeg** 的用例失败（单独跑必过），
+> 属并行负载下的既有 flake，与整改改动无关。已确认过的三条，遇到时先单独跑再判断：
+> `cast-media-gateway` 的两条流式用例、`idle-cast-continuous-recovery` 的"电视抖动后恢复"、
+> `idle-cast-enhancement-ffmpeg` 的"挂机增强连续流"（单独跑要 11.7 秒）。前两条尚未定位；
+> 第二条的真实成因已定位并修掉（见下方 flake 说明），另有一条是我引入后修掉的。
 >
 > 并发编辑提醒（已解除）：2026-10-08 18:20—18:25 期间同一个工作树里还有另一份在制品（dev 热加载），
 > 两边改同一个文件时**暂存必须精确到路径甚至 hunk**（`git add <file>` 会把别人同一文件里的改动一起带走）。
@@ -101,7 +104,7 @@
 | （无编号）快捷键拦截 | `5686203` | 播放器快捷键的拦截口径抽成 `src/playerShortcutGuard.ts`（`resolvePlayerShortcutBlockReason` 返回命中的原因，含 `form-control`）：AGENTS 那条"任何破坏性确认弹窗打开时快捷键都要停"从源码文本断言变成行为断言（5 条测试） |
 | F-1（视图拆分，第一步） | `4e5913d` | 外壳类名抽成 `src/appShellClassName.ts`（状态→类名清单 + 5 条测试）：原先是一行 15 个插值的模板串，「界面处于哪些状态」只以 class 形式存在；这份清单同时是后续按视图拆 JSX 的切分依据 |
 | F-2（按键处理） | `0b8f88d` | 按键重复策略收敛成 `src/shortcutActionPolicy.ts`（清单 + `shouldRunShortcutAction`，5 条测试）：原先十来处各自写 `if (!event.repeat)`；刻意保留 `toggleShortcuts` 允许重复的现状并在注释里写明原因（改它属行为变化） |
-| F-3（App 直连接口） | `f7da8b7` + `86d491c` | App 原先自己 fetchJson 打 10 个接口，已把归属明确的 8 个交回 client 模块：`mediaRootScanCache.scanMediaRoots`、`localConfigClient` 的三个、新建 `mediaVideoClient`（重命名/删除）、`ladaClient`（能力探测）与 `subtitleClient`（translated 字幕探测）；后两个都单列 client 而不是塞进纯逻辑模块——纯逻辑模块被测试直接 import，node 测试加载器不解析无扩展名相对导入，加进 `localApiClient` 会让测试连模块都加载不了 |
+| F-3（App 直连接口） | `f7da8b7` + `86d491c` + `c6f26ca` | App 原先自己 fetchJson 打 10 个接口，已把归属明确的 8 个交回 client 模块：`mediaRootScanCache.scanMediaRoots`、`localConfigClient` 的三个、新建 `mediaVideoClient`（重命名/删除）、`ladaClient`（能力探测）与 `subtitleClient`（translated 字幕探测）；后两个都单列 client 而不是塞进纯逻辑模块——纯逻辑模块被测试直接 import，node 测试加载器不解析无扩展名相对导入，加进 `localApiClient` 会让测试连模块都加载不了 |
 | F-2（删片状态收尾） | `b3417be` | 删片时"从十四类按影片存的数据里摘掉它"抽成 `src/videoStoreRemoval.ts`（纯函数 + 4 条测试）+ `videoScopedStoreKinds` 清单：新增一类带影片维度的数据时有明确落点，漏掉只会留下孤儿行 |
 
 ### F-1 实测与重新定界（2026-10-08，`App.tsx` 9893 行）
