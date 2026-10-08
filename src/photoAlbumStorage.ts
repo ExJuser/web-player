@@ -1,5 +1,5 @@
 import type { CachedPhotoAlbumScan, PhotoAlbum, PhotoAlbumImage, PhotoAlbumPreferences, PhotoAlbumProgress, PhotoAlbumSortDirection, PhotoAlbumSortMode, PhotoAlbumStore } from "./playerTypes";
-import { collator } from "./playerConstants";
+import { collator, photoAlbumStoreVersion } from "./playerConstants";
 import { getTagSearchScore, normalizeTagKey, parseTagInput } from "./tagUtils";
 export const photoAlbumScanCacheVersion = 1;
 
@@ -276,7 +276,7 @@ export function parsePhotoAlbumStore(raw: string): PhotoAlbumStore {
 
 export function createDefaultPhotoAlbumStore(): PhotoAlbumStore {
   return {
-    version: 1,
+    version: photoAlbumStoreVersion,
     favorites: [],
     progress: {},
     coverImageByAlbumId: {},
@@ -437,7 +437,7 @@ export async function savePhotoAlbumStore(store: PhotoAlbumStore) {
       Accept: "application/json",
     },
     body: JSON.stringify({
-      version: 1,
+      version: photoAlbumStoreVersion,
       favorites: Array.from(new Set(store.favorites.filter(Boolean))),
       progress: parsePhotoAlbumProgress(store.progress),
       coverImageByAlbumId: parsePhotoAlbumCoverPreferences(store.coverImageByAlbumId),

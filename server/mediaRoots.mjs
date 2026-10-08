@@ -16,9 +16,11 @@ import { isMediaTaskArtifactDirectoryName, isMediaTaskArtifactName } from "./med
 
 // `.wmv/.avi/.flv` 的容器不在浏览器支持范围内，入库只是让它们「看得见」：
 // 能不能直接播由 mediaCompatibility 按 ffprobe 结果判定（内部是 H.264 的可以无损转封装成 MP4）。
-const videoExtensions = new Set(CLEANUP_VIDEO_EXTENSIONS);
-const subtitleExtensions = new Set([".srt", ".vtt"]);
-const photoExtensions = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
+// 这三个集合是"跨端口径"：src/playerConstants.ts 里有同名常量，两侧必须一致。
+// 导出只为让 `tests/store-version-contract.test.mjs` 能直接比对（批次 1 会收敛到 shared/mediaConstants.mjs）。
+export const videoExtensions = new Set(CLEANUP_VIDEO_EXTENSIONS);
+export const subtitleExtensions = new Set([".srt", ".vtt"]);
+export const photoExtensions = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
 // 浏览器不解码 TIFF（只有 macOS 上的 Safari 靠系统 ImageIO 能显示），所以它既不能进
 // photoExtensions（并进去就是一张裂图），也不能进 mediaExtensions；预览由服务端
 // ffmpeg 转成 PNG 单独提供，见 server/imagePreviewService.mjs 与 /api/media/image-preview。

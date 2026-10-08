@@ -10,6 +10,9 @@ export const SUBTITLE_EXTENSIONS = new Set([".srt", ".vtt"]);
 export const PHOTO_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
 // PlayerDataStore 的持久化版本；服务端 sqliteStorage.mjs 的 playerStoreVersion 必须与其保持一致。
 export const playerDataStoreVersion = 6;
+// 看图全局存档（收藏 / 进度 / 封面 / 标签 / 偏好）的持久化版本；
+// 服务端 sqliteStorage.mjs 的 photoAlbumStoreVersion 必须与其保持一致（有 tests/store-version-contract.test.mjs 断言）。
+export const photoAlbumStoreVersion = 1;
 export const MIN_LOCAL_VIDEO_SIZE_BYTES = CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES;
 export const IGNORED_VIDEO_BASENAMES = new Set(CLEANUP_IGNORED_VIDEO_BASENAMES);
 export const PROGRESS_FILE_NAME = ".local-web-player-progress.json";
