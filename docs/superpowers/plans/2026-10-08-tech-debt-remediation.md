@@ -92,12 +92,20 @@
 | --- | --- | --- |
 | E-2 | `f5a43e3` | 演员元数据缓存的失效口径从"渲染期自增版本号"改为**按数据源引用比较**（`createVideoActorMetadataResolver` 接受 `identity`），删掉 `lastActorDataIdentityRef` / `actorMetadataVersionRef` 与那段渲染期代码 |
 | E-3 | `a66dde1` | 5 处 setState updater 里的副作用（改 `videosRef`/`subtitlesRef`、`revokeObjectUrl`）改为"从 ref 算好下一份 → 有变化才写 ref + setState"；新增纯函数 `src/videoListUpdates.ts`；**新增 `tests/state-updater-purity.test.mjs` 守卫**（按括号配对切出 updater 实参，断言里面没有 `.current =` / `revokeObjectUrl`） |
+| E-2 | `2ddd893` | 12 个 ref 的渲染期镜像（13 行平铺赋值）合并成一个**声明最早的 `useLayoutEffect`**；删掉只写不读的 `isScanningRef`；`useRatingDialog` 里唯一一处渲染期读 ref 改为读 state；守卫增加"组件体不得写 ref" |
 
-批次 3 剩余：其余渲染期 ref 写入（`App.tsx` 的 `currentVideoIdRef`、11 个 ref 的镜像块、`closeDocumentPictureInPictureRef`、
-`useMemo` 体内写 `seriesTitleByVideoIdRef`）、`photoObjectUrls` 双重真相、抽 `useMediaScanTaskController`、
+**E-2 的两条口径（改前先审计，别再猜）**：
+1. **为什么必须是 `useLayoutEffect` 而不是 `useEffect`**：App 里有一个 `useLayoutEffect`（播放元素与当前影片一致性检查）也读 `currentVideoIdRef`，而 layout effect 整体早于 passive effect 执行——用 `useEffect` 同步会让它读到上一提交的值。
+2. **为什么可以搬**：全仓扫描 `refName.current` 的读取点后确认 **1376 行之前一处读取都没有**（最早的读取在 1385），所以把镜像放在这个位置，同一提交里所有读者（含 layout effect）拿到的仍是本次渲染的值。渲染期读者只有 `useRatingDialog` 一处，已改成读 `videos` state。
+
+`useMemo` 体内的两处 ref 回写（系列标题索引 `seriesTitleByVideoIdRef`、播放搜索记录集 `playlistSearchRecordsRef`）**刻意保留**：回写是"下一轮比较"的输入，是这两个身份稳定缓存的组成部分，挪出去只是把渲染期写入换个位置，代码里已写明原因。
+
+**顺手修掉一个我自己引入的测试 flake**（`6134dc4`）：批次 2.5 的会话看门狗是真实 `setInterval`（默认 20 秒），而 `tests/idle-cast-continuous-recovery.test.mjs` 用 `now: () => clock` 只控制假时钟、不控制定时器——文件在有负载时跑过 20 秒，看门狗就会在断言中间把会话收掉，表现为并行跑全量时偶发 `a TV that comes back after a transient silence is not treated as disconnected` 失败（单独跑必过）。该 harness 显式传 `sessionWatchdogIntervalMs: 0`；机制验证过：把间隔临时改成 50ms，该文件立刻 3 条失败（含偶发那条），改回 0 后 15 条全过。
+
+批次 3 剩余：`photoObjectUrls` 双重真相、抽 `useMediaScanTaskController`、
 `playerLayout.ts`、删除控制器合并、快捷键意图表、legacy→global 表驱动、视图拆分。
 
-基线：**1322 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
+基线：**1323 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
 
 
 
