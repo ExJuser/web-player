@@ -88,6 +88,23 @@ export function shouldDeliverMediaProcessingNotification(taskId: string | null |
 /** 交付记录最多留多少条：只用于去重，不需要无限增长。 */
 export const mediaProcessingHandledTaskHistoryLimit = 60;
 
+/**
+ * 嗅探到的任务（刷新页面、另一个标签页发起的）详情弹窗要不要自动打开。
+ *
+ * 只对"用户这一次主动发起"的任务弹窗（那条走 mergeMediaProcessingTaskState，带 POST 回执）；
+ * 嗅探路径一律只进后台任务列表，**本地第一次见到也不弹**。
+ *
+ * 这里踩过的坑：`toMediaProcessingTaskState` 对新任务默认 `isDialogOpen: true`，
+ * 而详情弹窗一次只显示"第一条 isDialogOpen 的任务"——刷新后队列里每条任务都是 true，
+ * 用户关掉一个就立刻冒出下一个。后台有三条马赛克修复任务时，看起来就是"刷新后连弹三个弹窗"。
+ * 进度与取消入口本来就在后台任务列表里，不需要靠弹窗重复提醒。
+ */
+export function resolveSniffedMediaProcessingTaskDialogOpen(
+  previous: { isDialogOpen?: boolean } | null | undefined,
+) {
+  return previous?.isDialogOpen ?? false;
+}
+
 export function appendHandledMediaProcessingTaskId(handledTaskIds: ReadonlySet<string>, taskId: string) {
   const next = new Set(handledTaskIds);
   next.add(taskId);

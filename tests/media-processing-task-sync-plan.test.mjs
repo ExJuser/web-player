@@ -169,3 +169,24 @@ test("等待原因码翻成人话，未知原因不吞掉", () => {
   assert.match(plan.describeMediaProcessingWaitReason("low-memory"), /内存/);
   assert.match(plan.describeMediaProcessingWaitReason(undefined, 1), /前面还有 1 个/);
 });
+
+test("嗅探到的任务不自动弹详情弹窗（刷新后队列有几条就弹几个是回归）", () => {
+  // 本地第一次见到（刷新、另一个标签页发起）：只进后台任务列表。
+  assert.equal(plan.resolveSniffedMediaProcessingTaskDialogOpen(null), false);
+  assert.equal(plan.resolveSniffedMediaProcessingTaskDialogOpen(undefined), false);
+  assert.equal(plan.resolveSniffedMediaProcessingTaskDialogOpen({}), false);
+  // 用户自己打开过的那条照旧保持打开，嗅探不能把它关掉。
+  assert.equal(plan.resolveSniffedMediaProcessingTaskDialogOpen({ isDialogOpen: true }), true);
+  assert.equal(plan.resolveSniffedMediaProcessingTaskDialogOpen({ isDialogOpen: false }), false);
+});
+
+test("嗅探路径显式使用上一条的弹窗状态，而不是各条任务各自默认打开", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const syncSource = (await readFile(new URL("../src/useMediaProcessingTaskSync.ts", import.meta.url), "utf8"))
+    .replace(/\r\n/g, "\n");
+  assert.match(
+    syncSource,
+    /isDialogOpen: resolveSniffedMediaProcessingTaskDialogOpen\(previous\)/,
+    "嗅探落地必须显式接管 isDialogOpen：toMediaProcessingTaskState 对新任务默认 true，会一条接一条弹窗",
+  );
+});

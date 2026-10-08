@@ -17,6 +17,7 @@ import {
   mediaProcessingTaskNoticeTone,
   resolveMediaProcessingPollIntervalMs,
   resolveMediaProcessingTaskList,
+  resolveSniffedMediaProcessingTaskDialogOpen,
   shouldDeliverMediaProcessingNotification,
   shouldKeepMediaProcessingTaskRow,
 } from "./mediaProcessingTaskSyncPlan";
@@ -120,6 +121,9 @@ export function useMediaProcessingTaskSync({
     /**
      * 把远端队列落到本地：未结束的（排队/在跑）每一行都留，结束的行按"留痕/关过"过滤。
      * 同一行内容不变时复用旧对象，避免整张后台任务卡片白重渲染。
+     *
+     * 弹窗只在"用户这次主动发起"时打开：嗅探到的任务（刷新、另一个标签页发起的）只进列表，
+     * 否则刷新一次会把队列里每条任务都标成"弹窗打开"，关掉一个又冒出下一个。
      */
     const applyRemoteTasks = (remoteTasks: MediaProcessingTaskSnapshot[], isConnectionLost: boolean) => {
       setTasks((current) => {
@@ -136,7 +140,11 @@ export function useMediaProcessingTaskSync({
             next.push(previous as MediaProcessingTaskState);
             continue;
           }
-          next.push({ ...toMediaProcessingTaskState(remote, previous), isConnectionLost });
+          next.push({
+            ...toMediaProcessingTaskState(remote, previous),
+            isDialogOpen: resolveSniffedMediaProcessingTaskDialogOpen(previous),
+            isConnectionLost,
+          });
         }
         // 引用相同就原样返回：React 会跳过这次渲染。
         const isSame = next.length === current.length
