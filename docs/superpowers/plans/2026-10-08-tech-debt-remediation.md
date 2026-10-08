@@ -104,6 +104,28 @@
 | F-3（App 直连接口） | `f7da8b7` | App 原先自己 fetchJson 打 10 个接口，本轮把归属明确的 7 个交回 client 模块：`mediaRootScanCache.scanMediaRoots`、`localConfigClient` 的三个、新建 `mediaVideoClient`（重命名/删除）与 `ladaClient`（能力探测）；lada 那条第一版放进 `ladaPreferences.ts` 会让直接 import 它的纯逻辑测试解析不了模块，故单列一个 client |
 | F-2（删片状态收尾） | `b3417be` | 删片时"从十四类按影片存的数据里摘掉它"抽成 `src/videoStoreRemoval.ts`（纯函数 + 4 条测试）+ `videoScopedStoreKinds` 清单：新增一类带影片维度的数据时有明确落点，漏掉只会留下孤儿行 |
 
+### F-1 实测与重新定界（2026-10-08，`App.tsx` 9893 行）
+
+原来的整改方向写的是"视图拆分"。实测 JSX 构成之后这个方向需要重新定界——**JSX 里已经没有多少可抽的东西了**：
+
+| 区域 | 行数 | 说明 |
+| --- | --- | --- |
+| 组件体（hooks / 回调，`return` 之前） | **8510** | 真正的大头 |
+| `app-shell` + 拖拽浮层 | 36 | |
+| `player-column` | 691 | 一级子元素只有 **2 个**：`<PlayerTopBar>`（474 行 props）与播放器画面 `<div>`（216 行） |
+| 播放列表 / 全屏条件块 | 180 | |
+| 已抽出的对话框（props 编排） | 476 | 37 个组件调用 |
+
+结论：**"按视图拆 JSX"能省的行数很有限**（真正可拆的只有画面块与两个条件块，合计约 400 行），
+而 `App()` 的问题主要来自那 8510 行 hooks/回调——也就是**控制器抽取**，正是 E-1…E-7 / F-2 / F-3 一直在做的事。
+
+F-1 剩余计划因此改为（按价值排序）：
+
+1. **继续控制器抽取**：每抽一块 App 就少几十到几百行，且新模块能带测试；
+2. **收敛 `PlayerTopBar` 的 props 契约**：它现在吃 474 行、上百个 props，其中不少可以从更少的输入推导（组件本体只有 310 行）；
+3. **播放器画面块抽成 `PlayerStage`**：`player-frame` 那 216 行已经是一个自洽单元（一堆指针事件 + 多路播放分支），是 JSX 侧唯一值得动的一刀；
+4. 两个条件块的收纳收益最小，放最后。
+
 **E-2 的两条口径（改前先审计，别再猜）**：
 1. **为什么必须是 `useLayoutEffect` 而不是 `useEffect`**：App 里有一个 `useLayoutEffect`（播放元素与当前影片一致性检查）也读 `currentVideoIdRef`，而 layout effect 整体早于 passive effect 执行——用 `useEffect` 同步会让它读到上一提交的值。
 2. **为什么可以搬**：全仓扫描 `refName.current` 的读取点后确认 **1376 行之前一处读取都没有**（最早的读取在 1385），所以把镜像放在这个位置，同一提交里所有读者（含 layout effect）拿到的仍是本次渲染的值。渲染期读者只有 `useRatingDialog` 一处，已改成读 `videos` state。
