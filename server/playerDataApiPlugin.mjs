@@ -150,11 +150,34 @@ let indexPath;
 let globalDataPath;
 let appConfigPath;
 let localDataStore;
+let localDataStoreEntry;
 let embeddedSubtitles;
 let mosaicStore;
 
 const serverPhotoAlbumCacheRootId = "server-photo-albums";
 const serverPhotoAlbumCacheRootName = "媒体库看图";
+
+/**
+ * 进程级共享的数据存储。
+ *
+ * sqlite 句柄不会因为对象被回收而关闭（实测 GC 之后连数据库文件都删不掉），而 dev 热加载
+ * 每次换代都会重建整个服务：每代新开一个句柄就是一份泄漏。同一个 `dataRoot` 在本进程里
+ * 只留一份实例，顺带让换代后不必重跑建表与迁移，热加载更快。
+ *
+ * 登记表挂 `globalThis`：换代后的 `server/*.mjs` 是**另一份模块实例**，模块级变量新实例看不见。
+ * 运行时的 `transaction()` 是同步的，两代共用一个句柄不会互相插进对方的事务里。
+ */
+const localDataStoreRegistryKey = Symbol.for("local-web-player.localDataStoreRegistry");
+
+function resolveProcessLocalDataStore(options) {
+  const registry = (globalThis[localDataStoreRegistryKey] ??= new Map());
+  let entry = registry.get(options.dataRoot);
+  if (!entry) {
+    entry = { store: new LocalDataSqliteStore(options), ready: null };
+    registry.set(options.dataRoot, entry);
+  }
+  return entry;
+}
 
 function initializeApiServices(projectRoot) {
   dataRoot = path.resolve(projectRoot, ".local-web-player-data");
@@ -173,7 +196,8 @@ function initializeApiServices(projectRoot) {
   indexPath = path.join(dataRoot, "index.json");
   globalDataPath = path.join(dataRoot, "global.json");
   appConfigPath = path.resolve(projectRoot, "config", "app.json");
-  localDataStore = new LocalDataSqliteStore({ dataRoot, librariesRoot, photoAlbumsRoot, indexPath, globalDataPath });
+  localDataStoreEntry = resolveProcessLocalDataStore({ dataRoot, librariesRoot, photoAlbumsRoot, indexPath, globalDataPath });
+  localDataStore = localDataStoreEntry.store;
   mosaicStore = createMosaicStore(mosaicsRoot);
   embeddedSubtitles = createEmbeddedSubtitleService({
     cacheRoot: embeddedSubtitlesRoot,
@@ -951,12 +975,18 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   let mediaRootsScanSnapshot = null;
   let mediaScanTaskSnapshot = null;
   let photoAlbumsScanPromise = null;
-  let localDataStoreReadyPromise = null;
   let castServicePromise = null;
   let enhancementCastActive = false;
   const getLocalDataStore = async () => {
-    localDataStoreReadyPromise ??= localDataStore.initialize();
-    await localDataStoreReadyPromise;
+    // 共享实例的初始化只跑一次：重复 `initialize()` 会再开一个句柄盖掉 `this.db`，
+    // 旧的那份就漏在进程里了（上一代已经初始化过时不能再初始化一遍）。
+    localDataStoreEntry.ready ??= localDataStore.initialize().catch((error) => {
+      // 初始化失败不能把这一代钉死：先把半开的句柄收掉，下一次请求再试一次。
+      localDataStore.close();
+      localDataStoreEntry.ready = null;
+      throw error;
+    });
+    await localDataStoreEntry.ready;
     return localDataStore;
   };
   const getTools = () => {
@@ -1029,12 +1059,20 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     return mediaProcessingTaskRecoveryPromise;
   }
 
-  let childProcessExitGuardRegistered = false;
+  /**
+   * 进程被强杀时 httpServer 的 close 不一定会跑到，最后再兜一次同步收尾。
+   *
+   * 监听器挂在 `globalThis` 上并顶掉上一代的那一个：dev 热加载每次换代都会重新执行这里，
+   * 只用 `process.once` 的话每一代都留一个监听器（十几次之后就是 MaxListenersExceededWarning），
+   * 而且那些旧监听器收的是上一代早就交接掉的子进程集合，收了也没用。
+   */
+  const childProcessExitGuardKey = Symbol.for("local-web-player.childProcessExitGuard");
   function registerChildProcessExitGuard() {
-    if (childProcessExitGuardRegistered) return;
-    childProcessExitGuardRegistered = true;
-    // 进程被强杀时 httpServer 的 close 不一定会跑到，最后再兜一次同步收尾。
-    process.once("exit", () => killActiveChildProcessesSync());
+    const previous = globalThis[childProcessExitGuardKey];
+    if (previous) process.off("exit", previous);
+    const guard = () => killActiveChildProcessesSync();
+    globalThis[childProcessExitGuardKey] = guard;
+    process.once("exit", guard);
   }
 
   function shutdownMediaProcessingRuntime() {
@@ -2826,6 +2864,23 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     }
   };
 
+  /**
+   * 换一份运行时之前要问的"现在有什么活正在干"：dev 热加载（`../scripts/devApiRuntimeReload.mjs`）用它
+   * 决定"立刻换"还是"排队等任务结束"。
+   *
+   * 这里**只报事实，不做判定**：能不能打断、哪些活算阻塞是热加载那一侧的口径
+   * （`../scripts/devApiRuntimePlan.mjs` 的 `describeApiRuntimeBlockers`，只有一份实现）。
+   * 事实必须来自这一代运行时的活状态，不能由壳去猜——壳看不到这些队列。
+   */
+  async function describeDevRuntimeWork() {
+    const castService = castServicePromise ? await castServicePromise.catch(() => null) : null;
+    return {
+      mediaProcessingTasks: typeof mediaProcessingTaskManager.list === "function" ? mediaProcessingTaskManager.list() : [],
+      cleanupStatus: cleanupTask.getState().status,
+      castSessions: castService?.listSessions?.()?.length ?? 0,
+    };
+  }
+
   const onServerStarted = (server) => {
     // 先认领所有权再恢复：热重启时把上一个实例的任务与子进程收掉，否则两边都以为自己是主人
     // ——旧实例继续往盘里写，新实例把任务报成"上次已中断"（用户看到的就是这种假失败）。
@@ -2857,6 +2912,11 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
   return {
     name: "local-web-player-data-api",
+    /**
+     * dev 热加载的"现在有什么活"契约。不是 vite 的 hook，是给
+     * `scripts/devApiRuntimePlugin.mjs` 读的非 hook 字段（vite 只会取它认识的 hook 名）。
+     */
+    describeDevRuntimeWork,
     async configureServer(server) {
       // 预热改为后台执行：大媒体库的缩略图缓存可能成千上万份，
       // 在 configureServer 里 await 会阻塞 dev server 启动直到全盘读完。

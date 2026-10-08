@@ -13,6 +13,16 @@
 - 生产运行时生成的缓存、分片和临时工作文件统一放在项目根目录的 `.local-web-player-data/` 对应分类下，禁止使用系统临时目录或用户目录（Windows 下尤其不能写入 C 盘）；测试和一次性基准脚本的隔离临时目录除外。
 - 仓库里同一文件可能混着 CRLF 与 LF；整文件重写会把行尾统一成 CRLF，而部分测试用含 `\n` 的字面量按源码文本定位（如 `tech-debt-guard-contract.test.mjs` 找 `if (\n        !currentVideo`），行尾被改写后这些测试会以"应能定位…"失败。改完 `src/App.tsx`、`src/styles.css` 这类被测试读取的源码文件后要跑全量 `node --test`，必要时把文件转回 LF。
 
+## 开发服务器与 API 热加载
+
+- `vite.config.ts` 不得再静态 import `server/playerDataApiPlugin.mjs`：它一进 vite 的 config 依赖，改任何 `server/**`、`shared/**`、服务端用的 `src/*Core.mjs` 都会 `restartServer()` → `server.close()` → 客户端收到 `vite:ws:disconnect` → 轮询到服务恢复后 `location.reload()`（"改一行就整页刷新、agent 干活时整个项目不可用"就是这么来的）。现在由 `scripts/devApiRuntimePlugin.mjs` 把这些文件从 `configFileDependencies` 摘掉，并在同一个进程里换一份 API 运行时：不关 http server、不断 websocket、不刷新页面。
+- 判定口径集中在 `scripts/devApiRuntimePlan.mjs`（纯逻辑，别在运行时或 vite 胶水里再写一份）：哪些文件算运行时模块（`server/**`、`shared/**`，加上真的进了服务端依赖图的 `src/*.mjs`）、变更合并窗口、以及"现在能不能换运行时"。`src/` 不能整目录监听——前端组件改动不该把服务端运行时换掉，那会收掉正在跑的任务。
+- 换运行时的机制在 `scripts/devApiRuntimeReload.mjs`：靠 `module.registerHooks()` 按**代次**给依赖图追加查询串，只重新 import 入口会让嵌套 import 命中上一代缓存（叶子模块的改动就不生效）。运行时只拿到一个假 server（它只用到 `middlewares.use()` 与 `httpServer.once("close")`），收尾仍旧走它自己挂在 close 上的那段（交接任务所有权、杀子进程、关投屏），不要在运行时里另开一条收尾路径。
+- 换之前先问运行时"现在有什么活"（`describeDevRuntimeWork` 只报事实，判定只有一份）：影片处理任务在跑/取消中、或库外清理正在删文件时**排队等待**，任务空闲后自动补上这次热加载；投屏不阻塞（挂机可能连着几小时），只在日志里说明会断开电视。装载失败（保存写了一半的语法错误）必须保留上一份运行时继续服务，失败记进日志与状态接口，改好文件后自动恢复。
+- 壳文件（`scripts/devApiRuntime*.mjs`、`vite.config.ts`）仍走 vite 整机重启，这是有意的：壳没法热加载自己；改完它们要接受一次重启。
+- 同一个 `dataRoot` 的 `LocalDataSqliteStore` 在进程里只留一份（`resolveProcessLocalDataStore`）：sqlite 句柄不会因为对象被回收而关闭，每代新开一个就是泄漏，共享实例还免掉了换代后重跑建表与迁移。换代后 `server/*.mjs` 是另一份模块实例，这类登记表挂 `globalThis`。
+- 热加载状态用 `GET /api/dev/runtime-status` 查（仅回环地址）：当前代次、上一次换运行时的时间与耗时、正在等什么、上一次为什么失败。
+
 ## UI 与浏览器交互
 
 - 移除播放器顶部入口时只影响播放器视图，不要同时删除首页的“看图”“新增媒体库”“本地缓存”入口。
@@ -90,7 +100,7 @@
 - 调度口径只有一份，在 `server/mediaProcessingQueuePolicy.mjs`：默认串行，CPU 核数（`availableParallelism` ≥ 4）与内存余量足够且用户并发上限 > 1 时才放行第二个；马赛克修复按 GPU 独占处理（它自己已经多路并行，叠第二个只会两边都变慢）；高能识别不占重任务额度。核数/内存这两条只拦"再来一个并发"，**不能拦住第一个任务**，否则任务会永远停在"排队中"而用户毫无办法。
 - 排队中的任务也要有出口：取消（排队态直接移出队列，不是 abort）、置顶（`POST /api/media/processing-task/priority`），并注册到 `commandRegistry.ts`（`player.task.priority`）。入口的禁用口径按 `running/cancelling` 判断（`isActiveMediaProcessingTask`），拿"有没有任务记录"去禁用会变成"上次失败的行没关掉，这次永远跑不了"；发起方也不再因"已有任务在跑"被拦下。
 - 重启后未完成的任务标 `interrupted`（不是 `failed`，也不是完成），并把残留产物的清扫结果写进原因里；`interrupt` 必须按持久化那批任务的 id 收尾，用户重启后立刻又发起的新任务不能被一起标成"上次中断"，有活运行体（`activePromise`）或 `externalOwner` 的任务同样不许动。
-- 同一进程里任务队列只能有**一个所有者**：dev server 热重启（vite 配置或 `server/*.mjs` 变化）会在同一个进程里重建插件实例，旧实例的任务、定时器与 ffmpeg/lada-cli 子进程都还活着。新实例必须先用 `server/mediaProcessingTaskOwnership.mjs` 收掉上一个所有者（`manager.shutdown()`：abort 运行体、停掉一切回写、不放行新任务；再 `terminateActiveChildProcesses` 杀进程树），并 `await` 它的收尾 Promise 之后才清扫残留。旧实例还要自己活下来，就会出现"任务明明在跑到 7.9GB、界面却显示已中断 0%"的假失败。模块级变量挡不住这件事（vite 会重新打包配置模块图），登记表必须挂 `globalThis`。
+- 同一进程里任务队列只能有**一个所有者**：dev server 重建插件实例（`vite.config.ts`/壳文件变化导致整机重启，或 `server/*.mjs` 变化导致进程内热加载，见"开发服务器与 API 热加载"）时，旧实例的任务、定时器与 ffmpeg/lada-cli 子进程都还活着。新实例必须先用 `server/mediaProcessingTaskOwnership.mjs` 收掉上一个所有者（`manager.shutdown()`：abort 运行体、停掉一切回写、不放行新任务；再 `terminateActiveChildProcesses` 杀进程树），并 `await` 它的收尾 Promise 之后才清扫残留。旧实例还要自己活下来，就会出现"任务明明在跑到 7.9GB、界面却显示已中断 0%"的假失败。模块级变量挡不住这件事（换代后 `server/*.mjs` 是另一份模块实例，vite 重启还会重新打包配置模块图），登记表必须挂 `globalThis`。
 - 关停时**不写终态**：数据库留在 `running`/`queued`，下一个实例的恢复逻辑才认得出"上次没跑完"并清扫残留产物；写 `failed`/`cancelled` 会让几 GB 的僵尸目录永远留在媒体库（`loadUnfinishedMediaProcessingTaskSnapshots` 只认未完成态）。
 - 清扫残留产物要**逐条任务**做（`sweepMediaTaskArtifacts` 只认与源片同名的产物，按目录去重会漏掉同目录另一部影片的残留），清扫结果里的 `kept`（文件还被活着的进程占着）是"另一个进程正在跑它"的证据：这类任务按**外部任务**恢复（`externalOwner`，状态保持 `running`、进度从数据库刷新、取消要说清"去那个进程取消"），绝不能标成 `interrupted`。
 - 客户端嗅探拿的是整条队列（响应里 `tasks`，`task` 保留为"主要那条"以兼容旧调用方），排队行要有自己的行、排队位置与等待原因；去重记录（结果/提示只交付一次、关过的行不再出现）必须按 id 集合存，只记"上一条 id"会让并发第二条的结果再弹一次。这些口径集中在 `src/mediaProcessingTaskSyncPlan.ts`。
