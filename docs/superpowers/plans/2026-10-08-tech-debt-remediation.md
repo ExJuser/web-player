@@ -95,6 +95,7 @@
 | E-2 | `2ddd893` | 12 个 ref 的渲染期镜像（13 行平铺赋值）合并成一个**声明最早的 `useLayoutEffect`**；删掉只写不读的 `isScanningRef`；`useRatingDialog` 里唯一一处渲染期读 ref 改为读 state；守卫增加"组件体不得写 ref" |
 | E-4 | `aabe300` | 看图对象 URL 表收敛成单一真相 `useObjectUrlStore()`（`urls` 渲染用 / `read()` 回调读最新 / `apply()` 唯一写入口）；`usePhotoObjectUrls` 入参从三个收敛成一个 |
 | E-5 | `9aeddcf` | 播放器双栏布局口径收敛到 `src/playerLayout.ts`（纯函数 + 8 条测试）：同一套列宽计算原先在 App 里写了两遍、列间距兜底还是 16 与 12；顺带修掉 `parseFloat(...) || 兜底` 把合法的 `gap: 0`（影院/全屏变体）当成"读不到"而多减 12~16px |
+| E-6 | `9d2827e` | 媒体库扫描状态收敛到 `useMediaScanTaskController`：`isScanning` + 逐库进度轮询 + 结束后留 8 秒 + 取消扫描；三处扫描入口改用 `beginMediaScan`/`endMediaScan`，`useMediaLibraryInputController` 的入参从 `setIsScanning` 换成 `endMediaScan`，App 不再持有扫描态 setter；旧的只查 `loadFileMedia` 的源码断言升级为三个入口各自的 finally + App 不得出现 `setIsScanning` |
 
 **E-2 的两条口径（改前先审计，别再猜）**：
 1. **为什么必须是 `useLayoutEffect` 而不是 `useEffect`**：App 里有一个 `useLayoutEffect`（播放元素与当前影片一致性检查）也读 `currentVideoIdRef`，而 layout effect 整体早于 passive effect 执行——用 `useEffect` 同步会让它读到上一提交的值。
@@ -104,10 +105,10 @@
 
 **顺手修掉一个我自己引入的测试 flake**（`6134dc4`）：批次 2.5 的会话看门狗是真实 `setInterval`（默认 20 秒），而 `tests/idle-cast-continuous-recovery.test.mjs` 用 `now: () => clock` 只控制假时钟、不控制定时器——文件在有负载时跑过 20 秒，看门狗就会在断言中间把会话收掉，表现为并行跑全量时偶发 `a TV that comes back after a transient silence is not treated as disconnected` 失败（单独跑必过）。该 harness 显式传 `sessionWatchdogIntervalMs: 0`；机制验证过：把间隔临时改成 50ms，该文件立刻 3 条失败（含偶发那条），改回 0 后 15 条全过。
 
-批次 3 剩余：抽 `useMediaScanTaskController`（三处扫描收尾合并成一处）、删除控制器合并、
-快捷键意图表、legacy→global 表驱动、视图拆分。
+批次 3 剩余：删除控制器合并、快捷键意图表、legacy→global 表驱动、视图拆分。
 
-基线：**1331 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
+基线：**1332 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
+`App.tsx` 从批次 3 开始时的 10037 行降到 9954 行（抽取的模块都带测试）。
 
 
 
