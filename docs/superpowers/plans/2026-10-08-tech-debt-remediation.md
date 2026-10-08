@@ -101,7 +101,7 @@
 | （无编号）快捷键拦截 | `5686203` | 播放器快捷键的拦截口径抽成 `src/playerShortcutGuard.ts`（`resolvePlayerShortcutBlockReason` 返回命中的原因，含 `form-control`）：AGENTS 那条"任何破坏性确认弹窗打开时快捷键都要停"从源码文本断言变成行为断言（5 条测试） |
 | F-1（视图拆分，第一步） | `4e5913d` | 外壳类名抽成 `src/appShellClassName.ts`（状态→类名清单 + 5 条测试）：原先是一行 15 个插值的模板串，「界面处于哪些状态」只以 class 形式存在；这份清单同时是后续按视图拆 JSX 的切分依据 |
 | F-2（按键处理） | `0b8f88d` | 按键重复策略收敛成 `src/shortcutActionPolicy.ts`（清单 + `shouldRunShortcutAction`，5 条测试）：原先十来处各自写 `if (!event.repeat)`；刻意保留 `toggleShortcuts` 允许重复的现状并在注释里写明原因（改它属行为变化） |
-| F-3（App 直连接口） | `f7da8b7` | App 原先自己 fetchJson 打 10 个接口，本轮把归属明确的 7 个交回 client 模块：`mediaRootScanCache.scanMediaRoots`、`localConfigClient` 的三个、新建 `mediaVideoClient`（重命名/删除）与 `ladaClient`（能力探测）；lada 那条第一版放进 `ladaPreferences.ts` 会让直接 import 它的纯逻辑测试解析不了模块，故单列一个 client |
+| F-3（App 直连接口） | `f7da8b7` + `86d491c` | App 原先自己 fetchJson 打 10 个接口，已把归属明确的 8 个交回 client 模块：`mediaRootScanCache.scanMediaRoots`、`localConfigClient` 的三个、新建 `mediaVideoClient`（重命名/删除）、`ladaClient`（能力探测）与 `subtitleClient`（translated 字幕探测）；后两个都单列 client 而不是塞进纯逻辑模块——纯逻辑模块被测试直接 import，node 测试加载器不解析无扩展名相对导入，加进 `localApiClient` 会让测试连模块都加载不了 |
 | F-2（删片状态收尾） | `b3417be` | 删片时"从十四类按影片存的数据里摘掉它"抽成 `src/videoStoreRemoval.ts`（纯函数 + 4 条测试）+ `videoScopedStoreKinds` 清单：新增一类带影片维度的数据时有明确落点，漏掉只会留下孤儿行 |
 
 ### F-1 实测与重新定界（2026-10-08，`App.tsx` 9893 行）
