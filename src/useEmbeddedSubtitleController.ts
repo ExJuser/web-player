@@ -173,14 +173,14 @@ export function useEmbeddedSubtitleController({
         ...subtitlesRef.current.filter((item) => item.id !== subtitleWithUrl.id),
         subtitleWithUrl,
       ]);
-      setSubtitles((previous) => {
-        previous
-          .filter((item) => item.id === subtitleWithUrl.id)
-          .forEach((item) => revokeObjectUrl(item.url));
-        const nextSubtitles = [...previous.filter((item) => item.id !== subtitleWithUrl.id), subtitleWithUrl];
-        subtitlesRef.current = nextSubtitles;
-        return nextSubtitles;
-      });
+      // 同一 id 的旧字幕先收掉旧 objectURL，再从 ref 算好下一份 setState：
+      // updater 必须是纯函数（AGENTS / 审计文档 E-3）。
+      subtitlesRef.current
+        .filter((item) => item.id === subtitleWithUrl.id)
+        .forEach((item) => revokeObjectUrl(item.url));
+      const nextSubtitles = [...subtitlesRef.current.filter((item) => item.id !== subtitleWithUrl.id), subtitleWithUrl];
+      subtitlesRef.current = nextSubtitles;
+      setSubtitles(nextSubtitles);
       void saveCurrentPlayerDataStore({
         embeddedSubtitles: nextPersistedEmbeddedSubtitles,
       });

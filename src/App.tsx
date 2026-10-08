@@ -84,6 +84,7 @@ import { useRatingDialog } from "./useRatingDialog";
 import { useShortcutSettings } from "./useShortcutSettings";
 import { useThumbnailQueueController, type ThumbnailQueueUpdate } from "./useThumbnailQueueController";
 import type { ThumbnailQueueProgress } from "./thumbnailQueuePlan";
+import { updateVideoInList } from "./videoListUpdates";
 import { useTimelinePreviewController } from "./useTimelinePreviewController";
 import { usePlayerToolActions } from "./usePlayerToolActions";
 import { usePictureInPictureState } from "./usePictureInPictureState";
@@ -3306,19 +3307,18 @@ export default function App() {
           revokeObjectUrl(url);
           return;
         }
-        setSubtitles((previous) => {
-          let didChange = false;
-          const nextSubtitles = previous.map((subtitle) => {
-            if (subtitle.id !== selectedSubtitle.id) return subtitle;
-            didChange = true;
-            return { ...subtitle, url };
-          });
-          if (didChange) {
-            didApplyUrl = true;
-            subtitlesRef.current = nextSubtitles;
-          }
-          return didChange ? nextSubtitles : previous;
+        // 从 ref 算好再 setState：updater 里改 ref 不是纯函数（AGENTS / 审计文档 E-3）。
+        let didChange = false;
+        const nextSubtitles = subtitlesRef.current.map((subtitle) => {
+          if (subtitle.id !== selectedSubtitle.id) return subtitle;
+          didChange = true;
+          return { ...subtitle, url };
         });
+        if (didChange) {
+          didApplyUrl = true;
+          subtitlesRef.current = nextSubtitles;
+          setSubtitles(nextSubtitles);
+        }
       })
       .catch(() => {
         if (!isCancelled) setMessage("无法读取字幕文件，请确认字幕格式后重试。", "error");
@@ -3817,11 +3817,10 @@ export default function App() {
     const nextMediaRootId = resolveMediaRootId(directoryRef.current.name);
     if (!nextMediaRootId) return;
     setMediaRootId(nextMediaRootId);
-    setVideos((previous) => {
-      const nextVideos = previous.map((video) => ({ ...video, mediaRootId: nextMediaRootId }));
-      videosRef.current = nextVideos;
-      return nextVideos;
-    });
+    // 整库补 mediaRootId：从 ref 算好再 setState（updater 里改 ref 不是纯函数）。
+    const nextVideos = videosRef.current.map((video) => ({ ...video, mediaRootId: nextMediaRootId }));
+    videosRef.current = nextVideos;
+    setVideos(nextVideos);
   }, [localConfig, mediaRootId, resolveMediaRootId]);
 
   const focusPlayer = useCallback(() => {
@@ -4183,24 +4182,14 @@ export default function App() {
       if (!current || (current.duration === nextDuration && current.width === nextWidth && current.height === nextHeight)) {
         return;
       }
-      setVideos((previous) => {
-        let didChange = false;
-        const nextVideos = previous.map((video) => {
-          if (video.id !== videoId) return video;
-          if (video.duration === nextDuration && video.width === nextWidth && video.height === nextHeight) {
-            return video;
-          }
-          didChange = true;
-          return {
-            ...video,
-            duration: nextDuration,
-            width: nextWidth,
-            height: nextHeight,
-          };
-        });
-        if (didChange) videosRef.current = nextVideos;
-        return didChange ? nextVideos : previous;
-      });
+      const nextVideos = updateVideoInList(videosRef.current, videoId, (video) => (
+        video.duration === nextDuration && video.width === nextWidth && video.height === nextHeight
+          ? null
+          : { ...video, duration: nextDuration, width: nextWidth, height: nextHeight }
+      ));
+      if (nextVideos === videosRef.current) return;
+      videosRef.current = nextVideos;
+      setVideos(nextVideos);
     },
     [videoById],
   );
@@ -4265,30 +4254,21 @@ export default function App() {
   }, [libraryIdRef]);
 
   const updateVideoPlayability = useCallback((videoId: string, playability: NonNullable<VideoItem["playability"]>) => {
-    setVideos((previous) => {
-      let didChange = false;
-      const nextVideos = previous.map((video) => {
-        if (video.id !== videoId) return video;
-        didChange = true;
-        return { ...video, playability };
-      });
-      if (didChange) videosRef.current = nextVideos;
-      return didChange ? nextVideos : previous;
-    });
+    const nextVideos = updateVideoInList(videosRef.current, videoId, (video) => ({ ...video, playability }));
+    if (nextVideos === videosRef.current) return;
+    videosRef.current = nextVideos;
+    setVideos(nextVideos);
   }, []);
 
   const removeVideoCompatibleMediaUrl = useCallback((videoId: string) => {
-    setVideos((previous) => {
-      let didChange = false;
-      const nextVideos = previous.map((video) => {
-        if (video.id !== videoId || !video.playability?.compatibleUrl) return video;
-        const { compatibleUrl: _removedCompatibleUrl, ...nextPlayability } = video.playability;
-        didChange = true;
-        return { ...video, playability: nextPlayability };
-      });
-      if (didChange) videosRef.current = nextVideos;
-      return didChange ? nextVideos : previous;
+    const nextVideos = updateVideoInList(videosRef.current, videoId, (video) => {
+      if (!video.playability?.compatibleUrl) return null;
+      const { compatibleUrl: _removedCompatibleUrl, ...nextPlayability } = video.playability;
+      return { ...video, playability: nextPlayability };
     });
+    if (nextVideos === videosRef.current) return;
+    videosRef.current = nextVideos;
+    setVideos(nextVideos);
   }, []);
 
   useMediaProbeController({
@@ -6715,6 +6695,7 @@ export default function App() {
     currentVideo,
     setMessage,
     setSubtitles,
+    subtitlesRef,
     updateSelectedSubtitleId,
   });
 
