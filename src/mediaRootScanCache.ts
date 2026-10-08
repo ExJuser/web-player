@@ -69,7 +69,7 @@ export type MediaRootsScanResponse = {
 
 export type MediaScanTaskSnapshot = {
   runId?: string;
-  status: "idle" | "running" | "completed" | "error";
+  status: "idle" | "running" | "completed" | "error" | "cancelled" | "interrupted";
   rootsTotal: number;
   rootsCompleted: number;
   visitedFiles: number;
@@ -159,11 +159,21 @@ export type MediaScanProgress = {
   statusText: string;
   meta: string;
   percent: number | null;
+  /** 这一轮还在跑：只有它才给"取消扫描"按钮（结束态再点只会拿到 409）。 */
+  isRunning: boolean;
 };
 
 /** 读取服务端当前的媒体库扫描进度（服务端早已暴露，客户端以前完全不读）。 */
 export function loadMediaScanStatus() {
   return fetchLocalJson<MediaScanTaskSnapshot>("/api/media-roots/scan-status");
+}
+
+/**
+ * 取消正在进行的媒体库扫描。
+ * 大库一轮几十分钟，没有这个出口用户只能干等（审计文档 D-3）。
+ */
+export function cancelMediaRootScan() {
+  return fetchLocalJson<{ ok: true }>("/api/media-roots/scan", { method: "DELETE" });
 }
 
 function formatScanFileCount(count: number) {
@@ -196,6 +206,7 @@ export function describeMediaScanProgress(snapshot: MediaScanTaskSnapshot | null
       statusText: "扫描中",
       meta: activeRoot ? [`正在扫描「${activeRoot.label || activeRoot.id}」`, ...metaParts].join(" · ") : metaParts.join(" · "),
       percent,
+      isRunning: true,
     };
   }
   if (snapshot.status === "error") {
@@ -203,6 +214,24 @@ export function describeMediaScanProgress(snapshot: MediaScanTaskSnapshot | null
       statusText: "扫描失败",
       meta: snapshot.error || "媒体库扫描失败。",
       percent: null,
+      isRunning: false,
+    };
+  }
+  // 取消/中断都不是失败：一个是用户自己停的，一个是上一次进程没跑完，文案必须分开说。
+  if (snapshot.status === "cancelled") {
+    return {
+      statusText: "已取消扫描",
+      meta: snapshot.error || "本次媒体库扫描已取消。",
+      percent: null,
+      isRunning: false,
+    };
+  }
+  if (snapshot.status === "interrupted") {
+    return {
+      statusText: "上次扫描已中断",
+      meta: snapshot.error || "上一次媒体库扫描没有跑完，可以重新扫描。",
+      percent: null,
+      isRunning: false,
     };
   }
   return {
@@ -213,5 +242,6 @@ export function describeMediaScanProgress(snapshot: MediaScanTaskSnapshot | null
       snapshot.changedFiles > 0 ? `新增或改动 ${formatScanFileCount(snapshot.changedFiles)} 个` : "",
     ].filter(Boolean).join(" · "),
     percent: null,
+    isRunning: false,
   };
 }

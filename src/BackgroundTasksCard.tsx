@@ -38,6 +38,11 @@ export type BackgroundTasksCardProps = {
   duplicateDetection: { progress: number; status: string } | null;
   /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
   mediaScan: MediaScanProgress | null;
+  /**
+   * 取消正在进行的媒体库扫描。
+   * 大库一轮几十分钟，没有这个出口用户只能等到整轮跑完（审计文档 D-3）。
+   */
+  onCancelMediaScan: () => void;
   recommendationAnalysis: RecommendationAnalysisState | null;
   /** 正在浏览器画中画小窗里播放的影片；没有小窗时为 null（那一行也就不存在）。 */
   pictureInPicture: PictureInPictureTaskInfo | null;
@@ -179,6 +184,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     compatibleMediaTask,
     duplicateDetection,
     mediaScan,
+    onCancelMediaScan,
     recommendationAnalysis,
     pictureInPicture,
     libraryCleanup,
@@ -299,7 +305,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     status: string;
     meta: string;
     percent: number | null;
-    taskType: "processing" | "compatible" | "duplicate" | "recommendation" | "cleanup" | "thumbnail" | null;
+    taskType: "processing" | "compatible" | "duplicate" | "recommendation" | "cleanup" | "thumbnail" | "scan" | null;
     /** 「库里已经有这部片」的提示行；只有下载行会带它。 */
     libraryMatchText?: string;
   }> = sortedDownloads.map((item) => {
@@ -329,9 +335,9 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
   if (mediaScan) {
     rows.unshift({
       id: "media-scan", title: "媒体库扫描", kind: "扫描",
-      state: mediaScan.statusText === "扫描失败" ? "failed" : "downloading",
+      state: mediaScan.statusText === "扫描失败" ? "failed" : mediaScan.isRunning ? "downloading" : "paused",
       status: mediaScan.statusText, meta: mediaScan.meta,
-      percent: mediaScan.percent, taskType: null,
+      percent: mediaScan.percent, taskType: "scan",
     });
   }
   if (libraryCleanup) {
@@ -593,6 +599,14 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                   <div className="media-download-progress-fill" style={{ width: `${row.percent}%` }} />
                 </div>
               )}
+              {row.taskType === "scan" ? (
+                <div className="dialog-actions media-download-actions">
+                  {/* 大库一轮几十分钟：跑到一半想停就必须有出口（结束态不给按钮，点了只会拿到 409）。 */}
+                  {mediaScan?.isRunning ? (
+                    <button className="secondary-button" type="button" onClick={onCancelMediaScan}>取消扫描</button>
+                  ) : null}
+                </div>
+              ) : null}
               {row.taskType === "thumbnail" ? (
                 <div className="dialog-actions media-download-actions">
                   <button className="secondary-button" type="button" onClick={onRetryThumbnails} disabled={thumbnailQueue?.isRunning === true}>

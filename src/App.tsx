@@ -305,6 +305,7 @@ import {
 import { parseSubtitleCues, type SubtitleCue } from "./subtitleUtils";
 import {
   alignCachedMediaRootScanWithConfig,
+  cancelMediaRootScan,
   createCachedMediaRootScan,
   describeMediaScanProgress,
   loadMediaScanStatus,
@@ -1198,7 +1199,32 @@ export default function App() {
     );
   }, [notify, restoreBlockedTags]);
 
-  /** 手动重试分析失败的影片（否则只能等 1 小时退避，且失败状态在队列跑完后会消失）。 */  const retryRecommendationAnalysis = useCallback(() => {
+  /**
+   * 取消正在进行的媒体库扫描。
+   * 服务端 abort 本轮扫描（`DELETE /api/media-roots/scan`），客户端立刻把状态切成"已取消"：
+   * 大库一轮几十分钟，没有这个出口用户只能干等（审计文档 D-3）。
+   */
+  const cancelRunningMediaScan = useCallback(async () => {
+    try {
+      await cancelMediaRootScan();
+      setIsScanning(false);
+      setMediaScanStatus({
+        status: "cancelled",
+        rootsTotal: 0,
+        rootsCompleted: 0,
+        visitedFiles: 0,
+        reusedFiles: 0,
+        changedFiles: 0,
+        error: "扫描已取消。",
+      });
+      setMessage("已取消媒体库扫描。");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "取消媒体库扫描失败。", "error");
+    }
+  }, [setMessage]);
+
+  /** 手动重试分析失败的影片（否则只能等 1 小时退避，且失败状态在队列跑完后会消失）。 */
+  const retryRecommendationAnalysis = useCallback(() => {
     void retryRecommendationFailures()
       .then(async (result) => {
         setMessage(
@@ -8385,6 +8411,8 @@ export default function App() {
     canRetryMediaProcessingTask,
     thumbnailQueueFailedCount: thumbnailQueueProgress?.failed.length ?? 0,
     retryFailedThumbnails: () => setThumbnailRetryToken((token) => token + 1),
+    isMediaScanRunning: mediaScanStatus?.status === "running",
+    cancelMediaScan: () => { void cancelRunningMediaScan(); },
     managedVideoTagCount: tagManager.entries.length,
     openTagManager: tagManager.open,
     openTagSearch: () => setIsTagExplorerOpen(true),
@@ -8560,6 +8588,7 @@ export default function App() {
     queueHint: mediaProcessingQueueHint,
     compatibleMediaTask,
     mediaScan: describeMediaScanProgress(mediaScanStatus),
+    onCancelMediaScan: () => { void cancelRunningMediaScan(); },
     duplicateDetection: isDuplicateDetectionRunning ? {
       progress: duplicateDetectionPercent,
       status: duplicateDetectionDisplayMessage,

@@ -476,6 +476,7 @@ function createLegacyVideoId(relativePath, size, lastModified) {
 }
 
 export async function scanMediaRoot(root, options = {}) {
+  throwIfScanAborted(options.signal);
   const rootPath = serverPathForRoot(root);
   if (!rootPath || !path.isAbsolute(rootPath)) {
     const result = {
@@ -516,6 +517,8 @@ export async function scanMediaRoot(root, options = {}) {
   }
 
   async function walk(directory, segments) {
+    // 目录级检查点：大库（几十万文件）靠它才可能被取消，不然用户要等到整轮跑完。
+    throwIfScanAborted(options.signal);
     const relativeDirectory = segments.join("/");
     let entries;
     try {
@@ -839,9 +842,31 @@ export function buildOutOfLibrarySummary(entries, issues = []) {
   };
 }
 
+/**
+ * 扫描的取消检查点：`AbortSignal` 被触发时抛 AbortError。
+ *
+ * 大媒体库一轮要跑几十分钟，取消必须能在"根与根之间"和"目录与目录之间"生效；
+ * 抛出的错误由调用方区分成"已取消"（不是失败）——审计文档 D-3 / 2.4。
+ */
+export function throwIfScanAborted(signal) {
+  if (!signal?.aborted) return;
+  const error = new Error("媒体库扫描已取消。");
+  error.name = "AbortError";
+  error.code = "ABORT_ERR";
+  throw error;
+}
+
 export async function scanConfiguredMediaRoots(config, options = {}) {
+  throwIfScanAborted(options.signal);
   const roots = normalizeMediaRoots(config);
-  const rootsResult = await Promise.all(roots.map((root) => scanMediaRoot(root, options)));
+  const rootsResult = await Promise.all(roots.map(async (root) => {
+    throwIfScanAborted(options.signal);
+    const result = await scanMediaRoot(root, options);
+    // 取消发生在"根与根之间"时，已扫完的根也不再参与汇总：调用方拿到的是异常，不是半套结果。
+    throwIfScanAborted(options.signal);
+    return result;
+  }));
+  throwIfScanAborted(options.signal);
   const videos = [];
   const subtitles = [];
   let scannedFiles = 0;

@@ -60,6 +60,8 @@ function createHarness(overrides = {}) {
     canRetryMediaProcessingTask: false,
     thumbnailQueueFailedCount: 0,
     retryFailedThumbnails: record("retryFailedThumbnails"),
+    isMediaScanRunning: false,
+    cancelMediaScan: record("cancelMediaScan"),
     detachedCastSessions: [],
     stopDetachedCast: record("stopDetachedCast"),
     castEnhancementMode: "off",
@@ -336,6 +338,10 @@ test("capability guards explain why a command is unavailable", () => {
   assert.match(byId.get("player.task.retry").disabledReason, /重试只在本次会话内有效/);
   // 缩略图失败项也要能查出来并重试：没有失败项时给原因，不藏条目。
   assert.equal(byId.get("player.thumbnail.retry").disabledReason, "当前没有生成失败的缩略图");
+  // 媒体库扫描的取消入口：没有扫描在跑时给原因，不藏条目。
+  assert.equal(byId.get("system.scan.cancel").disabledReason, "当前没有正在进行的媒体库扫描");
+  const scanning = new Map(createAppCommands(createHarness({ isMediaScanRunning: true }).context).map((command) => [command.id, command]));
+  assert.equal(scanning.get("system.scan.cancel").disabledReason, undefined);
   // AI 生成中不能重入（两轮流会往同一个 state 拼答案），但取消入口必须可用。
   assert.equal(byId.get("player.ai.cancel").disabledReason, "当前没有正在生成的 AI 结果");
   const aiBusy = new Map(createAppCommands(createHarness({

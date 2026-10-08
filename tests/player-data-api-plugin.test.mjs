@@ -203,6 +203,30 @@ test("accepts same-origin browser requests", async () => {
   assert.equal(status, 404);
 });
 
+test("cancelling a media scan without one running says so instead of pretending", async () => {
+  // 没有扫描在跑时不能假装"已取消"：要给 409 + 说清原因（审计文档 D-3 的出口）。
+  const { status, payload } = await requestWithHeaders(fixture.middleware, {
+    method: "DELETE",
+    url: "/api/media-roots/scan",
+    headers: { "content-type": "application/json" },
+  });
+  assert.equal(status, 409);
+  assert.match(payload.error, /没有正在进行的媒体库扫描/);
+});
+
+test("media root scan cache exposes a DELETE exit", async () => {
+  const cleared = await requestWithHeaders(fixture.middleware, {
+    method: "DELETE",
+    url: "/api/media-roots/scan-cache",
+    headers: { "content-type": "application/json" },
+  });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.payload.ok, true);
+  // 清过之后确实读不到了（缓存以前只能靠强制重扫覆盖）。
+  const read = await requestWithHeaders(fixture.middleware, { url: "/api/media-roots/scan-cache" });
+  assert.equal(read.status, 404);
+});
+
 test("GET global player data returns 404 before any data exists", async () => {
   const { status } = await requestJson(fixture.middleware, { url: "/api/player-data/global" });
   assert.equal(status, 404);

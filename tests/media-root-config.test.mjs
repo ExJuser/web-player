@@ -565,3 +565,35 @@ test("resolveMediaPathInsideRealRoot rejects paths that escape through a link", 
     );
   });
 });
+
+// 审计文档 D-3：大库一轮扫描几十分钟，必须有取消。取消检查点放在"根与根之间""目录与目录之间"。
+test("scanConfiguredMediaRoots aborts before and during a scan", async () => {
+  await withTempConfig(async ({ directory }) => {
+    const rootDir = path.join(directory, "library");
+    await mkdir(path.join(rootDir, "set-01"), { recursive: true });
+    await writeFile(path.join(rootDir, "set-01", "movie.mp4"), "video");
+    const config = { media: { roots: [{ id: "lib", label: "Lib", path: rootDir, source: "local" }] } };
+
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await assert.rejects(
+      scanConfiguredMediaRoots(config, { signal: preAborted.signal }),
+      (error) => error?.name === "AbortError",
+    );
+
+    // 扫到第一个目录时取消：后面的目录不再继续。
+    const midScan = new AbortController();
+    let visited = 0;
+    await assert.rejects(
+      scanConfiguredMediaRoots(config, {
+        signal: midScan.signal,
+        onDirectoryScanned() {
+          visited += 1;
+          midScan.abort();
+        },
+      }),
+      (error) => error?.name === "AbortError",
+    );
+    assert.equal(visited, 1, "取消后不再继续遍历剩余目录");
+  });
+});

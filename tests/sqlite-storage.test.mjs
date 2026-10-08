@@ -1110,3 +1110,40 @@ test("media scan runs keep only the most recent history", async () => {
     await rm(context.root, { recursive: true, force: true });
   }
 });
+
+// 审计文档 D-3：进程被强杀时不会写终态，上一次留下的 "running" 会被 /scan-status 原样读出来，
+// 界面永远显示"扫描中"。启动时要把未完成的扫描标成 interrupted（中断不是失败）。
+test("unfinished media scan runs are marked interrupted on startup", async () => {
+  const context = await createTempStore();
+  try {
+    await context.store.initialize();
+    context.store.startMediaScanRun({ runId: "run-old", status: "running", startedAt: 1 });
+    context.store.startMediaScanRun({ runId: "run-done", status: "completed", startedAt: 2 });
+    context.store.updateMediaScanRun({ runId: "run-done", status: "completed", completedAt: 3 });
+
+    context.store.interruptUnfinishedMediaScanRuns();
+
+    assert.equal(context.store.loadMediaScanTaskSnapshot("run-old")?.status, "interrupted");
+    assert.match(context.store.loadMediaScanTaskSnapshot("run-old")?.error ?? "", /中断/);
+    // 已经结束的那条不能被动：状态与错误都保持原样。
+    assert.equal(context.store.loadMediaScanTaskSnapshot("run-done")?.status, "completed");
+    assert.equal(context.store.loadMediaScanTaskSnapshot("run-done")?.error ?? "", "");
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
+test("media root scan cache can be cleared", async () => {
+  const context = await createTempStore();
+  try {
+    await context.store.initialize();
+    context.store.saveMediaRootScanCache({ updatedAt: 1, videos: [] });
+    assert.ok(context.store.loadMediaRootScanCache());
+    context.store.clearMediaRootScanCache();
+    assert.equal(context.store.loadMediaRootScanCache(), null);
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});

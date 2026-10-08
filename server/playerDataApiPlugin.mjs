@@ -1009,6 +1009,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   let toolsPromise = null;
   let ladaAvailablePromise = null;
   let mediaRootsScanPromise = null;
+  /** 当前这轮扫描的取消句柄；没有扫描在跑时为 null。 */
+  let mediaRootsScanController = null;
   let mediaRootsScanSnapshot = null;
   let mediaScanTaskSnapshot = null;
   let photoAlbumsScanPromise = null;
@@ -1174,6 +1176,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     }
     if (force) invalidateMediaRootsScanSnapshot();
     if (!mediaRootsScanPromise) {
+      // 每次真正开扫都新建一个 controller：DELETE /api/media-roots/scan 靠它中断当前这一轮。
+      const scanController = new AbortController();
+      mediaRootsScanController = scanController;
       mediaRootsScanPromise = (async () => {
         const store = await getLocalDataStore();
         const config = await loadAppConfig();
@@ -1204,6 +1209,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         store.startMediaScanRun(mediaScanTaskSnapshot);
         try {
           const result = await scanConfiguredMediaRoots(config, {
+            signal: scanController.signal,
             getDirectoryRecord(rootId, relativeDirectory) {
               return directoryCaches.get(rootId)?.get(relativeDirectory);
             },
@@ -1249,17 +1255,23 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           if (!failedRoots.length) invalidateLibraryVideoIndex();
           return result;
         } catch (error) {
+          // 取消不是失败：状态写成 cancelled（界面说"已取消"），也绝不把半套结果当成库内清单。
+          const isCancelled = scanController.signal.aborted || error?.name === "AbortError";
           mediaScanTaskSnapshot = {
             ...mediaScanTaskSnapshot,
-            status: "error",
+            status: isCancelled ? "cancelled" : "error",
             completedAt: Date.now(),
-            error: error instanceof Error ? error.message : "媒体库扫描失败。",
+            error: isCancelled ? "扫描已取消。" : error instanceof Error ? error.message : "媒体库扫描失败。",
           };
           store.updateMediaScanRun(mediaScanTaskSnapshot);
+          if (isCancelled) {
+            throw createApiError(409, "媒体库扫描已取消。");
+          }
           throw error;
         }
       })().finally(() => {
         mediaRootsScanPromise = null;
+        mediaRootsScanController = null;
       });
     }
     return mediaRootsScanPromise;
@@ -1681,6 +1693,17 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      // 大库扫描几十分钟起步，必须有取消：否则用户只能等它跑完（审计文档 D-3）。
+      if (url.pathname === "/api/media-roots/scan" && request.method === "DELETE") {
+        if (!mediaRootsScanController) {
+          sendJson(response, 409, { error: "当前没有正在进行的媒体库扫描。" });
+          return;
+        }
+        mediaRootsScanController.abort();
+        sendJson(response, 200, { ok: true, status: mediaScanTaskSnapshot ?? { status: "cancelled" } });
+        return;
+      }
+
       if (url.pathname === "/api/media-roots/downloads" && request.method === "GET") {
         const config = await loadAppConfig();
         sendJson(response, 200, await thunderDownloadMonitor.listMediaDownloads({
@@ -1995,6 +2018,16 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           store.saveMediaRootScanCache(payload);
           const serialized = JSON.stringify(payload);
           mediaRootScanCache.set("global", { serialized }, Buffer.byteLength(serialized));
+          invalidateLibraryVideoIndex();
+          sendJson(response, 200, { ok: true });
+          return;
+        }
+        // 扫描缓存以前只能靠"强制重扫"覆盖，没有清理出口：库挪走/权限失效之后
+        // 客户端会一直读这份陈旧快照（审计文档 §2 E 第 5 条）。
+        if (request.method === "DELETE") {
+          store.clearMediaRootScanCache();
+          mediaRootScanCache.clear();
+          invalidateMediaRootsScanSnapshot();
           invalidateLibraryVideoIndex();
           sendJson(response, 200, { ok: true });
           return;
@@ -2933,6 +2966,11 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     server.middlewares.use(middleware);
     // 启动即认领上次没跑完的影片处理任务并清扫残留产物（不 await：不能阻塞 dev server 起来）。
     void recoverInterruptedMediaProcessingTasks();
+    // 上一次进程被强杀时留下的 "running" 扫描记录要标成 interrupted：
+    // 不标的话 /scan-status 会一直如实回报"扫描中"，界面永远停在那里。
+    void getLocalDataStore()
+      .then((store) => store.interruptUnfinishedMediaScanRuns())
+      .catch((error) => console.error(`[media-scan] 标记中断扫描失败：${error?.message ?? error}`));
     registerChildProcessExitGuard();
     server.httpServer?.once("close", () => {
       mediaProcessingTaskOwnership?.release();

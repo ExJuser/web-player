@@ -2208,6 +2208,32 @@ export class LocalDataSqliteStore {
       .run(mediaScanRunHistoryLimit);
   }
 
+  /**
+   * 启动时把上一次进程留下的 `running` 标成 `interrupted`。
+   *
+   * 进程被强杀时不会有机会写终态，数据库里那条 "running" 会被 `/scan-status` 原样读出来——
+   * 界面于是永远显示"扫描中"（审计文档 D-3）。中断不是失败，所以单独一个状态。
+   */
+  interruptUnfinishedMediaScanRuns() {
+    // 注意 `/scan-status` 读的是 stats_json 里的快照，不是 status 列：
+    // 只改列的话界面仍会看到 JSON 里的 "running"（这正是"永远显示扫描中"的成因）。
+    const rows = allRows(this.db.prepare("SELECT run_id, stats_json FROM media_scan_runs WHERE status = 'running'"));
+    const completedAt = now();
+    const message = "服务重启，上一次媒体库扫描已中断。";
+    for (const row of rows) {
+      const snapshot = parseJson(row.stats_json, {}) ?? {};
+      this.db
+        .prepare("UPDATE media_scan_runs SET status = 'interrupted', stats_json = ?, completed_at = ?, error = ? WHERE run_id = ?")
+        .run(stringifyJson({ ...snapshot, status: "interrupted", completedAt, error: message }), completedAt, message, row.run_id);
+    }
+    return rows.length;
+  }
+
+  /** 丢掉整份扫描缓存：库挪走/权限失效后旧快照必须能清掉，否则客户端一直读陈旧数据。 */
+  clearMediaRootScanCache() {
+    return this.db.prepare("DELETE FROM media_root_scan_caches").run();
+  }
+
   loadMediaProcessingTaskSnapshot(taskId = "") {
     const row = taskId
       ? this.db.prepare("SELECT snapshot_json FROM media_processing_tasks WHERE task_id = ?").get(taskId)

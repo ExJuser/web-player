@@ -85,6 +85,10 @@ export type CommandRegistryContext = {
   thumbnailQueueFailedCount: number;
   /** 重试失败的缩略图：未就绪的项本来就等于上次没成功的项。 */
   retryFailedThumbnails: () => void;
+  /** 媒体库扫描是否在进行中：只有它能取消。 */
+  isMediaScanRunning: boolean;
+  /** 取消正在进行的媒体库扫描（大库一轮几十分钟，必须有出口）。 */
+  cancelMediaScan: () => void;
   /**
    * 界面已不掌控、但服务端仍在进行的投屏会话（挂机投屏最常见：网页异常中断后电视还在播）。
    * 后台任务卡片给出断开按钮，命令面板走同一份清单，避免只做一个入口。
@@ -288,6 +292,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     hasAvailablePhotoAlbums,
     duplicateVideoCandidateCount,
     isDuplicateVideoDetectionRunning,
+    isMediaScanRunning,
     isPhotoImmersive,
     canDeleteCurrentPhoto,
   } = context;
@@ -782,6 +787,14 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "system.shortcuts", title: "快捷键设置", group: "系统", keywords: ["shortcut", "kuaijiejian", "keymap"], run: () => context.openShortcutDialog() });
   add({ id: "system.cache", title: "本地缓存状态", group: "系统", keywords: ["cache", "huancun", "bendihuancun", "本地缓存"], run: () => context.openCacheStatusDialog() });
   add({ id: "system.addLibrary", title: "新增媒体库", group: "系统", keywords: ["library", "meitiku", "folder"], run: () => context.requestAddMediaLibrary() });
+  add({
+    id: "system.scan.cancel",
+    title: "取消媒体库扫描",
+    group: "系统",
+    keywords: ["scan", "saomiao", "cancel", "quxiao", "媒体库扫描", "扫描"],
+    disabledReason: isMediaScanRunning ? undefined : "当前没有正在进行的媒体库扫描",
+    run: () => context.cancelMediaScan(),
+  });
   add({ id: "system.duplicate", title: "检测重复视频", group: "系统", keywords: ["duplicate", "chongfu"], disabledReason: isDuplicateVideoDetectionRunning ? "重复视频检测正在进行" : duplicateVideoCandidateCount < 2 ? "当前媒体库视频不足 2 个" : undefined, run: () => context.runDuplicateVideoDetection() });
   // 库外文件清理：入口、重新扫描、暂停/继续/取消、重试失败项、选择低风险项都要能在命令面板里跑。
   add({
