@@ -75,6 +75,7 @@ import { useAppRoute } from "./useAppRoute";
 import { usePlayerVolumeController } from "./usePlayerVolumeController";
 import { setNormalizedMediaVolume } from "./audioNormalization";
 import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
+import { useObjectUrlStore } from "./useObjectUrlStore";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
 import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
@@ -713,7 +714,11 @@ export default function App() {
   const selectedSubtitleIdRef = useRef("off");
   const playbackStatsSessionRef = useRef<{ key: string; lastTime: number | null; hasCountedPlay: boolean } | null>(null);
   const playbackActivitySessionRef = useRef<{ videoId: string; lastTime: number | null; hasCountedPlay: boolean } | null>(null);
-  const photoObjectUrlsRef = useRef<Record<string, string>>({});
+  /**
+   * 看图对象 URL 表的唯一真相：ref 与 state 一起更新（审计文档 E-4）。
+   * 以前这里一个 ref、843 行一个 state，每个写入点都要记得写两处。
+   */
+  const photoObjectUrlsStore = useObjectUrlStore();
   const photoObjectUrlAccessRef = useRef<Record<string, number>>({});
   const photoObjectUrlMetadataRef = useRef<PhotoObjectUrlCacheMetadata>({});
   const decodedPhotoImageIdsRef = useRef(new Set<string>());
@@ -840,7 +845,6 @@ export default function App() {
   );
   const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
   const [isPhotoImmersive, setIsPhotoImmersive] = useState(false);
-  const [photoObjectUrls, setPhotoObjectUrls] = useState<Record<string, string>>({});
   const [photoAlbumProgress, setPhotoAlbumProgress] = useState<Record<string, PhotoAlbumProgress>>({});
   const [photoAlbumCoverPreferences, setPhotoAlbumCoverPreferences] = useState<Record<string, string>>({});
   const [photoAlbumTags, setPhotoAlbumTags] = useState<Record<string, string[]>>({});
@@ -1464,13 +1468,12 @@ export default function App() {
     photoAlbumsRef.current.forEach((album) => {
       album.images.forEach((image) => revokeObjectUrl(image.url));
     });
-    revokeObjectUrls(Object.values(photoObjectUrlsRef.current));
-    photoObjectUrlsRef.current = {};
+    revokeObjectUrls(Object.values(photoObjectUrlsStore.read()));
     photoObjectUrlAccessRef.current = {};
     photoObjectUrlMetadataRef.current = {};
     photoImageFilePromisesRef.current = {};
     decodedPhotoImageIdsRef.current.clear();
-    setPhotoObjectUrls({});
+    photoObjectUrlsStore.apply({});
   }, []);
 
   const applyCachedPhotoAlbumScan = useCallback((
@@ -3269,11 +3272,9 @@ export default function App() {
     photoImageFilePromisesRef,
     photoObjectUrlAccessRef,
     photoObjectUrlMetadataRef,
-    photoObjectUrls,
-    photoObjectUrlsRef,
+    objectUrls: photoObjectUrlsStore,
     retryToken: photoUrlRetryToken,
     selectedPhotoAlbum,
-    setPhotoObjectUrls,
     viewerScrollDirectionRef: photoViewerScrollDirectionRef,
   });
   useEffect(() => {
@@ -5623,9 +5624,8 @@ export default function App() {
         filePromises: photoImageFilePromisesRef.current,
         images: [photo],
         metadata: photoObjectUrlMetadataRef.current,
-        urls: photoObjectUrlsRef.current,
+        urls: photoObjectUrlsStore.read(),
       });
-      photoObjectUrlsRef.current = nextPhotoObjectUrls;
 
       photoAlbumsRef.current = nextAlbums;
       photoAlbumProgressRef.current = nextProgress;
@@ -5648,7 +5648,7 @@ export default function App() {
             : status,
         ),
       );
-      setPhotoObjectUrls(nextPhotoObjectUrls);
+      photoObjectUrlsStore.apply(nextPhotoObjectUrls);
       setPhotoAlbumProgress(nextProgress);
       setPhotoAlbumCoverPreferences(nextCoverPreferences);
       setPhotoAlbumTags(nextAlbumTags);
@@ -5787,7 +5787,7 @@ export default function App() {
         filePromises: photoImageFilePromisesRef.current,
         images: resolvedAlbum.images,
         metadata: photoObjectUrlMetadataRef.current,
-        urls: photoObjectUrlsRef.current,
+        urls: photoObjectUrlsStore.read(),
       });
 
       photoAlbumsRef.current = nextAlbums;
@@ -5795,7 +5795,6 @@ export default function App() {
       photoAlbumCoverPreferencesRef.current = nextCoverPreferences;
       photoAlbumTagsRef.current = nextAlbumTags;
       favoritePhotoAlbumIdsRef.current = nextFavorites;
-      photoObjectUrlsRef.current = nextPhotoObjectUrls;
       setPhotoAlbums(nextAlbums);
       setPhotoRootStatuses((statuses) =>
         statuses.map((status) =>
@@ -5812,7 +5811,7 @@ export default function App() {
             : status,
         ),
       );
-      setPhotoObjectUrls(nextPhotoObjectUrls);
+      photoObjectUrlsStore.apply(nextPhotoObjectUrls);
       setPhotoAlbumProgress(nextProgress);
       setPhotoAlbumCoverPreferences(nextCoverPreferences);
       setPhotoAlbumTags(nextAlbumTags);
@@ -7055,7 +7054,7 @@ export default function App() {
   });
 
   const getPhotoRuntimeCacheItems = useCallback((): CacheStatusItem[] => {
-    const objectUrlIds = Object.keys(photoObjectUrlsRef.current);
+    const objectUrlIds = Object.keys(photoObjectUrlsStore.read());
     const objectUrlBytes = objectUrlIds.reduce(
       (sum, id) => sum + (photoObjectUrlMetadataRef.current[id]?.bytes ?? 0),
       0,
@@ -7098,12 +7097,11 @@ export default function App() {
 
   const clearPhotoRuntimeCache = useCallback((ids: string[]) => {
     if (ids.includes("photo-runtime-object-urls")) {
-      revokeObjectUrls(Object.values(photoObjectUrlsRef.current));
-      photoObjectUrlsRef.current = {};
+      revokeObjectUrls(Object.values(photoObjectUrlsStore.read()));
       photoObjectUrlAccessRef.current = {};
       photoObjectUrlMetadataRef.current = {};
       decodedPhotoImageIdsRef.current.clear();
-      setPhotoObjectUrls({});
+      photoObjectUrlsStore.apply({});
     }
     if (ids.includes("photo-runtime-previews")) clearPhotoPreviewCache();
     // 解码失败标记也是缓存的一部分：清运行时缓存时一并清掉，否则"图片可能已损坏"会一直粘着。
@@ -7998,8 +7996,8 @@ export default function App() {
     />
   ), [markVideoThumbnailFailed, openVideoFromHome]);
   const getPhotoImageUrl = useCallback(
-    (image?: PhotoAlbumImage | null) => (image ? image.url || photoObjectUrls[image.id] || "" : ""),
-    [photoObjectUrls],
+    (image?: PhotoAlbumImage | null) => (image ? image.url || photoObjectUrlsStore.urls[image.id] || "" : ""),
+    [photoObjectUrlsStore],
   );
   const renderPhotoAlbumCard = useCallback((album: PhotoAlbum) => {
     const progress = photoAlbumProgress[album.id];

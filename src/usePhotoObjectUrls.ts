@@ -8,6 +8,7 @@ import {
   isPhotoViewerFastNavigation,
   type PhotoViewerPosition,
 } from "./photoViewerPrefetch";
+import type { ObjectUrlStore } from "./useObjectUrlStore";
 import type { ActiveView, FileSystemDirectoryHandle, PhotoAlbum, PhotoAlbumImage } from "./playerTypes";
 
 const photoViewerFileLoadConcurrency = 2;
@@ -26,12 +27,11 @@ type UsePhotoObjectUrlsParams = {
   photoImageFilePromisesRef: MutableRef<Record<string, Promise<File | null>>>;
   photoObjectUrlAccessRef: MutableRef<Record<string, number>>;
   photoObjectUrlMetadataRef: MutableRef<PhotoObjectUrlCacheMetadata>;
-  photoObjectUrls: Record<string, string>;
-  photoObjectUrlsRef: MutableRef<Record<string, string>>;
+  /** 对象 URL 表的唯一真相（ref 与 state 由它一起更新，见 useObjectUrlStore）。 */
+  objectUrls: ObjectUrlStore;
   /** 每次自增都会重跑读取：用于"重新加载"这类重试，不必整页刷新。 */
   retryToken: number;
   selectedPhotoAlbum: PhotoAlbum | null;
-  setPhotoObjectUrls: (urls: Record<string, string>) => void;
   viewerScrollDirectionRef: MutableRef<-1 | 0 | 1>;
 };
 
@@ -45,16 +45,15 @@ export function usePhotoObjectUrls({
   photoImageFilePromisesRef,
   photoObjectUrlAccessRef,
   photoObjectUrlMetadataRef,
-  photoObjectUrls,
-  photoObjectUrlsRef,
+  objectUrls,
   retryToken,
   selectedPhotoAlbum,
-  setPhotoObjectUrls,
   viewerScrollDirectionRef,
 }: UsePhotoObjectUrlsParams) {
   const viewerPositionRef = useRef<PhotoViewerPosition | null>(null);
   const viewerObjectUrlIdsRef = useRef<{ albumId: string; imageIds: Set<string> } | null>(null);
   const loadRunIdRef = useRef(0);
+  const { apply: applyPhotoObjectUrls, read: readPhotoObjectUrls, urls: photoObjectUrls } = objectUrls;
   // 读取失败的图片 id：阅读页/单页舞台据此把"加载中…"换成如实的"暂时无法读取"，
   // 而不是永远转圈，也不是把"读不到"说成"没有可显示的图片"。
   const [photoImageLoadFailures, setPhotoImageLoadFailures] = useState<ReadonlySet<string>>(() => new Set());
@@ -99,7 +98,7 @@ export function usePhotoObjectUrls({
       viewerPositionRef.current = null;
     }
 
-    const nextUrls = { ...photoObjectUrlsRef.current };
+    const nextUrls = { ...readPhotoObjectUrls() };
     let didChange = false;
     const missingImages: PhotoAlbumImage[] = [];
     const previousViewerUrls = viewerObjectUrlIdsRef.current;
@@ -165,8 +164,7 @@ export function usePhotoObjectUrls({
     if (prunedUrls !== nextUrls) didChange = true;
 
     if (didChange) {
-      photoObjectUrlsRef.current = prunedUrls;
-      setPhotoObjectUrls(prunedUrls);
+      applyPhotoObjectUrls(prunedUrls);
     }
 
     if (!missingImages.length) return;
@@ -196,7 +194,7 @@ export function usePhotoObjectUrls({
         });
         return;
       }
-      if (photoObjectUrlsRef.current[image.id]) return;
+      if (readPhotoObjectUrls()[image.id]) return;
       const url = URL.createObjectURL(file);
       clearPhotoDecodeFailure(image);
       setPhotoImageLoadFailures((current) => {
@@ -214,7 +212,7 @@ export function usePhotoObjectUrls({
       photoObjectUrlMetadataRef.current[image.id] = { bytes: file.size, createdAt: now, decoded: false, lastAccessedAt: now };
       const cachedUrls = prunePhotoObjectUrlCache(
         {
-          ...photoObjectUrlsRef.current,
+          ...readPhotoObjectUrls(),
           [image.id]: url,
         },
         photoObjectUrlAccessRef.current,
@@ -222,8 +220,7 @@ export function usePhotoObjectUrls({
         new Set(neededImages.keys()),
         decodedPhotoImageIdsRef.current,
       );
-      photoObjectUrlsRef.current = cachedUrls;
-      setPhotoObjectUrls(cachedUrls);
+      applyPhotoObjectUrls(cachedUrls);
     };
     const loadQueue = async () => {
       let nextIndex = 0;
@@ -254,11 +251,9 @@ export function usePhotoObjectUrls({
     photoImageFilePromisesRef,
     photoObjectUrlAccessRef,
     photoObjectUrlMetadataRef,
-    photoObjectUrlsRef,
     isPageVisible,
     retryToken,
     selectedPhotoAlbum,
-    setPhotoObjectUrls,
     viewerScrollDirectionRef,
   ]);
 
@@ -298,13 +293,15 @@ export function usePhotoObjectUrls({
 
   useEffect(() => {
     return () => {
-      Object.values(photoObjectUrlsRef.current).forEach((url) => URL.revokeObjectURL(url));
-      photoObjectUrlsRef.current = {};
+      Object.values(readPhotoObjectUrls()).forEach((url) => URL.revokeObjectURL(url));
+      applyPhotoObjectUrls({});
       photoObjectUrlAccessRef.current = {};
       photoObjectUrlMetadataRef.current = {};
       decodedPhotoImageIdsRef.current.clear();
     };
-  }, [decodedPhotoImageIdsRef, photoObjectUrlAccessRef, photoObjectUrlMetadataRef, photoObjectUrlsRef]);
+    // 依赖必须全是稳定引用：这里放任何"每次写入都换身份"的东西，清理函数就会在每次
+    // URL 表变化时执行一次（把整张表释放掉），而不是只在卸载时执行。
+  }, [applyPhotoObjectUrls, decodedPhotoImageIdsRef, photoObjectUrlAccessRef, photoObjectUrlMetadataRef, readPhotoObjectUrls]);
 
   return { photoImageLoadFailures };
 }
