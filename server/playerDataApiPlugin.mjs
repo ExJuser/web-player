@@ -909,7 +909,7 @@ async function streamProgressRecap(env, payload, response) {
 }
 
 async function updateIndex(libraryId, metadata) {
-  await mkdir(dataRoot, { recursive: true });
+  // 读-改-写整个 index.json：必须走 writeJsonFile 的 temp+rename，否则并发写/断电会留下半个 JSON。
   const index = await readJsonFile(indexPath, { version: 1, libraries: {} });
   index.version = 1;
   index.libraries = index.libraries && typeof index.libraries === "object" ? index.libraries : {};
@@ -918,7 +918,7 @@ async function updateIndex(libraryId, metadata) {
     ...(metadata && typeof metadata === "object" ? metadata : {}),
     updatedAt: Date.now(),
   };
-  await writeFile(indexPath, `${JSON.stringify(index, null, 2)}\n`, "utf8");
+  await writeJsonFile(indexPath, index);
 }
 
 /**
