@@ -8565,6 +8565,15 @@ export default function App() {
             onOpenResult: openVideoSearchResult,
             onRequestPage: requestVideoSearchPage,
           }}
+          navigation={{
+            onShowExplore: showExploreView,
+            onShowFeed: showRecommendationFeed,
+            onShowIdle: showIdle,
+            onShowHome: showHomeView,
+            onShowPhotoAlbums: showPhotoAlbumsView,
+            onPreloadExplore: preloadExplore,
+            onPreloadPhotoAlbums: preloadPhotoAlbums,
+          }}
           backgroundTasks={backgroundTasksProps}
           isExploreViewVisible={isExploreViewVisible}
           isHomeViewVisible={isHomeViewVisible}
@@ -8585,13 +8594,6 @@ export default function App() {
           currentVideoActorName={currentVideoActorName}
           onCopyCurrentVideoActorName={copyCurrentVideoActorName}
           playlistThumbnailStore={playlistThumbnailStore}
-          onShowExplore={showExploreView}
-          onShowFeed={showRecommendationFeed}
-          onShowIdle={showIdle}
-          onShowHome={showHomeView}
-          onShowPhotoAlbums={showPhotoAlbumsView}
-          onPreloadExplore={preloadExplore}
-          onPreloadPhotoAlbums={preloadPhotoAlbums}
           onToggleTheme={toggleTheme}
           onManageVersions={openVideoVersionRelationDialog}
           onSelectVersion={selectVideoVersion}

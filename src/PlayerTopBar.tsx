@@ -35,6 +35,17 @@ export type PlayerTopBarSearchProps = {
   onRequestPage: (page: number) => void;
 };
 
+/** 视图切换与预加载的 7 个回调：原先平铺在 props 里，调用点要铺 7 行。 */
+export type PlayerTopBarNavigationProps = {
+  onShowExplore: () => void;
+  onShowFeed: () => void;
+  onShowIdle: () => void;
+  onShowHome: () => void;
+  onShowPhotoAlbums: () => void;
+  onPreloadExplore?: () => void;
+  onPreloadPhotoAlbums?: () => void;
+};
+
 type PlayerTopBarProps = {
   currentVideoId: string | null;
   /** 当前影片唯一一位演员的名字；没有演员或有多个演员时为空串（此时不提供复制入口）。 */
@@ -60,13 +71,8 @@ type PlayerTopBarProps = {
   onThumbnailError: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
   onCopyCurrentVideoActorName: () => void;
-  onShowExplore: () => void;
-  onShowFeed: () => void;
-  onShowIdle: () => void;
-  onShowHome: () => void;
-  onShowPhotoAlbums: () => void;
-  onPreloadExplore?: () => void;
-  onPreloadPhotoAlbums?: () => void;
+  /** 视图切换与预加载（7 个回调打包，原先平铺在 props 里）。 */
+  navigation: PlayerTopBarNavigationProps;
   onToggleTheme: () => void;
   onManageVersions: () => void;
   onSelectVersion: (videoId: string) => void;
@@ -96,13 +102,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onThumbnailError,
     onCopyCurrentVideoAvid,
     onCopyCurrentVideoActorName,
-    onShowExplore,
-    onShowFeed,
-    onShowIdle,
-    onShowHome,
-    onShowPhotoAlbums,
-    onPreloadExplore,
-    onPreloadPhotoAlbums,
+    navigation,
     onToggleTheme,
     onManageVersions,
     onSelectVersion,
@@ -130,6 +130,16 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onOpenResult: onOpenVideoSearchResult,
     onRequestPage: onRequestVideoSearchPage,
   } = search;
+  // 同上：导航相关的 7 个回调解构回原名，组件内部引用不动。
+  const {
+    onShowExplore,
+    onShowFeed,
+    onShowIdle,
+    onShowHome,
+    onShowPhotoAlbums,
+    onPreloadExplore,
+    onPreloadPhotoAlbums,
+  } = navigation;
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
