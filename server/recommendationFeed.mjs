@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { fnv1aNumberOverCodePoints } from "../shared/hashUtils.mjs";
 import { probeMediaFile } from "./mediaCompatibility.mjs";
 
 const CACHE_VERSION = 1;
@@ -43,12 +44,8 @@ function clamp(value, minimum, maximum) {
 }
 
 function stableNumber(value) {
-  let hash = 2166136261;
-  for (const character of String(value)) {
-    hash ^= character.charCodeAt(0);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
+  // 本体在 shared/hashUtils.mjs，用的是"按码点遍历"那个变体（口径见该文件注释）。
+  return fnv1aNumberOverCodePoints(value);
 }
 
 function videoFingerprint(video) {

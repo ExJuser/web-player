@@ -1,16 +1,8 @@
+import { fnv1aNumber as hashActorDiscoveryValue } from "../shared/hashUtils.mjs";
 import type { ActorInsight } from "./actorUtils";
 import type { VideoItem } from "./playerTypes";
 
 export type ActorSort = "explore" | "name" | "count" | "recent" | "playCount" | "duration" | "emissionCount";
-
-function hashActorDiscoveryValue(value: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
 
 export function selectActorCoverVideo(entry: ActorInsight, seed: string, recentVideoIds: string[]): VideoItem {
   const candidates = entry.videos.map(({ video }) => video);

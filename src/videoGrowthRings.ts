@@ -1,3 +1,4 @@
+import { fnv1aNumber } from "../shared/hashUtils.mjs";
 import type { VideoItem, WatchActivityItem, WatchActivityStore } from "./playerTypes";
 
 export type VideoGrowthRingSort = "recent" | "watched" | "activeDays" | "plays" | "title";
@@ -66,12 +67,8 @@ function dateDistanceInDays(from: string, to: string) {
 }
 
 export function createGrowthRingSeed(value: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
+  // 本体在 shared/hashUtils.mjs。
+  return fnv1aNumber(value);
 }
 
 function seededUnit(seed: number, index: number) {

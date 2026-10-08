@@ -1,3 +1,4 @@
+import { fnv1aBase36 } from "../shared/hashUtils.mjs";
 import { fetchLocalJson } from "./localApiClient";
 import type {
   VideoItem,
@@ -48,12 +49,8 @@ function getParentPath(relativePath: string) {
 }
 
 function hashString(value: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
+  // 本体在 shared/hashUtils.mjs：版本关系分组 id 会落库，前后端必须算出同一个值。
+  return fnv1aBase36(value);
 }
 
 export function createVideoVersionRelationGroupId(video: VersionRelationVideo, baseName?: string) {

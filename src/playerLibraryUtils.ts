@@ -7,6 +7,7 @@ import {
   SUBTITLE_EXTENSIONS,
   VIDEO_EXTENSIONS,
 } from "./playerConstants";
+import { fnv1aBase36 } from "../shared/hashUtils.mjs";
 import type { MediaCollection, PersistedEmbeddedSubtitle, PlayerDataStore, PlayerLibraryMetadata, VideoItem } from "./playerTypes";
 import { createWatchActivityKey } from "./watchActivityInsights";
 
@@ -88,12 +89,8 @@ export function createPhotoAlbumFolderId(rootId: string, relativePath: string) {
 }
 
 export function hashString(value: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
+  // 本体在 shared/hashUtils.mjs（服务端同源）；媒体库 id / 看图库 id 用它，输出必须逐字节不变。
+  return fnv1aBase36(value);
 }
 
 export function sanitizeLibraryName(name: string) {

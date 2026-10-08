@@ -11,6 +11,7 @@
  */
 import { DatabaseSync } from "node:sqlite";
 
+import { fnv1aNumberOverCodePoints } from "../shared/hashUtils.mjs";
 import { createAnalysisWindows, selectSegmentPool } from "../server/recommendationFeed.mjs";
 
 const databasePath = process.argv[2] ?? ".local-web-player-data/web-player.sqlite";
@@ -18,12 +19,7 @@ const BUCKET_SIZE = 0.05;
 
 /** 与推荐分析器同款的稳定哈希，用来给模拟打分制造"每部影片各不相同"的信号。 */
 function stableHash(value) {
-  let hash = 2166136261;
-  for (const character of String(value)) {
-    hash ^= character.charCodeAt(0);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
+  return fnv1aNumberOverCodePoints(value);
 }
 
 const db = new DatabaseSync(databasePath, { readOnly: true });

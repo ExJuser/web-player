@@ -75,6 +75,7 @@ import {
   defaultShortcuts,
   playerDataStoreVersion
 } from "./playerConstants";
+import { fnv1aBase36 } from "../shared/hashUtils.mjs";
 import { hashString, sanitizeLibraryName } from "./playerLibraryUtils";
 import { createWatchActivityKey, isValidWatchActivityDate } from "./watchActivityInsights";
 
@@ -1235,28 +1236,17 @@ async function runObjectStoreRequest<T>(
 export type ThumbnailVariant = "standard" | "playlist" | "resume";
 
 function createThumbnailId(libraryId: string, videoId: string, variant: ThumbnailVariant = "standard") {
-  let hash = 2166136261;
   const version = variant === "playlist"
     ? playlistThumbnailCacheVersion
     : variant === "resume"
       ? resumeThumbnailCacheVersion
       : thumbnailCacheVersion;
-  const value = `${version}|${libraryId}|${videoId}`;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `${libraryId}.${version}.${(hash >>> 0).toString(36)}`;
+  // 缓存文件名用 FNV-1a base36（本体在 shared/hashUtils.mjs）：换了它等于换缓存键。
+  return `${libraryId}.${version}.${fnv1aBase36(`${version}|${libraryId}|${videoId}`)}`;
 }
 
 function createActorCoverId(libraryId: string, actorId: string) {
-  let hash = 2166136261;
-  const value = `actor-cover|1|${libraryId}|${actorId}`;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `actor-cover.1.${(hash >>> 0).toString(36)}`;
+  return `actor-cover.1.${fnv1aBase36(`actor-cover|1|${libraryId}|${actorId}`)}`;
 }
 
 function createLegacyVideoIdCandidate(videoId: string) {
@@ -1266,13 +1256,7 @@ function createLegacyVideoIdCandidate(videoId: string) {
 }
 
 function createMosaicTargetThumbnailId(rootId: string, videoId: string, size: number, lastModified: number) {
-  let hash = 2166136261;
-  const value = `mosaic-target|2|${rootId}|${videoId}|${size}|${lastModified}`;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `mosaic-target.2.${(hash >>> 0).toString(36)}`;
+  return `mosaic-target.2.${fnv1aBase36(`mosaic-target|2|${rootId}|${videoId}|${size}|${lastModified}`)}`;
 }
 
 function createThumbnailIds(libraryId: string, videoId: string, variant: ThumbnailVariant) {

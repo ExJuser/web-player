@@ -1,6 +1,7 @@
 import { Film, Minus, Play, Plus, RefreshCw, Search, Shuffle, Star, Tags, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { fnv1aNumberSeeded } from "../shared/hashUtils.mjs";
 import { ModalDialog } from "./ModalDialog";
 import type { HomeVideoCard } from "./playerTypes";
 import { matchesTagExplorerSelection, type TagExplorerSelection } from "./tagExplorer";
@@ -33,12 +34,8 @@ type HomeTagExplorerDialogProps = {
 };
 
 function getStableShuffleScore(value: string, batch: number) {
-  let hash = 2166136261 ^ batch;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
+  // 本体在 shared/hashUtils.mjs。
+  return fnv1aNumberSeeded(value, batch);
 }
 
 export function HomeTagExplorerDialog({

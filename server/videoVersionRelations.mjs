@@ -1,3 +1,5 @@
+import { fnv1aBase36 } from "../shared/hashUtils.mjs";
+
 const roleRank = { original: 0, edit: 1, restored: 2 };
 const confidenceRank = { inferred: 0, explicit: 1, manual: 2 };
 
@@ -17,12 +19,8 @@ function parentPath(relativePath) {
 }
 
 function hashString(value) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
+  // 本体在 shared/hashUtils.mjs：版本关系分组 id 会落库，必须与客户端算出同一个值。
+  return fnv1aBase36(value);
 }
 
 export function parseVideoVersion(fileName) {
