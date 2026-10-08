@@ -14,6 +14,12 @@ import type {
 } from "./playerTypes";
 
 type UseRatingDialogParams = {
+  /**
+   * 渲染期要用的影片列表（state 本身）。
+   * `videosRef` 里是同一份数据，但 ref 是"给回调读最新值"用的，不是渲染期数据源——
+   * 在渲染期读它会让"把 ref 同步搬进 effect"这类改动产生一帧旧值（审计文档 E-2）。
+   */
+  videos: VideoItem[];
   videosRef: MutableRefObject<VideoItem[]>;
   videoRatingsRef: MutableRefObject<VideoRatingStore>;
   videoCommentsRef: MutableRefObject<VideoCommentStore>;
@@ -22,6 +28,7 @@ type UseRatingDialogParams = {
 };
 
 export function useRatingDialog({
+  videos,
   videosRef,
   videoRatingsRef,
   videoCommentsRef,
@@ -41,7 +48,7 @@ export function useRatingDialog({
     ratingInput !== ratingInitialInput || ratingCommentInput !== ratingInitialCommentInput;
 
   const ratingDialogVideoName =
-    videosRef.current.find((video) => video.id === ratingDialogVideoId)?.name ?? "未选择视频";
+    videos.find((video) => video.id === ratingDialogVideoId)?.name ?? "未选择视频";
 
   const closeRatingDialog = useCallback(() => {
     if (ratingIsSaving) return;

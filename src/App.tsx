@@ -691,7 +691,6 @@ export default function App() {
   const hasHydratedDeferredPlayerDataRef = useRef(false);
   const cachedEmbeddedSubtitleLookupKeysRef = useRef(new Set<string>());
   const photoAlbumAutoLoadAttemptedRef = useRef(false);
-  const isScanningRef = useRef(false);
   const isMainVideoLoadingRef = useRef(false);
   const pendingAutoPlayVideoIdRef = useRef<string | null>(null);
   const pendingRenamePlaybackRestoreRef = useRef<{
@@ -832,7 +831,6 @@ export default function App() {
   );
   const [isMultiViewOpen, setIsMultiViewOpen] = useState(false);
   const [multiViewVideoIds, setMultiViewVideoIds] = useState<string[]>([]);
-  currentVideoIdRef.current = currentVideoId;
   const activeView = activeViewForRoute(appRoute);
   const [photoAlbums, setPhotoAlbums] = useState<PhotoAlbum[]>([]);
   const [photoRootStatuses, setPhotoRootStatuses] = useState<PlayerMediaRootStatus[]>([]);
@@ -985,6 +983,7 @@ export default function App() {
     setRatingInput,
     setRatingMessage,
   } = useRatingDialog({
+    videos,
     videosRef,
     videoRatingsRef,
     videoCommentsRef,
@@ -1363,17 +1362,34 @@ export default function App() {
   const holdPlaybackRateRef = useRef(holdPlaybackRate);
   const isHoldSpeedActiveRef = useRef(isHoldSpeedActive);
 
-  playbackRateRef.current = playbackRate;
-  holdPlaybackRateRef.current = holdPlaybackRate;
-  isHoldSpeedActiveRef.current = isHoldSpeedActive;
-  isScanningRef.current = isScanning;
-  isMainVideoLoadingRef.current = isMainVideoLoading;
-  videosRef.current = videos;
-  subtitlesRef.current = subtitles;
-  selectedSubtitleIdRef.current = selectedSubtitleId;
-  localConfigRef.current = localConfig;
-  videoHighlightsRef.current = videoHighlights;
-  videoEditSegmentsRef.current = videoEditSegments;
+  /**
+   * 把状态镜像进"给回调读最新值"的 ref。
+   *
+   * 以前这一段直接写在渲染期（每次渲染都赋值），属于渲染期副作用：渲染可能被丢弃、
+   * StrictMode 下会跑两遍（审计文档 E-2）。现在放进 **layout effect**，并且在文件里声明得
+   * 比所有读这些 ref 的 effect 都早——layout effect 按声明顺序执行、且全部早于 passive effect，
+   * 所以同一提交里读到它们的代码仍然拿到本次渲染的值。
+   *
+   * 为什么不是普通 `useEffect`：App 里有一个 `useLayoutEffect`（播放元素与当前影片一致性检查）
+   * 也读 `currentVideoIdRef`，而 layout effect 整体早于 passive effect 执行，
+   * 用 `useEffect` 同步会让它读到上一提交的值。
+   *
+   * 约束：**渲染期不得读这些 ref**（读了就会差一帧）。唯一一处渲染期读取
+   * （`useRatingDialog` 里取评分弹窗的影片名）已经改成直接读 `videos` state。
+   */
+  useLayoutEffect(() => {
+    currentVideoIdRef.current = currentVideoId;
+    playbackRateRef.current = playbackRate;
+    holdPlaybackRateRef.current = holdPlaybackRate;
+    isHoldSpeedActiveRef.current = isHoldSpeedActive;
+    isMainVideoLoadingRef.current = isMainVideoLoading;
+    videosRef.current = videos;
+    subtitlesRef.current = subtitles;
+    selectedSubtitleIdRef.current = selectedSubtitleId;
+    localConfigRef.current = localConfig;
+    videoHighlightsRef.current = videoHighlights;
+    videoEditSegmentsRef.current = videoEditSegments;
+  });
 
   const updateSelectedSubtitleId = useCallback((nextSubtitleId: string) => {
     selectedSubtitleIdRef.current = nextSubtitleId;
@@ -2074,6 +2090,9 @@ export default function App() {
   );
   // 系列标题索引在播放期间必须保持身份稳定：播放进度每 5 秒落一次库会让 playlistVideos 换新数组，
   // 索引跟着换身份就会一路推到搜索记录集与 worker（右侧搜索结果于是周期性重建）。值没变就沿用旧 Map。
+  //
+  // 这里**故意**在 useMemo 体内回写 ref（审计文档 E-2 的唯一例外）：回写是"下一轮比较"的输入，
+  // 是这个身份稳定机制的组成部分；挪出 memo 也只是把渲染期写入换个位置，并不会变得更纯。
   const seriesTitleByVideoIdRef = useRef<Map<string, string> | null>(null);
   const seriesTitleByVideoId = useMemo(() => {
     const titles = createStableSeriesTitleByVideoId(libraryVideos, seriesTitleByVideoIdRef.current);
@@ -2480,6 +2499,7 @@ export default function App() {
       playlistSearchRecordsRef.current = cache;
       return cache.records;
     },
+    // 同上：ref 回写是这个"记录集身份稳定"缓存的组成部分，故意留在 memo 体内。
     [effectiveVideoTags, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoRatings],
   );
   const deferredVideoSearchQuery = useDeferredValue(videoSearchQuery);
@@ -7836,7 +7856,11 @@ export default function App() {
     onEnterPictureInPicture: () => undefined,
   });
 
-  closeDocumentPictureInPictureRef.current = documentPictureInPicture.close;
+  // 渲染期写 ref 是副作用（审计文档 E-2）：这里只被事件回调读（键盘/命令/退出入口），
+  // 放进 effect 不影响任何渲染期读者。
+  useLayoutEffect(() => {
+    closeDocumentPictureInPictureRef.current = documentPictureInPicture.close;
+  }, [documentPictureInPicture.close]);
 
   /**
    * 画中画的唯一页面入口。

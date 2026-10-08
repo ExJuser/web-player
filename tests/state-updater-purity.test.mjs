@@ -58,6 +58,30 @@ const sideEffectPatterns = [
   { pattern: /revokeObjectUrl\(/, label: "在 updater 里释放 objectURL" },
 ];
 
+/**
+ * 另一半同类债（审计文档 E-2）：**渲染期写 ref**。
+ *
+ * 以前 App.tsx 在组件体里平铺了 13 行 `xxxRef.current = xxx`（把 state 镜像进 ref 供回调读），
+ * 渲染被丢弃或 StrictMode 双跑时都会重复执行。现在改成文件里声明得最早的 `useLayoutEffect`
+ * （layout effect 按声明顺序执行且早于 passive effect，所以同一提交里的读者仍拿到本次的值）。
+ *
+ * 这里用缩进判断"在组件体里"：组件体是 2 空格，hook / 回调体内部至少 4 空格。
+ * 不追求通用静态分析，只锁住这条具体债不被重新引入。
+ */
+test("App.tsx 不在渲染期（组件体）写 ref", async () => {
+  const source = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const offenders = source
+    .split("\n")
+    .map((line, index) => ({ line, number: index + 1 }))
+    // 刻意保留的例外：useMemo 体内的"身份稳定缓存"回写（见 App.tsx 的注释），缩进更深，不在此列。
+    .filter(({ line }) => /^\s{2}\w+Ref\.current\s*=[^=]/.test(line));
+  assert.deepEqual(
+    offenders.map(({ number, line }) => `${number}: ${line.trim()}`),
+    [],
+    "把 state 镜像进 ref 要放在 useLayoutEffect 里，不能平铺在组件体",
+  );
+});
+
 for (const relativePath of inspectedFiles) {
   test(`${relativePath} 的函数式 setState updater 里没有外部副作用`, async () => {
     const source = stripLiteralsAndComments(await readFile(new URL(relativePath, import.meta.url), "utf8"));
