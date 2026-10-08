@@ -61,21 +61,31 @@
 | 2.7 | `72d25d5` | 任务嗅探连续失败按 15s/30s 退避、成功即恢复；处理任务详情弹窗结束态补"重试"；删掉客户端第二份"等待原因码→文案"表（服务端已有一份，界面本来就取服务端文案） |
 
 批次 1 到此**全部完成**（1.1—1.6；`normalizeActorKey` 因两侧口径本就不同，等产品确认后再统一）。
-批次 2 已完成 2.2、2.5、2.6、2.7；**剩余 2.1（缩略图队列的进度与出口）、2.3（AI 流的 signal/runId/取消）、
-2.4（服务端扫描取消与重启中断口径）**。
 
-`2.6`（`312ad7d`）：`createRecommendationFeedService` 新增 `resetCache()`（片段池/反馈/候选快照/播放数据快照），
-`/api/cache-status/clear` 清到 `db-recommendation-*` 分组时调用；`media_scan_runs` 只保留最近 50 次。
+**批次 2（长任务出口与状态自检）已完成 7/7**：
 
-基线：**1290 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
+| # | 提交 | 内容 |
+| --- | --- | --- |
+| 2.1 | `d99555e` | 缩略图队列给出失败清单与重试出口：新增 `src/thumbnailQueuePlan.ts`（分母只算本轮确实要产的项、失败记 id/文件名/原因并按 id 去重、成功即从清单划掉）；后台任务卡片只在有失败项时出一行 + 「重试失败项」；控制器新增 `retryToken`；命令总线注册 `player.thumbnail.retry` |
+| 2.2 | `4a458ae` | `isMainVideoLoading` 由登记它的 effect 在 cleanup 里无条件收掉 |
+| 2.3 | `4533b6c` | AI 生成支持中断：三条流式路由挂 `response close → AbortController` 并把 signal 透到 DeepSeek fetch；客户端每轮持有 runId + AbortController（作废上一轮，旧流不再改 state）；弹窗给「取消生成」；命令总线注册 `player.ai.cancel`，生成中三条 AI 命令给 `disabledReason` |
+| 2.4 | `0010e66` | 媒体库扫描可取消（`throwIfScanAborted` 检查点 + `DELETE /api/media-roots/scan`，取消写 `cancelled` 不是 `failed`）；启动时把上一次的 `running` 扫描标 `interrupted`（`stats_json` 与 `status` 列都要改，否则界面仍显示"扫描中"）；`DELETE /api/media-roots/scan-cache` + `clearMediaRootScanCache`；客户端分开说"已取消/已中断"，任务行给「取消扫描」，命令总线注册 `system.scan.cancel` |
+| 2.5 | `ede65f4` | 失联投屏会话由服务端自己收掉（看门狗探活 + 只给非失联会话续 token） |
+| 2.6 | `312ad7d` | `recommendationFeed.resetCache()` 接进缓存清理；`media_scan_runs` 保留最近 50 次 |
+| 2.7 | `72d25d5` | 任务嗅探失败退避（15s/30s）；处理任务弹窗结束态补「重试」；删掉客户端第二份等待原因文案表 |
+
+**批次 2 唯一未做的子项**：`2.4` 里的"看图扫描补 `onProgress`/`signal`"（浏览器目录扫描的进度与取消）。
+它只影响客户端看图扫描，与服务端扫描是两条路径，留到下一轮与批次 3 一起做。
+
+基线：**1314 项测试全绿**、`tsc --noEmit` 零错误、`check:styles` 通过、构建通过。
 
 > 备注：`node --test` 全量跑时偶发 `cast-media-gateway` 的两条流式用例失败（同一次改动重跑即绿），
 > 属并行负载下的既有 flake，与本次改动无关；单文件运行稳定通过。
 >
-> 并发编辑提醒：2026-10-08 18:20 起同一个工作树里还有另一份在制品（dev 热加载：`scripts/devApiRuntime*`、
-> `vite.config.ts`、`server/playerDataApiPlugin.mjs/.d.mts`）。整改期间如果两边改同一个文件，**暂存必须精确到
-> 路径甚至 hunk**（`git add <file>` 会把别人同一文件里的改动一起带走）；`2.3`/`2.4` 要改 `playerDataApiPlugin.mjs`，
-> 需等那份在制品提交后再动。
+> 并发编辑提醒（已解除）：2026-10-08 18:20—18:25 期间同一个工作树里还有另一份在制品（dev 热加载），
+> 两边改同一个文件时**暂存必须精确到路径甚至 hunk**（`git add <file>` 会把别人同一文件里的改动一起带走）。
+> 那份在制品已在 `b1d5413` 提交，此后的整改可以正常整文件暂存；但同一文件里若再出现别人的改动，仍按此口径处理。
+
 
 
 ---
