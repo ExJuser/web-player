@@ -141,3 +141,39 @@ test("小窗关掉后必须拆掉挂在画面元素上的监听器", () => {
   // 收尾顺序：先拆监听器，再把画面还给主窗口（还回去之后元素就回到 React 的事件体系里）。
   assert.match(controllerSource, /stopTimers\(\);\s*releaseVideoListeners\(\);\s*restoreVideo\(\);/);
 });
+
+test("小窗里的上一集/下一集接主窗口同一份口径", () => {
+  // 按钮与快捷键缺一个都会变成"画中画里没法换集"：按钮给不知道快捷键的用户，
+  // 快捷键给不想找按钮的用户（小窗很小，鼠标要精确点 28px 的按钮并不轻松）。
+  assert.match(controllerSource, /createIconButton\(targetDocument, "上一集", previousEpisodeIconPaths, \(\) => options\.onPrevious\(\)\)/);
+  assert.match(controllerSource, /createIconButton\(targetDocument, "下一集", nextEpisodeIconPaths, \(\) => options\.onNext\(\)\)/);
+  assert.match(controllerSource, /previousButton\.disabled = !options\.getHasPrevious\(\);/);
+  assert.match(controllerSource, /nextButton\.disabled = !options\.getHasNext\(\);/);
+  // 切集键必须来自用户自己的 ShortcutMap，不能在写死的按键表里再抄一遍 B / N。
+  assert.match(controllerSource, /resolveEpisodeNavigationAction\(event\.code, options\.getShortcuts\(\)\)/);
+  assert.doesNotMatch(controllerSource, /KeyB"|KeyN"/);
+  // 按钮的图形必须建在小窗的 document 上：建到主窗口的 document 里小窗什么都不显示。
+  assert.match(controllerSource, /const button = targetDocument\.createElement\("button"\);/);
+  // 按下按钮不能让焦点落到按钮上：小窗里的空格/方向键会被浏览器转成"再按一次这个按钮"，
+  // 表现是"点过下一集之后，空格没法暂停、而是又跳了一集"。
+  assert.match(controllerSource, /button\.addEventListener\("pointerdown", \(event\) => event\.preventDefault\(\)\)/);
+  // 按住不放不能连续换集：与主窗口同一份"这个动作要不要忽略按键重复"的策略。
+  assert.match(controllerSource, /if \(!shouldRunShortcutAction\(episodeNavigation === "previous" \? "playPrevious" : "playNext", event\)\) return;/);
+  // 缺任何一段接线，小窗里切集都会静默失效（控制器拿到 undefined 只会一动不动）。
+  assert.match(controllerHookSource, /getShortcuts: \(\) => optionsRef\.current\.getShortcuts\(\)/);
+  assert.match(appSource, /getShortcuts: \(\) => playerPreferencesRef\.current\.shortcuts,/);
+  // 能否换集用播放队列的判定，不是"播放列表条数大于 1"：队伍末尾、单集循环、
+  // 片段连播的边界各不相同，用列表长度会让按钮亮着却点不动。
+  assert.match(appSource, /getHasPrevious: \(\) => \(segmentPlayback\.isActive \? segmentPlayback\.canPlayPrevious : canPlayPrevious\)/);
+  assert.match(appSource, /getHasNext: \(\) => \(segmentPlayback\.isActive \? segmentPlayback\.canPlayNext : canPlayNext\)/);
+});
+
+test("换集后小窗的片名与控制行跟着刷新", () => {
+  // 画面与进度都会重来，片名若还挂着上一部，用户没法确认自己切到了哪一集。
+  assert.match(controllerSource, /title\.textContent = nextTitle;/);
+  assert.match(controllerSource, /pipWindow\.document\.title = nextTitle;/);
+  // render 由 App 在 currentVideo 变化时调用：控制器自己不去猜"换集了没有"。
+  assert.match(appSource, /documentPictureInPicture\.render\(\{/);
+  // 状态字只做换集的可见回执，不常驻——常驻会把标题行挤成两行、也不适合小窗。
+  assert.match(controllerSource, /if \(hasSwitched\) setStatus\(`正在播放 \$\{nextTitle\}`\);/);
+});

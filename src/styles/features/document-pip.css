@@ -112,6 +112,55 @@
   gap: var(--space-3);
 }
 
+/*
+ * 切集行：标题 + 上一集 / 下一集。
+ *
+ * 窗口宽度本来就按视频比例算，只有 400 多像素：标题必须能收缩（`min-width: 0` + 省略号），
+ * 否则长片名会把两个按钮挤出可视区——那正是"小窗里没法换集"的表现。
+ * 片名同时写在窗口标题（系统画中画条）上，所以这里省略掉的部分仍有地方可查。
+ */
+.document-pip-navigation {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.document-pip-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.document-pip-nav-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  /* 小窗里没有主窗口的按钮重置：不显式给背景与禁用态就会退回浏览器默认按钮外观。 */
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.document-pip-nav-button:hover:not(:disabled) {
+  background: var(--color-surface-3);
+}
+
+.document-pip-nav-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
 .document-pip-time {
   color: var(--document-pip-on-glass-muted);
   font-size: 11px;

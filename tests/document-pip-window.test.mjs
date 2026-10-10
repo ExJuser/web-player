@@ -105,3 +105,34 @@ test("mode labels keep the custom window distinguishable from the native one", (
   assert.match(pip.describePictureInPictureModeLabel("native"), /画中画窗口/);
   assert.notEqual(pip.describePictureInPictureModeLabel("document"), pip.describePictureInPictureModeLabel("native"));
 });
+
+test("episode hotkeys follow the user's shortcut map instead of a hard-coded key", () => {
+  const shortcuts = {
+    togglePlay: "Space",
+    seekBackward: "ArrowLeft",
+    seekForward: "ArrowRight",
+    holdSpeed: "ArrowRight",
+    volumeUp: "ArrowUp",
+    volumeDown: "ArrowDown",
+    toggleMute: "KeyM",
+    toggleFullscreen: "KeyF",
+    toggleFavorite: "KeyS",
+    playPrevious: "KeyB",
+    playNext: "KeyN",
+    togglePrivacy: "KeyP",
+    toggleCinema: "KeyT",
+    toggleShortcuts: "Slash",
+  };
+
+  assert.equal(pip.resolveEpisodeNavigationAction("KeyN", shortcuts), "next");
+  assert.equal(pip.resolveEpisodeNavigationAction("KeyB", shortcuts), "previous");
+  // 用户在设置里改过键位后，小窗必须跟着改：写死 N/B 会让小窗里的切集键突然失灵。
+  assert.equal(pip.resolveEpisodeNavigationAction("KeyB", { ...shortcuts, playNext: "KeyB", playPrevious: "KeyJ" }), "next");
+  assert.equal(pip.resolveEpisodeNavigationAction("KeyJ", { ...shortcuts, playPrevious: "KeyJ" }), "previous");
+  // 主窗口里属于别的动作的键，小窗不能顺手当成切集。
+  assert.equal(pip.resolveEpisodeNavigationAction("KeyM", shortcuts), null);
+  assert.equal(pip.resolveEpisodeNavigationAction("Space", shortcuts), null);
+  // 快捷表还没读到（React 偏好尚未落地）时不能猜一个默认键出来。
+  assert.equal(pip.resolveEpisodeNavigationAction("KeyN", null), null);
+  assert.equal(pip.resolveEpisodeNavigationAction("", shortcuts), null);
+});

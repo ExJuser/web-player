@@ -7684,8 +7684,12 @@ export default function App() {
     getVolume: () => volume,
     getPlaybackRate: () => playbackRate,
     getHoldPlaybackRate: () => holdPlaybackRate,
-    getHasPrevious: () => Boolean(currentVideo && playlistVideos.length > 1),
-    getHasNext: () => Boolean(currentVideo && playlistVideos.length > 1),
+    /** 切集键读的是用户在快捷键设置里的那一份，不在小窗里写死 B / N。 */
+    getShortcuts: () => playerPreferencesRef.current.shortcuts,
+    // 能否换集沿用主控制条同一口径（片段连播走片段队列，否则走播放队列），
+    // 不用"播放列表条数大于 1"：队伍末尾、单集循环的边界各不相同。
+    getHasPrevious: () => (segmentPlayback.isActive ? segmentPlayback.canPlayPrevious : canPlayPrevious),
+    getHasNext: () => (segmentPlayback.isActive ? segmentPlayback.canPlayNext : canPlayNext),
     onTogglePlay: () => { void togglePlay(); },
     onSeek: (seconds) => seekTo(seconds),
     onVolumeChange: (nextVolume) => changePlaybackVolume(clamp(nextVolume, 0, 1)),

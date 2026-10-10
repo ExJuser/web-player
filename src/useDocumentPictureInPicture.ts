@@ -112,6 +112,7 @@ export function useDocumentPictureInPicture(
       getVolume: () => optionsRef.current.getVolume(),
       getPlaybackRate: () => optionsRef.current.getPlaybackRate(),
       getHoldPlaybackRate: () => optionsRef.current.getHoldPlaybackRate(),
+      getShortcuts: () => optionsRef.current.getShortcuts(),
       getHasPrevious: () => optionsRef.current.getHasPrevious(),
       getHasNext: () => optionsRef.current.getHasNext(),
       onTogglePlay: () => optionsRef.current.onTogglePlay(),

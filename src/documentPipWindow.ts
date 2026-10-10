@@ -12,6 +12,9 @@
  * `useDocumentPictureInPicture.ts`。
  */
 
+import { resolveShortcutAction } from "./playerInteractionUtils";
+import type { ShortcutMap } from "./playerTypes";
+
 /** 画中画小窗的两种实现：定制小窗 / 浏览器原生小窗。 */
 export type PictureInPictureWindowMode = "document" | "native";
 
@@ -99,6 +102,28 @@ export function describePictureInPictureUnavailable(host: unknown): string {
 /** 小窗里的模式标签，同时用于提示卡与命令面板，避免各处各写一句话。 */
 export function describePictureInPictureModeLabel(mode: PictureInPictureWindowMode): string {
   return mode === "document" ? "独立的定制小窗" : "独立的画中画窗口";
+}
+
+export type PictureInPictureEpisodeNavigationAction = "previous" | "next";
+
+/**
+ * 小窗里的按键该不该切集。
+ *
+ * 口径只有一份：仍然走播放器既有的 `ShortcutMap`（`resolveShortcutAction` 的 playback 作用域），
+ * 所以用户在快捷键设置里把"上一集 / 下一集"改成别的键，小窗**跟着改**，不会退化成写死的 N/B。
+ * 大小写与 `event.code` 的处理和主窗口同一个入口（主窗口也是把 `eventCode` 交给 `resolveShortcutAction`）。
+ *
+ * 返回 null 表示这个键不是切集键，调用方按原有分支继续处理，不要吞掉按键。
+ */
+export function resolveEpisodeNavigationAction(
+  code: string,
+  shortcuts: ShortcutMap | null | undefined,
+): PictureInPictureEpisodeNavigationAction | null {
+  if (!code || !shortcuts) return null;
+  const action = resolveShortcutAction(shortcuts, code, "playback");
+  if (action === "playPrevious") return "previous";
+  if (action === "playNext") return "next";
+  return null;
 }
 
 /**

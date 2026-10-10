@@ -14,9 +14,12 @@
 
 import documentPipStyles from "./styles/features/document-pip.css?raw";
 import { stepHoldPlaybackRate } from "./playerInteractionUtils";
+import type { ShortcutMap } from "./playerTypes";
+import { shouldRunShortcutAction } from "./shortcutActionPolicy";
 import {
   formatPictureInPictureClock,
   formatPlaybackRateLabel,
+  resolveEpisodeNavigationAction,
   resolveProgressPercent,
   resolveSeekTarget,
 } from "./documentPipWindow";
@@ -33,6 +36,11 @@ export type DocumentPipWindowControllerOptions = {
   getPlaybackRate: () => number;
   /** 主窗口当前的长按倍速档位：小窗里的长按倍速与它保持一致。 */
   getHoldPlaybackRate: () => number;
+  /**
+   * 切集键与启用状态都读主窗口的既有口径，不在小窗里另起一份：
+   * 快捷键走 `ShortcutMap`，能否换集走播放队列的判定（播放模式、单集、片段连播各有各的边界）。
+   */
+  getShortcuts: () => ShortcutMap;
   getHasPrevious: () => boolean;
   getHasNext: () => boolean;
   onTogglePlay: () => void;
@@ -88,8 +96,56 @@ const pictureInPictureHotkeys = new Set(["Space", "ArrowLeft", "ArrowRight", "Ar
 const seekStepSeconds = 5;
 const progressTickMilliseconds = 200;
 const statusAutoHideMilliseconds = 2600;
+/**
+ * 控制区（进度行 + 切集行）要占掉的固定高度，开窗时先按它留出画面。
+ *
+ * 只用在"开窗那一刻"：之后 `fitWindowToVideo` 会实测 `controls` 的高度来校正。
+ * 开窗时 controls 还没进文档、量不到，写死一个估值也比按旧值（32px，那时只有进度行）留高度强——
+ * 少留的几十像素会从画面上扣，小窗一开就是被压扁的。
+ */
+const estimatedControlsHeight = 72;
 /** 进度条内部用 0~1000 的整数避免拖动的浮点噪声，`/ 10` 即为百分比。 */
 const progressScale = 10;
+
+/**
+ * 图标按钮里的图形（与主控制条同一套 lucide 图形，只是这里要手工建 DOM）。
+ * 不用 `innerHTML`：小窗内容全部是代码生成的，没有一处需要解析 HTML，留着这个口子只会让小窗多一条注入路径。
+ */
+function createIconButton(targetDocument: Document, label: string, paths: string[], onActivate: () => void) {
+  const button = targetDocument.createElement("button");
+  button.type = "button";
+  button.className = "document-pip-nav-button";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  // 点按钮会把焦点移进小窗的 document，小窗里的空格/方向键随之被按钮接管：
+  // 双击会在"下一集"上触发两次换集，"空格"还会把刚点过的按钮再按一次而不是暂停。
+  button.addEventListener("pointerdown", (event) => event.preventDefault());
+  button.addEventListener("click", () => {
+    if (button.disabled) return;
+    onActivate();
+  });
+  const svg = targetDocument.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "18");
+  svg.setAttribute("height", "18");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const definition of paths) {
+    const path = targetDocument.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", definition);
+    svg.append(path);
+  }
+  button.append(svg);
+  return button;
+}
+
+/** lucide 的 SkipBack / SkipForward：与主控制条的"上一集 / 下一集"是同一个图形。 */
+const previousEpisodeIconPaths = ["M19 20 9 12l10-8v16z", "M5 19V5"];
+const nextEpisodeIconPaths = ["m5 4 10 8-10 8V4z", "M19 5v14"];
 
 export async function openDocumentPictureInPictureWindow(
   options: DocumentPipWindowControllerOptions,
@@ -111,10 +167,9 @@ export async function openDocumentPictureInPictureWindow(
   // 但控制条要占掉固定高度，这里把它加回去，避免画面被压扁。
   const aspectRatio = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
   const contentWidth = 420;
-  const chromeHeight = 32;
   const pipWindow = await api.requestWindow({
     width: contentWidth,
-    height: Math.floor(contentWidth / aspectRatio) + chromeHeight,
+    height: Math.floor(contentWidth / aspectRatio) + estimatedControlsHeight,
   });
 
   const targetDocument = pipWindow.document;
@@ -180,7 +235,22 @@ export async function openDocumentPictureInPictureWindow(
   progress.setAttribute("aria-label", "播放进度");
   timeline.append(currentTimeLabel, progress, durationLabel);
 
-  controls.append(timeline);
+  /**
+   * 切集控制行。
+   *
+   * 小窗里没有主窗口那套 React 控件，换集只能在这里补：按钮是给"不知道快捷键"的用户看的，
+   * 快捷键（与小窗外的播放器同一个 `ShortcutMap`）是给不想去找按钮的用户用的，两条都要有。
+   * 标题占满剩余宽度并按行尾省略——换集后必须能看出现在播的是哪一部，否则用户只能靠画面认。
+   */
+  const navigation = targetDocument.createElement("div");
+  navigation.className = "document-pip-navigation";
+  const title = targetDocument.createElement("div");
+  title.className = "document-pip-title";
+  const previousButton = createIconButton(targetDocument, "上一集", previousEpisodeIconPaths, () => options.onPrevious());
+  const nextButton = createIconButton(targetDocument, "下一集", nextEpisodeIconPaths, () => options.onNext());
+  navigation.append(title, previousButton, nextButton);
+
+  controls.append(timeline, navigation);
   media.append(status);
   shell.append(media, controls);
   targetDocument.head.append(themeStyle);
@@ -191,6 +261,8 @@ export async function openDocumentPictureInPictureWindow(
   let progressTimer: number | null = null;
   /** React 只是"不再管"这个元素时保留的引用：窗口关掉后要把它送回主 document。 */
   let detachedVideo: HTMLVideoElement | null = null;
+  /** 上一次画到标题行里的片名：换集后拿它判断"确实换了另一部"，而不是靠 React 的 id 再来一份状态。 */
+  let renderedTitle = "";
 
   const renderTimeline = () => {
     const duration = video.duration;
@@ -203,8 +275,21 @@ export async function openDocumentPictureInPictureWindow(
       : "0";
   };
 
+  /**
+   * 切集按钮的可用状态。
+   *
+   * 与主控制条的按钮同一口径（`canPlayNext/canPlayPrevious`）：队伍末尾、单集循环、收藏队列为空
+   * 这些边界上按钮就该是灰的，而不是点下去什么都不发生。颜色由 `disabled` 走 CSS，
+   * 状态每次 `render` 都重取一遍——换集后主窗口的队列判定可能已经变了。
+   */
+  const renderNavigation = () => {
+    previousButton.disabled = !options.getHasPrevious();
+    nextButton.disabled = !options.getHasNext();
+  };
+
   const renderControls = () => {
     renderTimeline();
+    renderNavigation();
   };
 
   const setStatus = (message: string, autoHideMilliseconds: number | null = statusAutoHideMilliseconds) => {
@@ -221,6 +306,22 @@ export async function openDocumentPictureInPictureWindow(
         status.classList.remove("visible");
       }, autoHideMilliseconds);
     }
+  };
+
+  /**
+   * 主窗口的标题 / 换集控制行刷新。
+   *
+   * 标题行是换集的唯一回执：换到下一集后小窗里的画面与进度都会重来，若片名不跟着换，
+   * 用户没法确认自己到了哪一部。窗口标题（系统画中画条上那一行）用同一个值，别再取第二份。
+   * 没有可见回执就没必要闪状态字——一次 `render` 也可能只是同步状态文案。
+   */
+  const refreshTitle = (nextTitle: string) => {
+    const hasSwitched = Boolean(nextTitle) && Boolean(renderedTitle) && nextTitle !== renderedTitle;
+    renderedTitle = nextTitle;
+    title.textContent = nextTitle;
+    title.title = nextTitle;
+    pipWindow.document.title = nextTitle;
+    if (hasSwitched) setStatus(`正在播放 ${nextTitle}`);
   };
 
   const resolveVideo = () => detachedVideo ?? options.getVideo();
@@ -358,7 +459,21 @@ export async function openDocumentPictureInPictureWindow(
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || !pictureInPictureHotkeys.has(event.code)) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    /**
+     * 切集键先判：它们来自 `ShortcutMap`，键位是用户自己定的（默认 B / N），
+     * 不能在下面那张写死的按键表里再抄一遍。`shouldRunShortcutAction` 与主窗口共用——
+     * 下一集/上一集属于"按一次生效一次"，按住不放连续跳集会一次冲出去好几集。
+     */
+    const episodeNavigation = resolveEpisodeNavigationAction(event.code, options.getShortcuts());
+    if (episodeNavigation) {
+      event.preventDefault();
+      if (!shouldRunShortcutAction(episodeNavigation === "previous" ? "playPrevious" : "playNext", event)) return;
+      if (episodeNavigation === "previous") options.onPrevious();
+      else options.onNext();
+      return;
+    }
+    if (!pictureInPictureHotkeys.has(event.code)) return;
     event.preventDefault();
     if (event.repeat && (event.code === "Space" || event.code === "KeyM" || event.code === "ArrowRight" || event.code === "KeyC" || event.code === "KeyX")) return;
     if (event.code === "Space") {
@@ -455,7 +570,10 @@ export async function openDocumentPictureInPictureWindow(
     syncTheme: (theme: string) => {
       targetDocument.documentElement.dataset.theme = theme;
     },
-    render: () => renderControls(),
+    render: (state: { title: string; playingMessage: string; pausedMessage: string }) => {
+      refreshTitle(state.title);
+      renderControls();
+    },
     refresh: renderControls,
   };
 }
