@@ -118,7 +118,7 @@ type PlaylistPanelProps = {
   onClearVersionPlaylist: () => void;
   onClearRatingPlaylist: () => void;
   onCommitPlaylistPageInput: () => void;
-  onCopyPath: (video: VideoItem, localPath: string) => void;
+  onRevealInFolder: (video: VideoItem) => void;
   onDeleteVideo: (video: VideoItem) => void;
   onRenameVideo: (video: VideoItem) => void;
   onMarkVideoVersion: (video: VideoItem, role: VideoVersionRole) => void;
@@ -229,7 +229,7 @@ export function PlaylistPanel({
   onClearVersionPlaylist,
   onClearRatingPlaylist,
   onCommitPlaylistPageInput,
-  onCopyPath,
+  onRevealInFolder,
   onDeleteVideo,
   onRenameVideo,
   onMarkVideoVersion,
@@ -391,7 +391,7 @@ export function PlaylistPanel({
         visibleVideoCount={visibleVideoCount}
         createVideoTitle={createVideoTitle}
         onClearSearch={onClearVideoSearch}
-        onCopyPath={onCopyPath}
+        onRevealInFolder={onRevealInFolder}
         onDelete={onDeleteVideo}
         onRename={onRenameVideo}
         onMarkVersion={onMarkVideoVersion}

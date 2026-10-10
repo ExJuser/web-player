@@ -181,6 +181,10 @@ export type CommandRegistryContext = {
   rotateVideoClockwise: () => void;
   openCurrentVideoTags: () => void;
   openCurrentVideoRating: () => void;
+  /** 用系统文件管理器定位当前影片（侧边播放列表的「打开所在文件夹」同一动作）。 */
+  revealCurrentVideoInFolder: () => void;
+  /** 当前影片所属媒体库有没有配置本机路径：没有时命令保留并给出禁用原因。 */
+  currentVideoHasLocalPath: boolean;
   /** 复制当前影片的演员名（只在该影片恰好一位演员时可用，与顶栏演员标签同一入口）。 */
   copyCurrentVideoActorName: () => void;
   requestRenameCurrentVideo: () => void;
@@ -610,6 +614,15 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     hint: context.currentVideoActorName || undefined,
     disabledReason: videoDisabled ?? (context.currentVideoActorName ? undefined : "当前影片没有唯一的演员数据"),
     run: () => context.copyCurrentVideoActorName(),
+  });
+  add({
+    id: "player.revealInFolder",
+    title: "在文件管理器中打开当前影片所在文件夹",
+    group: "整理",
+    keywords: ["reveal", "folder", "explorer", "path", "dakai", "wenjianjia", "bendi", "本地路径"],
+    hint: context.currentVideoLabel || undefined,
+    disabledReason: videoDisabled ?? (context.currentVideoHasLocalPath ? undefined : "当前影片所属媒体库没有配置本机路径"),
+    run: () => context.revealCurrentVideoInFolder(),
   });
   add({ id: "player.rename", title: "重命名当前影片", group: "整理", keywords: ["rename", "chongmingming"], disabledReason: videoDisabled, run: () => context.requestRenameCurrentVideo() });
   add({ id: "player.delete", title: "删除当前影片", group: "整理", keywords: ["delete", "shanchu"], disabledReason: videoDisabled, run: () => context.requestDeleteCurrentVideo() });

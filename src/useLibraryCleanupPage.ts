@@ -53,6 +53,7 @@ import {
   updateCleanupTask,
 } from "./libraryCleanupTaskStore";
 import type { MediaScanTaskSnapshot } from "./mediaRootScanCache";
+import { requestRevealMediaPath } from "./mediaRevealClient";
 import { isDocumentVisible, resolvePollingDelayMs, type PollingBackoffStep } from "./pollingSchedule";
 
 type CleanupInventoryResponse = CleanupInventory;
@@ -867,14 +868,11 @@ export function useLibraryCleanupPage(options: {
   // 单条失败不打断批量，最后汇总一句；全成功也要回话——点完一片安静等于没反应。
   const revealInFolder = useCallback(async (item: { rootId: string; relativePath: string }) => {
     try {
-      const payload = await fetchLocalJson<{ absolutePath?: string; directory?: string }>("/api/media-roots/cleanup/reveal", {
-        method: "POST",
-        body: JSON.stringify({ rootId: item.rootId, relativePath: item.relativePath }),
-      });
+      const { absolutePath, directory } = await requestRevealMediaPath(item.rootId, item.relativePath);
       // 回执带上服务端实际打开的目录：文件管理器开的是"所在文件夹"而不是选中文件本身
       // （Windows 上 `/select,` 对长中文/方括号路径会跳到「文档」，见 server/fileManagerReveal.mjs），
       // 用文件路径冒充目录会让用户以为打开错了地方。
-      const openedDirectory = payload?.directory || payload?.absolutePath || "";
+      const openedDirectory = directory || absolutePath;
       onNotice(openedDirectory ? `已在文件管理器中打开所在文件夹：${openedDirectory}` : "已打开所在文件夹。", "info");
     } catch (error) {
       onNotice(error instanceof Error ? error.message : "打开所在文件夹失败。", "warning");

@@ -15,6 +15,7 @@ const resultPanelSource = await readFile(new URL("../src/LibraryCleanupResultPan
 const apiSource = await readFile(new URL("../server/playerDataApiPlugin.mjs", import.meta.url), "utf8");
 const serverSource = await readFile(new URL("../server/libraryCleanup.mjs", import.meta.url), "utf8");
 const revealSource = await readFile(new URL("../server/fileManagerReveal.mjs", import.meta.url), "utf8");
+const revealClientSource = await readFile(new URL("../src/mediaRevealClient.ts", import.meta.url), "utf8");
 const cleanupStyles = await readFile(new URL("../src/styles/features/library-cleanup.css", import.meta.url), "utf8");
 const registrySource = await readFile(new URL("../src/commandRegistry.ts", import.meta.url), "utf8");
 
@@ -129,7 +130,11 @@ test("复制路径的结果用右下角全局提示条回话", () => {
 
 test("「打开所在文件夹」走服务端拉起文件管理器，不让用户自己复制粘贴", () => {
   // 路径只有服务端拼得出来（browser 源媒体库的本机路径在服务端），所以必须走后端接口。
-  assert.match(pageSource, /"\/api\/media-roots\/cleanup\/reveal"/);
+  // 接口形状收在 mediaRevealClient 一份里（播放器侧边播放列表的同一动作也走它），页面只调函数。
+  assert.match(revealClientSource, /"\/api\/media-roots\/cleanup\/reveal"/);
+  assert.match(revealClientSource, /body: JSON\.stringify\(\{ rootId, relativePath \}\)/);
+  assert.match(pageSource, /await requestRevealMediaPath\(item\.rootId, item\.relativePath\)/);
+  assert.doesNotMatch(pageSource, /"\/api\/media-roots\/cleanup\/reveal"/, "接口路径不该在页面里再写一份");
   assert.match(pageSource, /已在文件管理器中打开所在文件夹：\$\{openedDirectory\}/);
   // 失败也要用提示条说清楚，不能只成功时回话。
   assert.match(pageSource, /error instanceof Error \? error\.message : "打开所在文件夹失败。"/);

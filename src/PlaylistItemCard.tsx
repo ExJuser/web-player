@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronDown, Copy, FilePenLine, Film, Heart, MoreHorizontal, Play, RotateCcw, Scissors, Star, Tags, Trash2, Wrench } from "lucide-react";
+import { CheckCircle2, ChevronDown, FilePenLine, Film, FolderOpen, Heart, MoreHorizontal, Play, RotateCcw, Scissors, Star, Tags, Trash2, Wrench } from "lucide-react";
 import { memo, useCallback, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
@@ -30,7 +30,7 @@ type PlaylistItemCardProps = {
   title: string;
   video: VideoItem;
   localPath?: string | null;
-  onCopyPath: (video: VideoItem, localPath: string) => void;
+  onRevealInFolder: (video: VideoItem) => void;
   onDelete: (video: VideoItem) => void;
   onRename: (video: VideoItem) => void;
   onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
@@ -66,7 +66,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   title,
   video,
   localPath,
-  onCopyPath,
+  onRevealInFolder,
   onDelete,
   onRename,
   onMarkVersion,
@@ -237,8 +237,13 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
               <button type="button" onClick={() => onOpenTagEditor(video)}>
                 <Tags size={15} />编辑标签 / 演员
               </button>
-              <button type="button" onClick={() => localPath && onCopyPath(video, localPath)} disabled={!localPath} title={localPath ? "复制完整磁盘路径" : "该影片未配置可用的本机路径"}>
-                <Copy size={15} />复制完整路径
+              <button
+                type="button"
+                onClick={() => onRevealInFolder(video)}
+                disabled={!localPath}
+                title={localPath ? `在文件管理器中打开所在文件夹：${localPath}` : "这个媒体库没有配置本机路径，无法定位磁盘文件"}
+              >
+                <FolderOpen size={15} />打开所在文件夹
               </button>
             </div>
             <div className="episode-action-group danger">

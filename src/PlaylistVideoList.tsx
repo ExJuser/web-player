@@ -47,7 +47,7 @@ type PlaylistVideoListProps = {
   videoActorTags: Record<string, string[]>;
   visibleVideoCount: number;
   createVideoTitle: (video: VideoItem) => string;
-  onCopyPath: (video: VideoItem, localPath: string) => void;
+  onRevealInFolder: (video: VideoItem) => void;
   onDelete: (video: VideoItem) => void;
   onRename: (video: VideoItem) => void;
   onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
@@ -91,7 +91,7 @@ export function PlaylistVideoList({
   videoActorTags,
   visibleVideoCount,
   createVideoTitle,
-  onCopyPath,
+  onRevealInFolder,
   onDelete,
   onRename,
   onMarkVersion,
@@ -196,7 +196,7 @@ export function PlaylistVideoList({
             title={createVideoTitle(video)}
             video={video}
             localPath={localPath}
-            onCopyPath={onCopyPath}
+            onRevealInFolder={onRevealInFolder}
             onDelete={onDelete}
             onRename={onRename}
             onMarkVersion={onMarkVersion}

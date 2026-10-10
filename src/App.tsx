@@ -246,7 +246,8 @@ import {
   usePlaybackPlaying,
   usePlaybackRuntime,
 } from "./playbackRuntime";
-import { fallbackMediaRootLabelForVideo } from "./mediaPathUtils";
+import { fallbackMediaRootLabelForVideo, localRootPathForMediaRoot } from "./mediaPathUtils";
+import { requestRevealMediaPath } from "./mediaRevealClient";
 import {
   createGlobalVideoId,
   createLibraryMetadata,
@@ -4248,7 +4249,9 @@ export default function App() {
   const mediaRootLocalPathByRootId = useMemo(() => {
     const map = new Map<string, string>();
     for (const root of localConfig?.mediaRoots ?? []) {
-      if (root.id && root.localPath) map.set(root.id, root.localPath);
+      // 本机路径口径只有一份（browser 源取 localPath、local 源取 path）：见 mediaPathUtils.ts。
+      const localPath = localRootPathForMediaRoot(root);
+      if (root.id && localPath) map.set(root.id, localPath);
     }
     return map;
   }, [localConfig]);
@@ -4258,12 +4261,21 @@ export default function App() {
     setIsTagDialogOpen(true);
   }, []);
 
-  const copyVideoLocalPath = useCallback(async (video: VideoItem, localPath: string) => {
+  // 侧边播放列表的「打开所在文件夹」：路径由服务端拼（browser 源媒体库的本机路径在服务端），
+  // 再按平台拉起系统文件管理器。回执说清**实际打开的目录**，别拿文件路径冒充目录。
+  const revealVideoInFolder = useCallback(async (video: VideoItem) => {
+    if (!video.mediaRootId) {
+      setMessage(`《${video.name}》没有关联媒体库，无法定位本地路径。`, "warning");
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(localPath);
-      setMessage(`已复制《${video.name}》的完整路径：${localPath}`);
-    } catch {
-      setMessage("复制路径失败，请检查浏览器剪贴板权限。", "warning");
+      const { absolutePath, directory } = await requestRevealMediaPath(video.mediaRootId, video.relativePath);
+      const openedDirectory = directory || absolutePath;
+      setMessage(openedDirectory
+        ? `已在文件管理器中打开《${video.name}》所在文件夹：${openedDirectory}`
+        : `已打开《${video.name}》所在文件夹。`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "打开所在文件夹失败。", "warning");
     }
   }, [setMessage]);
 
@@ -8371,6 +8383,8 @@ export default function App() {
     rotateVideoClockwise,
     openCurrentVideoTags: () => { if (currentVideo) openTagEditorFor(currentVideo); },
     openCurrentVideoRating: () => { if (currentVideo) openVideoRatingDialog(currentVideo); },
+    revealCurrentVideoInFolder: () => { if (currentVideo) void revealVideoInFolder(currentVideo); },
+    currentVideoHasLocalPath: Boolean(currentVideo?.mediaRootId && mediaRootLocalPathByRootId.has(currentVideo.mediaRootId)),
     copyCurrentVideoActorName: () => { void copyCurrentVideoActorName(); },
     requestRenameCurrentVideo: () => { if (currentVideo) requestRenameVideo(currentVideo); },
     requestDeleteCurrentVideo: () => { if (currentVideo) requestDeleteVideo(currentVideo); },
@@ -9427,7 +9441,7 @@ export default function App() {
           onFavoriteToggle={toggleFavorite}
           onOpenRating={openVideoRatingDialog}
           onOpenTagEditor={openTagEditorFor}
-          onCopyPath={copyVideoLocalPath}
+          onRevealInFolder={(video) => { void revealVideoInFolder(video); }}
           onPageInputChange={setPlaylistPageInput}
           onPageSizeChange={updatePlaylistPageSize}
           onRequestPage={(page) => {

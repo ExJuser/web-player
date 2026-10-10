@@ -8,6 +8,7 @@ import {
 
 import { fetchLocalJson as fetchJson } from "./localApiClient";
 import { normalizeClientLocalConfig } from "./localConfigClient";
+import { localRootPathForMediaRoot } from "./mediaPathUtils";
 import type { MediaRootEditDialog } from "./appTypes";
 import type {
   LocalConfig,
@@ -24,7 +25,8 @@ type UseMediaRootEditDialogParams = {
 };
 
 function serverPathForRoot(root: LocalMediaRoot) {
-  return root.source === "browser" ? root.localPath ?? "" : root.path;
+  // 本机路径口径只有一份（browser 源取 localPath、local 源取 path）：见 mediaPathUtils.ts。
+  return localRootPathForMediaRoot(root) ?? "";
 }
 
 export function useMediaRootEditDialog({
