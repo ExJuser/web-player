@@ -29,6 +29,7 @@
   --document-pip-glass-strong: rgba(12, 14, 18, 0.86); /* token-lint-allow */
   --document-pip-on-glass: #f4f7fb; /* token-lint-allow */
   --document-pip-on-glass-muted: rgba(244, 247, 251, 0.68); /* token-lint-allow */
+  position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   width: 100%;
@@ -163,6 +164,12 @@
 }
 
 .document-pip-shell.is-minimized .document-pip-compact {
+  /*
+   * 不跟随 grid 轨道宽度：轨道按内容 max-content 撑开时，右侧还原按钮会被推到窗口外
+   *（实测截图里按钮只露出一半）。绝对定位到 shell 的完整内容区，宽度始终等于窗口。
+   */
+  position: absolute;
+  inset: 0;
   display: flex;
 }
 

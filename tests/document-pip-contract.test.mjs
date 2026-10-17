@@ -190,7 +190,9 @@ test("小窗支持收成置顶细条且不打断播放", () => {
   assert.match(appSource, /isMinimized: isDocumentPictureInPictureMinimized/);
   // 细条样式必须只作用于小窗的 document，且隐藏画面而不是停掉媒体。
   assert.match(pipStylesSource, /\.document-pip-shell\.is-minimized \.document-pip-media,/);
-  assert.match(pipStylesSource, /\.document-pip-shell\.is-minimized \.document-pip-compact \{/);
+  // 细条不能跟着 grid 轨道按内容撑宽：否则右侧还原按钮会跑到窗口外（截图里只剩一半）。
+  assert.match(pipStylesSource, /\.document-pip-shell \{[\s\S]*?position: relative;/);
+  assert.match(pipStylesSource, /\.document-pip-shell\.is-minimized \.document-pip-compact \{[\s\S]*?position: absolute;[\s\S]*?inset: 0;/);
   assert.match(pipStylesSource, /\.document-pip-compact-title \{/);
   // 状态字（已最小化 · 播放中）不能贴着窗口右缘被裁掉：留右边距并允许省略。
   assert.match(pipStylesSource, /\.document-pip-compact-state \{[\s\S]*?margin-right: var\(--space-2\);[\s\S]*?text-overflow: ellipsis;/);
