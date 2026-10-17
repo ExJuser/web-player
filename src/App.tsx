@@ -260,6 +260,8 @@ import {
 } from "./playerLibraryUtils";
 import { extractFilenameAvid, inferSeriesTitle, scopedSeriesKeyForVideo } from "./playerSeriesUtils";
 import { describeDownloadLibraryMatch } from "./mediaDownloadNotice";
+import { resolveDownloadCompletionVideos } from "./mediaDownloadCompletion.mjs";
+import type { MediaDownloadItem } from "./mediaDownloadTypes";
 import {
   clamp,
   formatShortcutKey,
@@ -678,6 +680,8 @@ export default function App() {
   const playlistRef = useRef<HTMLDivElement | null>(null);
   const currentVideoIdRef = useRef<string | null>(null);
   const selectVideoRef = useRef<(videoId: string) => void>(() => undefined);
+  /** 下载完成通知里的「立即播放」：按普通打开处理，不继承当前筛选/版本/重复片单。 */
+  const openDownloadedVideoRef = useRef<(videoId: string) => void>(() => undefined);
   const saveTimerRef = useRef<number | null>(null);
   const seekTimerRef = useRef<number | null>(null);
   const pendingSeekTimeRef = useRef<number | null>(null);
@@ -4026,6 +4030,35 @@ export default function App() {
     }
   }, [applyPlayerDataStore, importLegacyStoreForScannedRoot]);
 
+  /**
+   * 下载完成：先强制刷新媒体库，再把"刚消失的下载条目"映射成刷新后的影片。
+   *
+   * 不能只凭「条目消失」就提示完成——用户在迅雷里删任务也会让条目消失。
+   * 这里同时看条目最后状态和影片是不是本轮新出现：切到后台期间完成、回来时
+   * 条目直接从 downloading 消失的情况也能识别。
+   */
+  const handleDownloadItemsRemoved = useCallback(async (removedItems: MediaDownloadItem[]) => {
+    const previousVideos = videosRef.current;
+    await loadGlobalMediaLibrary();
+    if (!removedItems.length) return;
+    const importedVideos = resolveDownloadCompletionVideos({
+      removedItems,
+      previousVideos,
+      nextVideos: videosRef.current,
+    });
+    const first = importedVideos[0];
+    if (!first) return;
+    const extra = importedVideos.length > 1 ? `（另有 ${importedVideos.length - 1} 部）` : "";
+    notify(
+      isPrivacyMode ? `下载完成，已加入媒体库${extra}` : `下载完成：${first.name}${extra}`,
+      "info",
+      {
+        label: "立即播放",
+        run: () => { openDownloadedVideoRef.current(first.id); },
+      },
+    );
+  }, [isPrivacyMode, loadGlobalMediaLibrary, notify]);
+
   const mediaDownloadRoots = useMemo(
     () => (localConfig?.mediaRoots ?? []).filter((root) => supportsServerFileAccess(root)),
     [localConfig?.mediaRoots],
@@ -4034,7 +4067,7 @@ export default function App() {
     enabled: Boolean(localConfig),
     mediaRoots: mediaDownloadRoots,
     fetchJson,
-    onItemsCompleted: loadGlobalMediaLibrary,
+    onItemsRemoved: handleDownloadItemsRemoved,
     // 迅雷里刚建立的任务如果库里已经有同名影片，只在它第一次出现时提示一次：
     // 用户下载时不会先来应用里查，这条提示是他唯一能在下完之前取消迅雷任务的机会。
     // 提示条只放得下一句话，多条命中时其余只报条数，完整内容在后台任务卡片那一行。
@@ -4643,6 +4676,7 @@ export default function App() {
         selectVideo(videoId);
       }
     };
+    openDownloadedVideoRef.current = (videoId) => { selectVideo(videoId); };
   }, [isDuplicatePlaylistActive, isRatingPlaylistActive, isVideoSearchActive, isVersionPlaylistActive, selectVideo]);
 
   const openVideoSearchResult = useCallback((videoId: string) => {

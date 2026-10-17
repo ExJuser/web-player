@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { selectRemovedDownloadItems } from "./mediaDownloadCompletion.mjs";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { MediaDownloadItem, MediaDownloadsResponse } from "./mediaDownloadTypes";
 
@@ -9,7 +10,12 @@ type UseMediaDownloadMonitorArgs = {
   enabled: boolean;
   mediaRoots: LocalMediaRoot[];
   fetchJson: <T>(url: string, init?: RequestInit) => Promise<T>;
-  onItemsCompleted?: () => void | Promise<void>;
+  /**
+   * 有下载条目从列表里消失时调用（参数是全部消失条目，不只是完成态）。
+   * 调用方需要结合刷新后的媒体库判断是不是真的下载完成：用户在迅雷里删任务
+   * 也会让条目消失，不能只看"消失了"就提示下载完成。
+   */
+  onItemsRemoved?: (removedItems: MediaDownloadItem[]) => void | Promise<void>;
   /**
    * 本轮轮询里**首次出现**、且服务端判定"库里已经有同名影片"的下载条目。
    *
@@ -45,7 +51,7 @@ export function useMediaDownloadMonitor({
   enabled,
   mediaRoots,
   fetchJson,
-  onItemsCompleted,
+  onItemsRemoved,
   onNewDownloadMatches,
 }: UseMediaDownloadMonitorArgs): UseMediaDownloadMonitorResult {
   const [downloads, setDownloads] = useState<MediaDownloadItem[]>([]);
@@ -59,10 +65,10 @@ export function useMediaDownloadMonitor({
   const previousItemIdsRef = useRef<Set<string> | null>(null);
   const refreshRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const fetchJsonRef = useRef(fetchJson);
-  const onItemsCompletedRef = useRef(onItemsCompleted);
+  const onItemsRemovedRef = useRef(onItemsRemoved);
   const onNewDownloadMatchesRef = useRef(onNewDownloadMatches);
   fetchJsonRef.current = fetchJson;
-  onItemsCompletedRef.current = onItemsCompleted;
+  onItemsRemovedRef.current = onItemsRemoved;
   onNewDownloadMatchesRef.current = onNewDownloadMatches;
 
   const rootIdsKey = useMemo(
@@ -112,9 +118,10 @@ export function useMediaDownloadMonitor({
           : [];
       const previousItemIds = readError ? null : previousItemIdsRef.current;
       const nextItemIds = new Set(nextItems.map((item) => item.id));
-      const hasCompletedItems = Boolean(
-        previousItemIds && Array.from(previousItemIds).some((id) => !nextItemIds.has(id)),
-      );
+      const previousItems = downloadsRef.current;
+      const removedItems = !readError && previousItemIds
+        ? selectRemovedDownloadItems(previousItems, nextItems)
+        : [];
       const newLibraryMatches = !readError && previousItemIds
         ? nextItems.filter((item) => item.libraryMatch && !previousItemIds.has(item.id))
         : [];
@@ -126,7 +133,7 @@ export function useMediaDownloadMonitor({
       if (!readError) setLastUpdatedAt(Number.isFinite(payload.updatedAt) ? payload.updatedAt : Date.now());
       setMonitorStatus(payload.available ? "ready" : readError ? "error" : "unavailable");
       if (newLibraryMatches.length) onNewDownloadMatchesRef.current?.(newLibraryMatches);
-      if (!readError && hasCompletedItems) await onItemsCompletedRef.current?.();
+      if (!readError && removedItems.length) await onItemsRemovedRef.current?.(removedItems);
       if (runId !== runIdRef.current || controller.signal.aborted) return;
 
       const delay = readError
