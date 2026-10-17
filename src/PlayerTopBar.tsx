@@ -1,4 +1,4 @@
-import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Magnet, Radio } from "lucide-react";
+import { ChevronDown, Clapperboard, ClipboardCheck, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Magnet, Radio } from "lucide-react";
 import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
@@ -76,6 +76,8 @@ type PlayerTopBarProps = {
   isScanning: boolean;
   /** 正在读取剪贴板或拉起迅雷：顶栏按钮与命令总线共用这个状态。 */
   isThunderLaunching: boolean;
+  /** 正在读取剪贴板核对番号：顶栏按钮与命令总线共用这个状态。 */
+  isAvidCheckRunning: boolean;
   /** 顶栏要显示的信息（元数据行 / 兜底标题 / 兼容提示 / 片单标题）打包。 */
   info: PlayerTopBarInfoProps;
   playlistThumbnailStore: PlaylistThumbnailStore;
@@ -86,6 +88,8 @@ type PlayerTopBarProps = {
   onAddMediaLibrary: () => void;
   /** 读取剪贴板里的磁力链接并用迅雷下载（弹窗/直拉由控制器决定）。 */
   onOpenThunderDownload: () => void;
+  /** 读取剪贴板里的番号并核对是否已在媒体库。 */
+  onOpenAvidCheck: () => void;
   onThumbnailError: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
   onCopyCurrentVideoActorName: () => void;
@@ -107,6 +111,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     isPrivacyMode,
     isScanning,
     isThunderLaunching,
+    isAvidCheckRunning,
     info,
     playlistThumbnailStore,
     theme,
@@ -114,6 +119,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     versions,
     onAddMediaLibrary,
     onOpenThunderDownload,
+    onOpenAvidCheck,
     onThumbnailError,
     onCopyCurrentVideoAvid,
     onCopyCurrentVideoActorName,
@@ -333,6 +339,17 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
       <div className="top-actions" aria-label="管理与外观工具">
         <div className="top-management-tools" aria-label="媒体库与任务">
           <BackgroundTasksEntry backgroundTasks={backgroundTasks} />
+          <button
+            className="secondary-button top-avid-check-button"
+            type="button"
+            onClick={onOpenAvidCheck}
+            disabled={isAvidCheckRunning}
+            title="读取剪贴板里的番号，核对是否已经在媒体库"
+            aria-label="从剪贴板核对番号是否已在媒体库"
+          >
+            <ClipboardCheck size={17} className={isAvidCheckRunning ? "spin-icon" : undefined} />
+            {isAvidCheckRunning ? "核对中" : "番号核对"}
+          </button>
           <button
             className="secondary-button top-thunder-button"
             type="button"

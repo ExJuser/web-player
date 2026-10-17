@@ -3,12 +3,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const read = (relativePath) => readFile(new URL(`../${relativePath}`, import.meta.url), "utf8");
-const [appSource, topBarSource, registrySource, apiSource, clientSource, controllerSource, dialogSource] = await Promise.all([
+const [appSource, topBarSource, registrySource, apiSource, clientSource, clipboardSource, controllerSource, dialogSource] = await Promise.all([
   read("src/App.tsx"),
   read("src/PlayerTopBar.tsx"),
   read("src/commandRegistry.ts"),
   read("server/playerDataApiPlugin.mjs"),
   read("src/thunderMagnetClient.ts"),
+  read("src/clipboardText.ts"),
   read("src/useThunderMagnetController.ts"),
   read("src/ThunderMagnetDialog.tsx"),
 ]);
@@ -25,7 +26,8 @@ test("顶栏入口、控制器与命令总线共用同一个拉起动作", () =>
 });
 
 test("剪贴板只在页面侧读取，服务端只接收选中的链接", () => {
-  assert.match(clientSource, /navigator\.clipboard/);
+  assert.match(clipboardSource, /navigator\.clipboard/);
+  assert.match(clientSource, /readClipboardText/);
   assert.match(clientSource, /\/api\/thunder\/magnet\/open/);
   assert.match(apiSource, /\/api\/thunder\/magnet\/open/);
   assert.match(apiSource, /openThunderMagnets\(\{ links \}\)/);

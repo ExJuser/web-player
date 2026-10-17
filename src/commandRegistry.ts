@@ -224,6 +224,10 @@ export type CommandRegistryContext = {
   openThunderMagnet: () => void;
   /** 正在读取剪贴板/拉起迅雷：命令不可用，避免重复点出多次外部启动。 */
   isThunderLaunching: boolean;
+  /** 读取剪贴板里的番号并核对是否已在媒体库（顶栏按钮与命令总线共用同一个入口）。 */
+  openAvidCheck: () => void;
+  /** 正在读取剪贴板核对番号：命令不可用，避免重复弹窗。 */
+  isAvidCheckRunning: boolean;
   runDuplicateVideoDetection: () => void;
   openRandomPhotoAlbum: () => void;
   movePhoto: (delta: number) => void;
@@ -851,6 +855,14 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     keywords: ["thunder", "xunlei", "magnet", "cilian", "xl", "磁力", "磁力链接", "下载", "迅雷"],
     disabledReason: context.isThunderLaunching ? "正在读取剪贴板或拉起迅雷" : undefined,
     run: () => context.openThunderMagnet(),
+  });
+  add({
+    id: "system.avidCheck",
+    title: "核对剪贴板番号是否已在媒体库",
+    group: "媒体库",
+    keywords: ["avid", "fanhao", "番号", "核对", "hejiao", "查重", "chazhong", "clipboard", "jianqieban", "剪贴板", "下载过"],
+    disabledReason: context.isAvidCheckRunning ? "正在读取剪贴板" : undefined,
+    run: () => context.openAvidCheck(),
   });
   add({
     id: "system.scan.cancel",

@@ -151,6 +151,8 @@ function createHarness(overrides = {}) {
     requestAddMediaLibrary: record("requestAddMediaLibrary"),
     openThunderMagnet: record("openThunderMagnet"),
     isThunderLaunching: false,
+    openAvidCheck: record("openAvidCheck"),
+    isAvidCheckRunning: false,
     runDuplicateVideoDetection: record("runDuplicateVideoDetection"),
     openRandomPhotoAlbum: record("openRandomPhotoAlbum"),
     movePhoto: record("movePhoto"),
@@ -376,6 +378,13 @@ test("capability guards explain why a command is unavailable", () => {
   const thunderInvocation = createHarness();
   thunderInvocation.run("system.thunderMagnet");
   assert.equal(thunderInvocation.calls.some(([name]) => name === "openThunderMagnet"), true);
+  // 番号核对：空状态可用；读剪贴板期间保留条目但给禁用原因。
+  assert.equal(byId.get("system.avidCheck").disabledReason, undefined);
+  const avidBusy = new Map(createAppCommands(createHarness({ isAvidCheckRunning: true }).context).map((command) => [command.id, command]));
+  assert.match(avidBusy.get("system.avidCheck").disabledReason, /正在读取剪贴板/);
+  const avidInvocation = createHarness();
+  avidInvocation.run("system.avidCheck");
+  assert.equal(avidInvocation.calls.some(([name]) => name === "openAvidCheck"), true);
   // 媒体模式概念已移除：不再有切换追番 / 特殊模式的命令。
   assert.equal(byId.get("library.mode.anime"), undefined);
   assert.equal(byId.get("library.mode.special"), undefined);

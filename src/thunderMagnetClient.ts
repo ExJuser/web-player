@@ -1,3 +1,4 @@
+import { readClipboardText } from "./clipboardText";
 import { fetchLocalJson } from "./localApiClient";
 
 export type ThunderMagnetLaunchedItem = {
@@ -22,15 +23,7 @@ export type ThunderMagnetLaunchSummary = {
  * 浏览器拒绝/不支持时抛错，由控制器打开手动粘贴弹窗，给用户一条可走的路。
  */
 export async function readClipboardTextForMagnet(): Promise<string> {
-  const clipboard = typeof navigator === "undefined" ? null : navigator.clipboard;
-  if (!clipboard?.readText) {
-    throw new Error("这个浏览器不支持读取剪贴板。请把磁力链接粘贴到下面的输入框。");
-  }
-  try {
-    return await clipboard.readText();
-  } catch {
-    throw new Error("浏览器不允许读取剪贴板。请允许本站读取剪贴板，或把磁力链接粘贴到下面的输入框。");
-  }
+  return readClipboardText("请把磁力链接粘贴到下面的输入框。");
 }
 
 export async function requestLaunchThunderMagnets(links: string[]): Promise<ThunderMagnetLaunchSummary> {

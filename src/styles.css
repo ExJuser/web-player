@@ -606,7 +606,8 @@ button {
   max-width: 190px;
 }
 
-.top-management-tools .top-thunder-button {
+.top-management-tools .top-thunder-button,
+.top-management-tools .top-avid-check-button {
   min-width: 0;
 }
 
@@ -12253,7 +12254,8 @@ button {
 .media-root-edit-dialog,
 .high-energy-tag-dialog,
 .compatible-media-dialog,
-.thunder-magnet-dialog {
+.thunder-magnet-dialog,
+.avid-check-dialog {
   position: relative;
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
@@ -12381,6 +12383,271 @@ button {
   color: #8e97a5;
   font-size: 12px;
   line-height: 1.5;
+}
+
+.avid-check-dialog {
+  width: min(700px, 100%);
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+}
+
+.avid-check-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  grid-column: 1 / -1;
+}
+
+.avid-check-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid #303743;
+  border-radius: 999px;
+  background: #20252d;
+  color: #aab1bd;
+  font-size: 12px;
+}
+
+.avid-check-stat strong {
+  color: #f5f7fb;
+  font-family: var(--font-data);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.avid-check-stat.is-found strong {
+  color: #5bd6a2;
+}
+
+.avid-check-stat.is-missing strong {
+  color: #ffd68a;
+}
+
+.avid-check-stat.is-unrecognized strong {
+  color: #ff9b9b;
+}
+
+.avid-check-stat.is-muted {
+  background: transparent;
+  border-color: transparent;
+  color: #8e97a5;
+}
+
+.avid-check-section {
+  display: grid;
+  gap: 8px;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.avid-check-section h3 {
+  margin: 0;
+  color: #dce2ec;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.avid-check-found-list {
+  display: grid;
+  gap: 8px;
+}
+
+.avid-check-entry {
+  overflow: hidden;
+  border: 1px solid #303743;
+  border-radius: 6px;
+  background: #20252d;
+}
+
+.avid-check-entry > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-bottom: 1px solid #303743;
+  background: #181c22;
+}
+
+.avid-check-entry > header strong {
+  color: #f5f7fb;
+  font-family: var(--font-data);
+  font-size: 13px;
+}
+
+.avid-check-entry > header span {
+  color: #8e97a5;
+  font-size: 12px;
+}
+
+.avid-check-match-list {
+  display: grid;
+}
+
+.avid-check-match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 0;
+  border-top: 1px solid #2a303a;
+  background: transparent;
+  color: #dce2ec;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.avid-check-match:first-child {
+  border-top: 0;
+}
+
+.avid-check-match:hover,
+.avid-check-match:focus-visible {
+  background: #2a303a;
+}
+
+.avid-check-match-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.avid-check-match-name,
+.avid-check-match-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avid-check-match-name {
+  color: #f5f7fb;
+  font-size: 13px;
+}
+
+.avid-check-match-meta {
+  color: #8e97a5;
+  font-size: 11px;
+}
+
+.avid-check-match svg {
+  color: #8e97a5;
+}
+
+.avid-check-missing-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.avid-check-chip {
+  padding: 4px 8px;
+  border: 1px solid rgba(243, 184, 71, 0.35);
+  border-radius: 999px;
+  background: rgba(243, 184, 71, 0.1);
+  color: #ffd68a;
+  font-family: var(--font-data);
+  font-size: 12px;
+}
+
+.avid-check-unrecognized {
+  display: grid;
+  gap: 6px;
+  grid-column: 1 / -1;
+}
+
+.avid-check-unrecognized summary {
+  color: #ff9b9b;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.avid-check-unrecognized p {
+  margin: 0;
+  color: #8e97a5;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.avid-check-unrecognized-list {
+  display: grid;
+  gap: 4px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.avid-check-unrecognized-list code {
+  overflow: hidden;
+  color: #8e97a5;
+  font-family: var(--font-data);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avid-check-warning {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #ffd68a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.avid-check-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #8e97a5;
+  font-size: 13px;
+}
+
+.avid-check-field {
+  display: grid;
+  gap: 8px;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.avid-check-field > span {
+  color: #dce2ec;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.avid-check-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 120px;
+  padding: 10px 11px;
+  border: 1px solid #46505e;
+  border-radius: 6px;
+  background: #101318;
+  color: #f2f5f8;
+  font-family: var(--font-data);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
+.avid-check-hint {
+  grid-column: 1 / -1;
+  margin: -4px 0 0;
+  color: #8e97a5;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.avid-check-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  grid-column: 1 / -1;
 }
 
 .dialog-text-input {
@@ -15017,6 +15284,7 @@ button {
 .app-shell.theme-light .media-root-edit-dialog,
 .app-shell.theme-light .high-energy-tag-dialog,
 .app-shell.theme-light .thunder-magnet-dialog,
+.app-shell.theme-light .avid-check-dialog,
 .app-shell.theme-light .shortcut-dialog,
 .app-shell.theme-light .embedded-subtitle-dialog,
 .app-shell.theme-light .cache-status-dialog,
@@ -16775,6 +17043,7 @@ button {
 :root[data-theme="light"] .high-energy-tag-dialog,
 :root[data-theme="light"] .compatible-media-dialog,
 :root[data-theme="light"] .thunder-magnet-dialog,
+:root[data-theme="light"] .avid-check-dialog,
 :root[data-theme="light"] .shortcut-dialog,
 :root[data-theme="light"] .embedded-subtitle-dialog,
 :root[data-theme="light"] .cache-status-dialog,
@@ -16823,6 +17092,114 @@ button {
   background: #ffffff;
   color: #172033;
 }
+
+.app-shell.theme-light .avid-check-stat,
+:root[data-theme="light"] .avid-check-stat {
+  border-color: #d7e0ea;
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.app-shell.theme-light .avid-check-stat strong,
+:root[data-theme="light"] .avid-check-stat strong {
+  color: #172033;
+}
+
+.app-shell.theme-light .avid-check-stat.is-found strong,
+:root[data-theme="light"] .avid-check-stat.is-found strong {
+  color: #0f766e;
+}
+
+.app-shell.theme-light .avid-check-stat.is-missing strong,
+:root[data-theme="light"] .avid-check-stat.is-missing strong {
+  color: #b45309;
+}
+
+.app-shell.theme-light .avid-check-stat.is-unrecognized strong,
+:root[data-theme="light"] .avid-check-stat.is-unrecognized strong {
+  color: #b91c1c;
+}
+
+.app-shell.theme-light .avid-check-stat.is-muted,
+:root[data-theme="light"] .avid-check-stat.is-muted {
+  color: #64748b;
+}
+
+.app-shell.theme-light .avid-check-section h3,
+:root[data-theme="light"] .avid-check-section h3,
+.app-shell.theme-light .avid-check-entry > header strong,
+:root[data-theme="light"] .avid-check-entry > header strong,
+.app-shell.theme-light .avid-check-match-name,
+:root[data-theme="light"] .avid-check-match-name,
+.app-shell.theme-light .avid-check-field > span,
+:root[data-theme="light"] .avid-check-field > span {
+  color: #172033;
+}
+
+.app-shell.theme-light .avid-check-entry,
+:root[data-theme="light"] .avid-check-entry {
+  border-color: #d7e0ea;
+  background: #f8fafc;
+}
+
+.app-shell.theme-light .avid-check-entry > header,
+:root[data-theme="light"] .avid-check-entry > header {
+  border-bottom-color: #d7e0ea;
+  background: #ffffff;
+}
+
+.app-shell.theme-light .avid-check-entry > header span,
+:root[data-theme="light"] .avid-check-entry > header span,
+.app-shell.theme-light .avid-check-match-meta,
+:root[data-theme="light"] .avid-check-match-meta,
+.app-shell.theme-light .avid-check-empty,
+:root[data-theme="light"] .avid-check-empty,
+.app-shell.theme-light .avid-check-hint,
+:root[data-theme="light"] .avid-check-hint,
+.app-shell.theme-light .avid-check-unrecognized p,
+:root[data-theme="light"] .avid-check-unrecognized p,
+.app-shell.theme-light .avid-check-unrecognized-list code,
+:root[data-theme="light"] .avid-check-unrecognized-list code {
+  color: #64748b;
+}
+
+.app-shell.theme-light .avid-check-match,
+:root[data-theme="light"] .avid-check-match {
+  border-top-color: #e2e8f0;
+  color: #172033;
+}
+
+.app-shell.theme-light .avid-check-match:hover,
+.app-shell.theme-light .avid-check-match:focus-visible,
+:root[data-theme="light"] .avid-check-match:hover,
+:root[data-theme="light"] .avid-check-match:focus-visible {
+  background: #eef4f8;
+}
+
+.app-shell.theme-light .avid-check-chip,
+:root[data-theme="light"] .avid-check-chip {
+  border-color: rgba(180, 83, 9, 0.3);
+  background: rgba(245, 158, 11, 0.08);
+  color: #b45309;
+}
+
+.app-shell.theme-light .avid-check-unrecognized summary,
+:root[data-theme="light"] .avid-check-unrecognized summary {
+  color: #b91c1c;
+}
+
+.app-shell.theme-light .avid-check-warning,
+:root[data-theme="light"] .avid-check-warning {
+  color: #b45309;
+}
+
+.app-shell.theme-light .avid-check-field textarea,
+:root[data-theme="light"] .avid-check-field textarea {
+  border-color: #d7e0ea;
+  background: #ffffff;
+  color: #172033;
+}
+
 
 :root[data-theme="light"] .media-root-edit-dialog .media-root-label-field {
   color: #172033;

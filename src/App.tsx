@@ -473,6 +473,8 @@ import { revokeObjectUrl, revokeObjectUrls } from "./appResourceCleanup";
 import { createPrimaryHomeLabels, formatSpecialInsightVideoMetric } from "./appViewModel";
 import { createUploadedActorCoverBlob } from "./actorCoverImage";
 import { AiSubtitleDialog, type AiSubtitleTab } from "./AiSubtitleDialog";
+import { AvidCheckDialog } from "./AvidCheckDialog";
+import { useAvidCheckController } from "./useAvidCheckController";
 import {
   type CompatibleMediaConfirmState,
   type CompatibleMediaDeleteConfirmState,
@@ -4650,6 +4652,16 @@ export default function App() {
     selectVideo(videoId, { preservePlaylistContext: true });
   }, [currentVideoId, isHomeViewVisible, rememberVideoSearchQuery, selectVideo, videoSearchQuery]);
 
+  // 番号核对命中后直接进播放器：与搜索结果同口径，保留当前播放列表上下文。
+  const openAvidCheckVideo = useCallback((videoId: string) => {
+    selectVideo(videoId, { preservePlaylistContext: true });
+  }, [selectVideo]);
+  const avidCheck = useAvidCheckController({
+    videos: libraryVideos,
+    setMessage,
+    openVideo: openAvidCheckVideo,
+  });
+
   const selectVideoVersion = useCallback((videoId: string) => {
     selectVideo(videoId, { keepVersionPlaylist: isVersionPlaylistActive });
   }, [isVersionPlaylistActive, selectVideo]);
@@ -8429,6 +8441,8 @@ export default function App() {
     requestAddMediaLibrary: () => { void requestAddMediaLibrary(); },
     openThunderMagnet: () => { void thunderMagnet.requestFromClipboard(); },
     isThunderLaunching: thunderMagnet.isLaunching,
+    openAvidCheck: () => { void avidCheck.requestFromClipboard(); },
+    isAvidCheckRunning: avidCheck.isChecking,
     runDuplicateVideoDetection: () => { void runDuplicateVideoDetection(); },
     openRandomPhotoAlbum: () => { void openRandomPhotoAlbum(); },
     movePhoto,
@@ -8673,6 +8687,7 @@ export default function App() {
           isPrivacyMode={isPrivacyMode}
           isScanning={isScanning}
           isThunderLaunching={thunderMagnet.isLaunching}
+          isAvidCheckRunning={avidCheck.isChecking}
           // 仅首页可见时渲染本分支，此时 libraryStats 必非空（门控依赖 isHomeViewVisible）
           info={{
             metadataRows: currentVideoMetadataRows,
@@ -8689,6 +8704,7 @@ export default function App() {
           }}
           onAddMediaLibrary={requestAddMediaLibrary}
           onOpenThunderDownload={() => { void thunderMagnet.requestFromClipboard(); }}
+          onOpenAvidCheck={() => { void avidCheck.requestFromClipboard(); }}
           onThumbnailError={markVideoThumbnailFailed}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
           currentVideoActorName={currentVideoActorName}
@@ -9594,6 +9610,17 @@ export default function App() {
         },
         onConfirm: () => void confirmDeletePhotoAlbum(),
       }}
+    />
+    <AvidCheckDialog
+      {...avidCheck.dialog}
+      mediaRootLabels={mediaRootLabelsById}
+      onClose={avidCheck.closeDialog}
+      onDraftChange={avidCheck.updateDraft}
+      onCheckDraft={avidCheck.checkDraft}
+      onReload={() => { void avidCheck.requestFromClipboard(); }}
+      onEditAsText={avidCheck.editAsText}
+      onCopyMissing={() => { void avidCheck.copyMissing(); }}
+      onOpenVideo={avidCheck.openMatch}
     />
     <ThunderMagnetDialog
       {...thunderMagnet.dialog}
