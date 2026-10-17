@@ -606,6 +606,10 @@ button {
   max-width: 190px;
 }
 
+.top-management-tools .top-thunder-button {
+  min-width: 0;
+}
+
 .top-management-tools .highlight-montage-top-status small {
   max-width: 90px;
   overflow: hidden;
@@ -12248,7 +12252,8 @@ button {
 .media-root-label-dialog,
 .media-root-edit-dialog,
 .high-energy-tag-dialog,
-.compatible-media-dialog {
+.compatible-media-dialog,
+.thunder-magnet-dialog {
   position: relative;
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
@@ -12263,6 +12268,119 @@ button {
 
 .compatible-media-dialog {
   width: min(560px, 100%);
+}
+
+.thunder-magnet-dialog {
+  width: min(600px, 100%);
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+}
+
+.thunder-magnet-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  grid-column: 1 / -1;
+  color: #8e97a5;
+  font-size: 12px;
+}
+
+.thunder-magnet-list {
+  display: grid;
+  gap: 6px;
+  grid-column: 1 / -1;
+  max-height: min(320px, 42vh);
+  margin: 0;
+  padding: 0 2px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.thunder-magnet-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid #303743;
+  border-radius: 6px;
+  background: #20252d;
+  cursor: pointer;
+}
+
+.thunder-magnet-option.is-selected {
+  border-color: rgba(0, 161, 214, 0.55);
+  background: rgba(0, 161, 214, 0.1);
+}
+
+.thunder-magnet-option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #00a1d6;
+}
+
+.thunder-magnet-option-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.thunder-magnet-option-copy strong,
+.thunder-magnet-option-copy code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thunder-magnet-option-copy strong {
+  color: #f5f7fb;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.thunder-magnet-option-copy code {
+  color: #8e97a5;
+  font-family: var(--font-data);
+  font-size: 11px;
+}
+
+.thunder-magnet-field {
+  display: grid;
+  gap: 8px;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.thunder-magnet-field > span {
+  color: #dce2ec;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.thunder-magnet-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 104px;
+  padding: 10px 11px;
+  border: 1px solid #46505e;
+  border-radius: 6px;
+  background: #101318;
+  color: #f2f5f8;
+  font-family: var(--font-data);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
+.thunder-magnet-hint {
+  grid-column: 1 / -1;
+  margin: -4px 0 0;
+  color: #8e97a5;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .dialog-text-input {
@@ -14898,6 +15016,7 @@ button {
 .app-shell.theme-light .media-root-label-dialog,
 .app-shell.theme-light .media-root-edit-dialog,
 .app-shell.theme-light .high-energy-tag-dialog,
+.app-shell.theme-light .thunder-magnet-dialog,
 .app-shell.theme-light .shortcut-dialog,
 .app-shell.theme-light .embedded-subtitle-dialog,
 .app-shell.theme-light .cache-status-dialog,
@@ -16655,6 +16774,7 @@ button {
 :root[data-theme="light"] .media-root-edit-dialog,
 :root[data-theme="light"] .high-energy-tag-dialog,
 :root[data-theme="light"] .compatible-media-dialog,
+:root[data-theme="light"] .thunder-magnet-dialog,
 :root[data-theme="light"] .shortcut-dialog,
 :root[data-theme="light"] .embedded-subtitle-dialog,
 :root[data-theme="light"] .cache-status-dialog,
@@ -16663,6 +16783,44 @@ button {
   border-color: #d7e0ea;
   background: #ffffff;
   box-shadow: 0 22px 60px rgba(15, 23, 42, 0.14);
+  color: #172033;
+}
+
+.app-shell.theme-light .thunder-magnet-list-toolbar,
+:root[data-theme="light"] .thunder-magnet-list-toolbar,
+.app-shell.theme-light .thunder-magnet-hint,
+:root[data-theme="light"] .thunder-magnet-hint {
+  color: #64748b;
+}
+
+.app-shell.theme-light .thunder-magnet-option,
+:root[data-theme="light"] .thunder-magnet-option {
+  border-color: #d7e0ea;
+  background: #f8fafc;
+}
+
+.app-shell.theme-light .thunder-magnet-option.is-selected,
+:root[data-theme="light"] .thunder-magnet-option.is-selected {
+  border-color: rgba(0, 119, 168, 0.38);
+  background: rgba(0, 119, 168, 0.08);
+}
+
+.app-shell.theme-light .thunder-magnet-option-copy strong,
+:root[data-theme="light"] .thunder-magnet-option-copy strong,
+.app-shell.theme-light .thunder-magnet-field > span,
+:root[data-theme="light"] .thunder-magnet-field > span {
+  color: #172033;
+}
+
+.app-shell.theme-light .thunder-magnet-option-copy code,
+:root[data-theme="light"] .thunder-magnet-option-copy code {
+  color: #64748b;
+}
+
+.app-shell.theme-light .thunder-magnet-field textarea,
+:root[data-theme="light"] .thunder-magnet-field textarea {
+  border-color: #d7e0ea;
+  background: #ffffff;
   color: #172033;
 }
 

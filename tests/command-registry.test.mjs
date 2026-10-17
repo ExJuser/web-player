@@ -149,6 +149,8 @@ function createHarness(overrides = {}) {
     openShortcutDialog: record("openShortcutDialog"),
     openCacheStatusDialog: record("openCacheStatusDialog"),
     requestAddMediaLibrary: record("requestAddMediaLibrary"),
+    openThunderMagnet: record("openThunderMagnet"),
+    isThunderLaunching: false,
     runDuplicateVideoDetection: record("runDuplicateVideoDetection"),
     openRandomPhotoAlbum: record("openRandomPhotoAlbum"),
     movePhoto: record("movePhoto"),
@@ -367,6 +369,13 @@ test("capability guards explain why a command is unavailable", () => {
   assert.equal(byId.get("system.duplicate").disabledReason, "当前媒体库视频不足 2 个");
   assert.equal(byId.get("photos.random").disabledReason, "当前没有可打开的图集");
   assert.equal(byId.get("system.shortcuts").disabledReason, undefined);
+  // 剪贴板拉起迅雷：空状态也可用；正在读取/拉起时保留条目但给禁用原因。
+  assert.equal(byId.get("system.thunderMagnet").disabledReason, undefined);
+  const thunderBusy = new Map(createAppCommands(createHarness({ isThunderLaunching: true }).context).map((command) => [command.id, command]));
+  assert.match(thunderBusy.get("system.thunderMagnet").disabledReason, /正在读取剪贴板或拉起迅雷/);
+  const thunderInvocation = createHarness();
+  thunderInvocation.run("system.thunderMagnet");
+  assert.equal(thunderInvocation.calls.some(([name]) => name === "openThunderMagnet"), true);
   // 媒体模式概念已移除：不再有切换追番 / 特殊模式的命令。
   assert.equal(byId.get("library.mode.anime"), undefined);
   assert.equal(byId.get("library.mode.special"), undefined);

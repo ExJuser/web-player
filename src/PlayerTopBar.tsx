@@ -1,4 +1,4 @@
-import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Radio } from "lucide-react";
+import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Magnet, Radio } from "lucide-react";
 import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
@@ -74,6 +74,8 @@ type PlayerTopBarProps = {
   isNonPlayerViewVisible: boolean;
   isPrivacyMode: boolean;
   isScanning: boolean;
+  /** 正在读取剪贴板或拉起迅雷：顶栏按钮与命令总线共用这个状态。 */
+  isThunderLaunching: boolean;
   /** 顶栏要显示的信息（元数据行 / 兜底标题 / 兼容提示 / 片单标题）打包。 */
   info: PlayerTopBarInfoProps;
   playlistThumbnailStore: PlaylistThumbnailStore;
@@ -82,6 +84,8 @@ type PlayerTopBarProps = {
   /** 版本切换（候选 + 两个回调）打包：原先三行平铺。 */
   versions: PlayerTopBarVersionsProps;
   onAddMediaLibrary: () => void;
+  /** 读取剪贴板里的磁力链接并用迅雷下载（弹窗/直拉由控制器决定）。 */
+  onOpenThunderDownload: () => void;
   onThumbnailError: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
   onCopyCurrentVideoActorName: () => void;
@@ -102,12 +106,14 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     isNonPlayerViewVisible,
     isPrivacyMode,
     isScanning,
+    isThunderLaunching,
     info,
     playlistThumbnailStore,
     theme,
     videoCount,
     versions,
     onAddMediaLibrary,
+    onOpenThunderDownload,
     onThumbnailError,
     onCopyCurrentVideoAvid,
     onCopyCurrentVideoActorName,
@@ -327,6 +333,17 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
       <div className="top-actions" aria-label="管理与外观工具">
         <div className="top-management-tools" aria-label="媒体库与任务">
           <BackgroundTasksEntry backgroundTasks={backgroundTasks} />
+          <button
+            className="secondary-button top-thunder-button"
+            type="button"
+            onClick={onOpenThunderDownload}
+            disabled={isThunderLaunching}
+            title="读取剪贴板里的磁力链接并用迅雷下载"
+            aria-label="从剪贴板读取磁力链接并拉起迅雷下载"
+          >
+            <Magnet size={17} className={isThunderLaunching ? "spin-icon" : undefined} />
+            {isThunderLaunching ? "启动中" : "迅雷下载"}
+          </button>
           {!isPrivacyMode && isHomeViewVisible ? (
             <button className="primary-button top-add-library-button" type="button" onClick={onAddMediaLibrary} disabled={isScanning}>
               <FolderOpen size={18} />{isScanning ? "扫描中" : "新增媒体库"}

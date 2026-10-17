@@ -214,6 +214,17 @@ test("cancelling a media scan without one running says so instead of pretending"
   assert.match(payload.error, /没有正在进行的媒体库扫描/);
 });
 
+test("thunder magnet route rejects empty input before touching the client", async () => {
+  const { status, payload } = await requestJson(fixture.middleware, {
+    method: "POST",
+    url: "/api/thunder/magnet/open",
+    body: { links: [] },
+  });
+  assert.equal(status, 400);
+  assert.equal(payload.code, "INVALID_MAGNET");
+  assert.match(payload.error, /没有可用的磁力链接/);
+});
+
 test("media root scan cache exposes a DELETE exit", async () => {
   const cleared = await requestWithHeaders(fixture.middleware, {
     method: "DELETE",

@@ -220,6 +220,10 @@ export type CommandRegistryContext = {
   openShortcutDialog: () => void;
   openCacheStatusDialog: () => void;
   requestAddMediaLibrary: () => void;
+  /** 读取剪贴板里的磁力链接并拉起迅雷（顶栏按钮与命令总线共用同一个入口）。 */
+  openThunderMagnet: () => void;
+  /** 正在读取剪贴板/拉起迅雷：命令不可用，避免重复点出多次外部启动。 */
+  isThunderLaunching: boolean;
   runDuplicateVideoDetection: () => void;
   openRandomPhotoAlbum: () => void;
   movePhoto: (delta: number) => void;
@@ -840,6 +844,14 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "system.shortcuts", title: "快捷键设置", group: "系统", keywords: ["shortcut", "kuaijiejian", "keymap"], run: () => context.openShortcutDialog() });
   add({ id: "system.cache", title: "本地缓存状态", group: "系统", keywords: ["cache", "huancun", "bendihuancun", "本地缓存"], run: () => context.openCacheStatusDialog() });
   add({ id: "system.addLibrary", title: "新增媒体库", group: "系统", keywords: ["library", "meitiku", "folder"], run: () => context.requestAddMediaLibrary() });
+  add({
+    id: "system.thunderMagnet",
+    title: "从剪贴板拉起迅雷下载",
+    group: "系统",
+    keywords: ["thunder", "xunlei", "magnet", "cilian", "xl", "磁力", "磁力链接", "下载", "迅雷"],
+    disabledReason: context.isThunderLaunching ? "正在读取剪贴板或拉起迅雷" : undefined,
+    run: () => context.openThunderMagnet(),
+  });
   add({
     id: "system.scan.cancel",
     title: "取消媒体库扫描",

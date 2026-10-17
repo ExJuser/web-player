@@ -88,6 +88,7 @@ import { createThumbnailMemoryCache } from "./thumbnailMemoryCache.mjs";
 import { createMosaicStore } from "./mosaicStore.mjs";
 import { createRecommendationFeedService } from "./recommendationFeed.mjs";
 import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
+import { openThunderMagnets } from "./thunderMagnetLauncher.mjs";
 import { buildLibraryVideoIndex } from "./downloadLibraryMatch.mjs";
 import { createCastService, CastServiceError } from "./casting/castService.mjs";
 import { createCastEnhancementCapabilitiesLoader } from "./casting/castEnhancementCapabilities.mjs";
@@ -1710,6 +1711,33 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         sendJson(response, 200, await thunderDownloadMonitor.listMediaDownloads({
           roots: normalizeMediaRootsFromConfig(config),
         }));
+        return;
+      }
+
+      // 剪贴板由页面读取，服务端只负责把选中的链接交给本机迅雷：
+      // 这样局域网设备不会读到跑服务这台机器的剪贴板，接口也不接收整段剪贴板文本。
+      if (url.pathname === "/api/thunder/magnet/open" && request.method === "POST") {
+        try {
+          const payload = await parseJsonBody(request);
+          const links = Array.isArray(payload?.links)
+            ? payload.links.filter((item) => typeof item === "string")
+            : [];
+          const result = await openThunderMagnets({ links });
+          sendJson(response, 200, result);
+        } catch (error) {
+          const code = error?.code || "LAUNCH_FAILED";
+          if (code !== "INVALID_MAGNET" && code !== "TOO_MANY_LINKS" && code !== "THUNDER_NOT_FOUND") {
+            // 只记错误码：磁力链接里可能带用户片名，不往日志里落。
+            console.warn(`[thunder] 拉起迅雷失败：${code}`);
+          }
+          const status = code === "INVALID_MAGNET" || code === "TOO_MANY_LINKS" ? 400
+            : code === "THUNDER_NOT_FOUND" ? 409
+              : 500;
+          sendJson(response, status, {
+            error: error instanceof Error ? error.message : "拉起迅雷失败。",
+            code,
+          });
+        }
         return;
       }
 

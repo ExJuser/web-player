@@ -257,6 +257,17 @@ button,
     margin: 0;
   }
 
+  .top-management-tools .top-thunder-button {
+    min-width: 44px;
+    width: 44px;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .top-management-tools .top-thunder-button svg {
+    margin: 0;
+  }
+
   .top-actions button {
     min-height: 44px;
   }

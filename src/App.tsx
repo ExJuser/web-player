@@ -512,6 +512,8 @@ import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
 import { RatingDialog } from "./RatingDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
 import { TagDialog } from "./TagDialog";
+import { ThunderMagnetDialog } from "./ThunderMagnetDialog";
+import { useThunderMagnetController } from "./useThunderMagnetController";
 import { WatchActivitySection } from "./WatchActivitySection";
 import { ActorEditDialog } from "./ActorEditDialog";
 import { LazyFeatureBoundary } from "./LazyFeatureBoundary";
@@ -1169,6 +1171,11 @@ export default function App() {
     }, appNotice.action ? noticeActionDismissDelayMs : noticeDismissDelayMs[appNotice.tone]);
     return () => window.clearTimeout(timerId);
   }, [appNotice]);
+  /**
+   * 顶栏「迅雷下载」与命令总线的同一个入口：读浏览器剪贴板 → 单条直接拉起，
+   * 多条或读不到剪贴板时用弹窗选择/手动粘贴。
+   */
+  const thunderMagnet = useThunderMagnetController({ setMessage, isPrivacyMode });
   /**
    * "不感兴趣：这类标签"写的是全局黑名单：误点一次就会让一批影片从推荐流里静默消失。
    * 这里保留当前被屏蔽的标签，既给就地"撤销"，也在刷片页提供集中管理入口。
@@ -8420,6 +8427,8 @@ export default function App() {
     openShortcutDialog: toggleShortcutDialog,
     openCacheStatusDialog,
     requestAddMediaLibrary: () => { void requestAddMediaLibrary(); },
+    openThunderMagnet: () => { void thunderMagnet.requestFromClipboard(); },
+    isThunderLaunching: thunderMagnet.isLaunching,
     runDuplicateVideoDetection: () => { void runDuplicateVideoDetection(); },
     openRandomPhotoAlbum: () => { void openRandomPhotoAlbum(); },
     movePhoto,
@@ -8663,6 +8672,7 @@ export default function App() {
           isNonPlayerViewVisible={isNonPlayerViewVisible}
           isPrivacyMode={isPrivacyMode}
           isScanning={isScanning}
+          isThunderLaunching={thunderMagnet.isLaunching}
           // 仅首页可见时渲染本分支，此时 libraryStats 必非空（门控依赖 isHomeViewVisible）
           info={{
             metadataRows: currentVideoMetadataRows,
@@ -8678,6 +8688,7 @@ export default function App() {
             onSelect: selectVideoVersion,
           }}
           onAddMediaLibrary={requestAddMediaLibrary}
+          onOpenThunderDownload={() => { void thunderMagnet.requestFromClipboard(); }}
           onThumbnailError={markVideoThumbnailFailed}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
           currentVideoActorName={currentVideoActorName}
@@ -9583,6 +9594,15 @@ export default function App() {
         },
         onConfirm: () => void confirmDeletePhotoAlbum(),
       }}
+    />
+    <ThunderMagnetDialog
+      {...thunderMagnet.dialog}
+      isPrivacyMode={isPrivacyMode}
+      onClose={thunderMagnet.closeDialog}
+      onToggleCandidate={thunderMagnet.toggleCandidate}
+      onToggleAllCandidates={thunderMagnet.toggleAllCandidates}
+      onDraftChange={thunderMagnet.updateDraft}
+      onLaunch={() => { void thunderMagnet.launchSelected(); }}
     />
     <RenameVideoDialog
       isOpen={Boolean(videoRenameCandidate)}
