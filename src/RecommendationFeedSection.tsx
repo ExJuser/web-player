@@ -1,4 +1,4 @@
-import { ArrowLeft, Film, Heart, LoaderCircle, Play, SkipForward, Star, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, Film, Heart, LoaderCircle, Play, RefreshCw, SkipForward, Star, Volume2, VolumeX, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
@@ -17,6 +17,7 @@ import {
   stripHiddenFeedTags,
   type RecommendationAnalysisAction,
   type RecommendationAnalysisState,
+  type RecommendationFeedFilter,
   type RecommendationFeedItem,
   type RecommendationOpenVideo,
 } from "./recommendationFeedClient";
@@ -81,6 +82,25 @@ const SOURCE_LABELS: Record<RecommendationFeedItem["source"], string> = {
   signals: "画面与声音",
   fallback: "兜底片段",
 };
+
+const FEED_FILTER_OPTIONS: Array<{ value: RecommendationFeedFilter; label: string }> = [
+  { value: "all", label: "全部" },
+  { value: "untouched", label: "没看过" },
+  { value: "partial", label: "看到一半" },
+  { value: "favorites", label: "已收藏" },
+];
+const FEED_FILTER_STORAGE_KEY = "recommendationFeedFilter";
+
+function readStoredFeedFilter(): RecommendationFeedFilter {
+  try {
+    const value = window.localStorage.getItem(FEED_FILTER_STORAGE_KEY);
+    return FEED_FILTER_OPTIONS.some((option) => option.value === value)
+      ? value as RecommendationFeedFilter
+      : "all";
+  } catch {
+    return "all";
+  }
+}
 
 /** 让路原因必须分开写：合并成"处理中"用户会以为卡住了。 */
 const YIELD_REASON_LABELS: Record<Exclude<RecommendationAnalysisState["yieldReason"], "">, string> = {
@@ -150,6 +170,7 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
   const [activeIndex, setActiveIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [feedFilter, setFeedFilter] = useState<RecommendationFeedFilter>(readStoredFeedFilter);
   // 只删了"默认静音"这条规格：默认按播放器音量出声，音量条与 M 快捷键照旧保留。
   const [playbackRate, setPlaybackRate] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
@@ -245,7 +266,7 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
     setIsLoading(trackPendingRequest(pendingLoadRequestIdsRef.current, requestId) > 0);
     setError("");
     try {
-      const response = await loadRecommendationFeed(cursor, sessionSeedRef.current);
+      const response = await loadRecommendationFeed(cursor, sessionSeedRef.current, feedFilter);
       if (requestId !== requestIdRef.current) return;
       if (!append) seenItemIdsRef.current.clear();
       const nextItems = stripHiddenFeedTags(response.items, hiddenTagKeys).filter((item) => {
@@ -265,7 +286,7 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
     } finally {
       setIsLoading(finishPendingRequest(pendingLoadRequestIdsRef.current, requestId) > 0);
     }
-  }, [onAnalysisStateChange, hiddenTagKeys]);
+  }, [onAnalysisStateChange, hiddenTagKeys, feedFilter]);
 
   // 后台分析完成后，把当前页里仍是兜底的条目按 videoId 原位替换为正式片段；
   // 不重置 activeIndex，也不改动列表长度，避免打断用户正在看的位置。
@@ -273,7 +294,7 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
     const cursor = String(Math.floor(activeIndex / FEED_PAGE_SIZE) * FEED_PAGE_SIZE);
     const requestId = ++requestIdRef.current;
     try {
-      const response = await loadRecommendationFeed(cursor, sessionSeedRef.current);
+      const response = await loadRecommendationFeed(cursor, sessionSeedRef.current, feedFilter);
       if (requestId !== requestIdRef.current) return;
       const visibleItems = stripHiddenFeedTags(response.items, hiddenTagKeys);
       setItems((current) => current.map((existing) => {
@@ -286,7 +307,7 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
     } catch {
       // 刷新失败保留现有条目，等待下一次轮询。
     }
-  }, [activeIndex, hiddenTagKeys]);
+  }, [activeIndex, hiddenTagKeys, feedFilter]);
 
   useEffect(() => {
     if (!active) return;
@@ -301,9 +322,9 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
     lastQueuedRef.current = null;
     scrollRef.current?.scrollTo({ top: 0 });
     void loadPage(null, false);
-    // active is the reset boundary; loadPage intentionally stays out to avoid resetting after loading state changes.
+    // active 与筛选都是"重新取流"的边界；loadPage 故意不放进依赖，避免 loading 状态变化把列表重置。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
+  }, [active, feedFilter]);
 
   useEffect(() => {
     if (!active) return;
@@ -416,6 +437,15 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
     if (!nextMuted && volume === 0) onVolumeChange(0.8);
     onSetMuted(nextMuted);
   }, [isMuted, onSetMuted, onVolumeChange, volume]);
+
+  const changeFeedFilter = useCallback((nextFilter: RecommendationFeedFilter) => {
+    setFeedFilter(nextFilter);
+    try {
+      window.localStorage.setItem(FEED_FILTER_STORAGE_KEY, nextFilter);
+    } catch {
+      // 隐私模式/存储禁用时只是不记忆筛选，不影响本次使用。
+    }
+  }, []);
 
   const togglePlayActive = useCallback(() => {
     if (!activeItem) return;
@@ -531,6 +561,34 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
     if (activeIndex < items.length - 1) moveTo(activeIndex + 1);
   }, [activeIndex, items.length, moveTo]);
 
+  /**
+   * 换一段：同一部影片内轮换片段池，不把「这段不好」记成「这部不好」。
+   * 服务端把池随条目一起下发；这里只替换当前条目的时间窗，并记一条 swap 曝光，
+   * 下次轮换会避开刚看过的窗口。池里只有一段时按钮禁用，不假装能换。
+   */
+  const swapSegment = useCallback((item: RecommendationFeedItem) => {
+    const pool = item.segments?.filter((segment) => segment.endTime > segment.startTime) ?? [];
+    if (pool.length < 2) return;
+    const currentIndex = Math.max(0, item.segmentIndex ?? 0);
+    const nextIndex = (currentIndex + 1) % pool.length;
+    const next = pool[nextIndex];
+    if (!next) return;
+    void sendRecommendationFeedback(item.videoId, "swap", item.startTime).catch(() => undefined);
+    setItems((current) => current.map((candidate) => candidate.id === item.id
+      ? {
+          ...candidate,
+          id: `${item.videoId}@swap-${Date.now()}-${nextIndex}`,
+          startTime: next.startTime,
+          endTime: next.endTime,
+          source: next.source,
+          reasons: next.reasons,
+          segmentIndex: nextIndex,
+          segmentCount: pool.length,
+        }
+      : candidate));
+    setCurrentTime(next.startTime);
+  }, []);
+
   return (
     <section className="recommendation-feed" hidden={!active} aria-label="刷片推荐流">
       <header className="recommendation-feed-header">
@@ -582,6 +640,21 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
           </div>
         </div>
       </header>
+
+      <div className="recommendation-feed-filters" role="group" aria-label="刷片筛选">
+        <span className="recommendation-feed-filter-label">筛选</span>
+        {FEED_FILTER_OPTIONS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            className={feedFilter === option.value ? "is-active" : undefined}
+            aria-pressed={feedFilter === option.value}
+            onClick={() => changeFeedFilter(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
 
       {/*
         分析面板：把 status 接口的每个数字都说清楚（分子分母、失败、读不到、让路原因），
@@ -648,9 +721,16 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
       ) : !items.length ? (
         <div className="recommendation-feed-state">
           {isLoading ? <LoaderCircle className="spin-icon" size={30} /> : <Film size={30} />}
-          <strong>{isLoading ? "正在挑选片段" : "媒体库里还没有影片"}</strong>
-          <span>{isLoading ? "先从兜底片段开始，深度分析会在后台继续。" : "请先向媒体库添加影片。"}</span>
-          {isLoading ? null : <button type="button" className="secondary-button" onClick={onClose}>返回首页</button>}
+          <strong>{isLoading ? "正在挑选片段" : feedFilter === "all" ? "媒体库里还没有影片" : "这个筛选下暂时没有影片"}</strong>
+          <span>{isLoading ? "先从兜底片段开始，深度分析会在后台继续。" : feedFilter === "all" ? "请先向媒体库添加影片。" : "换一个筛选，或先把影片加入收藏/看到一半。"}</span>
+          {isLoading ? null : feedFilter === "all" ? (
+            <button type="button" className="secondary-button" onClick={onClose}>返回首页</button>
+          ) : (
+            <>
+              <button type="button" className="primary-button" onClick={() => changeFeedFilter("all")}>查看全部</button>
+              <button type="button" className="secondary-button" onClick={onClose}>返回首页</button>
+            </>
+          )}
         </div>
       ) : (
         <div
@@ -907,15 +987,26 @@ export function RecommendationFeedSection({ active, analysis, onActiveTitleChang
                       {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}{isMuted ? "开启声音" : "静音"}
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    className="recommendation-feed-next"
-                    onClick={() => moveTo(index + 1)}
-                    disabled={index >= items.length - 1 && !nextCursor}
-                  >
-                    <SkipForward size={18} />下一条
-                  </button>
-                  <div className="recommendation-feed-actions-row">
+                  <div className="recommendation-feed-actions-row recommendation-feed-nav-row">
+                    <button
+                      type="button"
+                      className="recommendation-feed-swap"
+                      onClick={() => swapSegment(item)}
+                      disabled={(item.segments?.length ?? 0) < 2}
+                      title={(item.segments?.length ?? 0) < 2 ? "这部影片只有一个可用片段" : "换这部影片的另一段"}
+                    >
+                      <RefreshCw size={17} />换一段
+                    </button>
+                    <button
+                      type="button"
+                      className="recommendation-feed-next"
+                      onClick={() => moveTo(index + 1)}
+                      disabled={index >= items.length - 1 && !nextCursor}
+                    >
+                      <SkipForward size={18} />下一条
+                    </button>
+                  </div>
+                  <div className="recommendation-feed-actions-row recommendation-feed-ghost-row">
                     <button type="button" className="recommendation-feed-ghost" onClick={() => onOpenOriginal({
                       videoId: item.videoId,
                       title: item.title,

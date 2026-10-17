@@ -1534,6 +1534,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           limit: url.searchParams.get("limit"),
           seed: url.searchParams.get("seed"),
           purpose: url.searchParams.get("purpose"),
+          filter: url.searchParams.get("filter"),
         }));
         return;
       }

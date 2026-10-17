@@ -10,6 +10,7 @@ import {
   createRecommendationFeedService,
   diversify,
   interleaveChannels,
+  matchesRecommendationFeedFilter,
   mergeExplore,
   parseSubtitleCues,
   rankVideos,
@@ -1291,6 +1292,27 @@ test("createBehaviorWindows stays in bounds for short videos", () => {
   const windows = createBehaviorWindows(duration, { duration, buckets });
   assert.ok(windows.length >= 1);
   assert.ok(windows[0].startTime >= 0 && windows[0].endTime <= duration, "窗口不得越界");
+});
+
+test("feed filters split untouched, partial and favorite videos", () => {
+  const store = {
+    items: {
+      half: { currentTime: 1200, duration: 3600, completed: false },
+      done: { currentTime: 3600, duration: 3600, completed: true },
+    },
+  };
+  const favoriteIds = new Set(["fav"]);
+  const untouched = makeVideo("untouched", "u/a.mp4");
+  const half = makeVideo("half", "h/a.mp4");
+  const done = makeVideo("done", "d/a.mp4");
+  const fav = makeVideo("fav", "f/a.mp4");
+  assert.equal(matchesRecommendationFeedFilter(untouched, store, favoriteIds, "untouched"), true);
+  assert.equal(matchesRecommendationFeedFilter(half, store, favoriteIds, "untouched"), false);
+  assert.equal(matchesRecommendationFeedFilter(done, store, favoriteIds, "untouched"), false);
+  assert.equal(matchesRecommendationFeedFilter(half, store, favoriteIds, "partial"), true);
+  assert.equal(matchesRecommendationFeedFilter(done, store, favoriteIds, "partial"), false);
+  assert.equal(matchesRecommendationFeedFilter(fav, store, favoriteIds, "favorites"), true);
+  assert.equal(matchesRecommendationFeedFilter(untouched, store, favoriteIds, "favorites"), false);
 });
 
 test("rankVideos prefers never-watched over in-progress over completed", () => {

@@ -11,6 +11,13 @@ export type RecommendationFeedSeriesItem = {
   duration?: number;
 };
 
+export type RecommendationFeedSegment = {
+  startTime: number;
+  endTime: number;
+  source: RecommendationFeedItem["source"];
+  reasons: string[];
+};
+
 export type RecommendationFeedItem = {
   id: string;
   videoId: string;
@@ -27,6 +34,8 @@ export type RecommendationFeedItem = {
   /** 该影片可用片段总数与本次轮换到的序号（从 0 开始），用于说明"同一部片换了另一段"。 */
   segmentCount?: number;
   segmentIndex?: number;
+  /** 当前影片的可用片段池；「换一段」在同一部影片内轮换，不重新请求推荐流。 */
+  segments?: RecommendationFeedSegment[];
   tags: string[];
   rating?: number;
   isFavorite?: boolean;
@@ -86,10 +95,13 @@ export type RecommendationFeedResponse = {
 
 export type RecommendationAnalysisAction = "upgrade" | "pause" | "resume" | "cancel";
 
-export function loadRecommendationFeed(cursor?: string | null, sessionSeed?: string) {
+export type RecommendationFeedFilter = "all" | "untouched" | "partial" | "favorites";
+
+export function loadRecommendationFeed(cursor?: string | null, sessionSeed?: string, filter: RecommendationFeedFilter = "all") {
   const params = new URLSearchParams({ limit: "8" });
   if (cursor) params.set("cursor", cursor);
   if (sessionSeed) params.set("seed", sessionSeed);
+  if (filter !== "all") params.set("filter", filter);
   return fetchLocalJson<RecommendationFeedResponse>(`/api/recommendations/feed?${params}`);
 }
 
@@ -145,7 +157,7 @@ export function restoreRecommendationBlock(payload: { tags?: string[]; videoId?:
 
 export function sendRecommendationFeedback(
   videoId: string,
-  action: "skip" | "complete" | "replay" | "dismiss",
+  action: "skip" | "complete" | "replay" | "dismiss" | "swap",
   startTime?: number,
   extra?: { scope?: "video" | "tags"; tags?: string[] },
 ) {

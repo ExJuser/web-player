@@ -385,6 +385,25 @@ function rankVideos(videos, store, feedbackByVideoId, segmentsByVideoId) {
 }
 
 /**
+ * 刷片筛选口径。服务端在分页前过滤，客户端切换筛选时从第 0 条重新取，
+ * 否则只在当前 8 条里过滤会出现"筛选后一页只剩一两条"。
+ */
+export function matchesRecommendationFeedFilter(video, store, favoriteIds, filter) {
+  if (filter === "favorites") return favoriteIds.has(video.id);
+  if (filter === "untouched") {
+    const progress = store?.items?.[video.id];
+    const currentTime = Number(progress?.currentTime);
+    return !progress?.completed && !(Number.isFinite(currentTime) && currentTime > 0);
+  }
+  if (filter === "partial") {
+    const progress = store?.items?.[video.id];
+    const currentTime = Number(progress?.currentTime);
+    return !progress?.completed && Number.isFinite(currentTime) && currentTime > 0;
+  }
+  return true;
+}
+
+/**
  * 多路召回：从不同信号通道分别召回候选，再按权重交错融合（抖音式"多队列调度"）。
  * 各通道内部排序、互相允许重叠（融合时按 videoId 去重，先取到的通道生效）。
  */
@@ -1265,12 +1284,14 @@ export function createRecommendationFeedService({
       onProgress?.({ percent: 99, message: `已识别 ${generated.length} 个高能片段，正在保存...` });
       return { videoId: video.id, duration, generated: generated.length, preserved: manual.length + adjustedAuto.length, highlights: nextHighlights };
     },
-    async getFeed({ cursor = 0, limit = 8, seed = "", purpose = "feed" }) {
+    async getFeed({ cursor = 0, limit = 8, seed = "", purpose = "feed", filter = "all" }) {
       const [config, scan, cache, store] = await Promise.all([
         loadConfig(), scanMediaRoots(), loadCache(), loadStoreSnapshot(),
       ]);
       const libraryVideos = scan.videos;
       const idleUnavailable = purpose === "idle" ? unanalyzableVideoIds(scan) : null;
+      const feedFilter = purpose === "idle" || !["untouched", "partial", "favorites"].includes(filter) ? "all" : filter;
+      const favoriteIds = new Set(store?.favorites ?? []);
       // 负反馈过滤：单片屏蔽（dismissed）与标签级屏蔽（recommendationDismissedTags，来自"不感兴趣：这类标签"）。
       const dismissedTags = new Set(
         Array.isArray(store?.settings?.recommendationDismissedTags) ? store.settings.recommendationDismissedTags : [],
@@ -1297,7 +1318,8 @@ export function createRecommendationFeedService({
       // 探索路按会话 seed 洗牌后插入，洗牌在去重之前执行：vary 提供会话内随机性，diversify 最后保证相邻不同系列。
       const explore = recallExplore(eligibleVideos, seed);
       const ranked = diversify(varyRecommendationOrder(mergeExplore(sortedSnapshot.videos, explore), seed))
-        .filter((video) => !idleUnavailable?.has(video.id));
+        .filter((video) => !idleUnavailable?.has(video.id))
+        .filter((video) => matchesRecommendationFeedFilter(video, store, favoriteIds, feedFilter));
       const start = Math.max(0, Math.floor(Number(cursor) || 0));
       // 挂机只消费现有池，并覆盖额外的人工片段；刷片仍保持无限流语义。
       const idle = purpose === "idle";
@@ -1309,7 +1331,6 @@ export function createRecommendationFeedService({
         sequence: start + index,
         occurrence: Math.floor((start + index) / ranked.length),
       }));
-      const favoriteIds = new Set(store?.favorites ?? []);
       const items = page.map(({ video, sequence, occurrence }) => {
         const cached = cache.segments[video.id];
         const progress = store?.items?.[video.id];
@@ -1349,6 +1370,17 @@ export function createRecommendationFeedService({
           now,
         }) ?? segment;
         segment = { ...segment, ...chosen };
+        // 把当前片段池一起下发给客户端：「换一段」不需要再发一次请求，
+        // 也不会把“这段不好”误记成“这部不好”。池最多 5 段，载荷可控。
+        const segmentOptions = selectionPool
+          .filter((entry) => Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime) && entry.endTime > entry.startTime)
+          .slice(0, 6)
+          .map((entry) => ({
+            startTime: entry.startTime,
+            endTime: entry.endTime,
+            source: entry.source ?? segment.source,
+            reasons: Array.isArray(entry.reasons) ? entry.reasons : [],
+          }));
         return {
           id: `${video.id}@${sequence}`,
           videoId: video.id,
@@ -1364,6 +1396,7 @@ export function createRecommendationFeedService({
           reasons: segment.reasons,
           segmentCount: selectionPool.length,
           segmentIndex: Math.max(0, selectionPool.indexOf(chosen)),
+          segments: segmentOptions,
           tags: store.videoTags?.[video.id] ?? [],
           rating: store.videoRatings?.[video.id],
           isFavorite: favoriteIds.has(video.id),
@@ -1396,7 +1429,7 @@ export function createRecommendationFeedService({
     async recordFeedback(payload) {
       const videoId = typeof payload?.videoId === "string" ? payload.videoId.trim() : "";
       const action = typeof payload?.action === "string" ? payload.action : "";
-      if (!videoId || !["skip", "complete", "replay", "dismiss"].includes(action)) {
+      if (!videoId || !["skip", "complete", "replay", "dismiss", "swap"].includes(action)) {
         throw new Error("Invalid recommendation feedback.");
       }
       const scope = payload?.scope === "tags" ? "tags" : "video";

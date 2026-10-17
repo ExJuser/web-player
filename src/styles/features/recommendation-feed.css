@@ -40,9 +40,8 @@
   min-width: 0;
   min-height: 0;
   flex: 1;
-  /* 器械轨一行 + 内容一行：分析面板/屏蔽面板（用户主动展开）与列表/空态显式共用第二行，
-     面板以覆盖方式贴在列表上方，不再把列表挤进隐式行（原来的模板会让第三个子元素掉出两行模板）。 */
-  grid-template-rows: 56px minmax(0, 1fr);
+  /* 器械轨 + 筛选条 + 内容：筛选不压画面，也不挤进分析浮层。 */
+  grid-template-rows: 56px 42px minmax(0, 1fr);
   overflow: hidden;
   background: var(--color-canvas);
   color: var(--color-text-primary);
@@ -129,6 +128,60 @@
   gap: var(--space-3);
 }
 
+/* -------------------------------------------------------------- 筛选条 */
+
+.recommendation-feed-filters {
+  display: flex;
+  grid-row: 2;
+  grid-column: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border-hairline);
+  padding: 0 var(--space-5);
+  background: var(--color-canvas);
+  scrollbar-width: none;
+}
+
+.recommendation-feed-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.recommendation-feed-filter-label {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  font-family: var(--font-data);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.recommendation-feed-filters button {
+  flex: 0 0 auto;
+  min-height: 28px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-3);
+  background: var(--color-surface-1);
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.recommendation-feed-filters button:hover,
+.recommendation-feed-filters button:focus-visible {
+  background: var(--color-surface-3);
+  color: var(--color-text-primary);
+}
+
+.recommendation-feed-filters button.is-active {
+  border-color: var(--color-action-primary);
+  background: var(--color-surface-accent);
+  color: var(--color-text-primary);
+}
+
 /* ------------------------------------------------------ 分析状态浮层（用户展开） */
 
 /*
@@ -138,7 +191,7 @@
 .recommendation-feed-analysis-panel,
 .recommendation-feed-blocked-panel {
   display: grid;
-  grid-row: 2;
+  grid-row: 3;
   grid-column: 1;
   align-self: start;
   gap: var(--space-2);
@@ -256,7 +309,7 @@
 /* -------------------------------------------------------------- 列表与空态 */
 
 .recommendation-feed-scroll {
-  grid-row: 2;
+  grid-row: 3;
   grid-column: 1;
   min-height: 0;
   overflow-x: hidden;
@@ -800,7 +853,12 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.recommendation-feed-actions > div.recommendation-feed-actions-row:nth-of-type(2) {
+/* 导航行：换一段（轻）与下一条（主）并排，避免把"换一段"塞进收藏/倍速那一排。 */
+.recommendation-feed-actions > div.recommendation-feed-nav-row {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+
+.recommendation-feed-actions > div.recommendation-feed-ghost-row {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -856,6 +914,11 @@
   color: var(--color-canvas);
   font-size: 13px;
   font-weight: 700;
+}
+
+.recommendation-feed-actions .recommendation-feed-swap {
+  min-height: 44px;
+  font-size: 12.5px;
 }
 
 .recommendation-feed-actions .recommendation-feed-ghost {
@@ -948,7 +1011,7 @@
 
 .recommendation-feed-state {
   display: grid;
-  grid-row: 2;
+  grid-row: 3;
   grid-column: 1;
   min-height: 0;
   place-items: center;
@@ -1025,7 +1088,7 @@
 
 @media (max-width: 900px) {
   .recommendation-feed {
-    grid-template-rows: 50px minmax(0, 1fr);
+    grid-template-rows: 50px 40px minmax(0, 1fr);
   }
 
   .recommendation-feed-header {
@@ -1147,7 +1210,12 @@
   }
 
   .recommendation-feed-actions .recommendation-feed-next {
-    grid-column: span 3;
+    grid-column: span 2;
+    min-height: 42px;
+  }
+
+  .recommendation-feed-actions .recommendation-feed-swap {
+    grid-column: span 1;
     min-height: 42px;
   }
 
