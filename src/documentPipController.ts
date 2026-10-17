@@ -308,7 +308,9 @@ export async function openDocumentPictureInPictureWindow(
   const compactState = targetDocument.createElement("div");
   compactState.className = "document-pip-compact-state";
   compactState.setAttribute("aria-live", "polite");
-  compact.append(compactRestoreButton, compactTitle, compactState);
+  // 还原按钮放最右：系统标题栏的「返回标签页 / 关闭」就在上方右侧，用户会往那个方向找。
+  // 标题栏本身是浏览器 chrome，网页放不进按钮，内容区的最右侧是能落到的最近位置。
+  compact.append(compactTitle, compactState, compactRestoreButton);
   compact.addEventListener("click", (event) => {
     // 还原按钮自己的 click 已经处理过；点在按钮上不要再走一次整条还原。
     // 不能用 `instanceof Element`：事件目标来自小窗自己的 document，和主窗口不是同一个 realm。

@@ -195,6 +195,8 @@ test("小窗支持收成置顶细条且不打断播放", () => {
   // 细条整条可点还原：44px 高的窗口里 28px 的按钮不好瞄准。
   assert.match(controllerSource, /compact\.addEventListener\("click", \(event\) => \{/);
   assert.match(controllerSource, /restoreWindow\(\);/);
+  // 系统标题栏的返回/关闭在右上角：还原按钮必须贴右侧，不能还留在最左边。
+  assert.match(controllerSource, /compact\.append\(compactTitle, compactState, compactRestoreButton\);/);
 });
 
 test("换集后小窗的片名与控制行跟着刷新", () => {
