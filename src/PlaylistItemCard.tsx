@@ -35,6 +35,7 @@ type PlaylistItemCardProps = {
   onRename: (video: VideoItem) => void;
   onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
+  onSetCompleted: (video: VideoItem, completed: boolean) => void;
   onOpenRating: (video: VideoItem) => void;
   onOpenTagEditor: (video: VideoItem) => void;
   onResetProgress: (video: VideoItem) => void;
@@ -71,6 +72,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   onRename,
   onMarkVersion,
   onFavoriteToggle,
+  onSetCompleted,
   onOpenRating,
   onOpenTagEditor,
   onResetProgress,
@@ -229,6 +231,10 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
               <button type="button" onClick={() => onFavoriteToggle(video)}>
                 <Heart size={15} fill={isFavorite ? "currentColor" : "none"} />
                 {isFavorite ? "取消收藏" : "收藏影片"}
+              </button>
+              <button type="button" onClick={() => onSetCompleted(video, !isCompleted)}>
+                {isCompleted ? <RotateCcw size={15} /> : <CheckCircle2 size={15} />}
+                {isCompleted ? "标记为未看完" : "标记为看完"}
               </button>
               <button type="button" onClick={() => onOpenRating(video)}>
                 <Star size={15} fill={typeof rating === "number" ? "currentColor" : "none"} />

@@ -173,6 +173,9 @@ export type CommandRegistryContext = {
   playNextInContext: () => void;
   playPreviousInContext: () => void;
   toggleCurrentFavorite: () => void;
+  isCurrentVideoCompleted: boolean;
+  markCurrentVideoWatched: () => void;
+  markCurrentVideoUnwatched: () => void;
   toggleMute: () => void;
   toggleFullscreen: () => void;
   togglePictureInPicture: () => void;
@@ -268,6 +271,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     hasCurrentVideo,
     currentVideoLabel,
     isCurrentVideoFavorite,
+    isCurrentVideoCompleted,
     isAiConfigured,
     isAiLoading,
     isPrivacyMode,
@@ -524,6 +528,24 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => context.toggleCurrentFavorite(),
   });
   add({ id: "player.mute", title: "静音 / 取消静音", group: "播放", keywords: ["mute", "jingyin"], disabledReason: videoDisabled, run: () => context.toggleMute() });
+  add({
+    id: "player.markWatched",
+    title: "标记当前影片为看完",
+    group: "播放",
+    keywords: ["watched", "finish", "kankanwan", "看完", "标记看完"],
+    hint: videoHint,
+    disabledReason: videoDisabled ?? (isCurrentVideoCompleted ? "当前影片已经是看完状态" : undefined),
+    run: () => context.markCurrentVideoWatched(),
+  });
+  add({
+    id: "player.markUnwatched",
+    title: "标记当前影片为未看完",
+    group: "播放",
+    keywords: ["unwatched", "unfinish", "weikankan", "未看完", "标记未看"],
+    hint: videoHint,
+    disabledReason: videoDisabled ?? (!isCurrentVideoCompleted ? "当前影片还没有看完" : undefined),
+    run: () => context.markCurrentVideoUnwatched(),
+  });
 
   // —— 播放器工具 ——
   add({ id: "player.fullscreen", title: "进入 / 退出全屏", group: "播放器", keywords: ["fullscreen", "quanping"], disabledReason: videoDisabled, run: () => context.toggleFullscreen() });

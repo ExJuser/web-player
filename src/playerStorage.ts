@@ -95,6 +95,22 @@ export function createProgress(currentTime: number, duration: number, completed 
   };
 }
 
+/**
+ * 进度写入时的 completed 口径。
+ *
+ * 只有调用方**显式**传入 true/false 才改变完成状态；暂停、seek、切下一集这类
+ * 普通保存没有 completed 参数，必须沿用上一次的值。否则播完写入的 completed=true
+ * 会被紧随其后的 `persistCurrentProgress()` 覆盖成 false——进度条还停在片尾，
+ * 「看完」却永远不成立，首页/刷片/统计一起失真。
+ */
+export function resolveProgressCompleted(
+  explicitCompleted: boolean | undefined,
+  previousCompleted: boolean | undefined,
+): boolean {
+  return explicitCompleted ?? previousCompleted ?? false;
+}
+
+
 function parsePlaybackHistory(source: unknown): PlaybackHistory | undefined {
   if (!source || typeof source !== "object" || Array.isArray(source)) return undefined;
   const history = source as Partial<PlaybackHistory>;

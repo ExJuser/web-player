@@ -1,6 +1,6 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
-import { createProgress, deletePlayerProgress, savePlayerFavorite, savePlayerProgress } from "./playerStorage";
+import { createProgress, deletePlayerProgress, resolveProgressCompleted, savePlayerFavorite, savePlayerProgress } from "./playerStorage";
 import { addPlaybackHistoryInterval } from "./playbackHistory";
 import type { ProgressStore, VideoItem } from "./playerTypes";
 
@@ -46,13 +46,15 @@ export function useProgressFavoritesController({
 }: UseProgressFavoritesControllerOptions) {
   const updateProgress = useCallback(
     (video: VideoItem, currentTime: number, duration: number, options: UpdateProgressOptions = {}) => {
-      const completed = options.completed ?? false;
+      // 先取上一次的进度：普通保存（暂停/seek/切下一集）不传 completed，
+      // 必须沿用旧值，不能把播完写入的 true 覆盖回 false。
+      const previous = progressStoreRef.current[video.id];
+      const completed = resolveProgressCompleted(options.completed, previous?.completed);
       if (!completed && clearedProgressVideoIdsRef.current.has(video.id)) {
         if (currentTime < 0.5) return;
         clearedProgressVideoIdsRef.current.delete(video.id);
       }
 
-      const previous = progressStoreRef.current[video.id];
       const nextDuration =
         Number.isFinite(duration) && duration > 0
           ? duration
@@ -61,7 +63,7 @@ export function useProgressFavoritesController({
             : video.duration && video.duration > 0
               ? video.duration
               : 0;
-      const progress = createProgress(currentTime, nextDuration, completed ?? previous?.completed ?? false);
+      const progress = createProgress(currentTime, nextDuration, completed);
       if (!progress) return;
       const history = isPrivacyMode
         ? previous?.history
@@ -168,8 +170,34 @@ export function useProgressFavoritesController({
     [clearedProgressVideoIdsRef, currentVideoId, progressStoreRef, replaceProgressStore, setCurrentTime, videoRef],
   );
 
+  /**
+   * 手动标记看完 / 未看完。
+   *
+   * 「看完」写成片尾进度并显式 completed=true，后续暂停/seek 会沿用这个状态；
+   * 「未看完」直接清掉进度（沿用「清除进度」的语义），而不是把 completed 改回 false
+   * 却把 currentTime 留在片尾——那会让首页既不算已看完、也不显示继续观看。
+   */
+  const setVideoCompleted = useCallback(
+    (video: VideoItem, completed: boolean) => {
+      const previous = progressStoreRef.current[video.id];
+      if (!completed) {
+        if (previous) resetVideoProgress(video);
+        return;
+      }
+      if (previous?.completed) return;
+      const duration = previous?.duration && previous.duration > 0
+        ? previous.duration
+        : video.duration && video.duration > 0
+          ? video.duration
+          : 0;
+      updateProgress(video, duration, duration, { completed: true, playing: false });
+    },
+    [progressStoreRef, resetVideoProgress, updateProgress],
+  );
+
   return {
     resetVideoProgress,
+    setVideoCompleted,
     toggleCurrentFavorite,
     toggleFavorite,
     updateProgress,

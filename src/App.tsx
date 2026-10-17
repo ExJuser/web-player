@@ -4196,6 +4196,7 @@ export default function App() {
 
   const {
     resetVideoProgress,
+    setVideoCompleted,
     toggleCurrentFavorite,
     toggleFavorite,
     updateProgress,
@@ -4213,6 +4214,10 @@ export default function App() {
     updateWatchActivity,
     videoRef,
   });
+
+  const markCurrentVideoCompleted = useCallback((completed: boolean) => {
+    if (currentVideo) setVideoCompleted(currentVideo, completed);
+  }, [currentVideo, setVideoCompleted]);
 
   const handleRemoteCastProgress = useCallback((session: CastSession) => {
     const video = videosRef.current.find((item) => item.id === session.videoId);
@@ -8283,6 +8288,9 @@ export default function App() {
     currentVideoLabel: currentVideo?.name ?? "",
     currentVideoActorName,
     isCurrentVideoFavorite: Boolean(currentVideo && favoriteVideoIds.has(currentVideo.id)),
+    isCurrentVideoCompleted: Boolean(currentVideo && progressStore[currentVideo.id]?.completed),
+    markCurrentVideoWatched: () => markCurrentVideoCompleted(true),
+    markCurrentVideoUnwatched: () => markCurrentVideoCompleted(false),
     isAiConfigured: Boolean(localConfig?.ai.configured),
     isAiLoading,
     cancelAiGeneration,
@@ -9439,6 +9447,7 @@ export default function App() {
           onRenameVideo={requestRenameVideo}
           onMarkVideoVersion={markVideoVersion}
           onFavoriteToggle={toggleFavorite}
+          onSetCompleted={setVideoCompleted}
           onOpenRating={openVideoRatingDialog}
           onOpenTagEditor={openTagEditorFor}
           onRevealInFolder={(video) => { void revealVideoInFolder(video); }}
