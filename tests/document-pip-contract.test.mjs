@@ -120,9 +120,10 @@ test("控制器状态与宿主窗口消失时会复位，避免留下过期状�
   assert.match(controllerHookSource, /window\.clearInterval\(timer\)/);
   // 复位不能只是把控制器丢掉：画面那会儿还在小窗的 document 里，丢掉引用就没人把它还给
   // 主窗口，播放器这侧永远没有画面、点播放也恢复不了。
+  // 最小化状态也要在收尾时一起复位，否则窗口没了还留着"已最小化"。
   assert.match(
     controllerHookSource,
-    /controllerRef\.current = null;\s*isOpeningRef\.current = false;\s*setIsWindowOpen\(false\);\s*controller\?\.teardown\(\);/,
+    /controllerRef\.current = null;\s*isOpeningRef\.current = false;\s*setIsWindowOpen\(false\);\s*setIsMinimized\(false\);\s*controller\?\.teardown\(\);/,
   );
   assert.match(controllerHookSource, /if \(resolvePictureInPictureWindowMode\(window\) !== "document"\) return false;/);
 });
@@ -166,6 +167,34 @@ test("小窗里的上一集/下一集接主窗口同一份口径", () => {
   // 片段连播的边界各不相同，用列表长度会让按钮亮着却点不动。
   assert.match(appSource, /getHasPrevious: \(\) => \(segmentPlayback\.isActive \? segmentPlayback\.canPlayPrevious : canPlayPrevious\)/);
   assert.match(appSource, /getHasNext: \(\) => \(segmentPlayback\.isActive \? segmentPlayback\.canPlayNext : canPlayNext\)/);
+});
+
+test("小窗支持收成置顶细条且不打断播放", () => {
+  // Document PiP 没有系统级最小化：只能把小窗内容收成细条，页面入口必须真的接到控制器上。
+  assert.match(controllerSource, /createIconButton\(targetDocument, "最小化画中画小窗", minimizeIconPaths, \(\) => minimizeWindow\(\)\)/);
+  assert.match(controllerSource, /createIconButton\(targetDocument, "还原画中画小窗", restoreIconPaths, \(\) => restoreWindow\(\)\)/);
+  assert.match(controllerSource, /const minimizeWindow = \(\) => \{/);
+  assert.match(controllerSource, /const restoreWindow = \(\) => \{/);
+  // 最小化只改布局与窗口尺寸，不能 pause、不能把 video 移出小窗。
+  const minimizeBody = controllerSource.match(/const minimizeWindow = \(\) => \{([\s\S]*?)\n  \};/)?.[1] ?? "";
+  assert.doesNotMatch(minimizeBody, /\.pause\(\)/);
+  assert.doesNotMatch(minimizeBody, /\.remove\(\)|\.append\(/);
+  // 收起来时按视频比例自动校正会把细条重新撑开：resize 校正必须给最小化让路。
+  assert.match(controllerSource, /if \(pipWindow\.closed \|\| minimized\) return;/);
+  assert.match(controllerSource, /if \(minimized \|\| pipWindow\.closed\) return;/);
+  // 最小化状态要回报 React：命令面板与后台任务行据此把"最小化"改成"还原"。
+  assert.match(controllerHookSource, /onMinimizedChange: \(minimized\) => \{/);
+  assert.match(controllerHookSource, /setIsMinimized\(minimized\)/);
+  assert.match(appSource, /const isDocumentPictureInPictureMinimized = isDocumentPictureInPictureOpen && documentPictureInPicture\.isMinimized;/);
+  assert.match(appSource, /togglePictureInPictureMinimize: documentPictureInPicture\.toggleMinimize/);
+  assert.match(appSource, /isMinimized: isDocumentPictureInPictureMinimized/);
+  // 细条样式必须只作用于小窗的 document，且隐藏画面而不是停掉媒体。
+  assert.match(pipStylesSource, /\.document-pip-shell\.is-minimized \.document-pip-media,/);
+  assert.match(pipStylesSource, /\.document-pip-shell\.is-minimized \.document-pip-compact \{/);
+  assert.match(pipStylesSource, /\.document-pip-compact-title \{/);
+  // 细条整条可点还原：44px 高的窗口里 28px 的按钮不好瞄准。
+  assert.match(controllerSource, /compact\.addEventListener\("click", \(event\) => \{/);
+  assert.match(controllerSource, /restoreWindow\(\);/);
 });
 
 test("换集后小窗的片名与控制行跟着刷新", () => {

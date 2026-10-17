@@ -105,6 +105,59 @@
   background: var(--color-canvas);
 }
 
+/*
+ * 最小化后的置顶细条。
+ *
+ * 不是把窗口挪到任务栏（Document PiP 没有这个能力），而是把画面与完整控制条隐藏、
+ * 只留片名、播放状态和还原按钮，窗口本身也缩到 300×44。音频仍在原来的 <video> 上继续，
+ * 所以这里只改变布局，不改变媒体元素的任何属性。
+ */
+.document-pip-compact {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-3);
+  background: var(--color-canvas);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.document-pip-compact-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.document-pip-compact-state {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.document-pip-shell.is-minimized {
+  /* 只剩细条一行：原来的画面与控制条都被摘掉，1fr 让细条铺满窗口内容区。 */
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.document-pip-shell.is-minimized .document-pip-media,
+.document-pip-shell.is-minimized .document-pip-controls {
+  display: none;
+}
+
+.document-pip-shell.is-minimized .document-pip-compact {
+  display: flex;
+}
+
 .document-pip-timeline {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

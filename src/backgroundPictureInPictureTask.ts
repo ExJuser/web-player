@@ -20,6 +20,11 @@ export type PictureInPictureTaskInfo = {
    * 否则用户会按"定制小窗"的说法去找原生小窗里根本没有的按钮。
    */
   mode?: "document" | "native";
+  /**
+   * 定制小窗是否已收成置顶细条。
+   * 画面虽然隐藏了，音频仍在继续；任务行必须说清这一点，否则用户会以为播放已经停了。
+   */
+  isMinimized?: boolean;
 };
 
 export type PictureInPictureTaskRow = {
@@ -44,6 +49,8 @@ export function describePictureInPictureTaskRow(input: {
   formatTime: (seconds: number) => string;
   /** 小窗实现方式；缺省按浏览器原生小窗口径展示。 */
   mode?: "document" | "native";
+  /** 定制小窗是否已最小化成置顶细条。 */
+  isMinimized?: boolean;
 }): PictureInPictureTaskRow {
   const title = input.videoName.trim() || "当前影片";
   const currentTime = Number.isFinite(input.currentTime) ? Math.max(0, input.currentTime) : 0;
@@ -51,9 +58,12 @@ export function describePictureInPictureTaskRow(input: {
   const isEnded = hasDuration && currentTime >= input.duration - endedToleranceSeconds;
   const statusText = isEnded
     ? "画中画已播放结束"
-    : input.isPlaying
-      ? "正在画中画播放"
-      : "画中画已暂停";
+    : input.isMinimized
+      // 最小化藏的是画面，不是播放：还在出声时不能说成"已暂停"。
+      ? (input.isPlaying ? "画中画已最小化，音频继续" : "画中画已最小化，已暂停")
+      : input.isPlaying
+        ? "正在画中画播放"
+        : "画中画已暂停";
   const percent = hasDuration
     ? Math.min(100, Math.max(0, Math.round((currentTime / input.duration) * 100)))
     : null;
@@ -64,6 +74,7 @@ export function describePictureInPictureTaskRow(input: {
     statusText,
     meta: [
       input.mode === "document" ? "画中画 · 定制小窗" : "画中画 · 浏览器小窗",
+      input.isMinimized ? "小窗已最小化" : "",
       // 时长未知时不给时间与进度：编出来的 0% 比留白更容易误解。
       hasDuration ? `${input.formatTime(currentTime)} / ${input.formatTime(input.duration)}` : "",
       isEnded ? "画面停在片尾" : "",

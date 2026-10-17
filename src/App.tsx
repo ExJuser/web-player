@@ -8270,6 +8270,7 @@ export default function App() {
   // 定制小窗不是 `document.pictureInPictureElement`，只认后者会把"正在定制小窗里播"显示成没进画中画。
   const isPictureInPicture = isNativePictureInPicture || documentPictureInPicture.isWindowOpen;
   const isDocumentPictureInPictureOpen = documentPictureInPicture.isWindowOpen;
+  const isDocumentPictureInPictureMinimized = isDocumentPictureInPictureOpen && documentPictureInPicture.isMinimized;
 
   // ——— 命令面板：把 80+ 个入口收敛成一份可检索的动作总线 ———
   // 清理任务的状态源不在页面组件里：离开 #/cleanup 后命令面板与后台任务卡片仍要能操作它。
@@ -8297,6 +8298,8 @@ export default function App() {
     isPrivacyMode,
     isPictureInPicture,
     isDocumentPictureInPicture: isDocumentPictureInPictureOpen,
+    isDocumentPictureInPictureMinimized,
+    togglePictureInPictureMinimize: documentPictureInPicture.toggleMinimize,
     isPictureInPictureSupported: resolvePictureInPictureWindowMode(window) !== null,
     isCinemaMode,
     theme,
@@ -8514,6 +8517,7 @@ export default function App() {
           isPlayerViewVisible: !isNonPlayerViewVisible,
           // 定制小窗和原生小窗的能力不同，任务行要说清是哪一个。
           mode: isDocumentPictureInPictureOpen ? "document" as const : "native" as const,
+          isMinimized: isDocumentPictureInPictureMinimized,
         }
       : null,
     // 清理任务由服务端 taskId 持有，状态来自 App 级状态源：离开清理页这一行还在。

@@ -139,6 +139,7 @@ function PictureInPictureTaskRow({
     duration,
     formatTime,
     mode: info.mode,
+    isMinimized: info.isMinimized,
   });
   return (
     <div

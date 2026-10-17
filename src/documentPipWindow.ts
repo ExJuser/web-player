@@ -161,6 +161,29 @@ export function resolveSeekTarget(percent: number, duration: number): number {
 export const pictureInPicturePlaybackRates = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
 /**
+ * 最小化后收成的置顶细条尺寸（内容尺寸，不含系统边框）。
+ *
+ * Document PiP 窗口没有"最小化到任务栏"的 API，能做的只有把内容收成一条窄条并缩小窗口：
+ * 画面隐藏、音频继续，用户随时能在同一条里点还原。宽度取 300 是为了让常见片名还能露出一截，
+ * 高度只够一行按钮与标题。
+ */
+export const pictureInPictureCompactWindowSize = { width: 300, height: 44 } as const;
+
+/**
+ * 细条里的播放状态字。
+ *
+ * 画面已经被隐藏，状态字是用户判断"音频还在不在走"的唯一线索，所以"已暂停 / 已播完"必须分开说，
+ * 不能一律写成"最小化"。
+ */
+export function describePictureInPictureCompactState(input: {
+  isPlaying: boolean;
+  isEnded: boolean;
+}): string {
+  if (input.isEnded) return "已播完";
+  return input.isPlaying ? "播放中" : "已暂停";
+}
+
+/**
  * 点一下倍速按钮切到下一档并回环。
  * 找不到当前档位（例如 1.75x 这种来自快捷键的临时倍速）时从最接近的档位继续，
  * 不能直接跳回第一档：那会让"再点一下"看起来像随机跳。

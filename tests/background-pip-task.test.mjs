@@ -49,6 +49,43 @@ test("picture-in-picture row reports playing, paused and finished states separat
   assert.equal(ended.statusText, "画中画已播放结束");
   assert.equal(ended.percent, 100);
   assert.match(ended.meta, /画面停在片尾/);
+
+  // 最小化藏的是画面，不是播放状态：还在出声时不能报"已暂停"。
+  const minimizedPlaying = describePictureInPictureTaskRow({
+    videoName: "第 03 集",
+    isPlaying: true,
+    isMinimized: true,
+    currentTime: 60,
+    duration: 120,
+    formatTime,
+    mode: "document",
+  });
+  assert.equal(minimizedPlaying.statusText, "画中画已最小化，音频继续");
+  assert.match(minimizedPlaying.meta, /小窗已最小化/);
+  assert.match(minimizedPlaying.meta, /60s \/ 120s/);
+
+  const minimizedPaused = describePictureInPictureTaskRow({
+    videoName: "第 03 集",
+    isPlaying: false,
+    isMinimized: true,
+    currentTime: 60,
+    duration: 120,
+    formatTime,
+    mode: "document",
+  });
+  assert.equal(minimizedPaused.statusText, "画中画已最小化，已暂停");
+  // 播完仍以"已播放结束"为准：不能因为窗口最小化就把结束状态盖掉。
+  const minimizedEnded = describePictureInPictureTaskRow({
+    videoName: "第 03 集",
+    isPlaying: false,
+    isMinimized: true,
+    currentTime: 120,
+    duration: 120,
+    formatTime,
+    mode: "document",
+  });
+  assert.equal(minimizedEnded.statusText, "画中画已播放结束");
+  assert.match(minimizedEnded.meta, /小窗已最小化/);
 });
 
 test("picture-in-picture row avoids fake numbers when duration is unknown", () => {

@@ -32,12 +32,16 @@ const documentWindowWatchIntervalMilliseconds = 1000;
 
 export type DocumentPictureInPictureApi = {
   isWindowOpen: boolean;
+  /** 定制小窗是否已收成置顶细条（画面隐藏、音频继续）。 */
+  isMinimized: boolean;
   /** 主窗口主题变化时同步到小窗；页面只在切换主题时调用。 */
   syncTheme: (theme: string) => void;
   /** 主窗口状态变化时刷新小窗标题与状态字（小窗不在时是空操作）。 */
   render: (state: { title: string; playingMessage: string; pausedMessage: string }) => void;
   /** 入口统一走这里：能开定制小窗就开，否则按状态退出或回退原生画中画。 */
   toggle: () => void;
+  /** 最小化 / 还原定制小窗；没有小窗时是空操作。 */
+  toggleMinimize: () => void;
   /** 主窗口画面被卸载 / 开始投屏时收掉小窗。 */
   close: () => void;
 };
@@ -53,6 +57,7 @@ export function useDocumentPictureInPicture(
   options: DocumentPictureInPictureOptions,
 ): DocumentPictureInPictureApi {
   const [isWindowOpen, setIsWindowOpen] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
   const controllerRef = useRef<DocumentPipWindowController | null>(null);
   const isOpeningRef = useRef(false);
   /**
@@ -78,6 +83,7 @@ export function useDocumentPictureInPicture(
       controllerRef.current = null;
       isOpeningRef.current = false;
       setIsWindowOpen(false);
+      setIsMinimized(false);
       controller?.teardown();
     };
     teardownIfWindowGone();
@@ -89,10 +95,12 @@ export function useDocumentPictureInPicture(
     const controller = controllerRef.current;
     if (!controller) {
       setIsWindowOpen(false);
+      setIsMinimized(false);
       return;
     }
     controllerRef.current = null;
     setIsWindowOpen(false);
+    setIsMinimized(false);
     controller.teardown();
   }, []);
 
@@ -129,10 +137,15 @@ export function useDocumentPictureInPicture(
         // 画面已经在主窗口看得见了，小窗留着只是重复一份。
         controllerRef.current?.close();
       },
+      onMinimizedChange: (minimized) => {
+        // 小窗自己收起/展开时回报一次；命令面板与后台任务行的"还原"状态都读它。
+        setIsMinimized(minimized);
+      },
       onClose: (reason) => {
         controllerRef.current = null;
         isOpeningRef.current = false;
         setIsWindowOpen(false);
+        setIsMinimized(false);
         // 关掉小窗后画面就回到主窗口了：按原生画中画同一口径暂停，不做"关了小窗还在后台出声"。
         const intent = resolvePictureInPictureCloseIntent({
           reason,
@@ -154,6 +167,7 @@ export function useDocumentPictureInPicture(
     controller.syncTheme(readAppTheme());
     controllerRef.current = controller;
     setIsWindowOpen(true);
+    setIsMinimized(false);
     return true;
   }, []);
 
@@ -195,6 +209,13 @@ export function useDocumentPictureInPicture(
     });
   }, [close, open]);
 
+  const toggleMinimize = useCallback(() => {
+    const controller = controllerRef.current;
+    if (!controller) return;
+    if (controller.isMinimized()) controller.restore();
+    else controller.minimize();
+  }, []);
+
   // 换片、回首页、多路播放、开始投屏：画面已经不在播放器里，小窗留着只会继续出声。
   useEffect(() => {
     if (!isWindowOpen || options.activeVideoId) return;
@@ -215,7 +236,7 @@ export function useDocumentPictureInPicture(
     controllerRef.current?.render(state);
   }, []);
 
-  return { close, isWindowOpen, render, syncTheme, toggle };
+  return { close, isMinimized, isWindowOpen, render, syncTheme, toggle, toggleMinimize };
 }
 
 /** 主窗口主题挂在 `<html data-theme>` 上；读不到时交给 CSS 的深色默认值。 */

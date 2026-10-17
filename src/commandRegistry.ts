@@ -50,6 +50,10 @@ export type CommandRegistryContext = {
    * 只影响提示文案：定制小窗里能拖进度、切上/下一集，说成原生小窗会让人找不到那些控件。
    */
   isDocumentPictureInPicture?: boolean;
+  /** 定制小窗当前是否已收成置顶细条（画面隐藏、音频继续）。 */
+  isDocumentPictureInPictureMinimized?: boolean;
+  /** 最小化 / 还原定制画中画小窗；只有定制小窗开着时有意义。 */
+  togglePictureInPictureMinimize?: () => void;
   /** 本机浏览器是否支持画中画；不支持时命令保留但给出明确原因。 */
   isPictureInPictureSupported?: boolean;
   isCinemaMode: boolean;
@@ -277,6 +281,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     isPrivacyMode,
     isPictureInPicture,
     isDocumentPictureInPicture,
+    isDocumentPictureInPictureMinimized,
     isPictureInPictureSupported,
     isCinemaMode,
     theme,
@@ -562,6 +567,19 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     // 支持不了画中画时保留条目但给出原因，而不是点下去什么都不发生。
     disabledReason: videoDisabled ?? (isPictureInPictureSupported === false ? "当前浏览器不支持画中画" : undefined),
     run: () => context.togglePictureInPicture(),
+  });
+  add({
+    id: "player.pipMinimize",
+    // 与"画中画"命令分开：退出和最小化是两件事，不能用一个按钮在两种状态间来回猜。
+    title: isDocumentPictureInPictureMinimized ? "还原画中画小窗" : "最小化画中画小窗",
+    group: "播放器",
+    keywords: ["picture in picture", "pip", "minimize", "hide", "zuixiaohua", "yincang", "huanyuan", "画中画", "最小化", "隐藏", "还原"],
+    hint: isDocumentPictureInPicture
+      ? (isDocumentPictureInPictureMinimized ? "当前已是最小化" : "收成置顶细条，不挡桌面")
+      : undefined,
+    // 原生小窗由浏览器绘制，页面没有可最小化的内容；只有定制小窗才给这条命令。
+    disabledReason: videoDisabled ?? (!isDocumentPictureInPicture ? "当前没有定制画中画小窗" : undefined),
+    run: () => context.togglePictureInPictureMinimize?.(),
   });
   add({ id: "player.rotate", title: "旋转画面", group: "播放器", keywords: ["rotate", "xuanzhuan"], disabledReason: videoDisabled, run: () => context.rotateVideoClockwise() });
   add({

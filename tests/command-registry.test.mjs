@@ -36,6 +36,9 @@ function createHarness(overrides = {}) {
     cancelAiGeneration: record("cancelAiGeneration"),
     isPrivacyMode: false,
     isPictureInPicture: false,
+    isDocumentPictureInPicture: false,
+    isDocumentPictureInPictureMinimized: false,
+    togglePictureInPictureMinimize: record("togglePictureInPictureMinimize"),
     isCinemaMode: false,
     theme: "dark",
     playbackMode: "sequential",
@@ -506,6 +509,30 @@ test("picture-in-picture command follows the live pip state", () => {
   const active = new Map(createAppCommands(createHarness({ ...withVideo, isPictureInPicture: true }).context).map((command) => [command.id, command]));
   assert.equal(active.get("player.pip").title, "退出画中画");
   assert.equal(active.get("player.pip").hint, "正在画中画窗口播放");
+});
+
+test("picture-in-picture minimize command is only for the custom window", () => {
+  // 原生小窗由浏览器绘制，页面没有可收起的控件；命令保留但说清原因。
+  const nativeOnly = createHarness({ ...withVideo, isPictureInPicture: true, isDocumentPictureInPicture: false });
+  const nativeById = new Map(createAppCommands(nativeOnly.context).map((command) => [command.id, command]));
+  assert.equal(nativeById.get("player.pipMinimize").disabledReason, "当前没有定制画中画小窗");
+
+  const open = createHarness({ ...withVideo, isPictureInPicture: true, isDocumentPictureInPicture: true });
+  const openById = new Map(createAppCommands(open.context).map((command) => [command.id, command]));
+  assert.equal(openById.get("player.pipMinimize").title, "最小化画中画小窗");
+  assert.equal(openById.get("player.pipMinimize").hint, "收成置顶细条，不挡桌面");
+  open.run("player.pipMinimize");
+  assert.deepEqual(open.calls, [["togglePictureInPictureMinimize"]]);
+
+  // 已经在细条里时，同一条命令变成还原，不能让用户再"最小化"一次。
+  const minimized = new Map(createAppCommands(createHarness({
+    ...withVideo,
+    isPictureInPicture: true,
+    isDocumentPictureInPicture: true,
+    isDocumentPictureInPictureMinimized: true,
+  }).context).map((command) => [command.id, command]));
+  assert.equal(minimized.get("player.pipMinimize").title, "还原画中画小窗");
+  assert.equal(minimized.get("player.pipMinimize").hint, "当前已是最小化");
 });
 
 test("return-to-player command guards the video and the current view", () => {

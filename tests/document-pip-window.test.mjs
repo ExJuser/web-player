@@ -100,6 +100,16 @@ test("closing the window pauses playback only when something was playing", () =>
   });
 });
 
+test("minimized strip reports playback instead of claiming it stopped", () => {
+  // 画面被隐藏后状态字是判断音频还在不在走的唯一线索：播放/暂停/播完必须分开。
+  assert.equal(pip.describePictureInPictureCompactState({ isPlaying: true, isEnded: false }), "播放中");
+  assert.equal(pip.describePictureInPictureCompactState({ isPlaying: false, isEnded: false }), "已暂停");
+  assert.equal(pip.describePictureInPictureCompactState({ isPlaying: false, isEnded: true }), "已播完");
+  // 细条要真的比完整窗口窄：只隐藏画面、窗口不缩，等于还是挡着桌面。
+  assert.ok(pip.pictureInPictureCompactWindowSize.width < 420);
+  assert.ok(pip.pictureInPictureCompactWindowSize.height <= 60);
+});
+
 test("mode labels keep the custom window distinguishable from the native one", () => {
   assert.match(pip.describePictureInPictureModeLabel("document"), /定制小窗/);
   assert.match(pip.describePictureInPictureModeLabel("native"), /画中画窗口/);

@@ -17,8 +17,10 @@ import { stepHoldPlaybackRate } from "./playerInteractionUtils";
 import type { ShortcutMap } from "./playerTypes";
 import { shouldRunShortcutAction } from "./shortcutActionPolicy";
 import {
+  describePictureInPictureCompactState,
   formatPictureInPictureClock,
   formatPlaybackRateLabel,
+  pictureInPictureCompactWindowSize,
   resolveEpisodeNavigationAction,
   resolveProgressPercent,
   resolveSeekTarget,
@@ -62,6 +64,13 @@ export type DocumentPipWindowControllerOptions = {
   /** 小窗内的"返回播放器"：切回播放器视图，由 App 决定是否同时关窗。 */
   onReturnToPlayer: () => void;
   /**
+   * 最小化状态变化（小窗内按钮触发）。
+   *
+   * React 侧据此更新命令面板与后台任务行；控制器自己不去猜主窗口什么时候重渲染，
+   * 状态只在小窗真正收起/展开时回报一次。
+   */
+  onMinimizedChange?: (isMinimized: boolean) => void;
+  /**
    * 小窗已经关闭（用户点右上角、按 Esc、或主窗口把画面卸载了）。
    * 只会被调用一次，React 状态以它为准复位；`reason` 用来区分"用户退出"与"画面被卸载"。
    */
@@ -74,6 +83,12 @@ export type DocumentPipWindowController = {
   close: () => void;
   /** 主窗口画面被卸载时的收尾：把画面还给主窗口并通知 React 复位。 */
   teardown: () => void;
+  /** 是否已经收成置顶细条（画面隐藏、音频继续）。 */
+  isMinimized: () => boolean;
+  /** 收成置顶细条：隐藏画面与控制条、缩小窗口，但不停播。 */
+  minimize: () => void;
+  /** 还原到最小化前的窗口尺寸与完整画面。 */
+  restore: () => void;
   syncTheme: (theme: string) => void;
   /**
    * 主窗口状态变化时刷新小窗标题与状态字。
@@ -146,6 +161,14 @@ function createIconButton(targetDocument: Document, label: string, paths: string
 /** lucide 的 SkipBack / SkipForward：与主控制条的"上一集 / 下一集"是同一个图形。 */
 const previousEpisodeIconPaths = ["M19 20 9 12l10-8v16z", "M5 19V5"];
 const nextEpisodeIconPaths = ["m5 4 10 8-10 8V4z", "M19 5v14"];
+/** 最小化用一条横线；还原用 lucide 的 Maximize2（四角向外），不能和切集图标混淆。 */
+const minimizeIconPaths = ["M5 12h14"];
+const restoreIconPaths = [
+  "M8 3H5a2 2 0 0 0-2 2v3",
+  "M21 8V5a2 2 0 0 0-2-2h-3",
+  "M3 16v3a2 2 0 0 0 2 2h3",
+  "M16 21h3a2 2 0 0 0 2-2v-3",
+];
 
 export async function openDocumentPictureInPictureWindow(
   options: DocumentPipWindowControllerOptions,
@@ -193,9 +216,24 @@ export async function openDocumentPictureInPictureWindow(
   // 拖动结束后按宽度校正，避免拖动中与系统抢尺寸；程序产生的 resize 用目标值去重。
   let resizeTimer: number | null = null;
   let lastResizeTarget = "";
+  /** 小窗是否已收成置顶细条。必须在 resize 校正之前声明：校正要根据它让路。 */
+  let minimized = false;
+  /** 最小化前的内容尺寸：还原时回到用户当时看到的窗口大小。 */
+  let savedInnerSize: { width: number; height: number } | null = null;
+  /**
+   * `resizeTo` 接收含系统边框的外框尺寸，而布局计算的是内容尺寸。
+   * 最小化与还原都走这一处，避免两套加减边框的算法漂移。
+   */
+  const resizeWindowToContent = (width: number, height: number) => {
+    if (pipWindow.closed) return;
+    const frameWidth = Math.max(0, pipWindow.outerWidth - pipWindow.innerWidth);
+    const frameHeight = Math.max(0, pipWindow.outerHeight - pipWindow.innerHeight);
+    pipWindow.resizeTo(Math.round(width + frameWidth), Math.round(height + frameHeight));
+  };
   const fitWindowToVideo = () => {
     resizeTimer = null;
-    if (pipWindow.closed) return;
+    // 最小化时窗口只该是一条细条：自动按视频比例校正会把刚收起来的窗口又撑开。
+    if (pipWindow.closed || minimized) return;
     const ratio = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : aspectRatio;
     const frameWidth = Math.max(0, pipWindow.outerWidth - pipWindow.innerWidth);
     const frameHeight = Math.max(0, pipWindow.outerHeight - pipWindow.innerHeight);
@@ -216,6 +254,8 @@ export async function openDocumentPictureInPictureWindow(
     pipWindow.resizeTo(width + frameWidth, height + frameHeight);
   };
   const handleWindowResize = () => {
+    // 最小化时用户拖的是细条：不要为了"按视频比例"把它重新撑开。
+    if (minimized || pipWindow.closed) return;
     if (resizeTimer !== null) pipWindow.clearTimeout(resizeTimer);
     resizeTimer = pipWindow.setTimeout(fitWindowToVideo, 160);
   };
@@ -248,11 +288,38 @@ export async function openDocumentPictureInPictureWindow(
   title.className = "document-pip-title";
   const previousButton = createIconButton(targetDocument, "上一集", previousEpisodeIconPaths, () => options.onPrevious());
   const nextButton = createIconButton(targetDocument, "下一集", nextEpisodeIconPaths, () => options.onNext());
-  navigation.append(title, previousButton, nextButton);
+  const minimizeButton = createIconButton(targetDocument, "最小化画中画小窗", minimizeIconPaths, () => minimizeWindow());
+  navigation.append(title, previousButton, nextButton, minimizeButton);
+
+  /**
+   * 最小化后的置顶细条。
+   *
+   * 画面与完整控制条都会被隐藏（`display: none`），但 `<video>` 仍留在小窗的 document 里继续出声：
+   * 这里只换布局，不碰媒体元素，所以不会出现"最小化就把播放停掉"。整条都可以点，按钮之外也算还原，
+   * 避免用户对着一条只有 44px 高的窗口去找那个 28px 的按钮。
+   */
+  const compact = targetDocument.createElement("div");
+  compact.className = "document-pip-compact";
+  compact.setAttribute("role", "group");
+  compact.setAttribute("aria-label", "画中画小窗已最小化");
+  const compactRestoreButton = createIconButton(targetDocument, "还原画中画小窗", restoreIconPaths, () => restoreWindow());
+  const compactTitle = targetDocument.createElement("div");
+  compactTitle.className = "document-pip-compact-title";
+  const compactState = targetDocument.createElement("div");
+  compactState.className = "document-pip-compact-state";
+  compactState.setAttribute("aria-live", "polite");
+  compact.append(compactRestoreButton, compactTitle, compactState);
+  compact.addEventListener("click", (event) => {
+    // 还原按钮自己的 click 已经处理过；点在按钮上不要再走一次整条还原。
+    // 不能用 `instanceof Element`：事件目标来自小窗自己的 document，和主窗口不是同一个 realm。
+    const target = event.target as Element | null;
+    if (target && typeof target.closest === "function" && target.closest("button")) return;
+    restoreWindow();
+  });
 
   controls.append(timeline, navigation);
   media.append(status);
-  shell.append(media, controls);
+  shell.append(media, controls, compact);
   targetDocument.head.append(themeStyle);
 
   let closed = false;
@@ -287,14 +354,29 @@ export async function openDocumentPictureInPictureWindow(
     nextButton.disabled = !options.getHasNext();
   };
 
+  /**
+   * 细条里的状态字。画面这时不可见，所以它只能报播放/暂停/播完，不能报进度。
+   * 有临时状态（音量、倍速）时让位给那条消息，消息消失后自动回到播放状态。
+   */
+  const renderCompactState = () => {
+    if (statusTimer !== null) return;
+    compactState.textContent = describePictureInPictureCompactState({
+      isPlaying: !video.paused && !video.ended,
+      isEnded: video.ended,
+    });
+  };
+
   const renderControls = () => {
     renderTimeline();
     renderNavigation();
+    renderCompactState();
   };
 
   const setStatus = (message: string, autoHideMilliseconds: number | null = statusAutoHideMilliseconds) => {
     status.textContent = message;
     status.classList.toggle("visible", Boolean(message));
+    // 小窗收起后状态字在画面里，用户看不到；同一条消息改写到细条上，音量/倍速操作才有回执。
+    if (minimized) compactState.textContent = message;
     if (statusTimer !== null) {
       pipWindow.clearTimeout(statusTimer);
       statusTimer = null;
@@ -304,7 +386,10 @@ export async function openDocumentPictureInPictureWindow(
         statusTimer = null;
         status.textContent = "";
         status.classList.remove("visible");
+        renderCompactState();
       }, autoHideMilliseconds);
+    } else if (!message) {
+      renderCompactState();
     }
   };
 
@@ -320,8 +405,53 @@ export async function openDocumentPictureInPictureWindow(
     renderedTitle = nextTitle;
     title.textContent = nextTitle;
     title.title = nextTitle;
+    // 最小化时完整标题行是隐藏的，细条上的片名必须同一时间跟上（换集也发生在这种情况下）。
+    compactTitle.textContent = nextTitle;
+    compactTitle.title = nextTitle;
     pipWindow.document.title = nextTitle;
     if (hasSwitched) setStatus(`正在播放 ${nextTitle}`);
+  };
+
+  /**
+   * 收成置顶细条：隐藏画面与完整控制条，缩小窗口，但**不暂停**。
+   *
+   * Document PiP 没有系统级最小化 API；把内容换成一条带片名和还原按钮的窄条，
+   * 是既能"不挡桌面"又能保留音频与原窗口的唯一做法。
+   */
+  const minimizeWindow = () => {
+    if (minimized || closed || finalized) return;
+    minimized = true;
+    savedInnerSize = { width: pipWindow.innerWidth, height: pipWindow.innerHeight };
+    shell.classList.add("is-minimized");
+    // 首次开窗后 App 的 render 可能还没到：细条不能空着片名，退回入口给的标题。
+    const nextTitle = renderedTitle || options.getTitle();
+    compactTitle.textContent = nextTitle;
+    compactTitle.title = nextTitle;
+    // 先把状态字写好再缩放：窗口变化会触发 resize，但那条路径已经按 minimized 让路。
+    // 状态字按真实播放状态写，暂停/播完时不能冒充"音频继续"。
+    const state = describePictureInPictureCompactState({
+      isPlaying: !video.paused && !video.ended,
+      isEnded: video.ended,
+    });
+    setStatus(`已最小化 · ${state}`, 1600);
+    resizeWindowToContent(
+      Math.min(pictureInPictureCompactWindowSize.width, pipWindow.screen.availWidth),
+      pictureInPictureCompactWindowSize.height,
+    );
+    options.onMinimizedChange?.(true);
+  };
+
+  /** 还原到最小化前的尺寸与完整画面；尺寸校正会随后把窗口重新对齐到视频比例。 */
+  const restoreWindow = () => {
+    if (!minimized || closed || finalized) return;
+    minimized = false;
+    shell.classList.remove("is-minimized");
+    const previousSize = savedInnerSize;
+    savedInnerSize = null;
+    if (previousSize) resizeWindowToContent(previousSize.width, previousSize.height);
+    renderControls();
+    setStatus("已还原画中画小窗", 1200);
+    options.onMinimizedChange?.(false);
   };
 
   const resolveVideo = () => detachedVideo ?? options.getVideo();
@@ -567,6 +697,9 @@ export async function openDocumentPictureInPictureWindow(
     window: pipWindow,
     close,
     teardown,
+    isMinimized: () => minimized,
+    minimize: minimizeWindow,
+    restore: restoreWindow,
     syncTheme: (theme: string) => {
       targetDocument.documentElement.dataset.theme = theme;
     },
