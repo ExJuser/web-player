@@ -192,6 +192,8 @@ test("小窗支持收成置顶细条且不打断播放", () => {
   assert.match(pipStylesSource, /\.document-pip-shell\.is-minimized \.document-pip-media,/);
   assert.match(pipStylesSource, /\.document-pip-shell\.is-minimized \.document-pip-compact \{/);
   assert.match(pipStylesSource, /\.document-pip-compact-title \{/);
+  // 状态字（已最小化 · 播放中）不能贴着窗口右缘被裁掉：留右边距并允许省略。
+  assert.match(pipStylesSource, /\.document-pip-compact-state \{[\s\S]*?margin-right: var\(--space-2\);[\s\S]*?text-overflow: ellipsis;/);
   // 细条整条可点还原：44px 高的窗口里 28px 的按钮不好瞄准。
   assert.match(controllerSource, /compact\.addEventListener\("click", \(event\) => \{/);
   assert.match(controllerSource, /restoreWindow\(\);/);

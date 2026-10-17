@@ -136,12 +136,20 @@
 }
 
 .document-pip-compact-state {
-  flex: none;
+  /*
+   * 状态字不再被窗口右缘裁掉：留出右边距，空间不够时自己省略而不是溢出。
+   * 细条只有 300px 宽，片名与状态一起挤时先让片名收缩，状态字尽量完整。
+   */
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: var(--space-2);
+  overflow: hidden;
   color: var(--color-text-secondary);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   line-height: 1.6;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .document-pip-shell.is-minimized {
