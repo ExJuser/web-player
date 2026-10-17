@@ -7946,13 +7946,13 @@ export default function App() {
     (insight: SpecialModeVideoInsight) => formatSpecialInsightVideoMetric(insight, specialInsightTab),
     [specialInsightTab],
   );
-  const renderHomeListCard = useCallback((card: HomeVideoCard, index: number) => (
+  const renderHomeListCard = useCallback((card: HomeVideoCard, index: number, variant: "favorite" | "recent" = "favorite") => (
     <HomeListCard
       card={card}
       index={index}
       key={card.video.id}
       title={createVideoMetadataTitle(card.video)}
-      meta={formatHomeMeta(card)}
+      variant={variant}
       onOpen={openVideoFromHome}
       onThumbnailError={markVideoThumbnailFailed}
     />
