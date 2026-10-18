@@ -1,13 +1,14 @@
-import { ArrowLeft, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, Rocket, Search, Shuffle, Upload, UserRound, X } from "lucide-react";
+import { ArrowLeft, Check, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, Rocket, Search, Shuffle, Upload, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { filterAndSortActors, selectActorCoverVideo, sortActorVideos, type ActorSort, type ActorVideoSort } from "./actorDiscovery";
 import type { ActorInsight } from "./actorUtils";
+import { BatchActorAssignDialog } from "./BatchActorAssignDialog";
 import { ControlSelect } from "./ControlSelect";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
 import { RatingChip, TagChips } from "./MetadataChips";
 import { readActorCover } from "./playerStorage";
-import type { VideoCommentStore, VideoItem, VideoRatingStore, VideoStatsStore, VideoTagStore } from "./playerTypes";
+import type { ActorProfileStore, VideoCommentStore, VideoItem, VideoRatingStore, VideoStatsStore, VideoTagStore } from "./playerTypes";
 import { createVideoStatsKey } from "./playerUiState";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 
@@ -96,6 +97,10 @@ type ActorDashboardSectionProps = {
   onSetActorCover: (actorId: string, video: VideoItem) => void;
   onUploadActorCover: (actorId: string, file: File) => void;
   onRemoveActorCover: (actorId: string) => void;
+  /** 全部演员资料：批量指定弹窗需要搜索不在当前页的演员。 */
+  actorProfiles: ActorProfileStore;
+  /** 把多部影片一次归到同一位演员；返回真正写入的影片数（0 表示没有可写的演员或保存失败）。 */
+  onAssignActorsToVideos: (videoIds: string[], actorIds: string[], newActorName?: string) => Promise<number>;
   /**
    * 从播放器点演员名进来时的「返回播放」出口；从探索概览直接进来时为空。
    * 不放在 URL 里由 App 负责，这里只负责渲染入口。
@@ -200,6 +205,8 @@ export function ActorDashboardSection({
   onSetActorCover,
   onUploadActorCover,
   onRemoveActorCover,
+  actorProfiles,
+  onAssignActorsToVideos,
   returnToPlayer = null,
 }: ActorDashboardSectionProps) {
   const [query, setQuery] = useState("");
@@ -210,6 +217,10 @@ export function ActorDashboardSection({
   const [visibleActorVideoCount, setVisibleActorVideoCount] = useState(actorVideoPageSize);
   const [unresolvedPage, setUnresolvedPage] = useState(1);
   const [showUnresolved, setShowUnresolved] = useState(false);
+  /** 待归档页的跨页多选：批量指定一次处理一批，而不是逐部点。 */
+  const [selectedUnresolvedIds, setSelectedUnresolvedIds] = useState<Set<string>>(() => new Set());
+  const [isBatchAssignOpen, setIsBatchAssignOpen] = useState(false);
+  const [isBatchAssigning, setIsBatchAssigning] = useState(false);
   const [actorCoverAvailability, setActorCoverAvailability] = useState<Record<string, boolean>>({});
   const [pendingCoverRemovalActorId, setPendingCoverRemovalActorId] = useState<string | null>(null);
   const actorDashboardRef = useRef<HTMLElement>(null);
@@ -276,6 +287,12 @@ export function ActorDashboardSection({
   useEffect(() => setOnlyUnwatched(false), [selected?.actor.id]);
   useEffect(() => setActiveTag(null), [selected?.actor.id]);
   useEffect(() => setPendingCoverRemovalActorId(null), [selected?.actor.id]);
+  useEffect(() => {
+    if (showUnresolved) return;
+    // 离开待归档页就收起选择与批量弹窗，避免下次进来带着上一次的选中项。
+    setSelectedUnresolvedIds((current) => (current.size ? new Set<string>() : current));
+    setIsBatchAssignOpen(false);
+  }, [showUnresolved]);
   useLayoutEffect(() => {
     if (selectedActorId) actorDashboardRef.current?.scrollIntoView({ block: "start", inline: "nearest" });
   }, [selectedActorId]);
@@ -351,6 +368,40 @@ export function ActorDashboardSection({
       });
       return { ...current, batch: current.batch + 1, recentActorIds, recentCoverVideoIds };
     });
+  };
+  const selectCurrentUnresolvedPage = () => {
+    setSelectedUnresolvedIds((current) => {
+      const next = new Set(current);
+      pagedUnresolvedVideos.forEach((video) => next.add(video.id));
+      return next;
+    });
+  };
+  const toggleUnresolvedSelection = (videoId: string) => {
+    setSelectedUnresolvedIds((current) => {
+      const next = new Set(current);
+      if (next.has(videoId)) next.delete(videoId); else next.add(videoId);
+      return next;
+    });
+  };
+  const assignActorsToSelectedVideos = async (actorIds: string[], newActorName?: string) => {
+    // 选择集可能跨页、也可能包含刚被单独归档掉的影片：只提交当前仍未归档的那些。
+    const unresolvedIdSet = new Set(unresolvedVideos.map((video) => video.id));
+    const videoIds = Array.from(selectedUnresolvedIds).filter((videoId) => unresolvedIdSet.has(videoId));
+    if (!videoIds.length) {
+      setSelectedUnresolvedIds(new Set());
+      setIsBatchAssignOpen(false);
+      return;
+    }
+    setIsBatchAssigning(true);
+    try {
+      const assignedCount = await onAssignActorsToVideos(videoIds, actorIds, newActorName);
+      // 0 表示没有写成功（未选演员或落盘失败）：保留弹窗与选择，用户可以直接重试。
+      if (!assignedCount) return;
+      setSelectedUnresolvedIds(new Set());
+      setIsBatchAssignOpen(false);
+    } finally {
+      setIsBatchAssigning(false);
+    }
   };
 
   if (selected) {
@@ -516,6 +567,18 @@ export function ActorDashboardSection({
           <div><span className="actor-archive-eyebrow">待整理片目</span><h1>待归档片目</h1><p>这些影片尚未关联演员，可逐一补全人物资料。</p></div>
           <div className="actor-unresolved-count"><span>等待整理</span><strong>{unresolvedVideos.length}</strong><small>部影片</small></div>
         </header>
+        <div className="actor-unresolved-toolbar" role="group" aria-label="批量整理">
+          <span className="actor-unresolved-selection-count">
+            {selectedUnresolvedIds.size ? `已选 ${selectedUnresolvedIds.size} 部影片` : "勾选影片后可以批量指定演员"}
+          </span>
+          <div className="actor-unresolved-toolbar-actions">
+            <button className="secondary-button" type="button" disabled={!pagedUnresolvedVideos.length} onClick={selectCurrentUnresolvedPage}>全选当前页</button>
+            <button className="secondary-button" type="button" disabled={!selectedUnresolvedIds.size} onClick={() => setSelectedUnresolvedIds(new Set())}>清空选择</button>
+            <button className="primary-button" type="button" disabled={!selectedUnresolvedIds.size} onClick={() => setIsBatchAssignOpen(true)}>
+              <UserRound size={15} aria-hidden="true" /> 批量指定演员（{selectedUnresolvedIds.size}）
+            </button>
+          </div>
+        </div>
         <div className="actor-video-grid actor-unresolved-grid">
           {pagedUnresolvedVideos.map((video) => {
             const stats = videoStats[createVideoStatsKey(video)];
@@ -523,7 +586,18 @@ export function ActorDashboardSection({
             const rating = videoRatings[video.id];
             const comment = videoComments[video.id];
             const hasRating = typeof rating === "number" || Boolean(comment?.trim());
-            return <article className="actor-video-card actor-unresolved-card" key={video.id}>
+            const isSelected = selectedUnresolvedIds.has(video.id);
+            return <article className={`actor-video-card actor-unresolved-card${isSelected ? " is-selected" : ""}`} key={video.id}>
+              <button
+                className={`actor-unresolved-select${isSelected ? " is-selected" : ""}`}
+                type="button"
+                aria-pressed={isSelected}
+                aria-label={`${isSelected ? "取消选择" : "选择"} ${video.name}`}
+                title={isSelected ? "取消选择" : "选择这部影片"}
+                onClick={() => toggleUnresolvedSelection(video.id)}
+              >
+                {isSelected ? <Check size={15} aria-hidden="true" /> : null}
+              </button>
               <button type="button" onClick={() => onOpenVideo(video)} title={`播放 ${video.name}`}>
                 <ActorVideoCover video={video} onThumbnailError={onThumbnailError} />
                 <span className="actor-video-copy">
@@ -547,6 +621,14 @@ export function ActorDashboardSection({
           })}
         </div>
         {unresolvedPageCount > 1 ? <div className="pagination-controls"><button className="secondary-button" type="button" disabled={unresolvedPage <= 1} onClick={() => setUnresolvedPage((value) => value - 1)}>上一页</button><span>{unresolvedPage} / {unresolvedPageCount}</span><button className="secondary-button" type="button" disabled={unresolvedPage >= unresolvedPageCount} onClick={() => setUnresolvedPage((value) => value + 1)}>下一页</button></div> : null}
+        <BatchActorAssignDialog
+          isOpen={isBatchAssignOpen}
+          isPending={isBatchAssigning}
+          videoCount={selectedUnresolvedIds.size}
+          profiles={actorProfiles}
+          onClose={() => setIsBatchAssignOpen(false)}
+          onAssign={assignActorsToSelectedVideos}
+        />
       </section>
     );
   }

@@ -204,6 +204,7 @@ import {
   resolveVideoActors,
   type VideoActorMetadata,
 } from "./actorUtils";
+import { buildBatchActorAssignment } from "./actorBatchAssign";
 import { findActorSearchMatch } from "./actorDiscovery";
 import { normalizeActorKey } from "./actorNfoCore.mjs";
 import {
@@ -2186,11 +2187,15 @@ export default function App() {
     setActorProfiles(nextProfiles);
     setActorTagDefinitions(nextDefinitions);
     setVideoActorOverrides(nextOverrides);
-    void saveCurrentPlayerDataStore({
+    // 返回是否真的落盘：批量指定失败时要保留用户的选择，不能清空后再让用户重选一遍。
+    return saveCurrentPlayerDataStore({
       actorProfiles: nextProfiles,
       actorTagDefinitions: nextDefinitions,
       videoActorOverrides: nextOverrides,
-    }).catch(() => setMessage("演员数据保存失败。", "error"));
+    }).then(() => true).catch(() => {
+      setMessage("演员数据保存失败。", "error");
+      return false;
+    });
   }, [actorProfilesRef, actorTagDefinitionsRef, saveCurrentPlayerDataStore, videoActorOverridesRef]);
   const addTagEditorActorTags = useCallback((tags: string[], force = false) => {
     if (!tagEditorVideo) return;
@@ -2958,6 +2963,32 @@ export default function App() {
     persistActorState(actorProfilesRef.current, actorTagDefinitionsRef.current, nextOverrides);
     setActorEditVideoId(null);
   }, [actorEditVideo, actorProfilesRef, actorTagDefinitionsRef, persistActorState, videoActorOverridesRef]);
+
+  /**
+   * 待归档片目的批量指定：一次写多部影片的人工名单。
+   * 返回真实写入数，0 时由调用方保持弹窗打开（通常是没选到有效的演员）。
+   */
+  const assignActorsToVideos = useCallback(async (videoIds: string[], actorIds: string[], newActorName?: string) => {
+    const result = buildBatchActorAssignment({
+      videoIds,
+      profiles: actorProfilesRef.current,
+      overrides: videoActorOverridesRef.current,
+      actorIds,
+      newActorName,
+    });
+    if (!result.assignedVideoIds.length) {
+      setMessage("请先选择一位演员。", "warning");
+      return 0;
+    }
+    const didSave = await persistActorState(result.profiles, actorTagDefinitionsRef.current, result.overrides);
+    if (!didSave) return 0;
+    const actorNames = result.actorIds
+      .map((actorId) => result.profiles[actorId]?.name)
+      .filter((name): name is string => Boolean(name))
+      .join("、");
+    setMessage(`已为 ${result.assignedVideoIds.length} 部影片指定演员${actorNames ? `：${actorNames}` : ""}`);
+    return result.assignedVideoIds.length;
+  }, [actorProfilesRef, actorTagDefinitionsRef, persistActorState, setMessage, videoActorOverridesRef]);
 
   const watchActivityVideos = useMemo(
     () => (shouldLoadWatchActivity ? libraryVideos : []),
@@ -9180,6 +9211,8 @@ export default function App() {
                     onSetActorCover={(actorId, video) => void saveActorCoverFromVideo(actorId, video)}
                     onUploadActorCover={(actorId, file) => void saveUploadedActorCover(actorId, file)}
                     onRemoveActorCover={(actorId) => void removeStoredActorCover(actorId)}
+                    actorProfiles={actorProfiles}
+                    onAssignActorsToVideos={assignActorsToVideos}
                     returnToPlayer={exploreOriginVideoId ? returnToPlayerFromActorView : null}
                   />
                 </LazyFeatureBoundary>
