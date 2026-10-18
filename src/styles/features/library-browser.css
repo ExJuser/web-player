@@ -1033,31 +1033,66 @@ button.library-detail-actor:focus-visible {
   white-space: pre-wrap;
 }
 
+/* 底部动作区：主操作一行（播放占满剩余宽度，其余等宽），管理动作走等宽网格。
+   以前两排按钮都按文字宽度 flex-wrap，行尾参差、播放键也没有主次之分。 */
 .library-detail-actions {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   padding: 12px 18px 16px;
   border-top: 1px solid var(--color-border-hairline);
   background: var(--color-surface-1);
 }
 
-.library-detail-actions-primary,
-.library-detail-actions-secondary {
+.library-detail-actions-primary {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
 }
 
-.library-detail-actions .primary-button,
-.library-detail-actions .secondary-button {
-  display: inline-flex;
-  align-items: center;
+.library-detail-actions-primary .primary-button {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+  height: 38px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.library-detail-actions-primary .secondary-button {
+  width: 88px;
+  min-width: 0;
+  flex: 0 0 88px;
+  height: 38px;
+  padding: 0;
   gap: 5px;
-  height: 32px;
-  padding: 0 10px;
   font-size: 12px;
+}
+
+.library-detail-actions-manage {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border-hairline);
+}
+
+.library-detail-actions-manage .secondary-button {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 4px;
+  gap: 4px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.library-detail-actions-manage .secondary-button svg {
+  flex: 0 0 auto;
 }
 
 .library-detail-actions .secondary-button.is-active {
@@ -1073,6 +1108,11 @@ button.library-detail-actor:focus-visible {
 .library-detail-actions .secondary-button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
+}
+
+.library-detail-actions button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 
 .home-library-stats-browse {
@@ -1206,5 +1246,25 @@ button.library-detail-actor:focus-visible {
 
   .library-detail-actions {
     padding: 10px 14px 14px;
+  }
+}
+
+/* 窄屏：播放独占一行，收藏/评分等分第二行；管理动作两列排，标签不再挤成省略号。 */
+@media (max-width: 450px) {
+  .library-detail-actions-primary {
+    flex-wrap: wrap;
+  }
+
+  .library-detail-actions-primary .primary-button {
+    flex: 1 1 100%;
+  }
+
+  .library-detail-actions-primary .secondary-button {
+    width: auto;
+    flex: 1 1 0;
+  }
+
+  .library-detail-actions-manage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

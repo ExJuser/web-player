@@ -1,4 +1,4 @@
-import { CalendarDays, CheckCircle2, Film, FolderOpen, Heart, Pencil, RefreshCw, Sparkles, Star, Tags, Trash2, UserRound, X } from "lucide-react";
+import { CalendarDays, CheckCircle2, Film, FolderOpen, Heart, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Star, Tags, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { normalizeActorKey } from "./actorNfoCore.mjs";
@@ -207,10 +207,12 @@ function LibraryDetailContent({
       <footer className="library-detail-actions">
         <div className="library-detail-actions-primary">
           <button className="primary-button" type="button" onClick={() => onPlay(video)}>
+            <Play size={16} fill="currentColor" aria-hidden="true" />
             {watchState === "inProgress" ? "继续播放" : "播放"}
           </button>
           {card.progress ? (
             <button className="secondary-button" type="button" onClick={() => onPlay(video, { fromBeginning: true })}>
+              <RotateCcw size={15} aria-hidden="true" />
               从头播放
             </button>
           ) : null}
@@ -227,7 +229,7 @@ function LibraryDetailContent({
             评分
           </button>
         </div>
-        <div className="library-detail-actions-secondary">
+        <div className="library-detail-actions-manage">
           <button className="secondary-button" type="button" onClick={() => onEditTags(video)}>
             <Tags size={15} aria-hidden="true" />标签
           </button>
