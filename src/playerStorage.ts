@@ -1422,18 +1422,6 @@ export async function savePlayerFavorite(videoId: string, isFavorite: boolean) {
   if (!response.ok) throw new Error(await readApiError(response));
 }
 
-export async function savePlayerVideoTags(videoId: string, tags: string[]) {
-  const response = await fetch(createApiUrl(`tags/${encodeURIComponent(videoId)}`), {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({ tags }),
-  });
-  if (!response.ok) throw new Error(await readApiError(response));
-}
-
 export async function savePlayerVideoRating(videoId: string, rating: number | null) {
   const response = await fetch(createApiUrl(`ratings/${encodeURIComponent(videoId)}`), {
     method: rating === null ? "DELETE" : "PUT",

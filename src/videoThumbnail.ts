@@ -13,7 +13,7 @@ import { revokeObjectUrl } from "./appResourceCleanup";
 import type { VideoItem, VideoMetadata } from "./playerTypes";
 import { getPlayableVideoUrl } from "./playerUiState";
 import { parseMp4MovieDuration, readUint64, selectTrustedDuration } from "./videoMetadataUtils";
-import { getPlayerFrameAspectRatio, getVideoDisplaySize } from "./videoThumbnailUtils";
+import { getVideoDisplaySize } from "./videoThumbnailUtils";
 
 export { parseMp4MovieDuration, readUint64, selectTrustedDuration } from "./videoMetadataUtils";
 export { getPlayerFrameAspectRatio, getVideoDisplaySize } from "./videoThumbnailUtils";

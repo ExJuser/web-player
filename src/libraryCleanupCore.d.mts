@@ -17,7 +17,6 @@ export const CLEANUP_VIDEO_EXTENSIONS: readonly string[];
 export const CLEANUP_OTHER_VIDEO_EXTENSIONS: readonly string[];
 export const CLEANUP_ARCHIVE_EXTENSIONS: readonly string[];
 export const CLEANUP_TEMP_DOWNLOAD_EXTENSIONS: readonly string[];
-export const CLEANUP_GENERIC_TEMP_EXTENSIONS: readonly string[];
 export const CLEANUP_OTHER_SUBTITLE_EXTENSIONS: readonly string[];
 export const CLEANUP_SUBTITLE_EXTENSIONS: readonly string[];
 export const CLEANUP_AUDIO_EXTENSIONS: readonly string[];

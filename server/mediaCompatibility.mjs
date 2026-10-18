@@ -384,26 +384,6 @@ export function createCompatibleTranscodeTimeoutMs(durationSeconds = 0, sourceSi
   return Math.max(30 * 60 * 1000, Math.ceil(bytes / (1024 * 1024) * 1000) + 10 * 60 * 1000);
 }
 
-async function createVideoPlayability({ root, video, filePath, compatibleMediaRoot, runProcess }) {
-  if (root?.source === "browser" && !root.localPath) {
-    return createNeedsLocalPathPlayability();
-  }
-
-  try {
-    const rawProbe = await probeMediaFile(runProcess, filePath);
-    const result = classifyMediaProbe(rawProbe, video.name || video.relativePath);
-    const cached = await getCachedCompatibleMedia(compatibleMediaRoot, root.id, video);
-    return {
-      ...result.playability,
-      canRemux: result.canRemux,
-      canTranscode: result.canTranscode,
-      ...(cached.compatibleUrl ? { compatibleUrl: cached.compatibleUrl } : {}),
-    };
-  } catch (error) {
-    return createUnknownPlayability(error instanceof Error ? `媒体探测失败：${error.message}` : "媒体探测失败。");
-  }
-}
-
 function createProgressMessages(operationLabel) {
   return {
     percent: (percent) => `正在${operationLabel} ${percent}%`,

@@ -154,11 +154,6 @@ async function statAllFiles(entries, directory) {
   return new Map(candidates.map((entry, index) => [entry.name, results[index]]));
 }
 
-function isDirectoryFingerprintFile() {
-  // 全部普通文件都进指纹，见 statAllFiles 的说明。
-  return true;
-}
-
 function createDirectoryFingerprint(fileStatsByName) {
   return hashValue(Array.from(fileStatsByName.entries())
     .sort(([left], [right]) => left.localeCompare(right))

@@ -511,6 +511,23 @@ function classifyMediaRootInfoError(error) {
   return error;
 }
 
+/** 探测 / 兼容 MP4 / 删除缓存三处都要同一份「文件身份」：路径、stat 与兼容缓存的 key。 */
+async function resolveVideoFileInfo(config, payload) {
+  const videoPath = resolveVideoPathFromConfig(config, payload?.rootId, payload?.relativePath);
+  await ensureFileExists(videoPath);
+  const fileStat = await stat(videoPath);
+  return {
+    videoPath,
+    fileStat,
+    video: {
+      name: path.basename(videoPath),
+      relativePath: payload.relativePath,
+      size: fileStat.size,
+      lastModified: Math.round(fileStat.mtimeMs),
+    },
+  };
+}
+
 async function probeMedia(config, payload, store) {
   const root = findMediaRoot(config, payload?.rootId);
   if (!root) throw createApiError(400, "Unknown media root.");
@@ -521,15 +538,7 @@ async function probeMedia(config, payload, store) {
     };
   }
 
-  const videoPath = resolveVideoPathFromConfig(config, payload?.rootId, payload?.relativePath);
-  await ensureFileExists(videoPath);
-  const fileStat = await stat(videoPath);
-  const video = {
-    name: path.basename(videoPath),
-    relativePath: payload.relativePath,
-    size: fileStat.size,
-    lastModified: Math.round(fileStat.mtimeMs),
-  };
+  const { videoPath, video } = await resolveVideoFileInfo(config, payload);
   const fileIdentity = { size: video.size, lastModified: video.lastModified };
   const cachedProbe = store.getMediaProbeCache(root.id, video.relativePath, fileIdentity);
   const cachedCompatibleMedia = await getCachedCompatibleMedia(compatibleMediaRoot, root.id, video);
@@ -588,15 +597,7 @@ async function createCompatibleMedia(config, payload, options = {}) {
     throw createApiError(400, "浏览器添加的媒体库需要先配置本机路径，才能生成兼容 MP4。");
   }
 
-  const videoPath = resolveVideoPathFromConfig(config, payload?.rootId, payload?.relativePath);
-  await ensureFileExists(videoPath);
-  const fileStat = await stat(videoPath);
-  const video = {
-    name: path.basename(videoPath),
-    relativePath: payload.relativePath,
-    size: fileStat.size,
-    lastModified: Math.round(fileStat.mtimeMs),
-  };
+  const { videoPath, fileStat, video } = await resolveVideoFileInfo(config, payload);
   const rawProbe = await probeMediaFile(runProcess, videoPath);
   const result = classifyMediaProbe(rawProbe, video.name);
   const mode = result.canRemux && (result.playability.status === "remuxRecommended" || result.playability.status === "direct")
@@ -655,15 +656,7 @@ async function deleteCompatibleMedia(config, payload) {
     throw new Error("浏览器添加的媒体库需要先配置本机路径，才能删除兼容 MP4。");
   }
 
-  const videoPath = resolveVideoPathFromConfig(config, payload?.rootId, payload?.relativePath);
-  await ensureFileExists(videoPath);
-  const fileStat = await stat(videoPath);
-  const video = {
-    name: path.basename(videoPath),
-    relativePath: payload.relativePath,
-    size: fileStat.size,
-    lastModified: Math.round(fileStat.mtimeMs),
-  };
+  const { video } = await resolveVideoFileInfo(config, payload);
   const cached = await getCachedCompatibleMedia(compatibleMediaRoot, root.id, video);
   await rm(cached.cachePath, { force: true });
   return { deleted: Boolean(cached.compatibleUrl), cacheId: cached.cacheId };

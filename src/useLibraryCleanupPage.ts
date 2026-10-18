@@ -20,8 +20,6 @@ import {
   createQueryCleanupSelection,
   createSuggestedCleanupSelection,
   defaultCleanupFilter,
-  formatCleanupBytes,
-  formatCleanupCount,
   getCleanupDirectorySelectionState,
   joinCleanupAbsolutePath,
   type CleanupFilter,

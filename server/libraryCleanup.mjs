@@ -1041,5 +1041,3 @@ export async function openCleanupDirectory({ root, directory = "", openDirectory
     return { ok: false, code: error?.code || "OPEN_FAILED", message: error instanceof Error ? error.message : "无法打开文件夹。" };
   }
 }
-
-export { serverPathForRoot as cleanupServerPathForRoot };

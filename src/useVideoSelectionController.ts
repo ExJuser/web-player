@@ -1,6 +1,6 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
-import type { PlayerPreferences, PlaylistFilter, VideoItem } from "./playerTypes";
+import type { VideoItem } from "./playerTypes";
 import type { RatingPlaylistMode } from "./playerUiState";
 
 type SelectVideoOptions = {
@@ -20,8 +20,6 @@ type UseVideoSelectionControllerOptions = {
   isMainVideoLoadingRef: MutableRefObject<boolean>;
   pendingAutoPlayVideoIdRef: MutableRefObject<string | null>;
   persistCurrentProgress: () => void;
-  playerPreferencesRef: MutableRefObject<PlayerPreferences>;
-  replacePlayerPreferences: (nextPreferences: PlayerPreferences) => void;
   resetTimelinePreview: () => void;
   resetHoldSpeedState: () => void;
   onNavigateToPlayer: (videoId: string) => void;
@@ -32,7 +30,6 @@ type UseVideoSelectionControllerOptions = {
   setIsVersionPlaylistActive: Dispatch<SetStateAction<boolean>>;
   setIsMainVideoLoading: Dispatch<SetStateAction<boolean>>;
   setIsPlaying: Dispatch<SetStateAction<boolean>>;
-  setPlaylistFilter: Dispatch<SetStateAction<PlaylistFilter>>;
   setPlaylistPage: Dispatch<SetStateAction<number>>;
   setRatingPlaylistMode: Dispatch<SetStateAction<RatingPlaylistMode | null>>;
   setVideoAspectRatio: Dispatch<SetStateAction<number>>;
@@ -47,8 +44,6 @@ export function useVideoSelectionController({
   isMainVideoLoadingRef,
   pendingAutoPlayVideoIdRef,
   persistCurrentProgress,
-  playerPreferencesRef,
-  replacePlayerPreferences,
   resetTimelinePreview,
   resetHoldSpeedState,
   onNavigateToPlayer,
@@ -59,7 +54,6 @@ export function useVideoSelectionController({
   setIsVersionPlaylistActive,
   setIsMainVideoLoading,
   setIsPlaying,
-  setPlaylistFilter,
   setPlaylistPage,
   setRatingPlaylistMode,
   setVideoAspectRatio,

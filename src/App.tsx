@@ -125,7 +125,7 @@ import { summarizeVideoEditSegments } from "./videoEditUtils";
 import { createLibraryPlaybackSegments, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
 import type { HighlightMontageConfirmState, HighlightMontageResultState } from "./HighlightMontageDialogs";
 import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestorationResultState } from "./LadaRestorationDialogs";
-import { readStoredLadaOptions, resolveLadaOptions, type LadaCapabilities, type LadaRestoreOptions } from "./ladaPreferences";
+import { readStoredLadaOptions, resolveLadaOptions, type LadaRestoreOptions } from "./ladaPreferences";
 import { loadLadaCapabilities } from "./ladaClient";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { hasUnfinishedMediaProcessingTasks, isActiveMediaProcessingTask, isQueuedMediaProcessingTask, mergeMediaProcessingTaskState } from "./mediaProcessingTaskClient";
@@ -146,7 +146,6 @@ import {
 } from "./specialInsights";
 import {
   buildWatchActivityInsights,
-  createWatchActivityKey,
   formatWatchActivityDate,
   groupWatchActivityDaysByMonth,
   watchActivityMetricOptions,
@@ -200,7 +199,6 @@ import type {
   VideoVersionRole,
 } from "./playerTypes";
 import {
-  addActorNamesToSelection,
   addActorProfile,
   buildActorInsights,
   createActorAliasIndex,
@@ -259,7 +257,7 @@ import {
   migrateMovedVideoData,
   migrateVideoDataById,
 } from "./playerLibraryUtils";
-import { extractFilenameAvid, inferSeriesTitle, scopedSeriesKeyForVideo } from "./playerSeriesUtils";
+import { extractFilenameAvid, inferSeriesTitle } from "./playerSeriesUtils";
 import { describeDownloadLibraryMatch } from "./mediaDownloadNotice";
 import { resolveDownloadCompletionVideos } from "./mediaDownloadCompletion.mjs";
 import type { MediaDownloadItem } from "./mediaDownloadTypes";
@@ -342,9 +340,7 @@ import {
   scanMediaRoots,
   type LocalConfig,
   type LocalMediaRoot,
-  type MediaRootsScanResponse,
   type ScannedServerVideo,
-  type UpsertMediaRootResponse,
 } from "./mediaRootScanCache";
 import {
   describeCleanupTaskRow,
@@ -433,7 +429,6 @@ import {
   loadVideoVersionRelations,
   mergeVideoVersionRelationGroups,
   removeVideoVersionRelationMember,
-  removeVideoVersionRelationVideoId,
   replaceVideoVersionRelationVideoId,
   saveVideoVersionRelation,
 } from "./videoVersionRelations";
@@ -621,6 +616,31 @@ function isServerPhotoImage(image: PhotoAlbumImage) {
  */
 function isVideoElementPlaying(element: HTMLVideoElement | null | undefined) {
   return Boolean(element && !element.paused && !element.ended);
+}
+
+/** 删除影片后同步减掉所在媒体根的计数：内存配置与扫描缓存两处共用。 */
+function decrementMediaRootVideoCount(statuses: PlayerMediaRootStatus[], mediaRootId: string | undefined, updatedAt: number) {
+  return statuses.map((status) => status.id === mediaRootId
+    ? {
+        ...status,
+        videoCount: Math.max(status.videoCount - 1, 0),
+        scannedFiles: Math.max(status.scannedFiles - 1, 0),
+        updatedAt,
+      }
+    : status);
+}
+
+/** 启动恢复/扫描完成时选中的影片：断点优先，其次是当前排序下的第一部。 */
+function pickInitialVideoId(videos: VideoItem[], dataStore: PlayerDataStore) {
+  const firstVideo = getFirstSortedVideo(
+    videos,
+    dataStore.preferences.playlistSortMode,
+    dataStore.preferences.isPlaylistSortReversed,
+    {},
+    new Map(),
+    dataStore.videoRatings,
+  );
+  return getLatestResumableVideo(videos, dataStore.progress)?.video.id ?? firstVideo?.id ?? null;
 }
 
 export default function App() {
@@ -1418,18 +1438,23 @@ export default function App() {
   ) => {
     const libraryVideos = getLibraryVideos(items);
     const currentScopeKey = createDuplicateDetectionScopeKey(libraryVideos);
-    if (!persisted || persisted.scopeKey !== currentScopeKey) {
-      duplicateDetectionRef.current = null;
-      duplicateVideoGroupsRef.current = [];
+    const applyGroups = (groups: DuplicateVideoGroup[], message: string) => {
+      duplicateDetectionRef.current = groups.length
+        ? createPersistedDuplicateDetectionResult(groups, message, currentScopeKey)
+        : null;
+      duplicateVideoGroupsRef.current = groups;
       duplicateDetectionResultScopeKeyRef.current = currentScopeKey;
-      duplicateDetectionMessageRef.current = "尚未检测重复视频。";
-      setDuplicateVideoGroups([]);
+      duplicateDetectionMessageRef.current = message;
+      setDuplicateVideoGroups(groups);
       setDuplicateDetectionResultScopeKey(currentScopeKey);
       setDuplicateDetectionProgress(null);
       setPlaylistPage(1);
       setIsDuplicatePlaylistActive(false);
       setRatingPlaylistMode(null);
-      setDuplicateDetectionMessage("尚未检测重复视频。");
+      setDuplicateDetectionMessage(message);
+    };
+    if (!persisted || persisted.scopeKey !== currentScopeKey) {
+      applyGroups([], "尚未检测重复视频。");
       return;
     }
 
@@ -1442,32 +1467,14 @@ export default function App() {
       pairs: persisted.pairs,
     }]);
     if (!restoredGroups.length) {
-      duplicateDetectionRef.current = null;
-      duplicateVideoGroupsRef.current = [];
-      duplicateDetectionResultScopeKeyRef.current = currentScopeKey;
-      duplicateDetectionMessageRef.current = "尚未检测重复视频。";
-      setDuplicateVideoGroups([]);
-      setDuplicateDetectionResultScopeKey(currentScopeKey);
-      setDuplicateDetectionProgress(null);
-      setPlaylistPage(1);
-      setIsDuplicatePlaylistActive(false);
-      setRatingPlaylistMode(null);
-      setDuplicateDetectionMessage("尚未检测重复视频。");
+      applyGroups([], "尚未检测重复视频。");
       return;
     }
 
-    const message = persisted.message || `已恢复上次重复检测结果，发现 ${restoredGroups.length} 组重复或疑似重复视频。`;
-    duplicateDetectionRef.current = createPersistedDuplicateDetectionResult(restoredGroups, message, currentScopeKey);
-    duplicateVideoGroupsRef.current = restoredGroups;
-    duplicateDetectionResultScopeKeyRef.current = currentScopeKey;
-    duplicateDetectionMessageRef.current = message;
-    setDuplicateVideoGroups(restoredGroups);
-    setDuplicateDetectionResultScopeKey(currentScopeKey);
-    setDuplicateDetectionProgress(null);
-    setPlaylistPage(1);
-    setIsDuplicatePlaylistActive(false);
-    setRatingPlaylistMode(null);
-    setDuplicateDetectionMessage(message);
+    applyGroups(
+      restoredGroups,
+      persisted.message || `已恢复上次重复检测结果，发现 ${restoredGroups.length} 组重复或疑似重复视频。`,
+    );
   }, [getLibraryVideos]);
 
   const resetPhotoAlbumObjectUrls = useCallback(() => {
@@ -3097,7 +3104,6 @@ export default function App() {
     editSegment: editHighEnergySegment,
     markCurrentSegment: markCurrentHighEnergySegment,
     pendingStart: pendingHighEnergyStart,
-    removeCurrentSegment: removeCurrentHighEnergySegment,
     removeSegment: removeHighEnergySegment,
     saveTagPrompt: saveHighEnergyTagPrompt,
     setTagPrompt: setHighEnergyTagPrompt,
@@ -4013,16 +4019,7 @@ export default function App() {
     });
     performance.measure("startup:react-state-apply", { start: applyStartedAt, end: performance.now() });
 
-    const firstVideo = getFirstSortedVideo(
-      nextVideos,
-      nextDataStore.preferences.playlistSortMode,
-      nextDataStore.preferences.isPlaylistSortReversed,
-      {},
-      new Map(),
-      nextDataStore.videoRatings,
-    );
-    const resumeTarget = getLatestResumableVideo(nextVideos, nextDataStore.progress);
-    setCurrentVideoId((currentId) => currentId ?? resumeTarget?.video.id ?? firstVideo?.id ?? null);
+    setCurrentVideoId((currentId) => currentId ?? pickInitialVideoId(nextVideos, nextDataStore));
     setMessage(`已加载上次媒体库结果：${nextVideos.length} 个视频，未重新扫描磁盘`);
     requestAnimationFrame(() => {
       performance.mark("startup:home-interactive");
@@ -4737,8 +4734,6 @@ export default function App() {
     isMainVideoLoadingRef,
     pendingAutoPlayVideoIdRef,
     persistCurrentProgress,
-    playerPreferencesRef,
-    replacePlayerPreferences,
     resetTimelinePreview,
     resetHoldSpeedState,
     onNavigateToPlayer: navigateToPlayerRoute,
@@ -4749,7 +4744,6 @@ export default function App() {
     setIsVersionPlaylistActive,
     setIsMainVideoLoading,
     setIsPlaying,
-    setPlaylistFilter,
     setPlaylistPage,
     setRatingPlaylistMode,
     setVideoAspectRatio,
@@ -5059,15 +5053,10 @@ export default function App() {
       }
       setSubtitles(nextSubtitles);
       const currentGlobalMetadata = isPlayerGlobalMetadata(libraryMetadataRef.current) ? libraryMetadataRef.current : null;
-      const nextMediaRootStatuses = (currentGlobalMetadata?.mediaRoots ?? mediaRootStatuses).map((status) =>
-        status.id === video.mediaRootId
-          ? {
-              ...status,
-              videoCount: Math.max(status.videoCount - 1, 0),
-              scannedFiles: Math.max(status.scannedFiles - 1, 0),
-              updatedAt: deletedAt,
-            }
-          : status,
+      const nextMediaRootStatuses = decrementMediaRootVideoCount(
+        currentGlobalMetadata?.mediaRoots ?? mediaRootStatuses,
+        video.mediaRootId,
+        deletedAt,
       );
       const nextScannedFiles = nextMediaRootStatuses.reduce((sum, status) => sum + status.scannedFiles, 0);
       if (currentGlobalMetadata) {
@@ -5104,16 +5093,7 @@ export default function App() {
         loadCachedMediaRootScan()
           .then((cache) => {
             if (!cache?.videos.some((item) => item.id === video.id)) return undefined;
-            const cachedMediaRoots = cache.metadata.mediaRoots.map((status) =>
-              status.id === video.mediaRootId
-                ? {
-                    ...status,
-                    videoCount: Math.max(status.videoCount - 1, 0),
-                    scannedFiles: Math.max(status.scannedFiles - 1, 0),
-                    updatedAt: deletedAt,
-                  }
-                : status,
-            );
+            const cachedMediaRoots = decrementMediaRootVideoCount(cache.metadata.mediaRoots, video.mediaRootId, deletedAt);
             const cachedVideos = cache.videos.filter((item) => item.id !== video.id);
             const cachedSubtitles = cache.subtitles.filter((subtitle) => subtitle.videoId !== video.id);
             const cachedScannedFiles = cachedMediaRoots.reduce((sum, status) => sum + status.scannedFiles, 0);
@@ -5665,6 +5645,64 @@ export default function App() {
     });
   }, []);
 
+  // 删除单张图片和整本图集后要做的状态写入完全一致：refs、列表、媒体根计数、对象 URL 与持久化。
+  // 两处各抄一份时，改漏一处就会出现“ref 更新了但界面没更新”。
+  const applyRemovedPhotoAlbumState = useCallback(
+    async ({
+      beforeSave,
+      mediaRootId,
+      nextAlbumTags,
+      nextAlbums,
+      nextCoverPreferences,
+      nextFavorites,
+      nextPhotoObjectUrls,
+      nextProgress,
+      removedFileCount,
+    }: {
+      beforeSave?: () => void;
+      mediaRootId: string;
+      nextAlbumTags: Record<string, string[]>;
+      nextAlbums: PhotoAlbum[];
+      nextCoverPreferences: Record<string, string>;
+      nextFavorites: Set<string>;
+      nextPhotoObjectUrls: Record<string, string>;
+      nextProgress: Record<string, PhotoAlbumProgress>;
+      removedFileCount: number;
+    }) => {
+      photoAlbumsRef.current = nextAlbums;
+      photoAlbumProgressRef.current = nextProgress;
+      photoAlbumCoverPreferencesRef.current = nextCoverPreferences;
+      photoAlbumTagsRef.current = nextAlbumTags;
+      favoritePhotoAlbumIdsRef.current = nextFavorites;
+      setPhotoAlbums(nextAlbums);
+      setPhotoRootStatuses((statuses) =>
+        statuses.map((status) =>
+          status.id === mediaRootId
+            ? {
+                ...status,
+                videoCount: nextAlbums.filter((item) => item.mediaRootId === mediaRootId).length,
+                scannedFiles: Math.max(status.scannedFiles - removedFileCount, 0),
+                updatedAt: Date.now(),
+              }
+            : status,
+        ),
+      );
+      photoObjectUrlsStore.apply(nextPhotoObjectUrls);
+      setPhotoAlbumProgress(nextProgress);
+      setPhotoAlbumCoverPreferences(nextCoverPreferences);
+      setPhotoAlbumTags(nextAlbumTags);
+      setFavoritePhotoAlbumIds(nextFavorites);
+      beforeSave?.();
+      await saveCurrentPhotoAlbumStore({
+        progress: nextProgress,
+        favorites: Array.from(nextFavorites),
+        coverImageByAlbumId: nextCoverPreferences,
+        albumTags: nextAlbumTags,
+      });
+    },
+    [saveCurrentPhotoAlbumStore],
+  );
+
   const confirmDeleteCurrentPhoto = useCallback(async () => {
     if (!photoDeleteCandidate || isPhotoDeletePending) return;
     setPhotoDeleteError("");
@@ -5735,43 +5773,22 @@ export default function App() {
         urls: photoObjectUrlsStore.read(),
       });
 
-      photoAlbumsRef.current = nextAlbums;
-      photoAlbumProgressRef.current = nextProgress;
-      photoAlbumCoverPreferencesRef.current = nextCoverPreferences;
-      photoAlbumTagsRef.current = nextAlbumTags;
-      favoritePhotoAlbumIdsRef.current = nextFavorites;
-      setPhotoAlbums(nextAlbums);
-      setPhotoRootStatuses((statuses) =>
-        statuses.map((status) =>
-          status.id === album.mediaRootId
-            ? {
-                ...status,
-                videoCount: nextAlbums.reduce(
-                  (count, item) => count + (item.mediaRootId === album.mediaRootId ? 1 : 0),
-                  0,
-                ),
-                scannedFiles: Math.max(status.scannedFiles - 1, 0),
-                updatedAt: Date.now(),
-              }
-            : status,
-        ),
-      );
-      photoObjectUrlsStore.apply(nextPhotoObjectUrls);
-      setPhotoAlbumProgress(nextProgress);
-      setPhotoAlbumCoverPreferences(nextCoverPreferences);
-      setPhotoAlbumTags(nextAlbumTags);
-      setFavoritePhotoAlbumIds(nextFavorites);
-      setCurrentPhotoIndex(nextPhotoIndex);
-      setSelectedPhotoAlbumId(nextSelectedAlbumId);
-      if (!remainingImages.length) {
-        navigateAppRoute({ kind: "photos" }, { replace: true });
-      }
-
-      await saveCurrentPhotoAlbumStore({
-        progress: nextProgress,
-        favorites: Array.from(nextFavorites),
-        coverImageByAlbumId: nextCoverPreferences,
-        albumTags: nextAlbumTags,
+      await applyRemovedPhotoAlbumState({
+        mediaRootId: album.mediaRootId,
+        nextAlbumTags,
+        nextAlbums,
+        nextCoverPreferences,
+        nextFavorites,
+        nextPhotoObjectUrls,
+        nextProgress,
+        removedFileCount: 1,
+        beforeSave: () => {
+          setCurrentPhotoIndex(nextPhotoIndex);
+          setSelectedPhotoAlbumId(nextSelectedAlbumId);
+          if (!remainingImages.length) {
+            navigateAppRoute({ kind: "photos" }, { replace: true });
+          }
+        },
       });
 
       const cachedAlbum = nextAlbums.find((item) => item.id === album.id) ?? null;
@@ -5794,7 +5811,7 @@ export default function App() {
     } finally {
       setIsPhotoDeletePending(false);
     }
-  }, [clearPhotoAlbumAccessAfterWritePermissionDenied, isPhotoDeletePending, navigateAppRoute, photoDeleteCandidate, saveCurrentPhotoAlbumStore]);
+  }, [applyRemovedPhotoAlbumState, clearPhotoAlbumAccessAfterWritePermissionDenied, isPhotoDeletePending, navigateAppRoute, photoDeleteCandidate]);
 
   const confirmDeletePhotoAlbum = useCallback(async () => {
     if (!photoAlbumDeleteCandidate || isPhotoDeletePending) return;
@@ -5898,45 +5915,24 @@ export default function App() {
         urls: photoObjectUrlsStore.read(),
       });
 
-      photoAlbumsRef.current = nextAlbums;
-      photoAlbumProgressRef.current = nextProgress;
-      photoAlbumCoverPreferencesRef.current = nextCoverPreferences;
-      photoAlbumTagsRef.current = nextAlbumTags;
-      favoritePhotoAlbumIdsRef.current = nextFavorites;
-      setPhotoAlbums(nextAlbums);
-      setPhotoRootStatuses((statuses) =>
-        statuses.map((status) =>
-          status.id === album.mediaRootId
-            ? {
-                ...status,
-                videoCount: nextAlbums.reduce(
-                  (count, item) => count + (item.mediaRootId === album.mediaRootId ? 1 : 0),
-                  0,
-                ),
-                scannedFiles: Math.max(status.scannedFiles - deletedImageCount, 0),
-                updatedAt: Date.now(),
-              }
-            : status,
-        ),
-      );
-      photoObjectUrlsStore.apply(nextPhotoObjectUrls);
-      setPhotoAlbumProgress(nextProgress);
-      setPhotoAlbumCoverPreferences(nextCoverPreferences);
-      setPhotoAlbumTags(nextAlbumTags);
-      setFavoritePhotoAlbumIds(nextFavorites);
-      if (selectedPhotoAlbumId === album.id) {
-        setSelectedPhotoAlbumId(null);
-        setCurrentPhotoIndex(0);
-        navigateAppRoute({ kind: "photos" }, { replace: true });
-      }
-      setPhotoAlbumPage(1);
-      setPhotoAlbumDeleteCandidate(null);
-
-      await saveCurrentPhotoAlbumStore({
-        progress: nextProgress,
-        favorites: Array.from(nextFavorites),
-        coverImageByAlbumId: nextCoverPreferences,
-        albumTags: nextAlbumTags,
+      await applyRemovedPhotoAlbumState({
+        mediaRootId: album.mediaRootId,
+        nextAlbumTags,
+        nextAlbums,
+        nextCoverPreferences,
+        nextFavorites,
+        nextPhotoObjectUrls,
+        nextProgress,
+        removedFileCount: deletedImageCount,
+        beforeSave: () => {
+          if (selectedPhotoAlbumId === album.id) {
+            setSelectedPhotoAlbumId(null);
+            setCurrentPhotoIndex(0);
+            navigateAppRoute({ kind: "photos" }, { replace: true });
+          }
+          setPhotoAlbumPage(1);
+          setPhotoAlbumDeleteCandidate(null);
+        },
       });
 
       void replaceCachedPhotoAlbumScanAlbum(album.id, null, -deletedImageCount)
@@ -5961,11 +5957,11 @@ export default function App() {
       setIsPhotoDeletePending(false);
     }
   }, [
+    applyRemovedPhotoAlbumState,
     clearPhotoAlbumAccessAfterWritePermissionDenied,
     isPhotoDeletePending,
     photoAlbumDeleteCandidate,
     resolveCachedPhotoAlbum,
-    saveCurrentPhotoAlbumStore,
     selectedPhotoAlbumId,
     navigateAppRoute,
   ]);

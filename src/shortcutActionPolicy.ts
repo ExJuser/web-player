@@ -29,8 +29,6 @@ export const shortcutActionsIgnoringRepeat = [
  * 不走 `ShortcutMap`，它们各自带 `!event.repeat` 判断（见 App 的 photoViewer 分支）。
  */
 
-export type ShortcutActionIgnoringRepeat = (typeof shortcutActionsIgnoringRepeat)[number];
-
 const ignoringRepeat = new Set<string>(shortcutActionsIgnoringRepeat);
 
 /**

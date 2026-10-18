@@ -69,6 +69,114 @@ function allRows(statement, ...params) {
   return statement.all(...params);
 }
 
+/** 库外清单的分类/关键字筛选：分页查询与目录范围查询共用同一份转义口径。 */
+function appendOutOfLibraryFilters(filters, params, { category = "", query = "" } = {}) {
+  if (category) {
+    filters.push("json_extract(scan_record_json, '$.category') = ?");
+    params.push(category);
+  }
+  if (query) {
+    filters.push("(relative_path LIKE ? ESCAPE '\\' OR lower(json_extract(scan_record_json, '$.name')) LIKE ? ESCAPE '\\')");
+    const pattern = `%${String(query).replace(/[\\%_]/gu, (match) => `\\${match}`)}%`;
+    params.push(pattern, pattern.toLowerCase());
+  }
+}
+
+/** media_scan_entries 的库外清单行 → 客户端 CleanupItem。 */
+function mapOutOfLibraryEntryRow(row) {
+  const record = parseJson(row.scan_record_json, {}) ?? {};
+  return {
+    rootId: row.root_id,
+    relativePath: row.relative_path,
+    name: typeof record.name === "string" && record.name ? record.name : row.relative_path.split("/").pop() || row.relative_path,
+    size: Number(row.size) || 0,
+    lastModified: Number(row.mtime) || 0,
+    category: typeof record.category === "string" ? record.category : "other",
+    selectionRisk: typeof record.selectionRisk === "string" ? record.selectionRisk : "medium",
+    entryKind: record.entryKind === "directory" ? "directory" : "file",
+  };
+}
+
+const progressUpsertSql = `
+  INSERT INTO video_progress (library_id, video_id, "current_time", duration, completed, history_json, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(library_id, video_id) DO UPDATE SET
+    "current_time" = excluded."current_time",
+    duration = CASE
+      WHEN excluded.duration > 0 THEN excluded.duration
+      ELSE video_progress.duration
+    END,
+    completed = excluded.completed,
+    history_json = COALESCE(excluded.history_json, video_progress.history_json),
+    updated_at = excluded.updated_at
+  WHERE excluded.updated_at >= video_progress.updated_at
+`;
+
+function progressUpsertValues(libraryId, videoId, progress) {
+  return [
+    libraryId,
+    videoId,
+    Number(progress.currentTime) || 0,
+    Number(progress.duration) || 0,
+    progress.completed ? 1 : 0,
+    progress.history ? stringifyJson(progress.history) : null,
+    Number(progress.updatedAt) || now(),
+  ];
+}
+
+const mediaProcessingTaskUpsertSql = `
+  INSERT INTO media_processing_tasks (task_id, kind, state, snapshot_json, started_at, updated_at, finished_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(task_id) DO UPDATE SET
+    kind = excluded.kind,
+    state = excluded.state,
+    snapshot_json = excluded.snapshot_json,
+    started_at = excluded.started_at,
+    updated_at = excluded.updated_at,
+    finished_at = excluded.finished_at
+`;
+
+function mediaProcessingTaskValues(snapshot) {
+  return [
+    String(snapshot?.id ?? "").trim(),
+    String(snapshot?.kind ?? ""),
+    String(snapshot?.state ?? ""),
+    stringifyJson(snapshot),
+    Number(snapshot?.startedAt) || now(),
+    Number(snapshot?.updatedAt) || now(),
+    Number(snapshot?.finishedAt) || null,
+  ];
+}
+
+/** 高能片段写库前的字段收敛：单库整段替换与单片替换共用同一份校验。 */
+function readHighlightInsertValues(highlight, updatedAt) {
+  const startTime = Number(highlight?.startTime);
+  const endTime = Number(highlight?.endTime);
+  if (
+    typeof highlight?.id !== "string" ||
+    !highlight.id ||
+    !Number.isFinite(startTime) ||
+    !Number.isFinite(endTime) ||
+    !Number.isFinite(updatedAt) ||
+    startTime < 0 ||
+    endTime <= startTime
+  ) {
+    return null;
+  }
+  return [
+    highlight.id,
+    startTime,
+    endTime,
+    typeof highlight?.tag === "string" && highlight.tag.trim() ? highlight.tag.trim().slice(0, 40) : null,
+    highlight?.source === "auto" ? "auto" : "manual",
+    Number.isFinite(Number(highlight?.confidence)) ? Math.min(1, Math.max(0, Number(highlight.confidence))) : null,
+    Number.isFinite(Number(highlight?.detectedStartTime)) && Number(highlight.detectedStartTime) >= 0 ? Number(highlight.detectedStartTime) : null,
+    Number.isInteger(Number(highlight?.analyzerVersion)) && Number(highlight.analyzerVersion) >= 0 ? Number(highlight.analyzerVersion) : null,
+    Number.isFinite(Number(highlight?.adjustedAt)) && Number(highlight.adjustedAt) >= 0 ? Number(highlight.adjustedAt) : null,
+    updatedAt,
+  ];
+}
+
 // 本地缓存状态里的"数据库"部分：把 web-player.sqlite 里的表按用途分组，
 // 每组只报行数（不猜字节数，避免给出撒谎的体积），并说明能不能清、清了怎么重建。
 // 表名写死在常量里，不拼接外部输入。
@@ -1009,29 +1117,9 @@ export class LocalDataSqliteStore {
     for (const [videoId, highlights] of Object.entries(asObject(videoHighlights))) {
       if (!Array.isArray(highlights)) continue;
       for (const highlight of highlights) {
-        const startTime = Number(highlight?.startTime);
-        const endTime = Number(highlight?.endTime);
-        const updatedAt = Number(highlight?.updatedAt);
-        if (
-          typeof highlight?.id !== "string" ||
-          !highlight.id ||
-          !Number.isFinite(startTime) ||
-          !Number.isFinite(endTime) ||
-          !Number.isFinite(updatedAt) ||
-          startTime < 0 ||
-          endTime <= startTime
-        ) {
-          continue;
-        }
-        const tagLabel = typeof highlight?.tag === "string" && highlight.tag.trim()
-          ? highlight.tag.trim().slice(0, 40)
-          : null;
-        const source = highlight?.source === "auto" ? "auto" : "manual";
-        const confidence = Number.isFinite(Number(highlight?.confidence)) ? Math.min(1, Math.max(0, Number(highlight.confidence))) : null;
-        const detectedStartTime = Number.isFinite(Number(highlight?.detectedStartTime)) && Number(highlight.detectedStartTime) >= 0 ? Number(highlight.detectedStartTime) : null;
-        const analyzerVersion = Number.isInteger(Number(highlight?.analyzerVersion)) && Number(highlight.analyzerVersion) >= 0 ? Number(highlight.analyzerVersion) : null;
-        const adjustedAt = Number.isFinite(Number(highlight?.adjustedAt)) && Number(highlight.adjustedAt) >= 0 ? Number(highlight.adjustedAt) : null;
-        highlightInsert.run(libraryId, videoId, highlight.id, startTime, endTime, tagLabel, source, confidence, detectedStartTime, analyzerVersion, adjustedAt, updatedAt);
+        const values = readHighlightInsertValues(highlight, Number(highlight?.updatedAt));
+        if (!values) continue;
+        highlightInsert.run(libraryId, videoId, ...values);
       }
     }
   }
@@ -1425,22 +1513,7 @@ export class LocalDataSqliteStore {
         this.db.prepare("DELETE FROM video_progress WHERE library_id = ? AND video_id = ?").run(libraryId, videoId);
         return;
       }
-      this.db
-        .prepare(`
-          INSERT INTO video_progress (library_id, video_id, "current_time", duration, completed, history_json, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(library_id, video_id) DO UPDATE SET
-            "current_time" = excluded."current_time",
-            duration = CASE
-              WHEN excluded.duration > 0 THEN excluded.duration
-              ELSE video_progress.duration
-            END,
-            completed = excluded.completed,
-            history_json = COALESCE(excluded.history_json, video_progress.history_json),
-            updated_at = excluded.updated_at
-          WHERE excluded.updated_at >= video_progress.updated_at
-        `)
-        .run(libraryId, videoId, Number(progress.currentTime) || 0, Number(progress.duration) || 0, progress.completed ? 1 : 0, progress.history ? stringifyJson(progress.history) : null, Number(progress.updatedAt) || now());
+      this.db.prepare(progressUpsertSql).run(...progressUpsertValues(libraryId, videoId, progress));
     });
   }
 
@@ -1449,22 +1522,7 @@ export class LocalDataSqliteStore {
   }
 
   upsertProgressSync(libraryId, videoId, progress) {
-    this.db
-      .prepare(`
-        INSERT INTO video_progress (library_id, video_id, "current_time", duration, completed, history_json, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(library_id, video_id) DO UPDATE SET
-          "current_time" = excluded."current_time",
-          duration = CASE
-            WHEN excluded.duration > 0 THEN excluded.duration
-            ELSE video_progress.duration
-          END,
-          completed = excluded.completed,
-          history_json = COALESCE(excluded.history_json, video_progress.history_json),
-          updated_at = excluded.updated_at
-        WHERE excluded.updated_at >= video_progress.updated_at
-      `)
-      .run(libraryId, videoId, Number(progress.currentTime) || 0, Number(progress.duration) || 0, progress.completed ? 1 : 0, progress.history ? stringifyJson(progress.history) : null, Number(progress.updatedAt) || now());
+    this.db.prepare(progressUpsertSql).run(...progressUpsertValues(libraryId, videoId, progress));
   }
 
   replaceFavorites(libraryId, favorites) {
@@ -1579,28 +1637,9 @@ export class LocalDataSqliteStore {
       this.db.prepare("DELETE FROM video_highlights WHERE library_id = ? AND video_id = ?").run(libraryId, videoId);
       const insert = this.db.prepare("INSERT INTO video_highlights (library_id, video_id, highlight_id, start_time, end_time, tag_label, source, confidence, detected_start_time, analyzer_version, adjusted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       for (const highlight of Array.isArray(highlights) ? highlights : []) {
-        const startTime = Number(highlight?.startTime);
-        const endTime = Number(highlight?.endTime);
-        const updatedAt = Number(highlight?.updatedAt) || now();
-        if (
-          typeof highlight?.id !== "string" ||
-          !highlight.id ||
-          !Number.isFinite(startTime) ||
-          !Number.isFinite(endTime) ||
-          startTime < 0 ||
-          endTime <= startTime
-        ) {
-          continue;
-        }
-        const tagLabel = typeof highlight?.tag === "string" && highlight.tag.trim()
-          ? highlight.tag.trim().slice(0, 40)
-          : null;
-        const source = highlight?.source === "auto" ? "auto" : "manual";
-        const confidence = Number.isFinite(Number(highlight?.confidence)) ? Math.min(1, Math.max(0, Number(highlight.confidence))) : null;
-        const detectedStartTime = Number.isFinite(Number(highlight?.detectedStartTime)) && Number(highlight.detectedStartTime) >= 0 ? Number(highlight.detectedStartTime) : null;
-        const analyzerVersion = Number.isInteger(Number(highlight?.analyzerVersion)) && Number(highlight.analyzerVersion) >= 0 ? Number(highlight.analyzerVersion) : null;
-        const adjustedAt = Number.isFinite(Number(highlight?.adjustedAt)) && Number(highlight.adjustedAt) >= 0 ? Number(highlight.adjustedAt) : null;
-        insert.run(libraryId, videoId, highlight.id, startTime, endTime, tagLabel, source, confidence, detectedStartTime, analyzerVersion, adjustedAt, updatedAt);
+        const values = readHighlightInsertValues(highlight, Number(highlight?.updatedAt) || now());
+        if (!values) continue;
+        insert.run(libraryId, videoId, ...values);
       }
     });
   }
@@ -2113,30 +2152,7 @@ export class LocalDataSqliteStore {
   saveMediaProcessingTask(snapshot) {
     const taskId = String(snapshot?.id ?? "").trim();
     if (!taskId) throw new Error("Media processing task id is required.");
-    const startedAt = Number(snapshot?.startedAt) || now();
-    const updatedAt = Number(snapshot?.updatedAt) || now();
-    const finishedAt = Number(snapshot?.finishedAt) || null;
-    this.db
-      .prepare(`
-        INSERT INTO media_processing_tasks (task_id, kind, state, snapshot_json, started_at, updated_at, finished_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(task_id) DO UPDATE SET
-          kind = excluded.kind,
-          state = excluded.state,
-          snapshot_json = excluded.snapshot_json,
-          started_at = excluded.started_at,
-          updated_at = excluded.updated_at,
-          finished_at = excluded.finished_at
-      `)
-      .run(
-        taskId,
-        String(snapshot?.kind ?? ""),
-        String(snapshot?.state ?? ""),
-        stringifyJson(snapshot),
-        startedAt,
-        updatedAt,
-        finishedAt,
-      );
+    this.db.prepare(mediaProcessingTaskUpsertSql).run(...mediaProcessingTaskValues(snapshot));
     this.pruneMediaProcessingTasks();
     return snapshot;
   }
@@ -2152,28 +2168,9 @@ export class LocalDataSqliteStore {
     const rows = Array.isArray(snapshots) ? snapshots.filter((snapshot) => String(snapshot?.id ?? "").trim()) : [];
     if (!rows.length) return [];
     this.transaction(() => {
-      const save = this.db.prepare(`
-        INSERT INTO media_processing_tasks (task_id, kind, state, snapshot_json, started_at, updated_at, finished_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(task_id) DO UPDATE SET
-          kind = excluded.kind,
-          state = excluded.state,
-          snapshot_json = excluded.snapshot_json,
-          started_at = excluded.started_at,
-          updated_at = excluded.updated_at,
-          finished_at = excluded.finished_at
-      `);
+      const save = this.db.prepare(mediaProcessingTaskUpsertSql);
       for (const snapshot of rows) {
-        const taskId = String(snapshot.id).trim();
-        save.run(
-          taskId,
-          String(snapshot?.kind ?? ""),
-          String(snapshot?.state ?? ""),
-          stringifyJson(snapshot),
-          Number(snapshot?.startedAt) || now(),
-          Number(snapshot?.updatedAt) || now(),
-          Number(snapshot?.finishedAt) || null,
-        );
+        save.run(...mediaProcessingTaskValues(snapshot));
       }
       this.pruneMediaProcessingTasks();
     });
@@ -2411,15 +2408,7 @@ export class LocalDataSqliteStore {
       const scopeClause = activeScopes.map(() => "(root_id = ? AND last_scan_run = ?)").join(" OR ");
       const params = activeScopes.flatMap((scope) => [scope.rootId, scope.runId]);
       const filters = [`entry_type = 'out-of-library'`, `(${scopeClause})`];
-      if (withCategory && category) {
-        filters.push("json_extract(scan_record_json, '$.category') = ?");
-        params.push(category);
-      }
-      if (query) {
-        filters.push("(relative_path LIKE ? ESCAPE '\\' OR lower(json_extract(scan_record_json, '$.name')) LIKE ? ESCAPE '\\')");
-        const pattern = `%${String(query).replace(/[\\%_]/gu, (match) => `\\${match}`)}%`;
-        params.push(pattern, pattern.toLowerCase());
-      }
+      appendOutOfLibraryFilters(filters, params, { category: withCategory ? category : "", query });
       return { where: filters.join(" AND "), params };
     };
 
@@ -2455,19 +2444,7 @@ export class LocalDataSqliteStore {
       (pageValue - 1) * pageSizeValue,
     );
 
-    const items = rows.map((row) => {
-      const record = parseJson(row.scan_record_json, {}) ?? {};
-      return {
-        rootId: row.root_id,
-        relativePath: row.relative_path,
-        name: typeof record.name === "string" && record.name ? record.name : row.relative_path.split("/").pop() || row.relative_path,
-        size: Number(row.size) || 0,
-        lastModified: Number(row.mtime) || 0,
-        category: typeof record.category === "string" ? record.category : "other",
-        selectionRisk: typeof record.selectionRisk === "string" ? record.selectionRisk : "medium",
-        entryKind: record.entryKind === "directory" ? "directory" : "file",
-      };
-    });
+    const items = rows.map(mapOutOfLibraryEntryRow);
 
     // 分类聚合覆盖全部命中行（不只是当前页），客户端首屏就能画出分类导航。
     // 分类分面忽略 category 筛选：选中某个分类时「全部」仍是全部文件的合计，其他分类保留自己的数字。
@@ -2546,33 +2523,13 @@ export class LocalDataSqliteStore {
       }
     }
     const filters = ["entry_type = 'out-of-library'", `(${clauses.join(" OR ")})`];
-    if (category) {
-      filters.push("json_extract(scan_record_json, '$.category') = ?");
-      params.push(category);
-    }
-    if (query) {
-      filters.push("(relative_path LIKE ? ESCAPE '\\' OR lower(json_extract(scan_record_json, '$.name')) LIKE ? ESCAPE '\\')");
-      const pattern = `%${String(query).replace(/[\\%_]/gu, (match) => `\\${match}`)}%`;
-      params.push(pattern, pattern.toLowerCase());
-    }
+    appendOutOfLibraryFilters(filters, params, { category, query });
     return allRows(this.db.prepare(`
       SELECT root_id, relative_path, size, mtime, scan_record_json
       FROM media_scan_entries
       WHERE ${filters.join(" AND ")}
       ORDER BY root_id ASC, relative_path ASC
-    `), ...params).map((row) => {
-      const record = parseJson(row.scan_record_json, {}) ?? {};
-      return {
-        rootId: row.root_id,
-        relativePath: row.relative_path,
-        name: typeof record.name === "string" && record.name ? record.name : row.relative_path.split("/").pop() || row.relative_path,
-        size: Number(row.size) || 0,
-        lastModified: Number(row.mtime) || 0,
-        category: typeof record.category === "string" ? record.category : "other",
-        selectionRisk: typeof record.selectionRisk === "string" ? record.selectionRisk : "medium",
-        entryKind: record.entryKind === "directory" ? "directory" : "file",
-      };
-    });
+    `), ...params).map(mapOutOfLibraryEntryRow);
   }
 
   hasMediaScanDirectory({ rootId, commits, directory = "" } = {}) {
@@ -2617,17 +2574,7 @@ export class LocalDataSqliteStore {
       WHERE entry_type = 'out-of-library' AND root_id = ? AND last_scan_run = ? AND relative_path = ?
     `).get(rootId, runId, relativePath);
     if (!row) return null;
-    const record = parseJson(row.scan_record_json, {}) ?? {};
-    return {
-      rootId: row.root_id,
-      relativePath: row.relative_path,
-      name: typeof record.name === "string" && record.name ? record.name : row.relative_path.split("/").pop() || row.relative_path,
-      size: Number(row.size) || 0,
-      lastModified: Number(row.mtime) || 0,
-      category: typeof record.category === "string" ? record.category : "other",
-      selectionRisk: typeof record.selectionRisk === "string" ? record.selectionRisk : "medium",
-      entryKind: record.entryKind === "directory" ? "directory" : "file",
-    };
+    return mapOutOfLibraryEntryRow(row);
   }
 
   /** 删除单个库外文件清单行（删除成功后调用，避免留下幽灵项）。 */

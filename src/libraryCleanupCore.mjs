@@ -36,11 +36,6 @@ export const CLEANUP_TEMP_DOWNLOAD_EXTENSIONS = Object.freeze([
   ".xltd", ".!qb", ".crdownload", ".downloading", ".aria2",
 ]);
 
-/** 通用临时/备份后缀：不指向任何下载任务，只作为「其他」列出。 */
-export const CLEANUP_GENERIC_TEMP_EXTENSIONS = Object.freeze([
-  ".tmp", ".bak", ".old", ".part",
-]);
-
 /** 库不支持、但对用户有真实价值的字幕：删了对应剧集就没字幕了。 */
 export const CLEANUP_OTHER_SUBTITLE_EXTENSIONS = Object.freeze([
   ".ass", ".ssa", ".sub", ".idx", ".sup", ".smi",

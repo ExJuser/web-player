@@ -20,10 +20,6 @@ const roleOptions: Array<{ value: VideoVersionRole; label: string }> = [
   { value: "restored", label: "修复版" },
 ];
 
-function roleLabel(role: VideoVersionRole) {
-  return roleOptions.find((option) => option.value === role)?.label ?? role;
-}
-
 export function VideoVersionRelationDialog({ group, videosById, isSaving, error, onClose, onRemove, onSave }: VideoVersionRelationDialogProps) {
   const [members, setMembers] = useState<VideoVersionRelationMember[]>([]);
   const [sourceVideoId, setSourceVideoId] = useState<string | null>(null);
@@ -86,8 +82,4 @@ export function VideoVersionRelationDialog({ group, videosById, isSaving, error,
         </div>
     </ModalDialog>
   );
-}
-
-export function getVideoVersionRoleLabel(role: VideoVersionRole) {
-  return roleLabel(role);
 }

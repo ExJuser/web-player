@@ -111,16 +111,6 @@ export type MediaProcessingWaitReason =
   | "cpu-busy"
   | "low-memory";
 
-export type AppTaskKind =
-  | "media-scan"
-  | "photo-scan"
-  | "duplicate-detection"
-  | "remux"
-  | "montage"
-  | "lada"
-  | "highlight-analysis"
-  | "mosaic";
-
 type MediaProcessingTaskSnapshotBase = {
   id: string;
   videoName: string;
