@@ -1307,6 +1307,12 @@ export async function generateServerThumbnail(
   signal?: AbortSignal,
   variant: ThumbnailVariant = "standard",
   seekTime?: number,
+  /**
+   * 服务端实际按哪个尺寸生成，默认与缓存槽位 `variant` 一致。
+   * 播放列表槽位（240x135）在服务端生成失败时可以退回 "standard"（960x540）：
+   * 图片仍然写进播放列表缓存，避免"浏览器能不能解码"决定这张缩略图有没有。
+   */
+  renderVariant: ThumbnailVariant = variant,
 ) {
   if (!libraryId) return null;
   const thumbnailId = createThumbnailId(libraryId, videoId, variant);
@@ -1317,8 +1323,8 @@ export async function generateServerThumbnail(
     body: JSON.stringify({
       rootId,
       relativePath,
-      ...(variant !== "standard" ? { variant } : {}),
-      ...(variant === "resume" && Number.isFinite(seekTime) ? { seekTime } : {}),
+      ...(renderVariant !== "standard" ? { variant: renderVariant } : {}),
+      ...(renderVariant === "resume" && Number.isFinite(seekTime) ? { seekTime } : {}),
     }),
     signal,
   });

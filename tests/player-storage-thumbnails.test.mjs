@@ -132,6 +132,34 @@ test("server thumbnail generation surfaces the server reason instead of swallowi
   }
 });
 
+test("playlist slot can hold a standard-size server image as a fallback", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    let request;
+    globalThis.fetch = async (url, init) => {
+      request = { url, init };
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+
+    const thumbnailUrl = await storage.generateServerThumbnail(
+      "global",
+      "video",
+      "root",
+      "video.mp4",
+      undefined,
+      "playlist",
+      undefined,
+      "standard",
+    );
+
+    // 缓存槽位仍是播放列表口径，服务端按标准尺寸生成：body 里不带 variant。
+    assert.match(thumbnailUrl, /\.v3-list1\./u);
+    assert.deepEqual(JSON.parse(request.init.body), { rootId: "root", relativePath: "video.mp4" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("resume thumbnail generation uses a stable cache slot and progress revision", async () => {
   const originalFetch = globalThis.fetch;
   try {

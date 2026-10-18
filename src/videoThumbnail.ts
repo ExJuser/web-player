@@ -501,6 +501,36 @@ export async function generateVideoThumbnail(libraryId: string | null, video: Vi
   } catch (error) {
     // 取消不是失败：AbortError 必须原样抛给控制器，让它从失败清单里过滤掉。
     if (error instanceof Error && error.name === "AbortError") throw error;
+    // 服务端播放列表尺寸失败 + 浏览器解不了画面时，服务端标准尺寸通常还能生成：
+    // 240x135 只是列表页的缓存优化，不能让它决定这张缩略图有没有。
+    // 图片仍写进播放列表槽位，后续列表直接命中，不必每轮都重试一张注定失败的小图。
+    if (variant === "playlist" && video.mediaRootId) {
+      const fallbackController = new AbortController();
+      const abortFallback = () => fallbackController.abort();
+      signal?.addEventListener("abort", abortFallback, { once: true });
+      try {
+        const fallbackUrl = await withTimeout(
+          generateServerThumbnail(
+            libraryId,
+            video.id,
+            video.mediaRootId,
+            video.relativePath,
+            fallbackController.signal,
+            "playlist",
+            undefined,
+            "standard",
+          ),
+          thumbnailServerGenerationTimeout,
+          "Timed out generating fallback server thumbnail.",
+          abortFallback,
+        );
+        if (fallbackUrl) return { thumbnailUrl: fallbackUrl, metadata: undefined };
+      } catch (fallbackError) {
+        throwIfAborted(signal);
+      } finally {
+        signal?.removeEventListener("abort", abortFallback);
+      }
+    }
     const browserReason = summarizeThumbnailErrorMessage(error);
     const serverReason = serverError ? summarizeThumbnailErrorMessage(serverError) : "";
     throw new Error(
