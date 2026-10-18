@@ -76,6 +76,8 @@ import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
 import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "./mediaProcessingTask.mjs";
 import { createMetadataScrapeTaskQueue } from "./metadataScrapeTaskQueue.mjs";
+import { createAmaneClient } from "./amaneClient.mjs";
+import { createMetadataScrapeService } from "./metadataScrapeService.mjs";
 import { claimMediaProcessingTaskOwnership } from "./mediaProcessingTaskOwnership.mjs";
 import { normalizeMediaProcessingConcurrency } from "./mediaProcessingQueuePolicy.mjs";
 import { recoverMediaProcessingTask } from "./mediaProcessingTaskRecovery.mjs";
@@ -134,6 +136,7 @@ const routePatterns = {
   videoVersionRelationMember: /^\/api\/player-data\/video-version-relations\/([^/]+)\/members\/(.+)$/,
   metadataTask: /^\/api\/metadata\/tasks\/([^/]+)$/,
   metadataTaskRetry: /^\/api\/metadata\/tasks\/([^/]+)\/retry$/,
+  metadataTaskResume: /^\/api\/metadata\/tasks\/([^/]+)\/resume$/,
   photoAlbumProgress: /^\/api\/photo-albums\/progress\/(.+)$/,
   photoAlbumFavorite: /^\/api\/photo-albums\/favorites\/(.+)$/,
   photoAlbumCover: /^\/api\/photo-albums\/cover\/(.+)$/,
@@ -1092,6 +1095,30 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     });
     await metadataScrapeTaskRestorePromise;
     return metadataScrapeTaskQueue;
+  }
+
+  const amaneBaseUrl = String(env?.AMANE_BASE_URL ?? "").trim();
+  const amaneToken = String(env?.AMANE_TOKEN ?? "").trim();
+  let amaneClient = null;
+  if (amaneBaseUrl) {
+    try {
+      amaneClient = createAmaneClient({ baseUrl: amaneBaseUrl, token: amaneToken });
+    } catch (error) {
+      console.error(`[metadata-task] Amane 客户端初始化失败：${error?.message ?? error}`);
+    }
+  }
+  const metadataScrapeService = amaneClient
+    ? createMetadataScrapeService({ queue: metadataScrapeTaskQueue, client: amaneClient })
+    : null;
+
+  async function getMetadataScrapeService() {
+    if (!metadataScrapeService) {
+      const error = new Error("尚未配置 Amane 刮削服务。");
+      error.code = "METADATA_PROVIDER_NOT_CONFIGURED";
+      throw error;
+    }
+    await ensureMetadataScrapeTaskQueue();
+    return metadataScrapeService;
   }
 
   // 任务快照落库是"串行 + 后台"的：调用方（进度回调）不能因为磁盘慢而卡住，
@@ -2211,6 +2238,58 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      if (url.pathname === "/api/metadata/provider-status" && request.method === "GET") {
+        sendJson(response, 200, {
+          configured: Boolean(metadataScrapeService),
+          baseUrl: amaneBaseUrl || "",
+        });
+        return;
+      }
+
+      if (url.pathname === "/api/metadata/tasks" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        try {
+          const service = await getMetadataScrapeService();
+          const config = await loadAppConfig();
+          const root = findMediaRoot(config, payload?.rootId);
+          if (!root) {
+            sendJson(response, 404, { error: "媒体库不存在。", code: "MEDIA_ROOT_NOT_FOUND" });
+            return;
+          }
+          const result = await service.start({
+            root,
+            relativePath: String(payload?.relativePath ?? ""),
+            videoId: String(payload?.videoId ?? ""),
+            videoName: String(payload?.videoName ?? ""),
+            nfoStatus: String(payload?.nfoStatus ?? "none"),
+            isRescrape: Boolean(payload?.isRescrape),
+            deferOrganize: Boolean(payload?.deferOrganize),
+            number: typeof payload?.number === "string" && payload.number.trim() ? payload.number.trim() : null,
+          });
+          sendJson(response, 202, result);
+        } catch (error) {
+          const code = String(error?.code ?? "METADATA_TASK_START_FAILED");
+          const status = code === "METADATA_PROVIDER_NOT_CONFIGURED" ? 409 : 400;
+          sendJson(response, status, {
+            error: error instanceof Error ? error.message : "启动元数据任务失败。",
+            code,
+          });
+        }
+        return;
+      }
+
+      const metadataTaskResumeMatch = url.pathname.match(routePatterns.metadataTaskResume);
+      if (metadataTaskResumeMatch && request.method === "POST") {
+        try {
+          const service = await getMetadataScrapeService();
+          const task = await service.resume(decodeURIComponent(metadataTaskResumeMatch[1]));
+          sendJson(response, 200, task);
+        } catch (error) {
+          sendJson(response, 404, { error: error instanceof Error ? error.message : "元数据任务不存在。" });
+        }
+        return;
+      }
+
       if (url.pathname === "/api/metadata/tasks" && request.method === "GET") {
         const queue = await ensureMetadataScrapeTaskQueue();
         sendJson(response, 200, { tasks: queue.list(), task: queue.latest() });
@@ -2221,7 +2300,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       if (metadataTaskRetryMatch && request.method === "POST") {
         const queue = await ensureMetadataScrapeTaskQueue();
         const taskId = decodeURIComponent(metadataTaskRetryMatch[1]);
-        const retried = queue.retry(taskId);
+        const retried = metadataScrapeService
+          ? metadataScrapeService.retry(taskId)
+          : queue.retry(taskId);
         if (!retried) {
           sendJson(response, 404, { error: "元数据任务不存在。" });
           return;
@@ -2234,7 +2315,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       if (metadataTaskMatch && request.method === "DELETE") {
         const queue = await ensureMetadataScrapeTaskQueue();
         const taskId = decodeURIComponent(metadataTaskMatch[1]);
-        const cancelled = queue.cancel(taskId);
+        const cancelled = metadataScrapeService
+          ? await metadataScrapeService.cancel(taskId)
+          : queue.cancel(taskId);
         if (!cancelled) {
           sendJson(response, 404, { error: "元数据任务不存在。" });
           return;

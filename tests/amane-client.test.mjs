@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  AmaneClientError,
+  createAmaneClient,
+  isPathInsideAmaneRoot,
+  normalizeAmanePath,
+  parentPathOf,
+} from "../server/amaneClient.mjs";
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function createFetchStub(handler) {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    const call = { url: String(url), method: init.method ?? "GET", body: init.body ? JSON.parse(init.body) : null, headers: init.headers };
+    calls.push(call);
+    return handler(call, calls);
+  };
+  return { fetchImpl, calls };
+}
+
+test("normalizes Windows paths for matching and containment", () => {
+  assert.equal(normalizeAmanePath("E:\\学习资料\\A\\"), "e:/学习资料/a");
+  assert.equal(parentPathOf("E:\\学习资料\\A\\ABC-123.mp4"), "E:/学习资料/A");
+  assert.equal(isPathInsideAmaneRoot("E:\\学习资料\\A\\ABC-123.mp4", "E:\\学习资料"), true);
+  assert.equal(isPathInsideAmaneRoot("E:\\学习资料2\\ABC-123.mp4", "E:\\学习资料"), false);
+});
+
+test("sends bearer token and maps 401 to a clear error", async () => {
+  const { fetchImpl, calls } = createFetchStub(() => jsonResponse({ detail: "Invalid API token" }, 401));
+  const client = createAmaneClient({ baseUrl: "http://127.0.0.1:8000/", token: "secret", fetchImpl });
+  await assert.rejects(
+    () => client.health(),
+    (error) => error instanceof AmaneClientError
+      && error.code === "unauthorized"
+      && error.status === 401
+      && !String(error.message).includes("secret"),
+  );
+  assert.equal(calls[0].url, "http://127.0.0.1:8000/api/health");
+  assert.equal(calls[0].headers.Authorization, "Bearer secret");
+});
+
+test("finds a library by exact normalized path", async () => {
+  const { fetchImpl } = createFetchStub(() => jsonResponse({
+    items: [
+      { id: 1, name: "学习资料", path: "E:/学习资料" },
+      { id: 2, name: "欧美", path: "F:/欧美" },
+    ],
+  }));
+  const client = createAmaneClient({ baseUrl: "http://127.0.0.1:8000", fetchImpl });
+  const library = await client.findLibraryForRoot("E:\\学习资料");
+  assert.equal(library.id, 1);
+  assert.equal(await client.findLibraryForRoot("G:\\学习资料"), null);
+});
+
+test("scrapes, organizes and cancels with the expected task payloads", async () => {
+  const { fetchImpl, calls } = createFetchStub(() => jsonResponse({ id: 1 }));
+  const client = createAmaneClient({ baseUrl: "http://127.0.0.1:8000", fetchImpl });
+
+  await client.scrape({ mediaId: 12, number: "ABC-123", useCache: [] });
+  await client.organize({ libraryId: 3, mediaFileIds: [12] });
+  await client.cancelTask(99);
+
+  assert.deepEqual(calls[0].body, { type: "scrape", media_id: 12, number: "ABC-123", use_cache: [] });
+  assert.deepEqual(calls[1].body, { type: "organize", library_id: 3, media_file_ids: [12] });
+  assert.deepEqual(calls[2].body, { action: "cancel", task_ids: [99] });
+});
+
+test("finds a media file by path and refreshes its parent when not indexed", async () => {
+  let mediaListCount = 0;
+  const { fetchImpl, calls } = createFetchStub((call) => {
+    if (call.url.includes("/api/media?")) {
+      mediaListCount += 1;
+      return jsonResponse({
+        items: mediaListCount === 1
+          ? []
+          : [{ id: 7, path: "E:/学习资料/演员/ABC-123/ABC-123.mp4" }],
+      });
+    }
+    if (call.url.endsWith("/api/tasks") && call.method === "POST") {
+      return jsonResponse({ id: "refresh-1", status: "queued" });
+    }
+    if (call.url.includes("/api/tasks/refresh-1")) {
+      return jsonResponse({ id: "refresh-1", status: "done" });
+    }
+    return jsonResponse({}, 404);
+  });
+  const client = createAmaneClient({
+    baseUrl: "http://127.0.0.1:8000",
+    fetchImpl,
+    sleep: async () => {},
+  });
+
+  const media = await client.findMediaByPath({
+    libraryId: 3,
+    absolutePath: "E:\\学习资料\\演员\\ABC-123\\ABC-123.mp4",
+  });
+  assert.equal(media.id, 7);
+  assert.equal(
+    calls.filter((call) => call.url.includes("/api/media?")).length,
+    2,
+  );
+  const refreshCall = calls.find((call) => call.url.endsWith("/api/tasks") && call.method === "POST");
+  assert.equal(refreshCall.body.path, "E:/学习资料/演员/ABC-123");
+  assert.deepEqual(refreshCall.body.scan, ["add"]);
+});
+
+test("waits for a task and reports progress until a terminal status", async () => {
+  const statuses = ["queued", "running", "done"];
+  let index = 0;
+  const { fetchImpl } = createFetchStub(() => jsonResponse({ id: 42, status: statuses[Math.min(index++, statuses.length - 1)] }));
+  const client = createAmaneClient({
+    baseUrl: "http://127.0.0.1:8000",
+    fetchImpl,
+    sleep: async () => {},
+  });
+
+  const seen = [];
+  const task = await client.waitForTask(42, { onProgress: (current) => seen.push(current.status) });
+  assert.equal(task.status, "done");
+  assert.deepEqual(seen, ["queued", "running", "done"]);
+});

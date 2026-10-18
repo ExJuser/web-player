@@ -181,6 +181,24 @@ test("metadata scrape task routes expose the queue and 404 missing tasks", async
   assert.match(missing.payload?.error ?? "", /不存在/u);
 });
 
+test("metadata scrape start fails closed when Amane is not configured", async () => {
+  const status = await requestJson(fixture.middleware, { url: "/api/metadata/provider-status" });
+  assert.equal(status.status, 200);
+  assert.equal(status.payload?.configured, false);
+
+  const start = await requestJson(fixture.middleware, {
+    method: "POST",
+    url: "/api/metadata/tasks",
+    body: {
+      rootId: "missing-root",
+      relativePath: "A/ABC-123.mp4",
+      videoId: "video-1",
+    },
+  });
+  assert.equal(start.status, 409);
+  assert.equal(start.payload?.code, "METADATA_PROVIDER_NOT_CONFIGURED");
+});
+
 test("rejects cross-site requests before dispatch", async () => {
   const { status, payload } = await requestWithHeaders(fixture.middleware, {
     url: "/api/player-data/global",
