@@ -60,3 +60,19 @@ test("删掉的旧需求清单函数不能以同名方式回潮", async () => {
   assert.equal(uiState.includes("createPlaylistThumbnailVideos"), false);
   assert.equal(uiState.includes("createWatchActivityCarouselVideoIds"), false);
 });
+
+test("调度器走批量状态接口，并保留旧服务端兜底", async () => {
+  const scheduler = await readSource("../src/thumbnailScheduler.ts");
+  assert.equal(scheduler.includes("queryThumbnailStates"), true);
+  assert.equal(scheduler.includes("generateBrowserVideoThumbnail"), true);
+  assert.equal(scheduler.includes("legacyThumbnailModeUntil"), true);
+  // 逐张 blob 拉取/逐张 POST generate 只允许出现在 legacy 兜底里，不能回到主链路
+  assert.equal(scheduler.includes("findCachedThumbnailUrl"), true);
+  assert.equal(scheduler.includes("loadAvailableVideoThumbnail"), false);
+  assert.equal(scheduler.includes("generateServerThumbnail"), false);
+
+  const plugin = await readSource("../server/playerDataApiPlugin.mjs");
+  assert.equal(plugin.includes("thumbnailQuery"), true);
+  assert.equal(plugin.includes("thumbnailDiagnostics"), true);
+  assert.equal(plugin.includes("thumbnailJobFailures"), true);
+});

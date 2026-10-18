@@ -191,3 +191,66 @@ test("resume thumbnail generation uses a stable cache slot and progress revision
     globalThis.fetch = originalFetch;
   }
 });
+
+test("thumbnail slot id is stable and variant-scoped", () => {
+  const standard = storage.createThumbnailSlotId("global", "root|video.mp4|100|200");
+  const playlist = storage.createThumbnailSlotId("global", "root|video.mp4|100|200", "playlist");
+
+  assert.match(standard, /^global\.v4\./u);
+  assert.match(playlist, /^global\.v3-list1\./u);
+  assert.notEqual(standard, playlist);
+  assert.equal(
+    standard,
+    storage.createThumbnailSlotId("global", "root|video.mp4|100|200"),
+  );
+});
+
+test("batch thumbnail query posts slots once and returns server states", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    let request;
+    globalThis.fetch = async (url, init) => {
+      request = { url, init };
+      return new Response(JSON.stringify({
+        items: [
+          { thumbnailId: "slot-a", state: "ready", url: "/api/player-data/thumbnails/slot-a" },
+          { thumbnailId: "slot-b", state: "queued" },
+        ],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+
+    const results = await storage.queryThumbnailStates([
+      { thumbnailId: "slot-a", rootId: "root", relativePath: "a.mp4", variant: "standard" },
+      { thumbnailId: "slot-b", rootId: "root", relativePath: "b.mp4", variant: "playlist" },
+    ]);
+
+    assert.equal(request.init.method, "POST");
+    assert.match(request.url, /\/thumbnails\/query$/u);
+    assert.deepEqual(JSON.parse(request.init.body), {
+      items: [
+        { thumbnailId: "slot-a", rootId: "root", relativePath: "a.mp4", variant: "standard" },
+        { thumbnailId: "slot-b", rootId: "root", relativePath: "b.mp4", variant: "playlist" },
+      ],
+    });
+    assert.deepEqual(results.map((result) => result.state), ["ready", "queued"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("batch thumbnail query surfaces the server error instead of returning empty", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: "批量查询失败。" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+
+    await assert.rejects(
+      () => storage.queryThumbnailStates([{ thumbnailId: "slot", rootId: "root", relativePath: "v.mp4" }]),
+      /批量查询失败/u,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

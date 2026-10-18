@@ -64,6 +64,10 @@
 - 缩略图目标尺寸必须保持偶数（当前列表 320×180、标准 960×540）。`src/playerConstants.ts` 与 `server/videoThumbnailService.mjs` 两处同改；`pad` 在 yuv420p 下不接受奇数目标尺寸。
 - 清空"缩略图"缓存时必须调用 `invalidateThumbnailUrls()`，把客户端 store 里仍标记 ready 的 URL 失效并重新排队；只删盘会让整列表 404 后被误判成失败。
 - 新增缩略图界面不要再改 App 的清单：用 `useVideoThumbnail` 或 `HomeCardThumbnail` 即可自动登记；不要在组件里直接读 `playlistThumbnailStore`（会绕过登记与失败自愈，`thumbnail-demand-contract` 测试会拦）。
+- 服务端缓存/生成的查询口径只有一份：`POST /api/player-data/thumbnails/query` 批量回答 `ready/queued/rendering/failed` 并入队，客户端不要再逐张 `fetch` 成 blob 或逐张 POST `/generate`。旧运行时没有该接口时，客户端保留 60 秒的逐张兜底（`legacyThumbnailModeUntil`），保证先升级客户端不会整屏空白。
+- 批量 query 的 `thumbnailId` 必须过 `sanitizeStorageId`（禁止 `../` 落盘），单批上限 200；失败要带 `reason/retryable`，环境类错误（源文件不存在、未绑定本机路径、无 ffmpeg）不自动重试。
+- 服务端缩略图队列的并发/状态由 `videoThumbnailService` 的 `getStats/getStatus` 回答，并上报到 `describeDevRuntimeWork` 的 `thumbnailJobs`；不要再在路由里另建一份队列状态。
+- 手动重试要同时清客户端退避与服务端失败记录（`POST /thumbnails/retry`），否则服务端 3 秒失败窗口会把刚放回队列的项又答成 failed。
 
 - 原生视频字幕 `::cue` 的可配置字号、字体和粗细使用明确的宿主类与静态 CSS 规则，不通过 CSS 自定义属性传值。字幕字号必须**同时**下发到 `::cue` 与 `::-webkit-media-text-track-container`：Chromium 会用系统字幕外观现场生成一张 UA 样式表 `video::cue { font-size/color/background-color/font-family/text-shadow }`（`CSSDefaultStyleSheets::EnsureDefaultStyleSheetsForElement`），页面样式连 `!important` 也压不过它，这些属性在 Chrome/Edge 里整条失效（`font-weight`、`visibility` 不受影响，所以表现是"只有粗细能调"）；只有 text track 容器没被那张表覆盖，字号挂在容器上才真的生效。少了容器那份，就会退回"内封字幕加载后调不了字号"。
 - 片段缩略图按各片段时间点独立取帧，不能让同一影片的多个片段重复使用影片级代表图。

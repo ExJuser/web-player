@@ -480,6 +480,42 @@ test("thumbnail PUT then GET round trips bytes and serves ETag 304", async () =>
   assert.equal(response.statusCode, 304);
 });
 
+test("POST thumbnail query answers ready/queued/failed in one batch", async () => {
+  const readyId = "query.1.ready";
+  await requestRaw(fixture.middleware, {
+    method: "PUT",
+    url: `/api/player-data/thumbnails/${readyId}`,
+    body: "thumb",
+  });
+
+  const { status, payload } = await requestJson(fixture.middleware, {
+    method: "POST",
+    url: "/api/player-data/thumbnails/query",
+    body: {
+      items: [
+        { thumbnailId: readyId, rootId: "missing", relativePath: "x.mp4" },
+        { thumbnailId: "", rootId: "missing", relativePath: "x.mp4" },
+        { thumbnailId: "../../evil", rootId: "missing", relativePath: "x.mp4" },
+        { thumbnailId: "query.1.missing", rootId: "no-such-root", relativePath: "x.mp4" },
+      ],
+    },
+  });
+
+  assert.equal(status, 200);
+  const [ready, invalid, traversal, unknownRoot] = payload.items;
+  assert.equal(ready.state, "ready");
+  assert.equal(ready.url, `/api/player-data/thumbnails/${readyId}`);
+  assert.equal(invalid.state, "failed");
+  assert.match(invalid.reason, /缩略图 id/u);
+  assert.equal(traversal.state, "failed");
+  assert.match(traversal.reason, /Invalid thumbnail id/u);
+  assert.equal(unknownRoot.state, "failed");
+  assert.equal(unknownRoot.retryable, false);
+  assert.match(unknownRoot.reason, /Unknown media root/u);
+  assert.equal(typeof payload.queue?.queued, "number");
+  assert.equal(typeof payload.queue?.rendering, "number");
+});
+
 test("actor cover PUT then GET round trips bytes", async () => {
   const coverId = "actor-cover.1.abcdef";
   const put = await requestRaw(fixture.middleware, {

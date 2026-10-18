@@ -447,6 +447,36 @@ export async function loadAvailableVideoThumbnail(libraryId: string | null, vide
   return null;
 }
 
+/**
+ * 纯浏览器取帧（不先请求服务端）。
+ *
+ * 服务端主路径已经由批量 query 入队；只有"服务端读不到文件"的媒体库
+ * （纯浏览器目录、未绑定本机路径）才走这里，生成后仍然 PUT 回服务端缓存。
+ */
+export async function generateBrowserVideoThumbnail(
+  libraryId: string | null,
+  video: VideoItem,
+  signal?: AbortSignal,
+  variant: ThumbnailVariant = "standard",
+) {
+  throwIfAborted(signal);
+  const generationController = new AbortController();
+  const abortGeneration = () => generationController.abort();
+  signal?.addEventListener("abort", abortGeneration, { once: true });
+  try {
+    const { thumbnailBlob, metadata } = await withTimeout(
+      createVideoThumbnailBlob(video, generationController.signal, variant),
+      thumbnailGenerationTimeout,
+      "Timed out creating thumbnail.",
+      abortGeneration,
+    );
+    void writeCachedThumbnail(libraryId, video.id, thumbnailBlob, variant).catch(() => undefined);
+    return { thumbnailUrl: URL.createObjectURL(thumbnailBlob), metadata };
+  } finally {
+    signal?.removeEventListener("abort", abortGeneration);
+  }
+}
+
 export async function generateVideoThumbnail(libraryId: string | null, video: VideoItem, signal?: AbortSignal, variant: ThumbnailVariant = "standard") {
   throwIfAborted(signal);
   // 服务端失败时浏览器通常还能兜底（服务端的 fs 路径/ffmpeg 不可用），

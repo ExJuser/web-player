@@ -85,6 +85,11 @@ import { createPlayerDeferredData, createPlayerStartupData } from "./playerDataV
 import { createVideoThumbnailService } from "./videoThumbnailService.mjs";
 import { createImagePreviewCacheId, createImagePreviewService } from "./imagePreviewService.mjs";
 import { createThumbnailMemoryCache } from "./thumbnailMemoryCache.mjs";
+import {
+  isRetryableThumbnailJobError,
+  parseThumbnailQueryItems,
+  summarizeThumbnailJobError,
+} from "./thumbnailQueryPolicy.mjs";
 import { createRecommendationFeedService } from "./recommendationFeed.mjs";
 import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
 import { openThunderMagnets } from "./thunderMagnetLauncher.mjs";
@@ -105,6 +110,9 @@ import {
 // （静态路径路由完全不执行正则；参数路由只执行到命中的那一条为止）。
 const routePatterns = {
   library: /^\/api\/player-data\/libraries\/([^/]+)$/,
+  thumbnailQuery: /^\/api\/player-data\/thumbnails\/query$/,
+  thumbnailRetry: /^\/api\/player-data\/thumbnails\/retry$/,
+  thumbnailDiagnostics: /^\/api\/player-data\/thumbnails\/diagnostics$/,
   thumbnailGenerate: /^\/api\/player-data\/thumbnails\/([^/]+)\/generate$/,
   thumbnail: /^\/api\/player-data\/thumbnails\/([^/]+)$/,
   actorCover: /^\/api\/player-data\/actor-covers\/([^/]+)$/,
@@ -209,6 +217,15 @@ async function readTextFile(filePath, fallback = null) {
     return await readFile(filePath, "utf8");
   } catch {
     return fallback;
+  }
+}
+
+async function isUsableThumbnailFile(filePath) {
+  try {
+    const fileStat = await stat(filePath);
+    return fileStat.isFile() && fileStat.size > 0;
+  } catch {
+    return false;
   }
 }
 
@@ -981,7 +998,25 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     interfaces: networkInterfaces(),
     extraHosts: parseAllowedHostsExtra(env?.LOCAL_WEB_PLAYER_ALLOWED_HOSTS ?? process.env?.LOCAL_WEB_PLAYER_ALLOWED_HOSTS),
   });
-  const videoThumbnailService = createVideoThumbnailService({ cacheRoot: thumbnailsRoot, runProcess, maxConcurrency: 1 });
+  const videoThumbnailService = createVideoThumbnailService({ cacheRoot: thumbnailsRoot, runProcess, maxConcurrency: 2 });
+  /**
+   * 最近一次生成失败的记录：批量查询据此在退避窗口内直接回答 failed，
+   * 避免客户端每秒轮询时又把同一个坏任务塞回队列。
+   */
+  const thumbnailJobFailures = new Map();
+  const recordThumbnailJobFailure = (thumbnailId, error) => {
+    const message = summarizeThumbnailJobError(error);
+    thumbnailJobFailures.set(thumbnailId, {
+      message,
+      retryAt: Date.now() + 3000,
+      retryable: isRetryableThumbnailJobError(message),
+    });
+    // 失败记录只用于退避窗口与诊断，不需要无限增长
+    if (thumbnailJobFailures.size > 500) {
+      const oldest = thumbnailJobFailures.keys().next().value;
+      if (oldest) thumbnailJobFailures.delete(oldest);
+    }
+  };
   const imagePreviewService = createImagePreviewService({ cacheRoot: imagePreviewsRoot, runProcess, maxConcurrency: 1 });
   const thumbnailMemoryCache = createThumbnailMemoryCache();
   const mediaRootScanCache = new BoundedLruCache({ maxEntries: 2, maxBytes: 8 * 1024 * 1024 });
@@ -2070,6 +2105,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const result = await clearCacheItems(payload, thumbnailMemoryCache.stats());
         if (result.cleared.includes("thumbnails")) {
           thumbnailMemoryCache.clear();
+          thumbnailJobFailures.clear();
           result.status = await createCacheStatus(thumbnailMemoryCache.stats());
         }
         // 刷片片段池是从数据库加载后常驻内存的：清完必须让服务丢掉进程内副本，
@@ -2777,6 +2813,131 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
+      const thumbnailQueryMatch = match("thumbnailQuery");
+      if (thumbnailQueryMatch && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const parsedItems = parseThumbnailQueryItems(payload);
+        const config = await loadAppConfig();
+        const tools = await getTools();
+        const items = [];
+        for (const item of parsedItems) {
+          if (item.error) {
+            items.push({ thumbnailId: item.thumbnailId, state: "failed", reason: item.error, retryable: false });
+            continue;
+          }
+          const thumbnailId = sanitizeStorageId(item.thumbnailId);
+          if (!thumbnailId) {
+            items.push({ thumbnailId: item.thumbnailId, state: "failed", reason: "Invalid thumbnail id.", retryable: false });
+            continue;
+          }
+          const thumbnailUrl = `/api/player-data/thumbnails/${encodeURIComponent(thumbnailId)}`;
+          const thumbnailPath = path.join(thumbnailsRoot, `${thumbnailId}.blob`);
+          if (await isUsableThumbnailFile(thumbnailPath)) {
+            thumbnailJobFailures.delete(thumbnailId);
+            items.push({ thumbnailId, state: "ready", url: thumbnailUrl });
+            continue;
+          }
+          const fail = (reason, retryable = true, extra = {}) => ({
+            thumbnailId,
+            state: "failed",
+            reason,
+            retryable,
+            ...extra,
+          });
+          const root = findMediaRoot(config, item.rootId);
+          if (!root) {
+            items.push(fail("Unknown media root.", false));
+            continue;
+          }
+          if (root.source === "browser" && !root.localPath) {
+            items.push(fail("浏览器媒体库需要先配置本机路径，才能由服务端生成缩略图。", false, { needsBrowser: true }));
+            continue;
+          }
+          if (!tools.ffmpeg) {
+            items.push(fail("未检测到 ffmpeg，无法由服务端生成缩略图。", false));
+            continue;
+          }
+          let sourcePath;
+          try {
+            sourcePath = resolveVideoPathFromConfig(config, root.id, item.relativePath);
+          } catch (error) {
+            items.push(fail(summarizeThumbnailJobError(error), false));
+            continue;
+          }
+          try {
+            await ensureFileExists(sourcePath);
+          } catch (error) {
+            const missing = error?.code === "ENOENT";
+            items.push(fail(missing ? "源文件不存在或当前媒体库不可读。" : summarizeThumbnailJobError(error), !missing));
+            continue;
+          }
+          const failure = thumbnailJobFailures.get(thumbnailId);
+          if (failure && Date.now() < failure.retryAt) {
+            items.push(fail(failure.message, failure.retryable));
+            continue;
+          }
+          if (!videoThumbnailService.getStatus(thumbnailId)) {
+            thumbnailJobFailures.delete(thumbnailId);
+            const job = videoThumbnailService.generate({
+              force: item.variant === "resume",
+              seekTime: item.seekTime,
+              thumbnailId,
+              sourcePath,
+              variant: item.variant,
+            });
+            void job.then(
+              async (generated) => {
+                thumbnailJobFailures.delete(thumbnailId);
+                try {
+                  store.recordCacheEntry("thumbnail", thumbnailId, generated.filePath, "image/jpeg", generated.size);
+                  if (item.variant === "resume") thumbnailMemoryCache.invalidate(thumbnailId);
+                  await thumbnailMemoryCache.getOrLoad({
+                    thumbnailId,
+                    filePath: generated.filePath,
+                    contentType: "image/jpeg",
+                  });
+                } catch {
+                  // 登记失败不影响文件已落盘；下一次查询按文件存在回答 ready。
+                }
+              },
+              (error) => recordThumbnailJobFailure(thumbnailId, error),
+            );
+          }
+          items.push({
+            thumbnailId,
+            state: videoThumbnailService.getStatus(thumbnailId) ?? "queued",
+          });
+        }
+        sendJson(response, 200, { items, queue: videoThumbnailService.getStats() });
+        return;
+      }
+
+      const thumbnailRetryMatch = match("thumbnailRetry");
+      if (thumbnailRetryMatch && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const thumbnailIds = Array.isArray(payload?.thumbnailIds) ? payload.thumbnailIds.slice(0, 200) : [];
+        thumbnailIds.forEach((thumbnailId) => {
+          if (typeof thumbnailId === "string") thumbnailJobFailures.delete(thumbnailId);
+        });
+        sendJson(response, 200, { ok: true });
+        return;
+      }
+
+      const thumbnailDiagnosticsMatch = match("thumbnailDiagnostics");
+      if (thumbnailDiagnosticsMatch && request.method === "GET") {
+        const tools = await getTools();
+        sendJson(response, 200, {
+          cacheRoot: thumbnailsRoot,
+          ffmpeg: Boolean(tools.ffmpeg),
+          queue: videoThumbnailService.getStats(),
+          memory: thumbnailMemoryCache.stats(),
+          failures: [...thumbnailJobFailures.entries()]
+            .slice(-50)
+            .map(([thumbnailId, failure]) => ({ thumbnailId, ...failure })),
+        });
+        return;
+      }
+
       const thumbnailMatch = match("thumbnail");
       if (thumbnailMatch) {
         const thumbnailId = sanitizeStorageId(decodeURIComponent(thumbnailMatch[1]));
@@ -2830,6 +2991,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           await writeFile(filePath, rawBody);
           store.recordCacheEntry("thumbnail", thumbnailId, filePath, request.headers["content-type"] ?? null, rawBody.length);
           thumbnailMemoryCache.set(thumbnailId, rawBody, request.headers["content-type"] ?? "image/jpeg");
+          thumbnailJobFailures.delete(thumbnailId);
           sendJson(response, 200, { ok: true });
           return;
         }
@@ -2913,6 +3075,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       mediaProcessingTasks: typeof mediaProcessingTaskManager.list === "function" ? mediaProcessingTaskManager.list() : [],
       cleanupStatus: cleanupTask.getState().status,
       castSessions: castService?.listSessions?.()?.length ?? 0,
+      thumbnailJobs: videoThumbnailService.getStats(),
     };
   }
 

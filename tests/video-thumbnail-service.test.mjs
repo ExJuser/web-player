@@ -65,6 +65,9 @@ test("video thumbnail service dedupes cache ids and serializes ffmpeg jobs", asy
     const second = service.generate({ thumbnailId: "second", sourcePath: "second.mp4" });
 
     assert.equal(first, duplicate);
+    assert.equal(service.getStatus("first"), "rendering");
+    assert.equal(service.getStatus("second"), "queued");
+    assert.deepEqual(service.getStats(), { queued: 1, rendering: 1, concurrency: 1 });
     const [firstResult, duplicateResult, secondResult] = await Promise.all([first, duplicate, second]);
     assert.deepEqual(firstResult, duplicateResult);
     assert.equal(firstResult.cached, false);
@@ -73,10 +76,31 @@ test("video thumbnail service dedupes cache ids and serializes ffmpeg jobs", asy
     assert.equal(maximumActiveProcesses, 1);
     assert.equal(calls[0].command, "ffmpeg");
     assert.equal(await readFile(firstResult.filePath, "utf8"), "thumbnail-1");
+    assert.equal(service.getStatus("first"), null);
+    assert.deepEqual(service.getStats(), { queued: 0, rendering: 0, concurrency: 1 });
 
     const cachedResult = await service.generate({ thumbnailId: "first", sourcePath: "first.mp4" });
     assert.equal(cachedResult.cached, true);
     assert.equal(calls.length, 2);
+  } finally {
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
+});
+
+test("failed thumbnail job clears its queue state", async () => {
+  const cacheRoot = await mkdtemp(path.join(tmpdir(), "web-player-thumbnail-failure-"));
+  try {
+    const service = createVideoThumbnailService({
+      cacheRoot,
+      runProcess: async () => { throw new Error("ffmpeg exploded"); },
+    });
+
+    await assert.rejects(
+      () => service.generate({ thumbnailId: "broken", sourcePath: "broken.mp4" }),
+      /ffmpeg exploded/u,
+    );
+    assert.equal(service.getStatus("broken"), null);
+    assert.deepEqual(service.getStats(), { queued: 0, rendering: 0, concurrency: 1 });
   } finally {
     await rm(cacheRoot, { recursive: true, force: true });
   }

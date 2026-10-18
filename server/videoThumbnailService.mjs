@@ -45,6 +45,7 @@ async function readExistingThumbnail(filePath) {
 export function createVideoThumbnailService({ cacheRoot, runProcess, maxConcurrency = 1 }) {
   const pendingJobs = [];
   const inFlightJobs = new Map();
+  const jobStates = new Map();
   const concurrency = Math.max(1, Math.floor(maxConcurrency));
   let activeJobs = 0;
 
@@ -52,8 +53,10 @@ export function createVideoThumbnailService({ cacheRoot, runProcess, maxConcurre
     while (activeJobs < concurrency && pendingJobs.length) {
       const job = pendingJobs.shift();
       activeJobs += 1;
+      jobStates.set(job.thumbnailId, "rendering");
       const finishJob = () => {
         activeJobs -= 1;
+        jobStates.delete(job.thumbnailId);
         inFlightJobs.delete(job.thumbnailId);
         runNextJobs();
       };
@@ -75,6 +78,7 @@ export function createVideoThumbnailService({ cacheRoot, runProcess, maxConcurre
     if (existingJob) return existingJob;
 
     const jobPromise = new Promise((resolve, reject) => {
+      jobStates.set(thumbnailId, "queued");
       pendingJobs.push({
         thumbnailId,
         resolve,
@@ -117,5 +121,10 @@ export function createVideoThumbnailService({ cacheRoot, runProcess, maxConcurre
     return jobPromise;
   };
 
-  return { generate };
+  return {
+    generate,
+    /** `null` 表示没有排队/在跑的任务；`queued` / `rendering` 供批量状态接口回答。 */
+    getStatus: (thumbnailId) => jobStates.get(thumbnailId) ?? null,
+    getStats: () => ({ queued: pendingJobs.length, rendering: activeJobs, concurrency }),
+  };
 }

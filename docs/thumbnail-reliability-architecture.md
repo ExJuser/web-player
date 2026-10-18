@@ -23,12 +23,29 @@ P0 已落地（对应第 5 节 P0 表）：
 - 清空缓存里的"缩略图"后，客户端 store 自动失效并重新排队；
 - 卡片：失败显示警示图标 + 原因（title），展开详情里有「重试缩略图」；后台任务行保留「重试失败项」。
 
-已验证：`npm test` 1475 项全绿、`check:styles` 通过、Vite 对改动模块全部 200、
-截图里 6 张标准尺寸缩略图的 `GET` 全部 200（不依赖 ffmpeg）。
+P1 已落地（对应第 5 节 P1 表）：
 
-仍待：运行中的 API 进程还在等一个影片处理任务空闲后才换代（`/api/dev/runtime-status`
-显示 `OFTR-018.mp4` 99%），所以新的 `320×180` 与服务端修复要等这次换代；P1 的批量状态接口与
-服务端队列、P2 的 ready 持久化/诊断页尚未做。
+- 服务端新增 `POST /api/player-data/thumbnails/query`：一次批量回答 `ready / queued / rendering / failed`
+  （带 `reason`、`retryable`、`needsBrowser`），缺缓存的直接入队；`server/thumbnailQueryPolicy.mjs`
+  统一校验与错误口径；
+- 服务端新增 `POST /thumbnails/retry`（清失败退避）与 `GET /thumbnails/diagnostics`
+  （ffmpeg、队列计数、内存缓存、最近失败）；
+- `videoThumbnailService` 增加 `getStatus/getStats`，并发从 1 提到 2，并在
+  `describeDevRuntimeWork` 里上报 `thumbnailJobs`；
+- 客户端调度器主链路改为批量 query：不再逐张 `fetch` 成 blob、不再逐张 POST `/generate`；
+  只有 `needsBrowser` / 无 `mediaRootId` 的媒体库才走浏览器取帧；服务端失败原因原样进失败清单；
+- 旧运行时兜底：query 返回 404（服务端还没换代）时 60 秒内退回 P0 逐张链路，
+  所以客户端先升级、服务端后换代也不会出现整屏空白；
+- `query` 增加 8 秒超时；超时/网络错误按退避重试，不会挂死调度器。
+
+已验证：`npm test` 1485 项全绿、`check:styles` 通过、`tsc` 无输出；Vite 对改动模块全部 200。
+线上实测（运行时已换到第 20 代）：
+`GET /thumbnails/diagnostics` 200（ffmpeg=true、concurrency=2）；
+批量 query 命中已有缓存返回 `ready`；一部没有缓存的影片第一次返回 `rendering`、约 1 秒后 `ready`；
+缺失源文件返回 `failed / 源文件不存在… / retryable=false`；`../../evil` 被 id 校验拒绝。
+
+仍待 P2：ready URL 的本地持久化、诊断页 UI、全库缩略图补齐任务。第 5 节 P1 表里
+"单帧快 seek" 留到 P2 与全库补齐一起做（当前并发 2 + 批量入队已经把冷启动吞吐提上来了）。
 
 ---
 

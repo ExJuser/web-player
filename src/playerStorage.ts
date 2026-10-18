@@ -1283,6 +1283,75 @@ function createThumbnailUrl(thumbnailId: string) {
   return createApiUrl(`thumbnails/${encodeURIComponent(thumbnailId)}`);
 }
 
+/** 批量状态接口要的缓存槽位 id：调度器只负责查状态，不再逐张 fetch 成 blob。 */
+export function createThumbnailSlotId(libraryId: string, videoId: string, variant: ThumbnailVariant = "standard") {
+  return createThumbnailId(libraryId, videoId, variant);
+}
+
+export type ThumbnailQueryState = "ready" | "queued" | "rendering" | "failed";
+
+export type ThumbnailQueryItem = {
+  thumbnailId: string;
+  rootId: string;
+  relativePath: string;
+  variant?: ThumbnailVariant;
+  seekTime?: number;
+};
+
+export type ThumbnailQueryResult = {
+  thumbnailId: string;
+  state: ThumbnailQueryState;
+  url?: string;
+  reason?: string;
+  retryable?: boolean;
+  /** 纯浏览器目录/未绑定本机路径：服务端生成不了，由客户端 canvas 补。 */
+  needsBrowser?: boolean;
+};
+
+export async function queryThumbnailStates(items: ThumbnailQueryItem[], signal?: AbortSignal) {
+  if (!items.length) return [] as ThumbnailQueryResult[];
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 8000);
+  try {
+    const response = await fetch(createApiUrl("thumbnails/query"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const error = new Error(await readApiError(response)) as Error & { status?: number };
+      error.status = response.status;
+      throw error;
+    }
+    const payload = await response.json() as { items?: ThumbnailQueryResult[] };
+    return Array.isArray(payload?.items) ? payload.items : [];
+  } catch (error) {
+    if (timedOut) throw new Error("缩略图状态查询超时。");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
+/** 手动重试前清掉服务端的失败退避记录，下一次 query 会重新入队。 */
+export async function resetServerThumbnailFailures(thumbnailIds: string[]) {
+  if (!thumbnailIds.length) return;
+  const response = await fetch(createApiUrl("thumbnails/retry"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ thumbnailIds }),
+  });
+  if (!response.ok) throw new Error(await readApiError(response));
+}
+
 export async function findCachedThumbnailUrl(libraryId: string | null, videoId: string, signal?: AbortSignal, variant: ThumbnailVariant = "standard") {
   if (!libraryId) return null;
   for (const thumbnailId of createThumbnailIds(libraryId, videoId, variant)) {

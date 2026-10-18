@@ -1,6 +1,8 @@
 import {
   thumbnailGenerationConcurrency,
   thumbnailLookupConcurrency,
+  thumbnailQueryBatchSize,
+  thumbnailQueryPollDelay,
 } from "./playerConstants";
 import { playlistThumbnailStore } from "./playlistThumbnailStore";
 import { thumbnailDemand } from "./thumbnailDemand";
@@ -9,10 +11,17 @@ import {
   type ThumbnailQueueProgress,
 } from "./thumbnailQueuePlan";
 import type { VideoItem, VideoMetadata } from "./playerTypes";
-import type { ThumbnailVariant } from "./playerStorage";
 import {
+  createThumbnailSlotId,
+  findCachedThumbnailUrl,
+  queryThumbnailStates,
+  resetServerThumbnailFailures,
+  type ThumbnailVariant,
+} from "./playerStorage";
+import {
+  generateBrowserVideoThumbnail,
   generateVideoThumbnail,
-  loadAvailableVideoThumbnail,
+  selectVideoArtworkThumbnail,
   summarizeThumbnailErrorMessage,
 } from "./videoThumbnail";
 import {
@@ -59,6 +68,9 @@ const progressListeners = new Set<() => void>();
 const inFlight = new Map<string, AbortController>();
 const failures = new Map<string, FailureState>();
 const imageErrorCounts = new Map<string, number>();
+// 旧版服务端没有 /thumbnails/query：命中 404 后 60s 内退回逐张缓存/生成，
+// 让客户端在服务端热加载完成前也能出图。
+let legacyThumbnailModeUntil = 0;
 
 function isAbortError(error: unknown) {
   return error instanceof Error && error.name === "AbortError";
@@ -153,12 +165,12 @@ function applyReady(video: VideoItem, loaded: { thumbnailUrl: string; metadata?:
   updateProgress();
 }
 
-function recordFailure(video: VideoItem, error: unknown) {
+function recordFailure(video: VideoItem, error: unknown, options: { retryable?: boolean } = {}) {
   if (isAbortError(error)) return;
   const message = summarizeThumbnailErrorMessage(error) || "未给出原因";
   const previous = failures.get(video.id);
   const attempts = (previous?.attempts ?? 0) + 1;
-  const terminal = isTerminalThumbnailError(message);
+  const terminal = options.retryable === false || isTerminalThumbnailError(message);
   if (terminal || attempts >= thumbnailMaxAttempts) {
     failures.set(video.id, {
       attempts,
@@ -191,9 +203,11 @@ async function pump() {
     rerunRequested = true;
     return;
   }
+  const activeLibraryId = libraryId;
   running = true;
   rerunRequested = false;
   const runEpoch = epoch;
+  let needsPoll = false;
   try {
     while (runEpoch === epoch) {
       const now = Date.now();
@@ -208,31 +222,131 @@ async function pump() {
       });
       if (!candidates.length) break;
 
-      const needsGeneration: VideoItem[] = [];
+      // 1) 同名海报/封面：客户端直接能拿到 URL，命中就不用再问服务端。
+      const unresolved: VideoItem[] = [];
       await forEachWithConcurrency(candidates, thumbnailLookupConcurrency, async (video) => {
-        if (runEpoch !== epoch || !libraryId) return;
+        if (runEpoch !== epoch) return;
         const controller = beginJob(video.id);
         if (!controller) return;
-        playlistThumbnailStore.setMany([{ videoId: video.id, status: "loading" }]);
         try {
-          const loaded = await loadAvailableVideoThumbnail(libraryId, video, controller.signal, variant);
+          const artworkUrl = await selectVideoArtworkThumbnail(video, undefined, controller.signal);
           if (runEpoch !== epoch) return;
-          if (loaded) applyReady(video, loaded);
-          else needsGeneration.push(video);
+          if (artworkUrl) applyReady(video, { thumbnailUrl: artworkUrl });
+          else unresolved.push(video);
         } catch (error) {
           if (runEpoch === epoch) recordFailure(video, error);
         } finally {
           endJob(video.id, controller);
         }
       });
-
       if (runEpoch !== epoch) break;
-      await forEachWithConcurrency(needsGeneration, thumbnailGenerationConcurrency, async (video) => {
-        if (runEpoch !== epoch || !libraryId) return;
+
+      // 2) 有媒体库身份的影片：一次批量 query 让服务端统一查缓存/入队。
+      const serverVideos = unresolved.filter((video) => Boolean(video.mediaRootId));
+      const browserVideos = unresolved.filter((video) => !video.mediaRootId);
+
+      /**
+       * 旧服务端兜底：缓存 GET + 单张 generate（P0 链路）。
+       * 已经换了新运行时就走批量 query；404 说明 /thumbnails/query 还不存在。
+       */
+      const loadLegacy = async (video: VideoItem) => {
+        if (runEpoch !== epoch) return;
         const controller = beginJob(video.id);
         if (!controller) return;
+        playlistThumbnailStore.setMany([{ videoId: video.id, status: "loading" }]);
         try {
-          const loaded = await generateVideoThumbnail(libraryId, video, controller.signal, variant);
+          const cachedUrl = await findCachedThumbnailUrl(activeLibraryId, video.id, controller.signal, variant);
+          if (runEpoch !== epoch) return;
+          if (cachedUrl) {
+            applyReady(video, { thumbnailUrl: cachedUrl });
+            return;
+          }
+          const generated = await generateVideoThumbnail(activeLibraryId, video, controller.signal, variant);
+          if (runEpoch !== epoch) return;
+          applyReady(video, generated);
+        } catch (error) {
+          if (runEpoch === epoch) recordFailure(video, error);
+        } finally {
+          endJob(video.id, controller);
+        }
+      };
+
+      if (Date.now() < legacyThumbnailModeUntil) {
+        await forEachWithConcurrency(serverVideos, thumbnailGenerationConcurrency, loadLegacy);
+      } else {
+      for (let offset = 0; offset < serverVideos.length; offset += thumbnailQueryBatchSize) {
+        if (runEpoch !== epoch) break;
+        const chunk = serverVideos.slice(offset, offset + thumbnailQueryBatchSize);
+        const controller = new AbortController();
+        chunk.forEach((video) => inFlight.set(video.id, controller));
+        chunk.forEach((video) => playlistThumbnailStore.setMany([{ videoId: video.id, status: "loading" }]));
+        try {
+          const results = await queryThumbnailStates(chunk.map((video) => ({
+            thumbnailId: createThumbnailSlotId(activeLibraryId, video.id, variant),
+            rootId: video.mediaRootId ?? "",
+            relativePath: video.relativePath,
+            variant,
+          })), controller.signal);
+          if (runEpoch !== epoch) break;
+          legacyThumbnailModeUntil = 0;
+          const resultById = new Map(results.map((result) => [result.thumbnailId, result]));
+          chunk.forEach((video) => {
+            const slotId = createThumbnailSlotId(activeLibraryId, video.id, variant);
+            const result = resultById.get(slotId);
+            if (!result) {
+              recordFailure(video, new Error("服务端没有返回这张缩略图的状态。"));
+              return;
+            }
+            if (result.state === "ready") {
+              if (!result.url) {
+                recordFailure(video, new Error("服务端没有返回缩略图地址。"));
+                return;
+              }
+              applyReady(video, { thumbnailUrl: result.url });
+              return;
+            }
+            if (result.state === "queued" || result.state === "rendering") {
+              needsPoll = true;
+              return;
+            }
+            if (result.needsBrowser) {
+              browserVideos.push(video);
+              return;
+            }
+            recordFailure(video, new Error(result.reason ?? "缩略图生成失败。"), {
+              retryable: result.retryable !== false,
+            });
+          });
+        } catch (error) {
+          if (runEpoch !== epoch) {
+            // 换库/重置导致的取消：不写失败
+          } else if ((error as { status?: number })?.status === 404) {
+            // 旧运行时没有批量接口：60 秒内退回 P0 链路，等热加载换代后再用 query。
+            legacyThumbnailModeUntil = Date.now() + 60_000;
+            chunk.forEach((video) => {
+              if (inFlight.get(video.id) === controller) inFlight.delete(video.id);
+            });
+            await forEachWithConcurrency(chunk, thumbnailGenerationConcurrency, loadLegacy);
+          } else {
+            chunk.forEach((video) => recordFailure(video, error));
+          }
+        } finally {
+          chunk.forEach((video) => {
+            if (inFlight.get(video.id) === controller) inFlight.delete(video.id);
+          });
+        }
+      }
+      }
+
+      // 3) 服务端读不到文件的媒体库（纯浏览器目录/未绑定本机路径）：客户端取帧后 PUT 回缓存。
+      if (runEpoch !== epoch) break;
+      await forEachWithConcurrency(browserVideos, thumbnailGenerationConcurrency, async (video) => {
+        if (runEpoch !== epoch) return;
+        const controller = beginJob(video.id);
+        if (!controller) return;
+        playlistThumbnailStore.setMany([{ videoId: video.id, status: "loading" }]);
+        try {
+          const loaded = await generateBrowserVideoThumbnail(activeLibraryId, video, controller.signal, variant);
           if (runEpoch !== epoch) return;
           applyReady(video, loaded);
         } catch (error) {
@@ -256,6 +370,9 @@ async function pump() {
     if (rerunRequested) {
       rerunRequested = false;
       scheduleKick(0);
+    } else if (needsPoll) {
+      // 服务端还在排队/渲染：1 秒后再问一次，不在客户端重复发起生成。
+      scheduleKick(thumbnailQueryPollDelay);
     }
   }
 }
@@ -324,10 +441,18 @@ export function reportThumbnailImageError(videoId: string) {
   scheduleKick(0);
 }
 
+function resetServerFailuresFor(videoIds: Iterable<string>) {
+  if (!libraryId) return;
+  const slotIds = Array.from(videoIds, (videoId) => createThumbnailSlotId(libraryId as string, videoId, variant));
+  if (!slotIds.length) return;
+  void resetServerThumbnailFailures(slotIds).catch(() => undefined);
+}
+
 /** 单张重试：卡片上的"重试缩略图"用。 */
 export function retryThumbnail(videoId: string) {
   failures.delete(videoId);
   imageErrorCounts.delete(videoId);
+  resetServerFailuresFor([videoId]);
   playlistThumbnailStore.setMany([{ videoId, status: "idle" }]);
   updateProgress();
   scheduleKick(0);
@@ -343,6 +468,7 @@ export function retryFailedThumbnails() {
   ]);
   failures.clear();
   imageErrorCounts.clear();
+  resetServerFailuresFor(failedVideoIds);
   failedVideoIds.forEach((videoId) => {
     playlistThumbnailStore.setMany([{ videoId, status: "idle" }]);
   });
