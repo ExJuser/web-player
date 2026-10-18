@@ -14,6 +14,7 @@ import {
   type CacheStatusItem,
   type ClearCacheResponse,
 } from "./cacheStatusUtils";
+import { fetchThumbnailDiagnostics, type ThumbnailDiagnostics } from "./thumbnailDiagnostics";
 
 type UseCacheStatusDialogParams = {
   isHomeViewVisible: boolean;
@@ -40,6 +41,21 @@ export function useCacheStatusDialog({
   const [cacheStatusPage, setCacheStatusPage] = useState(1);
   const [isClearCacheConfirmOpen, setIsClearCacheConfirmOpen] = useState(false);
   const [isClearingCache, setIsClearingCache] = useState(false);
+  const [thumbnailDiagnostics, setThumbnailDiagnostics] = useState<ThumbnailDiagnostics | null>(null);
+  const [thumbnailDiagnosticsMessage, setThumbnailDiagnosticsMessage] = useState("");
+  const [isThumbnailDiagnosticsLoading, setIsThumbnailDiagnosticsLoading] = useState(false);
+
+  const loadThumbnailDiagnosticsState = useCallback(async () => {
+    setIsThumbnailDiagnosticsLoading(true);
+    setThumbnailDiagnosticsMessage("");
+    try {
+      setThumbnailDiagnostics(await fetchThumbnailDiagnostics());
+    } catch (error) {
+      setThumbnailDiagnosticsMessage(error instanceof Error ? error.message : "读取缩略图诊断失败。");
+    } finally {
+      setIsThumbnailDiagnosticsLoading(false);
+    }
+  }, []);
 
   const loadCacheStatus = useCallback(async () => {
     setIsCacheStatusLoading(true);
@@ -149,6 +165,7 @@ export function useCacheStatusDialog({
       }
 
       await loadCacheStatus();
+      if (clearedServerIds.includes("thumbnails")) void loadThumbnailDiagnosticsState();
       setCacheStatusMessage(`已清除 ${clearedServerIds.length + clientIds.length} 项缓存。`);
     } catch (error) {
       setCacheStatusMessage(error instanceof Error ? error.message : "清除缓存失败。");
@@ -157,6 +174,7 @@ export function useCacheStatusDialog({
     }
   }, [
     loadCacheStatus,
+    loadThumbnailDiagnosticsState,
     onClearClientCache,
     onClearRuntimeCache,
     onClearThumbnailCache,
@@ -168,7 +186,8 @@ export function useCacheStatusDialog({
     setCacheStatusPage(1);
     setIsCacheStatusDialogOpen(true);
     void loadCacheStatus();
-  }, [loadCacheStatus]);
+    void loadThumbnailDiagnosticsState();
+  }, [loadCacheStatus, loadThumbnailDiagnosticsState]);
 
   useEffect(() => {
     if (!isHomeViewVisible || hasLoadedCacheStatus || isCacheStatusLoading) return;
@@ -190,7 +209,9 @@ export function useCacheStatusDialog({
     isCacheStatusLoading,
     isClearCacheConfirmOpen,
     isClearingCache,
+    isThumbnailDiagnosticsLoading,
     loadCacheStatus,
+    loadThumbnailDiagnostics: loadThumbnailDiagnosticsState,
     openCacheStatusDialog,
     pagedCacheStatusItems: cacheStatusPageState.items,
     requestClearSelectedCache,
@@ -199,6 +220,8 @@ export function useCacheStatusDialog({
     selectedCacheItemIds,
     selectedCacheItems,
     setCacheStatusPage,
+    thumbnailDiagnostics,
+    thumbnailDiagnosticsMessage,
     toggleAllCacheItems,
     toggleCacheItemSelection,
     visibleCacheStatusPage: cacheStatusPageState.visiblePage,

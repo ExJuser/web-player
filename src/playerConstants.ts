@@ -9,6 +9,7 @@ import {
   SUBTITLE_EXTENSIONS as SHARED_SUBTITLE_EXTENSIONS,
   VIDEO_EXTENSIONS as SHARED_VIDEO_EXTENSIONS,
 } from "../shared/mediaConstants.mjs";
+import { thumbnailCacheVersions } from "../shared/thumbnailCacheContract.mjs";
 
 export const VIDEO_EXTENSIONS = new Set(SHARED_VIDEO_EXTENSIONS);
 export const SUBTITLE_EXTENSIONS = new Set(SHARED_SUBTITLE_EXTENSIONS);
@@ -73,9 +74,9 @@ export const doubleClickFeedbackDelay = 650;
 export const mediaScanBatchSize = 150;
 export const mediaScanBatchDelay = 500;
 export const playlistActiveThumbnailRadius = 5;
-export const thumbnailCacheVersion = "v4";
-export const playlistThumbnailCacheVersion = "v3-list1";
-export const resumeThumbnailCacheVersion = "resume1";
+export const thumbnailCacheVersion = thumbnailCacheVersions.standard;
+export const playlistThumbnailCacheVersion = thumbnailCacheVersions.playlist;
+export const resumeThumbnailCacheVersion = thumbnailCacheVersions.resume;
 export const thumbnailWidth = 960;
 export const thumbnailHeight = 540;
 export const playlistThumbnailWidth = 320;

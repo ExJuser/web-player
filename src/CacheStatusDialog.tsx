@@ -12,6 +12,7 @@ import {
   type CacheStatusItem,
   type CacheStorageKind,
 } from "./cacheStatusUtils";
+import type { ThumbnailDiagnostics } from "./thumbnailDiagnostics";
 
 type CacheStatusDialogProps = {
   isOpen: boolean;
@@ -22,6 +23,9 @@ type CacheStatusDialogProps = {
   isCacheStatusLoading: boolean;
   isClearingCache: boolean;
   isAllCacheSelected: boolean;
+  isThumbnailDiagnosticsLoading: boolean;
+  thumbnailDiagnostics: ThumbnailDiagnostics | null;
+  thumbnailDiagnosticsMessage: string;
   selectedCacheItemIds: Set<string>;
   selectedCacheItems: CacheStatusItem[];
   selectedCacheBytes: number;
@@ -37,6 +41,7 @@ type CacheStatusDialogProps = {
   onToggleCacheItemSelection: (id: string, checked: boolean) => void;
   onCacheStatusPageChange: Dispatch<SetStateAction<number>>;
   onLoadCacheStatus: () => void;
+  onLoadThumbnailDiagnostics: () => void;
   onRequestClearSelectedCache: () => void;
   onConfirmClearSelectedCache: () => void;
   formatFileSize: (bytes: number) => string;
@@ -54,6 +59,9 @@ export function CacheStatusDialog({
   isCacheStatusLoading,
   isClearingCache,
   isAllCacheSelected,
+  isThumbnailDiagnosticsLoading,
+  thumbnailDiagnostics,
+  thumbnailDiagnosticsMessage,
   selectedCacheItemIds,
   selectedCacheItems,
   selectedCacheBytes,
@@ -69,6 +77,7 @@ export function CacheStatusDialog({
   onToggleCacheItemSelection,
   onCacheStatusPageChange,
   onLoadCacheStatus,
+  onLoadThumbnailDiagnostics,
   onRequestClearSelectedCache,
   onConfirmClearSelectedCache,
   formatFileSize,
@@ -199,6 +208,48 @@ export function CacheStatusDialog({
                   <div className="ai-empty-state">暂无缓存状态。</div>
                 ) : null}
               </div>
+
+              <details className="thumbnail-diagnostics">
+                <summary>
+                  <span>缩略图诊断</span>
+                  <span>
+                    {thumbnailDiagnostics
+                      ? `${thumbnailDiagnostics.coverage.both}/${thumbnailDiagnostics.coverage.videos} 双槽位 · 缺 ${thumbnailDiagnostics.coverage.missingBoth}`
+                      : isThumbnailDiagnosticsLoading ? "正在读取…" : "点开查看"}
+                  </span>
+                </summary>
+                <div className="thumbnail-diagnostics-body">
+                  {thumbnailDiagnosticsMessage ? <p className="cache-status-warning">{thumbnailDiagnosticsMessage}</p> : null}
+                  {thumbnailDiagnostics ? (
+                    <>
+                      <div className="thumbnail-diagnostics-grid">
+                        <div><span>ffmpeg</span><strong>{thumbnailDiagnostics.ffmpeg ? "可用" : "未检测到"}</strong></div>
+                        <div><span>队列</span><strong>{thumbnailDiagnostics.queue.queued} 排队 · {thumbnailDiagnostics.queue.rendering} 渲染 · 并发 {thumbnailDiagnostics.queue.concurrency}</strong></div>
+                        <div><span>内存缓存</span><strong>{thumbnailDiagnostics.memory.entries} 张 · {formatFileSize(thumbnailDiagnostics.memory.bytes)}</strong></div>
+                        <div><span>片库覆盖</span><strong>{thumbnailDiagnostics.coverage.both}/{thumbnailDiagnostics.coverage.videos} · 缺 {thumbnailDiagnostics.coverage.missingBoth}</strong></div>
+                      </div>
+                      <p className="thumbnail-diagnostics-note">
+                        标准 {thumbnailDiagnostics.coverage.standard} 张 · 列表 {thumbnailDiagnostics.coverage.playlist} 张 · 内存命中 {thumbnailDiagnostics.memory.hits} / 未命中 {thumbnailDiagnostics.memory.misses}
+                      </p>
+                      {thumbnailDiagnostics.failures.length ? (
+                        <ul className="thumbnail-diagnostics-failures">
+                          {thumbnailDiagnostics.failures.slice(-10).reverse().map((failure) => (
+                            <li key={`${failure.thumbnailId}-${failure.retryAt}`}>
+                              <code>{failure.thumbnailId}</code>
+                              <span>{failure.message}{failure.retryable ? "（可自动重试）" : "（需手动处理）"}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="thumbnail-diagnostics-note">最近没有生成失败。</p>
+                      )}
+                      <button className="secondary-button" type="button" onClick={onLoadThumbnailDiagnostics} disabled={isThumbnailDiagnosticsLoading}>
+                        {isThumbnailDiagnosticsLoading ? "检查中…" : "重新检查"}
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </details>
 
               {cacheStatusItems.length > cacheStatusPageSize ? (
                 <nav className="cache-status-pagination" aria-label="缓存状态分页">

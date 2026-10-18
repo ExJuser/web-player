@@ -1,9 +1,10 @@
-import { mkdir, readFile, rename, rm, rmdir, stat, writeFile, lstat, realpath } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile, lstat, realpath } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { hostname, networkInterfaces } from "node:os";
 import path from "node:path";
 import { createAllowedApiHosts, evaluateApiRequestGuard, parseAllowedHostsExtra } from "./apiRequestGuard.mjs";
 import { isGlobalVideoId } from "../shared/mediaIdentity.mjs";
+import { createThumbnailCacheId } from "../shared/thumbnailCacheContract.mjs";
 import {
   classifyMediaProbe,
   createCompatibleMediaUrl,
@@ -2930,11 +2931,46 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       const thumbnailDiagnosticsMatch = match("thumbnailDiagnostics");
       if (thumbnailDiagnosticsMatch && request.method === "GET") {
         const tools = await getTools();
+        // 覆盖率按当前片库扫描结果算，而不是按缓存目录里的历史文件数：
+        // 后者会把换过 id 的旧文件也算成"已缓存"，数字会撒谎。
+        const scanCache = store.loadMediaRootScanCache();
+        const videos = Array.isArray(scanCache?.videos) ? scanCache.videos : [];
+        let thumbnailFileNames = [];
+        try {
+          thumbnailFileNames = await readdir(thumbnailsRoot);
+        } catch {
+          // 缓存目录还没建：覆盖率全 0 即可
+        }
+        const existingIds = new Set(
+          thumbnailFileNames
+            .filter((name) => name.endsWith(".blob"))
+            .map((name) => name.slice(0, -".blob".length)),
+        );
+        let standardCount = 0;
+        let playlistCount = 0;
+        let bothCount = 0;
+        let neitherCount = 0;
+        for (const video of videos) {
+          if (!video?.id) continue;
+          const hasStandard = existingIds.has(createThumbnailCacheId("global", video.id, "standard"));
+          const hasPlaylist = existingIds.has(createThumbnailCacheId("global", video.id, "playlist"));
+          if (hasStandard) standardCount += 1;
+          if (hasPlaylist) playlistCount += 1;
+          if (hasStandard && hasPlaylist) bothCount += 1;
+          if (!hasStandard && !hasPlaylist) neitherCount += 1;
+        }
         sendJson(response, 200, {
           cacheRoot: thumbnailsRoot,
           ffmpeg: Boolean(tools.ffmpeg),
           queue: videoThumbnailService.getStats(),
           memory: thumbnailMemoryCache.stats(),
+          coverage: {
+            videos: videos.length,
+            standard: standardCount,
+            playlist: playlistCount,
+            both: bothCount,
+            missingBoth: neitherCount,
+          },
           failures: [...thumbnailJobFailures.entries()]
             .slice(-50)
             .map(([thumbnailId, failure]) => ({ thumbnailId, ...failure })),

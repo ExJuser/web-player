@@ -62,9 +62,6 @@ import {
   PHOTO_ALBUM_FOLDER_KEY,
   PHOTO_ALBUM_FOLDERS_KEY,
   VIDEO_MEDIA_ROOT_HANDLES_KEY,
-  thumbnailCacheVersion,
-  playlistThumbnailCacheVersion,
-  resumeThumbnailCacheVersion,
   defaultPlayerSettings,
   defaultPlayerPreferences,
   holdRates,
@@ -76,6 +73,7 @@ import {
   playerDataStoreVersion
 } from "./playerConstants";
 import { fnv1aBase36 } from "../shared/hashUtils.mjs";
+import { createThumbnailCacheId } from "../shared/thumbnailCacheContract.mjs";
 import { hashString, sanitizeLibraryName } from "./playerLibraryUtils";
 import { createWatchActivityKey, isValidWatchActivityDate } from "./watchActivityInsights";
 
@@ -1252,13 +1250,8 @@ async function runObjectStoreRequest<T>(
 export type ThumbnailVariant = "standard" | "playlist" | "resume";
 
 function createThumbnailId(libraryId: string, videoId: string, variant: ThumbnailVariant = "standard") {
-  const version = variant === "playlist"
-    ? playlistThumbnailCacheVersion
-    : variant === "resume"
-      ? resumeThumbnailCacheVersion
-      : thumbnailCacheVersion;
-  // 缓存文件名用 FNV-1a base36（本体在 shared/hashUtils.mjs）：换了它等于换缓存键。
-  return `${libraryId}.${version}.${fnv1aBase36(`${version}|${libraryId}|${videoId}`)}`;
+  // 缓存文件名的版本/哈希口径在 shared/thumbnailCacheContract.mjs，服务端诊断共用。
+  return createThumbnailCacheId(libraryId, videoId, variant);
 }
 
 function createActorCoverId(libraryId: string, actorId: string) {

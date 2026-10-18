@@ -68,6 +68,7 @@
 - 批量 query 的 `thumbnailId` 必须过 `sanitizeStorageId`（禁止 `../` 落盘），单批上限 200；失败要带 `reason/retryable`，环境类错误（源文件不存在、未绑定本机路径、无 ffmpeg）不自动重试。
 - 服务端缩略图队列的并发/状态由 `videoThumbnailService` 的 `getStats/getStatus` 回答，并上报到 `describeDevRuntimeWork` 的 `thumbnailJobs`；不要再在路由里另建一份队列状态。
 - 手动重试要同时清客户端退避与服务端失败记录（`POST /thumbnails/retry`），否则服务端 3 秒失败窗口会把刚放回队列的项又答成 failed。
+- 缩略图缓存版本与键哈希只在 `shared/thumbnailCacheContract.mjs`：客户端槽位 id、服务端诊断覆盖率共用这一份，禁止再在两端各写版本字符串。覆盖率要按"当前片库扫描结果 × 缓存目录实际文件"算，不能拿目录文件数冒充（历史文件/别的 id 会把它算高）。
 
 - 原生视频字幕 `::cue` 的可配置字号、字体和粗细使用明确的宿主类与静态 CSS 规则，不通过 CSS 自定义属性传值。字幕字号必须**同时**下发到 `::cue` 与 `::-webkit-media-text-track-container`：Chromium 会用系统字幕外观现场生成一张 UA 样式表 `video::cue { font-size/color/background-color/font-family/text-shadow }`（`CSSDefaultStyleSheets::EnsureDefaultStyleSheetsForElement`），页面样式连 `!important` 也压不过它，这些属性在 Chrome/Edge 里整条失效（`font-weight`、`visibility` 不受影响，所以表现是"只有粗细能调"）；只有 text track 容器没被那张表覆盖，字号挂在容器上才真的生效。少了容器那份，就会退回"内封字幕加载后调不了字号"。
 - 片段缩略图按各片段时间点独立取帧，不能让同一影片的多个片段重复使用影片级代表图。

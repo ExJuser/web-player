@@ -14,6 +14,7 @@ import * as esbuild from "esbuild";
 
 import { runProcess } from "../server/processRunner.mjs";
 import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
+import { createThumbnailCacheId } from "../shared/thumbnailCacheContract.mjs";
 
 // playerDataApiPlugin.mjs 依赖图里有 TS 模块（`src/` 下几个纯逻辑模块），
 // node 原生解析不了，先用 esbuild 打成单文件 ESM 再加载。
@@ -514,6 +515,43 @@ test("POST thumbnail query answers ready/queued/failed in one batch", async () =
   assert.match(unknownRoot.reason, /Unknown media root/u);
   assert.equal(typeof payload.queue?.queued, "number");
   assert.equal(typeof payload.queue?.rendering, "number");
+});
+
+test("thumbnail diagnostics reports queue, ffmpeg and real coverage", async () => {
+  const videoA = "root|a.mp4|100|200";
+  const videoB = "root|b.mp4|100|200";
+  await requestJson(fixture.middleware, {
+    method: "PUT",
+    url: "/api/media-roots/scan-cache",
+    body: {
+      videos: [{ id: videoA }, { id: videoB }],
+      subtitles: [],
+      scannedFiles: 2,
+      filteredSmallVideos: 0,
+      metadata: { id: "global", name: "global", mediaRoots: [] },
+      updatedAt: Date.now(),
+    },
+  });
+  const standardId = createThumbnailCacheId("global", videoA, "standard");
+  await requestRaw(fixture.middleware, {
+    method: "PUT",
+    url: `/api/player-data/thumbnails/${standardId}`,
+    body: "thumb",
+  });
+
+  const { status, payload } = await requestJson(fixture.middleware, {
+    url: "/api/player-data/thumbnails/diagnostics",
+  });
+
+  assert.equal(status, 200);
+  assert.equal(payload.coverage.videos, 2);
+  assert.equal(payload.coverage.standard, 1);
+  assert.equal(payload.coverage.playlist, 0);
+  assert.equal(payload.coverage.both, 0);
+  assert.equal(payload.coverage.missingBoth, 1, "video B 两个槽位都没有，必须算进 missingBoth");
+  assert.equal(typeof payload.ffmpeg, "boolean");
+  assert.ok(payload.queue);
+  assert.ok(Array.isArray(payload.failures));
 });
 
 test("actor cover PUT then GET round trips bytes", async () => {

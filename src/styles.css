@@ -13362,6 +13362,113 @@ button {
   text-align: center;
 }
 
+.thumbnail-diagnostics {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(9, 13, 20, 0.35);
+  padding: 10px 12px;
+  color: #c8d0dc;
+  font-size: 13px;
+}
+
+.thumbnail-diagnostics > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  color: #f5f7fb;
+  font-weight: 600;
+}
+
+.thumbnail-diagnostics > summary span:last-child {
+  color: #8e97a5;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.thumbnail-diagnostics-body {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+.thumbnail-diagnostics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.thumbnail-diagnostics-grid > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.thumbnail-diagnostics-grid span {
+  color: #8e97a5;
+}
+
+.thumbnail-diagnostics-grid strong {
+  color: #f5f7fb;
+  font-weight: 600;
+  text-align: right;
+}
+
+.thumbnail-diagnostics-note {
+  margin: 0;
+  color: #8e97a5;
+  font-size: 12px;
+}
+
+.thumbnail-diagnostics-failures {
+  display: grid;
+  gap: 6px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.thumbnail-diagnostics-failures li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.thumbnail-diagnostics-failures code {
+  color: #f0b35a;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.thumbnail-diagnostics-failures span {
+  font-size: 12px;
+}
+
+.thumbnail-diagnostics .secondary-button {
+  justify-self: start;
+}
+
+.app-shell.theme-light .thumbnail-diagnostics,
+:root[data-theme="light"] .thumbnail-diagnostics {
+  border-color: #dbe4ee;
+  background: #f7f9fc;
+  color: #475467;
+}
+
+.app-shell.theme-light .thumbnail-diagnostics > summary,
+:root[data-theme="light"] .thumbnail-diagnostics > summary {
+  color: #1d2939;
+}
+
+.app-shell.theme-light .thumbnail-diagnostics-grid strong,
+:root[data-theme="light"] .thumbnail-diagnostics-grid strong {
+  color: #1d2939;
+}
+
 .cache-status-toolbar {
   display: flex;
   align-items: center;
