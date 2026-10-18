@@ -8,6 +8,7 @@ import {
   getCacheStatusPageState,
   getClearableCacheStatusItems,
   getSelectedCacheStatusItems,
+  isClientCacheItemId,
   toggleAllCacheItemSelection,
   toggleCacheItemSelection as toggleCacheStatusItemSelection,
   type CacheStatus,
@@ -144,8 +145,8 @@ export function useCacheStatusDialog({
     setIsClearingCache(true);
     setCacheStatusMessage("");
     try {
-      const clientIds = selectedCacheItemIdsList.filter((id) => id.startsWith("photo-runtime-"));
-      const serverIds = selectedCacheItemIdsList.filter((id) => !id.startsWith("photo-runtime-"));
+      const clientIds = selectedCacheItemIdsList.filter((id) => isClientCacheItemId(id));
+      const serverIds = selectedCacheItemIdsList.filter((id) => !isClientCacheItemId(id));
       let clearedServerIds: string[] = [];
       if (serverIds.length) {
         const response = await fetchJson<ClearCacheResponse>("/api/cache-status/clear", {

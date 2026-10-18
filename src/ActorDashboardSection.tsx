@@ -6,6 +6,7 @@ import type { ActorInsight } from "./actorUtils";
 import { BatchActorAssignDialog } from "./BatchActorAssignDialog";
 import { ControlSelect } from "./ControlSelect";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
+import { recordExploreUsage } from "./exploreUsage";
 import { RatingChip, TagChips } from "./MetadataChips";
 import { readActorCover } from "./playerStorage";
 import type { ActorProfileStore, VideoCommentStore, VideoItem, VideoRatingStore, VideoStatsStore, VideoTagStore } from "./playerTypes";
@@ -346,6 +347,7 @@ export function ActorDashboardSection({
     [unresolvedPage, unresolvedVideos],
   );
   const showNextActorBatch = () => {
+    recordExploreUsage("actorShuffle");
     setDiscoveryState((current) => {
       const shownActorIds = visibleActorCards.map(({ entry }) => entry.actor.id);
       const accumulatedActorIds = [...shownActorIds, ...current.recentActorIds]
@@ -397,6 +399,8 @@ export function ActorDashboardSection({
       const assignedCount = await onAssignActorsToVideos(videoIds, actorIds, newActorName);
       // 0 表示没有写成功（未选演员或落盘失败）：保留弹窗与选择，用户可以直接重试。
       if (!assignedCount) return;
+      recordExploreUsage("actorBatchAssignments");
+      recordExploreUsage("actorBatchVideos", assignedCount);
       setSelectedUnresolvedIds(new Set());
       setIsBatchAssignOpen(false);
     } finally {
@@ -442,7 +446,11 @@ export function ActorDashboardSection({
                   className={activeTag === tag ? "is-active" : ""}
                   aria-pressed={activeTag === tag}
                   title={activeTag === tag ? "清除标签筛选" : `只看带「${tag}」标签的影片`}
-                  onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                  onClick={() => {
+                    const nextTag = activeTag === tag ? null : tag;
+                    setActiveTag(nextTag);
+                    if (nextTag) recordExploreUsage("actorTagFiltered");
+                  }}
                 >
                   {tag}
                 </button>
@@ -486,6 +494,7 @@ export function ActorDashboardSection({
               onClick={() => {
                 const candidates = selected.videos.filter((entry) => entry.watched === "unwatched");
                 if (!candidates.length) return;
+                recordExploreUsage("actorRandomOpened");
                 onOpenVideo(candidates[Math.floor(Math.random() * candidates.length)].video);
               }}
             >
@@ -507,7 +516,7 @@ export function ActorDashboardSection({
             const comment = videoComments[video.id];
             const hasRating = typeof rating === "number" || Boolean(comment?.trim());
             return <article className="actor-video-card" key={video.id}>
-              <button type="button" onClick={() => onOpenVideo(video)}>
+              <button type="button" onClick={() => { recordExploreUsage("actorVideoOpened"); onOpenVideo(video); }}>
                 <ActorVideoCover
                   video={video}
                   onThumbnailError={onThumbnailError}
@@ -662,7 +671,7 @@ export function ActorDashboardSection({
       {visibleActorCards.length ? <div className={`actor-card-grid${sort === "explore" ? " is-exploring" : ""}`}>{visibleActorCards.map(({ entry, coverVideo }, index) => {
         const isFeatured = sort === "explore" && index === 0;
         const sortedPosition = (actorPage - 1) * actorPageSize + index + 1;
-        return <button className={`actor-card${isFeatured ? " actor-card-featured" : ""}`} type="button" key={entry.actor.id} onClick={() => onSelectActor(entry.actor.id)}>
+        return <button className={`actor-card${isFeatured ? " actor-card-featured" : ""}`} type="button" key={entry.actor.id} onClick={() => { recordExploreUsage("actorCardOpened"); onSelectActor(entry.actor.id); }}>
           <StoredActorCover actorId={entry.actor.id} actorName={entry.actor.name} fallbackVideo={coverVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={actorCoverVersions[entry.actor.id] ?? 0} />
           <span className="actor-card-details">
             <span className="actor-card-index">{isFeatured ? (discoveryState.batch === 0 ? "今日主档案" : "本批主档案") : sort === "explore" ? "本次探索" : `排序 ${String(sortedPosition).padStart(2, "0")}`}</span>

@@ -206,6 +206,15 @@ import {
 } from "./actorUtils";
 import { buildBatchActorAssignment } from "./actorBatchAssign";
 import { findActorSearchMatch } from "./actorDiscovery";
+import { ExploreUsageSection } from "./ExploreUsageSection";
+import {
+  clearExploreUsage,
+  exploreUsageEventName,
+  getExploreUsageCacheInfo,
+  readExploreUsageStore,
+  recordExploreUsage,
+  summarizeExploreUsage,
+} from "./exploreUsage";
 import { normalizeActorKey } from "./actorNfoCore.mjs";
 import {
   createPhotoAlbumStats,
@@ -2755,6 +2764,32 @@ export default function App() {
   );
   const isHomeViewVisible = activeView === "home" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isExploreViewVisible = activeView === "explore" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
+  /**
+   * 探索使用计数：只在本机聚合，用来回答"演员视图有没有被用起来"。
+   * 事件到就重读一次，概览里的"本周探索"不需要轮询。
+   */
+  const [exploreUsageRevision, setExploreUsageRevision] = useState(0);
+  useEffect(() => {
+    const handleExploreUsageChange = () => setExploreUsageRevision((revision) => revision + 1);
+    window.addEventListener(exploreUsageEventName, handleExploreUsageChange);
+    return () => window.removeEventListener(exploreUsageEventName, handleExploreUsageChange);
+  }, []);
+  const exploreActorViewRecordRef = useRef(false);
+  useEffect(() => {
+    const isActorSectionVisible = isExploreViewVisible && specialHomeSection === "actors";
+    if (!isActorSectionVisible) {
+      exploreActorViewRecordRef.current = false;
+      return;
+    }
+    // StrictMode 的挂载-卸载-再挂载不能记两次；真正切走再回来才重新计。
+    if (exploreActorViewRecordRef.current) return;
+    exploreActorViewRecordRef.current = true;
+    recordExploreUsage("actorViewOpened");
+  }, [isExploreViewVisible, specialHomeSection]);
+  const exploreUsageSummary = useMemo(
+    () => summarizeExploreUsage(readExploreUsageStore(), Date.now(), 7),
+    [exploreUsageRevision, isExploreViewVisible, specialHomeSection],
+  );
   const isRecommendationFeedVisible = activeView === "feed" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const shouldLoadWatchActivity = isExploreViewVisible
     && specialHomeSection === "overview";
@@ -7143,7 +7178,29 @@ export default function App() {
     if (ids.includes("photo-runtime-previews")) clearPhotoPreviewCache();
     // 解码失败标记也是缓存的一部分：清运行时缓存时一并清掉，否则"图片可能已损坏"会一直粘着。
     if (ids.includes("photo-runtime-object-urls") || ids.includes("photo-runtime-previews")) clearAllPhotoDecodeFailures();
+    // 探索使用统计同样落在浏览器本地：清了之后"本周探索"必须归零，不能还显示旧数字。
+    if (ids.includes("explore-usage")) clearExploreUsage();
   }, []);
+  const getExploreUsageCacheItems = useCallback((): CacheStatusItem[] => {
+    const info = getExploreUsageCacheInfo();
+    return [{
+      id: "explore-usage",
+      label: "探索使用统计",
+      path: "浏览器内存 · 本地事件计数",
+      bytes: 0,
+      files: 0,
+      storage: "memory",
+      countKind: "entries",
+      note: "演员视图的本地使用计数（打开档案、从档案播放、随机探索、批量归位）：只存本机、不上传；清除后「本周探索」归零。",
+      memoryBytes: 0,
+      memoryEntries: info.entries,
+      updatedAt: info.updatedAt,
+    }];
+  }, []);
+  const getClientRuntimeCacheItems = useCallback(
+    () => [...getPhotoRuntimeCacheItems(), ...getExploreUsageCacheItems()],
+    [getExploreUsageCacheItems, getPhotoRuntimeCacheItems],
+  );
 
   const {
     cacheStatus,
@@ -7177,7 +7234,7 @@ export default function App() {
     toggleCacheItemSelection,
     visibleCacheStatusPage,
   } = useCacheStatusDialog({
-    getClientCacheItems: getPhotoRuntimeCacheItems,
+    getClientCacheItems: getClientRuntimeCacheItems,
     isHomeViewVisible,
     onClearClientCache: clearPhotoRuntimeCache,
     onClearRuntimeCache: clearCurrentLibraryRuntimeData,
@@ -9122,6 +9179,8 @@ export default function App() {
                       onRangeChange={setWatchActivityRange}
                     />
                   ) : null}
+
+                  <ExploreUsageSection summary={exploreUsageSummary} />
 
                   {exploreWeekMomentum?.hasActivity ? <ExploreMetricNotes /> : null}
 
