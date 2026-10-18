@@ -115,6 +115,23 @@ test("playlist thumbnail generation uses a separate cache id and variant", async
   }
 });
 
+test("server thumbnail generation surfaces the server reason instead of swallowing it", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: "未检测到 ffmpeg，无法由服务端生成缩略图。" }), {
+      status: 409,
+      headers: { "Content-Type": "application/json" },
+    });
+
+    await assert.rejects(
+      () => storage.generateServerThumbnail("global", "video", "root", "video.mp4"),
+      /未检测到 ffmpeg/u,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("resume thumbnail generation uses a stable cache slot and progress revision", async () => {
   const originalFetch = globalThis.fetch;
   try {

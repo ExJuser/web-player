@@ -124,6 +124,16 @@ function throwIfAborted(signal?: AbortSignal) {
   if (signal?.aborted) throw createAbortError();
 }
 
+/**
+ * 失败清单只留一句可读的原因：取第一行并截断。
+ * 服务端会把 ffmpeg 的 stderr 原样放进错误里（几百字符、多行），直接展示会把整行撑爆。
+ */
+function summarizeThumbnailErrorMessage(error: unknown) {
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  const firstLine = raw.split(/\r?\n/u).map((line) => line.trim()).find(Boolean) ?? "";
+  return firstLine.length > 120 ? `${firstLine.slice(0, 119)}…` : firstLine;
+}
+
 function withAbort<T>(promise: Promise<T>, signal?: AbortSignal) {
   if (!signal) return promise;
   throwIfAborted(signal);
@@ -310,7 +320,10 @@ async function createVideoThumbnailBlob(
     const width = displaySize?.width;
     const height = displaySize?.height;
     if (!width || !height) {
-      throw new Error("Unable to create thumbnail.");
+      // 能走到这里通常不是"尺寸没读到"，而是引擎没有解码器：Chromium 播 mpeg4
+      // （MPEG-4 Part 2）时不报错、时间照走，但 videoWidth 一直是 0。
+      // 服务端 ffmpeg 能生成时根本不会走到浏览器这一路，所以这句要讲清是哪一侧失败。
+      throw new Error("浏览器无法解码该视频的画面（可能是 mpeg4 等不受支持的编码）。");
     }
 
     const targetScale = highQuality ? Math.min(1, 3840 / width, 2160 / height) : 1;
@@ -442,6 +455,10 @@ export async function loadAvailableVideoThumbnail(libraryId: string | null, vide
 
 export async function generateVideoThumbnail(libraryId: string | null, video: VideoItem, signal?: AbortSignal, variant: ThumbnailVariant = "standard") {
   throwIfAborted(signal);
+  // 服务端失败时浏览器通常还能兜底（服务端的 fs 路径/ffmpeg 不可用），
+  // 但两边都失败时只报浏览器的原因会让用户以为"这视频没救了"——
+  // 例如服务端 500（ffmpeg 出错）而浏览器又解不了 mpeg4，就该把两侧原因一起说出来。
+  let serverError: unknown = null;
   if (video.mediaRootId) {
     const serverController = new AbortController();
     const abortServerRequest = () => serverController.abort();
@@ -463,6 +480,7 @@ export async function generateVideoThumbnail(libraryId: string | null, video: Vi
       if (serverThumbnailUrl) return { thumbnailUrl: serverThumbnailUrl, metadata: undefined };
     } catch (error) {
       throwIfAborted(signal);
+      serverError = error;
     } finally {
       signal?.removeEventListener("abort", abortServerRequest);
     }
@@ -480,6 +498,16 @@ export async function generateVideoThumbnail(libraryId: string | null, video: Vi
       "Timed out creating thumbnail.",
       abortGeneration,
     ));
+  } catch (error) {
+    // 取消不是失败：AbortError 必须原样抛给控制器，让它从失败清单里过滤掉。
+    if (error instanceof Error && error.name === "AbortError") throw error;
+    const browserReason = summarizeThumbnailErrorMessage(error);
+    const serverReason = serverError ? summarizeThumbnailErrorMessage(serverError) : "";
+    throw new Error(
+      serverReason
+        ? `服务端与浏览器都无法生成缩略图：${browserReason}（服务端：${serverReason}）`
+        : browserReason,
+    );
   } finally {
     signal?.removeEventListener("abort", abortGeneration);
   }

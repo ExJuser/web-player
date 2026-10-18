@@ -1322,7 +1322,12 @@ export async function generateServerThumbnail(
     }),
     signal,
   });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    // 以前这里直接返回 null，服务端为什么没生成（缺 ffmpeg / 本机路径没绑 / ffmpeg 报错）
+    // 就被"浏览器兜底"吞掉了：能解码的文件照样出图，坏掉的服务端路径一直无人发现。
+    // 回到调用方由它决定是否回退，并能在两边都失败时把原因报出来。
+    throw new Error(await readApiError(response));
+  }
   return variant === "resume" && Number.isFinite(seekTime)
     ? `${thumbnailUrl}?revision=${Math.max(0, Math.round((seekTime ?? 0) * 1000))}`
     : thumbnailUrl;
