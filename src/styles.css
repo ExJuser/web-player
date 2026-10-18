@@ -22444,3 +22444,44 @@ button {
     width: 100%;
   }
 }
+
+/* 详情页：常用标签可点（筛选这位演员的作品），排序与"随机看一部"放在同一控制条。 */
+.actor-archive .actor-profile-tags > button {
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--archive-cyan) 24%, transparent);
+  border-radius: 3px;
+  color: var(--archive-cyan);
+  font: inherit;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--archive-cyan) 7%, transparent);
+  cursor: pointer;
+}
+
+.actor-archive .actor-profile-tags > button:hover,
+.actor-archive .actor-profile-tags > button:focus-visible {
+  border-color: color-mix(in srgb, var(--archive-cyan) 62%, transparent);
+  outline: none;
+}
+
+.actor-archive .actor-profile-tags > button.is-active {
+  border-color: var(--archive-amber);
+  color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-amber) 12%, transparent);
+}
+
+.actor-section-actions.actor-sort-controls {
+  align-items: center;
+  gap: 8px;
+}
+
+.actor-detail-sort {
+  min-width: 112px;
+}
+
+/* 探索进度：让"换一批"变成有进展感的行为，而不是看不出变化的洗牌。 */
+.actor-explore-progress {
+  color: color-mix(in srgb, var(--archive-paper) 46%, transparent);
+  font-family: var(--font-data);
+  font-size: 12px;
+  white-space: nowrap;
+}

@@ -1,7 +1,7 @@
-import { ArrowLeft, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, Rocket, Search, Shuffle, Upload, UserRound } from "lucide-react";
+import { ArrowLeft, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, Rocket, Search, Shuffle, Upload, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { filterAndSortActors, selectActorCoverVideo, type ActorSort } from "./actorDiscovery";
+import { filterAndSortActors, selectActorCoverVideo, sortActorVideos, type ActorSort, type ActorVideoSort } from "./actorDiscovery";
 import type { ActorInsight } from "./actorUtils";
 import { ControlSelect } from "./ControlSelect";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
@@ -225,10 +225,16 @@ export function ActorDashboardSection({
    * 点进档案后必须能直接筛到那几部，否则数字只是装饰。
    */
   const [onlyUnwatched, setOnlyUnwatched] = useState(false);
+  const [detailSort, setDetailSort] = useState<ActorVideoSort>("recent");
+  const [activeTag, setActiveTag] = useState<string | null>(null);
   const selectedVideos = useMemo(() => {
     const entries = selected?.videos ?? [];
-    return onlyUnwatched ? entries.filter((entry) => entry.watched === "unwatched") : entries;
-  }, [onlyUnwatched, selected?.videos]);
+    return sortActorVideos(entries.filter((entry) => {
+      if (onlyUnwatched && entry.watched !== "unwatched") return false;
+      if (activeTag && !(videoTags[entry.video.id] ?? []).includes(activeTag)) return false;
+      return true;
+    }), detailSort, videoRatings);
+  }, [activeTag, detailSort, onlyUnwatched, selected?.videos, videoRatings, videoTags]);
   const selectedActorCoverVersion = selected ? actorCoverVersions[selected.actor.id] ?? 0 : 0;
   const handleActorCoverAvailabilityChange = useCallback((actorId: string, isAvailable: boolean) => {
     setActorCoverAvailability((availability) => availability[actorId] === isAvailable ? availability : { ...availability, [actorId]: isAvailable });
@@ -268,6 +274,7 @@ export function ActorDashboardSection({
   }, [actorPageSize]);
   useEffect(() => setVisibleActorVideoCount(actorVideoPageSize), [selected?.actor.id]);
   useEffect(() => setOnlyUnwatched(false), [selected?.actor.id]);
+  useEffect(() => setActiveTag(null), [selected?.actor.id]);
   useEffect(() => setPendingCoverRemovalActorId(null), [selected?.actor.id]);
   useLayoutEffect(() => {
     if (selectedActorId) actorDashboardRef.current?.scrollIntoView({ block: "start", inline: "nearest" });
@@ -303,6 +310,11 @@ export function ActorDashboardSection({
     return () => observer.disconnect();
   }, [selectedVideos.length, visibleActorVideoCount]);
   const visibleActors = useMemo(() => filteredActors.slice((actorPage - 1) * actorPageItemCount, actorPage * actorPageItemCount), [actorPage, actorPageItemCount, filteredActors]);
+  /** 本轮探索已经出现过的演员数；到满一轮后 showNextActorBatch 会重新开始计。 */
+  const exploredActorCount = useMemo(() => {
+    if (!actors.length) return 0;
+    return Math.min(new Set(discoveryState.recentActorIds).size, actors.length);
+  }, [actors.length, discoveryState.recentActorIds]);
   const actorCoverSeed = `${discoveryScope}:${discoveryDateKey}:${sort === "explore" ? discoveryState.batch : 0}`;
   const visibleActorCards = useMemo(() => visibleActors.map((entry) => ({
     entry,
@@ -318,10 +330,15 @@ export function ActorDashboardSection({
   );
   const showNextActorBatch = () => {
     setDiscoveryState((current) => {
-      const recentActorIds = [
-        ...visibleActorCards.map(({ entry }) => entry.actor.id),
-        ...current.recentActorIds,
-      ].filter((actorId, index, values) => values.indexOf(actorId) === index).slice(0, maxRecentActorCount);
+      const shownActorIds = visibleActorCards.map(({ entry }) => entry.actor.id);
+      const accumulatedActorIds = [...shownActorIds, ...current.recentActorIds]
+        .filter((actorId, index, values) => values.indexOf(actorId) === index);
+      // 一轮演员都展示过就重新开始计：只增不减的"已展示集合"会让最后所有演员都被降权，
+      // "换一批"又回到同一批人（这正是它以前换不动的原因）。
+      const hasExploredFullRound = new Set(accumulatedActorIds).size >= actors.length;
+      // 历史上限至少覆盖一整轮演员，否则大库永远走不到"满一轮"。
+      const recentActorIds = (hasExploredFullRound ? shownActorIds : accumulatedActorIds)
+        .slice(0, Math.max(maxRecentActorCount, actors.length));
       const recentActorIdSet = new Set(recentActorIds);
       const recentCoverVideoIds = Object.fromEntries(
         Object.entries(current.recentCoverVideoIds).filter(([actorId]) => recentActorIdSet.has(actorId)),
@@ -367,15 +384,38 @@ export function ActorDashboardSection({
             <h1>{selected.actor.name}</h1>
             <p>由 {selected.videos.length} 部影片组成的个人放映档案。</p>
             <span className="actor-card-tags actor-profile-tags">
-              {selected.commonTags.length ? selected.commonTags.map((tag) => <span key={tag}>{tag}</span>) : <em>暂无常用标签</em>}
+              {selected.commonTags.length ? selected.commonTags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className={activeTag === tag ? "is-active" : ""}
+                  aria-pressed={activeTag === tag}
+                  title={activeTag === tag ? "清除标签筛选" : `只看带「${tag}」标签的影片`}
+                  onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                >
+                  {tag}
+                </button>
+              )) : <em>暂无常用标签</em>}
             </span>
             <ActorCreditStrip entry={selected} formatDuration={formatDuration} formatRelativeTime={formatRelativeTime} />
           </div>
         </header>
         <div className="actor-section-heading">
           <div><span className="actor-archive-eyebrow">影片目录</span><h2>出演目录</h2></div>
-          <div className="actor-section-actions">
-            <p>点击影片开始播放；维护操作保留在卡片底部。</p>
+          <div className="actor-section-actions actor-sort-controls">
+            <ControlSelect
+              label=""
+              ariaLabel="影片排序"
+              value={detailSort}
+              options={[
+                { value: "recent", label: "最近入库" },
+                { value: "rating", label: "评分" },
+                { value: "duration", label: "时长" },
+                { value: "name", label: "名称" },
+              ]}
+              onChange={(value) => setDetailSort(value as ActorVideoSort)}
+              className="actor-detail-sort"
+            />
             <button
               className={`secondary-button actor-unwatched-filter${onlyUnwatched ? " is-active" : ""}`}
               type="button"
@@ -387,6 +427,24 @@ export function ActorDashboardSection({
               <EyeOff size={14} aria-hidden="true" />
               {onlyUnwatched ? `显示全部（${selected.videos.length}）` : `只看未看（${selected.stats.unwatchedCount}）`}
             </button>
+            <button
+              className="secondary-button actor-random-unwatched-button"
+              type="button"
+              disabled={selected.stats.unwatchedCount === 0}
+              title="从这位演员没看过的影片里随机打开一部"
+              onClick={() => {
+                const candidates = selected.videos.filter((entry) => entry.watched === "unwatched");
+                if (!candidates.length) return;
+                onOpenVideo(candidates[Math.floor(Math.random() * candidates.length)].video);
+              }}
+            >
+              <Shuffle size={14} aria-hidden="true" /> 随机看一部
+            </button>
+            {activeTag ? (
+              <button className="secondary-button actor-active-tag-filter" type="button" title="清除标签筛选" onClick={() => setActiveTag(null)}>
+                <X size={14} aria-hidden="true" /> {activeTag}
+              </button>
+            ) : null}
           </div>
         </div>
         {visibleActorVideos.length ? (
@@ -425,9 +483,11 @@ export function ActorDashboardSection({
         ) : (
           <div className="actor-empty-state actor-unwatched-empty">
             <span className="actor-archive-eyebrow">筛选结果</span>
-            <h2>没有未看的影片</h2>
-            <p>这位演员名下的影片都至少打开过。</p>
-            <button className="secondary-button actor-unwatched-filter" type="button" onClick={() => setOnlyUnwatched(false)}>显示全部影片</button>
+            <h2>{activeTag ? "没有匹配的影片" : "没有未看的影片"}</h2>
+            <p>{activeTag
+              ? `这位演员名下没有同时满足「${activeTag}」${onlyUnwatched ? "且未看" : ""}的影片。`
+              : "这位演员名下的影片都至少打开过。"}</p>
+            <button className="secondary-button actor-unwatched-filter" type="button" onClick={() => { setOnlyUnwatched(false); setActiveTag(null); }}>清除筛选</button>
           </div>
         )}
         {visibleActorVideoCount < selectedVideos.length ? <div ref={actorVideoLoadMoreRef} className="actor-infinite-loader">继续向下滚动加载更多影片</div> : null}
@@ -515,7 +575,7 @@ export function ActorDashboardSection({
       <div className="actor-toolbar">
         <div className="actor-toolbar-copy"><span className="actor-archive-eyebrow">档案检索</span><strong>目录检索</strong></div>
         <label><Search size={16} /><input value={query} aria-label="搜索演员姓名或别名" placeholder="搜索演员姓名或别名" onChange={(event) => setQuery(event.target.value)} /></label>
-        <div className="actor-sort-controls"><ControlSelect label="" ariaLabel="演员排序字段" value={sort} options={[{ value: "explore", label: "每日探索" }, { value: "count", label: "影片数" }, { value: "playCount", label: "播放次数" }, { value: "duration", label: "时长" }, { value: "emissionCount", label: "发射次数" }, { value: "name", label: "姓名" }, { value: "recent", label: "最近影片" }]} onChange={setSort} className="actor-sort-control" />{sort === "explore" ? <button className="secondary-button actor-shuffle-button" type="button" disabled={!visibleActorCards.length} title="更换演员顺序和自动封面" onClick={showNextActorBatch}><Shuffle size={15} /> 换一批</button> : <ControlSelect label="" ariaLabel="演员排序方向" value={sortDirection} options={[{ value: "desc", label: "降序" }, { value: "asc", label: "升序" }]} onChange={setSortDirection} className="actor-sort-direction-control" />}<ControlSelect label="" ariaLabel="演员每页数量" value={actorPageSize} options={actorPageSizeOptions.map((pageSize) => ({ value: pageSize, label: `每页 ${pageSize} 名` }))} onChange={setActorPageSize} className="actor-page-size-control" /></div>
+        <div className="actor-sort-controls"><ControlSelect label="" ariaLabel="演员排序字段" value={sort} options={[{ value: "explore", label: "每日探索" }, { value: "count", label: "影片数" }, { value: "playCount", label: "播放次数" }, { value: "duration", label: "时长" }, { value: "emissionCount", label: "发射次数" }, { value: "name", label: "姓名" }, { value: "recent", label: "最近影片" }]} onChange={setSort} className="actor-sort-control" />{sort === "explore" ? <><span className="actor-explore-progress" title="本轮探索已经出现过的演员；满一轮会重新开始">已探索 {exploredActorCount} / {actors.length}</span><button className="secondary-button actor-shuffle-button" type="button" disabled={!visibleActorCards.length} title="换下一批没出现过的演员，并更换自动封面" onClick={showNextActorBatch}><Shuffle size={15} /> 换一批</button></> : <ControlSelect label="" ariaLabel="演员排序方向" value={sortDirection} options={[{ value: "desc", label: "降序" }, { value: "asc", label: "升序" }]} onChange={setSortDirection} className="actor-sort-direction-control" />}<ControlSelect label="" ariaLabel="演员每页数量" value={actorPageSize} options={actorPageSizeOptions.map((pageSize) => ({ value: pageSize, label: `每页 ${pageSize} 名` }))} onChange={setActorPageSize} className="actor-page-size-control" /></div>
       </div>
       {visibleActorCards.length ? <div className={`actor-card-grid${sort === "explore" ? " is-exploring" : ""}`}>{visibleActorCards.map(({ entry, coverVideo }, index) => {
         const isFeatured = sort === "explore" && index === 0;
@@ -523,7 +583,7 @@ export function ActorDashboardSection({
         return <button className={`actor-card${isFeatured ? " actor-card-featured" : ""}`} type="button" key={entry.actor.id} onClick={() => onSelectActor(entry.actor.id)}>
           <StoredActorCover actorId={entry.actor.id} actorName={entry.actor.name} fallbackVideo={coverVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={actorCoverVersions[entry.actor.id] ?? 0} />
           <span className="actor-card-details">
-            <span className="actor-card-index">{isFeatured ? "今日主档案" : sort === "explore" ? "本次探索" : `排序 ${String(sortedPosition).padStart(2, "0")}`}</span>
+            <span className="actor-card-index">{isFeatured ? (discoveryState.batch === 0 ? "今日主档案" : "本批主档案") : sort === "explore" ? "本次探索" : `排序 ${String(sortedPosition).padStart(2, "0")}`}</span>
             <span className="actor-card-heading"><strong>{entry.actor.name}</strong><small>打开档案 <span aria-hidden="true">→</span></small></span>
             <span className="actor-card-tags">{entry.commonTags.length ? entry.commonTags.map((tag) => <span key={tag}>{tag}</span>) : <em>暂无常用标签</em>}</span>
             <ActorCreditStrip entry={entry} formatDuration={formatDuration} formatRelativeTime={formatRelativeTime} />

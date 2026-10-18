@@ -21,6 +21,8 @@ function createActor(id, name, aliases, videoCount, latestModified, stats = {}) 
       totalPlayedSeconds: stats.totalPlayedSeconds ?? 0,
       emissionCount: stats.emissionCount ?? 0,
       lastWatchedAt: 0,
+      unwatchedCount: stats.unwatchedCount ?? 0,
+      completedCount: stats.completedCount ?? 0,
     },
   };
 }
@@ -69,8 +71,41 @@ test("explore sorting lowers otherwise equivalent recently shown actors", () => 
   assert.deepEqual(result.map((entry) => entry.actor.id), ["unseen", "seen"]);
 });
 
-test("cover selection avoids recently used videos when alternatives exist", () => {
-  const actor = createActor("star", "Star", [], 3, 100);
+test("sorts actor videos for the detail picker and keeps unrated entries last", () => {
+  const entries = [
+    { video: { id: "a", name: "a.mp4", lastModified: 1, duration: 100 }, watched: "unwatched" },
+    { video: { id: "b", name: "b.mp4", lastModified: 3, duration: 300 }, watched: "completed" },
+    { video: { id: "c", name: "c.mp4", lastModified: 2, duration: 200 }, watched: "inProgress" },
+  ];
+  const ids = (sort, ratings) => discovery.sortActorVideos(entries, sort, ratings).map((entry) => entry.video.id);
+
+  assert.deepEqual(ids("recent"), ["b", "c", "a"]);
+  assert.deepEqual(ids("duration"), ["b", "c", "a"]);
+  assert.deepEqual(ids("name"), ["a", "b", "c"]);
+  // 未评分排在已评分之后，而不是被当成 0 分混进 1 分片里。
+  assert.deepEqual(ids("rating", { a: 3, b: 5 }), ["b", "a", "c"]);
+  assert.deepEqual(entries.map((entry) => entry.video.id), ["a", "b", "c"]);
+});
+
+test("explore sorting keeps already shown actors behind unseen ones even when they have more films", () => {
+  const pool = [
+    createActor("seen-big", "Seen Big", [], 10, 100, { playCount: 5 }),
+    createActor("unseen-small", "Unseen Small", [], 1, 100, { playCount: 0 }),
+  ];
+  const result = filterAndSort({ actors: pool, recentActorIds: ["seen-big"], sort: "explore" });
+  assert.deepEqual(result.map((entry) => entry.actor.id), ["unseen-small", "seen-big"]);
+});
+
+test("explore sorting prefers actors with a higher share of unwatched films", () => {
+  const pool = [
+    createActor("all-watched", "All Watched", [], 5, 100, { playCount: 5, unwatchedCount: 0 }),
+    createActor("has-unwatched", "Has Unwatched", [], 5, 100, { playCount: 5, unwatchedCount: 5 }),
+  ];
+  const result = filterAndSort({ actors: pool, sort: "explore" });
+  assert.equal(result[0].actor.id, "has-unwatched");
+});
+
+test("cover selection avoids recently used videos when alternatives exist", () => {  const actor = createActor("star", "Star", [], 3, 100);
   const first = actor.videos[0].video;
   const selected = discovery.selectActorCoverVideo(actor, "seed", [first.id]);
   assert.notEqual(selected.id, first.id);
