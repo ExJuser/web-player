@@ -617,7 +617,6 @@ export function ActorDashboardSection({
               <button type="button" onClick={() => onOpenVideo(video)} title={`播放 ${video.name}`}>
                 <ActorVideoCover video={video} onThumbnailError={onThumbnailError} />
                 <span className="actor-video-copy">
-                  <span className="actor-archive-eyebrow">Needs actor</span>
                   <strong>{video.name}</strong>
                   <span className="actor-video-metadata">
                     <span className="actor-video-rating-tags">
