@@ -25,6 +25,7 @@ import type {
 } from "./playerTypes";
 import { VideoSearchView } from "./VideoSearchView";
 import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
+import type { MetadataTaskBadge } from "./metadataScrapeClient";
 import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearchModel";
 
 type PlaylistPanelProps = {
@@ -123,6 +124,7 @@ type PlaylistPanelProps = {
   onRenameVideo: (video: VideoItem) => void;
   onScrapeVideoMetadata?: (video: VideoItem) => void;
   metadataScrapeDisabledReason?: string;
+  metadataTaskBadgeByVideoId?: ReadonlyMap<string, MetadataTaskBadge>;
   onMarkVideoVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onSetCompleted: (video: VideoItem, completed: boolean) => void;
@@ -235,6 +237,7 @@ export function PlaylistPanel({
   onRenameVideo,
   onScrapeVideoMetadata,
   metadataScrapeDisabledReason,
+  metadataTaskBadgeByVideoId,
   onMarkVideoVersion,
   onFavoriteToggle,
   onSetCompleted,
@@ -397,6 +400,7 @@ export function PlaylistPanel({
         onRename={onRenameVideo}
         onScrapeMetadata={onScrapeVideoMetadata}
         metadataScrapeDisabledReason={metadataScrapeDisabledReason}
+        metadataTaskBadgeByVideoId={metadataTaskBadgeByVideoId}
         onMarkVersion={onMarkVideoVersion}
         onFavoriteToggle={onFavoriteToggle}
         onSetCompleted={onSetCompleted}

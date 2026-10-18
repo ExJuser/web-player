@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, FilePenLine, Film, FolderOpen
 import { memo, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type SyntheticEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
+import type { MetadataTaskBadge } from "./metadataScrapeClient";
 import { formatFileSize, formatModifiedTime, formatTime } from "./playerFormatUtils";
 import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore, VideoVersionRelationMember, VideoVersionRole } from "./playerTypes";
 import { createVideoStatsKey, formatNfoReleaseDate, type DuplicatePlaylistVideoMeta } from "./playerUiState";
@@ -35,6 +36,7 @@ type PlaylistItemCardProps = {
   onRename: (video: VideoItem) => void;
   onScrapeMetadata?: (video: VideoItem) => void;
   metadataScrapeDisabledReason?: string;
+  metadataTaskBadge?: MetadataTaskBadge;
   onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onSetCompleted: (video: VideoItem, completed: boolean) => void;
@@ -94,6 +96,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   onRename,
   onScrapeMetadata,
   metadataScrapeDisabledReason,
+  metadataTaskBadge,
   onMarkVersion,
   onFavoriteToggle,
   onSetCompleted,
@@ -223,6 +226,9 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
           <span className="episode-meta-row episode-primary-meta">
             <small className="episode-parent-path">{parentPath}</small>
             {versionMeta ? <span className={`episode-version-badge version-${versionMeta.role}`}>{versionLabel}</span> : null}
+            {metadataTaskBadge ? (
+              <span className={`metadata-task-badge tone-${metadataTaskBadge.tone}`}>{metadataTaskBadge.label}</span>
+            ) : null}
           </span>
           <TagChips tags={tags} actorTags={actorTags} systemTags={systemTags} limit={3} compact />
           {sortMeta ? <small className="episode-sort-meta">{sortMeta}</small> : null}

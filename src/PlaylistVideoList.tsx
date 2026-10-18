@@ -14,6 +14,7 @@ import type {
 } from "./playerTypes";
 import { formatPlaylistGroupCountLabel, type PlaylistGroupSegment } from "./playlistGrouping";
 import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
+import type { MetadataTaskBadge } from "./metadataScrapeClient";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import { joinLocalFilePath } from "./mediaPathUtils";
 
@@ -50,6 +51,7 @@ type PlaylistVideoListProps = {
   onRename: (video: VideoItem) => void;
   onScrapeMetadata?: (video: VideoItem) => void;
   metadataScrapeDisabledReason?: string;
+  metadataTaskBadgeByVideoId?: ReadonlyMap<string, MetadataTaskBadge>;
   onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onClearSearch: () => void;
   onFavoriteToggle: (video: VideoItem) => void;
@@ -94,6 +96,7 @@ export function PlaylistVideoList({
   onRename,
   onScrapeMetadata,
   metadataScrapeDisabledReason,
+  metadataTaskBadgeByVideoId,
   onMarkVersion,
   onClearSearch,
   onFavoriteToggle,
@@ -199,6 +202,7 @@ export function PlaylistVideoList({
             onRename={onRename}
             onScrapeMetadata={onScrapeMetadata}
             metadataScrapeDisabledReason={metadataScrapeDisabledReason}
+            metadataTaskBadge={metadataTaskBadgeByVideoId?.get(video.id)}
             onMarkVersion={onMarkVersion}
             onFavoriteToggle={onFavoriteToggle}
             onSetCompleted={onSetCompleted}

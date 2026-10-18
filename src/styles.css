@@ -11527,6 +11527,51 @@ button {
   color: #f2c47f;
 }
 
+.metadata-task-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 19px;
+  padding: 0 6px;
+  border: 1px solid rgba(120, 174, 181, 0.48);
+  border-radius: 4px;
+  background: #202c38;
+  color: #a8d2d6;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.metadata-task-badge.tone-deferred {
+  border-color: rgba(215, 154, 74, 0.5);
+  color: #f2c47f;
+}
+
+.metadata-task-badge.tone-failed {
+  border-color: rgba(228, 118, 118, 0.55);
+  color: #f0a0a0;
+}
+
+.app-shell.theme-light .metadata-task-badge,
+:root[data-theme="light"] .metadata-task-badge {
+  border-color: rgba(44, 112, 120, 0.42);
+  background: #eef5f6;
+  color: #2c7078;
+}
+
+.app-shell.theme-light .metadata-task-badge.tone-deferred,
+:root[data-theme="light"] .metadata-task-badge.tone-deferred {
+  border-color: rgba(166, 112, 34, 0.45);
+  color: #8a5a1f;
+}
+
+.app-shell.theme-light .metadata-task-badge.tone-failed,
+:root[data-theme="light"] .metadata-task-badge.tone-failed {
+  border-color: rgba(176, 62, 62, 0.45);
+  color: #a13a3a;
+}
+
 .episode-main mark {
   border-radius: 2px;
   background: rgba(0, 161, 214, 0.28);

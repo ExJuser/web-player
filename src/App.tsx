@@ -4157,11 +4157,28 @@ export default function App() {
     setMetadataScrapeError("");
     try {
       await metadataScrape.startTask(metadataScrapeCandidate);
-      setMetadataScrapeCandidate(null);
     } catch (error) {
       setMetadataScrapeError(error instanceof Error ? error.message : "启动刮削失败。");
     }
   }, [metadataScrape, metadataScrapeCandidate]);
+
+  const metadataScrapeTaskForCandidate = metadataScrapeCandidate
+    ? [...metadataScrape.tasks].reverse().find((task) => task.videoId === metadataScrapeCandidate.id) ?? null
+    : null;
+
+  const metadataTaskBadgeByVideoId = useMemo(() => {
+    const badges = new Map<string, { label: string; tone: "active" | "deferred" | "failed" }>();
+    for (const task of metadataScrape.tasks) {
+      if (task.state === "deferred" || task.state === "scraped") {
+        badges.set(task.videoId, { label: "待整理", tone: "deferred" });
+      } else if (task.state === "failed") {
+        badges.set(task.videoId, { label: "刮削失败", tone: "failed" });
+      } else if (["queued", "scraping", "organizing", "migrating", "cancelling"].includes(task.state)) {
+        badges.set(task.videoId, { label: "刮削中", tone: "active" });
+      }
+    }
+    return badges;
+  }, [metadataScrape.tasks]);
 
   /**
    * 下载完成：先强制刷新媒体库，再把"刚消失的下载条目"映射成刷新后的影片。
@@ -9767,6 +9784,7 @@ export default function App() {
           onDeleteVideo={requestDeleteVideo}
           onRenameVideo={requestRenameVideo}
           onScrapeVideoMetadata={openMetadataScrapeDialog}
+          metadataTaskBadgeByVideoId={metadataTaskBadgeByVideoId}
           onMarkVideoVersion={markVideoVersion}
           onFavoriteToggle={toggleFavorite}
           onSetCompleted={setVideoCompleted}
@@ -9968,8 +9986,27 @@ export default function App() {
       providerBaseUrl={metadataScrape.providerStatus.baseUrl}
       isPending={metadataScrape.isStarting}
       error={metadataScrapeError || metadataScrape.error}
+      task={metadataScrapeTaskForCandidate}
       onClose={closeMetadataScrapeDialog}
       onConfirm={() => void confirmMetadataScrape()}
+      onCancelTask={(taskId) => {
+        setMetadataScrapeError("");
+        void metadataScrape.cancelTask(taskId).catch((error) => {
+          setMetadataScrapeError(error instanceof Error ? error.message : "取消任务失败。");
+        });
+      }}
+      onRetryTask={(taskId) => {
+        setMetadataScrapeError("");
+        void metadataScrape.retryTask(taskId).catch((error) => {
+          setMetadataScrapeError(error instanceof Error ? error.message : "重试任务失败。");
+        });
+      }}
+      onResumeTask={(taskId) => {
+        setMetadataScrapeError("");
+        void metadataScrape.resumeTask(taskId).catch((error) => {
+          setMetadataScrapeError(error instanceof Error ? error.message : "继续整理失败。");
+        });
+      }}
     />
     <DeleteConfirmDialog
       isOpen={Boolean(photoMediaRootRemoveCandidate)}

@@ -66,6 +66,11 @@ export type MetadataScrapeStartInput = {
   number?: string | null;
 };
 
+export type MetadataTaskBadge = {
+  label: string;
+  tone: "active" | "deferred" | "failed";
+};
+
 export function fetchMetadataProviderStatus() {
   return fetchLocalJson<MetadataProviderStatus>("/api/metadata/provider-status");
 }

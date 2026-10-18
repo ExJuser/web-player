@@ -65,6 +65,9 @@ export function useMetadataScrapeController({
   const onTaskSettledRef = useRef(onTaskSettled);
   const notifyRef = useRef(notify);
   const handledTaskIdsRef = useRef<Set<string> | null>(null);
+  const seenActiveTaskIdsRef = useRef(new Set<string>());
+  const startedTaskIdsRef = useRef(new Set<string>());
+  const initializedRef = useRef(false);
 
   currentVideoIdRef.current = currentVideoId;
   onTaskSettledRef.current = onTaskSettled;
@@ -105,9 +108,31 @@ export function useMetadataScrapeController({
         setProviderStatus(status);
         setTasks(list.tasks);
         hasActive = list.tasks.some((task) => !["done", "failed", "cancelled", "interrupted"].includes(task.state));
-        list.tasks.forEach((task) => {
-          if (["done", "failed", "cancelled", "interrupted"].includes(task.state)) settleTask(task);
-        });
+        if (!initializedRef.current) {
+          // 首次加载时把历史终态任务直接记为已处理：否则刷新页面会把过去几十条
+          // “已完成”逐条当成新结果，触发多次整库重扫。
+          initializedRef.current = true;
+          list.tasks.forEach((task) => {
+            if (["done", "failed", "cancelled", "interrupted"].includes(task.state)) {
+              handledTaskIdsRef.current?.add(task.id);
+            } else {
+              seenActiveTaskIdsRef.current.add(task.id);
+            }
+          });
+          writeHandledTaskIds(handledTaskIdsRef.current ?? new Set());
+        } else {
+          list.tasks.forEach((task) => {
+            const isTerminal = ["done", "failed", "cancelled", "interrupted"].includes(task.state);
+            if (!isTerminal) {
+              seenActiveTaskIdsRef.current.add(task.id);
+            } else if (
+              seenActiveTaskIdsRef.current.has(task.id)
+              || startedTaskIdsRef.current.has(task.id)
+            ) {
+              settleTask(task);
+            }
+          });
+        }
       } finally {
         if (!cancelled) timer = window.setTimeout(poll, hasActive ? 1000 : 5000);
       }
@@ -138,6 +163,8 @@ export function useMetadataScrapeController({
         deferOrganize: deferOrganize || video.id === currentVideoIdRef.current,
         number: extractFilenameAvid(video.name),
       });
+      startedTaskIdsRef.current.add(result.task.id);
+      seenActiveTaskIdsRef.current.add(result.task.id);
       notifyRef.current?.(
         result.duplicate ? `《${video.name}》已经在刮削队列里。` : `已加入刮削队列：《${video.name}》`,
         "info",
