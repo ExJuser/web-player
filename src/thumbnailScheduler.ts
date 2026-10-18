@@ -39,6 +39,8 @@ type FailureState = {
   message: string;
   name: string;
   exhausted: boolean;
+  /** 环境类错误（文件没了/没绑本机路径）为 false，不再自动复活。 */
+  retryable: boolean;
 };
 
 const thumbnailRepairAttempts = 1;
@@ -158,11 +160,25 @@ function recordFailure(video: VideoItem, error: unknown) {
   const attempts = (previous?.attempts ?? 0) + 1;
   const terminal = isTerminalThumbnailError(message);
   if (terminal || attempts >= thumbnailMaxAttempts) {
-    failures.set(video.id, { attempts, retryAt: Number.POSITIVE_INFINITY, message, name: video.name, exhausted: true });
+    failures.set(video.id, {
+      attempts,
+      retryAt: Number.POSITIVE_INFINITY,
+      message,
+      name: video.name,
+      exhausted: true,
+      retryable: !terminal,
+    });
     playlistThumbnailStore.setFailed(video.id, message, !terminal);
   } else {
     const delay = resolveThumbnailRetryDelay(attempts);
-    failures.set(video.id, { attempts, retryAt: Date.now() + delay, message, name: video.name, exhausted: false });
+    failures.set(video.id, {
+      attempts,
+      retryAt: Date.now() + delay,
+      message,
+      name: video.name,
+      exhausted: false,
+      retryable: true,
+    });
     // 退避期间回到中性占位：保留旧 URL 会让用户以为还是那张坏图
     playlistThumbnailStore.setMany([{ videoId: video.id, status: "idle" }]);
     scheduleNextRetry();
@@ -297,6 +313,7 @@ export function reportThumbnailImageError(videoId: string) {
       message: "缩略图文件无法读取（可能已被清理）",
       name: thumbnailDemand.get(videoId)?.name ?? "",
       exhausted: true,
+      retryable: true,
     });
     playlistThumbnailStore.setFailed(videoId, "缩略图文件无法读取（可能已被清理）", true);
     updateProgress();
@@ -344,6 +361,29 @@ export function subscribeThumbnailQueueProgress(listener: () => void) {
 
 // 需求表变化即唤醒调度器；它不感知任何视图状态。
 thumbnailDemand.subscribe(() => scheduleKick());
+
+// 回到前台时给"可重试但已耗尽"的失败一次机会：服务端可能刚重启/热加载完，
+// 或者用户刚插回移动硬盘。30 秒内最多复活一次，避免来回切标签页时刷屏重试。
+let lastVisibilityRetryAt = 0;
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    const now = Date.now();
+    if (now - lastVisibilityRetryAt < 30_000) return;
+    let revived = 0;
+    for (const [videoId, failure] of failures) {
+      if (!failure.exhausted || !failure.retryable) continue;
+      failures.delete(videoId);
+      imageErrorCounts.delete(videoId);
+      playlistThumbnailStore.setMany([{ videoId, status: "idle" }]);
+      revived += 1;
+    }
+    if (!revived) return;
+    lastVisibilityRetryAt = now;
+    updateProgress();
+    scheduleKick(0);
+  });
+}
 
 // 清缓存后旧 URL 会 404；让当前登记过的影片重新走一遍 lookup。
 export function invalidateThumbnailUrls() {
