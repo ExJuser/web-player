@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { importTsModule } from "./importTsModule.mjs";
 
 const insights = await importTsModule(new URL("../src/watchActivityInsights.ts", import.meta.url));
+const calendarSource = await readFile(new URL("../src/WatchActivityCalendar.tsx", import.meta.url), "utf8");
 
 function createDays(startDate, count) {
   const start = new Date(`${startDate}T00:00:00`);
@@ -58,4 +60,9 @@ test("drops a too-narrow leading month label instead of overlapping the next one
 
 test("returns an empty heatmap for no days", () => {
   assert.deepEqual(insights.buildWatchActivityHeatmap([]), { weeks: [], monthLabels: [] });
+});
+
+test("keeps one grid column per week so the year stays a 53 × 7 grid", () => {
+  assert.match(calendarSource, /gridTemplateColumns:\s*`repeat\(\$\{heatmap\.weeks\.length\}/);
+  assert.match(calendarSource, /aspectRatio:\s*`\$\{heatmap\.weeks\.length\} \/ 7`/);
 });

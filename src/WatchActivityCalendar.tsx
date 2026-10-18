@@ -244,7 +244,10 @@ export function WatchActivityYearHeatmap({
               className="watch-activity-heatmap-weeks"
               role="group"
               aria-label="最近一年观看分布"
-              style={{ aspectRatio: `${heatmap.weeks.length} / 7` }}
+              style={{
+                gridTemplateColumns: `repeat(${heatmap.weeks.length}, minmax(0, 1fr))`,
+                aspectRatio: `${heatmap.weeks.length} / 7`,
+              }}
             >
               {heatmap.weeks.map((week) => (
                 <div className="watch-activity-heatmap-week" key={week.key}>
