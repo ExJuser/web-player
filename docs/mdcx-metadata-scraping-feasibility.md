@@ -3,7 +3,7 @@
 > 调研日期：2026-10-18  
 > 调研范围：影片 NFO、海报、剧照、缩略图、预告片的生成，以及刮削成功后的文件路径整理；不涉及播放器、检索和推荐。  
 > 调研方式：只读 MDCx / Amane 源码与发行说明，读取本机 MDCx 配置、日志和一部已刮削样本；**没有启动 MDCx / Amane，没有改动影片文件和 MDCx 配置**。  
-> 结论先行：**需求本身可行，但“接入 MDCx”不是一条可交付的产品路径**——MDCx 已宣布停止维护并归档，发行版是纯 GUI，没有可编程入口；源码里的 FastAPI 服务端是开发态，单文件刮削必须提供详情页 URL，且没有任务查询、取消和并发保护。建议把需求拆成“抓取引擎 / 落盘与整理 / 展示与任务”三层，抓取引擎可插拔；首选 Amane（MDCx 官方公告中的替代项目，API 完整、仍在维护），自研抓取作为“不装外部服务”的备选。
+> 结论先行：**需求本身可行，但“接入 MDCx”不是一条可交付的产品路径**——MDCx 已宣布停止维护并归档，发行版是纯 GUI，没有可编程入口；源码里的 FastAPI 服务端是开发态，单文件刮削必须提供详情页 URL，且没有任务查询、取消和并发保护。建议以**影片**为单位（不按目录限制）接入 Amane：Amane 负责抓取、改名和移动，本应用负责任务、状态、NFO/图片识别，以及移动后的影片身份对账。
 
 ---
 
@@ -12,8 +12,8 @@
 ### 1.1 三句话
 
 1. **“打开 MDCx 点开始”这件事，当前形态下无法被本应用可靠地代劳。** MDCx 的发行版 exe 只启动 PyQt 主窗口，不读命令行参数、不暴露本地 API；源码里的 `server.py` 需要 Python 3.13.4+、`uv`、额外依赖和自行构建的前端目录，而且只提供“整库刮削”和“带详情页 URL 的单文件刮削”。
-2. **真正值得做的是“刮削产物的接管”和“路径变更后的数据对账”。** 本应用已经能读 NFO、识别 `<视频名>-poster/-fanart/-thumb` 图片、重命名影片；缺的是任务化触发、完成后的重扫、移动/改名后的 `video.id` 迁移，以及文件夹级 `poster.jpg` 的识别。
-3. **抓取引擎建议做成可插拔适配器。** 近期接 Amane（`POST /api/tasks` 提交 `scrape` / `organize`，有任务状态、取消、重试、NFO 与图片落盘）；如果坚持不装外部服务，再走自研 JavDB/JavBus 等源适配，工作量约 15–20 人日，并要接受源站解析和反爬的长期维护。
+2. **真正值得做的是“按影片刮削/重新刮削”和“移动后的数据对账”。** 本应用已经能读 NFO、识别 `<视频名>-poster/-fanart/-thumb` 图片、重命名影片；缺的是任务化触发、已识别 NFO 的重新刮削、Amane 改名/移动后的 `video.id` 迁移，以及文件夹级 `poster.jpg` 的识别。
+3. **引擎用 Amane，不限制影片路径。** 每个应用媒体根映射到一个 Amane 库；库里任何一部影片，不论有没有 NFO，都可以单独“刮削”或“重新刮削”。Amane 负责抓取、写 NFO/图片、改名和移动；本应用只负责提交任务、显示状态，并在文件被移动后把旧影片的进度、标签、评分等迁移到新路径。
 
 ### 1.2 关键判断
 
@@ -25,19 +25,21 @@
 | 单文件刮削必须给 URL | `POST /api/v1/legacy/scrape/single` 的 body 是 `{path, url}`，`deal_url()` 只认站点域名 | 不能只给影片路径就让 MDCx 自己搜番号 |
 | MDCx 默认会移动/改名 | `success_file_move`、`success_file_rename` 默认 `true`；成功/失败目录默认在 `media_path` 下 | 盲触发会把文件搬走、把失败项移进 `failed`，必须显式约束 |
 | Amane 能力覆盖本需求 | 刮削按 `media_id`、任务队列、取消/重试、NFO 写入、图片复制、路径模板、移动/复制/硬链接/软链接 | 是当前最省力的外部引擎 |
-| 本应用的 `video.id` 含相对路径 | `shared/mediaIdentity.mjs`：`rootId + relativePath + size + mtime` | 整理路径后必须迁移进度、标签、评分等，否则等于换了一部新片 |
+| 本应用的 `video.id` 含相对路径 | `shared/mediaIdentity.mjs`：`rootId + relativePath + size + mtime` | Amane 改名/移动后必须迁移进度、标签、评分等，否则等于换了一部新片 |
+| 按影片而不是按目录 | 每部影片独立任务；同一个库里的影片可随时刮削/重刮 | 任务、状态和失败重试都以 `videoId` 为主键，不用“待整理”目录做前置条件 |
 
 ### 1.3 建议落地顺序
 
 ```text
-P0（2–3 人日）  刮削产物接管：NFO/图片识别补全、缺口视图、完成后重扫
-P1（4–6 人日）  元数据任务框架 + 路径变更对账（video.id 迁移）
-P2（5–7 人日）  Amane 适配器（提交刮削/整理、进度、取消、重试）
-P3（5–7 人日）  自有整理器（预览、冲突处理、撤销）+ 自写 NFO/图片
+P0（2–3 人日）  产物接管：NFO 状态识别、文件夹级图片 fallback、缺口视图
+P1（5–7 人日）  元数据任务框架 + 移动后的身份对账（本需求必做）
+P2（6–8 人日）  Amane 按影片适配（所有媒体根、重新刮削、延迟整理）
+P3（5–7 人日）  自有整理器（预览、冲突处理、撤销）+ 自写 NFO/图片（可选）
 P4（15–20 人日）自研抓取源（仅在不接受外部服务时）
 ```
 
-推荐先做 **P0 + P1**（不改抓取引擎也能立刻减少手工），再决定 **P2** 还是 **P4**。如果只想尽快“点一下就能刮削并整理”，**P2 是性价比最高的终点**；如果要求“零外部依赖、完全可控”，直接评估 **P4**，不要在半成品的 MDCx 服务端上耗时间。
+推荐 **P0 → P1 → P2**，合计 **13–18 人日**。  
+P1 不再是可选项：既然允许 Amane 对任何已入库影片改名/移动，就必须先把 `video.id` 迁移做对，否则重新刮削一次就可能丢标签/进度。P3 只在需要“应用内预览/撤销”时再做；P4 只在“零外部依赖”是硬要求时再评估。
 
 ---
 
@@ -84,20 +86,21 @@ P4（15–20 人日）自研抓取源（仅在不接受外部服务时）
 ### 2.2 目标状态
 
 ```text
-在应用里选中一部 / 多部 / 一个“待整理”目录
-  -> 显示将要做的事（刮削、写 NFO、下载哪些图、是否移动、目标路径）
-  -> 执行并显示 done/total、当前番号、阶段（搜索/下载/整理）
+在应用里选中一部 / 多部影片（不限制在哪个媒体库、哪个目录）
+  -> 已识别 NFO 的显示“重新刮削”，没有 NFO 的显示“刮削”
+  -> 显示将要做的事（抓取、覆盖哪些 NFO/图片、可能被 Amane 移动）
+  -> 执行并显示 done/total、当前番号、阶段（搜索/下载/整理/迁移）
   -> 失败有原因、可重试、可取消；冲突不覆盖
-  -> 完成后自动重扫媒体库，海报/NFO 立即生效
-  -> 移动/改名过的影片，进度、标签、评分、收藏、片段等跟着走
+  -> Amane 改名/移动后，本应用自动把进度、标签、评分、收藏、片段迁到新路径
+  -> 完成后重扫受影响目录，海报/NFO 立即生效
 ```
 
 ### 2.3 明确不做
 
 - 不在扫描阶段自动把 NFO 的 `tag/genre` 写进用户标签（现有规则：候选，用户确认后才导入）。
-- 不静默覆盖用户已经编辑过的 NFO/图片；覆盖前必须有确认或备份。
-- 不在用户没确认的情况下移动/删除影片文件。
-- 不把“全库自动刮削”做成默认行为；首次必须由用户显式发起。
+- 不静默覆盖用户已经编辑过的 NFO/图片；重新刮削前必须应用内确认，并说明影片可能被移动。
+- 不在用户没确认的情况下移动/删除影片文件；Amane 的移动由本应用显式提交，不做后台自动整理。
+- 不把“全库自动刮削”做成默认行为；可以多选，但首次必须由用户显式发起。
 - 不把外部刮削器当作唯一真相：本应用的标签、进度、评分仍以自己的数据库为准。
 
 ---
@@ -283,14 +286,15 @@ Amane 是 MDCx 官方公告中的替代项目，核心能力正好覆盖本需�
 | 需求 | Amane 能力 |
 | --- | --- |
 | 单部刮削 | `POST /api/tasks`，`{"type":"scrape","media_id": 123}`；也可只给 `number` |
+| 重新刮削 | 同一个 `scrape` 接口，`use_cache: []` 强制重爬全部来源 |
 | 批量刮削 | `POST /api/tasks/batch/submit`，最多 1000 条，自动去重 |
 | 任务状态 | `GET /api/tasks`、`GET /api/tasks/{id}`、`/children`；有 `queued/running/done/failed`、`started_at/finished_at`、错误 |
 | 取消/重试 | `POST /api/tasks/batch`，`action: cancel / retry / delete` |
 | NFO | 整理时按库设置写 `{video_name}.nfo` |
 | 图片 | 整理时复制 `poster.jpg / thumb.jpg / fanart.jpg`，也支持 extrafanart、trailer |
 | 路径整理 | 库路径模板 `{studio}/{number}/{number}.{ext}` 等；`MoveMode` 支持 move/copy/hardlink/symlink |
-| 自动整理 | 库开启 `auto_organize` 时，刮削成功后自动派生 `organize` 子任务 |
-| 自动化 | 库可开 watch / scrape；本需求建议**关闭**，只按本应用的任务触发 |
+| 整理触发 | 建议库设 `auto_organize=false`，由本应用在刮削完成后显式提交 `organize`；这样能延迟正在播放/被占用的影片 |
+| 库映射 | 每个应用媒体根对应一个 Amane 库；两边路径必须完全一致（Windows → POSIX、NFC、大小写归一） |
 | 认证 | `Authorization: Bearer <token>`；token 在数据目录 `token` 文件或 `AMANE_TOKEN` |
 | 部署 | Windows/macOS 桌面版、Docker；默认端口 8000（可用 `AMANE_PORT`） |
 
@@ -299,10 +303,12 @@ Amane 是 MDCx 官方公告中的替代项目，核心能力正好覆盖本需�
 **必须接受的代价**：
 
 - 用户要多装一个服务（桌面版即可，不必 Docker）；
-- 同一个媒体目录会有两个系统在看；必须约定**谁负责移动文件**（见 6.2）；
-- 它的默认整理模板与 MDCx 不同，需要按用户习惯配置（`{actor}/{number} {title}/{number}`）；
+- 每个应用媒体根都要在 Amane 里建一个同路径的库，否则无法保证“移动后仍在媒体库内”；
+- 同一个媒体目录会有两个系统在看；必须约定 **Amane 负责移动，本应用只做对账**（见 6.2）；
+- 首次索引一个几万文件的根会比较慢，之后可以只刷新影片所在目录；
+- 它的默认整理模板与 MDCx 不同；重新刮削可能把已有影片移到新结构，需要先拿样本确认；
 - 它的图片默认是文件夹级 `poster.jpg`，本应用要先补识别（P0）；
-- 路径要做 Windows → POSIX、NFC、大小写归一，才能在自己的影片和 Amane 的 `MediaFile` 之间对上；
+- 重新刮削会覆盖现有 NFO/图片，且可能移动文件；必须有应用内确认；
 - 它的整理没有 dry-run/撤销接口，预览和撤销只能由本应用自己做（P3）。
 
 ### 5.3 方案 C：自研抓取源
@@ -351,7 +357,7 @@ Amane 是 MDCx 官方公告中的替代项目，核心能力正好覆盖本需�
 | 路径整理 | ✅ 但会移动失败项 | ✅ 模板/移动方式 | ✅ 自写 | ✅（MDCx） |
 | 外部依赖 | Python + 源码 + 前端 | 安装 Amane 服务 | 无 | MDCx GUI 必须开着 |
 | 维护风险 | 高（已停止维护） | 低（活跃） | 高（源站） | 中（日志格式） |
-| 估算 | 3–5 人日 | 5–7 人日 | 15–20 人日 | 1–2 人日 |
+| 估算 | 3–5 人日 | 6–8 人日 | 15–20 人日 | 1–2 人日 |
 | 建议 | 高级用户备选 | **推荐** | 去依赖备选 | 过渡 |
 
 ---
@@ -362,14 +368,14 @@ Amane 是 MDCx 官方公告中的替代项目，核心能力正好覆盖本需�
 
 ```text
 ┌─ UI ────────────────────────────────────────────────────────────┐
-│ 影片详情「刮削元数据」/ 播放列表卡片菜单 / 「待整理」视图        │
-│ 批量选择、预览、进度、取消、失败重试、冲突处理                    │
-├─ MetadataTaskQueue（新，持久化）─────────────────────────────────┤
-│ 任务：scrape / organize / rescan                                   │
-│ 状态：queued → running → done / failed / cancelled / interrupted   │
-│ 字段：provider、rootId、relativePath、videoId、phase、done/total    │
-├─ OrganizeCoordinator（路径对账，可选自有移动）────────────────────┤
-│ 旧路径 → 新路径、video.id 迁移、重扫、冲突/歧义清单                │
+│ 影片详情「刮削/重新刮削」/ 播放列表卡片菜单 / 跨库缺口筛选        │
+│ 批量选择、确认、进度、取消、失败重试、冲突处理                    │
+├─ MetadataTaskQueue（新，持久化，按影片）─────────────────────────┤
+│ 任务：scrape / organize / migrate / rescan                         │
+│ 状态：queued → scraping → scraped → organizing → migrating → done  │
+│ 字段：provider、rootId、videoId、新旧路径、external_media_id      │
+├─ IdentityReconciler（只对账，不移动）────────────────────────────┤
+│ media_id → 新路径、video.id 迁移、重扫、冲突/歧义清单              │
 ├─ ScraperProvider（接口）─────────────────────────────────────────┤
 │  ├─ AmaneProvider（HTTP，推荐）                                   │
 │  ├─ MdcxProvider（源码服务，整库，实验）                          │
@@ -385,32 +391,57 @@ Amane 是 MDCx 官方公告中的替代项目，核心能力正好覆盖本需�
 - 外部引擎的数据库还指向旧路径，下次扫描把同一部片当新片；
 - 两边的 NFO/图片互相覆盖。
 
-两种可选所有权，必须二选一：
+本需求采用“**Amane 移动，本应用只对账**”的单一写入者模型：本应用永远不移动、不改名影片文件；所有移动都由 Amane 的 `organize` 任务完成。为了让“移动”可控，**不要打开库的 `auto_organize`**，而是由本应用在刮削完成后显式提交 `organize`：
 
-| 模式 | 谁刮削 | 谁整理 | 优点 | 缺点 |
+```text
+scrape 完成
+  -> 元数据已更新（Amane DB），但文件还没动
+  -> 如果影片不在播放器里：提交 organize（Amane 改名/移动/写 NFO/图片）
+  -> 如果影片正在播放器里：先停在“已刮削，待整理”，等切换影片后再提交
+  -> organize 完成：读取新的 MediaFile.path，迁移 video.id，重扫
+```
+
+这样做的好处：
+
+- 正在播放的影片不会被 Amane 改名/移动，避免 Windows 文件占用和播放中断；
+- 重新刮削可以先只更新元数据，用户确认后再整理；
+- 仍然由 Amane 执行移动，符合“交给 Amane 进行”的要求。
+
+两种可选所有权：
+
+| 模式 | 谁刮削 | 谁移动 | 优点 | 缺点 |
 | --- | --- | --- | --- | --- |
-| **引擎所有权（推荐 MVP）** | Amane | Amane | 代码少；Amane 已处理冲突/字幕/链接/模板；NFO/图片一致性由它保证 | 无预览/撤销；本应用只做事后对账 |
-| **应用所有权（P3）** | Amane 只刮削（`auto_organize=false`，`write_nfo=false`） | 本应用 | 可预览目标路径、可撤销、模板在本应用里统一 | 要自写 NFO/图片/移动/字幕；还要同步 Amane 的索引 |
+| **引擎所有权（推荐）** | Amane | Amane（本应用显式提交 `organize`，`auto_organize=false`） | 移动逻辑复用 Amane 的冲突/字幕/模板；本应用只做身份迁移，代码少 | 无预览/撤销；移动后必须可靠对账 |
+| 应用所有权（P3，可选） | Amane 只刮削（`auto_organize=false`，`write_nfo=false`） | 本应用 | 可预览目标路径、可撤销、模板在本应用里统一 | 要自写 NFO/图片/移动/字幕；还要同步 Amane 的索引 |
+
+**当前播放的影片**：只要它还是播放器里的 `currentVideo`，就不提交 `organize`。Windows 对打开中的文件做 rename/move 会失败，强行做只会留下半移动状态；界面标“已刮削，待整理”，并给“切换到其他影片后可整理”的说明。刮削本身可以照常做，因为它不改文件。
 
 **建议**：MVP 用“引擎所有权”，把“预览 + 撤销”留给 P3；不要一上来就做双写。
 
 ### 6.3 任务与状态
 
-新增独立表（不要复用 `media_processing_tasks`，它的队列策略是 CPU/GPU 口径）：
+新增独立表（不要复用 `media_processing_tasks`，它的队列策略是 CPU/GPU 口径）。任务以**影片**为单位，不以目录为范围：
 
 ```sql
 CREATE TABLE metadata_scrape_tasks (
   id TEXT PRIMARY KEY,
-  provider TEXT NOT NULL,          -- amane / mdcx / native
-  root_id TEXT NOT NULL,
-  relative_path TEXT NOT NULL,
-  video_id TEXT NOT NULL,
-  state TEXT NOT NULL,             -- queued/running/done/failed/cancelled/interrupted
-  phase TEXT NOT NULL,             -- scrape/organize/rescan
+  provider TEXT NOT NULL,              -- amane / mdcx / native
+  root_id TEXT NOT NULL,               -- 发起时的媒体根
+  relative_path TEXT NOT NULL,         -- 发起时的相对路径
+  video_id TEXT NOT NULL,              -- 发起时的 video.id
+  nfo_status TEXT,                     -- none / parsed / invalid / tooLarge
+  is_rescrape INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL,                 -- queued/scraping/scraped/organizing/organized/migrating/done/failed/cancelled/interrupted/deferred
+  phase TEXT NOT NULL,                 -- scrape/organize/migrate/rescan
   done INTEGER NOT NULL DEFAULT 0,
   total INTEGER NOT NULL DEFAULT 0,
   current_label TEXT,
-  external_task_id TEXT,           -- Amane 的 task id
+  external_media_id INTEGER,           -- Amane MediaFile id
+  external_scrape_task_id INTEGER,
+  external_organize_task_id INTEGER,
+  new_relative_path TEXT,              -- Amane organize 后的路径
+  new_video_id TEXT,
+  migration_state TEXT,                -- pending / done / failed
   error_code TEXT,
   error_message TEXT,
   started_at INTEGER,
@@ -425,25 +456,45 @@ CREATE TABLE metadata_scrape_tasks (
 - 新表必须登记到 `server/sqliteStorage.mjs` 的 `databaseCacheGroupDefinitions`，否则“本地缓存”页会漏掉它；
 - 客户端轮询口径放 `src/metadataTaskSyncPlan.ts`，不要在组件里各写一份；
 - 任务行进入 `backgroundTasksSummary`，首页/顶栏/后台卡三处同源；
-- 任务状态只由服务端回答，前端不猜“看起来像完成了”。
+- 任务状态只由服务端回答，前端不猜“看起来像完成了”；
+- 重启恢复：任务停在 `organizing/migrating` 时，先用 `external_media_id` 问 Amane 当前 `path`，再决定是继续迁移、标中断还是重试；不要直接把“文件已移动、迁移未完成”的任务标成失败。
 
 ### 6.4 单部流程（引擎所有权）
 
 ```text
-用户点「刮削元数据」
-  -> 前置检查：媒体库有 localPath；文件存在；provider 已配置且可达
-  -> 找 Amane 的 media_id：
-       GET /api/media?search=<path>&library_id=...
-       取 path 完全相等（Windows → POSIX、NFC、大小写归一）
-       找不到 -> 先 POST /api/tasks {type:"refresh", library_id, scan:["add"], scrape:[]}，再找
-  -> POST /api/tasks {type:"scrape", media_id, use_cache:[]}
-  -> 轮询 GET /api/tasks/{id}（1s，页面不可见暂停）
-  -> 若 auto_organize 开启，等 children 里的 organize 完成
-  -> 引擎所有权模式要求库开启 auto_organize，或显式提交 organize；否则只写库、不落盘
-  -> 读取最新 MediaFile.path（整理后的路径）
-  -> 重扫 root + 对账（旧 path → 新 path）
-  -> 刷新当前影片、缩略图、版本关系
+用户点「刮削元数据」或「重新刮削」
+  -> 前置检查：媒体根已映射到 Amane 库；文件存在；provider 已配置且可达
+  -> 确保已索引：
+       GET /api/media?search=<文件所在目录>&library_id=...
+       没有 -> POST /api/tasks {type:"refresh", library_id, path:父目录, scan:["add"], scrape:[]}
+       仍没有 -> 报告“被库规则过滤/不支持”，不猜
+  -> 判定 is_rescrape：nfoMetadata.status === "parsed" 时为重新刮削；
+       invalid / tooLarge 也算重新刮削，但要明确提示“会覆盖现有 NFO/图片”
+  -> 用户确认：列出将被覆盖的文件，提示 Amane 可能改名/移动
+  -> POST /api/tasks {
+       type:"scrape", media_id, number?, 
+       use_cache: is_rescrape ? [] : ["metadata","trans"]
+     }
+  -> 轮询 scrape 任务；失败按“0 结果 / 源站超时 / 认证 / 番号无法识别”分开显示
+  -> scrape 成功：state = scraped
+       若当前影片正在播放器里 -> state = deferred，
+         提示“已刮削，切换影片后可整理”，结束（不提交 organize）
+       否则 -> POST /api/tasks {
+         type:"organize", library_id, media_file_ids:[id]
+       }
+  -> 轮询 organize；冲突/失败 -> 文件留在原地，state = scraped + organize 错误
+  -> organize 成功：GET /api/media/{id} 取 new path
+       与 old path 不同 -> POST /api/player-data/migrate-video-id（服务端原子）
+       迁移完成 -> 重扫旧/新目录，更新 currentVideo、缩略图、版本关系
 ```
+
+关键点：
+
+- **不是按目录刮削**：`media_id` 指向具体影片；文件在哪个演员目录、有没有“待整理”都不影响。
+- **已识别 NFO 的影片**：`is_rescrape=true`，`use_cache=[]`，强制重爬；NFO 里的 `tag/genre` 会变化，但用户标签仍独立。
+- **没有 NFO / NFO 无效的影片**：同样走 `scrape`，只是确认文案不同；无效 NFO 会在覆盖前明确提示。
+- **当前播放的影片**：只刮削、不整理，避免 Windows 文件占用导致移动失败；切换影片后由任务行提供“整理”按钮。
+- **Amane 把文件移到哪**：只要目标仍在同一个媒体根内，本应用就能通过 `media_id` 拿到新路径；如果目标跑到媒体根外，任务标失败并提示“整理模板超出了媒体库”，不做迁移。
 
 失败分支必须区分：
 
@@ -451,21 +502,27 @@ CREATE TABLE metadata_scrape_tasks (
 | --- | --- |
 | provider 未配置 | “尚未配置刮削服务”，给配置入口 |
 | 401 | “Token 无效或已更换”，给重新填写入口 |
+| 媒体根未映射 | “这个媒体库还没绑定 Amane 库”，给映射入口 |
 | 文件不在外部库 | “先让刮削服务索引这个目录”，给“刷新索引” |
 | 源站 0 结果 | “未找到这个番号的元数据”，保留文件，可重试 |
 | 图片下载失败 | “元数据已写入，图片失败”，可只重试图片 |
 | 整理冲突 | 显示目标路径和冲突文件；不覆盖；可改名/跳过 |
-| 文件被占用 | “文件正在使用”，关闭播放器后重试 |
+| 整理目标出库 | “整理模板把文件移出了媒体库”，任务失败；改模板后重试 |
+| 身份迁移失败 | “文件已移动，但进度/标签迁移失败”，保留旧数据，给重试/手动关联 |
+| 文件被占用 | “文件正在使用”，正在播放时停在 `deferred`，切换影片后整理 |
 
 ### 6.5 批量流程
 
-- 选中 N 部 → 先做一次“预检”，列出：缺番号、provider 不可达、目标已存在、文件不存在；
-- 只把可执行的提交给 provider；
-- 队列默认并发 1（刮削）+ 1（整理），在设置里可调到 2；不要沿用 MDCx 的 50；
+- 选中 N 部（可以跨媒体根、跨演员目录）→ 每部生成一条独立任务；
+- 预检逐部列出：没有番号、所在根未映射 Amane 库、文件不存在、provider 不可达、目标已存在；
+- 有 NFO 的显示“重新刮削”，没有的显示“刮削”，同一个按钮可以混合提交，但确认文案分开统计；
+- 默认并发 1（刮削）+ 1（整理），设置里可调到 2；不要沿用 MDCx 的 50；
+- 当前正在播放的那部只刮削、不整理，标 `deferred`；切换影片后可在任务行手动整理；
 - 每部独立状态，不能因为第 3 部失败就整批停；
 - 支持“暂停提交”（不再发新任务）和“取消未开始”（provider 的 queued 任务）；
 - 失败清单留在后台任务卡，可单条/全部重试；
-- 完成后统一重扫一次（不是每部都全库扫）。
+- 完成后按媒体根统一重扫一次（不是每部都全库扫）；
+- 不提供无确认的“全库一键刮削/整理”：多选可以，但必须显示“将处理 N 部、其中 M 部可能被移动”，用户确认后再提交。
 
 ### 6.6 路径对账与 `video.id` 迁移
 
@@ -478,10 +535,16 @@ video.id = rootId | relativePath | size | mtime
 整理/外部移动后必须做：
 
 ```text
-旧扫描结果（缓存里的 videos）
-  + 新扫描结果
-  -> 旧路径精确匹配新路径（少数）
-  -> 否则按 avid + size（+ duration）匹配
+本应用发起的移动（主流）：
+  任务里有 media_id
+  -> GET /api/media/{id} 取 new path
+  -> 与 old path 比较
+  -> 不同就精确迁移（不靠标题、不靠番号猜）
+
+外部移动（资源管理器 / Amane 手动整理）：
+  旧扫描结果（缓存里的 videos）+ 新扫描结果
+  -> 旧路径消失、新路径出现
+  -> 按 avid + size（+ duration）唯一匹配
   -> 唯一匹配：迁移
   -> 多个候选：标记歧义，不迁移，列给用户
   -> 没有匹配：保留旧数据（可能是文件被删）
@@ -498,14 +561,30 @@ video.id = rootId | relativePath | size | mtime
 写入方式：
 
 - 单部：沿用现在的 `migrateVideoDataById` + `saveCurrentPlayerDataStore`；
-- 批量：建议新增服务端原子接口 `POST /api/player-data/migrate-video-ids`，在 SQLite 事务里改所有表；不要用客户端“整份 PUT”去覆盖并发写入（另一个标签页/播放心跳可能同时写）；
-- 迁移失败：文件已经移动的情况下，至少保留旧数据并在任务里标“身份迁移失败”，不要静默丢掉。
+- 批量：新增服务端原子接口 `POST /api/player-data/migrate-video-id`（或 batch），在 SQLite 事务里改所有表；不要用客户端“整份 PUT”去覆盖并发写入（另一个标签页/播放心跳可能同时写）；
+- 任务行本身就是迁移日志：提交前写 `old_path/old_video_id`，organize 后写 `new_path/new_video_id`；应用重启时按未完成的 `organizing/migrating` 行恢复，不要只靠内存；
+- 如果 `GET /api/media/{id}` 仍返回旧路径、但旧路径已不存在：说明文件被移动而索引没更新，退回“外部移动”的 avid+size 匹配，不要直接判失败；
+- 迁移失败：文件已经移动的情况下，至少保留旧数据并在任务里标“身份迁移失败”，提供重试；不要静默丢掉。
 
 ### 6.7 NFO 与图片
 
-**读取**：现有 `parseVideoNfoBytes()` 不变；新增字段只在有明确消费方时加。
+**读取**：现有 `parseVideoNfoBytes()` 不变；新增字段只在有明确消费方时加。`nfoMetadata.status` 直接用来区分“已识别 / 无效 / 过大 / 没有”：
 
-**写入**（仅 P3 应用所有权时需要）：
+```text
+parsed      -> 显示“已刮削”，动作是“重新刮削”
+invalid     -> 显示“NFO 无效”，动作是“重新刮削”，提示会覆盖
+tooLarge    -> 显示“NFO 过大未解析”，动作是“重新刮削”，提示会覆盖
+none        -> 显示“未刮削”，动作是“刮削”
+```
+
+**重刮覆盖**（引擎所有权下由 Amane 写，本应用负责确认）：
+
+- 重新刮削前列出会被覆盖的文件：`<主干>.nfo`、`-poster/-fanart/-thumb`、文件夹级 `poster/thumb/fanart`；
+- 应用内确认，文案包含“元数据会重新抓取、文件可能被 Amane 改名/移动”；
+- 可选“备份当前 NFO/图片到 `.local-web-player-data/metadata-backups/`”（默认开启，保留最近一次），给破坏性操作一个撤销出口；
+- 用户标签/进度/评分不在覆盖范围，始终以本应用数据库为准。
+
+**写入**（仅 P3 应用所有权时需要；引擎所有权下由 Amane 的 `organize` 写）：
 
 - 文件：`<视频主干>.nfo`，UTF-8，`<?xml ...?>`，`<movie>`；
 - 必写：`num`、`title`、`originaltitle`、`releasedate`/`premiered`、`runtime`、`actor/name`、`tag`、`genre`、`studio`、`publisher`、`series`、`poster`、`cover`；
@@ -516,6 +595,7 @@ video.id = rootId | relativePath | size | mtime
 
 **图片**：
 
+- 引擎所有权下由 Amane 的 `organize` 复制/覆盖，本应用只读；重新刮削会替换同名图，确认文案里要说明；
 - 命名：优先 `<视频主干>-poster.jpg` / `-fanart.jpg` / `-thumb.jpg`（与现有识别一致）；
 - 兼容：新增文件夹级 `poster.jpg` / `fanart.jpg` / `thumb.jpg` / `folder.jpg` 的 fallback；
 - 触发条件：没有同名图；且文件夹只有一部影片，或该文件夹内所有影片的 `normalizeAvidKey` 相同（多 CD 同片）；
@@ -533,13 +613,16 @@ config/app.json
     provider: "amane" | "mdcx" | "none",
     enabled: true,
     organizeMode: "provider" | "app",
-    concurrency: 1
+    concurrency: 1,
+    libraries: { "<app mediaRootId>": 1 }
   }
 
 .env.local（只给服务端读，不下发前端）
   AMANE_BASE_URL=http://127.0.0.1:8000
   AMANE_TOKEN=...
 ```
+
+`libraries` 是“应用媒体根 → Amane library id”的映射；保存前必须校验两边路径完全一致（Windows → POSIX、NFC、大小写归一），否则不保存并说明差异。
 
 安全要求：
 
@@ -554,11 +637,11 @@ config/app.json
 
 | 入口 | 行为 |
 | --- | --- |
-| 播放列表卡片菜单 | “刮削元数据”“整理文件”（按当前影片） |
-| 影片信息面板 | 显示“未刮削 / 已刮削 / 缺图片 / 整理失败”，给动作 |
-| 首页「待整理」视图 | 列出没有 NFO 的影片，支持全选/批量刮削 |
-| 后台任务卡 | 每部一行；显示 `done/total`、当前番号、阶段、失败原因、取消/重试 |
-| 命令总线 | `player.metadata.scrape`、`player.metadata.organize`、`player.metadata.retry`；按状态给 `disabledReason` |
+| 播放列表卡片菜单 | 按影片显示“刮削元数据 / 重新刮削”；若该片停在 `deferred`（已刮削待整理），第二项是“立即整理” |
+| 影片信息面板 | 显示 `未刮削 / NFO 无效 / 已刮削 / 已刮削待整理 / 整理失败 / 身份迁移失败`，并给对应动作 |
+| 首页「待整理」视图 | 这是一个**筛选**（缺 NFO/缺图片/整理未完成），不是目录或路径限制；可以跨媒体根多选 |
+| 后台任务卡 | 每部一行；显示 `done/total`、当前番号、阶段（刮削/整理/迁移）、`deferred` 原因、失败原因、取消/重试/立即整理 |
+| 命令总线 | `player.metadata.scrape`、`player.metadata.rescrape`、`player.metadata.organize`、`player.metadata.retry`；按状态给 `disabledReason` |
 
 UI 规则（沿用项目现有约束）：
 
@@ -572,10 +655,10 @@ UI 规则（沿用项目现有约束）：
 
 | 要求 | 做法 |
 | --- | --- |
-| 看得到在动 | `已完成 12/237 · 正在刮削 ABP-123 · 阶段：下载图片`；总工作量未知时显示“已处理 N，当前 …” |
-| 能自己退出 | 取消（provider 的 queued/running）、暂停提交、单条重试、全部重试；命令总线同步注册 |
-| 数字不撒谎 | “成功”只算 NFO+图片真正落盘且整理成功；`冲突` 不算成功；`未找到` 不算失败到要重试整批；失败/成功分开计数 |
-| 异常有出口 | provider 未配置、401、文件不在库、0 结果、图片失败、整理冲突、磁盘满、文件被占用，各有原因和重试/跳过 |
+| 看得到在动 | `已完成 12/237 · 正在刮削 ABP-123 · 阶段：下载图片`；整理阶段显示“正在移动/写 NFO”；总工作量未知时显示“已处理 N，当前 …” |
+| 能自己退出 | 取消刮削（provider 的 queued/running）、取消整理、暂停提交、单条重试、全部重试；命令总线同步注册 |
+| 数字不撒谎 | “刮削成功”只算 Amane 的 scrape 任务成功；“整理成功”单独算；`deferred`（正在播放）不算完成；`冲突` 不算成功；“未找到”不算“已刮削” |
+| 异常有出口 | provider 未配置、401、文件不在库、0 结果、图片失败、整理冲突、目标在媒体库外、身份迁移失败、磁盘满、文件被占用，各有原因和重试/跳过 |
 
 ---
 
@@ -583,13 +666,16 @@ UI 规则（沿用项目现有约束）：
 
 | 风险 | 后果 | 规避 |
 | --- | --- | --- |
-| 双写入者 | 文件被两边搬来搬去、索引错乱 | 明确“引擎所有权”或“应用所有权”，只允许一个移动者 |
-| `video.id` 变化 | 进度/标签/评分/收藏/片段丢失 | 批量迁移 + 服务端原子接口 + 歧义不迁移 |
-| MDCx 默认移动失败项 | 用户以为文件消失 | 关闭 `failed_file_move`，或失败清单里明确路径 |
-| MDCx 50 并发 | 源站封禁、本机卡顿 | 本应用默认 1–2，provider 侧也建议调低 |
+| 双写入者 | 文件被两边搬来搬去、索引错乱 | Amane 是唯一移动者；本应用只做迁移，不移动/不改名 |
+| `video.id` 变化 | 进度/标签/评分/收藏/片段丢失 | 任务记录 old/new；服务端原子迁移；歧义不迁移 |
+| 重新刮削移动已入库影片 | 已积累的标签/进度跟着旧路径变孤儿 | 移动后立刻按 `media_id` 精确迁移；迁移失败保留旧数据并报错 |
+| 当前播放的影片被移动 | Windows 文件占用导致移动失败/播放中断 | 只刮削、不整理，标 `deferred`；切走后再整理 |
+| Amane 模板把文件移出媒体根 | 本应用认不出，等于丢片 | 校验 new path 在旧 root 内；出库则任务失败、不迁移、提示改模板 |
+| 覆盖用户 NFO/图片 | 手工修改丢失 | 重新刮削前应用内确认；可选备份到 `.local-web-player-data/metadata-backups/` |
+| 多库映射不一致 | 找不到 `media_id`，或移到别的库 | 保存映射时校验两边路径完全一致；不按名字猜库 |
+| MDCx 默认移动失败项 | 用户以为文件消失 | 仅在使用 MDCx 源码服务时相关；默认不用它 |
 | 文件夹级图片识别错配 | 多部影片共用一张海报 | 只在单影片或同番号文件夹 fallback |
 | NFO 技术标签污染 | 用户标签候选被 `H264/1080P` 淹没 | 导入候选过滤/分组，保持“用户确认才写入” |
-| 覆盖用户 NFO | 手工修改丢失 | 默认不覆盖；重新刮削先备份；冲突可见 |
 | 外部服务不可达 | 功能像坏了 | 配置页 + 健康检查 + 明确错误；不无限 loading |
 | 源站反爬/改版 | 自研路线频繁失效 | 只做 MVP 源；加超时/重试/缓存；接受维护成本 |
 | GPLv3 | 代码/分发合规 | 只做进程/API 集成，不复制代码；不捆绑二进制 |
@@ -602,14 +688,14 @@ UI 规则（沿用项目现有约束）：
 
 | 阶段 | 内容 | 人日 | 完成条件 |
 | --- | --- | --- | --- |
-| P0 | 产物接管：文件夹级图片 fallback、缺口视图、完成后重扫、NFO 技术标签过滤 | 2–3 | 现有 MDCx 产物 100% 能被识别；缺 NFO/图能筛出来 |
-| P1 | 元数据任务表 + 队列 + 轮询/取消/重试 + 路径对账 + 批量 id 迁移 | 4–6 | 外部移动文件后，标签/进度不丢；任务可取消、可重试 |
-| P2 | Amane 适配器 + 配置页 + 任务卡 + 命令总线 + 测试 | 5–7 | 单部/批量刮削可用；失败原因可读；整理后自动重扫 |
+| P0 | 产物接管：NFO 状态、文件夹级图片 fallback、缺口筛选、NFO 技术标签过滤 | 2–3 | 现有 MDCx 产物 100% 能被识别；缺 NFO/图能筛出来 |
+| P1 | 元数据任务表 + 队列 + 轮询/取消/重试 + 移动后身份对账 + 批量 id 迁移 | 5–7 | 任意影片被 Amane 移动后，标签/进度不丢；任务可取消、可重试 |
+| P2 | Amane 按影片适配：所有媒体根映射、重新刮削、延迟整理、确认/备份、任务卡、命令总线 | 6–8 | 单部/批量刮削与重刮可用；移动后自动迁移；失败原因可读 |
 | P3 | 自有整理器（预览/冲突/撤销）+ 自写 NFO/图片 | 5–7 | 目标路径可预览；可撤销；不覆盖 |
 | P4 | 自研抓取源（JavDB/JavBus 等）+ 代理 HTTP | 15–20 | 无外部服务也能完成主流程；覆盖主流番号 |
 | 备选 | MDCx 源码服务适配（整库） | 3–5 | 仅高级用户；明确不支持单部/取消 |
 
-推荐路径：**P0 → P1 → P2**，合计 **11–16 人日**。  
+推荐路径：**P0 → P1 → P2**，合计 **13–18 人日**。  
 如果 P2 的“安装 Amane”不可接受，再评估 P4；不要先做 P4 再做 P1，否则路径对账会返工。
 
 ---
@@ -618,12 +704,16 @@ UI 规则（沿用项目现有约束）：
 
 ### 9.1 功能
 
+- [ ] 任意媒体根里的任意影片都能触发刮削，不要求在“待整理”目录。
+- [ ] 已识别 NFO 的影片显示“重新刮削”，没有 NFO 的显示“刮削”；两者都能成功。
+- [ ] 重新刮削前有应用内确认，说明会覆盖 NFO/图片并可能移动文件。
 - [ ] 单部影片能触发刮削，成功后同目录出现 `.nfo` 和 `-poster/-fanart/-thumb`（或文件夹级图片）。
-- [ ] 重扫后海报/剧照立即显示，不需要手动刷新页面。
+- [ ] Amane 改名/移动后，本应用能定位新路径，进度、标签、评分、收藏、片段仍跟着影片。
+- [ ] 正在播放的影片只刮削、不整理；切换影片后可以继续整理。
+- [ ] 整理目标跑出媒体根时任务失败并提示，不做身份迁移。
 - [ ] 批量任务显示 `done/total`、当前影片、阶段；可取消、可重试失败项。
-- [ ] 整理/外部移动后，进度、标签、评分、收藏、片段、版本关系仍跟着影片。
 - [ ] 目标路径已存在时报告冲突，不覆盖；失败原因可读。
-- [ ] provider 未配置/401/不可达时有明确文案和配置入口。
+- [ ] provider 未配置/401/不可达/媒体根未映射时有明确文案和配置入口。
 - [ ] 文件夹级 `poster.jpg` 能被识别；多影片文件夹不会错配。
 - [ ] NFO 技术标签不自动进入用户标签；候选仍需用户确认。
 
@@ -639,7 +729,7 @@ UI 规则（沿用项目现有约束）：
 
 - [ ] 纯逻辑（路径归一、avid 匹配、模板、冲突、迁移计划）有单测。
 - [ ] provider 适配器用夹具测试，不依赖实时网络。
-- [ ] 文件移动失败可回滚到“未移动”状态，不留半成品。
+- [ ] 整理失败/冲突时文件留在原路径，任务可重试，不留半移动状态。
 - [ ] 不把 token/完整路径写日志；前端不出现 `/api/` 字面量（按项目现有约定）。
 
 ---
@@ -650,35 +740,37 @@ UI 规则（沿用项目现有约束）：
 
 | 问题 | 建议 | 理由 |
 | --- | --- | --- |
-| 引擎 | **Amane**，v1 只接它；MDCx 源码服务仅高级用户备选；自研暂缓 | 5–7 天可交付；抓取/源站维护交给活跃项目；你的 MDCx 配置有 18 个源、DMM 浏览器、翻译和水印，自研对齐成本过高 |
-| 整理所有权 | **引擎所有权**，但只限“待整理”的新文件；本应用做最小对账；P3 再收归自有 | 待整理文件没有本应用历史数据，移动不会丢进度/标签；Amane 已处理冲突、字幕、链接、模板；应用自有整理器要多 5–7 天 |
-| 范围 | **只做 `E:\学习资料\待整理`**；视频 + 同目录字幕 + 附属文件一起移动；目标 `{actor}/{number}`；不碰其他媒体库 | 237 部 backlog 是当前痛点；爆炸半径最小；短路径避免 Windows MAX_PATH；现有演员目录已基本齐全，不需要重排 |
+| 引擎 | **Amane**，所有媒体根按影片接；MDCx 源码服务仅高级用户备选；自研暂缓 | 抓取/源站维护交给活跃项目；你的 MDCx 配置有 18 个源、DMM 浏览器、翻译和水印，自研对齐成本过高 |
+| 整理 | **Amane 执行 `organize`**；本应用显式提交（`auto_organize=false`），当前播放的影片延迟整理 | 满足“交给 Amane 改名/移动”，同时避免播放中文件被占用；移动后必须按 `media_id` 迁移 |
+| 范围 | **所有已映射的媒体根、任意影片**；有 NFO 的“重新刮削”，没有的“刮削”；不做目录限制 | 以影片为单位；只要目标仍在同一个媒体根内，移动后都能识别 |
 
 **v1 具体配置（Amane）**：
 
-- 库根：`E:\学习资料`（最终根，不是 `待整理`；否则整理后文件会移出库）；
-- `automation = none`（先关闭自动监听/自动刮削，避免一加库就把 237 部全排上）；
-- `auto_organize = true`、`write_nfo = true`、`move_mode = move`、不建链接；
-- 首次只索引 `待整理`：`refresh` 任务的 `path` 指向 `E:\学习资料\待整理`，不要全库扫 2 万文件；
-- 模板先用短路径：视频 `{actor}/{number}[-CD{cd?}][-{sub?}].{ext}`；NFO `{link_dir}/{video_name}.nfo`；图片建议 `{link_dir}/{video_name}-poster.jpg` 等（与本应用现有识别一致），同时 P0 补文件夹级 fallback；
-- 试跑顺序：复制 3–5 部（普通/FC2/分集/已有 NFO）到临时目录 → 20 部混合样本 → 再跑 237 部；确认命中率、路径、NFO、图片、冲突后再批量。
+- **每个应用媒体根对应一个 Amane 库，两边路径必须完全一致**；不要用父目录/子目录代替，否则“移动后仍在媒体库内”不成立；
+- `automation = none`（先关闭自动监听/自动刮削，所有任务由本应用发起）；
+- `auto_organize = false`；本应用在 scrape 成功后显式提交 `organize`，正在播放的影片先停在 `deferred`；
+- `write_nfo = true`、`move_mode = move`、不建链接；
+- 首次索引可以按需：先 `refresh` 影片所在目录，命中后直接 scrape；也可以后台整库扫一次；
+- 模板先用短路径并**拿一部已整理的影片试跑**：视频 `{actor}/{number}[-CD{cd?}][-{sub?}][-{def?}].{ext}`、NFO `{link_dir}/{video_name}.nfo`、图片 `{link_dir}/{video_name}-poster.jpg` 等；如果试跑会把现有 `actor/number title` 结构改成别的样子，先改模板再批量；
+- 试跑必须覆盖带版本标记的样本：`-C`（中字）、`-U`（无码/破解）、`4K/1080p`、分集；模板里保留 `{sub?}`、`{def?}`、`{mosaic?}` 等占位符，避免重刮后文件名丢掉这些标记；
+- 试跑 20 部混合样本：5 部已刮削/已整理、5 部无 NFO、FC2/分集/长标题各若干，验证重新刮削、移动、标签/进度迁移、当前播放延迟整理；
+- 重新刮削前应用内确认，可选备份现有 NFO/图片。
 
 **为什么不是另外两条**：
 
 - **MDCx 源码服务**：能力上限是“整库开始按钮”，没有单部/取消/结构化失败，且已停止维护；
 - **自研**：15–20 人日只是“能跑”，还要长期追源站改版/反爬；你的 MDCx 配置里 DMM 浏览器、翻译、水印这些都要重做，v1 不值得。
 
-**这个建议下的工期**：P0（2–3）+ P2（5–7）+ 最小对账（1–2）≈ **8–12 人日**；完整 P1 对账留到扩到其他库时再做。
+**这个建议下的工期**：P0（2–3）+ P1（5–7）+ P2（6–8）≈ **13–18 人日**。
 
-1. **引擎选择**：接受安装 Amane 作为外部刮削服务，还是必须“零外部依赖”（走自研，工期约翻倍）？
-2. **整理所有权**：接受 Amane 直接移动/改名（无预览/撤销），还是必须在本应用里预览并确认后再移动？
-3. **范围**：只处理 `E:\学习资料\待整理`，还是所有媒体库？是否允许跨盘移动？
-4. **整理动作**：只改名、只移动附属文件、还是视频+附属文件一起移动到 `演员/番号 标题/`？
-5. **NFO/图片覆盖**：已有 NFO/图片是否允许覆盖？是否需要 `.bak`？
-6. **产物范围**：`poster/thumb/fanart/extrafanart/trailer` 哪些必须有？是否需要保留 MDCx 的水印/中字角标？
-7. **失败策略**：失败文件留在原地，还是移到 `failed/`？是否需要在应用里直接看到 `failed/` 清单？
-8. **优先级**：先做单部、批量，还是“待整理全量”？
-9. **合规**：只自己用，还是未来分发？这决定能否内置公共站抓取器。
+1. **重新刮削覆盖**：默认备份现有 NFO/图片吗？备份保留最近一次还是 N 次？
+2. **当前播放的影片**：接受“只刮削、延迟整理”（推荐），还是直接禁止对正在播放的影片刮削？
+3. **整理模板**：保持现有 `actor/number title` 结构，还是接受 Amane 默认的 `studio/number`？这决定重新刮削会不会大范围改目录。
+4. **图片命名**：继续用 `番号-poster.jpg`，还是接受文件夹级 `poster.jpg`？两者可以都支持。
+5. **批量上限**：一次最多选多少部？是否允许“按当前筛选全选”（可能上千部）？
+6. **迁移歧义**：同一番号+同一大小出现多个候选时，宁可不迁移并报错，还是让用户手动指定？
+7. **失败策略**：Amane 不会像 MDCx 那样把失败项移进 `failed/`；需要在应用里单独筛出“刮削失败/整理失败”吗？
+8. **合规**：只自己用，还是未来分发？这决定能否内置公共站抓取器。
 
 ---
 
@@ -730,7 +822,22 @@ POST /api/tasks
 Authorization: Bearer <token>
 Content-Type: application/json
 
-{"type":"scrape","media_id":123,"use_cache":[]}
+{"type":"refresh","library_id":1,"path":"E:/学习资料/某目录","scan":["add"],"scrape":[]}
+
+POST /api/tasks
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"type":"scrape","media_id":123,"number":"ABP-123","use_cache":[]}
+
+POST /api/tasks
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"type":"organize","library_id":1,"media_file_ids":[123]}
+
+GET /api/media/123
+Authorization: Bearer <token>
 
 POST /api/tasks/batch
 Authorization: Bearer <token>
