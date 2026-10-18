@@ -11,6 +11,7 @@ import { RatingChip, TagChips } from "./MetadataChips";
 import { readActorCover } from "./playerStorage";
 import type { ActorProfileStore, VideoCommentStore, VideoItem, VideoRatingStore, VideoStatsStore, VideoTagStore } from "./playerTypes";
 import { createVideoStatsKey } from "./playerUiState";
+import { refreshThumbnailVariant } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 
 const defaultActorPageSize = 12;
@@ -287,6 +288,10 @@ export function ActorDashboardSection({
     }
   }, [actorPageSize]);
   useEffect(() => setVisibleActorVideoCount(actorVideoPageSize), [selected?.actor.id]);
+  useEffect(() => {
+    // 待归档卡片比播放列表大得多，进入时强刷一次，避免复用到播放列表遗留的低清 blob。
+    if (showUnresolved) refreshThumbnailVariant();
+  }, [showUnresolved]);
   useEffect(() => setOnlyUnwatched(false), [selected?.actor.id]);
   useEffect(() => setActiveTag(null), [selected?.actor.id]);
   useEffect(() => setPendingCoverRemovalActorId(null), [selected?.actor.id]);

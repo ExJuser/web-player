@@ -407,15 +407,20 @@ export function setThumbnailLibraryId(nextLibraryId: string | null) {
 export function setThumbnailVariant(nextVariant: ThumbnailVariant) {
   if (variant === nextVariant) return;
   variant = nextVariant;
-  // 尺寸口径变了：上一轮按另一种尺寸生成/失败过的项都要重取。
-  // 只清 failed 不够——播放列表先出过 320×180，切到演员/首页后 store 里仍是那张低清图，
-  // 组件会一直复用它，看起来就像整张图“自带马赛克”。ready 记录带 variant 才能只重取不对的那批。
+  refreshThumbnailVariant();
+}
+
+/**
+ * 强制按当前 variant 重新取图。
+ *
+ * 只靠 `setThumbnailVariant` 不够：HMR 或同一视图内从播放列表切过来时，store 里可能还留着
+ * 上一张低清 blob，而 variant 值没变，卡片就会一直复用那张图（演员待归档的大图尤其明显）。
+ */
+export function refreshThumbnailVariant() {
   thumbnailDemand.list().forEach((video) => {
     failures.delete(video.id);
     imageErrorCounts.delete(video.id);
-    const loadedVariant = readyVariantByVideoId.get(video.id);
     readyVariantByVideoId.delete(video.id);
-    if (loadedVariant === nextVariant) return;
     playlistThumbnailStore.setMany([{ videoId: video.id, status: "idle" }]);
   });
   updateProgress();
