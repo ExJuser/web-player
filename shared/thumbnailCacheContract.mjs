@@ -10,7 +10,9 @@ import { fnv1aBase36 } from "./hashUtils.mjs";
 
 export const thumbnailCacheVersions = {
   standard: "v4",
-  playlist: "v3-list1",
+  // v4-list2：播放列表目标尺寸从历史上的 240×135 统一到 320×180 后，
+  // 旧缓存仍会被当成可用图；演员/首页卡片放大时会明显发糊。
+  playlist: "v4-list2",
   resume: "resume1",
 };
 

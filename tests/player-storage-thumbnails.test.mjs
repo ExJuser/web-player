@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { importTsModule } from "./importTsModule.mjs";
+import { thumbnailCacheVersions } from "../shared/thumbnailCacheContract.mjs";
 
 const storage = await importTsModule(new URL("../src/playerStorage.ts", import.meta.url));
+const playlistVersionPattern = thumbnailCacheVersions.playlist.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 test("cached thumbnails use one GET and return an object URL", async () => {
   const originalFetch = globalThis.fetch;
@@ -65,7 +67,7 @@ test("playlist thumbnails use an isolated cache id without legacy fallback", asy
 
     assert.equal(thumbnailUrl, null);
     assert.equal(requests.length, 1);
-    assert.match(requests[0].url, /\.v3-list1\./u);
+    assert.match(requests[0].url, new RegExp(`\\.${playlistVersionPattern}\\.`, "u"));
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -109,7 +111,7 @@ test("playlist thumbnail generation uses a separate cache id and variant", async
 
     assert.notEqual(playlistUrl, standardUrl);
     assert.deepEqual(JSON.parse(requests[1].init.body), { rootId: "root", relativePath: "video.mp4", variant: "playlist" });
-    assert.match(playlistUrl, /\.v3-list1\./u);
+    assert.match(playlistUrl, new RegExp(`\\.${playlistVersionPattern}\\.`, "u"));
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -153,7 +155,7 @@ test("playlist slot can hold a standard-size server image as a fallback", async 
     );
 
     // 缓存槽位仍是播放列表口径，服务端按标准尺寸生成：body 里不带 variant。
-    assert.match(thumbnailUrl, /\.v3-list1\./u);
+    assert.match(thumbnailUrl, new RegExp(`\\.${playlistVersionPattern}\\.`, "u"));
     assert.deepEqual(JSON.parse(request.init.body), { rootId: "root", relativePath: "video.mp4" });
   } finally {
     globalThis.fetch = originalFetch;
@@ -197,7 +199,7 @@ test("thumbnail slot id is stable and variant-scoped", () => {
   const playlist = storage.createThumbnailSlotId("global", "root|video.mp4|100|200", "playlist");
 
   assert.match(standard, /^global\.v4\./u);
-  assert.match(playlist, /^global\.v3-list1\./u);
+  assert.match(playlist, new RegExp(`^global\\.${playlistVersionPattern}\\.`, "u"));
   assert.notEqual(standard, playlist);
   assert.equal(
     standard,

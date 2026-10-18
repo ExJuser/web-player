@@ -68,6 +68,8 @@ const progressListeners = new Set<() => void>();
 const inFlight = new Map<string, AbortController>();
 const failures = new Map<string, FailureState>();
 const imageErrorCounts = new Map<string, number>();
+/** 每张 ready 图是按哪个 variant 生成的；切视图时据此只重取尺寸不对的那批。 */
+const readyVariantByVideoId = new Map<string, ThumbnailVariant>();
 // 旧版服务端没有 /thumbnails/query：命中 404 后 60s 内退回逐张缓存/生成，
 // 让客户端在服务端热加载完成前也能出图。
 let legacyThumbnailModeUntil = 0;
@@ -156,6 +158,7 @@ function endJob(videoId: string, controller: AbortController) {
 
 function applyReady(video: VideoItem, loaded: { thumbnailUrl: string; metadata?: VideoMetadata }) {
   failures.delete(video.id);
+  readyVariantByVideoId.set(video.id, variant);
   playlistThumbnailStore.setMany([{ videoId: video.id, status: "ready", url: loaded.thumbnailUrl }]);
   try {
     if (loaded.metadata) metadataHandler?.(video.id, loaded.metadata);
@@ -383,6 +386,7 @@ function resetSchedulerState() {
   inFlight.clear();
   failures.clear();
   imageErrorCounts.clear();
+  readyVariantByVideoId.clear();
   clearTimer(kickTimer);
   kickTimer = null;
   clearTimer(retryTimer);
@@ -403,12 +407,15 @@ export function setThumbnailLibraryId(nextLibraryId: string | null) {
 export function setThumbnailVariant(nextVariant: ThumbnailVariant) {
   if (variant === nextVariant) return;
   variant = nextVariant;
-  // 尺寸口径变了：上一轮按另一种尺寸失败过的项值得再试一次
-  // （例如服务端旧代码只坏在播放列表尺寸，换到首页标准尺寸本可成功）。
+  // 尺寸口径变了：上一轮按另一种尺寸生成/失败过的项都要重取。
+  // 只清 failed 不够——播放列表先出过 320×180，切到演员/首页后 store 里仍是那张低清图，
+  // 组件会一直复用它，看起来就像整张图“自带马赛克”。ready 记录带 variant 才能只重取不对的那批。
   thumbnailDemand.list().forEach((video) => {
-    if (playlistThumbnailStore.get(video.id)?.status !== "failed") return;
     failures.delete(video.id);
     imageErrorCounts.delete(video.id);
+    const loadedVariant = readyVariantByVideoId.get(video.id);
+    readyVariantByVideoId.delete(video.id);
+    if (loadedVariant === nextVariant) return;
     playlistThumbnailStore.setMany([{ videoId: video.id, status: "idle" }]);
   });
   updateProgress();

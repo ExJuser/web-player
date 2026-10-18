@@ -9321,6 +9321,7 @@ export default function App() {
                     onSelectActor={selectActorFromActorView}
                     onOpenVideo={openVideoFromHome}
                     onEditVideoActors={(video) => setActorEditVideoId(video.id)}
+                    onScrapeVideoMetadata={openMetadataScrapeDialog}
                     onThumbnailError={markVideoThumbnailFailed}
                     onSetActorCover={(actorId, video) => void saveActorCoverFromVideo(actorId, video)}
                     onUploadActorCover={(actorId, file) => void saveUploadedActorCover(actorId, file)}

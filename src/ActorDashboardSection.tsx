@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, Rocket, Search, Shuffle, Upload, UserRound, X } from "lucide-react";
+import { ArrowLeft, Check, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, Rocket, Search, Shuffle, Sparkles, Upload, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { filterAndSortActors, selectActorCoverVideo, sortActorVideos, type ActorSort, type ActorVideoSort } from "./actorDiscovery";
@@ -84,6 +84,7 @@ type ActorDashboardSectionProps = {
   onSelectActor: (actorId: string | null) => void;
   onOpenVideo: (video: VideoItem) => void;
   onEditVideoActors: (video: VideoItem) => void;
+  onScrapeVideoMetadata?: (video: VideoItem) => void;
   onThumbnailError: (videoId: string) => void;
   libraryId: string | null;
   actorCoverVersions: Record<string, number>;
@@ -192,6 +193,7 @@ export function ActorDashboardSection({
   onSelectActor,
   onOpenVideo,
   onEditVideoActors,
+  onScrapeVideoMetadata,
   onThumbnailError,
   libraryId,
   actorCoverVersions,
@@ -625,7 +627,7 @@ export function ActorDashboardSection({
                   </span>
                 </span>
               </button>
-              <div><span className="actor-source">待归档</span><button className="primary-button actor-correction-button" type="button" onClick={() => onEditVideoActors(video)}><Pencil size={13} /> 指定演员</button></div>
+              <div><span className="actor-source">待归档</span><span className="actor-video-actions">{onScrapeVideoMetadata ? <button className="secondary-button actor-correction-button" type="button" onClick={() => onScrapeVideoMetadata(video)}><Sparkles size={13} /> 刮削元数据</button> : null}<button className="primary-button actor-correction-button" type="button" onClick={() => onEditVideoActors(video)}><Pencil size={13} /> 指定演员</button></span></div>
             </article>;
           })}
         </div>
