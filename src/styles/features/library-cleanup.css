@@ -1288,10 +1288,6 @@
   line-height: 1.5;
 }
 
-.library-cleanup-confirm-head {
-  white-space: nowrap;
-}
-
 .library-cleanup-confirm-note {
   color: var(--color-text-muted);
 }

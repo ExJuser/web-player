@@ -52,10 +52,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.explore-content .special-tag-groups {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .special-view-switch {
   --special-view-switch-border: color-mix(in srgb, var(--color-border-subtle) 80%, transparent);
   --special-view-switch-background: color-mix(in srgb, var(--color-canvas) 78%, transparent);
@@ -87,7 +83,6 @@
   background: var(--special-view-switch-active-background);
 }
 
-
 @media (max-width: 980px) {
   .explore-dashboard,
   .explore-content {
@@ -103,8 +98,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .explore-content .special-insight-list,
-  .explore-content .special-tag-groups {
+  .explore-content .special-insight-list {
     grid-template-columns: 1fr;
   }
 }

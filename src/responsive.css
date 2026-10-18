@@ -384,17 +384,6 @@ button,
     width: min(164px, calc(100vw - 32px));
   }
 
-  .timeline-edit-menu {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: center;
-  }
-
-  .timeline-edit-menu-button {
-    min-width: 44px;
-    height: 44px;
-  }
-
   .timeline-segment-popover {
     left: 50%;
     width: min(260px, calc(100vw - 32px));
@@ -667,10 +656,8 @@ button,
 
   .player-frame.fullscreen .control-secondary-strip,
   .player-frame.fullscreen .control-row > .special-stats-control,
-  .player-frame.fullscreen .timeline-edit-menu,
   .app-shell.cinema-mode .control-secondary-strip,
-  .app-shell.cinema-mode .control-row > .special-stats-control,
-  .app-shell.cinema-mode .timeline-edit-menu {
+  .app-shell.cinema-mode .control-row > .special-stats-control {
     display: none;
   }
 }

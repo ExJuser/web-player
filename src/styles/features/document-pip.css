@@ -43,18 +43,6 @@
   user-select: none;
 }
 
-.document-pip-badge {
-  flex: none;
-  padding: 2px var(--space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-2);
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  line-height: 1.6;
-  white-space: nowrap;
-}
-
 .document-pip-media {
   position: relative;
   display: flex;
