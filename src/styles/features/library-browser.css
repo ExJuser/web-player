@@ -506,12 +506,32 @@
   z-index: 2;
   right: 6px;
   bottom: 6px;
-  padding: 1px 5px;
+  padding: 2px 6px;
   border-radius: var(--radius-compact);
   background: var(--color-media-scrim);
   color: var(--color-on-media);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-card-release {
+  position: absolute;
+  z-index: 2;
+  bottom: 6px;
+  left: 6px;
+  max-width: calc(100% - 70px);
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: var(--radius-compact);
+  background: var(--color-media-scrim);
+  color: var(--color-on-media);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 

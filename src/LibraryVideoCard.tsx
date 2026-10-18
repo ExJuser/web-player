@@ -7,6 +7,7 @@ import { TagChips } from "./MetadataChips";
 import type { MetadataTaskBadge } from "./metadataScrapeClient";
 import { formatTime } from "./playerFormatUtils";
 import type { HomeVideoCard, VideoItem } from "./playerTypes";
+import { formatNfoReleaseDate } from "./playerUiState";
 import { retryThumbnail } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 import { extractFilenameAvid } from "./videoAvidCore.mjs";
@@ -73,6 +74,7 @@ export const LibraryVideoCard = memo(function LibraryVideoCard({
   const actorLabel = (card.actorTags ?? []).slice(0, 2).join(" / ");
   const metaLine = [avid, actorLabel].filter(Boolean).join(" · ") || card.mediaRootLabel || card.seriesTitle || "";
   const duration = video.duration || card.progress?.duration || 0;
+  const releaseDate = formatNfoReleaseDate(video.nfoMetadata?.releaseDate);
   const progressPercent = Number.isFinite(card.progressPercent) ? Math.max(0, Math.min(100, card.progressPercent)) : 0;
   const scrapeState = getLibraryScrapeState(video);
   const scrapeBadge = metadataTaskBadge
@@ -120,6 +122,9 @@ export const LibraryVideoCard = memo(function LibraryVideoCard({
             <span className="library-card-image-warning" title={thumbnail.reason ?? "缩略图生成失败"}>
               <AlertTriangle size={13} aria-hidden="true" />
             </span>
+          ) : null}
+          {releaseDate ? (
+            <span className="library-card-release" title={`发行日期 ${releaseDate}`}>{releaseDate}</span>
           ) : null}
           {duration ? <span className="library-card-duration">{formatTime(duration)}</span> : null}
           {progressPercent > 0 ? (
