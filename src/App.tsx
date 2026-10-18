@@ -77,6 +77,8 @@ import { usePlayerVolumeController } from "./usePlayerVolumeController";
 import { setNormalizedMediaVolume } from "./audioNormalization";
 import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { useObjectUrlStore } from "./useObjectUrlStore";
+import { MetadataScrapeDialog } from "./MetadataScrapeDialog";
+import { useMetadataScrapeController } from "./useMetadataScrapeController";
 import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
 import { shouldRunShortcutAction } from "./shortcutActionPolicy";
@@ -1153,6 +1155,8 @@ export default function App() {
   const [videoRenameValue, setVideoRenameValue] = useState("");
   const [videoRenameError, setVideoRenameError] = useState("");
   const [isVideoRenamePending, setIsVideoRenamePending] = useState(false);
+  const [metadataScrapeCandidate, setMetadataScrapeCandidate] = useState<VideoItem | null>(null);
+  const [metadataScrapeError, setMetadataScrapeError] = useState("");
   const pendingRenamedVideoRef = useRef<{ rootId: string; relativePath: string } | null>(null);
   const preservedPlaylistPageRef = useRef<number | null>(null);
   const searchReturnSnapshotRef = useRef<{ page: number; scrollTop: number } | null>(null);
@@ -4126,6 +4130,38 @@ export default function App() {
       endMediaScan();
     }
   }, [applyPlayerDataStore, importLegacyStoreForScannedRoot]);
+
+  const metadataScrape = useMetadataScrapeController({
+    currentVideoId,
+    notify: (text, tone) => notify(text, tone === "progress" ? "info" : tone),
+    onTaskSettled: (task) => {
+      if (task.state === "done") {
+        void loadGlobalMediaLibrary();
+      }
+    },
+  });
+
+  const openMetadataScrapeDialog = useCallback((video: VideoItem) => {
+    setMetadataScrapeError("");
+    setMetadataScrapeCandidate(video);
+  }, []);
+
+  const closeMetadataScrapeDialog = useCallback(() => {
+    if (metadataScrape.isStarting) return;
+    setMetadataScrapeCandidate(null);
+    setMetadataScrapeError("");
+  }, [metadataScrape.isStarting]);
+
+  const confirmMetadataScrape = useCallback(async () => {
+    if (!metadataScrapeCandidate) return;
+    setMetadataScrapeError("");
+    try {
+      await metadataScrape.startTask(metadataScrapeCandidate);
+      setMetadataScrapeCandidate(null);
+    } catch (error) {
+      setMetadataScrapeError(error instanceof Error ? error.message : "启动刮削失败。");
+    }
+  }, [metadataScrape, metadataScrapeCandidate]);
 
   /**
    * 下载完成：先强制刷新媒体库，再把"刚消失的下载条目"映射成刷新后的影片。
@@ -8657,6 +8693,8 @@ export default function App() {
     openCurrentVideoActorList,
     openCurrentVideoActorArchive,
     requestRenameCurrentVideo: () => { if (currentVideo) requestRenameVideo(currentVideo); },
+    requestScrapeCurrentVideo: () => { if (currentVideo) openMetadataScrapeDialog(currentVideo); },
+    isMetadataScrapeConfigured: metadataScrape.providerStatus.configured,
     requestDeleteCurrentVideo: () => { if (currentVideo) requestDeleteVideo(currentVideo); },
     chooseSubtitleFile,
     probeEmbeddedSubtitles: () => { void probeEmbeddedSubtitles(); },
@@ -9728,6 +9766,7 @@ export default function App() {
           }}
           onDeleteVideo={requestDeleteVideo}
           onRenameVideo={requestRenameVideo}
+          onScrapeVideoMetadata={openMetadataScrapeDialog}
           onMarkVideoVersion={markVideoVersion}
           onFavoriteToggle={toggleFavorite}
           onSetCompleted={setVideoCompleted}
@@ -9917,6 +9956,20 @@ export default function App() {
         setVideoRenameError("");
       }}
       onConfirm={() => void confirmRenameVideo()}
+    />
+    <MetadataScrapeDialog
+      isOpen={Boolean(metadataScrapeCandidate)}
+      videoName={metadataScrapeCandidate?.name ?? ""}
+      isRescrape={Boolean(metadataScrapeCandidate?.nfoMetadata?.status === "parsed"
+        || metadataScrapeCandidate?.nfoMetadata?.status === "invalid"
+        || metadataScrapeCandidate?.nfoMetadata?.status === "tooLarge")}
+      nfoStatus={metadataScrapeCandidate?.nfoMetadata?.status ?? "none"}
+      providerConfigured={metadataScrape.providerStatus.configured}
+      providerBaseUrl={metadataScrape.providerStatus.baseUrl}
+      isPending={metadataScrape.isStarting}
+      error={metadataScrapeError || metadataScrape.error}
+      onClose={closeMetadataScrapeDialog}
+      onConfirm={() => void confirmMetadataScrape()}
     />
     <DeleteConfirmDialog
       isOpen={Boolean(photoMediaRootRemoveCandidate)}

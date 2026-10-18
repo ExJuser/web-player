@@ -48,6 +48,8 @@ type PlaylistVideoListProps = {
   onRevealInFolder: (video: VideoItem) => void;
   onDelete: (video: VideoItem) => void;
   onRename: (video: VideoItem) => void;
+  onScrapeMetadata?: (video: VideoItem) => void;
+  metadataScrapeDisabledReason?: string;
   onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onClearSearch: () => void;
   onFavoriteToggle: (video: VideoItem) => void;
@@ -90,6 +92,8 @@ export function PlaylistVideoList({
   onRevealInFolder,
   onDelete,
   onRename,
+  onScrapeMetadata,
+  metadataScrapeDisabledReason,
   onMarkVersion,
   onClearSearch,
   onFavoriteToggle,
@@ -193,6 +197,8 @@ export function PlaylistVideoList({
             onRevealInFolder={onRevealInFolder}
             onDelete={onDelete}
             onRename={onRename}
+            onScrapeMetadata={onScrapeMetadata}
+            metadataScrapeDisabledReason={metadataScrapeDisabledReason}
             onMarkVersion={onMarkVersion}
             onFavoriteToggle={onFavoriteToggle}
             onSetCompleted={onSetCompleted}

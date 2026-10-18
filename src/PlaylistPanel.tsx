@@ -121,6 +121,8 @@ type PlaylistPanelProps = {
   onRevealInFolder: (video: VideoItem) => void;
   onDeleteVideo: (video: VideoItem) => void;
   onRenameVideo: (video: VideoItem) => void;
+  onScrapeVideoMetadata?: (video: VideoItem) => void;
+  metadataScrapeDisabledReason?: string;
   onMarkVideoVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onSetCompleted: (video: VideoItem, completed: boolean) => void;
@@ -231,6 +233,8 @@ export function PlaylistPanel({
   onRevealInFolder,
   onDeleteVideo,
   onRenameVideo,
+  onScrapeVideoMetadata,
+  metadataScrapeDisabledReason,
   onMarkVideoVersion,
   onFavoriteToggle,
   onSetCompleted,
@@ -391,6 +395,8 @@ export function PlaylistPanel({
         onRevealInFolder={onRevealInFolder}
         onDelete={onDeleteVideo}
         onRename={onRenameVideo}
+        onScrapeMetadata={onScrapeVideoMetadata}
+        metadataScrapeDisabledReason={metadataScrapeDisabledReason}
         onMarkVersion={onMarkVideoVersion}
         onFavoriteToggle={onFavoriteToggle}
         onSetCompleted={onSetCompleted}

@@ -199,6 +199,8 @@ export type CommandRegistryContext = {
   openCurrentVideoActorArchive: () => void;
   requestRenameCurrentVideo: () => void;
   requestDeleteCurrentVideo: () => void;
+  requestScrapeCurrentVideo?: () => void;
+  isMetadataScrapeConfigured?: boolean;
   chooseSubtitleFile: () => void;
   probeEmbeddedSubtitles: () => void;
   openAiSubtitlePanel: () => void;
@@ -692,6 +694,20 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => context.revealCurrentVideoInFolder(),
   });
   add({ id: "player.rename", title: "重命名当前影片", group: "整理", keywords: ["rename", "chongmingming"], disabledReason: videoDisabled, run: () => context.requestRenameCurrentVideo() });
+  add({
+    id: "player.metadata.scrape",
+    title: "刮削当前影片元数据",
+    group: "整理",
+    keywords: ["scrape", "metadata", "nfo", "guaxiao", "yuanshuju"],
+    hint: context.currentVideoLabel || undefined,
+    disabledReason: videoDisabled
+      ?? (!context.requestScrapeCurrentVideo
+        ? "当前版本不支持刮削入口"
+        : context.isMetadataScrapeConfigured === false
+          ? "尚未配置 Amane 刮削服务"
+          : undefined),
+    run: () => context.requestScrapeCurrentVideo?.(),
+  });
   add({ id: "player.delete", title: "删除当前影片", group: "整理", keywords: ["delete", "shanchu"], disabledReason: videoDisabled, run: () => context.requestDeleteCurrentVideo() });
   add({
     id: "player.highlight.mark",

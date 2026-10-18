@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, ChevronDown, FilePenLine, Film, FolderOpen, Heart, Layers, MoreHorizontal, Play, RotateCcw, Scissors, Trash2, Wrench } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, FilePenLine, Film, FolderOpen, Heart, Layers, MoreHorizontal, Play, RotateCcw, Scissors, Sparkles, Trash2, Wrench } from "lucide-react";
 import { memo, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type SyntheticEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
@@ -33,6 +33,8 @@ type PlaylistItemCardProps = {
   onRevealInFolder: (video: VideoItem) => void;
   onDelete: (video: VideoItem) => void;
   onRename: (video: VideoItem) => void;
+  onScrapeMetadata?: (video: VideoItem) => void;
+  metadataScrapeDisabledReason?: string;
   onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onSetCompleted: (video: VideoItem, completed: boolean) => void;
@@ -90,6 +92,8 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   onRevealInFolder,
   onDelete,
   onRename,
+  onScrapeMetadata,
+  metadataScrapeDisabledReason,
   onMarkVersion,
   onFavoriteToggle,
   onSetCompleted,
@@ -251,6 +255,17 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
                 </div>
               ) : null}
               <button type="button" onClick={() => onRename(video)}><FilePenLine size={15} />重命名影片</button>
+              {onScrapeMetadata ? (
+                <button
+                  type="button"
+                  onClick={() => onScrapeMetadata(video)}
+                  disabled={Boolean(metadataScrapeDisabledReason)}
+                  title={metadataScrapeDisabledReason || (video.nfoMetadata?.status === "parsed" ? "重新抓取并覆盖同目录 NFO/图片" : "为这部影片抓取 NFO、海报和剧照")}
+                >
+                  <Sparkles size={15} />
+                  {video.nfoMetadata?.status === "parsed" ? "重新刮削元数据" : "刮削元数据"}
+                </button>
+              ) : null}
             </div>
             <div className="episode-action-group" aria-label="影片版本标记">
               <details className="episode-version-menu" onToggle={handleVersionMenuToggle}>
