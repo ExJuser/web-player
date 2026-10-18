@@ -1,4 +1,4 @@
-import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Radio, UserRound, Users } from "lucide-react";
+import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, Radio, UserRound, Users } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
@@ -46,12 +46,13 @@ export type PlayerTopBarSearchProps = {
   onOpenActor?: (actorId: string) => void;
 };
 
-/** 视图切换与预加载的 7 个回调：原先平铺在 props 里，调用点要铺 7 行。 */
+/** 视图切换与预加载的 8 个回调：原先平铺在 props 里，调用点要铺 8 行。 */
 export type PlayerTopBarNavigationProps = {
   onShowExplore: () => void;
   onShowFeed: () => void;
   onShowIdle: () => void;
   onShowHome: () => void;
+  onShowLibrary: () => void;
   onShowPhotoAlbums: () => void;
   onPreloadExplore?: () => void;
   onPreloadPhotoAlbums?: () => void;
@@ -92,6 +93,7 @@ type PlayerTopBarProps = {
   isExploreViewVisible: boolean;
   backgroundTasks: BackgroundTasksCardProps;
   isHomeViewVisible: boolean;
+  isLibraryViewVisible: boolean;
   isNonPlayerViewVisible: boolean;
   isPrivacyMode: boolean;
   isScanning: boolean;
@@ -124,6 +126,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     isExploreViewVisible,
     backgroundTasks,
     isHomeViewVisible,
+    isLibraryViewVisible,
     isNonPlayerViewVisible,
     isPrivacyMode,
     isScanning,
@@ -171,12 +174,13 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     actorMatch: videoSearchActorMatch,
     onOpenActor: onOpenVideoSearchActor,
   } = search;
-  // 同上：导航相关的 7 个回调解构回原名，组件内部引用不动。
+  // 同上：导航相关的 8 个回调解构回原名，组件内部引用不动。
   const {
     onShowExplore,
     onShowFeed,
     onShowIdle,
     onShowHome,
+    onShowLibrary,
     onShowPhotoAlbums,
     onPreloadExplore,
     onPreloadPhotoAlbums,
@@ -198,6 +202,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   // 视图入口收成一个下拉：每个入口的显示条件、预加载与原来逐个按钮时完全一致，
   // 新增入口只加一条菜单项，左上角宽度不再随入口数量增长。
   const modeMenuItems: { id: string; label: string; icon: ReactNode; available: boolean; run: () => void; preload?: () => void }[] = [
+    { id: "library", label: "片库", icon: <Library size={17} />, available: true, run: onShowLibrary },
     { id: "explore", label: "探索", icon: <Compass size={17} />, available: canShowExplore, run: onShowExplore, preload: onPreloadExplore },
     { id: "feed", label: "刷片", icon: <Clapperboard size={17} />, available: Boolean(videoCount), run: onShowFeed },
     { id: "photos", label: "看图", icon: <Images size={17} />, available: true, run: onShowPhotoAlbums, preload: onPreloadPhotoAlbums },
@@ -266,8 +271,13 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             </div>
           </div>
         ) : null}
-        {!isPrivacyMode && (videoCount || isExploreViewVisible) && !isHomeViewVisible ? (
-          <button className="secondary-button top-home-button" type="button" onClick={onShowHome}><Home size={17} />首页</button>
+        {!isPrivacyMode && (videoCount || isExploreViewVisible || isLibraryViewVisible) && !isHomeViewVisible ? (
+          <>
+            <button className="secondary-button top-home-button" type="button" onClick={onShowHome}><Home size={17} />首页</button>
+            {!isLibraryViewVisible ? (
+              <button className="secondary-button top-home-button top-library-button" type="button" onClick={onShowLibrary}><Library size={17} />片库</button>
+            ) : null}
+          </>
         ) : null}
       </nav>
       <div className={`video-summary${shouldShowMetadata ? " has-metadata" : ""}`}>

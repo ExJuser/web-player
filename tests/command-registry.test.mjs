@@ -79,6 +79,7 @@ function createHarness(overrides = {}) {
     isPhotoImmersive: false,
     canDeleteCurrentPhoto: false,
     goHome: record("goHome"),
+    goLibrary: record("goLibrary"),
     goRecommendationFeed: record("goRecommendationFeed"),
     openIdleCurrentVideo: record("openIdleCurrentVideo"),
     removableMediaRoots: [{ id: "root-a", label: "待整理", basename: "待整理", path: "D:/media" }],
@@ -306,6 +307,14 @@ test("every option list from playerConstants is generated", () => {
   seekSteps.forEach((step) => assert.ok(ids.has(`playback.seekStep.${step}`), `缺少步长命令 ${step}`));
   holdRates.forEach((rate) => assert.ok(ids.has(`playback.holdRate.${rate}`), `缺少按住倍速 ${rate}`));
   rates.forEach((rate) => assert.ok(ids.has(`player.rate.${rate}`), `缺少倍速命令 ${rate}`));
+});
+
+test("片库导航命令始终可用并委派到导航回调", () => {
+  const harness = createHarness();
+  const byId = new Map(createAppCommands(harness.context).map((command) => [command.id, command]));
+  assert.equal(byId.get("view.library").disabledReason, undefined);
+  harness.run("view.library");
+  assert.deepEqual(harness.calls, [["goLibrary"]]);
 });
 
 test("commands requiring a video are disabled with an explicit reason until one is open", () => {

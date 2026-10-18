@@ -45,6 +45,15 @@
   --shadow-card: none;
   --shadow-card-subtle: inset 3px 0 0 rgba(120, 174, 181, 0.1);
   --shadow-overlay: 0 18px 42px rgba(0, 0, 0, 0.42);
+  --shadow-drawer: -24px 0 64px rgba(0, 0, 0, 0.36);
+  /* 封面 / 截图上的固定配色：图片内容深浅不可控，不能跟随正文主题反转。 */
+  --color-on-media: #f5f7fb;
+  --color-media-scrim: rgba(5, 8, 12, 0.72);
+  --color-media-scrim-soft: rgba(10, 12, 16, 0.68);
+  --color-media-scrim-strong: rgba(8, 11, 16, 0.86);
+  --color-on-media-border: rgba(255, 255, 255, 0.2);
+  --color-on-media-border-strong: rgba(255, 255, 255, 0.5);
+  --color-favorite: #ff7b9c;
   --color-timeline-drag-highlight: #ffe08a;
   --radius-timeline-marker: 3px;
   --shadow-timeline-drag-highlight: 0 0 0 2px rgba(255, 224, 138, 0.4);
@@ -101,6 +110,7 @@
   --shadow-card: 0 12px 28px rgba(15, 23, 42, 0.06);
   --shadow-card-subtle: 0 12px 28px rgba(15, 23, 42, 0.06);
   --shadow-overlay: 0 18px 42px rgba(15, 23, 42, 0.16);
+  --shadow-drawer: -24px 0 64px rgba(15, 23, 42, 0.18);
 
   /* Compatibility aliases */
   --accent-primary: var(--color-action-primary);

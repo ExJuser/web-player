@@ -44,6 +44,30 @@ export const styleModules = [
     allowsForeign: [],
     hardcodedColorPolicy: "deny",
   },
+  {
+    id: "library-browser",
+    file: "src/styles/features/library-browser.css",
+    owns: [
+      ".library-browser",
+      ".library-header",
+      ".library-heading",
+      ".library-eyebrow",
+      ".library-search",
+      ".library-warning",
+      ".library-filter",
+      ".library-active-filters",
+      ".library-order-button",
+      ".library-scroll",
+      ".library-grid",
+      ".library-card",
+      ".library-empty",
+      ".library-pagination",
+      ".library-detail",
+      ".home-library-stats-browse",
+    ],
+    allowsForeign: [],
+    hardcodedColorPolicy: "deny",
+  },
 ];
 
 export const styleContract = {
@@ -60,6 +84,7 @@ export const styleContract = {
     "./features/document-pip.css",
     "./features/library-cleanup.css",
     "./features/recommendation-feed.css",
+    "./features/library-browser.css",
   ],
   tokenFile: "src/styles/foundations/tokens.css",
 };

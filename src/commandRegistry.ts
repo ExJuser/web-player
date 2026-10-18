@@ -130,6 +130,8 @@ export type CommandRegistryContext = {
 
   // —— 导航 ——
   goHome: () => void;
+  /** 打开片库：以作品封面浏览全部影片。 */
+  goLibrary: () => void;
   goRecommendationFeed: () => void;
   goIdle: () => void;
   idle?: IdleChannelController;
@@ -416,6 +418,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
       : "当前没有正在进行的片段分析",
     run: () => context.toggleRecommendationAnalysisPause(),
   });
+  add({ id: "view.library", title: "打开片库", group: "导航", keywords: ["library", "pianku", "browse", "films"], run: () => context.goLibrary() });
   add({ id: "view.explore", title: "打开探索视图", group: "导航", keywords: ["explore", "tansuo"], run: () => context.goExplore() });
   add({ id: "view.explore.overview", title: "探索 · 总览", group: "导航", keywords: ["overview"], run: () => context.goExploreSection("overview") });
   add({ id: "view.explore.actors", title: "探索 · 演员视图", group: "导航", keywords: ["actors", "yanyuan"], run: () => context.goExploreSection("actors") });

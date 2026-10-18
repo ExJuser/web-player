@@ -383,7 +383,7 @@ export type PlaylistSortMode =
   | "playCount"
   | "emissionCount";
 export type PlaybackMode = "sequential" | "single-loop" | "list-loop" | "shuffle" | "favorites-only";
-export type ActiveView = "home" | "explore" | "feed" | "idle" | "cleanup" | "player" | "photos" | "photoViewer";
+export type ActiveView = "home" | "library" | "explore" | "feed" | "idle" | "cleanup" | "player" | "photos" | "photoViewer";
 export type AutoNextPrompt = {
   nextVideoId: string;
   nextVideoName: string;

@@ -49,6 +49,10 @@ test("每个状态各自加一个类名，顺序稳定", () => {
     resolveAppShellClassName({ ...base, activeView: "photoViewer" }),
     "app-shell theme-dark photo-viewer-view",
   );
+  assert.equal(
+    resolveAppShellClassName({ ...base, activeView: "library" }),
+    "app-shell theme-dark library-view",
+  );
 });
 
 test("侧边列表折叠只在非全屏时生效（全屏有自己的类名，两个一起会互相打架）", () => {

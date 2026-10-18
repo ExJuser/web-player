@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, SkipForward } from "lucide-react";
 import { ControlSelect } from "./ControlSelect";
 
 type PlaylistPaginationProps = {
+  ariaLabel?: string;
+  className?: string;
   endLabel: number;
   page: number;
   pageCount: number;
@@ -18,6 +20,8 @@ type PlaylistPaginationProps = {
 };
 
 export function PlaylistPagination({
+  ariaLabel = "播放列表分页",
+  className = "",
   endLabel,
   page,
   pageCount,
@@ -36,7 +40,7 @@ export function PlaylistPagination({
   }
 
   return (
-    <nav className="playlist-pagination" aria-label="播放列表分页">
+    <nav className={`playlist-pagination${className ? ` ${className}` : ""}`} aria-label={ariaLabel}>
       <button
         className="playlist-page-button"
         type="button"

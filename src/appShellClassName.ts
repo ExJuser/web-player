@@ -41,6 +41,7 @@ export const appShellClassRules: Array<{ className: string; when: (input: AppShe
   { className: "idle-view", when: (input) => input.isIdleVisible },
   { className: "feed-view", when: (input) => input.isRecommendationFeedVisible },
   { className: "home-view", when: (input) => input.isNonPlayerViewVisible },
+  { className: "library-view", when: (input) => input.activeView === "library" },
   { className: "playlist-collapsed", when: (input) => input.isPlaylistCollapsed && !input.isFullscreen },
   { className: "player-fullscreen", when: (input) => input.isFullscreen },
   { className: "fullscreen-playlist-open", when: (input) => input.isFullscreenPlaylistOpen },

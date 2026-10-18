@@ -8,6 +8,7 @@ const routes = await importTsModule(new URL("../src/appRoute.ts", import.meta.ur
 test("parses and serializes every supported route", () => {
   const cases = [
     [{ kind: "home" }, "#/home"],
+    [{ kind: "library" }, "#/library"],
     [{ kind: "feed" }, "#/feed"],
     [{ kind: "idle" }, "#/idle"],
     [{ kind: "explore", section: "overview" }, "#/explore/overview"],
@@ -60,6 +61,7 @@ test("falls back safely for unknown routes and missing required ids", () => {
 
 test("maps routes to existing view names", () => {
   assert.equal(routes.activeViewForRoute({ kind: "home" }), "home");
+  assert.equal(routes.activeViewForRoute({ kind: "library" }), "library");
   assert.equal(routes.activeViewForRoute({ kind: "feed" }), "feed");
   assert.equal(routes.activeViewForRoute({ kind: "explore", section: "actors" }), "explore");
   assert.equal(routes.activeViewForRoute({ kind: "player", videoId: "v1" }), "player");

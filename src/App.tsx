@@ -79,6 +79,10 @@ import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { useObjectUrlStore } from "./useObjectUrlStore";
 import { MetadataScrapeDialog } from "./MetadataScrapeDialog";
 import { useMetadataScrapeController } from "./useMetadataScrapeController";
+import { LibraryBrowserSection } from "./LibraryBrowserSection";
+import { LibraryDetailDrawer } from "./LibraryDetailDrawer";
+import { useLibraryBrowseController } from "./useLibraryBrowseController";
+import { unreadableRootLabels } from "./mediaLibraryMerge";
 import { useActorProfileSync } from "./useActorProfileSync";
 import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
@@ -2562,6 +2566,9 @@ export default function App() {
       : clipboardIntentAnalysis.primaryKind === "path" && clipboardIntentAnalysis.path?.videoId
         ? "activate"
         : "focusPrimary";
+  // 片库是独立页面：隐私模式 / 影院模式 / 全屏时和首页一样让出主区域。
+  // 必须在搜索记录构建前定义——片库搜索与播放器侧栏共用同一份搜索记录。
+  const isLibraryViewVisible = activeView === "library" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   // 搜索未激活时不构建搜索记录（避免每次依赖变化都全量重算并向 worker 推更新）；
   // 激活后构建并按内容缓存：只有记录内容真的变了才换身份，否则播放中的周期性重算
   // （进度落库 → 排序 → 系列标题索引）会一路把 worker 索引重建一遍，右侧列表跟着闪。
@@ -2570,7 +2577,7 @@ export default function App() {
   const playlistSearchRecordsRef = useRef<PlaylistSearchRecordCache>({ records: [], signature: "" });
   const playlistSearchRecords = useMemo<PlaylistSearchRecord[]>(
     () => {
-      if (!isVideoSearchActive) return playlistSearchRecordsRef.current.records;
+      if (!isVideoSearchActive && !isLibraryViewVisible) return playlistSearchRecordsRef.current.records;
       const libraryLabelByVideoId: Record<string, string> = {};
       const seriesByVideoId = new Map<string, string>();
       libraryVideos.forEach((video) => {
@@ -2594,7 +2601,7 @@ export default function App() {
       return cache.records;
     },
     // 同上：ref 回写是这个"记录集身份稳定"缓存的组成部分，故意留在 memo 体内。
-    [effectiveVideoTags, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoRatings],
+    [effectiveVideoTags, isLibraryViewVisible, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoRatings],
   );
   const deferredVideoSearchQuery = useDeferredValue(videoSearchQuery);
   const effectiveVideoSearchQuery = isVideoSearchActive ? deferredVideoSearchQuery : "";
@@ -2812,10 +2819,10 @@ export default function App() {
     && specialHomeSection === "overview";
   const isPhotoAlbumViewVisible =
     (activeView === "photos" || activeView === "photoViewer") && !isPrivacyMode && !isCinemaMode && !isFullscreen;
-  const isThumbnailDashboardVisible = isHomeViewVisible || isExploreViewVisible;
+  const isThumbnailDashboardVisible = isHomeViewVisible || isExploreViewVisible || isLibraryViewVisible;
   const isIdleVisible = activeView === "idle";
   const isCleanupViewVisible = activeView === "cleanup" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
-  const isNonPlayerViewVisible = isHomeViewVisible || isExploreViewVisible || isRecommendationFeedVisible || isPhotoAlbumViewVisible || isIdleVisible || isCleanupViewVisible;
+  const isNonPlayerViewVisible = isHomeViewVisible || isLibraryViewVisible || isExploreViewVisible || isRecommendationFeedVisible || isPhotoAlbumViewVisible || isIdleVisible || isCleanupViewVisible;
   const firstPlayableHomeCard = playlistVideos[0] ? createHomeVideoCard(playlistVideos[0]) : null;
   const primaryHomeCard = createPrimaryHomeCard(primaryResumeCard, firstPlayableHomeCard);
   // 仅首页可见时统计：播放器/看图视图下每次进度保存都会触发 O(20k) 统计重算，属于纯浪费
@@ -2843,6 +2850,33 @@ export default function App() {
     () => libraryVideos.map(createHomeVideoCard),
     [createHomeVideoCard, libraryVideos],
   );
+  // 片库页的筛选 / 搜索 / 排序 / 分页状态。只在片库可见时做全库计算；
+  // 离开页面的筛选条件保留，回来不用重新选。
+  const libraryBrowse = useLibraryBrowseController({
+    isActive: isLibraryViewVisible,
+    videos: libraryVideos,
+    tagsByVideoId: effectiveVideoTags,
+    actorNamesByVideoId: videoActorTags,
+    progressStore,
+    favoriteVideoIds,
+    ratings: videoRatings,
+    videoStats: videoStatsRef.current,
+    videoStatsRevision,
+    primaryActorNameByVideoId,
+    searchRecords: playlistSearchRecords,
+  });
+  const libraryUnreadableRoots = useMemo(
+    () => unreadableRootLabels(libraryMediaRootStatuses),
+    [libraryMediaRootStatuses],
+  );
+  const libraryDetailCard = useMemo(
+    () => (libraryBrowse.detailVideo ? createHomeVideoCard(libraryBrowse.detailVideo) : null),
+    [createHomeVideoCard, libraryBrowse.detailVideo],
+  );
+  // 离开片库时收起详情抽屉：否则从顶栏进播放器后抽屉仍盖在画面上。
+  useEffect(() => {
+    if (activeView !== "library") libraryBrowse.closeDetail();
+  }, [activeView, libraryBrowse.closeDetail]);
   // 近期新增：仅探索概览可见时计算。数量与未看数按整个时间线范围统计，卡片只取最新 6 部，
   // 避免"本期新增"再次变成"最近 12 部"的错标签，也避免首屏被长列表占满。
   const recentlyAddedState = useMemo(
@@ -5313,6 +5347,24 @@ export default function App() {
     [selectVideo],
   );
 
+  /**
+   * 从片库打开影片 / 详情。
+   *
+   * 片库卡片点击沿用首页的"续播"语义；v1 的播放队列仍是全库队列（与演员视图一致），
+   * "以当前筛选为队列"留到二期再动播放列表的 tab / 分页 / 队列口径。
+   */
+  const openLibraryVideo = useCallback(
+    (video: VideoItem, options?: { fromBeginning?: boolean }) => {
+      libraryBrowse.closeDetail();
+      openVideoFromHome(video, options);
+    },
+    [libraryBrowse.closeDetail, openVideoFromHome],
+  );
+  const openLibraryDetail = useCallback(
+    (video: VideoItem) => libraryBrowse.openDetail(video),
+    [libraryBrowse.openDetail],
+  );
+
   const drawUnwatchedVideo = useCallback(() => {
     const video = pickRandomUnwatchedVideo(libraryVideos, progressStore);
     if (!video) {
@@ -5429,6 +5481,10 @@ export default function App() {
 
   const showHomeView = useCallback(() => {
     navigateAppRoute({ kind: "home" });
+  }, [navigateAppRoute]);
+
+  const showLibraryView = useCallback(() => {
+    navigateAppRoute({ kind: "library" });
   }, [navigateAppRoute]);
 
   const showRecommendationFeed = useCallback(() => {
@@ -8143,6 +8199,11 @@ export default function App() {
     });
   }, [navigateAppRoute]);
 
+  const openActorFromLibrary = useCallback((actorId: string) => {
+    libraryBrowse.closeDetail();
+    selectActorRoute(actorId);
+  }, [libraryBrowse.closeDetail, selectActorRoute]);
+
   // 从播放器点演员名进来时记住来源影片：详情页给「返回播放」，从详情退回列表也不丢这个出口。
   const exploreOriginVideoId = appRoute.kind === "explore" && appRoute.section === "actors"
     ? appRoute.fromVideoId ?? null
@@ -8694,6 +8755,7 @@ export default function App() {
     isPhotoImmersive,
     canDeleteCurrentPhoto: Boolean(currentPhoto),
     goHome: showHomeView,
+    goLibrary: showLibraryView,
     goRecommendationFeed: showRecommendationFeed,
     goIdle: showIdle,
     idle: idleController,
@@ -9034,6 +9096,7 @@ export default function App() {
             onShowFeed: showRecommendationFeed,
             onShowIdle: showIdle,
             onShowHome: showHomeView,
+            onShowLibrary: showLibraryView,
             onShowPhotoAlbums: showPhotoAlbumsView,
             onPreloadExplore: preloadExplore,
             onPreloadPhotoAlbums: preloadPhotoAlbums,
@@ -9041,6 +9104,7 @@ export default function App() {
           backgroundTasks={backgroundTasksProps}
           isExploreViewVisible={isExploreViewVisible}
           isHomeViewVisible={isHomeViewVisible}
+          isLibraryViewVisible={isLibraryViewVisible}
           isNonPlayerViewVisible={isNonPlayerViewVisible}
           isPrivacyMode={isPrivacyMode}
           isScanning={isScanning}
@@ -9134,6 +9198,7 @@ export default function App() {
                   formatDuration: formatCumulativeDuration,
                   formatFileSize,
                   formatModifiedTime,
+                  onBrowseLibrary: showLibraryView,
                 }}
                 mediaLibrary={{
                   isFloatingPanel: true,
@@ -9371,6 +9436,26 @@ export default function App() {
               ) : null}
             </div>
           </section>
+        ) : null}
+
+        {isLibraryViewVisible ? (
+          <LazyFeatureBoundary label="片库">
+            <LibraryBrowserSection
+              controller={libraryBrowse}
+              createCard={createHomeVideoCard}
+              favoriteVideoIds={favoriteVideoIds}
+              isScanning={isScanning}
+              mediaRoots={configuredMediaRoots}
+              metadataTaskBadgeByVideoId={metadataTaskBadgeByVideoId}
+              onAddMediaLibrary={() => { void requestAddMediaLibrary(); }}
+              onGoHome={showHomeView}
+              onOpenDetail={openLibraryDetail}
+              onOpenVideo={openLibraryVideo}
+              onThumbnailError={markVideoThumbnailFailed}
+              onToggleFavorite={toggleFavorite}
+              unreadableRoots={libraryUnreadableRoots}
+            />
+          </LazyFeatureBoundary>
         ) : null}
 
         {isPhotoAlbumViewVisible && activeView === "photos" ? (
@@ -9874,6 +9959,28 @@ export default function App() {
         </button>
       ) : null}
     </main>
+    <LibraryDetailDrawer
+      actorIdByName={actorAliasIndex}
+      canReveal={Boolean(libraryBrowse.detailVideo?.mediaRootId && mediaRootLocalPathByRootId.has(libraryBrowse.detailVideo.mediaRootId))}
+      canScrape={metadataScrape.providerStatus.configured}
+      card={isLibraryViewVisible ? libraryDetailCard : null}
+      isFavorite={Boolean(libraryBrowse.detailVideo && favoriteVideoIds.has(libraryBrowse.detailVideo.id))}
+      metadataTaskBadge={libraryBrowse.detailVideo ? metadataTaskBadgeByVideoId.get(libraryBrowse.detailVideo.id) : undefined}
+      onClose={libraryBrowse.closeDetail}
+      onDelete={requestDeleteVideo}
+      onEditActors={(video) => setActorEditVideoId(video.id)}
+      onEditTags={openTagEditorFor}
+      onMarkCompleted={setVideoCompleted}
+      onOpenActor={openActorFromLibrary}
+      onRate={openVideoRatingDialog}
+      onPlay={openLibraryVideo}
+      onRename={requestRenameVideo}
+      onResetProgress={resetVideoProgress}
+      onReveal={(video) => { void revealVideoInFolder(video); }}
+      onScrape={openMetadataScrapeDialog}
+      onToggleFavorite={toggleFavorite}
+      scrapeDisabledReason={metadataScrape.providerStatus.configured ? undefined : "尚未配置 Amane 刮削服务"}
+    />
     <HomeTagExplorerDialog
       isOpen={isTagExplorerOpen}
       videos={homeTagExplorerVideos}

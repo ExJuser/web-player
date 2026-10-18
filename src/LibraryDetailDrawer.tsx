@@ -1,0 +1,294 @@
+import { CalendarDays, CheckCircle2, Film, FolderOpen, Heart, Pencil, RefreshCw, Sparkles, Star, Tags, Trash2, UserRound, X } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { normalizeActorKey } from "./actorNfoCore.mjs";
+import { getLibraryScrapeState, getLibraryWatchState } from "./libraryBrowse";
+import { baseNameWithoutExtension } from "./mediaPathUtils";
+import { TagChips } from "./MetadataChips";
+import type { MetadataTaskBadge } from "./metadataScrapeClient";
+import { ModalDialog } from "./ModalDialog";
+import { formatFileSize, formatModifiedTime, formatResolution, formatTime } from "./playerFormatUtils";
+import { formatNfoReleaseDate } from "./playerUiState";
+import type { HomeVideoCard, VideoItem } from "./playerTypes";
+import { useVideoThumbnail } from "./useVideoThumbnail";
+import { extractFilenameAvid } from "./videoAvidCore.mjs";
+
+type LibraryDetailDrawerProps = {
+  card: HomeVideoCard | null;
+  isFavorite: boolean;
+  metadataTaskBadge?: MetadataTaskBadge;
+  actorIdByName: ReadonlyMap<string, string>;
+  canScrape: boolean;
+  scrapeDisabledReason?: string;
+  canReveal: boolean;
+  onClose: () => void;
+  onPlay: (video: VideoItem, options?: { fromBeginning?: boolean }) => void;
+  onToggleFavorite: (video: VideoItem) => void;
+  onRate: (video: VideoItem) => void;
+  onEditTags: (video: VideoItem) => void;
+  onEditActors: (video: VideoItem) => void;
+  onScrape: (video: VideoItem) => void;
+  onReveal: (video: VideoItem) => void;
+  onRename: (video: VideoItem) => void;
+  onDelete: (video: VideoItem) => void;
+  onMarkCompleted: (video: VideoItem, completed: boolean) => void;
+  onResetProgress: (video: VideoItem) => void;
+  onOpenActor: (actorId: string) => void;
+};
+
+function uniqueLabels(values: string[]) {
+  const seen = new Set<string>();
+  return values.filter((value) => {
+    const key = value.normalize("NFKC").trim().toLocaleLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function LibraryDetailContent({
+  card,
+  isFavorite,
+  metadataTaskBadge,
+  actorIdByName,
+  canScrape,
+  scrapeDisabledReason,
+  canReveal,
+  onClose,
+  onPlay,
+  onToggleFavorite,
+  onRate,
+  onEditTags,
+  onEditActors,
+  onScrape,
+  onReveal,
+  onRename,
+  onDelete,
+  onMarkCompleted,
+  onResetProgress,
+  onOpenActor,
+}: Omit<LibraryDetailDrawerProps, "card"> & { card: HomeVideoCard }) {
+  const { video } = card;
+  const thumbnail = useVideoThumbnail(video);
+  const [isPosterFailed, setIsPosterFailed] = useState(false);
+
+  useEffect(() => {
+    setIsPosterFailed(false);
+  }, [video.id, video.posterUrl]);
+
+  const posterUrl = isPosterFailed ? "" : video.posterUrl ?? "";
+  const imageUrl = posterUrl || thumbnail.url || video.thumbnailUrl || "";
+  const title = baseNameWithoutExtension(video.name);
+  const avid = extractFilenameAvid(video.name);
+  const actorNames = card.actorTags ?? [];
+  const scrapeState = getLibraryScrapeState(video);
+  const watchState = getLibraryWatchState(card.progress);
+  const releaseDate = formatNfoReleaseDate(video.nfoMetadata?.releaseDate);
+  const duration = video.duration || card.progress?.duration || 0;
+  const mediaRootLabel = card.mediaRootLabel || "";
+  const nfoTags = uniqueLabels([
+    ...(video.nfoMetadata?.tags ?? []),
+    ...(video.nfoMetadata?.genres ?? []),
+  ]);
+  const scrapeLabel = metadataTaskBadge?.label
+    ?? (scrapeState === "scraped" ? "已刮削" : scrapeState === "invalid" ? "NFO 异常" : "未刮削");
+  const scrapeTone = metadataTaskBadge?.tone ?? scrapeState;
+  const progressPercent = card.progress?.duration
+    ? Math.min(100, Math.max(0, (card.progress.currentTime / card.progress.duration) * 100))
+    : card.progressPercent;
+
+  return (
+    <>
+      <header className="library-detail-header">
+        <div className="library-detail-heading">
+          <span className="library-detail-eyebrow">作品详情</span>
+          <h2>{title}</h2>
+          <p>{[avid, mediaRootLabel].filter(Boolean).join(" · ") || video.relativePath}</p>
+        </div>
+        <button className="icon-button library-detail-close" type="button" onClick={onClose} aria-label="关闭详情">
+          <X size={18} aria-hidden="true" />
+        </button>
+      </header>
+
+      <div className="library-detail-scroll custom-scrollbar">
+        <div className="library-detail-hero">
+          <div className={`library-detail-poster${imageUrl ? " has-image" : ""}`}>
+            {imageUrl ? (
+              <img
+                src={imageUrl}
+                alt=""
+                decoding="async"
+                draggable={false}
+                onError={() => {
+                  if (posterUrl) setIsPosterFailed(true);
+                }}
+              />
+            ) : (
+              <span className="library-detail-poster-fallback"><Film size={34} aria-hidden="true" /></span>
+            )}
+          </div>
+          <div className="library-detail-summary">
+            <div className="library-detail-badges">
+              <span className={`library-detail-scrape is-${scrapeTone}`}>{scrapeLabel}</span>
+              <span className={`library-detail-state is-${watchState}`}>
+                {watchState === "completed" ? "已看完" : watchState === "inProgress" ? "正在看" : "未开始"}
+              </span>
+              {isFavorite ? <span className="library-detail-favorite is-active"><Heart size={12} fill="currentColor" aria-hidden="true" />已收藏</span> : null}
+            </div>
+
+            <div className="library-detail-progress">
+              <div className="library-detail-progress-track" aria-hidden="true">
+                <span style={{ width: `${Math.max(0, Math.min(100, progressPercent))}%` }} />
+              </div>
+              <small>
+                {card.progress
+                  ? `${formatTime(card.progress.currentTime)} / ${formatTime(card.progress.duration || duration)} · ${Math.round(progressPercent)}%`
+                  : "还没有播放记录"}
+              </small>
+            </div>
+
+            <dl className="library-detail-facts">
+              {avid ? <div><dt>番号</dt><dd>{avid}</dd></div> : null}
+              <div><dt>时长</dt><dd>{duration ? formatTime(duration) : "未知"}</dd></div>
+              <div><dt>分辨率</dt><dd>{formatResolution(video.width, video.height)}</dd></div>
+              <div><dt>大小</dt><dd>{formatFileSize(video.size)}</dd></div>
+              {releaseDate ? <div><dt><CalendarDays size={12} aria-hidden="true" />发行日期</dt><dd>{releaseDate}</dd></div> : null}
+              <div><dt>修改时间</dt><dd>{formatModifiedTime(video.lastModified)}</dd></div>
+              {mediaRootLabel ? <div><dt>媒体库</dt><dd>{mediaRootLabel}</dd></div> : null}
+              <div className="is-path"><dt>路径</dt><dd title={video.relativePath}>{video.relativePath}</dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <section className="library-detail-section" aria-labelledby="library-detail-actors-title">
+          <h3 id="library-detail-actors-title"><UserRound size={15} aria-hidden="true" />演员</h3>
+          {actorNames.length ? (
+            <div className="library-detail-actor-list">
+              {actorNames.map((name) => {
+                const actorId = actorIdByName.get(normalizeActorKey(name));
+                return actorId ? (
+                  <button className="library-detail-actor" key={name} type="button" onClick={() => onOpenActor(actorId)}>
+                    {name}
+                  </button>
+                ) : (
+                  <span className="library-detail-actor" key={name}>{name}</span>
+                );
+              })}
+            </div>
+          ) : <p className="library-detail-empty">没有识别到演员。</p>}
+        </section>
+
+        <section className="library-detail-section" aria-labelledby="library-detail-tags-title">
+          <h3 id="library-detail-tags-title"><Tags size={15} aria-hidden="true" />标签</h3>
+          {card.tags?.length || card.systemTags?.length ? (
+            <TagChips
+              actorTags={[]}
+              adaptive
+              systemTags={card.systemTags}
+              tags={card.tags ?? []}
+            />
+          ) : <p className="library-detail-empty">还没有手动标签。</p>}
+          {nfoTags.length ? (
+            <div className="library-detail-nfo-tags">
+              <span>NFO 标签</span>
+              <TagChips actorTags={[]} tags={nfoTags} />
+            </div>
+          ) : null}
+        </section>
+
+        {card.ratingComment?.trim() ? (
+          <section className="library-detail-section" aria-labelledby="library-detail-comment-title">
+            <h3 id="library-detail-comment-title"><Star size={15} aria-hidden="true" />评价</h3>
+            <blockquote className="library-detail-comment">{card.ratingComment}</blockquote>
+          </section>
+        ) : null}
+      </div>
+
+      <footer className="library-detail-actions">
+        <div className="library-detail-actions-primary">
+          <button className="primary-button" type="button" onClick={() => onPlay(video)}>
+            {watchState === "inProgress" ? "继续播放" : "播放"}
+          </button>
+          {card.progress ? (
+            <button className="secondary-button" type="button" onClick={() => onPlay(video, { fromBeginning: true })}>
+              从头播放
+            </button>
+          ) : null}
+          <button
+            className={`secondary-button${isFavorite ? " is-active" : ""}`}
+            type="button"
+            onClick={() => onToggleFavorite(video)}
+          >
+            <Heart size={15} fill={isFavorite ? "currentColor" : "none"} aria-hidden="true" />
+            {isFavorite ? "取消收藏" : "收藏"}
+          </button>
+          <button className="secondary-button" type="button" onClick={() => onRate(video)}>
+            <Star size={15} aria-hidden="true" />
+            评分
+          </button>
+        </div>
+        <div className="library-detail-actions-secondary">
+          <button className="secondary-button" type="button" onClick={() => onEditTags(video)}>
+            <Tags size={15} aria-hidden="true" />标签
+          </button>
+          <button className="secondary-button" type="button" onClick={() => onEditActors(video)}>
+            <UserRound size={15} aria-hidden="true" />演员
+          </button>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={!canScrape}
+            title={scrapeDisabledReason || (scrapeState === "scraped" ? "重新抓取并覆盖同目录 NFO/图片" : "为这部影片抓取 NFO、海报和剧照")}
+            onClick={() => onScrape(video)}
+          >
+            <Sparkles size={15} aria-hidden="true" />
+            {scrapeState === "scraped" ? "重新刮削" : "刮削"}
+          </button>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={!canReveal}
+            title={canReveal ? "打开所在文件夹" : "这个媒体库还没有配置本机路径"}
+            onClick={() => onReveal(video)}
+          >
+            <FolderOpen size={15} aria-hidden="true" />所在文件夹
+          </button>
+          <button className="secondary-button" type="button" onClick={() => onRename(video)}>
+            <Pencil size={15} aria-hidden="true" />重命名
+          </button>
+          {card.progress ? (
+            <button className="secondary-button" type="button" onClick={() => onMarkCompleted(video, !card.progress?.completed)}>
+              <CheckCircle2 size={15} aria-hidden="true" />
+              {card.progress.completed ? "标记为没看完" : "标记为看完"}
+            </button>
+          ) : (
+            <button className="secondary-button" type="button" onClick={() => onMarkCompleted(video, true)}>
+              <CheckCircle2 size={15} aria-hidden="true" />标记为看完
+            </button>
+          )}
+          <button className="secondary-button" type="button" disabled={!card.progress} onClick={() => onResetProgress(video)}>
+            <RefreshCw size={15} aria-hidden="true" />清除进度
+          </button>
+          <button className="secondary-button is-danger" type="button" onClick={() => onDelete(video)}>
+            <Trash2 size={15} aria-hidden="true" />删除
+          </button>
+        </div>
+      </footer>
+    </>
+  );
+}
+
+export function LibraryDetailDrawer({ card, ...props }: LibraryDetailDrawerProps) {
+  return (
+    <ModalDialog
+      ariaLabel="影片详情"
+      as="section"
+      backdropClassName="library-detail-backdrop"
+      className="library-detail-surface"
+      onClose={props.onClose}
+      open={Boolean(card)}
+    >
+      {card ? <LibraryDetailContent card={card} {...props} /> : null}
+    </ModalDialog>
+  );
+}
