@@ -519,7 +519,7 @@ export function ActorDashboardSection({
           </div>
         </header>
         <div className="actor-section-heading">
-          <div><span className="actor-archive-eyebrow">影片目录</span><h2>出演目录</h2></div>
+          <div className="actor-section-heading-copy"><span className="actor-archive-eyebrow">影片目录</span><h2>出演目录</h2></div>
           <div className="actor-section-actions actor-sort-controls">
             <ControlSelect
               label=""

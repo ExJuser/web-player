@@ -20887,7 +20887,7 @@ button {
   padding-top: 6px;
 }
 
-.actor-section-heading > div {
+.actor-section-heading > .actor-section-heading-copy {
   display: grid;
   gap: 5px;
 }
