@@ -1,10 +1,16 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ArrowUpRight, BarChart3, Clock3, Rocket, Tags } from "lucide-react";
 
 import { HomeCardThumbnail } from "./HomeVideoCards";
 import { RatingChip, TagChips } from "./MetadataChips";
 import type { ActorInsight } from "./actorUtils";
 import type { HomeVideoCard, VideoCommentStore, VideoItem, VideoRatingStore } from "./playerTypes";
-import type { SpecialInsightTab, SpecialModeInsights, SpecialModeTagInsight, SpecialModeVideoInsight } from "./specialInsights";
+import type {
+  SpecialInsightTab,
+  SpecialModeInsights,
+  SpecialModeTagInsight,
+  SpecialModeVideoInsight,
+} from "./specialInsights";
 import type { TagExplorerSelection } from "./tagExplorer";
 
 type SpecialInsightTabOption = {
@@ -13,8 +19,26 @@ type SpecialInsightTabOption = {
   icon: ReactNode;
 };
 
-type SpecialTagMetric = "videoCount" | "played" | "emission";
+type SpecialIndexDimension = "videos" | "actors" | "tags";
 type SpecialActorMetric = "played" | "count" | "emission";
+type SpecialTagMetric = "videoCount" | "played" | "emission";
+
+type SpecialMetricOption = {
+  value: string;
+  label: string;
+  icon: ReactNode;
+};
+
+type SpecialIndexEntry = {
+  key: string;
+  kind: "video" | "actor" | "tag";
+  title: string;
+  meta: ReactNode;
+  value: string;
+  lead: ReactNode;
+  onClick: () => void;
+  titleAttr?: string;
+};
 
 type SpecialInsightsCardProps = {
   insights: SpecialModeInsights;
@@ -22,7 +46,6 @@ type SpecialInsightsCardProps = {
   actors: ActorInsight[];
   createCard: (video: VideoItem) => HomeVideoCard;
   tabOptions: SpecialInsightTabOption[];
-  tagGroupIcons: Record<SpecialTagMetric, ReactNode>;
   rankingVideos: SpecialModeVideoInsight[];
   videoRatings: VideoRatingStore;
   videoComments: VideoCommentStore;
@@ -36,214 +59,77 @@ type SpecialInsightsCardProps = {
   onThumbnailError: (videoId: string) => void;
 };
 
-const actorMetricOptions: Array<{ value: SpecialActorMetric; label: string }> = [
-  { value: "played", label: "播放" },
-  { value: "count", label: "次数" },
-  { value: "emission", label: "发射" },
+const dimensionOptions: Array<{ value: SpecialIndexDimension; label: string }> = [
+  { value: "videos", label: "影片" },
+  { value: "actors", label: "演员" },
+  { value: "tags", label: "标签" },
 ];
 
-const tagMetricOptions: Array<{ value: SpecialTagMetric; label: string }> = [
-  { value: "videoCount", label: "数量" },
-  { value: "played", label: "播放" },
-  { value: "emission", label: "发射" },
+const actorMetricOptions: SpecialMetricOption[] = [
+  { value: "played", label: "播放时长", icon: <Clock3 size={13} aria-hidden="true" /> },
+  { value: "count", label: "播放次数", icon: <BarChart3 size={13} aria-hidden="true" /> },
+  { value: "emission", label: "发射次数", icon: <Rocket size={13} aria-hidden="true" /> },
 ];
 
-function getSpecialActorMetricValue(insight: ActorInsight, metric: SpecialActorMetric) {
+const tagMetricOptions: SpecialMetricOption[] = [
+  { value: "videoCount", label: "影片数", icon: <Tags size={13} aria-hidden="true" /> },
+  { value: "played", label: "播放时长", icon: <Clock3 size={13} aria-hidden="true" /> },
+  { value: "emission", label: "发射次数", icon: <Rocket size={13} aria-hidden="true" /> },
+];
+
+function getActorMetricValue(insight: ActorInsight, metric: SpecialActorMetric) {
   if (metric === "played") return insight.stats.totalPlayedSeconds;
   if (metric === "count") return insight.stats.playCount;
   return insight.stats.emissionCount;
 }
 
-function SpecialActorChartGroup({
-  label,
-  icon,
-  actors,
-  metric,
-  formatDuration,
-  onSelectActor,
-}: {
-  label: string;
-  icon: ReactNode;
-  actors: ActorInsight[];
-  metric: SpecialActorMetric;
-  formatDuration: (seconds: number) => string;
-  onSelectActor: (actorId: string) => void;
-}) {
-  const rankedActors = [...actors]
-    .filter((insight) => getSpecialActorMetricValue(insight, metric) > 0)
-    .sort((a, b) => getSpecialActorMetricValue(b, metric) - getSpecialActorMetricValue(a, metric)
-      || a.actor.name.localeCompare(b.actor.name, "zh-Hans-CN", { numeric: true }))
-    .slice(0, 10);
-  const maxValue = rankedActors.length ? getSpecialActorMetricValue(rankedActors[0], metric) : 0;
-
-  return (
-    <div className={`special-tag-group special-tag-chart-${metric === "count" ? "videoCount" : metric}`}>
-      <span>{icon}{label}</span>
-      <div className="special-tag-chart" role="list" aria-label={label}>
-        {rankedActors.length ? rankedActors.map((insight, index) => {
-          const metricValue = getSpecialActorMetricValue(insight, metric);
-          const valueLabel = metric === "played" ? formatDuration(metricValue) : `${metricValue} 次`;
-          const share = maxValue > 0 ? Math.max(8, Math.round((metricValue / maxValue) * 100)) : 0;
-          return (
-            <button
-              className="special-tag-insight"
-              type="button"
-              key={`${metric}-${insight.actor.id}`}
-              style={{ "--tag-share": `${share}%` } as CSSProperties}
-              title={`打开 ${insight.actor.name} 的演员档案`}
-              aria-label={`打开 ${insight.actor.name} 的演员档案，${valueLabel}`}
-              onClick={() => onSelectActor(insight.actor.id)}
-            >
-              <span className="special-tag-insight-meter" aria-hidden="true"><span /></span>
-              <span className="special-tag-insight-rank">{index + 1}</span>
-              <span className="special-tag-insight-copy">
-                <span>{insight.actor.name}</span>
-                <small>{insight.videos.length} 部影片</small>
-              </span>
-              <strong>{valueLabel}</strong>
-            </button>
-          );
-        }) : <small>暂无演员统计</small>}
-      </div>
-    </div>
-  );
-}
-
-function SpecialInsightVideoRow({
-  insight,
-  index,
-  card,
-  rating,
-  comment,
-  formatMetric,
-  onOpenVideo,
-  onThumbnailError,
-}: {
-  insight: SpecialModeVideoInsight;
-  index: number;
-  card: HomeVideoCard;
-  rating?: number;
-  comment?: string;
-  formatMetric: (insight: SpecialModeVideoInsight) => string;
-  onOpenVideo: (video: VideoItem) => void;
-  onThumbnailError: (videoId: string) => void;
-}) {
-  return (
-    <button
-      className="special-insight-video-row"
-      type="button"
-      onClick={() => onOpenVideo(insight.video)}
-      title={insight.video.relativePath || insight.video.name}
-    >
-      <span className="special-insight-rank">{index + 1}</span>
-      <HomeCardThumbnail card={card} fallbackIndex={index} onThumbnailError={onThumbnailError} />
-      <span className="special-insight-row-copy">
-        <strong>{insight.video.name}</strong>
-        <small>{formatMetric(insight)}</small>
-        <TagChips tags={insight.tags} limit={10} compact />
-        <RatingChip rating={rating} comment={comment} />
-      </span>
-    </button>
-  );
-}
-
-function getSpecialTagMetricValue(insight: SpecialModeTagInsight, metric: SpecialTagMetric) {
+function getTagMetricValue(insight: SpecialModeTagInsight, metric: SpecialTagMetric) {
   if (metric === "videoCount") return insight.videoCount;
   if (metric === "played") return insight.totalPlayedSeconds;
   return insight.emissionCount;
 }
 
-function SpecialTagInsightButton({
-  insight,
-  metric,
-  maxValue,
-  index,
-  formatDuration,
-  onOpenTagPlaylist,
-}: {
-  insight: SpecialModeTagInsight;
-  metric: SpecialTagMetric;
-  maxValue: number;
-  index: number;
-  formatDuration: (seconds: number) => string;
-  onOpenTagPlaylist: (selection: TagExplorerSelection) => void;
-}) {
-  const metricValue = getSpecialTagMetricValue(insight, metric);
-  const valueLabel =
-    metric === "videoCount"
-      ? `${insight.videoCount} 个`
-      : metric === "played"
-        ? formatDuration(insight.totalPlayedSeconds)
-        : `${insight.emissionCount} 次`;
-  const share = maxValue > 0 ? Math.max(8, Math.round((metricValue / maxValue) * 100)) : 0;
-
-  return (
-    <button
-      className="special-tag-insight"
-      type="button"
-      style={{
-        "--tag-share": `${share}%`,
-      } as CSSProperties}
-      title={`用标签“${insight.tag}”生成片单`}
-      aria-label={`用标签“${insight.tag}”生成片单，${valueLabel}`}
-      onClick={() => onOpenTagPlaylist({ included: [{ key: insight.key, label: insight.tag }], excluded: [] })}
-    >
-      <span className="special-tag-insight-meter" aria-hidden="true">
-        <span />
-      </span>
-      <span className="special-tag-insight-rank">{index + 1}</span>
-      <span className="special-tag-insight-copy">
-        <span>{insight.tag}</span>
-        <small>{insight.videoCount} 个视频</small>
-      </span>
-      <strong>{valueLabel}</strong>
-    </button>
-  );
+function getActorMetricLabel(insight: ActorInsight, metric: SpecialActorMetric, formatDuration: (seconds: number) => string) {
+  if (metric === "played") return formatDuration(insight.stats.totalPlayedSeconds);
+  if (metric === "count") return `${insight.stats.playCount} 次`;
+  return `${insight.stats.emissionCount} 次`;
 }
 
-function SpecialTagChartGroup({
-  label,
-  icon,
-  insights,
-  metric,
-  emptyText,
-  formatDuration,
-  onOpenTagPlaylist,
-}: {
-  label: string;
-  icon: ReactNode;
-  insights: SpecialModeTagInsight[];
-  metric: SpecialTagMetric;
-  emptyText: string;
-  formatDuration: (seconds: number) => string;
-  onOpenTagPlaylist: (selection: TagExplorerSelection) => void;
-}) {
-  const maxValue = insights.reduce((max, insight) => Math.max(max, getSpecialTagMetricValue(insight, metric)), 0);
+function getTagMetricLabel(insight: SpecialModeTagInsight, metric: SpecialTagMetric, formatDuration: (seconds: number) => string) {
+  if (metric === "videoCount") return `${insight.videoCount} 部`;
+  if (metric === "played") return formatDuration(insight.totalPlayedSeconds);
+  return `${insight.emissionCount} 次`;
+}
 
+/**
+ * 一条排行记录。
+ *
+ * 第一名用"封面故事"式的大号排版，其余名次用编号索引行；整个榜单不再拆成一格一格的卡片，
+ * 也不再用进度条模拟数值大小——数字就是数字，顺序就是顺序。
+ */
+function SpecialIndexRow({ entry, rank, isFeature }: {
+  entry: SpecialIndexEntry;
+  rank: number;
+  isFeature: boolean;
+}) {
   return (
-    <div className={`special-tag-group special-tag-chart-${metric}`}>
-      <span>
-        {icon}
-        {label}
+    <button
+      className={`special-index-row is-${entry.kind}${isFeature ? " is-feature" : ""}`}
+      type="button"
+      onClick={entry.onClick}
+      title={entry.titleAttr}
+    >
+      <span className="special-index-rank" aria-hidden="true">{String(rank).padStart(2, "0")}</span>
+      {entry.lead}
+      <span className="special-index-copy">
+        <strong className="special-index-title">{entry.title}</strong>
+        <span className="special-index-meta">{entry.meta}</span>
       </span>
-      <div className="special-tag-chart" role="list" aria-label={label}>
-        {insights.length ? (
-          insights.map((insight, index) => (
-            <SpecialTagInsightButton
-              formatDuration={formatDuration}
-              index={index}
-              insight={insight}
-              key={`${metric}-${insight.key}`}
-              maxValue={maxValue}
-              metric={metric}
-              onOpenTagPlaylist={onOpenTagPlaylist}
-            />
-          ))
-        ) : (
-          <small>{emptyText}</small>
-        )}
-      </div>
-    </div>
+      <span className="special-index-value">
+        {entry.value}
+        <ArrowUpRight className="special-index-arrow" size={13} aria-hidden="true" />
+      </span>
+    </button>
   );
 }
 
@@ -253,7 +139,6 @@ export function SpecialInsightsCard({
   actors,
   createCard,
   tabOptions,
-  tagGroupIcons,
   rankingVideos,
   videoRatings,
   videoComments,
@@ -266,22 +151,122 @@ export function SpecialInsightsCard({
   onOpenVideo,
   onThumbnailError,
 }: SpecialInsightsCardProps) {
+  const [dimension, setDimension] = useState<SpecialIndexDimension>("videos");
   const [actorMetric, setActorMetric] = useState<SpecialActorMetric>("played");
   const [tagMetric, setTagMetric] = useState<SpecialTagMetric>("videoCount");
-  const actorMetricLabel = actorMetricOptions.find((option) => option.value === actorMetric)?.label ?? "播放";
-  const tagMetricConfig = tagMetric === "videoCount"
-    ? { label: "热门标签", insights: insights.tagsByVideoCount, emptyText: "暂无标签" }
+
+  const rankedActors = useMemo(
+    () => [...actors]
+      .filter((insight) => getActorMetricValue(insight, actorMetric) > 0)
+      .sort(
+        (a, b) =>
+          getActorMetricValue(b, actorMetric) - getActorMetricValue(a, actorMetric)
+          || a.actor.name.localeCompare(b.actor.name, "zh-Hans-CN", { numeric: true }),
+      )
+      .slice(0, 10),
+    [actorMetric, actors],
+  );
+
+  const tagInsights = tagMetric === "videoCount"
+    ? insights.tagsByVideoCount
     : tagMetric === "played"
-      ? { label: "播放标签", insights: insights.tagsByPlayedDuration, emptyText: "暂无播放统计" }
-      : { label: "发射标签", insights: insights.tagsByEmissionCount, emptyText: "暂无发射统计" };
+      ? insights.tagsByPlayedDuration
+      : insights.tagsByEmissionCount;
+
+  const isVideoDimension = dimension === "videos";
+  const metricOptions: SpecialMetricOption[] = isVideoDimension
+    ? tabOptions
+    : dimension === "actors"
+      ? actorMetricOptions
+      : tagMetricOptions;
+  const activeMetric = isVideoDimension
+    ? activeTab
+    : dimension === "actors"
+      ? actorMetric
+      : tagMetric;
+
+  const entries: SpecialIndexEntry[] = isVideoDimension
+    ? rankingVideos.map((insight, index) => {
+        const rating = videoRatings[insight.video.id];
+        const comment = videoComments[insight.video.id];
+        const hasMeta = insight.tags.length > 0 || typeof rating === "number" || Boolean(comment?.trim());
+        return {
+          key: insight.video.id,
+          kind: "video",
+          title: insight.video.name,
+          meta: hasMeta ? (
+            <>
+              <TagChips tags={insight.tags} limit={6} compact />
+              <RatingChip rating={rating} comment={comment} />
+            </>
+          ) : "暂无标签与评分",
+          value: formatVideoMetric(insight),
+          lead: (
+            <span className="special-index-thumb">
+              <HomeCardThumbnail
+                card={createCard(insight.video)}
+                fallbackIndex={index}
+                onThumbnailError={onThumbnailError}
+              />
+            </span>
+          ),
+          onClick: () => onOpenVideo(insight.video),
+          titleAttr: insight.video.relativePath || insight.video.name,
+        };
+      })
+    : dimension === "actors"
+      ? rankedActors.map((insight) => ({
+          key: insight.actor.id,
+          kind: "actor",
+          title: insight.actor.name,
+          meta: `${insight.videos.length} 部影片${insight.stats.lastWatchedAt ? ` · 最近 ${formatRelativeTime(insight.stats.lastWatchedAt)}` : ""}`,
+          value: getActorMetricLabel(insight, actorMetric, formatDuration),
+          lead: (
+            <span className="special-index-monogram" aria-hidden="true">
+              {Array.from(insight.actor.name.trim())[0] ?? "演"}
+            </span>
+          ),
+          onClick: () => onSelectActor(insight.actor.id),
+          titleAttr: `打开 ${insight.actor.name} 的演员档案`,
+        }))
+      : tagInsights.map((insight) => {
+          const coverage = insights.summary.totalVideos > 0
+            ? (insight.videoCount / insights.summary.totalVideos) * 100
+            : 0;
+          const coverageLabel = coverage > 0 && coverage < 1 ? "<1%" : `${Math.round(coverage)}%`;
+          return {
+            key: insight.key,
+            kind: "tag",
+            title: insight.tag,
+            meta: tagMetric === "videoCount"
+              ? `覆盖片库 ${coverageLabel}`
+              : `${insight.videoCount} 部影片 · 覆盖 ${coverageLabel}`,
+            value: getTagMetricLabel(insight, tagMetric, formatDuration),
+            lead: <span className="special-index-stamp" aria-hidden="true">#</span>,
+            onClick: () => onOpenTagPlaylist({ included: [{ key: insight.key, label: insight.tag }], excluded: [] }),
+            titleAttr: `用标签“${insight.tag}”生成片单`,
+          };
+        });
+
+  const handleMetricChange = (value: string) => {
+    if (isVideoDimension) {
+      onTabChange(value as SpecialInsightTab);
+      return;
+    }
+    if (dimension === "actors") {
+      setActorMetric(value as SpecialActorMetric);
+      return;
+    }
+    setTagMetric(value as SpecialTagMetric);
+  };
 
   return (
     <section className="special-insights-card explore-ledger-section" aria-labelledby="special-insights-title">
       <header className="explore-section-heading special-insights-heading">
         <div>
-          <span className="explore-section-eyebrow">All-time archive</span>
+          <span className="explore-section-eyebrow">Private index</span>
           <h2 id="special-insights-title">累计观看排行</h2>
-          <p>全库累计记录，不随上方时间线范围变化；找停留最久、反复播放和最近活跃的内容。</p>
+          <p>影片、演员、标签三个维度，全库累计记录；不随上方时间线范围变化。</p>
         </div>
         <span className="special-insight-subtle">
           最近发射：{insights.summary.lastEmissionAt ? formatRelativeTime(insights.summary.lastEmissionAt) : "暂无记录"}
@@ -295,104 +280,61 @@ export function SpecialInsightsCard({
         <div><dt>标签覆盖</dt><dd>{Math.round(insights.summary.tagCoverage * 100)}%</dd></div>
       </dl>
 
-      <div className="special-insight-layout">
-        <div className="special-ranking-panel">
-          <div className="special-insight-tabs" role="tablist" aria-label="观看视频榜单">
-            {tabOptions.map((option) => (
-              <button
-                className={activeTab === option.value ? "active" : ""}
-                key={option.value}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === option.value}
-                onClick={() => onTabChange(option.value)}
-              >
-                {option.icon}
-                {option.label}
-              </button>
-            ))}
-          </div>
-          {rankingVideos.length ? (
-            <div className="special-insight-list">
-              {rankingVideos.map((insight, index) => (
-                <SpecialInsightVideoRow
-                  card={createCard(insight.video)}
-                  comment={videoComments[insight.video.id]}
-                  formatMetric={formatVideoMetric}
-                  index={index}
-                  insight={insight}
-                  key={`${activeTab}-${insight.video.id}`}
-                  onOpenVideo={onOpenVideo}
-                  onThumbnailError={onThumbnailError}
-                  rating={videoRatings[insight.video.id]}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="empty-list compact">当前榜单还没有可展示的观看记录。</div>
-          )}
+      <div className="special-index-controls">
+        <div className="special-dimension-tabs" role="tablist" aria-label="排行维度">
+          {dimensionOptions.map((option) => (
+            <button
+              className={dimension === option.value ? "active" : ""}
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={dimension === option.value}
+              aria-controls="special-insight-index"
+              onClick={() => setDimension(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
-
-        <aside className="special-preference-panel" aria-labelledby="special-preference-title">
-          <div className="special-preference-heading">
-            <div><span>偏好维度</span><h3 id="special-preference-title">偏好切面</h3></div>
-            <small>{insights.summary.taggedVideos} 个影片已打标签</small>
-          </div>
-          <section className="special-facet-card" aria-labelledby="special-actor-facet-title">
-            <header>
-              <h4 id="special-actor-facet-title">演员</h4>
-              <div className="special-facet-switch" role="group" aria-label="演员统计指标">
-                {actorMetricOptions.map((option) => (
-                  <button
-                    className={actorMetric === option.value ? "active" : ""}
-                    key={option.value}
-                    type="button"
-                    aria-pressed={actorMetric === option.value}
-                    onClick={() => setActorMetric(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </header>
-            <SpecialActorChartGroup
-              actors={actors}
-              formatDuration={formatDuration}
-              icon={tagGroupIcons[actorMetric === "count" ? "videoCount" : actorMetric]}
-              label={`${actorMetricLabel}靠前的演员`}
-              metric={actorMetric}
-              onSelectActor={onSelectActor}
-            />
-          </section>
-          <section className="special-facet-card" aria-labelledby="special-tag-facet-title">
-            <header>
-              <h4 id="special-tag-facet-title">标签</h4>
-              <div className="special-facet-switch" role="group" aria-label="标签统计指标">
-                {tagMetricOptions.map((option) => (
-                  <button
-                    className={tagMetric === option.value ? "active" : ""}
-                    key={option.value}
-                    type="button"
-                    aria-pressed={tagMetric === option.value}
-                    onClick={() => setTagMetric(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </header>
-            <SpecialTagChartGroup
-              emptyText={tagMetricConfig.emptyText}
-              formatDuration={formatDuration}
-              icon={tagGroupIcons[tagMetric]}
-              insights={tagMetricConfig.insights}
-              label={tagMetricConfig.label}
-              metric={tagMetric}
-              onOpenTagPlaylist={onOpenTagPlaylist}
-            />
-          </section>
-        </aside>
+        <div className="special-metric-tabs" role="group" aria-label="排行指标">
+          {metricOptions.map((option) => (
+            <button
+              className={activeMetric === option.value ? "active" : ""}
+              key={option.value}
+              type="button"
+              aria-pressed={activeMetric === option.value}
+              onClick={() => handleMetricChange(option.value)}
+            >
+              {option.icon}
+              {option.label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {entries.length ? (
+        <div className="special-index-panel" id="special-insight-index" role="tabpanel" aria-label={`${dimensionOptions.find((option) => option.value === dimension)?.label ?? "影片"}排行`}>
+          <ol className="special-index">
+            {entries.map((entry, index) => (
+              <li className="special-index-item" key={entry.key}>
+                <SpecialIndexRow entry={entry} isFeature={index === 0} rank={index + 1} />
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : (
+        <div className="special-index-empty" id="special-insight-index" role="tabpanel" aria-label="排行">
+          当前维度还没有可展示的累计记录。
+        </div>
+      )}
+
+      <p className="special-index-footnote">
+        {isVideoDimension
+          ? "按时长、次数、发射与最近活跃排序；全库累计，不受上方时间线范围影响。"
+          : dimension === "actors"
+            ? "演员按全库累计统计排序；一部多演员影片会分别归属。"
+            : "标签按全库累计归属排序；一部影片的多个标签会各自计入，合计可能大于总时长。"}
+      </p>
     </section>
   );
 }

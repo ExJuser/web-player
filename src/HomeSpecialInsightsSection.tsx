@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Clock3, Rocket, Tags } from "lucide-react";
+import { Activity, BarChart3, Clock3, Rocket } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { SpecialInsightsCard } from "./SpecialInsightsCard";
@@ -66,11 +66,6 @@ export function HomeSpecialInsightsSection({
       onTabChange={onTabChange}
       onThumbnailError={onThumbnailError}
       rankingVideos={rankingVideos}
-      tagGroupIcons={{
-        videoCount: <Tags size={14} />,
-        played: <Clock3 size={14} />,
-        emission: <Rocket size={14} />,
-      }}
       tabOptions={specialInsightTabOptions}
       videoComments={videoComments}
       videoRatings={videoRatings}

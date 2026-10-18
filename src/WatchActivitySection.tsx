@@ -97,7 +97,7 @@ export function WatchActivitySection({
       </header>
 
       <dl className="watch-activity-summary" aria-label="当前周期统计">
-        <div title="本机与投屏实际播放的内容时长；拖动进度不计，2 倍速按内容时长计。"><dt>观看时长</dt><dd>{formatCumulativeDuration(insights.totalWatchedSeconds)}</dd></div>
+        <div title="本机与投屏实际播放的内容时长；拖动进度不计，倍速播放按内容时长计。"><dt>观看时长</dt><dd>{formatCumulativeDuration(insights.totalWatchedSeconds)}</dd></div>
         <div title="按开始播放的会话计，同一部影片连续播放只算一次。"><dt>播放次数</dt><dd>{insights.totalPlayCount}</dd></div>
         <div title="播放到结尾或手动标记“已看完”的次数；同一部影片重复完成会重复计次。"><dt>完成</dt><dd>{insights.totalCompletedCount}</dd></div>
         <div title="手动打点次数，与播放次数无关。"><dt>发射</dt><dd>{insights.totalEmissionCount}</dd></div>

@@ -773,8 +773,8 @@ export default function App() {
   const autoSubtitleSelectionVideoIdRef = useRef<string | null>(null);
   const lastSubtitleSelectionVideoIdRef = useRef<string | null>(null);
   const selectedSubtitleIdRef = useRef("off");
-  const playbackStatsSessionRef = useRef<{ key: string; lastTime: number | null; hasCountedPlay: boolean } | null>(null);
-  const playbackActivitySessionRef = useRef<{ videoId: string; lastTime: number | null; hasCountedPlay: boolean } | null>(null);
+  const playbackStatsSessionRef = useRef<{ key: string; lastTime: number | null; lastWallTime: number | null; hasCountedPlay: boolean } | null>(null);
+  const playbackActivitySessionRef = useRef<{ videoId: string; lastTime: number | null; lastWallTime: number | null; hasCountedPlay: boolean } | null>(null);
   /**
    * 看图对象 URL 表的唯一真相：ref 与 state 一起更新（审计文档 E-4）。
    * 以前这里一个 ref、843 行一个 state，每个写入点都要记得写两处。
@@ -3762,6 +3762,7 @@ export default function App() {
     recordPlaybackProgressForStats,
     recordPlaybackStartForActivity,
     recordPlaybackStartForStats,
+    resetPlaybackProgressClock,
     updateSpecialVideoStats,
     updateWatchActivity,
   } = usePlaybackActivityController({
@@ -7927,6 +7928,7 @@ export default function App() {
     if (castController.isActive) return;
     setIsPlaying(false);
     persistCurrentProgress();
+    resetPlaybackProgressClock();
   };
 
   /**

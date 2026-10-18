@@ -1,13 +1,14 @@
 import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import type { LocalConfig } from "./mediaRootScanCache";
+import { resolvePlaybackWatchedDelta } from "./playbackWatchedDelta";
 import type { VideoItem, VideoStatsStore, WatchActivityStore } from "./playerTypes";
 import { savePlayerVideoStats, savePlayerWatchActivity } from "./playerStorage";
 import { createVideoStatsKey } from "./playerUiState";
 import { createLocalDateKey, createWatchActivityKey } from "./watchActivityInsights";
 
-type PlaybackStatsSession = { key: string; lastTime: number | null; hasCountedPlay: boolean };
-type PlaybackActivitySession = { videoId: string; lastTime: number | null; hasCountedPlay: boolean };
+type PlaybackStatsSession = { key: string; lastTime: number | null; lastWallTime: number | null; hasCountedPlay: boolean };
+type PlaybackActivitySession = { videoId: string; lastTime: number | null; lastWallTime: number | null; hasCountedPlay: boolean };
 type WatchActivityIncrements = {
   watchedSeconds?: number;
   playCount?: number;
@@ -120,6 +121,7 @@ export function usePlaybackActivityController({
       playbackActivitySessionRef.current = {
         videoId: video.id,
         lastTime: videoRef.current?.currentTime ?? null,
+        lastWallTime: Date.now(),
         hasCountedPlay: true,
       };
       updateWatchActivity(video, { playCount: 1 });
@@ -136,6 +138,7 @@ export function usePlaybackActivityController({
       playbackStatsSessionRef.current = {
         key: statsKey,
         lastTime: videoRef.current?.currentTime ?? null,
+        lastWallTime: Date.now(),
         hasCountedPlay: true,
       };
       updateSpecialVideoStats(video, (stats) => ({
@@ -157,14 +160,23 @@ export function usePlaybackActivityController({
       const nextSession =
         session?.key === statsKey
           ? session
-          : { key: statsKey, lastTime: null, hasCountedPlay: false };
+          : { key: statsKey, lastTime: null, lastWallTime: null, hasCountedPlay: false };
       const previousTime = nextSession.lastTime;
+      const previousWallTime = nextSession.lastWallTime;
+      const wallTime = Date.now();
       nextSession.lastTime = nextTime;
+      nextSession.lastWallTime = wallTime;
       playbackStatsSessionRef.current = nextSession;
-      if (previousTime === null || !Number.isFinite(previousTime) || !Number.isFinite(nextTime)) return;
+      if (previousTime === null) return;
 
-      const delta = nextTime - previousTime;
-      if (delta <= 0 || delta > 10) return;
+      const delta = resolvePlaybackWatchedDelta({
+        previousTime,
+        nextTime,
+        previousWallTime,
+        wallTime,
+        playbackRate: videoRef.current?.playbackRate ?? 1,
+      });
+      if (delta === null) return;
 
       updateSpecialVideoStats(video, (stats) => ({
         ...stats,
@@ -173,7 +185,7 @@ export function usePlaybackActivityController({
         updatedAt: Date.now(),
       }));
     },
-    [playbackStatsSessionRef, updateSpecialVideoStats],
+    [playbackStatsSessionRef, updateSpecialVideoStats, videoRef],
   );
 
   const recordPlaybackProgressForActivity = useCallback(
@@ -182,17 +194,26 @@ export function usePlaybackActivityController({
       const nextSession =
         session?.videoId === video.id
           ? session
-          : { videoId: video.id, lastTime: null, hasCountedPlay: false };
+          : { videoId: video.id, lastTime: null, lastWallTime: null, hasCountedPlay: false };
       const previousTime = nextSession.lastTime;
+      const previousWallTime = nextSession.lastWallTime;
+      const wallTime = Date.now();
       nextSession.lastTime = nextTime;
+      nextSession.lastWallTime = wallTime;
       playbackActivitySessionRef.current = nextSession;
-      if (previousTime === null || !Number.isFinite(previousTime) || !Number.isFinite(nextTime)) return;
+      if (previousTime === null) return;
 
-      const delta = nextTime - previousTime;
-      if (delta <= 0 || delta > 10) return;
+      const delta = resolvePlaybackWatchedDelta({
+        previousTime,
+        nextTime,
+        previousWallTime,
+        wallTime,
+        playbackRate: videoRef.current?.playbackRate ?? 1,
+      });
+      if (delta === null) return;
       updateWatchActivity(video, { watchedSeconds: delta });
     },
-    [playbackActivitySessionRef, updateWatchActivity],
+    [playbackActivitySessionRef, updateWatchActivity, videoRef],
   );
 
   const recordPlaybackEndedForStats = useCallback(() => {
@@ -202,6 +223,26 @@ export function usePlaybackActivityController({
   const recordPlaybackEndedForActivity = useCallback(() => {
     playbackActivitySessionRef.current = null;
   }, [playbackActivitySessionRef]);
+
+  /**
+   * 暂停时清掉两次采样之间的时间锚点。
+   *
+   * 否则"暂停十分钟后再拖动到片尾继续播"会被当成连续播放：墙钟差和内容差都很大，
+   * 倍速估算反而会认可这次跳变。清空后恢复播放的第一个采样只重建锚点、不记时长，
+   * 代价是每次暂停少记最多一个采样间隔，换来的是不会把暂停和 seek 算成观看。
+   */
+  const resetPlaybackProgressClock = useCallback(() => {
+    const statsSession = playbackStatsSessionRef.current;
+    if (statsSession) {
+      statsSession.lastTime = null;
+      statsSession.lastWallTime = null;
+    }
+    const activitySession = playbackActivitySessionRef.current;
+    if (activitySession) {
+      activitySession.lastTime = null;
+      activitySession.lastWallTime = null;
+    }
+  }, [playbackActivitySessionRef, playbackStatsSessionRef]);
 
   useEffect(() => {
     playbackStatsSessionRef.current = null;
@@ -215,6 +256,7 @@ export function usePlaybackActivityController({
     recordPlaybackProgressForStats,
     recordPlaybackStartForActivity,
     recordPlaybackStartForStats,
+    resetPlaybackProgressClock,
     updateSpecialVideoStats,
     updateWatchActivity,
   };
