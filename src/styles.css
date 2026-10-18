@@ -22492,7 +22492,9 @@ button {
 
 .actor-copy-archive-entry {
   display: flex;
-  justify-content: center;
+  /* 左对齐到演员名单的左边缘，读起来像名单后面的一个补充入口；
+     居中会浮在弹窗中间，和上下两组左对齐内容都对不上。 */
+  justify-content: flex-start;
   /* 弹窗是两列网格，漏了跨度会被塞进 52px 的图标列：按钮缩成小方块、
      文字从按钮里溢出去还被左边缘裁掉（"查看"二字直接消失）。 */
   grid-column: 1 / -1;
