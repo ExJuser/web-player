@@ -1,5 +1,5 @@
-import { CheckCircle2, ChevronDown, FilePenLine, Film, FolderOpen, Heart, MoreHorizontal, Play, RotateCcw, Scissors, Star, Tags, Trash2, Wrench } from "lucide-react";
-import { memo, useCallback, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { CheckCircle2, ChevronDown, FilePenLine, Film, FolderOpen, Heart, Layers, MoreHorizontal, Play, RotateCcw, Scissors, Trash2, Wrench } from "lucide-react";
+import { memo, useCallback, useRef, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type SyntheticEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
 import { formatFileSize, formatModifiedTime, formatTime } from "./playerFormatUtils";
@@ -36,14 +36,35 @@ type PlaylistItemCardProps = {
   onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onSetCompleted: (video: VideoItem, completed: boolean) => void;
-  onOpenRating: (video: VideoItem) => void;
-  onOpenTagEditor: (video: VideoItem) => void;
   onResetProgress: (video: VideoItem) => void;
   onSelect: (video: VideoItem, isActive: boolean) => void;
   onToggleExpanded: (videoId: string) => void;
   onSelectVersion?: (videoId: string) => void;
   onThumbnailError: (videoId: string) => void;
 };
+
+/**
+ * 卡片操作浮层的翻转判定。
+ *
+ * 必须在"自然向下展开"的状态下量：已经翻上去的浮层量出来永远是上方那份矩形，
+ * 展开版本子菜单后就再也回不到下面。先摘掉 flip-up 再按播放列表可视底部决定。
+ */
+function updateActionMenuPlacement(details: HTMLDetailsElement) {
+  const popover = details.querySelector<HTMLElement>(".episode-action-menu-popover");
+  const scope = details.closest<HTMLElement>(".playlist") ?? details.parentElement;
+  if (!popover || !scope) return;
+  popover.classList.remove("flip-up");
+  const popoverRect = popover.getBoundingClientRect();
+  const scopeRect = scope.getBoundingClientRect();
+  popover.classList.toggle("flip-up", popoverRect.bottom > scopeRect.bottom - 4);
+}
+
+/** 收起的小菜单里的按钮不参与方向键循环；它自己的 summary 仍然可聚焦。 */
+function isVisibleMenuFocusable(element: HTMLElement) {
+  const closedDetails = element.closest("details:not([open])");
+  if (!closedDetails) return true;
+  return element.tagName === "SUMMARY" && element.parentElement === closedDetails;
+}
 
 export const PlaylistItemCard = memo(function PlaylistItemCard({
   duplicateMeta,
@@ -73,8 +94,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   onMarkVersion,
   onFavoriteToggle,
   onSetCompleted,
-  onOpenRating,
-  onOpenTagEditor,
   onResetProgress,
   onSelect,
   onToggleExpanded,
@@ -104,6 +123,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   const sortMeta = getPlaylistSortMeta(video, videoStats[createVideoStatsKey(video)], playlistSortMode, actorTags, rating);
   const versionTargets = versionRelationMembers?.filter((member) => member.videoId !== video.id) ?? [];
   const detailsId = `episode-details-${video.id}`;
+  const actionMenuRef = useRef<HTMLDetailsElement>(null);
 
   const handlePlaylistSelect = (event: ReactMouseEvent<HTMLButtonElement>) => {
     if ((event.target as HTMLElement).closest(".tag-chip.more")) {
@@ -114,24 +134,53 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
     onSelect(video, isActive);
   };
 
+  /** 版本动作会改这条影片的数据：菜单和小菜单都收起来，别让用户对着旧徽标继续点。 */
+  const selectVersionRole = (role: VideoVersionRole) => {
+    const menu = actionMenuRef.current;
+    menu?.querySelector<HTMLDetailsElement>(".episode-version-menu")?.removeAttribute("open");
+    menu?.removeAttribute("open");
+    onMarkVersion(video, role);
+  };
+
+  const handleActionMenuToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
+    const details = event.currentTarget;
+    window.requestAnimationFrame(() => {
+      if (!details.open) {
+        details.querySelector<HTMLDetailsElement>(".episode-version-menu")?.removeAttribute("open");
+        return;
+      }
+      updateActionMenuPlacement(details);
+      details.querySelector<HTMLElement>("button:not(:disabled), summary")?.focus();
+    });
+  };
+
+  const handleVersionMenuToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
+    const actionMenu = event.currentTarget.closest<HTMLDetailsElement>(".episode-action-menu");
+    window.requestAnimationFrame(() => {
+      // 展开/收起会改变浮层高度：重新量一次，别沿用打开时那次翻转判定。
+      if (actionMenu?.open) updateActionMenuPlacement(actionMenu);
+    });
+  };
+
   const handlePopoverKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const buttons = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
-    );
-    if (!buttons.length) return;
-    const activeIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    // 收起的小菜单里的按钮不在 Tab 序列里，方向键也要跳过；summary 自己也是可聚焦项。
+    const focusables = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), summary'),
+    ).filter(isVisibleMenuFocusable);
+    if (!focusables.length) return;
+    const activeIndex = focusables.indexOf(document.activeElement as HTMLElement);
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      buttons[(activeIndex + 1) % buttons.length].focus();
+      focusables[activeIndex < 0 ? 0 : (activeIndex + 1) % focusables.length].focus();
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      buttons[(activeIndex - 1 + buttons.length) % buttons.length].focus();
+      focusables[activeIndex < 0 ? focusables.length - 1 : (activeIndex - 1 + focusables.length) % focusables.length].focus();
     } else if (event.key === "Home") {
       event.preventDefault();
-      buttons[0].focus();
+      focusables[0].focus();
     } else if (event.key === "End") {
       event.preventDefault();
-      buttons[buttons.length - 1].focus();
+      focusables[focusables.length - 1].focus();
     }
   };
 
@@ -186,21 +235,8 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
         <details
           className="episode-action-menu"
           data-dismiss-on-outside
-          onToggle={(event) => {
-            const details = event.currentTarget;
-            window.requestAnimationFrame(() => {
-              const popover = details.querySelector<HTMLElement>(".episode-action-menu-popover");
-              const scope = details.closest<HTMLElement>(".playlist") ?? details.parentElement;
-              if (popover && scope) {
-                const popoverRect = popover.getBoundingClientRect();
-                const scopeRect = scope.getBoundingClientRect();
-                popover.classList.toggle("flip-up", popoverRect.bottom > scopeRect.bottom - 4);
-              }
-              if (details.open) {
-                details.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-              }
-            });
-          }}
+          ref={actionMenuRef}
+          onToggle={handleActionMenuToggle}
         >
           <summary aria-label="影片操作" title="影片操作"><MoreHorizontal size={17} /></summary>
           <div className="episode-action-menu-popover" onKeyDown={handlePopoverKeyDown}>
@@ -217,15 +253,26 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
               <button type="button" onClick={() => onRename(video)}><FilePenLine size={15} />重命名影片</button>
             </div>
             <div className="episode-action-group" aria-label="影片版本标记">
-              <button type="button" onClick={() => onMarkVersion(video, "edit")} disabled={versionMeta?.role === "edit"}>
-                <Scissors size={15} />标记为剪辑版
-              </button>
-              <button type="button" onClick={() => onMarkVersion(video, "restored")} disabled={versionMeta?.role === "restored"}>
-                <Wrench size={15} />标记为修复版
-              </button>
-              <button type="button" onClick={() => onMarkVersion(video, "original")} disabled={!versionMeta || versionMeta.role === "original"}>
-                <Film size={15} />恢复为原版
-              </button>
+              <details className="episode-version-menu" onToggle={handleVersionMenuToggle}>
+                <summary title="只给这条影片贴版本标签，不会生成新文件">
+                  <Layers size={15} aria-hidden="true" />
+                  <span className="episode-version-menu-label">版本标记</span>
+                  {versionMeta ? <span className={`episode-version-badge version-${versionMeta.role}`}>{versionLabel}</span> : null}
+                  <ChevronDown className="episode-version-menu-caret" size={13} aria-hidden="true" />
+                </summary>
+                <div className="episode-version-menu-body">
+                  <p className="episode-version-menu-hint">仅标记，不生成文件</p>
+                  <button type="button" onClick={() => selectVersionRole("edit")} disabled={versionMeta?.role === "edit"}>
+                    <Scissors size={15} />标为剪辑版
+                  </button>
+                  <button type="button" onClick={() => selectVersionRole("restored")} disabled={versionMeta?.role === "restored"}>
+                    <Wrench size={15} />标为修复版
+                  </button>
+                  <button type="button" onClick={() => selectVersionRole("original")} disabled={!versionMeta || versionMeta.role === "original"}>
+                    <Film size={15} />恢复为原版
+                  </button>
+                </div>
+              </details>
             </div>
             <div className="episode-action-group">
               <button type="button" onClick={() => onFavoriteToggle(video)}>
@@ -235,13 +282,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
               <button type="button" onClick={() => onSetCompleted(video, !isCompleted)}>
                 {isCompleted ? <RotateCcw size={15} /> : <CheckCircle2 size={15} />}
                 {isCompleted ? "标记为未看完" : "标记为看完"}
-              </button>
-              <button type="button" onClick={() => onOpenRating(video)}>
-                <Star size={15} fill={typeof rating === "number" ? "currentColor" : "none"} />
-                {typeof rating === "number" ? `修改评分 · ${rating}` : "给影片评分"}
-              </button>
-              <button type="button" onClick={() => onOpenTagEditor(video)}>
-                <Tags size={15} />编辑标签 / 演员
               </button>
               <button
                 type="button"

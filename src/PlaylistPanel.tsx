@@ -123,8 +123,6 @@ type PlaylistPanelProps = {
   onMarkVideoVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onSetCompleted: (video: VideoItem, completed: boolean) => void;
-  onOpenRating: (video: VideoItem) => void;
-  onOpenTagEditor: (video: VideoItem) => void;
   onPageInputChange: (value: string) => void;
   onPageSizeChange: (pageSize: number) => void;
   onRequestPage: (page: number) => void;
@@ -234,8 +232,6 @@ export function PlaylistPanel({
   onMarkVideoVersion,
   onFavoriteToggle,
   onSetCompleted,
-  onOpenRating,
-  onOpenTagEditor,
   onPageInputChange,
   onPageSizeChange,
   onRequestPage,
@@ -396,8 +392,6 @@ export function PlaylistPanel({
         onMarkVersion={onMarkVideoVersion}
         onFavoriteToggle={onFavoriteToggle}
         onSetCompleted={onSetCompleted}
-        onOpenRating={onOpenRating}
-        onOpenTagEditor={onOpenTagEditor}
         onResetProgress={onResetProgress}
         onScroll={onScrollPlaylist}
         onSelect={onSelectVideo}

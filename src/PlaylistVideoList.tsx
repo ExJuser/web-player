@@ -54,8 +54,6 @@ type PlaylistVideoListProps = {
   onClearSearch: () => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onSetCompleted: (video: VideoItem, completed: boolean) => void;
-  onOpenRating: (video: VideoItem) => void;
-  onOpenTagEditor: (video: VideoItem) => void;
   onResetProgress: (video: VideoItem) => void;
   onScroll: () => void;
   onSelect: (video: VideoItem, isActive: boolean) => void;
@@ -99,8 +97,6 @@ export function PlaylistVideoList({
   onClearSearch,
   onFavoriteToggle,
   onSetCompleted,
-  onOpenRating,
-  onOpenTagEditor,
   onResetProgress,
   onScroll,
   onSelect,
@@ -204,8 +200,6 @@ export function PlaylistVideoList({
             onMarkVersion={onMarkVersion}
             onFavoriteToggle={onFavoriteToggle}
             onSetCompleted={onSetCompleted}
-            onOpenRating={onOpenRating}
-            onOpenTagEditor={onOpenTagEditor}
             onResetProgress={onResetProgress}
             onSelect={onSelect}
             onToggleExpanded={toggleExpanded}

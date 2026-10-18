@@ -15359,6 +15359,74 @@ button {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+/* 版本标记收进子菜单：它和底部“生成修复版文件 / 生成剪辑版文件”是两件事——
+   这里只给现有文件贴标签，那里才跑任务产出新文件。 */
+.episode-action-menu-popover .episode-version-menu {
+  display: grid;
+  gap: 3px;
+}
+
+.episode-action-menu-popover .episode-version-menu > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: 5px;
+  background: #17222c;
+  color: #c8d1d7;
+  cursor: pointer;
+  font-size: 12px;
+  list-style: none;
+}
+
+.episode-action-menu-popover .episode-version-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.episode-action-menu-popover .episode-version-menu > summary:hover,
+.episode-action-menu-popover .episode-version-menu > summary:focus-visible,
+.episode-action-menu-popover .episode-version-menu[open] > summary {
+  background: #263441;
+  color: #fff;
+}
+
+.episode-action-menu-popover .episode-version-menu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.episode-action-menu-popover .episode-version-menu > summary .episode-version-badge {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+.episode-action-menu-popover .episode-version-menu-caret {
+  flex: 0 0 auto;
+  margin-left: auto;
+  transition: transform 0.15s ease;
+}
+
+.episode-action-menu-popover .episode-version-menu[open] .episode-version-menu-caret {
+  transform: rotate(180deg);
+}
+
+.episode-action-menu-popover .episode-version-menu-body {
+  display: grid;
+  gap: 3px;
+  padding: 3px 0 0 8px;
+}
+
+.episode-action-menu-popover .episode-version-menu-hint {
+  margin: 0 0 1px;
+  padding: 0 9px;
+  color: #7f8d99;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .episode-action-menu-popover.flip-up {
   top: auto;
   bottom: 34px;
@@ -18942,6 +19010,27 @@ button {
 .app-shell.theme-light .episode-action-group + .episode-action-group,
 :root[data-theme="light"] .episode-action-group + .episode-action-group {
   border-top-color: rgba(0, 0, 0, 0.1);
+}
+
+.app-shell.theme-light .episode-action-menu-popover .episode-version-menu > summary,
+:root[data-theme="light"] .episode-action-menu-popover .episode-version-menu > summary {
+  background: #edf2f4;
+  color: #253640;
+}
+
+.app-shell.theme-light .episode-action-menu-popover .episode-version-menu > summary:hover,
+.app-shell.theme-light .episode-action-menu-popover .episode-version-menu > summary:focus-visible,
+.app-shell.theme-light .episode-action-menu-popover .episode-version-menu[open] > summary,
+:root[data-theme="light"] .episode-action-menu-popover .episode-version-menu > summary:hover,
+:root[data-theme="light"] .episode-action-menu-popover .episode-version-menu > summary:focus-visible,
+:root[data-theme="light"] .episode-action-menu-popover .episode-version-menu[open] > summary {
+  background: #dfe8ec;
+  color: #172630;
+}
+
+.app-shell.theme-light .episode-action-menu-popover .episode-version-menu-hint,
+:root[data-theme="light"] .episode-action-menu-popover .episode-version-menu-hint {
+  color: #5f7280;
 }
 
 .app-shell.theme-light .episode-action-menu-popover button:hover,

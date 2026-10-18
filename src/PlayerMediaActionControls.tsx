@@ -134,7 +134,7 @@ export function PlayerMediaActionControls({
           title={canRestoreWithLada ? undefined : ladaDisabledReason}
         >
           <Sparkles size={17} aria-hidden="true" />
-          <span><strong>创建修复版</strong><small>{canRestoreWithLada ? "使用 LADA 去除马赛克" : ladaDisabledReason}</small></span>
+          <span><strong>生成修复版文件</strong><small>{canRestoreWithLada ? "用 LADA 修复并输出新文件" : ladaDisabledReason}</small></span>
         </button>
         <button
           type="button"
@@ -143,7 +143,7 @@ export function PlayerMediaActionControls({
           title={canGenerateMontage ? undefined : montageDisabledReason}
         >
           <Scissors size={17} aria-hidden="true" />
-          <span><strong>生成剪辑版</strong><small>{canGenerateMontage ? "按已标记片段生成新文件" : montageDisabledReason}</small></span>
+          <span><strong>生成剪辑版文件</strong><small>{canGenerateMontage ? "按已标记片段输出新文件" : montageDisabledReason}</small></span>
         </button>
         </div>
       </details>

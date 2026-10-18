@@ -9702,8 +9702,6 @@ export default function App() {
           onMarkVideoVersion={markVideoVersion}
           onFavoriteToggle={toggleFavorite}
           onSetCompleted={setVideoCompleted}
-          onOpenRating={openVideoRatingDialog}
-          onOpenTagEditor={openTagEditorFor}
           onRevealInFolder={(video) => { void revealVideoInFolder(video); }}
           onPageInputChange={setPlaylistPageInput}
           onPageSizeChange={updatePlaylistPageSize}
