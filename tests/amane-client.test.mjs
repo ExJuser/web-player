@@ -81,7 +81,7 @@ test("finds a media file by path and refreshes its parent when not indexed", asy
       return jsonResponse({
         items: mediaListCount === 1
           ? []
-          : [{ id: 7, path: "E:/学习资料/演员/ABC-123/ABC-123.mp4" }],
+          : [{ id: 7, path: "E:\\学习资料\\演员\\ABC-123\\ABC-123.mp4" }],
       });
     }
     if (call.url.endsWith("/api/tasks") && call.method === "POST") {
@@ -107,6 +107,8 @@ test("finds a media file by path and refreshes its parent when not indexed", asy
     calls.filter((call) => call.url.includes("/api/media?")).length,
     2,
   );
+  const firstMediaCall = calls.find((call) => call.url.includes("/api/media?"));
+  assert.match(decodeURIComponent(firstMediaCall.url), /search=ABC-123\.mp4/u);
   const refreshCall = calls.find((call) => call.url.endsWith("/api/tasks") && call.method === "POST");
   assert.equal(refreshCall.body.path, "E:/学习资料/演员/ABC-123");
   assert.deepEqual(refreshCall.body.scan, ["add"]);

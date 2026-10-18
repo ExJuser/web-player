@@ -193,8 +193,11 @@ export function createAmaneClient({
     const normalizedPath = normalizeAmanePath(absolutePath);
     if (!normalizedPath) return null;
     const parentPath = parentPathOf(absolutePath);
+    const fileName = String(absolutePath).split(/[\\/]/u).pop() ?? "";
     const find = async () => {
-      const result = await listMedia({ libraryId, search: parentPath, limit: 200 });
+      // 不要拿完整路径做搜索词：Amane 库里可能以反斜杠存 Windows 路径，
+      // 而调用方传的是正斜杠，ilike 会直接漏掉。用文件名定位，再按归一化路径精确比对。
+      const result = await listMedia({ libraryId, search: fileName, limit: 200 });
       const items = Array.isArray(result?.items) ? result.items : [];
       return items.find((item) => normalizeAmanePath(item?.path) === normalizedPath) ?? null;
     };
