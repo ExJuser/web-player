@@ -13,10 +13,15 @@ type HomeCardThumbnailProps = {
 };
 
 export function HomeCardThumbnail({ card, fallbackIndex, thumbnailUrlOverride, onThumbnailError }: HomeCardThumbnailProps) {
-  const { url } = useVideoThumbnail(card.video.id);
+  const { status, url, reason } = useVideoThumbnail(card.video);
   const thumbnailUrl = thumbnailUrlOverride ?? url;
+  const isFailed = !thumbnailUrl && status === "failed";
   return (
-    <span className={`home-card-thumbnail ${thumbnailUrl ? "has-image" : ""}`} aria-hidden="true">
+    <span
+      className={`home-card-thumbnail ${thumbnailUrl ? "has-image" : ""} ${isFailed ? "is-failed" : ""}`}
+      aria-hidden="true"
+      title={isFailed ? (reason ?? "缩略图生成失败") : undefined}
+    >
       {thumbnailUrl ? (
         <img
           src={thumbnailUrl}

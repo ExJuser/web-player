@@ -44,7 +44,7 @@ export function HomeResumeSection({
   onThumbnailError,
 }: HomeResumeSectionProps) {
   const [resumeThumbnail, setResumeThumbnail] = useState<ResumeThumbnailState>({ key: null, status: "idle", url: null });
-  const { url: standardThumbnailUrl } = useVideoThumbnail(card?.video.id ?? null);
+  const { url: standardThumbnailUrl } = useVideoThumbnail(card?.video ?? null);
   const hasThumbnail = Boolean(standardThumbnailUrl);
   const hasMetadata = Boolean(
     card && (card.actorTags?.length || card.systemTags?.length || card.tags?.length || typeof card.rating === "number" || card.ratingComment?.trim()),

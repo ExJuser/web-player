@@ -11353,6 +11353,23 @@ button {
   object-position: center center;
 }
 
+.episode-thumbnail-fallback {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.episode-thumbnail.is-failed {
+  border-color: rgba(240, 179, 90, 0.42);
+  color: #f0b35a;
+}
+
+.app-shell.theme-light .episode-thumbnail.is-failed,
+:root[data-theme="light"] .episode-thumbnail.is-failed {
+  border-color: rgba(154, 91, 0, 0.32);
+  color: #9a5b00;
+}
+
 .playlist-item.active .episode-thumbnail {
   color: white;
 }

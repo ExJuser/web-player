@@ -108,10 +108,6 @@ type WatchActivityCardForUi<Video extends WatchActivityVideoForUi> = {
   video: Video;
 };
 
-type IdentifiedCardForUi<Video extends IdentifiedVideoForUi = IdentifiedVideoForUi> = {
-  video: Video;
-};
-
 type WatchActivityStoreForUi = Record<string, { watchedSeconds?: number } | undefined>;
 
 type DuplicateVideoGroupForUi<Video extends RatedVideoForUi> = {
@@ -562,71 +558,6 @@ export function createPlaylistPanelLabels(input: {
   return { ariaLabel, title };
 }
 
-export function createPlaylistThumbnailVideos<Video extends IdentifiedVideoForUi>(input: {
-  visibleVideos: Video[];
-  pageVideos: Video[];
-  viewportVideos: Video[];
-  visibleVideoIndexById: ReadonlyMap<string, number>;
-  currentVideoId: string | null | undefined;
-  activeRadius: number;
-}) {
-  const queuedVideos: Video[] = [];
-  const seenIds = new Set<string>();
-  const pageVideoIds = new Set(input.pageVideos.map((video) => video.id));
-  const addVideoRange = (startIndex: number, endIndex: number) => {
-    for (let index = Math.max(0, startIndex); index < Math.min(input.visibleVideos.length, endIndex); index += 1) {
-      const video = input.visibleVideos[index];
-      if (!video || !pageVideoIds.has(video.id) || seenIds.has(video.id)) continue;
-      seenIds.add(video.id);
-      queuedVideos.push(video);
-    }
-  };
-
-  if (input.currentVideoId) {
-    const activeIndex = input.visibleVideoIndexById.get(input.currentVideoId);
-    if (activeIndex !== undefined) {
-      addVideoRange(activeIndex - input.activeRadius, activeIndex + input.activeRadius + 1);
-    }
-  }
-
-  input.viewportVideos.forEach((video) => {
-    if (seenIds.has(video.id)) return;
-    seenIds.add(video.id);
-    queuedVideos.push(video);
-  });
-  return queuedVideos;
-}
-
-export function createThumbnailQueueVideoIds<Video extends IdentifiedVideoForUi>(input: {
-  isHomeViewVisible: boolean;
-  primaryHomeVideo?: Video | null;
-  recentHomeVideos: Array<Video | null | undefined>;
-  recentlyAddedHomeVideos: Array<Video | null | undefined>;
-  favoriteHomeVideos: Array<Video | null | undefined>;
-  watchActivityCarouselVideoIds: string[];
-  libraryVideoById: ReadonlyMap<string, Video>;
-  playlistThumbnailVideos: Video[];
-}) {
-  const queuedVideos = input.isHomeViewVisible
-    ? [
-        input.primaryHomeVideo,
-        ...input.recentHomeVideos,
-        ...input.recentlyAddedHomeVideos,
-        ...input.favoriteHomeVideos,
-        ...input.watchActivityCarouselVideoIds.map((videoId) => input.libraryVideoById.get(videoId)),
-        ...input.playlistThumbnailVideos,
-      ]
-    : input.playlistThumbnailVideos;
-  const seenIds = new Set<string>();
-  const ids: string[] = [];
-  queuedVideos.forEach((video) => {
-    if (!video || seenIds.has(video.id)) return;
-    seenIds.add(video.id);
-    ids.push(video.id);
-  });
-  return ids;
-}
-
 export function createWatchActivityCarouselCardsByDate<Video extends WatchActivityVideoForUi, Card extends WatchActivityCardForUi<Video>>(input: {
   days: WatchActivityDayInsight[];
   videoById: ReadonlyMap<string, Video>;
@@ -644,21 +575,6 @@ export function createWatchActivityCarouselCardsByDate<Video extends WatchActivi
     if (cards.length) cardsByDate.set(day.date, cards);
   });
   return cardsByDate;
-}
-
-export function createWatchActivityCarouselVideoIds<Card extends IdentifiedCardForUi>(
-  cardsByDate: ReadonlyMap<string, Card[]>,
-) {
-  const seenIds = new Set<string>();
-  const ids: string[] = [];
-  cardsByDate.forEach((cards) => {
-    cards.forEach((card) => {
-      if (seenIds.has(card.video.id)) return;
-      seenIds.add(card.video.id);
-      ids.push(card.video.id);
-    });
-  });
-  return ids;
 }
 
 export function resolveSelectedWatchActivityDay(days: WatchActivityDayInsight[], selectedDate: string | null | undefined) {

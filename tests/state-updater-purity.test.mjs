@@ -18,7 +18,6 @@ const inspectedFiles = [
   "../src/App.tsx",
   "../src/useEmbeddedSubtitleController.ts",
   "../src/useManualSubtitleController.ts",
-  "../src/useThumbnailQueueController.ts",
 ];
 
 /** 去掉字符串、模板串与注释，避免里面的花括号/括号干扰配对。 */

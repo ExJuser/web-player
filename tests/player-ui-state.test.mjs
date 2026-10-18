@@ -499,85 +499,6 @@ test("playlist panel labels preserve playlist title branches", () => {
   assert.equal(uiState.createPlaylistPanelLabels({ ...base, playlistVideoCount: 0, totalVideoCount: 0 }).title, "等待新增媒体库");
 });
 
-test("playlist thumbnail helper prioritizes active neighbors and dedupes viewport videos", () => {
-  const visibleVideos = Array.from({ length: 8 }, (_, index) => ({ id: `v${index}` }));
-  const visibleVideoIndexById = new Map(visibleVideos.map((video, index) => [video.id, index]));
-
-  assert.deepEqual(
-    uiState.createPlaylistThumbnailVideos({
-      visibleVideos,
-      pageVideos: visibleVideos,
-      viewportVideos: [visibleVideos[0], visibleVideos[4], visibleVideos[7]],
-      visibleVideoIndexById,
-      currentVideoId: "v4",
-      activeRadius: 1,
-    }).map((video) => video.id),
-    ["v3", "v4", "v5", "v0", "v7"],
-  );
-  assert.deepEqual(
-    uiState.createPlaylistThumbnailVideos({
-      visibleVideos,
-      pageVideos: visibleVideos,
-      viewportVideos: [visibleVideos[1], visibleVideos[2]],
-      visibleVideoIndexById,
-      currentVideoId: null,
-      activeRadius: 1,
-    }).map((video) => video.id),
-    ["v1", "v2"],
-  );
-});
-
-test("playlist thumbnail helper excludes active neighbors outside the current page", () => {
-  const visibleVideos = Array.from({ length: 100 }, (_, index) => ({ id: `v${index}` }));
-  const pageVideos = visibleVideos.slice(50, 100);
-
-  assert.deepEqual(
-    uiState.createPlaylistThumbnailVideos({
-      visibleVideos,
-      pageVideos,
-      viewportVideos: [visibleVideos[50], visibleVideos[51]],
-      visibleVideoIndexById: new Map(visibleVideos.map((video, index) => [video.id, index])),
-      currentVideoId: "v10",
-      activeRadius: 5,
-    }).map((video) => video.id),
-    ["v50", "v51"],
-  );
-});
-
-test("thumbnail queue ids prioritize home cards and dedupe playlist entries", () => {
-  const videos = ["primary", "recent", "added", "favorite", "activity", "page"].map((id) => ({ id }));
-  const libraryVideoById = new Map(videos.map((video) => [video.id, video]));
-
-  // 首页可见时顺序为：主推 → 最近观看 → 最近添加 → 收藏 → 观看活动 → 播放列表，逐项跳过空值并去重
-  assert.deepEqual(
-    uiState.createThumbnailQueueVideoIds({
-      isHomeViewVisible: true,
-      primaryHomeVideo: videos[0],
-      recentHomeVideos: [videos[1], videos[0]],
-      recentlyAddedHomeVideos: [videos[2], null, videos[1]],
-      favoriteHomeVideos: [videos[3], null],
-      watchActivityCarouselVideoIds: ["activity", "missing"],
-      libraryVideoById,
-      playlistThumbnailVideos: [videos[5], videos[3]],
-    }),
-    ["primary", "recent", "added", "favorite", "activity", "page"],
-  );
-
-  // 首页不可见时只排播放列表缩略图，最近观看 / 最近添加 / 收藏 / 观看活动都不参与
-  assert.deepEqual(
-    uiState.createThumbnailQueueVideoIds({
-      isHomeViewVisible: false,
-      recentHomeVideos: [videos[1]],
-      recentlyAddedHomeVideos: [videos[2]],
-      favoriteHomeVideos: [videos[3]],
-      watchActivityCarouselVideoIds: ["activity"],
-      libraryVideoById,
-      playlistThumbnailVideos: [videos[5], videos[5]],
-    }),
-    ["page"],
-  );
-});
-
 test("watch activity helpers build carousel and selected day cards", () => {
   const videos = [
     { id: "a", relativePath: "Show/02.mkv" },
@@ -595,7 +516,6 @@ test("watch activity helpers build carousel and selected day cards", () => {
 
   assert.deepEqual(Array.from(carouselCardsByDate.keys()), ["2026-01-02", "2026-01-03"]);
   assert.deepEqual(carouselCardsByDate.get("2026-01-02").map((card) => card.video.id), ["a"]);
-  assert.deepEqual(uiState.createWatchActivityCarouselVideoIds(carouselCardsByDate), ["a", "c"]);
   assert.equal(uiState.resolveSelectedWatchActivityDay(days, "missing").date, "2026-01-02");
 
   assert.deepEqual(

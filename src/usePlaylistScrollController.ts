@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 
-import { playlistScrollFrameDelay, playlistThumbnailScrollIdleDelay } from "./playerConstants";
+import { playlistScrollFrameDelay } from "./playerConstants";
 
 type PlaylistViewport = { scrollTop: number; height: number };
 
 type UsePlaylistScrollControllerOptions = {
   currentVideoId: string | null;
   isScanning: boolean;
-  playlistItemIdsKey: string;
   playlistPageSize: number;
   playlistRef: RefObject<HTMLDivElement | null>;
   setPlaylistPage: Dispatch<SetStateAction<number>>;
@@ -21,7 +20,6 @@ const playlistRecentUserScrollThresholdMs = 800;
 export function usePlaylistScrollController({
   currentVideoId,
   isScanning,
-  playlistItemIdsKey,
   playlistPageSize,
   playlistRef,
   setPlaylistPage,
@@ -30,30 +28,15 @@ export function usePlaylistScrollController({
 }: UsePlaylistScrollControllerOptions) {
   const playlistAutoScrollTimerRef = useRef<number | null>(null);
   const playlistScrollFrameRef = useRef<number | null>(null);
-  const playlistScrollIdleTimerRef = useRef<number | null>(null);
   const isPlaylistAutoScrollingRef = useRef(false);
   const lastPlaylistAutoScrollKeyRef = useRef<string | null>(null);
   const lastPlaylistUserScrollAtRef = useRef(0);
-  const visibleThumbnailVideoIdsRef = useRef(new Set<string>());
   const [playlistViewport, setPlaylistViewport] = useState<PlaylistViewport>({ scrollTop: 0, height: 0 });
-  const [playlistThumbnailVideoIdsKey, setPlaylistThumbnailVideoIdsKey] = useState("");
-  const [isPlaylistScrolling, setIsPlaylistScrolling] = useState(false);
 
   const updatePlaylistViewport = useCallback(() => {
     const playlist = playlistRef.current;
     if (!playlist) return;
     setPlaylistViewport({ scrollTop: playlist.scrollTop, height: playlist.clientHeight });
-  }, [playlistRef]);
-
-  const updatePlaylistThumbnailVideoIds = useCallback(() => {
-    const playlist = playlistRef.current;
-    if (!playlist) return;
-    const visibleVideoIds = Array.from(playlist.querySelectorAll<HTMLElement>(".playlist-item"))
-      .filter((item) => visibleThumbnailVideoIdsRef.current.has(item.dataset.videoId ?? ""))
-      .map((item) => item.dataset.videoId)
-      .filter((videoId): videoId is string => Boolean(videoId));
-    const nextKey = visibleVideoIds.join("\n");
-    setPlaylistThumbnailVideoIdsKey((previous) => previous === nextKey ? previous : nextKey);
   }, [playlistRef]);
 
   const clearPlaylistAutoScrollTimer = useCallback(() => {
@@ -142,14 +125,6 @@ export function usePlaylistScrollController({
     }
     if (isPlaylistAutoScrollingRef.current) return;
     lastPlaylistUserScrollAtRef.current = Date.now();
-    setIsPlaylistScrolling(true);
-    if (playlistScrollIdleTimerRef.current !== null) {
-      window.clearTimeout(playlistScrollIdleTimerRef.current);
-    }
-    playlistScrollIdleTimerRef.current = window.setTimeout(() => {
-      playlistScrollIdleTimerRef.current = null;
-      setIsPlaylistScrolling(false);
-    }, playlistThumbnailScrollIdleDelay);
   }, [playlistRef, updatePlaylistViewport]);
 
   useLayoutEffect(() => {
@@ -157,25 +132,12 @@ export function usePlaylistScrollController({
     if (!playlist) return;
 
     updatePlaylistViewport();
-    visibleThumbnailVideoIdsRef.current = new Set();
-    setPlaylistThumbnailVideoIdsKey("");
-    const intersectionObserver = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        const videoId = (entry.target as HTMLElement).dataset.videoId;
-        if (!videoId) return;
-        if (entry.isIntersecting) visibleThumbnailVideoIdsRef.current.add(videoId);
-        else visibleThumbnailVideoIdsRef.current.delete(videoId);
-      });
-      updatePlaylistThumbnailVideoIds();
-    }, { root: playlist, rootMargin: "50% 0px" });
-    playlist.querySelectorAll<HTMLElement>(".playlist-item").forEach((item) => intersectionObserver.observe(item));
     const resizeObserver = new ResizeObserver(updatePlaylistViewport);
     resizeObserver.observe(playlist);
     return () => {
-      intersectionObserver.disconnect();
       resizeObserver.disconnect();
     };
-  }, [playlistItemIdsKey, playlistRef, updatePlaylistThumbnailVideoIds, updatePlaylistViewport]);
+  }, [playlistRef, updatePlaylistViewport]);
 
   useEffect(() => {
     return () => {
@@ -183,16 +145,11 @@ export function usePlaylistScrollController({
       if (playlistScrollFrameRef.current) {
         window.clearTimeout(playlistScrollFrameRef.current);
       }
-      if (playlistScrollIdleTimerRef.current !== null) {
-        window.clearTimeout(playlistScrollIdleTimerRef.current);
-      }
     };
   }, [clearPlaylistAutoScrollTimer]);
 
   return {
     markPlaylistUserScroll,
-    isPlaylistScrolling,
-    playlistThumbnailVideoIdsKey,
     playlistViewport,
     scrollPlaylistToTop,
     scrollToCurrentPlaylistItem,

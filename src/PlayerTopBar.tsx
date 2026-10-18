@@ -5,7 +5,6 @@ import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
 import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
-import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
 import { VideoSearchView, type VideoSearchIntentView } from "./VideoSearchView";
 import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearchModel";
@@ -88,7 +87,6 @@ type PlayerTopBarProps = {
   isScanning: boolean;
   /** 顶栏要显示的信息（元数据行 / 兜底标题 / 兼容提示 / 片单标题）打包。 */
   info: PlayerTopBarInfoProps;
-  playlistThumbnailStore: PlaylistThumbnailStore;
   theme: "dark" | "light";
   videoCount: number;
   /** 版本切换（候选 + 两个回调）打包：原先三行平铺。 */
@@ -118,7 +116,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     isPrivacyMode,
     isScanning,
     info,
-    playlistThumbnailStore,
     theme,
     videoCount,
     versions,
@@ -335,7 +332,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             scope={videoSearchScope}
             searchHistory={videoSearchHistory}
             focusRequestToken={videoSearchFocusToken}
-            playlistThumbnailStore={playlistThumbnailStore}
             intent={videoSearchIntent}
             clipboardHint={videoSearchClipboardHint}
             isClipboardReading={isVideoSearchClipboardReading}

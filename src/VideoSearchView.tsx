@@ -3,7 +3,6 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 
 import { moveListboxIndex, type ListboxNavigationKey } from "./listboxNavigation";
 import { formatRelativeTime } from "./playerFormatUtils";
-import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import { formatVideoSearchScopeLabel, VIDEO_SEARCH_PAGE_SIZE, type VideoSearchResultViewModel, type VideoSearchScope } from "./videoSearchModel";
 import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
 import { VideoSearchPagination } from "./VideoSearchPagination";
@@ -52,7 +51,6 @@ type VideoSearchViewProps = {
   scope: VideoSearchScope;
   /** 最近搜索过的关键词，最新的在前；空数组时不展示历史面板。 */
   searchHistory: readonly VideoSearchHistoryEntry[];
-  playlistThumbnailStore: PlaylistThumbnailStore;
   /**
    * 待处理的聚焦请求（0 表示没有）：命令面板 / AI 说"搜索某部片"时搜索框并没有焦点，
    * 而首页浮层只在聚焦时才展开结果，所以要由外部把焦点送回输入框。
@@ -91,7 +89,6 @@ export function VideoSearchView({
   results,
   scope,
   searchHistory,
-  playlistThumbnailStore,
   focusRequestToken,
   intent,
   clipboardHint,
@@ -418,7 +415,6 @@ export function VideoSearchView({
                       isActive={index === activeIndex}
                       isCurrent={result.video.id === currentVideoId}
                       isDisabled={isPending}
-                      playlistThumbnailStore={playlistThumbnailStore}
                       onMouseEnter={() => setActiveIndex(index)}
                       onOpen={onOpenResult}
                       onThumbnailError={onThumbnailError}

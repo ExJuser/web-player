@@ -96,11 +96,10 @@ type ActorDashboardSectionProps = {
   onSetActorCover: (actorId: string, video: VideoItem) => void;
   onUploadActorCover: (actorId: string, file: File) => void;
   onRemoveActorCover: (actorId: string) => void;
-  onActorThumbnailVideosChange: (videoIds: string[]) => void;
 };
 
 function ActorVideoCover({ video, onThumbnailError }: { video: VideoItem; onThumbnailError: (videoId: string) => void }) {
-  const { url } = useVideoThumbnail(video.id);
+  const { url } = useVideoThumbnail(video);
   return (
     <span className={`actor-cover ${url ? "has-image" : ""} ${url && !hasNamedVideoArtwork(video) ? "generated-thumbnail" : ""}`}>
       {url ? (
@@ -113,7 +112,7 @@ function ActorVideoCover({ video, onThumbnailError }: { video: VideoItem; onThum
 function StoredActorCover({ actorId, actorName, fallbackVideo, libraryId, onAvailabilityChange, onThumbnailError, version }: { actorId: string; actorName: string; fallbackVideo: VideoItem; libraryId: string | null; onAvailabilityChange: (actorId: string, isAvailable: boolean) => void; onThumbnailError: (videoId: string) => void; version: number }) {
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [hasResolvedCover, setHasResolvedCover] = useState(false);
-  const { url: fallbackThumbnailUrl } = useVideoThumbnail(fallbackVideo.id);
+  const { url: fallbackThumbnailUrl } = useVideoThumbnail(fallbackVideo);
 
   useEffect(() => {
     let isCancelled = false;
@@ -188,7 +187,6 @@ export function ActorDashboardSection({
   onSetActorCover,
   onUploadActorCover,
   onRemoveActorCover,
-  onActorThumbnailVideosChange,
 }: ActorDashboardSectionProps) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<ActorSort>("explore");
@@ -294,18 +292,6 @@ export function ActorDashboardSection({
     () => unresolvedVideos.slice((unresolvedPage - 1) * unresolvedPageSize, unresolvedPage * unresolvedPageSize),
     [unresolvedPage, unresolvedVideos],
   );
-  const missingActorThumbnailVideoIds = useMemo(() => visibleActorCards.every(({ entry }) => actorCoverAvailability[entry.actor.id] !== undefined)
-    ? visibleActorCards.filter(({ entry }) => !actorCoverAvailability[entry.actor.id]).map(({ coverVideo }) => coverVideo.id)
-    : [], [actorCoverAvailability, visibleActorCards]);
-  const actorThumbnailVideoIds = useMemo(() => selected
-    ? visibleActorVideos.map(({ video }) => video.id)
-    : showUnresolved
-      ? pagedUnresolvedVideos.map((video) => video.id)
-      : missingActorThumbnailVideoIds,
-  [missingActorThumbnailVideoIds, pagedUnresolvedVideos, selected, showUnresolved, visibleActorVideos]);
-  useEffect(() => {
-    onActorThumbnailVideosChange(actorThumbnailVideoIds);
-  }, [actorThumbnailVideoIds, onActorThumbnailVideosChange]);
   const showNextActorBatch = () => {
     setDiscoveryState((current) => {
       const recentActorIds = [

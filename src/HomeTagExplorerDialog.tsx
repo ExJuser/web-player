@@ -8,16 +8,16 @@ import { matchesTagExplorerSelection, type TagExplorerSelection } from "./tagExp
 import { normalizeTagKey } from "./tagUtils";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 
-function TagExplorerThumbnail({ videoId, progressPercent, onThumbnailError }: {
-  videoId: string;
+function TagExplorerThumbnail({ video, progressPercent, onThumbnailError }: {
+  video: HomeVideoCard["video"];
   progressPercent: number;
   onThumbnailError: (videoId: string) => void;
 }) {
-  const { url } = useVideoThumbnail(videoId);
+  const { url } = useVideoThumbnail(video);
   return (
     <span className={`home-tag-explorer-thumbnail ${url ? "has-image" : ""}`} aria-hidden="true">
       {url ? (
-        <img src={url} alt="" loading="lazy" decoding="async" draggable={false} onError={() => onThumbnailError(videoId)} />
+        <img src={url} alt="" loading="lazy" decoding="async" draggable={false} onError={() => onThumbnailError(video.id)} />
       ) : <Film size={24} />}
       {progressPercent > 0 ? <span className="home-tag-explorer-progress" style={{ width: `${progressPercent}%` }} /> : null}
     </span>
@@ -29,7 +29,6 @@ type HomeTagExplorerDialogProps = {
   videos: HomeVideoCard[];
   onClose: () => void;
   onOpenPlaylist: (selection: TagExplorerSelection, startVideoId?: string) => void;
-  onRequestThumbnails: (videoIds: string[]) => void;
   onThumbnailError: (videoId: string) => void;
 };
 
@@ -43,7 +42,6 @@ export function HomeTagExplorerDialog({
   videos,
   onClose,
   onOpenPlaylist,
-  onRequestThumbnails,
   onThumbnailError,
 }: HomeTagExplorerDialogProps) {
   const dialogRef = useRef<HTMLElement | null>(null);
@@ -152,12 +150,6 @@ export function HomeTagExplorerDialog({
     const startIndex = (previewBatch * previewLimit) % prioritizedVideos.length;
     return [...prioritizedVideos.slice(startIndex), ...prioritizedVideos.slice(0, startIndex)].slice(0, previewLimit);
   }, [matchingVideos, previewBatch, previewLimit]);
-  const recommendedVideoIdsKey = recommendedVideos.map((card) => card.video.id).join("\n");
-
-  useEffect(() => {
-    if (!isOpen) return;
-    onRequestThumbnails(recommendedVideoIdsKey ? recommendedVideoIdsKey.split("\n") : []);
-  }, [isOpen, onRequestThumbnails, recommendedVideoIdsKey]);
 
   if (!isOpen) {
     return <ModalDialog open={false} labelledBy="home-tag-explorer-title" onClose={onClose}>{null}</ModalDialog>;
@@ -289,7 +281,7 @@ export function HomeTagExplorerDialog({
                   onClick={() => openPlaylist(card.video.id)}
                   title={`播放《${card.video.name}》`}
                 >
-                  <TagExplorerThumbnail videoId={card.video.id} progressPercent={card.progressPercent} onThumbnailError={onThumbnailError} />
+                  <TagExplorerThumbnail video={card.video} progressPercent={card.progressPercent} onThumbnailError={onThumbnailError} />
                   <span className="home-tag-explorer-video-copy">
                     <strong>{card.video.name}</strong>
                     <small>

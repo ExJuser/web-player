@@ -1,9 +1,8 @@
 import { Film } from "lucide-react";
-import { useCallback, useSyncExternalStore } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
-import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import type { VideoSearchResultViewModel } from "./videoSearchModel";
+import { useVideoThumbnail } from "./useVideoThumbnail";
 
 type VideoSearchResultItemProps = {
   optionId: string;
@@ -12,7 +11,6 @@ type VideoSearchResultItemProps = {
   isCurrent: boolean;
   /** pending 时结果还是上一轮查询的，按钮禁用，避免打开不匹配的影片。 */
   isDisabled?: boolean;
-  playlistThumbnailStore: PlaylistThumbnailStore;
   onMouseEnter: () => void;
   onOpen: (videoId: string) => void;
   onThumbnailError: (videoId: string) => void;
@@ -24,22 +22,13 @@ export function VideoSearchResultItem({
   isActive,
   isCurrent,
   isDisabled = false,
-  playlistThumbnailStore,
   onMouseEnter,
   onOpen,
   onThumbnailError,
 }: VideoSearchResultItemProps) {
   const { video } = result;
-  const subscribeToThumbnail = useCallback(
-    (listener: () => void) => playlistThumbnailStore.subscribe(video.id, listener),
-    [playlistThumbnailStore, video.id],
-  );
-  const getThumbnailSnapshot = useCallback(
-    () => playlistThumbnailStore.get(video.id),
-    [playlistThumbnailStore, video.id],
-  );
-  const playlistThumbnail = useSyncExternalStore(subscribeToThumbnail, getThumbnailSnapshot, getThumbnailSnapshot);
-  const thumbnailUrl = playlistThumbnail?.url ?? video.thumbnailUrl;
+  const playlistThumbnail = useVideoThumbnail(video);
+  const thumbnailUrl = playlistThumbnail.url ?? video.thumbnailUrl;
   const matchReasons = result.searchMatch?.reasons ?? [];
   const visibleReasons = matchReasons.slice(0, 2);
   const hiddenReasonCount = matchReasons.length - visibleReasons.length;

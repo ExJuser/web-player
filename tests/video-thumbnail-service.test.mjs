@@ -16,19 +16,22 @@ test("video thumbnail ffmpeg args produce a bounded jpeg frame", () => {
   assert.ok(args.includes("thumbnail=60,scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2:color=0x050607"));
 });
 
-test("playlist thumbnail ffmpeg args use the smaller list dimensions", () => {
+test("playlist thumbnail ffmpeg args use even list dimensions", () => {
   const args = createVideoThumbnailFfmpegArgs("source.mp4", "thumbnail.jpg", { variant: "playlist" });
 
-  // 240x135 的高度是奇数：yuv420p 下 pad 会以 "Padded dimensions cannot be smaller
-  // than input dimensions" 失败（ffmpeg 8 实测所有影片都中招），必须先在 4:4:4 里 pad。
-  assert.ok(args.includes("thumbnail=60,scale=240:135:force_original_aspect_ratio=decrease,format=yuv444p,pad=240:135:(ow-iw)/2:(oh-ih)/2:color=0x050607"));
+  // 目标尺寸必须保持偶数：yuv420p 下 pad 不接受奇数尺寸（历史上的 240x135 让
+  // 所有真实影片都报 "Padded dimensions cannot be smaller than input dimensions"）。
+  assert.ok(args.includes("thumbnail=60,scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2:color=0x050607"));
+  assert.doesNotMatch(args[args.indexOf("-vf") + 1], /format=yuv444p/);
 });
 
 test("even thumbnail dimensions pad in the source pixel format", () => {
   const standard = createVideoThumbnailFfmpegArgs("source.mp4", "thumbnail.jpg");
+  const playlist = createVideoThumbnailFfmpegArgs("source.mp4", "thumbnail.jpg", { variant: "playlist" });
   const resume = createVideoThumbnailFfmpegArgs("source.mp4", "thumbnail.jpg", { seekTime: 10, variant: "resume" });
 
   assert.doesNotMatch(standard[standard.indexOf("-vf") + 1], /format=yuv444p/);
+  assert.doesNotMatch(playlist[playlist.indexOf("-vf") + 1], /format=yuv444p/);
   assert.doesNotMatch(resume[resume.indexOf("-vf") + 1], /format=yuv444p/);
 });
 

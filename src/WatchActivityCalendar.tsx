@@ -16,7 +16,7 @@ function ActivityDaySlideThumbnail({ card, isActive, onThumbnailError }: {
   isActive: boolean;
   onThumbnailError: (videoId: string) => void;
 }) {
-  const { url } = useVideoThumbnail(card.video.id);
+  const { url } = useVideoThumbnail(card.video);
   return (
     <span
       className={`watch-activity-day-slide ${isActive ? "active" : ""} ${url ? "has-image" : ""}`}

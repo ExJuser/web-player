@@ -20,6 +20,8 @@ type UseCacheStatusDialogParams = {
   getClientCacheItems: () => CacheStatusItem[];
   onClearClientCache: (ids: string[]) => void;
   onClearRuntimeCache: () => void;
+  /** 缩略图目录被清掉后，客户端 store 里的 ready URL 会全部 404，需要重新排队。 */
+  onClearThumbnailCache: () => void;
 };
 
 export function useCacheStatusDialog({
@@ -27,6 +29,7 @@ export function useCacheStatusDialog({
   getClientCacheItems,
   onClearClientCache,
   onClearRuntimeCache,
+  onClearThumbnailCache,
 }: UseCacheStatusDialogParams) {
   const [cacheStatus, setCacheStatus] = useState<CacheStatus | null>(null);
   const [cacheStatusMessage, setCacheStatusMessage] = useState("");
@@ -136,6 +139,7 @@ export function useCacheStatusDialog({
         clearedServerIds = response.cleared;
       }
       onClearClientCache(clientIds);
+      if (clearedServerIds.includes("thumbnails")) onClearThumbnailCache();
       setSelectedCacheItemIds(new Set());
       setIsClearCacheConfirmOpen(false);
       // 只有清掉装持久化数据的那几项才需要重置前端运行时副本（会顺带回到片头），
@@ -155,6 +159,7 @@ export function useCacheStatusDialog({
     loadCacheStatus,
     onClearClientCache,
     onClearRuntimeCache,
+    onClearThumbnailCache,
     selectedCacheItemIdsList,
     selectedCacheItems.length,
   ]);

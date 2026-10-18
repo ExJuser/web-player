@@ -15,7 +15,6 @@ import type {
 import { formatPlaylistGroupCountLabel, type PlaylistGroupSegment } from "./playlistGrouping";
 import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
-import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import { joinLocalFilePath } from "./mediaPathUtils";
 
 type PlaylistVideoListProps = {
@@ -34,7 +33,6 @@ type PlaylistVideoListProps = {
   pageGroupSegments: PlaylistGroupSegment[];
   playlistIndexById: Map<string, number>;
   playlistSortMode: PlaylistSortMode;
-  playlistThumbnailStore: PlaylistThumbnailStore;
   videoStats: import("./playerTypes").VideoStatsStore;
   playlistRef: Ref<HTMLDivElement>;
   playlistScopeVideoCount: number;
@@ -77,7 +75,6 @@ export function PlaylistVideoList({
   pageGroupSegments,
   playlistIndexById,
   playlistSortMode,
-  playlistThumbnailStore,
   videoStats,
   playlistRef,
   playlistScopeVideoCount,
@@ -184,7 +181,6 @@ export function PlaylistVideoList({
             isFavorite={isFavorite}
             playlistIndex={playlistIndex}
             playlistSortMode={playlistSortMode}
-            playlistThumbnailStore={playlistThumbnailStore}
             videoStats={videoStats}
             rating={rating}
             ratingComment={ratingComment}

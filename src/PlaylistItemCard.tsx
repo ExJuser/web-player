@@ -1,12 +1,13 @@
-import { CheckCircle2, ChevronDown, FilePenLine, Film, FolderOpen, Heart, Layers, MoreHorizontal, Play, RotateCcw, Scissors, Trash2, Wrench } from "lucide-react";
-import { memo, useCallback, useRef, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type SyntheticEvent } from "react";
+import { AlertTriangle, CheckCircle2, ChevronDown, FilePenLine, Film, FolderOpen, Heart, Layers, MoreHorizontal, Play, RotateCcw, Scissors, Trash2, Wrench } from "lucide-react";
+import { memo, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type SyntheticEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
 import { formatFileSize, formatModifiedTime, formatTime } from "./playerFormatUtils";
 import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore, VideoVersionRelationMember, VideoVersionRole } from "./playerTypes";
 import { createVideoStatsKey, formatNfoReleaseDate, type DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
-import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
+import { retryThumbnail } from "./thumbnailScheduler";
+import { useVideoThumbnail } from "./useVideoThumbnail";
 
 type PlaylistItemCardProps = {
   duplicateMeta?: DuplicatePlaylistVideoMeta | null;
@@ -20,7 +21,6 @@ type PlaylistItemCardProps = {
   isFavorite: boolean;
   playlistIndex: number;
   playlistSortMode: PlaylistSortMode;
-  playlistThumbnailStore: PlaylistThumbnailStore;
   videoStats: VideoStatsStore;
   rating?: number;
   ratingComment?: string;
@@ -78,7 +78,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   isFavorite,
   playlistIndex,
   playlistSortMode,
-  playlistThumbnailStore,
   videoStats,
   rating,
   ratingComment,
@@ -100,16 +99,10 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   onSelectVersion,
   onThumbnailError,
 }: PlaylistItemCardProps) {
-  const subscribeToThumbnail = useCallback(
-    (listener: () => void) => playlistThumbnailStore.subscribe(video.id, listener),
-    [playlistThumbnailStore, video.id],
-  );
-  const getThumbnailSnapshot = useCallback(
-    () => playlistThumbnailStore.get(video.id),
-    [playlistThumbnailStore, video.id],
-  );
-  const playlistThumbnail = useSyncExternalStore(subscribeToThumbnail, getThumbnailSnapshot, getThumbnailSnapshot);
-  const thumbnailUrl = playlistThumbnail ? playlistThumbnail.url : video.thumbnailUrl;
+  const playlistThumbnail = useVideoThumbnail(video);
+  const thumbnailUrl = playlistThumbnail.url ?? video.thumbnailUrl;
+  const isThumbnailFailed = !thumbnailUrl && playlistThumbnail.status === "failed";
+  const thumbnailFailureReason = playlistThumbnail.reason ?? "缩略图生成失败";
   const effectiveDuration = video.duration || progress?.duration || 0;
   const progressPercent = progress?.completed
     ? 100
@@ -197,7 +190,11 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
         aria-current={isActive ? "true" : undefined}
         onClick={handlePlaylistSelect}
       >
-        <span className={`episode-thumbnail ${thumbnailUrl ? "has-image" : ""}`} aria-hidden="true">
+        <span
+          className={`episode-thumbnail ${thumbnailUrl ? "has-image" : ""} ${isThumbnailFailed ? "is-failed" : ""}`}
+          aria-hidden="true"
+          title={isThumbnailFailed ? thumbnailFailureReason : undefined}
+        >
           {thumbnailUrl ? (
             <img
               src={thumbnailUrl}
@@ -208,7 +205,10 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
               onError={() => onThumbnailError(video.id)}
             />
           ) : (
-            <span>{String(playlistIndex + 1).padStart(2, "0")}</span>
+            <span className="episode-thumbnail-fallback">
+              <span>{String(playlistIndex + 1).padStart(2, "0")}</span>
+              {isThumbnailFailed ? <AlertTriangle size={12} /> : null}
+            </span>
           )}
           {effectiveDuration ? <span className="episode-duration">{formatTime(effectiveDuration)}</span> : null}
           {progressPercent ? <span className="episode-watch-progress" style={{ width: `${progressPercent}%` }} /> : null}
@@ -328,6 +328,15 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
               <div className="episode-detail-block">
                 <span className="episode-detail-label">评分与评价</span>
                 <RatingChip rating={rating} comment={ratingComment} />
+              </div>
+            ) : null}
+            {playlistThumbnail.status === "failed" ? (
+              <div className="episode-detail-block">
+                <span className="episode-detail-label">缩略图</span>
+                <span className="episode-detail-value">{thumbnailFailureReason}</span>
+                <button className="secondary-button" type="button" onClick={() => retryThumbnail(video.id)}>
+                  重试缩略图
+                </button>
               </div>
             ) : null}
             {duplicateMeta ? (

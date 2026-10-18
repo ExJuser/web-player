@@ -56,6 +56,15 @@
 - 播放列表按番号分组只合并相邻影片，因此文件名排序必须把同番号排成连续块：比较口径要按番号聚块（块内再按文件名），不能被文件名开头的站点名/字幕组前缀拆散，否则同一个系列会出现多个分组标题。不要把分组改成跨位置全局收集，否则分组顺序与播放列表索引会错位。
 - “演员名称”排序沿用同一套相邻分组：按**第一位演员**归组，同一演员的影片必须连续成块，没有演员的影片排末尾且不互相并组。不要为了让多演员影片出现在每个演员的分组里而复制播放列表条目——列表索引、播放队列、缩略图和分页计数都按唯一影片计数，复制会让它们一起错位；多演员的完整归属由演员视图提供。
 - 影片卡片的操作菜单与详情箭头独立高亮，不通过整张卡片的悬停状态触发操作按钮高亮。
+
+### 缩略图
+
+- "哪些影片要缩略图"只能由渲染缩略图的组件通过 `useVideoThumbnail(video)` 登记（挂载 acquire / 卸载 release），禁止再在 `App.tsx` 或任何视图里维护手写清单。累计排行 Top 10 曾因为清单漏掉而空白了几个月，卡片看起来和"生成失败"一模一样。
+- 缩略图失败不能由 `<img onError>` 直接写终态：统一调 `thumbnailScheduler.reportThumbnailImageError`（先自动修复一次），调度器按 2s/8s/30s 退避、三次后留原因；卡片要给警示与重试出口，后台任务行保留「重试失败项」。
+- 缩略图目标尺寸必须保持偶数（当前列表 320×180、标准 960×540）。`src/playerConstants.ts` 与 `server/videoThumbnailService.mjs` 两处同改；`pad` 在 yuv420p 下不接受奇数目标尺寸。
+- 清空"缩略图"缓存时必须调用 `invalidateThumbnailUrls()`，把客户端 store 里仍标记 ready 的 URL 失效并重新排队；只删盘会让整列表 404 后被误判成失败。
+- 新增缩略图界面不要再改 App 的清单：用 `useVideoThumbnail` 或 `HomeCardThumbnail` 即可自动登记；不要在组件里直接读 `playlistThumbnailStore`（会绕过登记与失败自愈，`thumbnail-demand-contract` 测试会拦）。
+
 - 原生视频字幕 `::cue` 的可配置字号、字体和粗细使用明确的宿主类与静态 CSS 规则，不通过 CSS 自定义属性传值。字幕字号必须**同时**下发到 `::cue` 与 `::-webkit-media-text-track-container`：Chromium 会用系统字幕外观现场生成一张 UA 样式表 `video::cue { font-size/color/background-color/font-family/text-shadow }`（`CSSDefaultStyleSheets::EnsureDefaultStyleSheetsForElement`），页面样式连 `!important` 也压不过它，这些属性在 Chrome/Edge 里整条失效（`font-weight`、`visibility` 不受影响，所以表现是"只有粗细能调"）；只有 text track 容器没被那张表覆盖，字号挂在容器上才真的生效。少了容器那份，就会退回"内封字幕加载后调不了字号"。
 - 片段缩略图按各片段时间点独立取帧，不能让同一影片的多个片段重复使用影片级代表图。
 - 片段列表分页复用影片列表分页交互与 UI，包括页码跳转、跨页按钮和每页数量选择。
@@ -142,7 +151,7 @@
 - 影片媒体库的身份不是目录名：浏览器目录只给句柄和目录名（不提供盘符），`F:\学习资料` 与 `G:\学习资料` 在配置里都叫“学习资料”。新增目录时必须先用句柄 `isSameEntry` 证明（句柄按 rootId 存 IndexedDB，见 `src/mediaRootDirectoryIdentity.ts`，移除媒体库时一起丢掉）；证明不了又存在同名库时由用户在“已有同名媒体库”弹窗里选“重新扫描已有媒体库 / 添加为新媒体库”（纯判定在 `src/mediaRootDirectoryMatch.mjs`），**绝不按目录名替用户认定“该媒体库已添加”**——那会让用户既加不进新目录，点“重新扫描”还会拿旧库的 rootId 去装另一个目录扫出来的文件。只有用户明确选了“添加为新库”，客户端才带 `allowDuplicatePath`，服务端 `upsertMediaRoot` 也只对 `source === "browser"` 放行同名 `path`（browser 的 `path` 仍是浏览器目录名，真实路径只写 `localPath`）。
 - 拉起系统文件管理器定位文件时不要用 `explorer.exe /select,<路径>`：实测它对 `G:\番剧\约会大作战\[DBD-Raws]…` 这类长中文/方括号路径会被 explorer 完全无视并把「文档」打开（同一个 `/select,` 换成 `C:\Windows\notepad.exe` 却正常），表现就是“点「打开」跳到文档目录”；改为只传**所在目录**这一个参数，接口同时回 `absolutePath` 与 `directory`，提示条按 `directory` 回话。该类调用一律 `shell: false`、路径作为单个参数、cwd 固定为数据目录。
 - 不要在首页或全局扫描阶段批量对每个视频运行 `ffprobe`/`ffmpeg`；兼容性探测按需触发、缓存结果或限制并发。
-- 服务端缩略图的 `pad` 在 yuv420p 下不接受奇数目标尺寸：播放列表缩略图的 240x135 会让 ffmpeg 对所有真实影片报 `Padded dimensions cannot be smaller than input dimensions`（ffmpeg 8 实测），必须在 `pad` 前加 `format=yuv444p`。这类失败以前被客户端“浏览器兜底”吞掉（能解码的文件照样出图），只有浏览器也解不了的 mpeg4 会暴露成 `Unable to create thumbnail.`；浏览器解不了画面时先退回服务端标准尺寸（`renderVariant`，图片仍写播放列表槽位），且服务端错误要与浏览器原因一起回传，不能又退回一句无信息的英文失败。
+- 服务端缩略图的目标尺寸必须保持偶数（当前列表 320×180、标准 960×540）：`pad` 在 yuv420p 下不接受奇数目标尺寸，历史上的 240×135 会让 ffmpeg 对所有真实影片报 `Padded dimensions cannot be smaller than input dimensions`。`src/playerConstants.ts` 与 `server/videoThumbnailService.mjs` 两处同改，`format=yuv444p` 分支只作为以后误加奇数尺寸的防御。这类失败以前被客户端“浏览器兜底”吞掉（能解码的文件照样出图）；浏览器解不了画面时要先退回服务端标准尺寸（`renderVariant`），且服务端错误要与浏览器原因一起回传，不能又退回一句无信息的英文失败。
 - 全局媒体库服务端扫描必须复用小文件和特殊命名视频过滤规则，如 `theme_video`、`trailer`。
 - 改 `videoExtensions`（增删可入库的扩展名）时必须同步 bump `mediaScanDirectoryCacheVersion`：目录级缓存存的是"当时按旧白名单筛出来的文件"，不 bump 会继续复用旧记录，新格式永远扫不出来。
 - 影片处理任务的临时产物（剪辑的 `.片名-edit-<pid>-<时间戳>.tmp*`、马赛克修复的 `.片名-lada-<pid>-<随机串>/`）命名口径只有一份：本体在 `src/mediaTaskArtifactNames.mjs`，`server/mediaTaskArtifacts.mjs` 只补路径与清扫。扫描入库、库外清理分类、重启后的残留清扫都必须认这一份；改名字会让半成品变成"幽灵影片"（`.X-lada-*/output.mp4` 尤其隐蔽），或让死进程留下的残留永远删不掉。

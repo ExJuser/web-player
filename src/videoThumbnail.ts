@@ -128,7 +128,7 @@ function throwIfAborted(signal?: AbortSignal) {
  * 失败清单只留一句可读的原因：取第一行并截断。
  * 服务端会把 ffmpeg 的 stderr 原样放进错误里（几百字符、多行），直接展示会把整行撑爆。
  */
-function summarizeThumbnailErrorMessage(error: unknown) {
+export function summarizeThumbnailErrorMessage(error: unknown) {
   const raw = error instanceof Error ? error.message : String(error ?? "");
   const firstLine = raw.split(/\r?\n/u).map((line) => line.trim()).find(Boolean) ?? "";
   return firstLine.length > 120 ? `${firstLine.slice(0, 119)}…` : firstLine;

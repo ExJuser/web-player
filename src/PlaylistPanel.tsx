@@ -9,7 +9,6 @@ import { PlaylistVideoList } from "./PlaylistVideoList";
 import type { PlaylistGroupSegment } from "./playlistGrouping";
 import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
-import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import type { PlaybackRuntimeApi } from "./playbackRuntime";
 import type { PlaybackSegment, PlaybackSegmentFilter } from "./playbackSegmentUtils";
 import type {
@@ -62,7 +61,6 @@ type PlaylistPanelProps = {
   playlistPageSizeOptions: Array<{ value: number; label: string }>;
   playlistPageStartLabel: number;
   playlistRef: RefObject<HTMLDivElement | null>;
-  playlistThumbnailStore: PlaylistThumbnailStore;
   videoStats: VideoStatsStore;
   playlistScopeVideoCount: number;
   videoSearchPage: number;
@@ -174,7 +172,6 @@ export function PlaylistPanel({
   playlistPageSizeOptions,
   playlistPageStartLabel,
   playlistRef,
-  playlistThumbnailStore,
   videoStats,
   playlistScopeVideoCount,
   videoSearchPage,
@@ -344,7 +341,6 @@ export function PlaylistPanel({
         scope={videoSearchScope}
         searchHistory={videoSearchHistory}
         focusRequestToken={videoSearchFocusToken}
-        playlistThumbnailStore={playlistThumbnailStore}
         onChangeQuery={onChangeVideoSearch}
         onClear={onClearVideoSearch}
         onClearSearchHistory={onClearVideoSearchHistory}
@@ -372,7 +368,6 @@ export function PlaylistPanel({
         pageGroupSegments={pageGroupSegments}
         playlistIndexById={playlistIndexById}
         playlistRef={playlistRef}
-        playlistThumbnailStore={playlistThumbnailStore}
         playlistSortMode={playlistSortMode}
         videoStats={videoStats}
         playlistScopeVideoCount={playlistScopeVideoCount}

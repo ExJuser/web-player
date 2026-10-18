@@ -94,8 +94,8 @@ import { cacheStorageKindLabels, type CacheStatusItem } from "./cacheStatusUtils
 import { useProgressFavoritesController } from "./useProgressFavoritesController";
 import { useRatingDialog } from "./useRatingDialog";
 import { useShortcutSettings } from "./useShortcutSettings";
-import { useThumbnailQueueController, type ThumbnailQueueUpdate } from "./useThumbnailQueueController";
-import type { ThumbnailQueueProgress } from "./thumbnailQueuePlan";
+import { useThumbnailScheduler } from "./useThumbnailScheduler";
+import { invalidateThumbnailUrls, reportThumbnailImageError, retryFailedThumbnails } from "./thumbnailScheduler";
 import { updateVideoInList } from "./videoListUpdates";
 import {
   isSameAdaptivePlayerColumns,
@@ -232,7 +232,6 @@ import {
   playlistSortOptions,
   volumeStep,
   rightKeyHoldDelay,
-  playlistActiveThumbnailRadius,
   defaultPlayerSettings,
   defaultPlayerPreferences,
   shortcutGroups
@@ -372,16 +371,13 @@ import {
   createPlaylistPanelLabels,
   createPlaylistPageLabels,
   createPlaylistPageSizeSelectOptions,
-  createPlaylistThumbnailVideos,
   createPrimaryHomeCard,
-  createThumbnailQueueVideoIds,
   createSelectedWatchActivityCards,
   createStableSeriesTitleByVideoId,
   createVideoMetadataRows,
   createVideoMetadataTitle,
   createVideoIndexById,
   createWatchActivityCarouselCardsByDate,
-  createWatchActivityCarouselVideoIds,
   filterRatingPlaylistVideos,
   formatPlaylistVisibleCountLabel,
   getActiveRatingPlaylistLabel,
@@ -886,7 +882,6 @@ export default function App() {
     setVideoVersionRelationGroups(groups);
   }, []);
   const [isTagExplorerOpen, setIsTagExplorerOpen] = useState(false);
-  const [tagExplorerThumbnailVideoIds, setTagExplorerThumbnailVideoIds] = useState<string[]>([]);
   const [tagPlaylistSelection, setTagPlaylistSelection] = useState<TagExplorerSelection | null>(null);
   const ratingFilterOperator: RatingFilterOperator = "gt";
   const ratingFilterThreshold = 8;
@@ -1004,7 +999,6 @@ export default function App() {
 
   const [actorCoverVersions, setActorCoverVersions] = useState<Record<string, number>>({});
   const [actorCoverPendingAction, setActorCoverPendingAction] = useState<string | null>(null);
-  const [actorThumbnailVideoIds, setActorThumbnailVideoIds] = useState<string[]>([]);
   const [actorEditVideoId, setActorEditVideoId] = useState<string | null>(null);
   const [tagEditorVideoId, setTagEditorVideoId] = useState<string | null>(null);
   const [videoHighlights, setVideoHighlights] = useState<VideoHighlightStore>({});
@@ -1115,10 +1109,6 @@ export default function App() {
     isScanning,
     mediaScanStatus,
   } = useMediaScanTaskController({ setMessage: (text, tone) => setMessage(text, tone) });
-  // 缩略图生成队列：只保留"有失败项"的那一份（正常生成中不占后台任务卡片的位置），
-  // retryToken 变化即重跑一轮队列。
-  const [thumbnailQueueProgress, setThumbnailQueueProgress] = useState<ThumbnailQueueProgress | null>(null);
-  const [thumbnailRetryToken, setThumbnailRetryToken] = useState(0);
   const [isMainVideoLoading, setIsMainVideoLoading] = useState(false);
   const [isMediaLibraryPanelOpen, setIsMediaLibraryPanelOpen] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState(false);
@@ -2661,7 +2651,6 @@ export default function App() {
     () => slicePlaylistGroupsForPage(playlistVideoGroups, pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),
     [pagedPlaylistStartIndex, playlistPageSize, playlistVideoGroups],
   );
-  const pagedPlaylistVideoIdsKey = useMemo(() => pagedPlaylistVideos.map((video) => video.id).join("\n"), [pagedPlaylistVideos]);
   const { startLabel: playlistPageStartLabel, endLabel: playlistPageEndLabel } = createPlaylistPageLabels({ totalCount: playlistScopeVideos.length, startIndex: pagedPlaylistStartIndex, pageCount: pagedPlaylistVideos.length });
   const syncPlaylistPageInput = useCallback((page: number) => {
     const nextPage = Math.min(Math.max(page, 1), playlistPageCount);
@@ -2682,39 +2671,19 @@ export default function App() {
     [],
   );
   const {
-    isPlaylistScrolling,
     markPlaylistUserScroll,
-    playlistThumbnailVideoIdsKey,
     playlistViewport,
     scrollPlaylistToTop,
     scrollToCurrentPlaylistItem,
   } = usePlaylistScrollController({
     currentVideoId,
     isScanning,
-    playlistItemIdsKey: pagedPlaylistVideoIdsKey,
     playlistPageSize,
     playlistRef,
     skipNextAutoScrollRef: skipNextPlaylistAutoScrollRef,
     setPlaylistPage,
     visibleVideoIndexById,
   });
-  const playlistThumbnailVideos = useMemo(() => {
-    const pagedVideoById = new Map(pagedPlaylistVideos.map((video) => [video.id, video]));
-    const viewportVideos = playlistThumbnailVideoIdsKey
-      ? playlistThumbnailVideoIdsKey.split("\n").flatMap((videoId) => {
-          const video = pagedVideoById.get(videoId);
-          return video ? [video] : [];
-        })
-      : [];
-    return createPlaylistThumbnailVideos({
-      visibleVideos: playlistScopeVideos,
-      pageVideos: pagedPlaylistVideos,
-      viewportVideos,
-      visibleVideoIndexById,
-      currentVideoId,
-      activeRadius: playlistActiveThumbnailRadius,
-    });
-  }, [currentVideoId, pagedPlaylistVideos, playlistScopeVideos, playlistThumbnailVideoIdsKey, visibleVideoIndexById]);
   const isCurrentVideoVisible = useMemo(
     () => isVideoVisible(currentVideoId, visibleVideos),
     [currentVideoId, visibleVideos],
@@ -3023,10 +2992,6 @@ export default function App() {
     },
     [createHomeVideoCard, libraryVideoById, watchActivityInsights.days, watchActivityRange],
   );
-  const watchActivityCarouselVideoIds = useMemo(
-    () => createWatchActivityCarouselVideoIds(watchActivityCarouselCardsByDate),
-    [watchActivityCarouselCardsByDate],
-  );
   const selectedWatchActivityDay = useMemo(
     () => resolveSelectedWatchActivityDay(watchActivityInsights.days, selectedWatchActivityDate),
     [selectedWatchActivityDate, watchActivityInsights.days],
@@ -3041,59 +3006,6 @@ export default function App() {
       }),
     [createHomeVideoCard, libraryVideos, selectedWatchActivityDay, watchActivityRevision],
   );
-  const actorThumbnailVideos = useMemo(() => {
-    if (specialHomeSection !== "actors") return [];
-    return actorThumbnailVideoIds.flatMap((videoId) => {
-      const video = libraryVideoById.get(videoId);
-      return video ? [video] : [];
-    });
-  }, [actorThumbnailVideoIds, libraryVideoById, specialHomeSection]);
-  const tagExplorerThumbnailVideos = useMemo(
-    () => isTagExplorerOpen
-      ? tagExplorerThumbnailVideoIds.flatMap((videoId) => {
-          const video = libraryVideoById.get(videoId);
-          return video ? [video] : [];
-        })
-      : [],
-    [isTagExplorerOpen, libraryVideoById, tagExplorerThumbnailVideoIds],
-  );
-  const thumbnailQueueVideoIds = useMemo(
-    () =>
-      createThumbnailQueueVideoIds({
-        isHomeViewVisible: isThumbnailDashboardVisible,
-        primaryHomeVideo: isHomeViewVisible ? primaryHomeCard?.video : null,
-        recentHomeVideos: isHomeViewVisible ? recentHomeCards.map((card) => card.video) : [],
-        recentlyAddedHomeVideos: isHomeViewVisible ? homeRecentAddsCards.map((card) => card.video) : [],
-        favoriteHomeVideos: isHomeViewVisible ? favoriteHomeCards.map((card) => card.video) : [],
-        watchActivityCarouselVideoIds: isExploreViewVisible ? watchActivityCarouselVideoIds : [],
-        libraryVideoById,
-        playlistThumbnailVideos: isExploreViewVisible
-          ? actorThumbnailVideos
-          : isHomeViewVisible
-            ? [...videoSearchResults.map((result) => result.video), ...tagExplorerThumbnailVideos]
-            : videoSearchQuery.trim()
-              ? videoSearchResults.map((result) => result.video)
-              : playlistContentView === "segments" ? [] : playlistThumbnailVideos,
-      }),
-    [
-      favoriteHomeCards,
-      actorThumbnailVideos,
-      isHomeViewVisible,
-      isExploreViewVisible,
-      isThumbnailDashboardVisible,
-      libraryVideoById,
-      playlistThumbnailVideos,
-      playlistContentView,
-      primaryHomeCard,
-      recentHomeCards,
-      homeRecentAddsCards,
-      tagExplorerThumbnailVideos,
-      videoSearchQuery,
-      videoSearchResults,
-      watchActivityCarouselVideoIds,
-    ],
-  );
-  const thumbnailQueueVideoIdsKey = useMemo(() => thumbnailQueueVideoIds.join("\n"), [thumbnailQueueVideoIds]);
   const { cancelDuplicateVideoDetection, runDuplicateVideoDetection } = useDuplicateDetectionController({
     duplicateDetectionAbortRef,
     duplicateDetectionMessageRef,
@@ -4260,16 +4172,13 @@ export default function App() {
     [videoById],
   );
 
-  const applyVideoThumbnailUpdates = useCallback((updates: ThumbnailQueueUpdate[]) => {
-    if (!updates.length) return;
-    // 缩略图状态只写外部 store，不再 setVideos：
-    // 每批缩略图提交不再改变 videos 数组引用，避免触发全库过滤/重排（大库单次排序可达数百毫秒）。
-    playlistThumbnailStore.setMany(updates);
-    // 罕见的元数据（时长/分辨率）仍合并进 videos 状态（有变化才触发一次渲染）。
-    updates.forEach((update) => {
-      if (update.metadata) updateVideoMetadata(update.videoId, update.metadata);
-    });
-  }, [updateVideoMetadata]);
+  // 缩略图需求由各组件在渲染时登记（useVideoThumbnail），App 只负责把媒体库、
+  // 尺寸口径和元数据回写出口交给调度器；不再维护"哪些视频要缩略图"的清单。
+  const thumbnailQueueProgress = useThumbnailScheduler({
+    libraryId,
+    variant: isThumbnailDashboardVisible ? "standard" : "playlist",
+    onMetadata: updateVideoMetadata,
+  });
 
   const saveActorCoverFromVideo = useCallback(async (actorId: string, video: VideoItem) => {
     setActorCoverPendingAction(`set:${video.id}`);
@@ -6420,33 +6329,6 @@ export default function App() {
     skipFolderAccessPrompt,
   });
 
-  const getQueuedThumbnailStatus = useCallback(
-    (video: VideoItem) => playlistThumbnailStore.get(video.id)?.status ?? video.thumbnailStatus,
-    [playlistThumbnailStore],
-  );
-  const markPlaylistThumbnailFailed = useCallback(
-    (videoId: string) => playlistThumbnailStore.setFailed(videoId),
-    [playlistThumbnailStore],
-  );
-
-  useThumbnailQueueController({
-    applyVideoThumbnailUpdates,
-    getThumbnailStatus: getQueuedThumbnailStatus,
-    isMainVideoLoading,
-    isPlaylistScrolling,
-    isScanning,
-    libraryIdRef,
-    thumbnailQueueVideoIdsKey,
-    thumbnailVariant: isThumbnailDashboardVisible ? "standard" : "playlist",
-    videosRef,
-    // 队列只把"有失败项"报到界面：正常生成时每张卡片自己有 loading 态，
-    // 失败项才是没有出口的那一种（后台任务卡片那一行 + 重试入口）。
-    onProgress: (progress) => setThumbnailQueueProgress(progress.failed.length ? progress : null),
-    retryToken: thumbnailRetryToken,
-  });
-
-  useEffect(() => () => playlistThumbnailStore.clear(), [libraryId, playlistThumbnailStore]);
-
   useEffect(() => {
     if (!localConfig?.mediaRoots.length) {
       clearRecentFolderHandle().catch(() => undefined);
@@ -6646,8 +6528,7 @@ export default function App() {
       element.removeEventListener("error", handleError);
       // 收掉本次登记的加载状态。只靠 canplay / error 两个出口是不够的：加载中删掉当前影片、
       // 或它从库里消失时 `currentVideo` 变 null，effect 提前 return，再没有事件会来，
-      // `isMainVideoLoading` 就会永远为真——缩略图队列拿它当"让路"条件
-      // （useThumbnailQueueController），于是整条队列停止产出（审计文档 E-1）。
+      // `isMainVideoLoading` 就会永远为真（播放器占位与状态提示都依赖它）。
       // 换到另一部影片时新的 effect 会在同一次提交里重新置真，不会丢状态。
       isMainVideoLoadingRef.current = false;
       setIsMainVideoLoading(false);
@@ -7255,6 +7136,7 @@ export default function App() {
     isHomeViewVisible,
     onClearClientCache: clearPhotoRuntimeCache,
     onClearRuntimeCache: clearCurrentLibraryRuntimeData,
+    onClearThumbnailCache: invalidateThumbnailUrls,
   });
 
   const enterPrivacyMode = useCallback(async () => {
@@ -8063,13 +7945,9 @@ export default function App() {
   });
   const primaryHomeTitle = primaryHomeLabels.title;
   const primaryHomeAction = primaryHomeLabels.action;
-  const markVideoThumbnailFailed = useCallback((videoId: string) => playlistThumbnailStore.setFailed(videoId), []);
-  const updateActorThumbnailVideos = useCallback((videoIds: string[]) => {
-    setActorThumbnailVideoIds((currentVideoIds) => currentVideoIds.length === videoIds.length
-      && currentVideoIds.every((videoId, index) => videoId === videoIds[index])
-      ? currentVideoIds
-      : videoIds);
-  }, []);
+  // `<img>` 加载失败不再直接记终态：交给调度器先自动修复一次（缓存被清/URL 过期），
+  // 仍失败才落到"缩略图文件无法读取"并出现在后台任务行里。
+  const markVideoThumbnailFailed = useCallback((videoId: string) => reportThumbnailImageError(videoId), []);
 
   const navigateExploreSection = useCallback((section: ExploreSection) => {
     navigateAppRoute({ kind: "explore", section });
@@ -8551,7 +8429,7 @@ export default function App() {
     hasQueuedMediaProcessingTask,
     canRetryMediaProcessingTask,
     thumbnailQueueFailedCount: thumbnailQueueProgress?.failed.length ?? 0,
-    retryFailedThumbnails: () => setThumbnailRetryToken((token) => token + 1),
+    retryFailedThumbnails: () => retryFailedThumbnails(),
     isMediaScanRunning: mediaScanStatus?.status === "running",
     cancelMediaScan: () => { void cancelRunningMediaScan(); },
     managedVideoTagCount: tagManager.entries.length,
@@ -8763,7 +8641,7 @@ export default function App() {
     onResumeCleanup: () => getCleanupConsoleActions()?.resume(),
     onCancelCleanup: () => getCleanupConsoleActions()?.cancel(),
     thumbnailQueue: thumbnailQueueProgress,
-    onRetryThumbnails: () => setThumbnailRetryToken((token) => token + 1),
+    onRetryThumbnails: () => retryFailedThumbnails(),
     playbackRuntime,
     onOpenCast: openBackgroundCast,
     onToggleCast: toggleBackgroundCast,
@@ -8940,7 +8818,6 @@ export default function App() {
           currentVideoActorNames={currentVideoActorNames}
           onCopyCurrentVideoActorNames={copyCurrentVideoActorNames}
           onOpenCurrentVideoActorList={openCurrentVideoActorList}
-          playlistThumbnailStore={playlistThumbnailStore}
           onToggleTheme={toggleTheme}
         />
 
@@ -9233,7 +9110,6 @@ export default function App() {
                     onSetActorCover={(actorId, video) => void saveActorCoverFromVideo(actorId, video)}
                     onUploadActorCover={(actorId, file) => void saveUploadedActorCover(actorId, file)}
                     onRemoveActorCover={(actorId) => void removeStoredActorCover(actorId)}
-                    onActorThumbnailVideosChange={updateActorThumbnailVideos}
                   />
                 </LazyFeatureBoundary>
               ) : null}
@@ -9608,7 +9484,6 @@ export default function App() {
           playlistPageSizeOptions={playlistPageSizeSelectOptions}
           playlistPageStartLabel={playlistPageStartLabel}
           playlistRef={playlistRef}
-          playlistThumbnailStore={playlistThumbnailStore}
           videoStats={videoStatsRef.current}
           playlistScopeVideoCount={playlistScopeVideos.length}
           videoSearchPageSize={videoSearchPageSize}
@@ -9718,7 +9593,7 @@ export default function App() {
             }
             selectVideo(selectedVideo.id);
           }}
-          onThumbnailError={markPlaylistThumbnailFailed}
+          onThumbnailError={markVideoThumbnailFailed}
           onTogglePlaylistSortDirection={togglePlaylistSortDirection}
           onCloseArchiveTab={closePlaylistArchiveTab}
           onCollapse={() => isFullscreen ? setIsFullscreenPlaylistOpen(false) : setIsPlaylistCollapsed(true)}
@@ -9742,12 +9617,8 @@ export default function App() {
     <HomeTagExplorerDialog
       isOpen={isTagExplorerOpen}
       videos={homeTagExplorerVideos}
-      onClose={() => {
-        setIsTagExplorerOpen(false);
-        setTagExplorerThumbnailVideoIds([]);
-      }}
+      onClose={() => setIsTagExplorerOpen(false)}
       onOpenPlaylist={openTagPlaylist}
-      onRequestThumbnails={setTagExplorerThumbnailVideoIds}
       onThumbnailError={markVideoThumbnailFailed}
     />
     <TagManagerDialog
