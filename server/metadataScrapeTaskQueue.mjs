@@ -102,7 +102,7 @@ export function createMetadataScrapeTaskQueue({
       done: 0,
       total: 0,
       currentLabel: "",
-      externalMediaId: null,
+      externalMediaId: Number(input?.externalMediaId) || null,
       externalScrapeTaskId: null,
       externalOrganizeTaskId: null,
       newRelativePath: "",

@@ -225,6 +225,7 @@ export function createMetadataScrapeService({
       videoName,
       nfoStatus,
       isRescrape,
+      externalMediaId: media.id,
       payload: {
         libraryId: library.id,
         libraryPath: localRoot,
@@ -234,7 +235,6 @@ export function createMetadataScrapeService({
       },
     });
     if (!duplicate) {
-      queue.update(task.id, { externalMediaId: media.id });
       schedulePump();
     }
     return { task: queue.get(task.id), duplicate };
