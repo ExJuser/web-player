@@ -751,7 +751,7 @@ UI 规则（沿用项目现有约束）：
 - `auto_organize = false`；本应用在 scrape 成功后显式提交 `organize`，正在播放的影片先停在 `deferred`；
 - `write_nfo = true`、`move_mode = move`、不建链接；
 - 首次索引可以按需：先 `refresh` 影片所在目录，命中后直接 scrape；也可以后台整库扫一次；
-- 模板先用短路径并**拿一部已整理的影片试跑**：视频 `{actor}/{number}[-CD{cd?}][-{sub?}][-{def?}].{ext}`、NFO `{link_dir}/{video_name}.nfo`、图片 `{link_dir}/{video_name}-poster.jpg` 等；如果试跑会把现有 `actor/number title` 结构改成别的样子，先改模板再批量；
+- 模板按现有 `actor/number title` 结构：视频 `{actor}/{number} {title}/{number}[-CD{cd?}][-{sub?}][-{def?}].{ext}`、NFO `{link_dir}/{video_name}.nfo`、图片 `{link_dir}/{video_name}-poster.jpg` 等；**必须拿一部已整理的影片试跑**，确认不会把现有目录改成别的样子，再批量；
 - 试跑必须覆盖带版本标记的样本：`-C`（中字）、`-U`（无码/破解）、`4K/1080p`、分集；模板里保留 `{sub?}`、`{def?}`、`{mosaic?}` 等占位符，避免重刮后文件名丢掉这些标记；
 - 试跑 20 部混合样本：5 部已刮削/已整理、5 部无 NFO、FC2/分集/长标题各若干，验证重新刮削、移动、标签/进度迁移、当前播放延迟整理；
 - 重新刮削前应用内确认，可选备份现有 NFO/图片。

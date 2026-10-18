@@ -24,7 +24,7 @@
 - `automation = none`：所有任务由本应用显式发起，避免一加库就自动扫全库；
 - `auto_organize = false`：整理由本应用在刮削完成后提交，播放中的影片可以停在“已刮削待整理”；
 - `write_nfo = true`、`move_mode = move`、不建链接；
-- 路径模板保留版本标记，例如视频 `{actor}/{number}[-CD{cd?}][-{sub?}][-{def?}].{ext}`；
+- 路径模板保留版本标记，例如视频 `{actor}/{number} {title}/{number}[-CD{cd?}][-{sub?}][-{def?}].{ext}`；这样仍是 `演员/番号 标题/番号.mp4`，和现有媒体库结构一致；
 - NFO 用默认 `{link_dir}/{video_name}.nfo`；图片建议 `{link_dir}/{video_name}-poster.jpg` 等，和现有识别一致。
 
 模板先拿一部**已经整理过**的影片试跑，确认不会把现有 `actor/number title` 结构改成别的样子，再批量。
