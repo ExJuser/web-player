@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev-server.mjs dev",
-    "test": "node --test",
+    "test": "node --test --test-timeout=120000",
     "check:styles": "node scripts/check-style-contract.mjs",
     "build": "node scripts/build.mjs",
     "preview": "node scripts/dev-server.mjs preview",
