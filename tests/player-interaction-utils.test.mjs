@@ -60,13 +60,17 @@ test("resolves shortcut actions by scope while preserving shared-key priority", 
 test("steps the hold-speed rate between presets without wrapping", () => {
   assert.equal(interactionUtils.stepHoldPlaybackRate(1.5, 1), 2);
   assert.equal(interactionUtils.stepHoldPlaybackRate(3, -1), 2.5);
+  // 4x 以上仍继续开放：按住加速时上下键可以一路调到 8x。
+  assert.equal(interactionUtils.stepHoldPlaybackRate(4, 1), 5);
+  assert.equal(interactionUtils.stepHoldPlaybackRate(5, 1), 6);
+  assert.equal(interactionUtils.stepHoldPlaybackRate(6, 1), 8);
   // 两端夹住不回环：回环会让人分不清当前档位。
-  assert.equal(interactionUtils.stepHoldPlaybackRate(4, 1), 4);
+  assert.equal(interactionUtils.stepHoldPlaybackRate(8, 1), 8);
   assert.equal(interactionUtils.stepHoldPlaybackRate(1.5, -1), 1.5);
   // 当前值不在档位里（旧偏好、快捷键给过的临时值）：按方向取最近的下一档，不跳回第一档。
   assert.equal(interactionUtils.stepHoldPlaybackRate(1.75, 1), 2);
   assert.equal(interactionUtils.stepHoldPlaybackRate(1.75, -1), 1.5);
-  assert.equal(interactionUtils.stepHoldPlaybackRate(10, -1), 4);
+  assert.equal(interactionUtils.stepHoldPlaybackRate(10, -1), 8);
   assert.equal(interactionUtils.stepHoldPlaybackRate(0.1, 1), 1.5);
   // 空/单档位列表与"不调"都不能抛，夹在唯一档位上。
   assert.equal(interactionUtils.stepHoldPlaybackRate(2, 1, [2]), 2);

@@ -32,7 +32,18 @@ export const VIDEO_MEDIA_ROOT_HANDLES_KEY = "video-media-root-handles";
 export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 export const rates = [0.5, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 export const seekSteps = [5, 10, 15];
-export const holdRates = [1.5, 2, 2.5, 3, 4];
+/**
+ * 长按右方向键（或右键）加速的预设档位，也是设置里「长按右方向」下拉的选项。
+ *
+ * 上限取 8x，而不是继续往 12x/16x 放：
+ * - 音频：Chromium 变速时做保持音高的时间伸缩，4x 以上人声已经接近不可辨识，
+ *   8x 基本只剩节奏感；再高只是把失真放大，听感不会更好。
+ * - 磁盘：4K 原盘常见码率约 100 Mbps，8x 需要约 100 MB/s 的持续读取，
+ *   机械硬盘（尤其 2.5 寸盘或碎片化文件）的余量已经不多；12x 以上很容易读不动、频繁缓冲。
+ * - 引擎：Chromium 的 playbackRate 上限是 16x，8x 留了一半余量，不碰边界。
+ * 普通倍速仍只到 rates 里的 3x，这里只放宽长按加速。
+ */
+export const holdRates = [1.5, 2, 2.5, 3, 4, 5, 6, 8];
 export function createPlaybackRateOptions(effectivePlaybackRate: number) {
   if (rates.includes(effectivePlaybackRate)) return rates;
   return [...rates, effectivePlaybackRate].sort((a, b) => a - b);

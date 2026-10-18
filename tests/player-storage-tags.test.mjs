@@ -78,10 +78,14 @@ test("player preferences parse playback controls with defaults", () => {
   assert.equal(parsed.seekStep, 10);
   assert.equal(parsed.holdPlaybackRate, 3);
 
+  // 长按加速上限已放宽到 8x，8 是合法档位而不是旧版本里的"非法值"。
+  const higherHoldRate = storage.parsePlayerPreferences({ holdPlaybackRate: 8 });
+  assert.equal(higherHoldRate.holdPlaybackRate, 8);
+
   const invalid = storage.parsePlayerPreferences({
     playbackMode: "invalid",
     seekStep: 20,
-    holdPlaybackRate: 8,
+    holdPlaybackRate: 16,
   });
   assert.equal(invalid.playbackMode, "sequential");
   assert.equal(invalid.seekStep, 15);
