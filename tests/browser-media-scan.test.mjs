@@ -58,6 +58,29 @@ test("collects dropped browser videos and subtitles", () => {
   }
 });
 
+test("uses folder-level poster only when the folder has one title", () => {
+  const originalCreateObjectUrl = URL.createObjectURL;
+  URL.createObjectURL = (file) => `blob:${file.name}`;
+
+  try {
+    const single = browserMediaScan.collectVideosFromFiles([
+      createFile({ name: "Movie.Name.mp4", webkitRelativePath: "One/Movie.Name.mp4" }),
+      createFile({ name: "poster.jpg", size: 1024, webkitRelativePath: "One/poster.jpg" }),
+    ]);
+    assert.equal(single.videos[0].posterFile?.name, "poster.jpg");
+
+    const mixed = browserMediaScan.collectVideosFromFiles([
+      createFile({ name: "AAA-001.mp4", webkitRelativePath: "Two/AAA-001.mp4" }),
+      createFile({ name: "BBB-002.mp4", webkitRelativePath: "Two/BBB-002.mp4" }),
+      createFile({ name: "poster.jpg", size: 1024, webkitRelativePath: "Two/poster.jpg" }),
+    ]);
+    assert.equal(mixed.videos.find((video) => video.name === "AAA-001.mp4")?.posterFile, undefined);
+    assert.equal(mixed.videos.find((video) => video.name === "BBB-002.mp4")?.posterFile, undefined);
+  } finally {
+    URL.createObjectURL = originalCreateObjectUrl;
+  }
+});
+
 test("browser media scan re-export matches the canonical dropped-file collector", () => {
   const files = [
     createFile({ name: "episode.mp4", webkitRelativePath: "Show/episode.mp4" }),

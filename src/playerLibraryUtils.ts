@@ -9,6 +9,7 @@ import {
 } from "./playerConstants";
 import { fnv1aBase36 } from "../shared/hashUtils.mjs";
 import { createGlobalVideoId as createGlobalVideoIdShared, parseGlobalVideoId as parseGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
+import { findVideoArtworkName as findVideoArtworkNameCore } from "./videoArtworkCore.mjs";
 import type { MediaCollection, PersistedEmbeddedSubtitle, PlayerDataStore, PlayerLibraryMetadata, VideoItem } from "./playerTypes";
 import { createWatchActivityKey } from "./watchActivityInsights";
 
@@ -50,14 +51,7 @@ export function isPhotoFile(name: string) {
 }
 
 export function findVideoArtworkName(videoName: string, fileNames: string[], suffix: "poster" | "fanart" | "thumb") {
-  const dotIndex = videoName.lastIndexOf(".");
-  const baseName = dotIndex >= 0 ? videoName.slice(0, dotIndex) : videoName;
-  const namesByLowerCase = new Map(fileNames.map((fileName) => [fileName.toLowerCase(), fileName]));
-  for (const extension of PHOTO_EXTENSIONS) {
-    const match = namesByLowerCase.get(`${baseName}-${suffix}${extension}`.toLowerCase());
-    if (match) return match;
-  }
-  return undefined;
+  return findVideoArtworkNameCore(videoName, fileNames, suffix);
 }
 
 export function findVideoPosterName(videoName: string, fileNames: string[]) {

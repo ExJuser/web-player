@@ -20,6 +20,7 @@ import { hashValue } from "./hashUtils.mjs";
 import { createGlobalVideoId as createGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { isMediaTaskArtifactDirectoryName, isMediaTaskArtifactName } from "./mediaTaskArtifacts.mjs";
+import { findVideoArtworkName } from "../src/videoArtworkCore.mjs";
 
 // `.wmv/.avi/.flv` 的容器不在浏览器支持范围内，入库只是让它们「看得见」：
 // 能不能直接播由 mediaCompatibility 按 ffprobe 结果判定（内部是 H.264 的可以无损转封装成 MP4）。
@@ -49,7 +50,9 @@ const ignoredVideoBasenames = new Set(IGNORED_VIDEO_BASENAMES);
 // 9：影片处理任务的临时产物（`.片名-edit-<pid>-<时间戳>.tmp.mp4`、`.片名-lada-<pid>-<随机串>/`）
 // 不再算影片、也不再递归进去。旧缓存可能已经把中断任务的半成品当成正式影片记下来了，
 // 不 bump 会继续复用那些幽灵条目。
-const mediaScanDirectoryCacheVersion = 9;
+// 10：附属图识别新增文件夹级 `poster/fanart/thumb/folder.jpg` fallback；旧缓存里
+// 只有 `<视频主干>-poster` 的命中结果，不 bump 会继续复用没有 posterUrl 的旧记录。
+const mediaScanDirectoryCacheVersion = 10;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。
@@ -107,17 +110,6 @@ export function isVideoFileEligibleForLibrary(fileName, size = null) {
   const extension = path.extname(typeof fileName === "string" ? fileName : "").toLowerCase();
   if (!videoExtensions.has(extension)) return false;
   return size === null || !shouldFilterVideoFile(fileName, size);
-}
-
-function findVideoArtworkName(videoName, fileNames, suffix) {
-  const videoExtension = path.extname(videoName);
-  const baseName = path.basename(videoName, videoExtension);
-  const namesByLowerCase = new Map(fileNames.map((fileName) => [fileName.toLowerCase(), fileName]));
-  for (const extension of photoExtensions) {
-    const match = namesByLowerCase.get(`${baseName}-${suffix}${extension}`.toLowerCase());
-    if (match) return match;
-  }
-  return undefined;
 }
 
 async function statSupportedFiles(entries, directory, isSupported) {

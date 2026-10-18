@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -31,6 +31,42 @@ test("server media scan attaches actors from only the same-basename nfo", async 
     assert.equal(result.videos[0].posterUrl, "/api/media/special/movie-POSTER.jpg");
     assert.equal(result.videos[0].fanartUrl, "/api/media/special/movie-FANART.webp");
     assert.equal(result.videos[0].thumbUrl, "/api/media/special/movie-THUMB.png");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("server media scan supports folder-level artwork without cross-matching titles", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "web-player-folder-artwork-scan-"));
+  try {
+    const singleDir = path.join(root, "Single");
+    const mixedDir = path.join(root, "Mixed");
+    await mkdir(singleDir, { recursive: true });
+    await mkdir(mixedDir, { recursive: true });
+
+    const singleVideo = path.join(singleDir, "Movie.mkv");
+    await writeFile(singleVideo, "");
+    await truncate(singleVideo, 51 * 1024 * 1024);
+    await writeFile(path.join(singleDir, "poster.jpg"), "poster");
+    await writeFile(path.join(singleDir, "fanart.webp"), "fanart");
+    await writeFile(path.join(singleDir, "thumb.png"), "thumb");
+
+    for (const name of ["AAA-001.mp4", "BBB-002.mp4"]) {
+      const filePath = path.join(mixedDir, name);
+      await writeFile(filePath, "");
+      await truncate(filePath, 51 * 1024 * 1024);
+    }
+    await writeFile(path.join(mixedDir, "poster.jpg"), "poster");
+
+    const result = await scanMediaRoot({ id: "special", label: "Test AV", path: root, source: "local" });
+    const single = result.videos.find((video) => video.name === "Movie.mkv");
+    assert.equal(single?.posterUrl, "/api/media/special/Single/poster.jpg");
+    assert.equal(single?.fanartUrl, "/api/media/special/Single/fanart.webp");
+    assert.equal(single?.thumbUrl, "/api/media/special/Single/thumb.png");
+
+    const mixed = result.videos.filter((video) => video.name.endsWith(".mp4"));
+    assert.equal(mixed.length, 2);
+    assert.equal(mixed.every((video) => !video.posterUrl), true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
