@@ -55,6 +55,8 @@ store 里没有这个 id 时，它永远返回 `undefined`，卡片就永远显�
 
 其中 6 条在截图里是空白，但对应的缩略图文件**今天仍在**
 （`GET /api/player-data/thumbnails/global.v3-list1.pzfyoh` 实测 200 / 8857 B）。
+而且这 6 条同时也有 `standard`（`v4`）槽位的文件——首页/探索队列用的正是 `standard`，
+所以只要它们真的进入队列，不依赖 ffmpeg 也能立刻出图。
 所以这一屏既不是 ffmpeg 失败，也不是缓存丢失，更不是网络问题：
 **客户端根本没有去读它们**。
 
@@ -219,8 +221,9 @@ POST /api/player-data/thumbnails/<id>/generate  { variant: "playlist" }
 1. **任何渲染缩略图的地方，都在当帧登记需求。** 不再维护"哪些视频要缩略图"的并集。
 2. **一个视频只有一条缩略图状态**，状态 ∈ `absent | queued | rendering | ready | failed`，
    `failed` 必须带 `reason` 与 `retryable`。
-3. **有本机路径的媒体库，服务端是唯一生产者。** 浏览器 canvas 只在"服务端读不到文件"
-   （纯浏览器目录、未绑定本机路径、ffmpeg 缺失且用户接受）时使用；不再用它遮住服务端错误。
+3. **服务端是主生产者，浏览器只在服务端明确失败后做受控兜底。**
+   兜底成功也必须把服务端失败写进诊断（不能因为最终有图就当没发生）；
+   纯浏览器目录 / 未绑定本机路径直接走浏览器，不伪装成服务端故障。
 4. **URL 由源文件身份决定，可长期缓存。** 换文件 → 换 key → 不会显示旧图；
    同一 key 不会在"有图/没图"之间摇摆。
 
@@ -362,8 +365,9 @@ export function useVideoThumbnail(video: Pick<VideoItem,"id"|"mediaRootId"|"rela
   `resume` 保持精确 `seekTime`。
 - **一个视频只保留两种图**：`standard`（列表/卡片，480×270）与 `resume`（960×540 断点帧）。
   取消 `playlist` 变体，列表与首页共用同一张，命中率翻倍、状态不再分叉。
-- **主生产者是服务端**：有 `localPath` 的媒体库不再走浏览器 canvas；
-  浏览器只在 `no-local-path` 的纯浏览器目录使用，生成后 PUT 回同一 key。
+- **服务端主生产，浏览器兜底受控**：有 `localPath` 的库先走 ffmpeg；
+  只有 `decode-failed` / `timeout` 才允许浏览器 canvas 再试一次，且无论成败都把服务端失败记进诊断计数；
+  纯浏览器目录（`no-local-path`）直接用 canvas，生成后 PUT 回同一 key。
 - **运行时所有权**：队列挂在 `globalThis`，`describeDevRuntimeWork` 上报 `thumbnailJobs`；
   热加载时终止子进程、把在跑的 job 放回 queued，新运行时继续。客户端不会被判失败。
 
@@ -410,7 +414,7 @@ export function useVideoThumbnail(video: Pick<VideoItem,"id"|"mediaRootId"|"rela
 - 服务端队列（去重、并发、超时、退避、`describeDevRuntimeWork`）；
 - 单帧快 seek；统一 `standard` 变体；
 - 客户端去掉 `findCachedThumbnailUrl` 的 blob 路径，直接用 URL；
-- 删除浏览器 canvas 对"有本机路径"媒体的兜底。
+- 浏览器 canvas 从"静默兜底"改为"受控兜底 + 服务端失败留痕"（不再用它掩盖故障）。
 
 验收：
 - 10 条冷列表 ≤ 3s 出第一张，≤ 15s 全部出图（1080p H.264，机械盘）；
@@ -447,7 +451,7 @@ export function useVideoThumbnail(video: Pick<VideoItem,"id"|"mediaRootId"|"rela
 
 | 取舍 | 说明 |
 | --- | --- |
-| 删掉浏览器 canvas 兜底 | 有本机路径的库由 ffmpeg 生产（它支持的编码比 Chromium 多）；纯浏览器目录保留 canvas。少了"服务端坏了也能出图"的假象，但换来服务端故障可见。 |
+| 浏览器 canvas 兜底的定位 | 保留它覆盖 ffmpeg 个别解不了的文件，但成功也要记录服务端失败；诊断接口把"服务端失败、浏览器成功"单列出来，避免同类故障再潜伏三个月。 |
 | 播放列表尺寸变大 | 320×180/480×270 比 240×135 大 1.5–4 倍，但命中后是 HTTP 缓存，且删掉了 blob 复制与二次 fetch；总体流量下降。 |
 | 单帧 vs `thumbnail=60` | 代表性略降（可能取到转场），换 4K 下 10 倍以上吞吐。可对 standard 保留多帧采样、对列表用单帧。 |
 | 服务端队列常驻内存 | 重启丢队列，但客户端会重新 query 入队；不引入 sqlite 迁移成本。需要"关浏览器继续跑"时再加表。 |
