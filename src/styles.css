@@ -931,6 +931,11 @@ button {
   outline: 0;
 }
 
+/* 首页浮层常驻剪贴板入口（有查询时也在）：数字 + 剪贴板 + 清空三个动作。 */
+.video-search-popup .video-search-form input {
+  padding-right: 104px;
+}
+
 .video-search-inline .video-search-form input {
   height: 32px;
   padding-left: 34px;
@@ -1018,7 +1023,8 @@ button {
 }
 
 .video-search-results {
-  max-height: min(560px, calc(100vh - 80px));
+  /* 288×162 缩略图加内边距后一行约 186px；640px 能完整露出前三张卡片与固定分页。 */
+  max-height: min(640px, calc(100vh - 140px));
   overflow-y: auto;
   padding: 5px;
   border: 1px solid #303743;
@@ -1231,6 +1237,23 @@ button {
 /* 侧边搜索夹在标题栏与影片列表之间：浮层高度再收一点，别把列表整片盖住。 */
 .video-search-inline .video-search-history {
   max-height: min(320px, calc(100vh - 260px));
+}
+
+/* 首页空查询聚焦时，没有任何搜索历史也要告诉用户这个框能做什么。 */
+.video-search-empty-hint {
+  gap: 6px;
+}
+
+.video-search-empty-hint strong {
+  color: #d7dde6;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.video-search-empty-hint span {
+  color: #8b95a3;
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 .video-search-summary,
@@ -17193,6 +17216,16 @@ button {
 :root[data-theme="light"] .video-search-history {
   border-color: #c8d0dc;
   background: #ffffff;
+}
+
+.app-shell.theme-light .video-search-empty-hint strong,
+:root[data-theme="light"] .video-search-empty-hint strong {
+  color: #1f2937;
+}
+
+.app-shell.theme-light .video-search-empty-hint span,
+:root[data-theme="light"] .video-search-empty-hint span {
+  color: #667085;
 }
 
 .app-shell.theme-light .video-search-history-title,

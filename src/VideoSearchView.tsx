@@ -118,6 +118,8 @@ export function VideoSearchView({
   const historyConfirmRef = useRef<HTMLButtonElement | null>(null);
   const optionIdPrefix = `video-search-option-${useId().replace(/:/g, "")}`;
   const resultsId = `${optionIdPrefix}-results`;
+  const historyPanelId = `${optionIdPrefix}-history`;
+  const emptyHintId = `${optionIdPrefix}-empty-hint`;
   const historyTitleId = `${optionIdPrefix}-history-title`;
   const hasQuery = Boolean(query.trim());
   const isIntentActive = Boolean(intent?.isActive && hasQuery);
@@ -202,6 +204,21 @@ export function VideoSearchView({
     }
     intent?.onActivate();
   };
+
+  // 首页有查询时也保留剪贴板入口：用户打完字后想改用剪贴板，不必先清空。
+  // 侧栏不传 onReadClipboard，这里自然为 null，不会多挤一个图标。
+  const clipboardAction = onReadClipboard ? (
+    <button
+      className="video-search-clipboard"
+      type="button"
+      onClick={onReadClipboard}
+      disabled={isClipboardReading}
+      title="从剪贴板粘贴并识别（Alt+V）"
+      aria-label="从剪贴板粘贴并识别"
+    >
+      {isClipboardReading ? <LoaderCircle className="video-search-loading" size={15} /> : <ClipboardPaste size={15} />}
+    </button>
+  ) : null;
 
   const isComposing = (event: KeyboardEvent<HTMLInputElement>) => (
     event.nativeEvent.isComposing || isComposingRef.current || event.key === "Process"
@@ -313,12 +330,21 @@ export function VideoSearchView({
           }}
           onCompositionStart={() => { isComposingRef.current = true; }}
           onCompositionEnd={() => { isComposingRef.current = false; }}
-          placeholder="搜索片名、演员、标签、路径，或粘贴番号 / 磁力链接"
-          aria-label="搜索影片，或粘贴番号、磁力链接、路径"
+          placeholder="搜索片名、演员、标签、路径…"
+          aria-label="搜索影片；可搜索片名、演员、标签、路径、系列、备注或媒体库，也可粘贴番号、磁力链接、路径或网址"
           role="combobox"
           aria-autocomplete="list"
-          aria-controls={isIntentActive ? (intent?.itemCount ? intent.listboxId : undefined) : resultsId}
-          aria-expanded={shouldShowResults}
+          aria-controls={
+            isIntentActive
+              ? (intent?.itemCount ? intent.listboxId : undefined)
+              : shouldShowResults
+                ? resultsId
+                : shouldShowHistory
+                  ? historyPanelId
+                  : undefined
+          }
+          aria-expanded={shouldShowResults || shouldShowHistory}
+          aria-describedby={!hasQuery && isPopup && isFocused && !shouldShowHistory && !clipboardHint ? emptyHintId : undefined}
           aria-activedescendant={activeOptionId}
           aria-busy={isPending || Boolean(isIntentActive && intent?.isBusy)}
         />
@@ -329,23 +355,13 @@ export function VideoSearchView({
             ) : isIntentActive ? null : (
               <span className="video-search-count" title={`${resultCount} 个结果`}>{resultCount}</span>
             )}
+            {clipboardAction}
             <button type="button" onClick={() => { onClear(); inputRef.current?.focus(); }} title="清空搜索" aria-label="清空搜索">
               <X size={15} />
             </button>
           </span>
-        ) : onReadClipboard ? (
-          <span className="video-search-actions">
-            <button
-              className="video-search-clipboard"
-              type="button"
-              onClick={onReadClipboard}
-              disabled={isClipboardReading}
-              title="从剪贴板粘贴并识别（Alt+V）"
-              aria-label="从剪贴板粘贴并识别"
-            >
-              {isClipboardReading ? <LoaderCircle className="video-search-loading" size={15} /> : <ClipboardPaste size={15} />}
-            </button>
-          </span>
+        ) : clipboardAction ? (
+          <span className="video-search-actions">{clipboardAction}</span>
         ) : null}
       </form>
 
@@ -438,8 +454,15 @@ export function VideoSearchView({
           ) : null}
         </div>
       ) : null}
+      {isPopup && isFocused && !hasQuery && !shouldShowHistory && !clipboardHint ? (
+        <div className="video-search-history video-search-empty-hint" id={emptyHintId} role="note">
+          <strong>搜索片名、演员、标签、路径…</strong>
+          <span>还支持系列、备注、媒体库；用 -标签 排除，用 | 表示“或”。</span>
+          <span>粘贴番号 / 磁力 / 路径 / 网址会自动识别；Alt+V 读取剪贴板。</span>
+        </div>
+      ) : null}
       {shouldShowHistory ? (
-        <div className="video-search-history" role="group" aria-labelledby={historyTitleId}>
+        <div className="video-search-history" id={historyPanelId} role="group" aria-labelledby={historyTitleId}>
           <div className="video-search-history-head">
             <span className="video-search-history-title" id={historyTitleId}>搜索历史</span>
             {isHistoryClearPending ? (
