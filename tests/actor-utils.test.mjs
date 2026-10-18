@@ -83,6 +83,10 @@ test("builds cached actor card tags and playback summaries", () => {
       "one.mp4|10|10": { totalPlayedSeconds: 120, playCount: 2, durationSeconds: 60, emissionCount: 1, updatedAt: 10 },
       "two.mp4|20|20": { totalPlayedSeconds: 180, playCount: 3, durationSeconds: 90, emissionCount: 2, updatedAt: 20 },
     },
+    progressStore: {
+      one: { currentTime: 60, duration: 60, completed: true, updatedAt: 10 },
+      two: { currentTime: 30, duration: 90, completed: false, updatedAt: 20 },
+    },
     watchActivity: {
       recent: { date: "2026-07-19", videoId: "two", watchedSeconds: 1, playCount: 1, completedCount: 0, emissionCount: 0, updatedAt: 200 },
       emissionOnly: { date: "2026-07-20", videoId: "two", watchedSeconds: 0, playCount: 0, completedCount: 0, emissionCount: 1, updatedAt: 300 },
@@ -92,7 +96,43 @@ test("builds cached actor card tags and playback summaries", () => {
   assert.equal(insight.commonTags.length, 5);
   assert.equal(insight.commonTags[0], "剧情");
   assert.equal(insight.videos.find((entry) => entry.video.id === "two").lastWatchedAt, 200);
-  assert.deepEqual(insight.stats, { emissionCount: 3, playCount: 5, totalPlayedSeconds: 300, lastWatchedAt: 200 });
+  assert.equal(insight.videos.find((entry) => entry.video.id === "one").watched, "completed");
+  assert.equal(insight.videos.find((entry) => entry.video.id === "two").watched, "inProgress");
+  assert.deepEqual(insight.stats, {
+    emissionCount: 3,
+    playCount: 5,
+    totalPlayedSeconds: 300,
+    lastWatchedAt: 200,
+    unwatchedCount: 0,
+    completedCount: 1,
+  });
+});
+
+test("counts unwatched films from the progress store and treats a missing store as all unwatched", () => {
+  const videos = [video("seen"), video("new")];
+  const overrides = {
+    seen: { actorIds: ["actor:star"], updatedAt: 1 },
+    new: { actorIds: ["actor:star"], updatedAt: 1 },
+  };
+  const base = {
+    videos,
+    profiles: { "actor:star": { id: "actor:star", name: "Star", aliases: [], updatedAt: 1 } },
+    videoTags: {},
+    actorTagDefinitions: {},
+    videoActorOverrides: overrides,
+  };
+
+  const withProgress = actors.buildActorInsights({
+    ...base,
+    progressStore: { seen: { currentTime: 10, duration: 100, completed: false, updatedAt: 1 } },
+  }).actors[0];
+  assert.equal(withProgress.stats.unwatchedCount, 1);
+  assert.equal(withProgress.stats.completedCount, 0);
+
+  // 不传进度库的旧调用点：全部按未看计，但不会凭空算成"看完"。
+  const withoutProgress = actors.buildActorInsights(base).actors[0];
+  assert.equal(withoutProgress.stats.unwatchedCount, 2);
+  assert.equal(withoutProgress.stats.completedCount, 0);
 });
 
 test("media scan cache preserves optional nfo actor hints and accepts old videos without them", () => {

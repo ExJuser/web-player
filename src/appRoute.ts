@@ -5,7 +5,11 @@ export type PhotoViewerReturnTarget = "photos";
 
 export type ExploreRoute =
   | { kind: "explore"; section: "overview" }
-  | { kind: "explore"; section: "actors"; actorId?: string };
+  /**
+   * `fromVideoId` 记住"从哪里点进档案的"：播放器里点演员名进来时，详情页会多一个
+   * 「返回播放」出口；刷新或分享后仍能回去，所以它必须进 URL 而不是只留在内存里。
+   */
+  | { kind: "explore"; section: "actors"; actorId?: string; fromVideoId?: string };
 
 export type AppRoute =
   | { kind: "home" }
@@ -41,9 +45,13 @@ export function parseAppRoute(hash: string): AppRoute {
   if (path === "/explore/overview") return { kind: "explore", section: "overview" };
   if (path === "/explore/actors") {
     const actorId = params.get("actor")?.trim();
-    return actorId
-      ? { kind: "explore", section: "actors", actorId }
-      : { kind: "explore", section: "actors" };
+    const fromVideoId = params.get("from")?.trim();
+    return {
+      kind: "explore",
+      section: "actors",
+      ...(actorId ? { actorId } : {}),
+      ...(fromVideoId ? { fromVideoId } : {}),
+    };
   }
   if (path === "/player") {
     const videoId = params.get("video")?.trim();
@@ -80,6 +88,7 @@ export function serializeAppRoute(route: AppRoute) {
     case "explore":
       if (route.section === "actors") {
         if (route.actorId) params.set("actor", route.actorId);
+        if (route.fromVideoId) params.set("from", route.fromVideoId);
         return `#/explore/actors${params.size ? `?${params}` : ""}`;
       }
       return "#/explore/overview";

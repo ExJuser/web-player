@@ -14,6 +14,10 @@ test("parses and serializes every supported route", () => {
     [{ kind: "explore", section: "actors" }, "#/explore/actors"],
     [{ kind: "photos" }, "#/photos"],
     [{ kind: "explore", section: "actors", actorId: "actor-1" }, "#/explore/actors?actor=actor-1"],
+    [
+      { kind: "explore", section: "actors", actorId: "actor-1", fromVideoId: "video-1" },
+      "#/explore/actors?actor=actor-1&from=video-1",
+    ],
     [{ kind: "player", videoId: "video-1" }, "#/player?video=video-1"],
     [{ kind: "photoViewer", albumId: "album-1", returnTo: "photos" }, "#/photos/viewer?album=album-1&from=photos"],
   ];

@@ -6,6 +6,8 @@ import type {
   ActorProfileStore,
   ActorSource,
   ActorTagDefinitionStore,
+  PlaybackProgress,
+  ProgressStore,
   VideoActorOverrideStore,
   VideoItem,
   VideoStatsStore,
@@ -72,7 +74,22 @@ export type ActorVideoEntry = {
   video: VideoItem;
   source: ActorSource;
   lastWatchedAt: number | null;
+  /** 这部影片看没看过：用于档案里的"未看"筛选与统计，口径与首页「未看」一致。 */
+  watched: ActorVideoWatchedState;
 };
+
+/**
+ * 演员档案里每部影片的观看状态。
+ *
+ * 口径与首页的"未看"一致：没有进度记录就是没看过；完成标记只信播放进度的
+ * `completed`，不拿播放次数反推——播几秒也算一次播放，用它当"看过"会让档案虚高。
+ */
+export type ActorVideoWatchedState = "unwatched" | "inProgress" | "completed";
+
+export function resolveActorVideoWatchedState(progress: PlaybackProgress | undefined): ActorVideoWatchedState {
+  if (!progress) return "unwatched";
+  return progress.completed ? "completed" : "inProgress";
+}
 
 export type ActorInsight = {
   actor: ActorProfile;
@@ -85,6 +102,9 @@ export type ActorInsight = {
     playCount: number;
     totalPlayedSeconds: number;
     lastWatchedAt: number | null;
+    /** 名下还没有播放记录的影片数：卡片首屏最该回答的问题。 */
+    unwatchedCount: number;
+    completedCount: number;
   };
 };
 
@@ -222,6 +242,11 @@ export function buildActorInsights(input: {
   videoActorOverrides: VideoActorOverrideStore;
   videoStats?: VideoStatsStore;
   watchActivity?: WatchActivityStore;
+  /**
+   * 播放进度：只用于回答"这部看过没有"。
+   * 不传时所有影片按"未看"计（旧的调用点与测试不必改），传了才有可解释的未看/看完数。
+   */
+  progressStore?: Readonly<ProgressStore>;
 }) {
   const entriesByActor = new Map<string, ActorVideoEntry[]>();
   const unresolvedVideos: VideoItem[] = [];
@@ -242,7 +267,12 @@ export function buildActorInsights(input: {
     }
     resolved.actorIds.forEach((actorId) => {
       const entries = entriesByActor.get(actorId) ?? [];
-      entries.push({ video, source: resolved.source!, lastWatchedAt: lastWatchedAtByVideoId.get(video.id) ?? null });
+      entries.push({
+        video,
+        source: resolved.source!,
+        lastWatchedAt: lastWatchedAtByVideoId.get(video.id) ?? null,
+        watched: resolveActorVideoWatchedState(input.progressStore?.[video.id]),
+      });
       entriesByActor.set(actorId, entries);
     });
   });
@@ -257,7 +287,11 @@ export function buildActorInsights(input: {
     let playCount = 0;
     let totalPlayedSeconds = 0;
     let lastWatchedAt = 0;
-    sortedEntries.forEach(({ video, lastWatchedAt: videoLastWatchedAt }) => {
+    let unwatchedCount = 0;
+    let completedCount = 0;
+    sortedEntries.forEach(({ video, lastWatchedAt: videoLastWatchedAt, watched }) => {
+      if (watched === "unwatched") unwatchedCount += 1;
+      else if (watched === "completed") completedCount += 1;
       const seenTagKeys = new Set<string>();
       (visibleVideoTags[video.id] ?? []).forEach((tag) => {
         const key = normalizeTagKey(tag);
@@ -286,6 +320,8 @@ export function buildActorInsights(input: {
         playCount,
         totalPlayedSeconds,
         lastWatchedAt: lastWatchedAt || null,
+        unwatchedCount,
+        completedCount,
       },
     });
   });

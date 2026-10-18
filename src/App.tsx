@@ -2901,7 +2901,8 @@ export default function App() {
     videoActorOverrides,
     videoStats: videoStatsRef.current,
     watchActivity: watchActivityRef.current,
-  }), [actorProfiles, actorTagDefinitions, libraryVideos, videoActorOverrides, videoStatsRevision, videoTags, visibleVideoTags, watchActivityRevision]);
+    progressStore,
+  }), [actorProfiles, actorTagDefinitions, libraryVideos, progressStore, videoActorOverrides, videoStatsRevision, videoTags, visibleVideoTags, watchActivityRevision]);
   useEffect(() => {
     if (
       appRoute.kind !== "explore"
@@ -7957,13 +7958,26 @@ export default function App() {
     navigateAppRoute({ kind: "explore", section });
   }, [navigateAppRoute]);
 
-  const selectActorRoute = useCallback((actorId: string | null) => {
+  const selectActorRoute = useCallback((actorId: string | null, fromVideoId?: string) => {
     navigateAppRoute({
       kind: "explore",
       section: "actors",
       ...(actorId ? { actorId } : {}),
+      ...(fromVideoId ? { fromVideoId } : {}),
     });
   }, [navigateAppRoute]);
+
+  // 从播放器点演员名进来时记住来源影片：详情页给「返回播放」，从详情退回列表也不丢这个出口。
+  const exploreOriginVideoId = appRoute.kind === "explore" && appRoute.section === "actors"
+    ? appRoute.fromVideoId ?? null
+    : null;
+  const returnToPlayerFromActorView = useCallback(() => {
+    if (!exploreOriginVideoId) return;
+    navigateAppRoute({ kind: "player", videoId: exploreOriginVideoId });
+  }, [exploreOriginVideoId, navigateAppRoute]);
+  const selectActorFromActorView = useCallback((actorId: string | null) => {
+    selectActorRoute(actorId, exploreOriginVideoId ?? undefined);
+  }, [exploreOriginVideoId, selectActorRoute]);
 
   const specialInsightRankingVideos = specialModeInsights
     ? {
@@ -8111,6 +8125,35 @@ export default function App() {
     }
     setIsActorCopyDialogOpen(true);
   };
+  /**
+   * 单演员时顶栏的姓名直接进档案（这是"看片时想看 TA 还有什么"最短的路径）；
+   * 多演员时保底打开演员表弹窗，由弹窗顶部给"查看第一位"的出口。
+   *
+   * 只有 names 与 actorIds 都刚好一条时才认：同名不同 id、或 profile 缺失时宁可不猜，
+   * 也不要把用户带到另一个人的档案里。
+   */
+  const currentVideoSingleActorId = currentVideoActorNames.length === 1 && currentVideoResolvedActors.actorIds.length === 1
+    ? currentVideoResolvedActors.actorIds[0]
+    : null;
+  const currentVideoPrimaryActor = useMemo(() => {
+    for (const actorId of currentVideoResolvedActors.actorIds) {
+      const profile = actorProfiles[actorId];
+      if (profile && currentVideoActorNames.includes(profile.name)) return { id: profile.id, name: profile.name };
+    }
+    return null;
+  }, [actorProfiles, currentVideoActorNames, currentVideoResolvedActors.actorIds]);
+  const openCurrentVideoActorArchive = useCallback((actorId?: string) => {
+    const targetActorId = actorId ?? currentVideoSingleActorId;
+    if (targetActorId) {
+      selectActorRoute(targetActorId, currentVideo?.id);
+      return;
+    }
+    if (currentVideoActorNames.length) {
+      setIsActorCopyDialogOpen(true);
+      return;
+    }
+    setMessage("当前影片没有可查看的演员档案。", "warning");
+  }, [currentVideo?.id, currentVideoActorNames.length, currentVideoSingleActorId, selectActorRoute, setMessage]);
   useEffect(() => {
     setIsActorCopyDialogOpen(false);
   }, [currentVideo?.id, isPrivacyMode]);
@@ -8506,6 +8549,7 @@ export default function App() {
     currentVideoHasLocalPath: Boolean(currentVideo?.mediaRootId && mediaRootLocalPathByRootId.has(currentVideo.mediaRootId)),
     copyCurrentVideoActorNames,
     openCurrentVideoActorList,
+    openCurrentVideoActorArchive,
     requestRenameCurrentVideo: () => { if (currentVideo) requestRenameVideo(currentVideo); },
     requestDeleteCurrentVideo: () => { if (currentVideo) requestDeleteVideo(currentVideo); },
     chooseSubtitleFile,
@@ -8820,6 +8864,8 @@ export default function App() {
           onThumbnailError={markVideoThumbnailFailed}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
           currentVideoActorNames={currentVideoActorNames}
+          currentVideoSingleActorId={currentVideoSingleActorId}
+          onOpenActorArchive={openCurrentVideoActorArchive}
           onCopyCurrentVideoActorNames={copyCurrentVideoActorNames}
           onOpenCurrentVideoActorList={openCurrentVideoActorList}
           onToggleTheme={toggleTheme}
@@ -9107,13 +9153,14 @@ export default function App() {
                     systemVideoTags={systemVideoTags}
                     formatDuration={formatCumulativeDuration}
                     formatRelativeTime={formatRelativeTime}
-                    onSelectActor={selectActorRoute}
+                    onSelectActor={selectActorFromActorView}
                     onOpenVideo={openVideoFromHome}
                     onEditVideoActors={(video) => setActorEditVideoId(video.id)}
                     onThumbnailError={markVideoThumbnailFailed}
                     onSetActorCover={(actorId, video) => void saveActorCoverFromVideo(actorId, video)}
                     onUploadActorCover={(actorId, file) => void saveUploadedActorCover(actorId, file)}
                     onRemoveActorCover={(actorId) => void removeStoredActorCover(actorId)}
+                    returnToPlayer={exploreOriginVideoId ? returnToPlayerFromActorView : null}
                   />
                 </LazyFeatureBoundary>
               ) : null}
@@ -9738,6 +9785,8 @@ export default function App() {
     <ActorCopyDialog
       isOpen={isActorCopyDialogOpen}
       names={currentVideoActorNames}
+      primaryActor={currentVideoPrimaryActor}
+      onOpenActorArchive={openCurrentVideoActorArchive}
       onClose={() => setIsActorCopyDialogOpen(false)}
       onCopy={copyActorNamesToClipboard}
     />

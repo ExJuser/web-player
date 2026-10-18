@@ -22233,3 +22233,214 @@ button {
     flex: 1 1 auto;
   }
 }
+
+/* —— 演员入口与档案的 P0 改造 —— */
+
+/* 顶栏单演员入口：姓名进档案，旁边小图标保留复制。
+   容器仍沿用 .player-top-current-actor 的 pill 外观，内部按钮各自可聚焦。 */
+.player-top-current-actor-name-button,
+.player-top-current-actor-copy {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.player-top-current-actor-name-button {
+  gap: 4px;
+  overflow: hidden;
+}
+
+.player-top-current-actor-copy {
+  flex: none;
+  padding: 4px 2px 4px 6px;
+  margin: -4px 0;
+  border-left: 1px solid color-mix(in srgb, var(--color-topic-person) 26%, transparent);
+  opacity: 0.62;
+}
+
+.player-top-current-actor-copy:hover,
+.player-top-current-actor-copy:focus-visible {
+  opacity: 1;
+}
+
+.player-top-current-actor-name-button:focus-visible,
+.player-top-current-actor-copy:focus-visible {
+  outline: 2px solid #23b8d8;
+  outline-offset: 2px;
+  border-radius: var(--radius-pill);
+}
+
+/* 档案影片卡左上角的观看状态：未看 / 在看 / 已看完。
+   角标只回答"这部看过没有"，详细播放统计仍在卡片底部。 */
+.actor-video-watch-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 22%, transparent);
+  border-radius: 3px;
+  color: var(--archive-paper);
+  font-family: var(--font-data);
+  font-size: 11px;
+  line-height: 1.4;
+  background: color-mix(in srgb, var(--archive-night) 84%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.actor-video-watch-badge.is-unwatched {
+  border-color: color-mix(in srgb, var(--archive-amber) 58%, transparent);
+  color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-night) 88%, transparent);
+}
+
+.actor-video-watch-badge.is-completed {
+  border-color: color-mix(in srgb, var(--archive-cyan) 52%, transparent);
+  color: var(--archive-cyan);
+}
+
+.actor-detail-toolbar-leading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.actor-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.actor-section-actions p {
+  margin: 0;
+  color: color-mix(in srgb, var(--archive-paper) 52%, transparent);
+  font-size: 13px;
+}
+
+.actor-detail-toolbar .secondary-button,
+.actor-section-actions .secondary-button,
+.actor-return-bar .secondary-button {
+  width: auto;
+  min-width: 0;
+  min-height: 36px;
+  border-color: color-mix(in srgb, var(--archive-paper) 14%, transparent);
+  border-radius: 7px;
+  color: color-mix(in srgb, var(--archive-paper) 72%, transparent);
+  background: var(--archive-night);
+}
+
+.actor-detail-toolbar .secondary-button:hover,
+.actor-detail-toolbar .secondary-button:focus-visible,
+.actor-section-actions .secondary-button:hover,
+.actor-section-actions .secondary-button:focus-visible,
+.actor-return-bar .secondary-button:hover,
+.actor-return-bar .secondary-button:focus-visible {
+  border-color: var(--archive-amber);
+  color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-amber) 9%, var(--archive-night));
+}
+
+.actor-section-actions .secondary-button:disabled {
+  opacity: 0.5;
+}
+
+.actor-unwatched-filter.is-active {
+  border-color: color-mix(in srgb, var(--archive-amber) 72%, transparent);
+  color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-amber) 10%, var(--archive-night));
+}
+
+/* 从播放器进入时的返回条与待归档提示带：都在 hero 与工具栏之间，不抢首屏内容。 */
+.actor-return-bar,
+.actor-archive-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
+  border-radius: 9px;
+  background: var(--archive-night);
+}
+
+.actor-return-bar span,
+.actor-archive-notice span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: color-mix(in srgb, var(--archive-paper) 62%, transparent);
+  font-size: 13px;
+}
+
+.actor-archive-notice {
+  border-color: color-mix(in srgb, var(--archive-amber) 40%, transparent);
+  background: color-mix(in srgb, var(--archive-amber) 7%, var(--archive-night));
+}
+
+.actor-archive-notice strong {
+  color: var(--archive-amber);
+  font-family: var(--font-data);
+  font-size: 16px;
+}
+
+.actor-archive-notice-action {
+  width: auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 16px;
+}
+
+/* 空档案：给"怎么让档案长出来"的可执行出口，而不是一句"没有找到演员"。 */
+.actor-empty-archive {
+  gap: 10px;
+}
+
+.actor-empty-archive p {
+  max-width: 620px;
+  color: color-mix(in srgb, var(--archive-paper) 58%, transparent);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.actor-empty-archive .primary-button {
+  justify-self: center;
+  width: auto;
+  min-width: 0;
+  padding: 0 18px;
+}
+
+.actor-copy-archive-entry {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.actor-copy-archive-button {
+  width: auto;
+  min-width: 0;
+}
+
+@media (max-width: 860px) {
+  .actor-section-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .actor-section-actions {
+    justify-content: flex-start;
+  }
+
+  .actor-detail-toolbar-leading {
+    width: 100%;
+  }
+}

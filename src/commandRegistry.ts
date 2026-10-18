@@ -195,6 +195,8 @@ export type CommandRegistryContext = {
   copyCurrentVideoActorNames: () => void;
   /** 打开当前影片的演员表弹窗：逐位复制或一次复制整份。 */
   openCurrentVideoActorList: () => void;
+  /** 单演员时直接打开演员档案；多演员时退化为打开演员表弹窗（档案需要选一位）。 */
+  openCurrentVideoActorArchive: () => void;
   requestRenameCurrentVideo: () => void;
   requestDeleteCurrentVideo: () => void;
   chooseSubtitleFile: () => void;
@@ -670,6 +672,15 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     hint: currentVideoActorCount ? `${currentVideoActorCount} 位` : undefined,
     disabledReason: currentVideoActorDisabledReason,
     run: () => context.openCurrentVideoActorList(),
+  });
+  add({
+    id: "player.openActorArchive",
+    title: currentVideoActorCount > 1 ? "查看当前影片演员表并打开档案" : "打开当前影片的演员档案",
+    group: "整理",
+    keywords: ["archive", "dangan", "yanyuan", "zuopin", "演员档案", "演员作品", "这位演员"],
+    hint: currentVideoActorHint,
+    disabledReason: currentVideoActorDisabledReason,
+    run: () => context.openCurrentVideoActorArchive(),
   });
   add({
     id: "player.revealInFolder",

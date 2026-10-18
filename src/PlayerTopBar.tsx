@@ -1,4 +1,4 @@
-import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Radio, Users } from "lucide-react";
+import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Radio, UserRound, Users } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
@@ -76,6 +76,13 @@ type PlayerTopBarProps = {
    * 可能接近解析上限 100 位，顶栏只展示"首位 + 剩余人数"，完整名单在弹窗里。
    */
   currentVideoActorNames: readonly string[];
+  /**
+   * 当前影片只归到一位演员时，这里给出该演员 id：顶栏姓名直接变成档案入口。
+   * 多演员或解析不到唯一 actorId 时为 null，姓名入口保持原来的复制/演员表语义。
+   */
+  currentVideoSingleActorId: string | null;
+  /** 打开某位演员的档案（带来源影片，档案页可以「返回播放」）。 */
+  onOpenActorArchive: (actorId: string) => void;
   canShowExplore: boolean;
   /** 搜索相关的十六项（数据 + 回调）打包：原先平铺在这里，调用点要铺四十多行。 */
   search: PlayerTopBarSearchProps;
@@ -107,6 +114,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   {
     currentVideoId,
     currentVideoActorNames,
+    currentVideoSingleActorId,
+    onOpenActorArchive,
     canShowExplore,
     search,
     isExploreViewVisible,
@@ -301,20 +310,46 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
               {summaryFallbackText}
             </button>
             {actorCopyEntry.count ? (
-              <button
-                className={`player-top-current-actor${actorCopyEntry.isMulti ? " is-multi" : ""}`}
-                type="button"
-                aria-haspopup={actorCopyEntry.isMulti ? "dialog" : undefined}
-                onClick={actorCopyEntry.isMulti ? onOpenCurrentVideoActorList : onCopyCurrentVideoActorNames}
-                title={actorCopyEntry.title}
-                aria-label={actorCopyEntry.ariaLabel}
-              >
-                <span className="player-top-current-actor-name">{actorCopyEntry.primaryName}</span>
-                {actorCopyEntry.extraCount ? (
-                  <span className="player-top-current-actor-more">+{actorCopyEntry.extraCount}</span>
-                ) : null}
-                {actorCopyEntry.isMulti ? <Users size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-              </button>
+              currentVideoSingleActorId ? (
+                // 单演员：姓名本身是档案入口，旁边的小图标保留原来的复制动作。
+                // 之前点一下直接复制，用户看完片想"再找 TA 的片"却无处可点。
+                <span className="player-top-current-actor">
+                  <button
+                    className="player-top-current-actor-name-button"
+                    type="button"
+                    title={`打开 ${actorCopyEntry.primaryName} 的演员档案`}
+                    aria-label={`打开 ${actorCopyEntry.primaryName} 的演员档案`}
+                    onClick={() => onOpenActorArchive(currentVideoSingleActorId)}
+                  >
+                    <span className="player-top-current-actor-name">{actorCopyEntry.primaryName}</span>
+                    <UserRound size={13} aria-hidden="true" />
+                  </button>
+                  <button
+                    className="player-top-current-actor-copy"
+                    type="button"
+                    title="复制演员名"
+                    aria-label="复制演员名"
+                    onClick={onCopyCurrentVideoActorNames}
+                  >
+                    <Copy size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              ) : (
+                <button
+                  className={`player-top-current-actor${actorCopyEntry.isMulti ? " is-multi" : ""}`}
+                  type="button"
+                  aria-haspopup={actorCopyEntry.isMulti ? "dialog" : undefined}
+                  onClick={actorCopyEntry.isMulti ? onOpenCurrentVideoActorList : onCopyCurrentVideoActorNames}
+                  title={actorCopyEntry.title}
+                  aria-label={actorCopyEntry.ariaLabel}
+                >
+                  <span className="player-top-current-actor-name">{actorCopyEntry.primaryName}</span>
+                  {actorCopyEntry.extraCount ? (
+                    <span className="player-top-current-actor-more">+{actorCopyEntry.extraCount}</span>
+                  ) : null}
+                  {actorCopyEntry.isMulti ? <Users size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                </button>
+              )
             ) : null}
           </>
         ) : isHomeViewVisible ? (
