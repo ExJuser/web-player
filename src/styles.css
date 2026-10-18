@@ -649,7 +649,8 @@ button {
   outline-offset: 2px;
 }
 
-/* 唯一演员时的快捷复制入口：沿用演员标签的语义色，紧贴片名，不占用操作按钮区。 */
+/* 顶栏演员入口：单演员时点一下直接复制；多演员时入口只显示"首位 + 剩余人数"，
+   点击打开演员表弹窗（完整名单可能接近 100 位，不能铺在顶栏或 tooltip 里）。 */
 .player-top-current-actor {
   display: inline-flex;
   flex: 0 1 auto;
@@ -672,10 +673,19 @@ button {
   cursor: pointer;
 }
 
-.player-top-current-actor > span {
+.player-top-current-actor-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.player-top-current-actor-more {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-topic-person) 22%, transparent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .player-top-current-actor svg {
@@ -12631,7 +12641,8 @@ button {
 .high-energy-tag-dialog,
 .compatible-media-dialog,
 .thunder-magnet-dialog,
-.avid-check-dialog {
+.avid-check-dialog,
+.actor-copy-dialog {
   position: relative;
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
@@ -12652,6 +12663,155 @@ button {
   width: min(600px, 100%);
   max-height: calc(100dvh - 36px);
   overflow-y: auto;
+}
+
+/* 演员表：最多接近 100 位，名单自己滚动；筛选框只在演员多到值得占一行时出现。 */
+.actor-copy-dialog {
+  width: min(640px, 100%);
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+}
+
+.actor-copy-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #303743;
+  border-radius: 6px;
+  background: #20252d;
+  color: #8e97a5;
+}
+
+.actor-copy-filter:focus-within {
+  border-color: #00a1d6;
+  box-shadow: 0 0 0 2px rgba(0, 161, 214, 0.16);
+}
+
+.actor-copy-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #e8edf4;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.actor-copy-filter input::placeholder {
+  color: #6f7886;
+}
+
+.actor-copy-filter > span {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.actor-copy-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  align-content: start;
+  gap: 6px;
+  grid-column: 1 / -1;
+  max-height: min(46vh, 360px);
+  padding: 2px 4px 2px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.actor-copy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #303743;
+  border-radius: 6px;
+  background: #20252d;
+  color: #dce2ec;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.actor-copy-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actor-copy-row svg {
+  flex: none;
+  opacity: 0.45;
+  transition: opacity 160ms ease;
+}
+
+.actor-copy-row:hover,
+.actor-copy-row:focus-visible {
+  border-color: #4bbbd4;
+  background: #263743;
+  color: #e9fbff;
+}
+
+.actor-copy-row:hover svg,
+.actor-copy-row:focus-visible svg {
+  opacity: 1;
+}
+
+.actor-copy-row:focus-visible {
+  outline: 2px solid #69c8ff;
+  outline-offset: 1px;
+}
+
+.actor-copy-row.is-copied {
+  border-color: rgba(62, 214, 164, 0.62);
+  background: rgba(62, 214, 164, 0.12);
+  color: #7ff0c8;
+}
+
+.actor-copy-row.is-copied svg {
+  opacity: 1;
+}
+
+.actor-copy-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 14px 2px;
+  color: #8e97a5;
+  font-size: 13px;
+  text-align: center;
+}
+
+.actor-copy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+
+.actor-copy-actions-note {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: #8e97a5;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.actor-copy-actions .primary-button,
+.actor-copy-actions .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .thunder-magnet-list-toolbar {
@@ -15660,6 +15820,7 @@ button {
 .app-shell.theme-light .high-energy-tag-dialog,
 .app-shell.theme-light .thunder-magnet-dialog,
 .app-shell.theme-light .avid-check-dialog,
+.app-shell.theme-light .actor-copy-dialog,
 .app-shell.theme-light .shortcut-dialog,
 .app-shell.theme-light .embedded-subtitle-dialog,
 .app-shell.theme-light .cache-status-dialog,
@@ -17419,6 +17580,7 @@ button {
 :root[data-theme="light"] .compatible-media-dialog,
 :root[data-theme="light"] .thunder-magnet-dialog,
 :root[data-theme="light"] .avid-check-dialog,
+:root[data-theme="light"] .actor-copy-dialog,
 :root[data-theme="light"] .shortcut-dialog,
 :root[data-theme="light"] .embedded-subtitle-dialog,
 :root[data-theme="light"] .cache-status-dialog,
@@ -17428,6 +17590,53 @@ button {
   background: #ffffff;
   box-shadow: 0 22px 60px rgba(15, 23, 42, 0.14);
   color: #172033;
+}
+
+.app-shell.theme-light .actor-copy-filter,
+:root[data-theme="light"] .actor-copy-filter {
+  border-color: #d7e0ea;
+  background: #f7f9fb;
+  color: #64748b;
+}
+
+.app-shell.theme-light .actor-copy-filter input,
+:root[data-theme="light"] .actor-copy-filter input {
+  color: #0f172a;
+}
+
+.app-shell.theme-light .actor-copy-filter input::placeholder,
+:root[data-theme="light"] .actor-copy-filter input::placeholder {
+  color: #94a3b8;
+}
+
+.app-shell.theme-light .actor-copy-row,
+:root[data-theme="light"] .actor-copy-row {
+  border-color: #d7e0ea;
+  background: #ffffff;
+  color: #1f2937;
+}
+
+.app-shell.theme-light .actor-copy-row:hover,
+.app-shell.theme-light .actor-copy-row:focus-visible,
+:root[data-theme="light"] .actor-copy-row:hover,
+:root[data-theme="light"] .actor-copy-row:focus-visible {
+  border-color: #00a1d6;
+  background: #eef9fc;
+  color: #07394a;
+}
+
+.app-shell.theme-light .actor-copy-row.is-copied,
+:root[data-theme="light"] .actor-copy-row.is-copied {
+  border-color: rgba(5, 150, 105, 0.5);
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.app-shell.theme-light .actor-copy-empty,
+:root[data-theme="light"] .actor-copy-empty,
+.app-shell.theme-light .actor-copy-actions-note,
+:root[data-theme="light"] .actor-copy-actions-note {
+  color: #64748b;
 }
 
 .app-shell.theme-light .thunder-magnet-list-toolbar,

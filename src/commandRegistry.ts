@@ -31,8 +31,8 @@ export type CommandRegistryContext = {
   // —— 状态快照（用于守卫与 hint）——
   hasCurrentVideo: boolean;
   currentVideoLabel: string;
-  /** 当前影片唯一一位演员的名字；没有演员或有多个演员时为空串。 */
-  currentVideoActorName: string;
+  /** 当前影片解析出的演员名；可能接近解析上限 100 位，展示时由调用方收窄。 */
+  currentVideoActorNames: readonly string[];
   isCurrentVideoFavorite: boolean;
   isAiConfigured: boolean;
   /**
@@ -192,8 +192,10 @@ export type CommandRegistryContext = {
   revealCurrentVideoInFolder: () => void;
   /** 当前影片所属媒体库有没有配置本机路径：没有时命令保留并给出禁用原因。 */
   currentVideoHasLocalPath: boolean;
-  /** 复制当前影片的演员名（只在该影片恰好一位演员时可用，与顶栏演员标签同一入口）。 */
-  copyCurrentVideoActorName: () => void;
+  /** 复制当前影片的演员名（多演员时按每行一位复制整份演员表，与顶栏入口同一口径）。 */
+  copyCurrentVideoActorNames: () => void;
+  /** 打开当前影片的演员表弹窗：逐位复制或一次复制整份。 */
+  openCurrentVideoActorList: () => void;
   requestRenameCurrentVideo: () => void;
   requestDeleteCurrentVideo: () => void;
   chooseSubtitleFile: () => void;
@@ -282,6 +284,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     activeView,
     hasCurrentVideo,
     currentVideoLabel,
+    currentVideoActorNames,
     isCurrentVideoFavorite,
     isCurrentVideoCompleted,
     isAiConfigured,
@@ -321,6 +324,10 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   const commands: AppCommand[] = [];
   const videoDisabled = activeView === "idle" ? "挂机中请使用挂机控制命令" : hasCurrentVideo ? undefined : needsVideoReason;
   const videoHint = hasCurrentVideo && currentVideoLabel ? currentVideoLabel : undefined;
+  // 演员可能接近 100 位：命令面板的 hint 只报人数，不能把整份名单塞进一行。
+  const currentVideoActorCount = currentVideoActorNames.length;
+  const currentVideoActorHint = currentVideoActorCount > 1 ? `共 ${currentVideoActorCount} 位` : currentVideoActorNames[0];
+  const currentVideoActorDisabledReason = videoDisabled ?? (currentVideoActorCount ? undefined : "当前影片没有演员数据");
   /** AI 生成进行中：同一端点不能重入，但取消入口必须可用。 */
   const aiBusyReason = "AI 正在生成，请先等待或取消当前生成";
   const photoViewerDisabled = activeView === "photoViewer" && hasSelectedPhotoAlbum ? undefined : "先打开一本图集";
@@ -659,9 +666,18 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: "复制当前影片演员名",
     group: "整理",
     keywords: ["copy", "actor", "fuzhi", "yanyuan"],
-    hint: context.currentVideoActorName || undefined,
-    disabledReason: videoDisabled ?? (context.currentVideoActorName ? undefined : "当前影片没有唯一的演员数据"),
-    run: () => context.copyCurrentVideoActorName(),
+    hint: currentVideoActorHint,
+    disabledReason: currentVideoActorDisabledReason,
+    run: () => context.copyCurrentVideoActorNames(),
+  });
+  add({
+    id: "player.actorList",
+    title: "查看当前影片演员表",
+    group: "整理",
+    keywords: ["actor", "actors", "list", "yanyuan", "biao", "演员表", "演员列表", "复制演员"],
+    hint: currentVideoActorCount ? `${currentVideoActorCount} 位` : undefined,
+    disabledReason: currentVideoActorDisabledReason,
+    run: () => context.openCurrentVideoActorList(),
   });
   add({
     id: "player.revealInFolder",

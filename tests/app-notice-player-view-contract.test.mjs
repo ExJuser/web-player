@@ -47,10 +47,13 @@ test("复制番号 / 演员名走提示条，不再吐在画面正中", () => {
   const block = sliceFrom("const copyCurrentVideoAvid", "const isCurrentHighEnergyMarkPending");
   assert.doesNotMatch(block, /showPlayerOverlayFeedback/, "复制结果不该继续占用画面中央的 900ms OSD");
   assert.match(block, /setMessage\(`已复制番号：\$\{avid\}`\)/);
-  assert.match(block, /setMessage\(`已复制演员名：\$\{currentVideoActorName\}`\)/);
+  // 单演员时保留原来的逐字回执；多演员只报人数，不能把整份名单塞进提示条。
+  assert.match(block, /setMessage\(`已复制演员名：\$\{list\[0\]\}`\)/);
+  assert.match(block, /setMessage\(`已复制 \$\{list\.length\} 位演员名（每行一位）。`\)/);
+  assert.match(block, /setMessage\(`已复制 \$\{list\.length\} 位演员名（顿号分隔）。`\)/);
   // 失败原因要能被读完：warning 的停留时间比 info 长。
   assert.match(block, /setMessage\("这段文件名里没有可识别的番号。", "warning"\)/);
-  assert.match(block, /setMessage\("当前影片没有唯一的演员数据，无法复制。", "warning"\)/);
+  assert.match(block, /setMessage\("当前影片没有可复制的演员数据。", "warning"\)/);
 });
 
 test("片段边界调整的成功与失败走同一条通道", () => {

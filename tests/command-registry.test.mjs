@@ -29,7 +29,7 @@ function createHarness(overrides = {}) {
     activeView: "home",
     hasCurrentVideo: false,
     currentVideoLabel: "",
-    currentVideoActorName: "",
+    currentVideoActorNames: [],
     isCurrentVideoFavorite: false,
     isAiConfigured: false,
     isAiLoading: false,
@@ -125,7 +125,8 @@ function createHarness(overrides = {}) {
     clearVideoSearchHistory: record("clearVideoSearchHistory"),
     startVideoSearch: record("startVideoSearch"),
     openCurrentVideoRating: record("openCurrentVideoRating"),
-    copyCurrentVideoActorName: record("copyCurrentVideoActorName"),
+    copyCurrentVideoActorNames: record("copyCurrentVideoActorNames"),
+    openCurrentVideoActorList: record("openCurrentVideoActorList"),
     requestRenameCurrentVideo: record("requestRenameCurrentVideo"),
     requestDeleteCurrentVideo: record("requestDeleteCurrentVideo"),
     chooseSubtitleFile: record("chooseSubtitleFile"),
@@ -575,23 +576,39 @@ test("return-to-player command guards the video and the current view", () => {
   assert.deepEqual(fromHome.calls, [["openPlayerView"]]);
 });
 
-test("copy-actor command follows the current video's actor data", () => {
+test("copy-actor and actor-list commands follow the current video's actor data", () => {
   const noActor = createHarness({ hasCurrentVideo: true });
   const noActorById = new Map(createAppCommands(noActor.context).map((command) => [command.id, command]));
-  assert.equal(noActorById.get("player.copyActorName").disabledReason, "当前影片没有唯一的演员数据");
+  assert.equal(noActorById.get("player.copyActorName").disabledReason, "当前影片没有演员数据");
+  assert.equal(noActorById.get("player.actorList").disabledReason, "当前影片没有演员数据");
   noActor.run("player.copyActorName");
+  noActor.run("player.actorList");
   assert.deepEqual(noActor.calls, []);
 
-  const singleActor = createHarness({ hasCurrentVideo: true, currentVideoActorName: "演员甲" });
+  const singleActor = createHarness({ hasCurrentVideo: true, currentVideoActorNames: ["演员甲"] });
   const singleById = new Map(createAppCommands(singleActor.context).map((command) => [command.id, command]));
   assert.equal(singleById.get("player.copyActorName").disabledReason, undefined);
   assert.equal(singleById.get("player.copyActorName").hint, "演员甲");
+  assert.equal(singleById.get("player.actorList").disabledReason, undefined);
+  assert.equal(singleById.get("player.actorList").hint, "1 位");
   singleActor.run("player.copyActorName");
-  assert.deepEqual(singleActor.calls, [["copyCurrentVideoActorName"]]);
+  assert.deepEqual(singleActor.calls, [["copyCurrentVideoActorNames"]]);
+  singleActor.run("player.actorList");
+  assert.deepEqual(singleActor.calls.at(-1), ["openCurrentVideoActorList"]);
 
-  const videoClosed = createHarness({ currentVideoActorName: "演员甲" });
+  const multiActor = createHarness({ hasCurrentVideo: true, currentVideoActorNames: ["演员甲", "演员乙", "演员丙"] });
+  const multiById = new Map(createAppCommands(multiActor.context).map((command) => [command.id, command]));
+  assert.equal(multiById.get("player.copyActorName").disabledReason, undefined);
+  assert.equal(multiById.get("player.copyActorName").hint, "共 3 位");
+  assert.equal(multiById.get("player.actorList").disabledReason, undefined);
+  assert.equal(multiById.get("player.actorList").hint, "3 位");
+  multiActor.run("player.copyActorName");
+  assert.deepEqual(multiActor.calls, [["copyCurrentVideoActorNames"]]);
+
+  const videoClosed = createHarness({ currentVideoActorNames: ["演员甲"] });
   const closedById = new Map(createAppCommands(videoClosed.context).map((command) => [command.id, command]));
   assert.equal(closedById.get("player.copyActorName").disabledReason, "先打开一部影片");
+  assert.equal(closedById.get("player.actorList").disabledReason, "先打开一部影片");
 });
 
 test("running a command delegates to the matching callback", () => {

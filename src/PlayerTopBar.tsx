@@ -1,6 +1,7 @@
-import { ChevronDown, Clapperboard, ClipboardCheck, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Magnet, Radio } from "lucide-react";
-import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, Clapperboard, ClipboardCheck, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Magnet, Radio, Users } from "lucide-react";
+import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
 import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
@@ -63,8 +64,11 @@ export type PlayerTopBarInfoProps = {
 
 type PlayerTopBarProps = {
   currentVideoId: string | null;
-  /** 当前影片唯一一位演员的名字；没有演员或有多个演员时为空串（此时不提供复制入口）。 */
-  currentVideoActorName: string;
+  /**
+   * 当前影片解析出的演员名（NFO 与用户手动归属同一份口径）。
+   * 可能接近解析上限 100 位，顶栏只展示"首位 + 剩余人数"，完整名单在弹窗里。
+   */
+  currentVideoActorNames: readonly string[];
   canShowExplore: boolean;
   /** 搜索相关的十六项（数据 + 回调）打包：原先平铺在这里，调用点要铺四十多行。 */
   search: PlayerTopBarSearchProps;
@@ -92,7 +96,10 @@ type PlayerTopBarProps = {
   onOpenAvidCheck: () => void;
   onThumbnailError: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
-  onCopyCurrentVideoActorName: () => void;
+  /** 单演员时直接复制；多演员时保留给命令总线，顶栏入口改为打开演员表。 */
+  onCopyCurrentVideoActorNames: () => void;
+  /** 打开演员表弹窗（逐位复制 / 整份复制）；多演员顶栏入口与命令总线共用。 */
+  onOpenCurrentVideoActorList: () => void;
   /** 视图切换与预加载（7 个回调打包，原先平铺在 props 里）。 */
   navigation: PlayerTopBarNavigationProps;
   onToggleTheme: () => void;
@@ -101,7 +108,7 @@ type PlayerTopBarProps = {
 export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function PlayerTopBar(
   {
     currentVideoId,
-    currentVideoActorName,
+    currentVideoActorNames,
     canShowExplore,
     search,
     isExploreViewVisible,
@@ -122,7 +129,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onOpenAvidCheck,
     onThumbnailError,
     onCopyCurrentVideoAvid,
-    onCopyCurrentVideoActorName,
+    onCopyCurrentVideoActorNames,
+    onOpenCurrentVideoActorList,
     navigation,
     onToggleTheme,
   },
@@ -170,6 +178,9 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
   const isPlayerTopRail = !isNonPlayerViewVisible;
+  // 多演员时顶栏只留"首位 + 剩余人数"：名单可能接近 100 位，不能让入口被撑开或把
+  // 完整名单写进 tooltip；逐个复制与整份复制都交给演员表弹窗。
+  const actorCopyEntry = useMemo(() => createActorCopyEntryModel(currentVideoActorNames), [currentVideoActorNames]);
   // 视图入口收成一个下拉：每个入口的显示条件、预加载与原来逐个按钮时完全一致，
   // 新增入口只加一条菜单项，左上角宽度不再随入口数量增长。
   const modeMenuItems: { id: string; label: string; icon: ReactNode; available: boolean; run: () => void; preload?: () => void }[] = [
@@ -289,16 +300,20 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             >
               {summaryFallbackText}
             </button>
-            {currentVideoActorName ? (
+            {actorCopyEntry.count ? (
               <button
-                className="player-top-current-actor"
+                className={`player-top-current-actor${actorCopyEntry.isMulti ? " is-multi" : ""}`}
                 type="button"
-                onClick={onCopyCurrentVideoActorName}
-                title={`演员：${currentVideoActorName}\n点击复制演员名`}
-                aria-label={`复制演员名：${currentVideoActorName}`}
+                aria-haspopup={actorCopyEntry.isMulti ? "dialog" : undefined}
+                onClick={actorCopyEntry.isMulti ? onOpenCurrentVideoActorList : onCopyCurrentVideoActorNames}
+                title={actorCopyEntry.title}
+                aria-label={actorCopyEntry.ariaLabel}
               >
-                <span>{currentVideoActorName}</span>
-                <Copy size={13} aria-hidden="true" />
+                <span className="player-top-current-actor-name">{actorCopyEntry.primaryName}</span>
+                {actorCopyEntry.extraCount ? (
+                  <span className="player-top-current-actor-more">+{actorCopyEntry.extraCount}</span>
+                ) : null}
+                {actorCopyEntry.isMulti ? <Users size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
               </button>
             ) : null}
           </>

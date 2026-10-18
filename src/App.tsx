@@ -474,6 +474,8 @@ import {
 import { revokeObjectUrl, revokeObjectUrls } from "./appResourceCleanup";
 import { createPrimaryHomeLabels, formatSpecialInsightVideoMetric } from "./appViewModel";
 import { createUploadedActorCoverBlob } from "./actorCoverImage";
+import { ActorCopyDialog } from "./ActorCopyDialog";
+import { joinActorNamesForCopy, normalizeActorCopyNames, type ActorCopyMode } from "./actorCopyCore.mjs";
 import { AiSubtitleDialog, type AiSubtitleTab } from "./AiSubtitleDialog";
 import { AvidCheckDialog } from "./AvidCheckDialog";
 import { useAvidCheckController } from "./useAvidCheckController";
@@ -8015,11 +8017,12 @@ export default function App() {
     setPhotoUrlRetryToken((token) => token + 1);
   }, [currentPhoto]);
   const currentVideoMetadataRows = currentVideo ? createVideoMetadataRows(currentVideo) : [];
-  // 快速复制演员名只在"恰好一位演员"时可用（NFO 与用户添加的演员走同一份解析结果）。
-  const currentVideoActorName = useMemo(() => {
-    if (!currentVideo) return "";
-    const names = resolveVideoActorMetadata(currentVideo).names;
-    return names.length === 1 ? names[0] : "";
+  // 演员表入口：单演员保留原来的"点一下直接复制"，多演员改为打开弹窗。
+  // 名单可能接近解析上限 100 位，App 只保存解析结果，展示收窄交给顶栏模型与弹窗。
+  const [isActorCopyDialogOpen, setIsActorCopyDialogOpen] = useState(false);
+  const currentVideoActorNames = useMemo(() => {
+    if (!currentVideo) return [];
+    return normalizeActorCopyNames(resolveVideoActorMetadata(currentVideo).names);
   }, [currentVideo, resolveVideoActorMetadata]);
   // 顶栏中间的文案口径集中在 src/topBarFallbackText.ts：整页视图（清理、挂机…）必须留空，
   // 否则会把上一个播放影片的片名一直留在顶栏上。
@@ -8050,18 +8053,38 @@ export default function App() {
       setMessage("复制番号失败，请检查剪贴板权限。", "warning");
     }
   };
-  const copyCurrentVideoActorName = async () => {
-    if (!currentVideoActorName) {
-      setMessage("当前影片没有唯一的演员数据，无法复制。", "warning");
-      return;
+  const copyActorNamesToClipboard = async (names: readonly string[], mode: ActorCopyMode = "lines") => {
+    const list = normalizeActorCopyNames(names);
+    if (!list.length) {
+      setMessage("当前影片没有可复制的演员数据。", "warning");
+      return false;
     }
     try {
-      await navigator.clipboard.writeText(currentVideoActorName);
-      setMessage(`已复制演员名：${currentVideoActorName}`);
+      await navigator.clipboard.writeText(joinActorNamesForCopy(list, mode));
+      if (list.length === 1) {
+        setMessage(`已复制演员名：${list[0]}`);
+      } else if (mode === "inline") {
+        setMessage(`已复制 ${list.length} 位演员名（顿号分隔）。`);
+      } else {
+        setMessage(`已复制 ${list.length} 位演员名（每行一位）。`);
+      }
+      return true;
     } catch {
       setMessage("复制演员名失败，请检查剪贴板权限。", "warning");
+      return false;
     }
   };
+  const copyCurrentVideoActorNames = () => { void copyActorNamesToClipboard(currentVideoActorNames, "lines"); };
+  const openCurrentVideoActorList = () => {
+    if (!currentVideoActorNames.length) {
+      setMessage("当前影片没有可查看的演员数据。", "warning");
+      return;
+    }
+    setIsActorCopyDialogOpen(true);
+  };
+  useEffect(() => {
+    setIsActorCopyDialogOpen(false);
+  }, [currentVideo?.id, isPrivacyMode]);
   const isCurrentHighEnergyMarkPending = pendingHighEnergyStart?.videoId === currentVideo?.id;
   const isCurrentEditSegmentMarkPending = pendingEditSegmentStart?.videoId === currentVideo?.id;
   const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isVersionPlaylistActive, isRatingPlaylistActive, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, versionGroupCount: videoVersionGroups.length, activeRatingPlaylistLabel, playlistVideoCount: libraryVideos.length, playlistFilter, totalVideoCount: videos.length });
@@ -8340,7 +8363,7 @@ export default function App() {
     activeView,
     hasCurrentVideo: Boolean(currentVideo),
     currentVideoLabel: currentVideo?.name ?? "",
-    currentVideoActorName,
+    currentVideoActorNames,
     isCurrentVideoFavorite: Boolean(currentVideo && favoriteVideoIds.has(currentVideo.id)),
     isCurrentVideoCompleted: Boolean(currentVideo && progressStore[currentVideo.id]?.completed),
     markCurrentVideoWatched: () => markCurrentVideoCompleted(true),
@@ -8449,7 +8472,8 @@ export default function App() {
     openCurrentVideoRating: () => { if (currentVideo) openVideoRatingDialog(currentVideo); },
     revealCurrentVideoInFolder: () => { if (currentVideo) void revealVideoInFolder(currentVideo); },
     currentVideoHasLocalPath: Boolean(currentVideo?.mediaRootId && mediaRootLocalPathByRootId.has(currentVideo.mediaRootId)),
-    copyCurrentVideoActorName: () => { void copyCurrentVideoActorName(); },
+    copyCurrentVideoActorNames,
+    openCurrentVideoActorList,
     requestRenameCurrentVideo: () => { if (currentVideo) requestRenameVideo(currentVideo); },
     requestDeleteCurrentVideo: () => { if (currentVideo) requestDeleteVideo(currentVideo); },
     chooseSubtitleFile,
@@ -8741,8 +8765,9 @@ export default function App() {
           onOpenAvidCheck={() => { void avidCheck.requestFromClipboard(); }}
           onThumbnailError={markVideoThumbnailFailed}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
-          currentVideoActorName={currentVideoActorName}
-          onCopyCurrentVideoActorName={copyCurrentVideoActorName}
+          currentVideoActorNames={currentVideoActorNames}
+          onCopyCurrentVideoActorNames={copyCurrentVideoActorNames}
+          onOpenCurrentVideoActorList={openCurrentVideoActorList}
           playlistThumbnailStore={playlistThumbnailStore}
           onToggleTheme={toggleTheme}
         />
@@ -9664,6 +9689,12 @@ export default function App() {
       onToggleAllCandidates={thunderMagnet.toggleAllCandidates}
       onDraftChange={thunderMagnet.updateDraft}
       onLaunch={() => { void thunderMagnet.launchSelected(); }}
+    />
+    <ActorCopyDialog
+      isOpen={isActorCopyDialogOpen}
+      names={currentVideoActorNames}
+      onClose={() => setIsActorCopyDialogOpen(false)}
+      onCopy={copyActorNamesToClipboard}
     />
     <RenameVideoDialog
       isOpen={Boolean(videoRenameCandidate)}
