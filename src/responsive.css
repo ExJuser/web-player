@@ -546,6 +546,38 @@ button,
   }
 }
 
+/*
+ * 721–980px 原先落在一行 flex 里：右侧任务/新增媒体库/主题是固定宽度，
+ * 搜索框会被压到 250–500px，而结果卡片仍固定 288px 缩略图，标题列被挤没。
+ * 这一区间改成两行网格：第一行放模式与工具，第二行让搜索占满整行。
+ */
+@media (max-width: 980px) and (min-width: 721px) {
+  .app-shell.home-view:not(.feed-view) .top-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 6px 10px;
+  }
+
+  .app-shell.home-view:not(.feed-view) .top-workspace-nav {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .app-shell.home-view:not(.feed-view) .top-actions {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .app-shell.home-view:not(.feed-view) .video-summary {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+}
+
 @media (max-width: 900px) and (max-height: 520px) and (orientation: landscape) {
   .app-shell:not(.home-view):not(.cinema-mode) .player-frame:not(.fullscreen) .player-viewport {
     height: clamp(150px, calc(100dvh - 230px), 56.25vw);

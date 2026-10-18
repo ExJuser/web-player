@@ -33,6 +33,14 @@ type ClipboardIntentControllerOptions = {
   openMagnetManual: (text?: string) => void;
   openInternalRoute: (hashRoute: string) => void;
   isThunderDialogBusy: boolean;
+  /**
+   * 粘贴内容是否交给搜索框接管。
+   *
+   * 返回 false 时不 preventDefault，让浏览器按原生行为插入/替换选区；
+   * 只有多行原文、磁力、路径、URL、精确番号这类结构化粘贴才需要接管
+   * （多行尤其重要：input 会把换行折叠成一行）。
+   */
+  shouldTakeOverPaste?: (text: string) => boolean;
 };
 
 type MagnetLaunchState = {
@@ -115,6 +123,7 @@ export function useClipboardIntentController({
   openMagnetManual,
   openInternalRoute,
   isThunderDialogBusy,
+  shouldTakeOverPaste,
 }: ClipboardIntentControllerOptions): ClipboardIntentController {
   const [hint, setHint] = useState("");
   const [isReading, setIsReading] = useState(false);
@@ -188,10 +197,18 @@ export function useClipboardIntentController({
   }, [applyText, focusSearchInput]);
 
   const handlePasteText = useCallback((text: string) => {
-    if (!String(text ?? "").trim()) return;
-    applyText(text);
+    const raw = String(text ?? "");
+    if (!raw.trim()) return;
+    // 普通关键词不接管：让原生粘贴把内容插到光标/选区，再由 onChange 更新查询。
+    // 同时丢掉上一轮的“按关键词搜索”强制模式与多行原文：新粘贴应重新自动识别。
+    if (shouldTakeOverPaste && !shouldTakeOverPaste(raw)) {
+      setKeywordMode(false);
+      setRawText("");
+      return;
+    }
+    applyText(raw);
     return "handled" as const;
-  }, [applyText]);
+  }, [applyText, setKeywordMode, setRawText, shouldTakeOverPaste]);
 
   const handlePasteImage = useCallback(() => {
     setHint("剪贴板里是图片；当前入口只识别文本（番号、磁力、路径或网址）。");

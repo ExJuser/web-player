@@ -25,6 +25,14 @@ export type VideoSearchIntentView = {
   itemCount: number;
   activeIndex: number;
   isBusy: boolean;
+  /**
+   * Enter 的行为：可逆动作（打开番号命中 / 播放路径命中的影片）直接 activate；
+   * 有外部副作用的动作（磁力、URL、定位文件夹）只把焦点送到主按钮，由用户再确认一次。
+   */
+  enterAction?: "activate" | "focusPrimary";
+  /** 意图模式下方向键高亮的 listbox / option id，让读屏能跟上 ArrowUp/Down。 */
+  listboxId?: string;
+  optionIdPrefix?: string;
   onMoveActive: (delta: number) => void;
   onActivate: () => void;
 };
@@ -38,7 +46,6 @@ type VideoSearchViewProps = {
   page: number;
   pageCount: number;
   pageSize?: number;
-  onChangePageSize?: (pageSize: number) => void;
   query: string;
   resultCount: number;
   results: readonly VideoSearchResultViewModel[];
@@ -79,7 +86,6 @@ export function VideoSearchView({
   page,
   pageCount,
   pageSize = VIDEO_SEARCH_PAGE_SIZE,
-  onChangePageSize,
   query,
   resultCount,
   results,
@@ -109,6 +115,7 @@ export function VideoSearchView({
   const [isFocused, setIsFocused] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [isHistoryClearPending, setIsHistoryClearPending] = useState(false);
+  const historyConfirmRef = useRef<HTMLButtonElement | null>(null);
   const optionIdPrefix = `video-search-option-${useId().replace(/:/g, "")}`;
   const resultsId = `${optionIdPrefix}-results`;
   const historyTitleId = `${optionIdPrefix}-history-title`;
@@ -117,31 +124,17 @@ export function VideoSearchView({
   const shouldShowResults = Boolean(isVisible && hasQuery && (!isPopup || isFocused));
   // 还没输入关键词、输入框刚被点开时展示搜索历史：它就是"开始搜之前"的那一屏。
   const shouldShowHistory = Boolean(!hasQuery && isFocused && searchHistory.length);
-  const activeOptionId = !isIntentActive && !isPending && activeIndex >= 0 && activeIndex < results.length
+  const activeKeywordOptionId = !isIntentActive && !isPending && activeIndex >= 0 && activeIndex < results.length
     ? `${optionIdPrefix}-${activeIndex}`
     : undefined;
+  const activeIntentOptionId = isIntentActive
+    && intent?.optionIdPrefix
+    && intent.itemCount > 0
+    && intent.activeIndex >= 0
+    ? `${intent.optionIdPrefix}-${Math.min(intent.activeIndex, intent.itemCount - 1)}`
+    : undefined;
+  const activeOptionId = isIntentActive ? activeIntentOptionId : activeKeywordOptionId;
   const resultIds = results.map((result) => result.video.id).join("\u0000");
-
-  useEffect(() => {
-    const list = resultListRef.current;
-    const thumbnail = list?.querySelector<HTMLElement>(".video-search-thumbnail");
-    const card = list?.querySelector<HTMLElement>(".video-search-result");
-    if (isPopup || !shouldShowResults || !list || !thumbnail || !card || !onChangePageSize) return;
-    const updatePageSize = () => {
-      const style = getComputedStyle(card);
-      // Use the stable thumbnail footprint so varying tags do not make pagination oscillate.
-      const rowHeight = thumbnail.getBoundingClientRect().height
-        + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-      if (list.clientHeight > 0 && rowHeight > 0) {
-        onChangePageSize(Math.max(1, Math.ceil(list.clientHeight / rowHeight)));
-      }
-    };
-    const observer = new ResizeObserver(updatePageSize);
-    observer.observe(list);
-    observer.observe(thumbnail);
-    updatePageSize();
-    return () => observer.disconnect();
-  }, [isPopup, shouldShowResults, isPending, resultIds, onChangePageSize]);
 
   useEffect(() => {
     setActiveIndex(-1);
@@ -157,6 +150,11 @@ export function VideoSearchView({
   useEffect(() => {
     if (!shouldShowHistory) setIsHistoryClearPending(false);
   }, [shouldShowHistory]);
+
+  // 确认态会把触发按钮替换掉：不主动接管焦点，键盘用户按完 Enter 就掉到 body。
+  useEffect(() => {
+    if (isHistoryClearPending) historyConfirmRef.current?.focus();
+  }, [isHistoryClearPending]);
 
   useEffect(() => {
     // token 是"一次待处理的请求"而不是单调递增的计数：处理完立刻归零，
@@ -180,6 +178,31 @@ export function VideoSearchView({
     onClearSearchHistory();
   };
 
+  const cancelClearHistory = () => {
+    setIsHistoryClearPending(false);
+    inputRef.current?.focus();
+  };
+
+  /**
+   * 有外部副作用的意图（磁力 / URL / 定位文件夹）不响应单次 Enter 直接执行：
+   * 把焦点送到面板主按钮，第二次 Enter 或点击才真正拉起迅雷、打开浏览器或资源管理器。
+   */
+  const focusIntentPrimaryButton = () => {
+    const root = inputRef.current?.closest(".video-search");
+    const primary = root?.querySelector<HTMLButtonElement>(".clipboard-intent-actions .primary-button");
+    const fallback = root?.querySelector<HTMLButtonElement>(".clipboard-intent-actions button");
+    (primary ?? fallback)?.focus();
+  };
+
+  const runIntentPrimaryAction = () => {
+    if (intent?.isBusy) return;
+    if (intent?.enterAction === "focusPrimary") {
+      focusIntentPrimaryButton();
+      return;
+    }
+    intent?.onActivate();
+  };
+
   const isComposing = (event: KeyboardEvent<HTMLInputElement>) => (
     event.nativeEvent.isComposing || isComposingRef.current || event.key === "Process"
   );
@@ -201,7 +224,7 @@ export function VideoSearchView({
       }
       if (event.key === "Enter") {
         event.preventDefault();
-        if (!intent?.isBusy) intent?.onActivate();
+        runIntentPrimaryAction();
         return;
       }
     }
@@ -229,7 +252,7 @@ export function VideoSearchView({
       if (isHistoryClearPending) {
         // 正在确认清空历史时，Escape 只取消这一次确认，不顺手把搜索框也关掉。
         event.preventDefault();
-        setIsHistoryClearPending(false);
+        cancelClearHistory();
         return;
       }
       if (!hasQuery) {
@@ -263,7 +286,7 @@ export function VideoSearchView({
           event.preventDefault();
           if (isComposingRef.current) return;
           if (isIntentActive) {
-            if (!intent?.isBusy) intent?.onActivate();
+            runIntentPrimaryAction();
             return;
           }
           if (isPending) return;
@@ -294,14 +317,18 @@ export function VideoSearchView({
           aria-label="搜索影片，或粘贴番号、磁力链接、路径"
           role="combobox"
           aria-autocomplete="list"
-          aria-controls={isIntentActive ? undefined : resultsId}
+          aria-controls={isIntentActive ? (intent?.itemCount ? intent.listboxId : undefined) : resultsId}
           aria-expanded={shouldShowResults}
           aria-activedescendant={activeOptionId}
           aria-busy={isPending || Boolean(isIntentActive && intent?.isBusy)}
         />
         {hasQuery ? (
           <span className="video-search-actions">
-            {isPending ? <LoaderCircle className="video-search-loading" size={15} aria-hidden="true" /> : <span className="video-search-count">{resultCount}</span>}
+            {isPending ? (
+              <LoaderCircle className="video-search-loading" size={15} aria-hidden="true" />
+            ) : isIntentActive ? null : (
+              <span className="video-search-count" title={`${resultCount} 个结果`}>{resultCount}</span>
+            )}
             <button type="button" onClick={() => { onClear(); inputRef.current?.focus(); }} title="清空搜索" aria-label="清空搜索">
               <X size={15} />
             </button>
@@ -324,10 +351,18 @@ export function VideoSearchView({
 
       {shouldShowResults ? (
         <div
-          className={`video-search-results${isIntentActive ? " has-intent" : ""}`}
-          id={resultsId}
-          role={isIntentActive ? "region" : "listbox"}
+          className={`video-search-results${isIntentActive ? " has-intent" : " is-keyword"}${isPending ? " is-pending" : ""}`}
+          role="region"
           aria-label={isIntentActive ? "剪贴板识别结果" : "影片搜索结果"}
+          aria-busy={isPending || Boolean(isIntentActive && intent?.isBusy)}
+          onKeyDown={(event) => {
+            // Enter 会把焦点送到意图面板的主按钮；此时 Escape 应先回到输入框，
+            // 再由输入框决定清空查询，避免焦点停在按钮上时快捷键失联。
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            inputRef.current?.focus();
+          }}
         >
           {clipboardHint ? (
             <div className="video-search-clipboard-hint is-inline" role="status">
@@ -345,14 +380,20 @@ export function VideoSearchView({
               {intent?.panel}
             </>
           ) : (
-            <>
+            <div className="video-search-keyword-layout">
               {intent?.banner}
               <div className="video-search-summary">
                 <span>{formatVideoSearchScopeLabel(scope)}</span>
                 <span role="status" aria-live="polite">{isPending ? "正在搜索…" : `找到 ${resultCount} 个结果`}</span>
               </div>
-              <div className="video-search-result-list" ref={resultListRef}>
-                {isPending ? null : results.length ? (
+              <div
+                className="video-search-result-list"
+                id={resultsId}
+                ref={resultListRef}
+                role={results.length ? "listbox" : undefined}
+                aria-label={results.length ? "影片搜索结果" : undefined}
+              >
+                {results.length ? (
                   results.map((result, index) => (
                     <VideoSearchResultItem
                       key={result.video.id}
@@ -360,17 +401,20 @@ export function VideoSearchView({
                       result={result}
                       isActive={index === activeIndex}
                       isCurrent={result.video.id === currentVideoId}
+                      isDisabled={isPending}
                       playlistThumbnailStore={playlistThumbnailStore}
                       onMouseEnter={() => setActiveIndex(index)}
                       onOpen={onOpenResult}
                       onThumbnailError={onThumbnailError}
                     />
                   ))
-                ) : (
+                ) : isPending ? null : (
                   <div className="video-search-status" role="note">在“{scope.label}”的 {scope.totalCount} 部影片中没有找到匹配“{query.trim()}”的结果。</div>
                 )}
               </div>
-              {!isPending ? (
+              {isPending ? (
+                <div className="video-search-pagination is-pending" aria-hidden="true" />
+              ) : (
                 <VideoSearchPagination
                   page={page}
                   pageCount={pageCount}
@@ -379,8 +423,8 @@ export function VideoSearchView({
                   total={resultCount}
                   onRequestPage={onRequestPage}
                 />
-              ) : null}
-            </>
+              )}
+            </div>
           )}
         </div>
       ) : null}
@@ -399,9 +443,17 @@ export function VideoSearchView({
           <div className="video-search-history-head">
             <span className="video-search-history-title" id={historyTitleId}>搜索历史</span>
             {isHistoryClearPending ? (
-              <span className="video-search-history-actions">
+              <span
+                className="video-search-history-actions"
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") return;
+                  event.preventDefault();
+                  cancelClearHistory();
+                }}
+              >
                 <span className="video-search-history-confirm-text">清空 {searchHistory.length} 条？</span>
                 <button
+                  ref={historyConfirmRef}
                   className="video-search-history-danger"
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
@@ -412,7 +464,7 @@ export function VideoSearchView({
                 <button
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => { setIsHistoryClearPending(false); inputRef.current?.focus(); }}
+                  onClick={cancelClearHistory}
                 >
                   取消
                 </button>

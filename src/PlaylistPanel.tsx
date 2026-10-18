@@ -68,7 +68,6 @@ type PlaylistPanelProps = {
   videoSearchPage: number;
   videoSearchPageCount: number;
   videoSearchPageSize: number;
-  onChangeVideoSearchPageSize: (pageSize: number) => void;
   videoSearchResultCount: number;
   videoSearchResults: readonly VideoSearchResultViewModel[];
   videoSearchQuery: string;
@@ -183,7 +182,6 @@ export function PlaylistPanel({
   videoSearchPage,
   videoSearchPageCount,
   videoSearchPageSize,
-  onChangeVideoSearchPageSize,
   videoSearchResultCount,
   videoSearchResults,
   videoSearchQuery,
@@ -344,7 +342,6 @@ export function PlaylistPanel({
         page={videoSearchPage}
         pageCount={videoSearchPageCount}
         pageSize={videoSearchPageSize}
-        onChangePageSize={onChangeVideoSearchPageSize}
         query={videoSearchQuery}
         resultCount={videoSearchResultCount}
         results={videoSearchResults}

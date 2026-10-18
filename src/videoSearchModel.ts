@@ -24,6 +24,8 @@ export type VideoSearchResultViewModel = {
   systemTags: string[];
   rating?: number;
   comment?: string;
+  /** 影片所属媒体库的显示名；全局搜索下同名相对路径只能靠它区分。 */
+  libraryLabel: string;
   searchMatch?: PlaylistSearchMatch;
 };
 

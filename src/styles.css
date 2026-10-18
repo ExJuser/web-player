@@ -1034,12 +1034,58 @@ button {
   left: 0;
 }
 
+/*
+ * 关键词结果是一套“固定的外壳 + 内部滚动”：
+ * 摘要与分页不动，只有结果列表滚动。这样 8 条/页不会把分页推到 560px 浮层之外，
+ * 翻页时结果列表的 scrollTop=0 也才落在真正的滚动容器上。
+ */
+.video-search-results.is-keyword {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.video-search-keyword-layout {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.video-search-keyword-layout > .video-search-summary,
+.video-search-keyword-layout > .video-search-pagination,
+.video-search-keyword-layout > .clipboard-intent-banner {
+  flex: 0 0 auto;
+}
+
+.video-search-keyword-layout > .video-search-result-list {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.video-search-results.is-pending .video-search-result-list {
+  opacity: 0.55;
+}
+
+.video-search-result:disabled {
+  cursor: default;
+}
+
+.video-search-library {
+  font-weight: 600;
+}
+
+.video-search-pagination.is-pending {
+  visibility: hidden;
+}
+
 .video-search-inline .video-search-results {
   max-height: min(560px, calc(100vh - 250px));
 }
 
 .video-search-inline.has-results .video-search-results {
-  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
   max-height: none;
   overflow: hidden;

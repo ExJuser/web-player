@@ -10,6 +10,8 @@ type VideoSearchResultItemProps = {
   result: VideoSearchResultViewModel;
   isActive: boolean;
   isCurrent: boolean;
+  /** pending 时结果还是上一轮查询的，按钮禁用，避免打开不匹配的影片。 */
+  isDisabled?: boolean;
   playlistThumbnailStore: PlaylistThumbnailStore;
   onMouseEnter: () => void;
   onOpen: (videoId: string) => void;
@@ -21,6 +23,7 @@ export function VideoSearchResultItem({
   result,
   isActive,
   isCurrent,
+  isDisabled = false,
   playlistThumbnailStore,
   onMouseEnter,
   onOpen,
@@ -50,6 +53,7 @@ export function VideoSearchResultItem({
       role="option"
       aria-selected={isActive}
       aria-current={isCurrent ? "true" : undefined}
+      disabled={isDisabled}
       tabIndex={-1}
       onMouseDown={(event) => event.preventDefault()}
       onMouseEnter={onMouseEnter}
@@ -64,7 +68,15 @@ export function VideoSearchResultItem({
       </span>
       <span className="video-search-result-body">
         <strong>{video.name}</strong>
-        <small>{video.relativePath}</small>
+        <small>
+          {result.libraryLabel ? (
+            <>
+              <span className="video-search-library">{result.libraryLabel}</span>
+              {video.relativePath ? " · " : ""}
+            </>
+          ) : null}
+          {video.relativePath}
+        </small>
         <span className="video-search-metadata">
           <TagChips tags={result.tags} actorTags={result.actorTags} systemTags={result.systemTags} limit={4} compact />
           <RatingChip rating={result.rating} />

@@ -1085,8 +1085,9 @@ export default function App() {
     remember: rememberVideoSearchQuery,
     clear: clearVideoSearchHistory,
   } = useVideoSearchHistory();
-  const [sidebarSearchPageSize, setSidebarSearchPageSize] = useState<number>(VIDEO_SEARCH_PAGE_SIZE);
-  const videoSearchPageSize = activeView === "home" ? VIDEO_SEARCH_PAGE_SIZE : sidebarSearchPageSize;
+  // 首页浮层与播放器侧栏共用同一套固定每页数量：每页大小随视图变化会让同一搜索会话
+  // 换页、换内容（首页第 2 页到侧栏可能变成第 1 页），与“共享搜索会话”的目标冲突。
+  const videoSearchPageSize = VIDEO_SEARCH_PAGE_SIZE;
   const [playlistContentView, setPlaylistContentView] = useState<"videos" | "segments">("videos");
   const [playbackSegmentFilter, setPlaybackSegmentFilter] = useState<PlaybackSegmentFilter>("all");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultPlayerPreferences.shortcuts);
@@ -2515,6 +2516,38 @@ export default function App() {
   const isClipboardIntentActive = activeView === "home"
     && clipboardIntentAnalysis.primaryKind !== "keyword"
     && clipboardIntentAnalysis.primaryKind !== "empty";
+  /**
+   * 粘贴的是普通关键词时不接管，交给浏览器原生插入。
+   *
+   * 原先任何非空粘贴都会整段替换查询，用户在已有查询里追加一个词也会丢掉前半段。
+   * 多行原文仍然必须接管（input 会折叠换行），磁力/路径/URL/精确番号也都保留识别；
+   * 其余内容让默认粘贴发生，再由 onChange 同步查询。
+   */
+  const shouldTakeOverSearchPaste = useCallback((text: string) => {
+    const raw = String(text ?? "");
+    if (!raw.trim()) return false;
+    if (/\r?\n/u.test(raw)) return true;
+    const analysis = analyzeClipboardInput({
+      text: raw,
+      videos: libraryVideos,
+      mediaRoots: clipboardIntentMediaRoots,
+      avidIndex: clipboardIntentAvidIndex,
+    });
+    return analysis.primaryKind !== "keyword" && analysis.primaryKind !== "empty";
+  }, [clipboardIntentAvidIndex, clipboardIntentMediaRoots, libraryVideos]);
+  /**
+   * 意图面板里 Enter 的行为。
+   *
+   * 搜索框里的 Enter 不再直接拉起迅雷/打开资源管理器/打开外部网址：
+   * 这类有外部副作用的动作只把焦点送到面板主按钮，用户再按一次 Enter 或点击才执行。
+   * 播放与打开番号命中属于可逆动作，仍然保留一键 Enter。
+   */
+  const clipboardIntentEnterAction: "activate" | "focusPrimary" =
+    clipboardIntentAnalysis.primaryKind === "avid"
+      ? ((clipboardIntentAnalysis.avid?.found.length ?? 0) > 0 ? "activate" : "focusPrimary")
+      : clipboardIntentAnalysis.primaryKind === "path" && clipboardIntentAnalysis.path?.videoId
+        ? "activate"
+        : "focusPrimary";
   // 搜索未激活时不构建搜索记录（避免每次依赖变化都全量重算并向 worker 推更新）；
   // 激活后构建并按内容缓存：只有记录内容真的变了才换身份，否则播放中的周期性重算
   // （进度落库 → 排序 → 系列标题索引）会一路把 worker 索引重建一遍，右侧列表跟着闪。
@@ -2570,22 +2603,21 @@ export default function App() {
     () => createVideoSearchPagination(searchResultVideos.length, videoSearchPage, videoSearchPageSize),
     [searchResultVideos.length, videoSearchPage, videoSearchPageSize],
   );
-  useEffect(() => {
-    setVideoSearchPage(1);
-  }, [videoSearchPageSize]);
+  // pending 时继续展示上一页结果：查询结果清空再重建会让浮层从 560px 缩成一条摘要，
+  // 每敲一个字符都跳一下。旧结果在 UI 上只做低透明度提示，并由 isPending 禁用点击，
+  // 真正的“新结果是否回来”仍由 worker 的 request id 决定。
   const videoSearchResults = useMemo<VideoSearchResultViewModel[]>(
-    () => isVideoSearchPending
-      ? []
-      : paginateVideoSearchResults(searchResultVideos, videoSearchPagination.page, videoSearchPageSize).items.map((video) => ({
-          video,
-          tags: effectiveVideoTags[video.id] ?? [],
-          actorTags: videoActorTags[video.id] ?? [],
-          systemTags: systemVideoTags[video.id] ?? [],
-          rating: videoRatings[video.id],
-          comment: videoComments[video.id],
-          searchMatch: videoSearchResult.matchesByVideoId.get(video.id),
-        })),
-    [effectiveVideoTags, isVideoSearchPending, searchResultVideos, systemVideoTags, videoActorTags, videoComments, videoRatings, videoSearchPagination.page, videoSearchPageSize, videoSearchResult.matchesByVideoId],
+    () => paginateVideoSearchResults(searchResultVideos, videoSearchPagination.page, videoSearchPageSize).items.map((video) => ({
+      video,
+      tags: effectiveVideoTags[video.id] ?? [],
+      actorTags: videoActorTags[video.id] ?? [],
+      systemTags: systemVideoTags[video.id] ?? [],
+      rating: videoRatings[video.id],
+      comment: videoComments[video.id],
+      libraryLabel: (video.mediaRootId ? mediaRootLabelsById[video.mediaRootId] : "") || fallbackMediaRootLabelForVideo(video),
+      searchMatch: videoSearchResult.matchesByVideoId.get(video.id),
+    })),
+    [effectiveVideoTags, mediaRootLabelsById, searchResultVideos, systemVideoTags, videoActorTags, videoComments, videoRatings, videoSearchPagination.page, videoSearchPageSize, videoSearchResult.matchesByVideoId],
   );
   const playbackQueueVideos = useMemo(
     () => isVideoSearchActive
@@ -4794,6 +4826,7 @@ export default function App() {
     openMagnetManual: (text) => thunderMagnet.openManual(text),
     openInternalRoute: openClipboardInternalRoute,
     isThunderDialogBusy: thunderMagnet.isLaunching,
+    shouldTakeOverPaste: shouldTakeOverSearchPaste,
   });
 
   const selectVideoVersion = useCallback((videoId: string) => {
@@ -8840,6 +8873,8 @@ export default function App() {
                   controller={clipboardIntent}
                   mediaRootLabels={mediaRootLabelsById}
                   isPrivacyMode={isPrivacyMode}
+                  listboxId="video-search-intent-listbox"
+                  optionIdPrefix="video-search-intent-option"
                 />
               ),
               // 关键词模式才用建议条；意图面板自己有 secondary 出口，别再叠一层。
@@ -8847,6 +8882,9 @@ export default function App() {
               itemCount: Math.min(clipboardIntent.avidItems.length, clipboardIntentVisibleAvidRows),
               activeIndex: clipboardIntent.activeIndex,
               isBusy: clipboardIntent.isBusy,
+              enterAction: clipboardIntentEnterAction,
+              listboxId: clipboardIntentAnalysis.primaryKind === "avid" ? "video-search-intent-listbox" : undefined,
+              optionIdPrefix: clipboardIntentAnalysis.primaryKind === "avid" ? "video-search-intent-option" : undefined,
               onMoveActive: clipboardIntent.moveActive,
               onActivate: clipboardIntent.runPrimaryAction,
             },
@@ -9589,7 +9627,6 @@ export default function App() {
           videoStats={videoStatsRef.current}
           playlistScopeVideoCount={playlistScopeVideos.length}
           videoSearchPageSize={videoSearchPageSize}
-          onChangeVideoSearchPageSize={setSidebarSearchPageSize}
           videoSearchPage={videoSearchPagination.page}
           videoSearchPageCount={videoSearchPagination.pageCount}
           videoSearchResultCount={searchResultVideos.length}

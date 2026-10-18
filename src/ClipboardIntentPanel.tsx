@@ -19,6 +19,9 @@ type ClipboardIntentPanelProps = {
   controller: ClipboardIntentController;
   mediaRootLabels: Record<string, string>;
   isPrivacyMode: boolean;
+  /** 方向键高亮的番号行要能被输入框的 aria-activedescendant 指到。 */
+  listboxId?: string;
+  optionIdPrefix?: string;
 };
 
 const kindLabels: Record<string, string> = {
@@ -149,12 +152,21 @@ function MagnetPanel({ controller, isPrivacyMode }: { controller: ClipboardInten
   );
 }
 
-function AvidPanel({ controller, mediaRootLabels }: { controller: ClipboardIntentController; mediaRootLabels: Record<string, string> }) {
+function AvidPanel({ controller, mediaRootLabels, listboxId, optionIdPrefix }: {
+  controller: ClipboardIntentController;
+  mediaRootLabels: Record<string, string>;
+  listboxId?: string;
+  optionIdPrefix?: string;
+}) {
   const { analysis, avidItems } = controller;
   const avid = analysis.avid;
   if (!avid) return null;
   const visibleItems = avidItems.slice(0, clipboardIntentVisibleAvidRows);
   const hiddenCount = Math.max(0, avidItems.length - visibleItems.length);
+  // 缺失清单最多 200 个；全量 chips 会把面板主操作推到很下面，这里只展示前 12 个，
+  // “复制缺失番号”仍然复制全部。
+  const visibleMissing = avid.missing.slice(0, 12);
+  const hiddenMissingCount = Math.max(0, avid.missing.length - visibleMissing.length);
 
   return (
     <div className="clipboard-intent-body">
@@ -166,11 +178,19 @@ function AvidPanel({ controller, mediaRootLabels }: { controller: ClipboardInten
       </div>
 
       {visibleItems.length ? (
-        <div className="clipboard-intent-avid-list">
+        <div
+          className="clipboard-intent-avid-list"
+          id={listboxId}
+          role={listboxId ? "listbox" : undefined}
+          aria-label={listboxId ? "番号命中的影片" : undefined}
+        >
           {visibleItems.map((item, index) => (
             <button
               key={`${item.entry.key}-${item.match.videoId}`}
+              id={optionIdPrefix ? `${optionIdPrefix}-${index}` : undefined}
               type="button"
+              role={optionIdPrefix ? "option" : undefined}
+              aria-selected={optionIdPrefix ? index === controller.activeIndex : undefined}
               className={`clipboard-intent-video${index === controller.activeIndex ? " is-active" : ""}`}
               onClick={() => controller.openAvidVideo(item.match.videoId)}
               title={`打开 ${item.match.name}`}
@@ -206,7 +226,8 @@ function AvidPanel({ controller, mediaRootLabels }: { controller: ClipboardInten
             </button>
           </div>
           <div className="clipboard-intent-chips">
-            {avid.missing.map((entry) => <code key={entry.key}>{entry.avid}</code>)}
+            {visibleMissing.map((entry) => <code key={entry.key}>{entry.avid}</code>)}
+            {hiddenMissingCount ? <span className="clipboard-intent-muted">还有 {hiddenMissingCount} 个</span> : null}
           </div>
         </div>
       ) : null}
@@ -326,15 +347,17 @@ function UnsupportedPanel({ controller }: { controller: ClipboardIntentControlle
   );
 }
 
-export function ClipboardIntentPanel({ controller, mediaRootLabels, isPrivacyMode }: ClipboardIntentPanelProps) {
+export function ClipboardIntentPanel({ controller, mediaRootLabels, isPrivacyMode, listboxId, optionIdPrefix }: ClipboardIntentPanelProps) {
   const { analysis } = controller;
   if (analysis.primaryKind === "empty" || analysis.primaryKind === "keyword") return null;
 
   const label = kindLabels[analysis.primaryKind] || "内容";
   const summary = analysis.primaryKind === "magnet"
     ? `${analysis.magnets.length} 条`
-    : analysis.primaryKind === "avid" && analysis.avid
-      ? `已在库 ${analysis.avid.found.length} · 缺失 ${analysis.avid.missing.length}`
+    // 番号的“已在库 / 缺失”由下面的 stats 行展示（还带未识别与重复数），
+    // header 再写一份就是同一屏重复两次。
+    : analysis.primaryKind === "avid"
+      ? ""
       : analysis.primaryKind === "path"
         ? analysis.path?.videoName || "已识别"
         : analysis.primaryKind === "url"
@@ -352,7 +375,7 @@ export function ClipboardIntentPanel({ controller, mediaRootLabels, isPrivacyMod
           {analysis.primaryKind === "unsupported" ? <FileText size={15} /> : null}
           识别为：{label}
         </span>
-        <span className="clipboard-intent-summary">{summary}</span>
+        {summary ? <span className="clipboard-intent-summary">{summary}</span> : null}
         <button className="text-button clipboard-intent-switch" type="button" onClick={controller.showKeywordResults}>
           按关键词搜索
         </button>
@@ -361,7 +384,14 @@ export function ClipboardIntentPanel({ controller, mediaRootLabels, isPrivacyMod
       {analysis.isTruncated ? <p className="clipboard-intent-muted">{analysis.warnings[0]}</p> : null}
 
       {analysis.primaryKind === "magnet" ? <MagnetPanel controller={controller} isPrivacyMode={isPrivacyMode} /> : null}
-      {analysis.primaryKind === "avid" ? <AvidPanel controller={controller} mediaRootLabels={mediaRootLabels} /> : null}
+      {analysis.primaryKind === "avid" ? (
+        <AvidPanel
+          controller={controller}
+          mediaRootLabels={mediaRootLabels}
+          listboxId={listboxId}
+          optionIdPrefix={optionIdPrefix}
+        />
+      ) : null}
       {analysis.primaryKind === "path" ? <PathPanel controller={controller} mediaRootLabels={mediaRootLabels} /> : null}
       {analysis.primaryKind === "url" ? <UrlPanel controller={controller} /> : null}
       {analysis.primaryKind === "unsupported" ? <UnsupportedPanel controller={controller} /> : null}
