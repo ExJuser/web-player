@@ -145,6 +145,10 @@ export function useLibraryBrowseController({
     updateFilters((current) => ({ ...current, tags: current.tags.filter((item) => item.key !== key) }));
   }, [updateFilters]);
 
+  const clearTags = useCallback(() => {
+    updateFilters((current) => (current.tags.length ? { ...current, tags: [] } : current));
+  }, [updateFilters]);
+
   const setActor = useCallback((actor: LibraryActorFilter | null) => {
     updateFilters((current) => ({ ...current, actor }));
   }, [updateFilters]);
@@ -218,6 +222,7 @@ export function useLibraryBrowseController({
     setMediaRootId,
     toggleTag,
     removeTag,
+    clearTags,
     setActor,
     toggleFavoritesOnly,
     setWatch,

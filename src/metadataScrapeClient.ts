@@ -50,6 +50,12 @@ export type MetadataScrapeTaskList = {
   task: MetadataScrapeTask | null;
 };
 
+const terminalScrapeStates: ReadonlySet<MetadataScrapeTaskState> = new Set(["done", "failed", "cancelled", "interrupted"]);
+
+export function isTerminalMetadataScrapeTask(task: Pick<MetadataScrapeTask, "state">) {
+  return terminalScrapeStates.has(task.state);
+}
+
 export type MetadataProviderStatus = {
   configured: boolean;
   baseUrl: string;

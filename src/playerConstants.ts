@@ -84,7 +84,6 @@ export const rightKeyHoldDelay = 350;
 export const doubleClickFeedbackDelay = 650;
 export const mediaScanBatchSize = 150;
 export const mediaScanBatchDelay = 500;
-export const playlistActiveThumbnailRadius = 5;
 export const thumbnailCacheVersion = thumbnailCacheVersions.standard;
 export const playlistThumbnailCacheVersion = thumbnailCacheVersions.playlist;
 export const resumeThumbnailCacheVersion = thumbnailCacheVersions.resume;
@@ -100,9 +99,7 @@ export const thumbnailLookupConcurrency = 8;
 export const thumbnailGenerationConcurrency = 2;
 export const thumbnailQueryBatchSize = 50;
 export const thumbnailQueryPollDelay = 1000;
-export const thumbnailCommitBatchSize = 2;
 export const playlistScrollFrameDelay = 16;
-export const playlistThumbnailScrollIdleDelay = 140;
 export const defaultShortcuts: ShortcutMap = {
   togglePlay: "Space",
   seekBackward: "ArrowLeft",

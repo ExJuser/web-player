@@ -34,13 +34,13 @@ function measure(label, fn) {
 
 console.log(`视频规模: ${COUNT}`);
 console.log("-".repeat(64));
-const filterMs = measure("filterVideosByMediaRootIds（全量过滤）", () => {
+measure("filterVideosByMediaRootIds（全量过滤）", () => {
   uiState.filterVideosByMediaRootIds(videos, modeRootIds);
 });
 const sortMs = measure("getSortedVideos name（全库排序，含昂贵比较器）", () => {
   mediaUtils.getSortedVideos(videos, "name", false, {});
 });
-const sortStatsMs = measure("getSortedVideos playedDuration（stats 排序）", () => {
+measure("getSortedVideos playedDuration（stats 排序）", () => {
   const stats = {};
   for (let index = 0; index < COUNT; index += 1) stats[`v${index}`] = { totalPlayedSeconds: index, updatedAt: index };
   mediaUtils.getSortedVideos(videos, "playedDuration", false, stats);

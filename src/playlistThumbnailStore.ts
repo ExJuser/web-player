@@ -71,5 +71,3 @@ export function createPlaylistThumbnailStore() {
 // 模块级单例：缩略图状态全局唯一，组件直接订阅，避免 props 透传。
 // 生命周期由调度器在换库时 reset() 管理。
 export const playlistThumbnailStore = createPlaylistThumbnailStore();
-
-export type PlaylistThumbnailStore = ReturnType<typeof createPlaylistThumbnailStore>;

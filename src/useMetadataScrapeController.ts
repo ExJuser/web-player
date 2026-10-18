@@ -4,6 +4,7 @@ import {
   cancelMetadataScrapeTask,
   fetchMetadataProviderStatus,
   fetchMetadataScrapeTasks,
+  isTerminalMetadataScrapeTask as isTerminalTask,
   resumeMetadataScrapeTask,
   retryMetadataScrapeTask,
   startMetadataScrape,
@@ -32,18 +33,6 @@ function writeHandledTaskIds(ids: Set<string>) {
   } catch {
     // localStorage 不可用时只影响去重，不影响任务本身。
   }
-}
-
-export function metadataTaskActionLabel(video: Pick<VideoItem, "nfoMetadata">) {
-  return video.nfoMetadata?.status === "parsed" ? "重新刮削" : "刮削元数据";
-}
-
-export function metadataTaskStatusLabel(video: Pick<VideoItem, "nfoMetadata">) {
-  const status = video.nfoMetadata?.status;
-  if (status === "parsed") return "已刮削";
-  if (status === "invalid") return "NFO 无效";
-  if (status === "tooLarge") return "NFO 过大";
-  return "未刮削";
 }
 
 type MetadataScrapeControllerOptions = {
@@ -107,13 +96,13 @@ export function useMetadataScrapeController({
         if (cancelled) return;
         setProviderStatus(status);
         setTasks(list.tasks);
-        hasActive = list.tasks.some((task) => !["done", "failed", "cancelled", "interrupted"].includes(task.state));
+        hasActive = list.tasks.some((task) => !isTerminalTask(task));
         if (!initializedRef.current) {
           // 首次加载时把历史终态任务直接记为已处理：否则刷新页面会把过去几十条
           // “已完成”逐条当成新结果，触发多次整库重扫。
           initializedRef.current = true;
           list.tasks.forEach((task) => {
-            if (["done", "failed", "cancelled", "interrupted"].includes(task.state)) {
+            if (isTerminalTask(task)) {
               handledTaskIdsRef.current?.add(task.id);
             } else {
               seenActiveTaskIdsRef.current.add(task.id);
@@ -122,8 +111,7 @@ export function useMetadataScrapeController({
           writeHandledTaskIds(handledTaskIdsRef.current ?? new Set());
         } else {
           list.tasks.forEach((task) => {
-            const isTerminal = ["done", "failed", "cancelled", "interrupted"].includes(task.state);
-            if (!isTerminal) {
+            if (!isTerminalTask(task)) {
               seenActiveTaskIdsRef.current.add(task.id);
             } else if (
               seenActiveTaskIdsRef.current.has(task.id)
@@ -194,7 +182,7 @@ export function useMetadataScrapeController({
   return {
     providerStatus,
     tasks,
-    primaryTask: tasks.find((task) => !["done", "failed", "cancelled", "interrupted"].includes(task.state)) ?? tasks.at(-1) ?? null,
+    primaryTask: tasks.find((task) => !isTerminalTask(task)) ?? tasks.at(-1) ?? null,
     isStarting,
     error,
     setError,
@@ -202,7 +190,5 @@ export function useMetadataScrapeController({
     cancelTask,
     retryTask,
     resumeTask,
-    actionLabelFor: metadataTaskActionLabel,
-    statusLabelFor: metadataTaskStatusLabel,
   };
 }

@@ -81,7 +81,5 @@ export function createThumbnailDemandRegistry() {
   };
 }
 
-export type ThumbnailDemandRegistry = ReturnType<typeof createThumbnailDemandRegistry>;
-
 // 模块级单例：缩略图需求跨视图、跨组件共享，调度器只认这一份。
 export const thumbnailDemand = createThumbnailDemandRegistry();

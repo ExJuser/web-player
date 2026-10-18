@@ -36,6 +36,9 @@ export type VideoActorMetadata = {
  */
 export function createVideoActorMetadataResolver() {
   const cache = new Map<string, { identity: readonly unknown[]; tagsKey: string; value: VideoActorMetadata }>();
+  // 一次全量解析会对同一份档案调用上千次：索引按档案引用缓存，不要每部影片重建。
+  let aliasIndexProfiles: ActorProfileStore | null = null;
+  let aliasIndex = new Map<string, string>();
   return function resolveVideoActorMetadata(input: {
     video: VideoItem;
     profiles: ActorProfileStore;
@@ -47,12 +50,17 @@ export function createVideoActorMetadataResolver() {
     const tagsKey = input.tags.join("\u0000");
     const cached = cache.get(input.video.id);
     if (cached && cached.tagsKey === tagsKey && isSameIdentity(cached.identity, input.identity)) return cached.value;
+    if (aliasIndexProfiles !== input.profiles) {
+      aliasIndexProfiles = input.profiles;
+      aliasIndex = createActorAliasIndex(input.profiles);
+    }
     const resolved = resolveVideoActors({
       video: input.video,
       profiles: input.profiles,
       videoTags: { [input.video.id]: input.tags },
       actorTagDefinitions: input.tagDefinitions,
       videoActorOverrides: input.overrides,
+      aliasIndex,
     });
     const profiles = resolved.actorIds.flatMap((actorId) => input.profiles[actorId] ? [input.profiles[actorId]] : []);
     const value: VideoActorMetadata = {
@@ -221,10 +229,16 @@ function ensureActorProfile(
   return id;
 }
 
-export function addActorProfile(profiles: ActorProfileStore, label: string, now = Date.now()) {
-  const nextProfiles: ActorProfileStore = Object.fromEntries(
-    Object.entries(profiles).map(([id, profile]) => [id, { ...profile, aliases: [...profile.aliases] }]),
+function cloneActorProfiles(profiles: ActorProfileStore, dropUnknown: boolean): ActorProfileStore {
+  return Object.fromEntries(
+    Object.entries(profiles)
+      .filter(([, profile]) => !dropUnknown || !isUnknownActorName(profile.name))
+      .map(([id, profile]) => [id, { ...profile, aliases: [...profile.aliases] }]),
   );
+}
+
+export function addActorProfile(profiles: ActorProfileStore, label: string, now = Date.now()) {
+  const nextProfiles = cloneActorProfiles(profiles, false);
   const actorId = ensureActorProfile(nextProfiles, createActorAliasIndex(nextProfiles), label, now);
   return { profiles: nextProfiles, actorId };
 }
@@ -235,11 +249,7 @@ export function addActorNamesToSelection(input: {
   names: string[];
   now?: number;
 }) {
-  const profiles: ActorProfileStore = Object.fromEntries(
-    Object.entries(input.profiles)
-      .filter(([, profile]) => !isUnknownActorName(profile.name))
-      .map(([id, profile]) => [id, { ...profile, aliases: [...profile.aliases] }]),
-  );
+  const profiles = cloneActorProfiles(input.profiles, true);
   const aliasIndex = createActorAliasIndex(profiles);
   const actorIds = new Set(input.actorIds.filter((actorId) => Boolean(profiles[actorId])));
   const timestamp = input.now ?? Date.now();
@@ -257,11 +267,7 @@ export function reconcileActorProfiles(input: {
   actorTagDefinitions: ActorTagDefinitionStore;
   now?: number;
 }) {
-  const profiles: ActorProfileStore = Object.fromEntries(
-    Object.entries(input.profiles)
-      .filter(([, profile]) => !isUnknownActorName(profile.name))
-      .map(([id, profile]) => [id, { ...profile, aliases: [...profile.aliases] }]),
-  );
+  const profiles = cloneActorProfiles(input.profiles, true);
   const aliasIndex = createActorAliasIndex(profiles);
   const timestamp = input.now ?? Date.now();
   input.videos.forEach((video) => {
@@ -279,6 +285,8 @@ export function resolveVideoActors(input: {
   videoTags: VideoTagStore;
   actorTagDefinitions: ActorTagDefinitionStore;
   videoActorOverrides: VideoActorOverrideStore;
+  /** 批量解析时传入已建好的索引，避免每部影片都重扫一遍演员档案。 */
+  aliasIndex?: ReadonlyMap<string, string>;
 }): ResolvedVideoActors {
   const override = input.videoActorOverrides[input.video.id];
   if (override) {
@@ -288,7 +296,7 @@ export function resolveVideoActors(input: {
     };
   }
 
-  const aliasIndex = createActorAliasIndex(input.profiles);
+  const aliasIndex = input.aliasIndex ?? createActorAliasIndex(input.profiles);
   const nfoActorIds = (input.video.actorHints?.names ?? [])
     .map((name) => aliasIndex.get(normalizeActorKey(name)))
     .filter((actorId): actorId is string => Boolean(actorId));
@@ -334,7 +342,7 @@ export function buildActorInsights(input: {
   // 常用标签统计只看可见标签：软删除的标签不该继续出现在演员视图里。
   const visibleVideoTags = input.visibleVideoTags ?? input.videoTags;
   input.videos.forEach((video) => {
-    const resolved = resolveVideoActors({ ...input, video });
+    const resolved = resolveVideoActors({ ...input, video, aliasIndex: actorAliasIndex });
     if (!resolved.actorIds.length || !resolved.source) {
       unresolvedVideos.push(video);
       return;

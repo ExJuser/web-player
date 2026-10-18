@@ -1,4 +1,5 @@
 import { normalizeActorKey } from "./actorNfoCore.mjs";
+import { resolveActorVideoWatchedState } from "./actorUtils";
 import { getSortedVideos } from "./playerMediaUtils";
 import { normalizeTagKey } from "../shared/mediaIdentity.mjs";
 import type {
@@ -22,17 +23,14 @@ export type LibraryWatchFilter = "all" | "unwatched" | "inProgress" | "completed
 export type LibraryScrapeFilter = "all" | "scraped" | "unscraped" | "invalid";
 export type LibraryRatingFilter = "all" | "rated" | "atLeast3" | "atLeast4" | "atLeast5";
 
-export type LibraryTagFilter = {
+export type LibraryFacetOption = {
   key: string;
   label: string;
   count?: number;
 };
 
-export type LibraryActorFilter = {
-  key: string;
-  label: string;
-  count?: number;
-};
+export type LibraryTagFilter = LibraryFacetOption;
+export type LibraryActorFilter = LibraryFacetOption;
 
 export type LibraryFilterState = {
   mediaRootId: string | null;
@@ -70,11 +68,8 @@ export function createDefaultLibraryFilters(): LibraryFilterState {
   };
 }
 
-/** 与演员视图的观看状态口径一致：没有进度 = 未看，completed = 看完，其余 = 在看。 */
-export function getLibraryWatchState(progress: PlaybackProgress | undefined): Exclude<LibraryWatchFilter, "all"> {
-  if (!progress) return "unwatched";
-  return progress.completed ? "completed" : "inProgress";
-}
+/** 与演员视图共用一份观看状态口径：没有进度 = 未看，completed = 看完，其余 = 在看。 */
+export const getLibraryWatchState = resolveActorVideoWatchedState;
 
 /**
  * 刮削状态只认 NFO 的解析结果：
@@ -158,17 +153,17 @@ function sortOptions<T extends { count?: number; label: string }>(options: T[]) 
   );
 }
 
-/** 标签筛选项：按影片标签出现次数排序；同一标签的不同写法合并成归一化 key。 */
-export function createLibraryTagOptions(
+function createFacetOptions(
   videos: readonly VideoItem[],
-  tagsByVideoId: Readonly<Record<string, readonly string[] | undefined>>,
+  valuesByVideoId: Readonly<Record<string, readonly string[] | undefined>>,
+  normalizeKey: (value: string) => string,
 ) {
-  const byKey = new Map<string, LibraryTagFilter>();
+  const byKey = new Map<string, LibraryFacetOption>();
   videos.forEach((video) => {
     const seen = new Set<string>();
-    (tagsByVideoId[video.id] ?? []).forEach((tag) => {
-      const key = normalizeTagKey(tag);
-      const label = tag.trim();
+    (valuesByVideoId[video.id] ?? []).forEach((value) => {
+      const key = normalizeKey(value);
+      const label = value.trim();
       if (!key || !label || seen.has(key)) return;
       seen.add(key);
       const existing = byKey.get(key);
@@ -182,28 +177,20 @@ export function createLibraryTagOptions(
   return sortOptions([...byKey.values()]);
 }
 
+/** 标签筛选项：按影片标签出现次数排序；同一标签的不同写法合并成归一化 key。 */
+export function createLibraryTagOptions(
+  videos: readonly VideoItem[],
+  tagsByVideoId: Readonly<Record<string, readonly string[] | undefined>>,
+) {
+  return createFacetOptions(videos, tagsByVideoId, normalizeTagKey);
+}
+
 /** 演员筛选项：按演员名下影片数排序；同名不同写法已由 actor metadata 归一成档案名。 */
 export function createLibraryActorOptions(
   videos: readonly VideoItem[],
   actorNamesByVideoId: Readonly<Record<string, readonly string[] | undefined>>,
 ) {
-  const byKey = new Map<string, LibraryActorFilter>();
-  videos.forEach((video) => {
-    const seen = new Set<string>();
-    (actorNamesByVideoId[video.id] ?? []).forEach((name) => {
-      const key = normalizeActorKey(name);
-      const label = name.trim();
-      if (!key || !label || seen.has(key)) return;
-      seen.add(key);
-      const existing = byKey.get(key);
-      if (existing) {
-        existing.count = (existing.count ?? 0) + 1;
-        return;
-      }
-      byKey.set(key, { key, label, count: 1 });
-    });
-  });
-  return sortOptions([...byKey.values()]);
+  return createFacetOptions(videos, actorNamesByVideoId, normalizeActorKey);
 }
 
 /** "清除筛选"按钮上的数字：按筛选维度计数，多选标签算一个维度。 */

@@ -100,12 +100,6 @@ function getActorMetricValue(insight: ActorInsight, metric: SpecialActorMetric) 
   return insight.stats.emissionCount;
 }
 
-function getTagMetricValue(insight: SpecialModeTagInsight, metric: SpecialTagMetric) {
-  if (metric === "videoCount") return insight.videoCount;
-  if (metric === "played") return insight.totalPlayedSeconds;
-  return insight.emissionCount;
-}
-
 function getActorMetricLabel(insight: ActorInsight, metric: SpecialActorMetric, formatDuration: (seconds: number) => string) {
   if (metric === "played") return formatDuration(insight.stats.totalPlayedSeconds);
   if (metric === "count") return `${insight.stats.playCount} 次`;

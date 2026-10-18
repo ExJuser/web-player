@@ -10,7 +10,7 @@ import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
 import { recordExploreUsage } from "./exploreUsage";
 import { RatingChip, TagChips } from "./MetadataChips";
 import { createAmaneActorCoverUrl, readActorCover } from "./playerStorage";
-import type { ActorProfile, ActorProfileStore, VideoCommentStore, VideoItem, VideoRatingStore, VideoStatsStore, VideoTagStore } from "./playerTypes";
+import type { ActorProfile, ActorProfileStore, VideoCommentStore, VideoItem, VideoRatingStore, VideoStats, VideoStatsStore, VideoTagStore } from "./playerTypes";
 import { createVideoStatsKey } from "./playerUiState";
 import { refreshThumbnailVariant } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
@@ -108,6 +108,45 @@ function describeActorWatchState(watched: "unwatched" | "inProgress" | "complete
   if (watched === "unwatched") return "未看";
   if (watched === "completed") return "已看完";
   return "在看";
+}
+
+/** 演员档案与待归档页共用的影片元信息行；待归档页没有播放记录，就不占那一行。 */
+function ActorVideoMetadata({
+  tags,
+  systemTags,
+  rating,
+  comment,
+  stats,
+  lastWatchedAt,
+  formatDuration,
+  formatRelativeTime,
+}: {
+  tags: string[];
+  systemTags?: string[];
+  rating?: number;
+  comment?: string;
+  stats?: VideoStats;
+  lastWatchedAt?: number | null;
+  formatDuration: (seconds: number) => string;
+  formatRelativeTime: (timestamp: number) => string;
+}) {
+  const hasRating = typeof rating === "number" || Boolean(comment?.trim());
+  return (
+    <span className="actor-video-metadata">
+      <span className="actor-video-rating-tags">
+        {hasRating ? <RatingChip rating={rating} comment={comment} /> : <span className="rating-chip actor-video-empty-chip">暂无评分</span>}
+        {tags.length ? <TagChips tags={tags} systemTags={systemTags} limit={8} compact /> : <span className="tag-chip-row compact"><span className="tag-chip actor-video-empty-chip">暂无标签</span></span>}
+      </span>
+      <span className="actor-video-playback-stats">
+        <small title={`播放次数：${stats?.playCount ?? 0}`}><Play size={13} /> {stats?.playCount ?? 0} 次播放</small>
+        <small title={`累计播放时长：${formatDuration(stats?.totalPlayedSeconds ?? 0)}`}><Clock3 size={13} /> {formatDuration(stats?.totalPlayedSeconds ?? 0)}</small>
+        <small title={`发射次数：${stats?.emissionCount ?? 0}`}><Rocket size={13} /> {stats?.emissionCount ?? 0} 次</small>
+        {lastWatchedAt !== undefined ? (
+          <small title={`上次播放：${lastWatchedAt ? formatRelativeTime(lastWatchedAt) : "暂无"}`}><History size={13} /> {lastWatchedAt ? `上次 ${formatRelativeTime(lastWatchedAt)}` : "暂无播放"}</small>
+        ) : null}
+      </span>
+    </span>
+  );
 }
 
 function ActorVideoCover({ video, onThumbnailError, badge }: { video: VideoItem; onThumbnailError: (videoId: string) => void; badge?: ReactNode }) {
@@ -345,14 +384,17 @@ export function ActorDashboardSection({
       // Storage can be unavailable in private or restricted browser contexts.
     }
   }, [discoveryState]);
-  useEffect(() => setVisibleActorVideoCount(actorVideoPageSize), [selected?.actor.id]);
+  useEffect(() => {
+    // 切换演员时把只属于上一位的临时浏览状态一起复位。
+    setVisibleActorVideoCount(actorVideoPageSize);
+    setOnlyUnwatched(false);
+    setActiveTag(null);
+    setPendingCoverRemovalActorId(null);
+  }, [selected?.actor.id]);
   useEffect(() => {
     // 待归档卡片比播放列表大得多，进入时强刷一次，避免复用到播放列表遗留的低清 blob。
     if (showUnresolved) refreshThumbnailVariant();
   }, [showUnresolved]);
-  useEffect(() => setOnlyUnwatched(false), [selected?.actor.id]);
-  useEffect(() => setActiveTag(null), [selected?.actor.id]);
-  useEffect(() => setPendingCoverRemovalActorId(null), [selected?.actor.id]);
   useEffect(() => {
     if (showUnresolved) return;
     // 离开待归档页就收起选择与批量弹窗，避免下次进来带着上一次的选中项。
@@ -656,11 +698,6 @@ export function ActorDashboardSection({
         {visibleActorVideos.length ? (
         <div className="actor-video-grid actor-filmography-grid">
           {visibleActorVideos.map(({ video, source, lastWatchedAt, watched }) => {
-            const stats = videoStats[createVideoStatsKey(video)];
-            const tags = videoTags[video.id] ?? [];
-            const rating = videoRatings[video.id];
-            const comment = videoComments[video.id];
-            const hasRating = typeof rating === "number" || Boolean(comment?.trim());
             return <article className="actor-video-card" key={video.id}>
               <button type="button" onClick={() => { recordExploreUsage("actorVideoOpened"); onOpenVideo(video); }}>
                 <ActorVideoCover
@@ -669,18 +706,16 @@ export function ActorDashboardSection({
                   badge={<span className={`actor-video-watch-badge is-${watched}`}>{describeActorWatchState(watched)}</span>}
                 />
                 <strong>{video.name}</strong>
-                <span className="actor-video-metadata">
-                  <span className="actor-video-rating-tags">
-                    {hasRating ? <RatingChip rating={rating} comment={comment} /> : <span className="rating-chip actor-video-empty-chip">暂无评分</span>}
-                    {tags.length ? <TagChips tags={tags} systemTags={systemVideoTags[video.id]} limit={8} compact /> : <span className="tag-chip-row compact"><span className="tag-chip actor-video-empty-chip">暂无标签</span></span>}
-                  </span>
-                  <span className="actor-video-playback-stats">
-                    <small title={`播放次数：${stats?.playCount ?? 0}`}><Play size={13} /> {stats?.playCount ?? 0} 次播放</small>
-                    <small title={`累计播放时长：${formatDuration(stats?.totalPlayedSeconds ?? 0)}`}><Clock3 size={13} /> {formatDuration(stats?.totalPlayedSeconds ?? 0)}</small>
-                    <small title={`发射次数：${stats?.emissionCount ?? 0}`}><Rocket size={13} /> {stats?.emissionCount ?? 0} 次</small>
-                    <small title={`上次播放：${lastWatchedAt ? formatRelativeTime(lastWatchedAt) : "暂无"}`}><History size={13} /> {lastWatchedAt ? `上次 ${formatRelativeTime(lastWatchedAt)}` : "暂无播放"}</small>
-                  </span>
-                </span>
+                <ActorVideoMetadata
+                  tags={videoTags[video.id] ?? []}
+                  systemTags={systemVideoTags[video.id]}
+                  rating={videoRatings[video.id]}
+                  comment={videoComments[video.id]}
+                  stats={videoStats[createVideoStatsKey(video)]}
+                  lastWatchedAt={lastWatchedAt}
+                  formatDuration={formatDuration}
+                  formatRelativeTime={formatRelativeTime}
+                />
               </button>
               <div><span className={`actor-source ${source}`}>{source === "manual" ? "人工" : source === "nfo" ? "NFO" : "演员标签"}</span><span className="actor-video-actions"><button className="secondary-button actor-correction-button" type="button" disabled={Boolean(actorCoverPendingAction)} onClick={() => { setPendingCoverRemovalActorId(null); onSetActorCover(selected.actor.id, video); }}><ImagePlus size={13} /> {actorCoverPendingAction === `set:${video.id}` ? "保存中..." : "设为封面"}</button><button className="secondary-button actor-correction-button" type="button" onClick={() => onEditVideoActors(video)}><Pencil size={13} /> 纠正演员</button></span></div>
             </article>
@@ -736,11 +771,6 @@ export function ActorDashboardSection({
         </div>
         <div className="actor-video-grid actor-unresolved-grid">
           {visibleUnresolvedVideos.map((video) => {
-            const stats = videoStats[createVideoStatsKey(video)];
-            const tags = videoTags[video.id] ?? [];
-            const rating = videoRatings[video.id];
-            const comment = videoComments[video.id];
-            const hasRating = typeof rating === "number" || Boolean(comment?.trim());
             const isSelected = selectedUnresolvedIds.has(video.id);
             return <article className={`actor-video-card actor-unresolved-card${isSelected ? " is-selected" : ""}`} key={video.id}>
               <button
@@ -757,17 +787,15 @@ export function ActorDashboardSection({
                 <ActorVideoCover video={video} onThumbnailError={onThumbnailError} />
                 <span className="actor-video-copy">
                   <strong>{video.name}</strong>
-                  <span className="actor-video-metadata">
-                    <span className="actor-video-rating-tags">
-                      {hasRating ? <RatingChip rating={rating} comment={comment} /> : <span className="rating-chip actor-video-empty-chip">暂无评分</span>}
-                      {tags.length ? <TagChips tags={tags} systemTags={systemVideoTags[video.id]} limit={8} compact /> : <span className="tag-chip-row compact"><span className="tag-chip actor-video-empty-chip">暂无标签</span></span>}
-                    </span>
-                    <span className="actor-video-playback-stats">
-                      <small title={`播放次数：${stats?.playCount ?? 0}`}><Play size={13} /> {stats?.playCount ?? 0} 次播放</small>
-                      <small title={`累计播放时长：${formatDuration(stats?.totalPlayedSeconds ?? 0)}`}><Clock3 size={13} /> {formatDuration(stats?.totalPlayedSeconds ?? 0)}</small>
-                      <small title={`发射次数：${stats?.emissionCount ?? 0}`}><Rocket size={13} /> {stats?.emissionCount ?? 0} 次</small>
-                    </span>
-                  </span>
+                  <ActorVideoMetadata
+                    tags={videoTags[video.id] ?? []}
+                    systemTags={systemVideoTags[video.id]}
+                    rating={videoRatings[video.id]}
+                    comment={videoComments[video.id]}
+                    stats={videoStats[createVideoStatsKey(video)]}
+                    formatDuration={formatDuration}
+                    formatRelativeTime={formatRelativeTime}
+                  />
                 </span>
               </button>
               <div><span className="actor-source">待归档</span><span className="actor-video-actions">{onScrapeVideoMetadata ? <button className="secondary-button actor-correction-button" type="button" onClick={() => onScrapeVideoMetadata(video)}><Sparkles size={13} /> {video.nfoMetadata?.status === "parsed" ? "重新刮削" : "刮削元数据"}</button> : null}<button className="primary-button actor-correction-button" type="button" onClick={() => onEditVideoActors(video)}><Pencil size={13} /> 指定演员</button></span></div>

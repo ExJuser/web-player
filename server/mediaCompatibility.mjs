@@ -244,16 +244,6 @@ export function createNeedsLocalPathPlayability() {
   };
 }
 
-function createUnknownPlayability(reason = "尚未探测媒体兼容性。") {
-  return {
-    status: "unknown",
-    reason,
-    containerUndemuxable: false,
-    canRemux: false,
-    canTranscode: false,
-  };
-}
-
 /** `options` 透传给 runProcess（`signal` 用于让可暂停/可取消的后台分析中断这次探测）。 */
 export async function probeMediaFile(runProcess, filePath, options = {}) {
   const raw = await runProcess("ffprobe", [

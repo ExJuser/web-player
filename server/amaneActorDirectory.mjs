@@ -72,7 +72,7 @@ export function createAmaneActorDirectoryLoader({
       const pageItems = Array.isArray(result?.items) ? result.items : [];
       for (const actor of pageItems) {
         const record = mapAmaneActorRecord(actor);
-        if (record.name) items.push(record);
+        if (record) items.push(record);
       }
       const total = Number(result?.total);
       if (pageItems.length < maxAmaneActorsPerPage) break;

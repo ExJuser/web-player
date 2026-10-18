@@ -2053,6 +2053,21 @@ export default function App() {
     }),
     [actorMetadataIdentity, actorProfiles, actorTagDefinitions, videoActorOverrides, videoTags],
   );
+  /** 单部影片的演员归属：播放器、标签编辑与"自动演员"预览共用同一份解析参数。 */
+  const resolveActorsForVideo = useCallback(
+    (video: VideoItem | null, overrides: VideoActorOverrideStore = {}) => (
+      video
+        ? resolveVideoActors({
+          video,
+          profiles: actorProfiles,
+          videoTags,
+          actorTagDefinitions,
+          videoActorOverrides: overrides,
+        })
+        : { actorIds: [] as string[], source: null }
+    ),
+    [actorProfiles, actorTagDefinitions, videoTags],
+  );
 
   const videoActorSearchMetadata = useMemo(() => {
     const metadata: Record<string, VideoActorMetadata> = {};
@@ -2139,30 +2154,21 @@ export default function App() {
   const currentVideoHasCompatibleMedia = Boolean(currentVideo?.playability?.compatibleUrl);
   const currentVideoEffectiveTags = currentVideo ? effectiveVideoTags[currentVideo.id] ?? [] : [];
   const currentVideoRating = currentVideo ? videoRatings[currentVideo.id] : undefined;
-  const currentVideoResolvedActors = useMemo(() => currentVideo ? resolveVideoActors({
-    video: currentVideo,
-    profiles: actorProfiles,
-    videoTags,
-    actorTagDefinitions,
-    videoActorOverrides,
-  }) : { actorIds: [], source: null }, [actorProfiles, actorTagDefinitions, currentVideo, videoActorOverrides, videoTags]);
+  const currentVideoResolvedActors = useMemo(
+    () => resolveActorsForVideo(currentVideo, videoActorOverrides),
+    [currentVideo, resolveActorsForVideo, videoActorOverrides],
+  );
   const tagEditorVideo = tagEditorVideoId ? videoById.get(tagEditorVideoId) ?? null : currentVideo;
   const tagEditorTags = tagEditorVideo ? videoTags[tagEditorVideo.id] ?? [] : [];
   const tagEditorSystemTags = tagEditorVideo ? systemVideoTags[tagEditorVideo.id] ?? [] : [];
-  const tagEditorResolvedActors = useMemo(() => tagEditorVideo ? resolveVideoActors({
-    video: tagEditorVideo,
-    profiles: actorProfiles,
-    videoTags,
-    actorTagDefinitions,
-    videoActorOverrides,
-  }) : { actorIds: [], source: null }, [actorProfiles, actorTagDefinitions, tagEditorVideo, videoActorOverrides, videoTags]);
-  const tagEditorAutomaticActors = useMemo(() => tagEditorVideo ? resolveVideoActors({
-    video: tagEditorVideo,
-    profiles: actorProfiles,
-    videoTags,
-    actorTagDefinitions,
-    videoActorOverrides: {},
-  }) : { actorIds: [], source: null }, [actorProfiles, actorTagDefinitions, tagEditorVideo, videoTags]);
+  const tagEditorResolvedActors = useMemo(
+    () => resolveActorsForVideo(tagEditorVideo, videoActorOverrides),
+    [resolveActorsForVideo, tagEditorVideo, videoActorOverrides],
+  );
+  const tagEditorAutomaticActors = useMemo(
+    () => resolveActorsForVideo(tagEditorVideo),
+    [resolveActorsForVideo, tagEditorVideo],
+  );
   const tagDialogDraft = useTagDialogDraft({
     actorProfiles,
     actorTagDefinitions,

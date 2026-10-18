@@ -258,16 +258,10 @@ function LibraryDetailContent({
           <button className="secondary-button" type="button" onClick={() => onRename(video)}>
             <Pencil size={15} aria-hidden="true" />重命名
           </button>
-          {card.progress ? (
-            <button className="secondary-button" type="button" onClick={() => onMarkCompleted(video, !card.progress?.completed)}>
-              <CheckCircle2 size={15} aria-hidden="true" />
-              {card.progress.completed ? "标记为没看完" : "标记为看完"}
-            </button>
-          ) : (
-            <button className="secondary-button" type="button" onClick={() => onMarkCompleted(video, true)}>
-              <CheckCircle2 size={15} aria-hidden="true" />标记为看完
-            </button>
-          )}
+          <button className="secondary-button" type="button" onClick={() => onMarkCompleted(video, !card.progress?.completed)}>
+            <CheckCircle2 size={15} aria-hidden="true" />
+            {card.progress?.completed ? "标记为没看完" : "标记为看完"}
+          </button>
           <button className="secondary-button" type="button" disabled={!card.progress} onClick={() => onResetProgress(video)}>
             <RefreshCw size={15} aria-hidden="true" />清除进度
           </button>

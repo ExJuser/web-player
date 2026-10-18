@@ -8,7 +8,6 @@ const uiState = await importTsModule(new URL("../src/playerUiState.ts", import.m
 const candidates = await importTsModule(new URL("../src/homeCardCandidates.ts", import.meta.url));
 const seriesUtils = await importTsModule(new URL("../src/playerSeriesUtils.ts", import.meta.url));
 const mediaPathUtils = await importTsModule(new URL("../src/mediaPathUtils.ts", import.meta.url));
-const interactionUtils = await importTsModule(new URL("../src/playerInteractionUtils.ts", import.meta.url));
 
 const COUNT = 20000;
 const videos = [];

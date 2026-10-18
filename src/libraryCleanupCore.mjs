@@ -83,8 +83,6 @@ export const CLEANUP_EXTRAS_DIRECTORY_NAMES = Object.freeze([
 const videoExtensionSet = new Set(CLEANUP_VIDEO_EXTENSIONS);
 // 与 /api/media 的 photoExtensions 保持一致：这几个浏览器能直接显示，走 <img src="/api/media/...">。
 const previewImageExtensionSet = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
-// 浏览器解不了、要服务端转码的图片（TIFF）：走 /api/media/image-preview。
-const serverTranscodeImageExtensionSet = new Set(CLEANUP_SERVER_TRANSCODE_IMAGE_EXTENSIONS);
 const tempDownloadExtensionSet = new Set(CLEANUP_TEMP_DOWNLOAD_EXTENSIONS);
 const subtitleExtensionSet = new Set(CLEANUP_SUBTITLE_EXTENSIONS);
 const imageExtensionSet = new Set(CLEANUP_IMAGE_EXTENSIONS);

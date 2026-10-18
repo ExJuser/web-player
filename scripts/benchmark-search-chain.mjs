@@ -6,7 +6,6 @@ import { importTsModule } from "../tests/importTsModule.mjs";
 const actorUtils = await importTsModule(new URL("../src/actorUtils.ts", import.meta.url));
 const seriesUtils = await importTsModule(new URL("../src/playerSeriesUtils.ts", import.meta.url));
 const tagUtils = await importTsModule(new URL("../src/tagUtils.ts", import.meta.url));
-const nfoCore = await importTsModule(new URL("../src/actorNfoCore.mjs", import.meta.url));
 
 const COUNT = 20000;
 const videos = [];
@@ -48,10 +47,10 @@ function measureTimed(label, fn) {
 console.log(`视频规模: ${COUNT}`);
 console.log("-".repeat(72));
 const aliasIndex = actorUtils.createActorAliasIndex(actorProfiles);
-const metadata = measure("videoActorSearchMetadata（每视频 resolveVideoActors）", () => {
+const metadata = measure("videoActorSearchMetadata（每视频 resolveVideoActors，共享演员索引）", () => {
   const out = {};
   for (const video of videos) {
-    const resolved = actorUtils.resolveVideoActors({ video, profiles: actorProfiles, videoTags, actorTagDefinitions, videoActorOverrides });
+    const resolved = actorUtils.resolveVideoActors({ video, profiles: actorProfiles, videoTags, actorTagDefinitions, videoActorOverrides, aliasIndex });
     const profiles = resolved.actorIds.flatMap((actorId) => actorProfiles[actorId] ? [actorProfiles[actorId]] : []);
     out[video.id] = {
       names: profiles.map((profile) => profile.name),

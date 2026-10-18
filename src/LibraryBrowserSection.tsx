@@ -53,6 +53,13 @@ const librarySortOptions = playlistSortOptions.map((option) =>
   option.value === "modified" ? { ...option, label: "最近添加" } : option,
 );
 
+/** 标签/演员筛选项共用同一套"搜索 + 截断"口径，避免两处各写一遍。 */
+function filterFacetOptions<T extends { label: string }>(options: T[], query: string, limit: number) {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  if (!normalizedQuery) return options.slice(0, limit);
+  return options.filter((option) => option.label.toLocaleLowerCase().includes(normalizedQuery)).slice(0, limit);
+}
+
 type LibraryEmptyStateProps = {
   hasMediaRoots: boolean;
   hasAnyFilter: boolean;
@@ -157,21 +164,14 @@ export function LibraryBrowserSection({
     [controller.filters.tags],
   );
 
-  const normalizedTagQuery = tagQuery.trim().toLocaleLowerCase();
-  const visibleTagOptions = useMemo(() => {
-    if (!normalizedTagQuery) return controller.tagOptions.slice(0, 300);
-    return controller.tagOptions
-      .filter((option) => option.label.toLocaleLowerCase().includes(normalizedTagQuery))
-      .slice(0, 300);
-  }, [controller.tagOptions, normalizedTagQuery]);
-
-  const normalizedActorQuery = actorQuery.trim().toLocaleLowerCase();
-  const visibleActorOptions = useMemo(() => {
-    if (!normalizedActorQuery) return controller.actorOptions.slice(0, 200);
-    return controller.actorOptions
-      .filter((option) => option.label.toLocaleLowerCase().includes(normalizedActorQuery))
-      .slice(0, 200);
-  }, [controller.actorOptions, normalizedActorQuery]);
+  const visibleTagOptions = useMemo(
+    () => filterFacetOptions(controller.tagOptions, tagQuery, 300),
+    [controller.tagOptions, tagQuery],
+  );
+  const visibleActorOptions = useMemo(
+    () => filterFacetOptions(controller.actorOptions, actorQuery, 200),
+    [controller.actorOptions, actorQuery],
+  );
 
   const mediaRootLabel = controller.filters.mediaRootId
     ? mediaRoots.find((root) => root.id === controller.filters.mediaRootId)?.label ?? controller.filters.mediaRootId
@@ -180,10 +180,6 @@ export function LibraryBrowserSection({
   const countLabel = hasAnyFilter
     ? `筛选后 ${controller.filteredCount.toLocaleString("zh-CN")} / 全库 ${controller.totalCount.toLocaleString("zh-CN")} 部`
     : `全库 ${controller.totalCount.toLocaleString("zh-CN")} 部`;
-
-  const clearSelectedTags = () => {
-    controller.filters.tags.forEach((tag) => controller.removeTag(tag.key));
-  };
 
   return (
     <section className="library-browser" aria-label="片库">
@@ -276,7 +272,7 @@ export function LibraryBrowserSection({
             <div className="library-filter-panel-footer">
               <small>{controller.filters.tags.length ? `已选 ${controller.filters.tags.length} 个，需同时满足` : "可多选，结果需同时包含所选标签"}</small>
               {controller.filters.tags.length ? (
-                <button type="button" onClick={clearSelectedTags}>清除</button>
+                <button type="button" onClick={controller.clearTags}>清除</button>
               ) : null}
             </div>
           </div>
@@ -323,7 +319,7 @@ export function LibraryBrowserSection({
               {!visibleActorOptions.length ? <p className="library-filter-empty">没有匹配的演员</p> : null}
             </div>
             <div className="library-filter-panel-footer">
-              <small>{normalizedActorQuery ? "只显示匹配的演员" : "按演员名下影片数排序，最多显示 200 位"}</small>
+              <small>{actorQuery.trim() ? "只显示匹配的演员" : "按演员名下影片数排序，最多显示 200 位"}</small>
             </div>
           </div>
         </details>

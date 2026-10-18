@@ -71,10 +71,6 @@ function cleanText(value: unknown, maxLength: number) {
   return text && text.length <= maxLength ? text : "";
 }
 
-function toActorGender(value: unknown): ActorGender {
-  return value === "male" || value === "female" ? value : "unknown";
-}
-
 export function normalizeAmaneActorRecord(source: unknown): AmaneActorRecord | null {
   if (!source || typeof source !== "object" || Array.isArray(source)) return null;
   const value = source as Record<string, unknown>;
@@ -92,10 +88,10 @@ export function normalizeAmaneActorRecord(source: unknown): AmaneActorRecord | n
     )).slice(0, maxAliasCount)
     : [];
   return {
-    amaneId: Number.isFinite(Number(metadata.amaneActorId)) ? Number(metadata.amaneActorId) : 0,
+    amaneId: metadata.amaneActorId ?? 0,
     name,
     aliases,
-    gender: toActorGender(metadata.gender),
+    gender: metadata.gender ?? "unknown",
     height: metadata.height ?? null,
     bust: metadata.bust ?? null,
     waist: metadata.waist ?? null,

@@ -1,6 +1,6 @@
 import { Sparkles, X } from "lucide-react";
 
-import type { MetadataScrapeTask } from "./metadataScrapeClient";
+import { isTerminalMetadataScrapeTask, type MetadataScrapeTask } from "./metadataScrapeClient";
 import { ModalDialog } from "./ModalDialog";
 
 type MetadataScrapeDialogProps = {
@@ -61,7 +61,7 @@ export function MetadataScrapeDialog({
   onResumeTask,
 }: MetadataScrapeDialogProps) {
   const hasTask = Boolean(task);
-  const isActiveTask = Boolean(task && !["done", "failed", "cancelled", "interrupted"].includes(task.state));
+  const isActiveTask = Boolean(task && !isTerminalMetadataScrapeTask(task));
   const canResume = task?.state === "deferred" || task?.state === "scraped";
   const canRetry = task?.state === "failed" || task?.state === "cancelled" || task?.state === "interrupted";
   const total = Math.max(1, Number(task?.total) || 1);

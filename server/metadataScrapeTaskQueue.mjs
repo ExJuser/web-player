@@ -224,6 +224,5 @@ export function createMetadataScrapeTaskQueue({
     list,
     get,
     latest,
-    restoreFromStore: restore,
   };
 }
