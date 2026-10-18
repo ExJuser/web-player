@@ -15,12 +15,10 @@ import { createVideoStatsKey } from "./playerUiState";
 import { refreshThumbnailVariant } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 
-const defaultActorPageSize = 12;
-const actorPageSizeOptions = [12, 24, 48, 96] as const;
-const actorPageSizeStorageKey = "local-web-player-actor-page-size";
+const actorListBatchSize = 24;
 const actorDiscoveryStoragePrefix = "local-web-player-actor-discovery";
 const actorVideoPageSize = 12;
-const unresolvedPageSize = 24;
+const unresolvedBatchSize = 24;
 const maxRecentActorCount = 96;
 const maxRecentCoverCount = 3;
 
@@ -31,18 +29,6 @@ type ActorDiscoveryState = {
   recentActorIds: string[];
   recentCoverVideoIds: Record<string, string[]>;
 };
-
-function readStoredActorPageSize() {
-  if (typeof window === "undefined") return defaultActorPageSize;
-  try {
-    const storedPageSize = Number(window.localStorage.getItem(actorPageSizeStorageKey));
-    return actorPageSizeOptions.includes(storedPageSize as (typeof actorPageSizeOptions)[number])
-      ? storedPageSize
-      : defaultActorPageSize;
-  } catch {
-    return defaultActorPageSize;
-  }
-}
 
 function getActorDiscoveryDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -252,12 +238,11 @@ export function ActorDashboardSection({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<ActorSort>("explore");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
-  const [actorPage, setActorPage] = useState(1);
-  const [actorPageSize, setActorPageSize] = useState(readStoredActorPageSize);
+  const [visibleActorCount, setVisibleActorCount] = useState(actorListBatchSize);
   const [visibleActorVideoCount, setVisibleActorVideoCount] = useState(actorVideoPageSize);
-  const [unresolvedPage, setUnresolvedPage] = useState(1);
+  const [visibleUnresolvedCount, setVisibleUnresolvedCount] = useState(unresolvedBatchSize);
   const [showUnresolved, setShowUnresolved] = useState(false);
-  /** 待归档页的跨页多选：批量指定一次处理一批，而不是逐部点。 */
+  /** 待归档页的跨批次多选：批量指定一次处理一批，而不是逐部点。 */
   const [selectedUnresolvedIds, setSelectedUnresolvedIds] = useState<Set<string>>(() => new Set());
   const [isBatchAssignOpen, setIsBatchAssignOpen] = useState(false);
   const [isBatchAssigning, setIsBatchAssigning] = useState(false);
@@ -265,6 +250,8 @@ export function ActorDashboardSection({
   const [pendingCoverRemovalActorId, setPendingCoverRemovalActorId] = useState<string | null>(null);
   const actorDashboardRef = useRef<HTMLElement>(null);
   const actorVideoLoadMoreRef = useRef<HTMLDivElement>(null);
+  const actorListLoadMoreRef = useRef<HTMLDivElement>(null);
+  const unresolvedListLoadMoreRef = useRef<HTMLDivElement>(null);
   const actorCoverFileInputRef = useRef<HTMLInputElement>(null);
   const wasRemovingActorCoverRef = useRef(false);
   const discoveryScope = getActorDiscoveryScope(libraryId);
@@ -301,14 +288,17 @@ export function ActorDashboardSection({
     sort,
     sortDirection,
   }), [browsableActors, discoveryDateKey, discoveryScope, discoveryState.batch, discoveryState.recentActorIds, query, sort, sortDirection]);
-  const actorPageItemCount = actorPageSize + (sort === "explore" ? 1 : 0);
-  const actorPageCount = Math.max(1, Math.ceil(filteredActors.length / actorPageItemCount));
-  const unresolvedPageCount = Math.max(1, Math.ceil(unresolvedVideos.length / unresolvedPageSize));
-  useEffect(() => setActorPage(1), [actorPageSize, discoveryState.batch, query, sort, sortDirection]);
-  // 男性演员同步后总数会变小：当前页可能已经超出范围，必须夹回去，否则整页空白。
+  // 筛选/排序/探索批次变化时回到首批；总数变少时把已加载数量夹回可用范围。
+  useEffect(() => setVisibleActorCount(actorListBatchSize), [discoveryState.batch, query, sort, sortDirection]);
   useEffect(() => {
-    setActorPage((current) => Math.min(current, actorPageCount));
-  }, [actorPageCount]);
+    setVisibleActorCount((current) => Math.min(current, Math.max(actorListBatchSize, filteredActors.length)));
+  }, [filteredActors.length]);
+  useEffect(() => {
+    if (showUnresolved) setVisibleUnresolvedCount(unresolvedBatchSize);
+  }, [showUnresolved]);
+  useEffect(() => {
+    setVisibleUnresolvedCount((current) => Math.min(current, Math.max(unresolvedBatchSize, unresolvedVideos.length)));
+  }, [unresolvedVideos.length]);
   useEffect(() => {
     if (discoveryState.scope === discoveryScope && discoveryState.dateKey === discoveryDateKey) return;
     setDiscoveryState(readActorDiscoveryState(discoveryScope, discoveryDateKey));
@@ -320,13 +310,6 @@ export function ActorDashboardSection({
       // Storage can be unavailable in private or restricted browser contexts.
     }
   }, [discoveryState]);
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(actorPageSizeStorageKey, String(actorPageSize));
-    } catch {
-      // Storage can be unavailable in private or restricted browser contexts.
-    }
-  }, [actorPageSize]);
   useEffect(() => setVisibleActorVideoCount(actorVideoPageSize), [selected?.actor.id]);
   useEffect(() => {
     // 待归档卡片比播放列表大得多，进入时强刷一次，避免复用到播放列表遗留的低清 blob。
@@ -362,8 +345,6 @@ export function ActorDashboardSection({
     wasRemovingActorCoverRef.current = isRemoving;
   }, [actorCoverPendingAction]);
   useEffect(() => setActorCoverAvailability({}), [libraryId]);
-  useEffect(() => setActorPage((value) => Math.min(value, actorPageCount)), [actorPageCount]);
-  useEffect(() => setUnresolvedPage((value) => Math.min(value, unresolvedPageCount)), [unresolvedPageCount]);
   useEffect(() => {
     const target = actorVideoLoadMoreRef.current;
     const videoCount = selectedVideos.length;
@@ -374,7 +355,27 @@ export function ActorDashboardSection({
     observer.observe(target);
     return () => observer.disconnect();
   }, [selectedVideos.length, visibleActorVideoCount]);
-  const visibleActors = useMemo(() => filteredActors.slice((actorPage - 1) * actorPageItemCount, actorPage * actorPageItemCount), [actorPage, actorPageItemCount, filteredActors]);
+  useEffect(() => {
+    const target = actorListLoadMoreRef.current;
+    const total = filteredActors.length;
+    if (!target || selectedActorId || showUnresolved || visibleActorCount >= total) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setVisibleActorCount((value) => Math.min(value + actorListBatchSize, total));
+    }, { rootMargin: "320px 0px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [filteredActors.length, selectedActorId, showUnresolved, visibleActorCount]);
+  useEffect(() => {
+    const target = unresolvedListLoadMoreRef.current;
+    const total = unresolvedVideos.length;
+    if (!target || !showUnresolved || visibleUnresolvedCount >= total) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setVisibleUnresolvedCount((value) => Math.min(value + unresolvedBatchSize, total));
+    }, { rootMargin: "320px 0px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [showUnresolved, unresolvedVideos.length, visibleUnresolvedCount]);
+  const visibleActors = useMemo(() => filteredActors.slice(0, visibleActorCount), [filteredActors, visibleActorCount]);
   /** 本轮探索已经出现过的演员数；到满一轮后 showNextActorBatch 会重新开始计。 */
   const exploredActorCount = useMemo(() => {
     if (!browsableActors.length) return 0;
@@ -389,9 +390,9 @@ export function ActorDashboardSection({
     () => selectedVideos.slice(0, visibleActorVideoCount),
     [selectedVideos, visibleActorVideoCount],
   );
-  const pagedUnresolvedVideos = useMemo(
-    () => unresolvedVideos.slice((unresolvedPage - 1) * unresolvedPageSize, unresolvedPage * unresolvedPageSize),
-    [unresolvedPage, unresolvedVideos],
+  const visibleUnresolvedVideos = useMemo(
+    () => unresolvedVideos.slice(0, visibleUnresolvedCount),
+    [unresolvedVideos, visibleUnresolvedCount],
   );
   const showNextActorBatch = () => {
     recordExploreUsage("actorShuffle");
@@ -418,10 +419,10 @@ export function ActorDashboardSection({
       return { ...current, batch: current.batch + 1, recentActorIds, recentCoverVideoIds };
     });
   };
-  const selectCurrentUnresolvedPage = () => {
+  const selectLoadedUnresolvedVideos = () => {
     setSelectedUnresolvedIds((current) => {
       const next = new Set(current);
-      pagedUnresolvedVideos.forEach((video) => next.add(video.id));
+      visibleUnresolvedVideos.forEach((video) => next.add(video.id));
       return next;
     });
   };
@@ -639,7 +640,7 @@ export function ActorDashboardSection({
             {selectedUnresolvedIds.size ? `已选 ${selectedUnresolvedIds.size} 部影片` : "勾选影片后可以批量指定演员"}
           </span>
           <div className="actor-unresolved-toolbar-actions">
-            <button className="secondary-button" type="button" disabled={!pagedUnresolvedVideos.length} onClick={selectCurrentUnresolvedPage}>全选当前页</button>
+            <button className="secondary-button" type="button" disabled={!visibleUnresolvedVideos.length} onClick={selectLoadedUnresolvedVideos}>全选已加载</button>
             <button className="secondary-button" type="button" disabled={!selectedUnresolvedIds.size} onClick={() => setSelectedUnresolvedIds(new Set())}>清空选择</button>
             <button className="primary-button" type="button" disabled={!selectedUnresolvedIds.size} onClick={() => setIsBatchAssignOpen(true)}>
               <UserRound size={15} aria-hidden="true" /> 批量指定演员（{selectedUnresolvedIds.size}）
@@ -647,7 +648,7 @@ export function ActorDashboardSection({
           </div>
         </div>
         <div className="actor-video-grid actor-unresolved-grid">
-          {pagedUnresolvedVideos.map((video) => {
+          {visibleUnresolvedVideos.map((video) => {
             const stats = videoStats[createVideoStatsKey(video)];
             const tags = videoTags[video.id] ?? [];
             const rating = videoRatings[video.id];
@@ -686,7 +687,7 @@ export function ActorDashboardSection({
             </article>;
           })}
         </div>
-        {unresolvedPageCount > 1 ? <div className="pagination-controls"><button className="secondary-button" type="button" disabled={unresolvedPage <= 1} onClick={() => setUnresolvedPage((value) => value - 1)}>上一页</button><span>{unresolvedPage} / {unresolvedPageCount}</span><button className="secondary-button" type="button" disabled={unresolvedPage >= unresolvedPageCount} onClick={() => setUnresolvedPage((value) => value + 1)}>下一页</button></div> : null}
+        {visibleUnresolvedCount < unresolvedVideos.length ? <div ref={unresolvedListLoadMoreRef} className="actor-infinite-loader">继续向下滚动加载更多影片</div> : null}
         <BatchActorAssignDialog
           isOpen={isBatchAssignOpen}
           isPending={isBatchAssigning}
@@ -705,7 +706,7 @@ export function ActorDashboardSection({
         <div><span className="actor-archive-eyebrow">Cast archive</span><h1>银幕人物档案</h1><p>从反复出现的面孔，辨认自己的观看轨迹。</p></div>
         <div className="actor-archive-index" aria-label="演员档案摘要">
           <div><span>收录演员</span><strong>{browsableActors.length}</strong><small>{hiddenMaleActorCount > 0 ? `名演员 · 已过滤 ${hiddenMaleActorCount} 位男演员` : "名演员"}</small></div>
-          <button type="button" onClick={() => { setUnresolvedPage(1); setShowUnresolved(true); }}><span>待归档片目</span><strong>{unresolvedVideos.length}</strong><small>进入整理 <span aria-hidden="true">→</span></small></button>
+          <button type="button" onClick={() => setShowUnresolved(true)}><span>待归档片目</span><strong>{unresolvedVideos.length}</strong><small>进入整理 <span aria-hidden="true">→</span></small></button>
         </div>
       </header>
       {actorProfileSync && actorProfileSync.status !== "idle" ? (
@@ -735,21 +736,20 @@ export function ActorDashboardSection({
       {unresolvedVideos.length ? (
         <div className="actor-archive-notice">
           <span><UserRound size={15} aria-hidden="true" />还有 <strong>{unresolvedVideos.length}</strong> 部影片没有演员归属</span>
-          <button className="primary-button actor-archive-notice-action" type="button" onClick={() => { setUnresolvedPage(1); setShowUnresolved(true); }}>进入整理</button>
+          <button className="primary-button actor-archive-notice-action" type="button" onClick={() => setShowUnresolved(true)}>进入整理</button>
         </div>
       ) : null}
       <div className="actor-toolbar">
         <div className="actor-toolbar-copy"><span className="actor-archive-eyebrow">档案检索</span><strong>目录检索</strong></div>
         <label><Search size={16} /><input value={query} aria-label="搜索演员姓名或别名" placeholder="搜索演员姓名或别名" onChange={(event) => setQuery(event.target.value)} /></label>
-        <div className="actor-sort-controls"><ControlSelect label="" ariaLabel="演员排序字段" value={sort} options={[{ value: "explore", label: "每日探索" }, { value: "count", label: "影片数" }, { value: "playCount", label: "播放次数" }, { value: "duration", label: "时长" }, { value: "emissionCount", label: "发射次数" }, { value: "name", label: "姓名" }, { value: "recent", label: "最近影片" }]} onChange={setSort} className="actor-sort-control" />{sort === "explore" ? <><span className="actor-explore-progress" title="本轮探索已经出现过的演员；满一轮会重新开始">已探索 {exploredActorCount} / {browsableActors.length}</span><button className="secondary-button actor-shuffle-button" type="button" disabled={!visibleActorCards.length} title="换下一批没出现过的演员，并更换自动封面" onClick={showNextActorBatch}><Shuffle size={15} /> 换一批</button></> : <ControlSelect label="" ariaLabel="演员排序方向" value={sortDirection} options={[{ value: "desc", label: "降序" }, { value: "asc", label: "升序" }]} onChange={setSortDirection} className="actor-sort-direction-control" />}<ControlSelect label="" ariaLabel="演员每页数量" value={actorPageSize} options={actorPageSizeOptions.map((pageSize) => ({ value: pageSize, label: `每页 ${pageSize} 名` }))} onChange={setActorPageSize} className="actor-page-size-control" /></div>
+        <div className="actor-sort-controls"><ControlSelect label="" ariaLabel="演员排序字段" value={sort} options={[{ value: "explore", label: "每日探索" }, { value: "count", label: "影片数" }, { value: "playCount", label: "播放次数" }, { value: "duration", label: "时长" }, { value: "emissionCount", label: "发射次数" }, { value: "name", label: "姓名" }, { value: "recent", label: "最近影片" }]} onChange={setSort} className="actor-sort-control" />{sort === "explore" ? <><span className="actor-explore-progress" title="本轮探索已经出现过的演员；满一轮会重新开始">已探索 {exploredActorCount} / {browsableActors.length}</span><button className="secondary-button actor-shuffle-button" type="button" disabled={!visibleActorCards.length} title="换下一批没出现过的演员，并更换自动封面" onClick={showNextActorBatch}><Shuffle size={15} /> 换一批</button></> : <ControlSelect label="" ariaLabel="演员排序方向" value={sortDirection} options={[{ value: "desc", label: "降序" }, { value: "asc", label: "升序" }]} onChange={setSortDirection} className="actor-sort-direction-control" />}</div>
       </div>
-      {visibleActorCards.length ? <div className={`actor-card-grid${sort === "explore" ? " is-exploring" : ""}`}>{visibleActorCards.map(({ entry, coverVideo }, index) => {
-        const isFeatured = sort === "explore" && index === 0;
-        const sortedPosition = (actorPage - 1) * actorPageSize + index + 1;
-        return <button className={`actor-card${isFeatured ? " actor-card-featured" : ""}`} type="button" key={entry.actor.id} onClick={() => { recordExploreUsage("actorCardOpened"); onSelectActor(entry.actor.id); }}>
+      {visibleActorCards.length ? <div className="actor-card-grid">{visibleActorCards.map(({ entry, coverVideo }, index) => {
+        const sortedPosition = index + 1;
+        return <button className="actor-card" type="button" key={entry.actor.id} onClick={() => { recordExploreUsage("actorCardOpened"); onSelectActor(entry.actor.id); }}>
           <StoredActorCover actor={entry.actor} fallbackVideo={coverVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={actorCoverVersions[entry.actor.id] ?? 0} />
           <span className="actor-card-details">
-            <span className="actor-card-index">{isFeatured ? (discoveryState.batch === 0 ? "今日主档案" : "本批主档案") : sort === "explore" ? "本次探索" : `排序 ${String(sortedPosition).padStart(2, "0")}`}</span>
+            <span className="actor-card-index">{sort === "explore" ? "本次探索" : `排序 ${String(sortedPosition).padStart(2, "0")}`}</span>
             <span className="actor-card-heading"><strong>{entry.actor.name}</strong><small>打开档案 <span aria-hidden="true">→</span></small></span>
             <span className="actor-card-tags">{entry.commonTags.length ? entry.commonTags.map((tag) => <span key={tag}>{tag}</span>) : <em>暂无常用标签</em>}</span>
             <ActorCreditStrip entry={entry} formatDuration={formatDuration} formatRelativeTime={formatRelativeTime} />
@@ -761,9 +761,9 @@ export function ActorDashboardSection({
         <p>{actors.length
           ? `当前 ${actors.length} 位演员都被 Amane 标记为男性，已从演员列表过滤；点击男演员的影片可以直接进入他的档案。`
           : `演员归属来自影片 NFO、演员标签或手动指定。${unresolvedVideos.length ? `先把这 ${unresolvedVideos.length} 部待归档片目补上演员，档案就会长出来。` : "入库时带 NFO 的影片会自动收录；也可以在播放器里用演员标签指定。"}`}</p>
-        {unresolvedVideos.length ? <button className="primary-button" type="button" onClick={() => { setUnresolvedPage(1); setShowUnresolved(true); }}>整理待归档片目</button> : null}
+        {unresolvedVideos.length ? <button className="primary-button" type="button" onClick={() => setShowUnresolved(true)}>整理待归档片目</button> : null}
       </div> : <div className="actor-empty-state"><span className="actor-archive-eyebrow">暂无匹配档案</span><h2>没有找到演员</h2><p>尝试缩短关键词，或清空搜索后浏览全部档案。</p></div>}
-      {actorPageCount > 1 ? <div className="pagination-controls actor-pagination"><button className="secondary-button" type="button" disabled={actorPage <= 1} onClick={() => setActorPage((value) => value - 1)}>上一页</button><span>第 {actorPage} / {actorPageCount} 页</span><button className="secondary-button" type="button" disabled={actorPage >= actorPageCount} onClick={() => setActorPage((value) => value + 1)}>下一页</button></div> : null}
+      {visibleActorCount < filteredActors.length ? <div ref={actorListLoadMoreRef} className="actor-infinite-loader">继续向下滚动加载更多演员</div> : null}
     </section>
   );
 }
