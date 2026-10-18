@@ -1,7 +1,8 @@
-import { Magnet, X } from "lucide-react";
+import { AlertTriangle, Magnet, X } from "lucide-react";
 
 import { ModalDialog } from "./ModalDialog";
-import type { ThunderMagnetCandidate } from "./thunderMagnetCore.mjs";
+import { formatFileSize, formatTime } from "./playerFormatUtils";
+import { describeThunderMagnetDuplicate } from "./thunderMagnetDuplicateNotice";
 import type { ThunderMagnetDialogView } from "./useThunderMagnetController";
 
 type ThunderMagnetDialogProps = ThunderMagnetDialogView & {
@@ -11,11 +12,13 @@ type ThunderMagnetDialogProps = ThunderMagnetDialogView & {
   onToggleAllCandidates: () => void;
   onDraftChange: (value: string) => void;
   onLaunch: () => void;
+  onSkipDuplicates: () => void;
 };
 
 /**
  * 磁力链接确认弹窗：多条链接时让用户勾选，剪贴板读不到时给手动粘贴框。
- * 单条链接由控制器直接拉起，不经过这里。
+ * 单条链接由控制器直接拉起，不经过这里；拉起前查重命中时也走这里，
+ * 把库内那份摆出来，用户再点一次"仍然拉起迅雷"才会真正下载。
  */
 export function ThunderMagnetDialog({
   isOpen,
@@ -25,18 +28,24 @@ export function ThunderMagnetDialog({
   manualCandidates,
   draft,
   message,
+  duplicates,
   isLaunching,
   canLaunch,
   launchCount,
+  isDuplicateWarning,
+  duplicateLaunchCount,
+  canSkipDuplicates,
   isPrivacyMode,
   onClose,
   onToggleCandidate,
   onToggleAllCandidates,
   onDraftChange,
   onLaunch,
+  onSkipDuplicates,
 }: ThunderMagnetDialogProps) {
   const isManual = mode === "manual";
   const allSelected = candidates.length > 0 && candidates.every((item) => selectedLinks.includes(item.magnetUrl));
+  const nonDuplicateCount = Math.max(0, launchCount - duplicateLaunchCount);
 
   return (
     <ModalDialog
@@ -52,14 +61,18 @@ export function ThunderMagnetDialog({
         <X size={18} />
       </button>
       <div className="dialog-icon">
-        <Magnet size={28} />
+        {isDuplicateWarning ? <AlertTriangle size={28} /> : <Magnet size={28} />}
       </div>
       <div className="dialog-copy">
-        <h2 id="thunder-magnet-title">用迅雷下载磁力链接</h2>
+        <h2 id="thunder-magnet-title">
+          {isDuplicateWarning ? "拉起迅雷前先查重" : "用迅雷下载磁力链接"}
+        </h2>
         <p id="thunder-magnet-description">
-          {isManual
-            ? "把 magnet:?xt=… 链接粘贴到下面，确认后一键交给迅雷。"
-            : `从剪贴板读到 ${candidates.length} 个磁力链接，选择要交给迅雷的任务。`}
+          {isDuplicateWarning
+            ? "以下任务在媒体库里疑似已有同名影片。继续会把它们再下一遍，确认后才会拉起迅雷。"
+            : isManual
+              ? "把 magnet:?xt=… 链接粘贴到下面，确认后一键交给迅雷。"
+              : `从剪贴板读到 ${candidates.length} 个磁力链接，选择要交给迅雷的任务。`}
         </p>
       </div>
       {isManual ? (
@@ -115,6 +128,29 @@ export function ThunderMagnetDialog({
           </ul>
         </>
       )}
+      {isDuplicateWarning ? (
+        <div className="thunder-magnet-duplicate" role="alert">
+          <div className="thunder-magnet-duplicate-head">
+            <AlertTriangle size={16} />
+            <strong>库里疑似已有同名影片</strong>
+          </div>
+          <ul>
+            {duplicates.map((duplicate) => (
+              <li key={duplicate.infoHash}>
+                <span className="thunder-magnet-duplicate-name">
+                  {isPrivacyMode ? "已隐藏磁力任务名（隐私模式）" : duplicate.displayName || "未命名磁力任务"}
+                </span>
+                {isPrivacyMode ? null : (
+                  <span className="thunder-magnet-duplicate-detail">
+                    {describeThunderMagnetDuplicate(duplicate, formatFileSize, formatTime)}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p>还要下载的话再点一次「仍然拉起迅雷」；只想补别的版本可以先取消。</p>
+        </div>
+      ) : null}
       {message ? <div className="dialog-inline-error" role="alert">{message}</div> : null}
       <div className="dialog-actions">
         <button
@@ -126,9 +162,18 @@ export function ThunderMagnetDialog({
         >
           取消
         </button>
+        {canSkipDuplicates ? (
+          <button className="secondary-button" type="button" onClick={onSkipDuplicates} disabled={isLaunching}>
+            只下载另外 {nonDuplicateCount} 个
+          </button>
+        ) : null}
         <button className="primary-button" type="button" onClick={onLaunch} disabled={isLaunching || !canLaunch}>
           <Magnet size={18} />
-          {isLaunching ? "正在拉起迅雷…" : `拉起迅雷${launchCount > 0 ? `（${launchCount}）` : ""}`}
+          {isLaunching
+            ? "正在拉起迅雷…"
+            : isDuplicateWarning
+              ? `仍然拉起迅雷${launchCount > 0 ? `（${launchCount}）` : ""}`
+              : `拉起迅雷${launchCount > 0 ? `（${launchCount}）` : ""}`}
         </button>
       </div>
     </ModalDialog>

@@ -12921,6 +12921,63 @@ button {
   line-height: 1.5;
 }
 
+/* 拉起迅雷前的查重命中：把库里那份摆出来，而不是只回一句"可能已经下载过"。 */
+.thunder-magnet-duplicate {
+  display: grid;
+  gap: 8px;
+  grid-column: 1 / -1;
+  padding: 12px 13px;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.09);
+}
+
+.thunder-magnet-duplicate-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #ffca7a;
+  font-size: 13px;
+}
+
+.thunder-magnet-duplicate-head svg {
+  flex: none;
+}
+
+.thunder-magnet-duplicate ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thunder-magnet-duplicate li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.thunder-magnet-duplicate-name {
+  color: #ffe3b0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.thunder-magnet-duplicate-detail,
+.thunder-magnet-duplicate p {
+  color: #d9c7a4;
+  overflow-wrap: anywhere;
+}
+
+.thunder-magnet-duplicate p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 .avid-check-dialog {
   width: min(700px, 100%);
   max-height: calc(100dvh - 36px);
@@ -17644,6 +17701,29 @@ button {
 .app-shell.theme-light .thunder-magnet-hint,
 :root[data-theme="light"] .thunder-magnet-hint {
   color: #64748b;
+}
+
+.app-shell.theme-light .thunder-magnet-duplicate,
+:root[data-theme="light"] .thunder-magnet-duplicate {
+  border-color: rgba(180, 83, 9, 0.32);
+  background: #fffbeb;
+}
+
+.app-shell.theme-light .thunder-magnet-duplicate-head,
+:root[data-theme="light"] .thunder-magnet-duplicate-head {
+  color: #b45309;
+}
+
+.app-shell.theme-light .thunder-magnet-duplicate-name,
+:root[data-theme="light"] .thunder-magnet-duplicate-name {
+  color: #92400e;
+}
+
+.app-shell.theme-light .thunder-magnet-duplicate-detail,
+:root[data-theme="light"] .thunder-magnet-duplicate-detail,
+.app-shell.theme-light .thunder-magnet-duplicate p,
+:root[data-theme="light"] .thunder-magnet-duplicate p {
+  color: #9a6a2f;
 }
 
 .app-shell.theme-light .thunder-magnet-option,

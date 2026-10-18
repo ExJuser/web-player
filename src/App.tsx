@@ -9689,6 +9689,7 @@ export default function App() {
       onToggleAllCandidates={thunderMagnet.toggleAllCandidates}
       onDraftChange={thunderMagnet.updateDraft}
       onLaunch={() => { void thunderMagnet.launchSelected(); }}
+      onSkipDuplicates={() => { void thunderMagnet.launchWithoutDuplicates(); }}
     />
     <ActorCopyDialog
       isOpen={isActorCopyDialogOpen}

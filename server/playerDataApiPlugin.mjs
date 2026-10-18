@@ -89,6 +89,7 @@ import { createMosaicStore } from "./mosaicStore.mjs";
 import { createRecommendationFeedService } from "./recommendationFeed.mjs";
 import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
 import { openThunderMagnets } from "./thunderMagnetLauncher.mjs";
+import { matchMagnetsAgainstLibrary } from "./magnetLibraryDuplicateCheck.mjs";
 import { buildLibraryVideoIndex } from "./downloadLibraryMatch.mjs";
 import { createCastService, CastServiceError } from "./casting/castService.mjs";
 import { createCastEnhancementCapabilitiesLoader } from "./casting/castEnhancementCapabilities.mjs";
@@ -1349,6 +1350,21 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     libraryVideoIndexCache = { index: null, loadedAt: 0 };
     void refreshLibraryVideoIndex({ force: true });
   };
+  /**
+   * 拉起迅雷前的查重（`拉起迅雷前先查重`）。
+   *
+   * 与下载监测不同，这里是用户点击后的一次性判定，可以 `await` 一份索引：监测在同步采样循环里
+   * 只能交出手上缓存，服务刚启动时可能还没读过索引，第一次点击就会被当成"没命中"。
+   * 索引为空或读不到时返回空数组（放行）：没有库可查不该拦住下载，也不能谎报"库里没有"；
+   * 命中结论只作为提示，是否继续由用户在界面上确认。库内清单变化时
+   * `invalidateLibraryVideoIndex` 会把缓存置空，下一次点击自然读到新索引。
+   */
+  const findThunderMagnetLibraryDuplicates = async (links) => {
+    if (!Array.isArray(links) || !links.length) return [];
+    const index = await refreshLibraryVideoIndex();
+    if (!index || index.size === 0) return [];
+    return matchMagnetsAgainstLibrary(links, index);
+  };
   const cleanupConfirmations = createCleanupConfirmationStore();
   const cleanupTask = createCleanupTaskController({
     verifyEntry: async (entry) => {
@@ -1722,6 +1738,22 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           const links = Array.isArray(payload?.links)
             ? payload.links.filter((item) => typeof item === "string")
             : [];
+          // 拉起前先查重：用户往往是在别处看到磁力就直接点下载，不会先去应用里查一遍。
+          // 命中时先用 409 把库内那份交回去，由界面确认；`allowDuplicates` 是用户看过提示后
+          // 再点一次的结果。不能只在前端查——漏掉这一步就等于没有这道闸门。
+          if (payload?.allowDuplicates !== true) {
+            const duplicates = await findThunderMagnetLibraryDuplicates(links);
+            if (duplicates.length) {
+              sendJson(response, 409, {
+                error: duplicates.length === 1
+                  ? "媒体库里疑似已有这部影片，确认后仍可下载。"
+                  : `媒体库里疑似已有 ${duplicates.length} 部影片，确认后仍可下载。`,
+                code: "LIBRARY_DUPLICATE",
+                duplicates,
+              });
+              return;
+            }
+          }
           const result = await openThunderMagnets({ links });
           sendJson(response, 200, result);
         } catch (error) {

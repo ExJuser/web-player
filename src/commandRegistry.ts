@@ -868,7 +868,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     id: "system.thunderMagnet",
     title: "从剪贴板拉起迅雷下载",
     group: "系统",
-    keywords: ["thunder", "xunlei", "magnet", "cilian", "xl", "磁力", "磁力链接", "下载", "迅雷"],
+    keywords: ["thunder", "xunlei", "magnet", "cilian", "xl", "磁力", "磁力链接", "下载", "迅雷", "查重", "chazhong", "重复", "chongfu"],
     disabledReason: context.isThunderLaunching ? "正在读取剪贴板或拉起迅雷" : undefined,
     run: () => context.openThunderMagnet(),
   });

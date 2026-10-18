@@ -35,6 +35,22 @@ test("剪贴板只在页面侧读取，服务端只接收选中的链接", () =>
   assert.doesNotMatch(apiSource, /Get-Clipboard/);
 });
 
+test("拉起迅雷前先查重，命中后要用户确认才放行", () => {
+  // 服务端：查重发生在 openThunderMagnets 之前，命中回 409 而不是直接下载。
+  assert.match(apiSource, /findThunderMagnetLibraryDuplicates\(links\)/);
+  assert.match(apiSource, /LIBRARY_DUPLICATE/);
+  assert.match(apiSource, /allowDuplicates !== true/);
+  assert.match(apiSource, /matchMagnetsAgainstLibrary/);
+  // 客户端：默认不带确认；只有同一组链接被拦下、用户再点一次才传 true。
+  assert.match(clientSource, /allowDuplicates = false/);
+  assert.match(clientSource, /code === "LIBRARY_DUPLICATE"/);
+  assert.match(controllerSource, /duplicateWarningKey/);
+  assert.match(controllerSource, /allowDuplicates/);
+  // 弹窗把库内那份摆出来，并提供"仍然拉起"与"只下载另外几个"两个出口。
+  assert.match(dialogSource, /thunder-magnet-duplicate/);
+  assert.match(dialogSource, /onSkipDuplicates/);
+});
+
 test("单条直接拉起，多条与读不到剪贴板时都有可继续操作的弹窗", () => {
   assert.match(controllerSource, /links\.length === 1/);
   assert.match(controllerSource, /mode: "manual"/);
