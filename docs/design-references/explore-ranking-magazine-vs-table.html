@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>探索排行：杂志感 vs 数据表感</title>
+<style>
+  :root {
+    --night: #14161a;
+    --shelf: #151f28;
+    --card: #1a2630;
+    --paper: #f5f7fb;
+    --accent: #2bb8d6;
+    --accent-soft: rgba(43, 184, 214, 0.12);
+    --line: rgba(245, 247, 251, 0.12);
+    --line-soft: rgba(245, 247, 251, 0.08);
+    --muted: rgba(245, 247, 251, 0.52);
+    --muted-2: rgba(245, 247, 251, 0.36);
+    --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+    --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+    --font-mono: "Cascadia Mono", Consolas, "JetBrains Mono", monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--night); color: var(--paper); }
+  body {
+    width: 1800px;
+    height: 1250px;
+    padding: 24px;
+    overflow: hidden;
+    font-family: var(--font-ui);
+  }
+
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; height: 100%; }
+  .variant { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
+  .variant-note { display: flex; align-items: baseline; gap: 10px; padding: 0 4px; }
+  .kicker {
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.16em;
+  }
+  .variant-note strong { font-family: var(--font-serif); font-size: 22px; font-weight: 700; }
+  .variant-note .desc { color: var(--muted); font-size: 12px; }
+
+  .card {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 18px;
+    overflow: hidden;
+    padding: 22px 24px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--shelf);
+  }
+
+  .card-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+  .card-head h1 { margin: 0; font-family: var(--font-serif); font-size: 31px; letter-spacing: -0.03em; line-height: 1.1; }
+  .card-head p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .card-head .total { color: var(--muted); font-family: var(--font-mono); font-size: 11px; white-space: nowrap; }
+
+  /* ---------- A. 杂志感 ---------- */
+  .m-controls { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; }
+  .m-tabs { display: flex; align-items: baseline; gap: 20px; }
+  .m-tabs span {
+    position: relative;
+    padding-bottom: 8px;
+    color: var(--muted);
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .m-tabs span.active { color: var(--paper); }
+  .m-tabs span.active::after {
+    position: absolute;
+    right: 0; bottom: 0; left: 0;
+    height: 2px;
+    background: var(--accent);
+    content: "";
+  }
+  .m-metrics { display: flex; align-items: center; color: var(--muted); font-size: 11px; }
+  .m-metrics span { padding: 0 10px; border-left: 1px solid var(--line); }
+  .m-metrics span:first-child { padding-left: 0; border-left: 0; }
+  .m-metrics span.active { color: var(--accent); font-weight: 700; }
+
+  .m-list { margin: 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+  .m-feature {
+    display: grid;
+    grid-template-columns: 48px 226px minmax(0, 1fr) auto;
+    gap: 20px;
+    align-items: center;
+    padding: 18px 6px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(90deg, rgba(43, 184, 214, 0.09), transparent 72%);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .m-rank {
+    color: var(--muted-2);
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    text-align: right;
+  }
+  .m-feature .m-rank { color: var(--accent); font-size: 36px; }
+  .m-feature-copy { display: grid; min-width: 0; gap: 6px; }
+  .m-eyebrow { color: var(--accent); font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; }
+  .m-feature-copy h3 {
+    overflow: hidden;
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 26px;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+  .chip {
+    padding: 2px 7px;
+    border: 1px solid rgba(43, 184, 214, 0.28);
+    border-radius: 3px;
+    background: rgba(43, 184, 214, 0.08);
+    color: var(--accent);
+    font-size: 10px;
+  }
+  .stars { color: var(--accent); font-family: var(--font-mono); letter-spacing: 0.08em; }
+  .m-value {
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .m-value small { color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: 0; }
+
+  .m-row {
+    display: grid;
+    grid-template-columns: 36px 92px minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: center;
+    padding: 11px 6px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .m-row:last-child { border-bottom: 0; }
+  .m-row .m-rank { color: var(--muted-2); font-size: 18px; }
+  .m-row .copy { display: grid; min-width: 0; gap: 4px; }
+  .m-row h4 { overflow: hidden; margin: 0; font-family: var(--font-serif); font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+  .m-row .meta { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  .m-row .value { color: var(--paper); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border: 1px solid rgba(245, 247, 251, 0.08);
+    border-radius: 4px;
+    background:
+      radial-gradient(120% 100% at 18% 0%, rgba(43, 184, 214, 0.24), transparent 55%),
+      linear-gradient(135deg, #26323d, #111820);
+  }
+  .thumb::before {
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(90deg, transparent 0 12px, rgba(255, 255, 255, 0.03) 12px 13px);
+    content: "";
+  }
+  .thumb span {
+    position: absolute; right: 7px; bottom: 5px;
+    color: rgba(245, 247, 251, 0.42);
+    font-family: var(--font-mono);
+    font-size: 8px;
+    letter-spacing: 0.06em;
+  }
+  .thumb.big::after {
+    position: absolute; top: 50%; right: 12px;
+    color: rgba(245, 247, 251, 0.16);
+    content: "▶";
+    font-size: 30px;
+    line-height: 1;
+    transform: translateY(-50%);
+  }
+  .thumb.big span { right: 10px; bottom: 8px; font-size: 9px; }
+
+  .m-quote {
+    margin-top: auto;
+    padding: 14px 16px;
+    border-left: 2px solid var(--accent);
+    background: rgba(43, 184, 214, 0.05);
+    color: rgba(245, 247, 251, 0.72);
+    font-family: var(--font-serif);
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .m-foot { color: var(--muted-2); font-size: 10px; line-height: 1.5; }
+
+  /* ---------- B. 数据表感 ---------- */
+  .t-card { gap: 14px; }
+  .t-card .card-head h1 { font-family: var(--font-ui); font-size: 24px; letter-spacing: -0.02em; }
+  .t-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .t-summary div { padding: 10px 12px; border-left: 1px solid var(--line-soft); }
+  .t-summary div:first-child { border-left: 0; }
+  .t-summary span { display: block; color: var(--muted-2); font-size: 9px; letter-spacing: 0.1em; }
+  .t-summary strong { display: block; margin-top: 3px; font-family: var(--font-mono); font-size: 16px; font-variant-numeric: tabular-nums; }
+  .t-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .t-tabs { display: flex; gap: 4px; }
+  .t-tabs span, .t-metrics span {
+    padding: 5px 9px;
+    border: 1px solid var(--line-soft);
+    border-radius: 3px;
+    color: var(--muted);
+    font-size: 10px;
+  }
+  .t-tabs span.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .t-metrics { display: flex; gap: 8px; color: var(--muted); font-size: 10px; }
+  .t-metrics span.active { color: var(--accent); font-weight: 700; }
+
+  .t-table { display: grid; border-top: 1px solid var(--line); }
+  .t-head, .t-row {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) 92px 70px 50px 50px 62px;
+    gap: 10px;
+    align-items: center;
+  }
+  .t-head {
+    padding: 9px 4px;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted-2);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+  .t-head span:not(:nth-child(2)) { text-align: right; }
+  .t-head span:nth-child(4) { color: var(--accent); }
+  .t-head span:nth-child(4)::after { content: " ↓"; }
+  .t-row {
+    min-height: 50px;
+    padding: 7px 4px;
+    border-bottom: 1px solid var(--line-soft);
+    color: var(--paper);
+    font-size: 11px;
+  }
+  .t-row:last-child { border-bottom: 0; }
+  .t-row.is-top { background: rgba(43, 184, 214, 0.06); box-shadow: inset 2px 0 0 var(--accent); }
+  .t-rank { color: var(--muted-2); font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; text-align: right; }
+  .t-row.is-top .t-rank { color: var(--accent); font-weight: 700; }
+  .t-video { display: flex; min-width: 0; align-items: center; gap: 8px; }
+  .t-video .thumb { width: 42px; flex: 0 0 42px; border-radius: 2px; }
+  .t-video .thumb span { display: none; }
+  .t-video .title { display: grid; min-width: 0; gap: 2px; }
+  .t-video .title strong { overflow: hidden; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .t-video .title small { color: var(--muted-2); font-family: var(--font-mono); font-size: 8px; }
+  .t-tags { display: flex; min-width: 0; gap: 3px; overflow: hidden; }
+  .t-tags .chip { padding: 1px 4px; font-size: 8px; white-space: nowrap; }
+  .t-num { color: rgba(245, 247, 251, 0.78); font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; text-align: right; }
+  .t-num.accent { color: var(--accent); font-weight: 700; }
+  .t-recent { color: var(--muted); font-size: 9px; text-align: right; white-space: nowrap; }
+  .t-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; color: var(--muted-2); font-size: 9px; }
+  .t-note { padding: 10px 12px; border: 1px dashed var(--line); color: var(--muted); font-size: 10px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="compare">
+  <section class="variant">
+    <div class="variant-note">
+      <span class="kicker">A / EDITORIAL</span>
+      <strong>杂志感</strong>
+      <span class="desc">先被第一名吸引，再往下逛</span>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h1>累计观看排行</h1>
+          <p>把第一名当成一期封面来排，其余名次是目录。</p>
+        </div>
+        <span class="total">全库 1,284 部 · 已看 312 部</span>
+      </div>
+
+      <div class="m-controls">
+        <div class="m-tabs"><span class="active">影片</span><span>演员</span><span>标签</span></div>
+        <div class="m-metrics"><span class="active">播放最久</span><span>次数</span><span>发射</span><span>最近</span></div>
+      </div>
+
+      <ol class="m-list" id="magazine-list"></ol>
+
+      <div class="m-quote">“你把 62% 的累计时长，给了 3 个标签。”</div>
+      <div class="m-foot">标签按全库累计归属；一部影片的多个标签会各自计入，合计可能大于总时长。</div>
+    </div>
+  </section>
+
+  <section class="variant">
+    <div class="variant-note">
+      <span class="kicker">B / DATA TABLE</span>
+      <strong>数据表感</strong>
+      <span class="desc">列对齐，先比较再决定看什么</span>
+    </div>
+    <div class="card t-card">
+      <div class="card-head">
+        <div>
+          <h1>累计观看排行</h1>
+          <p>同一份数据，按列对齐；数字优先，缩略图只做识别。</p>
+        </div>
+        <span class="total">排序：播放时长 ↓</span>
+      </div>
+
+      <div class="t-summary">
+        <div><span>全库累计</span><strong>218h 40m</strong></div>
+        <div><span>播放次数</span><strong>1,204</strong></div>
+        <div><span>发射次数</span><strong>86</strong></div>
+        <div><span>标签覆盖</span><strong>34%</strong></div>
+      </div>
+
+      <div class="t-controls">
+        <div class="t-tabs"><span class="active">影片</span><span>演员</span><span>标签</span></div>
+        <div class="t-metrics"><span class="active">时长</span><span>次数</span><span>发射</span><span>最近</span></div>
+      </div>
+
+      <div class="t-table">
+        <div class="t-head">
+          <span>#</span><span>影片</span><span>标签</span><span>时长</span><span>次数</span><span>发射</span><span>最近</span>
+        </div>
+        <div id="table-body"></div>
+      </div>
+
+      <div class="t-note">同一屏能看到 14 条；列宽固定、数字右对齐，适合横向比较。代价是第一名不再有“封面”记忆点。</div>
+      <div class="t-foot"><span>点击表头切换排序 · 点击行进播放器</span><span>全库累计 · 不受上方时间线范围影响</span></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  const data = [
+    { title: "深夜档案 · 完整版", code: "ARCH-001", tags: ["剧情", "长片"], rating: 5, duration: "12h40m", count: 28, emission: 12, recent: "2 天前" },
+    { title: "雨夜列车", code: "ARCH-014", tags: ["剧情", "系列"], rating: 5, duration: "9h18m", count: 21, emission: 9, recent: "5 天前" },
+    { title: "夏日回声", code: "ARCH-022", tags: ["治愈", "夏日"], rating: 4.5, duration: "8h02m", count: 19, emission: 7, recent: "1 周前" },
+    { title: "蓝色房间", code: "ARCH-031", tags: ["剧情", "高清"], rating: 4, duration: "7h41m", count: 17, emission: 8, recent: "2 周前" },
+    { title: "她的第二封信", code: "ARCH-044", tags: ["剧情", "书信"], rating: 5, duration: "6h55m", count: 16, emission: 6, recent: "3 周前" },
+    { title: "北纬 35°", code: "ARCH-052", tags: ["旅行", "公路"], rating: 4, duration: "5h30m", count: 14, emission: 5, recent: "1 个月前" },
+    { title: "慢速公路", code: "ARCH-067", tags: ["公路", "慢节奏"], rating: 3.5, duration: "4h58m", count: 12, emission: 4, recent: "1 个月前" },
+    { title: "玻璃温室", code: "ARCH-071", tags: ["剧情", "温室"], rating: 4, duration: "4h12m", count: 11, emission: 6, recent: "2 个月前" },
+    { title: "旧唱片店", code: "ARCH-083", tags: ["音乐", "怀旧"], rating: 4.5, duration: "3h40m", count: 10, emission: 3, recent: "2 个月前" },
+    { title: "海边旅馆", code: "ARCH-090", tags: ["旅行", "旅馆"], rating: 3.5, duration: "3h05m", count: 9, emission: 4, recent: "3 个月前" },
+    { title: "午夜电台", code: "ARCH-102", tags: ["电台", "夜间"], rating: 4, duration: "2h44m", count: 8, emission: 2, recent: "4 个月前" },
+    { title: "白色走廊", code: "ARCH-118", tags: ["悬疑", "走廊"], rating: 3, duration: "2h10m", count: 7, emission: 3, recent: "5 个月前" },
+    { title: "无声告白", code: "ARCH-126", tags: ["剧情", "告白"], rating: 4.5, duration: "1h52m", count: 6, emission: 1, recent: "6 个月前" },
+    { title: "第七个夏天", code: "ARCH-133", tags: ["夏日", "青春"], rating: 3, duration: "1h20m", count: 5, emission: 2, recent: "8 个月前" }
+  ];
+
+  const thumb = (item, index, big) =>
+    `<span class="thumb${big ? " big" : ""}"><span>${item.code}</span></span>`;
+
+  document.getElementById("magazine-list").innerHTML = data.slice(0, 9).map((item, index) => {
+    const durationParts = item.duration.match(/^(\d+)h(\d+)m$/);
+    const magazineDuration = durationParts
+      ? `${durationParts[1]}<small>h</small> ${durationParts[2]}<small>m</small>`
+      : item.duration;
+    if (index === 0) {
+      return `<li class="m-feature">
+        <span class="m-rank">01</span>
+        ${thumb(item, index, true)}
+        <span class="m-feature-copy">
+          <span class="m-eyebrow">全库累计 · 评分 ${item.rating.toFixed(1)}</span>
+          <h3>${item.title}</h3>
+          <span class="m-meta">${item.tags.map((tag) => `<span class="chip">${tag}</span>`).join("")}<span class="stars">★★★★★</span><span>${item.code}</span></span>
+        </span>
+        <span class="m-value">${magazineDuration}</span>
+      </li>`;
+    }
+    return `<li class="m-row">
+      <span class="m-rank">${String(index + 1).padStart(2, "0")}</span>
+      ${thumb(item, index, false)}
+      <span class="copy"><h4>${item.title}</h4><span class="meta">${item.tags.join(" / ")} · ${item.code}</span></span>
+      <span class="value">${item.duration}</span>
+    </li>`;
+  }).join("");
+
+  document.getElementById("table-body").innerHTML = data.map((item, index) => `
+    <div class="t-row${index === 0 ? " is-top" : ""}">
+      <span class="t-rank">${String(index + 1).padStart(2, "0")}</span>
+      <span class="t-video">${thumb(item, index, false)}<span class="title"><strong>${item.title}</strong><small>${item.code}</small></span></span>
+      <span class="t-tags">${item.tags.slice(0, 2).map((tag) => `<span class="chip">${tag}</span>`).join("")}</span>
+      <span class="t-num accent">${item.duration.replace("h", ":").replace("m", "")}</span>
+      <span class="t-num">${item.count}</span>
+      <span class="t-num">${item.emission}</span>
+      <span class="t-recent">${item.recent}</span>
+    </div>
+  `).join("");
+</script>
+</body>
+</html>
