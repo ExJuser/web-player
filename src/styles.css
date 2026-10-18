@@ -18186,7 +18186,6 @@ button {
   .actor-sort-controls .control-select { width: 100%; }
   .actor-sort-controls .control-group { flex: 1; }
   .actor-shuffle-button { flex: 1 1 auto; width: auto; }
-  .actor-card-grid,
   .actor-video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tag-actor-editor-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .tag-actor-actions > button { width: 100%; }
@@ -20597,8 +20596,9 @@ button {
 
 .actor-archive .actor-card-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  /* 竖幅演员卡按最小 240px 自适应：宽屏一屏能放 7 位左右，不再 4 位占满一页。 */
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
 }
 
 .actor-archive .actor-card,
@@ -20691,8 +20691,8 @@ button {
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: 12px;
-  padding: 16px;
+  gap: 8px;
+  padding: 12px;
 }
 
 .actor-archive .actor-card-heading {
@@ -20702,16 +20702,16 @@ button {
 .actor-archive .actor-card-heading strong {
   color: var(--archive-paper);
   font-family: var(--font-reading);
-  font-size: clamp(21px, 1.7vw, 27px);
-  letter-spacing: -0.025em;
-  line-height: 1.1;
+  font-size: clamp(18px, 1.15vw, 22px);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 .actor-archive .actor-card-heading small {
   color: color-mix(in srgb, var(--archive-paper) 48%, transparent);
   font-family: var(--font-data);
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0.04em;
 }
 
 .actor-archive .actor-card-tags {
@@ -20722,11 +20722,11 @@ button {
 }
 
 .actor-archive .actor-card-tags > span {
-  padding: 3px 7px;
+  padding: 2px 6px;
   border: 1px solid color-mix(in srgb, var(--archive-cyan) 24%, transparent);
   border-radius: 3px;
   color: var(--archive-cyan);
-  font-size: 13px;
+  font-size: 12px;
   background: color-mix(in srgb, var(--archive-cyan) 7%, transparent);
 }
 
@@ -20769,6 +20769,21 @@ button {
   color: var(--archive-paper);
   font-size: 13px;
   font-weight: 700;
+}
+
+/* 240px 级别的窄卡片：统计条收紧一档，避免五列数字互相挤压。 */
+.actor-archive .actor-card .actor-credit-strip > span {
+  gap: 3px;
+  padding: 7px 5px;
+}
+
+.actor-archive .actor-card .actor-credit-strip small {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.actor-archive .actor-card .actor-credit-strip strong {
+  font-size: 12px;
 }
 
 .actor-archive .actor-card-featured {
@@ -21136,10 +21151,6 @@ button {
 }
 
 @media (max-width: 1100px) {
-  .actor-archive .actor-card-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .actor-archive .actor-video-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -21163,10 +21174,6 @@ button {
 @media (max-width: 760px) {
   .actor-archive {
     gap: 12px;
-  }
-
-  .actor-archive .actor-card-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .actor-archive-hero {
@@ -21267,7 +21274,6 @@ button {
 }
 
 @media (max-width: 560px) {
-  .actor-archive .actor-card-grid,
   .actor-archive .actor-video-grid {
     grid-template-columns: minmax(0, 1fr);
   }
