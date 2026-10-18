@@ -1,4 +1,4 @@
-import { PHOTO_EXTENSIONS, VIDEO_EXTENSIONS } from "../shared/mediaConstants.mjs";
+import { IGNORED_VIDEO_BASENAMES, PHOTO_EXTENSIONS, VIDEO_EXTENSIONS } from "../shared/mediaConstants.mjs";
 import { extractFilenameAvid, normalizeAvidKey } from "./videoAvidCore.mjs";
 
 /**
@@ -15,11 +15,14 @@ import { extractFilenameAvid, normalizeAvidKey } from "./videoAvidCore.mjs";
 
 const videoExtensions = new Set(VIDEO_EXTENSIONS);
 const photoExtensions = new Set(PHOTO_EXTENSIONS);
+const ignoredVideoBasenames = new Set(IGNORED_VIDEO_BASENAMES.map((name) => String(name).toLowerCase()));
 
 export function isVideoFileName(name) {
   if (typeof name !== "string" || !name) return false;
   const dotIndex = name.lastIndexOf(".");
-  return dotIndex >= 0 && videoExtensions.has(name.slice(dotIndex).toLowerCase());
+  if (dotIndex < 0 || !videoExtensions.has(name.slice(dotIndex).toLowerCase())) return false;
+  const baseName = name.slice(0, dotIndex).toLowerCase();
+  return !ignoredVideoBasenames.has(baseName);
 }
 
 export function findFolderArtworkName(fileNames, suffix) {

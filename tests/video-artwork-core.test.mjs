@@ -45,6 +45,12 @@ test("keeps folder-level fallback opt-out and ignores non-video files when count
   assert.equal(findFolderArtworkName(files, "poster"), "poster.jpg");
 });
 
+test("ignores trailer/theme videos when deciding whether folder artwork is safe", () => {
+  const files = ["Movie.Name.mkv", "trailer.mp4", "theme_video.mp4", "poster.jpg"];
+  assert.equal(shouldUseFolderArtwork("Movie.Name.mkv", files), true);
+  assert.equal(findVideoArtworkName("Movie.Name.mkv", files, "poster"), "poster.jpg");
+});
+
 test("returns undefined when there is no artwork", () => {
   assert.equal(findVideoArtworkName("Movie.Name.mkv", ["Movie.Name.mkv"], "poster"), undefined);
   assert.equal(findFolderArtworkName(["a.mp4"], "poster"), undefined);
