@@ -420,8 +420,8 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   });
   add({ id: "view.library", title: "打开片库", group: "导航", keywords: ["library", "pianku", "browse", "films"], run: () => context.goLibrary() });
   add({ id: "view.explore", title: "打开探索视图", group: "导航", keywords: ["explore", "tansuo"], run: () => context.goExplore() });
-  add({ id: "view.explore.overview", title: "探索 · 总览", group: "导航", keywords: ["overview"], run: () => context.goExploreSection("overview") });
-  add({ id: "view.explore.actors", title: "探索 · 演员视图", group: "导航", keywords: ["actors", "yanyuan"], run: () => context.goExploreSection("actors") });
+  add({ id: "view.explore.overview", title: "打开概览视图", group: "导航", keywords: ["overview", "gailan"], run: () => context.goExploreSection("overview") });
+  add({ id: "view.explore.actors", title: "打开演员视图", group: "导航", keywords: ["actors", "yanyuan", "yanyuan shitu"], run: () => context.goExploreSection("actors") });
   add({ id: "view.photos", title: "打开看图模式", group: "导航", keywords: ["photos", "kantu", "album"], run: () => context.goPhotos() });
   add({
     id: "view.photos.list",

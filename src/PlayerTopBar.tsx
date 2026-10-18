@@ -1,4 +1,4 @@
-import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, Radio, UserRound, Users } from "lucide-react";
+import { ChartColumn, ChevronDown, Clapperboard, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, Radio, UserRound, Users } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
@@ -46,15 +46,16 @@ export type PlayerTopBarSearchProps = {
   onOpenActor?: (actorId: string) => void;
 };
 
-/** 视图切换与预加载的 8 个回调：原先平铺在 props 里，调用点要铺 8 行。 */
+/** 视图切换与预加载的 9 个回调：原先平铺在 props 里，调用点要铺 9 行。 */
 export type PlayerTopBarNavigationProps = {
-  onShowExplore: () => void;
+  onShowExploreOverview: () => void;
+  onShowExploreActors: () => void;
   onShowFeed: () => void;
   onShowIdle: () => void;
   onShowHome: () => void;
   onShowLibrary: () => void;
   onShowPhotoAlbums: () => void;
-  onPreloadExplore?: () => void;
+  onPreloadActors?: () => void;
   onPreloadPhotoAlbums?: () => void;
 };
 
@@ -174,15 +175,16 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     actorMatch: videoSearchActorMatch,
     onOpenActor: onOpenVideoSearchActor,
   } = search;
-  // 同上：导航相关的 8 个回调解构回原名，组件内部引用不动。
+  // 同上：导航相关的 9 个回调解构回原名，组件内部引用不动。
   const {
-    onShowExplore,
+    onShowExploreOverview,
+    onShowExploreActors,
     onShowFeed,
     onShowIdle,
     onShowHome,
     onShowLibrary,
     onShowPhotoAlbums,
-    onPreloadExplore,
+    onPreloadActors,
     onPreloadPhotoAlbums,
   } = navigation;
   // 同上：版本切换的三项解构回原名。
@@ -203,7 +205,10 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   // 新增入口只加一条菜单项，左上角宽度不再随入口数量增长。
   const modeMenuItems: { id: string; label: string; icon: ReactNode; available: boolean; run: () => void; preload?: () => void }[] = [
     { id: "library", label: "片库", icon: <Library size={17} />, available: true, run: onShowLibrary },
-    { id: "explore", label: "探索", icon: <Compass size={17} />, available: canShowExplore, run: onShowExplore, preload: onPreloadExplore },
+    // 概览与演员是并列的两种整页视图，不再共享一个「探索」入口：
+    // 各自直接进模式菜单，点开就是对应的页面，不需要先在页内再切一次。
+    { id: "overview", label: "概览", icon: <ChartColumn size={17} />, available: canShowExplore, run: onShowExploreOverview },
+    { id: "actors", label: "演员", icon: <Users size={17} />, available: canShowExplore, run: onShowExploreActors, preload: onPreloadActors },
     { id: "feed", label: "刷片", icon: <Clapperboard size={17} />, available: Boolean(videoCount), run: onShowFeed },
     { id: "photos", label: "看图", icon: <Images size={17} />, available: true, run: onShowPhotoAlbums, preload: onPreloadPhotoAlbums },
     { id: "idle", label: "挂机", icon: <Radio size={17} />, available: true, run: onShowIdle },

@@ -5558,7 +5558,7 @@ export default function App() {
   const requestVideoSearchPage = useCallback((page: number) => {
     setVideoSearchPage(createVideoSearchPagination(searchResultVideos.length, page, videoSearchPageSize).page);
   }, [searchResultVideos.length, videoSearchPageSize]);
-  const preloadExplore = useCallback(() => {
+  const preloadActors = useCallback(() => {
     void loadActorDashboard();
   }, []);
   const preloadPhotoAlbums = useCallback(() => {
@@ -8318,6 +8318,7 @@ export default function App() {
   const currentVideoSummaryFallbackText = resolveTopBarFallbackText({
     isPrivacyMode,
     isExploreViewVisible,
+    exploreSection: specialHomeSection,
     isPhotoAlbumViewVisible,
     photoAlbumTitle: activeView === "photoViewer" && selectedPhotoAlbum ? selectedPhotoAlbum.title : "",
     isNonPlayerViewVisible,
@@ -9092,13 +9093,14 @@ export default function App() {
             onRequestPage: requestVideoSearchPage,
           }}
           navigation={{
-            onShowExplore: showExploreView,
+            onShowExploreOverview: () => navigateExploreSection("overview"),
+            onShowExploreActors: () => navigateExploreSection("actors"),
             onShowFeed: showRecommendationFeed,
             onShowIdle: showIdle,
             onShowHome: showHomeView,
             onShowLibrary: showLibraryView,
             onShowPhotoAlbums: showPhotoAlbumsView,
-            onPreloadExplore: preloadExplore,
+            onPreloadActors: preloadActors,
             onPreloadPhotoAlbums: preloadPhotoAlbums,
           }}
           backgroundTasks={backgroundTasksProps}
@@ -9294,22 +9296,9 @@ export default function App() {
         {isExploreViewVisible ? (
           <section
             className="explore-dashboard"
-            aria-label="探索"
+            aria-label={specialHomeSection === "actors" ? "演员" : "概览"}
             hidden={!isExploreViewVisible}
           >
-            <nav className="special-view-switch" aria-label="探索功能">
-              <button className={specialHomeSection === "overview" ? "active" : ""} type="button" onClick={() => navigateExploreSection("overview")}>概览</button>
-              <button
-                className={specialHomeSection === "actors" ? "active" : ""}
-                type="button"
-                onClick={() => navigateExploreSection("actors")}
-                onFocus={() => void loadActorDashboard()}
-                onMouseEnter={() => void loadActorDashboard()}
-              >
-                演员
-              </button>
-            </nav>
-
             <div className="explore-content">
               {specialHomeSection === "overview" ? (
                 <div className="explore-overview">
