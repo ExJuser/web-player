@@ -78,6 +78,7 @@ import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "
 import { createMetadataScrapeTaskQueue } from "./metadataScrapeTaskQueue.mjs";
 import { createAmaneClient } from "./amaneClient.mjs";
 import { createMetadataScrapeService } from "./metadataScrapeService.mjs";
+import { backupVideoSidecars } from "./metadataScrapeBackup.mjs";
 import { claimMediaProcessingTaskOwnership } from "./mediaProcessingTaskOwnership.mjs";
 import { normalizeMediaProcessingConcurrency } from "./mediaProcessingQueuePolicy.mjs";
 import { recoverMediaProcessingTask } from "./mediaProcessingTaskRecovery.mjs";
@@ -296,6 +297,15 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       storage: "disk",
       countKind: "files",
       note: "为浏览器无法直放的视频生成的转封装副本：清除后下次播放重新生成。",
+    },
+    {
+      id: "metadata-backups",
+      label: "刮削前备份",
+      path: path.join(dataRoot, "metadata-backups"),
+      storage: "disk",
+      countKind: "files",
+      clearable: true,
+      note: "重新刮削前备份的 NFO/海报/剧照，每部影片只保留最近一次；清除后不影响影片本身，只是不能再恢复上一次的元数据。",
     },
     {
       id: "image-previews",
@@ -2257,6 +2267,19 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           if (!root) {
             sendJson(response, 404, { error: "媒体库不存在。", code: "MEDIA_ROOT_NOT_FOUND" });
             return;
+          }
+          if (payload?.isRescrape) {
+            const localRoot = root.localPath || (root.source === "browser" ? "" : root.path);
+            if (localRoot) {
+              await backupVideoSidecars({
+                rootPath: localRoot,
+                relativePath: String(payload?.relativePath ?? ""),
+                rootId: root.id,
+                backupRoot: path.join(dataRoot, "metadata-backups"),
+              }).catch((backupError) => {
+                console.error(`[metadata-task] 重新刮削前备份失败：${backupError?.message ?? backupError}`);
+              });
+            }
           }
           const result = await service.start({
             root,
