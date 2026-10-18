@@ -46,6 +46,14 @@ test("演员表滚动的边界与深浅色都在样式里处理", () => {
   assert.match(coreSource, /actorCopyFilterThreshold/);
 });
 
+test("演员档案入口横跨弹窗整行，不会掉进 52px 的图标列", () => {
+  // 弹窗是 `52px + 1fr` 两列网格：入口漏了 grid-column 会被自动塞进第一列，
+  // 按钮缩成小方块、nowrap 文字溢出并被弹窗左边缘裁掉（"查看"直接消失）。
+  assert.match(stylesSource, /\.actor-copy-archive-entry\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;/s);
+  assert.match(stylesSource, /\.actor-copy-archive-button\s*\{[^}]*max-width:\s*100%;[^}]*height:\s*auto;/s);
+  assert.match(dialogSource, /className="secondary-button actor-copy-archive-button"/);
+});
+
 test("复制演员名与打开演员表都进命令总线，且不可用时保留原因", () => {
   assert.match(registrySource, /currentVideoActorNames/);
   assert.match(registrySource, /copyCurrentVideoActorNames/);

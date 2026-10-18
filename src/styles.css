@@ -22493,12 +22493,23 @@ button {
 .actor-copy-archive-entry {
   display: flex;
   justify-content: center;
+  /* 弹窗是两列网格，漏了跨度会被塞进 52px 的图标列：按钮缩成小方块、
+     文字从按钮里溢出去还被左边缘裁掉（"查看"二字直接消失）。 */
+  grid-column: 1 / -1;
   padding-top: 2px;
 }
 
 .actor-copy-archive-button {
   width: auto;
   min-width: 0;
+  max-width: 100%;
+  /* 演员名可能很长，窄屏下允许换行，别让 nowrap 把文字顶出弹窗；
+     高度跟着换行走，否则固定 38px 会把人换成两行的文字压出按钮外。 */
+  height: auto;
+  min-height: 38px;
+  padding: 6px 14px;
+  line-height: 1.5;
+  white-space: normal;
 }
 
 @media (max-width: 860px) {
