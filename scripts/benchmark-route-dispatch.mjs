@@ -14,15 +14,15 @@ const patternNames = Object.keys(routePatterns);
 const totalPatterns = patternNames.length;
 
 // 各路由在真实 if-else 链中命中所执行的参数化匹配次数（按链顺序数出）：
-// - /api/mosaics：首个分支即静态命中 → 0 次
-// - /api/player-data/global：global 分支之前有 mosaicAsset/mosaicProject/media/compatibleMedia → 4 次
-// - /api/player-data/progress/x：progress 分支之前共 9 个参数化匹配 → 9 次
-// - 未知路由：全部 25 次
+// - /api/cast/enhancement：首个分支即静态命中 → 0 次
+// - /api/player-data/global：global 分支之前有 castSession/castMediaToken/media/compatibleMedia → 4 次
+// - /api/player-data/progress/x：progress 分支之前共 7 个参数化匹配 → 7 次
+// - 未知路由：全部参数化匹配都执行一次
 const ROUTES = [
-  { label: "/api/mosaics（静态首分支）", pathname: "/api/mosaics", newMatches: 0 },
+  { label: "/api/cast/enhancement（静态首分支）", pathname: "/api/cast/enhancement", newMatches: 0 },
   { label: "/api/player-data/global（静态中段）", pathname: "/api/player-data/global", newMatches: 4 },
-  { label: "/api/player-data/progress/x（参数）", pathname: "/api/player-data/progress/root%7Cvideo%7C1%7C2", newMatches: 9 },
-  { label: "/api/nonexistent（未知）", pathname: "/api/nonexistent", newMatches: 25 },
+  { label: "/api/player-data/progress/x（参数）", pathname: "/api/player-data/progress/root%7Cvideo%7C1%7C2", newMatches: 7 },
+  { label: "/api/nonexistent（未知）", pathname: "/api/nonexistent", newMatches: totalPatterns },
 ];
 
 function matchesForPathnameLazy(pathname, limit) {

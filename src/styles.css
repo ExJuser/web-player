@@ -7595,9 +7595,9 @@ button {
 }
 
 .special-tag-chart-emission {
-  --tag-accent: var(--accent-creative);
-  --tag-accent-soft: color-mix(in srgb, var(--accent-creative) 13%, transparent);
-  --tag-accent-line: color-mix(in srgb, var(--accent-creative) 40%, transparent);
+  --tag-accent: var(--accent-violet);
+  --tag-accent-soft: color-mix(in srgb, var(--accent-violet) 13%, transparent);
+  --tag-accent-line: color-mix(in srgb, var(--accent-violet) 40%, transparent);
 }
 
 .special-tag-group > span {

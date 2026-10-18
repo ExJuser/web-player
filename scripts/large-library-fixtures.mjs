@@ -1,5 +1,4 @@
 export const defaultLargeLibraryVideoCount = 20_000;
-export const defaultLargeLibraryPhotoCount = 500_000;
 
 export function createLargeLibrarySearchRecords(count = defaultLargeLibraryVideoCount) {
   return Array.from({ length: count }, (_, index) => {
@@ -21,44 +20,3 @@ export function createLargeLibrarySearchRecords(count = defaultLargeLibraryVideo
   });
 }
 
-export function createLargeMosaicAlbums(photoCount = defaultLargeLibraryPhotoCount, albumSize = 500) {
-  const albumCount = Math.ceil(photoCount / albumSize);
-  return Array.from({ length: albumCount }, (_, albumIndex) => {
-    const start = albumIndex * albumSize;
-    const count = Math.min(albumSize, photoCount - start);
-    return {
-      id: `album-${albumIndex}`,
-      title: `图集 ${albumIndex}`,
-      images: Array.from({ length: count }, (_, imageIndex) => {
-        const globalIndex = start + imageIndex;
-        return {
-          id: `image-${globalIndex}`,
-          name: `${globalIndex}.jpg`,
-          relativePath: `图集 ${albumIndex}/${globalIndex}.jpg`,
-          url: `/api/media/photos/${albumIndex}/${globalIndex}.jpg`,
-          size: 1_000_000 + globalIndex,
-          lastModified: 1_700_000_000_000 + globalIndex,
-          mediaRootId: "photos",
-          index: imageIndex,
-        };
-      }),
-    };
-  });
-}
-
-export function flattenMosaicPhotoSources(albums) {
-  return albums.flatMap((album) =>
-    album.images.map((image) => ({
-      id: `photo:${album.id}:${image.id}`,
-      kind: "photo",
-      label: `${album.title} · ${image.name}`,
-      albumId: album.id,
-      imageId: image.id,
-      imageIndex: image.index,
-      mediaRootId: image.mediaRootId,
-      size: image.size,
-      lastModified: image.lastModified,
-      url: image.url,
-    })),
-  );
-}

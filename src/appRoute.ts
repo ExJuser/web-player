@@ -1,13 +1,11 @@
 import type { ActiveView } from "./playerTypes";
 
-export type ExploreSection = "overview" | "actors" | "creative";
-export type ExploreFeature = "rings" | "mosaic";
-export type PhotoViewerReturnTarget = "photos" | "mosaic";
+export type ExploreSection = "overview" | "actors";
+export type PhotoViewerReturnTarget = "photos";
 
 export type ExploreRoute =
   | { kind: "explore"; section: "overview" }
-  | { kind: "explore"; section: "actors"; actorId?: string }
-  | { kind: "explore"; section: "creative"; feature?: ExploreFeature };
+  | { kind: "explore"; section: "actors"; actorId?: string };
 
 export type AppRoute =
   | { kind: "home" }
@@ -47,13 +45,6 @@ export function parseAppRoute(hash: string): AppRoute {
       ? { kind: "explore", section: "actors", actorId }
       : { kind: "explore", section: "actors" };
   }
-  if (path === "/explore/creative") return { kind: "explore", section: "creative" };
-  if (path === "/explore/creative/rings") {
-    return { kind: "explore", section: "creative", feature: "rings" };
-  }
-  if (path === "/explore/creative/mosaic") {
-    return { kind: "explore", section: "creative", feature: "mosaic" };
-  }
   if (path === "/player") {
     const videoId = params.get("video")?.trim();
     return videoId ? { kind: "player", videoId } : homeRoute;
@@ -67,7 +58,7 @@ export function parseAppRoute(hash: string): AppRoute {
       kind: "photoViewer",
       albumId,
       ...(imageId ? { imageId } : {}),
-      returnTo: params.get("from") === "mosaic" ? "mosaic" : "photos",
+      returnTo: "photos",
     };
   }
 
@@ -87,14 +78,11 @@ export function serializeAppRoute(route: AppRoute) {
     case "cleanup":
       return "#/cleanup";
     case "explore":
-      if (route.section === "overview") return "#/explore/overview";
       if (route.section === "actors") {
         if (route.actorId) params.set("actor", route.actorId);
         return `#/explore/actors${params.size ? `?${params}` : ""}`;
       }
-      return route.feature
-        ? `#/explore/creative/${route.feature}`
-        : "#/explore/creative";
+      return "#/explore/overview";
     case "player":
       params.set("video", route.videoId);
       return `#/player?${params}`;

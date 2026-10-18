@@ -57,7 +57,7 @@
   --special-view-switch-background: color-mix(in srgb, var(--color-canvas) 78%, transparent);
   --special-view-switch-text: var(--color-text-secondary);
   --special-view-switch-active-text: var(--color-text-primary);
-  --special-view-switch-active-background: linear-gradient(135deg, var(--color-creative-accent), var(--color-state-danger));
+  --special-view-switch-active-background: linear-gradient(135deg, var(--color-violet-accent), var(--color-state-danger));
   --special-view-switch-radius: 12px;
   --special-view-switch-button-radius: 9px;
   display: inline-flex;
@@ -100,18 +100,6 @@
 
   .explore-content .special-insight-list {
     grid-template-columns: 1fr;
-  }
-}
-
-.mosaic-picker-toolbar .special-view-switch { margin: 0; }
-
-@media (min-width: 901px) {
-  .explore-dashboard.mosaic-active .explore-content { overflow: hidden; }
-}
-
-@media (min-width: 901px) {
-  .explore-dashboard.growth-rings-active .explore-content {
-    overflow: hidden;
   }
 }
 

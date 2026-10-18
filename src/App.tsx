@@ -154,10 +154,6 @@ import {
   type WatchActivityMetric,
   type WatchActivityRange,
 } from "./watchActivityInsights";
-import {
-  buildVideoGrowthRingForest,
-  type VideoGrowthRingSort,
-} from "./videoGrowthRings";
 import type {
   ActorProfileStore,
   ActorTagDefinitionStore,
@@ -502,7 +498,6 @@ import {
   forgetMediaRootDirectory,
   rememberMediaRootDirectory,
 } from "./mediaRootDirectoryIdentity";
-import { CreativeWorkshopSection, type CreativeFeature } from "./CreativeWorkshopSection";
 import { PhotoAlbumCard } from "./PhotoAlbumCard";
 import { PhotoAlbumTagDialog } from "./PhotoAlbumTagDialog";
 import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
@@ -546,8 +541,6 @@ import {
 } from "./videoSearchModel";
 
 const loadActorDashboard = () => import("./ActorDashboardSection");
-const loadMosaicStudio = () => import("./MosaicStudioSection");
-const loadVideoGrowthRings = () => import("./VideoGrowthRingsSection");
 const loadPhotoDashboard = () => import("./PhotoDashboardSection");
 const loadPhotoViewer = () => import("./PhotoViewerSection");
 const loadRecommendationFeed = () => import("./RecommendationFeedSection");
@@ -557,10 +550,6 @@ const LibraryCleanupSection = lazy(() =>
 
 const ActorDashboardSection = lazy(() =>
   loadActorDashboard().then((module) => ({ default: module.ActorDashboardSection })));
-const MosaicStudioSection = lazy(() =>
-  loadMosaicStudio().then((module) => ({ default: module.MosaicStudioSection })));
-const VideoGrowthRingsSection = lazy(() =>
-  loadVideoGrowthRings().then((module) => ({ default: module.VideoGrowthRingsSection })));
 const PhotoDashboardSection = lazy(() =>
   loadPhotoDashboard().then((module) => ({ default: module.PhotoDashboardSection })));
 const PhotoViewerSection = lazy(() =>
@@ -997,9 +986,6 @@ export default function App() {
   const [actorTagDefinitions, setActorTagDefinitions] = useState<ActorTagDefinitionStore>({});
   const [videoActorOverrides, setVideoActorOverrides] = useState<VideoActorOverrideStore>({});
   const specialHomeSection: ExploreSection | null = appRoute.kind === "explore" ? appRoute.section : null;
-  const creativeFeature: CreativeFeature | null = appRoute.kind === "explore" && appRoute.section === "creative"
-    ? appRoute.feature ?? null
-    : null;
   const selectedActorId = appRoute.kind === "explore" && appRoute.section === "actors"
     ? appRoute.actorId ?? null
     : null;
@@ -1019,12 +1005,6 @@ export default function App() {
   const [actorCoverVersions, setActorCoverVersions] = useState<Record<string, number>>({});
   const [actorCoverPendingAction, setActorCoverPendingAction] = useState<string | null>(null);
   const [actorThumbnailVideoIds, setActorThumbnailVideoIds] = useState<string[]>([]);
-  const [growthRingThumbnailVideoIds, setGrowthRingThumbnailVideoIds] = useState<string[]>([]);
-  const [growthRingQuery, setGrowthRingQuery] = useState("");
-  const [growthRingSort, setGrowthRingSort] = useState<VideoGrowthRingSort>("recent");
-  const [growthRingVisibleLimit, setGrowthRingVisibleLimit] = useState(36);
-  const [selectedGrowthRingVideoId, setSelectedGrowthRingVideoId] = useState<string | null>(null);
-  const [selectedGrowthRingLayerKey, setSelectedGrowthRingLayerKey] = useState<string | null>(null);
   const [actorEditVideoId, setActorEditVideoId] = useState<string | null>(null);
   const [tagEditorVideoId, setTagEditorVideoId] = useState<string | null>(null);
   const [videoHighlights, setVideoHighlights] = useState<VideoHighlightStore>({});
@@ -1896,17 +1876,14 @@ export default function App() {
 
   useEffect(() => {
     const shouldLoadForPhotoView = activeView === "photos" || activeView === "photoViewer";
-    const shouldLoadForMosaic = activeView === "explore"
-      && specialHomeSection === "creative"
-      && creativeFeature === "mosaic";
-    if ((!shouldLoadForPhotoView && !shouldLoadForMosaic) || hasLoadedPhotoAlbums || isPhotoAlbumsLoading || photoAlbumAutoLoadAttemptedRef.current) return;
+    if (!shouldLoadForPhotoView || hasLoadedPhotoAlbums || isPhotoAlbumsLoading || photoAlbumAutoLoadAttemptedRef.current) return;
     photoAlbumAutoLoadAttemptedRef.current = true;
     setIsPhotoAlbumsLoading(true);
     setPhotoAlbumMessage("正在恢复看图媒体库...");
     void (async () => {
       try {
         const rootsPromise = readPhotoAlbumLibraryRoots();
-        const cachedScanPromise = loadCachedPhotoAlbumScan({ includeImages: shouldLoadForMosaic });
+        const cachedScanPromise = loadCachedPhotoAlbumScan();
         const storePromise = loadPhotoAlbumStore().catch(() => ({
           version: 1,
           favorites: [],
@@ -1996,8 +1973,6 @@ export default function App() {
     hasLoadedPhotoAlbums,
     isPhotoAlbumsLoading,
     scanPhotoLibraryRoots,
-    creativeFeature,
-    specialHomeSection,
   ]);
 
   const configuredMediaRoots = useMemo(
@@ -2806,14 +2781,10 @@ export default function App() {
   const isHomeViewVisible = activeView === "home" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isExploreViewVisible = activeView === "explore" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isRecommendationFeedVisible = activeView === "feed" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
-  const shouldKeepMosaicExploreMounted = appRoute.kind === "photoViewer" && appRoute.returnTo === "mosaic";
   const shouldLoadWatchActivity = isExploreViewVisible
     && specialHomeSection === "overview";
   const shouldLoadSpecialInsights = isExploreViewVisible
     && specialHomeSection === "overview";
-  const shouldLoadGrowthRings = isExploreViewVisible
-    && specialHomeSection === "creative"
-    && creativeFeature === "rings";
   const isPhotoAlbumViewVisible =
     (activeView === "photos" || activeView === "photoViewer") && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isThumbnailDashboardVisible = isHomeViewVisible || isExploreViewVisible;
@@ -2975,12 +2946,6 @@ export default function App() {
       navigateAppRoute({ kind: "explore", section: "actors" }, { replace: true });
     }
   }, [actorInsights.actors, appRoute, hasInitialMediaLoadSettled, navigateAppRoute]);
-  const growthRingForest = useMemo(
-    () => shouldLoadGrowthRings
-      ? buildVideoGrowthRingForest(watchActivityRef.current, libraryVideos)
-      : { rings: [], totalWatchedSeconds: 0, activeDays: 0, firstWatchedDate: null, lastWatchedDate: null },
-    [libraryVideos, shouldLoadGrowthRings, watchActivityRevision],
-  );
   const actorEditVideo = actorEditVideoId ? videoById.get(actorEditVideoId) ?? null : null;
   const actorEditResolved = actorEditVideo ? resolveVideoActors({
     video: actorEditVideo,
@@ -3083,13 +3048,6 @@ export default function App() {
       return video ? [video] : [];
     });
   }, [actorThumbnailVideoIds, libraryVideoById, specialHomeSection]);
-  const growthRingThumbnailVideos = useMemo(() => {
-    if (specialHomeSection !== "creative" || creativeFeature !== "rings") return [];
-    return growthRingThumbnailVideoIds.flatMap((videoId) => {
-      const video = libraryVideoById.get(videoId);
-      return video ? [video] : [];
-    });
-  }, [creativeFeature, growthRingThumbnailVideoIds, libraryVideoById, specialHomeSection]);
   const tagExplorerThumbnailVideos = useMemo(
     () => isTagExplorerOpen
       ? tagExplorerThumbnailVideoIds.flatMap((videoId) => {
@@ -3110,7 +3068,7 @@ export default function App() {
         watchActivityCarouselVideoIds: isExploreViewVisible ? watchActivityCarouselVideoIds : [],
         libraryVideoById,
         playlistThumbnailVideos: isExploreViewVisible
-          ? [...actorThumbnailVideos, ...growthRingThumbnailVideos]
+          ? actorThumbnailVideos
           : isHomeViewVisible
             ? [...videoSearchResults.map((result) => result.video), ...tagExplorerThumbnailVideos]
             : videoSearchQuery.trim()
@@ -3120,7 +3078,6 @@ export default function App() {
     [
       favoriteHomeCards,
       actorThumbnailVideos,
-      growthRingThumbnailVideos,
       isHomeViewVisible,
       isExploreViewVisible,
       isThumbnailDashboardVisible,
@@ -5487,9 +5444,6 @@ export default function App() {
   const preloadPhotoAlbums = useCallback(() => {
     void Promise.all([loadPhotoDashboard(), loadPhotoViewer()]);
   }, []);
-  const preloadCreativeFeature = useCallback((feature: CreativeFeature) => {
-    void (feature === "mosaic" ? loadMosaicStudio() : loadVideoGrowthRings());
-  }, []);
 
   const showExploreView = useCallback(() => {
     navigateAppRoute(lastExploreRouteRef.current);
@@ -5573,17 +5527,9 @@ export default function App() {
     visiblePhotoAlbums,
   });
 
-  const openMosaicPhotoAlbum = useCallback((album: PhotoAlbum, imageIndex: number) => {
-    openPhotoAlbum(album, { imageIndex, returnTo: "mosaic" });
-  }, [openPhotoAlbum]);
-
   const returnFromPhotoViewer = useCallback(() => {
-    if (appRoute.kind === "photoViewer" && appRoute.returnTo === "mosaic") {
-      navigateAppRoute({ kind: "explore", section: "creative", feature: "mosaic" });
-      return;
-    }
     showPhotoAlbumList();
-  }, [appRoute, navigateAppRoute, showPhotoAlbumList]);
+  }, [showPhotoAlbumList]);
 
   const appliedPhotoViewerRouteRef = useRef<string | null>(null);
   useEffect(() => {
@@ -8117,9 +8063,6 @@ export default function App() {
   });
   const primaryHomeTitle = primaryHomeLabels.title;
   const primaryHomeAction = primaryHomeLabels.action;
-  const isMosaicExploreSection = specialHomeSection === "creative" && creativeFeature === "mosaic";
-  const isGrowthRingsExploreSection = specialHomeSection === "creative"
-    && creativeFeature === "rings";
   const markVideoThumbnailFailed = useCallback((videoId: string) => playlistThumbnailStore.setFailed(videoId), []);
   const updateActorThumbnailVideos = useCallback((videoIds: string[]) => {
     setActorThumbnailVideoIds((currentVideoIds) => currentVideoIds.length === videoIds.length
@@ -8140,20 +8083,6 @@ export default function App() {
     });
   }, [navigateAppRoute]);
 
-  const openCreativeFeatureRoute = useCallback((feature: CreativeFeature | null) => {
-    navigateAppRoute({
-      kind: "explore",
-      section: "creative",
-      ...(feature ? { feature } : {}),
-    });
-  }, [navigateAppRoute]);
-
-  const updateGrowthRingThumbnailVideos = useCallback((videoIds: string[]) => {
-    setGrowthRingThumbnailVideoIds((currentVideoIds) => currentVideoIds.length === videoIds.length
-      && currentVideoIds.every((videoId, index) => videoId === videoIds[index])
-      ? currentVideoIds
-      : videoIds);
-  }, []);
   const specialInsightRankingVideos = specialModeInsights
     ? {
         played: specialModeInsights.videosByPlayedDuration,
@@ -8665,7 +8594,6 @@ export default function App() {
     hasRecommendationAnalysisWork: Boolean(recommendationAnalysis?.analyzing || recommendationAnalysis?.queued || recommendationAnalysis?.paused),
     goExplore: showExploreView,
     goExploreSection: navigateExploreSection,
-    goCreativeFeature: openCreativeFeatureRoute,
     goPhotos: showPhotoAlbumsView,
     goPhotoAlbumList: showPhotoAlbumList,
     updatePlaylistSortMode,
@@ -9173,9 +9101,9 @@ export default function App() {
           </LazyFeatureBoundary>
         ) : null}
 
-        {isExploreViewVisible || shouldKeepMosaicExploreMounted ? (
+        {isExploreViewVisible ? (
           <section
-            className={`explore-dashboard ${isMosaicExploreSection ? "mosaic-active" : ""} ${isGrowthRingsExploreSection ? "growth-rings-active" : ""}`}
+            className="explore-dashboard"
             aria-label="探索"
             hidden={!isExploreViewVisible}
           >
@@ -9190,7 +9118,6 @@ export default function App() {
               >
                 演员
               </button>
-              <button className={specialHomeSection === "creative" ? "active" : ""} type="button" onClick={() => navigateExploreSection("creative")}>创意工坊</button>
             </nav>
 
             <div className="explore-content">
@@ -9283,49 +9210,6 @@ export default function App() {
                     />
                   ) : null}
                 </div>
-              ) : specialHomeSection === "creative" ? (
-                <section className={`creative-feature-shell${creativeFeature ? " has-feature" : ""}`}>
-                  {creativeFeature ? (
-                    <button className="creative-feature-back" type="button" onClick={() => openCreativeFeatureRoute(null)}>
-                      ← 返回创意工坊
-                    </button>
-                  ) : null}
-                  {creativeFeature === "rings" ? (
-                    <LazyFeatureBoundary label="影像年轮">
-                      <VideoGrowthRingsSection
-                        forest={growthRingForest}
-                        query={growthRingQuery}
-                        selectedLayerKey={selectedGrowthRingLayerKey}
-                        selectedVideoId={selectedGrowthRingVideoId}
-                        sort={growthRingSort}
-                        visibleLimit={growthRingVisibleLimit}
-                        formatDuration={formatCumulativeDuration}
-                        onOpenVideo={openVideoFromHome}
-                        onQueryChange={setGrowthRingQuery}
-                        onSelectLayer={setSelectedGrowthRingLayerKey}
-                        onSelectVideo={setSelectedGrowthRingVideoId}
-                        onSortChange={setGrowthRingSort}
-                        onThumbnailError={markVideoThumbnailFailed}
-                        onVisibleLimitChange={setGrowthRingVisibleLimit}
-                        onVisibleVideoIdsChange={updateGrowthRingThumbnailVideos}
-                      />
-                    </LazyFeatureBoundary>
-                  ) : creativeFeature === "mosaic" ? (
-                    <LazyFeatureBoundary label="千图成像">
-                      <MosaicStudioSection
-                        albums={photoAlbums}
-                        videos={libraryVideos}
-                        onOpenAlbum={openMosaicPhotoAlbum}
-                        onOpenVideo={openVideoFromHome}
-                      />
-                    </LazyFeatureBoundary>
-                  ) : (
-                    <CreativeWorkshopSection
-                      onOpenFeature={openCreativeFeatureRoute}
-                      onPreloadFeature={preloadCreativeFeature}
-                    />
-                  )}
-                </section>
               ) : specialHomeSection === "actors" ? (
                 <LazyFeatureBoundary label="演员视图">
                   <ActorDashboardSection

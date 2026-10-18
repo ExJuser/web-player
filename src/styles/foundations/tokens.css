@@ -32,9 +32,9 @@
   --color-state-success: #36c98f;
   --color-state-danger: #e05d6f;
   --color-topic-history: #d39a4b;
-  --color-topic-creative: #9a86d8;
+  --color-topic-violet: #9a86d8;
   --color-topic-person: #d18fb5;
-  --color-creative-accent: var(--color-topic-creative);
+  --color-violet-accent: var(--color-topic-violet);
 
   /* Shape and elevation */
   --radius-control: 6px;
@@ -69,7 +69,7 @@
   --state-warning: var(--color-state-warning);
   --state-success: var(--color-state-success);
   --state-danger: var(--color-state-danger);
-  --accent-creative: var(--color-creative-accent);
+  --accent-violet: var(--color-violet-accent);
 }
 
 :root[data-theme="light"],
@@ -95,9 +95,9 @@
   --color-state-success: #18794f;
   --color-state-danger: #b64052;
   --color-topic-history: #a96c20;
-  --color-topic-creative: #7258ae;
+  --color-topic-violet: #7258ae;
   --color-topic-person: #a64d78;
-  --color-creative-accent: var(--color-topic-creative);
+  --color-violet-accent: var(--color-topic-violet);
   --shadow-card: 0 12px 28px rgba(15, 23, 42, 0.06);
   --shadow-card-subtle: 0 12px 28px rgba(15, 23, 42, 0.06);
   --shadow-overlay: 0 18px 42px rgba(15, 23, 42, 0.16);
@@ -109,5 +109,5 @@
   --state-warning: var(--color-state-warning);
   --state-success: var(--color-state-success);
   --state-danger: var(--color-state-danger);
-  --accent-creative: var(--color-creative-accent);
+  --accent-violet: var(--color-violet-accent);
 }

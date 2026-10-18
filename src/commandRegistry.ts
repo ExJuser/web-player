@@ -1,4 +1,4 @@
-import type { ExploreFeature, ExploreSection } from "./appRoute";
+import type { ExploreSection } from "./appRoute";
 import type { AppTheme } from "./appBrowserUtils";
 import type { AppCommand } from "./commandTypes";
 import type { IdleChannelController } from "./useIdleChannelController";
@@ -153,7 +153,6 @@ export type CommandRegistryContext = {
   hasRecommendationAnalysisWork: boolean;
   goExplore: () => void;
   goExploreSection: (section: ExploreSection) => void;
-  goCreativeFeature: (feature: ExploreFeature) => void;
   goPhotos: () => void;
   goPhotoAlbumList: () => void;
 
@@ -413,9 +412,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "view.explore", title: "打开探索视图", group: "导航", keywords: ["explore", "tansuo"], run: () => context.goExplore() });
   add({ id: "view.explore.overview", title: "探索 · 总览", group: "导航", keywords: ["overview"], run: () => context.goExploreSection("overview") });
   add({ id: "view.explore.actors", title: "探索 · 演员视图", group: "导航", keywords: ["actors", "yanyuan"], run: () => context.goExploreSection("actors") });
-  add({ id: "view.explore.creative", title: "探索 · 创作工坊", group: "导航", keywords: ["creative", "chuangzuo"], run: () => context.goExploreSection("creative") });
-  add({ id: "view.creative.rings", title: "创作 · 成长环", group: "导航", keywords: ["rings", "chengzhanghuan"], run: () => context.goCreativeFeature("rings") });
-  add({ id: "view.creative.mosaic", title: "创作 · 千图成像", group: "导航", keywords: ["mosaic", "qiantu"], run: () => context.goCreativeFeature("mosaic") });
   add({ id: "view.photos", title: "打开看图模式", group: "导航", keywords: ["photos", "kantu", "album"], run: () => context.goPhotos() });
   add({
     id: "view.photos.list",

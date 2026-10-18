@@ -4,7 +4,6 @@ import path from "node:path";
 const cacheKindsByStatusId = {
   thumbnails: ["thumbnail"],
   "actor-covers": ["actor-cover"],
-  mosaics: [],
   "ai-summaries": ["ai-summary"],
   "ai-qa": ["ai-qa"],
   "ai-recaps": ["ai-recap"],

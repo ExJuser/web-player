@@ -1271,10 +1271,6 @@ function createLegacyVideoIdCandidate(videoId: string) {
   return parts.slice(1).join("|");
 }
 
-function createMosaicTargetThumbnailId(rootId: string, videoId: string, size: number, lastModified: number) {
-  return `mosaic-target.2.${fnv1aBase36(`mosaic-target|2|${rootId}|${videoId}|${size}|${lastModified}`)}`;
-}
-
 function createThumbnailIds(libraryId: string, videoId: string, variant: ThumbnailVariant) {
   const thumbnailIds = [createThumbnailId(libraryId, videoId, variant)];
   if (variant !== "standard") return thumbnailIds;
@@ -1337,25 +1333,6 @@ export async function generateServerThumbnail(
   return variant === "resume" && Number.isFinite(seekTime)
     ? `${thumbnailUrl}?revision=${Math.max(0, Math.round((seekTime ?? 0) * 1000))}`
     : thumbnailUrl;
-}
-
-export async function generateServerMosaicTarget(
-  videoId: string,
-  rootId: string,
-  relativePath: string,
-  size: number,
-  lastModified: number,
-  signal?: AbortSignal,
-) {
-  const thumbnailUrl = createThumbnailUrl(createMosaicTargetThumbnailId(rootId, videoId, size, lastModified));
-  const response = await fetch(`${thumbnailUrl}/generate`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rootId, relativePath, variant: "mosaic-target" }),
-    signal,
-  });
-  if (!response.ok) return null;
-  return thumbnailUrl;
 }
 
 export async function writeCachedThumbnail(libraryId: string | null, videoId: string, thumbnail: Blob, variant: ThumbnailVariant = "standard") {

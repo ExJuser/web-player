@@ -7,18 +7,16 @@ const thumbnailHeight = 540;
 const playlistThumbnailWidth = 240;
 const playlistThumbnailHeight = 135;
 
-export function createVideoThumbnailFfmpegArgs(sourcePath, outputPath, { highQuality = false, seekTime, variant = "standard" } = {}) {
+export function createVideoThumbnailFfmpegArgs(sourcePath, outputPath, { seekTime, variant = "standard" } = {}) {
   const targetWidth = variant === "playlist" ? playlistThumbnailWidth : thumbnailWidth;
   const targetHeight = variant === "playlist" ? playlistThumbnailHeight : thumbnailHeight;
   const isResumeFrame = variant === "resume";
   // pad 在 yuv420p 下不接受奇数目标尺寸：播放列表的 240x135 会直接报
   // "Padded dimensions cannot be smaller than input dimensions"（ffmpeg 8 实测，
   // 所有真实影片都失败，不是个别文件）。先转 4:4:4 再 pad 就允许奇数高宽；
-  // 偶数尺寸（960x540 / 高清目标）保持原像素格式，避免无谓放大 JPEG。
+  // 偶数尺寸（960x540）保持原像素格式，避免无谓放大 JPEG。
   const padInputFormat = targetWidth % 2 === 1 || targetHeight % 2 === 1 ? "format=yuv444p," : "";
-  const filter = highQuality
-    ? "thumbnail=60,scale='min(3840,iw)':'min(2160,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
-    : `${isResumeFrame ? "" : "thumbnail=60,"}scale=${targetWidth}:${targetHeight}:force_original_aspect_ratio=decrease,${padInputFormat}pad=${targetWidth}:${targetHeight}:(ow-iw)/2:(oh-ih)/2:color=0x050607`;
+  const filter = `${isResumeFrame ? "" : "thumbnail=60,"}scale=${targetWidth}:${targetHeight}:force_original_aspect_ratio=decrease,${padInputFormat}pad=${targetWidth}:${targetHeight}:(ow-iw)/2:(oh-ih)/2:color=0x050607`;
   return [
     "-v", "error",
     "-ss", String(isResumeFrame && Number.isFinite(seekTime) ? Math.max(0, seekTime) : 2),
@@ -27,7 +25,7 @@ export function createVideoThumbnailFfmpegArgs(sourcePath, outputPath, { highQua
     "-an",
     "-vf", filter,
     "-c:v", "mjpeg",
-    "-q:v", highQuality ? "2" : "3",
+    "-q:v", "3",
     "-f", "image2",
     "-y",
     outputPath,
@@ -91,10 +89,9 @@ export function createVideoThumbnailService({ cacheRoot, runProcess, maxConcurre
 
           const temporaryPath = path.join(cacheRoot, `.${thumbnailId}.${randomUUID()}.jpg`);
           try {
-            const highQuality = variant === "mosaic-target";
-            await runProcess("ffmpeg", createVideoThumbnailFfmpegArgs(sourcePath, temporaryPath, { highQuality, seekTime, variant }), {
-              timeoutMs: highQuality ? 60_000 : 30_000,
-              timeoutMessage: highQuality ? "生成高清目标图超时。" : "生成视频缩略图超时。",
+            await runProcess("ffmpeg", createVideoThumbnailFfmpegArgs(sourcePath, temporaryPath, { seekTime, variant }), {
+              timeoutMs: 30_000,
+              timeoutMessage: "生成视频缩略图超时。",
               killTree: true,
               stderrTailBytes: 8 * 1024,
             });

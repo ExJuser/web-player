@@ -407,12 +407,6 @@ test("POST cache clear keeps read-only database groups untouched", async () => {
   assert.ok(playback.files > 0, "只读分组被拒绝清除后记录必须原样保留");
 });
 
-test("GET mosaics lists an empty store", async () => {
-  const { status, payload } = await requestJson(fixture.middleware, { url: "/api/mosaics" });
-  assert.equal(status, 200);
-  assert.deepEqual(payload, []);
-});
-
 test("GET photo album store returns a shaped store after a write", async () => {
   const put = await requestJson(fixture.middleware, {
     method: "PUT",

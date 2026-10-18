@@ -85,7 +85,6 @@ import { createPlayerDeferredData, createPlayerStartupData } from "./playerDataV
 import { createVideoThumbnailService } from "./videoThumbnailService.mjs";
 import { createImagePreviewCacheId, createImagePreviewService } from "./imagePreviewService.mjs";
 import { createThumbnailMemoryCache } from "./thumbnailMemoryCache.mjs";
-import { createMosaicStore } from "./mosaicStore.mjs";
 import { createRecommendationFeedService } from "./recommendationFeed.mjs";
 import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
 import { openThunderMagnets } from "./thunderMagnetLauncher.mjs";
@@ -109,8 +108,6 @@ const routePatterns = {
   thumbnailGenerate: /^\/api\/player-data\/thumbnails\/([^/]+)\/generate$/,
   thumbnail: /^\/api\/player-data\/thumbnails\/([^/]+)$/,
   actorCover: /^\/api\/player-data\/actor-covers\/([^/]+)$/,
-  mosaicAsset: /^\/api\/mosaics\/([^/]+)\/(target|preview)$/,
-  mosaicProject: /^\/api\/mosaics\/([^/]+)$/,
   media: /^\/api\/media\/([^/]+)\/(.+)$/,
   compatibleMedia: /^\/api\/media-compatible\/([a-f0-9]{64})\.mp4$/,
   progress: /^\/api\/player-data\/progress\/(.+)$/,
@@ -139,7 +136,6 @@ let dataRoot;
 let librariesRoot;
 let thumbnailsRoot;
 let actorCoversRoot;
-let mosaicsRoot;
 let photoAlbumsRoot;
 let embeddedSubtitlesRoot;
 let imagePreviewsRoot;
@@ -154,7 +150,6 @@ let appConfigPath;
 let localDataStore;
 let localDataStoreEntry;
 let embeddedSubtitles;
-let mosaicStore;
 
 const serverPhotoAlbumCacheRootId = "server-photo-albums";
 const serverPhotoAlbumCacheRootName = "媒体库看图";
@@ -186,7 +181,6 @@ function initializeApiServices(projectRoot) {
   librariesRoot = path.join(dataRoot, "libraries");
   thumbnailsRoot = path.join(dataRoot, "thumbnails");
   actorCoversRoot = path.join(dataRoot, "actor-covers");
-  mosaicsRoot = path.join(dataRoot, "mosaics");
   photoAlbumsRoot = path.join(dataRoot, "photo-albums");
   embeddedSubtitlesRoot = path.join(dataRoot, "subtitles");
   imagePreviewsRoot = path.join(dataRoot, "image-previews");
@@ -200,7 +194,6 @@ function initializeApiServices(projectRoot) {
   appConfigPath = path.resolve(projectRoot, "config", "app.json");
   localDataStoreEntry = resolveProcessLocalDataStore({ dataRoot, librariesRoot, photoAlbumsRoot, indexPath, globalDataPath });
   localDataStore = localDataStoreEntry.store;
-  mosaicStore = createMosaicStore(mosaicsRoot);
   embeddedSubtitles = createEmbeddedSubtitleService({
     cacheRoot: embeddedSubtitlesRoot,
     resolveVideoPath: resolveVideoPathFromConfig,
@@ -245,15 +238,6 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       countKind: "files",
       clearable: false,
       note: "从影片画面或同名图片生成的演员封面：只能在演员视图里单独更换，不支持整目录清除。",
-    },
-    {
-      id: "mosaics",
-      label: "千图作品",
-      path: mosaicsRoot,
-      storage: "disk",
-      countKind: "files",
-      clearable: false,
-      note: "已保存的千图成像作品与素材：属于用户作品，需在千图页逐个删除。",
     },
     {
       id: "photo-albums",
@@ -1612,79 +1596,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
-
-      if (url.pathname === "/api/mosaics") {
-        if (request.method === "GET") {
-          sendJson(response, 200, await mosaicStore.listProjects());
-          return;
-        }
-      }
-
-      if (url.pathname === "/api/mosaics/features") {
-        if (request.method === "POST") {
-          const payload = await parseJsonBody(request);
-          const sourceIds = Array.isArray(payload?.sourceIds) ? payload.sourceIds.filter((value) => typeof value === "string") : [];
-          sendJson(response, 200, await mosaicStore.readFeatures(sourceIds));
-          return;
-        }
-        if (request.method === "PUT") {
-          const payload = await parseJsonBody(request);
-          await mosaicStore.writeFeatures(Array.isArray(payload?.features) ? payload.features : []);
-          sendJson(response, 200, { ok: true });
-          return;
-        }
-      }
-
-      const mosaicAssetMatch = match("mosaicAsset");
-      if (mosaicAssetMatch) {
-        const projectId = sanitizeStorageId(decodeURIComponent(mosaicAssetMatch[1]));
-        const kind = mosaicAssetMatch[2];
-        if (!projectId) {
-          sendJson(response, 400, { error: "Invalid mosaic project id." });
-          return;
-        }
-        if (request.method === "GET") {
-          try {
-            const asset = await mosaicStore.readAsset(projectId, kind);
-            sendBlob(response, 200, asset.buffer, { contentType: asset.contentType, cacheControl: "no-cache" });
-          } catch {
-            response.statusCode = 404;
-            response.end();
-          }
-          return;
-        }
-        if (request.method === "PUT") {
-          const rawBody = await readBody(request);
-          await mosaicStore.writeAsset(projectId, kind, rawBody, request.headers["content-type"]);
-          sendJson(response, 200, { ok: true });
-          return;
-        }
-      }
-
-      const mosaicProjectMatch = match("mosaicProject");
-      if (mosaicProjectMatch) {
-        const projectId = sanitizeStorageId(decodeURIComponent(mosaicProjectMatch[1]));
-        if (!projectId) {
-          sendJson(response, 400, { error: "Invalid mosaic project id." });
-          return;
-        }
-        if (request.method === "GET") {
-          const project = await mosaicStore.readProject(projectId);
-          sendJson(response, project ? 200 : 404, project ?? { error: "Mosaic project not found." });
-          return;
-        }
-        if (request.method === "PUT") {
-          await mosaicStore.writeProject(projectId, await parseJsonBody(request));
-          sendJson(response, 200, { ok: true });
-          return;
-        }
-        if (request.method === "DELETE") {
-          await mosaicStore.deleteProject(projectId);
-          sendJson(response, 200, { ok: true });
-          return;
-        }
-      }
-
       if (url.pathname === "/api/local-config" && request.method === "GET") {
         sendJson(response, 200, createPublicLocalConfig(await loadAppConfig(), await getTools(), env, await getLadaAvailable()));
         return;
@@ -2843,7 +2754,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         }
         const sourcePath = resolveVideoPathFromConfig(config, root.id, payload?.relativePath);
         await ensureFileExists(sourcePath);
-        const variant = payload?.variant === "mosaic-target" || payload?.variant === "playlist" || payload?.variant === "resume"
+        const variant = payload?.variant === "playlist" || payload?.variant === "resume"
           ? payload.variant
           : "standard";
         const seekTime = variant === "resume" && Number.isFinite(payload?.seekTime)

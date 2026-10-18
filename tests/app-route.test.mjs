@@ -12,9 +12,6 @@ test("parses and serializes every supported route", () => {
     [{ kind: "idle" }, "#/idle"],
     [{ kind: "explore", section: "overview" }, "#/explore/overview"],
     [{ kind: "explore", section: "actors" }, "#/explore/actors"],
-    [{ kind: "explore", section: "creative" }, "#/explore/creative"],
-    [{ kind: "explore", section: "creative", feature: "rings" }, "#/explore/creative/rings"],
-    [{ kind: "explore", section: "creative", feature: "mosaic" }, "#/explore/creative/mosaic"],
     [{ kind: "photos" }, "#/photos"],
     [{ kind: "explore", section: "actors", actorId: "actor-1" }, "#/explore/actors?actor=actor-1"],
     [{ kind: "player", videoId: "video-1" }, "#/player?video=video-1"],
@@ -35,7 +32,7 @@ test("round trips resource ids containing paths, separators, spaces, and Chinese
       kind: "photoViewer",
       albumId: "root|写真/第一册",
       imageId: "root|写真/第一册/01 图.jpg|2048|100",
-      returnTo: "mosaic",
+      returnTo: "photos",
     },
   ];
 
@@ -47,7 +44,7 @@ test("round trips resource ids containing paths, separators, spaces, and Chinese
 test("falls back safely for unknown routes and missing required ids", () => {
   assert.deepEqual(routes.parseAppRoute(""), { kind: "home" });
   assert.deepEqual(routes.parseAppRoute("#/unknown"), { kind: "home" });
-  assert.deepEqual(routes.parseAppRoute("#/explore/creative/unknown"), { kind: "home" });
+  assert.deepEqual(routes.parseAppRoute("#/explore/unknown"), { kind: "home" });
   assert.deepEqual(routes.parseAppRoute("#/player"), { kind: "home" });
   assert.deepEqual(routes.parseAppRoute("#/photos/viewer?image=orphan"), { kind: "photos" });
   assert.deepEqual(routes.parseAppRoute("#/photos/viewer?album=album-1&from=invalid"), {

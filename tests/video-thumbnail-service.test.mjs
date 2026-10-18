@@ -41,13 +41,6 @@ test("resume thumbnail ffmpeg args seek to the playback position without represe
   assert.doesNotMatch(filter, /thumbnail=/u);
 });
 
-test("mosaic target ffmpeg args preserve a high resolution frame", () => {
-  const args = createVideoThumbnailFfmpegArgs("source.mp4", "target.jpg", { highQuality: true });
-
-  assert.ok(args.includes("thumbnail=60,scale='min(3840,iw)':'min(2160,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"));
-  assert.equal(args[args.indexOf("-q:v") + 1], "2");
-});
-
 test("video thumbnail service dedupes cache ids and serializes ffmpeg jobs", async () => {
   const cacheRoot = await mkdtemp(path.join(tmpdir(), "web-player-thumbnails-"));
   let activeProcesses = 0;

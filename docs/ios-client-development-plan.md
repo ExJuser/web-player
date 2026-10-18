@@ -59,7 +59,7 @@ flowchart LR
 - SwiftData/Core Data 媒体数据库。
 - 把 React 页面嵌入 WKWebView。
 - 在 iOS 中保存 DeepSeek 或 Bangumi 密钥。
-- 在第一版迁移看图、千图成像、视频编辑、LADA 修复和高能集锦生成。
+- 在第一版迁移看图、视频编辑、LADA 修复和高能集锦生成。
 
 ## 3. 技术选型
 

@@ -93,7 +93,6 @@ function createHarness(overrides = {}) {
     hasRecommendationAnalysisWork: false,
     goExplore: record("goExplore"),
     goExploreSection: record("goExploreSection"),
-    goCreativeFeature: record("goCreativeFeature"),
     goPhotos: record("goPhotos"),
     goPhotoAlbumList: record("goPhotoAlbumList"),
     updatePlaylistSortMode: record("updatePlaylistSortMode"),
@@ -609,7 +608,6 @@ test("running a command delegates to the matching callback", () => {
   const harness = createHarness({ ...withVideo, activeView: "photoViewer", hasSelectedPhotoAlbum: true, canDeleteCurrentPhoto: true });
   harness.run("view.home");
   harness.run("view.explore.actors");
-  harness.run("view.creative.mosaic");
   harness.run("library.sort.size");
   harness.run("library.pageSize.100");
   harness.run("playback.mode.shuffle");
@@ -625,7 +623,6 @@ test("running a command delegates to the matching callback", () => {
   assert.deepEqual(harness.calls, [
     ["goHome"],
     ["goExploreSection", "actors"],
-    ["goCreativeFeature", "mosaic"],
     ["updatePlaylistSortMode", "size"],
     ["updatePlaylistPageSize", 100],
     ["updatePlaybackMode", "shuffle"],

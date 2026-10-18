@@ -8,7 +8,6 @@ test("App keeps route navigation in the external route store", () => {
   for (const setter of [
     "setActiveView",
     "setSpecialHomeSection",
-    "setCreativeFeature",
     "setSelectedActorId",
     "setAppRoute",
   ]) {

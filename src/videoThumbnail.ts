@@ -291,7 +291,6 @@ function encodeCanvasAsJpeg(canvas: HTMLCanvasElement, signal?: AbortSignal, qua
 async function createVideoThumbnailBlob(
   video: VideoItem,
   signal?: AbortSignal,
-  highQuality = false,
   variant: ThumbnailVariant = "standard",
   targetTime?: number,
 ) {
@@ -326,9 +325,8 @@ async function createVideoThumbnailBlob(
       throw new Error("浏览器无法解码该视频的画面（可能是 mpeg4 等不受支持的编码）。");
     }
 
-    const targetScale = highQuality ? Math.min(1, 3840 / width, 2160 / height) : 1;
-    canvas.width = highQuality ? Math.max(1, Math.round(width * targetScale)) : variant === "playlist" ? playlistThumbnailWidth : thumbnailWidth;
-    canvas.height = highQuality ? Math.max(1, Math.round(height * targetScale)) : variant === "playlist" ? playlistThumbnailHeight : thumbnailHeight;
+    canvas.width = variant === "playlist" ? playlistThumbnailWidth : thumbnailWidth;
+    canvas.height = variant === "playlist" ? playlistThumbnailHeight : thumbnailHeight;
     sampleCanvas.width = 32;
     sampleCanvas.height = 18;
     const context = canvas.getContext("2d");
@@ -369,15 +367,11 @@ async function createVideoThumbnailBlob(
       if (!isCanvasNearlyBlack(canvas, sampleContext)) break;
     }
 
-    const thumbnailBlob = await encodeCanvasAsJpeg(canvas, signal, highQuality ? 0.95 : 0.82);
+    const thumbnailBlob = await encodeCanvasAsJpeg(canvas, signal, 0.82);
     return { thumbnailBlob, metadata };
   } finally {
     cleanup();
   }
-}
-
-export async function createHighQualityVideoTarget(video: VideoItem, signal?: AbortSignal) {
-  return (await createVideoThumbnailBlob(video, signal, true)).thumbnailBlob;
 }
 
 export async function generateResumeVideoThumbnail(
@@ -419,7 +413,7 @@ export async function generateResumeVideoThumbnail(
   signal?.addEventListener("abort", abortGeneration, { once: true });
   try {
     const { thumbnailBlob } = await withTimeout(
-      createVideoThumbnailBlob(video, generationController.signal, false, "resume", currentTime),
+      createVideoThumbnailBlob(video, generationController.signal, "resume", currentTime),
       thumbnailGenerationTimeout,
       "Timed out creating resume thumbnail.",
       abortGeneration,
@@ -493,7 +487,7 @@ export async function generateVideoThumbnail(libraryId: string | null, video: Vi
   let metadata: VideoMetadata;
   try {
     ({ thumbnailBlob, metadata } = await withTimeout(
-      createVideoThumbnailBlob(video, generationController.signal, false, variant),
+      createVideoThumbnailBlob(video, generationController.signal, variant),
       thumbnailGenerationTimeout,
       "Timed out creating thumbnail.",
       abortGeneration,

@@ -2,7 +2,7 @@
 
 一个运行在浏览器里的本地视频播放器与个人媒体管理应用，基于 React 19 + TypeScript + Vite。选择本地文件夹或拖入文件即可扫描并播放视频，播放进度、收藏、标签、评分等数据保存在项目目录下，**视频文件不会上传到任何远程服务器**。
 
-除了视频播放，项目还扩展了看图（图片媒体库）、千图成像（马赛克拼图）、演员视图、观看统计、AI 字幕问答、精彩混剪等能力，适合个人本地媒体库的整理与观看。
+除了视频播放，项目还扩展了看图（图片媒体库）、演员视图、观看统计、AI 字幕问答、精彩混剪等能力，适合个人本地媒体库的整理与观看。
 
 ## 功能特性
 
@@ -54,18 +54,10 @@
 - 图片删除：应用内确认弹窗，只用 `queryPermission` 检查权限；无权限时保留媒体库身份并支持逐库重新授权
 - 图片标签、收藏、标记已读 / 重读、搜索、统计
 
-### 千图成像
-
-- 马赛克拼图创作：目标图 + 素材图库生成"千图"作品
-- 局部素材详情：点击小图在旁展开大图，回源原始文件、按原比例完整显示、自动避让视口边缘
-- 旋转 / 缩放 / 高清细节保持一致；已保存作品可重新选择目标图并覆盖保存（不转为新建）
-- 作品持久化；从千图跳转图集阅读页可返回原视图并保留状态
-
 ### 演员视图与统计
 
 - 演员视图：解析同目录 NFO（演员名、别名）、演员封面与发现；缩略图统一 800:538 容器
 - 观看活动：观看日历（月度网格）、最近观看统计、观看时长趋势
-- 成长环：把观看记录可视化为"树木年轮"（活跃天数、观看时长、播放次数等）
 - 特殊洞察：特殊媒体库的播放统计（播放过 / 数量 / 发射 / 活跃度）
 
 ## 技术栈
@@ -156,18 +148,18 @@ DEEPSEEK_MODEL=deepseek-chat
 ## 数据存储与隐私
 
 - 视频文件只从你选择的文件夹 / 文件播放，**本应用不会上传视频**
-- 播放进度、收藏、标签、评分、偏好、观看活动、缩略图、AI 缓存、千图作品、兼容 MP4 等保存在项目目录 `.local-web-player-data/`：
+- 播放进度、收藏、标签、评分、偏好、观看活动、缩略图、AI 缓存、兼容 MP4 等保存在项目目录 `.local-web-player-data/`：
   - `web-player.sqlite`：进度、收藏、标签、评分、偏好、观看记录、重复检测等（`node:sqlite`）
   - `thumbnails/`：视频缩略图缓存；`actor-covers/`：演员封面
   - `ai/`：AI 缓存
-  - `mosaics/`：千图作品；`compatible-media/`：兼容 MP4 产物
+  - `compatible-media/`：兼容 MP4 产物
 - 不会向所选媒体文件夹写入进度 / 收藏 / 偏好 / 缩略图
 - 最近使用的文件夹句柄存于浏览器 IndexedDB（浏览器不提供可序列化的文件系统句柄格式）
 - 应用必须通过 `npm run dev` / `npm run preview` 启动，本地项目数据 API 才能写入 `.local-web-player-data/`；直接打开构建后的 HTML 无法持久化数据
 
 ## 本地 API（server/）
 
-本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、媒体处理任务、精彩混剪、LADA 修复、内嵌字幕、AI 摘要 / 问答 / 回顾、千图作品、缓存状态与清理、缩略图服务等。
+本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、媒体处理任务、精彩混剪、LADA 修复、内嵌字幕、AI 摘要 / 问答 / 回顾、缓存状态与清理、缩略图服务等。
 
 ## 目录结构
 
@@ -189,7 +181,7 @@ DEEPSEEK_MODEL=deepseek-chat
 |   +-- videoThumbnailService.mjs # 服务端视频缩略图
 |   +-- embeddedSubtitles.mjs     # 内嵌字幕提取
 |   +-- deepSeekClient.mjs / aiLibraryService.mjs / aiStreamCache.mjs
-|   +-- mosaicStore.mjs / mediaProcessingTask.mjs / cacheStatus.mjs ...
+|   +-- mediaProcessingTask.mjs / cacheStatus.mjs ...
 +-- src/                      # 前端（React 19 + TS）
 |   +-- App.tsx               # 主应用：路由、状态编排、控制器挂载
 |   +-- main.tsx / styles.css / responsive.css
@@ -208,7 +200,7 @@ DEEPSEEK_MODEL=deepseek-chat
 npm test
 ```
 
-测试位于 `tests/`，覆盖服务端模块（媒体库扫描、sqlite 存储、AI / 混剪 / LADA、兼容性等）与前端逻辑（播放器状态、标签、缩略图、看图 / 千图运行时等）。
+测试位于 `tests/`，覆盖服务端模块（媒体库扫描、sqlite 存储、AI / 混剪 / LADA、兼容性等）与前端逻辑（播放器状态、标签、缩略图、看图运行时等）。
 
 ## 注意事项与已知限制
 

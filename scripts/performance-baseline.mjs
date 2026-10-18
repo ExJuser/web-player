@@ -7,10 +7,7 @@ import { performance } from "node:perf_hooks";
 import { importTsModule } from "../tests/importTsModule.mjs";
 import {
   createLargeLibrarySearchRecords,
-  createLargeMosaicAlbums,
-  defaultLargeLibraryPhotoCount,
   defaultLargeLibraryVideoCount,
-  flattenMosaicPhotoSources,
 } from "./large-library-fixtures.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -72,33 +69,12 @@ function measureSearch() {
   };
 }
 
-function measureMosaicMaterialization() {
-  const beforeHeap = process.memoryUsage().heapUsed;
-  const albumsStartedAt = performance.now();
-  const albums = createLargeMosaicAlbums();
-  const albumsMs = performance.now() - albumsStartedAt;
-  const flattenStartedAt = performance.now();
-  const sources = flattenMosaicPhotoSources(albums);
-  const flattenMs = performance.now() - flattenStartedAt;
-  const heapDelta = Math.max(0, process.memoryUsage().heapUsed - beforeHeap);
-  return {
-    photoCount: sources.length,
-    albumCount: albums.length,
-    albumsMs,
-    flattenMs,
-    heapDelta,
-  };
-}
-
 const assets = await measureAssets();
 const searchMetrics = measureSearch();
-const mosaicMetrics = measureMosaicMaterialization();
 
-console.log(`Large-library baseline (${defaultLargeLibraryVideoCount} videos / ${defaultLargeLibraryPhotoCount} photos)`);
+console.log(`Large-library baseline (${defaultLargeLibraryVideoCount} videos)`);
 console.log(`Search documents: ${searchMetrics.buildMs.toFixed(1)} ms`);
 console.log(`Search warm P50/P95: ${searchMetrics.p50Ms.toFixed(1)} / ${searchMetrics.p95Ms.toFixed(1)} ms`);
-console.log(`Mosaic albums/materialization: ${mosaicMetrics.albumsMs.toFixed(1)} / ${mosaicMetrics.flattenMs.toFixed(1)} ms`);
-console.log(`Mosaic heap delta: ${formatBytes(mosaicMetrics.heapDelta)}`);
 if (assets.available) {
   console.log("Current dist assets:");
   assets.files.forEach((file) => {

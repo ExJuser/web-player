@@ -28,7 +28,7 @@
   position: absolute;
   inset: 1px 0;
   border-radius: var(--radius-pill);
-  background: var(--color-creative-accent);
+  background: var(--color-violet-accent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-media-stage) 40%, transparent);
   content: "";
   transition: inset 120ms ease, background 120ms ease, box-shadow 120ms ease;
@@ -37,8 +37,8 @@
 .timeline-ai-anchor:hover::before,
 .timeline-ai-anchor:focus-visible::before {
   inset-block: 0;
-  background: color-mix(in srgb, var(--color-creative-accent) 70%, white);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-creative-accent) 32%, transparent);
+  background: color-mix(in srgb, var(--color-violet-accent) 70%, white);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-violet-accent) 32%, transparent);
 }
 
 .timeline-ai-anchor:focus-visible {
