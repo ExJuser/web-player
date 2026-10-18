@@ -123,7 +123,7 @@ export function createMetadataScrapeTaskQueue({
     return { task: cloneTask(task), duplicate: false };
   };
 
-  const update = (taskId, patch = {}) => {
+  const update = (taskId, patch = {}, { forcePersist = false } = {}) => {
     const index = tasks.findIndex((task) => task.id === taskId);
     if (index < 0) return null;
     const current = tasks[index];
@@ -140,7 +140,7 @@ export function createMetadataScrapeTaskQueue({
     if (terminalStates.has(nextState) && !next.finishedAt) next.finishedAt = next.updatedAt;
     if (nextState === "scraping" && !next.startedAt) next.startedAt = next.updatedAt;
     tasks[index] = next;
-    persistQueue();
+    persistQueue(forcePersist);
     return cloneTask(next);
   };
 
@@ -151,7 +151,7 @@ export function createMetadataScrapeTaskQueue({
     const state = task.state === "queued" || task.state === "scraped" || task.state === "deferred"
       ? "cancelled"
       : "cancelling";
-    return update(taskId, { state });
+    return update(taskId, { state }, { forcePersist: true });
   };
 
   const retry = (taskId) => {

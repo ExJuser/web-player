@@ -43,7 +43,7 @@ export function createMetadataScrapeService({
   const activeControllers = new Map();
   let pumpRunning = false;
 
-  const update = (taskId, patch) => queue.update(taskId, patch);
+  const update = (taskId, patch, forcePersist = false) => queue.update(taskId, patch, { forcePersist });
 
   const runScrape = async (task, controller) => {
     update(task.id, {
@@ -71,7 +71,7 @@ export function createMetadataScrapeService({
     });
     if (finished?.status !== "done") {
       const message = finished?.error || "Amane 刮削失败。";
-      update(task.id, { state: "failed", phase: "scrape", errorCode: "scrape_failed", errorMessage: message });
+      update(task.id, { state: "failed", phase: "scrape", errorCode: "scrape_failed", errorMessage: message }, true);
       return false;
     }
     update(task.id, {
@@ -81,7 +81,7 @@ export function createMetadataScrapeService({
       total: 2,
       currentLabel: "元数据已更新",
       payload: { ...(queue.get(task.id)?.payload ?? task.payload ?? {}), scrapeCompleted: true },
-    });
+    }, true);
     return true;
   };
 
@@ -113,7 +113,7 @@ export function createMetadataScrapeService({
         total: 2,
         errorCode: "organize_failed",
         errorMessage: message,
-      });
+      }, true);
       return false;
     }
 
@@ -129,7 +129,7 @@ export function createMetadataScrapeService({
         total: 2,
         errorCode: "organize_outside_library",
         errorMessage: "整理后的文件不在原媒体库内，已停止迁移。",
-      });
+      }, true);
       return false;
     }
     update(task.id, {
@@ -139,7 +139,7 @@ export function createMetadataScrapeService({
       total: 2,
       currentLabel: "已完成",
       newRelativePath,
-    });
+    }, true);
     return true;
   };
 
@@ -157,20 +157,20 @@ export function createMetadataScrapeService({
           done: 1,
           total: 2,
           currentLabel: "已刮削，等待整理",
-        });
+        }, true);
         return;
       }
       await runOrganize(task, controller);
     } catch (error) {
       if (controller.signal.aborted) {
-        update(task.id, { state: "cancelled", errorCode: "cancelled", errorMessage: "任务已取消。" });
+        update(task.id, { state: "cancelled", errorCode: "cancelled", errorMessage: "任务已取消。" }, true);
         return;
       }
       update(task.id, {
         state: "failed",
         errorCode: errorCodeOf(error),
         errorMessage: errorMessageOf(error),
-      });
+      }, true);
     } finally {
       activeControllers.delete(task.id);
       schedulePump();
@@ -251,7 +251,7 @@ export function createMetadataScrapeService({
       phase: "organize",
       currentLabel: "等待整理",
       payload: { ...(task.payload ?? {}), forceOrganize: true },
-    });
+    }, true);
     schedulePump();
     return next;
   };
