@@ -12025,52 +12025,95 @@ button {
   overscroll-behavior: contain;
 }
 
+/* 一行 = 复制区 + 可选的档案按钮。整行共用一个边框与底色，
+   悬停/复制成功的状态挂在行上，避免两个按钮各亮各的。 */
 .actor-copy-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: stretch;
   min-width: 0;
   min-height: 36px;
-  padding: 0 10px;
+  overflow: hidden;
   border: 1px solid #303743;
   border-radius: 6px;
   background: #20252d;
   color: #dce2ec;
+}
+
+.actor-copy-row-copy {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
   font: inherit;
   font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
 
-.actor-copy-row > span {
+.actor-copy-row-copy > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.actor-copy-row svg {
+.actor-copy-row-copy svg,
+.actor-copy-row-archive svg {
   flex: none;
-  opacity: 0.45;
   transition: opacity 160ms ease;
 }
 
+.actor-copy-row-copy svg {
+  opacity: 0.45;
+}
+
+.actor-copy-row-archive svg {
+  opacity: 0.8;
+}
+
+.actor-copy-row-archive {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  border: 0;
+  border-left: 1px solid #303743;
+  background: transparent;
+  color: #8e97a5;
+  cursor: pointer;
+}
+
 .actor-copy-row:hover,
-.actor-copy-row:focus-visible {
+.actor-copy-row:focus-within {
   border-color: #4bbbd4;
   background: #263743;
   color: #e9fbff;
 }
 
-.actor-copy-row:hover svg,
-.actor-copy-row:focus-visible svg {
+.actor-copy-row:hover .actor-copy-row-copy svg,
+.actor-copy-row:focus-within .actor-copy-row-copy svg,
+.actor-copy-row-archive:hover svg,
+.actor-copy-row-archive:focus-visible svg {
   opacity: 1;
 }
 
-.actor-copy-row:focus-visible {
+.actor-copy-row-archive:hover,
+.actor-copy-row-archive:focus-visible {
+  background: rgba(75, 187, 212, 0.16);
+  color: #e9fbff;
+}
+
+.actor-copy-row-copy:focus-visible,
+.actor-copy-row-archive:focus-visible {
   outline: 2px solid #69c8ff;
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
 .actor-copy-row.is-copied {
@@ -12079,7 +12122,7 @@ button {
   color: #7ff0c8;
 }
 
-.actor-copy-row.is-copied svg {
+.actor-copy-row.is-copied .actor-copy-row-copy svg {
   opacity: 1;
 }
 
@@ -16958,12 +17001,26 @@ button {
 }
 
 .app-shell.theme-light .actor-copy-row:hover,
-.app-shell.theme-light .actor-copy-row:focus-visible,
+.app-shell.theme-light .actor-copy-row:focus-within,
 :root[data-theme="light"] .actor-copy-row:hover,
-:root[data-theme="light"] .actor-copy-row:focus-visible {
+:root[data-theme="light"] .actor-copy-row:focus-within {
   border-color: #00a1d6;
   background: #eef9fc;
   color: #07394a;
+}
+
+.app-shell.theme-light .actor-copy-row-archive,
+:root[data-theme="light"] .actor-copy-row-archive {
+  border-left-color: #d7e0ea;
+  color: #64748b;
+}
+
+.app-shell.theme-light .actor-copy-row-archive:hover,
+.app-shell.theme-light .actor-copy-row-archive:focus-visible,
+:root[data-theme="light"] .actor-copy-row-archive:hover,
+:root[data-theme="light"] .actor-copy-row-archive:focus-visible {
+  background: #e2f4fa;
+  color: #075985;
 }
 
 .app-shell.theme-light .actor-copy-row.is-copied,
@@ -22488,30 +22545,6 @@ button {
   width: auto;
   min-width: 0;
   padding: 0 18px;
-}
-
-.actor-copy-archive-entry {
-  display: flex;
-  /* 左对齐到演员名单的左边缘，读起来像名单后面的一个补充入口；
-     居中会浮在弹窗中间，和上下两组左对齐内容都对不上。 */
-  justify-content: flex-start;
-  /* 弹窗是两列网格，漏了跨度会被塞进 52px 的图标列：按钮缩成小方块、
-     文字从按钮里溢出去还被左边缘裁掉（"查看"二字直接消失）。 */
-  grid-column: 1 / -1;
-  padding-top: 2px;
-}
-
-.actor-copy-archive-button {
-  width: auto;
-  min-width: 0;
-  max-width: 100%;
-  /* 演员名可能很长，窄屏下允许换行，别让 nowrap 把文字顶出弹窗；
-     高度跟着换行走，否则固定 38px 会把人换成两行的文字压出按钮外。 */
-  height: auto;
-  min-height: 38px;
-  padding: 6px 14px;
-  line-height: 1.5;
-  white-space: normal;
 }
 
 @media (max-width: 860px) {

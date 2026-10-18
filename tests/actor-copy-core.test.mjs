@@ -10,6 +10,7 @@ import {
   filterActorCopyNames,
   joinActorNamesForCopy,
   normalizeActorCopyNames,
+  resolveActorCopyArchiveIds,
   shouldShowActorCopyFilter,
 } from "../src/actorCopyCore.mjs";
 
@@ -70,6 +71,36 @@ test("筛选按归一化包含匹配，空关键词返回完整名单", () => {
   assert.deepEqual(filterActorCopyNames(names, "abc"), ["ＡＢＣ"], "全半角归一后匹配");
   assert.deepEqual(filterActorCopyNames(names, "みく"), ["阿部乃みく"]);
   assert.deepEqual(filterActorCopyNames(names, "没有这个演员"), []);
+});
+
+test("每位演员按名字对齐到自己的档案 id，未收录的只保留复制", () => {
+  const names = ["結城りの", "トニー大木", "三上悠亜"];
+  assert.deepEqual(
+    resolveActorCopyArchiveIds(names, [
+      { id: "actor:tony", name: "トニー大木" },
+      { id: "actor:yuki", name: "結城りの" },
+    ]),
+    ["actor:yuki", "actor:tony", null],
+    "档案目标顺序与名单无关，按名字对齐；没有档案的演员给 null",
+  );
+});
+
+test("档案对齐按归一化 key 匹配，同名档案只认第一个", () => {
+  assert.deepEqual(
+    resolveActorCopyArchiveIds(["ＡＢＣ", "abc"], [{ id: "actor:abc", name: "abc" }]),
+    ["actor:abc"],
+    "全半角归一后是同一个演员，名单本身也去重",
+  );
+  assert.deepEqual(
+    resolveActorCopyArchiveIds(["演员甲"], [
+      { id: "actor:first", name: " 演员甲 " },
+      { id: "actor:second", name: "演员甲" },
+    ]),
+    ["actor:first"],
+    "同名档案只认第一个，不能把用户带到另一个人的档案",
+  );
+  assert.deepEqual(resolveActorCopyArchiveIds(["演员甲"], []), [null]);
+  assert.deepEqual(resolveActorCopyArchiveIds(["演员甲"], [{ id: "", name: "演员甲" }]), [null]);
 });
 
 test("筛选框只在演员多到值得占一行时出现", () => {

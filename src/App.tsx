@@ -8286,7 +8286,7 @@ export default function App() {
   };
   /**
    * 单演员时顶栏的姓名直接进档案（这是"看片时想看 TA 还有什么"最短的路径）；
-   * 多演员时保底打开演员表弹窗，由弹窗顶部给"查看第一位"的出口。
+   * 多演员时保底打开演员表弹窗，弹窗里每一行都有进各自档案的按钮。
    *
    * 只有 names 与 actorIds 都刚好一条时才认：同名不同 id、或 profile 缺失时宁可不猜，
    * 也不要把用户带到另一个人的档案里。
@@ -8294,13 +8294,20 @@ export default function App() {
   const currentVideoSingleActorId = currentVideoActorNames.length === 1 && currentVideoResolvedActors.actorIds.length === 1
     ? currentVideoResolvedActors.actorIds[0]
     : null;
-  const currentVideoPrimaryActor = useMemo(() => {
-    for (const actorId of currentVideoResolvedActors.actorIds) {
+  /**
+   * 多演员时弹窗里每一位演员都要能进自己的档案：把解析出的 actorId 按名单顺序
+   * 折成 {id, name}，由弹窗按归一化名字对上行尾的"查看档案"按钮。
+   * 只给第一位留出口会让名单里其他演员在弹窗里完全没有可达路径。
+   */
+  const currentVideoActorArchiveTargets = useMemo(() => {
+    const seenActorIds = new Set<string>();
+    return currentVideoResolvedActors.actorIds.flatMap((actorId) => {
       const profile = actorProfiles[actorId];
-      if (profile && currentVideoActorNames.includes(profile.name)) return { id: profile.id, name: profile.name };
-    }
-    return null;
-  }, [actorProfiles, currentVideoActorNames, currentVideoResolvedActors.actorIds]);
+      if (!profile || seenActorIds.has(profile.id)) return [];
+      seenActorIds.add(profile.id);
+      return [{ id: profile.id, name: profile.name }];
+    });
+  }, [actorProfiles, currentVideoResolvedActors.actorIds]);
   const openCurrentVideoActorArchive = useCallback((actorId?: string) => {
     const targetActorId = actorId ?? currentVideoSingleActorId;
     if (targetActorId) {
@@ -9957,7 +9964,7 @@ export default function App() {
     <ActorCopyDialog
       isOpen={isActorCopyDialogOpen}
       names={currentVideoActorNames}
-      primaryActor={currentVideoPrimaryActor}
+      archiveTargets={currentVideoActorArchiveTargets}
       onOpenActorArchive={openCurrentVideoActorArchive}
       onClose={() => setIsActorCopyDialogOpen(false)}
       onCopy={copyActorNamesToClipboard}

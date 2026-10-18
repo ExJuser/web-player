@@ -5,18 +5,21 @@ import { ModalDialog } from "./ModalDialog";
 import {
   filterActorCopyNames,
   normalizeActorCopyNames,
+  resolveActorCopyArchiveIds,
   shouldShowActorCopyFilter,
   type ActorCopyMode,
 } from "./actorCopyCore.mjs";
+
+export type ActorCopyArchiveTarget = { id: string; name: string };
 
 type ActorCopyDialogProps = {
   isOpen: boolean;
   names: readonly string[];
   /**
-   * 第一位（通常是主演员）的档案入口：多演员时顶栏没有唯一的档案目标，
-   * 由弹窗补一个"查看 TA 的演员档案"出口，避免多演员影片完全没有入口。
+   * 每位演员的档案目标：名单里能对上档案的演员，行尾多一个"查看档案"按钮。
+   * 以前只给第一位一个出口，名单里其他演员在弹窗里没有任何可达路径。
    */
-  primaryActor?: { id: string; name: string } | null;
+  archiveTargets?: readonly ActorCopyArchiveTarget[];
   onOpenActorArchive?: (actorId: string) => void;
   onClose: () => void;
   /** 返回是否真的写进了剪贴板：失败时不点亮"已复制"，让用户知道还要重试。 */
@@ -32,13 +35,17 @@ type CopiedKey = "" | "lines" | "inline" | `name:${string}`;
  * 解析上限（100 位），所以名单自己滚动、超过 8 位才出现筛选框，页脚再给
  * "每行一位 / 顿号一行"两个整份复制出口。
  */
-export function ActorCopyDialog({ isOpen, names, primaryActor, onOpenActorArchive, onClose, onCopy }: ActorCopyDialogProps) {
+export function ActorCopyDialog({ isOpen, names, archiveTargets, onOpenActorArchive, onClose, onCopy }: ActorCopyDialogProps) {
   const [query, setQuery] = useState("");
   const [copiedKey, setCopiedKey] = useState<CopiedKey>("");
   const resetCopiedTimerRef = useRef<number | null>(null);
   const normalizedNames = useMemo(() => normalizeActorCopyNames(names), [names]);
   const count = normalizedNames.length;
   const filteredNames = useMemo(() => filterActorCopyNames(normalizedNames, query), [normalizedNames, query]);
+  const archiveIdByName = useMemo(() => {
+    const archiveIds = resolveActorCopyArchiveIds(normalizedNames, archiveTargets);
+    return new Map(normalizedNames.map((name, index) => [name, archiveIds[index] ?? null]));
+  }, [archiveTargets, normalizedNames]);
   const showFilter = shouldShowActorCopyFilter(count);
   const isCopiedAllLines = copiedKey === "lines";
   const isCopiedAllInline = copiedKey === "inline";
@@ -90,7 +97,7 @@ export function ActorCopyDialog({ isOpen, names, primaryActor, onOpenActorArchiv
       <div className="dialog-copy">
         <h2 id="actor-copy-dialog-title">复制演员名</h2>
         <p id="actor-copy-dialog-description">
-          共 {count} 位演员。点击姓名只复制这一位，也可以一次复制整份演员表。
+          共 {count} 位演员。点击姓名只复制这一位，行尾头像按钮打开该演员的档案，也可以一次复制整份演员表。
         </p>
       </div>
 
@@ -112,37 +119,37 @@ export function ActorCopyDialog({ isOpen, names, primaryActor, onOpenActorArchiv
       <div className="actor-copy-list" role="group" aria-label={`演员表，共 ${count} 位`}>
         {filteredNames.map((name) => {
           const isCopied = copiedKey === `name:${name}`;
+          const archiveId = archiveIdByName.get(name) ?? null;
           return (
-            <button
-              className={`actor-copy-row${isCopied ? " is-copied" : ""}`}
-              key={name}
-              type="button"
-              title={`复制演员名：${name}`}
-              onClick={() => void copyNames([name], "inline", `name:${name}`)}
-            >
-              <span>{name}</span>
-              {isCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-            </button>
+            <div className={`actor-copy-row${isCopied ? " is-copied" : ""}`} key={name}>
+              <button
+                className="actor-copy-row-copy"
+                type="button"
+                title={`复制演员名：${name}`}
+                onClick={() => void copyNames([name], "inline", `name:${name}`)}
+              >
+                <span>{name}</span>
+                {isCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+              </button>
+              {archiveId && onOpenActorArchive ? (
+                <button
+                  className="actor-copy-row-archive"
+                  type="button"
+                  title={`查看 ${name} 的演员档案`}
+                  aria-label={`查看 ${name} 的演员档案`}
+                  onClick={() => {
+                    onClose();
+                    onOpenActorArchive(archiveId);
+                  }}
+                >
+                  <UserRound size={14} aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
           );
         })}
         {!filteredNames.length ? <p className="actor-copy-empty">没有匹配的演员名。</p> : null}
       </div>
-
-      {primaryActor && onOpenActorArchive ? (
-        <div className="actor-copy-archive-entry">
-          <button
-            className="secondary-button actor-copy-archive-button"
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenActorArchive(primaryActor.id);
-            }}
-          >
-            <UserRound size={14} aria-hidden="true" />
-            查看 {primaryActor.name} 的演员档案
-          </button>
-        </div>
-      ) : null}
 
       <div className="actor-copy-actions">
         <span className="actor-copy-actions-note">

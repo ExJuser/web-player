@@ -106,3 +106,24 @@ export function filterActorCopyNames(names, query) {
 export function shouldShowActorCopyFilter(count) {
   return Number(count) >= actorCopyFilterThreshold;
 }
+
+/**
+ * 把"演员名 → 档案 id"按归一化 key 对齐到名单顺序，名单里查不到档案的给 null。
+ *
+ * 弹窗的每一行都要能直接进对应演员的档案：只给第一位留出口会让名单里其他演员
+ * 完全没有可达路径。显示名与档案名可能只差大小写/全半角/空白，所以两边都归一化。
+ *
+ * @param {readonly string[]} names
+ * @param {readonly { id: string, name: string }[]} [targets]
+ * @returns {(string | null)[]}
+ */
+export function resolveActorCopyArchiveIds(names, targets) {
+  const idsByKey = new Map();
+  for (const target of targets ?? []) {
+    const id = String(target?.id ?? "").trim();
+    const key = normalizeActorKey(target?.name);
+    if (!id || !key || idsByKey.has(key)) continue;
+    idsByKey.set(key, id);
+  }
+  return normalizeActorCopyNames(names).map((name) => idsByKey.get(normalizeActorKey(name)) ?? null);
+}

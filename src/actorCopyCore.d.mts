@@ -19,3 +19,8 @@ export function createActorCopyEntryModel(names: readonly unknown[] | null | und
 export function joinActorNamesForCopy(names: readonly unknown[] | null | undefined, mode?: ActorCopyMode): string;
 export function filterActorCopyNames(names: readonly unknown[] | null | undefined, query: string): string[];
 export function shouldShowActorCopyFilter(count: number): boolean;
+export type ActorCopyArchiveTarget = { id: string; name: string };
+export function resolveActorCopyArchiveIds(
+  names: readonly string[] | null | undefined,
+  targets?: readonly ActorCopyArchiveTarget[] | null,
+): (string | null)[];
