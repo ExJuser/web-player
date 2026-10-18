@@ -3986,16 +3986,20 @@ button {
   background: #00a1d6;
 }
 
+/* 摘要行只做卡片内的一条说明，不再套圆角边框盒子：
+   盒子边框紧贴文字、又和整块卡片的圆角/内边距叠在一起，视觉上多出一层“框中框”。 */
 .duplicate-video-summary {
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid #28505d;
-  border-radius: 6px;
-  background: #172d38;
   color: #9bb7c2;
   font-size: 0.9rem;
   line-height: 1.5;
+}
+
+.duplicate-video-summary svg {
+  flex: none;
+  color: #6f8b96;
 }
 
 .duplicate-video-summary span {
@@ -19932,12 +19936,6 @@ button {
   font-weight: 700;
 }
 
-.duplicate-video-summary {
-  border-color: #293743;
-  border-radius: 6px;
-  background: #1a2630;
-}
-
 .home-library-stats-total strong {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
@@ -19956,8 +19954,12 @@ button {
 
 .app-shell.theme-light .duplicate-video-summary,
 :root[data-theme="light"] .duplicate-video-summary {
-  border-color: #d7e0ea;
-  background: #f7f9fb;
+  color: #536b7a;
+}
+
+.app-shell.theme-light .duplicate-video-summary svg,
+:root[data-theme="light"] .duplicate-video-summary svg {
+  color: #7d95a2;
 }
 
 .photo-viewer.reader-background-black {
