@@ -144,6 +144,11 @@ export function MetadataScrapeDialog({
         {canRetry && task ? (
           <button className="primary-button" type="button" onClick={() => onRetryTask?.(task.id)}>重试</button>
         ) : null}
+        {task?.state === "done" ? (
+          <button className="primary-button" type="button" onClick={onConfirm} disabled={isPending || !providerConfigured}>
+            {isPending ? "正在提交..." : "重新刮削"}
+          </button>
+        ) : null}
         {!hasTask ? (
           <button className="primary-button" type="button" onClick={onConfirm} disabled={isPending || !providerConfigured}>
             {isPending ? "正在提交..." : isRescrape ? "重新刮削" : "开始刮削"}
