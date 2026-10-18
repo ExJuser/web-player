@@ -75,6 +75,7 @@ import { sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writ
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
 import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "./mediaProcessingTask.mjs";
+import { createMetadataScrapeTaskQueue } from "./metadataScrapeTaskQueue.mjs";
 import { claimMediaProcessingTaskOwnership } from "./mediaProcessingTaskOwnership.mjs";
 import { normalizeMediaProcessingConcurrency } from "./mediaProcessingQueuePolicy.mjs";
 import { recoverMediaProcessingTask } from "./mediaProcessingTaskRecovery.mjs";
@@ -131,6 +132,8 @@ const routePatterns = {
   setting: /^\/api\/player-data\/settings\/([^/]+)$/,
   videoVersionRelationGroup: /^\/api\/player-data\/video-version-relations\/([^/]+)$/,
   videoVersionRelationMember: /^\/api\/player-data\/video-version-relations\/([^/]+)\/members\/(.+)$/,
+  metadataTask: /^\/api\/metadata\/tasks\/([^/]+)$/,
+  metadataTaskRetry: /^\/api\/metadata\/tasks\/([^/]+)\/retry$/,
   photoAlbumProgress: /^\/api\/photo-albums\/progress\/(.+)$/,
   photoAlbumFavorite: /^\/api\/photo-albums\/favorites\/(.+)$/,
   photoAlbumCover: /^\/api\/photo-albums\/cover\/(.+)$/,
@@ -1062,6 +1065,34 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     concurrency: mediaProcessingTaskConcurrency(),
   });
   const mediaProcessingTaskApi = createMediaProcessingTaskApi(mediaProcessingTaskManager);
+  const metadataScrapeTaskQueue = createMetadataScrapeTaskQueue({
+    persist: (snapshots) => persistMetadataScrapeTaskQueue(snapshots),
+  });
+
+  // 元数据任务是网络任务，和 ffmpeg/lada 队列分开落库；写入同样串行，避免旧快照盖掉新状态。
+  let metadataScrapeTaskWriteChain = Promise.resolve();
+  function persistMetadataScrapeTaskQueue(snapshots) {
+    const queue = Array.isArray(snapshots) ? snapshots : [];
+    metadataScrapeTaskWriteChain = metadataScrapeTaskWriteChain
+      .then(() => getLocalDataStore())
+      .then((store) => store.saveMetadataScrapeTaskQueue?.(queue) ?? null)
+      .catch((error) => {
+        console.error(`[metadata-task] 任务队列落库失败：${error?.message ?? error}`);
+      });
+    return metadataScrapeTaskWriteChain;
+  }
+
+  let metadataScrapeTaskRestorePromise = null;
+  async function ensureMetadataScrapeTaskQueue() {
+    const store = await getLocalDataStore();
+    metadataScrapeTaskRestorePromise ??= Promise.resolve().then(() => {
+      const snapshots = store.loadMetadataScrapeTaskQueue?.() ?? [];
+      metadataScrapeTaskQueue.restore(snapshots);
+      return snapshots;
+    });
+    await metadataScrapeTaskRestorePromise;
+    return metadataScrapeTaskQueue;
+  }
 
   // 任务快照落库是"串行 + 后台"的：调用方（进度回调）不能因为磁盘慢而卡住，
   // 但写入顺序必须保持——否则迟到的旧队列会盖掉新状态。
@@ -2177,6 +2208,38 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         }
         const payload = await parseJsonBody(request);
         await streamCreateCompatibleMedia(await loadAppConfig(), payload, request, response);
+        return;
+      }
+
+      if (url.pathname === "/api/metadata/tasks" && request.method === "GET") {
+        const queue = await ensureMetadataScrapeTaskQueue();
+        sendJson(response, 200, { tasks: queue.list(), task: queue.latest() });
+        return;
+      }
+
+      const metadataTaskRetryMatch = url.pathname.match(routePatterns.metadataTaskRetry);
+      if (metadataTaskRetryMatch && request.method === "POST") {
+        const queue = await ensureMetadataScrapeTaskQueue();
+        const taskId = decodeURIComponent(metadataTaskRetryMatch[1]);
+        const retried = queue.retry(taskId);
+        if (!retried) {
+          sendJson(response, 404, { error: "元数据任务不存在。" });
+          return;
+        }
+        sendJson(response, 202, { task: retried.task, duplicate: retried.duplicate });
+        return;
+      }
+
+      const metadataTaskMatch = url.pathname.match(routePatterns.metadataTask);
+      if (metadataTaskMatch && request.method === "DELETE") {
+        const queue = await ensureMetadataScrapeTaskQueue();
+        const taskId = decodeURIComponent(metadataTaskMatch[1]);
+        const cancelled = queue.cancel(taskId);
+        if (!cancelled) {
+          sendJson(response, 404, { error: "元数据任务不存在。" });
+          return;
+        }
+        sendJson(response, 200, cancelled);
         return;
       }
 

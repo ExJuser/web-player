@@ -1090,6 +1090,58 @@ test("整条任务队列可落库读回，排队中的任务身份与顺序都�
   }
 });
 
+test("元数据刮削任务按影片落库，未完成状态与旧路径都能读回", async () => {
+  const context = await createTempStore();
+  try {
+    await context.store.initialize();
+    context.store.saveMetadataScrapeTaskQueue([
+      {
+        id: "meta-1",
+        provider: "amane",
+        state: "scraping",
+        phase: "scrape",
+        rootId: "root-1",
+        relativePath: "待整理/ABC-123.mp4",
+        videoId: "root-1|待整理/ABC-123.mp4|100|1",
+        createdAt: 100,
+        updatedAt: 200,
+      },
+      {
+        id: "meta-2",
+        provider: "amane",
+        state: "deferred",
+        phase: "organize",
+        rootId: "root-1",
+        relativePath: "演员/XYZ-999/XYZ-999.mp4",
+        videoId: "root-1|演员/XYZ-999/XYZ-999.mp4|100|2",
+        createdAt: 300,
+        updatedAt: 400,
+      },
+    ]);
+
+    assert.deepEqual(
+      context.store.loadMetadataScrapeTaskQueue().map((snapshot) => `${snapshot.id}:${snapshot.state}`),
+      ["meta-1:scraping", "meta-2:deferred"],
+    );
+    assert.deepEqual(
+      context.store.loadUnfinishedMetadataScrapeTaskSnapshots().map((snapshot) => snapshot.id),
+      ["meta-1", "meta-2"],
+    );
+    assert.equal(context.store.loadMetadataScrapeTaskSnapshot("meta-1").relativePath, "待整理/ABC-123.mp4");
+
+    context.store.saveMetadataScrapeTaskQueue([
+      { ...context.store.loadMetadataScrapeTaskSnapshot("meta-1"), state: "done", updatedAt: 500, finishedAt: 500 },
+    ]);
+    assert.deepEqual(
+      context.store.loadUnfinishedMetadataScrapeTaskSnapshots().map((snapshot) => snapshot.id),
+      ["meta-2"],
+    );
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
 // 审计文档 S-12：每次全量重扫都会插一行 media_scan_runs，目录/条目表都有按 run 的清理，
 // 只有这张表没有——不设上限就会随使用时间一直长。
 test("media scan runs keep only the most recent history", async () => {

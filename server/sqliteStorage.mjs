@@ -21,6 +21,7 @@ export const photoAlbumScanCacheVersion = PHOTO_ALBUM_SCAN_CACHE_VERSION;
 // 影片处理任务快照保留条数：既要够看清"上一次为什么失败/什么时候跑完"，
 // 又要装得下还没跑的等待队列（几十个排队任务是正常用法，按 20 条修剪会把它们删掉）。
 const mediaProcessingTaskHistoryLimit = 200;
+const metadataScrapeTaskHistoryLimit = 200;
 // 扫描记录同样只保留最近若干次：状态查询只取最新一条，历史行只用于"上一次扫成什么样"。
 const mediaScanRunHistoryLimit = 50;
 
@@ -148,6 +149,38 @@ function mediaProcessingTaskValues(snapshot) {
   ];
 }
 
+const metadataScrapeTaskUpsertSql = `
+  INSERT INTO metadata_scrape_tasks
+    (task_id, provider, state, phase, root_id, relative_path, video_id, snapshot_json, created_at, updated_at, finished_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(task_id) DO UPDATE SET
+    provider = excluded.provider,
+    state = excluded.state,
+    phase = excluded.phase,
+    root_id = excluded.root_id,
+    relative_path = excluded.relative_path,
+    video_id = excluded.video_id,
+    snapshot_json = excluded.snapshot_json,
+    updated_at = excluded.updated_at,
+    finished_at = excluded.finished_at
+`;
+
+function metadataScrapeTaskValues(snapshot) {
+  return [
+    String(snapshot?.id ?? "").trim(),
+    String(snapshot?.provider ?? ""),
+    String(snapshot?.state ?? ""),
+    String(snapshot?.phase ?? ""),
+    String(snapshot?.rootId ?? ""),
+    String(snapshot?.relativePath ?? ""),
+    String(snapshot?.videoId ?? ""),
+    stringifyJson(snapshot),
+    Number(snapshot?.createdAt) || now(),
+    Number(snapshot?.updatedAt) || now(),
+    Number(snapshot?.finishedAt) || null,
+  ];
+}
+
 /** 高能片段写库前的字段收敛：单库整段替换与单片替换共用同一份校验。 */
 function readHighlightInsertValues(highlight, updatedAt) {
   const startTime = Number(highlight?.startTime);
@@ -268,6 +301,14 @@ export const databaseCacheGroupDefinitions = [
     updatedAtColumn: "updated_at",
     clearable: true,
     note: "马赛克修复 / 剪辑拼接 / 高能识别的任务队列与历史快照（等待中、在跑与最近的结束记录）：清除后正在跑的任务不会中断，但排队中的任务会连身份一起丢掉、刷新页面也看不到进度与失败原因。",
+  },
+  {
+    id: "db-metadata-scrape-tasks",
+    label: "元数据刮削任务记录",
+    tables: ["metadata_scrape_tasks"],
+    updatedAtColumn: "updated_at",
+    clearable: true,
+    note: "按影片的刮削 / 整理 / 迁移任务与历史快照：清除后正在跑的任务不会中断，但排队中的任务会丢失，刷新页面也看不到进度、失败原因和待整理状态。",
   },
   {
     id: "db-media-root-scan",
@@ -724,6 +765,26 @@ export class LocalDataSqliteStore {
 
       CREATE INDEX IF NOT EXISTS media_processing_tasks_updated_at_idx
       ON media_processing_tasks(updated_at DESC);
+
+      -- 按影片的元数据刮削任务（刮削 / 整理 / 迁移）。
+      -- 与影片处理任务分开：刮削是网络任务，不该占 ffmpeg/lada 的 CPU/GPU 队列，
+      -- 也不该因为一次几小时的重任务把刮削永久排在后面。
+      CREATE TABLE IF NOT EXISTS metadata_scrape_tasks (
+        task_id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL,
+        state TEXT NOT NULL,
+        phase TEXT NOT NULL,
+        root_id TEXT NOT NULL,
+        relative_path TEXT NOT NULL,
+        video_id TEXT NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        finished_at INTEGER
+      );
+
+      CREATE INDEX IF NOT EXISTS metadata_scrape_tasks_updated_at_idx
+      ON metadata_scrape_tasks(updated_at DESC);
 
       CREATE TABLE IF NOT EXISTS cache_entries (
         kind TEXT NOT NULL,
@@ -2269,6 +2330,56 @@ export class LocalDataSqliteStore {
     return allRows(this.db.prepare("SELECT snapshot_json FROM media_processing_tasks WHERE state IN ('queued', 'running', 'cancelling') ORDER BY started_at ASC"))
       .map((row) => parseJson(row.snapshot_json, null))
       .filter(Boolean);
+  }
+
+  saveMetadataScrapeTaskQueue(snapshots) {
+    const rows = Array.isArray(snapshots) ? snapshots.filter((snapshot) => String(snapshot?.id ?? "").trim()) : [];
+    if (!rows.length) return [];
+    this.transaction(() => {
+      const save = this.db.prepare(metadataScrapeTaskUpsertSql);
+      for (const snapshot of rows) save.run(...metadataScrapeTaskValues(snapshot));
+      this.pruneMetadataScrapeTasks();
+    });
+    return rows;
+  }
+
+  pruneMetadataScrapeTasks() {
+    return this.db
+      .prepare(`
+        DELETE FROM metadata_scrape_tasks
+        WHERE task_id NOT IN (
+          SELECT task_id FROM metadata_scrape_tasks ORDER BY updated_at DESC LIMIT ?
+        )
+      `)
+      .run(metadataScrapeTaskHistoryLimit);
+  }
+
+  loadMetadataScrapeTaskQueue() {
+    const rows = allRows(this.db.prepare(
+      "SELECT snapshot_json FROM metadata_scrape_tasks ORDER BY created_at ASC, updated_at ASC",
+    ));
+    const byId = new Map();
+    for (const row of rows) {
+      const snapshot = parseJson(row.snapshot_json, null);
+      if (!snapshot?.id) continue;
+      byId.set(snapshot.id, snapshot);
+    }
+    return [...byId.values()].sort((a, b) => (Number(a?.createdAt) || 0) - (Number(b?.createdAt) || 0));
+  }
+
+  loadUnfinishedMetadataScrapeTaskSnapshots() {
+    return allRows(this.db.prepare(
+      "SELECT snapshot_json FROM metadata_scrape_tasks WHERE state NOT IN ('done', 'failed', 'cancelled', 'interrupted') ORDER BY created_at ASC",
+    ))
+      .map((row) => parseJson(row.snapshot_json, null))
+      .filter(Boolean);
+  }
+
+  loadMetadataScrapeTaskSnapshot(taskId = "") {
+    const row = taskId
+      ? this.db.prepare("SELECT snapshot_json FROM metadata_scrape_tasks WHERE task_id = ?").get(taskId)
+      : this.db.prepare("SELECT snapshot_json FROM metadata_scrape_tasks ORDER BY updated_at DESC LIMIT 1").get();
+    return row ? parseJson(row.snapshot_json, null) : null;
   }
 
   loadMediaScanDirectoryCache(rootId) {

@@ -170,6 +170,17 @@ test("unknown api routes return 404", async () => {
   assert.equal(status, 404);
 });
 
+test("metadata scrape task routes expose the queue and 404 missing tasks", async () => {
+  const list = await requestJson(fixture.middleware, { url: "/api/metadata/tasks" });
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.payload?.tasks, []);
+  assert.equal(list.payload?.task, null);
+
+  const missing = await requestJson(fixture.middleware, { method: "DELETE", url: "/api/metadata/tasks/not-exist" });
+  assert.equal(missing.status, 404);
+  assert.match(missing.payload?.error ?? "", /不存在/u);
+});
+
 test("rejects cross-site requests before dispatch", async () => {
   const { status, payload } = await requestWithHeaders(fixture.middleware, {
     url: "/api/player-data/global",
