@@ -150,36 +150,6 @@ export function sortLibraryVideos(
   );
 }
 
-export type LibraryPagination = {
-  items: VideoItem[];
-  page: number;
-  pageCount: number;
-  startIndex: number;
-  endIndex: number;
-  total: number;
-};
-
-export function paginateLibraryVideos(
-  videos: readonly VideoItem[],
-  page: number,
-  pageSize: number,
-): LibraryPagination {
-  const safePageSize = Math.max(1, Math.trunc(pageSize) || 1);
-  const total = videos.length;
-  const pageCount = Math.max(1, Math.ceil(total / safePageSize));
-  const safePage = Math.min(Math.max(1, Math.trunc(page) || 1), pageCount);
-  const startIndex = total ? (safePage - 1) * safePageSize : 0;
-  const items = videos.slice(startIndex, startIndex + safePageSize);
-  return {
-    items: [...items],
-    page: safePage,
-    pageCount,
-    startIndex,
-    endIndex: startIndex + items.length,
-    total,
-  };
-}
-
 const optionCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
 
 function sortOptions<T extends { count?: number; label: string }>(options: T[]) {

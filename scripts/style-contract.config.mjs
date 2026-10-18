@@ -61,7 +61,7 @@ export const styleModules = [
       ".library-grid",
       ".library-card",
       ".library-empty",
-      ".library-pagination",
+      ".library-load-more",
       ".library-detail",
       ".home-library-stats-browse",
     ],

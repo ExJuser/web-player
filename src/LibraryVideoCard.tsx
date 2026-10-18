@@ -1,5 +1,5 @@
 import { AlertTriangle, Film, Heart, Info, Play, RefreshCw, Star } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
 
 import { getLibraryScrapeState } from "./libraryBrowse";
 import { baseNameWithoutExtension } from "./mediaPathUtils";
@@ -15,6 +15,8 @@ type LibraryVideoCardProps = {
   card: HomeVideoCard;
   isFavorite: boolean;
   metadataTaskBadge?: MetadataTaskBadge;
+  /** 片库滚动容器：缩略图按它提前 700px 预取，而不是等卡片已经露出来才加载。 */
+  scrollRoot?: RefObject<HTMLElement | null>;
   onOpen: (video: VideoItem) => void;
   onOpenDetail: (video: VideoItem) => void;
   onToggleFavorite: (video: VideoItem) => void;
@@ -25,23 +27,47 @@ export const LibraryVideoCard = memo(function LibraryVideoCard({
   card,
   isFavorite,
   metadataTaskBadge,
+  scrollRoot,
   onOpen,
   onOpenDetail,
   onToggleFavorite,
   onThumbnailError,
 }: LibraryVideoCardProps) {
   const { video } = card;
-  const thumbnail = useVideoThumbnail(video);
+  const mediaRef = useRef<HTMLSpanElement | null>(null);
+  const [isMediaNear, setIsMediaNear] = useState(false);
+  const thumbnail = useVideoThumbnail(video, { enabled: isMediaNear });
   const [isPosterFailed, setIsPosterFailed] = useState(false);
 
   useEffect(() => {
     setIsPosterFailed(false);
   }, [video.id, video.posterUrl]);
 
+  // 无限加载会把已加载但还在屏外的卡片留在 DOM 里。只有靠近视口才登记缩略图需求，
+  // 否则滚几屏就会把几百张图一次性塞进后台队列。
+  useEffect(() => {
+    if (isMediaNear) return;
+    const element = mediaRef.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setIsMediaNear(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      setIsMediaNear(true);
+      observer.disconnect();
+    }, { root: scrollRoot?.current ?? null, rootMargin: "700px 0px" });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [isMediaNear, scrollRoot]);
+
   const posterUrl = isPosterFailed ? "" : video.posterUrl ?? "";
   const thumbnailUrl = thumbnail.url ?? video.thumbnailUrl ?? "";
   const imageUrl = posterUrl || thumbnailUrl;
   const isThumbnailFailed = !imageUrl && thumbnail.status === "failed";
+  const isMediaPending = isMediaNear && !imageUrl
+    && (thumbnail.status === "idle" || thumbnail.status === "loading");
   const fileName = baseNameWithoutExtension(video.name);
   const avid = extractFilenameAvid(video.name);
   const actorLabel = (card.actorTags ?? []).slice(0, 2).join(" / ");
@@ -69,8 +95,10 @@ export const LibraryVideoCard = memo(function LibraryVideoCard({
         onClick={() => onOpen(video)}
         aria-label={`播放《${fileName}》`}
       >
-        <span className={`library-card-media${imageUrl ? " has-image" : ""}`}>
-          {imageUrl ? (
+        <span className={`library-card-media${imageUrl && isMediaNear ? " has-image" : ""}`} ref={mediaRef}>
+          {!isMediaNear || isMediaPending ? (
+            <span className="library-card-media-pending" aria-hidden="true" />
+          ) : imageUrl ? (
             <img
               src={imageUrl}
               alt=""

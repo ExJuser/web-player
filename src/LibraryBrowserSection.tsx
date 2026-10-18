@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowDownUp, ChevronDown, Heart, LibraryBig, Loader2, Search, Tags, UserRound, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ControlSelect } from "./ControlSelect";
 import type { LibraryActorFilter, LibraryRatingFilter, LibraryScrapeFilter, LibraryWatchFilter } from "./libraryBrowse";
@@ -8,8 +8,7 @@ import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { MetadataTaskBadge } from "./metadataScrapeClient";
 import { playlistSortOptions } from "./playerConstants";
 import type { HomeVideoCard, VideoItem } from "./playerTypes";
-import { PlaylistPagination } from "./PlaylistPagination";
-import { libraryPageSizeOptions, type LibraryBrowseController } from "./useLibraryBrowseController";
+import type { LibraryBrowseController } from "./useLibraryBrowseController";
 
 type LibraryBrowserSectionProps = {
   controller: LibraryBrowseController;
@@ -48,8 +47,6 @@ const ratingFilterOptions: Array<{ value: LibraryRatingFilter; label: string }> 
   { value: "atLeast4", label: "≥ 4 分" },
   { value: "atLeast5", label: "≥ 5 分" },
 ];
-
-const pageSizeOptions = libraryPageSizeOptions.map((size) => ({ value: size, label: `${size}/页` }));
 
 // 片库按文件时间排序时叫"最近添加"更贴近浏览语义；底层仍是播放列表的 modified 口径。
 const librarySortOptions = playlistSortOptions.map((option) =>
@@ -124,11 +121,26 @@ export function LibraryBrowserSection({
 }: LibraryBrowserSectionProps) {
   const [tagQuery, setTagQuery] = useState("");
   const [actorQuery, setActorQuery] = useState("");
-  const [pageInput, setPageInput] = useState(String(controller.page));
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
+  // 筛选 / 搜索 / 排序变化后回到顶部：无限加载保留的是"已经滚了多远"，
+  // 换了结果集还停在半腰会让人以为列表没变。
   useEffect(() => {
-    setPageInput(String(controller.page));
-  }, [controller.page]);
+    scrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [controller.filters, controller.searchQuery, controller.sortMode, controller.isSortReversed]);
+
+  // 滚到底附近自动补一批；按钮仍然保留，键盘和 IntersectionObserver 不可用时都能继续。
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    const root = scrollRef.current;
+    if (!sentinel || !root || !controller.hasMore || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) controller.loadMore();
+    }, { root, rootMargin: "600px 0px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [controller.hasMore, controller.loadMore, controller.loadedCount]);
 
   const cards = useMemo(
     () => controller.videos.map((video) => createCard(video)),
@@ -168,12 +180,6 @@ export function LibraryBrowserSection({
   const countLabel = hasAnyFilter
     ? `筛选后 ${controller.filteredCount.toLocaleString("zh-CN")} / 全库 ${controller.totalCount.toLocaleString("zh-CN")} 部`
     : `全库 ${controller.totalCount.toLocaleString("zh-CN")} 部`;
-
-  const commitPageInput = () => {
-    const parsed = Number.parseInt(pageInput, 10);
-    if (Number.isFinite(parsed)) controller.setPage(parsed);
-    else setPageInput(String(controller.page));
-  };
 
   const clearSelectedTags = () => {
     controller.filters.tags.forEach((tag) => controller.removeTag(tag.key));
@@ -407,22 +413,41 @@ export function LibraryBrowserSection({
         </div>
       ) : null}
 
-      <div className="library-scroll custom-scrollbar">
+      <div className="library-scroll custom-scrollbar" ref={scrollRef}>
         {cards.length ? (
-          <div className="library-grid">
-            {cards.map((card) => (
-              <LibraryVideoCard
-                card={card}
-                isFavorite={favoriteVideoIds.has(card.video.id)}
-                key={card.video.id}
-                metadataTaskBadge={metadataTaskBadgeByVideoId.get(card.video.id)}
-                onOpen={onOpenVideo}
-                onOpenDetail={onOpenDetail}
-                onThumbnailError={onThumbnailError}
-                onToggleFavorite={onToggleFavorite}
-              />
-            ))}
-          </div>
+          <>
+            <div className="library-grid">
+              {cards.map((card) => (
+                <LibraryVideoCard
+                  card={card}
+                  isFavorite={favoriteVideoIds.has(card.video.id)}
+                  key={card.video.id}
+                  metadataTaskBadge={metadataTaskBadgeByVideoId.get(card.video.id)}
+                  onOpen={onOpenVideo}
+                  onOpenDetail={onOpenDetail}
+                  onThumbnailError={onThumbnailError}
+                  onToggleFavorite={onToggleFavorite}
+                  scrollRoot={scrollRef}
+                />
+              ))}
+            </div>
+            {controller.filteredCount > controller.batchSize ? (
+              <div className="library-load-more" ref={sentinelRef} aria-live="polite">
+                {controller.hasMore ? (
+                  <button className="secondary-button" type="button" onClick={controller.loadMore}>
+                    加载更多
+                  </button>
+                ) : (
+                  <span>已全部加载</span>
+                )}
+                <small>
+                  {controller.hasMore
+                    ? `已加载 ${controller.loadedCount.toLocaleString("zh-CN")} / ${controller.filteredCount.toLocaleString("zh-CN")} 部`
+                    : `共 ${controller.filteredCount.toLocaleString("zh-CN")} 部`}
+                </small>
+              </div>
+            ) : null}
+          </>
         ) : (
           <LibraryEmptyState
             hasAnyFilter={hasAnyFilter}
@@ -436,23 +461,6 @@ export function LibraryBrowserSection({
           />
         )}
       </div>
-
-      <PlaylistPagination
-        ariaLabel="片库分页"
-        className="library-pagination"
-        endLabel={controller.endIndex}
-        onCommitPageInput={commitPageInput}
-        onPageInputChange={setPageInput}
-        onPageSizeChange={controller.setPageSize}
-        onRequestPage={controller.setPage}
-        page={controller.page}
-        pageCount={controller.pageCount}
-        pageInput={pageInput}
-        pageSize={controller.pageSize}
-        pageSizeOptions={pageSizeOptions}
-        startLabel={controller.filteredCount ? controller.startIndex + 1 : 0}
-        total={controller.filteredCount}
-      />
     </section>
   );
 }

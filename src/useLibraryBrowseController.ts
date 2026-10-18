@@ -6,7 +6,6 @@ import {
   createLibraryTagOptions,
   filterLibraryVideos,
   getActiveLibraryFilterCount,
-  paginateLibraryVideos,
   sortLibraryVideos,
   type LibraryActorFilter,
   type LibraryFilterState,
@@ -26,8 +25,8 @@ import type {
 } from "./playerTypes";
 
 export const defaultLibrarySortMode: PlaylistSortMode = "modified";
-export const defaultLibraryPageSize = 30;
-export const libraryPageSizeOptions = [30, 50, 100] as const;
+/** 无限加载每批 42 部：桌面约 6 行 × 7 列，滚到底自动补一批。 */
+export const libraryBatchSize = 42;
 
 type UseLibraryBrowseControllerOptions = {
   /** 片库视图是否可见：不可见时不做 2 万部级别的筛选/排序，切回来再算。 */
@@ -68,14 +67,15 @@ export function useLibraryBrowseController({
   const [sortMode, setSortMode] = useState<PlaylistSortMode>(defaultLibrarySortMode);
   const [isSortReversed, setIsSortReversed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<number>(defaultLibraryPageSize);
+  const [visibleCount, setVisibleCount] = useState(libraryBatchSize);
   const [detailVideoId, setDetailVideoId] = useState<string | null>(null);
+
+  const resetVisibleCount = useCallback(() => setVisibleCount(libraryBatchSize), []);
 
   const updateFilters = useCallback((updater: (current: LibraryFilterState) => LibraryFilterState) => {
     setFilters(updater);
-    setPage(1);
-  }, []);
+    resetVisibleCount();
+  }, [resetVisibleCount]);
 
   const tagOptions = useMemo(
     () => (isActive ? createLibraryTagOptions(videos, tagsByVideoId) : []),
@@ -112,10 +112,14 @@ export function useLibraryBrowseController({
     () => sortLibraryVideos(matchedVideos, sortMode, isSortReversed, sortContext),
     [isSortReversed, matchedVideos, sortContext, sortMode],
   );
-  const pagination = useMemo(
-    () => paginateLibraryVideos(sortedVideos, page, pageSize),
-    [page, pageSize, sortedVideos],
+  const visibleVideos = useMemo(
+    () => sortedVideos.slice(0, visibleCount),
+    [sortedVideos, visibleCount],
   );
+  const hasMore = visibleVideos.length < sortedVideos.length;
+  const loadMore = useCallback(() => {
+    setVisibleCount((count) => Math.min(count + libraryBatchSize, sortedVideos.length));
+  }, [sortedVideos.length]);
 
   const isSearchPending = isActive && Boolean(searchQuery.trim())
     && (deferredSearchQuery !== searchQuery || search.isPending);
@@ -164,28 +168,23 @@ export function useLibraryBrowseController({
   const clearFilters = useCallback(() => {
     setFilters(createDefaultLibraryFilters());
     setSearchQuery("");
-    setPage(1);
-  }, []);
+    resetVisibleCount();
+  }, [resetVisibleCount]);
 
   const updateSearchQuery = useCallback((query: string) => {
     setSearchQuery(query);
-    setPage(1);
-  }, []);
+    resetVisibleCount();
+  }, [resetVisibleCount]);
 
   const updateSortMode = useCallback((mode: PlaylistSortMode) => {
     setSortMode(mode);
-    setPage(1);
-  }, []);
+    resetVisibleCount();
+  }, [resetVisibleCount]);
 
   const toggleSortReversed = useCallback(() => {
     setIsSortReversed((reversed) => !reversed);
-    setPage(1);
-  }, []);
-
-  const updatePageSize = useCallback((size: number) => {
-    setPageSize(size);
-    setPage(1);
-  }, []);
+    resetVisibleCount();
+  }, [resetVisibleCount]);
 
   const detailVideo = useMemo(
     () => (detailVideoId ? videos.find((video) => video.id === detailVideoId) ?? null : null),
@@ -207,14 +206,12 @@ export function useLibraryBrowseController({
     searchQuery,
     isSearchPending,
     activeFilterCount,
-    page: pagination.page,
-    pageSize,
-    pageCount: pagination.pageCount,
-    startIndex: pagination.startIndex,
-    endIndex: pagination.endIndex,
+    batchSize: libraryBatchSize,
     totalCount: isActive ? videos.length : 0,
-    filteredCount: pagination.total,
-    videos: pagination.items,
+    filteredCount: sortedVideos.length,
+    loadedCount: visibleVideos.length,
+    hasMore,
+    videos: visibleVideos,
     tagOptions,
     actorOptions,
     detailVideo,
@@ -230,8 +227,7 @@ export function useLibraryBrowseController({
     setSearchQuery: updateSearchQuery,
     setSortMode: updateSortMode,
     toggleSortReversed,
-    setPage,
-    setPageSize: updatePageSize,
+    loadMore,
     openDetail,
     closeDetail,
   };

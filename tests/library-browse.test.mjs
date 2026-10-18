@@ -167,20 +167,6 @@ test("排序复用播放列表口径：文件名、修改时间与发行日期",
   );
 });
 
-test("分页夹住页码并给出起止序号", () => {
-  const page = browse.paginateLibraryVideos(videos, 2, 2);
-  assert.deepEqual(page.items.map((video) => video.id), ["c"]);
-  assert.equal(page.page, 2);
-  assert.equal(page.pageCount, 2);
-  assert.equal(page.startIndex, 2);
-  assert.equal(page.endIndex, 3);
-  assert.equal(page.total, 3);
-
-  const clamped = browse.paginateLibraryVideos(videos, 99, 2);
-  assert.equal(clamped.page, 2);
-  assert.equal(browse.paginateLibraryVideos([], 5, 30).page, 1);
-});
-
 test("清除筛选按钮按维度计数", () => {
   assert.equal(browse.getActiveLibraryFilterCount(baseFilters), 0);
   assert.equal(
