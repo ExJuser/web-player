@@ -70,6 +70,37 @@ function isSameIdentity(previous: readonly unknown[], next: readonly unknown[]) 
   return previous.every((value, index) => value === next[index]);
 }
 
+export type ActorProfileVital = {
+  key: "height" | "bust" | "cup" | "waist" | "hip" | "birthday" | "birthplace";
+  label: string;
+  value: string;
+};
+
+/**
+ * 演员档案是否进入"可浏览"列表。
+ *
+ * 只在 Amane 明确给出 `male` 时隐藏；性别未知（没同步到资料 / Amane 没收录）一律保留，
+ * 否则一次同步失败就会把整个演员视图清空。
+ */
+export function isActorBrowsable(profile: Pick<ActorProfile, "gender">) {
+  return profile.gender !== "male";
+}
+
+/** 演员档案页展示的身高/三围等；没有的字段不占位。 */
+export function buildActorProfileVitals(
+  profile: Pick<ActorProfile, "height" | "bust" | "waist" | "hip" | "cup" | "birthday" | "birthplace">,
+): ActorProfileVital[] {
+  const vitals: ActorProfileVital[] = [];
+  if (profile.height) vitals.push({ key: "height", label: "身高", value: `${profile.height} cm` });
+  if (profile.bust) vitals.push({ key: "bust", label: "胸围", value: `${profile.bust} cm` });
+  if (profile.cup) vitals.push({ key: "cup", label: "罩杯", value: profile.cup });
+  if (profile.waist) vitals.push({ key: "waist", label: "腰围", value: `${profile.waist} cm` });
+  if (profile.hip) vitals.push({ key: "hip", label: "臀围", value: `${profile.hip} cm` });
+  if (profile.birthday) vitals.push({ key: "birthday", label: "生日", value: profile.birthday });
+  if (profile.birthplace) vitals.push({ key: "birthplace", label: "出生地", value: profile.birthplace });
+  return vitals;
+}
+
 export type ActorVideoEntry = {
   video: VideoItem;
   source: ActorSource;

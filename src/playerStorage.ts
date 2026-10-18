@@ -73,6 +73,7 @@ import {
   playerDataStoreVersion
 } from "./playerConstants";
 import { fnv1aBase36 } from "../shared/hashUtils.mjs";
+import { normalizeActorProfileMetadata } from "../shared/actorProfileMetadata.mjs";
 import { createThumbnailCacheId } from "../shared/thumbnailCacheContract.mjs";
 import { hashString, sanitizeLibraryName } from "./playerLibraryUtils";
 import { createWatchActivityKey, isValidWatchActivityDate } from "./watchActivityInsights";
@@ -181,7 +182,13 @@ export function parseActorProfiles(source: unknown): ActorProfileStore {
       : [];
     const nameKey = normalizeActorKey(name);
     if (nameKey && !aliases.some((alias) => alias.key === nameKey)) aliases.push({ key: nameKey, label: name });
-    profiles[id] = { id, name, aliases, updatedAt: Number(profile.updatedAt) || 0 };
+    profiles[id] = {
+      id,
+      name,
+      aliases,
+      updatedAt: Number(profile.updatedAt) || 0,
+      ...normalizeActorProfileMetadata(profile),
+    };
   }
   return profiles;
 }

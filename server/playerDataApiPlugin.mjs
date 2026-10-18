@@ -77,6 +77,7 @@ import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
 import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "./mediaProcessingTask.mjs";
 import { createMetadataScrapeTaskQueue } from "./metadataScrapeTaskQueue.mjs";
 import { createAmaneClient } from "./amaneClient.mjs";
+import { createAmaneActorDirectoryLoader } from "./amaneActorDirectory.mjs";
 import { createMetadataScrapeService } from "./metadataScrapeService.mjs";
 import { backupVideoSidecars } from "./metadataScrapeBackup.mjs";
 import { claimMediaProcessingTaskOwnership } from "./mediaProcessingTaskOwnership.mjs";
@@ -1121,6 +1122,10 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   }
   const metadataScrapeService = amaneClient
     ? createMetadataScrapeService({ queue: metadataScrapeTaskQueue, client: amaneClient })
+    : null;
+  // 演员目录与刮削任务共用同一个 Amane 客户端；未配置时由路由直接回 409。
+  const amaneActorDirectory = amaneClient
+    ? createAmaneActorDirectoryLoader({ client: amaneClient })
     : null;
 
   async function getMetadataScrapeService() {
@@ -2255,6 +2260,35 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           configured: Boolean(metadataScrapeService),
           baseUrl: amaneBaseUrl || "",
         });
+        return;
+      }
+
+      if (url.pathname === "/api/metadata/actors" && request.method === "GET") {
+        if (!amaneActorDirectory) {
+          sendJson(response, 409, {
+            error: "尚未配置 Amane 刮削服务。",
+            code: "METADATA_PROVIDER_NOT_CONFIGURED",
+          });
+          return;
+        }
+        try {
+          const directory = await amaneActorDirectory.load({
+            force: url.searchParams.get("refresh") === "1",
+          });
+          sendJson(response, 200, {
+            configured: true,
+            baseUrl: amaneBaseUrl || "",
+            fetchedAt: directory.fetchedAt,
+            stale: directory.stale,
+            warning: directory.warning || "",
+            items: directory.items,
+          });
+        } catch (error) {
+          sendJson(response, 502, {
+            error: `读取 Amane 演员资料失败：${error instanceof Error ? error.message : String(error)}`,
+            code: "AMANE_ACTOR_DIRECTORY_FAILED",
+          });
+        }
         return;
       }
 

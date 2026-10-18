@@ -79,6 +79,7 @@ import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { useObjectUrlStore } from "./useObjectUrlStore";
 import { MetadataScrapeDialog } from "./MetadataScrapeDialog";
 import { useMetadataScrapeController } from "./useMetadataScrapeController";
+import { useActorProfileSync } from "./useActorProfileSync";
 import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
 import { shouldRunShortcutAction } from "./shortcutActionPolicy";
@@ -202,6 +203,7 @@ import {
   buildActorInsights,
   createActorAliasIndex,
   createVideoActorMetadataResolver,
+  isActorBrowsable,
   reconcileActorProfiles,
   resolveVideoActors,
   type VideoActorMetadata,
@@ -2210,6 +2212,15 @@ export default function App() {
       return false;
     });
   }, [actorProfilesRef, actorTagDefinitionsRef, saveCurrentPlayerDataStore, videoActorOverridesRef]);
+  const actorProfileSync = useActorProfileSync({
+    enabled: hasInitialMediaLoadSettled,
+    profilesRef: actorProfilesRef,
+    onProfilesMerged: (nextProfiles) => persistActorState(
+      nextProfiles,
+      actorTagDefinitionsRef.current,
+      videoActorOverridesRef.current,
+    ),
+  });
   const addTagEditorActorTags = useCallback((tags: string[], force = false) => {
     if (!tagEditorVideo) return;
     const actorTags = force
@@ -2949,13 +2960,28 @@ export default function App() {
     progressStore,
   }), [actorProfiles, actorTagDefinitions, libraryVideos, progressStore, videoActorOverrides, videoStatsRevision, videoTags, visibleVideoTags, watchActivityRevision]);
   /**
+   * 演员视图与首页演员榜只浏览"非男性"档案；性别未知的保留。
+   * 打开男演员的直达路由仍按完整 `actorInsights` 放行，详情页会说明已从列表过滤。
+   */
+  const browsableActorInsights = useMemo(
+    () => actorInsights.actors.filter((entry) => isActorBrowsable(entry.actor)),
+    [actorInsights.actors],
+  );
+  /**
    * 搜索框里的演员直达：只在命中演员时出现。
    * 搜索本身已经能按演员名匹配影片，但没有"这个人还有什么"的下一步。
    */
   const videoSearchActorMatch = useMemo(
-    () => findActorSearchMatch(actorInsights.actors, videoSearchQuery),
-    [actorInsights.actors, videoSearchQuery],
+    () => findActorSearchMatch(browsableActorInsights, videoSearchQuery),
+    [browsableActorInsights, videoSearchQuery],
   );
+  const refreshActorProfiles = actorProfileSync.refresh;
+  const isActorRoute = appRoute.kind === "explore" && appRoute.section === "actors";
+  useEffect(() => {
+    if (!hasInitialMediaLoadSettled || !isActorRoute) return;
+    // 进入演员视图时补一次（内部按 60 秒节流）：Amane 链式演员刮削可能晚于影片刮削完成。
+    void refreshActorProfiles();
+  }, [hasInitialMediaLoadSettled, isActorRoute, refreshActorProfiles]);
   useEffect(() => {
     if (
       appRoute.kind !== "explore"
@@ -8716,6 +8742,8 @@ export default function App() {
     copyCurrentVideoActorNames,
     openCurrentVideoActorList,
     openCurrentVideoActorArchive,
+    refreshActorProfiles: () => { void refreshActorProfiles({ force: true }); },
+    isActorProfileSyncConfigured: actorProfileSync.state.status !== "disabled",
     requestRenameCurrentVideo: () => { if (currentVideo) requestRenameVideo(currentVideo); },
     requestScrapeCurrentVideo: () => { if (currentVideo) openMetadataScrapeDialog(currentVideo); },
     isMetadataScrapeConfigured: metadataScrape.providerStatus.configured,
@@ -9292,7 +9320,7 @@ export default function App() {
                   {exploreWeekMomentum?.hasActivity ? (
                     <HomeSpecialInsightsSection
                       activeTab={specialInsightTab}
-                      actors={actorInsights.actors}
+                      actors={browsableActorInsights}
                       createCard={createHomeVideoCard}
                       formatDuration={formatCumulativeDuration}
                       formatRelativeTime={formatRelativeTime}
@@ -9335,6 +9363,8 @@ export default function App() {
                     onRemoveActorCover={(actorId) => void removeStoredActorCover(actorId)}
                     actorProfiles={actorProfiles}
                     onAssignActorsToVideos={assignActorsToVideos}
+                    actorProfileSync={actorProfileSync.state}
+                    onRefreshActorProfiles={() => void refreshActorProfiles({ force: true })}
                     returnToPlayer={exploreOriginVideoId ? returnToPlayerFromActorView : null}
                   />
                 </LazyFeatureBoundary>

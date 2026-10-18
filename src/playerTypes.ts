@@ -1,3 +1,5 @@
+import type { ActorProfileMetadata } from "../shared/actorProfileMetadata.mjs";
+
 export type FileSystemDirectoryHandle = {
   values(): AsyncIterable<FileSystemDirectoryHandle | FileSystemFileHandle>;
   getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<FileSystemDirectoryHandle>;
@@ -110,7 +112,7 @@ export type ActorProfile = {
   name: string;
   aliases: ActorAlias[];
   updatedAt: number;
-};
+} & ActorProfileMetadata;
 
 export type ActorProfileStore = Record<string, ActorProfile>;
 export type ActorTagDefinition = {

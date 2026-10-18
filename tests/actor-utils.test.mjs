@@ -135,6 +135,70 @@ test("counts unwatched films from the progress store and treats a missing store 
   assert.equal(withoutProgress.stats.completedCount, 0);
 });
 
+test("parses and preserves external actor profile metadata", () => {
+  const parsed = storage.parseActorProfiles({
+    "actor:julia": {
+      id: "actor:julia",
+      name: "JULIA",
+      aliases: [],
+      updatedAt: 1,
+      gender: "female",
+      height: 159,
+      bust: 101,
+      waist: 55,
+      hip: 84,
+      cup: "j",
+      birthday: "1987-05-25",
+      birthplace: "東京都",
+      amaneActorId: 507,
+    },
+    "actor:bad": {
+      id: "actor:bad",
+      name: "Bad",
+      aliases: [],
+      updatedAt: 2,
+      gender: "robot",
+      height: -1,
+      bust: "abc",
+      cup: "X".repeat(20),
+    },
+  });
+
+  assert.equal(parsed["actor:julia"].gender, "female");
+  assert.equal(parsed["actor:julia"].height, 159);
+  assert.equal(parsed["actor:julia"].cup, "J");
+  assert.equal(parsed["actor:julia"].amaneActorId, 507);
+  assert.equal(parsed["actor:bad"].gender, undefined);
+  assert.equal(parsed["actor:bad"].height, undefined);
+  assert.equal(parsed["actor:bad"].bust, undefined);
+  assert.equal(parsed["actor:bad"].cup, undefined);
+});
+
+test("hides only explicitly male profiles and formats available vitals", () => {
+  assert.equal(actors.isActorBrowsable({ gender: "male" }), false);
+  assert.equal(actors.isActorBrowsable({ gender: "female" }), true);
+  assert.equal(actors.isActorBrowsable({}), true);
+
+  assert.deepEqual(actors.buildActorProfileVitals({}), []);
+  assert.deepEqual(actors.buildActorProfileVitals({
+    height: 156,
+    bust: 116,
+    cup: "Q",
+    waist: 59,
+    hip: 84,
+    birthday: "1986-07-18",
+    birthplace: "東京都",
+  }), [
+    { key: "height", label: "身高", value: "156 cm" },
+    { key: "bust", label: "胸围", value: "116 cm" },
+    { key: "cup", label: "罩杯", value: "Q" },
+    { key: "waist", label: "腰围", value: "59 cm" },
+    { key: "hip", label: "臀围", value: "84 cm" },
+    { key: "birthday", label: "生日", value: "1986-07-18" },
+    { key: "birthplace", label: "出生地", value: "東京都" },
+  ]);
+});
+
 test("media scan cache preserves optional nfo actor hints and accepts old videos without them", () => {
   const base = {
     version: storage.mediaRootScanCacheVersion,

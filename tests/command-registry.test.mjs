@@ -604,6 +604,24 @@ test("copy-actor and actor-list commands follow the current video's actor data",
   assert.equal(closedById.get("player.actorList").disabledReason, "先打开一部影片");
 });
 
+test("actor profile refresh command follows Amane availability and delegates when runnable", () => {
+  const disconnected = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
+  assert.equal(disconnected.get("actor.refreshProfiles").disabledReason, "尚未连接 Amane 刮削服务");
+
+  let refreshed = 0;
+  const unconfigured = createHarness({ refreshActorProfiles: () => { refreshed += 1; }, isActorProfileSyncConfigured: false });
+  const unconfiguredById = new Map(createAppCommands(unconfigured.context).map((command) => [command.id, command]));
+  assert.equal(unconfiguredById.get("actor.refreshProfiles").disabledReason, "未配置 Amane 刮削服务");
+  unconfigured.run("actor.refreshProfiles");
+  assert.equal(refreshed, 0);
+
+  const ready = createHarness({ refreshActorProfiles: () => { refreshed += 1; }, isActorProfileSyncConfigured: true });
+  const readyById = new Map(createAppCommands(ready.context).map((command) => [command.id, command]));
+  assert.equal(readyById.get("actor.refreshProfiles").disabledReason, undefined);
+  ready.run("actor.refreshProfiles");
+  assert.equal(refreshed, 1);
+});
+
 test("running a command delegates to the matching callback", () => {
   const harness = createHarness({ ...withVideo, activeView: "photoViewer", hasSelectedPhotoAlbum: true, canDeleteCurrentPhoto: true });
   harness.run("view.home");

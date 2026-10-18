@@ -114,6 +114,20 @@ test("finds a media file by path and refreshes its parent when not indexed", asy
   assert.deepEqual(refreshCall.body.scan, ["add"]);
 });
 
+test("lists actors with pagination and clamps the page size", async () => {
+  const { fetchImpl, calls } = createFetchStub(() => jsonResponse({ items: [], total: 0 }));
+  const client = createAmaneClient({ baseUrl: "http://127.0.0.1:8000", fetchImpl });
+
+  await client.listActors({ limit: 999, offset: 400 });
+  await client.listActors({ search: "Hitomi" });
+
+  assert.equal(
+    calls[0].url,
+    "http://127.0.0.1:8000/api/actors?limit=200&offset=400",
+  );
+  assert.match(calls[1].url, /\/api\/actors\?search=Hitomi&limit=200&offset=0$/u);
+});
+
 test("waits for a task and reports progress until a terminal status", async () => {
   const statuses = ["queued", "running", "done"];
   let index = 0;

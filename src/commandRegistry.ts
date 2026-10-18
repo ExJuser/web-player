@@ -197,6 +197,9 @@ export type CommandRegistryContext = {
   openCurrentVideoActorList: () => void;
   /** 单演员时直接打开演员档案；多演员时退化为打开演员表弹窗（档案需要选一位）。 */
   openCurrentVideoActorArchive: () => void;
+  /** 从 Amane 重新拉取演员资料（性别 / 身高 / 三围）；未配置时命令保留并给出原因。 */
+  refreshActorProfiles?: () => void;
+  isActorProfileSyncConfigured?: boolean;
   requestRenameCurrentVideo: () => void;
   requestDeleteCurrentVideo: () => void;
   requestScrapeCurrentVideo?: () => void;
@@ -683,6 +686,19 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     hint: currentVideoActorHint,
     disabledReason: currentVideoActorDisabledReason,
     run: () => context.openCurrentVideoActorArchive(),
+  });
+  add({
+    id: "actor.refreshProfiles",
+    title: "刷新演员资料（性别 / 身高 / 三围）",
+    group: "整理",
+    keywords: ["actor", "yanyuan", "profile", "ziliao", "shuaxin", "refresh", "身高", "三围"],
+    hint: "从 Amane 同步",
+    disabledReason: !context.refreshActorProfiles
+      ? "尚未连接 Amane 刮削服务"
+      : context.isActorProfileSyncConfigured === false
+        ? "未配置 Amane 刮削服务"
+        : undefined,
+    run: () => context.refreshActorProfiles?.(),
   });
   add({
     id: "player.revealInFolder",

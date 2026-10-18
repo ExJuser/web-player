@@ -46,7 +46,8 @@ test("sqlite store preserves actor aliases, actor tags, and an empty manual acto
     await context.store.initialize();
     context.store.savePlayerDataStore("global", {
       actorProfiles: {
-        actor1: { id: "actor1", name: "新名字", aliases: [{ key: "旧名字", label: "旧名字" }, { key: "新名字", label: "新名字" }], updatedAt: 10 },
+        actor1: { id: "actor1", name: "新名字", aliases: [{ key: "旧名字", label: "旧名字" }, { key: "新名字", label: "新名字" }], updatedAt: 10, gender: "female", height: 159, bust: 101, waist: 55, hip: 84, cup: "J", birthday: "1987-05-25", birthplace: "東京都", amaneActorId: 507 },
+        actor2: { id: "actor2", name: "没有外部资料的演员", aliases: [], updatedAt: 11 },
       },
       actorTagDefinitions: { "新名字": { key: "新名字", label: "新名字", updatedAt: 11 } },
       videoActorOverrides: { video1: { actorIds: [], updatedAt: 12 } },
@@ -54,6 +55,12 @@ test("sqlite store preserves actor aliases, actor tags, and an empty manual acto
     const stored = context.store.loadPlayerDataStore("global");
     assert.equal(stored.actorProfiles.actor1.name, "新名字");
     assert.equal(stored.actorProfiles.actor1.aliases.length, 2);
+    assert.equal(stored.actorProfiles.actor1.gender, "female");
+    assert.equal(stored.actorProfiles.actor1.height, 159);
+    assert.equal(stored.actorProfiles.actor1.bust, 101);
+    assert.equal(stored.actorProfiles.actor1.cup, "J");
+    assert.equal(stored.actorProfiles.actor1.amaneActorId, 507);
+    assert.equal(stored.actorProfiles.actor2.gender, undefined);
     assert.equal(stored.actorTagDefinitions["新名字"].label, "新名字");
     assert.deepEqual(stored.videoActorOverrides.video1.actorIds, []);
     context.store.close();

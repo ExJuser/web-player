@@ -8,6 +8,7 @@ import {
   SCHEMA_VERSION,
 } from "../shared/mediaConstants.mjs";
 import { normalizeTagKey as normalizeTagKeyShared } from "../shared/mediaIdentity.mjs";
+import { normalizeActorProfileMetadata } from "../shared/actorProfileMetadata.mjs";
 import { readJsonFile } from "./jsonFiles.mjs";
 
 // 版本号本体在 shared/mediaConstants.mjs：客户端按自己的同名常量校验服务端返回的 `version`，
@@ -364,6 +365,7 @@ export class LocalDataSqliteStore {
     this.globalDataPath = globalDataPath;
     this.databasePath = path.join(dataRoot, "web-player.sqlite");
     this.db = null;
+    this.actorProfileJsonColumnReady = false;
   }
 
   async initialize() {
@@ -821,6 +823,8 @@ export class LocalDataSqliteStore {
     this.migrateLegacyPhotoAlbumScanCache();
     this.dropObsoleteFeatureTables();
     this.ensureColumn("video_progress", "history_json", "TEXT");
+    // 演员档案的外部资料（性别 / 身高 / 三围）：单独一列 JSON，新增字段不必再改表。
+    this.ensureColumn("actors", "profile_json", "TEXT");
     this.ensureColumn("video_highlights", "tag_label", "TEXT");
     this.ensureColumn("video_highlights", "source", "TEXT NOT NULL DEFAULT 'manual'");
     this.ensureColumn("video_highlights", "confidence", "REAL");
@@ -871,6 +875,16 @@ export class LocalDataSqliteStore {
     this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   }
 
+  /**
+   * 演员资料列按需补齐：dev 热加载会复用上一个实例（不重跑 initialize），
+   * 只靠 initialize 里的迁移会让新代码对着旧表结构读写而报 no such column。
+   */
+  ensureActorProfileJsonColumn() {
+    if (this.actorProfileJsonColumnReady) return;
+    this.ensureColumn("actors", "profile_json", "TEXT");
+    this.actorProfileJsonColumnReady = true;
+  }
+
   transaction(callback) {
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -913,6 +927,7 @@ export class LocalDataSqliteStore {
       // A missing libraries directory is valid for a new install.
     }
 
+    this.ensureActorProfileJsonColumn();
     this.transaction(() => {
       if (globalStore) this.savePlayerDataStoreSync("global", globalStore);
       for (const { libraryId, payload } of libraries) {
@@ -981,6 +996,7 @@ export class LocalDataSqliteStore {
   }
 
   savePlayerDataStore(libraryId, payload) {
+    this.ensureActorProfileJsonColumn();
     return this.transaction(() => this.savePlayerDataStoreSync(libraryId, payload));
   }
 
@@ -1058,12 +1074,19 @@ export class LocalDataSqliteStore {
     const timestamp = now();
     this.db.prepare("DELETE FROM actor_aliases WHERE library_id = ?").run(libraryId);
     this.db.prepare("DELETE FROM actors WHERE library_id = ?").run(libraryId);
-    const actorInsert = this.db.prepare("INSERT INTO actors (library_id, actor_id, actor_name, updated_at) VALUES (?, ?, ?, ?)");
+    const actorInsert = this.db.prepare("INSERT INTO actors (library_id, actor_id, actor_name, updated_at, profile_json) VALUES (?, ?, ?, ?, ?)");
     const aliasInsert = this.db.prepare("INSERT INTO actor_aliases (library_id, actor_id, alias_key, alias_label) VALUES (?, ?, ?, ?)");
     for (const [actorId, profile] of Object.entries(asObject(actorProfiles))) {
       const actorName = String(profile?.name ?? "").trim();
       if (!actorId || !actorName) continue;
-      actorInsert.run(libraryId, actorId, actorName, Number(profile.updatedAt) || timestamp);
+      const metadata = normalizeActorProfileMetadata(profile);
+      actorInsert.run(
+        libraryId,
+        actorId,
+        actorName,
+        Number(profile.updatedAt) || timestamp,
+        Object.keys(metadata).length ? JSON.stringify(metadata) : null,
+      );
       for (const alias of Array.isArray(profile.aliases) ? profile.aliases : []) {
         const aliasLabel = String(alias?.label ?? "").trim();
         const aliasKey = normalizeActorKey(alias?.key ?? aliasLabel);
@@ -1273,6 +1296,7 @@ export class LocalDataSqliteStore {
   // view 为 "startup" | "deferred" 时只查询对应视图需要的表，
   // 避免启动阶段每次视图请求都全量加载 21+ 张表后再 JS 裁剪。
   loadPlayerDataStore(libraryId, view) {
+    this.ensureActorProfileJsonColumn();
     const wantsStartup = view !== "deferred";
     const wantsDeferred = view !== "startup";
     const metadataRow = this.db.prepare("SELECT metadata_json FROM library_metadata WHERE library_id = ?").get(libraryId);
@@ -1328,8 +1352,23 @@ export class LocalDataSqliteStore {
 
     const actorProfiles = {};
     if (wantsStartup) {
-      for (const row of allRows(this.db.prepare("SELECT actor_id, actor_name, updated_at FROM actors WHERE library_id = ?"), libraryId)) {
-        actorProfiles[row.actor_id] = { id: row.actor_id, name: row.actor_name, aliases: [], updatedAt: row.updated_at };
+      for (const row of allRows(this.db.prepare("SELECT actor_id, actor_name, updated_at, profile_json FROM actors WHERE library_id = ?"), libraryId)) {
+        let metadata = {};
+        if (row.profile_json) {
+          try {
+            metadata = normalizeActorProfileMetadata(JSON.parse(row.profile_json));
+          } catch {
+            // 半截 JSON 只丢外部资料，不让整份演员档案读不出来。
+            metadata = {};
+          }
+        }
+        actorProfiles[row.actor_id] = {
+          id: row.actor_id,
+          name: row.actor_name,
+          aliases: [],
+          updatedAt: row.updated_at,
+          ...metadata,
+        };
       }
       for (const row of allRows(this.db.prepare("SELECT actor_id, alias_key, alias_label FROM actor_aliases WHERE library_id = ? ORDER BY alias_label"), libraryId)) {
         if (!actorProfiles[row.actor_id]) continue;
@@ -1483,6 +1522,7 @@ export class LocalDataSqliteStore {
   }
 
   patchPlayerDataStore(libraryId, patch) {
+    this.ensureActorProfileJsonColumn();
     const normalizedPatch = { ...asObject(patch) };
     if (Object.hasOwn(normalizedPatch, "progress")) {
       normalizedPatch.items = normalizedPatch.progress;

@@ -146,6 +146,13 @@ export function createAmaneClient({
     return request(`/api/media?${query.toString()}`);
   };
   const getMedia = (mediaId) => request(`/api/media/${encodeURIComponent(String(mediaId))}`);
+  const listActors = ({ search = "", limit = 200, offset = 0 } = {}) => {
+    const query = new URLSearchParams();
+    if (search) query.set("search", search);
+    query.set("limit", String(Math.min(200, Math.max(1, Number(limit) || 200))));
+    query.set("offset", String(Math.max(0, Number(offset) || 0)));
+    return request(`/api/actors?${query.toString()}`);
+  };
   const getTask = (taskId) => request(`/api/tasks/${encodeURIComponent(String(taskId))}`);
   const refresh = ({ libraryId, path }) => request("/api/tasks", {
     method: "POST",
@@ -224,6 +231,7 @@ export function createAmaneClient({
     health,
     listLibraries,
     listMedia,
+    listActors,
     getMedia,
     getTask,
     refresh,

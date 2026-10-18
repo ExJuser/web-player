@@ -20830,6 +20830,38 @@ button {
   display: flex;
 }
 
+.actor-profile-vitals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
+}
+
+.actor-profile-vitals > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.actor-profile-vitals dt {
+  color: color-mix(in srgb, var(--archive-paper) 44%, transparent);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.actor-profile-vitals dd {
+  margin: 0;
+  color: var(--archive-paper);
+  font-family: var(--font-data);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .actor-section-heading {
   display: flex;
   align-items: end;
@@ -22526,6 +22558,48 @@ button {
   min-width: 0;
   height: 34px;
   padding: 0 16px;
+}
+
+/* 演员资料同步状态：说明性别/身高/三围从哪来、为什么男演员没被过滤。 */
+.actor-profile-sync-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 9px 14px;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
+  border-radius: 9px;
+  color: color-mix(in srgb, var(--archive-paper) 62%, transparent);
+  background: var(--archive-night);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.actor-profile-sync-note > span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.actor-profile-sync-note small {
+  color: color-mix(in srgb, var(--archive-paper) 46%, transparent);
+  font-size: 12px;
+}
+
+.actor-profile-sync-note .secondary-button {
+  flex: none;
+  min-width: 0;
+  padding: 0 12px;
+  height: 30px;
+}
+
+.actor-profile-sync-note.is-error,
+.actor-profile-sync-note.is-disabled {
+  border-color: color-mix(in srgb, var(--archive-amber) 36%, transparent);
+  background: color-mix(in srgb, var(--archive-amber) 6%, var(--archive-night));
+}
+
+.actor-profile-sync-note.is-ready {
+  border-color: color-mix(in srgb, var(--archive-paper) 9%, transparent);
 }
 
 /* 空档案：给"怎么让档案长出来"的可执行出口，而不是一句"没有找到演员"。 */
