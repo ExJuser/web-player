@@ -110,7 +110,7 @@ export function WatchActivitySection({
         <div className="empty-list compact">所选范围没有观看记录；换一个时间线范围，或先去播放一部影片。</div>
       ) : (
         <div className="watch-activity-layout">
-        <div className="watch-activity-filmstrip">
+        <div className={`watch-activity-filmstrip${range === 365 ? " is-heatmap" : ""}`}>
           <div className="watch-activity-film-edge" aria-hidden="true" />
           {range === 365 ? (
             <WatchActivityYearHeatmap

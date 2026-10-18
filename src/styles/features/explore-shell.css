@@ -404,6 +404,11 @@
   background: var(--explore-night);
 }
 
+.watch-activity-filmstrip.is-heatmap {
+  height: auto;
+  align-self: start;
+}
+
 .watch-activity-film-edge {
   height: 7px;
   opacity: 0.38;
@@ -573,7 +578,6 @@
 }
 
 .watch-activity-heatmap {
-  --heatmap-cell: 8px;
   display: grid;
   min-width: 0;
   gap: 10px;
@@ -621,6 +625,7 @@
 .watch-activity-heatmap-body {
   display: flex;
   min-width: 0;
+  align-items: stretch;
   gap: 6px;
 }
 
@@ -628,11 +633,12 @@
   display: grid;
   width: 14px;
   flex: 0 0 14px;
-  grid-template-rows: repeat(7, var(--heatmap-cell));
+  align-self: stretch;
+  grid-template-rows: repeat(7, 1fr);
   gap: 2px;
   color: color-mix(in srgb, var(--explore-paper) 36%, transparent);
   font-family: var(--font-data);
-  font-size: 8px;
+  font-size: 9px;
   line-height: 1;
 }
 
@@ -643,7 +649,7 @@
 }
 
 .watch-activity-heatmap-weeks {
-  display: flex;
+  display: grid;
   min-width: 0;
   flex: 1;
   gap: 2px;
@@ -652,14 +658,13 @@
 .watch-activity-heatmap-week {
   display: grid;
   min-width: 0;
-  flex: 1 1 0;
-  grid-template-rows: repeat(7, var(--heatmap-cell));
+  grid-template-rows: repeat(7, minmax(0, 1fr));
   gap: 2px;
 }
 
 .watch-activity-heatmap-day {
   width: 100%;
-  height: var(--heatmap-cell);
+  height: 100%;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--explore-radius-day);
@@ -1714,12 +1719,12 @@
 
 .explore-action-card {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
   min-width: 0;
   min-height: 78px;
-  padding: 14px 16px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 0;
   border: 1px solid color-mix(in srgb, var(--explore-paper) 12%, transparent);
   border-radius: var(--explore-radius-card);
   background: var(--explore-card);
@@ -1729,23 +1734,67 @@
   transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
 }
 
-.explore-action-card:hover,
-.explore-action-card:focus-visible {
+.explore-action-card:hover {
   border-color: color-mix(in srgb, var(--explore-amber) 58%, transparent);
   background: color-mix(in srgb, var(--explore-amber) 7%, var(--explore-card));
-  outline: none;
   transform: translateY(-1px);
 }
 
-.explore-action-card:disabled {
+.explore-action-card.is-disabled {
   cursor: default;
   opacity: 0.58;
+}
+
+.explore-action-card.is-disabled:hover {
+  border-color: color-mix(in srgb, var(--explore-paper) 12%, transparent);
+  background: var(--explore-card);
   transform: none;
 }
 
-.explore-action-card:disabled:hover {
-  border-color: color-mix(in srgb, var(--explore-paper) 12%, transparent);
-  background: var(--explore-card);
+.explore-action-main {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 76px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 4px 14px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.explore-action-main:disabled {
+  cursor: default;
+}
+
+.explore-action-main:focus-visible {
+  outline: 2px solid var(--explore-amber);
+  outline-offset: -2px;
+}
+
+.explore-action-more {
+  align-self: center;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--explore-amber) 34%, transparent);
+  border-radius: var(--explore-radius-tight);
+  background: transparent;
+  color: var(--explore-amber);
+  cursor: pointer;
+  font-family: var(--font-data);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.explore-action-more:hover,
+.explore-action-more:focus-visible {
+  background: color-mix(in srgb, var(--explore-amber) 12%, transparent);
+  outline: 1px dashed var(--explore-amber);
+  outline-offset: 2px;
 }
 
 .explore-action-icon {
@@ -1797,32 +1846,6 @@
 
 .explore-action-arrow {
   color: color-mix(in srgb, var(--explore-paper) 32%, transparent);
-}
-
-.explore-week-list-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  padding: 0 2px;
-}
-
-.explore-week-list-links button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--explore-amber);
-  cursor: pointer;
-  font-size: 12px;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--explore-amber) 45%, transparent);
-  text-underline-offset: 3px;
-}
-
-.explore-week-list-links button:hover,
-.explore-week-list-links button:focus-visible {
-  color: var(--explore-paper);
-  outline: 1px dashed var(--explore-amber);
-  outline-offset: 2px;
 }
 
 .explore-metric-notes {

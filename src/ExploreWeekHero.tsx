@@ -137,80 +137,95 @@ export function ExploreWeekHero({
       </header>
 
       <div className="explore-week-actions" role="group" aria-label="接下来可以做什么">
-        <button
-          className="explore-action-card is-continue"
-          type="button"
-          disabled={!continueCount || !continueVideo}
-          title={continueVideo ? `继续《${displayVideoName(continueVideo.name)}》` : undefined}
-          onClick={() => { if (continueVideo) onOpenVideo(continueVideo); }}
-        >
-          <span className="explore-action-icon" aria-hidden="true"><PlayCircle size={18} /></span>
-          <span className="explore-action-copy">
-            <small>继续观看</small>
-            <strong>
-              {continueVideo
-                ? `继续《${displayVideoName(continueVideo.name)}》`
-                : hasFilms ? "没有未看完的影片" : "片库还是空的"}
-            </strong>
-            <span>
-              {continueVideo && continuePercent !== null
-                ? `上次看到 ${continuePercent}%${continueCount > 1 ? ` · 还有 ${continueCount - 1} 部没看完` : ""}`
-                : hasFilms ? "打开一部影片后会在这里接着看" : "先添加一个媒体库"}
+        <div className={`explore-action-card is-continue${!continueCount || !continueVideo ? " is-disabled" : ""}${continueCount > 1 ? " has-more" : ""}`}>
+          <button
+            className="explore-action-main"
+            type="button"
+            disabled={!continueCount || !continueVideo}
+            title={continueVideo ? `继续《${displayVideoName(continueVideo.name)}》` : undefined}
+            onClick={() => { if (continueVideo) onOpenVideo(continueVideo); }}
+          >
+            <span className="explore-action-icon" aria-hidden="true"><PlayCircle size={18} /></span>
+            <span className="explore-action-copy">
+              <small>继续观看</small>
+              <strong>
+                {continueVideo
+                  ? `继续《${displayVideoName(continueVideo.name)}》`
+                  : hasFilms ? "没有未看完的影片" : "片库还是空的"}
+              </strong>
+              <span>
+                {continueVideo && continuePercent !== null
+                  ? `上次看到 ${continuePercent}%${continueCount > 1 ? ` · 还有 ${continueCount - 1} 部没看完` : ""}`
+                  : hasFilms ? "打开一部影片后会在这里接着看" : "先添加一个媒体库"}
+              </span>
             </span>
-          </span>
-          <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
-        </button>
-
-        <button
-          className="explore-action-card is-rewatch"
-          type="button"
-          disabled={!rewatchCount || !rewatchVideo}
-          title={rewatchVideo ? `重温《${displayVideoName(rewatchVideo.name)}》` : undefined}
-          onClick={() => { if (rewatchVideo) onRewatchVideo(rewatchVideo); }}
-        >
-          <span className="explore-action-icon" aria-hidden="true"><RotateCcw size={18} /></span>
-          <span className="explore-action-copy">
-            <small>重温</small>
-            <strong>
-              {rewatchVideo
-                ? `重温《${displayVideoName(rewatchVideo.name)}》`
-                : "还没有可重温的影片"}
-            </strong>
-            <span>
-              {rewatchVideo
-                ? `看完超过 30 天${rewatchCount > 1 ? ` · 共 ${rewatchCount} 部` : ""}`
-                : "看完满 30 天后会出现在这里"}
-            </span>
-          </span>
-          <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
-        </button>
-
-        <button
-          className="explore-action-card is-draw"
-          type="button"
-          disabled={!unwatchedCount}
-          onClick={onDrawUnwatched}
-        >
-          <span className="explore-action-icon" aria-hidden="true"><Shuffle size={18} /></span>
-          <span className="explore-action-copy">
-            <small>随机探索</small>
-            <strong>{unwatchedCount > 0 ? `${unwatchedCount} 部没有播放记录` : hasFilms ? "所有影片都有播放记录" : "还没有可抽的影片"}</strong>
-            <span>{hasFilms ? "从片库里随机抽一部，直接开始" : "先添加一个媒体库"}</span>
-          </span>
-          <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
-        </button>
-      </div>
-
-      {continueCount > 1 || rewatchCount > 1 ? (
-        <div className="explore-week-list-links">
+            <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
+          </button>
           {continueCount > 1 ? (
-            <button type="button" onClick={onShowContinueList}>查看全部 {continueCount} 部未看完</button>
-          ) : null}
-          {rewatchCount > 1 ? (
-            <button type="button" onClick={onShowRewatchList}>查看全部 {rewatchCount} 部可重温</button>
+            <button
+              className="explore-action-more"
+              type="button"
+              aria-label={`查看全部 ${continueCount} 部未看完`}
+              onClick={onShowContinueList}
+            >
+              全部 {continueCount}
+            </button>
           ) : null}
         </div>
-      ) : null}
+
+        <div className={`explore-action-card is-rewatch${!rewatchCount || !rewatchVideo ? " is-disabled" : ""}${rewatchCount > 1 ? " has-more" : ""}`}>
+          <button
+            className="explore-action-main"
+            type="button"
+            disabled={!rewatchCount || !rewatchVideo}
+            title={rewatchVideo ? `重温《${displayVideoName(rewatchVideo.name)}》` : undefined}
+            onClick={() => { if (rewatchVideo) onRewatchVideo(rewatchVideo); }}
+          >
+            <span className="explore-action-icon" aria-hidden="true"><RotateCcw size={18} /></span>
+            <span className="explore-action-copy">
+              <small>重温</small>
+              <strong>
+                {rewatchVideo
+                  ? `重温《${displayVideoName(rewatchVideo.name)}》`
+                  : "还没有可重温的影片"}
+              </strong>
+              <span>
+                {rewatchVideo
+                  ? `看完超过 30 天${rewatchCount > 1 ? ` · 共 ${rewatchCount} 部` : ""}`
+                  : "看完满 30 天后会出现在这里"}
+              </span>
+            </span>
+            <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
+          </button>
+          {rewatchCount > 1 ? (
+            <button
+              className="explore-action-more"
+              type="button"
+              aria-label={`查看全部 ${rewatchCount} 部可重温`}
+              onClick={onShowRewatchList}
+            >
+              全部 {rewatchCount}
+            </button>
+          ) : null}
+        </div>
+
+        <div className={`explore-action-card is-draw${!unwatchedCount ? " is-disabled" : ""}`}>
+          <button
+            className="explore-action-main"
+            type="button"
+            disabled={!unwatchedCount}
+            onClick={onDrawUnwatched}
+          >
+            <span className="explore-action-icon" aria-hidden="true"><Shuffle size={18} /></span>
+            <span className="explore-action-copy">
+              <small>随机探索</small>
+              <strong>{unwatchedCount > 0 ? `${unwatchedCount} 部没有播放记录` : hasFilms ? "所有影片都有播放记录" : "还没有可抽的影片"}</strong>
+              <span>{hasFilms ? "从片库里随机抽一部，直接开始" : "先添加一个媒体库"}</span>
+            </span>
+            <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
     </>
   );
 }
