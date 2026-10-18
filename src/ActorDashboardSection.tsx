@@ -627,7 +627,7 @@ export function ActorDashboardSection({
                   </span>
                 </span>
               </button>
-              <div><span className="actor-source">待归档</span><span className="actor-video-actions">{onScrapeVideoMetadata ? <button className="secondary-button actor-correction-button" type="button" onClick={() => onScrapeVideoMetadata(video)}><Sparkles size={13} /> 刮削元数据</button> : null}<button className="primary-button actor-correction-button" type="button" onClick={() => onEditVideoActors(video)}><Pencil size={13} /> 指定演员</button></span></div>
+              <div><span className="actor-source">待归档</span><span className="actor-video-actions">{onScrapeVideoMetadata ? <button className="secondary-button actor-correction-button" type="button" onClick={() => onScrapeVideoMetadata(video)}><Sparkles size={13} /> {video.nfoMetadata?.status === "parsed" ? "重新刮削" : "刮削元数据"}</button> : null}<button className="primary-button actor-correction-button" type="button" onClick={() => onEditVideoActors(video)}><Pencil size={13} /> 指定演员</button></span></div>
             </article>;
           })}
         </div>
