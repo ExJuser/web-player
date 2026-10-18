@@ -13095,6 +13095,28 @@ button {
   font-size: 12px;
 }
 
+/* 刮削弹窗正文有多段说明/进度/错误，必须整行铺开；放进 delete-dialog 的两列网格会
+   被自动排到 52px 的图标列里，中文会被压成一字一行。 */
+.metadata-scrape-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  grid-column: 1 / -1;
+}
+
+.metadata-scrape-body .dialog-copy {
+  padding-right: 0;
+}
+
+.metadata-scrape-body .delete-file-preview {
+  grid-column: auto;
+}
+
+.metadata-scrape-body .dialog-actions {
+  margin-top: 4px;
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;

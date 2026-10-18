@@ -87,6 +87,7 @@ export function MetadataScrapeDialog({
             : "使用 Amane 抓取这部影片的标题、演员、标签和发行信息，并写入同目录的 NFO 与海报/剧照。"}
         </p>
       </div>
+      <div className="metadata-scrape-body">
       <div className="delete-file-preview">
         <strong>{videoName}</strong>
         <span>{hasTask ? taskStateText(task!) : nfoStatusText(nfoStatus)}</span>
@@ -154,6 +155,7 @@ export function MetadataScrapeDialog({
             {isPending ? "正在提交..." : isRescrape ? "重新刮削" : "开始刮削"}
           </button>
         ) : null}
+      </div>
       </div>
     </ModalDialog>
   );
