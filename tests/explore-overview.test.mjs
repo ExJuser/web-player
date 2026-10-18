@@ -148,6 +148,35 @@ test("picks the most recent unfinished video, an old favorite, and counts unwatc
   assert.equal(candidates.unwatchedCount, 1);
 });
 
+test("lists every unfinished and rewatch candidate for the full-list dialog", () => {
+  const now = 1_700_000_000_000;
+  const day = 24 * 60 * 60 * 1000;
+  const videos = ["a", "b", "c", "d", "e", "g"].map(createVideo);
+  const progressStore = {
+    a: createProgress({ currentTime: 50, updatedAt: now - 3000 }),
+    b: createProgress({ currentTime: 40, updatedAt: now - 1000 }),
+    c: createProgress({ currentTime: 100, updatedAt: now - 40 * day, completed: true }),
+    d: createProgress({ currentTime: 100, updatedAt: now - 40 * day, completed: true }),
+    e: createProgress({ currentTime: 100, updatedAt: now - 50 * day, completed: true }),
+    g: createProgress({ currentTime: 100, updatedAt: now - 10 * day, completed: true }),
+  };
+
+  assert.deepEqual(
+    actions.listExploreContinueVideos({ videos, progressStore }).map((entry) => entry.video.id),
+    ["b", "a"],
+  );
+  assert.deepEqual(
+    actions.listExploreRewatchVideos({
+      videos,
+      progressStore,
+      ratings: { c: 5, d: 2 },
+      now,
+    }).map((entry) => entry.video.id),
+    ["c", "e"],
+  );
+  assert.equal(actions.listExploreContinueVideos({ videos, progressStore, limit: 1 }).length, 1);
+});
+
 test("draws an unwatched video without building a second library array", () => {
   const videos = ["a", "b", "c"].map(createVideo);
   const progressStore = { a: createProgress({ currentTime: 10 }) };

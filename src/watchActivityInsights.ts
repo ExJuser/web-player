@@ -64,6 +64,23 @@ export type ExploreWeekMomentum = {
   hasActivity: boolean;
 };
 
+export type WatchActivityHeatmapWeek = {
+  key: string;
+  days: Array<WatchActivityDayInsight | null>;
+};
+
+export type WatchActivityHeatmapMonthLabel = {
+  key: string;
+  label: string;
+  /** 0 起的周列索引，组件用它把月份放到对应列。 */
+  weekIndex: number;
+};
+
+export type WatchActivityHeatmap = {
+  weeks: WatchActivityHeatmapWeek[];
+  monthLabels: WatchActivityHeatmapMonthLabel[];
+};
+
 export const watchActivityRangeOptions: Array<{ value: WatchActivityRange; label: string }> = [
   { value: 30, label: "30 天" },
   { value: 90, label: "90 天" },
@@ -374,4 +391,63 @@ export function buildExploreWeekMomentum(
     streakDays: calculateWatchActivityStreak(activeDates, today),
     hasActivity: activeDates.size > 0,
   };
+}
+
+/**
+ * 把逐日观看记录折成 52/53 列 × 7 行的年视图。
+ *
+ * 365 天不再渲染 12 个月卡片和最多 5 张/天的轮播缩略图：一年是一张热力图，
+ * 每个格子只表达一个指标强度。第一周按周一补齐空格，最后一周也补齐到 7 行。
+ */
+export function buildWatchActivityHeatmap(days: WatchActivityDayInsight[]): WatchActivityHeatmap {
+  if (!days.length) return { weeks: [], monthLabels: [] };
+
+  const ordered = [...days].sort((a, b) => a.date.localeCompare(b.date));
+  const firstDate = new Date(`${ordered[0].date}T00:00:00`);
+  const leadingEmptyDays = Number.isNaN(firstDate.getTime()) ? 0 : (firstDate.getDay() + 6) % 7;
+  const weeks: WatchActivityHeatmapWeek[] = [];
+  const monthLabels: WatchActivityHeatmapMonthLabel[] = [];
+  const seenMonthKeys = new Set<string>();
+  let current: Array<WatchActivityDayInsight | null> = Array.from({ length: leadingEmptyDays }, () => null);
+
+  const pushWeek = () => {
+    const firstDay = current.find((day): day is WatchActivityDayInsight => Boolean(day)) ?? null;
+    weeks.push({
+      key: firstDay?.date ?? `week-${weeks.length}`,
+      days: current,
+    });
+    current = [];
+  };
+
+  ordered.forEach((day) => {
+    const monthKey = day.date.slice(0, 7);
+    if (!seenMonthKeys.has(monthKey)) {
+      seenMonthKeys.add(monthKey);
+      monthLabels.push({
+        key: monthKey,
+        label: `${Number(day.date.slice(5, 7))}月`,
+        weekIndex: weeks.length,
+      });
+    }
+
+    current.push(day);
+    if (current.length === 7) pushWeek();
+  });
+
+  if (current.length) {
+    while (current.length < 7) current.push(null);
+    pushWeek();
+  }
+
+  // 范围从月中开始时，第一个月可能只占 1~2 列；和下一个标签挤在一起会重叠。
+  // 丢掉这种过窄的首月标签（末月同理），保留完整月份。
+  const spacedMonthLabels = monthLabels.filter((label, index) => {
+    const next = monthLabels[index + 1];
+    const previous = monthLabels[index - 1];
+    if (next && next.weekIndex - label.weekIndex < 3) return false;
+    if (!next && previous && label.weekIndex - previous.weekIndex < 3) return false;
+    return true;
+  });
+
+  return { weeks, monthLabels: spacedMonthLabels };
 }

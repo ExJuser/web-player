@@ -40,6 +40,23 @@ type SpecialIndexEntry = {
   titleAttr?: string;
 };
 
+type SpecialDataColumn = {
+  key: string;
+  label: string;
+  metric?: string;
+  /** 移动端只保留当前排序指标，其余数字列隐藏。 */
+  secondary?: boolean;
+};
+
+type SpecialDataRow = {
+  key: string;
+  title: string;
+  titleAttr: string;
+  mark: string;
+  values: Record<string, string>;
+  onClick: () => void;
+};
+
 type SpecialInsightsCardProps = {
   insights: SpecialModeInsights;
   activeTab: SpecialInsightTab;
@@ -130,6 +147,83 @@ function SpecialIndexRow({ entry, rank, isFeature }: {
         <ArrowUpRight className="special-index-arrow" size={13} aria-hidden="true" />
       </span>
     </button>
+  );
+}
+
+/**
+ * 演员 / 标签维度用真正的数据表：列对齐、数字右对齐、表头可直接切换排序。
+ * 影片维度保留上面的封面 + 编号索引，两种密度各管一件事。
+ */
+function SpecialDataTable({
+  columns,
+  rows,
+  activeMetric,
+  label,
+  onMetricChange,
+}: {
+  columns: SpecialDataColumn[];
+  rows: SpecialDataRow[];
+  activeMetric: string;
+  label: string;
+  onMetricChange: (metric: string) => void;
+}) {
+  if (!rows.length) {
+    return <div className="special-index-empty">当前维度还没有可展示的累计记录。</div>;
+  }
+
+  return (
+    <div className="special-data-table-wrap">
+      <table className="special-data-table" aria-label={`${label}排行`}>
+        <thead>
+          <tr>
+            <th scope="col" className="col-rank">#</th>
+            <th scope="col" className="col-name">{label}</th>
+            {columns.map((column) => (
+              <th
+                scope="col"
+                key={column.key}
+                className={`col-num${column.secondary ? " col-secondary" : ""}${column.metric === activeMetric ? " is-active" : ""}${column.metric ? " col-sortable" : ""}`}
+                aria-sort={column.metric === activeMetric ? "descending" : undefined}
+              >
+                {column.metric ? (
+                  <button type="button" onClick={() => onMetricChange(column.metric!)}>
+                    {column.label}
+                    {column.metric === activeMetric ? " ↓" : ""}
+                  </button>
+                ) : column.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={row.key} className={index === 0 ? "is-top" : ""}>
+              <td className="col-rank">{String(index + 1).padStart(2, "0")}</td>
+              <td className="col-name">
+                <button
+                  className="special-data-name"
+                  type="button"
+                  onClick={row.onClick}
+                  title={row.titleAttr}
+                >
+                  <span className="special-data-mark" aria-hidden="true">{row.mark}</span>
+                  <span className="special-data-title">{row.title}</span>
+                  <ArrowUpRight className="special-data-arrow" size={13} aria-hidden="true" />
+                </button>
+              </td>
+              {columns.map((column) => (
+                <td
+                  key={column.key}
+                  className={`col-num${column.secondary ? " col-secondary" : ""}${column.metric === activeMetric ? " is-active" : ""}`}
+                >
+                  {row.values[column.key] ?? "—"}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -248,6 +342,58 @@ export function SpecialInsightsCard({
           };
         });
 
+  const dataLabel = dimension === "actors" ? "演员" : dimension === "tags" ? "标签" : "影片";
+  const dataColumns: SpecialDataColumn[] = dimension === "actors"
+    ? [
+        { key: "videos", label: "影片", secondary: true },
+        { key: "played", label: "播放时长", metric: "played", secondary: true },
+        { key: "count", label: "播放次数", metric: "count", secondary: true },
+        { key: "emission", label: "发射次数", metric: "emission", secondary: true },
+        { key: "recent", label: "最近", secondary: true },
+      ]
+    : dimension === "tags"
+      ? [
+          { key: "videoCount", label: "影片 · 覆盖", metric: "videoCount", secondary: true },
+          { key: "played", label: "播放时长", metric: "played", secondary: true },
+          { key: "emission", label: "发射次数", metric: "emission", secondary: true },
+        ]
+      : [];
+  const dataRows: SpecialDataRow[] = dimension === "actors"
+    ? rankedActors.map((insight) => ({
+        key: insight.actor.id,
+        title: insight.actor.name,
+        titleAttr: `打开 ${insight.actor.name} 的演员档案`,
+        mark: Array.from(insight.actor.name.trim())[0] ?? "演",
+        values: {
+          videos: `${insight.videos.length} 部`,
+          played: formatDuration(insight.stats.totalPlayedSeconds),
+          count: `${insight.stats.playCount} 次`,
+          emission: `${insight.stats.emissionCount} 次`,
+          recent: insight.stats.lastWatchedAt ? formatRelativeTime(insight.stats.lastWatchedAt) : "—",
+        },
+        onClick: () => onSelectActor(insight.actor.id),
+      }))
+    : dimension === "tags"
+      ? tagInsights.map((insight) => {
+          const coverage = insights.summary.totalVideos > 0
+            ? (insight.videoCount / insights.summary.totalVideos) * 100
+            : 0;
+          const coverageLabel = coverage > 0 && coverage < 1 ? "<1%" : `${Math.round(coverage)}%`;
+          return {
+            key: insight.key,
+            title: insight.tag,
+            titleAttr: `用标签“${insight.tag}”生成片单`,
+            mark: "#",
+            values: {
+              videoCount: `${insight.videoCount} 部 · ${coverageLabel}`,
+              played: formatDuration(insight.totalPlayedSeconds),
+              emission: `${insight.emissionCount} 次`,
+            },
+            onClick: () => onOpenTagPlaylist({ included: [{ key: insight.key, label: insight.tag }], excluded: [] }),
+          };
+        })
+      : [];
+
   const handleMetricChange = (value: string) => {
     if (isVideoDimension) {
       onTabChange(value as SpecialInsightTab);
@@ -312,19 +458,31 @@ export function SpecialInsightsCard({
         </div>
       </div>
 
-      {entries.length ? (
-        <div className="special-index-panel" id="special-insight-index" role="tabpanel" aria-label={`${dimensionOptions.find((option) => option.value === dimension)?.label ?? "影片"}排行`}>
-          <ol className="special-index">
-            {entries.map((entry, index) => (
-              <li className="special-index-item" key={entry.key}>
-                <SpecialIndexRow entry={entry} isFeature={index === 0} rank={index + 1} />
-              </li>
-            ))}
-          </ol>
-        </div>
+      {isVideoDimension ? (
+        entries.length ? (
+          <div className="special-index-panel" id="special-insight-index" role="tabpanel" aria-label="影片排行">
+            <ol className="special-index">
+              {entries.map((entry, index) => (
+                <li className="special-index-item" key={entry.key}>
+                  <SpecialIndexRow entry={entry} isFeature={index === 0} rank={index + 1} />
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <div className="special-index-empty" id="special-insight-index" role="tabpanel" aria-label="影片排行">
+            当前维度还没有可展示的累计记录。
+          </div>
+        )
       ) : (
-        <div className="special-index-empty" id="special-insight-index" role="tabpanel" aria-label="排行">
-          当前维度还没有可展示的累计记录。
+        <div className="special-index-panel" id="special-insight-index" role="tabpanel" aria-label={`${dataLabel}排行`}>
+          <SpecialDataTable
+            activeMetric={activeMetric}
+            columns={dataColumns}
+            label={dataLabel}
+            onMetricChange={handleMetricChange}
+            rows={dataRows}
+          />
         </div>
       )}
 

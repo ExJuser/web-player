@@ -1,13 +1,14 @@
-import type { CSSProperties } from "react";
+import { useMemo, type CSSProperties } from "react";
 
 import type { HomeVideoCard } from "./playerTypes";
 import type { TagExplorerSelection } from "./tagExplorer";
 import { useVideoThumbnail } from "./useVideoThumbnail";
-import type {
-  WatchActivityDayInsight,
-  WatchActivityMetric,
-  WatchActivityMonthGroup,
-  WatchActivityTagInsight,
+import {
+  buildWatchActivityHeatmap,
+  type WatchActivityDayInsight,
+  type WatchActivityMetric,
+  type WatchActivityMonthGroup,
+  type WatchActivityTagInsight,
 } from "./watchActivityInsights";
 
 function ActivityDaySlideThumbnail({ card, isActive, onThumbnailError }: {
@@ -183,5 +184,112 @@ export function WatchActivityTagButton({ insight, index, metric, formatMetric, o
       <strong>{insight.tag}</strong>
       <small>{formatMetric(metricValue, metric)}</small>
     </button>
+  );
+}
+
+type WatchActivityYearHeatmapProps = {
+  days: WatchActivityDayInsight[];
+  metric: WatchActivityMetric;
+  maxMetricValue: number;
+  selectedDate?: string;
+  getMetricValue: (day: WatchActivityDayInsight, metric: WatchActivityMetric) => number;
+  formatDate: (date: string) => string;
+  formatMetric: (value: number, metric: WatchActivityMetric) => string;
+  onSelectDate: (date: string) => void;
+};
+
+/**
+ * 365 天视图：52/53 列 × 7 行的年度热力图。
+ *
+ * 不渲染每天的缩略图轮播——一年 365 天最多会有 1,800 多张缩略图组件，
+ * 既慢又吵。这里只保留日期格与指标强度，当天的影片仍在右侧详情里看。
+ */
+export function WatchActivityYearHeatmap({
+  days,
+  metric,
+  maxMetricValue,
+  selectedDate,
+  getMetricValue,
+  formatDate,
+  formatMetric,
+  onSelectDate,
+}: WatchActivityYearHeatmapProps) {
+  const heatmap = useMemo(() => buildWatchActivityHeatmap(days), [days]);
+  const weekdayLabels = ["一", "", "三", "", "五", "", "日"];
+
+  if (!heatmap.weeks.length) {
+    return <div className="empty-list compact">最近一年还没有观看记录。</div>;
+  }
+
+  return (
+    <div className="watch-activity-heatmap">
+      <div className="watch-activity-heatmap-scroll">
+        <div className="watch-activity-heatmap-inner">
+          <div
+            className="watch-activity-heatmap-months"
+            style={{ gridTemplateColumns: `repeat(${heatmap.weeks.length}, minmax(0, 1fr))` }}
+            aria-hidden="true"
+          >
+            {heatmap.monthLabels.map((label) => (
+              <span key={label.key} style={{ gridColumnStart: label.weekIndex + 1 }}>{label.label}</span>
+            ))}
+          </div>
+          <div className="watch-activity-heatmap-body">
+            <div className="watch-activity-heatmap-weekdays" aria-hidden="true">
+              {weekdayLabels.map((label, index) => (
+                <span className="watch-activity-heatmap-weekday" key={`${index}-${label}`}>{label}</span>
+              ))}
+            </div>
+            <div
+              className="watch-activity-heatmap-weeks"
+              role="group"
+              aria-label="最近一年观看分布"
+            >
+              {heatmap.weeks.map((week) => (
+                <div className="watch-activity-heatmap-week" key={week.key}>
+                  {week.days.map((day, index) => {
+                    if (!day) {
+                      return (
+                        <span
+                          className="watch-activity-heatmap-day is-empty"
+                          key={`${week.key}-empty-${index}`}
+                          aria-hidden="true"
+                        />
+                      );
+                    }
+                    const value = getMetricValue(day, metric);
+                    const share = maxMetricValue > 0 ? value / maxMetricValue : 0;
+                    const level = value > 0 ? Math.max(0.18, share) : 0;
+                    const isSelected = selectedDate === day.date;
+                    return (
+                      <button
+                        className={`watch-activity-heatmap-day${value > 0 ? "" : " is-idle"}${isSelected ? " is-selected" : ""}`}
+                        type="button"
+                        key={day.date}
+                        style={{ "--activity-level": level } as CSSProperties}
+                        title={`${formatDate(day.date)}：${formatMetric(value, metric)}`}
+                        aria-label={`${formatDate(day.date)}，${formatMetric(value, metric)}`}
+                        onClick={() => onSelectDate(day.date)}
+                      />
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="watch-activity-heatmap-legend" aria-hidden="true">
+        <span>少</span>
+        {[0.2, 0.45, 0.7, 1].map((level) => (
+          <span
+            className="watch-activity-heatmap-legend-cell"
+            key={level}
+            style={{ "--activity-level": level } as CSSProperties}
+          />
+        ))}
+        <span>多</span>
+      </div>
+    </div>
   );
 }

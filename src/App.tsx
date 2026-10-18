@@ -522,9 +522,16 @@ import { TagDialog } from "./TagDialog";
 import { ThunderMagnetDialog } from "./ThunderMagnetDialog";
 import { useThunderMagnetController } from "./useThunderMagnetController";
 import { WatchActivitySection } from "./WatchActivitySection";
-import { buildExploreActionCandidates, createEmptyExploreActionCandidates, pickRandomUnwatchedVideo } from "./exploreActions";
+import {
+  buildExploreActionCandidates,
+  createEmptyExploreActionCandidates,
+  listExploreContinueVideos,
+  listExploreRewatchVideos,
+  pickRandomUnwatchedVideo,
+} from "./exploreActions";
 import { ExploreMetricNotes, ExploreWeekHero } from "./ExploreWeekHero";
 import { ExploreOverviewEmptyState } from "./ExploreOverviewEmptyState";
+import { ExploreActionListDialog, type ExploreActionListMode } from "./ExploreActionListDialog";
 import { ActorEditDialog } from "./ActorEditDialog";
 import { LazyFeatureBoundary } from "./LazyFeatureBoundary";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
@@ -1074,6 +1081,7 @@ export default function App() {
   const [watchActivityRange, setWatchActivityRange] = useState<WatchActivityRange>(30);
   const [watchActivityMetric, setWatchActivityMetric] = useState<WatchActivityMetric>("watched");
   const [selectedWatchActivityDate, setSelectedWatchActivityDate] = useState<string | null>(null);
+  const [exploreActionListMode, setExploreActionListMode] = useState<ExploreActionListMode | null>(null);
   const [launchEffectKey, setLaunchEffectKey] = useState(0);
   const [isPlaylistSortReversed, setIsPlaylistSortReversed] = useState(
     defaultPlayerPreferences.isPlaylistSortReversed,
@@ -2889,6 +2897,12 @@ export default function App() {
       : createEmptyExploreActionCandidates()),
     [libraryVideos, progressStore, shouldLoadWatchActivity, videoRatings],
   );
+  const exploreActionListEntries = useMemo(() => {
+    if (!exploreActionListMode) return [];
+    return exploreActionListMode === "continue"
+      ? listExploreContinueVideos({ videos: libraryVideos, progressStore, limit: 50 })
+      : listExploreRewatchVideos({ videos: libraryVideos, progressStore, ratings: videoRatings, limit: 50 });
+  }, [exploreActionListMode, libraryVideos, progressStore, videoRatings]);
   // 侧边条“最近添加”迷你卡：按文件时间倒序取最近 5 部（同样先筛后建卡）。
   const homeRecentAddsCards = useMemo(
     () => {
@@ -3028,18 +3042,21 @@ export default function App() {
     [effectiveVideoTags, shouldLoadWatchActivity, watchActivityMetric, watchActivityRange, watchActivityRevision, watchActivityVideos],
   );
   const watchActivityMonthGroups = useMemo(
-    () => groupWatchActivityDaysByMonth(watchActivityInsights.days),
-    [watchActivityInsights.days],
+    () => (watchActivityRange === 365 ? [] : groupWatchActivityDaysByMonth(watchActivityInsights.days)),
+    [watchActivityInsights.days, watchActivityRange],
   );
   const libraryVideoById = useMemo(() => new Map(libraryVideos.map((video) => [video.id, video])), [libraryVideos]);
   const watchActivityCarouselCardsByDate = useMemo(
-    () =>
-      createWatchActivityCarouselCardsByDate({
+    () => {
+      // 365 天视图是热力图，不需要每天最多 5 张轮播缩略图；跳过能省掉上千张卡片。
+      if (watchActivityRange === 365) return new Map<string, HomeVideoCard[]>();
+      return createWatchActivityCarouselCardsByDate({
         days: watchActivityInsights.days,
         videoById: libraryVideoById,
         createCard: createHomeVideoCard,
-      }),
-    [createHomeVideoCard, libraryVideoById, watchActivityInsights.days],
+      });
+    },
+    [createHomeVideoCard, libraryVideoById, watchActivityInsights.days, watchActivityRange],
   );
   const watchActivityCarouselVideoIds = useMemo(
     () => createWatchActivityCarouselVideoIds(watchActivityCarouselCardsByDate),
@@ -5288,6 +5305,10 @@ export default function App() {
     (video: VideoItem) => openVideoFromHome(video, { fromBeginning: true }),
     [openVideoFromHome],
   );
+
+  const showExploreContinueList = useCallback(() => setExploreActionListMode("continue"), []);
+  const showExploreRewatchList = useCallback(() => setExploreActionListMode("rewatch"), []);
+  const closeExploreActionList = useCallback(() => setExploreActionListMode(null), []);
 
   /**
    * 从刷片推荐流打开原片。推荐流由服务端实时扫描全部已配置媒体根生成，
@@ -9190,6 +9211,8 @@ export default function App() {
                       formatDuration={formatCumulativeDuration}
                       onOpenVideo={openVideoFromHome}
                       onRewatchVideo={rewatchVideoFromStart}
+                      onShowContinueList={showExploreContinueList}
+                      onShowRewatchList={showExploreRewatchList}
                       onDrawUnwatched={drawUnwatchedVideo}
                       onRangeChange={setWatchActivityRange}
                     />
@@ -9940,6 +9963,18 @@ export default function App() {
       onDraftChange={thunderMagnet.updateDraft}
       onLaunch={() => { void thunderMagnet.launchSelected(); }}
       onSkipDuplicates={() => { void thunderMagnet.launchWithoutDuplicates(); }}
+    />
+    <ExploreActionListDialog
+      mode={exploreActionListMode}
+      entries={exploreActionListEntries}
+      totalCount={exploreActionListMode === "rewatch" ? exploreActionCandidates.rewatchCount : exploreActionCandidates.continueCount}
+      createCard={createHomeVideoCard}
+      formatDuration={formatCumulativeDuration}
+      formatRelativeTime={formatRelativeTime}
+      onClose={closeExploreActionList}
+      onOpenVideo={exploreActionListMode === "rewatch" ? rewatchVideoFromStart : openVideoFromHome}
+      onThumbnailError={markVideoThumbnailFailed}
+      ratings={videoRatings}
     />
     <ActorCopyDialog
       isOpen={isActorCopyDialogOpen}

@@ -22,6 +22,8 @@ type ExploreWeekHeroProps = {
   formatDuration: (seconds: number) => string;
   onOpenVideo: (video: VideoItem) => void;
   onRewatchVideo: (video: VideoItem) => void;
+  onShowContinueList: () => void;
+  onShowRewatchList: () => void;
   onDrawUnwatched: () => void;
   onRangeChange: (range: WatchActivityRange) => void;
 };
@@ -64,6 +66,8 @@ export function ExploreWeekHero({
   formatDuration,
   onOpenVideo,
   onRewatchVideo,
+  onShowContinueList,
+  onShowRewatchList,
   onDrawUnwatched,
   onRangeChange,
 }: ExploreWeekHeroProps) {
@@ -196,6 +200,17 @@ export function ExploreWeekHero({
           <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
         </button>
       </div>
+
+      {continueCount > 1 || rewatchCount > 1 ? (
+        <div className="explore-week-list-links">
+          {continueCount > 1 ? (
+            <button type="button" onClick={onShowContinueList}>查看全部 {continueCount} 部未看完</button>
+          ) : null}
+          {rewatchCount > 1 ? (
+            <button type="button" onClick={onShowRewatchList}>查看全部 {rewatchCount} 部可重温</button>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 }

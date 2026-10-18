@@ -4,7 +4,7 @@ import { CalendarDays } from "lucide-react";
 import { HomeCardThumbnail } from "./HomeVideoCards";
 import type { HomeVideoCard, VideoItem, WatchActivityStore } from "./playerTypes";
 import type { TagExplorerSelection } from "./tagExplorer";
-import { WatchActivityMonth, WatchActivityTagButton } from "./WatchActivityCalendar";
+import { WatchActivityMonth, WatchActivityTagButton, WatchActivityYearHeatmap } from "./WatchActivityCalendar";
 import {
   createWatchActivityKey,
   getWatchActivityMetricValue,
@@ -61,11 +61,13 @@ export function WatchActivitySection({
   // 区块挂载（探索概览可见）时自持定时器，卸载即停。
   const [carouselTick, setCarouselTick] = useState(0);
   useEffect(() => {
+    // 365 天是热力图，没有轮播；别让一个每 3.2 秒的 tick 白白重渲染 365 个格子。
+    if (range === 365) return undefined;
     const timer = window.setInterval(() => {
       setCarouselTick((tick) => tick + 1);
     }, 3200);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [range]);
   const selectedMetricLabel = selectedDay
     ? formatMetric(getWatchActivityMetricValue(selectedDay, metric), metric)
     : "暂无记录";
@@ -110,25 +112,38 @@ export function WatchActivitySection({
         <div className="watch-activity-layout">
         <div className="watch-activity-filmstrip">
           <div className="watch-activity-film-edge" aria-hidden="true" />
-          <div className="watch-activity-calendar" role="list" aria-label="最近观看分布">
-            {monthGroups.map((month) => (
-              <WatchActivityMonth
-                carouselCardsByDate={carouselCardsByDate}
-                carouselTick={carouselTick}
-                formatDate={formatDate}
-                formatMetric={formatMetric}
-                getMetricValue={getWatchActivityMetricValue}
-                key={month.key}
-                maxMetricValue={insights.maxMetricValue}
-                metric={metric}
-                month={month}
-                onSelectDate={onSelectDate}
-                onThumbnailError={onThumbnailError}
-                selectedDate={selectedDay?.date}
-                weekdayLabels={watchActivityWeekdayLabels}
-              />
-            ))}
-          </div>
+          {range === 365 ? (
+            <WatchActivityYearHeatmap
+              days={insights.days}
+              formatDate={formatDate}
+              formatMetric={formatMetric}
+              getMetricValue={getWatchActivityMetricValue}
+              maxMetricValue={insights.maxMetricValue}
+              metric={metric}
+              onSelectDate={onSelectDate}
+              selectedDate={selectedDay?.date}
+            />
+          ) : (
+            <div className="watch-activity-calendar" role="list" aria-label="最近观看分布">
+              {monthGroups.map((month) => (
+                <WatchActivityMonth
+                  carouselCardsByDate={carouselCardsByDate}
+                  carouselTick={carouselTick}
+                  formatDate={formatDate}
+                  formatMetric={formatMetric}
+                  getMetricValue={getWatchActivityMetricValue}
+                  key={month.key}
+                  maxMetricValue={insights.maxMetricValue}
+                  metric={metric}
+                  month={month}
+                  onSelectDate={onSelectDate}
+                  onThumbnailError={onThumbnailError}
+                  selectedDate={selectedDay?.date}
+                  weekdayLabels={watchActivityWeekdayLabels}
+                />
+              ))}
+            </div>
+          )}
           <div className="watch-activity-film-edge" aria-hidden="true" />
         </div>
 

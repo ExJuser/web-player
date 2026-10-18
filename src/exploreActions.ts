@@ -22,6 +22,17 @@ export type ExploreActionCandidates = {
   unwatchedCount: number;
 };
 
+export type ExploreActionVideoEntry = {
+  video: VideoItem;
+  progress: PlaybackProgress;
+};
+
+function isRewatchCandidate(progress: PlaybackProgress, rating: number | undefined, cutoff: number) {
+  if (!progress.completed || progress.updatedAt > cutoff) return false;
+  // 有明确差评的影片不进入"重温"候选；未评分影片仍可被推荐。
+  return typeof rating !== "number" || rating <= 0 || rating >= 3;
+}
+
 export function createEmptyExploreActionCandidates(): ExploreActionCandidates {
   return {
     continueVideo: null,
@@ -74,9 +85,7 @@ export function buildExploreActionCandidates(input: {
 
     const rating = input.ratings[video.id];
     const hasRating = typeof rating === "number" && rating > 0;
-    if (!progress.completed || progress.updatedAt > rewatchCutoff) continue;
-    // 有明确差评的影片不进入"重温"候选；未评分影片仍可被推荐。
-    if (hasRating && (rating as number) < 3) continue;
+    if (!isRewatchCandidate(progress, rating, rewatchCutoff)) continue;
 
     rewatchCount += 1;
     const ratingValue = hasRating ? (rating as number) : 0;
@@ -95,6 +104,60 @@ export function buildExploreActionCandidates(input: {
     rewatchCount,
     unwatchedCount,
   };
+}
+
+/**
+ * 首屏动作卡只展示一条代表；用户点"查看全部"时再按同一口径收集完整列表。
+ * 上限 50 条足够弹窗浏览，也避免把两万部影片全部建成 DOM。
+ */
+export function listExploreContinueVideos(input: {
+  videos: readonly VideoItem[];
+  progressStore: Readonly<ProgressStore>;
+  limit?: number;
+}): ExploreActionVideoEntry[] {
+  const limit = Math.max(1, Math.floor(input.limit ?? 50));
+  const entries: ExploreActionVideoEntry[] = [];
+  for (const video of input.videos) {
+    const progress = input.progressStore[video.id];
+    if (!progress || !isResumableProgress(progress)) continue;
+    entries.push({ video, progress });
+  }
+  return entries
+    .sort(
+      (a, b) =>
+        b.progress.updatedAt - a.progress.updatedAt
+        || a.video.name.localeCompare(b.video.name, "zh-Hans-CN", { numeric: true }),
+    )
+    .slice(0, limit);
+}
+
+export function listExploreRewatchVideos(input: {
+  videos: readonly VideoItem[];
+  progressStore: Readonly<ProgressStore>;
+  ratings: Readonly<VideoRatingStore>;
+  now?: number;
+  rewatchAfterDays?: number;
+  limit?: number;
+}): ExploreActionVideoEntry[] {
+  const now = input.now ?? Date.now();
+  const rewatchAfterDays = Math.max(1, Math.floor(input.rewatchAfterDays ?? 30));
+  const cutoff = now - rewatchAfterDays * DAY_MS;
+  const limit = Math.max(1, Math.floor(input.limit ?? 50));
+  const entries: ExploreActionVideoEntry[] = [];
+  for (const video of input.videos) {
+    const progress = input.progressStore[video.id];
+    if (!progress || !isRewatchCandidate(progress, input.ratings[video.id], cutoff)) continue;
+    entries.push({ video, progress });
+  }
+  return entries
+    .sort((a, b) => {
+      const aRating = input.ratings[a.video.id] ?? 0;
+      const bRating = input.ratings[b.video.id] ?? 0;
+      return bRating - aRating
+        || a.progress.updatedAt - b.progress.updatedAt
+        || a.video.name.localeCompare(b.video.name, "zh-Hans-CN", { numeric: true });
+    })
+    .slice(0, limit);
 }
 
 /**
