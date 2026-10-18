@@ -105,6 +105,19 @@ test("explore sorting prefers actors with a higher share of unwatched films", ()
   assert.equal(result[0].actor.id, "has-unwatched");
 });
 
+test("finds an actor for the search shortcut by match strength before film count", () => {
+  const pool = [
+    createActor("many", "Alice Cooper", ["Ali"], 9, 100),
+    createActor("exact", "Alice", [], 2, 100),
+    createActor("partial", "Malice", [], 30, 100),
+  ];
+  assert.equal(discovery.findActorSearchMatch(pool, "alice")?.actorId, "exact");
+  assert.equal(discovery.findActorSearchMatch(pool, "ali")?.actorId, "many");
+  assert.equal(discovery.findActorSearchMatch(pool, "malice")?.actorId, "partial");
+  assert.equal(discovery.findActorSearchMatch(pool, "不存在"), null);
+  assert.equal(discovery.findActorSearchMatch(pool, "   ")?.actorId ?? null, null);
+});
+
 test("cover selection avoids recently used videos when alternatives exist", () => {  const actor = createActor("star", "Star", [], 3, 100);
   const first = actor.videos[0].video;
   const selected = discovery.selectActorCoverVideo(actor, "seed", [first.id]);

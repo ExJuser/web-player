@@ -27,6 +27,45 @@ export function sortActorVideos(
   });
 }
 
+export type ActorSearchMatch = {
+  actorId: string;
+  name: string;
+  videoCount: number;
+};
+
+/**
+ * 搜索框里的演员直达：先比匹配强度（全名 > 前缀 > 包含），再比作品数。
+ *
+ * 只做"包含"的话，搜"あ"会把所有名字里带假名的演员都算命中，挑作品最多的那位
+ * 往往不是用户想找的人；分级之后短查询也能落到更接近的名字上。
+ */
+export function findActorSearchMatch(actors: readonly ActorInsight[], query: string): ActorSearchMatch | null {
+  const normalizedQuery = query.normalize("NFKC").trim().toLocaleLowerCase();
+  if (!normalizedQuery) return null;
+  let best: { entry: ActorInsight; rank: number } | null = null;
+  for (const entry of actors) {
+    const labels = [entry.actor.name, ...entry.actor.aliases.map((alias) => alias.label)]
+      .map((label) => label.normalize("NFKC").trim().toLocaleLowerCase());
+    const rank = labels.some((label) => label === normalizedQuery)
+      ? 3
+      : labels.some((label) => label.startsWith(normalizedQuery))
+        ? 2
+        : labels.some((label) => label.includes(normalizedQuery))
+          ? 1
+          : 0;
+    if (!rank) continue;
+    if (
+      !best
+      || rank > best.rank
+      || (rank === best.rank && entry.videos.length > best.entry.videos.length)
+    ) {
+      best = { entry, rank };
+    }
+  }
+  if (!best) return null;
+  return { actorId: best.entry.actor.id, name: best.entry.actor.name, videoCount: best.entry.videos.length };
+}
+
 export function selectActorCoverVideo(entry: ActorInsight, seed: string, recentVideoIds: string[]): VideoItem {
   const candidates = entry.videos.map(({ video }) => video);
   if (candidates.length <= 1) return candidates[0] ?? entry.representativeVideo;

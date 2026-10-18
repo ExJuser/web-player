@@ -1,4 +1,4 @@
-import { ClipboardPaste, LoaderCircle, Search, X } from "lucide-react";
+import { ArrowUpRight, ClipboardPaste, LoaderCircle, Search, UserRound, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { moveListboxIndex, type ListboxNavigationKey } from "./listboxNavigation";
@@ -73,6 +73,12 @@ type VideoSearchViewProps = {
   onRequestPage: (page: number) => void;
   onSelectSearchHistory: (query: string) => void;
   onThumbnailError: (videoId: string) => void;
+  /**
+   * 搜索词命中的演员：结果列表上方给一条直达档案的捷径。
+   * 影视搜索只返回影片，想"顺着一个人看"必须先记住名字再去探索里搜一次。
+   */
+  actorMatch?: { actorId: string; name: string; videoCount: number } | null;
+  onOpenActor?: (actorId: string) => void;
 };
 
 export function VideoSearchView({
@@ -105,6 +111,8 @@ export function VideoSearchView({
   onRequestPage,
   onSelectSearchHistory,
   onThumbnailError,
+  actorMatch,
+  onOpenActor,
 }: VideoSearchViewProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const resultListRef = useRef<HTMLDivElement | null>(null);
@@ -399,6 +407,21 @@ export function VideoSearchView({
                 <span>{formatVideoSearchScopeLabel(scope)}</span>
                 <span role="status" aria-live="polite">{isPending ? "正在搜索…" : `找到 ${resultCount} 个结果`}</span>
               </div>
+              {actorMatch && onOpenActor ? (
+                <button
+                  className="video-search-actor-match"
+                  type="button"
+                  title={`打开 ${actorMatch.name} 的演员档案`}
+                  onClick={() => onOpenActor(actorMatch.actorId)}
+                >
+                  <span className="video-search-actor-match-icon" aria-hidden="true"><UserRound size={16} /></span>
+                  <span className="video-search-actor-match-copy">
+                    <strong>演员：{actorMatch.name}</strong>
+                    <small>{actorMatch.videoCount} 部作品 · 打开演员档案</small>
+                  </span>
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </button>
+              ) : null}
               <div
                 className="video-search-result-list"
                 id={resultsId}

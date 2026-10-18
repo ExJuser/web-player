@@ -70,6 +70,9 @@ type PlaylistPanelProps = {
   videoSearchResults: readonly VideoSearchResultViewModel[];
   videoSearchQuery: string;
   videoSearchScope: VideoSearchScope;
+  /** 搜索词命中的演员：结果上方的直达档案入口。 */
+  videoSearchActorMatch?: { actorId: string; name: string; videoCount: number } | null;
+  onOpenActorArchive?: (actorId: string) => void;
   /** 最近搜索过的关键词（最新在前）：搜索框空着且聚焦时展示。 */
   videoSearchHistory: readonly VideoSearchHistoryEntry[];
   /** 待处理的聚焦请求（0 表示没有）：命令面板 / AI 发起搜索后把焦点送回搜索框。 */
@@ -181,6 +184,8 @@ export function PlaylistPanel({
   videoSearchResults,
   videoSearchQuery,
   videoSearchScope,
+  videoSearchActorMatch,
+  onOpenActorArchive,
   videoSearchHistory,
   videoSearchFocusToken,
   playlistScrollTop,
@@ -339,6 +344,8 @@ export function PlaylistPanel({
         resultCount={videoSearchResultCount}
         results={videoSearchResults}
         scope={videoSearchScope}
+        actorMatch={videoSearchActorMatch}
+        onOpenActor={onOpenActorArchive}
         searchHistory={videoSearchHistory}
         focusRequestToken={videoSearchFocusToken}
         onChangeQuery={onChangeVideoSearch}

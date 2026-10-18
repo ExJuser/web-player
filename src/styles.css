@@ -22485,3 +22485,83 @@ button {
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* 搜索命中演员：列表上方的一条捷径，不占额外卡片高度。 */
+.video-search-actor-match {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(209, 143, 181, 0.34);
+  border-radius: 9px;
+  color: inherit;
+  text-align: left;
+  background: rgba(209, 143, 181, 0.08);
+  cursor: pointer;
+}
+
+.video-search-actor-match:hover,
+.video-search-actor-match:focus-visible {
+  border-color: rgba(209, 143, 181, 0.62);
+  background: rgba(209, 143, 181, 0.14);
+  outline: none;
+}
+
+.video-search-actor-match-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: #d18fb5;
+  background: rgba(209, 143, 181, 0.14);
+}
+
+.video-search-actor-match-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.video-search-actor-match-copy strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.video-search-actor-match-copy small {
+  color: var(--muted-text);
+  font-size: 12px;
+}
+
+.video-search-actor-match > svg {
+  flex: none;
+  color: #d18fb5;
+  opacity: 0.7;
+}
+
+.app-shell.theme-light .video-search-actor-match,
+:root[data-theme="light"] .video-search-actor-match {
+  border-color: rgba(166, 77, 120, 0.28);
+  background: rgba(166, 77, 120, 0.06);
+}
+
+.app-shell.theme-light .video-search-actor-match:hover,
+.app-shell.theme-light .video-search-actor-match:focus-visible,
+:root[data-theme="light"] .video-search-actor-match:hover,
+:root[data-theme="light"] .video-search-actor-match:focus-visible {
+  border-color: rgba(166, 77, 120, 0.52);
+  background: rgba(166, 77, 120, 0.11);
+}
+
+.app-shell.theme-light .video-search-actor-match-icon,
+:root[data-theme="light"] .video-search-actor-match-icon {
+  color: #a64d78;
+  background: rgba(166, 77, 120, 0.1);
+}

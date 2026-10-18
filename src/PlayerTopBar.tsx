@@ -41,6 +41,9 @@ export type PlayerTopBarSearchProps = {
   onHandleFocusRequest: () => void;
   onOpenResult: (videoId: string) => void;
   onRequestPage: (page: number) => void;
+  /** 搜索词命中的演员：结果列表上方的直达档案入口。 */
+  actorMatch?: { actorId: string; name: string; videoCount: number } | null;
+  onOpenActor?: (actorId: string) => void;
 };
 
 /** 视图切换与预加载的 7 个回调：原先平铺在 props 里，调用点要铺 7 行。 */
@@ -165,6 +168,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onHandleFocusRequest: onHandleVideoSearchFocusRequest,
     onOpenResult: onOpenVideoSearchResult,
     onRequestPage: onRequestVideoSearchPage,
+    actorMatch: videoSearchActorMatch,
+    onOpenActor: onOpenVideoSearchActor,
   } = search;
   // 同上：导航相关的 7 个回调解构回原名，组件内部引用不动。
   const {
@@ -365,6 +370,8 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             resultCount={videoSearchResultCount}
             results={videoSearchResults}
             scope={videoSearchScope}
+            actorMatch={videoSearchActorMatch}
+            onOpenActor={onOpenVideoSearchActor}
             searchHistory={videoSearchHistory}
             focusRequestToken={videoSearchFocusToken}
             intent={videoSearchIntent}

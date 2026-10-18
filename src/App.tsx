@@ -204,6 +204,7 @@ import {
   resolveVideoActors,
   type VideoActorMetadata,
 } from "./actorUtils";
+import { findActorSearchMatch } from "./actorDiscovery";
 import { normalizeActorKey } from "./actorNfoCore.mjs";
 import {
   createPhotoAlbumStats,
@@ -2903,6 +2904,14 @@ export default function App() {
     watchActivity: watchActivityRef.current,
     progressStore,
   }), [actorProfiles, actorTagDefinitions, libraryVideos, progressStore, videoActorOverrides, videoStatsRevision, videoTags, visibleVideoTags, watchActivityRevision]);
+  /**
+   * 搜索框里的演员直达：只在命中演员时出现。
+   * 搜索本身已经能按演员名匹配影片，但没有"这个人还有什么"的下一步。
+   */
+  const videoSearchActorMatch = useMemo(
+    () => findActorSearchMatch(actorInsights.actors, videoSearchQuery),
+    [actorInsights.actors, videoSearchQuery],
+  );
   useEffect(() => {
     if (
       appRoute.kind !== "explore"
@@ -7979,6 +7988,15 @@ export default function App() {
     selectActorRoute(actorId, exploreOriginVideoId ?? undefined);
   }, [exploreOriginVideoId, selectActorRoute]);
 
+  /**
+   * 搜索框命中演员时给一条直达档案的捷径：播放器侧栏搜索时带上当前影片，
+   * 档案页因此可以"返回播放"；首页搜索不带，避免出现莫名的返回入口。
+   */
+  const openActorArchiveFromSearch = useCallback((actorId: string) => {
+    selectActorRoute(actorId, activeView === "player" ? currentVideo?.id : undefined);
+    clearVideoSearch();
+  }, [activeView, clearVideoSearch, currentVideo?.id, selectActorRoute]);
+
   const specialInsightRankingVideos = specialModeInsights
     ? {
         played: specialModeInsights.videosByPlayedDuration,
@@ -8817,6 +8835,8 @@ export default function App() {
               onMoveActive: clipboardIntent.moveActive,
               onActivate: clipboardIntent.runPrimaryAction,
             },
+            actorMatch: videoSearchActorMatch,
+            onOpenActor: openActorArchiveFromSearch,
             clipboardHint: clipboardIntent.hint,
             isClipboardReading: clipboardIntent.isReading,
             onChange: updateVideoSearchQuery,
@@ -9544,6 +9564,8 @@ export default function App() {
           videoSearchResults={videoSearchResults}
           videoSearchQuery={videoSearchQuery}
           videoSearchScope={videoSearchScope}
+          videoSearchActorMatch={videoSearchActorMatch}
+          onOpenActorArchive={openActorArchiveFromSearch}
           videoSearchHistory={videoSearchHistoryEntries}
           videoSearchFocusToken={videoSearchFocusToken}
           playlistScrollTop={playlistViewport.scrollTop}
