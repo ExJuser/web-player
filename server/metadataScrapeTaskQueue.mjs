@@ -186,6 +186,29 @@ export function createMetadataScrapeTaskQueue({
     return list();
   };
 
+  /**
+   * 进程重启后，正在执行的网络任务已经失去运行体：
+   * `scraping/organizing/migrating/cancelling` 必须标成 interrupted，不能一直显示“在跑”；
+   * `queued` 与 `deferred` 没有运行体依赖，保留下来等 pump / 用户操作。
+   */
+  const recoverInterrupted = () => {
+    let changed = false;
+    tasks = tasks.map((task) => {
+      if (!["scraping", "organizing", "migrating", "cancelling"].includes(task.state)) return task;
+      changed = true;
+      return {
+        ...task,
+        state: "interrupted",
+        errorCode: "service_restarted",
+        errorMessage: "服务重启，上一次刮削任务已中断。",
+        updatedAt: now(),
+        finishedAt: now(),
+      };
+    });
+    if (changed) persistQueue(true);
+    return list();
+  };
+
   const latest = () => {
     const active = tasks.filter(isActiveMetadataScrapeTask);
     return cloneTask(active.at(-1) ?? tasks.at(-1) ?? null);
@@ -197,6 +220,7 @@ export function createMetadataScrapeTaskQueue({
     cancel,
     retry,
     restore,
+    recoverInterrupted,
     list,
     get,
     latest,

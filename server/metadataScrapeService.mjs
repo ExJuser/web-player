@@ -282,11 +282,14 @@ export function createMetadataScrapeService({
     }
   };
 
+  const kick = () => schedulePump();
+
   return {
     start,
     resume,
     cancel,
     retry,
+    kick,
     waitForIdle,
     get: (taskId) => queue.get(taskId),
     list: () => queue.list(),

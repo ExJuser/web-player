@@ -1091,6 +1091,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     metadataScrapeTaskRestorePromise ??= Promise.resolve().then(() => {
       const snapshots = store.loadMetadataScrapeTaskQueue?.() ?? [];
       metadataScrapeTaskQueue.restore(snapshots);
+      metadataScrapeTaskQueue.recoverInterrupted?.();
+      metadataScrapeService?.kick?.();
       return snapshots;
     });
     await metadataScrapeTaskRestorePromise;

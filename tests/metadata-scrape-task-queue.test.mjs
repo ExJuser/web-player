@@ -138,6 +138,23 @@ test("restores unfinished rows and keeps their states", () => {
   assert.equal(queue.get("c").state, "interrupted");
 });
 
+test("restored running tasks are marked interrupted but queued and deferred survive", () => {
+  const { queue } = createQueue();
+  queue.restore([
+    { id: "running", provider: "amane", state: "scraping", phase: "scrape", rootId: "r", relativePath: "A.mp4", videoId: "v1" },
+    { id: "organizing", provider: "amane", state: "organizing", phase: "organize", rootId: "r", relativePath: "B.mp4", videoId: "v2" },
+    { id: "queued", provider: "amane", state: "queued", phase: "scrape", rootId: "r", relativePath: "C.mp4", videoId: "v3" },
+    { id: "deferred", provider: "amane", state: "deferred", phase: "organize", rootId: "r", relativePath: "D.mp4", videoId: "v4" },
+  ]);
+
+  queue.recoverInterrupted();
+  assert.equal(queue.get("running").state, "interrupted");
+  assert.equal(queue.get("running").errorCode, "service_restarted");
+  assert.equal(queue.get("organizing").state, "interrupted");
+  assert.equal(queue.get("queued").state, "queued");
+  assert.equal(queue.get("deferred").state, "deferred");
+});
+
 test("deduplicates by provider so two engines can track the same video", () => {
   const { queue } = createQueue();
   queue.enqueue({ provider: "amane", rootId: "r", relativePath: "A.mp4", videoId: "v1" });
