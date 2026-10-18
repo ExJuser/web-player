@@ -52,6 +52,7 @@ export function normalizeActorProfileMetadata(source) {
 
   const amaneActorId = toPositiveInteger(profile.amaneActorId, Number.MAX_SAFE_INTEGER);
   if (amaneActorId !== undefined) metadata.amaneActorId = amaneActorId;
+  if (typeof profile.amaneHasImage === "boolean") metadata.amaneHasImage = profile.amaneHasImage;
 
   return metadata;
 }

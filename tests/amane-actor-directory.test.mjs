@@ -27,6 +27,7 @@ const record = (overrides = {}) => ({
   cup: "J",
   birthday: "1987-05-25",
   birthplace: "東京都",
+  hasImage: true,
   updatedAt: "2026-10-18T13:19:26.000Z",
   ...overrides,
 });
@@ -47,6 +48,7 @@ test("fills gender, body measurements and Amane id when the name matches", () =>
   assert.equal(merged.birthday, "1987-05-25");
   assert.equal(merged.birthplace, "東京都");
   assert.equal(merged.amaneActorId, 507);
+  assert.equal(merged.amaneHasImage, true);
   assert.equal(merged.updatedAt, 100);
   // 原对象不可变，调用方拿到的是一份新档案。
   assert.equal(profiles["actor:julia"].gender, undefined);
@@ -137,6 +139,16 @@ test("keeps existing values when Amane has no data and does not overwrite a know
   assert.equal(result.profiles["actor:julia"].height, 160);
   assert.equal(result.profiles["actor:julia"].bust, undefined);
   assert.equal(result.profiles["actor:julia"].amaneActorId, 507);
+});
+
+test("tracks whether Amane has an avatar so the client only requests existing covers", () => {
+  const profiles = { "actor:julia": profile("actor:julia", "JULIA") };
+  const first = directory.mergeAmaneActorProfiles(profiles, [record({ hasImage: true })], { now: 100 });
+  assert.equal(first.profiles["actor:julia"].amaneHasImage, true);
+
+  const second = directory.mergeAmaneActorProfiles(first.profiles, [record({ hasImage: false })], { now: 200 });
+  assert.equal(second.profiles["actor:julia"].amaneHasImage, false);
+  assert.equal(second.profiles["actor:julia"].updatedAt, 200);
 });
 
 test("is idempotent: a second sync with the same data does not bump updatedAt", () => {

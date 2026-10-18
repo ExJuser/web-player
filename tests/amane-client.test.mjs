@@ -5,6 +5,7 @@ import {
   AmaneClientError,
   createAmaneClient,
   isPathInsideAmaneRoot,
+  isProxyableAmaneImageUrl,
   normalizeAmanePath,
   parentPathOf,
 } from "../server/amaneClient.mjs";
@@ -114,8 +115,7 @@ test("finds a media file by path and refreshes its parent when not indexed", asy
   assert.deepEqual(refreshCall.body.scan, ["add"]);
 });
 
-test("lists actors with pagination and clamps the page size", async () => {
-  const { fetchImpl, calls } = createFetchStub(() => jsonResponse({ items: [], total: 0 }));
+test("lists actors with pagination and clamps the page size", async () => {  const { fetchImpl, calls } = createFetchStub(() => jsonResponse({ items: [], total: 0 }));
   const client = createAmaneClient({ baseUrl: "http://127.0.0.1:8000", fetchImpl });
 
   await client.listActors({ limit: 999, offset: 400 });
@@ -126,6 +126,75 @@ test("lists actors with pagination and clamps the page size", async () => {
     "http://127.0.0.1:8000/api/actors?limit=200&offset=400",
   );
   assert.match(calls[1].url, /\/api\/actors\?search=Hitomi&limit=200&offset=0$/u);
+});
+
+test("fetches the first public actor image through Amane's resource proxy", async () => {
+  const { fetchImpl, calls } = createFetchStub((call) => {
+    if (call.url.endsWith("/api/actors/583")) {
+      return jsonResponse({
+        id: 583,
+        name: "Hitomi",
+        image_urls: [
+          "http://127.0.0.1/private.jpg",
+          "https://raw.githubusercontent.com/gfriends/gfriends/master/Content/0-Hand-Storage/Hitomi.jpg",
+        ],
+      });
+    }
+    if (call.url.includes("/api/resources/proxy?url=")) {
+      return new Response(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), {
+        status: 200,
+        headers: { "content-type": "image/jpeg" },
+      });
+    }
+    return jsonResponse({}, 404);
+  });
+  const client = createAmaneClient({ baseUrl: "http://127.0.0.1:8000", token: "secret", fetchImpl });
+
+  const image = await client.fetchActorImage(583);
+  assert.equal(image.contentType, "image/jpeg");
+  assert.equal(image.buffer.length, 4);
+  const proxyCall = calls.find((call) => call.url.includes("/api/resources/proxy"));
+  assert.match(proxyCall.url, /raw\.githubusercontent\.com/u);
+  assert.doesNotMatch(proxyCall.url, /127\.0\.0\.1%2Fprivate/u);
+  assert.equal(proxyCall.headers.Authorization, "Bearer secret");
+});
+
+test("uses Amane's own resource URL directly instead of the external proxy", async () => {
+  const { fetchImpl, calls } = createFetchStub((call) => {
+    if (call.url.endsWith("/api/actors/1")) {
+      return jsonResponse({ id: 1, name: "Resource Actor", image_urls: ["/api/resources/abc123"] });
+    }
+    return new Response(Buffer.from([0xff, 0xd8]), {
+      status: 200,
+      headers: { "content-type": "image/jpeg" },
+    });
+  });
+  const client = createAmaneClient({ baseUrl: "http://127.0.0.1:8000", fetchImpl });
+  const image = await client.fetchActorImage(1);
+
+  assert.equal(image.buffer.length, 2);
+  assert.equal(calls.at(-1).url, "http://127.0.0.1:8000/api/resources/abc123");
+});
+
+test("returns null when the actor has no usable image", async () => {
+  const { fetchImpl, calls } = createFetchStub(() => jsonResponse({
+    id: 7,
+    name: "No Image",
+    image_urls: ["http://localhost/private.jpg", "file:///C:/cover.jpg"],
+  }));
+  const client = createAmaneClient({ baseUrl: "http://127.0.0.1:8000", fetchImpl });
+  assert.equal(await client.fetchActorImage(7), null);
+  assert.equal(calls.length, 1);
+});
+
+test("only proxies public http(s) image URLs", () => {
+  assert.equal(isProxyableAmaneImageUrl("https://raw.githubusercontent.com/gfriends/gfriends/master/a.jpg"), true);
+  assert.equal(isProxyableAmaneImageUrl("http://127.0.0.1/a.jpg"), false);
+  assert.equal(isProxyableAmaneImageUrl("http://192.168.1.2/a.jpg"), false);
+  assert.equal(isProxyableAmaneImageUrl("http://172.20.1.2/a.jpg"), false);
+  assert.equal(isProxyableAmaneImageUrl("http://localhost/a.jpg"), false);
+  assert.equal(isProxyableAmaneImageUrl("file:///C:/a.jpg"), false);
+  assert.equal(isProxyableAmaneImageUrl("https://user:pass@example.com/a.jpg"), false);
 });
 
 test("waits for a task and reports progress until a terminal status", async () => {

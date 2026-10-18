@@ -19,6 +19,7 @@ function actor(id, overrides = {}) {
     cup: "F",
     birthday: "1990-01-02",
     birthplace: "Tokyo",
+    image_urls: ["https://example.com/actor.jpg"],
     updated_at: "2026-10-18T00:00:00Z",
     raw: { huge: "x".repeat(1000) },
     field_sources: {},
@@ -48,6 +49,7 @@ test("maps only the fields the app needs and normalizes invalid values", () => {
     cup: "J",
     birthday: "1990-01-02",
     birthplace: null,
+    hasImage: true,
     updatedAt: "2026-10-18T00:00:00Z",
   });
   assert.equal(mapAmaneActorRecord(null), null);

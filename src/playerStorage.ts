@@ -1414,8 +1414,16 @@ export async function writeCachedThumbnail(libraryId: string | null, videoId: st
   if (!response.ok) throw new Error(await readApiError(response));
 }
 
-export async function readActorCover(libraryId: string | null, actorId: string) {
-  if (!libraryId) return null;
+/**
+ * Amane 演员头像地址：服务端按 amaneActorId 回源并缓存。
+ * `version` 让演员资料刷新后绕过浏览器缓存。
+ */
+export function createAmaneActorCoverUrl(amaneActorId: number, version = 0) {
+  if (!Number.isInteger(amaneActorId) || amaneActorId <= 0) return null;
+  return createApiUrl(`actor-images/${amaneActorId}?v=${Math.max(0, Number(version) || 0)}`);
+}
+
+export async function readActorCover(libraryId: string | null, actorId: string) {  if (!libraryId) return null;
   const response = await fetch(createApiUrl(`actor-covers/${encodeURIComponent(createActorCoverId(libraryId, actorId))}`));
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(await readApiError(response));

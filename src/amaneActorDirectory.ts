@@ -26,6 +26,8 @@ export type AmaneActorRecord = {
   cup: string | null;
   birthday: string | null;
   birthplace: string | null;
+  /** Amane 是否存有该演员头像；false 时客户端不请求 actor-images。 */
+  hasImage: boolean;
   updatedAt: string | null;
 };
 
@@ -101,6 +103,7 @@ export function normalizeAmaneActorRecord(source: unknown): AmaneActorRecord | n
     cup: metadata.cup ?? null,
     birthday: metadata.birthday ?? null,
     birthplace: metadata.birthplace ?? null,
+    hasImage: Boolean(value.hasImage),
     updatedAt: typeof value.updatedAt === "string"
       ? value.updatedAt
       : typeof value.updated_at === "string" ? value.updated_at : null,
@@ -227,6 +230,10 @@ export function mergeAmaneActorProfiles(
     assignText("birthplace", record.birthplace);
     if (record.amaneId > 0 && current.amaneActorId !== record.amaneId) {
       metadata.amaneActorId = record.amaneId;
+      changed = true;
+    }
+    if (current.amaneHasImage !== record.hasImage) {
+      metadata.amaneHasImage = record.hasImage;
       changed = true;
     }
 

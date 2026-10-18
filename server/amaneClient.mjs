@@ -69,6 +69,52 @@ function createAbortBudget(timeoutMs, externalSignal) {
 
 const terminalTaskStatuses = new Set(["done", "failed", "cancelled", "interrupted"]);
 
+/** 演员头像不能超过这个体积：Amane 代理的是外部图片，超大文件不该拖垮本机内存。 */
+const maxActorImageBytes = 12 * 1024 * 1024;
+
+const privateHostPatterns = [
+  /^localhost$/iu,
+  /\.localhost$/iu,
+  /^127\./u,
+  /^10\./u,
+  /^192\.168\./u,
+  /^169\.254\./u,
+  /^0\./u,
+  /^::1$/iu,
+  /^\[::1\]$/iu,
+];
+
+function isPrivateAmaneImageHost(hostname) {
+  const host = String(hostname ?? "").trim().toLowerCase();
+  if (!host) return true;
+  if (privateHostPatterns.some((pattern) => pattern.test(host))) return true;
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u);
+  if (ipv4) {
+    const [first, second] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (first === 172 && second >= 16 && second <= 31) return true;
+    if (first === 100 && second >= 64 && second <= 127) return true;
+  }
+  return false;
+}
+
+/**
+ * 只允许把公网 http(s) 图片交给 Amane 的资源代理：
+ * 本机/内网地址不进代理，避免演员资料里的坏 URL 被当成 SSRF 探针。
+ */
+export function isProxyableAmaneImageUrl(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return false;
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  if (url.username || url.password) return false;
+  return !isPrivateAmaneImageHost(url.hostname);
+}
+
 export function isTerminalAmaneTask(task) {
   return terminalTaskStatuses.has(String(task?.status ?? "").toLowerCase());
 }
@@ -146,6 +192,71 @@ export function createAmaneClient({
     return request(`/api/media?${query.toString()}`);
   };
   const getMedia = (mediaId) => request(`/api/media/${encodeURIComponent(String(mediaId))}`);
+  const getActor = (actorId) => request(`/api/actors/${encodeURIComponent(String(actorId))}`);
+  const requestImage = async (path, { signal = null } = {}) => {
+    const budget = createAbortBudget(Math.max(timeoutMs, 30000), signal);
+    try {
+      const response = await fetchImpl(`${normalizedBaseUrl}${path}`, {
+        headers: {
+          Accept: "image/*",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        signal: budget.signal,
+      });
+      if (!response.ok) {
+        throw new AmaneClientError(`Amane 返回 HTTP ${response.status}。`, {
+          code: response.status === 404 ? "not_found" : "http_error",
+          status: Number(response.status) || 0,
+        });
+      }
+      const contentType = String(response.headers.get("content-type") ?? "").trim().toLowerCase();
+      if (!contentType.startsWith("image/")) {
+        throw new AmaneClientError("Amane 返回的不是图片。", { code: "invalid_image" });
+      }
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (!buffer.length || buffer.length > maxActorImageBytes) {
+        throw new AmaneClientError("Amane 返回的图片体积异常。", { code: "invalid_image_size" });
+      }
+      return { buffer, contentType };
+    } catch (error) {
+      if (error instanceof AmaneClientError) throw error;
+      if (budget.timedOut) throw new AmaneClientError("Amane 图片请求超时。", { code: "timeout" });
+      if (signal?.aborted) throw new AmaneClientError("请求已取消。", { code: "aborted" });
+      throw new AmaneClientError("无法从 Amane 读取演员图片。", {
+        code: "unreachable",
+        details: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      budget.dispose();
+    }
+  };
+  /**
+   * 取演员头像：优先用 Amane 自己的资源地址，其次把外部公网 URL 交给 Amane 的资源代理。
+   * 本应用不直接访问外部站点，也不把 token 下发到浏览器。
+   */
+  const fetchActorImage = async (actorId, { signal = null } = {}) => {
+    const actor = await getActor(actorId);
+    const urls = Array.isArray(actor?.image_urls) ? actor.image_urls : [];
+    const amaneOrigin = new URL(normalizedBaseUrl).origin;
+    const toAmaneResourcePath = (value) => {
+      try {
+        const url = new URL(String(value ?? "").trim(), normalizedBaseUrl);
+        return url.origin === amaneOrigin && /^\/api\/resources\/[^/]+$/u.test(url.pathname)
+          ? `${url.pathname}${url.search}`
+          : "";
+      } catch {
+        return "";
+      }
+    };
+    for (const candidate of urls) {
+      const resourcePath = toAmaneResourcePath(candidate);
+      if (resourcePath) return requestImage(resourcePath, { signal });
+      if (isProxyableAmaneImageUrl(candidate)) {
+        return requestImage(`/api/resources/proxy?url=${encodeURIComponent(candidate)}`, { signal });
+      }
+    }
+    return null;
+  };
   const listActors = ({ search = "", limit = 200, offset = 0 } = {}) => {
     const query = new URLSearchParams();
     if (search) query.set("search", search);
@@ -233,6 +344,8 @@ export function createAmaneClient({
     listMedia,
     listActors,
     getMedia,
+    getActor,
+    fetchActorImage,
     getTask,
     refresh,
     scrape,

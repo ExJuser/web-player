@@ -13,6 +13,8 @@ export type ActorProfileMetadata = {
   birthday?: string;
   birthplace?: string;
   amaneActorId?: number;
+  /** Amane 是否给这位演员存过头像；false 时客户端不再请求图片接口。 */
+  amaneHasImage?: boolean;
 };
 
 export const actorGenderValues: ActorGender[];

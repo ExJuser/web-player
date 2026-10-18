@@ -17621,6 +17621,21 @@ button {
   z-index: 1;
 }
 
+/* 非竖图的封面（手动封面 / 影片同名海报）完整显示，四周留白用当前主题的卡片底色，
+   不铺同图柔化背景；12px 内边框让横向海报在竖幅里像一张装裱过的剧照。 */
+.actor-cover.source-stored,
+.actor-cover.source-artwork {
+  background: color-mix(in srgb, var(--archive-card) 90%, var(--archive-night));
+}
+
+.actor-cover.source-stored img,
+.actor-cover.source-artwork img {
+  inset: 12px;
+  width: calc(100% - 24px);
+  height: calc(100% - 24px);
+  object-fit: contain;
+}
+
 .actor-cover.generated-thumbnail img {
   object-fit: cover;
 }
@@ -20638,6 +20653,18 @@ button {
   background: var(--archive-card);
 }
 
+/* 演员档案改用 Amane 的竖版演员照：卡片与档案首图都按 2:3 竖幅裁切。
+   影片列表里的 800:538 横图不受影响（那些条目仍走 .actor-cover 默认比例）。 */
+.actor-archive .actor-card .actor-cover,
+.actor-profile-cover .actor-cover {
+  aspect-ratio: 2 / 3;
+}
+
+.actor-cover.source-amane img {
+  object-fit: cover;
+  object-position: center 24%;
+}
+
 .actor-archive .actor-card .actor-cover-source {
   border-color: color-mix(in srgb, var(--archive-paper) 22%, transparent);
   border-radius: 3px;
@@ -20651,6 +20678,12 @@ button {
 .actor-archive .actor-card .actor-cover-source.stored {
   border-color: color-mix(in srgb, var(--archive-cyan) 56%, transparent);
   color: var(--archive-cyan);
+  background: color-mix(in srgb, var(--archive-night) 88%, transparent);
+}
+
+.actor-archive .actor-card .actor-cover-source.amane {
+  border-color: color-mix(in srgb, var(--archive-amber) 52%, transparent);
+  color: var(--archive-amber);
   background: color-mix(in srgb, var(--archive-night) 88%, transparent);
 }
 
@@ -21093,7 +21126,6 @@ button {
 }
 
 @media (max-width: 1500px) {
-  .actor-archive .actor-card-grid,
   .actor-archive .actor-video-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -21104,7 +21136,10 @@ button {
 }
 
 @media (max-width: 1100px) {
-  .actor-archive .actor-card-grid,
+  .actor-archive .actor-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .actor-archive .actor-video-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -21128,6 +21163,10 @@ button {
 @media (max-width: 760px) {
   .actor-archive {
     gap: 12px;
+  }
+
+  .actor-archive .actor-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .actor-archive-hero {
@@ -21231,6 +21270,11 @@ button {
   .actor-archive .actor-card-grid,
   .actor-archive .actor-video-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actor-archive .actor-card {
+    width: min(100%, 420px);
+    margin-inline: auto;
   }
 
   .actor-profile-hero,

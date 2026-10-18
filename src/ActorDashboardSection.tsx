@@ -9,8 +9,8 @@ import { ControlSelect } from "./ControlSelect";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
 import { recordExploreUsage } from "./exploreUsage";
 import { RatingChip, TagChips } from "./MetadataChips";
-import { readActorCover } from "./playerStorage";
-import type { ActorProfileStore, VideoCommentStore, VideoItem, VideoRatingStore, VideoStatsStore, VideoTagStore } from "./playerTypes";
+import { createAmaneActorCoverUrl, readActorCover } from "./playerStorage";
+import type { ActorProfile, ActorProfileStore, VideoCommentStore, VideoItem, VideoRatingStore, VideoStatsStore, VideoTagStore } from "./playerTypes";
 import { createVideoStatsKey } from "./playerUiState";
 import { refreshThumbnailVariant } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
@@ -134,10 +134,14 @@ function ActorVideoCover({ video, onThumbnailError, badge }: { video: VideoItem;
   );
 }
 
-function StoredActorCover({ actorId, actorName, fallbackVideo, libraryId, onAvailabilityChange, onThumbnailError, version }: { actorId: string; actorName: string; fallbackVideo: VideoItem; libraryId: string | null; onAvailabilityChange: (actorId: string, isAvailable: boolean) => void; onThumbnailError: (videoId: string) => void; version: number }) {
+function StoredActorCover({ actor, fallbackVideo, libraryId, onAvailabilityChange, onThumbnailError, version }: { actor: Pick<ActorProfile, "id" | "name" | "amaneActorId" | "amaneHasImage" | "updatedAt">; fallbackVideo: VideoItem; libraryId: string | null; onAvailabilityChange: (actorId: string, isAvailable: boolean) => void; onThumbnailError: (videoId: string) => void; version: number }) {
+  const actorId = actor.id;
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [hasResolvedCover, setHasResolvedCover] = useState(false);
-  const { url: fallbackThumbnailUrl } = useVideoThumbnail(fallbackVideo);
+  const [amaneImageFailed, setAmaneImageFailed] = useState(false);
+  const amaneCoverUrl = actor.amaneHasImage ? createAmaneActorCoverUrl(actor.amaneActorId ?? 0, actor.updatedAt) : null;
+  const useAmaneCover = Boolean(amaneCoverUrl && !amaneImageFailed);
+  const { url: fallbackThumbnailUrl } = useVideoThumbnail(useAmaneCover ? null : fallbackVideo);
 
   useEffect(() => {
     let isCancelled = false;
@@ -163,16 +167,39 @@ function StoredActorCover({ actorId, actorName, fallbackVideo, libraryId, onAvai
     };
   }, [actorId, libraryId, onAvailabilityChange, version]);
 
-  const visibleCoverUrl = coverUrl ?? fallbackThumbnailUrl;
-  const isGeneratedThumbnail = Boolean(visibleCoverUrl && !coverUrl && !hasNamedVideoArtwork(fallbackVideo));
-  return <span className={`actor-cover ${visibleCoverUrl ? "has-image" : ""} ${isGeneratedThumbnail ? "generated-thumbnail" : ""}`}>{visibleCoverUrl ? <img src={visibleCoverUrl} alt="" decoding="async" loading="lazy" draggable={false} onError={() => {
-    if (coverUrl) {
-      setCoverUrl(null);
-      onAvailabilityChange(actorId, false);
-    } else {
-      onThumbnailError(fallbackVideo.id);
-    }
-  }} /> : <UserRound size={32} aria-label={`${actorName}暂无封面`} />}{hasResolvedCover && visibleCoverUrl ? <small className={`actor-cover-source${coverUrl ? " stored" : " automatic"}`}>{coverUrl ? "独立封面" : "自动封面"}</small> : null}</span>;
+  // 演员资料刷新或换成另一个演员时，允许重新尝试之前失败过的 Amane 头像。
+  useEffect(() => {
+    setAmaneImageFailed(false);
+  }, [actorId, actor.amaneActorId, actor.amaneHasImage, actor.updatedAt]);
+
+  const source: "stored" | "amane" | "artwork" | "generated" | null = coverUrl
+    ? "stored"
+    : useAmaneCover
+      ? "amane"
+      : fallbackThumbnailUrl
+        ? hasNamedVideoArtwork(fallbackVideo) ? "artwork" : "generated"
+        : null;
+  const visibleCoverUrl = source === "stored"
+    ? coverUrl
+    : source === "amane"
+      ? amaneCoverUrl
+      : fallbackThumbnailUrl;
+  const sourceLabel = source === "stored" ? "独立封面" : source === "amane" ? "Amane 封面" : "自动封面";
+
+  return <span className={`actor-cover ${visibleCoverUrl ? "has-image" : ""} ${source ? `source-${source}` : ""} ${source === "generated" ? "generated-thumbnail" : ""}`}>
+    {visibleCoverUrl ? <img src={visibleCoverUrl} alt="" decoding="async" loading="lazy" draggable={false} onError={() => {
+      if (source === "stored") {
+        setCoverUrl(null);
+        onAvailabilityChange(actorId, false);
+      } else if (source === "amane") {
+        // Amane 头像加载失败时回到影片缩略图，不能把影片缩略图也记成失败。
+        setAmaneImageFailed(true);
+      } else {
+        onThumbnailError(fallbackVideo.id);
+      }
+    }} /> : <UserRound size={32} aria-label={`${actor.name}暂无封面`} />}
+    {visibleCoverUrl && (hasResolvedCover || source === "amane") ? <small className={`actor-cover-source${source === "stored" ? " stored" : source === "amane" ? " amane" : " automatic"}`}>{sourceLabel}</small> : null}
+  </span>;
 }
 
 function ActorCreditStrip({ entry, formatDuration, formatRelativeTime }: {
@@ -453,7 +480,7 @@ export function ActorDashboardSection({
         </div>
         <header className="actor-profile-hero">
           <div className="actor-profile-cover">
-            <StoredActorCover actorId={selected.actor.id} actorName={selected.actor.name} fallbackVideo={selected.representativeVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={selectedActorCoverVersion} />
+            <StoredActorCover actor={selected.actor} fallbackVideo={selected.representativeVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={selectedActorCoverVersion} />
           </div>
           <div className="actor-profile-copy">
             <span className="actor-archive-eyebrow">演员档案{selected.actor.gender === "male" ? " · 男演员已从列表过滤" : ""}</span>
@@ -720,7 +747,7 @@ export function ActorDashboardSection({
         const isFeatured = sort === "explore" && index === 0;
         const sortedPosition = (actorPage - 1) * actorPageSize + index + 1;
         return <button className={`actor-card${isFeatured ? " actor-card-featured" : ""}`} type="button" key={entry.actor.id} onClick={() => { recordExploreUsage("actorCardOpened"); onSelectActor(entry.actor.id); }}>
-          <StoredActorCover actorId={entry.actor.id} actorName={entry.actor.name} fallbackVideo={coverVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={actorCoverVersions[entry.actor.id] ?? 0} />
+          <StoredActorCover actor={entry.actor} fallbackVideo={coverVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={actorCoverVersions[entry.actor.id] ?? 0} />
           <span className="actor-card-details">
             <span className="actor-card-index">{isFeatured ? (discoveryState.batch === 0 ? "今日主档案" : "本批主档案") : sort === "explore" ? "本次探索" : `排序 ${String(sortedPosition).padStart(2, "0")}`}</span>
             <span className="actor-card-heading"><strong>{entry.actor.name}</strong><small>打开档案 <span aria-hidden="true">→</span></small></span>

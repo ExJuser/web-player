@@ -47,6 +47,7 @@ export function mapAmaneActorRecord(actor) {
     cup: metadata.cup ?? null,
     birthday: metadata.birthday ?? null,
     birthplace: metadata.birthplace ?? null,
+    hasImage: Array.isArray(actor.image_urls) && actor.image_urls.some((url) => typeof url === "string" && url.trim()),
     updatedAt: typeof actor.updated_at === "string" ? actor.updated_at : null,
   };
 }

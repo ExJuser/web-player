@@ -150,7 +150,7 @@ DEEPSEEK_MODEL=deepseek-chat
 - 视频文件只从你选择的文件夹 / 文件播放，**本应用不会上传视频**
 - 播放进度、收藏、标签、评分、偏好、观看活动、缩略图、AI 缓存、兼容 MP4 等保存在项目目录 `.local-web-player-data/`：
   - `web-player.sqlite`：进度、收藏、标签、评分、偏好、观看记录、重复检测等（`node:sqlite`）
-  - `thumbnails/`：视频缩略图缓存；`actor-covers/`：演员封面
+  - `thumbnails/`：视频缩略图缓存；`actor-covers/`：手动演员封面；`amane-actor-covers/`：Amane 演员头像缓存
   - `ai/`：AI 缓存
   - `compatible-media/`：兼容 MP4 产物
 - 不会向所选媒体文件夹写入进度 / 收藏 / 偏好 / 缩略图

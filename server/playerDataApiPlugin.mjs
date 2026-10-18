@@ -78,6 +78,7 @@ import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "
 import { createMetadataScrapeTaskQueue } from "./metadataScrapeTaskQueue.mjs";
 import { createAmaneClient } from "./amaneClient.mjs";
 import { createAmaneActorDirectoryLoader } from "./amaneActorDirectory.mjs";
+import { createAmaneActorImageService } from "./amaneActorImageService.mjs";
 import { createMetadataScrapeService } from "./metadataScrapeService.mjs";
 import { backupVideoSidecars } from "./metadataScrapeBackup.mjs";
 import { claimMediaProcessingTaskOwnership } from "./mediaProcessingTaskOwnership.mjs";
@@ -122,6 +123,7 @@ const routePatterns = {
   thumbnailGenerate: /^\/api\/player-data\/thumbnails\/([^/]+)\/generate$/,
   thumbnail: /^\/api\/player-data\/thumbnails\/([^/]+)$/,
   actorCover: /^\/api\/player-data\/actor-covers\/([^/]+)$/,
+  actorImage: /^\/api\/player-data\/actor-images\/(\d+)$/,
   media: /^\/api\/media\/([^/]+)\/(.+)$/,
   compatibleMedia: /^\/api\/media-compatible\/([a-f0-9]{64})\.mp4$/,
   progress: /^\/api\/player-data\/progress\/(.+)$/,
@@ -153,6 +155,7 @@ let dataRoot;
 let librariesRoot;
 let thumbnailsRoot;
 let actorCoversRoot;
+let amaneActorCoversRoot;
 let photoAlbumsRoot;
 let embeddedSubtitlesRoot;
 let imagePreviewsRoot;
@@ -198,6 +201,7 @@ function initializeApiServices(projectRoot) {
   librariesRoot = path.join(dataRoot, "libraries");
   thumbnailsRoot = path.join(dataRoot, "thumbnails");
   actorCoversRoot = path.join(dataRoot, "actor-covers");
+  amaneActorCoversRoot = path.join(dataRoot, "amane-actor-covers");
   photoAlbumsRoot = path.join(dataRoot, "photo-albums");
   embeddedSubtitlesRoot = path.join(dataRoot, "subtitles");
   imagePreviewsRoot = path.join(dataRoot, "image-previews");
@@ -264,6 +268,15 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       countKind: "files",
       clearable: false,
       note: "从影片画面或同名图片生成的演员封面：只能在演员视图里单独更换，不支持整目录清除。",
+    },
+    {
+      id: "amane-actor-covers",
+      label: "Amane 演员头像缓存",
+      path: amaneActorCoversRoot,
+      storage: "disk",
+      countKind: "files",
+      clearable: true,
+      note: "从 Amane 演员资料下载的演员头像；清除后下次打开演员视图会重新回源下载。",
     },
     {
       id: "photo-albums",
@@ -1126,6 +1139,9 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   // 演员目录与刮削任务共用同一个 Amane 客户端；未配置时由路由直接回 409。
   const amaneActorDirectory = amaneClient
     ? createAmaneActorDirectoryLoader({ client: amaneClient })
+    : null;
+  const amaneActorImageService = amaneClient
+    ? createAmaneActorImageService({ client: amaneClient, cacheRoot: amaneActorCoversRoot })
     : null;
 
   async function getMetadataScrapeService() {
@@ -3240,6 +3256,33 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 200, { ok: true });
           return;
         }
+      }
+
+      const actorImageMatch = match("actorImage");
+      if (actorImageMatch && request.method === "GET") {
+        if (!amaneActorImageService) {
+          response.statusCode = 404;
+          response.end();
+          return;
+        }
+        const actorId = Number(actorImageMatch[1]);
+        try {
+          const image = await amaneActorImageService.load(actorId);
+          if (!image) {
+            response.statusCode = 404;
+            response.end();
+            return;
+          }
+          sendBlob(response, 200, image.buffer, {
+            contentType: image.contentType,
+            cacheControl: "public, max-age=86400",
+          });
+        } catch (error) {
+          console.warn(`[actor-image] 演员 ${actorId} 头像读取失败：${error?.message ?? error}`);
+          response.statusCode = 502;
+          response.end();
+        }
+        return;
       }
 
       const actorCoverMatch = match("actorCover");

@@ -151,6 +151,7 @@ test("parses and preserves external actor profile metadata", () => {
       birthday: "1987-05-25",
       birthplace: "東京都",
       amaneActorId: 507,
+      amaneHasImage: true,
     },
     "actor:bad": {
       id: "actor:bad",
@@ -168,6 +169,7 @@ test("parses and preserves external actor profile metadata", () => {
   assert.equal(parsed["actor:julia"].height, 159);
   assert.equal(parsed["actor:julia"].cup, "J");
   assert.equal(parsed["actor:julia"].amaneActorId, 507);
+  assert.equal(parsed["actor:julia"].amaneHasImage, true);
   assert.equal(parsed["actor:bad"].gender, undefined);
   assert.equal(parsed["actor:bad"].height, undefined);
   assert.equal(parsed["actor:bad"].bust, undefined);

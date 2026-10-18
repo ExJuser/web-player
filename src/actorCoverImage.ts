@@ -1,5 +1,6 @@
+// 与演员卡片的 2:3 竖幅一致：手动封面不再按影片缩略图的 16:9 裁切。
 const actorCoverWidth = 480;
-const actorCoverHeight = 270;
+const actorCoverHeight = 720;
 const maxActorCoverUploadBytes = 20 * 1024 * 1024;
 
 export async function createUploadedActorCoverBlob(file: File) {
