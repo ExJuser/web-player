@@ -201,6 +201,35 @@ test("hides only explicitly male profiles and formats available vitals", () => {
   ]);
 });
 
+test("calculates exact age and keeps the Amane vitals in one eight-cell fact row", () => {
+  const now = new Date(2026, 9, 18);
+  assert.equal(actors.calculateActorAge("1998-05-04", now), 28);
+  assert.equal(actors.calculateActorAge("1998-10-19", now), 27);
+  assert.equal(actors.calculateActorAge("1998-10-18", now), 28);
+  assert.equal(actors.calculateActorAge("1998-02-30", now), null);
+  assert.equal(actors.calculateActorAge("1998/05/04", now), null);
+  assert.equal(actors.calculateActorAge("", now), null);
+
+  assert.deepEqual(actors.buildActorProfileFacts({
+    birthday: "1998-05-04",
+    height: 150,
+    bust: 89,
+    cup: "G",
+    waist: 54,
+    hip: 83,
+    birthplace: "東京都",
+  }, now), [
+    { key: "age", label: "年龄", value: "28 岁" },
+    { key: "height", label: "身高", value: "150 cm" },
+    { key: "bust", label: "胸围", value: "89 cm" },
+    { key: "cup", label: "罩杯", value: "G" },
+    { key: "waist", label: "腰围", value: "54 cm" },
+    { key: "hip", label: "臀围", value: "83 cm" },
+    { key: "birthday", label: "生日", value: "1998-05-04" },
+    { key: "birthplace", label: "出生地", value: "東京都" },
+  ]);
+});
+
 test("media scan cache preserves optional nfo actor hints and accepts old videos without them", () => {
   const base = {
     version: storage.mediaRootScanCacheVersion,

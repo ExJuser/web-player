@@ -20427,7 +20427,7 @@ button {
 }
 
 .actor-archive-hero h1,
-.actor-profile-copy h1,
+.actor-profile-main h1,
 .actor-section-heading h2,
 .actor-empty-state h2 {
   margin: 0;
@@ -20443,7 +20443,7 @@ button {
 }
 
 .actor-archive-hero p,
-.actor-profile-copy p,
+.actor-profile-main p,
 .actor-section-heading p,
 .actor-empty-state p {
   margin: 0;
@@ -20811,7 +20811,8 @@ button {
 
 .actor-profile-hero {
   display: grid;
-  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  /* 竖幅封面只负责"认人"，高度压到与右侧资料区接近；空间交给标题、资料格与统计轨。 */
+  grid-template-columns: clamp(208px, 17vw, 244px) minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
   border-left: 3px solid var(--archive-amber);
@@ -20820,63 +20821,260 @@ button {
 }
 
 .actor-profile-cover {
+  display: grid;
   min-width: 0;
+  place-items: center;
   border-right: 1px solid color-mix(in srgb, var(--archive-paper) 11%, transparent);
+  background: color-mix(in srgb, var(--archive-shelf) 48%, var(--archive-night));
 }
 
 .actor-profile-cover .actor-cover {
+  width: 100%;
   height: auto;
   background: var(--archive-night);
 }
 
-.actor-profile-copy {
+.actor-profile-main {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  grid-template-areas:
+    "title glance"
+    "facts facts"
+    "tags tags"
+    "metrics metrics";
+  align-content: space-between;
+  gap: 12px 24px;
+  padding: 18px 22px;
+}
+
+.actor-profile-title {
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: 12px;
-  padding: 22px 24px;
+  grid-area: title;
+  gap: 8px;
 }
 
-.actor-profile-copy h1 {
-  font-size: clamp(36px, 4vw, 62px);
-  letter-spacing: -0.045em;
+.actor-profile-main h1 {
+  font-size: clamp(34px, 3.2vw, 56px);
+  letter-spacing: -0.04em;
   line-height: 1;
 }
 
-.actor-profile-tags {
-  display: flex;
-}
-
-.actor-profile-vitals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin: 0;
-  padding: 10px 0;
-  border-top: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
-}
-
-.actor-profile-vitals > div {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.actor-profile-vitals dt {
-  color: color-mix(in srgb, var(--archive-paper) 44%, transparent);
-  font-size: 11px;
-  letter-spacing: 0.08em;
+.actor-profile-main .actor-profile-alias-line {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--archive-paper) 62%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.actor-profile-vitals dd {
+.actor-profile-alias-line > span {
+  margin-right: 8px;
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-family: var(--font-data);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.actor-profile-main .actor-profile-lede {
+  color: color-mix(in srgb, var(--archive-paper) 52%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.actor-profile-glance {
+  display: grid;
+  min-width: 0;
+  align-self: start;
+  grid-area: glance;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 4px 14px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 11%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--archive-shelf) 78%, transparent);
+}
+
+.actor-profile-progress {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 5px;
+}
+
+.actor-profile-glance-label {
+  color: color-mix(in srgb, var(--archive-paper) 44%, transparent);
+  font-family: var(--font-data);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.actor-profile-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.actor-profile-progress-head strong {
+  color: var(--archive-paper);
+  font-family: var(--font-data);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.actor-profile-progress-head small {
+  color: var(--archive-amber);
+  font-family: var(--font-data);
+  font-size: 12px;
+}
+
+.actor-profile-progress-track {
+  display: block;
+  overflow: hidden;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--archive-paper) 12%, transparent);
+}
+
+.actor-profile-progress-track > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--archive-amber);
+  transition: width 240ms ease;
+}
+
+.actor-profile-progress-note {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--archive-paper) 46%, transparent);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actor-profile-rating {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  gap: 3px;
+  padding-left: 12px;
+  border-left: 1px solid color-mix(in srgb, var(--archive-paper) 10%, transparent);
+}
+
+.actor-profile-rating strong {
+  color: var(--archive-amber);
+  font-family: var(--font-data);
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.actor-profile-rating strong.is-empty {
+  color: color-mix(in srgb, var(--archive-paper) 34%, transparent);
+}
+
+.actor-profile-rating small {
+  color: color-mix(in srgb, var(--archive-paper) 44%, transparent);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.actor-profile-facts,
+.actor-profile-metrics {
+  display: grid;
+  /* 资料与统计都是 8 格：宽屏下两条数据的竖线对齐，读起来像一张档案表。 */
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   margin: 0;
+  padding: 0;
+  border-top: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
+  background: color-mix(in srgb, var(--archive-shelf) 46%, transparent);
+}
+
+.actor-profile-facts {
+  grid-area: facts;
+}
+
+.actor-profile-metrics {
+  grid-area: metrics;
+}
+
+.actor-profile-facts > div,
+.actor-profile-metrics > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  padding: 9px 12px;
+  border-left: 1px solid color-mix(in srgb, var(--archive-paper) 9%, transparent);
+}
+
+.actor-profile-facts > div:first-child,
+.actor-profile-metrics > div:first-child {
+  border-left: 0;
+}
+
+.actor-profile-facts dt,
+.actor-profile-metrics dt {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actor-profile-facts dd,
+.actor-profile-metrics dd {
+  margin: 0;
+  overflow: hidden;
   color: var(--archive-paper);
   font-family: var(--font-data);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actor-profile-metrics dd {
+  font-size: 14px;
+}
+
+.actor-profile-tags-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  grid-area: tags;
+  gap: 8px 12px;
+}
+
+.actor-profile-block-label {
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-family: var(--font-data);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.actor-profile-tags {
+  display: flex;
+  min-width: 0;
+  overflow: visible;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.actor-profile-tags em {
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-size: 12px;
+  font-style: normal;
 }
 
 .actor-section-heading {
@@ -21122,6 +21320,11 @@ button {
   .actor-archive .actor-unresolved-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .actor-profile-facts,
+  .actor-profile-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 980px) {
@@ -21133,6 +21336,38 @@ button {
     grid-column: 1 / -1;
   }
 
+  /* 两栏在窄屏会把封面压成一条、右侧资料区又太高：干脆上下叠放，封面居中。 */
+  .actor-profile-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actor-profile-cover {
+    border-right: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--archive-paper) 11%, transparent);
+  }
+
+  .actor-profile-cover .actor-cover {
+    width: min(100%, 232px);
+    margin: 0 auto;
+  }
+
+  .actor-profile-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "glance"
+      "facts"
+      "tags"
+      "metrics";
+    align-content: start;
+    gap: 14px;
+    padding: 16px 18px;
+  }
+
+  .actor-profile-glance {
+    align-self: stretch;
+    grid-template-columns: minmax(0, 1fr) 128px;
+  }
 }
 
 @media (max-width: 760px) {
@@ -21177,8 +21412,8 @@ button {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .actor-profile-copy h1 {
-    font-size: clamp(32px, 6vw, 46px);
+  .actor-profile-main h1 {
+    font-size: clamp(30px, 6vw, 44px);
   }
 
   .actor-credit-strip {
@@ -21248,8 +21483,13 @@ button {
   }
 
   .actor-profile-cover .actor-cover {
-    width: min(100%, 340px);
+    width: min(100%, 200px);
     margin: 0 auto;
+  }
+
+  .actor-profile-facts,
+  .actor-profile-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -22636,7 +22876,7 @@ button {
 
 /* 详情页：常用标签可点（筛选这位演员的作品），排序与"随机看一部"放在同一控制条。 */
 .actor-archive .actor-profile-tags > button {
-  padding: 3px 7px;
+  padding: 4px 9px;
   border: 1px solid color-mix(in srgb, var(--archive-cyan) 24%, transparent);
   border-radius: 3px;
   color: var(--archive-cyan);

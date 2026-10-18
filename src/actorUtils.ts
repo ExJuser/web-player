@@ -101,6 +101,49 @@ export function buildActorProfileVitals(
   return vitals;
 }
 
+export type ActorProfileFactKey = ActorProfileVital["key"] | "age";
+export type ActorProfileFact = {
+  key: ActorProfileFactKey;
+  label: string;
+  value: string;
+};
+
+/**
+ * 生日 → 周岁。
+ *
+ * 只认 Amane 的 `YYYY-MM-DD` 口径（允许后面跟时间），解析不出、日期非法或在未来时返回 null：
+ * 用"当前年 - 出生年"糊一个数字会在生日还没到的月份差一岁，宁可先不显示。
+ */
+export function calculateActorAge(birthday: string | null | undefined, now = new Date()): number | null {
+  const text = typeof birthday === "string" ? birthday.trim() : "";
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T\s])/u.exec(text);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(year, month - 1, day);
+  if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return null;
+  const birthdayHasPassed = now.getMonth() > month - 1
+    || (now.getMonth() === month - 1 && now.getDate() >= day);
+  const age = now.getFullYear() - year - (birthdayHasPassed ? 0 : 1);
+  return age >= 0 && age <= 120 ? age : null;
+}
+
+/**
+ * 档案首屏的资料格：年龄 / 身高 / 三围 / 生日 / 出生地。
+ * 性别不占一格（档案列表默认就是女性，男演员会在标题旁注明），
+ * 这样资料格与下面的统计轨都是 8 格，宽屏下两条数据的竖线能对齐。
+ */
+export function buildActorProfileFacts(
+  profile: Pick<ActorProfile, "height" | "bust" | "waist" | "hip" | "cup" | "birthday" | "birthplace">,
+  now = new Date(),
+): ActorProfileFact[] {
+  const facts: ActorProfileFact[] = [];
+  const age = calculateActorAge(profile.birthday, now);
+  if (age !== null) facts.push({ key: "age", label: "年龄", value: `${age} 岁` });
+  return [...facts, ...buildActorProfileVitals(profile)];
+}
+
 export type ActorVideoEntry = {
   video: VideoItem;
   source: ActorSource;

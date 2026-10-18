@@ -2,7 +2,7 @@ import { ArrowLeft, Check, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus,
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { filterAndSortActors, selectActorCoverVideo, sortActorVideos, type ActorSort, type ActorVideoSort } from "./actorDiscovery";
-import { buildActorProfileVitals, isActorBrowsable, type ActorInsight } from "./actorUtils";
+import { buildActorProfileFacts, isActorBrowsable, type ActorInsight } from "./actorUtils";
 import type { ActorProfileSyncState } from "./amaneActorDirectory";
 import { BatchActorAssignDialog } from "./BatchActorAssignDialog";
 import { ControlSelect } from "./ControlSelect";
@@ -82,6 +82,8 @@ type ActorDashboardSectionProps = {
   videoStats: VideoStatsStore;
   videoTags: VideoTagStore;
   systemVideoTags: VideoTagStore;
+  /** 当前收藏集合：档案首屏的「收藏」统计按演员名下影片计算。 */
+  favoriteVideoIds: ReadonlySet<string>;
   formatDuration: (seconds: number) => string;
   formatRelativeTime: (timestamp: number) => string;
   onSetActorCover: (actorId: string, video: VideoItem) => void;
@@ -204,6 +206,38 @@ function ActorCreditStrip({ entry, formatDuration, formatRelativeTime }: {
   );
 }
 
+/**
+ * 档案首屏的统计轨：卡片上的 5 项不够回答"这位演员我到底看了多少"，
+ * 详情页把播放/发射/收藏也一起摆出来，并横向铺满，避免右半边留白。
+ */
+function ActorProfileMetrics({ entry, favoriteCount, formatDuration, formatRelativeTime }: {
+  entry: ActorInsight;
+  favoriteCount: number;
+  formatDuration: (seconds: number) => string;
+  formatRelativeTime: (timestamp: number) => string;
+}) {
+  const metrics = [
+    { key: "videos", label: "影片", value: String(entry.videos.length) },
+    { key: "unwatched", label: "未看", value: String(entry.stats.unwatchedCount) },
+    { key: "completed", label: "看完", value: String(entry.stats.completedCount) },
+    { key: "plays", label: "播放", value: `${entry.stats.playCount} 次` },
+    { key: "emissions", label: "发射", value: `${entry.stats.emissionCount} 次` },
+    { key: "duration", label: "时长", value: formatDuration(entry.stats.totalPlayedSeconds) },
+    { key: "favorites", label: "收藏", value: `${favoriteCount} 部` },
+    { key: "recent", label: "最近", value: entry.stats.lastWatchedAt ? formatRelativeTime(entry.stats.lastWatchedAt) : "暂无" },
+  ];
+  return (
+    <dl className="actor-profile-metrics" aria-label={`${entry.actor.name}观看统计`}>
+      {metrics.map((metric) => (
+        <div key={metric.key}>
+          <dt>{metric.label}</dt>
+          <dd title={metric.value}>{metric.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function ActorDashboardSection({
   actors,
   unresolvedVideos,
@@ -221,6 +255,7 @@ export function ActorDashboardSection({
   videoStats,
   videoTags,
   systemVideoTags,
+  favoriteVideoIds,
   formatDuration,
   formatRelativeTime,
   onSetActorCover,
@@ -457,7 +492,25 @@ export function ActorDashboardSection({
   };
 
   if (selected) {
-    const selectedVitals = buildActorProfileVitals(selected.actor);
+    const totalVideoCount = selected.videos.length;
+    const watchedCount = totalVideoCount - selected.stats.unwatchedCount;
+    const inProgressCount = Math.max(0, watchedCount - selected.stats.completedCount);
+    const watchedPercent = totalVideoCount ? Math.round((watchedCount / totalVideoCount) * 100) : 0;
+    const ratedValues = selected.videos
+      .map(({ video }) => videoRatings[video.id])
+      .filter((rating): rating is number => typeof rating === "number" && Number.isFinite(rating));
+    const averageRating = ratedValues.length
+      ? ratedValues.reduce((total, rating) => total + rating, 0) / ratedValues.length
+      : null;
+    const favoriteCount = selected.videos.filter(({ video }) => favoriteVideoIds.has(video.id)).length;
+    const genderLabel = selected.actor.gender === "female" ? "女性" : selected.actor.gender === "male" ? "男性" : "";
+    const selectedFacts = buildActorProfileFacts(selected.actor);
+    const aliasLabels = Array.from(new Set(
+      selected.actor.aliases
+        .map((alias) => alias.label.trim())
+        .filter((label) => label && label !== selected.actor.name),
+    ));
+    const visibleAliasLabels = aliasLabels.slice(0, 5);
     return (
       <section ref={actorDashboardRef} className="actor-dashboard actor-archive actor-detail" aria-label={`${selected.actor.name}演员详情`}>
         <div className="actor-detail-toolbar">
@@ -483,39 +536,73 @@ export function ActorDashboardSection({
           <div className="actor-profile-cover">
             <StoredActorCover actor={selected.actor} fallbackVideo={selected.representativeVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={selectedActorCoverVersion} />
           </div>
-          <div className="actor-profile-copy">
-            <span className="actor-archive-eyebrow">演员档案{selected.actor.gender === "male" ? " · 男演员已从列表过滤" : ""}</span>
-            <h1>{selected.actor.name}</h1>
-            <p>由 {selected.videos.length} 部影片组成的个人放映档案。</p>
-            {selectedVitals.length ? (
-              <dl className="actor-profile-vitals" aria-label="演员资料">
-                {selectedVitals.map((vital) => (
-                  <div key={vital.key}>
-                    <dt>{vital.label}</dt>
-                    <dd>{vital.value}</dd>
+          <div className="actor-profile-main">
+            <div className="actor-profile-title">
+              <span className="actor-archive-eyebrow">演员档案{genderLabel ? ` · ${genderLabel}` : ""}{selected.actor.gender === "male" ? " · 已从列表过滤" : ""}</span>
+              <h1>{selected.actor.name}</h1>
+              {visibleAliasLabels.length ? (
+                <p className="actor-profile-alias-line" title={`别名：${aliasLabels.join(" / ")}`}>
+                  <span>别名</span>
+                  {visibleAliasLabels.join(" / ")}
+                  {aliasLabels.length > visibleAliasLabels.length ? ` +${aliasLabels.length - visibleAliasLabels.length}` : ""}
+                </p>
+              ) : null}
+              <p className="actor-profile-lede">由 {totalVideoCount} 部影片组成的个人放映档案 · 最近入库 {formatRelativeTime(selected.latestModified)}</p>
+            </div>
+            <div className="actor-profile-glance" aria-label="观影概览">
+              <div className="actor-profile-progress">
+                <span className="actor-profile-glance-label">观影进度</span>
+                <span className="actor-profile-progress-head"><strong>{watchedCount} / {totalVideoCount}</strong><small>{watchedPercent}%</small></span>
+                <span
+                  className="actor-profile-progress-track"
+                  role="progressbar"
+                  aria-label={`已看 ${watchedCount} 部，共 ${totalVideoCount} 部`}
+                  aria-valuemin={0}
+                  aria-valuemax={totalVideoCount}
+                  aria-valuenow={watchedCount}
+                >
+                  <i style={{ width: `${watchedPercent}%` }} />
+                </span>
+                <small className="actor-profile-progress-note">未看 {selected.stats.unwatchedCount} · 在看 {inProgressCount} · 看完 {selected.stats.completedCount}</small>
+              </div>
+              <div className="actor-profile-rating">
+                <span className="actor-profile-glance-label">平均评分 / 10</span>
+                <strong className={averageRating === null ? "is-empty" : ""}>{averageRating === null ? "—" : averageRating.toFixed(1)}</strong>
+                <small>{ratedValues.length ? `${ratedValues.length} 部已评分` : "暂无评分"}</small>
+              </div>
+            </div>
+            {selectedFacts.length ? (
+              <dl className="actor-profile-facts" aria-label="演员资料">
+                {selectedFacts.map((fact) => (
+                  <div key={fact.key}>
+                    <dt>{fact.label}</dt>
+                    <dd title={fact.value}>{fact.value}</dd>
                   </div>
                 ))}
               </dl>
             ) : null}
-            <span className="actor-card-tags actor-profile-tags">
-              {selected.commonTags.length ? selected.commonTags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  className={activeTag === tag ? "is-active" : ""}
-                  aria-pressed={activeTag === tag}
-                  title={activeTag === tag ? "清除标签筛选" : `只看带「${tag}」标签的影片`}
-                  onClick={() => {
-                    const nextTag = activeTag === tag ? null : tag;
-                    setActiveTag(nextTag);
-                    if (nextTag) recordExploreUsage("actorTagFiltered");
-                  }}
-                >
-                  {tag}
-                </button>
-              )) : <em>暂无常用标签</em>}
-            </span>
-            <ActorCreditStrip entry={selected} formatDuration={formatDuration} formatRelativeTime={formatRelativeTime} />
+            <div className="actor-profile-tags-line">
+              <span className="actor-profile-block-label">常演标签</span>
+              <span className="actor-card-tags actor-profile-tags">
+                {selected.commonTags.length ? selected.commonTags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={activeTag === tag ? "is-active" : ""}
+                    aria-pressed={activeTag === tag}
+                    title={activeTag === tag ? "清除标签筛选" : `只看带「${tag}」标签的影片`}
+                    onClick={() => {
+                      const nextTag = activeTag === tag ? null : tag;
+                      setActiveTag(nextTag);
+                      if (nextTag) recordExploreUsage("actorTagFiltered");
+                    }}
+                  >
+                    {tag}
+                  </button>
+                )) : <em>暂无常用标签</em>}
+              </span>
+            </div>
+            <ActorProfileMetrics entry={selected} favoriteCount={favoriteCount} formatDuration={formatDuration} formatRelativeTime={formatRelativeTime} />
           </div>
         </header>
         <div className="actor-section-heading">

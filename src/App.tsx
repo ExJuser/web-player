@@ -9416,6 +9416,7 @@ export default function App() {
                     videoStats={videoStatsRef.current}
                     videoTags={effectiveVideoTags}
                     systemVideoTags={systemVideoTags}
+                    favoriteVideoIds={favoriteVideoIds}
                     formatDuration={formatCumulativeDuration}
                     formatRelativeTime={formatRelativeTime}
                     onSelectActor={selectActorFromActorView}
