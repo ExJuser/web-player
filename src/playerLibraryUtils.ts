@@ -10,6 +10,7 @@ import {
 import { fnv1aBase36 } from "../shared/hashUtils.mjs";
 import { createGlobalVideoId as createGlobalVideoIdShared, parseGlobalVideoId as parseGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
 import { findVideoArtworkName as findVideoArtworkNameCore } from "./videoArtworkCore.mjs";
+import { extractFilenameAvid, normalizeAvidKey } from "./videoAvidCore.mjs";
 import type { MediaCollection, PersistedEmbeddedSubtitle, PlayerDataStore, PlayerLibraryMetadata, VideoItem } from "./playerTypes";
 import { createWatchActivityKey } from "./watchActivityInsights";
 
@@ -136,7 +137,7 @@ export function hasStoredData(store: PlayerDataStore) {
   );
 }
 
-type VideoIdentity = Pick<VideoItem, "id" | "name" | "relativePath" | "size" | "lastModified">;
+type VideoIdentity = Pick<VideoItem, "id" | "name" | "relativePath" | "size" | "lastModified" | "duration">;
 
 function normalizeFingerprintPath(path: string) {
   return path.replace(/\\/g, "/").trim().normalize("NFKC").toLowerCase();
@@ -166,23 +167,52 @@ function addUniqueMapping(map: Map<string, string | null>, key: string, id: stri
   map.set(key, map.has(key) ? null : id);
 }
 
+function movedVideoAvidKey(relativePath: string, size: number) {
+  const avid = normalizeAvidKey(extractFilenameAvid(basenameOf(relativePath)) ?? "");
+  if (!avid) return "";
+  return `${avid}|${Math.max(0, Math.floor(size))}`;
+}
+
 function buildUniqueVideoMapping(videos: VideoIdentity[]) {
   const exact = new Map<string, string | null>();
   const basename = new Map<string, string | null>();
+  const avid = new Map<string, VideoIdentity[]>();
   videos.forEach((video) => {
     addUniqueMapping(exact, fingerprintKey(video.relativePath, video.size, video.lastModified), video.id);
     addUniqueMapping(basename, basenameFingerprintKey(video.relativePath || video.name, video.size, video.lastModified), video.id);
+    const key = movedVideoAvidKey(video.name || video.relativePath, video.size);
+    if (!key) return;
+    const candidates = avid.get(key) ?? [];
+    if (!candidates.some((candidate) => candidate.id === video.id)) candidates.push(video);
+    avid.set(key, candidates);
   });
-  return { exact, basename };
+  return { exact, basename, avid };
 }
 
-function resolveMovedVideoId(id: string, mapping: ReturnType<typeof buildUniqueVideoMapping>) {
+function resolveMovedVideoId(
+  id: string,
+  mapping: ReturnType<typeof buildUniqueVideoMapping>,
+  duration?: number,
+) {
   const parsed = parseGlobalVideoId(id);
   if (!parsed) return null;
   const exactMatch = mapping.exact.get(fingerprintKey(parsed.relativePath, parsed.size, parsed.lastModified));
   if (exactMatch) return exactMatch === id ? null : exactMatch;
   const basenameMatch = mapping.basename.get(basenameFingerprintKey(parsed.relativePath, parsed.size, parsed.lastModified));
-  return basenameMatch && basenameMatch !== id ? basenameMatch : null;
+  if (basenameMatch) return basenameMatch === id ? null : basenameMatch;
+
+  // 跨目录改名时路径和 basename 都会变，只能按“番号 + 大小”找；
+  // 同番号同大小有多版本时再用播放进度里的时长收窄，绝不盲猜。
+  const candidates = (mapping.avid.get(movedVideoAvidKey(parsed.relativePath, parsed.size)) ?? [])
+    .filter((candidate) => candidate.id !== id);
+  if (candidates.length === 1) return candidates[0].id;
+  if (candidates.length > 1 && Number.isFinite(duration)) {
+    const byDuration = candidates.filter(
+      (candidate) => Number.isFinite(candidate.duration) && Math.abs(Number(candidate.duration) - Number(duration)) < 1,
+    );
+    if (byDuration.length === 1) return byDuration[0].id;
+  }
+  return null;
 }
 
 function migrateEmbeddedSubtitles(
@@ -214,7 +244,7 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
 
   const nextProgress = { ...store.progress };
   Object.entries(store.progress).forEach(([videoId, progress]) => {
-    const nextVideoId = resolveMovedVideoId(videoId, mapping);
+    const nextVideoId = resolveMovedVideoId(videoId, mapping, progress.duration);
     if (nextVideoId && !nextProgress[nextVideoId]) {
       nextProgress[nextVideoId] = progress;
       didMigrate = true;
@@ -266,6 +296,24 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
     }
   });
 
+  const nextVideoHighlights = { ...store.videoHighlights };
+  Object.entries(store.videoHighlights).forEach(([videoId, highlights]) => {
+    const nextVideoId = resolveMovedVideoId(videoId, mapping);
+    if (nextVideoId && nextVideoHighlights[nextVideoId] === undefined) {
+      nextVideoHighlights[nextVideoId] = highlights;
+      didMigrate = true;
+    }
+  });
+
+  const nextVideoEditSegments = { ...store.videoEditSegments };
+  Object.entries(store.videoEditSegments).forEach(([videoId, segments]) => {
+    const nextVideoId = resolveMovedVideoId(videoId, mapping);
+    if (nextVideoId && nextVideoEditSegments[nextVideoId] === undefined) {
+      nextVideoEditSegments[nextVideoId] = segments;
+      didMigrate = true;
+    }
+  });
+
   const nextWatchActivity = { ...store.watchActivity };
   Object.values(store.watchActivity).forEach((activity) => {
     const nextVideoId = resolveMovedVideoId(activity.videoId, mapping);
@@ -289,6 +337,8 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
         favorites: Array.from(favoriteIds),
         videoRatings: nextVideoRatings,
         videoComments: nextVideoComments,
+        videoHighlights: nextVideoHighlights,
+        videoEditSegments: nextVideoEditSegments,
         videoTags: nextVideoTags,
         videoActorOverrides: nextVideoActorOverrides,
         watchActivity: nextWatchActivity,

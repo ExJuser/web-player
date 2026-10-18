@@ -199,6 +199,74 @@ test("migrates video data when the same file moves to another media root", () =>
   assert.equal(migrated.embeddedSubtitles.at(-1).videoId, newId);
 });
 
+test("migrates video data when a video is renamed and moved across actor folders", () => {
+  const oldId = "root-a|待整理/ABC-123.mp4|1024|1700000000000";
+  const newId = "root-a|演员/ABC-123 标题/ABC-123.mp4|1024|1700000009999";
+  const store = {
+    ...playerStorage.createDefaultPlayerDataStore(),
+    progress: {
+      [oldId]: { currentTime: 120, duration: 3600, completed: false, updatedAt: 1700000001000 },
+    },
+    videoTags: {
+      [oldId]: ["剧情"],
+    },
+    videoHighlights: {
+      [oldId]: [{ startTime: 10, endTime: 20 }],
+    },
+    videoEditSegments: {
+      [oldId]: [{ startTime: 10, endTime: 20 }],
+    },
+  };
+
+  const migrated = libraryUtils.migrateMovedVideoData(store, [
+    {
+      id: newId,
+      name: "ABC-123.mp4",
+      relativePath: "演员/ABC-123 标题/ABC-123.mp4",
+      size: 1024,
+      lastModified: 1700000009999,
+      duration: 3600,
+    },
+  ]);
+
+  assert.equal(migrated.progress[newId], store.progress[oldId]);
+  assert.equal(migrated.videoTags[newId], store.videoTags[oldId]);
+  assert.equal(migrated.videoHighlights[newId], store.videoHighlights[oldId]);
+  assert.equal(migrated.videoEditSegments[newId], store.videoEditSegments[oldId]);
+});
+
+test("uses duration to disambiguate two moved versions with the same number and size", () => {
+  const oldId = "root-a|待整理/ABC-123.mp4|1024|1700000000000";
+  const store = {
+    ...playerStorage.createDefaultPlayerDataStore(),
+    progress: {
+      [oldId]: { currentTime: 120, duration: 3600, completed: false, updatedAt: 1700000001000 },
+    },
+  };
+
+  const migrated = libraryUtils.migrateMovedVideoData(store, [
+    {
+      id: "root-a|演员/ABC-123/ABC-123.mp4|1024|1",
+      name: "ABC-123.mp4",
+      relativePath: "演员/ABC-123/ABC-123.mp4",
+      size: 1024,
+      lastModified: 1,
+      duration: 3600,
+    },
+    {
+      id: "root-a|演员/ABC-123/ABC-123-4K.mp4|1024|2",
+      name: "ABC-123-4K.mp4",
+      relativePath: "演员/ABC-123/ABC-123-4K.mp4",
+      size: 1024,
+      lastModified: 2,
+      duration: 3601,
+    },
+  ]);
+
+  assert.equal(migrated.progress["root-a|演员/ABC-123/ABC-123.mp4|1024|1"], store.progress[oldId]);
+  assert.equal(migrated.progress["root-a|演员/ABC-123/ABC-123-4K.mp4|1024|2"], undefined);
+});
+
 test("does not migrate moved video data when filename fingerprints are ambiguous", () => {
   const oldId = "root-a|Old/E01.mkv|1024|1700000000000";
   const store = {
