@@ -2844,6 +2844,17 @@ export function playerDataApiPlugin({ projectRoot, env }) {
             retryable,
             ...extra,
           });
+          // 已经在排队/渲染的项直接回答状态：轮询时不必再重复 stat 源文件。
+          const activeStatus = videoThumbnailService.getStatus(thumbnailId);
+          if (activeStatus) {
+            items.push({ thumbnailId, state: activeStatus });
+            continue;
+          }
+          const failure = thumbnailJobFailures.get(thumbnailId);
+          if (failure && Date.now() < failure.retryAt) {
+            items.push(fail(failure.message, failure.retryable));
+            continue;
+          }
           const root = findMediaRoot(config, item.rootId);
           if (!root) {
             items.push(fail("Unknown media root.", false));
@@ -2871,38 +2882,31 @@ export function playerDataApiPlugin({ projectRoot, env }) {
             items.push(fail(missing ? "源文件不存在或当前媒体库不可读。" : summarizeThumbnailJobError(error), !missing));
             continue;
           }
-          const failure = thumbnailJobFailures.get(thumbnailId);
-          if (failure && Date.now() < failure.retryAt) {
-            items.push(fail(failure.message, failure.retryable));
-            continue;
-          }
-          if (!videoThumbnailService.getStatus(thumbnailId)) {
-            thumbnailJobFailures.delete(thumbnailId);
-            const job = videoThumbnailService.generate({
-              force: item.variant === "resume",
-              seekTime: item.seekTime,
-              thumbnailId,
-              sourcePath,
-              variant: item.variant,
-            });
-            void job.then(
-              async (generated) => {
-                thumbnailJobFailures.delete(thumbnailId);
-                try {
-                  store.recordCacheEntry("thumbnail", thumbnailId, generated.filePath, "image/jpeg", generated.size);
-                  if (item.variant === "resume") thumbnailMemoryCache.invalidate(thumbnailId);
-                  await thumbnailMemoryCache.getOrLoad({
-                    thumbnailId,
-                    filePath: generated.filePath,
-                    contentType: "image/jpeg",
-                  });
-                } catch {
-                  // 登记失败不影响文件已落盘；下一次查询按文件存在回答 ready。
-                }
-              },
-              (error) => recordThumbnailJobFailure(thumbnailId, error),
-            );
-          }
+          thumbnailJobFailures.delete(thumbnailId);
+          const job = videoThumbnailService.generate({
+            force: item.variant === "resume",
+            seekTime: item.seekTime,
+            thumbnailId,
+            sourcePath,
+            variant: item.variant,
+          });
+          void job.then(
+            async (generated) => {
+              thumbnailJobFailures.delete(thumbnailId);
+              try {
+                store.recordCacheEntry("thumbnail", thumbnailId, generated.filePath, "image/jpeg", generated.size);
+                if (item.variant === "resume") thumbnailMemoryCache.invalidate(thumbnailId);
+                await thumbnailMemoryCache.getOrLoad({
+                  thumbnailId,
+                  filePath: generated.filePath,
+                  contentType: "image/jpeg",
+                });
+              } catch {
+                // 登记失败不影响文件已落盘；下一次查询按文件存在回答 ready。
+              }
+            },
+            (error) => recordThumbnailJobFailure(thumbnailId, error),
+          );
           items.push({
             thumbnailId,
             state: videoThumbnailService.getStatus(thumbnailId) ?? "queued",
