@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const read = (relativePath) => readFile(new URL(`../${relativePath}`, import.meta.url), "utf8");
-const [appSource, topBarSource, registrySource, apiSource, clientSource, clipboardSource, controllerSource, dialogSource] = await Promise.all([
+const [appSource, topBarSource, registrySource, apiSource, clientSource, clipboardSource, controllerSource, dialogSource, intentSource] = await Promise.all([
   read("src/App.tsx"),
   read("src/PlayerTopBar.tsx"),
   read("src/commandRegistry.ts"),
@@ -12,17 +12,23 @@ const [appSource, topBarSource, registrySource, apiSource, clientSource, clipboa
   read("src/clipboardText.ts"),
   read("src/useThunderMagnetController.ts"),
   read("src/ThunderMagnetDialog.tsx"),
+  read("src/useClipboardIntentController.ts"),
 ]);
 
-test("顶栏入口、控制器与命令总线共用同一个拉起动作", () => {
-  assert.match(topBarSource, /top-thunder-button/);
-  assert.match(topBarSource, /onOpenThunderDownload/);
+test("首页搜索框统一入口接管迅雷下载，顶栏不再保留第二个按钮", () => {
+  assert.match(topBarSource, /onReadClipboard=\{onReadVideoSearchClipboard\}/);
+  assert.match(topBarSource, /onPasteText=\{onPasteVideoSearchText\}/);
+  assert.doesNotMatch(topBarSource, /top-thunder-button/);
+  assert.doesNotMatch(topBarSource, /onOpenThunderDownload/);
+  assert.match(appSource, /useClipboardIntentController/);
   assert.match(appSource, /useThunderMagnetController/);
-  assert.match(appSource, /onOpenThunderDownload=/);
   assert.match(appSource, /<ThunderMagnetDialog/);
-  assert.match(registrySource, /system\.thunderMagnet/);
-  assert.match(registrySource, /openThunderMagnet/);
-  assert.match(registrySource, /isThunderLaunching/);
+  assert.doesNotMatch(registrySource, /system\.thunderMagnet/);
+  assert.match(registrySource, /system\.clipboardIntent/);
+  assert.match(registrySource, /openClipboardIntent/);
+  assert.match(registrySource, /isClipboardIntentBusy/);
+  assert.match(intentSource, /requestLaunchThunderMagnets/);
+  assert.match(intentSource, /retryMagnetWithDuplicates/);
 });
 
 test("剪贴板只在页面侧读取，服务端只接收选中的链接", () => {
@@ -52,6 +58,8 @@ test("拉起迅雷前先查重，命中后要用户确认才放行", () => {
 });
 
 test("单条直接拉起，多条与读不到剪贴板时都有可继续操作的弹窗", () => {
+  assert.match(intentSource, /analysis\.magnets\.length === 1/);
+  assert.match(intentSource, /openMagnetSelection/);
   assert.match(controllerSource, /links\.length === 1/);
   assert.match(controllerSource, /mode: "manual"/);
   assert.match(controllerSource, /mode: "select"/);

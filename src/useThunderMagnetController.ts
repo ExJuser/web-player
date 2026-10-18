@@ -239,6 +239,35 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
     setMessage(`从剪贴板读到 ${candidates.length} 个磁力链接，请选择要交给迅雷的任务。`);
   }, [launchLinks, setMessage]);
 
+  /** 用首页识别到的候选打开选择弹窗，不再重新读剪贴板。 */
+  const openSelection = useCallback((candidates: readonly ThunderMagnetCandidate[], message = "") => {
+    const next = candidates.map((item) => ({ ...item }));
+    setDialog({
+      isOpen: true,
+      mode: "select",
+      candidates: next,
+      selectedLinks: next.map((item) => item.magnetUrl),
+      draft: "",
+      message,
+      duplicates: [],
+      duplicateWarningKey: "",
+    });
+  }, []);
+
+  /** 打开手动粘贴，并可带上首页里的原文。 */
+  const openManual = useCallback((text = "", message = "") => {
+    setDialog({
+      isOpen: true,
+      mode: "manual",
+      candidates: [],
+      selectedLinks: [],
+      draft: String(text ?? ""),
+      message,
+      duplicates: [],
+      duplicateWarningKey: "",
+    });
+  }, []);
+
   const closeDialog = useCallback(() => {
     if (busyRef.current) return;
     setDialog(closedDialog);
@@ -341,6 +370,8 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
     isLaunching,
     dialog: dialogView,
     requestFromClipboard,
+    openSelection,
+    openManual,
     closeDialog,
     toggleCandidate,
     toggleAllCandidates,

@@ -606,11 +606,6 @@ button {
   max-width: 190px;
 }
 
-.top-management-tools .top-thunder-button,
-.top-management-tools .top-avid-check-button {
-  min-width: 0;
-}
-
 .top-management-tools .highlight-montage-top-status small {
   max-width: 90px;
   overflow: hidden;
@@ -22582,5 +22577,648 @@ button {
 
   .tag-manager-footer-actions {
     justify-content: flex-end;
+  }
+}
+
+/* ── 首页搜索框统一剪贴板入口 ───────────────────────────────────── */
+
+.video-search-popup .video-search-clipboard-hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 31;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #3a4652;
+  border-radius: 7px;
+  background: #1b232b;
+  color: #c7d0da;
+  font-size: 12px;
+  line-height: 1.55;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+}
+
+.video-search-clipboard-hint button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.video-search-clipboard-hint button:hover,
+.video-search-clipboard-hint button:focus-visible {
+  background: #303743;
+  color: #f5f7fb;
+  outline: none;
+}
+
+/* 结果浮层里的提示走文档流，不再绝对定位叠在结果上。 */
+.video-search-clipboard-hint.is-inline {
+  position: static;
+  margin-bottom: 6px;
+  box-shadow: none;
+}
+
+.video-search-results.has-intent {
+  padding: 10px;
+}
+
+.clipboard-intent {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.clipboard-intent-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #2b333d;
+}
+
+.clipboard-intent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid #36515f;
+  border-radius: 999px;
+  background: #1d2b34;
+  color: #9fd8ea;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.clipboard-intent-badge.is-avid {
+  border-color: #3f4c67;
+  background: #232c3d;
+  color: #b9c9ee;
+}
+
+.clipboard-intent-badge.is-path {
+  border-color: #4f4a35;
+  background: #2d2a20;
+  color: #e6d59a;
+}
+
+.clipboard-intent-badge.is-unsupported {
+  border-color: #5c3b3b;
+  background: #2f2222;
+  color: #efb0b0;
+}
+
+.clipboard-intent-summary {
+  min-width: 0;
+  overflow: hidden;
+  color: #98a3b2;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipboard-intent-switch {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.clipboard-intent-body {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+
+.clipboard-intent-muted {
+  margin: 0;
+  color: #8b95a3;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.clipboard-intent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.clipboard-intent-actions .primary-button,
+.clipboard-intent-actions .secondary-button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.clipboard-intent-magnet-card,
+.clipboard-intent-url {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #303a45;
+  border-radius: 7px;
+  background: #1c232b;
+  color: #cbd4de;
+}
+
+.clipboard-intent-magnet-card > span,
+.clipboard-intent-url > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.clipboard-intent-magnet-card strong,
+.clipboard-intent-url strong {
+  overflow: hidden;
+  color: #eef3f8;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipboard-intent-magnet-card code,
+.clipboard-intent-url small {
+  overflow: hidden;
+  color: #8b95a3;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipboard-intent-magnet-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clipboard-intent-magnet-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #2d3540;
+  border-radius: 6px;
+  background: #1b222a;
+  color: #cbd4de;
+}
+
+.clipboard-intent-magnet-list li > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clipboard-intent-magnet-list strong {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipboard-intent-magnet-list code {
+  overflow: hidden;
+  color: #7f8b99;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipboard-intent-warning,
+.clipboard-intent-error {
+  display: grid;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.clipboard-intent-warning {
+  border: 1px solid #6b5527;
+  background: #2b2518;
+  color: #e7d7a8;
+}
+
+.clipboard-intent-error {
+  border: 1px solid #6b3d3d;
+  background: #2c2020;
+  color: #e8b6b6;
+}
+
+.clipboard-intent-warning-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #f0c96a;
+}
+
+.clipboard-intent-warning ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clipboard-intent-warning li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clipboard-intent-warning li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipboard-intent-warning li small {
+  color: #c5b384;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.clipboard-intent-warning p {
+  margin: 0;
+  color: #c5b384;
+}
+
+.clipboard-intent-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: #9aa5b3;
+  font-size: 12px;
+}
+
+.clipboard-intent-stats strong {
+  color: #e9eef5;
+  font-size: 14px;
+}
+
+.clipboard-intent-stats .is-found strong {
+  color: #8fd6a8;
+}
+
+.clipboard-intent-stats .is-missing strong {
+  color: #e8b86c;
+}
+
+.clipboard-intent-avid-list {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.clipboard-intent-video {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #2d3540;
+  border-radius: 6px;
+  background: #1b222a;
+  color: #cbd4de;
+  text-align: left;
+  cursor: pointer;
+}
+
+.clipboard-intent-video:hover,
+.clipboard-intent-video:focus-visible,
+.clipboard-intent-video.is-active {
+  border-color: #3f7388;
+  background: #20303a;
+  outline: none;
+}
+
+.clipboard-intent-video-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.clipboard-intent-video-copy strong {
+  overflow: hidden;
+  color: #edf3f8;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipboard-intent-video-copy small {
+  overflow: hidden;
+  color: #8b95a3;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipboard-intent-empty {
+  margin: 0;
+  padding: 10px;
+  border: 1px dashed #39424d;
+  border-radius: 6px;
+  color: #9aa5b3;
+  font-size: 12px;
+  text-align: center;
+}
+
+.clipboard-intent-missing {
+  display: grid;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid #2b333d;
+}
+
+.clipboard-intent-missing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #c9a86a;
+  font-size: 12px;
+}
+
+.clipboard-intent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.clipboard-intent-chips code {
+  padding: 2px 6px;
+  border: 1px solid #3a3a33;
+  border-radius: 5px;
+  background: #26241d;
+  color: #d9c690;
+  font-size: 11px;
+}
+
+.clipboard-intent-unrecognized summary {
+  color: #8b95a3;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.clipboard-intent-unrecognized .clipboard-intent-chips {
+  margin-top: 6px;
+}
+
+.clipboard-intent-path {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 7px 9px;
+  border: 1px solid #303a45;
+  border-radius: 6px;
+  background: #1b222a;
+  color: #d7dee8;
+  font-size: 11px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clipboard-intent-meta {
+  margin: 0;
+  color: #9aa5b3;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.clipboard-intent-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 7px 9px;
+  border: 1px solid #3f4c67;
+  border-radius: 6px;
+  background: #232c3d;
+  color: #b9c9ee;
+  font-size: 12px;
+}
+
+.clipboard-intent-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  justify-self: start;
+  padding: 5px 8px;
+  border: 1px solid #3f4c67;
+  border-radius: 6px;
+  background: #232c3d;
+  color: #b9c9ee;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.clipboard-intent-secondary:hover,
+.clipboard-intent-secondary:focus-visible {
+  border-color: #5a6f9c;
+  outline: none;
+}
+
+.clipboard-intent-more {
+  justify-self: start;
+}
+
+.app-shell.theme-light .video-search-popup .video-search-clipboard-hint,
+:root[data-theme="light"] .video-search-popup .video-search-clipboard-hint {
+  border-color: #cbd3dd;
+  background: #f7f9fc;
+  color: #4d5866;
+  box-shadow: 0 10px 24px rgba(42, 55, 71, 0.14);
+}
+
+.app-shell.theme-light .video-search-clipboard-hint button:hover,
+.app-shell.theme-light .video-search-clipboard-hint button:focus-visible,
+:root[data-theme="light"] .video-search-clipboard-hint button:hover,
+:root[data-theme="light"] .video-search-clipboard-hint button:focus-visible {
+  background: #e6ebf2;
+  color: #1f2733;
+}
+
+.app-shell.theme-light .clipboard-intent-head,
+:root[data-theme="light"] .clipboard-intent-head {
+  border-bottom-color: #dfe5ec;
+}
+
+.app-shell.theme-light .clipboard-intent-badge,
+:root[data-theme="light"] .clipboard-intent-badge {
+  border-color: #b9d6e1;
+  background: #eaf5f9;
+  color: #17627a;
+}
+
+.app-shell.theme-light .clipboard-intent-badge.is-avid,
+:root[data-theme="light"] .clipboard-intent-badge.is-avid {
+  border-color: #c4cde4;
+  background: #eef1f9;
+  color: #44537a;
+}
+
+.app-shell.theme-light .clipboard-intent-badge.is-path,
+:root[data-theme="light"] .clipboard-intent-badge.is-path {
+  border-color: #ddd2ae;
+  background: #faf5e6;
+  color: #74602a;
+}
+
+.app-shell.theme-light .clipboard-intent-badge.is-unsupported,
+:root[data-theme="light"] .clipboard-intent-badge.is-unsupported {
+  border-color: #e4c2c2;
+  background: #fbf0f0;
+  color: #8c3b3b;
+}
+
+.app-shell.theme-light .clipboard-intent-summary,
+.app-shell.theme-light .clipboard-intent-muted,
+.app-shell.theme-light .clipboard-intent-meta,
+.app-shell.theme-light .clipboard-intent-stats,
+:root[data-theme="light"] .clipboard-intent-summary,
+:root[data-theme="light"] .clipboard-intent-muted,
+:root[data-theme="light"] .clipboard-intent-meta,
+:root[data-theme="light"] .clipboard-intent-stats {
+  color: #65717f;
+}
+
+.app-shell.theme-light .clipboard-intent-magnet-card,
+.app-shell.theme-light .clipboard-intent-magnet-list li,
+.app-shell.theme-light .clipboard-intent-video,
+.app-shell.theme-light .clipboard-intent-path,
+:root[data-theme="light"] .clipboard-intent-magnet-card,
+:root[data-theme="light"] .clipboard-intent-magnet-list li,
+:root[data-theme="light"] .clipboard-intent-video,
+:root[data-theme="light"] .clipboard-intent-path {
+  border-color: #d9e0e8;
+  background: #f7f9fc;
+  color: #3d4754;
+}
+
+.app-shell.theme-light .clipboard-intent-magnet-card strong,
+.app-shell.theme-light .clipboard-intent-magnet-list strong,
+.app-shell.theme-light .clipboard-intent-video-copy strong,
+:root[data-theme="light"] .clipboard-intent-magnet-card strong,
+:root[data-theme="light"] .clipboard-intent-magnet-list strong,
+:root[data-theme="light"] .clipboard-intent-video-copy strong {
+  color: #1f2733;
+}
+
+.app-shell.theme-light .clipboard-intent-magnet-card code,
+.app-shell.theme-light .clipboard-intent-magnet-list code,
+.app-shell.theme-light .clipboard-intent-video-copy small,
+:root[data-theme="light"] .clipboard-intent-magnet-card code,
+:root[data-theme="light"] .clipboard-intent-magnet-list code,
+:root[data-theme="light"] .clipboard-intent-video-copy small {
+  color: #6f7b89;
+}
+
+.app-shell.theme-light .clipboard-intent-video:hover,
+.app-shell.theme-light .clipboard-intent-video:focus-visible,
+.app-shell.theme-light .clipboard-intent-video.is-active,
+:root[data-theme="light"] .clipboard-intent-video:hover,
+:root[data-theme="light"] .clipboard-intent-video:focus-visible,
+:root[data-theme="light"] .clipboard-intent-video.is-active {
+  border-color: #84bdd0;
+  background: #eef8fb;
+}
+
+.app-shell.theme-light .clipboard-intent-warning,
+:root[data-theme="light"] .clipboard-intent-warning {
+  border-color: #e3d2a5;
+  background: #fbf6e9;
+  color: #755d29;
+}
+
+.app-shell.theme-light .clipboard-intent-warning-head,
+:root[data-theme="light"] .clipboard-intent-warning-head {
+  color: #8a6a1f;
+}
+
+.app-shell.theme-light .clipboard-intent-warning li small,
+.app-shell.theme-light .clipboard-intent-warning p,
+:root[data-theme="light"] .clipboard-intent-warning li small,
+:root[data-theme="light"] .clipboard-intent-warning p {
+  color: #7e6b3d;
+}
+
+.app-shell.theme-light .clipboard-intent-error,
+:root[data-theme="light"] .clipboard-intent-error {
+  border-color: #e5c4c4;
+  background: #fcf2f2;
+  color: #7e3b3b;
+}
+
+.app-shell.theme-light .clipboard-intent-empty,
+:root[data-theme="light"] .clipboard-intent-empty {
+  border-color: #d6dee7;
+  color: #6b7785;
+}
+
+.app-shell.theme-light .clipboard-intent-chips code,
+:root[data-theme="light"] .clipboard-intent-chips code {
+  border-color: #ddd5bc;
+  background: #faf5e7;
+  color: #74602a;
+}
+
+.app-shell.theme-light .clipboard-intent-banner,
+.app-shell.theme-light .clipboard-intent-secondary,
+:root[data-theme="light"] .clipboard-intent-banner,
+:root[data-theme="light"] .clipboard-intent-secondary {
+  border-color: #c4cde4;
+  background: #eef1f9;
+  color: #44537a;
+}
+
+@media (max-width: 640px) {
+  .video-search-results.has-intent {
+    padding: 8px;
+  }
+
+  .clipboard-intent-head {
+    align-items: flex-start;
+  }
+
+  .clipboard-intent-switch {
+    margin-left: 0;
+  }
+
+  .clipboard-intent-actions {
+    justify-content: flex-start;
+  }
+
+  .clipboard-intent-actions .primary-button,
+  .clipboard-intent-actions .secondary-button {
+    flex: 1 1 auto;
   }
 }

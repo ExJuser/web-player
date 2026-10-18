@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const read = (relativePath) => readFile(new URL(`../${relativePath}`, import.meta.url), "utf8");
-const [appSource, topBarSource, registrySource, clipboardSource, controllerSource, dialogSource, coreSource] = await Promise.all([
+const [appSource, topBarSource, registrySource, clipboardSource, controllerSource, dialogSource, coreSource, intentSource, intentPanelSource] = await Promise.all([
   read("src/App.tsx"),
   read("src/PlayerTopBar.tsx"),
   read("src/commandRegistry.ts"),
@@ -11,17 +11,31 @@ const [appSource, topBarSource, registrySource, clipboardSource, controllerSourc
   read("src/useAvidCheckController.ts"),
   read("src/AvidCheckDialog.tsx"),
   read("src/avidCheckCore.mjs"),
+  read("src/useClipboardIntentController.ts"),
+  read("src/ClipboardIntentPanel.tsx"),
 ]);
 
-test("顶栏入口、控制器、弹窗与命令总线共用同一个核对动作", () => {
-  assert.match(topBarSource, /top-avid-check-button/);
-  assert.match(topBarSource, /onOpenAvidCheck/);
-  assert.match(appSource, /useAvidCheckController/);
-  assert.match(appSource, /onOpenAvidCheck=/);
+test("首页搜索框是统一入口，番号核对不再占一个顶栏按钮", () => {
+  assert.match(topBarSource, /intent=\{videoSearchIntent\}/);
+  assert.match(topBarSource, /onPasteText=\{onPasteVideoSearchText\}/);
+  assert.doesNotMatch(topBarSource, /top-avid-check-button/);
+  assert.doesNotMatch(topBarSource, /onOpenAvidCheck/);
+  assert.match(appSource, /useClipboardIntentController/);
+  assert.match(appSource, /analyzeClipboardInput/);
+  assert.match(appSource, /<ClipboardIntentPanel/);
   assert.match(appSource, /<AvidCheckDialog/);
-  assert.match(registrySource, /system\.avidCheck/);
-  assert.match(registrySource, /openAvidCheck/);
-  assert.match(registrySource, /isAvidCheckRunning/);
+  assert.doesNotMatch(registrySource, /system\.avidCheck/);
+  assert.match(registrySource, /system\.clipboardIntent/);
+  assert.match(registrySource, /openClipboardIntent/);
+  assert.match(registrySource, /isClipboardIntentBusy/);
+});
+
+test("首页把番号命中结果内联渲染，完整清单仍可回退到弹窗", () => {
+  assert.match(intentPanelSource, /avidItems/);
+  assert.match(intentPanelSource, /copyMissingAvids/);
+  assert.match(intentPanelSource, /showAvidResults/);
+  assert.match(intentSource, /openFullAvidResult/);
+  assert.match(controllerSource, /openResult/);
 });
 
 test("剪贴板仍在页面侧读取，番号解析复用同一份番号口径", () => {

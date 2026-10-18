@@ -96,3 +96,104 @@ export function parseMagnetLinks(text) {
     .map((link) => describeMagnetLink(link))
     .filter(Boolean);
 }
+
+// ── thunder:// 解码 ────────────────────────────────────────────────
+//
+// 迅雷分享出来的链接大量是 `thunder://` + base64(`AA` + 原始 URL + `ZZ`)。
+// 编码方向在服务端（`server/thunderMagnetLauncher.mjs` 的 createThunderProtocolUrl），
+// 这里补对称的解码，供首页搜索框识别粘贴内容。纯字符串处理，不读 DOM / 剪贴板。
+
+const thunderLinkPattern = /thunder:\/\/[A-Za-z0-9+/=_-]+/giu;
+
+function decodeBase64Utf8(value) {
+  const normalized = String(value ?? "")
+    .replace(/\s+/gu, "")
+    .replace(/-/gu, "+")
+    .replace(/_/gu, "/");
+  if (!normalized) return null;
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+  try {
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return new TextDecoder("utf-8").decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function decodeThunderPayload(value) {
+  const decoded = decodeBase64Utf8(value);
+  if (!decoded || decoded.length < 4) return null;
+  if (!decoded.startsWith("AA") || !decoded.endsWith("ZZ")) return null;
+  return decoded.slice(2, -2);
+}
+
+/**
+ * 解析一条 `thunder://` 链接。
+ *
+ * 返回 `{ ok: true, decodedUrl, magnetUrl }` 或带 `reason/message` 的失败。
+ * `magnetUrl` 为空表示解码成功但里面不是磁力地址（例如 http 直链）——
+ * 调用方不能把这种情况当成“没有链接”，否则用户得不到任何解释。
+ */
+export function parseThunderProtocolLink(value) {
+  let candidate = String(value ?? "").trim();
+  if (!/^thunder:\/\//iu.test(candidate)) {
+    return { ok: false, reason: "not-thunder", message: "不是 thunder:// 链接。" };
+  }
+
+  let decodedUrl = "";
+  for (let depth = 0; depth < 2; depth += 1) {
+    const payload = candidate
+      .replace(/^thunder:\/\//iu, "")
+      .replace(trailingMagnetPunctuation, "")
+      .replace(/\s+/gu, "");
+    let decoded = decodeThunderPayload(payload);
+    if (!decoded) {
+      return { ok: false, reason: "invalid", message: "不是有效的迅雷链接。" };
+    }
+    // 只处理“整条 URL 被 URL 编码”的分享形式（`thunder%3A%2F%2F…`）。
+    // 磁力链接自己的 `dn`/`tr` 参数里的 `%5B`、`%3A` 是合法编码，不能整段解掉。
+    if (!/^[a-z][a-z0-9+.-]*:/iu.test(decoded) && /%[0-9a-f]{2}/iu.test(decoded)) {
+      try {
+        const unescaped = decodeURIComponent(decoded);
+        if (unescaped) decoded = unescaped;
+      } catch {
+        // 保留原解码结果：有些链接的 `%` 是正文的一部分。
+      }
+    }
+    decodedUrl = decoded;
+    if (/^thunder:\/\//iu.test(decoded)) {
+      candidate = decoded;
+      continue;
+    }
+    const magnetUrl = normalizeMagnetLink(decoded);
+    return {
+      ok: true,
+      decodedUrl,
+      magnetUrl,
+      ...(magnetUrl ? {} : { reason: "not-magnet", message: "迅雷链接里不是磁力地址。" }),
+    };
+  }
+
+  return { ok: false, reason: "nested", message: "迅雷链接嵌套层数过多，无法识别。" };
+}
+
+/** 解码 `thunder://`；失败返回 null。供只需要 URL 的调用方使用。 */
+export function decodeThunderProtocolUrl(value) {
+  const parsed = parseThunderProtocolLink(value);
+  return parsed.ok ? parsed.decodedUrl : null;
+}
+
+/** 从任意文本里提取 `thunder://` 链接并逐条解析，顺序与原文一致。 */
+export function extractThunderProtocolLinksFromText(text) {
+  const source = decodeMagnetEntities(text);
+  const results = [];
+  for (const match of source.matchAll(thunderLinkPattern)) {
+    const raw = match[0];
+    results.push({ raw, ...parseThunderProtocolLink(raw) });
+  }
+  return results;
+}

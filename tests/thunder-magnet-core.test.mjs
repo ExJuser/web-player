@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  decodeThunderProtocolUrl,
   describeMagnetLink,
   extractMagnetLinksFromText,
+  extractThunderProtocolLinksFromText,
   normalizeMagnetLink,
   parseMagnetLinks,
+  parseThunderProtocolLink,
 } from "../src/thunderMagnetCore.mjs";
 
 const hashA = "0e211bd77975063677b872a89755dd98b793ae3d";
@@ -48,4 +51,38 @@ test("手动粘贴框的富解析给出去重后的任务摘要", () => {
   const parsed = parseMagnetLinks(`${magnetA}\n${magnetA}\n${magnetB}`);
   assert.deepEqual(parsed.map((item) => item.infoHash), [hashA, hashB]);
   assert.equal(parsed[1].displayName, "plain-name");
+});
+
+test("thunder:// 按 AA…ZZ 反向解码，并识别里面的磁力", () => {
+  const encoded = `thunder://${Buffer.from(`AA${magnetA}ZZ`, "utf8").toString("base64")}`;
+  const parsed = parseThunderProtocolLink(encoded);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.magnetUrl, magnetA);
+  assert.equal(decodeThunderProtocolUrl(encoded), magnetA);
+});
+
+test("thunder:// 支持 URL-safe base64、缺 padding 与嵌套", () => {
+  const standard = Buffer.from(`AA${magnetB}ZZ`, "utf8").toString("base64");
+  const urlSafe = standard.replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
+  assert.equal(decodeThunderProtocolUrl(`thunder://${urlSafe}`), magnetB);
+
+  const nestedPayload = Buffer.from(`AAthunder://${urlSafe}ZZ`, "utf8").toString("base64");
+  assert.equal(decodeThunderProtocolUrl(`thunder://${nestedPayload}`), magnetB);
+});
+
+test("thunder:// 里不是磁力时解码成功但不冒充磁力", () => {
+  const encoded = `thunder://${Buffer.from("AAhttps://example.com/a.mp4ZZ", "utf8").toString("base64")}`;
+  const parsed = parseThunderProtocolLink(encoded);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.decodedUrl, "https://example.com/a.mp4");
+  assert.equal(parsed.magnetUrl, null);
+});
+
+test("从整段文本里提取多条 thunder://", () => {
+  const one = `thunder://${Buffer.from(`AA${magnetA}ZZ`, "utf8").toString("base64")}`;
+  const two = `thunder://${Buffer.from(`AA${magnetB}ZZ`, "utf8").toString("base64")}`;
+  const parsed = extractThunderProtocolLinksFromText(`分享：${one}\n${two}`);
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].magnetUrl, magnetA);
+  assert.equal(parsed[1].magnetUrl, magnetB);
 });

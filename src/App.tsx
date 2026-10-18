@@ -37,6 +37,7 @@ import type { CastSession } from "./casting/castTypes";
 import { getCastDisabledReason, resolveRelativeSeekSnapshot } from "./casting/castUiState";
 import {
   activeViewForRoute,
+  parseAppRoute,
   serializeAppRoute,
   type AppRoute,
   type ExploreRoute,
@@ -479,6 +480,10 @@ import { joinActorNamesForCopy, normalizeActorCopyNames, type ActorCopyMode } fr
 import { AiSubtitleDialog, type AiSubtitleTab } from "./AiSubtitleDialog";
 import { AvidCheckDialog } from "./AvidCheckDialog";
 import { useAvidCheckController } from "./useAvidCheckController";
+import { createAvidLibraryIndex } from "./avidCheckCore.mjs";
+import { analyzeClipboardInput } from "./clipboardIntentCore.mjs";
+import { ClipboardIntentBanner, ClipboardIntentPanel } from "./ClipboardIntentPanel";
+import { clipboardIntentVisibleAvidRows, useClipboardIntentController } from "./useClipboardIntentController";
 import {
   type CompatibleMediaConfirmState,
   type CompatibleMediaDeleteConfirmState,
@@ -1053,6 +1058,22 @@ export default function App() {
   const [playlistPage, setPlaylistPage] = useState(1);
   const [playlistPageInput, setPlaylistPageInput] = useState("1");
   const [videoSearchQuery, setVideoSearchQuery] = useState("");
+  /**
+   * 首页搜索框里粘贴的多行原文。
+   *
+   * `<input type="search">` 会把换行折叠成一行；番号列表/多条磁力必须保留原始行边界，
+   * 所以多行粘贴时把原文单独存一份，识别与复制都基于它。用户手动编辑输入框时清空。
+   */
+  const [clipboardIntentText, setClipboardIntentText] = useState("");
+  /** 用户点过“按关键词搜索”：只对当前这段内容生效，新的粘贴/清空会回到自动识别。 */
+  const [clipboardIntentKeywordMode, setClipboardIntentKeywordMode] = useState(false);
+  // 输入框里的查询一旦不再对应“原始多行文本折叠后的样子”，说明用户改了内容/被程序改写：
+  // 丢掉原文，避免旧的番号列表继续盖住新的关键词（清空、归档标签切换都走这条）。
+  useEffect(() => {
+    if (!clipboardIntentText) return;
+    const folded = clipboardIntentText.replace(/\s+/gu, " ").trim();
+    if (folded !== videoSearchQuery.trim()) setClipboardIntentText("");
+  }, [clipboardIntentText, videoSearchQuery]);
   const [videoSearchPage, setVideoSearchPage] = useState(1);
   // 搜索历史的"关键词回填 + 聚焦输入框"：命令面板与历史标签都走这条。
   // 这是一个**待处理请求**（非 0 即有请求），由搜索框聚焦后回报归零：
@@ -2456,10 +2477,49 @@ export default function App() {
     },
     [duplicatePlaylistVideos, favoritePlaylistVideos, isDuplicatePlaylistActive, isVersionPlaylistActive, playlistFilter, playlistVideos, ratingPlaylistMode, ratingPlaylistVideos, tagPlaylistSelection, tagPlaylistVideos, versionPlaylistVideos],
   );
+  // 首页统一剪贴板入口的识别结果。识别是纯计算，放在搜索态判断之前；
+  // 非关键词意图（磁力/番号/路径/网址）不进入全文搜索，避免粘贴磁力时先闪一次“没有找到”。
+  const clipboardIntentAvidIndex = useMemo(
+    () => createAvidLibraryIndex(libraryVideos),
+    [libraryVideos],
+  );
+  const clipboardIntentMediaRoots = useMemo(
+    () => configuredMediaRoots
+      .map((root) => ({
+        id: root.id,
+        label: root.label,
+        localPath: localRootPathForMediaRoot(root) ?? "",
+      }))
+      .filter((root) => root.localPath),
+    [configuredMediaRoots],
+  );
+  const clipboardIntentInputText = videoSearchQuery.trim()
+    ? (clipboardIntentText || videoSearchQuery)
+    : "";
+  const clipboardIntentAnalysis = useMemo(
+    () => analyzeClipboardInput({
+      text: clipboardIntentInputText,
+      videos: libraryVideos,
+      mediaRoots: clipboardIntentMediaRoots,
+      avidIndex: clipboardIntentAvidIndex,
+      forceKeyword: clipboardIntentKeywordMode,
+    }),
+    [
+      clipboardIntentAvidIndex,
+      clipboardIntentInputText,
+      clipboardIntentKeywordMode,
+      clipboardIntentMediaRoots,
+      libraryVideos,
+    ],
+  );
+  const isClipboardIntentActive = activeView === "home"
+    && clipboardIntentAnalysis.primaryKind !== "keyword"
+    && clipboardIntentAnalysis.primaryKind !== "empty";
   // 搜索未激活时不构建搜索记录（避免每次依赖变化都全量重算并向 worker 推更新）；
   // 激活后构建并按内容缓存：只有记录内容真的变了才换身份，否则播放中的周期性重算
   // （进度落库 → 排序 → 系列标题索引）会一路把 worker 索引重建一遍，右侧列表跟着闪。
-  const isVideoSearchActive = Boolean(videoSearchQuery.trim());
+  const isVideoSearchActive = Boolean(videoSearchQuery.trim()) && !isClipboardIntentActive;
+  const keywordSearchQuery = isVideoSearchActive ? videoSearchQuery : "";
   const playlistSearchRecordsRef = useRef<PlaylistSearchRecordCache>({ records: [], signature: "" });
   const playlistSearchRecords = useMemo<PlaylistSearchRecord[]>(
     () => {
@@ -2490,15 +2550,16 @@ export default function App() {
     [effectiveVideoTags, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoRatings],
   );
   const deferredVideoSearchQuery = useDeferredValue(videoSearchQuery);
-  const effectiveVideoSearchQuery = videoSearchQuery.trim() ? deferredVideoSearchQuery : "";
-  const isDeferredVideoSearchPending = Boolean(videoSearchQuery.trim())
+  const effectiveVideoSearchQuery = isVideoSearchActive ? deferredVideoSearchQuery : "";
+  const isDeferredVideoSearchPending = isVideoSearchActive
     && deferredVideoSearchQuery !== videoSearchQuery;
   const videoSearchResult = useLibrarySearch(
     libraryVideos,
     playlistSearchRecords,
     effectiveVideoSearchQuery,
   );
-  const isVideoSearchPending = isDeferredVideoSearchPending || videoSearchResult.isPending;
+  const isVideoSearchPending = isVideoSearchActive
+    && (isDeferredVideoSearchPending || videoSearchResult.isPending);
   const searchResultVideos = isVideoSearchActive ? videoSearchResult.videos : [];
   const visibleVideos = isVideoSearchActive ? searchResultVideos : playlistScopeVideos;
   const videoSearchScope = useMemo(
@@ -4682,11 +4743,11 @@ export default function App() {
   }, [isDuplicatePlaylistActive, isRatingPlaylistActive, isVideoSearchActive, isVersionPlaylistActive, selectVideo]);
 
   const openVideoSearchResult = useCallback((videoId: string) => {
-    // 打开一条搜索结果说明这次搜索真的有用：记进搜索历史（同一关键词会被提到最前）。
-    rememberVideoSearchQuery(videoSearchQuery);
+    // 只有关键词搜索才记历史：磁力/番号列表/路径既不是关键词，也不该落 localStorage。
+    if (keywordSearchQuery.trim()) rememberVideoSearchQuery(keywordSearchQuery);
     if (videoId === currentVideoId && !isHomeViewVisible) return;
     selectVideo(videoId, { preservePlaylistContext: true });
-  }, [currentVideoId, isHomeViewVisible, rememberVideoSearchQuery, selectVideo, videoSearchQuery]);
+  }, [currentVideoId, isHomeViewVisible, keywordSearchQuery, rememberVideoSearchQuery, selectVideo]);
 
   // 番号核对命中后直接进播放器：与搜索结果同口径，保留当前播放列表上下文。
   const openAvidCheckVideo = useCallback((videoId: string) => {
@@ -4696,6 +4757,43 @@ export default function App() {
     videos: libraryVideos,
     setMessage,
     openVideo: openAvidCheckVideo,
+  });
+  const openClipboardInternalRoute = useCallback((hashRoute: string) => {
+    navigateAppRoute(parseAppRoute(hashRoute));
+  }, [navigateAppRoute]);
+  const setClipboardSearchQuery = useCallback((value: string) => {
+    setVideoSearchPage(1);
+    setVideoSearchQuery(value);
+  }, []);
+  const clearClipboardSearch = useCallback(() => {
+    setClipboardIntentText("");
+    setClipboardIntentKeywordMode(false);
+    setVideoSearchPage(1);
+    setVideoSearchQuery("");
+  }, []);
+  // 从番号/路径结果进播放器时先清掉搜索框：否则切到播放器视图后，
+  // 同一段番号会被当成关键词搜索，侧栏会冒出一个无意义的“搜索 · ABP-123”标签。
+  const openClipboardVideo = useCallback((videoId: string) => {
+    clearClipboardSearch();
+    openAvidCheckVideo(videoId);
+  }, [clearClipboardSearch, openAvidCheckVideo]);
+  const clipboardIntent = useClipboardIntentController({
+    analysis: clipboardIntentAnalysis,
+    isPrivacyMode,
+    setMessage,
+    setQuery: setClipboardSearchQuery,
+    setRawText: setClipboardIntentText,
+    clearSearch: clearClipboardSearch,
+    setKeywordMode: setClipboardIntentKeywordMode,
+    openVideo: openClipboardVideo,
+    requestReveal: requestRevealMediaPath,
+    openFullAvidResult: avidCheck.openResult,
+    openAvidManual: avidCheck.openManual,
+    copyMissingAvids: avidCheck.copyMissingEntries,
+    openMagnetSelection: (candidates) => thunderMagnet.openSelection(candidates),
+    openMagnetManual: (text) => thunderMagnet.openManual(text),
+    openInternalRoute: openClipboardInternalRoute,
+    isThunderDialogBusy: thunderMagnet.isLaunching,
   });
 
   const selectVideoVersion = useCallback((videoId: string) => {
@@ -5253,6 +5351,8 @@ export default function App() {
   }, [playlistRef, playlistViewport.scrollTop, videoSearchQuery, visiblePlaylistPage]);
 
   const clearVideoSearch = useCallback(() => {
+    setClipboardIntentText("");
+    setClipboardIntentKeywordMode(false);
     updateVideoSearchQuery("");
   }, [updateVideoSearchQuery]);
 
@@ -5264,6 +5364,8 @@ export default function App() {
    */
   const startVideoSearch = useCallback((query: string) => {
     const trimmed = query.trim();
+    setClipboardIntentText("");
+    setClipboardIntentKeywordMode(Boolean(trimmed));
     if (trimmed) {
       rememberVideoSearchQuery(trimmed);
       updateVideoSearchQuery(trimmed);
@@ -5272,6 +5374,14 @@ export default function App() {
     // token 非 0 即"有一次待聚焦的请求"：搜索框挂载后自己聚焦，处理完回报归零。
     setVideoSearchFocusToken((token) => token + 1);
   }, [isHomeViewVisible, isNonPlayerViewVisible, rememberVideoSearchQuery, showHomeView, updateVideoSearchQuery]);
+
+  /** 命令面板的统一剪贴板入口：先回首页，再读一次剪贴板（读不到会就地提示 Ctrl+V）。 */
+  const openClipboardIntent = useCallback(() => {
+    // 搜索框只在首页有剪贴板面板；播放器视图的侧栏搜索不接管粘贴，所以命令要先把人带回首页。
+    if (activeView !== "home") showHomeView();
+    setVideoSearchFocusToken((token) => token + 1);
+    void clipboardIntent.readFromClipboard();
+  }, [activeView, clipboardIntent, showHomeView]);
 
   const handleVideoSearchFocusRequest = useCallback(() => {
     setVideoSearchFocusToken(0);
@@ -8095,7 +8205,8 @@ export default function App() {
   }, [isFullscreen]);
 
   useEffect(() => {
-    const trimmedSearchQuery = videoSearchQuery.trim();
+    // 磁力/番号/路径不是“搜索会话”：不要为它们建播放列表搜索标签，清空后也不该留下空标签。
+    const trimmedSearchQuery = isVideoSearchActive ? videoSearchQuery.trim() : "";
     const tabIdentity = trimmedSearchQuery
       ? { id: "search", kind: "search" as const, label: `搜索 · ${trimmedSearchQuery}`, marker: "搜" }
       : isDuplicatePlaylistActive
@@ -8119,7 +8230,7 @@ export default function App() {
         searchReturnPage: searchReturnSnapshotRef.current.page,
         searchReturnScrollTop: searchReturnSnapshotRef.current.scrollTop,
       } : {}),
-      query: videoSearchQuery,
+      query: trimmedSearchQuery ? videoSearchQuery : "",
       ratingMode: ratingPlaylistMode,
       reversed: isPlaylistSortReversed,
       scrollTop: playlistViewport.scrollTop,
@@ -8144,6 +8255,7 @@ export default function App() {
     isRatingPlaylistActive,
     isTagPlaylistActive,
     isVersionPlaylistActive,
+    isVideoSearchActive,
     playlistFilter,
     videoSearchPage,
     videoSearchQuery,
@@ -8164,6 +8276,8 @@ export default function App() {
     setActivePlaylistArchiveTabId(tab.id);
     setPlaylistPage(tab.page);
     setPlaylistPageInput(String(tab.page));
+    setClipboardIntentText("");
+    setClipboardIntentKeywordMode(tab.kind === "search");
     setVideoSearchQuery(tab.kind === "search" ? tab.query : "");
     setVideoSearchPage(tab.kind === "search" ? tab.searchPage ?? 1 : 1);
     setPlaylistFilter(tab.filter);
@@ -8497,10 +8611,8 @@ export default function App() {
     openShortcutDialog: toggleShortcutDialog,
     openCacheStatusDialog,
     requestAddMediaLibrary: () => { void requestAddMediaLibrary(); },
-    openThunderMagnet: () => { void thunderMagnet.requestFromClipboard(); },
-    isThunderLaunching: thunderMagnet.isLaunching,
-    openAvidCheck: () => { void avidCheck.requestFromClipboard(); },
-    isAvidCheckRunning: avidCheck.isChecking,
+    openClipboardIntent,
+    isClipboardIntentBusy: clipboardIntent.isBusy,
     runDuplicateVideoDetection: () => { void runDuplicateVideoDetection(); },
     openRandomPhotoAlbum: () => { void openRandomPhotoAlbum(); },
     movePhoto,
@@ -8721,9 +8833,32 @@ export default function App() {
             history: videoSearchHistoryEntries,
             focusToken: videoSearchFocusToken,
             isPending: isVideoSearchPending,
+            intent: {
+              isActive: isClipboardIntentActive,
+              panel: (
+                <ClipboardIntentPanel
+                  controller={clipboardIntent}
+                  mediaRootLabels={mediaRootLabelsById}
+                  isPrivacyMode={isPrivacyMode}
+                />
+              ),
+              // 关键词模式才用建议条；意图面板自己有 secondary 出口，别再叠一层。
+              banner: isClipboardIntentActive ? null : <ClipboardIntentBanner controller={clipboardIntent} />,
+              itemCount: Math.min(clipboardIntent.avidItems.length, clipboardIntentVisibleAvidRows),
+              activeIndex: clipboardIntent.activeIndex,
+              isBusy: clipboardIntent.isBusy,
+              onMoveActive: clipboardIntent.moveActive,
+              onActivate: clipboardIntent.runPrimaryAction,
+            },
+            clipboardHint: clipboardIntent.hint,
+            isClipboardReading: clipboardIntent.isReading,
             onChange: updateVideoSearchQuery,
             onClear: clearVideoSearch,
+            onClearClipboardHint: clipboardIntent.clearHint,
             onClearHistory: clearVideoSearchHistory,
+            onPasteImage: clipboardIntent.handlePasteImage,
+            onPasteText: clipboardIntent.handlePasteText,
+            onReadClipboard: () => { void clipboardIntent.readFromClipboard(); },
             onSelectHistory: startVideoSearch,
             onHandleFocusRequest: handleVideoSearchFocusRequest,
             onOpenResult: openVideoSearchResult,
@@ -8744,8 +8879,6 @@ export default function App() {
           isNonPlayerViewVisible={isNonPlayerViewVisible}
           isPrivacyMode={isPrivacyMode}
           isScanning={isScanning}
-          isThunderLaunching={thunderMagnet.isLaunching}
-          isAvidCheckRunning={avidCheck.isChecking}
           // 仅首页可见时渲染本分支，此时 libraryStats 必非空（门控依赖 isHomeViewVisible）
           info={{
             metadataRows: currentVideoMetadataRows,
@@ -8761,8 +8894,6 @@ export default function App() {
             onSelect: selectVideoVersion,
           }}
           onAddMediaLibrary={requestAddMediaLibrary}
-          onOpenThunderDownload={() => { void thunderMagnet.requestFromClipboard(); }}
-          onOpenAvidCheck={() => { void avidCheck.requestFromClipboard(); }}
           onThumbnailError={markVideoThumbnailFailed}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
           currentVideoActorNames={currentVideoActorNames}
@@ -9676,10 +9807,16 @@ export default function App() {
       onClose={avidCheck.closeDialog}
       onDraftChange={avidCheck.updateDraft}
       onCheckDraft={avidCheck.checkDraft}
-      onReload={() => { void avidCheck.requestFromClipboard(); }}
+      onReload={() => {
+        avidCheck.closeDialog();
+        void clipboardIntent.readFromClipboard();
+      }}
       onEditAsText={avidCheck.editAsText}
       onCopyMissing={() => { void avidCheck.copyMissing(); }}
-      onOpenVideo={avidCheck.openMatch}
+      onOpenVideo={(videoId) => {
+        avidCheck.closeDialog();
+        openClipboardVideo(videoId);
+      }}
     />
     <ThunderMagnetDialog
       {...thunderMagnet.dialog}

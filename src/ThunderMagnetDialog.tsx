@@ -1,4 +1,5 @@
 import { AlertTriangle, Magnet, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { ModalDialog } from "./ModalDialog";
 import { formatFileSize, formatTime } from "./playerFormatUtils";
@@ -46,6 +47,13 @@ export function ThunderMagnetDialog({
   const isManual = mode === "manual";
   const allSelected = candidates.length > 0 && candidates.every((item) => selectedLinks.includes(item.magnetUrl));
   const nonDuplicateCount = Math.max(0, launchCount - duplicateLaunchCount);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  // 查重命中后按钮会从“拉起迅雷”变成“仍然拉起迅雷”；焦点必须离开主按钮，
+  // 否则用户再按一次 Enter 就跳过了刚出现的确认。
+  useEffect(() => {
+    if (isDuplicateWarning) cancelButtonRef.current?.focus();
+  }, [isDuplicateWarning]);
 
   return (
     <ModalDialog
@@ -72,7 +80,7 @@ export function ThunderMagnetDialog({
             ? "以下任务在媒体库里疑似已有同名影片。继续会把它们再下一遍，确认后才会拉起迅雷。"
             : isManual
               ? "把 magnet:?xt=… 链接粘贴到下面，确认后一键交给迅雷。"
-              : `从剪贴板读到 ${candidates.length} 个磁力链接，选择要交给迅雷的任务。`}
+              : `识别到 ${candidates.length} 个磁力链接，选择要交给迅雷的任务。`}
         </p>
       </div>
       {isManual ? (
@@ -154,11 +162,12 @@ export function ThunderMagnetDialog({
       {message ? <div className="dialog-inline-error" role="alert">{message}</div> : null}
       <div className="dialog-actions">
         <button
+          ref={cancelButtonRef}
           className="secondary-button"
           type="button"
           onClick={onClose}
           disabled={isLaunching}
-          data-dialog-initial-focus={isManual ? undefined : true}
+          data-dialog-initial-focus={isDuplicateWarning ? true : undefined}
         >
           取消
         </button>
@@ -167,7 +176,13 @@ export function ThunderMagnetDialog({
             只下载另外 {nonDuplicateCount} 个
           </button>
         ) : null}
-        <button className="primary-button" type="button" onClick={onLaunch} disabled={isLaunching || !canLaunch}>
+        <button
+          className="primary-button"
+          type="button"
+          onClick={onLaunch}
+          disabled={isLaunching || !canLaunch}
+          data-dialog-initial-focus={!isManual && !isDuplicateWarning ? true : undefined}
+        >
           <Magnet size={18} />
           {isLaunching
             ? "正在拉起迅雷…"

@@ -222,14 +222,10 @@ export type CommandRegistryContext = {
   openShortcutDialog: () => void;
   openCacheStatusDialog: () => void;
   requestAddMediaLibrary: () => void;
-  /** 读取剪贴板里的磁力链接并拉起迅雷（顶栏按钮与命令总线共用同一个入口）。 */
-  openThunderMagnet: () => void;
-  /** 正在读取剪贴板/拉起迅雷：命令不可用，避免重复点出多次外部启动。 */
-  isThunderLaunching: boolean;
-  /** 读取剪贴板里的番号并核对是否已在媒体库（顶栏按钮与命令总线共用同一个入口）。 */
-  openAvidCheck: () => void;
-  /** 正在读取剪贴板核对番号：命令不可用，避免重复弹窗。 */
-  isAvidCheckRunning: boolean;
+  /** 首页统一剪贴板入口：回首页、聚焦搜索框，并尝试读取一次剪贴板。 */
+  openClipboardIntent: () => void;
+  /** 正在读取/拉起中：命令不可用，避免重复点出多次外部启动。 */
+  isClipboardIntentBusy: boolean;
   runDuplicateVideoDetection: () => void;
   openRandomPhotoAlbum: () => void;
   movePhoto: (delta: number) => void;
@@ -865,20 +861,19 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "system.cache", title: "本地缓存状态", group: "系统", keywords: ["cache", "huancun", "bendihuancun", "本地缓存"], run: () => context.openCacheStatusDialog() });
   add({ id: "system.addLibrary", title: "新增媒体库", group: "系统", keywords: ["library", "meitiku", "folder"], run: () => context.requestAddMediaLibrary() });
   add({
-    id: "system.thunderMagnet",
-    title: "从剪贴板拉起迅雷下载",
+    id: "system.clipboardIntent",
+    title: "从剪贴板识别（番号 / 磁力 / 路径 / 网址）",
     group: "系统",
-    keywords: ["thunder", "xunlei", "magnet", "cilian", "xl", "磁力", "磁力链接", "下载", "迅雷", "查重", "chazhong", "重复", "chongfu"],
-    disabledReason: context.isThunderLaunching ? "正在读取剪贴板或拉起迅雷" : undefined,
-    run: () => context.openThunderMagnet(),
-  });
-  add({
-    id: "system.avidCheck",
-    title: "核对剪贴板番号是否已在媒体库",
-    group: "媒体库",
-    keywords: ["avid", "fanhao", "番号", "核对", "hejiao", "查重", "chazhong", "clipboard", "jianqieban", "剪贴板", "下载过"],
-    disabledReason: context.isAvidCheckRunning ? "正在读取剪贴板" : undefined,
-    run: () => context.openAvidCheck(),
+    keywords: [
+      "clipboard", "jianqieban", "剪贴板", "magnet", "cilian", "磁力", "磁力链接", "thunder", "xunlei", "迅雷", "下载",
+      "avid", "fanhao", "番号", "核对", "hejiao", "查重", "chazhong", "重复", "chongfu", "下载过",
+      "path", "路径", "url", "网址",
+    ],
+    hint: "粘贴到首页搜索框，或点这里读取剪贴板",
+    disabledReason: context.isPrivacyMode
+      ? "隐私模式下不显示首页搜索框"
+      : context.isClipboardIntentBusy ? "正在读取剪贴板或拉起迅雷" : undefined,
+    run: () => context.openClipboardIntent(),
   });
   add({
     id: "system.scan.cancel",

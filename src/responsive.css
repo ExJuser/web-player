@@ -179,19 +179,6 @@ button,
     min-height: 0;
   }
 
-  /* 两个剪贴板动作都收成图标，给中间的搜索/片名留出宽度。 */
-  .top-management-tools .top-thunder-button,
-  .top-management-tools .top-avid-check-button {
-    min-width: 40px;
-    width: 40px;
-    padding: 0;
-    font-size: 0;
-  }
-
-  .top-management-tools .top-thunder-button svg,
-  .top-management-tools .top-avid-check-button svg {
-    margin: 0;
-  }
 }
 
 @media (max-width: 720px) {
@@ -268,19 +255,6 @@ button,
   }
 
   .top-management-tools .top-add-library-button svg {
-    margin: 0;
-  }
-
-  .top-management-tools .top-thunder-button,
-  .top-management-tools .top-avid-check-button {
-    min-width: 44px;
-    width: 44px;
-    padding: 0;
-    font-size: 0;
-  }
-
-  .top-management-tools .top-thunder-button svg,
-  .top-management-tools .top-avid-check-button svg {
     margin: 0;
   }
 

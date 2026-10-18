@@ -1,5 +1,5 @@
-import { LoaderCircle, Search, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { ClipboardPaste, LoaderCircle, Search, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { moveListboxIndex, type ListboxNavigationKey } from "./listboxNavigation";
 import { formatRelativeTime } from "./playerFormatUtils";
@@ -8,6 +8,26 @@ import { formatVideoSearchScopeLabel, VIDEO_SEARCH_PAGE_SIZE, type VideoSearchRe
 import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
 import { VideoSearchPagination } from "./VideoSearchPagination";
 import { VideoSearchResultItem } from "./VideoSearchResultItem";
+
+/**
+ * 搜索框里的“非关键词意图”视图（番号 / 磁力 / 路径 / 网址）。
+ *
+ * `VideoSearchView` 同时被首页和播放器侧栏复用；只有首页会传这个对象，
+ * 侧栏不传就仍然是原来的纯关键词搜索。
+ */
+export type VideoSearchIntentView = {
+  /** true 时结果区改渲染 `panel`，不再渲染关键词结果与分页。 */
+  isActive: boolean;
+  panel: ReactNode;
+  /** 关键词模式下仍要显示的建议条（例如“发现番号 ABP-123”）。 */
+  banner?: ReactNode;
+  /** 可被方向键/Enter 选中的结果数（目前是番号命中的影片数）。 */
+  itemCount: number;
+  activeIndex: number;
+  isBusy: boolean;
+  onMoveActive: (delta: number) => void;
+  onActivate: () => void;
+};
 
 type VideoSearchViewProps = {
   className?: string;
@@ -32,11 +52,19 @@ type VideoSearchViewProps = {
    * 处理完必须回报一次（父级把 token 归零），否则之后无关的重新挂载会凭空抢焦点。
    */
   focusRequestToken?: number;
+  /** 首页的统一剪贴板入口；侧栏不传。 */
+  intent?: VideoSearchIntentView;
+  clipboardHint?: string;
+  isClipboardReading?: boolean;
   onChangeQuery: (query: string) => void;
   onClear: () => void;
+  onClearClipboardHint?: () => void;
   onClearSearchHistory: () => void;
   onFocusRequestHandled: () => void;
   onOpenResult: (videoId: string) => void;
+  onPasteImage?: () => void;
+  onPasteText?: (text: string) => "handled" | void;
+  onReadClipboard?: () => void;
   onRequestPage: (page: number) => void;
   onSelectSearchHistory: (query: string) => void;
   onThumbnailError: (videoId: string) => void;
@@ -59,11 +87,18 @@ export function VideoSearchView({
   searchHistory,
   playlistThumbnailStore,
   focusRequestToken,
+  intent,
+  clipboardHint,
+  isClipboardReading = false,
   onChangeQuery,
   onClear,
+  onClearClipboardHint,
   onClearSearchHistory,
   onFocusRequestHandled,
   onOpenResult,
+  onPasteImage,
+  onPasteText,
+  onReadClipboard,
   onRequestPage,
   onSelectSearchHistory,
   onThumbnailError,
@@ -78,10 +113,11 @@ export function VideoSearchView({
   const resultsId = `${optionIdPrefix}-results`;
   const historyTitleId = `${optionIdPrefix}-history-title`;
   const hasQuery = Boolean(query.trim());
+  const isIntentActive = Boolean(intent?.isActive && hasQuery);
   const shouldShowResults = Boolean(isVisible && hasQuery && (!isPopup || isFocused));
   // 还没输入关键词、输入框刚被点开时展示搜索历史：它就是"开始搜之前"的那一屏。
   const shouldShowHistory = Boolean(!hasQuery && isFocused && searchHistory.length);
-  const activeOptionId = !isPending && activeIndex >= 0 && activeIndex < results.length
+  const activeOptionId = !isIntentActive && !isPending && activeIndex >= 0 && activeIndex < results.length
     ? `${optionIdPrefix}-${activeIndex}`
     : undefined;
   const resultIds = results.map((result) => result.video.id).join("\u0000");
@@ -110,7 +146,7 @@ export function VideoSearchView({
   useEffect(() => {
     setActiveIndex(-1);
     if (resultListRef.current) resultListRef.current.scrollTop = 0;
-  }, [page, query, resultCount, resultIds]);
+  }, [page, query, resultCount, resultIds, isIntentActive]);
 
   useEffect(() => {
     if (!activeOptionId) return;
@@ -151,19 +187,37 @@ export function VideoSearchView({
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (isComposing(event)) return;
 
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (event.altKey && (event.code === "KeyV" || event.key === "v" || event.key === "V") && onReadClipboard) {
+      event.preventDefault();
+      if (!isClipboardReading) onReadClipboard();
+      return;
+    }
+
+    if (isIntentActive) {
+      if ((event.key === "ArrowDown" || event.key === "ArrowUp") && intent?.itemCount) {
+        event.preventDefault();
+        intent.onMoveActive(event.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (!intent?.isBusy) intent?.onActivate();
+        return;
+      }
+    }
+    if (!isIntentActive && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       if (!isPending && results.length) {
         event.preventDefault();
         setActiveIndex(moveListboxIndex(activeIndex, results.length, event.key as ListboxNavigationKey));
       }
       return;
     }
-    if ((event.key === "Home" || event.key === "End") && activeIndex >= 0 && results.length) {
+    if (!isIntentActive && (event.key === "Home" || event.key === "End") && activeIndex >= 0 && results.length) {
       event.preventDefault();
       setActiveIndex(moveListboxIndex(activeIndex, results.length, event.key as ListboxNavigationKey));
       return;
     }
-    if (event.key === "Enter") {
+    if (!isIntentActive && event.key === "Enter") {
       if (isPending) return;
       const result = results[activeIndex] ?? results[0];
       if (!result) return;
@@ -207,7 +261,12 @@ export function VideoSearchView({
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
-          if (isComposingRef.current || isPending) return;
+          if (isComposingRef.current) return;
+          if (isIntentActive) {
+            if (!intent?.isBusy) intent?.onActivate();
+            return;
+          }
+          if (isPending) return;
           const result = results[activeIndex] ?? results[0];
           if (result) onOpenResult(result.video.id);
         }}
@@ -219,16 +278,26 @@ export function VideoSearchView({
           value={query}
           onChange={(event) => onChangeQuery(event.target.value)}
           onKeyDown={handleKeyDown}
+          onPaste={(event) => {
+            const text = event.clipboardData.getData("text");
+            if (!text && event.clipboardData.files.length) {
+              onPasteImage?.();
+              return;
+            }
+            if (!text || !onPasteText) return;
+            const result = onPasteText(text);
+            if (result === "handled") event.preventDefault();
+          }}
           onCompositionStart={() => { isComposingRef.current = true; }}
           onCompositionEnd={() => { isComposingRef.current = false; }}
-          placeholder="搜索片名、演员、标签或路径"
-          aria-label="搜索影片"
+          placeholder="搜索片名、演员、标签、路径，或粘贴番号 / 磁力链接"
+          aria-label="搜索影片，或粘贴番号、磁力链接、路径"
           role="combobox"
           aria-autocomplete="list"
-          aria-controls={resultsId}
+          aria-controls={isIntentActive ? undefined : resultsId}
           aria-expanded={shouldShowResults}
           aria-activedescendant={activeOptionId}
-          aria-busy={isPending}
+          aria-busy={isPending || Boolean(isIntentActive && intent?.isBusy)}
         />
         {hasQuery ? (
           <span className="video-search-actions">
@@ -237,43 +306,91 @@ export function VideoSearchView({
               <X size={15} />
             </button>
           </span>
+        ) : onReadClipboard ? (
+          <span className="video-search-actions">
+            <button
+              className="video-search-clipboard"
+              type="button"
+              onClick={onReadClipboard}
+              disabled={isClipboardReading}
+              title="从剪贴板粘贴并识别（Alt+V）"
+              aria-label="从剪贴板粘贴并识别"
+            >
+              {isClipboardReading ? <LoaderCircle className="video-search-loading" size={15} /> : <ClipboardPaste size={15} />}
+            </button>
+          </span>
         ) : null}
       </form>
 
       {shouldShowResults ? (
-        <div className="video-search-results" id={resultsId} role="listbox" aria-label="影片搜索结果">
-          <div className="video-search-summary">
-            <span>{formatVideoSearchScopeLabel(scope)}</span>
-            <span role="status" aria-live="polite">{isPending ? "正在搜索…" : `找到 ${resultCount} 个结果`}</span>
-          </div>
-          <div className="video-search-result-list" ref={resultListRef}>
-            {isPending ? null : results.length ? (
-              results.map((result, index) => (
-                <VideoSearchResultItem
-                  key={result.video.id}
-                  optionId={`${optionIdPrefix}-${index}`}
-                  result={result}
-                  isActive={index === activeIndex}
-                  isCurrent={result.video.id === currentVideoId}
-                  playlistThumbnailStore={playlistThumbnailStore}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onOpen={onOpenResult}
-                  onThumbnailError={onThumbnailError}
+        <div
+          className={`video-search-results${isIntentActive ? " has-intent" : ""}`}
+          id={resultsId}
+          role={isIntentActive ? "region" : "listbox"}
+          aria-label={isIntentActive ? "剪贴板识别结果" : "影片搜索结果"}
+        >
+          {clipboardHint ? (
+            <div className="video-search-clipboard-hint is-inline" role="status">
+              <span>{clipboardHint}</span>
+              {onClearClipboardHint ? (
+                <button type="button" aria-label="关闭剪贴板提示" onClick={onClearClipboardHint}>
+                  <X size={13} />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {isIntentActive ? (
+            <>
+              {intent?.banner}
+              {intent?.panel}
+            </>
+          ) : (
+            <>
+              {intent?.banner}
+              <div className="video-search-summary">
+                <span>{formatVideoSearchScopeLabel(scope)}</span>
+                <span role="status" aria-live="polite">{isPending ? "正在搜索…" : `找到 ${resultCount} 个结果`}</span>
+              </div>
+              <div className="video-search-result-list" ref={resultListRef}>
+                {isPending ? null : results.length ? (
+                  results.map((result, index) => (
+                    <VideoSearchResultItem
+                      key={result.video.id}
+                      optionId={`${optionIdPrefix}-${index}`}
+                      result={result}
+                      isActive={index === activeIndex}
+                      isCurrent={result.video.id === currentVideoId}
+                      playlistThumbnailStore={playlistThumbnailStore}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onOpen={onOpenResult}
+                      onThumbnailError={onThumbnailError}
+                    />
+                  ))
+                ) : (
+                  <div className="video-search-status" role="note">在“{scope.label}”的 {scope.totalCount} 部影片中没有找到匹配“{query.trim()}”的结果。</div>
+                )}
+              </div>
+              {!isPending ? (
+                <VideoSearchPagination
+                  page={page}
+                  pageCount={pageCount}
+                  startLabel={resultCount ? (page - 1) * pageSize + 1 : 0}
+                  endLabel={resultCount ? Math.min(resultCount, page * pageSize) : 0}
+                  total={resultCount}
+                  onRequestPage={onRequestPage}
                 />
-              ))
-            ) : (
-              <div className="video-search-status" role="note">在“{scope.label}”的 {scope.totalCount} 部影片中没有找到匹配“{query.trim()}”的结果。</div>
-            )}
-          </div>
-          {!isPending ? (
-            <VideoSearchPagination
-              page={page}
-              pageCount={pageCount}
-              startLabel={resultCount ? (page - 1) * pageSize + 1 : 0}
-              endLabel={resultCount ? Math.min(resultCount, page * pageSize) : 0}
-              total={resultCount}
-              onRequestPage={onRequestPage}
-            />
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
+      {!shouldShowResults && clipboardHint ? (
+        <div className="video-search-clipboard-hint" role="status">
+          <span>{clipboardHint}</span>
+          {onClearClipboardHint ? (
+            <button type="button" aria-label="关闭剪贴板提示" onClick={onClearClipboardHint}>
+              <X size={13} />
+            </button>
           ) : null}
         </div>
       ) : null}

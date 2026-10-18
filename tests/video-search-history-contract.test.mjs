@@ -63,7 +63,8 @@ test("app records a keyword only when a search actually leads somewhere", () => 
   const start = appSource.indexOf("const openVideoSearchResult = useCallback(");
   assert.ok(start >= 0, "应能定位 openVideoSearchResult");
   const body = appSource.slice(start, appSource.indexOf("}, [", start));
-  assert.match(body, /rememberVideoSearchQuery\(videoSearchQuery\)/);
+  // 只有关键词搜索才记历史：磁力/番号列表/路径不是关键词，不能写进 localStorage。
+  assert.match(body, /if \(keywordSearchQuery\.trim\(\)\) rememberVideoSearchQuery\(keywordSearchQuery\)/);
 
   const searchStart = appSource.indexOf("const startVideoSearch = useCallback(");
   assert.ok(searchStart >= 0, "应能定位 startVideoSearch");

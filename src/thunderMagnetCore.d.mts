@@ -14,3 +14,27 @@ export function normalizeMagnetLink(value: unknown): string | null;
 export function describeMagnetLink(value: unknown): ThunderMagnetCandidate | null;
 export function extractMagnetLinksFromText(text: unknown): string[];
 export function parseMagnetLinks(text: unknown): ThunderMagnetCandidate[];
+
+export type ThunderProtocolParseResult =
+  | {
+      ok: true;
+      decodedUrl: string;
+      magnetUrl: string | null;
+      reason?: "not-magnet";
+      message?: string;
+    }
+  | {
+      ok: false;
+      reason: "not-thunder" | "invalid" | "nested";
+      message: string;
+      decodedUrl?: undefined;
+      magnetUrl?: undefined;
+    };
+
+export type ThunderProtocolLink = {
+  raw: string;
+} & ThunderProtocolParseResult;
+
+export function parseThunderProtocolLink(value: unknown): ThunderProtocolParseResult;
+export function decodeThunderProtocolUrl(value: unknown): string | null;
+export function extractThunderProtocolLinksFromText(text: unknown): ThunderProtocolLink[];

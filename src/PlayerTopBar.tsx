@@ -1,4 +1,4 @@
-import { ChevronDown, Clapperboard, ClipboardCheck, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Magnet, Radio, Users } from "lucide-react";
+import { ChevronDown, Clapperboard, Compass, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Radio, Users } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
@@ -7,7 +7,7 @@ import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import type { PlaylistThumbnailStore } from "./playlistThumbnailStore";
 import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
-import { VideoSearchView } from "./VideoSearchView";
+import { VideoSearchView, type VideoSearchIntentView } from "./VideoSearchView";
 import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearchModel";
 
 type VideoMetadataRow = readonly [string, string];
@@ -26,9 +26,17 @@ export type PlayerTopBarSearchProps = {
   /** 待处理的聚焦请求（0 表示没有）：命令面板 / AI 发起搜索后把焦点送回搜索框。 */
   focusToken: number;
   isPending: boolean;
+  /** 首页统一剪贴板入口；播放器侧栏不传。 */
+  intent?: VideoSearchIntentView;
+  clipboardHint?: string;
+  isClipboardReading?: boolean;
   onChange: (query: string) => void;
   onClear: () => void;
+  onClearClipboardHint?: () => void;
   onClearHistory: () => void;
+  onPasteImage?: () => void;
+  onPasteText?: (text: string) => "handled" | void;
+  onReadClipboard?: () => void;
   onSelectHistory: (query: string) => void;
   /** 聚焦请求已处理：父级据此把 token 归零。 */
   onHandleFocusRequest: () => void;
@@ -78,10 +86,6 @@ type PlayerTopBarProps = {
   isNonPlayerViewVisible: boolean;
   isPrivacyMode: boolean;
   isScanning: boolean;
-  /** 正在读取剪贴板或拉起迅雷：顶栏按钮与命令总线共用这个状态。 */
-  isThunderLaunching: boolean;
-  /** 正在读取剪贴板核对番号：顶栏按钮与命令总线共用这个状态。 */
-  isAvidCheckRunning: boolean;
   /** 顶栏要显示的信息（元数据行 / 兜底标题 / 兼容提示 / 片单标题）打包。 */
   info: PlayerTopBarInfoProps;
   playlistThumbnailStore: PlaylistThumbnailStore;
@@ -90,10 +94,6 @@ type PlayerTopBarProps = {
   /** 版本切换（候选 + 两个回调）打包：原先三行平铺。 */
   versions: PlayerTopBarVersionsProps;
   onAddMediaLibrary: () => void;
-  /** 读取剪贴板里的磁力链接并用迅雷下载（弹窗/直拉由控制器决定）。 */
-  onOpenThunderDownload: () => void;
-  /** 读取剪贴板里的番号并核对是否已在媒体库。 */
-  onOpenAvidCheck: () => void;
   onThumbnailError: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
   /** 单演员时直接复制；多演员时保留给命令总线，顶栏入口改为打开演员表。 */
@@ -117,16 +117,12 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     isNonPlayerViewVisible,
     isPrivacyMode,
     isScanning,
-    isThunderLaunching,
-    isAvidCheckRunning,
     info,
     playlistThumbnailStore,
     theme,
     videoCount,
     versions,
     onAddMediaLibrary,
-    onOpenThunderDownload,
-    onOpenAvidCheck,
     onThumbnailError,
     onCopyCurrentVideoAvid,
     onCopyCurrentVideoActorNames,
@@ -149,9 +145,16 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     history: videoSearchHistory,
     focusToken: videoSearchFocusToken,
     isPending: isVideoSearchPending,
+    intent: videoSearchIntent,
+    clipboardHint: videoSearchClipboardHint,
+    isClipboardReading: isVideoSearchClipboardReading,
     onChange: onChangeVideoSearch,
     onClear: onClearVideoSearch,
+    onClearClipboardHint: onClearVideoSearchClipboardHint,
     onClearHistory: onClearVideoSearchHistory,
+    onPasteImage: onPasteVideoSearchImage,
+    onPasteText: onPasteVideoSearchText,
+    onReadClipboard: onReadVideoSearchClipboard,
     onSelectHistory: onSelectVideoSearchHistory,
     onHandleFocusRequest: onHandleVideoSearchFocusRequest,
     onOpenResult: onOpenVideoSearchResult,
@@ -333,11 +336,18 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             searchHistory={videoSearchHistory}
             focusRequestToken={videoSearchFocusToken}
             playlistThumbnailStore={playlistThumbnailStore}
+            intent={videoSearchIntent}
+            clipboardHint={videoSearchClipboardHint}
+            isClipboardReading={isVideoSearchClipboardReading}
             onChangeQuery={onChangeVideoSearch}
             onClear={onClearVideoSearch}
+            onClearClipboardHint={onClearVideoSearchClipboardHint}
             onClearSearchHistory={onClearVideoSearchHistory}
             onFocusRequestHandled={onHandleVideoSearchFocusRequest}
             onOpenResult={onOpenVideoSearchResult}
+            onPasteImage={onPasteVideoSearchImage}
+            onPasteText={onPasteVideoSearchText}
+            onReadClipboard={onReadVideoSearchClipboard}
             onRequestPage={onRequestVideoSearchPage}
             onSelectSearchHistory={onSelectVideoSearchHistory}
             onThumbnailError={onThumbnailError}
@@ -354,28 +364,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
       <div className="top-actions" aria-label="管理与外观工具">
         <div className="top-management-tools" aria-label="媒体库与任务">
           <BackgroundTasksEntry backgroundTasks={backgroundTasks} />
-          <button
-            className="secondary-button top-avid-check-button"
-            type="button"
-            onClick={onOpenAvidCheck}
-            disabled={isAvidCheckRunning}
-            title="读取剪贴板里的番号，核对是否已经在媒体库"
-            aria-label="从剪贴板核对番号是否已在媒体库"
-          >
-            <ClipboardCheck size={17} className={isAvidCheckRunning ? "spin-icon" : undefined} />
-            {isAvidCheckRunning ? "核对中" : "番号核对"}
-          </button>
-          <button
-            className="secondary-button top-thunder-button"
-            type="button"
-            onClick={onOpenThunderDownload}
-            disabled={isThunderLaunching}
-            title="读取剪贴板里的磁力链接并用迅雷下载"
-            aria-label="从剪贴板读取磁力链接并拉起迅雷下载"
-          >
-            <Magnet size={17} className={isThunderLaunching ? "spin-icon" : undefined} />
-            {isThunderLaunching ? "启动中" : "迅雷下载"}
-          </button>
           {!isPrivacyMode && isHomeViewVisible ? (
             <button className="primary-button top-add-library-button" type="button" onClick={onAddMediaLibrary} disabled={isScanning}>
               <FolderOpen size={18} />{isScanning ? "扫描中" : "新增媒体库"}

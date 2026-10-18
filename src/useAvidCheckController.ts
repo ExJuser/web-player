@@ -129,16 +129,37 @@ export function useAvidCheckController({ videos, setMessage, openVideo }: AvidCh
     setDialog(closedDialog);
   }, []);
 
-  const copyMissing = useCallback(async () => {
-    const missing = dialog.result?.missing ?? [];
+  /** 打开一个已经算好的结果：首页内联面板点“查看全部”时不再重新读剪贴板/重建索引。 */
+  const openResult = useCallback((result: AvidCheckResult, draft = "") => {
+    setDialog({ isOpen: true, mode: "result", draft, result, message: "" });
+  }, []);
+
+  /** 打开手动粘贴，并可带上原文：首页“编辑原文”出口复用同一个弹窗。 */
+  const openManual = useCallback((text = "") => {
+    setDialog({
+      isOpen: true,
+      mode: "manual",
+      draft: String(text ?? ""),
+      result: null,
+      message: "",
+    });
+  }, []);
+
+  const copyMissingEntries = useCallback(async (missing: readonly AvidCheckEntry[]) => {
     if (!missing.length) return;
     try {
       await navigator.clipboard.writeText(missing.map((entry) => entry.avid).join("\n"));
       setMessage(`已复制 ${missing.length} 个缺失番号。`);
     } catch {
-      setDialog((current) => ({ ...current, message: "浏览器不允许写入剪贴板，请手动复制。" }));
+      const reason = "浏览器不允许写入剪贴板，请手动复制。";
+      setMessage(reason, "warning");
+      setDialog((current) => current.isOpen ? { ...current, message: reason } : current);
     }
-  }, [dialog.result, setMessage]);
+  }, [setMessage]);
+
+  const copyMissing = useCallback(async () => {
+    await copyMissingEntries(dialog.result?.missing ?? []);
+  }, [copyMissingEntries, dialog.result?.missing]);
 
   const openMatch = useCallback((videoId: string) => {
     setDialog(closedDialog);
@@ -170,6 +191,9 @@ export function useAvidCheckController({ videos, setMessage, openVideo }: AvidCh
     editAsText,
     closeDialog,
     copyMissing,
+    copyMissingEntries,
+    openResult,
+    openManual,
     openMatch,
   };
 }
