@@ -17568,7 +17568,11 @@ button {
   object-fit: cover;
 }
 
-.actor-video-card > button {
+/* 只作用于卡片主按钮：待归档卡在同一 article 里还有一个绝对定位的 32px 选择热区，
+   这条通用规则（0,1,1）会盖过 .actor-unresolved-select（0,1,0）的 width/background/padding，
+   把选择热区撑成整卡宽、32px 高的透明条，它的 backdrop-filter 就会把标题和封面顶部
+   糊成一条“马赛克”。 */
+.actor-video-card > button:not(.actor-unresolved-select) {
   display: grid;
   width: 100%;
   flex: 1;
@@ -20798,7 +20802,7 @@ button {
   flex-direction: column;
 }
 
-.actor-archive .actor-video-card > button {
+.actor-archive .actor-video-card > button:not(.actor-unresolved-select) {
   display: grid;
   width: 100%;
   flex: 1;
@@ -20812,8 +20816,8 @@ button {
   background: transparent;
 }
 
-.actor-archive .actor-video-card > button:hover,
-.actor-archive .actor-video-card > button:focus-visible {
+.actor-archive .actor-video-card > button:not(.actor-unresolved-select):hover,
+.actor-archive .actor-video-card > button:not(.actor-unresolved-select):focus-visible {
   background: color-mix(in srgb, var(--archive-cyan) 6%, transparent);
   outline: none;
 }
@@ -20872,7 +20876,7 @@ button {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.actor-archive .actor-unresolved-card > button {
+.actor-archive .actor-unresolved-card > button:not(.actor-unresolved-select) {
   grid-template-columns: minmax(170px, 220px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 0;
@@ -21122,7 +21126,7 @@ button {
     gap: 8px;
   }
 
-  .actor-archive .actor-unresolved-card > button {
+  .actor-archive .actor-unresolved-card > button:not(.actor-unresolved-select) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
