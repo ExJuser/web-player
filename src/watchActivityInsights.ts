@@ -43,6 +43,27 @@ export type WatchActivityMonthGroup = {
   days: WatchActivityDayInsight[];
 };
 
+export type WatchActivityPeriodSummary = {
+  watchedSeconds: number;
+  playCount: number;
+  completedCount: number;
+  /** 周期内至少完成过一次的影片数（去重），与 completedCount 的"次数"口径区分。 */
+  completedVideoCount: number;
+  emissionCount: number;
+  activeDays: number;
+};
+
+export type ExploreWeekMomentum = {
+  current: WatchActivityPeriodSummary;
+  previous: WatchActivityPeriodSummary;
+  /** 相对上一周期的时长变化比例；上一周期为 0 时为 null，避免除零和"+∞%"。 */
+  watchedSecondsDeltaRatio: number | null;
+  /** 以今天（或昨天）为终点连续有观看记录的天数。 */
+  streakDays: number;
+  /** 当前媒体库范围内是否存在任何历史观看记录。 */
+  hasActivity: boolean;
+};
+
 export const watchActivityRangeOptions: Array<{ value: WatchActivityRange; label: string }> = [
   { value: 30, label: "30 天" },
   { value: 90, label: "90 天" },
@@ -93,7 +114,9 @@ export function formatWatchActivityDate(date: string) {
   return parsed.toLocaleDateString("zh-Hans-CN", { month: "numeric", day: "numeric", weekday: "short" });
 }
 
-function hasWatchActivity(day: WatchActivityDayInsight) {
+function hasWatchActivity(
+  day: Pick<WatchActivityDayInsight, "watchedSeconds" | "playCount" | "completedCount" | "emissionCount">,
+) {
   return day.watchedSeconds > 0 || day.playCount > 0 || day.completedCount > 0 || day.emissionCount > 0;
 }
 
@@ -260,5 +283,95 @@ export function buildWatchActivityInsights(
     totalCompletedCount: totals.completedCount,
     totalEmissionCount: totals.emissionCount,
     topTags,
+  };
+}
+
+function createEmptyPeriodSummary(): WatchActivityPeriodSummary {
+  return {
+    watchedSeconds: 0,
+    playCount: 0,
+    completedCount: 0,
+    completedVideoCount: 0,
+    emissionCount: 0,
+    activeDays: 0,
+  };
+}
+
+function calculateWatchActivityStreak(activeDates: ReadonlySet<string>, today: string, maxLookback = 3660) {
+  let cursor = today;
+  if (!activeDates.has(cursor)) {
+    cursor = createLocalDateKey(addDays(new Date(`${today}T00:00:00`), -1).getTime());
+  }
+
+  let streakDays = 0;
+  while (streakDays < maxLookback && activeDates.has(cursor)) {
+    streakDays += 1;
+    cursor = createLocalDateKey(addDays(new Date(`${cursor}T00:00:00`), -1).getTime());
+  }
+  return streakDays;
+}
+
+/**
+ * 探索概览首屏的"近 7 天放映"摘要。
+ *
+ * 与时间线分区统计不同，这里固定比较最近 7 天与之前 7 天：首屏需要回答
+ * "最近有没有变化"，而不是再重复一遍可切换范围的累计数字。
+ */
+export function buildExploreWeekMomentum(
+  activityStore: WatchActivityStore,
+  videos: VideoItem[],
+  options: { days?: number; today?: string } = {},
+): ExploreWeekMomentum {
+  const days = Math.max(1, Math.min(90, Math.floor(options.days ?? 7)));
+  const today = options.today && isValidWatchActivityDate(options.today) ? options.today : createLocalDateKey();
+  const currentDates = new Set(createDateRange(days, today));
+  const previousEnd = createLocalDateKey(addDays(new Date(`${today}T00:00:00`), -days).getTime());
+  const previousDates = new Set(createDateRange(days, previousEnd));
+  const videoIds = new Set(videos.map((video) => video.id));
+
+  const current = createEmptyPeriodSummary();
+  const previous = createEmptyPeriodSummary();
+  const currentActiveDates = new Set<string>();
+  const previousActiveDates = new Set<string>();
+  const currentCompletedVideoIds = new Set<string>();
+  const previousCompletedVideoIds = new Set<string>();
+  const activeDates = new Set<string>();
+
+  Object.values(activityStore).forEach((item) => {
+    if (!videoIds.has(item.videoId)) return;
+    if (hasWatchActivity(item)) activeDates.add(item.date);
+
+    const period = currentDates.has(item.date)
+      ? current
+      : previousDates.has(item.date)
+        ? previous
+        : null;
+    if (!period) return;
+
+    period.watchedSeconds += item.watchedSeconds;
+    period.playCount += item.playCount;
+    period.completedCount += item.completedCount;
+    period.emissionCount += item.emissionCount;
+    if (hasWatchActivity(item)) {
+      (period === current ? currentActiveDates : previousActiveDates).add(item.date);
+    }
+    if (item.completedCount > 0) {
+      (period === current ? currentCompletedVideoIds : previousCompletedVideoIds).add(item.videoId);
+    }
+  });
+
+  current.activeDays = currentActiveDates.size;
+  previous.activeDays = previousActiveDates.size;
+  current.completedVideoCount = currentCompletedVideoIds.size;
+  previous.completedVideoCount = previousCompletedVideoIds.size;
+
+  return {
+    current,
+    previous,
+    watchedSecondsDeltaRatio: previous.watchedSeconds > 0
+      ? (current.watchedSeconds - previous.watchedSeconds) / previous.watchedSeconds
+      : null,
+    streakDays: calculateWatchActivityStreak(activeDates, today),
+    hasActivity: activeDates.size > 0,
   };
 }

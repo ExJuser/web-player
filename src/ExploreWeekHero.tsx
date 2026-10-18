@@ -1,0 +1,221 @@
+import { ChevronRight, Info, PlayCircle, RotateCcw, Shuffle } from "lucide-react";
+
+import type { PlaybackProgress, VideoItem } from "./playerTypes";
+import type { ExploreWeekMomentum, WatchActivityRange } from "./watchActivityInsights";
+
+type WatchActivityRangeOption = {
+  value: WatchActivityRange;
+  label: string;
+};
+
+type ExploreWeekHeroProps = {
+  momentum: ExploreWeekMomentum;
+  range: WatchActivityRange;
+  rangeOptions: WatchActivityRangeOption[];
+  continueVideo: VideoItem | null;
+  continueProgress: PlaybackProgress | null;
+  continueCount: number;
+  rewatchVideo: VideoItem | null;
+  rewatchCount: number;
+  unwatchedCount: number;
+  videoCount: number;
+  formatDuration: (seconds: number) => string;
+  onOpenVideo: (video: VideoItem) => void;
+  onRewatchVideo: (video: VideoItem) => void;
+  onDrawUnwatched: () => void;
+  onRangeChange: (range: WatchActivityRange) => void;
+};
+
+function displayVideoName(name: string) {
+  const extensionIndex = name.lastIndexOf(".");
+  return extensionIndex > 0 ? name.slice(0, extensionIndex) : name;
+}
+
+function formatDelta(deltaRatio: number | null) {
+  if (deltaRatio === null) return null;
+  const percent = Math.round(deltaRatio * 100);
+  if (percent === 0) return "持平";
+  return `${percent > 0 ? "+" : ""}${percent}%`;
+}
+
+function formatProgressPercent(progress: PlaybackProgress | null, videoDuration?: number) {
+  if (!progress || !Number.isFinite(progress.currentTime)) return null;
+  const duration = progress.duration > 0 ? progress.duration : (videoDuration ?? 0);
+  if (!(duration > 0)) return null;
+  return Math.min(100, Math.max(1, Math.round((progress.currentTime / duration) * 100)));
+}
+
+/**
+ * 探索概览首屏：最近 7 天摘要 + 三个可执行动作 + 时间线范围。
+ *
+ * 首屏不再把"最近入库"放在最前面，而是先回答"最近我看了什么、现在能做什么"。
+ */
+export function ExploreWeekHero({
+  momentum,
+  range,
+  rangeOptions,
+  continueVideo,
+  continueProgress,
+  continueCount,
+  rewatchVideo,
+  rewatchCount,
+  unwatchedCount,
+  videoCount,
+  formatDuration,
+  onOpenVideo,
+  onRewatchVideo,
+  onDrawUnwatched,
+  onRangeChange,
+}: ExploreWeekHeroProps) {
+  const current = momentum.current;
+  const previous = momentum.previous;
+  const hasCurrentActivity = current.watchedSeconds > 0 || current.activeDays > 0;
+  const deltaLabel = formatDelta(momentum.watchedSecondsDeltaRatio);
+  const deltaTone = momentum.watchedSecondsDeltaRatio === null
+    ? "is-flat"
+    : momentum.watchedSecondsDeltaRatio > 0
+      ? "is-up"
+      : momentum.watchedSecondsDeltaRatio < 0
+        ? "is-down"
+        : "is-flat";
+  const continuePercent = formatProgressPercent(continueProgress, continueVideo?.duration ?? 0);
+  const hasFilms = videoCount > 0;
+
+  return (
+    <>
+      <header className="explore-overview-hero explore-week-hero">
+        <div>
+          <span className="explore-overview-eyebrow">Private viewing archive</span>
+          <h1>私人放映日志</h1>
+          <p className="explore-week-sentence">
+            {hasCurrentActivity ? (
+              <>
+                <span>近 7 天：</span>
+                <strong>{formatDuration(current.watchedSeconds)}</strong>
+                <span> · 看完 </span>
+                <strong>{current.completedVideoCount}</strong>
+                <span> 部 · 活跃 </span>
+                <strong>{current.activeDays}</strong>
+                <span> 天</span>
+              </>
+            ) : (
+              "最近 7 天还没有观看记录，从下面的动作开始就能留下第一条。"
+            )}
+            {momentum.streakDays >= 2 ? <span className="explore-week-streak">连续 {momentum.streakDays} 天</span> : null}
+          </p>
+          <p className="explore-week-compare">
+            {deltaLabel ? (
+              <>
+                较前 7 天 <strong className={deltaTone}>{deltaLabel}</strong>
+                <span> · 前 7 天 {formatDuration(previous.watchedSeconds)}</span>
+              </>
+            ) : (
+              "前 7 天没有可比较的观看时长；这一周的会被记在这里，下一周就能看到变化。"
+            )}
+          </p>
+        </div>
+        <div className="explore-overview-period" aria-label="时间线范围">
+          <span>时间线范围</span>
+          <div className="watch-activity-segment" role="group" aria-label="时间线范围">
+            {rangeOptions.map((option) => (
+              <button
+                className={range === option.value ? "active" : ""}
+                key={option.value}
+                type="button"
+                onClick={() => onRangeChange(option.value)}
+                aria-pressed={range === option.value}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </header>
+
+      <div className="explore-week-actions" role="group" aria-label="接下来可以做什么">
+        <button
+          className="explore-action-card is-continue"
+          type="button"
+          disabled={!continueCount || !continueVideo}
+          title={continueVideo ? `继续《${displayVideoName(continueVideo.name)}》` : undefined}
+          onClick={() => { if (continueVideo) onOpenVideo(continueVideo); }}
+        >
+          <span className="explore-action-icon" aria-hidden="true"><PlayCircle size={18} /></span>
+          <span className="explore-action-copy">
+            <small>继续观看</small>
+            <strong>
+              {continueVideo
+                ? `继续《${displayVideoName(continueVideo.name)}》`
+                : hasFilms ? "没有未看完的影片" : "片库还是空的"}
+            </strong>
+            <span>
+              {continueVideo && continuePercent !== null
+                ? `上次看到 ${continuePercent}%${continueCount > 1 ? ` · 还有 ${continueCount - 1} 部没看完` : ""}`
+                : hasFilms ? "打开一部影片后会在这里接着看" : "先添加一个媒体库"}
+            </span>
+          </span>
+          <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
+        </button>
+
+        <button
+          className="explore-action-card is-rewatch"
+          type="button"
+          disabled={!rewatchCount || !rewatchVideo}
+          title={rewatchVideo ? `重温《${displayVideoName(rewatchVideo.name)}》` : undefined}
+          onClick={() => { if (rewatchVideo) onRewatchVideo(rewatchVideo); }}
+        >
+          <span className="explore-action-icon" aria-hidden="true"><RotateCcw size={18} /></span>
+          <span className="explore-action-copy">
+            <small>重温</small>
+            <strong>
+              {rewatchVideo
+                ? `重温《${displayVideoName(rewatchVideo.name)}》`
+                : "还没有可重温的影片"}
+            </strong>
+            <span>
+              {rewatchVideo
+                ? `看完超过 30 天${rewatchCount > 1 ? ` · 共 ${rewatchCount} 部` : ""}`
+                : "看完满 30 天后会出现在这里"}
+            </span>
+          </span>
+          <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
+        </button>
+
+        <button
+          className="explore-action-card is-draw"
+          type="button"
+          disabled={!unwatchedCount}
+          onClick={onDrawUnwatched}
+        >
+          <span className="explore-action-icon" aria-hidden="true"><Shuffle size={18} /></span>
+          <span className="explore-action-copy">
+            <small>随机探索</small>
+            <strong>{unwatchedCount > 0 ? `${unwatchedCount} 部没有播放记录` : hasFilms ? "所有影片都有播放记录" : "还没有可抽的影片"}</strong>
+            <span>{hasFilms ? "从片库里随机抽一部，直接开始" : "先添加一个媒体库"}</span>
+          </span>
+          <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
+        </button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * 统计口径说明：数字必须能解释，否则用户一旦发现对不上就不会再信这一页。
+ * 用 `<details>` 就地展开，不弹窗、不遮挡时间线。
+ */
+export function ExploreMetricNotes() {
+  return (
+    <details className="explore-metric-notes">
+      <summary><Info size={14} aria-hidden="true" />这些数字怎么算</summary>
+      <ul>
+        <li>观看时长按本机与投屏实际播放的内容时长累计，不是墙钟时间；拖动进度不计，2 倍速按内容时长计，同一段重看会再次累计。</li>
+        <li>播放次数按开始播放的会话计，同一部影片连续播放只算一次；只播几秒就关掉也会算一次。</li>
+        <li>完成按播放到结尾或手动标记“已看完”计次；重复完成会重复计次，“看完 N 部”按影片去重。</li>
+        <li>活跃日指当天有任意观看记录；首屏固定比较最近 7 天与此前 7 天。</li>
+        <li>时间线范围只影响时间线、本期标签和近期新增数量；下方“累计观看排行”是全库累计档案，不随范围变化。</li>
+        <li>标签与演员排行按观看时长归属；一部影片的多个标签会各自计入，合计可能大于总时长。</li>
+      </ul>
+    </details>
+  );
+}

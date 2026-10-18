@@ -145,6 +145,7 @@ import {
   type SpecialModeVideoInsight,
 } from "./specialInsights";
 import {
+  buildExploreWeekMomentum,
   buildWatchActivityInsights,
   formatWatchActivityDate,
   groupWatchActivityDaysByMonth,
@@ -521,6 +522,9 @@ import { TagDialog } from "./TagDialog";
 import { ThunderMagnetDialog } from "./ThunderMagnetDialog";
 import { useThunderMagnetController } from "./useThunderMagnetController";
 import { WatchActivitySection } from "./WatchActivitySection";
+import { buildExploreActionCandidates, createEmptyExploreActionCandidates, pickRandomUnwatchedVideo } from "./exploreActions";
+import { ExploreMetricNotes, ExploreWeekHero } from "./ExploreWeekHero";
+import { ExploreOverviewEmptyState } from "./ExploreOverviewEmptyState";
 import { ActorEditDialog } from "./ActorEditDialog";
 import { LazyFeatureBoundary } from "./LazyFeatureBoundary";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
@@ -2835,17 +2839,55 @@ export default function App() {
     () => libraryVideos.map(createHomeVideoCard),
     [createHomeVideoCard, libraryVideos],
   );
-  // 最近入库：仅探索概览可见时计算，按文件时间倒序取最近 12 部（先筛后建卡，避免全库建卡）。
-  const recentlyAddedCards = useMemo(
+  // 近期新增：仅探索概览可见时计算。数量与未看数按整个时间线范围统计，卡片只取最新 6 部，
+  // 避免"本期新增"再次变成"最近 12 部"的错标签，也避免首屏被长列表占满。
+  const recentlyAddedState = useMemo(
     () => {
-      if (!isExploreViewVisible || specialHomeSection !== "overview") return [];
-      return [...libraryVideos]
-        .filter((video) => video.lastModified > 0)
-        .sort((a, b) => b.lastModified - a.lastModified)
-        .slice(0, 12)
-        .map(createHomeVideoCard);
+      if (!isExploreViewVisible || specialHomeSection !== "overview") {
+        return { cards: [] as HomeVideoCard[], totalCount: 0, unwatchedCount: 0 };
+      }
+      const rangeStart = new Date();
+      rangeStart.setHours(0, 0, 0, 0);
+      rangeStart.setDate(rangeStart.getDate() - (watchActivityRange - 1));
+      const rangeStartTime = rangeStart.getTime();
+      const arrivals: VideoItem[] = [];
+      let unwatchedCount = 0;
+      for (const video of libraryVideos) {
+        if (!(video.lastModified >= rangeStartTime)) continue;
+        arrivals.push(video);
+        if (!progressStore[video.id]) unwatchedCount += 1;
+      }
+      arrivals.sort((a, b) => b.lastModified - a.lastModified);
+      return {
+        cards: arrivals.slice(0, 6).map(createHomeVideoCard),
+        totalCount: arrivals.length,
+        unwatchedCount,
+      };
     },
-    [createHomeVideoCard, isExploreViewVisible, libraryVideos, specialHomeSection],
+    [
+      createHomeVideoCard,
+      isExploreViewVisible,
+      libraryVideos,
+      progressStore,
+      specialHomeSection,
+      watchActivityRange,
+    ],
+  );
+  const exploreWeekMomentum = useMemo(
+    () => (shouldLoadWatchActivity
+      ? buildExploreWeekMomentum(watchActivityRef.current, libraryVideos)
+      : null),
+    [libraryVideos, shouldLoadWatchActivity, watchActivityRevision],
+  );
+  const exploreActionCandidates = useMemo(
+    () => (shouldLoadWatchActivity
+      ? buildExploreActionCandidates({
+          videos: libraryVideos,
+          progressStore,
+          ratings: videoRatings,
+        })
+      : createEmptyExploreActionCandidates()),
+    [libraryVideos, progressStore, shouldLoadWatchActivity, videoRatings],
   );
   // 侧边条“最近添加”迷你卡：按文件时间倒序取最近 5 部（同样先筛后建卡）。
   const homeRecentAddsCards = useMemo(
@@ -5230,6 +5272,20 @@ export default function App() {
       selectVideo(video.id);
     },
     [selectVideo],
+  );
+
+  const drawUnwatchedVideo = useCallback(() => {
+    const video = pickRandomUnwatchedVideo(libraryVideos, progressStore);
+    if (!video) {
+      setMessage("片库里已经没有从未打开过的影片了。");
+      return;
+    }
+    openVideoFromHome(video);
+  }, [libraryVideos, openVideoFromHome, progressStore, setMessage]);
+
+  const rewatchVideoFromStart = useCallback(
+    (video: VideoItem) => openVideoFromHome(video, { fromBeginning: true }),
+    [openVideoFromHome],
   );
 
   /**
@@ -9117,27 +9173,39 @@ export default function App() {
             <div className="explore-content">
               {specialHomeSection === "overview" ? (
                 <div className="explore-overview">
-                  <header className="explore-overview-hero">
-                    <div>
-                      <span className="explore-overview-eyebrow">Private viewing archive</span>
-                      <h1>私人放映日志</h1>
-                      <p>沿着日期回看观看痕迹，再从影片、演员与标签里找到反复出现的偏好。</p>
-                    </div>
-                    <div className="explore-overview-period" aria-label="当前统计周期">
-                      <span>收录周期</span>
-                      <strong>{watchActivityRange} 天</strong>
-                    </div>
-                  </header>
+                  {exploreWeekMomentum ? (
+                    <ExploreWeekHero
+                      momentum={exploreWeekMomentum}
+                      range={watchActivityRange}
+                      rangeOptions={watchActivityRangeOptions}
+                      continueVideo={exploreActionCandidates.continueVideo}
+                      continueProgress={exploreActionCandidates.continueProgress}
+                      continueCount={exploreActionCandidates.continueCount}
+                      rewatchVideo={exploreActionCandidates.rewatchVideo}
+                      rewatchCount={exploreActionCandidates.rewatchCount}
+                      unwatchedCount={exploreActionCandidates.unwatchedCount}
+                      videoCount={libraryVideos.length}
+                      formatDuration={formatCumulativeDuration}
+                      onOpenVideo={openVideoFromHome}
+                      onRewatchVideo={rewatchVideoFromStart}
+                      onDrawUnwatched={drawUnwatchedVideo}
+                      onRangeChange={setWatchActivityRange}
+                    />
+                  ) : null}
 
-                  <RecentlyAddedSection
-                    cards={recentlyAddedCards}
-                    formatFileSize={formatFileSize}
-                    formatRelativeTime={formatRelativeTime}
-                    onOpenVideo={openVideoFromHome}
-                    onThumbnailError={markVideoThumbnailFailed}
-                  />
+                  {exploreWeekMomentum?.hasActivity ? <ExploreMetricNotes /> : null}
 
-                  <WatchActivitySection
+                  {exploreWeekMomentum && !exploreWeekMomentum.hasActivity ? (
+                    <ExploreOverviewEmptyState
+                      videoCount={libraryVideos.length}
+                      isScanning={isScanning}
+                      onDrawUnwatched={drawUnwatchedVideo}
+                      onAddMediaLibrary={() => { void requestAddMediaLibrary(); }}
+                    />
+                  ) : null}
+
+                  {exploreWeekMomentum?.hasActivity ? (
+                    <WatchActivitySection
                       carouselCardsByDate={watchActivityCarouselCardsByDate}
                       cards={selectedWatchActivityCards}
                       insights={watchActivityInsights}
@@ -9145,7 +9213,6 @@ export default function App() {
                       metricOptions={watchActivityMetricOptions}
                       monthGroups={watchActivityMonthGroups}
                       range={watchActivityRange}
-                      rangeOptions={watchActivityRangeOptions}
                       selectedDay={selectedWatchActivityDay}
                       watchActivityStore={watchActivityRef.current}
                       formatCumulativeDuration={formatCumulativeDuration}
@@ -9155,28 +9222,41 @@ export default function App() {
                       onMetricChange={setWatchActivityMetric}
                       onOpenTagPlaylist={openTagPlaylist}
                       onOpenVideo={openVideoFromHome}
-                      onRangeChange={setWatchActivityRange}
                       onSelectDate={setSelectedWatchActivityDate}
                       onThumbnailError={markVideoThumbnailFailed}
                     />
+                  ) : null}
 
-                  <HomeSpecialInsightsSection
-                    activeTab={specialInsightTab}
-                    actors={actorInsights.actors}
-                    createCard={createHomeVideoCard}
-                    formatDuration={formatCumulativeDuration}
+                  <RecentlyAddedSection
+                    cards={recentlyAddedState.cards}
+                    totalCount={recentlyAddedState.totalCount}
+                    unwatchedCount={recentlyAddedState.unwatchedCount}
+                    periodDays={watchActivityRange}
+                    formatFileSize={formatFileSize}
                     formatRelativeTime={formatRelativeTime}
-                    formatVideoMetric={formatSpecialInsightMetric}
-                    insights={specialModeInsights}
-                    onOpenTagPlaylist={openTagPlaylist}
                     onOpenVideo={openVideoFromHome}
-                    onSelectActor={selectActorRoute}
-                    onTabChange={setSpecialInsightTab}
                     onThumbnailError={markVideoThumbnailFailed}
-                    rankingVideos={specialInsightRankingVideos}
-                    videoComments={videoComments}
-                    videoRatings={videoRatings}
                   />
+
+                  {exploreWeekMomentum?.hasActivity ? (
+                    <HomeSpecialInsightsSection
+                      activeTab={specialInsightTab}
+                      actors={actorInsights.actors}
+                      createCard={createHomeVideoCard}
+                      formatDuration={formatCumulativeDuration}
+                      formatRelativeTime={formatRelativeTime}
+                      formatVideoMetric={formatSpecialInsightMetric}
+                      insights={specialModeInsights}
+                      onOpenTagPlaylist={openTagPlaylist}
+                      onOpenVideo={openVideoFromHome}
+                      onSelectActor={selectActorRoute}
+                      onTabChange={setSpecialInsightTab}
+                      onThumbnailError={markVideoThumbnailFailed}
+                      rankingVideos={specialInsightRankingVideos}
+                      videoComments={videoComments}
+                      videoRatings={videoRatings}
+                    />
+                  ) : null}
                 </div>
               ) : specialHomeSection === "creative" ? (
                 <section className={`creative-feature-shell${creativeFeature ? " has-feature" : ""}`}>

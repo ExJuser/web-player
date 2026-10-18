@@ -279,9 +279,9 @@ export function SpecialInsightsCard({
     <section className="special-insights-card explore-ledger-section" aria-labelledby="special-insights-title">
       <header className="explore-section-heading special-insights-heading">
         <div>
-          <span className="explore-section-eyebrow">Archive ranking</span>
-          <h2 id="special-insights-title">观看排行</h2>
-          <p>从全库记录里找出停留最久、反复播放和最近活跃的内容。</p>
+          <span className="explore-section-eyebrow">All-time archive</span>
+          <h2 id="special-insights-title">累计观看排行</h2>
+          <p>全库累计记录，不随上方时间线范围变化；找停留最久、反复播放和最近活跃的内容。</p>
         </div>
         <span className="special-insight-subtle">
           最近发射：{insights.summary.lastEmissionAt ? formatRelativeTime(insights.summary.lastEmissionAt) : "暂无记录"}

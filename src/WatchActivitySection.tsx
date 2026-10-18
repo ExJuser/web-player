@@ -24,7 +24,6 @@ type WatchActivitySectionProps = {
   metricOptions: Array<{ value: WatchActivityMetric; label: string }>;
   monthGroups: WatchActivityMonthGroup[];
   range: WatchActivityRange;
-  rangeOptions: Array<{ value: WatchActivityRange; label: string }>;
   selectedDay: WatchActivityDayInsight | null;
   watchActivityStore: WatchActivityStore;
   formatCumulativeDuration: (seconds: number) => string;
@@ -34,7 +33,6 @@ type WatchActivitySectionProps = {
   onMetricChange: (metric: WatchActivityMetric) => void;
   onOpenTagPlaylist: (selection: TagExplorerSelection) => void;
   onOpenVideo: (video: VideoItem) => void;
-  onRangeChange: (range: WatchActivityRange) => void;
   onSelectDate: (date: string) => void;
   onThumbnailError: (videoId: string) => void;
 };
@@ -47,7 +45,6 @@ export function WatchActivitySection({
   metricOptions,
   monthGroups,
   range,
-  rangeOptions,
   selectedDay,
   watchActivityStore,
   formatCumulativeDuration,
@@ -57,7 +54,6 @@ export function WatchActivitySection({
   onMetricChange,
   onOpenTagPlaylist,
   onOpenVideo,
-  onRangeChange,
   onSelectDate,
   onThumbnailError,
 }: WatchActivitySectionProps) {
@@ -79,23 +75,11 @@ export function WatchActivitySection({
       <header className="explore-section-heading">
         <div>
           <span className="explore-section-eyebrow">Viewing timeline</span>
-          <h2 id="watch-activity-title">观影时间胶片</h2>
-          <p>画面记录当天看过的影片，曝光强度对应所选指标。</p>
+          <h2 id="watch-activity-title">观影时间线</h2>
+          <p>按日期回看观看记录，颜色深浅对应所选指标；点击某天查看当天影片。</p>
         </div>
         <div className="watch-activity-toolbar">
-          <div className="watch-activity-segment" role="group" aria-label="观看日历范围">
-            {rangeOptions.map((option) => (
-              <button
-                className={range === option.value ? "active" : ""}
-                key={option.value}
-                type="button"
-                onClick={() => onRangeChange(option.value)}
-                aria-pressed={range === option.value}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <span className="special-insight-subtle">近 {range} 天</span>
           <div className="watch-activity-segment" role="group" aria-label="观看日历指标">
             {metricOptions.map((option) => (
               <button
@@ -113,14 +97,17 @@ export function WatchActivitySection({
       </header>
 
       <dl className="watch-activity-summary" aria-label="当前周期统计">
-        <div><dt>观看时长</dt><dd>{formatCumulativeDuration(insights.totalWatchedSeconds)}</dd></div>
-        <div><dt>播放次数</dt><dd>{insights.totalPlayCount}</dd></div>
-        <div><dt>完成</dt><dd>{insights.totalCompletedCount}</dd></div>
-        <div><dt>发射</dt><dd>{insights.totalEmissionCount}</dd></div>
-        <div><dt>活跃日</dt><dd>{insights.activeDays}</dd></div>
+        <div title="本机与投屏实际播放的内容时长；拖动进度不计，2 倍速按内容时长计。"><dt>观看时长</dt><dd>{formatCumulativeDuration(insights.totalWatchedSeconds)}</dd></div>
+        <div title="按开始播放的会话计，同一部影片连续播放只算一次。"><dt>播放次数</dt><dd>{insights.totalPlayCount}</dd></div>
+        <div title="播放到结尾或手动标记“已看完”的次数；同一部影片重复完成会重复计次。"><dt>完成</dt><dd>{insights.totalCompletedCount}</dd></div>
+        <div title="手动打点次数，与播放次数无关。"><dt>发射</dt><dd>{insights.totalEmissionCount}</dd></div>
+        <div title="当天有任意观看记录就算一个活跃日。"><dt>活跃日</dt><dd>{insights.activeDays}</dd></div>
       </dl>
 
-      <div className="watch-activity-layout">
+      {insights.activeDays === 0 ? (
+        <div className="empty-list compact">所选范围没有观看记录；换一个时间线范围，或先去播放一部影片。</div>
+      ) : (
+        <div className="watch-activity-layout">
         <div className="watch-activity-filmstrip">
           <div className="watch-activity-film-edge" aria-hidden="true" />
           <div className="watch-activity-calendar" role="list" aria-label="最近观看分布">
@@ -176,7 +163,7 @@ export function WatchActivitySection({
             <div className="empty-list compact">选择有画面的日期，查看当天的影片。</div>
           )}
           <div className="watch-activity-tag-block">
-            <span>本期高频标签</span>
+            <span title="一部影片的多个标签会各自计入，标签合计可能大于总时长。">本期高频标签 <small>可重复归属</small></span>
             <div className="watch-activity-tags" aria-label="当前范围热门标签">
               {insights.topTags.length ? (
                 insights.topTags.map((insight, index) => (
@@ -195,7 +182,8 @@ export function WatchActivitySection({
             </div>
           </div>
         </aside>
-      </div>
+        </div>
+      )}
     </section>
   );
 }

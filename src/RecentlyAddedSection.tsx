@@ -4,16 +4,22 @@ import type { HomeVideoCard, VideoItem } from "./playerTypes";
 
 type RecentlyAddedSectionProps = {
   cards: HomeVideoCard[];
+  totalCount: number;
+  unwatchedCount: number;
+  periodDays: number;
   formatFileSize: (bytes: number) => string;
   formatRelativeTime: (value: number) => string;
   onOpenVideo: (video: VideoItem) => void;
   onThumbnailError: (videoId: string) => void;
 };
 
-// 探索概览的"最近入库"：按文件时间倒序展示最新进入片库的影片，
-// 让用户一进入概览就能发现新内容。无卡片时不渲染整块。
+// 探索概览的"近期新增"：按文件时间排列最近进入片库的影片。
+// 数量与未看数按整个时间线范围统计，卡片只展示前几部，避免首屏被长列表占满。
 export function RecentlyAddedSection({
   cards,
+  totalCount,
+  unwatchedCount,
+  periodDays,
   formatFileSize,
   formatRelativeTime,
   onOpenVideo,
@@ -21,7 +27,6 @@ export function RecentlyAddedSection({
 }: RecentlyAddedSectionProps) {
   if (!cards.length) return null;
 
-  const unwatchedCount = cards.filter((card) => !card.progress).length;
   const latestLabel = formatRelativeTime(cards[0].video.lastModified);
 
   return (
@@ -29,16 +34,16 @@ export function RecentlyAddedSection({
       <header className="explore-section-heading">
         <div>
           <span className="explore-section-eyebrow">New arrivals</span>
-          <h2 id="recently-added-title">最近入库</h2>
-          <p>按文件时间排列最新进入片库的影片，第一时间发现新增内容。</p>
+          <h2 id="recently-added-title">近期新增</h2>
+          <p>近 {periodDays} 天按文件时间进入片库的影片；卡片只展示最新 {cards.length} 部。</p>
         </div>
-        <span className="special-insight-subtle">展示最近 {cards.length} 部</span>
+        <span className="special-insight-subtle">最新 {cards.length} 部</span>
       </header>
 
-      <dl className="recently-added-summary" aria-label="最近入库统计">
-        <div><dt>本期新增</dt><dd>{cards.length} 部</dd></div>
+      <dl className="recently-added-summary" aria-label="近期新增统计">
+        <div><dt>本期新增</dt><dd>{totalCount} 部</dd></div>
         <div><dt>尚未观看</dt><dd>{unwatchedCount} 部</dd></div>
-        <div><dt>最新入库</dt><dd>{latestLabel}</dd></div>
+        <div><dt>最新文件时间</dt><dd>{latestLabel}</dd></div>
       </dl>
 
       <div className="recently-added-list">
