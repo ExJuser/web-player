@@ -12,6 +12,9 @@ export type ThunderEd2kCandidate = {
   fileSize: number;
 };
 
+/** ed2k 文件链接的匹配源串；`thunderLinkCore` 用它合成多协议扫描（文件名允许空格）。 */
+export const ed2kFileLinkSource: string;
+
 export function normalizeEd2kLink(value: unknown): string | null;
 export function describeEd2kLink(value: unknown): ThunderEd2kCandidate | null;
 export function extractEd2kLinksFromText(text: unknown): string[];

@@ -93,6 +93,18 @@ test("ed2k 链接识别为下载意图，带上文件名、体积与哈希", () 
   assert.equal(result.downloads[0].id, "5285c12b24139bcb89b45ff3acc46aff");
 });
 
+test("文件名带空格的 ed2k 链接仍是下载意图，不退化成影片关键词", () => {
+  // 截图里粘贴的是这条：文件名本身含空格。旧正则按空白截断，只剩半截链接，
+  // 于是被当成关键词（`|` 还是“或”操作符）去搜库，页面上还弹出“发现番号 PRWF-017”。
+  const ed2k = "ed2k://|file|www.98T.la@PRWF-017 小松空_restored.mp4|9355070413|BA99B963E17C29245E3017920A893AB1|/";
+  const result = analyzeClipboardInput({ text: ed2k });
+  assert.equal(result.primaryKind, "download");
+  assert.equal(result.downloads.length, 1);
+  assert.equal(result.downloads[0].kind, "ed2k");
+  assert.equal(result.downloads[0].displayName, "www.98T.la@PRWF-017 小松空_restored.mp4");
+  assert.equal(result.downloads[0].sizeBytes, 9355070413);
+});
+
 test("纯番号列表直接进入番号核对，并命中库内影片", () => {
   const result = analyzeClipboardInput({ text: "ABP-123\nSSIS-456", videos, mediaRoots });
   assert.equal(result.primaryKind, "avid");

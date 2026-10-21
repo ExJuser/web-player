@@ -11,10 +11,14 @@
  * 纯字符串处理，不读 DOM / 剪贴板。
  */
 import { decodeLinkEntities } from "./linkText.mjs";
-import { describeEd2kLink, normalizeEd2kLink } from "./ed2kCore.mjs";
+import { describeEd2kLink, ed2kFileLinkSource, normalizeEd2kLink } from "./ed2kCore.mjs";
 import { describeMagnetLink, normalizeMagnetLink } from "./thunderMagnetCore.mjs";
 
-const thunderLinkPattern = /magnet:\?[^\s<>"']+|ed2k:\/\/[^\s<>"']+|thunder:\/\/[A-Za-z0-9+/=_-]+/giu;
+// ed2k 的匹配源串只从 `ed2kCore.mjs` 来：文件名允许空格，不能用 `\S+` 截断。
+const thunderLinkPattern = new RegExp(
+  String.raw`magnet:\?[^\s<>"']+|thunder:\/\/[A-Za-z0-9+/=_-]+|${ed2kFileLinkSource}`,
+  "giu",
+);
 
 function decodeBase64Utf8(value) {
   const normalized = String(value ?? "")

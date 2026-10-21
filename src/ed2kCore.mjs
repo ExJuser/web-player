@@ -10,7 +10,16 @@
  */
 import { decodeLinkEntities, linkTrailingPunctuation, sanitizeLinkDisplayName } from "./linkText.mjs";
 
-const ed2kLinkPattern = /ed2k:\/\/[^\s<>"']+/giu;
+/**
+ * ed2k 文件链接的匹配源串（`thunderLinkCore` 合成多协议扫描时复用这一份）。
+ *
+ * eD2k 用 `|` 分隔字段，**文件名本身允许空格**；旧写法 `ed2k:\/\/[^\s<>"']+`
+ * 会在文件名的第一个空格处截断，`ed2k://|file|www.98T.la@PRWF-017 小松空…`
+ * 只留下没有体积/哈希的半截文本，随后被丢弃——搜索框于是把整条链接当成关键词，
+ * 里面的 `|` 还被当成“或”操作符。这里按结构定位到 32 位 MD4，不再靠空白定界。
+ */
+export const ed2kFileLinkSource = String.raw`ed2k:\/\/\|file\|[^|\r\n]*\|\d+\|[0-9a-f]{32}(?:\|(?:h=[^|\r\n]*\|)?\/?)?`;
+const ed2kLinkPattern = new RegExp(ed2kFileLinkSource, "giu");
 
 function parseEd2kFileLink(link) {
   if (!/^ed2k:\/\/\|file\|/iu.test(link)) return null;

@@ -54,3 +54,21 @@ test("富解析按文件哈希去重并保留展示名", () => {
   ]);
   assert.equal(parsed[1].fileHash, "a".repeat(32));
 });
+
+test("文件名带空格时按 `|` 结构识别，不在空格处截断成伪链接", () => {
+  const withSpace = "ed2k://|file|www.98T.la@PRWF-017 小松空_restored.mp4|9355070413|BA99B963E17C29245E3017920A893AB1|/";
+  assert.equal(normalizeEd2kLink(withSpace), withSpace);
+  assert.deepEqual(describeEd2kLink(withSpace), {
+    ed2kUrl: withSpace,
+    fileHash: "ba99b963e17c29245e3017920a893ab1",
+    fileName: "www.98T.la@PRWF-017 小松空_restored.mp4",
+    fileSize: 9355070413,
+  });
+  assert.deepEqual(extractEd2kLinksFromText(`下载：${withSpace} 提取码 abcd`), [withSpace]);
+});
+
+test("多行列表里带空格的文件名逐条识别", () => {
+  const first = `ed2k://|file|ABP-123 中文字幕.mp4|123456|${"A".repeat(32)}|/`;
+  const second = `ed2k://|file|SSIS 456.mp4|654321|${"B".repeat(32)}|/`;
+  assert.deepEqual(extractEd2kLinksFromText(`${first}\n${second}`), [first, second]);
+});
