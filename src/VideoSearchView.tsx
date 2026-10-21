@@ -25,8 +25,8 @@ export type VideoSearchIntentView = {
   activeIndex: number;
   isBusy: boolean;
   /**
-   * Enter 的行为：可逆动作（打开番号命中 / 播放路径命中的影片）直接 activate；
-   * 有外部副作用的动作（磁力、URL、定位文件夹）只把焦点送到主按钮，由用户再确认一次。
+   * Enter 的行为：可逆动作（打开番号命中 / 播放路径命中的影片）与下载链接直接 activate；
+   * 会离开应用的动作用（打开外部网址、定位文件夹）只把焦点送到主按钮，由用户再确认一次。
    */
   enterAction?: "activate" | "focusPrimary";
   /** 意图模式下方向键高亮的 listbox / option id，让读屏能跟上 ArrowUp/Down。 */
@@ -191,8 +191,9 @@ export function VideoSearchView({
   };
 
   /**
-   * 有外部副作用的意图（磁力 / URL / 定位文件夹）不响应单次 Enter 直接执行：
-   * 把焦点送到面板主按钮，第二次 Enter 或点击才真正拉起迅雷、打开浏览器或资源管理器。
+   * 会离开应用的意图（打开外部网址 / 定位文件夹）不响应单次 Enter 直接执行：
+   * 把焦点送到面板主按钮，第二次 Enter 或点击才真正打开浏览器或资源管理器。
+   * 下载链接由 App 判成 `activate`，单次回车就交给迅雷（查重弹窗仍是确认闸门）。
    */
   const focusIntentPrimaryButton = () => {
     const root = inputRef.current?.closest(".video-search");

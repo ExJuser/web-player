@@ -76,3 +76,10 @@ test("单条直接拉起，多条与读不到剪贴板时都有可继续操作�
   assert.match(dialogSource, /thunder-link-field/);
   assert.match(dialogSource, /thunder-link-option/);
 });
+
+test("下载链接在搜索框按回车直接执行主操作，不要求先聚焦按钮", () => {
+  assert.match(appSource, /primaryKind === "download"[\s\S]{0,80}"activate"/);
+  assert.match(intentSource, /case "download"[\s\S]{0,200}openDownloadSelectionPanel/);
+  // 会离开应用的 URL / 定位文件夹仍保持“先聚焦、再确认”。
+  assert.match(appSource, /"focusPrimary"/);
+});

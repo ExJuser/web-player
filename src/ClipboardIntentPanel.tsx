@@ -398,6 +398,10 @@ export function ClipboardIntentPanel({ controller, mediaRootLabels, isPrivacyMod
         </button>
       </div>
 
+      {/* 意图面板展开时，全局提示条不渲染（结果区接管了浮层）：这里给就地回执一个出口，
+          否则“按回车时命中查重/没有可用链接”这类 hint 在界面上完全看不见。 */}
+      {controller.hint ? <p className="clipboard-intent-muted" role="status">{controller.hint}</p> : null}
+
       {analysis.isTruncated ? <p className="clipboard-intent-muted">{analysis.warnings[0]}</p> : null}
 
       {analysis.primaryKind === "download" ? <DownloadPanel controller={controller} isPrivacyMode={isPrivacyMode} /> : null}

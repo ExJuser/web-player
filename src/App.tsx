@@ -2562,16 +2562,20 @@ export default function App() {
   /**
    * 意图面板里 Enter 的行为。
    *
-   * 搜索框里的 Enter 不再直接拉起迅雷/打开资源管理器/打开外部网址：
-   * 这类有外部副作用的动作只把焦点送到面板主按钮，用户再按一次 Enter 或点击才执行。
-   * 播放与打开番号命中属于可逆动作，仍然保留一键 Enter。
+   * 下载链接（磁力 / ed2k）按 Enter 直接执行面板主操作：单条交给迅雷，多条打开勾选弹窗。
+   * 用户已经粘贴了一条完整链接并看到识别结果，再把“按一次回车只聚焦按钮”当成回执，
+   * 表现就是“敲回车没反应”；拉起前的查重弹窗仍然是真正下载前的确认闸门。
+   * 打开外部网址 / 定位资源管理器属于离开应用的动作，仍只聚焦主按钮，避免一次回车
+   * 就把窗口切走；播放与打开番号命中是应用内可逆动作，保留一键 Enter。
    */
   const clipboardIntentEnterAction: "activate" | "focusPrimary" =
     clipboardIntentAnalysis.primaryKind === "avid"
       ? ((clipboardIntentAnalysis.avid?.found.length ?? 0) > 0 ? "activate" : "focusPrimary")
       : clipboardIntentAnalysis.primaryKind === "path" && clipboardIntentAnalysis.path?.videoId
         ? "activate"
-        : "focusPrimary";
+        : clipboardIntentAnalysis.primaryKind === "download"
+          ? "activate"
+          : "focusPrimary";
   // 片库是独立页面：隐私模式 / 影院模式 / 全屏时和首页一样让出主区域。
   // 必须在搜索记录构建前定义——片库搜索与播放器侧栏共用同一份搜索记录。
   const isLibraryViewVisible = activeView === "library" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
