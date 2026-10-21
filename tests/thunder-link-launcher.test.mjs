@@ -9,20 +9,22 @@ import {
   expandWindowsEnvironmentVariables,
   findFallbackThunderExecutables,
   isThunderExecutable,
-  openThunderMagnets,
+  openThunderLinks,
   parseRegistryCommandOutput,
   parseWindowsCommandLine,
   resolveThunderLaunchPlan,
   ThunderLaunchError,
-} from "../server/thunderMagnetLauncher.mjs";
+} from "../server/thunderLinkLauncher.mjs";
 
 const hashA = "0e211bd77975063677b872a89755dd98b793ae3d";
 const hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const magnetA = `magnet:?xt=urn:btih:${hashA}&dn=first`;
 const magnetB = `magnet:?xt=urn:btih:${hashB}&dn=second`;
+const ed2kA = `ed2k://|file|300MIUM-1457_restored.mp4|5080043638|5285C12B24139BCB89B45FF3ACC46AFF|/`;
 const thunderExecutable = "D:\\Thunder Network\\Thunder\\Program\\Thunder.exe";
 
 const registryOutput = `\r\nHKEY_CLASSES_ROOT\\magnet\\shell\\open\\command\r\n    (Ĭ��)    REG_SZ    "D:\\Thunder Network\\Thunder\\Program\\Thunder.exe" "%1" -StartType:magnet\r\n\r\n`;
+const ed2kRegistryOutput = `\r\nHKEY_CLASSES_ROOT\\ed2k\\shell\\open\\command\r\n    (Ĭ��)    REG_SZ    "D:\\Thunder Network\\Thunder\\Program\\Thunder.exe" "%1" -StartType:ed2k\r\n\r\n`;
 
 function createSpawnRecorder({ failOnCall = -1 } = {}) {
   const calls = [];
@@ -100,7 +102,39 @@ test("只认 Thunder.exe 的关联，magnet 被别的下载器抢走时继续找
   });
 });
 
-test("注册表里没有时按常见安装目录兜底", async () => {
+test("ed2k 协议按自己的注册表关联启动，不借用 magnet 的命令", async () => {
+  const plan = await resolveThunderLaunchPlan({
+    protocol: "ed2k",
+    platform: "win32",
+    env: { ProgramFiles: "D:\\Apps" },
+    queryRegistry: stubRegistry({
+      "HKCR\\ed2k\\shell\\open\\command": ed2kRegistryOutput,
+      "HKCR\\magnet\\shell\\open\\command": registryOutput,
+    }),
+    fileExists: (filePath) => filePath === thunderExecutable,
+  });
+  assert.deepEqual(plan, {
+    executable: thunderExecutable,
+    argsTemplate: ["%1", "-StartType:ed2k"],
+    target: "ed2k",
+    source: "registry",
+  });
+});
+
+test("ed2k 关联缺失时退回 thunder:// 关联", async () => {
+  const plan = await resolveThunderLaunchPlan({
+    protocol: "ed2k",
+    platform: "win32",
+    env: {},
+    queryRegistry: stubRegistry({
+      "HKCR\\thunder\\shell\\open\\command": `    REG_SZ    "${thunderExecutable}" "%1" -StartType:thunder`,
+    }),
+    fileExists: () => true,
+  });
+  assert.equal(plan?.target, "thunder");
+});
+
+test("注册表里没有时按常见安装目录兜底，并按协议写 StartType", async () => {
   const plan = await resolveThunderLaunchPlan({
     platform: "win32",
     env: { ProgramFiles: "D:\\Apps" },
@@ -114,11 +148,21 @@ test("注册表里没有时按常见安装目录兜底", async () => {
   ]);
   assert.equal(isThunderExecutable(thunderExecutable), true);
   assert.equal(isThunderExecutable("C:\\qBittorrent\\qbittorrent.exe"), false);
+
+  const ed2kPlan = await resolveThunderLaunchPlan({
+    protocol: "ed2k",
+    platform: "win32",
+    env: { ProgramFiles: "D:\\Apps" },
+    queryRegistry: stubRegistry({}),
+    fileExists: (filePath) => filePath === "D:\\Apps\\Thunder Network\\Thunder\\Program\\Thunder.exe",
+  });
+  assert.equal(ed2kPlan?.target, "ed2k");
+  assert.deepEqual(ed2kPlan?.argsTemplate, ["%1", "-StartType:ed2k"]);
 });
 
 test("找不到迅雷时给明确的错误码，而不是假装成功", async () => {
   await assert.rejects(
-    openThunderMagnets({
+    openThunderLinks({
       links: [magnetA],
       platform: "win32",
       queryRegistry: stubRegistry({}),
@@ -132,7 +176,7 @@ test("找不到迅雷时给明确的错误码，而不是假装成功", async ()
 
 test("逐条启动迅雷、去重并回报失败项", async () => {
   const { calls, spawnImpl } = createSpawnRecorder({ failOnCall: 1 });
-  const result = await openThunderMagnets({
+  const result = await openThunderLinks({
     links: [magnetA, magnetB, `${magnetA}&tr=extra`, "not a magnet"],
     platform: "win32",
     spawnImpl,
@@ -141,8 +185,8 @@ test("逐条启动迅雷、去重并回报失败项", async () => {
     launchDelayMs: 0,
     logger: { warn() {} },
   });
-  assert.deepEqual(result.launched.map((item) => item.infoHash), [hashA]);
-  assert.deepEqual(result.failed.map((item) => item.infoHash), [hashB]);
+  assert.deepEqual(result.launched.map((item) => item.id), [hashA]);
+  assert.deepEqual(result.failed.map((item) => item.id), [hashB]);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].command, thunderExecutable);
   assert.deepEqual(calls[0].args, [magnetA, "-StartType:magnet"]);
@@ -150,9 +194,28 @@ test("逐条启动迅雷、去重并回报失败项", async () => {
   assert.equal(result.thunderDetected, true);
 });
 
+test("磁力与 ed2k 混在一批里时各走各的协议关联", async () => {
+  const { calls, spawnImpl } = createSpawnRecorder();
+  const result = await openThunderLinks({
+    links: [magnetA, ed2kA],
+    platform: "win32",
+    spawnImpl,
+    queryRegistry: stubRegistry({
+      "HKCR\\magnet\\shell\\open\\command": registryOutput,
+      "HKCR\\ed2k\\shell\\open\\command": ed2kRegistryOutput,
+    }),
+    fileExists: () => true,
+    launchDelayMs: 0,
+    logger: { warn() {} },
+  });
+  assert.deepEqual(result.launched.map((item) => item.kind), ["magnet", "ed2k"]);
+  assert.deepEqual(calls[0].args, [magnetA, "-StartType:magnet"]);
+  assert.deepEqual(calls[1].args, [ed2kA, "-StartType:ed2k"]);
+});
+
 test("thunder 关联用 thunder:// 编码后的链接，并把原始 magnet 放进 base64", async () => {
   const { calls, spawnImpl } = createSpawnRecorder();
-  await openThunderMagnets({
+  await openThunderLinks({
     links: [magnetA],
     platform: "win32",
     spawnImpl,
@@ -170,7 +233,14 @@ test("thunder 关联用 thunder:// 编码后的链接，并把原始 magnet 放�
 test("超过一次上限时直接拒绝，避免弹窗多选后无限拉起", async () => {
   const links = Array.from({ length: 21 }, (_, index) => `magnet:?xt=urn:btih:${String(index).padStart(40, "0")}`);
   await assert.rejects(
-    openThunderMagnets({ links, platform: "win32", logger: { warn() {} } }),
+    openThunderLinks({ links, platform: "win32", logger: { warn() {} } }),
     (error) => error instanceof ThunderLaunchError && error.code === "TOO_MANY_LINKS",
+  );
+});
+
+test("全部链接都不是可识别格式时明确报 INVALID_THUNDER_LINK", async () => {
+  await assert.rejects(
+    openThunderLinks({ links: ["not a link"], platform: "win32", logger: { warn() {} } }),
+    (error) => error instanceof ThunderLaunchError && error.code === "INVALID_THUNDER_LINK",
   );
 });

@@ -336,7 +336,7 @@ export function VideoSearchView({
           onCompositionStart={() => { isComposingRef.current = true; }}
           onCompositionEnd={() => { isComposingRef.current = false; }}
           placeholder="搜索片名、演员、标签、路径…"
-          aria-label="搜索影片；可搜索片名、演员、标签、路径、系列、备注或媒体库，也可粘贴番号、磁力链接、路径或网址"
+          aria-label="搜索影片；可搜索片名、演员、标签、路径、系列、备注或媒体库，也可粘贴番号、磁力/ed2k 链接、路径或网址"
           role="combobox"
           aria-autocomplete="list"
           aria-controls={
@@ -477,7 +477,7 @@ export function VideoSearchView({
         <div className="video-search-history video-search-empty-hint" id={emptyHintId} role="note">
           <strong>搜索片名、演员、标签、路径…</strong>
           <span>还支持系列、备注、媒体库；用 -标签 排除，用 | 表示“或”。</span>
-          <span>粘贴番号 / 磁力 / 路径 / 网址会自动识别；Alt+V 读取剪贴板。</span>
+          <span>粘贴番号 / 磁力 / ed2k / 路径 / 网址会自动识别；Alt+V 读取剪贴板。</span>
         </div>
       ) : null}
       {shouldShowHistory ? (

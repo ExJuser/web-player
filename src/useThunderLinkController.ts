@@ -1,28 +1,28 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
-  describeMagnetLink,
-  extractMagnetLinksFromText,
-  parseMagnetLinks,
-  type ThunderMagnetCandidate,
-} from "./thunderMagnetCore.mjs";
+  describeThunderLink,
+  extractThunderLinksFromText,
+  parseThunderLinks,
+  type ThunderLinkCandidate,
+} from "./thunderLinkCore.mjs";
 import {
-  readClipboardTextForMagnet,
-  requestLaunchThunderMagnets,
-  type ThunderMagnetDuplicate,
-} from "./thunderMagnetClient";
+  readClipboardTextForDownload,
+  requestLaunchThunderLinks,
+  type ThunderLinkDuplicate,
+} from "./thunderLinkClient";
 
-export type ThunderMagnetDialogMode = "select" | "manual";
+export type ThunderLinkDialogMode = "select" | "manual";
 
-type ThunderMagnetDialogState = {
+type ThunderLinkDialogState = {
   isOpen: boolean;
-  mode: ThunderMagnetDialogMode;
-  candidates: ThunderMagnetCandidate[];
+  mode: ThunderLinkDialogMode;
+  candidates: ThunderLinkCandidate[];
   selectedLinks: string[];
   draft: string;
   message: string;
   /** 服务端在拉起前查到的库内同名影片；非空时按钮变成"仍然拉起迅雷"。 */
-  duplicates: ThunderMagnetDuplicate[];
+  duplicates: ThunderLinkDuplicate[];
   /**
    * 上一次被查重拦下的是哪一组链接（排序后拼接的键）。
    * 只有同一组再点一次才带 `allowDuplicates`——用户改了勾选还沿用上次的确认，
@@ -31,8 +31,8 @@ type ThunderMagnetDialogState = {
   duplicateWarningKey: string;
 };
 
-export type ThunderMagnetDialogView = ThunderMagnetDialogState & {
-  manualCandidates: ThunderMagnetCandidate[];
+export type ThunderLinkDialogView = ThunderLinkDialogState & {
+  manualCandidates: ThunderLinkCandidate[];
   isLaunching: boolean;
   canLaunch: boolean;
   launchCount: number;
@@ -41,13 +41,13 @@ export type ThunderMagnetDialogView = ThunderMagnetDialogState & {
   canSkipDuplicates: boolean;
 };
 
-type ThunderMagnetControllerOptions = {
+type ThunderLinkControllerOptions = {
   setMessage: (text: string, tone?: "info" | "warning" | "error" | "progress") => void;
   /** 隐私模式不把弹窗里的任务名带进全局提示条。 */
   isPrivacyMode?: boolean;
 };
 
-const closedDialog: ThunderMagnetDialogState = {
+const closedDialog: ThunderLinkDialogState = {
   isOpen: false,
   mode: "select",
   candidates: [],
@@ -63,7 +63,7 @@ function createLinkSetKey(links: string[]) {
 }
 
 /** 剪贴板路径下的查重回执：说清"停在哪一步"，不要让用户以为已经交给迅雷了。 */
-function describeDuplicateClipboardMessage(duplicates: ThunderMagnetDuplicate[], isPrivacyMode: boolean) {
+function describeDuplicateClipboardMessage(duplicates: ThunderLinkDuplicate[], isPrivacyMode: boolean) {
   if (isPrivacyMode) return "库里疑似已有同名影片，已停在拉起迅雷前等你确认。";
   const avids = Array.from(new Set(duplicates.map((item) => item.avid).filter(Boolean)));
   const avidText = avids.length ? `（${avids.slice(0, 3).join("、")}${avids.length > 3 ? " 等" : ""}）` : "";
@@ -74,7 +74,7 @@ function describeDuplicateClipboardMessage(duplicates: ThunderMagnetDuplicate[],
 }
 
 /**
- * 「剪贴板磁力链接 → 一键拉起迅雷」的交互控制器。
+ * 「剪贴板下载链接（磁力 / ed2k）→ 一键拉起迅雷」的交互控制器。
  *
  * 快路径是一条链接：读剪贴板 → 拉起，不弹窗。
  * 需要弹窗的只有三种情况：
@@ -83,29 +83,29 @@ function describeDuplicateClipboardMessage(duplicates: ThunderMagnetDuplicate[],
  * - **拉起前查重命中**：服务端先不启动迅雷，把库里那份交回来，用户确认"仍然拉起"才继续。
  * 拉起失败时保留同一条弹窗用于重试，而不是关掉后让用户重新复制。
  */
-export function useThunderMagnetController({ setMessage, isPrivacyMode = false }: ThunderMagnetControllerOptions) {
-  const [dialog, setDialog] = useState<ThunderMagnetDialogState>(closedDialog);
+export function useThunderLinkController({ setMessage, isPrivacyMode = false }: ThunderLinkControllerOptions) {
+  const [dialog, setDialog] = useState<ThunderLinkDialogState>(closedDialog);
   const [isLaunching, setIsLaunching] = useState(false);
   const busyRef = useRef(false);
 
   const launchLinks = useCallback(async (links: string[], { allowDuplicates = false }: { allowDuplicates?: boolean } = {}) => {
     if (busyRef.current) return;
     const candidates = links
-      .map((link) => describeMagnetLink(link))
-      .filter((item): item is ThunderMagnetCandidate => Boolean(item));
+      .map((link) => describeThunderLink(link))
+      .filter((item): item is ThunderLinkCandidate => Boolean(item));
     if (!candidates.length) {
-      setMessage("没有可用的磁力链接。", "warning");
+      setMessage("没有可用的下载链接。", "warning");
       return;
     }
 
     busyRef.current = true;
     setIsLaunching(true);
     setMessage("正在拉起迅雷…", "progress");
-    // 统一用归一化后的链接：剪贴板里的 `&amp;`、尾部标点会被 describeMagnetLink 修掉，
+    // 统一用归一化后的链接：剪贴板里的 `&amp;`、尾部标点会被 describeThunderLink 修掉，
     // 后续勾选/确认都按这份字符串比较，不能再拿原始输入去对。
-    const candidateLinks = candidates.map((item) => item.magnetUrl);
+    const candidateLinks = candidates.map((item) => item.url);
     try {
-      const result = await requestLaunchThunderMagnets(candidateLinks, { allowDuplicates });
+      const result = await requestLaunchThunderLinks(candidateLinks, { allowDuplicates });
 
       if (result.kind === "duplicates") {
         // 先停住，让用户在应用内看到"库里已经有了"再决定；服务端没有启动迅雷。
@@ -144,7 +144,7 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
               isOpen: true,
               mode: "select",
               candidates,
-              selectedLinks: candidates.map((item) => item.magnetUrl),
+              selectedLinks: candidateLinks,
               draft: "",
               message: reason,
               duplicates: [],
@@ -160,10 +160,10 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
         return;
       }
       if (launched.length === 1) {
-        setMessage(isPrivacyMode ? "已交给迅雷下载。" : `已交给迅雷下载：${launched[0]?.displayName || "磁力任务"}`);
+        setMessage(isPrivacyMode ? "已交给迅雷下载。" : `已交给迅雷下载：${launched[0]?.displayName || "下载任务"}`);
         return;
       }
-      setMessage(`已把 ${launched.length} 个磁力链接交给迅雷下载。`);
+      setMessage(`已把 ${launched.length} 个下载链接交给迅雷下载。`);
     } catch (error) {
       const reason = error instanceof Error ? error.message : "拉起迅雷失败。";
       setDialog((current) => current.isOpen && current.mode === "manual"
@@ -172,7 +172,7 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
             isOpen: true,
             mode: "select",
             candidates,
-            selectedLinks: candidates.map((item) => item.magnetUrl),
+            selectedLinks: candidateLinks,
             draft: "",
             message: reason,
             duplicates: [],
@@ -193,7 +193,7 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
 
     let text = "";
     try {
-      text = await readClipboardTextForMagnet();
+      text = await readClipboardTextForDownload();
     } catch (error) {
       const reason = error instanceof Error ? error.message : "读取剪贴板失败。";
       setDialog({
@@ -213,40 +213,37 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
       setIsLaunching(false);
     }
 
-    const links = extractMagnetLinksFromText(text);
-    if (!links.length) {
-      setMessage("剪贴板里没有磁力链接。先复制 magnet:?xt=… 再点一次。", "warning");
+    const candidates = extractThunderLinksFromText(text);
+    if (!candidates.length) {
+      setMessage("剪贴板里没有下载链接。先复制 magnet:?xt=… 或 ed2k://… 再点一次。", "warning");
       return;
     }
-    if (links.length === 1) {
-      await launchLinks(links);
+    if (candidates.length === 1) {
+      await launchLinks([candidates[0].url]);
       return;
     }
 
-    const candidates = links
-      .map((link) => describeMagnetLink(link))
-      .filter((item): item is ThunderMagnetCandidate => Boolean(item));
     setDialog({
       isOpen: true,
       mode: "select",
       candidates,
-      selectedLinks: candidates.map((item) => item.magnetUrl),
+      selectedLinks: candidates.map((item) => item.url),
       draft: "",
       message: "",
       duplicates: [],
       duplicateWarningKey: "",
     });
-    setMessage(`从剪贴板读到 ${candidates.length} 个磁力链接，请选择要交给迅雷的任务。`);
+    setMessage(`从剪贴板读到 ${candidates.length} 个下载链接，请选择要交给迅雷的任务。`);
   }, [launchLinks, setMessage]);
 
   /** 用首页识别到的候选打开选择弹窗，不再重新读剪贴板。 */
-  const openSelection = useCallback((candidates: readonly ThunderMagnetCandidate[], message = "") => {
+  const openSelection = useCallback((candidates: readonly ThunderLinkCandidate[], message = "") => {
     const next = candidates.map((item) => ({ ...item }));
     setDialog({
       isOpen: true,
       mode: "select",
       candidates: next,
-      selectedLinks: next.map((item) => item.magnetUrl),
+      selectedLinks: next.map((item) => item.url),
       draft: "",
       message,
       duplicates: [],
@@ -287,10 +284,10 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
   const toggleAllCandidates = useCallback(() => {
     setDialog((current) => {
       if (current.mode !== "select" || !current.candidates.length) return current;
-      const allSelected = current.candidates.every((item) => current.selectedLinks.includes(item.magnetUrl));
+      const allSelected = current.candidates.every((item) => current.selectedLinks.includes(item.url));
       return {
         ...current,
-        selectedLinks: allSelected ? [] : current.candidates.map((item) => item.magnetUrl),
+        selectedLinks: allSelected ? [] : current.candidates.map((item) => item.url),
         message: "",
         duplicates: [],
         duplicateWarningKey: "",
@@ -306,7 +303,7 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
 
   const resolveLaunchLinks = useCallback(() => (
     dialog.mode === "manual"
-      ? parseMagnetLinks(dialog.draft).map((item) => item.magnetUrl)
+      ? parseThunderLinks(dialog.draft).map((item) => item.url)
       : dialog.selectedLinks
   ), [dialog]);
 
@@ -314,7 +311,7 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
     if (busyRef.current) return;
     const links = resolveLaunchLinks();
     if (!links.length) {
-      setDialog((current) => ({ ...current, message: "还没有识别到磁力链接。" }));
+      setDialog((current) => ({ ...current, message: "还没有识别到下载链接。" }));
       return;
     }
     // 只有"同一组链接"再点一次才算确认过重复；用户改了勾选/粘贴内容会重新查。
@@ -327,35 +324,35 @@ export function useThunderMagnetController({ setMessage, isPrivacyMode = false }
   const launchWithoutDuplicates = useCallback(async () => {
     if (busyRef.current) return;
     const links = resolveLaunchLinks();
-    const duplicateHashes = new Set(dialog.duplicates.map((item) => item.infoHash.toLowerCase()));
+    const duplicateIds = new Set(dialog.duplicates.map((item) => `${item.kind}:${item.id.toLowerCase()}`));
     const remaining = links.filter((link) => {
-      const candidate = describeMagnetLink(link);
-      return candidate && !duplicateHashes.has(candidate.infoHash.toLowerCase());
+      const candidate = describeThunderLink(link);
+      return candidate && !duplicateIds.has(`${candidate.kind}:${candidate.id.toLowerCase()}`);
     });
     if (!remaining.length || remaining.length === links.length) return;
     await launchLinks(remaining);
   }, [dialog.duplicates, launchLinks, resolveLaunchLinks]);
 
   const manualCandidates = useMemo(
-    () => dialog.mode === "manual" ? parseMagnetLinks(dialog.draft) : [],
+    () => dialog.mode === "manual" ? parseThunderLinks(dialog.draft) : [],
     [dialog.mode, dialog.draft],
   );
   const activeCandidates = useMemo(
     () => dialog.mode === "manual"
       ? manualCandidates
-      : dialog.candidates.filter((item) => dialog.selectedLinks.includes(item.magnetUrl)),
+      : dialog.candidates.filter((item) => dialog.selectedLinks.includes(item.url)),
     [dialog.candidates, dialog.mode, dialog.selectedLinks, manualCandidates],
   );
-  const duplicateHashes = useMemo(
-    () => new Set(dialog.duplicates.map((item) => item.infoHash.toLowerCase())),
+  const duplicateIds = useMemo(
+    () => new Set(dialog.duplicates.map((item) => `${item.kind}:${item.id.toLowerCase()}`)),
     [dialog.duplicates],
   );
   const duplicateLaunchCount = activeCandidates.filter(
-    (item) => duplicateHashes.has(item.infoHash.toLowerCase()),
+    (item) => duplicateIds.has(`${item.kind}:${item.id}`),
   ).length;
   const launchCount = activeCandidates.length;
 
-  const dialogView: ThunderMagnetDialogView = {
+  const dialogView: ThunderLinkDialogView = {
     ...dialog,
     manualCandidates,
     isLaunching,

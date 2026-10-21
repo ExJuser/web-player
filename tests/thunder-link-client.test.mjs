@@ -3,19 +3,21 @@ import test from "node:test";
 
 import { importTsModule } from "./importTsModule.mjs";
 
-const { requestLaunchThunderMagnets } = await importTsModule(
-  new URL("../src/thunderMagnetClient.ts", import.meta.url),
+const { requestLaunchThunderLinks } = await importTsModule(
+  new URL("../src/thunderLinkClient.ts", import.meta.url),
 );
 
 const duplicate = {
-  infoHash: "0e211bd77975063677b872a89755dd98b793ae3d",
-  displayName: "ABP-123.mp4",
-  avid: "ABP-123",
+  kind: "ed2k",
+  id: "5285c12b24139bcb89b45ff3acc46aff",
+  displayName: "300MIUM-1457_restored.mp4",
+  sizeBytes: 5080043638,
+  avid: "MIUM-1457",
   libraryMatch: {
     basis: "avid",
-    key: "ABP-123",
-    downloadBytes: null,
-    sizeComparison: null,
+    key: "MIUM-1457",
+    downloadBytes: 5080043638,
+    sizeComparison: "same",
     videos: [],
     totalCount: 1,
   },
@@ -25,7 +27,7 @@ test("拉起前查重命中时返回 duplicates，不当成错误抛掉", async 
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async (url, init) => {
-      assert.equal(url, "/api/thunder/magnet/open");
+      assert.equal(url, "/api/thunder/links/open");
       assert.deepEqual(JSON.parse(init.body), { links: ["magnet:?xt=urn:btih:abc"], allowDuplicates: false });
       return {
         ok: false,
@@ -36,10 +38,11 @@ test("拉起前查重命中时返回 duplicates，不当成错误抛掉", async 
         },
       };
     };
-    const result = await requestLaunchThunderMagnets(["magnet:?xt=urn:btih:abc"]);
+    const result = await requestLaunchThunderLinks(["magnet:?xt=urn:btih:abc"]);
     assert.equal(result.kind, "duplicates");
     assert.equal(result.duplicates.length, 1);
-    assert.equal(result.duplicates[0].avid, "ABP-123");
+    assert.equal(result.duplicates[0].avid, "MIUM-1457");
+    assert.equal(result.duplicates[0].kind, "ed2k");
     assert.match(result.message, /媒体库里疑似已有/);
   } finally {
     globalThis.fetch = originalFetch;
@@ -56,14 +59,19 @@ test("用户确认后请求带 allowDuplicates=true，并返回拉起摘要", as
         ok: true,
         status: 200,
         async json() {
-          return { launched: [{ displayName: "ABP-123.mp4", infoHash: "abc" }], failed: [], thunderDetected: true };
+          return {
+            launched: [{ displayName: "300MIUM-1457_restored.mp4", id: "5285c12b24139bcb89b45ff3acc46aff", kind: "ed2k" }],
+            failed: [],
+            thunderDetected: true,
+          };
         },
       };
     };
-    const result = await requestLaunchThunderMagnets(["magnet:?xt=urn:btih:abc"], { allowDuplicates: true });
+    const result = await requestLaunchThunderLinks(["ed2k://|file|a|1|5285c12b24139bcb89b45ff3acc46aff|/"], { allowDuplicates: true });
     assert.equal(requestBody.allowDuplicates, true);
     assert.equal(result.kind, "launched");
     assert.equal(result.summary.launched.length, 1);
+    assert.equal(result.summary.launched[0].kind, "ed2k");
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -81,7 +89,7 @@ test("其它 409（例如没装迅雷）仍然按错误处理，保留服务端�
       },
     });
     await assert.rejects(
-      () => requestLaunchThunderMagnets(["magnet:?xt=urn:btih:abc"]),
+      () => requestLaunchThunderLinks(["magnet:?xt=urn:btih:abc"]),
       /没有检测到迅雷客户端/,
     );
   } finally {
@@ -101,7 +109,7 @@ test("响应体不是 JSON 时退回 statusText，不吞掉失败", async () => 
       },
     });
     await assert.rejects(
-      () => requestLaunchThunderMagnets(["magnet:?xt=urn:btih:abc"]),
+      () => requestLaunchThunderLinks(["magnet:?xt=urn:btih:abc"]),
       /Internal Server Error/,
     );
   } finally {

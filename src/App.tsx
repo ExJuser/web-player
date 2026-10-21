@@ -529,8 +529,8 @@ import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
 import { RatingDialog } from "./RatingDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
 import { TagDialog } from "./TagDialog";
-import { ThunderMagnetDialog } from "./ThunderMagnetDialog";
-import { useThunderMagnetController } from "./useThunderMagnetController";
+import { ThunderLinkDialog } from "./ThunderLinkDialog";
+import { useThunderLinkController } from "./useThunderLinkController";
 import { WatchActivitySection } from "./WatchActivitySection";
 import {
   buildExploreActionCandidates,
@@ -1228,7 +1228,7 @@ export default function App() {
    * 顶栏「迅雷下载」与命令总线的同一个入口：读浏览器剪贴板 → 单条直接拉起，
    * 多条或读不到剪贴板时用弹窗选择/手动粘贴。
    */
-  const thunderMagnet = useThunderMagnetController({ setMessage, isPrivacyMode });
+  const thunderLink = useThunderLinkController({ setMessage, isPrivacyMode });
   /**
    * "不感兴趣：这类标签"写的是全局黑名单：误点一次就会让一批影片从推荐流里静默消失。
    * 这里保留当前被屏蔽的标签，既给就地"撤销"，也在刷片页提供集中管理入口。
@@ -4937,10 +4937,10 @@ export default function App() {
     openFullAvidResult: avidCheck.openResult,
     openAvidManual: avidCheck.openManual,
     copyMissingAvids: avidCheck.copyMissingEntries,
-    openMagnetSelection: (candidates) => thunderMagnet.openSelection(candidates),
-    openMagnetManual: (text) => thunderMagnet.openManual(text),
+    openDownloadSelection: (candidates) => thunderLink.openSelection(candidates),
+    openDownloadManual: (text) => thunderLink.openManual(text),
     openInternalRoute: openClipboardInternalRoute,
-    isThunderDialogBusy: thunderMagnet.isLaunching,
+    isThunderDialogBusy: thunderLink.isLaunching,
     shouldTakeOverPaste: shouldTakeOverSearchPaste,
   });
 
@@ -10072,15 +10072,15 @@ export default function App() {
         openClipboardVideo(videoId);
       }}
     />
-    <ThunderMagnetDialog
-      {...thunderMagnet.dialog}
+    <ThunderLinkDialog
+      {...thunderLink.dialog}
       isPrivacyMode={isPrivacyMode}
-      onClose={thunderMagnet.closeDialog}
-      onToggleCandidate={thunderMagnet.toggleCandidate}
-      onToggleAllCandidates={thunderMagnet.toggleAllCandidates}
-      onDraftChange={thunderMagnet.updateDraft}
-      onLaunch={() => { void thunderMagnet.launchSelected(); }}
-      onSkipDuplicates={() => { void thunderMagnet.launchWithoutDuplicates(); }}
+      onClose={thunderLink.closeDialog}
+      onToggleCandidate={thunderLink.toggleCandidate}
+      onToggleAllCandidates={thunderLink.toggleAllCandidates}
+      onDraftChange={thunderLink.updateDraft}
+      onLaunch={() => { void thunderLink.launchSelected(); }}
+      onSkipDuplicates={() => { void thunderLink.launchWithoutDuplicates(); }}
     />
     <ExploreActionListDialog
       mode={exploreActionListMode}

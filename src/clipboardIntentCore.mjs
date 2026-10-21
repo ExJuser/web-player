@@ -1,24 +1,23 @@
 /**
  * 首页搜索框的剪贴板意图识别（浏览器侧纯逻辑）。
  *
- * 用户把番号、磁力、路径或网址粘进同一个搜索框时，这里只回答一个问题：
+ * 用户把番号、下载链接（磁力 / ed2k）、路径或网址粘进同一个搜索框时，这里只回答一个问题：
  * “这段文本最像什么，应该走哪条动作”。真正的执行（查库、拉起迅雷、定位文件）
  * 仍由控制器和现有模块完成，这里不读 DOM、不读剪贴板、不发请求。
  *
  * 识别口径不在这里另写一套：
- * - 磁力：`thunderMagnetCore.mjs`
+ * - 下载链接（磁力 / ed2k / thunder://）：`thunderLinkCore.mjs`
  * - 番号：`avidCheckCore.mjs` / `videoAvidCore.mjs`
  * - 路径扩展名：`shared/mediaConstants.mjs`
  */
 import { createAvidLibraryIndex, checkAvidText, extractAvidEntriesFromText } from "./avidCheckCore.mjs";
-import { describeMagnetLink, extractMagnetLinksFromText, extractThunderProtocolLinksFromText } from "./thunderMagnetCore.mjs";
+import { analyzeThunderLinks } from "./thunderLinkCore.mjs";
 import { VIDEO_EXTENSIONS } from "../shared/mediaConstants.mjs";
 
 export const clipboardIntentMaxTextLength = 100_000;
 
 const trailingPunctuation = /[)\]}>.,;!?，。；！？、】）》」』]+$/u;
 const wrappingQuotes = /^["'“”‘’]+|["'“”‘’]+$/gu;
-const ed2kPattern = /ed2k:\/\/[^\s<>"']+/iu;
 const thunderOnlyPattern = /^\s*thunder:\/\/[^\s<>"']+\s*$/iu;
 const httpUrlPattern = /^https?:\/\/[^\s<>"']+$/iu;
 const internalRoutePattern = /^#\/[^\s]*$/u;
@@ -209,37 +208,16 @@ function analyzeUrl(text) {
   }
 }
 
-function analyzeMagnets(text) {
-  const magnets = [];
-  const seen = new Set();
-  const warnings = [];
-  const add = (candidate, source) => {
-    if (!candidate) return;
-    const key = candidate.infoHash.toLowerCase();
-    if (seen.has(key)) return;
-    seen.add(key);
-    magnets.push({ ...candidate, source });
-  };
-
-  for (const link of extractMagnetLinksFromText(text)) {
-    add(describeMagnetLink(link), "magnet");
-  }
-  for (const parsed of extractThunderProtocolLinksFromText(text)) {
-    if (!parsed.ok) {
-      warnings.push(parsed.message || "不是有效的迅雷链接。");
-      continue;
-    }
-    if (!parsed.magnetUrl) {
-      warnings.push("迅雷链接里不是磁力地址。");
-      continue;
-    }
-    add(describeMagnetLink(parsed.magnetUrl), "thunder");
-  }
-  return { magnets, warnings };
+/**
+ * 磁力、ed2k 与 `thunder://` 都收敛成同一种“下载链接”意图：
+ * 它们的下游动作完全一样（查重 → 交给迅雷），差异只在链接协议与展示名。
+ */
+function analyzeDownloads(text) {
+  return analyzeThunderLinks(text);
 }
 
 function secondaryIntent(kind, analysis) {
-  // 主意图已经是番号核对时不再重复建议；关键词/磁力/路径里夹着番号时给一个切换出口。
+  // 主意图已经是番号核对时不再重复建议；关键词/下载链接/路径里夹着番号时给一个切换出口。
   if (kind === "avid" || !analysis.avid?.entries.length) return null;
   const first = analysis.avid.entries[0]?.avid ?? "";
   return {
@@ -276,42 +254,36 @@ export function analyzeClipboardInput({
       trimmed,
       isTruncated,
       primaryKind: "empty",
-      magnets: [],
+      downloads: [],
       avid: null,
       path: null,
       url: null,
-      ed2k: null,
       unsupportedReason: null,
       secondary: null,
       warnings,
     };
   }
 
-  const magnetResult = analyzeMagnets(source);
-  const magnets = magnetResult.magnets;
-  warnings.push(...magnetResult.warnings);
+  const downloadResult = analyzeDownloads(source);
+  const downloads = downloadResult.links;
+  warnings.push(...downloadResult.warnings);
   const avid = analyzeAvid(source, videos, avidIndex);
   const path = analyzePath(trimmed, videos, mediaRoots);
   const url = analyzeUrl(trimmed);
-  const ed2kMatch = ed2kPattern.exec(source);
-  const ed2k = ed2kMatch?.[0] ?? null;
 
   let primaryKind = "keyword";
   let unsupportedReason = null;
-  if (magnets.length) {
-    primaryKind = "magnet";
-  } else if (ed2k) {
-    primaryKind = "unsupported";
-    unsupportedReason = "暂不支持 ed2k 链接；当前只能把磁力链接交给迅雷。";
+  if (downloads.length) {
+    primaryKind = "download";
   } else if (path) {
     primaryKind = "path";
   } else if (url) {
     primaryKind = "url";
   } else if (avid?.confidence === "exact") {
     primaryKind = "avid";
-  } else if (thunderOnlyPattern.test(trimmed) && magnetResult.warnings.length) {
+  } else if (thunderOnlyPattern.test(trimmed) && downloadResult.warnings.length) {
     primaryKind = "unsupported";
-    unsupportedReason = magnetResult.warnings[0];
+    unsupportedReason = downloadResult.warnings[0];
   }
 
   if (forceKeyword) {
@@ -323,11 +295,10 @@ export function analyzeClipboardInput({
     trimmed,
     isTruncated,
     primaryKind,
-    magnets,
+    downloads,
     avid,
     path,
     url,
-    ed2k,
     unsupportedReason,
     secondary: secondaryIntent(primaryKind, { avid }),
     warnings,

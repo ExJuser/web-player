@@ -11942,7 +11942,7 @@ button {
 .media-root-edit-dialog,
 .high-energy-tag-dialog,
 .compatible-media-dialog,
-.thunder-magnet-dialog,
+.thunder-link-dialog,
 .avid-check-dialog,
 .actor-copy-dialog {
   position: relative;
@@ -11961,7 +11961,7 @@ button {
   width: min(560px, 100%);
 }
 
-.thunder-magnet-dialog {
+.thunder-link-dialog {
   width: min(600px, 100%);
   max-height: calc(100dvh - 36px);
   overflow-y: auto;
@@ -12159,7 +12159,7 @@ button {
   gap: 6px;
 }
 
-.thunder-magnet-list-toolbar {
+.thunder-link-list-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -12169,7 +12169,7 @@ button {
   font-size: 12px;
 }
 
-.thunder-magnet-list {
+.thunder-link-list {
   display: grid;
   gap: 6px;
   grid-column: 1 / -1;
@@ -12180,7 +12180,7 @@ button {
   list-style: none;
 }
 
-.thunder-magnet-option {
+.thunder-link-option {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
@@ -12192,57 +12192,57 @@ button {
   cursor: pointer;
 }
 
-.thunder-magnet-option.is-selected {
+.thunder-link-option.is-selected {
   border-color: rgba(0, 161, 214, 0.55);
   background: rgba(0, 161, 214, 0.1);
 }
 
-.thunder-magnet-option input {
+.thunder-link-option input {
   width: 16px;
   height: 16px;
   margin: 0;
   accent-color: #00a1d6;
 }
 
-.thunder-magnet-option-copy {
+.thunder-link-option-copy {
   display: grid;
   gap: 3px;
   min-width: 0;
 }
 
-.thunder-magnet-option-copy strong,
-.thunder-magnet-option-copy code {
+.thunder-link-option-copy strong,
+.thunder-link-option-copy code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.thunder-magnet-option-copy strong {
+.thunder-link-option-copy strong {
   color: #f5f7fb;
   font-size: 13px;
   font-weight: 600;
 }
 
-.thunder-magnet-option-copy code {
+.thunder-link-option-copy code {
   color: #8e97a5;
   font-family: var(--font-data);
   font-size: 11px;
 }
 
-.thunder-magnet-field {
+.thunder-link-field {
   display: grid;
   gap: 8px;
   grid-column: 1 / -1;
   min-width: 0;
 }
 
-.thunder-magnet-field > span {
+.thunder-link-field > span {
   color: #dce2ec;
   font-size: 13px;
   font-weight: 700;
 }
 
-.thunder-magnet-field textarea {
+.thunder-link-field textarea {
   box-sizing: border-box;
   width: 100%;
   min-height: 104px;
@@ -12258,7 +12258,7 @@ button {
   resize: vertical;
 }
 
-.thunder-magnet-hint {
+.thunder-link-hint {
   grid-column: 1 / -1;
   margin: -4px 0 0;
   color: #8e97a5;
@@ -12267,7 +12267,7 @@ button {
 }
 
 /* 拉起迅雷前的查重命中：把库里那份摆出来，而不是只回一句"可能已经下载过"。 */
-.thunder-magnet-duplicate {
+.thunder-link-duplicate {
   display: grid;
   gap: 8px;
   grid-column: 1 / -1;
@@ -12277,7 +12277,7 @@ button {
   background: rgba(245, 158, 11, 0.09);
 }
 
-.thunder-magnet-duplicate-head {
+.thunder-link-duplicate-head {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -12285,11 +12285,11 @@ button {
   font-size: 13px;
 }
 
-.thunder-magnet-duplicate-head svg {
+.thunder-link-duplicate-head svg {
   flex: none;
 }
 
-.thunder-magnet-duplicate ul {
+.thunder-link-duplicate ul {
   display: grid;
   gap: 6px;
   margin: 0;
@@ -12297,7 +12297,7 @@ button {
   list-style: none;
 }
 
-.thunder-magnet-duplicate li {
+.thunder-link-duplicate li {
   display: grid;
   gap: 2px;
   min-width: 0;
@@ -12305,19 +12305,19 @@ button {
   line-height: 1.55;
 }
 
-.thunder-magnet-duplicate-name {
+.thunder-link-duplicate-name {
   color: #ffe3b0;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.thunder-magnet-duplicate-detail,
-.thunder-magnet-duplicate p {
+.thunder-link-duplicate-detail,
+.thunder-link-duplicate p {
   color: #d9c7a4;
   overflow-wrap: anywhere;
 }
 
-.thunder-magnet-duplicate p {
+.thunder-link-duplicate p {
   margin: 0;
   font-size: 12px;
   line-height: 1.55;
@@ -15339,7 +15339,7 @@ button {
 .app-shell.theme-light .media-root-label-dialog,
 .app-shell.theme-light .media-root-edit-dialog,
 .app-shell.theme-light .high-energy-tag-dialog,
-.app-shell.theme-light .thunder-magnet-dialog,
+.app-shell.theme-light .thunder-link-dialog,
 .app-shell.theme-light .avid-check-dialog,
 .app-shell.theme-light .actor-copy-dialog,
 .app-shell.theme-light .shortcut-dialog,
@@ -16962,7 +16962,7 @@ button {
 :root[data-theme="light"] .media-root-edit-dialog,
 :root[data-theme="light"] .high-energy-tag-dialog,
 :root[data-theme="light"] .compatible-media-dialog,
-:root[data-theme="light"] .thunder-magnet-dialog,
+:root[data-theme="light"] .thunder-link-dialog,
 :root[data-theme="light"] .avid-check-dialog,
 :root[data-theme="light"] .actor-copy-dialog,
 :root[data-theme="light"] .shortcut-dialog,
@@ -17037,62 +17037,62 @@ button {
   color: #64748b;
 }
 
-.app-shell.theme-light .thunder-magnet-list-toolbar,
-:root[data-theme="light"] .thunder-magnet-list-toolbar,
-.app-shell.theme-light .thunder-magnet-hint,
-:root[data-theme="light"] .thunder-magnet-hint {
+.app-shell.theme-light .thunder-link-list-toolbar,
+:root[data-theme="light"] .thunder-link-list-toolbar,
+.app-shell.theme-light .thunder-link-hint,
+:root[data-theme="light"] .thunder-link-hint {
   color: #64748b;
 }
 
-.app-shell.theme-light .thunder-magnet-duplicate,
-:root[data-theme="light"] .thunder-magnet-duplicate {
+.app-shell.theme-light .thunder-link-duplicate,
+:root[data-theme="light"] .thunder-link-duplicate {
   border-color: rgba(180, 83, 9, 0.32);
   background: #fffbeb;
 }
 
-.app-shell.theme-light .thunder-magnet-duplicate-head,
-:root[data-theme="light"] .thunder-magnet-duplicate-head {
+.app-shell.theme-light .thunder-link-duplicate-head,
+:root[data-theme="light"] .thunder-link-duplicate-head {
   color: #b45309;
 }
 
-.app-shell.theme-light .thunder-magnet-duplicate-name,
-:root[data-theme="light"] .thunder-magnet-duplicate-name {
+.app-shell.theme-light .thunder-link-duplicate-name,
+:root[data-theme="light"] .thunder-link-duplicate-name {
   color: #92400e;
 }
 
-.app-shell.theme-light .thunder-magnet-duplicate-detail,
-:root[data-theme="light"] .thunder-magnet-duplicate-detail,
-.app-shell.theme-light .thunder-magnet-duplicate p,
-:root[data-theme="light"] .thunder-magnet-duplicate p {
+.app-shell.theme-light .thunder-link-duplicate-detail,
+:root[data-theme="light"] .thunder-link-duplicate-detail,
+.app-shell.theme-light .thunder-link-duplicate p,
+:root[data-theme="light"] .thunder-link-duplicate p {
   color: #9a6a2f;
 }
 
-.app-shell.theme-light .thunder-magnet-option,
-:root[data-theme="light"] .thunder-magnet-option {
+.app-shell.theme-light .thunder-link-option,
+:root[data-theme="light"] .thunder-link-option {
   border-color: #d7e0ea;
   background: #f8fafc;
 }
 
-.app-shell.theme-light .thunder-magnet-option.is-selected,
-:root[data-theme="light"] .thunder-magnet-option.is-selected {
+.app-shell.theme-light .thunder-link-option.is-selected,
+:root[data-theme="light"] .thunder-link-option.is-selected {
   border-color: rgba(0, 119, 168, 0.38);
   background: rgba(0, 119, 168, 0.08);
 }
 
-.app-shell.theme-light .thunder-magnet-option-copy strong,
-:root[data-theme="light"] .thunder-magnet-option-copy strong,
-.app-shell.theme-light .thunder-magnet-field > span,
-:root[data-theme="light"] .thunder-magnet-field > span {
+.app-shell.theme-light .thunder-link-option-copy strong,
+:root[data-theme="light"] .thunder-link-option-copy strong,
+.app-shell.theme-light .thunder-link-field > span,
+:root[data-theme="light"] .thunder-link-field > span {
   color: #172033;
 }
 
-.app-shell.theme-light .thunder-magnet-option-copy code,
-:root[data-theme="light"] .thunder-magnet-option-copy code {
+.app-shell.theme-light .thunder-link-option-copy code,
+:root[data-theme="light"] .thunder-link-option-copy code {
   color: #64748b;
 }
 
-.app-shell.theme-light .thunder-magnet-field textarea,
-:root[data-theme="light"] .thunder-magnet-field textarea {
+.app-shell.theme-light .thunder-link-field textarea,
+:root[data-theme="light"] .thunder-link-field textarea {
   border-color: #d7e0ea;
   background: #ffffff;
   color: #172033;
@@ -22132,7 +22132,7 @@ button {
   font-size: 12px;
 }
 
-.clipboard-intent-magnet-card,
+.clipboard-intent-download-card,
 .clipboard-intent-url {
   display: flex;
   align-items: flex-start;
@@ -22145,14 +22145,14 @@ button {
   color: #cbd4de;
 }
 
-.clipboard-intent-magnet-card > span,
+.clipboard-intent-download-card > span,
 .clipboard-intent-url > span {
   display: grid;
   gap: 3px;
   min-width: 0;
 }
 
-.clipboard-intent-magnet-card strong,
+.clipboard-intent-download-card strong,
 .clipboard-intent-url strong {
   overflow: hidden;
   color: #eef3f8;
@@ -22162,7 +22162,7 @@ button {
   white-space: nowrap;
 }
 
-.clipboard-intent-magnet-card code,
+.clipboard-intent-download-card code,
 .clipboard-intent-url small {
   overflow: hidden;
   color: #8b95a3;
@@ -22171,7 +22171,7 @@ button {
   white-space: nowrap;
 }
 
-.clipboard-intent-magnet-list {
+.clipboard-intent-download-list {
   display: grid;
   gap: 6px;
   margin: 0;
@@ -22179,7 +22179,7 @@ button {
   list-style: none;
 }
 
-.clipboard-intent-magnet-list li {
+.clipboard-intent-download-list li {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -22191,13 +22191,13 @@ button {
   color: #cbd4de;
 }
 
-.clipboard-intent-magnet-list li > span {
+.clipboard-intent-download-list li > span {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
 
-.clipboard-intent-magnet-list strong {
+.clipboard-intent-download-list strong {
   overflow: hidden;
   font-size: 12px;
   font-weight: 600;
@@ -22205,7 +22205,7 @@ button {
   white-space: nowrap;
 }
 
-.clipboard-intent-magnet-list code {
+.clipboard-intent-download-list code {
   overflow: hidden;
   color: #7f8b99;
   font-size: 10px;
@@ -22520,12 +22520,12 @@ button {
   color: #65717f;
 }
 
-.app-shell.theme-light .clipboard-intent-magnet-card,
-.app-shell.theme-light .clipboard-intent-magnet-list li,
+.app-shell.theme-light .clipboard-intent-download-card,
+.app-shell.theme-light .clipboard-intent-download-list li,
 .app-shell.theme-light .clipboard-intent-video,
 .app-shell.theme-light .clipboard-intent-path,
-:root[data-theme="light"] .clipboard-intent-magnet-card,
-:root[data-theme="light"] .clipboard-intent-magnet-list li,
+:root[data-theme="light"] .clipboard-intent-download-card,
+:root[data-theme="light"] .clipboard-intent-download-list li,
 :root[data-theme="light"] .clipboard-intent-video,
 :root[data-theme="light"] .clipboard-intent-path {
   border-color: #d9e0e8;
@@ -22533,20 +22533,20 @@ button {
   color: #3d4754;
 }
 
-.app-shell.theme-light .clipboard-intent-magnet-card strong,
-.app-shell.theme-light .clipboard-intent-magnet-list strong,
+.app-shell.theme-light .clipboard-intent-download-card strong,
+.app-shell.theme-light .clipboard-intent-download-list strong,
 .app-shell.theme-light .clipboard-intent-video-copy strong,
-:root[data-theme="light"] .clipboard-intent-magnet-card strong,
-:root[data-theme="light"] .clipboard-intent-magnet-list strong,
+:root[data-theme="light"] .clipboard-intent-download-card strong,
+:root[data-theme="light"] .clipboard-intent-download-list strong,
 :root[data-theme="light"] .clipboard-intent-video-copy strong {
   color: #1f2733;
 }
 
-.app-shell.theme-light .clipboard-intent-magnet-card code,
-.app-shell.theme-light .clipboard-intent-magnet-list code,
+.app-shell.theme-light .clipboard-intent-download-card code,
+.app-shell.theme-light .clipboard-intent-download-list code,
 .app-shell.theme-light .clipboard-intent-video-copy small,
-:root[data-theme="light"] .clipboard-intent-magnet-card code,
-:root[data-theme="light"] .clipboard-intent-magnet-list code,
+:root[data-theme="light"] .clipboard-intent-download-card code,
+:root[data-theme="light"] .clipboard-intent-download-list code,
 :root[data-theme="light"] .clipboard-intent-video-copy small {
   color: #6f7b89;
 }

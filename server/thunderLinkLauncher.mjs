@@ -1,29 +1,48 @@
 /**
- * 把磁力链接交给本机迅雷。
+ * 把磁力 / ed2k 链接交给本机迅雷。
  *
- * 迅雷在 Windows 上注册了两个协议：
+ * 迅雷在 Windows 上注册了三个协议：
  *   HKCR\magnet\shell\open\command = "…\Thunder.exe" "%1" -StartType:magnet
+ *   HKCR\ed2k\shell\open\command   = "…\Thunder.exe" "%1" -StartType:ed2k
  *   HKCR\thunder\shell\open\command = "…\Thunder.exe" "%1" -StartType:thunder
- * 这里读注册表里的**真实命令模板**，把 `%1` 换成磁力链接后用 `spawn(..., shell:false)`
- * 直接启动，而不是拼 `cmd /c start`：磁力链接里天然带 `&`，走 shell 会被当成命令分隔符。
+ * 这里读注册表里的**真实命令模板**，把 `%1` 换成链接后用 `spawn(..., shell:false)`
+ * 直接启动，而不是拼 `cmd /c start`：链接里天然带 `&`（磁力参数）或 `|`（ed2k），
+ * 走 shell 会被当成命令行分隔符。
  *
- * 只认可执行文件名是 `Thunder.exe` 的关联；如果 magnet 被别的下载器抢了，
+ * 只认可执行文件名是 `Thunder.exe` 的关联；如果协议被别的下载器抢了，
  * 不能假装"已交给迅雷"（用户会去迅雷里找一个不存在的任务）。
+ *
+ * 协议归属只有一份：`src/thunderLinkCore.mjs` 决定一条链接是 magnet 还是 ed2k，
+ * 这里只按 `kind` 去问对应协议的注册表命令。
  */
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { describeMagnetLink } from "../src/thunderMagnetCore.mjs";
+import { describeThunderLink } from "../src/thunderLinkCore.mjs";
 
-export const thunderMagnetMaxLinks = 20;
+export const thunderLinkMaxLinks = 20;
 
-const thunderRegistryCandidates = [
-  { key: "HKCR\\magnet\\shell\\open\\command", target: "magnet" },
-  { key: "HKCU\\Software\\Classes\\magnet\\shell\\open\\command", target: "magnet" },
-  { key: "HKCR\\thunder\\shell\\open\\command", target: "thunder" },
-  { key: "HKCU\\Software\\Classes\\thunder\\shell\\open\\command", target: "thunder" },
-];
+const protocolRegistryCandidates = {
+  magnet: [
+    { key: "HKCR\\magnet\\shell\\open\\command", target: "magnet" },
+    { key: "HKCU\\Software\\Classes\\magnet\\shell\\open\\command", target: "magnet" },
+  ],
+  ed2k: [
+    { key: "HKCR\\ed2k\\shell\\open\\command", target: "ed2k" },
+    { key: "HKCU\\Software\\Classes\\ed2k\\shell\\open\\command", target: "ed2k" },
+  ],
+  // `thunder://` 是迅雷自己的分享协议，两个下载协议都没关联到迅雷时作为兜底。
+  thunder: [
+    { key: "HKCR\\thunder\\shell\\open\\command", target: "thunder" },
+    { key: "HKCU\\Software\\Classes\\thunder\\shell\\open\\command", target: "thunder" },
+  ],
+};
+
+/** 先找本协议自己的关联，再退回 `thunder://` 关联。 */
+function registryCandidatesForProtocol(protocol) {
+  return [...(protocolRegistryCandidates[protocol] ?? []), ...protocolRegistryCandidates.thunder];
+}
 
 export class ThunderLaunchError extends Error {
   constructor(code, message, options) {
@@ -143,8 +162,8 @@ export function buildThunderLaunchArgs(argsTemplate, targetUrl) {
 }
 
 /** 迅雷协议链接：`thunder://` + base64(`AA` + 原始链接 + `ZZ`)。 */
-export function createThunderProtocolUrl(magnetUrl) {
-  return `thunder://${Buffer.from(`AA${String(magnetUrl ?? "")}ZZ`, "utf8").toString("base64")}`;
+export function createThunderProtocolUrl(targetUrl) {
+  return `thunder://${Buffer.from(`AA${String(targetUrl ?? "")}ZZ`, "utf8").toString("base64")}`;
 }
 
 /** 注册表没写、但装在常见默认目录里的迅雷（只做候选，最终仍要 existsSync 确认）。 */
@@ -173,19 +192,21 @@ export function queryWindowsRegistryValue(key) {
 }
 
 /**
- * 找到"怎么启动迅雷"：优先 magnet 关联，其次 thunder 关联，最后常见安装目录。
- * 返回 null 表示本机没有可用的迅雷；调用方据此给"未检测到迅雷"的明确提示。
+ * 找到一个下载协议“怎么启动迅雷”：优先该协议自己的关联，其次 `thunder://` 关联，
+ * 最后常见安装目录。返回 null 表示本机没有可用的迅雷；调用方据此给明确提示。
  */
 export async function resolveThunderLaunchPlan({
+  protocol = "magnet",
   platform = process.platform,
   env = process.env,
   queryRegistry = queryWindowsRegistryValue,
   fileExists = existsSync,
 } = {}) {
   if (platform !== "win32") return null;
+  if (protocol !== "magnet" && protocol !== "ed2k") return null;
 
-  // 四条 reg query 互不依赖：并行跑，最坏情况也只等一个超时，而不是四个串起来。
-  const outputs = await Promise.all(thunderRegistryCandidates.map(async ({ target, key }) => {
+  // reg query 互不依赖：并行跑，最坏情况也只等一个超时，而不是几个串起来。
+  const outputs = await Promise.all(registryCandidatesForProtocol(protocol).map(async ({ target, key }) => {
     try {
       return { target, output: await queryRegistry(key) };
     } catch {
@@ -203,7 +224,7 @@ export async function resolveThunderLaunchPlan({
 
   for (const executable of findFallbackThunderExecutables(env)) {
     if (!fileExists(executable)) continue;
-    return { executable, argsTemplate: ["%1", "-StartType:magnet"], target: "magnet", source: "fallback" };
+    return { executable, argsTemplate: ["%1", `-StartType:${protocol}`], target: protocol, source: "fallback" };
   }
   return null;
 }
@@ -238,10 +259,10 @@ function spawnDetached(spawnImpl, command, args, { cwd }) {
 }
 
 /**
- * 逐条把磁力链接交给迅雷。多条链接之间留一点间隔：迅雷是单实例程序，
+ * 逐条把磁力 / ed2k 链接交给迅雷。多条链接之间留一点间隔：迅雷是单实例程序，
  * 同时拉起多个 `Thunder.exe` 时后一个可能还没把任务交给正在运行的实例就退出。
  */
-export async function openThunderMagnets({
+export async function openThunderLinks({
   links,
   platform = process.platform,
   env = process.env,
@@ -256,43 +277,51 @@ export async function openThunderMagnets({
   const candidates = [];
   const seen = new Set();
   for (const value of Array.isArray(links) ? links : []) {
-    const candidate = describeMagnetLink(value);
+    const candidate = describeThunderLink(value);
     if (!candidate) continue;
-    const key = candidate.infoHash.toLowerCase();
+    const key = `${candidate.kind}:${candidate.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
     candidates.push(candidate);
   }
-  if (!candidates.length) throw new ThunderLaunchError("INVALID_MAGNET", "没有可用的磁力链接。");
-  if (candidates.length > thunderMagnetMaxLinks) {
-    throw new ThunderLaunchError("TOO_MANY_LINKS", `一次最多拉起 ${thunderMagnetMaxLinks} 个磁力链接。`);
+  if (!candidates.length) throw new ThunderLaunchError("INVALID_THUNDER_LINK", "没有可用的下载链接。");
+  if (candidates.length > thunderLinkMaxLinks) {
+    throw new ThunderLaunchError("TOO_MANY_LINKS", `一次最多拉起 ${thunderLinkMaxLinks} 个下载任务。`);
   }
 
-  const plan = await resolveThunderLaunchPlan({ platform, env, queryRegistry, fileExists });
-  if (!plan) {
-    throw new ThunderLaunchError(
-      "THUNDER_NOT_FOUND",
-      "没有检测到迅雷客户端。请先安装并启动迅雷，或在系统里把 magnet 链接关联到迅雷。",
-    );
+  // 两种协议可能各自指向不同的注册表项，按 kind 各解析一次，不能拿 magnet 的计划开 ed2k。
+  const plans = new Map();
+  for (const kind of new Set(candidates.map((candidate) => candidate.kind))) {
+    const plan = await resolveThunderLaunchPlan({ protocol: kind, platform, env, queryRegistry, fileExists });
+    if (!plan) {
+      throw new ThunderLaunchError(
+        "THUNDER_NOT_FOUND",
+        "没有检测到迅雷客户端。请先安装并启动迅雷，或在系统里把 magnet / ed2k 链接关联到迅雷。",
+      );
+    }
+    plans.set(kind, plan);
   }
 
   const launched = [];
   const failed = [];
   // 不把服务进程的 cwd 传给迅雷：迅雷若把日志/缓存写进相对目录，会把项目根目录弄脏。
   // 它自己的安装目录是更自然的落点；调用方显式给了绝对路径时才覆盖。
-  const launchCwd = typeof cwd === "string" && path.isAbsolute(cwd) ? cwd : path.dirname(plan.executable);
+  const defaultCwd = path.dirname(plans.values().next().value.executable);
+  const launchCwd = typeof cwd === "string" && path.isAbsolute(cwd) ? cwd : defaultCwd;
   for (const [index, candidate] of candidates.entries()) {
     if (index > 0 && launchDelayMs > 0) await delayImpl(launchDelayMs);
-    const targetUrl = plan.target === "thunder" ? createThunderProtocolUrl(candidate.magnetUrl) : candidate.magnetUrl;
+    const plan = plans.get(candidate.kind);
+    const targetUrl = plan.target === "thunder" ? createThunderProtocolUrl(candidate.url) : candidate.url;
     try {
       await spawnDetached(spawnImpl, plan.executable, buildThunderLaunchArgs(plan.argsTemplate, targetUrl), { cwd: launchCwd });
-      launched.push({ displayName: candidate.displayName, infoHash: candidate.infoHash });
+      launched.push({ displayName: candidate.displayName, id: candidate.id, kind: candidate.kind });
     } catch (error) {
-      // 日志只记错误码：磁力链接可能带用户片名，不往日志里落。
+      // 日志只记错误码：链接可能带用户片名，不往日志里落。
       logger?.warn?.(`[thunder] 拉起任务失败：${error?.code ?? "unknown"}`);
       failed.push({
         displayName: candidate.displayName,
-        infoHash: candidate.infoHash,
+        id: candidate.id,
+        kind: candidate.kind,
         code: error?.code ?? "LAUNCH_FAILED",
         error: "启动迅雷失败，请确认迅雷仍然安装在这台电脑上。",
       });

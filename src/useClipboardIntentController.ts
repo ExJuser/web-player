@@ -4,7 +4,7 @@ import type { AvidCheckEntry, AvidCheckFoundEntry, AvidCheckResult } from "./avi
 import type { ClipboardIntentAnalysis } from "./clipboardIntentCore.mjs";
 import { clipboardPathFileName } from "./clipboardIntentCore.mjs";
 import { readClipboardText } from "./clipboardText";
-import { requestLaunchThunderMagnets, type ThunderMagnetDuplicate } from "./thunderMagnetClient";
+import { requestLaunchThunderLinks, type ThunderLinkDuplicate } from "./thunderLinkClient";
 
 type ClipboardMessageTone = "info" | "warning" | "error" | "progress";
 
@@ -29,23 +29,23 @@ type ClipboardIntentControllerOptions = {
   openFullAvidResult: (result: AvidCheckResult, draft: string) => void;
   openAvidManual: (text?: string) => void;
   copyMissingAvids: (missing: readonly AvidCheckEntry[]) => Promise<void>;
-  openMagnetSelection: (candidates: ClipboardIntentAnalysis["magnets"]) => void;
-  openMagnetManual: (text?: string) => void;
+  openDownloadSelection: (candidates: ClipboardIntentAnalysis["downloads"]) => void;
+  openDownloadManual: (text?: string) => void;
   openInternalRoute: (hashRoute: string) => void;
   isThunderDialogBusy: boolean;
   /**
    * 粘贴内容是否交给搜索框接管。
    *
    * 返回 false 时不 preventDefault，让浏览器按原生行为插入/替换选区；
-   * 只有多行原文、磁力、路径、URL、精确番号这类结构化粘贴才需要接管
+   * 只有多行原文、下载链接、路径、URL、精确番号这类结构化粘贴才需要接管
    * （多行尤其重要：input 会把换行折叠成一行）。
    */
   shouldTakeOverPaste?: (text: string) => boolean;
 };
 
-type MagnetLaunchState = {
+type DownloadLaunchState = {
   links: string[];
-  duplicates: ThunderMagnetDuplicate[];
+  duplicates: ThunderLinkDuplicate[];
   error: string;
 };
 
@@ -56,7 +56,7 @@ export type ClipboardIntentController = {
   hint: string;
   isReading: boolean;
   isLaunching: boolean;
-  magnetState: MagnetLaunchState | null;
+  downloadState: DownloadLaunchState | null;
   isBusy: boolean;
   readFromClipboard: () => Promise<void>;
   handlePasteText: (text: string) => "handled" | void;
@@ -69,12 +69,12 @@ export type ClipboardIntentController = {
   openAvidVideo: (videoId: string) => void;
   copyMissingAvids: () => Promise<void>;
   editAvidText: () => void;
-  launchMagnetLinks: (links: string[]) => Promise<void>;
-  retryMagnetWithDuplicates: () => Promise<void>;
+  launchDownloadLinks: (links: string[]) => Promise<void>;
+  retryWithDuplicates: () => Promise<void>;
   openDuplicateVideo: () => void;
-  cancelMagnetWarning: () => void;
-  openMagnetSelection: () => void;
-  editMagnetText: () => void;
+  cancelDuplicateWarning: () => void;
+  openDownloadSelection: () => void;
+  editDownloadText: () => void;
   clearSearch: () => void;
   openPathVideo: () => void;
   revealPath: () => Promise<void>;
@@ -87,7 +87,7 @@ export type ClipboardIntentController = {
   clearHint: () => void;
 };
 
-function describeDuplicates(duplicates: ThunderMagnetDuplicate[], isPrivacyMode: boolean) {
+function describeDuplicates(duplicates: ThunderLinkDuplicate[], isPrivacyMode: boolean) {
   if (isPrivacyMode) return "库里疑似已有同名影片，已停在拉起迅雷前等你确认。";
   const avids = Array.from(new Set(duplicates.map((item) => item.avid).filter(Boolean)));
   const avidText = avids.length ? `（${avids.slice(0, 3).join("、")}${avids.length > 3 ? " 等" : ""}）` : "";
@@ -103,7 +103,7 @@ function describeDuplicates(duplicates: ThunderMagnetDuplicate[], isPrivacyMode:
  * - 把识别结果变成可执行动作（打开影片、拉起迅雷、定位路径、开网址）；
  * - 管理内联面板的 busy / duplicate / active 状态。
  *
- * 多条磁力与完整番号清单仍复用现有弹窗：它们需要勾选/逐条确认，
+ * 多条下载链接与完整番号清单仍复用现有弹窗：它们需要勾选/逐条确认，
  * 在搜索浮层里堆两套选择 UI 只会让状态更难收口。
  */
 export function useClipboardIntentController({
@@ -119,8 +119,8 @@ export function useClipboardIntentController({
   openFullAvidResult,
   openAvidManual,
   copyMissingAvids,
-  openMagnetSelection,
-  openMagnetManual,
+  openDownloadSelection,
+  openDownloadManual,
   openInternalRoute,
   isThunderDialogBusy,
   shouldTakeOverPaste,
@@ -128,7 +128,7 @@ export function useClipboardIntentController({
   const [hint, setHint] = useState("");
   const [isReading, setIsReading] = useState(false);
   const [isLaunching, setIsLaunching] = useState(false);
-  const [magnetState, setMagnetState] = useState<MagnetLaunchState | null>(null);
+  const [downloadState, setDownloadState] = useState<DownloadLaunchState | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const readingRef = useRef(false);
   const launchingRef = useRef(false);
@@ -142,7 +142,7 @@ export function useClipboardIntentController({
 
   // 新的粘贴/新的文本必须清掉上一轮的查重结论、错误和活动项，避免把旧链接的确认带到新内容上。
   useEffect(() => {
-    setMagnetState(null);
+    setDownloadState(null);
     setHint("");
     setActiveIndex(0);
   }, [analysis.text]);
@@ -211,14 +211,14 @@ export function useClipboardIntentController({
   }, [applyText, setKeywordMode, setRawText, shouldTakeOverPaste]);
 
   const handlePasteImage = useCallback(() => {
-    setHint("剪贴板里是图片；当前入口只识别文本（番号、磁力、路径或网址）。");
+    setHint("剪贴板里是图片；当前入口只识别文本（番号、磁力/ed2k 链接、路径或网址）。");
   }, []);
 
-  const launchMagnetLinks = useCallback(async (links: string[]) => {
+  const launchDownloadLinks = useCallback(async (links: string[]) => {
     if (launchingRef.current || isThunderDialogBusy) return;
     const normalized = Array.from(new Set(links.filter(Boolean)));
     if (!normalized.length) {
-      setHint("没有可用的磁力链接。");
+      setHint("没有可用的下载链接。");
       return;
     }
     launchingRef.current = true;
@@ -226,9 +226,9 @@ export function useClipboardIntentController({
     setHint("");
     setMessage("正在拉起迅雷…", "progress");
     try {
-      const result = await requestLaunchThunderMagnets(normalized);
+      const result = await requestLaunchThunderLinks(normalized);
       if (result.kind === "duplicates") {
-        setMagnetState({ links: normalized, duplicates: result.duplicates, error: "" });
+        setDownloadState({ links: normalized, duplicates: result.duplicates, error: "" });
         setMessage(describeDuplicates(result.duplicates, isPrivacyMode), "warning");
         return;
       }
@@ -236,22 +236,22 @@ export function useClipboardIntentController({
       const failed = result.summary.failed ?? [];
       if (!launched.length && failed.length) {
         const reason = failed[0]?.error || "迅雷没有接受这个任务。";
-        setMagnetState({ links: normalized, duplicates: [], error: reason });
+        setDownloadState({ links: normalized, duplicates: [], error: reason });
         setMessage(reason, "error");
         return;
       }
-      setMagnetState(null);
+      setDownloadState(null);
       clearSearch();
       if (failed.length) {
         setMessage(`已交给迅雷 ${launched.length} 个，${failed.length} 个失败：${failed[0]?.error ?? "未知原因"}`, "warning");
       } else if (launched.length === 1) {
-        setMessage(isPrivacyMode ? "已交给迅雷下载。" : `已交给迅雷下载：${launched[0]?.displayName || "磁力任务"}`);
+        setMessage(isPrivacyMode ? "已交给迅雷下载。" : `已交给迅雷下载：${launched[0]?.displayName || "下载任务"}`);
       } else {
-        setMessage(`已把 ${launched.length} 个磁力链接交给迅雷下载。`);
+        setMessage(`已把 ${launched.length} 个下载链接交给迅雷下载。`);
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : "拉起迅雷失败。";
-      setMagnetState({ links: normalized, duplicates: [], error: reason });
+      setDownloadState({ links: normalized, duplicates: [], error: reason });
       setMessage(reason, "error");
     } finally {
       launchingRef.current = false;
@@ -259,8 +259,8 @@ export function useClipboardIntentController({
     }
   }, [clearSearch, isPrivacyMode, isThunderDialogBusy, setMessage]);
 
-  const retryMagnetWithDuplicates = useCallback(async () => {
-    const links = magnetState?.links ?? [];
+  const retryWithDuplicates = useCallback(async () => {
+    const links = downloadState?.links ?? [];
     if (!links.length) return;
     // 用户已经看过警告并明确点“仍然下载”：只对这一组链接放行。
     if (launchingRef.current) return;
@@ -268,9 +268,9 @@ export function useClipboardIntentController({
     setIsLaunching(true);
     setMessage("正在拉起迅雷…", "progress");
     try {
-      const result = await requestLaunchThunderMagnets(links, { allowDuplicates: true });
+      const result = await requestLaunchThunderLinks(links, { allowDuplicates: true });
       if (result.kind === "duplicates") {
-        setMagnetState({ links, duplicates: result.duplicates, error: "" });
+        setDownloadState({ links, duplicates: result.duplicates, error: "" });
         setMessage(describeDuplicates(result.duplicates, isPrivacyMode), "warning");
         return;
       }
@@ -278,41 +278,41 @@ export function useClipboardIntentController({
       const failed = result.summary.failed ?? [];
       if (!launched.length && failed.length) {
         const reason = failed[0]?.error || "迅雷没有接受这个任务。";
-        setMagnetState({ links, duplicates: [], error: reason });
+        setDownloadState({ links, duplicates: [], error: reason });
         setMessage(reason, "error");
         return;
       }
-      setMagnetState(null);
+      setDownloadState(null);
       clearSearch();
-      setMessage(isPrivacyMode ? "已交给迅雷下载。" : `已交给迅雷下载：${launched[0]?.displayName || "磁力任务"}`, failed.length ? "warning" : "info");
+      setMessage(isPrivacyMode ? "已交给迅雷下载。" : `已交给迅雷下载：${launched[0]?.displayName || "下载任务"}`, failed.length ? "warning" : "info");
     } catch (error) {
       const reason = error instanceof Error ? error.message : "拉起迅雷失败。";
-      setMagnetState({ links, duplicates: [], error: reason });
+      setDownloadState({ links, duplicates: [], error: reason });
       setMessage(reason, "error");
     } finally {
       launchingRef.current = false;
       setIsLaunching(false);
     }
-  }, [clearSearch, isPrivacyMode, magnetState?.links, setMessage]);
+  }, [clearSearch, isPrivacyMode, downloadState?.links, setMessage]);
 
   const openDuplicateVideo = useCallback(() => {
-    const videoId = magnetState?.duplicates[0]?.libraryMatch.videos[0]?.videoId;
+    const videoId = downloadState?.duplicates[0]?.libraryMatch.videos[0]?.videoId;
     if (videoId) openVideo(videoId);
-  }, [magnetState?.duplicates, openVideo]);
+  }, [downloadState?.duplicates, openVideo]);
 
-  const openMagnetSelectionPanel = useCallback(() => {
-    if (analysis.magnets.length > 1) {
-      openMagnetSelection(analysis.magnets);
+  const openDownloadSelectionPanel = useCallback(() => {
+    if (analysis.downloads.length > 1) {
+      openDownloadSelection(analysis.downloads);
       return;
     }
-    if (analysis.magnets.length === 1) {
-      void launchMagnetLinks([analysis.magnets[0].magnetUrl]);
+    if (analysis.downloads.length === 1) {
+      void launchDownloadLinks([analysis.downloads[0].url]);
     }
-  }, [analysis.magnets, launchMagnetLinks, openMagnetSelection]);
+  }, [analysis.downloads, launchDownloadLinks, openDownloadSelection]);
 
-  const editMagnetText = useCallback(() => {
-    openMagnetManual(analysis.text);
-  }, [analysis.text, openMagnetManual]);
+  const editDownloadText = useCallback(() => {
+    openDownloadManual(analysis.text);
+  }, [analysis.text, openDownloadManual]);
 
   const moveActive = useCallback((delta: number) => {
     const limit = Math.min(avidItems.length, clipboardIntentVisibleAvidRows);
@@ -435,12 +435,12 @@ export function useClipboardIntentController({
   const runPrimaryAction = useCallback(() => {
     if (isLaunching || isReading || isThunderDialogBusy) return;
     switch (analysis.primaryKind) {
-      case "magnet":
-        if (magnetState?.duplicates.length) {
+      case "download":
+        if (downloadState?.duplicates.length) {
           setHint("库里疑似已有同名影片；要下载请点「仍然下载」。");
           return;
         }
-        openMagnetSelectionPanel();
+        openDownloadSelectionPanel();
         return;
       case "avid":
         activateActive();
@@ -464,8 +464,8 @@ export function useClipboardIntentController({
     isLaunching,
     isReading,
     isThunderDialogBusy,
-    magnetState?.duplicates.length,
-    openMagnetSelectionPanel,
+    downloadState?.duplicates.length,
+    openDownloadSelectionPanel,
     openPathVideo,
     openUrl,
     revealPath,
@@ -478,7 +478,7 @@ export function useClipboardIntentController({
     hint,
     isReading,
     isLaunching,
-    magnetState,
+    downloadState,
     isBusy: isReading || isLaunching || isThunderDialogBusy,
     readFromClipboard,
     handlePasteText,
@@ -491,12 +491,12 @@ export function useClipboardIntentController({
     openAvidVideo,
     copyMissingAvids: copyMissing,
     editAvidText,
-    launchMagnetLinks,
-    retryMagnetWithDuplicates,
+    launchDownloadLinks,
+    retryWithDuplicates,
     openDuplicateVideo,
-    cancelMagnetWarning: () => setMagnetState(null),
-    openMagnetSelection: openMagnetSelectionPanel,
-    editMagnetText,
+    cancelDuplicateWarning: () => setDownloadState(null),
+    openDownloadSelection: openDownloadSelectionPanel,
+    editDownloadText,
     clearSearch,
     openPathVideo,
     revealPath,

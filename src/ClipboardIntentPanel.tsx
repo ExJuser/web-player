@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ClipboardCheck,
   Copy,
+  Download,
   ExternalLink,
   FileText,
   FolderOpen,
@@ -12,7 +13,7 @@ import {
 } from "lucide-react";
 
 import { clipboardIntentVisibleAvidRows, type ClipboardIntentController } from "./useClipboardIntentController";
-import { describeThunderMagnetDuplicate } from "./thunderMagnetDuplicateNotice";
+import { describeThunderLinkDuplicate } from "./thunderLinkDuplicateNotice";
 import { formatFileSize, formatTime } from "./playerFormatUtils";
 
 type ClipboardIntentPanelProps = {
@@ -25,7 +26,7 @@ type ClipboardIntentPanelProps = {
 };
 
 const kindLabels: Record<string, string> = {
-  magnet: "磁力链接",
+  download: "下载链接",
   avid: "番号",
   path: "文件路径",
   url: "网页链接",
@@ -38,33 +39,46 @@ function rootLabel(rootId: string | undefined, labels: Record<string, string>) {
   return labels[rootId] || rootId;
 }
 
-function MagnetPanel({ controller, isPrivacyMode }: { controller: ClipboardIntentController; isPrivacyMode: boolean }) {
-  const { analysis, magnetState } = controller;
-  const count = analysis.magnets.length;
-  const first = analysis.magnets[0];
-  const hasDuplicates = Boolean(magnetState?.duplicates.length);
+function linkKindLabel(kind: string) {
+  return kind === "ed2k" ? "ed2k" : "磁力";
+}
+
+function LinkKindIcon({ kind, size }: { kind: string; size: number }) {
+  return kind === "ed2k"
+    ? <Download size={size} aria-hidden="true" />
+    : <Magnet size={size} aria-hidden="true" />;
+}
+
+function DownloadPanel({ controller, isPrivacyMode }: { controller: ClipboardIntentController; isPrivacyMode: boolean }) {
+  const { analysis, downloadState } = controller;
+  const count = analysis.downloads.length;
+  const first = analysis.downloads[0];
+  const hasDuplicates = Boolean(downloadState?.duplicates.length);
 
   if (count > 1) {
     return (
       <div className="clipboard-intent-body">
-        <ul className="clipboard-intent-magnet-list">
-          {analysis.magnets.slice(0, 4).map((magnet) => (
-            <li key={magnet.infoHash}>
-              <Magnet size={15} aria-hidden="true" />
+        <ul className="clipboard-intent-download-list">
+          {analysis.downloads.slice(0, 4).map((link) => (
+            <li key={`${link.kind}:${link.id}`}>
+              <LinkKindIcon kind={link.kind} size={15} />
               <span>
-                <strong>{isPrivacyMode ? "已隐藏磁力任务名（隐私模式）" : magnet.displayName || "未命名磁力任务"}</strong>
-                <code>{magnet.infoHash}</code>
+                <strong>
+                  {`${linkKindLabel(link.kind)} · `}
+                  {isPrivacyMode ? "已隐藏下载任务名（隐私模式）" : link.displayName || "未命名下载任务"}
+                </strong>
+                <code>{link.id}</code>
               </span>
             </li>
           ))}
           {count > 4 ? <li className="clipboard-intent-muted">还有 {count - 4} 条</li> : null}
         </ul>
         <div className="clipboard-intent-actions">
-          <button className="primary-button" type="button" onClick={controller.openMagnetSelection} disabled={controller.isBusy}>
-            <Magnet size={16} />
+          <button className="primary-button" type="button" onClick={controller.openDownloadSelection} disabled={controller.isBusy}>
+            <Download size={16} />
             {`选择要下载的任务（${count}）`}
           </button>
-          <button className="secondary-button" type="button" onClick={controller.editMagnetText}>
+          <button className="secondary-button" type="button" onClick={controller.editDownloadText}>
             编辑原文
           </button>
         </div>
@@ -76,11 +90,14 @@ function MagnetPanel({ controller, isPrivacyMode }: { controller: ClipboardInten
 
   return (
     <div className="clipboard-intent-body">
-      <div className="clipboard-intent-magnet-card">
-        <Magnet size={18} aria-hidden="true" />
+      <div className="clipboard-intent-download-card">
+        <LinkKindIcon kind={first.kind} size={18} />
         <span>
-          <strong>{isPrivacyMode ? "已隐藏磁力任务名（隐私模式）" : first.displayName || "未命名磁力任务"}</strong>
-          <code>{first.infoHash}</code>
+          <strong>
+            {`${linkKindLabel(first.kind)} · `}
+            {isPrivacyMode ? "已隐藏下载任务名（隐私模式）" : first.displayName || "未命名下载任务"}
+          </strong>
+          <code>{first.id}</code>
         </span>
       </div>
 
@@ -91,59 +108,59 @@ function MagnetPanel({ controller, isPrivacyMode }: { controller: ClipboardInten
             <strong>库里疑似已有同名影片</strong>
           </div>
           <ul>
-            {magnetState?.duplicates.map((duplicate) => (
-              <li key={duplicate.infoHash}>
-                <span>{isPrivacyMode ? "已隐藏磁力任务名（隐私模式）" : duplicate.displayName || "未命名磁力任务"}</span>
+            {downloadState?.duplicates.map((duplicate) => (
+              <li key={`${duplicate.kind}:${duplicate.id}`}>
+                <span>{isPrivacyMode ? "已隐藏下载任务名（隐私模式）" : duplicate.displayName || "未命名下载任务"}</span>
                 {isPrivacyMode ? null : (
-                  <small>{describeThunderMagnetDuplicate(duplicate, formatFileSize, formatTime)}</small>
+                  <small>{describeThunderLinkDuplicate(duplicate, formatFileSize, formatTime)}</small>
                 )}
               </li>
             ))}
           </ul>
           <p>继续会把它们再下一遍。确认后才会拉起迅雷。</p>
           <div className="clipboard-intent-actions">
-            {magnetState?.duplicates[0]?.libraryMatch.videos[0]?.videoId ? (
+            {downloadState?.duplicates[0]?.libraryMatch.videos[0]?.videoId ? (
               <button className="secondary-button" type="button" onClick={controller.openDuplicateVideo}>
                 <Play size={15} />
                 打开已有影片
               </button>
             ) : null}
-            <button className="primary-button" type="button" onClick={() => void controller.retryMagnetWithDuplicates()} disabled={controller.isBusy}>
+            <button className="primary-button" type="button" onClick={() => void controller.retryWithDuplicates()} disabled={controller.isBusy}>
               仍然下载
             </button>
-            <button className="secondary-button" type="button" onClick={controller.cancelMagnetWarning} disabled={controller.isBusy}>
+            <button className="secondary-button" type="button" onClick={controller.cancelDuplicateWarning} disabled={controller.isBusy}>
               取消
             </button>
           </div>
         </div>
       ) : null}
 
-      {magnetState?.error ? (
+      {downloadState?.error ? (
         <div className="clipboard-intent-error" role="alert">
-          <span>{magnetState.error}</span>
+          <span>{downloadState.error}</span>
           <div className="clipboard-intent-actions">
             <button
               className="secondary-button"
               type="button"
-              onClick={() => void controller.launchMagnetLinks(magnetState.links)}
+              onClick={() => void controller.launchDownloadLinks(downloadState.links)}
               disabled={controller.isBusy}
             >
               重试
             </button>
-            <button className="secondary-button" type="button" onClick={controller.editMagnetText}>
+            <button className="secondary-button" type="button" onClick={controller.editDownloadText}>
               手动粘贴
             </button>
           </div>
         </div>
       ) : null}
 
-      {!hasDuplicates && !magnetState?.error ? (
+      {!hasDuplicates && !downloadState?.error ? (
         <div className="clipboard-intent-actions">
-          <button className="primary-button" type="button" onClick={() => void controller.launchMagnetLinks([first.magnetUrl])} disabled={controller.isBusy}>
-            <Magnet size={16} />
+          <button className="primary-button" type="button" onClick={() => void controller.launchDownloadLinks([first.url])} disabled={controller.isBusy}>
+            <Download size={16} />
             {controller.isLaunching ? "正在拉起迅雷…" : "交给迅雷"}
           </button>
-          <button className="secondary-button" type="button" onClick={controller.editMagnetText}>
+          <button className="secondary-button" type="button" onClick={controller.editDownloadText}>
             编辑原文
           </button>
         </div>
@@ -352,8 +369,8 @@ export function ClipboardIntentPanel({ controller, mediaRootLabels, isPrivacyMod
   if (analysis.primaryKind === "empty" || analysis.primaryKind === "keyword") return null;
 
   const label = kindLabels[analysis.primaryKind] || "内容";
-  const summary = analysis.primaryKind === "magnet"
-    ? `${analysis.magnets.length} 条`
+  const summary = analysis.primaryKind === "download"
+    ? `${analysis.downloads.length} 条`
     // 番号的“已在库 / 缺失”由下面的 stats 行展示（还带未识别与重复数），
     // header 再写一份就是同一屏重复两次。
     : analysis.primaryKind === "avid"
@@ -368,7 +385,7 @@ export function ClipboardIntentPanel({ controller, mediaRootLabels, isPrivacyMod
     <section className="clipboard-intent" aria-label="剪贴板识别结果">
       <div className="clipboard-intent-head">
         <span className={`clipboard-intent-badge is-${analysis.primaryKind}`}>
-          {analysis.primaryKind === "magnet" ? <Magnet size={15} /> : null}
+          {analysis.primaryKind === "download" ? <Download size={15} /> : null}
           {analysis.primaryKind === "avid" ? <ClipboardCheck size={15} /> : null}
           {analysis.primaryKind === "path" ? <FolderOpen size={15} /> : null}
           {analysis.primaryKind === "url" ? <Link size={15} /> : null}
@@ -383,7 +400,7 @@ export function ClipboardIntentPanel({ controller, mediaRootLabels, isPrivacyMod
 
       {analysis.isTruncated ? <p className="clipboard-intent-muted">{analysis.warnings[0]}</p> : null}
 
-      {analysis.primaryKind === "magnet" ? <MagnetPanel controller={controller} isPrivacyMode={isPrivacyMode} /> : null}
+      {analysis.primaryKind === "download" ? <DownloadPanel controller={controller} isPrivacyMode={isPrivacyMode} /> : null}
       {analysis.primaryKind === "avid" ? (
         <AvidPanel
           controller={controller}
@@ -396,7 +413,7 @@ export function ClipboardIntentPanel({ controller, mediaRootLabels, isPrivacyMod
       {analysis.primaryKind === "url" ? <UrlPanel controller={controller} /> : null}
       {analysis.primaryKind === "unsupported" ? <UnsupportedPanel controller={controller} /> : null}
 
-      {analysis.primaryKind === "magnet" && analysis.warnings.length ? (
+      {analysis.primaryKind === "download" && analysis.warnings.length ? (
         <p className="clipboard-intent-muted">{analysis.warnings[0]}</p>
       ) : null}
 

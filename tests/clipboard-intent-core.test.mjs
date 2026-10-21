@@ -35,45 +35,46 @@ const mediaRoots = [
 test("空内容识别为 empty", () => {
   const result = analyzeClipboardInput({ text: "   \n " });
   assert.equal(result.primaryKind, "empty");
-  assert.equal(result.magnets.length, 0);
+  assert.equal(result.downloads.length, 0);
 });
 
-test("单条磁力链接作为主意图，并带上任务名与 hash", () => {
+test("单条磁力链接作为下载意图，并带上任务名与 hash", () => {
   const result = analyzeClipboardInput({ text: magnetA });
-  assert.equal(result.primaryKind, "magnet");
-  assert.equal(result.magnets.length, 1);
-  assert.equal(result.magnets[0].displayName, "ABP-123.mp4");
-  assert.equal(result.magnets[0].source, "magnet");
+  assert.equal(result.primaryKind, "download");
+  assert.equal(result.downloads.length, 1);
+  assert.equal(result.downloads[0].displayName, "ABP-123.mp4");
+  assert.equal(result.downloads[0].source, "magnet");
+  assert.equal(result.downloads[0].kind, "magnet");
 });
 
 test("多条磁力按 infoHash 去重", () => {
   const result = analyzeClipboardInput({
     text: `${magnetA}\n${magnetA}&tr=udp%3A%2F%2Ftracker.example\n${magnetB}`,
   });
-  assert.equal(result.primaryKind, "magnet");
-  assert.equal(result.magnets.length, 2);
+  assert.equal(result.primaryKind, "download");
+  assert.equal(result.downloads.length, 2);
 });
 
 test("thunder:// 解码成磁力，和直接粘贴磁力走同一意图", () => {
   const result = analyzeClipboardInput({ text: thunderFor(magnetA) });
-  assert.equal(result.primaryKind, "magnet");
-  assert.equal(result.magnets.length, 1);
-  assert.equal(result.magnets[0].source, "thunder");
-  assert.equal(result.magnets[0].displayName, "ABP-123.mp4");
+  assert.equal(result.primaryKind, "download");
+  assert.equal(result.downloads.length, 1);
+  assert.equal(result.downloads[0].source, "thunder");
+  assert.equal(result.downloads[0].displayName, "ABP-123.mp4");
 });
 
 test("thunder:// 支持 URL-safe base64 与缺失 padding", () => {
   const standard = Buffer.from(`AA${magnetA}ZZ`, "utf8").toString("base64");
   const urlSafe = standard.replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
   const result = analyzeClipboardInput({ text: `thunder://${urlSafe}` });
-  assert.equal(result.primaryKind, "magnet");
-  assert.equal(result.magnets[0].infoHash, "0e211bd77975063677b872a89755dd98b793ae3d");
+  assert.equal(result.primaryKind, "download");
+  assert.equal(result.downloads[0].id, "0e211bd77975063677b872a89755dd98b793ae3d");
 });
 
-test("thunder:// 里不是磁力时不下载，给出明确原因", () => {
+test("thunder:// 里不是下载地址时不下载，给出明确原因", () => {
   const result = analyzeClipboardInput({ text: thunderFor("https://example.com/file.mp4") });
   assert.equal(result.primaryKind, "unsupported");
-  assert.match(result.unsupportedReason ?? "", /不是磁力/);
+  assert.match(result.unsupportedReason ?? "", /不是磁力或 ed2k/);
 });
 
 test("无效 thunder:// 不静默当成关键词", () => {
@@ -81,10 +82,15 @@ test("无效 thunder:// 不静默当成关键词", () => {
   assert.equal(result.primaryKind, "unsupported");
 });
 
-test("ed2k 链接明确提示暂不支持", () => {
-  const result = analyzeClipboardInput({ text: "ed2k://|file|ABP-123.mp4|123456|HASH|/" });
-  assert.equal(result.primaryKind, "unsupported");
-  assert.match(result.unsupportedReason ?? "", /ed2k/);
+test("ed2k 链接识别为下载意图，带上文件名、体积与哈希", () => {
+  const ed2k = "ed2k://|file|www.98T.la@300MIUM-1457_restored.mp4|5080043638|5285C12B24139BCB89B45FF3ACC46AFF|/";
+  const result = analyzeClipboardInput({ text: ed2k });
+  assert.equal(result.primaryKind, "download");
+  assert.equal(result.downloads.length, 1);
+  assert.equal(result.downloads[0].kind, "ed2k");
+  assert.equal(result.downloads[0].displayName, "www.98T.la@300MIUM-1457_restored.mp4");
+  assert.equal(result.downloads[0].sizeBytes, 5080043638);
+  assert.equal(result.downloads[0].id, "5285c12b24139bcb89b45ff3acc46aff");
 });
 
 test("纯番号列表直接进入番号核对，并命中库内影片", () => {

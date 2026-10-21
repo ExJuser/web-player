@@ -8,14 +8,11 @@ import type {
   AvidCheckResult,
   AvidCheckVideo,
 } from "./avidCheckCore.mjs";
-import type { ThunderMagnetCandidate } from "./thunderMagnetCore.mjs";
+import type { ThunderLinkCandidate } from "./thunderLinkCore.mjs";
 
-export type ClipboardIntentKind = "empty" | "magnet" | "avid" | "path" | "url" | "keyword" | "unsupported";
+export type ClipboardIntentKind = "empty" | "download" | "avid" | "path" | "url" | "keyword" | "unsupported";
 
-export type ClipboardMagnet = ThunderMagnetCandidate & {
-  /** 来自原始磁力链接，还是由 `thunder://` 解码得到。 */
-  source: "magnet" | "thunder";
-};
+export type ClipboardDownloadLink = ThunderLinkCandidate;
 
 export type ClipboardAvidIntent = AvidCheckResult & {
   /** `exact`：整段就是番号/番号列表；`partial`：标题里夹了番号。 */
@@ -60,11 +57,11 @@ export type ClipboardIntentAnalysis = {
   trimmed: string;
   isTruncated: boolean;
   primaryKind: ClipboardIntentKind;
-  magnets: ClipboardMagnet[];
+  /** 磁力 / ed2k / thunder:// 解出的下载任务，统一成同一形状。 */
+  downloads: ClipboardDownloadLink[];
   avid: ClipboardAvidIntent | null;
   path: ClipboardPathIntent | null;
   url: ClipboardUrlIntent | null;
-  ed2k: string | null;
   unsupportedReason: string | null;
   secondary: ClipboardSecondaryIntent | null;
   warnings: string[];

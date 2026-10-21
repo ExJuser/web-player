@@ -584,10 +584,10 @@ type UseMediaDownloadMonitorArgs = {
 
 ### 13.1 判定位置与数据来源
 
-- 判定放在服务端 `POST /api/thunder/magnet/open` 内、**调用 `openThunderMagnets` 之前**：
+- 判定放在服务端 `POST /api/thunder/links/open` 内、**调用 `openThunderLinks` 之前**：
   前端自己查一遍不能算闸门，别的客户端/脚本直接调接口时仍然会重复下载。
-- 磁力链接的 `dn` 就是任务名，`server/magnetLibraryDuplicateCheck.mjs` 用
-  `src/thunderMagnetCore.mjs` 的 `describeMagnetLink` 取 `dn`，再走与下载监测、
+- 磁力链接的 `dn`、ed2k 链接的文件名就是任务名，`server/thunderLinkDuplicateCheck.mjs` 用
+  `src/thunderLinkCore.mjs` 的 `describeThunderLink` 取展示名，再走与下载监测、
   播放列表完全相同的 `server/downloadLibraryMatch.mjs`（底层是 `src/videoAvidCore.mjs`）。
   番号优先，取不到番号时退回"归一后的同名文件"。
 - 索引来源是 `refreshLibraryVideoIndex()`（媒体库扫描缓存的 60 秒 TTL 缓存）。
@@ -596,8 +596,9 @@ type UseMediaDownloadMonitorArgs = {
 
 ### 13.2 命中后的交互
 
-- 服务端返回 `409` + `code: "LIBRARY_DUPLICATE"` + `duplicates`（每条含 `infoHash`、
-  `displayName`、番号 `avid`、以及完整的 `libraryMatch`），**不会启动迅雷**。
+- 服务端返回 `409` + `code: "LIBRARY_DUPLICATE"` + `duplicates`（每条含 `kind`、`id`、
+  `displayName`、`sizeBytes`、番号 `avid`、以及完整的 `libraryMatch`），**不会启动迅雷**。
+  ed2k 自带文件体积，`libraryMatch.sizeComparison` 是真实结论；磁力在拉起前拿不到体积，保持 `null`。
 - 界面把库内那份摆出来（文件名、体积、时长、所在媒体库），按钮从"拉起迅雷"变成
   "仍然拉起迅雷"；用户再点一次才带 `allowDuplicates: true` 放行。
 - 确认只对**同一组链接**有效（`duplicateWarningKey` 比较排序后的链接集合）：
@@ -615,6 +616,7 @@ type UseMediaDownloadMonitorArgs = {
 ### 13.4 验收标准
 
 - [ ] 库里已有 `ABP-123` 时，把同番号磁力链接交给迅雷会先弹提示，不启动迅雷。
+- [ ] 粘贴 `ed2k://|file|…|/` 也会被识别为下载链接，按 ed2k 协议关联交给迅雷并走同一套查重。
 - [ ] 在提示里再点"仍然拉起迅雷"后才真正启动迅雷；取消则什么都不发生。
 - [ ] 多选里部分重复时，"只下载另外 N 个"只拉起未命中的链接。
 - [ ] 改了勾选或粘贴内容后重新查重，不会沿用上一次的确认。
