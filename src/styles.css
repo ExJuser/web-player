@@ -1828,6 +1828,23 @@ button {
   display: none;
 }
 
+/* 画面在原生画中画里时不能对播放器整块 display:none：原生小窗里的元素仍挂在这棵树下，
+   浏览器有几率因为祖先不可见把播放判成"离开文档"并退出小窗。改成固定定位的 1px 盒子，
+   只把主窗口这一份藏起来，不影响小窗继续播，也不占首页布局。
+   定制小窗搬走的是同一个元素、已经不在主 document 里，仍可安全地用 display:none。 */
+.player-frame.home-hidden.native-pip-active {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  display: block;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* 全局提示条：固定浮层，不参与布局流。
    之前把它放进顶栏下方的信息轨里，出现/消失会把整页内容推下去再弹回来，侵入性太强；
    现在贴右下角浮在内容之上，既不位移页面，也不会覆盖视频画面（播放器视图本来就不渲染它）。 */

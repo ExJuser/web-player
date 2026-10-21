@@ -88,6 +88,7 @@ import { useMediaScanTaskController } from "./useMediaScanTaskController";
 import { resolvePlayerShortcutBlockReason } from "./playerShortcutGuard";
 import { shouldRunShortcutAction } from "./shortcutActionPolicy";
 import { resolveAppShellClassName } from "./appShellClassName";
+import { shouldKeepPictureInPictureInBackground, shouldPauseWhenLeavingPlayer } from "./backgroundPlaybackPlan";
 import { fetchThumbnailBlob } from "./videoThumbnail";
 import { startHighlightAnalysis, startMediaProcessingTask } from "./mediaProcessingTaskApi";
 import { fetchTranslatedSubtitle } from "./subtitleClient";
@@ -4845,12 +4846,20 @@ export default function App() {
   }, [castController.stop]);
 
   /**
-   * 回到播放器视图：画中画行、投屏行和命令面板的"返回播放器"共用这一条出口。
-   * 播放器画面在非播放视图只是被 CSS 隐藏、<video> 并没有卸载，所以回来就是同一路播放。
+   * 画面可以留在画中画里跨视图继续播的影片 id。
+   *
+   * 回首页 / 片库 / 探索时要保持非空：用户得边看边粘磁力、找下一部。
+   * 多路播放、隐私模式、挂机、投屏返回 null，由相应流程先收掉小窗。
    */
-  const openPlayerView = useCallback(() => {
-    if (currentVideo?.id) navigateToPlayerRoute(currentVideo.id);
-  }, [currentVideo?.id, navigateToPlayerRoute]);
+  const pictureInPictureVideoId = shouldKeepPictureInPictureInBackground({
+    hasCurrentVideo: Boolean(currentVideo),
+    isMultiViewOpen,
+    isPrivacyMode,
+    isIdleVisible,
+    isCasting: castController.isActive,
+  })
+    ? currentVideo?.id ?? null
+    : null;
 
   const { selectVideo } = useVideoSelectionController({
     autoSubtitleSelectionVideoIdRef,
@@ -5046,20 +5055,6 @@ export default function App() {
     ]);
     void saveVideoVersionRelation(nextGroup).catch(() => undefined);
   }, [highlightMontageResult, ladaRestorationResult, updateVideoVersionRelationGroups]);
-
-  const previousNavigationRouteRef = useRef<AppRoute>(appRoute);
-  useEffect(() => {
-    const previousRoute = previousNavigationRouteRef.current;
-    previousNavigationRouteRef.current = appRoute;
-    if (previousRoute.kind !== "player" || appRoute.kind === "player") return;
-    // 先停画面再落库：进度写入自带播放心跳，顺序反了会把"已经离开播放器"又续成"正在播放"，
-    // 刷片全库升级就会一直让路。
-    activeVideoElement()?.pause();
-    persistCurrentProgress();
-    cancelAutoNextPrompt();
-    resetHoldSpeedState();
-    showControls();
-  }, [appRoute, cancelAutoNextPrompt, persistCurrentProgress, resetHoldSpeedState, showControls]);
 
   useEffect(() => {
     if (appRoute.kind !== "player" || !hasInitialMediaLoadSettled) return;
@@ -8035,7 +8030,8 @@ export default function App() {
    * 注意 `requestWindow()` 必须吃用户手势，`toggle` 内部因此不包多余的 await。
    */
   const documentPictureInPicture = useDocumentPictureInPicture({
-    activeVideoId: currentVideo && !isNonPlayerViewVisible && !isMultiViewOpen ? currentVideo.id : null,
+    // 非播放视图也带着 id：画中画要跨首页 / 片库 / 探索继续演，用户才能边看边找下一部。
+    activeVideoId: pictureInPictureVideoId,
     getVideo: () => {
       // 控制器每次要画面时顺手把"当前元素"记下来：小窗打开后它就不在主窗口的 document 里了，
       // 主窗口这侧的播放动作统一走 `activeVideoElement()`，不依赖画面此刻挂在哪个文档上。
@@ -8068,7 +8064,10 @@ export default function App() {
     onHoldPlaybackRateChange: updateHoldPlaybackRate,
     onPrevious: () => playPreviousInCurrentContext(),
     onNext: () => playNextInCurrentContext(),
-    onReturnToPlayer: () => openPlayerView(),
+    // 只负责切路由；收窗与"不暂停"由 hook 的 returnToPlayer / 控制器自己保证。
+    onReturnToPlayer: () => {
+      if (currentVideo?.id) navigateToPlayerRoute(currentVideo.id);
+    },
     /**
      * 明确暂停播放。小窗被关掉时用来兑现"小窗一关就不再出声"：画面搬回主窗口的还是同一块
      * `<video>`，中途没有真正离开过 document，"离开文档自动暂停"这条浏览器行为指望不上，
@@ -8677,16 +8676,87 @@ export default function App() {
     if (videoRef.current) return lockLocalPlayback(videoRef.current);
   }, [isIdleVisible]);
 
-  // 播放器画面被卸载（回首页 / 多路播放）时传 null，把原生画中画状态复位，不留过期的 true。
-  const isNativePictureInPicture = usePictureInPictureState(
-    videoRef,
-    currentVideo && !isNonPlayerViewVisible && !isMultiViewOpen ? currentVideo.id : null,
-  );
+  // 非播放视图也带着 id：原生画中画与定制小窗一样，回首页后要继续播、后台任务行也要继续显示。
+  const isNativePictureInPicture = usePictureInPictureState(videoRef, pictureInPictureVideoId);
 
   // 定制小窗不是 `document.pictureInPictureElement`，只认后者会把"正在定制小窗里播"显示成没进画中画。
   const isPictureInPicture = isNativePictureInPicture || documentPictureInPicture.isWindowOpen;
   const isDocumentPictureInPictureOpen = documentPictureInPicture.isWindowOpen;
   const isDocumentPictureInPictureMinimized = isDocumentPictureInPictureOpen && documentPictureInPicture.isMinimized;
+
+  /**
+   * 路由切换的播放收尾。
+   *
+   * 离开播放器时：画中画还在演就不暂停（用户要回首页粘磁力 / 找下一部），否则维持"离开即暂停"。
+   * 回到播放器时：画面还在小窗里就先静默搬回主窗口，不能留下一个空的主播放器和盖在桌面上的小窗。
+   */
+  const previousNavigationRouteRef = useRef<AppRoute>(appRoute);
+  useEffect(() => {
+    const previousRoute = previousNavigationRouteRef.current;
+    previousNavigationRouteRef.current = appRoute;
+    if (previousRoute.kind === "player" && appRoute.kind !== "player") {
+      // 先停画面再落库：进度写入自带播放心跳，顺序反了会把"已经离开播放器"又续成"正在播放"，
+      // 刷片全库升级就会一直让路。画中画还在播是例外——那本来就是在播。
+      if (shouldPauseWhenLeavingPlayer({ isPictureInPictureActive: isPictureInPicture })) {
+        activeVideoElement()?.pause();
+      }
+      persistCurrentProgress();
+      cancelAutoNextPrompt();
+      resetHoldSpeedState();
+      showControls();
+      return;
+    }
+    if (previousRoute.kind !== "player" && appRoute.kind === "player") {
+      // 静默收窗：这是"画面换地方"，不是用户退出画中画，不能暂停、也不用提示。
+      if (documentPictureInPicture.isWindowOpen) {
+        documentPictureInPicture.close({ pause: false, notice: "" });
+      }
+      if (document.pictureInPictureElement) {
+        void document.exitPictureInPicture().catch(() => undefined);
+      }
+    }
+  }, [
+    appRoute,
+    cancelAutoNextPrompt,
+    documentPictureInPicture.close,
+    documentPictureInPicture.isWindowOpen,
+    isPictureInPicture,
+    persistCurrentProgress,
+    resetHoldSpeedState,
+    showControls,
+  ]);
+
+  const wasNativePictureInPictureRef = useRef(false);
+  useEffect(() => {
+    const wasNativePictureInPicture = wasNativePictureInPictureRef.current;
+    wasNativePictureInPictureRef.current = isNativePictureInPicture;
+    if (!wasNativePictureInPicture || isNativePictureInPicture) return;
+    // 原生小窗被浏览器关掉时只发 leave 事件，不会暂停元素。人不在播放器视图时画面本来就被
+    // CSS 藏起来了，若不补这一下，首页会留下一段看不见也停不掉的音频。
+    // 回到播放器时不算：那一路由路由 effect 先切视图，画面正在被看到。
+    if (isNonPlayerViewVisible) activeVideoElement()?.pause();
+  }, [isNativePictureInPicture, isNonPlayerViewVisible]);
+
+  /**
+   * 回到播放器视图：画中画行、投屏行和命令面板的"返回播放器"共用这一条出口。
+   * 画面还在小窗里时先把它搬回主窗口（不暂停），再切路由；否则主播放器会是一块空画面，
+   * 小窗还继续盖在桌面上。
+   */
+  const openPlayerView = useCallback(() => {
+    if (documentPictureInPicture.isWindowOpen) {
+      documentPictureInPicture.returnToPlayer();
+      return;
+    }
+    if (document.pictureInPictureElement) {
+      void document.exitPictureInPicture().catch(() => undefined);
+    }
+    if (currentVideo?.id) navigateToPlayerRoute(currentVideo.id);
+  }, [
+    currentVideo?.id,
+    documentPictureInPicture.isWindowOpen,
+    documentPictureInPicture.returnToPlayer,
+    navigateToPlayerRoute,
+  ]);
 
   // ——— 命令面板：把 80+ 个入口收敛成一份可检索的动作总线 ———
   // 清理任务的状态源不在页面组件里：离开 #/cleanup 后命令面板与后台任务卡片仍要能操作它。
@@ -9565,7 +9635,7 @@ export default function App() {
         ) : null}
 
         <div
-          className={`player-frame ${isMultiViewOpen ? "multi-view-active" : ""} ${isNonPlayerViewVisible ? "home-hidden" : ""} ${isFullscreen ? "fullscreen" : ""} ${areControlsVisible ? "" : "controls-hidden"}`}
+          className={`player-frame ${isMultiViewOpen ? "multi-view-active" : ""} ${isNonPlayerViewVisible ? "home-hidden" : ""} ${isNativePictureInPicture ? "native-pip-active" : ""} ${isFullscreen ? "fullscreen" : ""} ${areControlsVisible ? "" : "controls-hidden"}`}
           ref={playerRef}
           onMouseEnter={handlePlayerPointerMove}
           onMouseMove={handlePlayerPointerMove}

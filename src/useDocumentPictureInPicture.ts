@@ -7,7 +7,10 @@ export type DocumentPictureInPictureOptions = Omit<
   DocumentPipWindowControllerOptions,
   "onClose" | "onReturnToPlayer"
 > & {
-  /** 当前影片 id；为 null 表示播放器画面已经不在（回首页、多路播放、隐私模式）。 */
+  /**
+   * 当前影片 id；为 null 表示这种视图不允许后台播放（多路播放、隐私模式、挂机、投屏）。
+   * 回首页 / 片库 / 探索等非播放视图仍会带着 id：小窗要继续演，用户才能边看边找下一部。
+   */
   activeVideoId: string | null;
   /** 进入浏览器原生画中画（定制小窗不可用或失败时的回退）。 */
   requestNativePictureInPicture: () => void;
@@ -30,6 +33,16 @@ export type DocumentPictureInPictureOptions = Omit<
  */
 const documentWindowWatchIntervalMilliseconds = 1000;
 
+export type DocumentPictureInPictureCloseOptions = {
+  /**
+   * 关窗时是否暂停播放，缺省 true（用户主动退出画中画）。
+   * 从后台任务 / 命令面板"返回播放器"时传 false：画面只是搬回主窗口，不是离开播放。
+   */
+  pause?: boolean;
+  /** 本次收窗的提示文案；传空字符串表示静默（返回播放器时不需要额外回执）。 */
+  notice?: string;
+};
+
 export type DocumentPictureInPictureApi = {
   isWindowOpen: boolean;
   /** 定制小窗是否已收成置顶细条（画面隐藏、音频继续）。 */
@@ -42,8 +55,16 @@ export type DocumentPictureInPictureApi = {
   toggle: () => void;
   /** 最小化 / 还原定制小窗；没有小窗时是空操作。 */
   toggleMinimize: () => void;
-  /** 主窗口画面被卸载 / 开始投屏时收掉小窗。 */
-  close: () => void;
+  /**
+   * 收起小窗并把画面交给主窗口。
+   * 只用于"主窗口主动收"（投屏、多路播放、隐私模式），默认保持"关小窗即暂停"的口径。
+   */
+  close: (options?: DocumentPictureInPictureCloseOptions) => void;
+  /**
+   * 回到播放器：先切路由，再把小窗里的画面搬回主窗口。
+   * 与 `close` 的区别是不暂停、不提示——画面只是换了个地方继续播。
+   */
+  returnToPlayer: () => void;
 };
 
 /**
@@ -60,6 +81,14 @@ export function useDocumentPictureInPicture(
   const [isMinimized, setIsMinimized] = useState(false);
   const controllerRef = useRef<DocumentPipWindowController | null>(null);
   const isOpeningRef = useRef(false);
+  /**
+   * 这一次收窗是不是"把画面还回主窗口"。
+   * 只有后台任务 / 命令面板的"返回播放器"与路由回到播放器会把它置 true：
+   * 画面本来就在播，收窗不该顺手暂停，否则用户点"返回"会看到主播放器停住。
+   */
+  const skipPauseOnCloseRef = useRef(false);
+  /** 本次收窗要显示的提示；`null` 表示用默认的"已退出画中画"口径。 */
+  const closeNoticeRef = useRef<string | null>(null);
   /**
    * 用 ref 存一份最新的 options：控制器里的回调（按钮、快捷键）生命周期比 React 渲染长，
    * 直接闭包捕获会在切集、换主题之后继续调用旧状态，所以每次调用都从这里现取。
@@ -91,9 +120,14 @@ export function useDocumentPictureInPicture(
     return () => window.clearInterval(timer);
   }, [isWindowOpen]);
 
-  const close = useCallback(() => {
+  const close = useCallback((options: DocumentPictureInPictureCloseOptions = {}) => {
+    // 先记下这次收窗的意图：`teardown()` 会同步走 `onClose`，那边要据此决定是否暂停。
+    skipPauseOnCloseRef.current = options.pause === false;
+    closeNoticeRef.current = options.notice ?? null;
     const controller = controllerRef.current;
     if (!controller) {
+      skipPauseOnCloseRef.current = false;
+      closeNoticeRef.current = null;
       setIsWindowOpen(false);
       setIsMinimized(false);
       return;
@@ -103,6 +137,22 @@ export function useDocumentPictureInPicture(
     setIsMinimized(false);
     controller.teardown();
   }, []);
+
+  const returnToPlayer = useCallback(() => {
+    // 原生小窗由浏览器绘制，页面只能让它退出；退出小窗不会暂停画面。
+    if (document.pictureInPictureElement) {
+      void document.exitPictureInPicture().catch(() => undefined);
+    }
+    if (!controllerRef.current) {
+      optionsRef.current.onReturnToPlayer();
+      return;
+    }
+    // 先切到播放器，再把画面从定制小窗搬回去：用户看到的是同一路播放，不是一次重启。
+    skipPauseOnCloseRef.current = true;
+    closeNoticeRef.current = "";
+    optionsRef.current.onReturnToPlayer();
+    close({ pause: false, notice: "" });
+  }, [close]);
 
   const open = useCallback(async (): Promise<boolean> => {
     // 已经有窗口（或正在开）就直接算成功：调用方据此判断"定制小窗已经在了"，
@@ -133,6 +183,9 @@ export function useDocumentPictureInPicture(
       onPrevious: () => optionsRef.current.onPrevious(),
       onNext: () => optionsRef.current.onNext(),
       onReturnToPlayer: () => {
+        // 画面只是搬回主窗口，不能顺手暂停；也不弹"已退出画中画"。
+        skipPauseOnCloseRef.current = true;
+        closeNoticeRef.current = "";
         optionsRef.current.onReturnToPlayer();
         // 画面已经在主窗口看得见了，小窗留着只是重复一份。
         controllerRef.current?.close();
@@ -147,12 +200,17 @@ export function useDocumentPictureInPicture(
         setIsWindowOpen(false);
         setIsMinimized(false);
         // 关掉小窗后画面就回到主窗口了：按原生画中画同一口径暂停，不做"关了小窗还在后台出声"。
+        // 例外是"返回播放器"：那一次画面只是换地方继续演，不能暂停。
         const intent = resolvePictureInPictureCloseIntent({
           reason,
           isPlaying: optionsRef.current.getIsPlaying(),
         });
-        if (intent.shouldPause) optionsRef.current.onPause();
-        optionsRef.current.onNotice(intent.notice);
+        const shouldPause = skipPauseOnCloseRef.current ? false : intent.shouldPause;
+        const notice = closeNoticeRef.current ?? intent.notice;
+        skipPauseOnCloseRef.current = false;
+        closeNoticeRef.current = null;
+        if (shouldPause) optionsRef.current.onPause();
+        if (notice) optionsRef.current.onNotice(notice);
       },
     }).catch((error: unknown) => {
       // 开窗失败本身会走原生回退，但失败原因不能吞掉：`requestWindow` 调用方式写错
@@ -216,7 +274,8 @@ export function useDocumentPictureInPicture(
     else controller.minimize();
   }, []);
 
-  // 换片、回首页、多路播放、开始投屏：画面已经不在播放器里，小窗留着只会继续出声。
+  // 多路播放 / 隐私模式 / 挂机 / 开始投屏：这些视图不允许后台播放，必须收掉小窗。
+  // 回首页、片库、探索不在此列：用户要边看边找下一部，小窗留在桌面上继续演。
   useEffect(() => {
     if (!isWindowOpen || options.activeVideoId) return;
     close();
@@ -236,7 +295,7 @@ export function useDocumentPictureInPicture(
     controllerRef.current?.render(state);
   }, []);
 
-  return { close, isMinimized, isWindowOpen, render, syncTheme, toggle, toggleMinimize };
+  return { close, isMinimized, isWindowOpen, render, returnToPlayer, syncTheme, toggle, toggleMinimize };
 }
 
 /** 主窗口主题挂在 `<html data-theme>` 上；读不到时交给 CSS 的深色默认值。 */
