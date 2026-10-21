@@ -8747,10 +8747,12 @@ export default function App() {
       documentPictureInPicture.returnToPlayer();
       return;
     }
+    // 先切到播放器，再退原生小窗：路由 effect 会以"进入播放器"这一侧收尾，
+    // 避免 leave 事件先到、被当成在首页关掉小窗而补一次暂停。
+    if (currentVideo?.id) navigateToPlayerRoute(currentVideo.id);
     if (document.pictureInPictureElement) {
       void document.exitPictureInPicture().catch(() => undefined);
     }
-    if (currentVideo?.id) navigateToPlayerRoute(currentVideo.id);
   }, [
     currentVideo?.id,
     documentPictureInPicture.isWindowOpen,

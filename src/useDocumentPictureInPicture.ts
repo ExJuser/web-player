@@ -139,12 +139,14 @@ export function useDocumentPictureInPicture(
   }, []);
 
   const returnToPlayer = useCallback(() => {
-    // 原生小窗由浏览器绘制，页面只能让它退出；退出小窗不会暂停画面。
-    if (document.pictureInPictureElement) {
-      void document.exitPictureInPicture().catch(() => undefined);
-    }
     if (!controllerRef.current) {
+      // 先切到播放器再退原生小窗：反过来会让 leave 事件和路由更新抢在同一次渲染里，
+      // 后台"原生小窗关闭"的暂停兜底可能把这次返回误判成"在首页关掉了小窗"。
       optionsRef.current.onReturnToPlayer();
+      // 原生小窗由浏览器绘制，页面只能让它退出；退出小窗不会暂停画面。
+      if (document.pictureInPictureElement) {
+        void document.exitPictureInPicture().catch(() => undefined);
+      }
       return;
     }
     // 先切到播放器，再把画面从定制小窗搬回去：用户看到的是同一路播放，不是一次重启。
