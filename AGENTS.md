@@ -24,6 +24,7 @@
 - 壳文件（`scripts/devApiRuntime*.mjs`、`vite.config.ts`）仍走 vite 整机重启，这是有意的：壳没法热加载自己；改完它们要接受一次重启。
 - 同一个 `dataRoot` 的 `LocalDataSqliteStore` 在进程里只留一份（`resolveProcessLocalDataStore`）：sqlite 句柄不会因为对象被回收而关闭，每代新开一个就是泄漏，共享实例还免掉了换代后重跑建表与迁移。换代后 `server/*.mjs` 是另一份模块实例，这类登记表挂 `globalThis`。
 - 热加载状态用 `GET /api/dev/runtime-status` 查（仅回环地址）：当前代次、上一次换运行时的时间与耗时、正在等什么、上一次为什么失败。
+- `npm run dev` / `preview` 启动前必须先用 `scripts/devServerPortGuard.mjs` 探测 `127.0.0.1:<server.port>`：被别的程序占用就打印端口冲突（带占用者的 HTTP 状态码，例如 426）并退出，不要让它继续启动。Windows 上别的程序只绑 `127.0.0.1` 时 vite 仍能"成功"绑 `0.0.0.0`，于是它打印的 Local 链接会连到那个程序，"打开首页显示 Upgrade Required"就是这么来的；同理，判断端口占用只能 connect 试连，不能试绑（SO_REUSEADDR 下第二次 bind 也会成功，会误判成空闲）。
 
 ## UI 与浏览器交互
 
