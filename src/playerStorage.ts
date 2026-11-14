@@ -24,8 +24,6 @@ import type {
   SubtitleItem,
   VideoItem,
   VideoActorOverrideStore,
-  VideoEditSegment,
-  VideoEditSegmentStore,
   VideoHighlightSegment,
   VideoHighlightStore,
   VideoCommentStore,
@@ -372,43 +370,6 @@ export function parseVideoHighlights(source: unknown): VideoHighlightStore {
   return store;
 }
 
-export function parseVideoEditSegments(source: unknown): VideoEditSegmentStore {
-  if (!source || typeof source !== "object" || Array.isArray(source)) return {};
-
-  const store: VideoEditSegmentStore = {};
-  for (const [videoId, value] of Object.entries(source)) {
-    if (!videoId || !Array.isArray(value)) continue;
-    const segments = value.flatMap((item): VideoEditSegment[] => {
-      if (!item || typeof item !== "object" || Array.isArray(item)) return [];
-      const segment = item as Partial<VideoEditSegment>;
-      if (
-        typeof segment.id !== "string" ||
-        !segment.id.trim() ||
-        typeof segment.startTime !== "number" ||
-        typeof segment.endTime !== "number" ||
-        typeof segment.updatedAt !== "number" ||
-        !Number.isFinite(segment.startTime) ||
-        !Number.isFinite(segment.endTime) ||
-        !Number.isFinite(segment.updatedAt) ||
-        segment.startTime < 0 ||
-        segment.endTime <= segment.startTime
-      ) {
-        return [];
-      }
-      return [{
-        id: segment.id,
-        startTime: segment.startTime,
-        endTime: segment.endTime,
-        updatedAt: segment.updatedAt,
-      }];
-    });
-    if (segments.length) {
-      store[videoId] = segments.sort((a, b) => a.startTime - b.startTime || a.endTime - b.endTime);
-    }
-  }
-  return store;
-}
-
 export function parseTagMergeDecisions(source: unknown): TagMergeDecisionStore {
   if (!source || typeof source !== "object" || Array.isArray(source)) return {};
 
@@ -710,7 +671,6 @@ export function parsePlayerDataStore(raw: string): PlayerDataStore {
     videoStats?: unknown;
     watchActivity?: unknown;
     videoHighlights?: unknown;
-    videoEditSegments?: unknown;
     tagMergeDecisions?: unknown;
     embeddedSubtitles?: unknown;
     duplicateDetection?: unknown;
@@ -735,7 +695,6 @@ export function parsePlayerDataStore(raw: string): PlayerDataStore {
     videoStats: parseVideoStats(parsed?.videoStats),
     watchActivity: parseWatchActivity(parsed?.watchActivity),
     videoHighlights: parseVideoHighlights(parsed?.videoHighlights),
-    videoEditSegments: parseVideoEditSegments(parsed?.videoEditSegments),
     tagMergeDecisions: parseTagMergeDecisions(parsed?.tagMergeDecisions),
     embeddedSubtitles: parsePersistedEmbeddedSubtitles(parsed?.embeddedSubtitles),
     preferences: parsePlayerPreferences(parsed?.preferences),
@@ -762,7 +721,6 @@ export function createDefaultPlayerDataStore(metadata?: PlayerDataStore["metadat
     videoStats: {},
     watchActivity: {},
     videoHighlights: {},
-    videoEditSegments: {},
     tagMergeDecisions: {},
     embeddedSubtitles: [],
     preferences: defaultPlayerPreferences,
@@ -1098,7 +1056,6 @@ export async function loadGlobalPlayerDeferredData(): Promise<PlayerDeferredData
   const store = await loadPlayerDataStoreFromApi("global?view=deferred");
   return {
     videoHighlights: store.videoHighlights,
-    videoEditSegments: store.videoEditSegments,
     embeddedSubtitles: store.embeddedSubtitles,
     duplicateDetection: store.duplicateDetection,
   };
@@ -1168,7 +1125,6 @@ function createPersistedPlayerDataPayload(store: PlayerDataStore) {
     videoStats: parseVideoStats(store.videoStats),
     watchActivity: parseWatchActivity(store.watchActivity),
     videoHighlights: parseVideoHighlights(store.videoHighlights),
-    videoEditSegments: parseVideoEditSegments(store.videoEditSegments),
     tagMergeDecisions: parseTagMergeDecisions(store.tagMergeDecisions),
     embeddedSubtitles: parsePersistedEmbeddedSubtitles(store.embeddedSubtitles),
     preferences: getPersistedPlayerPreferences(store.preferences),
@@ -1556,18 +1512,6 @@ export async function savePlayerVideoHighlights(videoId: string, highlights: Vid
       Accept: "application/json",
     },
     body: JSON.stringify({ highlights }),
-  });
-  if (!response.ok) throw new Error(await readApiError(response));
-}
-
-export async function savePlayerVideoEditSegments(videoId: string, segments: VideoEditSegment[]) {
-  const response = await fetch(createApiUrl(`edit-segments/${encodeURIComponent(videoId)}`), {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({ segments }),
   });
   if (!response.ok) throw new Error(await readApiError(response));
 }

@@ -1,14 +1,12 @@
 import { clamp } from "./playerInteractionUtils";
-import type { VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
+import type { VideoHighlightSegment } from "./playerTypes";
 
 /**
- * 时间轴工作台的纯逻辑：把片段、高能与 AI 摘要锚点统一成同一种标记模型。
- *
- * 现有两类标记（高能 VideoHighlightSegment、剪辑 VideoEditSegment）本来就是同构区间，
+ * 时间轴工作台的纯逻辑：把高能片段与 AI 摘要锚点统一成同一种标记模型。
  * 这里只做归一化 + 轨道计算，不碰 DOM，便于单测。
  */
 
-export type TimelineMarkerKind = "highlight" | "edit" | "ai";
+export type TimelineMarkerKind = "highlight" | "ai";
 
 export type TimelineMarker = {
   id: string;
@@ -22,7 +20,7 @@ export type TimelineMarker = {
   inferred?: boolean;
 };
 
-/** 与 createVideoEditSegment / HighEnergyTagDialog 一致的最小区间跨度（秒） */
+/** 与 HighEnergyTagDialog 一致的最小区间跨度（秒） */
 export const timelineMinMarkerSpan = 0.2;
 
 export function percentOfDuration(time: number, duration: number) {
@@ -45,22 +43,6 @@ export function createHighlightMarkers(highlights: VideoHighlightSegment[] | und
     .map((marker, index) => ({
       ...marker,
       label: marker.tag || `高能片段 ${index + 1}`,
-    }));
-}
-
-export function createEditSegmentMarkers(segments: VideoEditSegment[] | undefined): TimelineMarker[] {
-  return (segments ?? [])
-    .filter((segment) => Number.isFinite(segment.startTime) && Number.isFinite(segment.endTime))
-    .map((segment) => ({
-      id: segment.id,
-      kind: "edit" as const,
-      start: Math.min(segment.startTime, segment.endTime),
-      end: Math.max(segment.startTime, segment.endTime),
-    }))
-    .sort((left, right) => left.start - right.start)
-    .map((marker, index) => ({
-      ...marker,
-      label: `剪辑片段 ${index + 1}`,
     }));
 }
 
@@ -122,6 +104,6 @@ export function sortTimelineMarkers(markers: TimelineMarker[]) {
 export function getMarkerLabelParts(marker: TimelineMarker) {
   return {
     primary: marker.label,
-    secondary: marker.inferred ? "AI 推断" : marker.kind === "highlight" ? "高能" : marker.kind === "edit" ? "剪辑" : "AI 锚点",
+    secondary: marker.inferred ? "AI 推断" : marker.kind === "highlight" ? "高能" : "AI 锚点",
   };
 }

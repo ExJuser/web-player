@@ -1,10 +1,10 @@
-import { Pencil, Scissors, X, Zap } from "lucide-react";
+import { Pencil, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ChangeEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 
 import { TimelineWorkbenchBands } from "./TimelineWorkbenchBands";
 import { clamp } from "./playerInteractionUtils";
 import { createPlaybackHistoryGradient, createPlaybackHistoryWaveform, getPlaybackHistoryAtTime } from "./playbackHistory";
-import type { PlaybackHistory, VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
+import type { PlaybackHistory, VideoHighlightSegment } from "./playerTypes";
 import type { TimelineMarker } from "./timelineMarkers";
 import { useTimelineMarkerDrag } from "./useTimelineMarkerDrag";
 
@@ -24,26 +24,19 @@ type PlayerTimelineControlsProps = {
   hasCurrentVideo: boolean;
   highlights: VideoHighlightSegment[];
   history?: PlaybackHistory;
-  editSegments: VideoEditSegment[];
-  editSegmentPendingStartTime: number | null;
-  isEditSegmentMarkDisabled: boolean;
-  isEditSegmentMarkPending: boolean;
   isPrivacyMode: boolean;
   isHighEnergyMarkDisabled: boolean;
   isHighEnergyMarkPending: boolean;
   highEnergyPendingStartTime: number | null;
-  showEditSegmentControls: boolean;
   progressPercent: number;
   timelinePreview: TimelinePreviewState;
   timelineRef: Ref<HTMLInputElement>;
   /** 工作台：AI 摘要锚点（时间由字幕推断） */
   aiAnchorMarkers: TimelineMarker[];
   onHideTimelinePreview: () => void;
-  onMarkEditSegment: () => void;
   onMarkHighEnergySegment: () => void;
   onEditHighlight: (highlight: VideoHighlightSegment) => void;
   onRemoveHighlight: (highlightId: string) => void;
-  onRemoveEditSegment: (segmentId: string) => void;
   onReturnFocusToPlayer: () => void;
   onSeek: (time: number) => void;
   onStopTimelineDragPreview: () => void;
@@ -51,8 +44,6 @@ type PlayerTimelineControlsProps = {
   onUpdateTimelinePreviewFromTime: (time: number, isDragging: boolean) => void;
   /** 拖拽调整高能片段边界后提交 */
   onAdjustHighlightRange: (highlightId: string, range: { start: number; end: number }) => void;
-  /** 拖拽调整剪辑片段边界后提交 */
-  onAdjustEditSegmentRange: (segmentId: string, range: { start: number; end: number }) => void;
 };
 
 export function PlayerTimelineControls({
@@ -62,36 +53,28 @@ export function PlayerTimelineControls({
   hasCurrentVideo,
   highlights,
   history,
-  editSegments,
-  editSegmentPendingStartTime,
-  isEditSegmentMarkDisabled,
-  isEditSegmentMarkPending,
   isPrivacyMode,
   isHighEnergyMarkDisabled,
   isHighEnergyMarkPending,
   highEnergyPendingStartTime,
-  showEditSegmentControls,
   progressPercent,
   timelinePreview,
   timelineRef,
   aiAnchorMarkers,
   onHideTimelinePreview,
-  onMarkEditSegment,
   onMarkHighEnergySegment,
   onEditHighlight,
   onRemoveHighlight,
-  onRemoveEditSegment,
   onReturnFocusToPlayer,
   onSeek,
   onStopTimelineDragPreview,
   onUpdateTimelinePreview,
   onUpdateTimelinePreviewFromTime,
   onAdjustHighlightRange,
-  onAdjustEditSegmentRange,
 }: PlayerTimelineControlsProps) {
   const isPointerDraggingRef = useRef(false);
   const segmentPopoverRef = useRef<HTMLDivElement | null>(null);
-  const [selectedMarker, setSelectedMarker] = useState<{ type: "highlight" | "edit"; id: string } | null>(null);
+  const [selectedMarker, setSelectedMarker] = useState<{ type: "highlight"; id: string } | null>(null);
 
   // 工作台：拖动标记两端调边界、拖动中段整体平移（松手才写库）
   const {
@@ -106,7 +89,6 @@ export function PlayerTimelineControls({
     duration,
     onCommit: (kind, id, range) => {
       if (kind === "highlight") onAdjustHighlightRange(id, range);
-      else onAdjustEditSegmentRange(id, range);
     },
     onPreviewTime: onUpdateTimelinePreviewFromTime,
   });
@@ -118,13 +100,10 @@ export function PlayerTimelineControls({
   const previewHistoryLabel = previewHistory
     ? `${previewHistory.passes >= 1.5 ? `重复观看约 ${previewHistory.passes.toFixed(1)} 遍` : "已看过"} · 累计 ${formatTime(previewHistory.watchedSeconds)}`
     : "这一段还没看过";
-  const selectedHighlight = selectedMarker?.type === "highlight"
+  const selectedHighlight = selectedMarker
     ? highlights.find((highlight) => highlight.id === selectedMarker.id) ?? null
     : null;
-  const selectedEditSegment = selectedMarker?.type === "edit"
-    ? editSegments.find((segment) => segment.id === selectedMarker.id) ?? null
-    : null;
-  const selectedSegment = selectedHighlight ?? selectedEditSegment;
+  const selectedSegment = selectedHighlight;
   const selectedSegmentLeft = selectedSegment && duration
     ? clamp((((selectedSegment.startTime + selectedSegment.endTime) / 2) / duration) * 100, 0, 100)
     : 0;
@@ -243,46 +222,11 @@ export function PlayerTimelineControls({
             })}
           </div>
         ) : null}
-        {showEditSegmentControls && duration && highEnergyPendingStartTime !== null ? (
+        {duration && highEnergyPendingStartTime !== null ? (
           <span
             className="timeline-highlight-pending-start"
             aria-label={`高能起点 ${formatTime(highEnergyPendingStartTime)}`}
             style={{ left: `${clamp((highEnergyPendingStartTime / duration) * 100, 0, 100)}%` }}
-          />
-        ) : null}
-        {showEditSegmentControls && duration && editSegments.length ? (
-          <div className="timeline-edit-segments" aria-label="剪辑保留片段">
-            {editSegments.map((segment) => {
-              const range = getMarkerRange("edit", segment.id, segment.startTime, segment.endTime);
-              const isDraggingMarker = markerDragPreview?.kind === "edit" && markerDragPreview.id === segment.id;
-              return (
-                <button
-                  key={segment.id}
-                  className={`${selectedEditSegment?.id === segment.id ? "active" : ""} ${isDraggingMarker ? "is-dragging" : ""}`}
-                  type="button"
-                  aria-label={`剪辑保留片段，${formatTime(range.start)} 至 ${formatTime(range.end)}。左右两端可拖动调整边界`}
-                  onPointerDown={(event) => startMarkerDrag(event, { kind: "edit", id: segment.id, start: segment.startTime, end: segment.endTime })}
-                  onPointerMove={updateMarkerDrag}
-                  onPointerUp={endMarkerDrag}
-                  onPointerCancel={cancelMarkerDrag}
-                  onClick={() => {
-                    if (consumeDragClick()) return;
-                    setSelectedMarker((current) => current?.type === "edit" && current.id === segment.id ? null : { type: "edit", id: segment.id });
-                  }}
-                  style={{
-                    left: `${clamp((range.start / duration) * 100, 0, 100)}%`,
-                    width: `${clamp(((range.end - range.start) / duration) * 100, 0.5, 100)}%`,
-                  }}
-                />
-              );
-            })}
-          </div>
-        ) : null}
-        {showEditSegmentControls && duration && editSegmentPendingStartTime !== null ? (
-          <span
-            className="timeline-edit-pending-start"
-            aria-label={`剪辑起点 ${formatTime(editSegmentPendingStartTime)}`}
-            style={{ left: `${clamp((editSegmentPendingStartTime / duration) * 100, 0, 100)}%` }}
           />
         ) : null}
         {selectedSegment ? (
@@ -291,7 +235,7 @@ export function PlayerTimelineControls({
             ref={segmentPopoverRef}
             style={{ "--segment-left": `${selectedSegmentLeft}%` } as CSSProperties}
           >
-            <strong>{selectedHighlight ? selectedHighlight.tag || "高能片段" : "剪辑保留片段"}</strong>
+            <strong>{selectedHighlight ? selectedHighlight.tag || "高能片段" : "高能片段"}</strong>
             <span>{formatTime(selectedSegment.startTime)} - {formatTime(selectedSegment.endTime)}</span>
             <em>拖动两端调整边界，拖动中段整体移动</em>
             <div>
@@ -312,7 +256,6 @@ export function PlayerTimelineControls({
                 className="danger"
                 onClick={() => {
                   if (selectedHighlight) onRemoveHighlight(selectedHighlight.id);
-                  if (selectedEditSegment) onRemoveEditSegment(selectedEditSegment.id);
                   setSelectedMarker(null);
                 }}
               >
@@ -359,30 +302,16 @@ export function PlayerTimelineControls({
         />
       </div>
       <span className="timeline-time timeline-time-duration">{formatTime(duration)}</span>
-      {showEditSegmentControls ? (
-        <button
-          className={`timeline-highlight-action ${isHighEnergyMarkPending ? "active" : ""}`}
-          type="button"
-          onClick={onMarkHighEnergySegment}
-          disabled={isHighEnergyMarkDisabled}
-          aria-pressed={isHighEnergyMarkPending}
-        >
-          <Zap size={15} aria-hidden="true" />
-          <span>{isHighEnergyMarkPending && highEnergyPendingStartTime !== null ? `设为高能终点 · ${formatTime(highEnergyPendingStartTime)}` : "标记高能"}</span>
-        </button>
-      ) : null}
-      {showEditSegmentControls ? (
-        <button
-          className={`timeline-edit-action ${isEditSegmentMarkPending ? "active" : ""}`}
-          type="button"
-          onClick={onMarkEditSegment}
-          disabled={isEditSegmentMarkDisabled}
-          aria-pressed={isEditSegmentMarkPending}
-        >
-          <Scissors size={15} aria-hidden="true" />
-          <span>{isEditSegmentMarkPending && editSegmentPendingStartTime !== null ? `设为剪辑终点 · ${formatTime(editSegmentPendingStartTime)}` : "标记剪辑"}</span>
-        </button>
-      ) : null}
+      <button
+        className={`timeline-highlight-action ${isHighEnergyMarkPending ? "active" : ""}`}
+        type="button"
+        onClick={onMarkHighEnergySegment}
+        disabled={isHighEnergyMarkDisabled}
+        aria-pressed={isHighEnergyMarkPending}
+      >
+        <Zap size={15} aria-hidden="true" />
+        <span>{isHighEnergyMarkPending && highEnergyPendingStartTime !== null ? `设为高能终点 · ${formatTime(highEnergyPendingStartTime)}` : "标记高能"}</span>
+      </button>
     </div>
   );
 }

@@ -213,9 +213,6 @@ test("migrates video data when a video is renamed and moved across actor folders
     videoHighlights: {
       [oldId]: [{ startTime: 10, endTime: 20 }],
     },
-    videoEditSegments: {
-      [oldId]: [{ startTime: 10, endTime: 20 }],
-    },
   };
 
   const migrated = libraryUtils.migrateMovedVideoData(store, [
@@ -232,7 +229,6 @@ test("migrates video data when a video is renamed and moved across actor folders
   assert.equal(migrated.progress[newId], store.progress[oldId]);
   assert.equal(migrated.videoTags[newId], store.videoTags[oldId]);
   assert.equal(migrated.videoHighlights[newId], store.videoHighlights[oldId]);
-  assert.equal(migrated.videoEditSegments[newId], store.videoEditSegments[oldId]);
 });
 
 test("uses duration to disambiguate two moved versions with the same number and size", () => {

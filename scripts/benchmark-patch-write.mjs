@@ -76,7 +76,6 @@ function buildStore() {
     videoComments: {},
     videoStats: {},
     videoHighlights: {},
-    videoEditSegments: {},
     tagMergeDecisions: {},
     embeddedSubtitles: [],
     preferences: {},

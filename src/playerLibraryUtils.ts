@@ -354,15 +354,6 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
     }
   });
 
-  const nextVideoEditSegments = { ...store.videoEditSegments };
-  Object.entries(store.videoEditSegments).forEach(([videoId, segments]) => {
-    const nextVideoId = resolveMovedVideoId(videoId, mapping);
-    if (nextVideoId && nextVideoEditSegments[nextVideoId] === undefined) {
-      nextVideoEditSegments[nextVideoId] = segments;
-      didMigrate = true;
-    }
-  });
-
   const nextWatchActivity = { ...store.watchActivity };
   Object.values(store.watchActivity).forEach((activity) => {
     const nextVideoId = resolveMovedVideoId(activity.videoId, mapping);
@@ -387,7 +378,6 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
         videoRatings: nextVideoRatings,
         videoComments: nextVideoComments,
         videoHighlights: nextVideoHighlights,
-        videoEditSegments: nextVideoEditSegments,
         videoTags: nextVideoTags,
         videoActorOverrides: nextVideoActorOverrides,
         watchActivity: nextWatchActivity,
@@ -426,7 +416,6 @@ export function migrateVideoDataById(store: PlayerDataStore, oldId: string, newI
     videoRatings: copy(store.videoRatings),
     videoComments: copy(store.videoComments),
     videoHighlights: copy(store.videoHighlights),
-    videoEditSegments: copy(store.videoEditSegments),
     watchActivity,
     videoStats: migrateVideoStatsById(store.videoStats, oldId, newId),
     embeddedSubtitles: store.embeddedSubtitles.map((item) => item.videoId === oldId ? { ...item, videoId: newId } : item),

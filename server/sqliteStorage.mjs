@@ -241,11 +241,11 @@ export const databaseCacheGroupDefinitions = [
   },
   {
     id: "db-timeline-markers",
-    label: "时间轴片段数据",
-    tables: ["video_highlights", "video_edit_segments"],
+    label: "高能片段数据",
+    tables: ["video_highlights"],
     updatedAtColumn: "updated_at",
     clearable: false,
-    note: "高能片段与剪辑片段的时间轴标记：持久化数据，不清除。",
+    note: "高能片段的时间轴标记：持久化数据，不清除。",
   },
   {
     id: "db-actor-organize",
@@ -540,16 +540,6 @@ export class LocalDataSqliteStore {
         PRIMARY KEY (library_id, video_id, highlight_id)
       );
 
-      CREATE TABLE IF NOT EXISTS video_edit_segments (
-        library_id TEXT NOT NULL,
-        video_id TEXT NOT NULL,
-        segment_id TEXT NOT NULL,
-        start_time REAL NOT NULL,
-        end_time REAL NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (library_id, video_id, segment_id)
-      );
-
       CREATE TABLE IF NOT EXISTS tag_merge_decisions (
         library_id TEXT NOT NULL,
         decision_key TEXT NOT NULL,
@@ -837,7 +827,7 @@ export class LocalDataSqliteStore {
    * "本地缓存状态"里的分组行数虚高、也让人以为功能还在，所以启动时直接丢掉（有表才删）。
    */
   dropObsoleteFeatureTables() {
-    const obsoleteTables = ["video_version_group_members", "video_version_groups", "danmaku_selections", "danmaku_preferences"];
+    const obsoleteTables = ["video_version_group_members", "video_version_groups", "video_edit_segments", "danmaku_selections", "danmaku_preferences"];
     const existing = obsoleteTables.filter((table) => this.hasTable(table));
     if (!existing.length) return;
     this.transaction(() => {
@@ -990,7 +980,6 @@ export class LocalDataSqliteStore {
     this.replaceVideoStatsField(libraryId, store.videoStats);
     this.replaceWatchActivityField(libraryId, store.watchActivity);
     this.replaceVideoHighlightsField(libraryId, store.videoHighlights);
-    this.replaceVideoEditSegmentsField(libraryId, store.videoEditSegments);
     this.replaceTagMergeDecisionsField(libraryId, store.tagMergeDecisions);
     this.replaceEmbeddedSubtitlesField(libraryId, store.embeddedSubtitles);
     this.replacePlayerPreferencesField(libraryId, store.preferences);
@@ -1184,32 +1173,6 @@ export class LocalDataSqliteStore {
     }
   }
 
-  replaceVideoEditSegmentsField(libraryId, videoEditSegments) {
-    this.db.prepare("DELETE FROM video_edit_segments WHERE library_id = ?").run(libraryId);
-    const editSegmentInsert = this.db.prepare(`
-      INSERT INTO video_edit_segments (library_id, video_id, segment_id, start_time, end_time, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
-    for (const [videoId, segments] of Object.entries(asObject(videoEditSegments))) {
-      if (!Array.isArray(segments)) continue;
-      for (const segment of segments) {
-        const startTime = Number(segment?.startTime);
-        const endTime = Number(segment?.endTime);
-        const updatedAt = Number(segment?.updatedAt);
-        if (
-          typeof segment?.id !== "string" ||
-          !segment.id ||
-          !Number.isFinite(startTime) ||
-          !Number.isFinite(endTime) ||
-          !Number.isFinite(updatedAt) ||
-          startTime < 0 ||
-          endTime <= startTime
-        ) continue;
-        editSegmentInsert.run(libraryId, videoId, segment.id, startTime, endTime, updatedAt);
-      }
-    }
-  }
-
   replaceTagMergeDecisionsField(libraryId, tagMergeDecisions) {
     const timestamp = now();
     this.db.prepare("DELETE FROM tag_merge_decisions WHERE library_id = ?").run(libraryId);
@@ -1289,7 +1252,6 @@ export class LocalDataSqliteStore {
           OR EXISTS(SELECT 1 FROM video_ratings WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM watch_activity WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM video_highlights WHERE library_id = ?1)
-          OR EXISTS(SELECT 1 FROM video_edit_segments WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM duplicate_detections WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM player_preferences WHERE library_id = ?1)
         AS has_any
@@ -1431,19 +1393,6 @@ export class LocalDataSqliteStore {
       }
     }
 
-    const videoEditSegments = {};
-    if (wantsDeferred) {
-      for (const row of allRows(this.db.prepare("SELECT * FROM video_edit_segments WHERE library_id = ? ORDER BY video_id, start_time, end_time"), libraryId)) {
-        videoEditSegments[row.video_id] ??= [];
-        videoEditSegments[row.video_id].push({
-          id: row.segment_id,
-          startTime: row.start_time,
-          endTime: row.end_time,
-          updatedAt: row.updated_at,
-        });
-      }
-    }
-
     const tagMergeDecisions = {};
     if (wantsStartup) {
       for (const row of allRows(this.db.prepare("SELECT * FROM tag_merge_decisions WHERE library_id = ?"), libraryId)) {
@@ -1490,7 +1439,6 @@ export class LocalDataSqliteStore {
       } : {}),
       ...(wantsDeferred ? {
         videoHighlights,
-        videoEditSegments,
         embeddedSubtitles,
         duplicateDetection: parseJson(this.db.prepare("SELECT detections_json FROM duplicate_detections WHERE library_id = ?").get(libraryId)?.detections_json, null),
       } : {}),
@@ -1552,10 +1500,6 @@ export class LocalDataSqliteStore {
       if (Object.hasOwn(normalizedPatch, "videoHighlights")) {
         this.replaceVideoHighlightsField(libraryId, normalizedPatch.videoHighlights);
         delete normalizedPatch.videoHighlights;
-      }
-      if (Object.hasOwn(normalizedPatch, "videoEditSegments")) {
-        this.replaceVideoEditSegmentsField(libraryId, normalizedPatch.videoEditSegments);
-        delete normalizedPatch.videoEditSegments;
       }
       if (Object.hasOwn(normalizedPatch, "tagMergeDecisions")) {
         this.replaceTagMergeDecisionsField(libraryId, normalizedPatch.tagMergeDecisions);
@@ -1717,27 +1661,6 @@ export class LocalDataSqliteStore {
         const values = readHighlightInsertValues(highlight, Number(highlight?.updatedAt) || now());
         if (!values) continue;
         insert.run(libraryId, videoId, ...values);
-      }
-    });
-  }
-
-  replaceVideoEditSegments(libraryId, videoId, segments) {
-    return this.transaction(() => {
-      this.db.prepare("DELETE FROM video_edit_segments WHERE library_id = ? AND video_id = ?").run(libraryId, videoId);
-      const insert = this.db.prepare("INSERT INTO video_edit_segments (library_id, video_id, segment_id, start_time, end_time, updated_at) VALUES (?, ?, ?, ?, ?, ?)");
-      for (const segment of Array.isArray(segments) ? segments : []) {
-        const startTime = Number(segment?.startTime);
-        const endTime = Number(segment?.endTime);
-        const updatedAt = Number(segment?.updatedAt) || now();
-        if (
-          typeof segment?.id !== "string" ||
-          !segment.id ||
-          !Number.isFinite(startTime) ||
-          !Number.isFinite(endTime) ||
-          startTime < 0 ||
-          endTime <= startTime
-        ) continue;
-        insert.run(libraryId, videoId, segment.id, startTime, endTime, updatedAt);
       }
     });
   }

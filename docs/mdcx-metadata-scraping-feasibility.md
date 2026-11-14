@@ -553,8 +553,7 @@ video.id = rootId | relativePath | size | mtime
 迁移范围（复用 `migrateVideoDataById`，但要做批量版）：
 
 - `progress`、`favorites`、`videoTags`、`videoActorOverrides`、`videoRatings`、`videoComments`；
-- `videoHighlights`、`videoEditSegments`、`watchActivity`、`embeddedSubtitles`；
-- `videoVersionRelations` 的成员 id；
+- `videoHighlights`、`watchActivity`、`embeddedSubtitles`；
 - 扫描缓存里的 `videos`、`subtitles`、`thumbnails`（缩略图缓存键含 videoId，必须失效/重生成）；
 - 当前播放的 `currentVideoId`、播放队列、路由里的 `videoId`。
 

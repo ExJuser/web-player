@@ -118,7 +118,6 @@ const routePatterns = {
   comment: /^\/api\/player-data\/comments\/(.+)$/,
   stats: /^\/api\/player-data\/stats\/(.+)$/,
   highlights: /^\/api\/player-data\/highlights\/(.+)$/,
-  editSegments: /^\/api\/player-data\/edit-segments\/(.+)$/,
   preference: /^\/api\/player-data\/preferences\/([^/]+)$/,
   setting: /^\/api\/player-data\/settings\/([^/]+)$/,
   metadataTask: /^\/api\/metadata\/tasks\/([^/]+)$/,
@@ -2588,15 +2587,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const videoId = decodeURIComponent(highlightsMatch[1]);
         const payload = await parseJsonBody(request);
         store.replaceVideoHighlights("global", videoId, payload?.highlights ?? payload);
-        sendJson(response, 200, { ok: true });
-        return;
-      }
-
-      const editSegmentsMatch = match("editSegments");
-      if (editSegmentsMatch && request.method === "PUT") {
-        const videoId = decodeURIComponent(editSegmentsMatch[1]);
-        const payload = await parseJsonBody(request);
-        store.replaceVideoEditSegments("global", videoId, payload?.segments ?? payload);
         sendJson(response, 200, { ok: true });
         return;
       }

@@ -9,7 +9,7 @@ import { PlaylistVideoList } from "./PlaylistVideoList";
 import type { PlaylistGroupSegment } from "./playlistGrouping";
 import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { PlaybackRuntimeApi } from "./playbackRuntime";
-import type { PlaybackSegment, PlaybackSegmentFilter } from "./playbackSegmentUtils";
+import type { PlaybackSegment } from "./playbackSegmentUtils";
 import type {
   PlaylistFilter,
   PlaylistSortMode,
@@ -77,7 +77,6 @@ type PlaylistPanelProps = {
   playlistSortOptions: Array<{ value: PlaylistSortMode; label: string }>;
   playlistContentView: "videos" | "segments";
   playbackRuntime: PlaybackRuntimeApi;
-  playbackSegmentFilter: PlaybackSegmentFilter;
   playbackSegments: PlaybackSegment[];
   playbackSegmentVideosById: ReadonlyMap<string, VideoItem>;
   isSegmentPlaybackActive: boolean;
@@ -95,7 +94,6 @@ type PlaylistPanelProps = {
   createVideoTitle: (video: VideoItem) => string;
   onActivateArchiveTab: (tabId: string) => void;
   onChangePlaylistContentView: (view: "videos" | "segments") => void;
-  onChangePlaybackSegmentFilter: (filter: PlaybackSegmentFilter) => void;
   onEditPlaybackHighlight: (videoId: string, highlightId: string) => void;
   onRemovePlaybackHighlight: (videoId: string, highlightId: string) => void;
   onChangePlaylistFilter: (filter: PlaylistFilter) => void;
@@ -185,7 +183,6 @@ export function PlaylistPanel({
   playlistSortOptions,
   playlistContentView,
   playbackRuntime,
-  playbackSegmentFilter,
   playbackSegments,
   playbackSegmentVideosById,
   isSegmentPlaybackActive,
@@ -203,7 +200,6 @@ export function PlaylistPanel({
   createVideoTitle,
   onActivateArchiveTab,
   onChangePlaylistContentView,
-  onChangePlaybackSegmentFilter,
   onEditPlaybackHighlight,
   onRemovePlaybackHighlight,
   onChangePlaylistFilter,
@@ -279,13 +275,11 @@ export function PlaylistPanel({
         <PlaybackSegmentPanel
           activeSegmentId={activeSegmentId}
           completedSegmentIds={completedSegmentIds}
-          filter={playbackSegmentFilter}
           isActive={isSegmentPlaybackActive}
           libraryId={libraryId}
           playbackRuntime={playbackRuntime}
           segments={playbackSegments}
           videosById={playbackSegmentVideosById}
-          onChangeFilter={onChangePlaybackSegmentFilter}
           onEditHighlight={onEditPlaybackHighlight}
           onRemoveHighlight={onRemovePlaybackHighlight}
           onStart={onStartSegmentPlayback}

@@ -20,7 +20,6 @@ const store = {
   settings: { theme: "dark" },
   metadata: { id: "global" },
   videoHighlights: { video: [{ id: "highlight" }] },
-  videoEditSegments: {},
   embeddedSubtitles: [{ id: "subtitle" }],
   duplicateDetection: {
     scopeKey: "root-a|a.mp4|1024|1\nroot-b|b.mp4|1024|2",

@@ -86,8 +86,8 @@ test("workbench bands stay inside the existing track height", () => {
 
 test("marker drag states and the tooltip are explicit", () => {
   assert.match(workbenchStyles, /\.timeline-highlights button\.is-dragging::before\s*\{/);
-  assert.match(workbenchStyles, /\.timeline-edit-segments button\.is-dragging::before\s*\{/);
-  assert.match(workbenchStyles, /\.timeline-highlights button,\s*\.timeline-edit-segments button\s*\{[^}]*touch-action:\s*none;/s);
+  assert.doesNotMatch(workbenchStyles, /timeline-edit/);
+  assert.match(workbenchStyles, /\.timeline-highlights button\s*\{[^}]*touch-action:\s*none;/s);
 
   const tip = workbenchStyles.match(/\.timeline-workbench-tip\s*\{(?<body>[^}]+)\}/);
   assert.ok(tip?.groups?.body, "缺少样式规则：.timeline-workbench-tip");

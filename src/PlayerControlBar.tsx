@@ -9,7 +9,7 @@ import { PlayerViewControls } from "./PlayerViewControls";
 import { SpecialStatsControl } from "./SpecialStatsControl";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 import { createPlaybackHistoryGradient } from "./playbackHistory";
-import type { PlaybackHistory, PlaybackMode, SubtitleStylePreferences, VideoEditSegment, VideoHighlightSegment } from "./playerTypes";
+import type { PlaybackHistory, PlaybackMode, SubtitleStylePreferences, VideoHighlightSegment } from "./playerTypes";
 
 type PlaybackSourceChoice = "compatible" | "original";
 
@@ -46,7 +46,6 @@ type PlayerControlBarProps = {
   isCompatibleMediaRepair: boolean;
   currentVideoHighlights: VideoHighlightSegment[];
   currentVideoHistory?: PlaybackHistory;
-  currentVideoEditSegments: VideoEditSegment[];
   currentVideoRating: number | null | undefined;
   currentVideoSpecialStats: SpecialVideoStats;
   currentVideoSourceChoice: PlaybackSourceChoice;
@@ -61,9 +60,6 @@ type PlayerControlBarProps = {
   isCasting: boolean;
   isDeletingCompatibleMedia: boolean;
   isEmbeddedSubtitleLoading: boolean;
-  isEditSegmentMarkDisabled: boolean;
-  isEditSegmentMarkPending: boolean;
-  editSegmentPendingStartTime: number | null;
   isHighEnergyMarkDisabled: boolean;
   isHighEnergyMarkPending: boolean;
   highEnergyPendingStartTime: number | null;
@@ -102,7 +98,6 @@ type PlayerControlBarProps = {
   onAnalyzeHighlights: () => void;
   onKeepControlsVisible: () => void;
   onMarkHighEnergySegment: () => void;
-  onMarkEditSegment: () => void;
   onOpenAiPanel: () => void;
   onOpenRatingDialog: () => void;
   onOpenTagDialog: () => void;
@@ -111,7 +106,6 @@ type PlayerControlBarProps = {
   onProbeEmbeddedSubtitles: () => void;
   onRecordEmission: () => void;
   onRemoveHighlight: (highlightId: string) => void;
-  onRemoveEditSegment: (segmentId: string) => void;
   onReturnFocusToPlayer: () => void;
   onRotateVideo: () => void;
   onScheduleControlsHide: () => void;
@@ -131,7 +125,6 @@ type PlayerControlBarProps = {
   /** 时间轴工作台：AI 摘要锚点（时间由字幕推断） */
   aiAnchorMarkers: TimelineMarker[];
   onAdjustHighlightRange: (highlightId: string, range: { start: number; end: number }) => void;
-  onAdjustEditSegmentRange: (segmentId: string, range: { start: number; end: number }) => void;
 };
 
 export function PlayerControlBar({
@@ -149,7 +142,6 @@ export function PlayerControlBar({
   isCompatibleMediaRepair,
   currentVideoHighlights,
   currentVideoHistory,
-  currentVideoEditSegments,
   currentVideoRating,
   currentVideoSpecialStats,
   currentVideoSourceChoice,
@@ -166,9 +158,6 @@ export function PlayerControlBar({
   isEmbeddedSubtitleLoading,
   isHighlightAnalysisLoading,
   canAnalyzeHighlights,
-  isEditSegmentMarkDisabled,
-  isEditSegmentMarkPending,
-  editSegmentPendingStartTime,
   isHighEnergyMarkDisabled,
   isHighEnergyMarkPending,
   highEnergyPendingStartTime,
@@ -206,7 +195,6 @@ export function PlayerControlBar({
   onAnalyzeHighlights,
   onKeepControlsVisible,
   onMarkHighEnergySegment,
-  onMarkEditSegment,
   onOpenAiPanel,
   onOpenRatingDialog,
   onOpenTagDialog,
@@ -215,7 +203,6 @@ export function PlayerControlBar({
   onProbeEmbeddedSubtitles,
   onRecordEmission,
   onRemoveHighlight,
-  onRemoveEditSegment,
   onReturnFocusToPlayer,
   onRotateVideo,
   onScheduleControlsHide,
@@ -234,7 +221,6 @@ export function PlayerControlBar({
   onUpdateTimelinePreviewFromTime,
   aiAnchorMarkers,
   onAdjustHighlightRange,
-  onAdjustEditSegmentRange,
 }: PlayerControlBarProps) {
   const { currentTime, duration, isPlaying } = usePlaybackSnapshot(playbackRuntime);
   const progressPercent = duration ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -281,32 +267,24 @@ export function PlayerControlBar({
         hasCurrentVideo={hasCurrentVideo}
         highlights={currentVideoHighlights}
         history={visibleHistory}
-        editSegments={currentVideoEditSegments}
-        editSegmentPendingStartTime={editSegmentPendingStartTime}
-        isEditSegmentMarkDisabled={isEditSegmentMarkDisabled || !duration}
-        isEditSegmentMarkPending={isEditSegmentMarkPending}
         isPrivacyMode={isPrivacyMode}
         isHighEnergyMarkDisabled={isHighEnergyMarkDisabled || !duration}
         isHighEnergyMarkPending={isHighEnergyMarkPending}
         highEnergyPendingStartTime={highEnergyPendingStartTime}
-        showEditSegmentControls
         progressPercent={progressPercent}
         timelinePreview={timelinePreview}
         timelineRef={timelineRef}
         aiAnchorMarkers={aiAnchorMarkers}
         onHideTimelinePreview={onHideTimelinePreview}
-        onMarkEditSegment={onMarkEditSegment}
         onMarkHighEnergySegment={onMarkHighEnergySegment}
         onEditHighlight={onEditHighlight}
         onRemoveHighlight={onRemoveHighlight}
-        onRemoveEditSegment={onRemoveEditSegment}
         onReturnFocusToPlayer={onReturnFocusToPlayer}
         onSeek={onSeek}
         onStopTimelineDragPreview={onStopTimelineDragPreview}
         onUpdateTimelinePreview={onUpdateTimelinePreview}
         onUpdateTimelinePreviewFromTime={onUpdateTimelinePreviewFromTime}
         onAdjustHighlightRange={onAdjustHighlightRange}
-        onAdjustEditSegmentRange={onAdjustEditSegmentRange}
       />
 
       <div className="control-row">

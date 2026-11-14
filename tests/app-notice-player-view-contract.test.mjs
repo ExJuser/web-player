@@ -60,7 +60,6 @@ test("片段边界调整的成功与失败走同一条通道", () => {
   const block = sliceFrom("const adjustCurrentVideoHighlightRange", "// 挂机不渲染常驻音量滑块");
   assert.doesNotMatch(block, /showPlayerOverlayFeedback/, "成功只在画面正中闪一下、失败才进提示条，口径不一致");
   assert.match(block, /已调整高能片段边界：\$\{formatTime\(range\.start\)\} - \$\{formatTime\(range\.end\)\}/);
-  assert.match(block, /已调整剪辑片段边界：\$\{formatTime\(range\.start\)\} - \$\{formatTime\(range\.end\)\}/);
 });
 
 test("没有反馈的开关类动作补齐回执", () => {

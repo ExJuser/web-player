@@ -3,7 +3,6 @@ import type {
   SubtitleItem,
   VideoActorOverrideStore,
   VideoCommentStore,
-  VideoEditSegmentStore,
   VideoHighlightStore,
   VideoItem,
   VideoRatingStore,
@@ -36,7 +35,6 @@ export type VideoRemovalInput = {
   videoStats: VideoStatsStore;
   watchActivity: WatchActivityStore;
   videoHighlights: VideoHighlightStore;
-  videoEditSegments: VideoEditSegmentStore;
   favoriteVideoIds: ReadonlySet<string>;
   subtitles: readonly SubtitleItem[];
 };
@@ -51,7 +49,6 @@ export const videoScopedStoreKinds = [
   "videoStats",
   "watchActivity",
   "videoHighlights",
-  "videoEditSegments",
   "favorites",
   "subtitles",
 ] as const;
@@ -65,7 +62,6 @@ export function removeVideoFromPlayerStores(input: VideoRemovalInput) {
   const nextVideoComments = { ...input.videoComments };
   const nextVideoStats = { ...input.videoStats };
   const nextVideoHighlights = { ...input.videoHighlights };
-  const nextVideoEditSegments = { ...input.videoEditSegments };
   const nextFavoriteVideoIds = new Set(input.favoriteVideoIds);
   const nextWatchActivity = Object.fromEntries(
     Object.entries(input.watchActivity).filter(([, activity]) => activity.videoId !== videoId),
@@ -78,7 +74,6 @@ export function removeVideoFromPlayerStores(input: VideoRemovalInput) {
   delete nextVideoComments[videoId];
   delete nextVideoStats[statsKey];
   delete nextVideoHighlights[videoId];
-  delete nextVideoEditSegments[videoId];
   nextFavoriteVideoIds.delete(videoId);
 
   return {
@@ -91,7 +86,6 @@ export function removeVideoFromPlayerStores(input: VideoRemovalInput) {
     videoStats: nextVideoStats,
     watchActivity: nextWatchActivity,
     videoHighlights: nextVideoHighlights,
-    videoEditSegments: nextVideoEditSegments,
     favoriteVideoIds: nextFavoriteVideoIds,
     subtitles: input.subtitles.filter((subtitle) => subtitle.videoId !== videoId),
   };

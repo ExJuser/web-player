@@ -188,13 +188,13 @@ test("idle clock is wall-clock based and the watchdog only needs the position to
   assert.equal(idlePositionMoved(10, Number.NaN), false);
 });
 
-test("idle feed terminates, includes manual edits alongside analyzed pool, and never runs analysis or writes exposure", async () => {
+test("idle feed terminates, includes manual highlights alongside analyzed pool, and never runs analysis or writes exposure", async () => {
   const videos = ["a", "b"].map((id) => ({ id, mediaRootId: "root", name: `${id}.mp4`, relativePath: `${id}.mp4`, size: 1, lastModified: 1, url: `/media/${id}.mp4` }));
   const segment = { fingerprint: videoFingerprint(videos[0]), startTime: 10, endTime: 20, duration: 100, source: "signals", reasons: [], pool: [{ startTime: 10, endTime: 20, source: "signals", reasons: [], score: 1 }] };
   let probes = 0;
   let writes = 0;
   const service = createRecommendationFeedService({
-    loadConfig: async () => ({}), loadPlayerStore: async () => ({ videoEditSegments: { a: [{ startTime: 40, endTime: 50 }] } }),
+    loadConfig: async () => ({}), loadPlayerStore: async () => ({ videoHighlights: { a: [{ id: "h1", startTime: 40, endTime: 50, updatedAt: 1 }] } }),
     loadRecommendationStore: async () => ({ loadRecommendationCache: () => ({ segments: { a: segment }, feedback: {} }), saveRecommendationSegment: () => { writes++; }, saveRecommendationFeedback: () => { writes++; } }),
     resolveMediaPath: () => "", resolveVideoPath: () => "", runProcess: async () => { probes++; return ""; },
     scanMediaRoots: async () => ({ roots: [{ root: { id: "root", label: "Anime" } }], videos, subtitles: [] }),

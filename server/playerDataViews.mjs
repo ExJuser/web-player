@@ -18,7 +18,6 @@ const startupFields = [
 
 const deferredFields = [
   "videoHighlights",
-  "videoEditSegments",
   "embeddedSubtitles",
   "duplicateDetection",
 ];

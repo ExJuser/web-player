@@ -5,7 +5,6 @@ import { importTsModule } from "./importTsModule.mjs";
 
 const {
   clampMarkerRange,
-  createEditSegmentMarkers,
   createHighlightMarkers,
   getMarkerLabelParts,
   moveMarkerRange,
@@ -40,7 +39,7 @@ test("range helpers clamp to the video duration and keep a minimum span", () => 
   assert.deepEqual(resizeMarkerRange({ start: 10, end: 20, duration: 100, edge: "end", deltaTime: -50 }), { start: 10, end: 10.2 });
 });
 
-test("highlight and edit markers are normalized and sorted by start time", () => {
+test("highlight markers are normalized and sorted by start time", () => {
   const highlights = createHighlightMarkers([
     { id: "h2", startTime: 80, endTime: 90, tag: "  打斗  ", updatedAt: 1 },
     { id: "h1", startTime: 10, endTime: 20, updatedAt: 1 },
@@ -51,23 +50,17 @@ test("highlight and edit markers are normalized and sorted by start time", () =>
   assert.equal(highlights[1].label, "打斗");
   assert.equal(highlights[1].tag, "打斗");
   assert.equal(highlights[1].kind, "highlight");
-
-  const edits = createEditSegmentMarkers([
-    { id: "e1", startTime: 40, endTime: 30, updatedAt: 2 },
-  ]);
-  assert.deepEqual(edits, [{ id: "e1", kind: "edit", start: 30, end: 40, label: "剪辑片段 1" }]);
   assert.deepEqual(createHighlightMarkers(undefined), []);
-  assert.deepEqual(createEditSegmentMarkers(undefined), []);
 });
 
 test("markers sort by start time and describe their source", () => {
   const markers = sortTimelineMarkers([
-    { id: "b", kind: "edit", start: 50, end: 60, label: "剪辑片段 1" },
+    { id: "b", kind: "highlight", start: 50, end: 60, label: "高能片段 1" },
     { id: "a", kind: "ai", start: 10, end: 20, label: "主角走进教室", inferred: true },
     { id: "c", kind: "highlight", start: 10, end: 12, label: "高能片段 1" },
   ]);
   assert.deepEqual(markers.map((marker) => marker.id), ["c", "a", "b"]);
   assert.deepEqual(getMarkerLabelParts({ id: "a", kind: "ai", start: 1, label: "文本", inferred: true }), { primary: "文本", secondary: "AI 推断" });
   assert.deepEqual(getMarkerLabelParts({ id: "b", kind: "highlight", start: 1, label: "高能片段 1" }), { primary: "高能片段 1", secondary: "高能" });
-  assert.deepEqual(getMarkerLabelParts({ id: "c", kind: "edit", start: 1, label: "剪辑片段 1" }), { primary: "剪辑片段 1", secondary: "剪辑" });
+  assert.deepEqual(getMarkerLabelParts({ id: "c", kind: "ai", start: 1, label: "AI 锚点" }), { primary: "AI 锚点", secondary: "AI 锚点" });
 });

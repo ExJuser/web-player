@@ -6,7 +6,7 @@ import { moveMarkerRange, resizeMarkerRange } from "./timelineMarkers";
  * 交互编排在 useTimelineMarkerDrag 里。
  */
 
-export type TimelineMarkerDragKind = "highlight" | "edit";
+export type TimelineMarkerDragKind = "highlight";
 export type TimelineMarkerDragMode = "start" | "end" | "move";
 
 export type TimelineMarkerDragSession = {

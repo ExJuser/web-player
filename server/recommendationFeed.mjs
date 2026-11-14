@@ -1323,7 +1323,7 @@ export function createRecommendationFeedService({
       const start = Math.max(0, Math.floor(Number(cursor) || 0));
       // 挂机只消费现有池，并覆盖额外的人工片段；刷片仍保持无限流语义。
       const idle = purpose === "idle";
-      const idleRounds = idle ? ranked.reduce((max, video) => Math.max(max, Math.min(120, 5 + (store.videoHighlights?.[video.id]?.length || 0) + (store.videoEditSegments?.[video.id]?.length || 0))), 5) : 5;
+      const idleRounds = idle ? ranked.reduce((max, video) => Math.max(max, Math.min(120, 5 + (store.videoHighlights?.[video.id]?.length || 0))), 5) : 5;
       const totalCandidates = ranked.length * idleRounds;
       const pageSize = ranked.length ? Math.min(clamp(Math.floor(Number(limit) || 8), 1, 20), idle ? Math.max(0, totalCandidates - start) : 20) : 0;
       const page = Array.from({ length: pageSize }, (_, index) => ({
@@ -1354,10 +1354,10 @@ export function createRecommendationFeedService({
         // 因此同一会话内不会重复同一段，跨会话也会持续往后轮转。
         const pool = resolveFeedPool({ video, segment, store });
         if (idle) {
-          // 不改变刷片池；挂机同时接纳用户维护的高能和剪辑窗口。
-          const manual = [...(store.videoHighlights?.[video.id] ?? []), ...(store.videoEditSegments?.[video.id] ?? [])];
+          // 不改变刷片池；挂机同时接纳用户维护的高能片段窗口。
+          const manual = [...(store.videoHighlights?.[video.id] ?? [])];
           const extra = manual.filter((item) => Number.isFinite(item.startTime) && Number.isFinite(item.endTime) && item.startTime >= 0 && item.endTime > item.startTime)
-            .map((item) => ({ startTime: item.startTime, endTime: item.endTime, source: item.source === "auto" ? "signals" : "manual", score: 1, reasons: ["已保存的高能 / 剪辑片段"] }));
+            .map((item) => ({ startTime: item.startTime, endTime: item.endTime, source: item.source === "auto" ? "signals" : "manual", score: 1, reasons: ["已保存的高能片段"] }));
           // resolveFeedPool 可能返回缓存数组，因此先复制，禁止写回片段池。
           const unique = new Map([...pool, ...extra].map((item) => [`${item.startTime}:${item.endTime}`, item]));
           segment = { ...segment, pool: [...unique.values()] };

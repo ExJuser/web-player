@@ -54,9 +54,10 @@ test("database cache groups report row counts from the real tables", async () =>
       assert.equal(typeof group.clearable, "boolean");
     }
     const groupedTables = new Set(databaseCacheGroupDefinitions.flatMap((group) => group.tables));
-    for (const table of ["player_preferences", "player_settings", "video_highlights", "video_edit_segments"]) {
+    for (const table of ["player_preferences", "player_settings", "video_highlights"]) {
       assert.ok(groupedTables.has(table), `${table} 未加入本地缓存状态分组`);
     }
+    assert.equal(groupedTables.has("video_edit_segments"), false, "已移除的剪辑片段表不应再出现在缓存分组");
   } finally {
     store.close();
     await rm(root, { recursive: true, force: true });

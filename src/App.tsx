@@ -116,7 +116,6 @@ import { usePlayerToolActions } from "./usePlayerToolActions";
 import { usePictureInPictureState } from "./usePictureInPictureState";
 import { useVideoSelectionController } from "./useVideoSelectionController";
 import { useVideoSearchHistory } from "./useVideoSearchHistory";
-import { useVideoEditSegmentController } from "./useVideoEditSegmentController";
 import { useVideoTagController } from "./useVideoTagController";
 import { useTagDialogDraft } from "./useTagDialogDraft";
 import {
@@ -128,7 +127,7 @@ import {
   upsertLocalMediaRoot,
 } from "./localConfigClient";
 import { shouldAutoRefreshLibrary } from "./libraryAutoRefresh";
-import { createLibraryPlaybackSegments, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
+import { createLibraryPlaybackSegments } from "./playbackSegmentUtils";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { hasUnfinishedMediaProcessingTasks, isActiveMediaProcessingTask, isQueuedMediaProcessingTask, mergeMediaProcessingTaskState } from "./mediaProcessingTaskClient";
 import {
@@ -186,7 +185,6 @@ import type {
   SubtitleStylePreferences,
   TagMergeDecisionStore,
   VideoHighlightStore,
-  VideoEditSegmentStore,
   VideoItem,
   VideoActorOverrideStore,
   VideoMetadata,
@@ -439,7 +437,6 @@ import {
   readPhotoAlbumLibraryRoots,
   saveCachedMediaRootScan,
   saveGlobalPlayerDataStore,
-  savePlayerVideoEditSegments,
   savePlayerVideoHighlights,
   writePhotoAlbumLibraryRoots,
   writeRecentFolderHandle
@@ -725,7 +722,6 @@ export default function App() {
     tagMergeDecisionsRef,
     videoCommentsRef,
     videoHighlightsRef,
-    videoEditSegmentsRef,
     videoRatingsRef,
     videosRef,
     videoStatsRef,
@@ -972,7 +968,6 @@ export default function App() {
   const [actorEditVideoId, setActorEditVideoId] = useState<string | null>(null);
   const [tagEditorVideoId, setTagEditorVideoId] = useState<string | null>(null);
   const [videoHighlights, setVideoHighlights] = useState<VideoHighlightStore>({});
-  const [videoEditSegments, setVideoEditSegments] = useState<VideoEditSegmentStore>({});
   const [, setTagMergeDecisions] = useState<TagMergeDecisionStore>({});
   const [isTagDialogOpen, setIsTagDialogOpen] = useState(false);
   const [isTagDialogSaving, setIsTagDialogSaving] = useState(false);
@@ -1065,7 +1060,6 @@ export default function App() {
   // 换页、换内容（首页第 2 页到侧栏可能变成第 1 页），与“共享搜索会话”的目标冲突。
   const videoSearchPageSize = VIDEO_SEARCH_PAGE_SIZE;
   const [playlistContentView, setPlaylistContentView] = useState<"videos" | "segments">("videos");
-  const [playbackSegmentFilter, setPlaybackSegmentFilter] = useState<PlaybackSegmentFilter>("all");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultPlayerPreferences.shortcuts);
   const [favoriteHomeLimit, setFavoriteHomeLimit] = useState(homeFavoriteBatchSize);
   const [isCinemaMode, setIsCinemaMode] = useState(defaultPlayerPreferences.isCinemaMode);
@@ -1129,12 +1123,6 @@ export default function App() {
     endTime: number;
   } | null>(null);
   const [isPlaybackHighlightDeletePending, setIsPlaybackHighlightDeletePending] = useState(false);
-  // 时间轴标记的删除也走确认：以前只有一个并排的"删除"按钮，误点即写库且无法撤销。
-  const [playbackEditSegmentDeleteCandidate, setPlaybackEditSegmentDeleteCandidate] = useState<{
-    segmentId: string;
-    startTime: number;
-    endTime: number;
-  } | null>(null);
   const {
     ambiguousMediaRootPrompt,
     closeAmbiguousMediaRootPrompt,
@@ -1372,7 +1360,6 @@ export default function App() {
     selectedSubtitleIdRef.current = selectedSubtitleId;
     localConfigRef.current = localConfig;
     videoHighlightsRef.current = videoHighlights;
-    videoEditSegmentsRef.current = videoEditSegments;
   });
 
   const updateSelectedSubtitleId = useCallback((nextSubtitleId: string) => {
@@ -1527,7 +1514,6 @@ export default function App() {
     setTagMergeDecisions,
     setTheme,
     setVideoComments,
-    setVideoEditSegments,
     setVideoHighlights,
     setVideoRatings,
     setVideoTags,
@@ -1537,7 +1523,6 @@ export default function App() {
     setWatchActivityRevision,
     tagMergeDecisionsRef,
     videoCommentsRef,
-    videoEditSegmentsRef,
     videoHighlightsRef,
     videoRatingsRef,
     videosRef,
@@ -1554,10 +1539,8 @@ export default function App() {
       if (libraryIdRef.current !== "global" || hasHydratedDeferredPlayerDataRef.current) return;
 
       videoHighlightsRef.current = deferred.videoHighlights;
-      videoEditSegmentsRef.current = deferred.videoEditSegments;
       duplicateDetectionRef.current = deferred.duplicateDetection ?? null;
       setVideoHighlights(deferred.videoHighlights);
-      setVideoEditSegments(deferred.videoEditSegments);
       activateDuplicateDetectionResult(videosRef.current, deferred.duplicateDetection ?? null);
 
       const restoredEmbeddedSubtitles = await restoreCachedEmbeddedSubtitles(
@@ -1579,7 +1562,7 @@ export default function App() {
       performance.mark("startup:deferred-data-ready");
     })();
     await deferredPlayerDataPromiseRef.current;
-  }, [activateDuplicateDetectionResult, duplicateDetectionRef, libraryIdRef, subtitlesRef, videoEditSegmentsRef, videoHighlightsRef, videosRef]);
+  }, [activateDuplicateDetectionResult, duplicateDetectionRef, libraryIdRef, subtitlesRef, videoHighlightsRef, videosRef]);
 
   const scanPhotoLibraryRoots = useCallback(async (
     roots: PhotoAlbumLibraryRoot[],
@@ -3082,25 +3065,12 @@ export default function App() {
     setVideoHighlights,
     videoHighlightsRef,
   });
-  const {
-    markCurrentSegment: markCurrentEditSegment,
-    pendingStart: pendingEditSegmentStart,
-    removeCurrentSegment: removeCurrentEditSegment,
-  } = useVideoEditSegmentController({
-    currentVideo,
-    getPlaybackSnapshot: playbackRuntime.getSnapshot,
-    setMessage,
-    setVideoEditSegments,
-    videoEditSegmentsRef,
-  });
   const currentVideoHighlights = currentVideo ? videoHighlights[currentVideo.id] ?? [] : [];
-  const currentVideoEditSegments = currentVideo ? videoEditSegments[currentVideo.id] ?? [] : [];
   const libraryPlaybackSegments = useMemo(() => createLibraryPlaybackSegments(playlistVideos.map((video) => ({
         id: video.id,
         duration: video.id === currentVideoId ? duration || video.duration : video.duration,
         highlights: videoHighlights[video.id] ?? [],
-        editSegments: videoEditSegments[video.id] ?? [],
-      })), playbackSegmentFilter), [currentVideoId, duration, playbackSegmentFilter, playlistVideos, videoEditSegments, videoHighlights]);
+      }))), [currentVideoId, duration, playlistVideos, videoHighlights]);
   const segmentPlayback = usePlaybackSegmentController({
     segments: libraryPlaybackSegments,
     selectVideoRef,
@@ -3144,24 +3114,6 @@ export default function App() {
       setIsPlaybackHighlightDeletePending(false);
     }
   }, [isPlaybackHighlightDeletePending, libraryPlaybackSegments, playbackHighlightDeleteCandidate, removeHighEnergySegment, segmentPlayback, setMessage]);
-  /** 时间轴上的剪辑保留片段：删除前先确认（与高能片段保持一致）。 */
-  const requestEditSegmentDelete = useCallback((segmentId: string) => {
-    const segment = currentVideo
-      ? (videoEditSegmentsRef.current[currentVideo.id] ?? []).find((item) => item.id === segmentId)
-      : null;
-    if (!segment) {
-      // 找不到区间就没法在弹窗里说明删的是哪一段，直接删（原行为）。
-      removeCurrentEditSegment(segmentId);
-      return;
-    }
-    setPlaybackEditSegmentDeleteCandidate({ segmentId, startTime: segment.startTime, endTime: segment.endTime });
-  }, [currentVideo, removeCurrentEditSegment, videoEditSegmentsRef]);
-  const confirmEditSegmentDelete = useCallback(() => {
-    if (!playbackEditSegmentDeleteCandidate) return;
-    removeCurrentEditSegment(playbackEditSegmentDeleteCandidate.segmentId);
-    setPlaybackEditSegmentDeleteCandidate(null);
-    setMessage("已删除剪辑保留片段。");
-  }, [playbackEditSegmentDeleteCandidate, removeCurrentEditSegment, setMessage]);
   const selectedPhotoAlbum = useMemo(
     () => photoAlbums.find((album) => album.id === selectedPhotoAlbumId) ?? null,
     [photoAlbums, selectedPhotoAlbumId],
@@ -4861,7 +4813,6 @@ export default function App() {
         videoStats: videoStatsRef.current,
         watchActivity: watchActivityRef.current,
         videoHighlights: videoHighlightsRef.current,
-        videoEditSegments: videoEditSegmentsRef.current,
         favoriteVideoIds: favoriteVideoIdsRef.current,
         subtitles: subtitlesRef.current,
       });
@@ -4874,7 +4825,6 @@ export default function App() {
       const nextVideoStats = removed.videoStats;
       const nextWatchActivity = removed.watchActivity;
       const nextVideoHighlights = removed.videoHighlights;
-      const nextVideoEditSegments = removed.videoEditSegments;
       const nextFavorites = removed.favoriteVideoIds;
       const nextSubtitles = removed.subtitles;
 
@@ -4892,7 +4842,6 @@ export default function App() {
       videoStatsRef.current = nextVideoStats;
       watchActivityRef.current = nextWatchActivity;
       videoHighlightsRef.current = nextVideoHighlights;
-      videoEditSegmentsRef.current = nextVideoEditSegments;
       favoriteVideoIdsRef.current = nextFavorites;
       subtitlesRef.current = nextSubtitles;
 
@@ -4903,7 +4852,6 @@ export default function App() {
       setVideoRatings(nextVideoRatings);
       setVideoComments(nextVideoComments);
       setVideoHighlights(nextVideoHighlights);
-      setVideoEditSegments(nextVideoEditSegments);
       setVideoStatsRevision((revision) => revision + 1);
       setWatchActivityRevision((revision) => revision + 1);
       setFavoriteVideoIds(nextFavorites);
@@ -4961,7 +4909,6 @@ export default function App() {
           videoStats: nextVideoStats,
           watchActivity: nextWatchActivity,
           videoHighlights: nextVideoHighlights,
-          videoEditSegments: nextVideoEditSegments,
           embeddedSubtitles: createPersistedEmbeddedSubtitles(subtitlesRef.current),
           duplicateDetection: duplicateDetectionRef.current,
         }),
@@ -8053,7 +8000,6 @@ export default function App() {
     setIsActorCopyDialogOpen(false);
   }, [currentVideo?.id, isPrivacyMode]);
   const isCurrentHighEnergyMarkPending = pendingHighEnergyStart?.videoId === currentVideo?.id;
-  const isCurrentEditSegmentMarkPending = pendingEditSegmentStart?.videoId === currentVideo?.id;
   const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isRatingPlaylistActive, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, activeRatingPlaylistLabel, playlistVideoCount: libraryVideos.length, playlistFilter, totalVideoCount: videos.length });
   const playlistPanelAriaLabel = isTagPlaylistActive ? "标签组合播放列表" : defaultPlaylistPanelLabels.ariaLabel;
 
@@ -8216,28 +8162,6 @@ export default function App() {
       setMessage(`已调整高能片段边界：${formatTime(range.start)} - ${formatTime(range.end)}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "调整高能片段边界失败。", "error");
-    }
-  }, [currentVideo, formatTime, setMessage]);
-
-  const adjustCurrentVideoEditSegmentRange = useCallback(async (segmentId: string, range: { start: number; end: number }) => {
-    const video = currentVideo;
-    if (!video) return;
-    const existing = videoEditSegmentsRef.current[video.id] ?? [];
-    if (!existing.some((segment) => segment.id === segmentId)) return;
-    const now = Date.now();
-    const nextSegments = existing.map((segment) => (
-      segment.id === segmentId
-        ? { ...segment, startTime: range.start, endTime: range.end, updatedAt: now }
-        : segment
-    ));
-    const nextStore = { ...videoEditSegmentsRef.current, [video.id]: nextSegments };
-    videoEditSegmentsRef.current = nextStore;
-    setVideoEditSegments(nextStore);
-    try {
-      await savePlayerVideoEditSegments(video.id, nextSegments);
-      setMessage(`已调整剪辑片段边界：${formatTime(range.start)} - ${formatTime(range.end)}`);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "调整剪辑片段边界失败。", "error");
     }
   }, [currentVideo, formatTime, setMessage]);
 
@@ -9329,7 +9253,6 @@ export default function App() {
             isCompatibleMediaRepair={isCompatibleMediaRepair}
             currentVideoHighlights={currentVideoHighlights}
             currentVideoHistory={currentVideo ? progressStore[currentVideo.id]?.history : undefined}
-            currentVideoEditSegments={currentVideoEditSegments}
             currentVideoRating={currentVideoRating}
             currentVideoSpecialStats={currentVideoSpecialStats}
             currentVideoSourceChoice={currentVideoSourceChoice}
@@ -9344,9 +9267,6 @@ export default function App() {
             isCasting={castController.isActive}
             isDeletingCompatibleMedia={isDeletingCompatibleMedia}
             isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
-            isEditSegmentMarkDisabled={!currentVideo || isPrivacyMode}
-            isEditSegmentMarkPending={isCurrentEditSegmentMarkPending}
-            editSegmentPendingStartTime={isCurrentEditSegmentMarkPending ? pendingEditSegmentStart?.time ?? null : null}
             isHighEnergyMarkDisabled={!currentVideo || isPrivacyMode}
             isHighEnergyMarkPending={isCurrentHighEnergyMarkPending}
             highEnergyPendingStartTime={isCurrentHighEnergyMarkPending ? pendingHighEnergyStart?.time ?? null : null}
@@ -9396,7 +9316,6 @@ export default function App() {
             onAnalyzeHighlights={() => void analyzeCurrentHighlights()}
             onKeepControlsVisible={keepControlsVisible}
             onMarkHighEnergySegment={markCurrentHighEnergySegment}
-            onMarkEditSegment={markCurrentEditSegment}
             onOpenAiPanel={() => setIsAiPanelOpen(true)}
             onOpenRatingDialog={() => currentVideo && openVideoRatingDialog(currentVideo)}
             onOpenTagDialog={() => {
@@ -9413,7 +9332,6 @@ export default function App() {
               // 时间轴上的删除与片段面板保持一致：先确认再写库。
               if (currentVideo) requestPlaybackHighlightDelete(currentVideo.id, highlightId);
             }}
-            onRemoveEditSegment={requestEditSegmentDelete}
             onReturnFocusToPlayer={returnFocusToPlayer}
             onRotateVideo={rotateVideoClockwise}
             onScheduleControlsHide={scheduleControlsHide}
@@ -9449,7 +9367,6 @@ export default function App() {
             onUpdateTimelinePreviewFromTime={updateTimelinePreviewFromTime}
             aiAnchorMarkers={timelineAiAnchorMarkers}
             onAdjustHighlightRange={(highlightId, range) => { void adjustCurrentVideoHighlightRange(highlightId, range); }}
-            onAdjustEditSegmentRange={(segmentId, range) => { void adjustCurrentVideoEditSegmentRange(segmentId, range); }}
           /> : null}
         </div>
       </section>
@@ -9514,7 +9431,6 @@ export default function App() {
           playlistSortOptions={playlistSortOptions}
           playlistContentView={playlistContentView}
           playbackRuntime={playbackRuntime}
-          playbackSegmentFilter={playbackSegmentFilter}
           playbackSegments={libraryPlaybackSegments}
           playbackSegmentVideosById={videoById}
           isSegmentPlaybackActive={segmentPlayback.isActive}
@@ -9532,10 +9448,6 @@ export default function App() {
           createVideoTitle={createVideoMetadataTitle}
           onActivateArchiveTab={activatePlaylistArchiveTab}
           onChangePlaylistContentView={setPlaylistContentView}
-          onChangePlaybackSegmentFilter={(filter) => {
-            if (segmentPlayback.isActive) segmentPlayback.stopPlayback();
-            setPlaybackSegmentFilter(filter);
-          }}
           onEditPlaybackHighlight={editPlaybackHighlight}
           onRemovePlaybackHighlight={requestPlaybackHighlightDelete}
           onChangePlaylistFilter={(nextFilter) => {
@@ -9857,21 +9769,6 @@ export default function App() {
         : ""}
       onClose={() => setPlaybackHighlightDeleteCandidate(null)}
       onConfirm={() => void confirmPlaybackHighlightDelete()}
-    />
-    <DeleteConfirmDialog
-      isOpen={Boolean(playbackEditSegmentDeleteCandidate)}
-      titleId="delete-playback-edit-segment-title"
-      title="删除剪辑保留片段？"
-      description="只会删除这个保留片段标记，不会删除或改动视频文件。"
-      primaryText="删除片段"
-      pendingText="删除中"
-      isPending={false}
-      previewTitle="剪辑保留片段"
-      previewMeta={playbackEditSegmentDeleteCandidate
-        ? `${formatTime(playbackEditSegmentDeleteCandidate.startTime)} - ${formatTime(playbackEditSegmentDeleteCandidate.endTime)}`
-        : ""}
-      onClose={() => setPlaybackEditSegmentDeleteCandidate(null)}
-      onConfirm={confirmEditSegmentDelete}
     />
     <PhotoAlbumTagDialog
       activeSuggestionIndex={photoAlbumTagSuggestionIndex}

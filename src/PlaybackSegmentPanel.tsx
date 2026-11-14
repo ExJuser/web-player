@@ -1,11 +1,11 @@
-import { Check, LoaderCircle, Pencil, Play, Scissors, Square, Trash2, Zap } from "lucide-react";
+import { Check, LoaderCircle, Pencil, Play, Square, Trash2, Zap } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { PlaylistPagination } from "./PlaylistPagination";
 import { playlistPageSizeOptions } from "./playerConstants";
 import { formatTime } from "./playerFormatUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
-import { getPlaybackSegmentLabel, type PlaybackSegment, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
+import { getPlaybackSegmentLabel, type PlaybackSegment } from "./playbackSegmentUtils";
 import { segmentThumbnailStore } from "./segmentThumbnailStore";
 import { createSegmentThumbnailKey, getSegmentThumbnailSeekTime } from "./segmentThumbnailUtils";
 import type { VideoItem } from "./playerTypes";
@@ -13,13 +13,11 @@ import type { VideoItem } from "./playerTypes";
 type PlaybackSegmentPanelProps = {
   activeSegmentId: string | null;
   completedSegmentIds: Set<string>;
-  filter: PlaybackSegmentFilter;
   isActive: boolean;
   libraryId: string | null;
   playbackRuntime: PlaybackRuntimeApi;
   segments: PlaybackSegment[];
   videosById: ReadonlyMap<string, VideoItem>;
-  onChangeFilter: (filter: PlaybackSegmentFilter) => void;
   onEditHighlight: (videoId: string, highlightId: string) => void;
   onRemoveHighlight: (videoId: string, highlightId: string) => void;
   onStart: (segmentId?: string) => void;
@@ -28,22 +26,14 @@ type PlaybackSegmentPanelProps = {
 
 const segmentPageSizeSelectOptions = playlistPageSizeOptions.map((size) => ({ value: size, label: `${size}/页` }));
 
-const filterOptions: Array<{ value: PlaybackSegmentFilter; label: string }> = [
-  { value: "all", label: "全部" },
-  { value: "highlight", label: "高能" },
-  { value: "edit", label: "剪辑" },
-];
-
 export function PlaybackSegmentPanel({
   activeSegmentId,
   completedSegmentIds,
-  filter,
   isActive,
   libraryId,
   playbackRuntime,
   segments,
   videosById,
-  onChangeFilter,
   onEditHighlight,
   onRemoveHighlight,
   onStart,
@@ -81,10 +71,6 @@ export function PlaybackSegmentPanel({
   }, [pageInput, requestPage, visiblePage]);
 
   useEffect(() => {
-    setPage(1);
-    setPageInput("1");
-  }, [filter]);
-  useEffect(() => {
     if (page !== visiblePage) setPage(visiblePage);
     setPageInput(String(visiblePage));
   }, [page, visiblePage]);
@@ -114,20 +100,6 @@ export function PlaybackSegmentPanel({
         ) : null}
       </div>
 
-      <div className="playback-segment-filters" role="group" aria-label="片段类型">
-        {filterOptions.map((option) => (
-          <button
-            key={option.value}
-            className={filter === option.value ? "active" : ""}
-            type="button"
-            aria-pressed={filter === option.value}
-            onClick={() => onChangeFilter(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
       <div className="playback-segment-summary">
         <span>{segments.length} 个片段</span>
         <span>{videoCount} 部影片</span>
@@ -155,13 +127,10 @@ export function PlaybackSegmentPanel({
                   const progress = isCurrent
                     ? Math.min(100, Math.max(0, ((currentTime - segment.startTime) / (segment.endTime - segment.startTime)) * 100))
                     : isCompleted ? 100 : 0;
-                  const sourceClass = segment.sources.length > 1
-                    ? "source-mixed"
-                    : segment.sources[0] === "highlight" ? "source-highlight" : "source-edit";
                   return (
                     <div
                       key={segment.id}
-                      className={`playback-segment-item ${sourceClass}${isCurrent ? " active" : ""}${isCompleted ? " completed" : ""}`}
+                      className={`playback-segment-item source-highlight${isCurrent ? " active" : ""}${isCompleted ? " completed" : ""}`}
                       onClick={() => onStart(segment.id)}
                       onKeyDown={(event) => {
                         if (event.target !== event.currentTarget) return;
@@ -189,26 +158,23 @@ export function PlaybackSegmentPanel({
                       <span className="playback-segment-copy">
                         <strong>{getPlaybackSegmentLabel(segment, index)}</strong>
                         <span className="playback-segment-time">
-                          {segment.sources.includes("highlight") ? <Zap size={12} aria-label="高能" /> : null}
-                          {segment.sources.includes("edit") ? <Scissors size={12} aria-label="剪辑" /> : null}
+                          <Zap size={12} aria-label="高能" />
                           {formatTime(segment.startTime)} - {formatTime(segment.endTime)}
                           <small>{formatTime(segment.endTime - segment.startTime)}</small>
                         </span>
                       </span>
                       <span className="playback-segment-progress" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>
-                      {segment.sources.includes("highlight") ? (
-                        <span className="playback-segment-actions" onClick={(event) => event.stopPropagation()}>
-                          {segment.highlightIds.map((highlightId) => (
-                            <PlaybackHighlightAction
-                              key={highlightId}
-                              highlightId={highlightId}
-                              videoId={segment.videoId}
-                              onEdit={onEditHighlight}
-                              onRemove={onRemoveHighlight}
-                            />
-                          ))}
-                        </span>
-                      ) : null}
+                      <span className="playback-segment-actions" onClick={(event) => event.stopPropagation()}>
+                        {segment.highlightIds.map((highlightId) => (
+                          <PlaybackHighlightAction
+                            key={highlightId}
+                            highlightId={highlightId}
+                            videoId={segment.videoId}
+                            onEdit={onEditHighlight}
+                            onRemove={onRemoveHighlight}
+                          />
+                        ))}
+                      </span>
                     </div>
                   );
                 })}

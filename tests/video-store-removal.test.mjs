@@ -25,12 +25,11 @@ const baseInput = () => ({
     "k2": { date: "2026-10-02", videoId: "v2", plays: 2 },
   },
   videoHighlights: { v1: [{ start: 1 }], v2: [{ start: 2 }] },
-  videoEditSegments: { v1: [{ id: "s1" }], v2: [{ id: "s2" }] },
   favoriteVideoIds: new Set(["v1", "v2"]),
   subtitles: [{ videoId: "v1" }, { videoId: "v2" }],
 });
 
-test("十一类数据里都摘掉了目标影片，其余条目原样保留", () => {
+test("十类数据里都摘掉了目标影片，其余条目原样保留", () => {
   const result = removeVideoFromPlayerStores(baseInput());
   assert.deepEqual(result.videos.map((video) => video.id), ["v2"]);
   assert.deepEqual(Object.keys(result.progress), ["v2"]);
@@ -41,13 +40,12 @@ test("十一类数据里都摘掉了目标影片，其余条目原样保留", ()
   assert.deepEqual(Object.keys(result.videoStats), ["统计键-v2"]);
   assert.deepEqual(Object.keys(result.watchActivity), ["k2"]);
   assert.deepEqual(Object.keys(result.videoHighlights), ["v2"]);
-  assert.deepEqual(Object.keys(result.videoEditSegments), ["v2"]);
   assert.deepEqual([...result.favoriteVideoIds], ["v2"]);
   assert.deepEqual(result.subtitles.map((subtitle) => subtitle.videoId), ["v2"]);
   // 清单与实现一一对应：新增一类"按影片存"的数据时要同步补规则
   assert.deepEqual(
     [...videoScopedStoreKinds].sort(),
-    ["progress", "videoTags", "videoActorOverrides", "videoRatings", "videoComments", "videoStats", "watchActivity", "videoHighlights", "videoEditSegments", "favorites", "subtitles"].sort(),
+    ["progress", "videoTags", "videoActorOverrides", "videoRatings", "videoComments", "videoStats", "watchActivity", "videoHighlights", "favorites", "subtitles"].sort(),
   );
 });
 

@@ -1,7 +1,6 @@
-/* 时间轴工作台：在既有 34px 轨道内新增两条信息带，不改变轨道高度、不额外遮挡画面。
-   既有分层：高能带 inset 0 0 auto（0-9px）、剪辑带 inset auto 0 0（底部 0-9px）、
-   range 只占中间 5px（约 14.5-19.5px）。因此 9-14px 与 20-25px 两条空带可放新内容。
-   颜色走主题令牌，浅色/深色自动适配。 */
+/* 时间轴工作台：在既有 34px 轨道内新增 AI 锚点信息带，不改变轨道高度、不额外遮挡画面。
+   既有分层：高能带 inset 0 0 auto（0-9px）、range 只占中间 5px（约 14.5-19.5px）。
+   因此 9-14px 空带可放 AI 锚点。颜色走主题令牌，浅色/深色自动适配。 */
 
 .timeline-ai-anchors {
   position: absolute;
@@ -52,19 +51,11 @@
   box-shadow: var(--shadow-timeline-drag-highlight);
 }
 
-.timeline-edit-segments button.is-dragging::before {
-  inset-block: 1px;
-  background: color-mix(in srgb, var(--color-state-success) 72%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-state-success) 32%, transparent);
-}
-
-.timeline-highlights button,
-.timeline-edit-segments button {
+.timeline-highlights button {
   touch-action: none;
 }
 
-.timeline-highlights button.is-dragging,
-.timeline-edit-segments button.is-dragging {
+.timeline-highlights button.is-dragging {
   cursor: grabbing;
 }
 
