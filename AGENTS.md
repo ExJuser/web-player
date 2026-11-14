@@ -162,6 +162,7 @@
 - 拉起系统文件管理器定位文件时不要用 `explorer.exe /select,<路径>`：实测它对 `G:\番剧\约会大作战\[DBD-Raws]…` 这类长中文/方括号路径会被 explorer 完全无视并把「文档」打开（同一个 `/select,` 换成 `C:\Windows\notepad.exe` 却正常），表现就是“点「打开」跳到文档目录”；改为只传**所在目录**这一个参数，接口同时回 `absolutePath` 与 `directory`，提示条按 `directory` 回话。该类调用一律 `shell: false`、路径作为单个参数、cwd 固定为数据目录。
 - 不要在首页或全局扫描阶段批量对每个视频运行 `ffprobe`/`ffmpeg`；兼容性探测按需触发、缓存结果或限制并发。
 - 服务端缩略图的目标尺寸必须保持偶数（当前列表 320×180、标准 960×540）：`pad` 在 yuv420p 下不接受奇数目标尺寸，历史上的 240×135 会让 ffmpeg 对所有真实影片报 `Padded dimensions cannot be smaller than input dimensions`。`src/playerConstants.ts` 与 `server/videoThumbnailService.mjs` 两处同改，`format=yuv444p` 分支只作为以后误加奇数尺寸的防御。这类失败以前被客户端“浏览器兜底”吞掉（能解码的文件照样出图）；浏览器解不了画面时要先退回服务端标准尺寸（`renderVariant`），且服务端错误要与浏览器原因一起回传，不能又退回一句无信息的英文失败。
+- 刮削与整理归 Amane：库开 `automation=scrape` + `auto_organize=true` 时新影片由 Amane 自动刮削并改名/移动，本应用只在用户显式点“刮削元数据”时兜底；Amane 整理会换掉相对路径与影片 id，只有重扫才会由 `migrateMovedVideoData` 按“番号 + 大小”接回进度/标签——回到页面且距上次成功扫描 ≥10 分钟必须自动重扫（判定只在 `src/libraryAutoRefresh.ts`），不要退化成“只在启动时扫一次”。
 - 全局媒体库服务端扫描必须复用小文件和特殊命名视频过滤规则，如 `theme_video`、`trailer`。
 - 改 `videoExtensions`（增删可入库的扩展名）时必须同步 bump `mediaScanDirectoryCacheVersion`：目录级缓存存的是"当时按旧白名单筛出来的文件"，不 bump 会继续复用旧记录，新格式永远扫不出来。
 - 早期版本「马赛克修复 / 剪辑拼接」的临时产物（剪辑的 `.片名-edit-<pid>-<时间戳>.tmp*`、马赛克修复的 `.片名-lada-<pid>-<随机串>/`）命名口径只有一份：本体在 `src/mediaTaskArtifactNames.mjs`，`server/mediaTaskArtifacts.mjs` 只补路径与清扫。生成功能已移除，但历史残留仍要识别：扫描入库、库外清理分类、重启后的残留清扫都必须认这一份；不认会让半成品变成"幽灵影片"（`.X-lada-*/output.mp4` 尤其隐蔽），或让死进程留下的残留永远删不掉。
