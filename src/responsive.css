@@ -276,20 +276,6 @@ button,
     flex: 1;
   }
 
-  .app-shell:not(.home-view) .player-top-rail .player-version-switcher {
-    max-width: 48vw;
-    flex: 0 1 auto;
-  }
-
-  .app-shell:not(.home-view) .player-top-rail .player-version-switcher-label {
-    display: none;
-  }
-
-  .app-shell:not(.home-view) .player-top-rail .player-version-button,
-  .app-shell:not(.home-view) .player-top-rail .player-version-manage {
-    min-height: 34px;
-  }
-
   .app-shell:not(.home-view) .player-top-rail .top-actions {
     flex-wrap: nowrap;
     justify-content: flex-end;

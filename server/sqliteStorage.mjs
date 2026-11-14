@@ -250,10 +250,10 @@ export const databaseCacheGroupDefinitions = [
   {
     id: "db-actor-organize",
     label: "演员与整理数据",
-    tables: ["actors", "actor_aliases", "actor_tag_definitions", "video_actor_overrides", "video_actor_override_members", "tag_merge_decisions", "video_version_groups", "video_version_group_members", "duplicate_detections"],
+    tables: ["actors", "actor_aliases", "actor_tag_definitions", "video_actor_overrides", "video_actor_override_members", "tag_merge_decisions", "duplicate_detections"],
     updatedAtColumn: "updated_at",
     clearable: false,
-    note: "演员档案、标签合并决定、版本关系与重复检测结果：持久化数据，不清除。",
+    note: "演员档案、标签合并决定与重复检测结果：持久化数据，不清除。",
   },
   {
     id: "db-subtitles",
@@ -550,30 +550,6 @@ export class LocalDataSqliteStore {
         PRIMARY KEY (library_id, video_id, segment_id)
       );
 
-      CREATE TABLE IF NOT EXISTS video_version_groups (
-        library_id TEXT NOT NULL,
-        group_id TEXT NOT NULL,
-        source_video_id TEXT,
-        confidence TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (library_id, group_id)
-      );
-
-      CREATE TABLE IF NOT EXISTS video_version_group_members (
-        library_id TEXT NOT NULL,
-        group_id TEXT NOT NULL,
-        video_id TEXT NOT NULL,
-        role TEXT NOT NULL,
-        sequence INTEGER NOT NULL,
-        source TEXT NOT NULL,
-        PRIMARY KEY (library_id, group_id, video_id),
-        FOREIGN KEY (library_id, group_id) REFERENCES video_version_groups(library_id, group_id) ON DELETE CASCADE
-      ) WITHOUT ROWID;
-
-      CREATE INDEX IF NOT EXISTS video_version_group_members_video_idx
-      ON video_version_group_members(library_id, video_id);
-
       CREATE TABLE IF NOT EXISTS tag_merge_decisions (
         library_id TEXT NOT NULL,
         decision_key TEXT NOT NULL,
@@ -861,7 +837,7 @@ export class LocalDataSqliteStore {
    * "本地缓存状态"里的分组行数虚高、也让人以为功能还在，所以启动时直接丢掉（有表才删）。
    */
   dropObsoleteFeatureTables() {
-    const obsoleteTables = ["danmaku_selections", "danmaku_preferences"];
+    const obsoleteTables = ["video_version_group_members", "video_version_groups", "danmaku_selections", "danmaku_preferences"];
     const existing = obsoleteTables.filter((table) => this.hasTable(table));
     if (!existing.length) return;
     this.transaction(() => {
@@ -2756,90 +2732,6 @@ export class LocalDataSqliteStore {
       return this.db
         .prepare("DELETE FROM media_probe_cache WHERE root_id = ? AND relative_path = ?")
         .run(rootId, relativePath).changes;
-    });
-  }
-
-  replaceVideoVersionRelationGroups(libraryId, groups) {
-    return this.transaction(() => {
-      this.db.prepare("DELETE FROM video_version_groups WHERE library_id = ?").run(libraryId);
-      const groupInsert = this.db.prepare(`
-        INSERT INTO video_version_groups (library_id, group_id, source_video_id, confidence, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      const memberInsert = this.db.prepare(`
-        INSERT INTO video_version_group_members (library_id, group_id, video_id, role, sequence, source)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      for (const group of Array.isArray(groups) ? groups : []) {
-        this.insertVideoVersionRelationGroup(groupInsert, memberInsert, libraryId, group);
-      }
-    });
-  }
-
-  insertVideoVersionRelationGroup(groupInsert, memberInsert, libraryId, group) {
-    if (!group?.id || !Array.isArray(group.members) || !group.members.length) return;
-    const timestamp = now();
-    const createdAt = Number(group.createdAt) || timestamp;
-    const updatedAt = Number(group.updatedAt) || timestamp;
-    const confidence = ["explicit", "inferred", "manual"].includes(group.confidence) ? group.confidence : "inferred";
-    const sourceVideoId = typeof group.sourceVideoId === "string" && group.sourceVideoId ? group.sourceVideoId : null;
-    groupInsert.run(libraryId, group.id, sourceVideoId, confidence, createdAt, updatedAt);
-    const seenVideoIds = new Set();
-    for (const member of group.members) {
-      if (!member?.videoId || seenVideoIds.has(member.videoId)) continue;
-      if (!["original", "edit", "restored"].includes(member.role)) continue;
-      const source = ["generated", "filename", "manual"].includes(member.source) ? member.source : "manual";
-      const sequence = Math.max(1, Math.floor(Number(member.sequence) || 1));
-      seenVideoIds.add(member.videoId);
-      memberInsert.run(libraryId, group.id, member.videoId, member.role, sequence, source);
-    }
-  }
-
-  upsertVideoVersionRelationGroup(libraryId, group) {
-    return this.transaction(() => {
-      this.db.prepare("DELETE FROM video_version_groups WHERE library_id = ? AND group_id = ?").run(libraryId, group?.id ?? "");
-      const groupInsert = this.db.prepare(`
-        INSERT INTO video_version_groups (library_id, group_id, source_video_id, confidence, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      const memberInsert = this.db.prepare(`
-        INSERT INTO video_version_group_members (library_id, group_id, video_id, role, sequence, source)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      this.insertVideoVersionRelationGroup(groupInsert, memberInsert, libraryId, group);
-    });
-  }
-
-  loadVideoVersionRelationGroups(libraryId) {
-    const groups = new Map();
-    for (const row of allRows(this.db.prepare("SELECT group_id, source_video_id, confidence, created_at, updated_at FROM video_version_groups WHERE library_id = ? ORDER BY group_id"), libraryId)) {
-      groups.set(row.group_id, {
-        id: row.group_id,
-        sourceVideoId: row.source_video_id || null,
-        members: [],
-        confidence: ["explicit", "inferred", "manual"].includes(row.confidence) ? row.confidence : "inferred",
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      });
-    }
-    for (const row of allRows(this.db.prepare("SELECT group_id, video_id, role, sequence, source FROM video_version_group_members WHERE library_id = ? ORDER BY group_id, CASE role WHEN 'original' THEN 0 WHEN 'edit' THEN 1 WHEN 'restored' THEN 2 ELSE 3 END, sequence, video_id"), libraryId)) {
-      const group = groups.get(row.group_id);
-      if (!group) continue;
-      group.members.push({
-        videoId: row.video_id,
-        role: row.role,
-        sequence: row.sequence,
-        source: row.source,
-      });
-    }
-    return Array.from(groups.values()).filter((group) => group.members.length);
-  }
-
-  deleteVideoVersionRelationMember(libraryId, groupId, videoId) {
-    return this.transaction(() => {
-      this.db.prepare("DELETE FROM video_version_group_members WHERE library_id = ? AND group_id = ? AND video_id = ?").run(libraryId, groupId, videoId);
-      const remaining = this.db.prepare("SELECT 1 FROM video_version_group_members WHERE library_id = ? AND group_id = ? LIMIT 1").get(libraryId, groupId);
-      if (!remaining) this.db.prepare("DELETE FROM video_version_groups WHERE library_id = ? AND group_id = ?").run(libraryId, groupId);
     });
   }
 

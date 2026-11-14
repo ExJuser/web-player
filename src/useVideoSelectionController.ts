@@ -9,7 +9,6 @@ type SelectVideoOptions = {
   preservePlaylistContext?: boolean;
   updateRoute?: boolean;
   keepDuplicatePlaylist?: boolean;
-  keepVersionPlaylist?: boolean;
   keepRatingPlaylist?: boolean;
 };
 
@@ -27,7 +26,6 @@ type UseVideoSelectionControllerOptions = {
   setCurrentVideoId: Dispatch<SetStateAction<string | null>>;
   setDuration: Dispatch<SetStateAction<number>>;
   setIsDuplicatePlaylistActive: Dispatch<SetStateAction<boolean>>;
-  setIsVersionPlaylistActive: Dispatch<SetStateAction<boolean>>;
   setIsMainVideoLoading: Dispatch<SetStateAction<boolean>>;
   setIsPlaying: Dispatch<SetStateAction<boolean>>;
   setPlaylistPage: Dispatch<SetStateAction<number>>;
@@ -51,7 +49,6 @@ export function useVideoSelectionController({
   setCurrentVideoId,
   setDuration,
   setIsDuplicatePlaylistActive,
-  setIsVersionPlaylistActive,
   setIsMainVideoLoading,
   setIsPlaying,
   setPlaylistPage,
@@ -70,10 +67,6 @@ export function useVideoSelectionController({
         if (!options?.keepDuplicatePlaylist) {
           setPlaylistPage(1);
           setIsDuplicatePlaylistActive(false);
-        }
-        if (!options?.keepVersionPlaylist) {
-          setPlaylistPage(1);
-          setIsVersionPlaylistActive(false);
         }
         if (!options?.keepRatingPlaylist) {
           setRatingPlaylistMode(null);
@@ -107,7 +100,6 @@ export function useVideoSelectionController({
       setCurrentVideoId,
       setDuration,
       setIsDuplicatePlaylistActive,
-      setIsVersionPlaylistActive,
       setIsMainVideoLoading,
       setIsPlaying,
       setPlaylistPage,

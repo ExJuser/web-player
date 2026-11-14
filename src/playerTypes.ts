@@ -56,26 +56,6 @@ export type VideoItem = {
   nfoMetadata?: VideoNfoMetadata;
 };
 
-export type VideoVersionRole = "original" | "edit" | "restored";
-export type VideoVersionRelationConfidence = "explicit" | "inferred" | "manual";
-export type VideoVersionRelationSource = "generated" | "filename" | "manual";
-
-export type VideoVersionRelationMember = {
-  videoId: string;
-  role: VideoVersionRole;
-  sequence: number;
-  source: VideoVersionRelationSource;
-};
-
-export type VideoVersionRelationGroup = {
-  id: string;
-  sourceVideoId: string | null;
-  members: VideoVersionRelationMember[];
-  confidence: VideoVersionRelationConfidence;
-  createdAt: number;
-  updatedAt: number;
-};
-
 export type ActorSource = "manual" | "nfo" | "tag";
 export type VideoActorNfoStatus = "parsed" | "noActors" | "invalid" | "tooLarge";
 export type VideoActorHints = {

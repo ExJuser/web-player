@@ -9,20 +9,15 @@ import type {
   VideoItem,
   VideoRatingStore,
   VideoTagStore,
-  VideoVersionRelationMember,
-  VideoVersionRole,
 } from "./playerTypes";
 import { formatPlaylistGroupCountLabel, type PlaylistGroupSegment } from "./playlistGrouping";
 import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { MetadataTaskBadge } from "./metadataScrapeClient";
-import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import { joinLocalFilePath } from "./mediaPathUtils";
 
 type PlaylistVideoListProps = {
   currentVideoId: string | null;
   duplicatePlaylistMetaByVideoId: Map<string, DuplicatePlaylistVideoMeta>;
-  versionPlaylistMetaByVideoId: Map<string, VideoVersionPlaylistMeta>;
-  versionRelationMembersByVideoId: ReadonlyMap<string, VideoVersionRelationMember[]>;
   favoriteVideoIds: Set<string>;
   isDuplicatePlaylistActive: boolean;
   isRatingPlaylistActive: boolean;
@@ -52,22 +47,18 @@ type PlaylistVideoListProps = {
   onScrapeMetadata?: (video: VideoItem) => void;
   metadataScrapeDisabledReason?: string;
   metadataTaskBadgeByVideoId?: ReadonlyMap<string, MetadataTaskBadge>;
-  onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onClearSearch: () => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onSetCompleted: (video: VideoItem, completed: boolean) => void;
   onResetProgress: (video: VideoItem) => void;
   onScroll: () => void;
   onSelect: (video: VideoItem, isActive: boolean) => void;
-  onSelectVersion?: (videoId: string) => void;
   onThumbnailError: (videoId: string) => void;
 };
 
 export function PlaylistVideoList({
   currentVideoId,
   duplicatePlaylistMetaByVideoId,
-  versionPlaylistMetaByVideoId,
-  versionRelationMembersByVideoId,
   favoriteVideoIds,
   isDuplicatePlaylistActive,
   isRatingPlaylistActive,
@@ -97,14 +88,12 @@ export function PlaylistVideoList({
   onScrapeMetadata,
   metadataScrapeDisabledReason,
   metadataTaskBadgeByVideoId,
-  onMarkVersion,
   onClearSearch,
   onFavoriteToggle,
   onSetCompleted,
   onResetProgress,
   onScroll,
   onSelect,
-  onSelectVersion,
   onThumbnailError,
 }: PlaylistVideoListProps) {
   const [expandedVideoIds, setExpandedVideoIds] = useState<Set<string>>(new Set());
@@ -168,7 +157,6 @@ export function PlaylistVideoList({
         const playlistIndex = playlistIndexById.get(video.id) ?? 0;
         const isFavorite = favoriteVideoIds.has(video.id);
         const duplicateMeta = isDuplicatePlaylistActive ? duplicatePlaylistMetaByVideoId.get(video.id) : null;
-        const versionMeta = versionPlaylistMetaByVideoId.get(video.id) ?? null;
         const rating = videoRatings[video.id];
         const ratingComment = videoComments[video.id];
         const tags = videoTags[video.id] ?? [];
@@ -178,8 +166,6 @@ export function PlaylistVideoList({
           <PlaylistItemCard
             key={video.id}
             duplicateMeta={duplicateMeta}
-            versionMeta={versionMeta}
-            versionRelationMembers={versionRelationMembersByVideoId.get(video.id)}
             progress={progress}
             isActive={isActive}
             isCompleted={isCompleted}
@@ -203,13 +189,11 @@ export function PlaylistVideoList({
             onScrapeMetadata={onScrapeMetadata}
             metadataScrapeDisabledReason={metadataScrapeDisabledReason}
             metadataTaskBadge={metadataTaskBadgeByVideoId?.get(video.id)}
-            onMarkVersion={onMarkVersion}
             onFavoriteToggle={onFavoriteToggle}
             onSetCompleted={onSetCompleted}
             onResetProgress={onResetProgress}
             onSelect={onSelect}
             onToggleExpanded={toggleExpanded}
-            onSelectVersion={onSelectVersion}
             onThumbnailError={onThumbnailError}
           />
         );

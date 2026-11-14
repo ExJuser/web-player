@@ -466,11 +466,9 @@ test("playlist pagination helpers derive labels and page size options", () => {
 test("playlist panel labels preserve playlist title branches", () => {
   const base = {
     isDuplicatePlaylistActive: false,
-    isVersionPlaylistActive: false,
     isRatingPlaylistActive: false,
     playlistVisibleCountLabel: "1-30 / 80",
     duplicateGroupCount: 0,
-    versionGroupCount: 0,
     activeRatingPlaylistLabel: "评分 > 8",
     playlistVideoCount: 80,
     playlistFilter: "all",
@@ -484,10 +482,6 @@ test("playlist panel labels preserve playlist title branches", () => {
   assert.deepEqual(uiState.createPlaylistPanelLabels({ ...base, isDuplicatePlaylistActive: true, duplicateGroupCount: 3 }), {
     ariaLabel: "重复视频列表",
     title: "重复列表 · 1-30 / 80 个视频 · 3 组",
-  });
-  assert.deepEqual(uiState.createPlaylistPanelLabels({ ...base, isVersionPlaylistActive: true, versionGroupCount: 2 }), {
-    ariaLabel: "剪辑与修复版本列表",
-    title: "版本列表 · 1-30 / 80 个视频 · 2 组",
   });
   assert.deepEqual(uiState.createPlaylistPanelLabels({ ...base, isRatingPlaylistActive: true }), {
     ariaLabel: "评分视频列表",

@@ -4,7 +4,6 @@ import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
 import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
-import { PlayerVersionSwitcher, type PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
 import { VideoSearchView, type VideoSearchIntentView } from "./VideoSearchView";
 import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearchModel";
@@ -59,13 +58,6 @@ export type PlayerTopBarNavigationProps = {
   onPreloadPhotoAlbums?: () => void;
 };
 
-/** 版本切换：候选列表 + 管理/选择两个回调。 */
-export type PlayerTopBarVersionsProps = {
-  items: PlayerVersionSwitcherItem[];
-  onManage: () => void;
-  onSelect: (videoId: string) => void;
-};
-
 /** 顶栏展示的信息：元数据行、无影片时的兜底标题、兼容性提示、片单标题。 */
 export type PlayerTopBarInfoProps = {
   metadataRows: readonly VideoMetadataRow[];
@@ -102,8 +94,6 @@ type PlayerTopBarProps = {
   info: PlayerTopBarInfoProps;
   theme: "dark" | "light";
   videoCount: number;
-  /** 版本切换（候选 + 两个回调）打包：原先三行平铺。 */
-  versions: PlayerTopBarVersionsProps;
   onAddMediaLibrary: () => void;
   onThumbnailError: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
@@ -134,7 +124,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     info,
     theme,
     videoCount,
-    versions,
     onAddMediaLibrary,
     onThumbnailError,
     onCopyCurrentVideoAvid,
@@ -187,8 +176,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onPreloadActors,
     onPreloadPhotoAlbums,
   } = navigation;
-  // 同上：版本切换的三项解构回原名。
-  const { items: versionItems, onManage: onManageVersions, onSelect: onSelectVersion } = versions;
   // 同上：顶栏信息的四项解构回原名。
   const { metadataRows, summaryFallbackText, playabilityMessage, recommendationFeedTitle } = info;
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
@@ -411,9 +398,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
           <p className="current-video-title">{summaryFallbackText}</p>
         ) : null}
       </div>
-      {isPlayerTopRail && currentVideoId && versionItems.length ? (
-        <PlayerVersionSwitcher currentVideoId={currentVideoId} items={versionItems} onManage={onManageVersions} onSelect={onSelectVersion} />
-      ) : null}
       <div className="top-actions" aria-label="管理与外观工具">
         <div className="top-management-tools" aria-label="媒体库与任务">
           <BackgroundTasksEntry backgroundTasks={backgroundTasks} />

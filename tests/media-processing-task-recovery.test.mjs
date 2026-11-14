@@ -37,7 +37,7 @@ test("重启后认领未完成任务：标成 interrupted，并把残留产物�
     videoName: "Movie.mkv",
     sourcePath: "D:\\Media\\Movie.mkv",
     progress: 42,
-    status: "正在生成剪辑版 42%",
+    status: "正在处理 42%",
     state: "running",
     startedAt: 100,
     updatedAt: 200,

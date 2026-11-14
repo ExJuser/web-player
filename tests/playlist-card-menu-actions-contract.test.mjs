@@ -8,8 +8,6 @@ import test from "node:test";
  * 侧栏卡片菜单作用于"列表里任意一条影片"，播放器底部只作用于"当前这部片"，
  * 但当前影片可能因为分页 / 标签 / 评分 / 未看完筛选而不在列表里——所以
  * 评分和标签只保留底部那一份（底部一定命中当前影片），卡片菜单不再重复。
- *
- * 版本关系（原版 / 剪辑版 / 修复版）是独立的文件标记能力，生成新文件的两个入口已经移除。
  */
 const readSource = async (relativePath) =>
   (await readFile(new URL(`../${relativePath}`, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
@@ -40,11 +38,7 @@ test("卡片菜单的 props 链路不再透传评分 / 标签回调", () => {
   assert.match(registrySource, /id: "player\.tags\.edit"/);
 });
 
-test("版本标记收进卡片菜单里的子菜单，并标清只贴标签", () => {
-  assert.match(cardSource, /<details className="episode-version-menu"/);
-  assert.match(cardSource, /episode-version-menu-label">版本标记/);
-  assert.match(cardSource, /仅标记，不生成文件/);
-  assert.match(cardSource, /标为剪辑版|标为修复版/);
-  // 当前版本徽标要出现在子菜单摘要上，用户才知道现在标的是什么。
-  assert.match(cardSource, /episode-version-menu[\s\S]*episode-version-badge/);
+test("卡片菜单不再提供版本标记入口", () => {
+  assert.doesNotMatch(cardSource, /版本标记|标为剪辑版|标为修复版|恢复为原版/);
+  assert.doesNotMatch(cardSource, /episode-version-menu/);
 });

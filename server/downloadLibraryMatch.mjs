@@ -51,7 +51,7 @@ export function compareDownloadSize(downloadBytes, libraryBytes) {
 /**
  * 把扫描缓存里的影片编成"番号/文件名 → 影片"的索引。
  *
- * 同一部影片在库里有多份（不同码率、剪辑版）时全部保留：界面要说清"库里有几个同名"，
+ * 同一部影片在库里有多份（不同码率、不同版本）时全部保留：界面要说清"库里有几个同名"，
  * 只报第一条会让用户以为只有一份。
  */
 export function buildLibraryVideoIndex(videos, { libraryLabels = new Map() } = {}) {

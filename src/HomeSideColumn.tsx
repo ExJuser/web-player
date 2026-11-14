@@ -11,7 +11,6 @@ import { HomeLibraryStatsCard } from "./HomeLibraryStatsCard";
 import { HomeMediaLibraryCard } from "./HomeMediaLibraryCard";
 import { HomeRecentAddsCard } from "./HomeRecentAddsCard";
 import { HomeTagStats } from "./HomeTagStats";
-import { VideoVersionSummaryCard } from "./VideoVersionSummaryCard";
 import {
   type HomeSideCardKey,
   loadHomeSideColumnOrder,
@@ -26,7 +25,6 @@ type HomeSideColumnProps = {
   downloads: ComponentProps<typeof BackgroundTasksCard>;
   recentAdds: ComponentProps<typeof HomeRecentAddsCard> | null;
   tagStats: ComponentProps<typeof HomeTagStats> | null;
-  videoVersions: ComponentProps<typeof VideoVersionSummaryCard> | null;
 };
 
 type SideCardEntry = {
@@ -52,7 +50,6 @@ export function HomeSideColumn({
   downloads,
   recentAdds,
   tagStats,
-  videoVersions,
 }: HomeSideColumnProps) {
   // 排序记忆：初始化读 localStorage，拖拽/键盘调整后实时写回。
   const [order, setOrder] = useState<HomeSideCardKey[]>(() => loadHomeSideColumnOrder());
@@ -80,9 +77,6 @@ export function HomeSideColumn({
   if (tagStats) entries.push({ key: "tagStats", label: "标签统计", node: <HomeTagStats {...tagStats} /> });
   if (duplicateSummary) {
     entries.push({ key: "duplicate", label: "重复视频", node: <DuplicateVideoSummaryCard {...duplicateSummary} /> });
-  }
-  if (videoVersions) {
-    entries.push({ key: "videoVersions", label: "剪辑 / 修复版本", node: <VideoVersionSummaryCard {...videoVersions} /> });
   }
 
   // 按记忆顺序排列当前可见卡片；order 之外的（理论不会发生）追加到末尾兜底。

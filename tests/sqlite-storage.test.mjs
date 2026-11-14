@@ -732,11 +732,13 @@ test("sqlite initialization migrates the legacy photo album scan json", async ()
 
 test("sqlite initialization drops tables left by removed features", async () => {
   const context = await createTempStore();
-  // 旧库在弹幕功能还在时会建这两张表；功能删除后启动迁移必须把它们丢掉，
-  // 否则"本地缓存状态"里会一直多出一个没人写得进去的分组。
-  const obsoleteTables = ["danmaku_selections", "danmaku_preferences"];
+  // 旧库在弹幕/版本关系功能还在时会建这些表；功能删除后启动迁移必须把它们丢掉，
+  // 否则"本地缓存状态"里会一直多出没人写得进去的分组。
+  const obsoleteTables = ["video_version_group_members", "video_version_groups", "danmaku_selections", "danmaku_preferences"];
   const legacyDb = new DatabaseSync(path.join(context.dataRoot, "web-player.sqlite"));
   legacyDb.exec(`
+    CREATE TABLE video_version_groups (library_id TEXT NOT NULL, group_id TEXT NOT NULL, source_video_id TEXT, confidence TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (library_id, group_id));
+    CREATE TABLE video_version_group_members (library_id TEXT NOT NULL, group_id TEXT NOT NULL, video_id TEXT NOT NULL, role TEXT NOT NULL, sequence INTEGER NOT NULL, source TEXT NOT NULL, PRIMARY KEY (library_id, group_id, video_id));
     CREATE TABLE danmaku_selections (library_id TEXT NOT NULL, video_id TEXT NOT NULL, source_id TEXT NOT NULL, source_name TEXT NOT NULL, provider TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (library_id, video_id));
     CREATE TABLE danmaku_preferences (library_id TEXT PRIMARY KEY, preferences_json TEXT NOT NULL, updated_at INTEGER NOT NULL);
   `);
@@ -862,32 +864,6 @@ test("sqlite photo album scan cache can load each root independently", async () 
     assert.equal(serverCache.rootId, "server-photo-albums");
     assert.equal(context.store.loadPhotoAlbumScanCacheImages("browser-photo-libraries-album", "server-photo-albums"), null);
     assert.equal(context.store.loadPhotoAlbumScanCacheImages("browser-photo-libraries-album", "browser-photo-libraries")[0].id, "browser-photo-libraries-image");
-  } finally {
-    context.store.close();
-    await rm(context.root, { recursive: true, force: true });
-  }
-});
-
-test("sqlite stores video version relation groups and members independently", async () => {
-  const context = await createTempStore();
-  try {
-    await context.store.initialize();
-    const group = {
-      id: "vvg-movie",
-      sourceVideoId: "movies|Movie.mkv|100|200",
-      confidence: "explicit",
-      createdAt: 10,
-      updatedAt: 20,
-      members: [
-        { videoId: "movies|Movie.mkv|100|200", role: "original", sequence: 1, source: "generated" },
-        { videoId: "movies|Movie-edit.mp4|120|220", role: "edit", sequence: 1, source: "generated" },
-      ],
-    };
-    context.store.upsertVideoVersionRelationGroup("global", group);
-
-    assert.deepEqual(context.store.loadVideoVersionRelationGroups("global"), [group]);
-    context.store.deleteVideoVersionRelationMember("global", group.id, group.members[1].videoId);
-    assert.deepEqual(context.store.loadVideoVersionRelationGroups("global")[0].members, [group.members[0]]);
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });

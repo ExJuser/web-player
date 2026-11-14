@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { hostname, networkInterfaces } from "node:os";
 import path from "node:path";
 import { createAllowedApiHosts, evaluateApiRequestGuard, parseAllowedHostsExtra } from "./apiRequestGuard.mjs";
-import { isGlobalVideoId } from "../shared/mediaIdentity.mjs";
 import { createThumbnailCacheId } from "../shared/thumbnailCacheContract.mjs";
 import {
   classifyMediaProbe,
@@ -98,11 +97,6 @@ import { buildLibraryVideoIndex } from "./downloadLibraryMatch.mjs";
 import { createCastService, CastServiceError } from "./casting/castService.mjs";
 import { createCastEnhancementCapabilitiesLoader } from "./casting/castEnhancementCapabilities.mjs";
 import { prepareCastEnhancementShaders } from "./casting/castEnhancementShaders.mjs";
-import {
-  createInferredVideoVersionRelationGroups,
-  mergeVideoVersionRelationGroups,
-  normalizeVideoVersionRelationGroup,
-} from "./videoVersionRelations.mjs";
 
 // 参数化路由模式集中在模块顶层：正则只编译一次，且 middleware 中按需惰性匹配
 // （静态路径路由完全不执行正则；参数路由只执行到命中的那一条为止）。
@@ -127,8 +121,6 @@ const routePatterns = {
   editSegments: /^\/api\/player-data\/edit-segments\/(.+)$/,
   preference: /^\/api\/player-data\/preferences\/([^/]+)$/,
   setting: /^\/api\/player-data\/settings\/([^/]+)$/,
-  videoVersionRelationGroup: /^\/api\/player-data\/video-version-relations\/([^/]+)$/,
-  videoVersionRelationMember: /^\/api\/player-data\/video-version-relations\/([^/]+)\/members\/(.+)$/,
   metadataTask: /^\/api\/metadata\/tasks\/([^/]+)$/,
   metadataTaskRetry: /^\/api\/metadata\/tasks\/([^/]+)\/retry$/,
   metadataTaskResume: /^\/api\/metadata\/tasks\/([^/]+)\/resume$/,
@@ -701,26 +693,6 @@ async function deleteMediaVideo(config, payload) {
   }
   await rm(videoPath, { force: false });
   return { deleted: true };
-}
-
-function relationLibraryId(url, payload) {
-  const value = payload?.libraryId ?? url.searchParams.get("libraryId") ?? "global";
-  const libraryId = sanitizeStorageId(String(value));
-  if (!libraryId) throw createApiError(400, "Invalid library id.");
-  return libraryId;
-}
-
-async function validateVideoVersionRelationGroup(config, group) {
-  const configuredRootIds = new Set(normalizeMediaRootsFromConfig(config).map((root) => root.id));
-  for (const member of group.members) {
-    if (!isGlobalVideoId(member.videoId)) {
-      throw createApiError(400, "视频关系成员必须使用包含 mediaRootId 的全局视频 ID。");
-    }
-    const rootId = member.videoId.slice(0, member.videoId.indexOf("|"));
-    if (configuredRootIds.size && !configuredRootIds.has(rootId)) {
-      throw createApiError(400, "视频关系成员不属于当前媒体库。");
-    }
-  }
 }
 
 async function renameMediaVideo(config, payload) {
@@ -2498,63 +2470,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           const payload = await parseJsonBody(request);
           store.patchPlayerDataStore("global", payload);
           sendJson(response, 200, { ok: true });
-          return;
-        }
-      }
-
-      if (url.pathname === "/api/player-data/video-version-relations/infer" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        const libraryId = relationLibraryId(url, payload);
-        const videos = Array.isArray(payload?.videos) ? payload.videos : store.loadMediaRootScanCache()?.videos ?? [];
-        const persistedGroups = store.loadVideoVersionRelationGroups(libraryId);
-        const groups = mergeVideoVersionRelationGroups(videos, persistedGroups);
-        if (payload?.dryRun !== true) {
-          const config = await loadAppConfig();
-          for (const group of groups) await validateVideoVersionRelationGroup(config, group);
-          store.replaceVideoVersionRelationGroups(libraryId, groups);
-        }
-        sendJson(response, 200, { libraryId, dryRun: payload?.dryRun === true, groups, candidates: createInferredVideoVersionRelationGroups(videos) });
-        return;
-      }
-
-      if (url.pathname === "/api/player-data/video-version-relations" && request.method === "GET") {
-        const libraryId = relationLibraryId(url);
-        sendJson(response, 200, { libraryId, groups: store.loadVideoVersionRelationGroups(libraryId) });
-        return;
-      }
-
-      const videoVersionRelationMemberMatch = match("videoVersionRelationMember");
-      if (videoVersionRelationMemberMatch) {
-        const groupId = sanitizeStorageId(decodeURIComponent(videoVersionRelationMemberMatch[1]));
-        const videoId = decodeURIComponent(videoVersionRelationMemberMatch[2]);
-        if (!groupId) {
-          sendJson(response, 400, { error: "Invalid video version relation group id." });
-          return;
-        }
-        if (request.method === "DELETE") {
-          const libraryId = relationLibraryId(url);
-          store.deleteVideoVersionRelationMember(libraryId, groupId, videoId);
-          sendJson(response, 200, { ok: true });
-          return;
-        }
-      }
-
-      const videoVersionRelationGroupMatch = match("videoVersionRelationGroup");
-      if (videoVersionRelationGroupMatch) {
-        const groupId = sanitizeStorageId(decodeURIComponent(videoVersionRelationGroupMatch[1]));
-        if (!groupId) {
-          sendJson(response, 400, { error: "Invalid video version relation group id." });
-          return;
-        }
-        if (request.method === "PUT") {
-          const payload = await parseJsonBody(request);
-          const libraryId = relationLibraryId(url, payload);
-          const group = normalizeVideoVersionRelationGroup(payload?.group ?? payload, groupId);
-          if (!group || group.id !== groupId) throw createApiError(400, "Invalid video version relation group.");
-          await validateVideoVersionRelationGroup(await loadAppConfig(), group);
-          store.upsertVideoVersionRelationGroup(libraryId, group);
-          const savedGroup = store.loadVideoVersionRelationGroups(libraryId).find((item) => item.id === groupId);
-          sendJson(response, 200, { group: savedGroup ?? group });
           return;
         }
       }

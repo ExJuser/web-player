@@ -14,7 +14,6 @@ export const HOME_SIDE_CARD_KEYS = [
   "recentAdds",
   "tagStats",
   "duplicate",
-  "videoVersions",
 ] as const;
 
 export type HomeSideCardKey = (typeof HOME_SIDE_CARD_KEYS)[number];

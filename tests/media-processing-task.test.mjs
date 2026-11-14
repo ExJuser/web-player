@@ -162,10 +162,10 @@ test("only explicit cancellation aborts the active runner", async () => {
   manager.start({
     kind: "test-heavy",
     videoName: "Movie.mp4",
-    initialStatus: "正在准备剪辑任务...",
+    initialStatus: "正在准备任务...",
     run: ({ signal }) => new Promise((resolve, reject) => {
       receivedSignal = signal;
-      signal.addEventListener("abort", () => reject(new Error("已取消生成剪辑版。")), { once: true });
+      signal.addEventListener("abort", () => reject(new Error("已取消任务。")), { once: true });
     }),
   });
   await flushPromises();
@@ -309,9 +309,9 @@ test("快照带时间线、来源路径与尝试次数，并把整条队列回�
     kind: "test-heavy",
     videoName: "Movie.mkv",
     sourcePath: "D:\\Media\\Movie.mkv",
-    initialStatus: "正在准备剪辑任务...",
+    initialStatus: "正在准备任务...",
     run: ({ onProgress }) => {
-      onProgress({ percent: 30, message: "正在生成剪辑版 30%" });
+      onProgress({ percent: 30, message: "正在处理 30%" });
       return new Promise((resolve) => { finish = resolve; });
     },
   });

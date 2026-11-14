@@ -1,4 +1,3 @@
-import { removeVideoVersionRelationVideoId } from "./videoVersionRelations";
 import type {
   ProgressStore,
   SubtitleItem,
@@ -10,14 +9,13 @@ import type {
   VideoRatingStore,
   VideoStatsStore,
   VideoTagStore,
-  VideoVersionRelationGroup,
   WatchActivityStore,
 } from "./playerTypes";
 
 /**
  * 从"所有按影片存的数据"里摘掉一部影片（审计文档 F-2）。
  *
- * 原先这段逻辑直接写在 `App.tsx` 的 `removeDeletedVideoFromState` 里：14 个 store 逐个
+ * 原先这段逻辑直接写在 `App.tsx` 的 `removeDeletedVideoFromState` 里：11 个 store 逐个
  * `{ ...ref }` + `delete`，跟着一串 ref 赋值与 setState。抽出来的价值不在省行数，而在于
  * **"哪些 store 带影片维度"变成一处可测的清单**——漏一个的后果是残留孤儿数据（例如删片后
  * 观看记录里还留着它的行），而这种漏法在 200 行的命令式代码里几乎看不出来。
@@ -41,7 +39,6 @@ export type VideoRemovalInput = {
   videoEditSegments: VideoEditSegmentStore;
   favoriteVideoIds: ReadonlySet<string>;
   subtitles: readonly SubtitleItem[];
-  videoVersionRelationGroups: readonly VideoVersionRelationGroup[];
 };
 
 /** 删除一部影片时要跟着摘掉的 store 清单：新增一类"按影片存"的数据时补在这里。 */
@@ -57,7 +54,6 @@ export const videoScopedStoreKinds = [
   "videoEditSegments",
   "favorites",
   "subtitles",
-  "videoVersionRelationGroups",
 ] as const;
 
 export function removeVideoFromPlayerStores(input: VideoRemovalInput) {
@@ -98,6 +94,5 @@ export function removeVideoFromPlayerStores(input: VideoRemovalInput) {
     videoEditSegments: nextVideoEditSegments,
     favoriteVideoIds: nextFavoriteVideoIds,
     subtitles: input.subtitles.filter((subtitle) => subtitle.videoId !== videoId),
-    videoVersionRelationGroups: removeVideoVersionRelationVideoId([...input.videoVersionRelationGroups], videoId),
   };
 }

@@ -192,8 +192,6 @@ import type {
   VideoCommentStore,
   VideoRatingStore,
   VideoTagStore,
-  VideoVersionRelationGroup,
-  VideoVersionRole,
 } from "./playerTypes";
 import {
   addActorProfile,
@@ -423,20 +421,6 @@ import {
 } from "./playlistSearchRecords";
 import { useLibrarySearch } from "./useLibrarySearch";
 import {
-  createVideoVersionFileName,
-  createVideoVersionGroups,
-} from "./videoVersionUtils";
-import {
-  createVideoVersionRelationIndex,
-  createVideoVersionPlaylistMetaFromRelationGroups,
-  hasVideoVersionRelationChanges,
-  loadVideoVersionRelations,
-  mergeVideoVersionRelationGroups,
-  removeVideoVersionRelationMember,
-  replaceVideoVersionRelationVideoId,
-  saveVideoVersionRelation,
-} from "./videoVersionRelations";
-import {
   clearRecentFolderHandle,
   createDefaultPlayerDataStore,
   deleteActorCover,
@@ -516,7 +500,6 @@ import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
 import { describeMediaElementErrorNotice, describeUnplayableMediaNotice, isVideoTrackUndecoded } from "./playerStageNotices";
 import { PlayerTopBar } from "./PlayerTopBar";
-import type { PlayerVersionSwitcherItem } from "./PlayerVersionSwitcher";
 import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
 import { RatingDialog } from "./RatingDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
@@ -538,7 +521,6 @@ import { ActorEditDialog } from "./ActorEditDialog";
 import { LazyFeatureBoundary } from "./LazyFeatureBoundary";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
 import { RenameVideoDialog } from "./RenameVideoDialog";
-import { VideoVersionRelationDialog } from "./VideoVersionRelationDialog";
 import {
   createVideoSearchPagination,
   createVideoSearchScope,
@@ -595,7 +577,7 @@ const noticeDismissDelayMs: Record<AppNoticeTone, number> = {
   error: 16_000,
 };
 
-type PlaylistArchiveTabKind = "library" | "search" | "favorites" | "duplicate" | "version" | "rating" | "tag";
+type PlaylistArchiveTabKind = "library" | "search" | "favorites" | "duplicate" | "rating" | "tag";
 
 type PlaylistArchiveTabState = PlaylistArchiveTab & {
   kind: PlaylistArchiveTabKind;
@@ -868,18 +850,6 @@ export default function App() {
   const [duplicateDetectionResultScopeKey, setDuplicateDetectionResultScopeKey] = useState("");
   const [isDuplicateDetectionRunning, setIsDuplicateDetectionRunning] = useState(false);
   const [isDuplicatePlaylistActive, setIsDuplicatePlaylistActive] = useState(false);
-  const [isVersionPlaylistActive, setIsVersionPlaylistActive] = useState(false);
-  const [videoVersionRelationGroups, setVideoVersionRelationGroups] = useState<VideoVersionRelationGroup[]>([]);
-  const [isVideoVersionRelationsReady, setIsVideoVersionRelationsReady] = useState(false);
-  const [videoVersionRelationDialogGroupId, setVideoVersionRelationDialogGroupId] = useState<string | null>(null);
-  const [videoVersionRelationError, setVideoVersionRelationError] = useState("");
-  const [isVideoVersionRelationSaving, setIsVideoVersionRelationSaving] = useState(false);
-  const videoVersionRelationGroupsRef = useRef<VideoVersionRelationGroup[]>([]);
-  const videoVersionRelationPersistedKeysRef = useRef(new Set<string>());
-  const updateVideoVersionRelationGroups = useCallback((groups: VideoVersionRelationGroup[]) => {
-    videoVersionRelationGroupsRef.current = groups;
-    setVideoVersionRelationGroups(groups);
-  }, []);
   const [isTagExplorerOpen, setIsTagExplorerOpen] = useState(false);
   const [tagPlaylistSelection, setTagPlaylistSelection] = useState<TagExplorerSelection | null>(null);
   const ratingFilterOperator: RatingFilterOperator = "gt";
@@ -2409,63 +2379,6 @@ export default function App() {
     () => createDuplicatePlaylistMetaByVideoId(videos, activeDuplicateVideoGroups),
     [activeDuplicateVideoGroups, videos],
   );
-  const resolvedVideoVersionRelationGroups = useMemo(
-    () => mergeVideoVersionRelationGroups(videos, videoVersionRelationGroups, activeDuplicateVideoGroups),
-    [activeDuplicateVideoGroups, videoVersionRelationGroups, videos],
-  );
-  const videoVersionRelationIndex = useMemo(
-    () => createVideoVersionRelationIndex(resolvedVideoVersionRelationGroups),
-    [resolvedVideoVersionRelationGroups],
-  );
-  const currentVideoVersionGroup = useMemo(() => {
-    if (!currentVideo) return null;
-    const groupId = videoVersionRelationIndex.groupIdByVideoId.get(currentVideo.id);
-    return groupId ? videoVersionRelationIndex.groupById.get(groupId) ?? null : null;
-  }, [currentVideo, videoVersionRelationIndex]);
-  const currentVersionSwitcherItems = useMemo<PlayerVersionSwitcherItem[]>(() => {
-    if (!currentVideoVersionGroup) return [];
-    return currentVideoVersionGroup.members
-      .map((member) => {
-        const video = videoById.get(member.videoId);
-        return video ? { ...member, name: video.name } : null;
-      })
-      .filter((item): item is PlayerVersionSwitcherItem => Boolean(item));
-  }, [currentVideoVersionGroup, videoById]);
-
-  useEffect(() => {
-    if (!isVideoVersionRelationsReady || !videos.length) return;
-    const nextGroups = mergeVideoVersionRelationGroups(videos, videoVersionRelationGroupsRef.current, activeDuplicateVideoGroups);
-    const isSame = nextGroups.length === videoVersionRelationGroupsRef.current.length
-      && nextGroups.every((group) => !hasVideoVersionRelationChanges(
-        videoVersionRelationGroupsRef.current.find((current) => current.id === group.id),
-        group,
-      ));
-    if (!isSame) updateVideoVersionRelationGroups(nextGroups);
-
-    nextGroups.forEach((group) => {
-      const key = JSON.stringify({
-        id: group.id,
-        sourceVideoId: group.sourceVideoId,
-        confidence: group.confidence,
-        members: group.members,
-      });
-      if (videoVersionRelationPersistedKeysRef.current.has(key)) return;
-      videoVersionRelationPersistedKeysRef.current.add(key);
-      void saveVideoVersionRelation(group).catch(() => undefined);
-    });
-  }, [activeDuplicateVideoGroups, isVideoVersionRelationsReady, updateVideoVersionRelationGroups, videoVersionRelationGroups, videos]);
-  const videoVersionGroups = useMemo(
-    () => createVideoVersionGroups(libraryVideos),
-    [libraryVideos],
-  );
-  const versionPlaylistVideos = useMemo(
-    () => videoVersionGroups.flatMap((group) => group.videos),
-    [videoVersionGroups],
-  );
-  const versionPlaylistMetaByVideoId = useMemo(
-    () => createVideoVersionPlaylistMetaFromRelationGroups(resolvedVideoVersionRelationGroups),
-    [resolvedVideoVersionRelationGroups],
-  );
   const tagPlaylistVideos = useMemo(
     () => tagPlaylistSelection
       ? playlistVideos.filter((video) => matchesTagExplorerSelection(effectiveVideoTags[video.id] ?? [], tagPlaylistSelection))
@@ -2475,12 +2388,12 @@ export default function App() {
   const playlistScopeVideos = useMemo(
     () => {
       const resolvedVideos = resolveVisiblePlaylistVideos({
-        isDuplicatePlaylistActive, duplicatePlaylistVideos, isVersionPlaylistActive, versionPlaylistVideos, ratingPlaylistMode, ratingPlaylistVideos, playlistFilter, favoritePlaylistVideos, playlistVideos,
+        isDuplicatePlaylistActive, duplicatePlaylistVideos, ratingPlaylistMode, ratingPlaylistVideos, playlistFilter, favoritePlaylistVideos, playlistVideos,
       });
-      if (isDuplicatePlaylistActive || isVersionPlaylistActive || ratingPlaylistMode) return resolvedVideos;
+      if (isDuplicatePlaylistActive || ratingPlaylistMode) return resolvedVideos;
       return tagPlaylistSelection ? tagPlaylistVideos : resolvedVideos;
     },
-    [duplicatePlaylistVideos, favoritePlaylistVideos, isDuplicatePlaylistActive, isVersionPlaylistActive, playlistFilter, playlistVideos, ratingPlaylistMode, ratingPlaylistVideos, tagPlaylistSelection, tagPlaylistVideos, versionPlaylistVideos],
+    [duplicatePlaylistVideos, favoritePlaylistVideos, isDuplicatePlaylistActive, playlistFilter, playlistVideos, ratingPlaylistMode, ratingPlaylistVideos, tagPlaylistSelection, tagPlaylistVideos],
   );
   // 首页统一剪贴板入口的识别结果。识别是纯计算，放在搜索态判断之前；
   // 非关键词意图（磁力/番号/路径/网址）不进入全文搜索，避免粘贴磁力时先闪一次“没有找到”。
@@ -2638,7 +2551,7 @@ export default function App() {
   );
   const isRatingPlaylistActive = Boolean(ratingPlaylistMode);
   const isTagPlaylistActive = Boolean(
-    tagPlaylistSelection && !isDuplicatePlaylistActive && !isVersionPlaylistActive && !isRatingPlaylistActive,
+    tagPlaylistSelection && !isDuplicatePlaylistActive && !isRatingPlaylistActive,
   );
   const activeRatingPlaylistLabel = getActiveRatingPlaylistLabel(ratingPlaylistMode, ratingFilterLabel);
   const playlistIndexById = useMemo(
@@ -2646,10 +2559,10 @@ export default function App() {
       isTagPlaylistActive
         ? tagPlaylistVideos
         : resolvePlaylistIndexVideos({
-            isDuplicatePlaylistActive, isVersionPlaylistActive, isRatingPlaylistActive, duplicatePlaylistVideos, versionPlaylistVideos, ratingPlaylistVideos, playlistVideos,
+            isDuplicatePlaylistActive, isRatingPlaylistActive, duplicatePlaylistVideos, ratingPlaylistVideos, playlistVideos,
           }),
     ),
-    [duplicatePlaylistVideos, isDuplicatePlaylistActive, isRatingPlaylistActive, isTagPlaylistActive, isVersionPlaylistActive, playlistVideos, ratingPlaylistVideos, tagPlaylistVideos, versionPlaylistVideos],
+    [duplicatePlaylistVideos, isDuplicatePlaylistActive, isRatingPlaylistActive, isTagPlaylistActive, playlistVideos, ratingPlaylistVideos, tagPlaylistVideos],
   );
   const visibleVideoIndexById = useMemo(() => createVideoIndexById(playlistScopeVideos), [playlistScopeVideos]);
   const playlistPageCount = Math.max(1, Math.ceil(playlistScopeVideos.length / playlistPageSize));
@@ -2727,11 +2640,6 @@ export default function App() {
       setIsDuplicatePlaylistActive(false);
     }
   }, [duplicatePlaylistVideos.length, isDuplicatePlaylistActive]);
-  useEffect(() => {
-    if (isVersionPlaylistActive && !versionPlaylistVideos.length) {
-      setIsVersionPlaylistActive(false);
-    }
-  }, [isVersionPlaylistActive, versionPlaylistVideos.length]);
   useEffect(() => {
     if (ratingPlaylistMode && !ratingPlaylistVideos.length) {
       setRatingPlaylistMode(null);
@@ -3958,22 +3866,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    let isCancelled = false;
-    loadVideoVersionRelations()
-      .then((response) => {
-        if (isCancelled) return;
-        updateVideoVersionRelationGroups(response.groups);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!isCancelled) setIsVideoVersionRelationsReady(true);
-      });
-    return () => {
-      isCancelled = true;
-    };
-  }, [updateVideoVersionRelationGroups]);
-
-  useEffect(() => {
     if (!localConfig || mediaRootId || !directoryRef.current) return;
     const nextMediaRootId = resolveMediaRootId(directoryRef.current.name);
     if (!nextMediaRootId) return;
@@ -4627,9 +4519,9 @@ export default function App() {
     [castController.session, clearPendingProgressSave, currentVideo, duration, updateProgress],
   );
 
-  const confirmRenameVideo = useCallback(async (override?: { video: VideoItem; value: string; roleLabel: string }) => {
-    const video = override?.video ?? videoRenameCandidate;
-    const nextName = (override?.value ?? videoRenameValue).trim();
+  const confirmRenameVideo = useCallback(async () => {
+    const video = videoRenameCandidate;
+    const nextName = videoRenameValue.trim();
     if (!video || isVideoRenamePending || !nextName) return;
     const playlistPageBeforeRename = visiblePlaylistPage;
     setVideoRenameError("");
@@ -4676,8 +4568,6 @@ export default function App() {
         pendingAutoPlayVideoIdRef.current = playbackSnapshot?.shouldResume ? renamedVideo.id : null;
       }
       const nextVideos = videosRef.current.map((item) => item.id === video.id ? renamedVideo : item);
-      const nextVersionRelations = replaceVideoVersionRelationVideoId(videoVersionRelationGroupsRef.current, video.id, renamedVideo.id);
-      updateVideoVersionRelationGroups(nextVersionRelations);
       videosRef.current = nextVideos;
       setVideos(nextVideos);
       if (isRenamingCurrentVideo) {
@@ -4686,7 +4576,7 @@ export default function App() {
         navigateAppRoute({ kind: "player", videoId: renamedVideo.id }, { replace: true });
       }
       setVideoRenameCandidate(null);
-      setMessage(override ? `已标记为${override.roleLabel}并重命名为《${nextName}》` : `已重命名为《${nextName}》`);
+      setMessage(`已重命名为《${nextName}》`);
       if (skipNextPlaylistAutoScrollTimerRef.current !== null) window.clearTimeout(skipNextPlaylistAutoScrollTimerRef.current);
       skipNextPlaylistAutoScrollTimerRef.current = window.setTimeout(() => {
         skipNextPlaylistAutoScrollRef.current = false;
@@ -4696,7 +4586,6 @@ export default function App() {
       applyPlayerDataStore(migratedStore);
       await Promise.all([
         saveCurrentPlayerDataStore(migratedStore),
-        ...nextVersionRelations.map((group) => saveVideoVersionRelation(group).catch(() => undefined)),
         loadCachedMediaRootScan()
           .then((cache) => {
             if (!cache?.videos.some((item) => item.id === video.id)) return undefined;
@@ -4723,10 +4612,6 @@ export default function App() {
       preservePlaylistPageDuringDataApplyRef.current = false;
     } catch (error) {
       const message = error instanceof Error ? error.message : "重命名失败。";
-      if (override) {
-        setVideoRenameCandidate(video);
-        setVideoRenameValue(nextName);
-      }
       setVideoRenameError(message);
       preservedPlaylistPageRef.current = null;
       preservePlaylistPageDuringDataApplyRef.current = false;
@@ -4736,17 +4621,7 @@ export default function App() {
     } finally {
       setIsVideoRenamePending(false);
     }
-  }, [applyPlayerDataStore, buildPlayerDataStore, clearPendingProgressSave, duration, fetchJson, isVideoRenamePending, navigateAppRoute, saveCurrentPlayerDataStore, updateProgress, updateVideoVersionRelationGroups, videoRenameCandidate, videoRenameValue, visiblePlaylistPage]);
-
-  const markVideoVersion = useCallback((video: VideoItem, role: VideoVersionRole) => {
-    const nextName = createVideoVersionFileName(video.name, role);
-    const roleLabel = role === "edit" ? "剪辑版" : role === "restored" ? "修复版" : "原版";
-    if (nextName === video.name) {
-      setMessage(`《${video.name}》已经是${roleLabel}命名。`);
-      return;
-    }
-    void confirmRenameVideo({ video, value: nextName, roleLabel });
-  }, [confirmRenameVideo]);
+  }, [applyPlayerDataStore, buildPlayerDataStore, clearPendingProgressSave, duration, fetchJson, isVideoRenamePending, navigateAppRoute, saveCurrentPlayerDataStore, updateProgress, videoRenameCandidate, videoRenameValue, visiblePlaylistPage]);
 
   const {
     hideTimelinePreview,
@@ -4832,7 +4707,6 @@ export default function App() {
     setCurrentVideoId,
     setDuration,
     setIsDuplicatePlaylistActive,
-    setIsVersionPlaylistActive,
     setIsMainVideoLoading,
     setIsPlaying,
     setPlaylistPage,
@@ -4848,8 +4722,6 @@ export default function App() {
         selectVideo(videoId, { preservePlaylistContext: true });
       } else if (isDuplicatePlaylistActive) {
         selectVideo(videoId, { keepDuplicatePlaylist: true });
-      } else if (isVersionPlaylistActive) {
-        selectVideo(videoId, { keepVersionPlaylist: true });
       } else if (isRatingPlaylistActive) {
         selectVideo(videoId, { keepRatingPlaylist: true });
       } else {
@@ -4857,7 +4729,7 @@ export default function App() {
       }
     };
     openDownloadedVideoRef.current = (videoId) => { selectVideo(videoId); };
-  }, [isDuplicatePlaylistActive, isRatingPlaylistActive, isVideoSearchActive, isVersionPlaylistActive, selectVideo]);
+  }, [isDuplicatePlaylistActive, isRatingPlaylistActive, isVideoSearchActive, selectVideo]);
 
   const openVideoSearchResult = useCallback((videoId: string) => {
     // 只有关键词搜索才记历史：磁力/番号列表/路径既不是关键词，也不该落 localStorage。
@@ -4914,71 +4786,6 @@ export default function App() {
     shouldTakeOverPaste: shouldTakeOverSearchPaste,
   });
 
-  const selectVideoVersion = useCallback((videoId: string) => {
-    selectVideo(videoId, { keepVersionPlaylist: isVersionPlaylistActive });
-  }, [isVersionPlaylistActive, selectVideo]);
-
-  const openVideoVersionRelationDialog = useCallback(() => {
-    if (!currentVideoVersionGroup) {
-      setMessage("当前影片没有可管理的同源版本关系。");
-      return;
-    }
-    setVideoVersionRelationError("");
-    setVideoVersionRelationDialogGroupId(currentVideoVersionGroup.id);
-  }, [currentVideoVersionGroup]);
-
-  const saveVideoVersionRelationGroup = useCallback(async (group: VideoVersionRelationGroup) => {
-    setIsVideoVersionRelationSaving(true);
-    setVideoVersionRelationError("");
-    try {
-      const response = await saveVideoVersionRelation(group);
-      const nextGroup = response.group ?? group;
-      const nextGroups = videoVersionRelationGroupsRef.current.map((current) => current.id === nextGroup.id ? nextGroup : current);
-      if (!nextGroups.some((current) => current.id === nextGroup.id)) nextGroups.push(nextGroup);
-      updateVideoVersionRelationGroups(nextGroups);
-      setVideoVersionRelationDialogGroupId(null);
-      setMessage("已保存影片版本关系。");
-    } catch (error) {
-      setVideoVersionRelationError(error instanceof Error ? error.message : "保存影片版本关系失败。");
-    } finally {
-      setIsVideoVersionRelationSaving(false);
-    }
-  }, [updateVideoVersionRelationGroups]);
-
-  const removeVideoVersionRelation = useCallback(async (videoId: string) => {
-    const groupId = videoVersionRelationDialogGroupId;
-    if (!groupId || isVideoVersionRelationSaving) return;
-    setIsVideoVersionRelationSaving(true);
-    setVideoVersionRelationError("");
-    try {
-      await removeVideoVersionRelationMember(groupId, videoId);
-      const nextGroups = videoVersionRelationGroupsRef.current
-        .map((group) => group.id === groupId
-          ? {
-              ...group,
-              sourceVideoId: group.sourceVideoId === videoId ? null : group.sourceVideoId,
-              members: group.members.filter((member) => member.videoId !== videoId),
-              confidence: "manual" as const,
-              updatedAt: Date.now(),
-            }
-          : group)
-        .filter((group) => group.members.length);
-      updateVideoVersionRelationGroups(nextGroups);
-      const savedGroup = nextGroups.find((group) => group.id === groupId);
-      if (savedGroup) void saveVideoVersionRelation(savedGroup).catch(() => undefined);
-      if (!nextGroups.some((group) => group.id === groupId)) setVideoVersionRelationDialogGroupId(null);
-      setMessage("已移除影片版本关系成员。");
-    } catch (error) {
-      setVideoVersionRelationError(error instanceof Error ? error.message : "移除影片版本关系成员失败。");
-    } finally {
-      setIsVideoVersionRelationSaving(false);
-    }
-  }, [isVideoVersionRelationSaving, updateVideoVersionRelationGroups, videoVersionRelationDialogGroupId]);
-
-  const videoVersionRelationDialogGroup = videoVersionRelationDialogGroupId
-    ? resolvedVideoVersionRelationGroups.find((group) => group.id === videoVersionRelationDialogGroupId) ?? null
-    : null;
-
   useEffect(() => {
     if (appRoute.kind !== "player" || !hasInitialMediaLoadSettled) return;
     if (!videos.some((video) => video.id === appRoute.videoId)) {
@@ -5025,7 +4832,6 @@ export default function App() {
         videoEditSegments: videoEditSegmentsRef.current,
         favoriteVideoIds: favoriteVideoIdsRef.current,
         subtitles: subtitlesRef.current,
-        videoVersionRelationGroups: videoVersionRelationGroupsRef.current,
       });
       const nextVideos = removed.videos;
       const nextProgress = removed.progress;
@@ -5039,7 +4845,6 @@ export default function App() {
       const nextVideoEditSegments = removed.videoEditSegments;
       const nextFavorites = removed.favoriteVideoIds;
       const nextSubtitles = removed.subtitles;
-      const nextVersionRelations = removed.videoVersionRelationGroups;
 
       revokeObjectUrl(video.thumbnailUrl);
       revokeObjectUrl(video.url);
@@ -5058,7 +4863,6 @@ export default function App() {
       videoEditSegmentsRef.current = nextVideoEditSegments;
       favoriteVideoIdsRef.current = nextFavorites;
       subtitlesRef.current = nextSubtitles;
-      updateVideoVersionRelationGroups(nextVersionRelations);
 
       setVideos(nextVideos);
       setProgressStore(nextProgress);
@@ -5114,10 +4918,6 @@ export default function App() {
       setMediaRootStatuses(nextMediaRootStatuses);
 
       await Promise.all([
-        // 含这部影片的版本关系分组要逐个把成员摘掉（服务端按分组 id 处理）。
-        ...videoVersionRelationGroupsRef.current
-          .filter((group) => group.members.some((member) => member.videoId === video.id))
-          .map((group) => removeVideoVersionRelationMember(group.id, video.id).catch(() => undefined)),
         saveCurrentPlayerDataStore({
           ...(libraryMetadataRef.current ? { metadata: libraryMetadataRef.current } : {}),
           progress: nextProgress,
@@ -5158,7 +4958,7 @@ export default function App() {
           .catch(() => undefined),
       ]);
     },
-    [duplicateDetectionRef, mediaRootStatuses, saveCurrentPlayerDataStore, updateVideoVersionRelationGroups],
+    [duplicateDetectionRef, mediaRootStatuses, saveCurrentPlayerDataStore],
   );
 
   const deleteBrowserVideoFile = useCallback(async (video: VideoItem) => {
@@ -5359,7 +5159,6 @@ export default function App() {
     setVideoSearchQuery("");
     setTagPlaylistSelection(selection);
     setIsDuplicatePlaylistActive(false);
-    setIsVersionPlaylistActive(false);
     setRatingPlaylistMode(null);
     setPlaylistFilter("all");
     selectVideo(firstVideo.id);
@@ -5377,19 +5176,6 @@ export default function App() {
     selectVideo(firstVideo.id, { keepDuplicatePlaylist: true });
   }, [duplicatePlaylistVideos, selectVideo]);
 
-  const openVersionPlaylist = useCallback(() => {
-    const firstVideo = versionPlaylistVideos[0];
-    if (!firstVideo) return;
-    setPlaylistPage(1);
-    setVideoSearchQuery("");
-    setTagPlaylistSelection(null);
-    setIsDuplicatePlaylistActive(false);
-    setIsVersionPlaylistActive(true);
-    setRatingPlaylistMode(null);
-    setPlaylistFilter("all");
-    selectVideo(firstVideo.id, { keepVersionPlaylist: true });
-  }, [selectVideo, versionPlaylistVideos]);
-
   const openFavoritePlaylist = useCallback(() => {
     const firstVideo = favoriteHomeCards[0]?.video;
     if (!firstVideo) return;
@@ -5397,7 +5183,6 @@ export default function App() {
     setVideoSearchQuery("");
     setTagPlaylistSelection(null);
     setIsDuplicatePlaylistActive(false);
-    setIsVersionPlaylistActive(false);
     setRatingPlaylistMode(null);
     setPlaylistFilter("favorites");
     selectVideo(firstVideo.id);
@@ -8237,7 +8022,7 @@ export default function App() {
   }, [currentVideo?.id, isPrivacyMode]);
   const isCurrentHighEnergyMarkPending = pendingHighEnergyStart?.videoId === currentVideo?.id;
   const isCurrentEditSegmentMarkPending = pendingEditSegmentStart?.videoId === currentVideo?.id;
-  const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isVersionPlaylistActive, isRatingPlaylistActive, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, versionGroupCount: videoVersionGroups.length, activeRatingPlaylistLabel, playlistVideoCount: libraryVideos.length, playlistFilter, totalVideoCount: videos.length });
+  const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isRatingPlaylistActive, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, activeRatingPlaylistLabel, playlistVideoCount: libraryVideos.length, playlistFilter, totalVideoCount: videos.length });
   const playlistPanelAriaLabel = isTagPlaylistActive ? "标签组合播放列表" : defaultPlaylistPanelLabels.ariaLabel;
 
   useEffect(() => {
@@ -8251,8 +8036,6 @@ export default function App() {
       ? { id: "search", kind: "search" as const, label: `搜索 · ${trimmedSearchQuery}`, marker: "搜" }
       : isDuplicatePlaylistActive
       ? { id: "duplicate", kind: "duplicate" as const, label: "重复影片", marker: "重" }
-      : isVersionPlaylistActive
-        ? { id: "version", kind: "version" as const, label: "影片版本", marker: "版" }
         : isRatingPlaylistActive
           ? { id: "rating", kind: "rating" as const, label: activeRatingPlaylistLabel || "评分列表", marker: "评" }
           : isTagPlaylistActive
@@ -8294,7 +8077,6 @@ export default function App() {
     isPlaylistSortReversed,
     isRatingPlaylistActive,
     isTagPlaylistActive,
-    isVersionPlaylistActive,
     isVideoSearchActive,
     playlistFilter,
     videoSearchPage,
@@ -8324,7 +8106,6 @@ export default function App() {
     setPlaylistSortMode(tab.sortMode);
     setIsPlaylistSortReversed(tab.reversed);
     setIsDuplicatePlaylistActive(tab.kind === "duplicate");
-    setIsVersionPlaylistActive(tab.kind === "version");
     setRatingPlaylistMode(tab.kind === "rating" ? tab.ratingMode : null);
     setTagPlaylistSelection(tab.kind === "tag" ? tab.tagSelection : null);
 
@@ -9008,11 +8789,6 @@ export default function App() {
           }}
           theme={theme}
           videoCount={videos.length}
-          versions={{
-            items: currentVersionSwitcherItems,
-            onManage: openVideoVersionRelationDialog,
-            onSelect: selectVideoVersion,
-          }}
           onAddMediaLibrary={requestAddMediaLibrary}
           onThumbnailError={markVideoThumbnailFailed}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
@@ -9122,13 +8898,6 @@ export default function App() {
                 onRunDetection: () => void runDuplicateVideoDetection(),
                 progress: duplicateDetectionProgress,
                 totalVideoCount: libraryVideos.length,
-              }}
-              videoVersions={{
-                editCount: videoVersionGroups.reduce((count, group) => count + group.edits.length, 0),
-                groupCount: videoVersionGroups.length,
-                restoredCount: videoVersionGroups.reduce((count, group) => count + group.restored.length, 0),
-                videoCount: versionPlaylistVideos.length,
-                onOpenPlaylist: openVersionPlaylist,
               }}
               recentAdds={homeRecentAddsCards.length ? {
                 cards: homeRecentAddsCards,
@@ -9672,14 +9441,11 @@ export default function App() {
           currentVideoId={currentVideoId}
           completedSegmentIds={segmentPlayback.completedSegmentIds}
           duplicatePlaylistMetaByVideoId={duplicatePlaylistMetaByVideoId}
-          versionPlaylistMetaByVideoId={versionPlaylistMetaByVideoId}
-          versionRelationMembersByVideoId={videoVersionRelationIndex.membersByVideoId}
           favoriteVideoIds={favoriteVideoIds}
           hasLibraryVideos={Boolean(libraryVideos.length)}
           hasVisibleVideos={Boolean(visibleVideos.length)}
           isCurrentVideoVisible={isCurrentVideoVisible}
           isDuplicatePlaylistActive={isDuplicatePlaylistActive}
-          isVersionPlaylistActive={isVersionPlaylistActive}
           isTagPlaylistActive={isTagPlaylistActive}
           isPlaylistSortReversed={isPlaylistSortReversed}
           isRatingPlaylistActive={isRatingPlaylistActive}
@@ -9765,10 +9531,6 @@ export default function App() {
             setTagPlaylistSelection(null);
             setVideoSearchQuery("");
           }}
-          onClearVersionPlaylist={() => {
-            setPlaylistPage(1);
-            setIsVersionPlaylistActive(false);
-          }}
           onClearRatingPlaylist={() => {
             setPlaylistPage(1);
             setRatingPlaylistMode(null);
@@ -9781,7 +9543,6 @@ export default function App() {
           onRenameVideo={requestRenameVideo}
           onScrapeVideoMetadata={openMetadataScrapeDialog}
           metadataTaskBadgeByVideoId={metadataTaskBadgeByVideoId}
-          onMarkVideoVersion={markVideoVersion}
           onFavoriteToggle={toggleFavorite}
           onSetCompleted={setVideoCompleted}
           onRevealInFolder={(video) => { void revealVideoInFolder(video); }}
@@ -9799,10 +9560,6 @@ export default function App() {
             if (isActive) return;
             if (isDuplicatePlaylistActive) {
               openDuplicateVideo(selectedVideo, { keepDuplicatePlaylist: true });
-              return;
-            }
-            if (isVersionPlaylistActive) {
-              selectVideo(selectedVideo.id, { keepVersionPlaylist: true });
               return;
             }
             if (isRatingPlaylistActive) {
@@ -10147,19 +9904,6 @@ export default function App() {
         onSkipPromptChange: updateSkipFolderAccessPrompt,
         onContinue: chooseMediaLibraryDirectory,
       }}
-    />
-    <VideoVersionRelationDialog
-      group={videoVersionRelationDialogGroup}
-      videosById={videoById}
-      isSaving={isVideoVersionRelationSaving}
-      error={videoVersionRelationError}
-      onClose={() => {
-        if (isVideoVersionRelationSaving) return;
-        setVideoVersionRelationDialogGroupId(null);
-        setVideoVersionRelationError("");
-      }}
-      onRemove={(videoId) => void removeVideoVersionRelation(videoId)}
-      onSave={(group) => void saveVideoVersionRelationGroup(group)}
     />
     <PlayerUtilityDialogs
       mediaProcessingTask={{

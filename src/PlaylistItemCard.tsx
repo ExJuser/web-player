@@ -1,19 +1,16 @@
-import { AlertTriangle, CheckCircle2, ChevronDown, FilePenLine, Film, FolderOpen, Heart, Layers, MoreHorizontal, Play, RotateCcw, Scissors, Sparkles, Trash2, Wrench } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, FilePenLine, FolderOpen, Heart, MoreHorizontal, Play, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { memo, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type SyntheticEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
 import type { MetadataTaskBadge } from "./metadataScrapeClient";
 import { formatFileSize, formatModifiedTime, formatTime } from "./playerFormatUtils";
-import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore, VideoVersionRelationMember, VideoVersionRole } from "./playerTypes";
+import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore } from "./playerTypes";
 import { createVideoStatsKey, formatNfoReleaseDate, type DuplicatePlaylistVideoMeta } from "./playerUiState";
-import type { VideoVersionPlaylistMeta } from "./videoVersionUtils";
 import { retryThumbnail } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 
 type PlaylistItemCardProps = {
   duplicateMeta?: DuplicatePlaylistVideoMeta | null;
-  versionMeta?: VideoVersionPlaylistMeta | null;
-  versionRelationMembers?: VideoVersionRelationMember[];
   progress?: PlaybackProgress;
   isActive: boolean;
   isCompleted: boolean;
@@ -37,13 +34,11 @@ type PlaylistItemCardProps = {
   onScrapeMetadata?: (video: VideoItem) => void;
   metadataScrapeDisabledReason?: string;
   metadataTaskBadge?: MetadataTaskBadge;
-  onMarkVersion: (video: VideoItem, role: VideoVersionRole) => void;
   onFavoriteToggle: (video: VideoItem) => void;
   onSetCompleted: (video: VideoItem, completed: boolean) => void;
   onResetProgress: (video: VideoItem) => void;
   onSelect: (video: VideoItem, isActive: boolean) => void;
   onToggleExpanded: (videoId: string) => void;
-  onSelectVersion?: (videoId: string) => void;
   onThumbnailError: (videoId: string) => void;
 };
 
@@ -51,7 +46,7 @@ type PlaylistItemCardProps = {
  * 卡片操作浮层的翻转判定。
  *
  * 必须在"自然向下展开"的状态下量：已经翻上去的浮层量出来永远是上方那份矩形，
- * 展开版本子菜单后就再也回不到下面。先摘掉 flip-up 再按播放列表可视底部决定。
+ * 再展开就回不到下面。先摘掉 flip-up 再按播放列表可视底部决定。
  */
 function updateActionMenuPlacement(details: HTMLDetailsElement) {
   const popover = details.querySelector<HTMLElement>(".episode-action-menu-popover");
@@ -72,8 +67,6 @@ function isVisibleMenuFocusable(element: HTMLElement) {
 
 export const PlaylistItemCard = memo(function PlaylistItemCard({
   duplicateMeta,
-  versionMeta,
-  versionRelationMembers,
   progress,
   isActive,
   isCompleted,
@@ -97,13 +90,11 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   onScrapeMetadata,
   metadataScrapeDisabledReason,
   metadataTaskBadge,
-  onMarkVersion,
   onFavoriteToggle,
   onSetCompleted,
   onResetProgress,
   onSelect,
   onToggleExpanded,
-  onSelectVersion,
   onThumbnailError,
 }: PlaylistItemCardProps) {
   const playlistThumbnail = useVideoThumbnail(video);
@@ -117,11 +108,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
       ? Math.min(100, Math.max(0, (progress.currentTime / effectiveDuration) * 100))
       : 0;
   const parentPath = video.relativePath.replace(/\\/gu, "/").split("/").slice(0, -1).pop() || "媒体库";
-  const versionLabel = versionMeta
-    ? versionMeta.role === "original" ? "原版" : versionMeta.role === "edit" ? "剪辑版" : "修复版"
-    : null;
   const sortMeta = getPlaylistSortMeta(video, videoStats[createVideoStatsKey(video)], playlistSortMode, actorTags, rating);
-  const versionTargets = versionRelationMembers?.filter((member) => member.videoId !== video.id) ?? [];
   const detailsId = `episode-details-${video.id}`;
   const actionMenuRef = useRef<HTMLDetailsElement>(null);
 
@@ -134,31 +121,12 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
     onSelect(video, isActive);
   };
 
-  /** 版本动作会改这条影片的数据：菜单和小菜单都收起来，别让用户对着旧徽标继续点。 */
-  const selectVersionRole = (role: VideoVersionRole) => {
-    const menu = actionMenuRef.current;
-    menu?.querySelector<HTMLDetailsElement>(".episode-version-menu")?.removeAttribute("open");
-    menu?.removeAttribute("open");
-    onMarkVersion(video, role);
-  };
-
   const handleActionMenuToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
     const details = event.currentTarget;
     window.requestAnimationFrame(() => {
-      if (!details.open) {
-        details.querySelector<HTMLDetailsElement>(".episode-version-menu")?.removeAttribute("open");
-        return;
-      }
+      if (!details.open) return;
       updateActionMenuPlacement(details);
       details.querySelector<HTMLElement>("button:not(:disabled), summary")?.focus();
-    });
-  };
-
-  const handleVersionMenuToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
-    const actionMenu = event.currentTarget.closest<HTMLDetailsElement>(".episode-action-menu");
-    window.requestAnimationFrame(() => {
-      // 展开/收起会改变浮层高度：重新量一次，别沿用打开时那次翻转判定。
-      if (actionMenu?.open) updateActionMenuPlacement(actionMenu);
     });
   };
 
@@ -225,7 +193,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
           <strong className="episode-title">{video.name}</strong>
           <span className="episode-meta-row episode-primary-meta">
             <small className="episode-parent-path">{parentPath}</small>
-            {versionMeta ? <span className={`episode-version-badge version-${versionMeta.role}`}>{versionLabel}</span> : null}
             {metadataTaskBadge ? (
               <span className={`metadata-task-badge tone-${metadataTaskBadge.tone}`}>{metadataTaskBadge.label}</span>
             ) : null}
@@ -251,15 +218,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
           <summary aria-label="影片操作" title="影片操作"><MoreHorizontal size={17} /></summary>
           <div className="episode-action-menu-popover" onKeyDown={handlePopoverKeyDown}>
             <div className="episode-action-group">
-              {versionTargets.length && onSelectVersion ? (
-                <div className="episode-version-shortcuts" aria-label="同源版本快捷入口">
-                  {versionTargets.map((member) => (
-                    <button type="button" key={member.videoId} onClick={() => onSelectVersion(member.videoId)}>
-                      <Play size={15} />跳转到{member.role === "original" ? "原版" : member.role === "edit" ? "剪辑版" : "修复版"}{member.sequence > 1 ? ` ${member.sequence}` : ""}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
               <button type="button" onClick={() => onRename(video)}><FilePenLine size={15} />重命名影片</button>
               {onScrapeMetadata ? (
                 <button
@@ -272,28 +230,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
                   {video.nfoMetadata?.status === "parsed" ? "重新刮削元数据" : "刮削元数据"}
                 </button>
               ) : null}
-            </div>
-            <div className="episode-action-group" aria-label="影片版本标记">
-              <details className="episode-version-menu" onToggle={handleVersionMenuToggle}>
-                <summary title="只给这条影片贴版本标签，不会生成新文件">
-                  <Layers size={15} aria-hidden="true" />
-                  <span className="episode-version-menu-label">版本标记</span>
-                  {versionMeta ? <span className={`episode-version-badge version-${versionMeta.role}`}>{versionLabel}</span> : null}
-                  <ChevronDown className="episode-version-menu-caret" size={13} aria-hidden="true" />
-                </summary>
-                <div className="episode-version-menu-body">
-                  <p className="episode-version-menu-hint">仅标记，不生成文件</p>
-                  <button type="button" onClick={() => selectVersionRole("edit")} disabled={versionMeta?.role === "edit"}>
-                    <Scissors size={15} />标为剪辑版
-                  </button>
-                  <button type="button" onClick={() => selectVersionRole("restored")} disabled={versionMeta?.role === "restored"}>
-                    <Wrench size={15} />标为修复版
-                  </button>
-                  <button type="button" onClick={() => selectVersionRole("original")} disabled={!versionMeta || versionMeta.role === "original"}>
-                    <Film size={15} />恢复为原版
-                  </button>
-                </div>
-              </details>
             </div>
             <div className="episode-action-group">
               <button type="button" onClick={() => onFavoriteToggle(video)}>
