@@ -127,6 +127,7 @@ import {
   supportsServerFileAccess,
   upsertLocalMediaRoot,
 } from "./localConfigClient";
+import { shouldAutoRefreshLibrary } from "./libraryAutoRefresh";
 import { createLibraryPlaybackSegments, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { hasUnfinishedMediaProcessingTasks, isActiveMediaProcessingTask, isQueuedMediaProcessingTask, mergeMediaProcessingTaskState } from "./mediaProcessingTaskClient";
@@ -3956,6 +3957,11 @@ export default function App() {
     });
   }, [applyPlayerDataStore]);
 
+  // Amane 自动整理会把影片改名/搬到模板目录：相对路径变了，影片 id 也变了，
+  // 只有重新扫描才会由 migrateMovedVideoData 按“番号 + 大小”把进度、标签接回新 id。
+  const lastLibraryScanAtRef = useRef(0);
+  const libraryScanInFlightRef = useRef(false);
+
   const loadGlobalMediaLibrary = useCallback(async () => {
     if (!localConfigRef.current) return;
     performance.mark("startup:scan-start");
@@ -3963,10 +3969,12 @@ export default function App() {
     setVideoSearchQuery("");
     setMessage("正在扫描全局媒体库...", "progress");
     try {
+      libraryScanInFlightRef.current = true;
       const [scan, storedData] = await Promise.all([
         scanMediaRoots(),
         loadGlobalPlayerDataStore().catch(() => null),
       ]);
+      lastLibraryScanAtRef.current = Date.now();
       let nextDataStore = storedData ?? createDefaultPlayerDataStore(scan.metadata);
       nextDataStore = {
         ...nextDataStore,
@@ -4049,6 +4057,8 @@ export default function App() {
     } finally {
       endMediaScan();
     }
+    // 留在 finally 外面：扫描态复位必须占满 finally 的第一行（tech-debt-guard-contract 断言这个形状）。
+    libraryScanInFlightRef.current = false;
   }, [applyPlayerDataStore, importLegacyStoreForScannedRoot]);
 
   const metadataScrape = useMetadataScrapeController({
@@ -4162,6 +4172,28 @@ export default function App() {
     }
     void restoreCachedGlobalMediaLibrary().finally(() => setHasInitialMediaLoadSettled(true));
   }, [loadGlobalMediaLibrary, localConfig, restoreCachedGlobalMediaLibrary]);
+
+  // Amane 在后台整理（改名/移动）后，旧路径的影片条目已经失效；回到页面时补一次扫描，
+  // 由 migrateMovedVideoData 按“番号 + 大小”把进度、标签、评分接回新 id。
+  const refreshLibraryWhenReturning = useCallback(() => {
+    if (document.visibilityState !== "visible") return;
+    if (libraryScanInFlightRef.current) return;
+    if (!shouldAutoRefreshLibrary({
+      lastRefreshAt: lastLibraryScanAtRef.current,
+      now: Date.now(),
+      isScanning,
+    })) return;
+    void loadGlobalMediaLibrary();
+  }, [isScanning, loadGlobalMediaLibrary]);
+
+  useEffect(() => {
+    window.addEventListener("focus", refreshLibraryWhenReturning);
+    document.addEventListener("visibilitychange", refreshLibraryWhenReturning);
+    return () => {
+      window.removeEventListener("focus", refreshLibraryWhenReturning);
+      document.removeEventListener("visibilitychange", refreshLibraryWhenReturning);
+    };
+  }, [refreshLibraryWhenReturning]);
 
   useEffect(() => {
     if (libraryId !== "global" || hasHydratedDeferredPlayerDataRef.current) return;
