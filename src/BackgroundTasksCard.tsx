@@ -30,7 +30,7 @@ export type BackgroundTasksCardProps = {
   castSessionsNotice: string;
   /** 重新读取投屏会话清单：读不到要有出口，不能只留一句报错。 */
   onRetryCastSessions: () => void;
-  /** 影片处理任务队列（马赛克修复 / 剪辑拼接 / 高能识别）：等待中的任务也各占一行。 */
+  /** 影片处理任务队列（高能识别）：等待中的任务也各占一行。 */
   tasks: MediaProcessingTaskState[];
   /** 队列摘要（几个在跑、几个在等）：只在真有队列时有内容。 */
   queueHint?: string;
@@ -80,11 +80,6 @@ export type BackgroundTasksCardProps = {
   onDismissTask: (taskId: string) => void;
   /** 把排队中的任务插到队首：队列只按顺序放行，没有它用户只能把前面的任务逐个取消。 */
   onMoveTaskToFront: (taskId: string) => void;
-  /**
-   * 按原参数重试失败/取消/中断的影片处理任务。
-   * 只有"本次会话发起过那条任务"才给得出参数，给不出时传 undefined，按钮不出现。
-   */
-  onRetryTask?: () => void;
   /**
    * 缩略图生成队列的进度与失败清单。**只在有失败项时出行**（见 thumbnailQueuePlan）：
    * 正常生成中列表里每张卡片自己有 loading 态，需要出口的是"失败了却只有一张空占位"。
@@ -201,7 +196,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onCancelTask,
     onDismissTask,
     onMoveTaskToFront,
-    onRetryTask,
     onOpenCompatibleMediaTask,
     onPauseCompatibleMediaTask,
     onResumeCompatibleMediaTask,
@@ -430,7 +424,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     rows.unshift({
       id: `processing:${task.id}`,
       title: task.videoName,
-      kind: task.kind === "lada" ? "马赛克修复" : task.kind === "highlight-analysis" ? "高能识别" : "剪辑拼接",
+      kind: "高能识别",
       state: row.kindState,
       status: row.statusText,
       meta: row.meta,
@@ -623,13 +617,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                 return (
                   <div className="dialog-actions media-download-actions">
                     {isFinished ? (
-                      <>
-                        {/* 失败/取消/中断要能就地按原参数重来一次；只有本次会话发起过的任务才有参数。 */}
-                        {onRetryTask && rowTask.state !== "completed" ? (
-                          <button className="secondary-button" type="button" onClick={onRetryTask}>重试</button>
-                        ) : null}
-                        <button className="secondary-button" type="button" onClick={() => onDismissTask(rowTask.id)}>关闭</button>
-                      </>
+                      <button className="secondary-button" type="button" onClick={() => onDismissTask(rowTask.id)}>关闭</button>
                     ) : (
                       <>
                         <button className="secondary-button" type="button" onClick={() => onOpenTask(rowTask.id)}>查看详情</button>

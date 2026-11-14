@@ -1,6 +1,6 @@
 // playerDataApiPlugin 的 HTTP 冒烟测试：用 mock req/res 直接驱动 middleware，
 // 覆盖主要数据路由的 200/404 语义与持久化往返。
-// 不触达 ffmpeg/lada/媒体文件等外部依赖（那些路由需要真实文件）。
+// 不触达 ffmpeg/媒体文件等外部依赖（那些路由需要真实文件）。
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -845,7 +845,7 @@ test("服务重启后第一次查询就能看到上次中断的影片处理任�
       await mkdir(mediaDirectory, { recursive: true });
       const sourcePath = path.join(mediaDirectory, "Movie.mkv");
       await writeFile(sourcePath, "source");
-      // 上一版命名（没有 pid）的马赛克修复临时目录：清扫靠时间兜底，所以先把它放旧。
+      // 上一版命名（没有 pid）的历史临时目录：清扫靠时间兜底，所以先把它放旧。
       const leftoverDirectory = path.join(mediaDirectory, leftoverName);
       await mkdir(leftoverDirectory);
       const old = new Date(Date.now() - 60 * 60 * 1000);
@@ -862,11 +862,11 @@ test("服务重启后第一次查询就能看到上次中断的影片处理任�
       await seededStore.initialize();
       seededStore.saveMediaProcessingTask({
         id: "left-over-task",
-        kind: "lada",
+        kind: "highlight-analysis",
         videoName: "Movie.mkv",
         sourcePath,
         progress: 12,
-        status: "正在修复影片 12%",
+        status: "正在识别高能片段 12%",
         state: "running",
         startedAt: 1000,
         updatedAt: 2000,

@@ -47,9 +47,9 @@ const ignoredVideoBasenames = new Set(IGNORED_VIDEO_BASENAMES);
 // 计数语义变了，旧行不能继续复用，必须 bump。
 // 5：videoExtensions 纳入 .wmv/.avi/.flv。目录级缓存记录的是「当时按旧白名单筛出来的文件」，
 // 不 bump 会继续复用旧记录，新扩展名的文件永远扫不出来。
-// 9：影片处理任务的临时产物（`.片名-edit-<pid>-<时间戳>.tmp.mp4`、`.片名-lada-<pid>-<随机串>/`）
-// 不再算影片、也不再递归进去。旧缓存可能已经把中断任务的半成品当成正式影片记下来了，
-// 不 bump 会继续复用那些幽灵条目。
+// 9：早期「马赛克修复 / 剪辑拼接」留下的临时产物（`.片名-edit-<pid>-<时间戳>.tmp.mp4`、
+// `.片名-lada-<pid>-<随机串>/`）不再算影片、也不再递归进去。功能虽已移除，旧缓存可能已经把
+// 中断任务的半成品当成正式影片记下来了，不 bump 会继续复用那些幽灵条目。
 // 10：附属图识别新增文件夹级 `poster/fanart/thumb/folder.jpg` fallback；旧缓存里
 // 只有 `<视频主干>-poster` 的命中结果，不 bump 会继续复用没有 posterUrl 的旧记录。
 const mediaScanDirectoryCacheVersion = 10;
@@ -556,7 +556,7 @@ export async function scanMediaRoot(root, options = {}) {
       directoryRecords.push(record);
       options.onDirectoryScanned?.({ rootId: root.id, relativeDirectory, reused: true, record });
       for (const entry of entries) {
-        // 影片处理任务的临时工作目录里全是中间产物（拼接片段、半成品 output.mp4）：
+        // 早期任务留下的临时工作目录里全是中间产物（拼接片段、半成品 output.mp4）：
         // 递归进去只会给媒体库添幽灵影片。
         if (entry.isDirectory() && !isMediaTaskArtifactDirectoryName(entry.name)) {
           await walk(path.join(directory, entry.name), [...segments, entry.name]);

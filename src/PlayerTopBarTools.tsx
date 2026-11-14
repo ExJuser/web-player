@@ -44,7 +44,7 @@ export function BackgroundTasksEntry({ backgroundTasks }: { backgroundTasks: Bac
         buttonRef.current?.focus();
       }}
     >
-      <button ref={buttonRef} className="secondary-button highlight-montage-top-status" type="button" aria-expanded={isOpen} aria-controls={panelId} onClick={() => setIsOpen((open) => !open)}>
+      <button ref={buttonRef} className="secondary-button background-tasks-entry-button" type="button" aria-expanded={isOpen} aria-controls={panelId} onClick={() => setIsOpen((open) => !open)}>
         <ListTodo size={16} />
         {/* 标签与计数分开：窄屏的刷片器械轨只留「（N）」，计数不能在压缩时被一起藏掉。 */}
         <span className="background-tasks-entry-text">

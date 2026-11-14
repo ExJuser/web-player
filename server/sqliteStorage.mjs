@@ -301,7 +301,7 @@ export const databaseCacheGroupDefinitions = [
     tables: ["media_processing_tasks"],
     updatedAtColumn: "updated_at",
     clearable: true,
-    note: "马赛克修复 / 剪辑拼接 / 高能识别的任务队列与历史快照（等待中、在跑与最近的结束记录）：清除后正在跑的任务不会中断，但排队中的任务会连身份一起丢掉、刷新页面也看不到进度与失败原因。",
+    note: "高能识别的任务队列与历史快照（等待中、在跑与最近的结束记录）：清除后正在跑的任务不会中断，但排队中的任务会连身份一起丢掉、刷新页面也看不到进度与失败原因。",
   },
   {
     id: "db-metadata-scrape-tasks",
@@ -752,9 +752,9 @@ export class LocalDataSqliteStore {
       CREATE INDEX IF NOT EXISTS media_scan_runs_started_at_idx
       ON media_scan_runs(started_at DESC);
 
-      -- 影片处理任务（马赛克修复 / 剪辑拼接 / 高能识别）的快照。
+      -- 影片处理任务（高能识别）的快照。
       -- 任务动辄几小时，状态只放进程内存的话：页面刷新看不出它在跑，服务重启后
-      -- 任务直接消失（残留的 ffmpeg/lada 还在写临时文件），失败原因也一并丢掉。
+      -- 任务直接消失（残留的 ffmpeg 还在写临时文件），失败原因也一并丢掉。
       CREATE TABLE IF NOT EXISTS media_processing_tasks (
         task_id TEXT PRIMARY KEY,
         kind TEXT NOT NULL,
@@ -769,7 +769,7 @@ export class LocalDataSqliteStore {
       ON media_processing_tasks(updated_at DESC);
 
       -- 按影片的元数据刮削任务（刮削 / 整理 / 迁移）。
-      -- 与影片处理任务分开：刮削是网络任务，不该占 ffmpeg/lada 的 CPU/GPU 队列，
+      -- 与影片处理任务分开：刮削是网络任务，不该占 ffmpeg 的 CPU/GPU 队列，
       -- 也不该因为一次几小时的重任务把刮削永久排在后面。
       CREATE TABLE IF NOT EXISTS metadata_scrape_tasks (
         task_id TEXT PRIMARY KEY,
@@ -1741,62 +1741,6 @@ export class LocalDataSqliteStore {
         const values = readHighlightInsertValues(highlight, Number(highlight?.updatedAt) || now());
         if (!values) continue;
         insert.run(libraryId, videoId, ...values);
-      }
-    });
-  }
-
-  copyVideoMetadata(libraryId, sourceVideoId, targetVideoId, metadata = {}) {
-    if (!sourceVideoId || !targetVideoId || sourceVideoId === targetVideoId) {
-      throw new Error("影片元数据迁移需要不同的有效来源和目标 ID。");
-    }
-    return this.transaction(() => {
-      const timestamp = now();
-      this.db.prepare("DELETE FROM video_favorites WHERE library_id = ? AND video_id = ?").run(libraryId, targetVideoId);
-      this.db.prepare("INSERT INTO video_favorites (library_id, video_id, created_at) SELECT library_id, ?, ? FROM video_favorites WHERE library_id = ? AND video_id = ?")
-        .run(targetVideoId, timestamp, libraryId, sourceVideoId);
-
-      this.db.prepare("DELETE FROM video_tags WHERE library_id = ? AND video_id = ?").run(libraryId, targetVideoId);
-      this.db.prepare("INSERT INTO video_tags (library_id, video_id, tag_key, tag_label, created_at) SELECT library_id, ?, tag_key, tag_label, ? FROM video_tags WHERE library_id = ? AND video_id = ?")
-        .run(targetVideoId, timestamp, libraryId, sourceVideoId);
-
-      this.db.prepare("DELETE FROM video_ratings WHERE library_id = ? AND video_id = ?").run(libraryId, targetVideoId);
-      this.db.prepare("INSERT INTO video_ratings (library_id, video_id, rating, updated_at) SELECT library_id, ?, rating, ? FROM video_ratings WHERE library_id = ? AND video_id = ?")
-        .run(targetVideoId, timestamp, libraryId, sourceVideoId);
-
-      this.db.prepare("DELETE FROM video_comments WHERE library_id = ? AND video_id = ?").run(libraryId, targetVideoId);
-      this.db.prepare("INSERT INTO video_comments (library_id, video_id, comment_text, updated_at) SELECT library_id, ?, comment_text, ? FROM video_comments WHERE library_id = ? AND video_id = ?")
-        .run(targetVideoId, timestamp, libraryId, sourceVideoId);
-
-      this.db.prepare("DELETE FROM video_actor_override_members WHERE library_id = ? AND video_id = ?").run(libraryId, targetVideoId);
-      this.db.prepare("DELETE FROM video_actor_overrides WHERE library_id = ? AND video_id = ?").run(libraryId, targetVideoId);
-      const actorIds = Array.isArray(metadata.actorIds)
-        ? Array.from(new Set(metadata.actorIds.filter((actorId) => typeof actorId === "string" && actorId)))
-        : null;
-      if (actorIds !== null) {
-        this.db.prepare("INSERT INTO video_actor_overrides (library_id, video_id, updated_at) VALUES (?, ?, ?)")
-          .run(libraryId, targetVideoId, timestamp);
-        const insertActor = this.db.prepare("INSERT INTO video_actor_override_members (library_id, video_id, actor_id, position) VALUES (?, ?, ?, ?)");
-        actorIds.forEach((actorId, position) => insertActor.run(libraryId, targetVideoId, actorId, position));
-      } else {
-        this.db.prepare("INSERT INTO video_actor_overrides (library_id, video_id, updated_at) SELECT library_id, ?, ? FROM video_actor_overrides WHERE library_id = ? AND video_id = ?")
-          .run(targetVideoId, timestamp, libraryId, sourceVideoId);
-        this.db.prepare("INSERT INTO video_actor_override_members (library_id, video_id, actor_id, position) SELECT library_id, ?, actor_id, position FROM video_actor_override_members WHERE library_id = ? AND video_id = ?")
-          .run(targetVideoId, libraryId, sourceVideoId);
-      }
-
-      this.db.prepare("DELETE FROM video_highlights WHERE library_id = ? AND video_id = ?").run(libraryId, targetVideoId);
-      const insertHighlight = this.db.prepare("INSERT INTO video_highlights (library_id, video_id, highlight_id, start_time, end_time, tag_label, source, confidence, detected_start_time, analyzer_version, adjusted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-      for (const highlight of Array.isArray(metadata.highlights) ? metadata.highlights : []) {
-        const startTime = Number(highlight?.startTime);
-        const endTime = Number(highlight?.endTime);
-        if (typeof highlight?.id !== "string" || !highlight.id || !Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime < 0 || endTime <= startTime) continue;
-        const tagLabel = typeof highlight.tag === "string" && highlight.tag.trim() ? highlight.tag.trim().slice(0, 40) : null;
-        const source = highlight?.source === "auto" ? "auto" : "manual";
-        const confidence = Number.isFinite(Number(highlight?.confidence)) ? Math.min(1, Math.max(0, Number(highlight.confidence))) : null;
-        const detectedStartTime = Number.isFinite(Number(highlight?.detectedStartTime)) && Number(highlight.detectedStartTime) >= 0 ? Number(highlight.detectedStartTime) : null;
-        const analyzerVersion = Number.isInteger(Number(highlight?.analyzerVersion)) && Number(highlight.analyzerVersion) >= 0 ? Number(highlight.analyzerVersion) : null;
-        const adjustedAt = Number.isFinite(Number(highlight?.adjustedAt)) && Number(highlight.adjustedAt) >= 0 ? Number(highlight.adjustedAt) : null;
-        insertHighlight.run(libraryId, targetVideoId, highlight.id, startTime, endTime, tagLabel, source, confidence, detectedStartTime, analyzerVersion, adjustedAt, Number(highlight.updatedAt) || timestamp);
       }
     });
   }

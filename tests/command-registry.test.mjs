@@ -50,8 +50,6 @@ function createHarness(overrides = {}) {
     playlistPageSize: 50,
     isStartFromHighEnergy: false,
     hasSelectedSubtitle: false,
-    canGenerateHighlightMontage: false,
-    canRestoreWithLada: false,
     canDeleteCompatibleMedia: false,
     canCreateCompatibleMedia: false,
     compatibleMediaDisabledReason: undefined,
@@ -60,7 +58,6 @@ function createHarness(overrides = {}) {
     hasMediaProcessingTask: false,
     hasActiveMediaProcessingTask: false,
     hasQueuedMediaProcessingTask: false,
-    canRetryMediaProcessingTask: false,
     thumbnailQueueFailedCount: 0,
     retryFailedThumbnails: record("retryFailedThumbnails"),
     isMediaScanRunning: false,
@@ -136,8 +133,6 @@ function createHarness(overrides = {}) {
     askSubtitleQuestion: record("askSubtitleQuestion"),
     loadProgressRecap: record("loadProgressRecap"),
     markHighEnergySegment: record("markHighEnergySegment"),
-    openHighlightMontage: record("openHighlightMontage"),
-    openLadaRestoration: record("openLadaRestoration"),
     openCompatibleMediaDelete: record("openCompatibleMediaDelete"),
     openCompatibleMediaCreate: record("openCompatibleMediaCreate"),
     pauseCompatibleMediaTask: record("pauseCompatibleMediaTask"),
@@ -146,7 +141,6 @@ function createHarness(overrides = {}) {
     reopenMediaProcessingTask: record("reopenMediaProcessingTask"),
     cancelMediaProcessingTask: record("cancelMediaProcessingTask"),
     moveQueuedMediaProcessingTaskToFront: record("moveQueuedMediaProcessingTaskToFront"),
-    retryMediaProcessingTask: record("retryMediaProcessingTask"),
     openShortcutDialog: record("openShortcutDialog"),
     openCacheStatusDialog: record("openCacheStatusDialog"),
     requestAddMediaLibrary: record("requestAddMediaLibrary"),
@@ -206,8 +200,6 @@ const withVideo = {
   isCurrentVideoFavorite: true,
   isAiConfigured: true,
   hasSelectedSubtitle: true,
-  canGenerateHighlightMontage: true,
-  canRestoreWithLada: true,
   canDeleteCompatibleMedia: true,
   canCreateCompatibleMedia: true,
   hasMediaProcessingTask: true,
@@ -337,8 +329,6 @@ test("commands requiring a video are disabled with an explicit reason until one 
 test("capability guards explain why a command is unavailable", () => {
   const { context } = createHarness({ hasCurrentVideo: true });
   const byId = new Map(createAppCommands(context).map((command) => [command.id, command]));
-  assert.equal(byId.get("player.montage").disabledReason, "当前影片没有可混剪的片段");
-  assert.equal(byId.get("player.lada").disabledReason, "本机没有可用的 lada-cli");
   assert.equal(byId.get("player.compatible.delete").disabledReason, "当前影片没有兼容格式缓存");
   assert.equal(byId.get("player.compatible.create").disabledReason, "当前影片不需要生成兼容 MP4");
   assert.equal(byId.get("player.compatible.pause").disabledReason, "当前没有可暂停的兼容 MP4 任务");
@@ -346,10 +336,8 @@ test("capability guards explain why a command is unavailable", () => {
   assert.equal(byId.get("player.compatible.cancel").disabledReason, "当前没有正在生成的兼容 MP4");
   assert.equal(byId.get("player.ai.summary").disabledReason, "先在播放器里选择一条字幕");
   assert.equal(byId.get("player.task.reopen").disabledReason, "当前没有后台任务");
-  assert.equal(byId.get("player.task.cancel").disabledReason, "当前没有正在运行或排队中的马赛克修复 / 剪辑拼接任务");
+  assert.equal(byId.get("player.task.cancel").disabledReason, "当前没有正在运行或排队中的影片处理任务");
   assert.equal(byId.get("player.task.priority").disabledReason, "当前没有排队中的影片处理任务");
-  // 没有会话内参数就说清为什么给不出重试，而不是藏起来。
-  assert.match(byId.get("player.task.retry").disabledReason, /重试只在本次会话内有效/);
   // 缩略图失败项也要能查出来并重试：没有失败项时给原因，不藏条目。
   assert.equal(byId.get("player.thumbnail.retry").disabledReason, "当前没有生成失败的缩略图");
   // 媒体库扫描的取消入口：没有扫描在跑时给原因，不藏条目。
@@ -409,16 +397,14 @@ test("capability guards explain why a command is unavailable", () => {
   assert.equal(available.get("photos.random").disabledReason, undefined);
 });
 
-test("影片处理任务命令按状态给出取消、置顶与重试入口", () => {
+test("影片处理任务命令按状态给出取消与置顶入口", () => {
   const idle = new Map(createAppCommands(createHarness({ ...withVideo }).context).map((command) => [command.id, command]));
   assert.match(idle.get("player.task.cancel").disabledReason, /没有正在运行或排队中/);
   assert.match(idle.get("player.task.priority").disabledReason, /没有排队中/);
-  assert.ok(idle.get("player.task.retry").disabledReason);
 
-  const active = createHarness({ ...withVideo, hasActiveMediaProcessingTask: true, canRetryMediaProcessingTask: false });
+  const active = createHarness({ ...withVideo, hasActiveMediaProcessingTask: true });
   const activeCommands = new Map(createAppCommands(active.context).map((command) => [command.id, command]));
   assert.equal(activeCommands.get("player.task.cancel").disabledReason, undefined);
-  assert.ok(activeCommands.get("player.task.retry").disabledReason, "在跑的任务不该给重试");
   active.run("player.task.cancel");
   assert.equal(active.calls.filter(([name]) => name === "cancelMediaProcessingTask").length, 1);
 
@@ -429,13 +415,6 @@ test("影片处理任务命令按状态给出取消、置顶与重试入口", ()
   assert.equal(queuedCommands.get("player.task.priority").disabledReason, undefined);
   queued.run("player.task.priority");
   assert.equal(queued.calls.filter(([name]) => name === "moveQueuedMediaProcessingTaskToFront").length, 1);
-
-  // 失败/中断留下的记录允许按原参数重试（前端只在会话内留着参数）。
-  const retryable = createHarness({ ...withVideo, canRetryMediaProcessingTask: true, hasMediaProcessingTask: true });
-  const retryCommands = new Map(createAppCommands(retryable.context).map((command) => [command.id, command]));
-  assert.equal(retryCommands.get("player.task.retry").disabledReason, undefined);
-  retryable.run("player.task.retry");
-  assert.equal(retryable.calls.filter(([name]) => name === "retryMediaProcessingTask").length, 1);
 });
 
 test("compatible media task commands expose pause resume and cancel by state", () => {

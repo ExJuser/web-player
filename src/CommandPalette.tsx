@@ -86,7 +86,7 @@ export function CommandPalette({
           className="command-palette-input"
           type="text"
           value={query}
-          placeholder="例如：混剪 / hj / 跳到 12:30"
+          placeholder="例如：高能 / gn / 跳到 12:30"
           aria-label="搜索命令"
           aria-controls="command-palette-list"
           aria-activedescendant={rows.length ? optionId(activeIndex) : undefined}

@@ -54,7 +54,7 @@ test("runs independently and keeps the completed snapshot", async () => {
     finish = resolve;
   });
   const created = manager.start({
-    kind: "lada",
+    kind: "test-heavy",
     videoName: "Movie.mp4",
     initialStatus: "正在准备马赛克修复...",
     run: async ({ onProgress }) => {
@@ -77,18 +77,18 @@ test("runs independently and keeps the completed snapshot", async () => {
 });
 
 test("第二个任务不再被顶回去，而是排队等前一个跑完自动开始", async () => {
-  const manager = createManager();
+  const manager = createManager({ concurrency: 1 });
   const runner = createManualRunner();
-  const first = manager.start({ kind: "lada", videoName: "A.mkv", initialStatus: "准备 A", run: runner.run("A") });
-  const second = manager.start({ kind: "montage", videoName: "B.mkv", initialStatus: "准备 B", run: runner.run("B") });
+  const first = manager.start({ kind: "test-heavy", videoName: "A.mkv", initialStatus: "准备 A", run: runner.run("A") });
+  const second = manager.start({ kind: "test-heavy", videoName: "B.mkv", initialStatus: "准备 B", run: runner.run("B") });
   await flushPromises();
 
   assert.equal(manager.get(first.id).state, "running");
   assert.equal(manager.get(second.id).state, "queued");
   // 排队位置与原因必须能解释"为什么还没轮到它"。
   assert.equal(manager.get(second.id).queuePosition, 1);
-  assert.equal(manager.get(second.id).waitReason, mediaProcessingWaitReasons.gpuExclusive);
-  assert.match(manager.get(second.id).status, /GPU/);
+  assert.equal(manager.get(second.id).waitReason, mediaProcessingWaitReasons.concurrencyLimit);
+  assert.match(manager.get(second.id).status, /并发额度/);
   assert.deepEqual(runner.started.map((entry) => entry.name), ["A"]);
 
   runner.finishFirst({ fileName: "A-edit.mp4" });
@@ -107,9 +107,9 @@ test("第二个任务不再被顶回去，而是排队等前一个跑完自动�
 test("资源够时按并发上限并行，超过上限的继续排队", async () => {
   const manager = createManager();
   const runner = createManualRunner();
-  manager.start({ kind: "montage", videoName: "A", initialStatus: "a", run: runner.run("A") });
-  manager.start({ kind: "montage", videoName: "B", initialStatus: "b", run: runner.run("B") });
-  const third = manager.start({ kind: "montage", videoName: "C", initialStatus: "c", run: runner.run("C") });
+  manager.start({ kind: "test-heavy", videoName: "A", initialStatus: "a", run: runner.run("A") });
+  manager.start({ kind: "test-heavy", videoName: "B", initialStatus: "b", run: runner.run("B") });
+  const third = manager.start({ kind: "test-heavy", videoName: "C", initialStatus: "c", run: runner.run("C") });
   await flushPromises();
 
   assert.deepEqual(runner.started.map((entry) => entry.name), ["A", "B"]);
@@ -129,8 +129,8 @@ test("资源够时按并发上限并行，超过上限的继续排队", async ()
 test("核数不足或内存吃紧时退回串行，并把真实原因写给用户", async () => {
   const lowCore = createManager({ probeResources: () => ({ cpuCount: 2, freeMemoryBytes: 8 * 1024 ** 3, hasMemoryHeadroom: true }) });
   const lowCoreRunner = createManualRunner();
-  lowCore.start({ kind: "montage", videoName: "A", initialStatus: "a", run: lowCoreRunner.run("A") });
-  const lowCoreSecond = lowCore.start({ kind: "montage", videoName: "B", initialStatus: "b", run: lowCoreRunner.run("B") });
+  lowCore.start({ kind: "test-heavy", videoName: "A", initialStatus: "a", run: lowCoreRunner.run("A") });
+  const lowCoreSecond = lowCore.start({ kind: "test-heavy", videoName: "B", initialStatus: "b", run: lowCoreRunner.run("B") });
   await flushPromises();
   assert.deepEqual(lowCoreRunner.startedLog, ["A"]);
   assert.equal(lowCore.get(lowCoreSecond.id).waitReason, mediaProcessingWaitReasons.cpuBusy);
@@ -138,8 +138,8 @@ test("核数不足或内存吃紧时退回串行，并把真实原因写给用�
 
   const lowMemory = createManager({ probeResources: () => ({ cpuCount: 16, freeMemoryBytes: 64 * 1024 ** 2, hasMemoryHeadroom: false }) });
   const lowMemoryRunner = createManualRunner();
-  lowMemory.start({ kind: "montage", videoName: "A", initialStatus: "a", run: lowMemoryRunner.run("A") });
-  const lowMemorySecond = lowMemory.start({ kind: "montage", videoName: "B", initialStatus: "b", run: lowMemoryRunner.run("B") });
+  lowMemory.start({ kind: "test-heavy", videoName: "A", initialStatus: "a", run: lowMemoryRunner.run("A") });
+  const lowMemorySecond = lowMemory.start({ kind: "test-heavy", videoName: "B", initialStatus: "b", run: lowMemoryRunner.run("B") });
   await flushPromises();
   assert.deepEqual(lowMemoryRunner.startedLog, ["A"]);
   assert.equal(lowMemory.get(lowMemorySecond.id).waitReason, mediaProcessingWaitReasons.lowMemory);
@@ -149,8 +149,8 @@ test("核数不足或内存吃紧时退回串行，并把真实原因写给用�
 test("高能识别不占重任务的并发额度", async () => {
   const manager = createManager();
   const runner = createManualRunner();
-  manager.start({ kind: "montage", videoName: "A", initialStatus: "a", run: runner.run("A") });
-  manager.start({ kind: "montage", videoName: "B", initialStatus: "b", run: runner.run("B") });
+  manager.start({ kind: "test-heavy", videoName: "A", initialStatus: "a", run: runner.run("A") });
+  manager.start({ kind: "test-heavy", videoName: "B", initialStatus: "b", run: runner.run("B") });
   manager.start({ kind: "highlight-analysis", videoName: "C", initialStatus: "c", run: runner.run("C") });
   await flushPromises();
   assert.deepEqual(runner.started.map((entry) => entry.name), ["A", "B", "C"]);
@@ -160,7 +160,7 @@ test("only explicit cancellation aborts the active runner", async () => {
   const manager = mediaTasks.createMediaProcessingTaskManager({ createId: () => "task-2" });
   let receivedSignal;
   manager.start({
-    kind: "montage",
+    kind: "test-heavy",
     videoName: "Movie.mp4",
     initialStatus: "正在准备剪辑任务...",
     run: ({ signal }) => new Promise((resolve, reject) => {
@@ -181,8 +181,8 @@ test("only explicit cancellation aborts the active runner", async () => {
 test("排队中的任务也能取消，取消后不再被放行", async () => {
   const manager = createManager({ concurrency: 1 });
   const runner = createManualRunner();
-  manager.start({ kind: "montage", videoName: "A", initialStatus: "a", run: runner.run("A") });
-  const queued = manager.start({ kind: "montage", videoName: "B", initialStatus: "b", run: runner.run("B") });
+  manager.start({ kind: "test-heavy", videoName: "A", initialStatus: "a", run: runner.run("A") });
+  const queued = manager.start({ kind: "test-heavy", videoName: "B", initialStatus: "b", run: runner.run("B") });
   await flushPromises();
 
   const cancelled = manager.cancel(queued.id);
@@ -198,9 +198,9 @@ test("排队中的任务也能取消，取消后不再被放行", async () => {
 test("置顶把排队任务插到等待队列最前，在跑的任务不受影响", async () => {
   const manager = createManager({ concurrency: 1 });
   const runner = createManualRunner();
-  manager.start({ kind: "montage", videoName: "A", initialStatus: "a", run: runner.run("A") });
-  const second = manager.start({ kind: "montage", videoName: "B", initialStatus: "b", run: runner.run("B") });
-  const third = manager.start({ kind: "montage", videoName: "C", initialStatus: "c", run: runner.run("C") });
+  manager.start({ kind: "test-heavy", videoName: "A", initialStatus: "a", run: runner.run("A") });
+  const second = manager.start({ kind: "test-heavy", videoName: "B", initialStatus: "b", run: runner.run("B") });
+  const third = manager.start({ kind: "test-heavy", videoName: "C", initialStatus: "c", run: runner.run("C") });
   await flushPromises();
 
   manager.moveToFront(third.id);
@@ -219,7 +219,7 @@ test("wraps task manager operations in api response payloads", async () => {
 
   assert.deepEqual(api.get(), { task: null, tasks: [] });
   const created = api.start({
-    kind: "lada",
+    kind: "test-heavy",
     videoName: "Movie.mp4",
     initialStatus: "正在准备马赛克修复...",
     run: ({ signal }) => new Promise((resolve, reject) => {
@@ -263,7 +263,7 @@ test("GPU enhancement pauses and safely restarts a media task without recording 
   let runs = 0;
   let finish;
   manager.start({
-    kind: "lada",
+    kind: "test-heavy",
     videoName: "Movie.mp4",
     initialStatus: "正在修复影片 20%",
     run: ({ signal, onProgress }) => {
@@ -306,7 +306,7 @@ test("快照带时间线、来源路径与尝试次数，并把整条队列回�
   });
   let finish;
   manager.start({
-    kind: "montage",
+    kind: "test-heavy",
     videoName: "Movie.mkv",
     sourcePath: "D:\\Media\\Movie.mkv",
     initialStatus: "正在准备剪辑任务...",
@@ -353,11 +353,11 @@ test("并发任务的进度上报互不挡：节流按每条任务各自计时",
     probeResources: generousResources,
   });
   manager.start({
-    kind: "montage", videoName: "A", initialStatus: "a",
+    kind: "test-heavy", videoName: "A", initialStatus: "a",
     run: ({ onProgress }) => { progressA = onProgress; return new Promise(() => {}); },
   });
   manager.start({
-    kind: "montage", videoName: "B", initialStatus: "b",
+    kind: "test-heavy", videoName: "B", initialStatus: "b",
     run: ({ onProgress }) => { progressB = onProgress; return new Promise(() => {}); },
   });
   await flushPromises();
@@ -377,7 +377,7 @@ test("认领重启前的未完成任务：标成 interrupted 而不是 failed，
   const manager = mediaTasks.createMediaProcessingTaskManager({ createId: () => "fresh-task" });
   const restored = manager.restore({
     id: "from-disk",
-    kind: "lada",
+    kind: "test-heavy",
     videoName: "Movie.mkv",
     sourcePath: "D:\\Media\\Movie.mkv",
     progress: 66,
@@ -397,7 +397,7 @@ test("认领重启前的未完成任务：标成 interrupted 而不是 failed，
   assert.equal(interrupted.error, "服务重启，上次任务已中断。");
   assert.equal(interrupted.finishedAt, interrupted.updatedAt);
   // 中断后必须能立刻开始新任务，且认领逻辑不会再动它。
-  const created = manager.start({ kind: "lada", videoName: "Other.mkv", initialStatus: "准备", run: async () => ({}) });
+  const created = manager.start({ kind: "test-heavy", videoName: "Other.mkv", initialStatus: "准备", run: async () => ({}) });
   await flushPromises();
   assert.equal(created.id, "fresh-task");
   assert.equal(manager.get("fresh-task").state, "completed");
@@ -408,8 +408,8 @@ test("认领重启前的未完成任务：标成 interrupted 而不是 failed，
 test("整条队列一起认领：排队中的任务重启后仍然在队列里", async () => {
   const manager = createManager();
   const restored = manager.restoreQueue([
-    { id: "q1", kind: "montage", videoName: "A", state: "running", sourcePath: "D:\\A.mkv", startedAt: 1, updatedAt: 2 },
-    { id: "q2", kind: "lada", videoName: "B", state: "queued", sourcePath: "D:\\B.mkv", startedAt: 3, updatedAt: 4 },
+    { id: "q1", kind: "test-heavy", videoName: "A", state: "running", sourcePath: "D:\\A.mkv", startedAt: 1, updatedAt: 2 },
+    { id: "q2", kind: "test-heavy", videoName: "B", state: "queued", sourcePath: "D:\\B.mkv", startedAt: 3, updatedAt: 4 },
   ]);
   assert.deepEqual(restored.map((task) => task.id), ["q1", "q2"]);
   assert.deepEqual(restored.map((task) => task.state), ["queued", "queued"]);
@@ -425,16 +425,16 @@ test("关停时不写终态、不再放行新任务，把数据库留在'上次�
   const manager = createManager({ persist: (queue) => persisted.push(queue), concurrency: 1 });
   const abortedSignals = [];
   manager.start({
-    kind: "lada",
+    kind: "test-heavy",
     videoName: "Running.mkv",
     initialStatus: "准备",
-    // 真实 run 实现收到 abort 会杀掉自己的 lada-cli 并以失败收场；这里复现同一形状。
+    // 真实 run 实现收到 abort 会杀掉自己的子进程并以失败收场；这里复现同一形状。
     run: ({ signal }) => new Promise((_, reject) => {
       abortedSignals.push(signal);
       signal.addEventListener("abort", () => reject(new Error("媒体处理任务已取消。")), { once: true });
     }),
   });
-  const queued = manager.start({ kind: "lada", videoName: "Queued.mkv", initialStatus: "准备", run: () => new Promise(() => {}) });
+  const queued = manager.start({ kind: "test-heavy", videoName: "Queued.mkv", initialStatus: "准备", run: () => new Promise(() => {}) });
   await flushPromises();
   const launched = manager.get().state;
   assert.equal(launched, "running");
@@ -443,7 +443,7 @@ test("关停时不写终态、不再放行新任务，把数据库留在'上次�
   manager.shutdown();
   await flushPromises();
 
-  // 在跑的任务被 abort（run 实现据此杀掉自己的 ffmpeg/lada-cli），排队的不再放行。
+  // 在跑的任务被 abort（run 实现据此杀掉自己的 ffmpeg 子进程），排队的不再放行。
   assert.equal(abortedSignals[0].aborted, true);
   // 关停后一个字都不再写：数据库必须停在 running/queued，恢复逻辑才认得出"上次没跑完"，
   // 写 failed/cancelled 会让残留产物再也没人认领。
@@ -456,8 +456,8 @@ test("关停时不写终态、不再放行新任务，把数据库留在'上次�
 test("还在跑的任务不能被 interrupt 标成'上次中断'", async () => {
   const manager = createManager({ concurrency: 1 });
   const runner = createManualRunner();
-  const created = manager.start({ kind: "lada", videoName: "Running.mkv", initialStatus: "准备", run: runner.run("Running") });
-  const queued = manager.start({ kind: "lada", videoName: "Queued.mkv", initialStatus: "准备", run: runner.run("Queued") });
+  const created = manager.start({ kind: "test-heavy", videoName: "Running.mkv", initialStatus: "准备", run: runner.run("Running") });
+  const queued = manager.start({ kind: "test-heavy", videoName: "Queued.mkv", initialStatus: "准备", run: runner.run("Queued") });
   await flushPromises();
 
   manager.interrupt({ reason: "服务重启，上次任务已中断。" });
@@ -471,7 +471,7 @@ test("外部任务只按数据库刷新进度，跑完就退化成普通记录�
   const manager = createManager();
   manager.restoreQueue(
     [
-      { id: "ext", kind: "lada", videoName: "Ext.mkv", sourcePath: "D:\\Ext.mkv", progress: 61, status: "正在并行修复影片 61%", state: "running", startedAt: 1, updatedAt: 10 },
+      { id: "ext", kind: "test-heavy", videoName: "Ext.mkv", sourcePath: "D:\\Ext.mkv", progress: 61, status: "正在并行修复影片 61%", state: "running", startedAt: 1, updatedAt: 10 },
     ],
     { externallyOwnedIds: new Set(["ext"]) },
   );
@@ -497,7 +497,6 @@ test("外部任务只按数据库刷新进度，跑完就退化成普通记录�
 
 test("等待原因的文案说清原因与接下来会怎样", () => {
   assert.match(describeMediaProcessingWaitReason(mediaProcessingWaitReasons.queueOrder, { aheadCount: 3 }), /前面还有 3 个/);
-  assert.match(describeMediaProcessingWaitReason(mediaProcessingWaitReasons.gpuBusy), /GPU/);
   assert.match(describeMediaProcessingWaitReason(mediaProcessingWaitReasons.concurrencyLimit), /自动开始/);
   assert.match(describeMediaProcessingWaitReason(""), /排队中/);
 });
@@ -508,7 +507,7 @@ test("调度计划是纯函数：不传任务时也可用，且不接受非法�
   assert.equal(idle.limit, 2);
 
   const single = resolveMediaProcessingQueuePlan({
-    tasks: [{ id: "a", kind: "montage", state: "queued" }, { id: "b", kind: "montage", state: "queued" }],
+    tasks: [{ id: "a", kind: "test-heavy", state: "queued" }, { id: "b", kind: "test-heavy", state: "queued" }],
     concurrency: 0,
     resources: generousResources(),
   });

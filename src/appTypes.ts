@@ -71,43 +71,16 @@ export type CompatibleMediaStreamEvent =
   | { type: "done"; result: CompatibleMediaResponse }
   | { type: "error"; error: string };
 
-export type HighlightMontageResult = {
-  fileName: string;
-  mode: "lossless" | "precise";
-  relativePath: string;
-  segmentCount: number;
-  durationSeconds: number;
-  videoId: string;
-  size: number;
-  lastModified: number;
-  sourceVideoId?: string | null;
-  relationGroupId?: string | null;
-  role?: "edit";
-};
-
-export type LadaRestorationResult = {
-  fileName: string;
-  relativePath: string;
-  size: number;
-  lastModified: number;
-  videoId?: string;
-  sourceVideoId?: string | null;
-  relationGroupId?: string | null;
-  role?: "restored";
-};
-
 export type MediaProcessingTaskRunState = "queued" | "running" | "cancelling" | "completed" | "failed" | "cancelled" | "interrupted";
 
 /**
  * 排队中的任务为什么还没开始。
- * 服务端算好原因码，界面只负责翻译：两边各写一份就会出现"界面说在等 GPU、实际是被核数卡住"。
+ * 服务端算好原因码，界面只负责翻译：两边各写一份就会出现"界面说在等资源、实际是被核数卡住"。
  */
 export type MediaProcessingWaitReason =
   | ""
   | "queue-order"
   | "concurrency-limit"
-  | "gpu-busy"
-  | "gpu-exclusive"
   | "cpu-busy"
   | "low-memory";
 
@@ -137,11 +110,10 @@ type MediaProcessingTaskSnapshotBase = {
   waitReason?: MediaProcessingWaitReason;
 };
 
-export type MediaProcessingTaskSnapshot = MediaProcessingTaskSnapshotBase & (
-  | { kind: "montage"; result: HighlightMontageResult | null }
-  | { kind: "lada"; result: LadaRestorationResult | null }
-  | { kind: "highlight-analysis"; result: { generated: number } | null }
-);
+export type MediaProcessingTaskSnapshot = MediaProcessingTaskSnapshotBase & {
+  kind: "highlight-analysis";
+  result: { generated: number } | null;
+};
 
 export type MediaProbeResponse = {
   playability: VideoPlayability;

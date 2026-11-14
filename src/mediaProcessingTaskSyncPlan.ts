@@ -2,7 +2,7 @@ import { resolvePollingDelayMs } from "./pollingSchedule";
 import type { MediaProcessingTaskRunState, MediaProcessingTaskSnapshot } from "./appTypes";
 
 /**
- * 后台任务"嗅探"影片处理任务（马赛克修复 / 剪辑拼接 / 高能识别）的纯口径。
+ * 后台任务"嗅探"影片处理任务（高能识别）的纯口径。
  *
  * 这里的每一条都是踩过的坑：
  * - 只在自己发起过任务时才轮询 → 请求往返里刷新、或另一个标签页发起，界面永远发现不了它；
@@ -112,7 +112,7 @@ export const mediaProcessingHandledTaskHistoryLimit = 60;
  *
  * 这里踩过的坑：`toMediaProcessingTaskState` 对新任务默认 `isDialogOpen: true`，
  * 而详情弹窗一次只显示"第一条 isDialogOpen 的任务"——刷新后队列里每条任务都是 true，
- * 用户关掉一个就立刻冒出下一个。后台有三条马赛克修复任务时，看起来就是"刷新后连弹三个弹窗"。
+ * 用户关掉一个就立刻冒出下一个。后台有三条高能识别任务时，看起来就是"刷新后连弹三个弹窗"。
  * 进度与取消入口本来就在后台任务列表里，不需要靠弹窗重复提醒。
  */
 export function resolveSniffedMediaProcessingTaskDialogOpen(

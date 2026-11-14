@@ -5,8 +5,6 @@ import path from "node:path";
 import test from "node:test";
 
 import {
-  createLadaTemporaryDirectoryPrefix,
-  createMontageTemporaryPath,
   describeMediaTaskArtifactSweep,
   isMediaTaskArtifactDirectoryName,
   isMediaTaskArtifactName,
@@ -18,22 +16,17 @@ async function createTempDirectory(prefix) {
   return mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
-test("产物命名与识别一一对应，正式影片与最终产物不会被误判", () => {
-  const sourcePath = path.join("D:\\Media", "Movie.mkv");
-
-  const montagePath = createMontageTemporaryPath(sourcePath, { extension: ".mp4", pid: 4321, timestamp: 1700000000000 });
-  assert.equal(path.basename(montagePath), ".Movie-edit-4321-1700000000000.tmp.mp4");
-  assert.deepEqual(parseMediaTaskArtifactName(path.basename(montagePath)), {
+test("历史产物命名仍能识别，正式影片与最终产物不会被误判", () => {
+  const montageName = ".Movie-edit-4321-1700000000000.tmp.mp4";
+  assert.deepEqual(parseMediaTaskArtifactName(montageName), {
     type: "montage",
     stem: "Movie",
     pid: 4321,
     timestamp: 1700000000000,
   });
   // 无损转封装会再挂一个 `.ffconcat` 脚本，同样要认出来。
-  assert.equal(isMediaTaskArtifactName(`${path.basename(montagePath)}.ffconcat`), true);
+  assert.equal(isMediaTaskArtifactName(`${montageName}.ffconcat`), true);
 
-  const ladaPrefix = createLadaTemporaryDirectoryPrefix(sourcePath, { pid: 999 });
-  assert.equal(path.basename(ladaPrefix), ".Movie-lada-999-");
   assert.deepEqual(parseMediaTaskArtifactName(".Movie-lada-999-a1b2c3"), { type: "lada", stem: "Movie", pid: 999, timestamp: null });
   assert.equal(isMediaTaskArtifactDirectoryName(".Movie-lada-999-a1b2c3"), true);
   assert.equal(isMediaTaskArtifactDirectoryName("Movie"), false);
@@ -53,11 +46,11 @@ test("清扫只删自家片名的死进程产物，活进程与别的片名一�
   await writeFile(sourcePath, "source");
   await writeFile(otherSourcePath, "source");
 
-  const deadMontage = createMontageTemporaryPath(sourcePath, { extension: ".mp4", pid: 1111, timestamp: 1 });
-  const liveMontage = createMontageTemporaryPath(sourcePath, { extension: ".mp4", pid: 2222, timestamp: 2 });
-  const deadLadaDirectory = `${createLadaTemporaryDirectoryPrefix(sourcePath, { pid: 3333 })}abcd`;
-  const liveLadaDirectory = `${createLadaTemporaryDirectoryPrefix(sourcePath, { pid: 4444 })}abcd`;
-  const otherMontage = createMontageTemporaryPath(otherSourcePath, { extension: ".mp4", pid: 1111, timestamp: 3 });
+  const deadMontage = path.join(directory, ".Movie-edit-1111-1.tmp.mp4");
+  const liveMontage = path.join(directory, ".Movie-edit-2222-2.tmp.mp4");
+  const deadLadaDirectory = path.join(directory, ".Movie-lada-3333-abcd");
+  const liveLadaDirectory = path.join(directory, ".Movie-lada-4444-abcd");
+  const otherMontage = path.join(directory, ".Other-edit-1111-3.tmp.mp4");
   await writeFile(deadMontage, "partial");
   await writeFile(liveMontage, "partial");
   await writeFile(otherMontage, "partial");
@@ -111,7 +104,7 @@ test("没有 pid 的旧产物只有放旧了才删，清理失败要报出来而
     assert.equal(await stat(legacyDirectory).then(() => true, () => false), false);
 
     // 删除抛错时进 failed，并把文件名写进给用户看的那句话。
-    const lockedPath = createMontageTemporaryPath(sourcePath, { extension: ".mp4", pid: 7, timestamp: 8 });
+    const lockedPath = path.join(directory, ".Movie-edit-7-8.tmp.mp4");
     await writeFile(lockedPath, "partial");
     const failed = await sweepMediaTaskArtifacts(sourcePath, {
       isProcessAliveImpl: () => false,

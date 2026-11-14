@@ -19,7 +19,7 @@ test("新实例认领所有权时先把上一个实例收掉", async () => {
     registry,
   });
   await second.previousSettled;
-  // 旧实例必须被收掉：它的任务与 ffmpeg/lada-cli 子进程还在跑，不收掉就是两个主人。
+  // 旧实例必须被收掉：它的任务与 ffmpeg 子进程还在跑，不收掉就是两个主人。
   assert.deepEqual(disposed, ["first"]);
 
   first.release();

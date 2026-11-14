@@ -284,45 +284,6 @@ test("sqlite incremental writes keep unrelated player data", async () => {
   }
 });
 
-test("sqlite montage metadata migration copies descriptive data without playback data", async () => {
-  const context = await createTempStore();
-  try {
-    await context.store.initialize();
-    context.store.savePlayerDataStore("global", {
-      items: { source: { currentTime: 12, duration: 60, completed: false, updatedAt: 1 } },
-      favorites: ["source"],
-      videoRatings: { source: 9 },
-      videoComments: { source: "原片评论" },
-      videoTags: { source: ["剧情", "收藏级"] },
-      actorProfiles: { actor1: { id: "actor1", name: "演员一", aliases: [], updatedAt: 1 } },
-      videoActorOverrides: { source: { actorIds: ["actor1"], updatedAt: 1 } },
-      videoStats: { source: { totalPlayedSeconds: 30, playCount: 2, durationSeconds: 60, emissionCount: 1, updatedAt: 1 } },
-      watchActivity: { "2026-07-22::source": { date: "2026-07-22", videoId: "source", watchedSeconds: 30, playCount: 2, completedCount: 0, emissionCount: 1, updatedAt: 1 } },
-      videoEditSegments: { source: [{ id: "e1", startTime: 5, endTime: 20, updatedAt: 1 }] },
-    });
-
-    context.store.copyVideoMetadata("global", "source", "target", {
-      actorIds: ["actor1"],
-      highlights: [{ id: "edit-h1-1", startTime: 2, endTime: 5, tag: "高能", updatedAt: 2 }],
-    });
-
-    const stored = context.store.loadPlayerDataStore("global");
-    assert.equal(stored.favorites.includes("target"), true);
-    assert.deepEqual(stored.videoTags.target, ["剧情", "收藏级"]);
-    assert.equal(stored.videoRatings.target, 9);
-    assert.equal(stored.videoComments.target, "原片评论");
-    assert.deepEqual(stored.videoActorOverrides.target.actorIds, ["actor1"]);
-    assert.deepEqual(stored.videoHighlights.target, [{ id: "edit-h1-1", startTime: 2, endTime: 5, tag: "高能", updatedAt: 2 }]);
-    assert.equal(stored.items.target, undefined);
-    assert.equal(stored.videoStats.target, undefined);
-    assert.equal(Object.values(stored.watchActivity).some((item) => item.videoId === "target"), false);
-    assert.equal(stored.videoEditSegments.target, undefined);
-  } finally {
-    context.store.close();
-    await rm(context.root, { recursive: true, force: true });
-  }
-});
-
 test("sqlite player data patches keep the single duplicate detection result", async () => {
   const context = await createTempStore();
   try {
@@ -1009,7 +970,7 @@ test("影片处理任务快照可跨进程读回，未完成任务单独列出�
     await context.store.initialize();
     context.store.saveMediaProcessingTask({
       id: "task-1",
-      kind: "lada",
+      kind: "highlight-analysis",
       videoName: "Movie.mkv",
       sourcePath: "D:\\Media\\Movie.mkv",
       progress: 40,
@@ -1020,7 +981,7 @@ test("影片处理任务快照可跨进程读回，未完成任务单独列出�
     });
     context.store.saveMediaProcessingTask({
       id: "task-1",
-      kind: "lada",
+      kind: "highlight-analysis",
       videoName: "Movie.mkv",
       sourcePath: "D:\\Media\\Movie.mkv",
       progress: 55,
@@ -1047,7 +1008,7 @@ test("影片处理任务快照可跨进程读回，未完成任务单独列出�
     for (let index = 0; index < 25; index += 1) {
       context.store.saveMediaProcessingTask({
         id: `history-${index}`,
-        kind: "montage",
+        kind: "highlight-analysis",
         videoName: `Movie-${index}.mkv`,
         state: "completed",
         startedAt: 5000 + index,
@@ -1069,8 +1030,8 @@ test("整条任务队列可落库读回，排队中的任务身份与顺序都�
   try {
     await context.store.initialize();
     context.store.saveMediaProcessingTaskQueue([
-      { id: "queue-1", kind: "lada", videoName: "A.mkv", sourcePath: "D:\\Media\\A.mkv", state: "running", startedAt: 100, updatedAt: 200 },
-      { id: "queue-2", kind: "montage", videoName: "B.mkv", sourcePath: "D:\\Media\\B.mkv", state: "queued", startedAt: 300, updatedAt: 400 },
+      { id: "queue-1", kind: "highlight-analysis", videoName: "A.mkv", sourcePath: "D:\\Media\\A.mkv", state: "running", startedAt: 100, updatedAt: 200 },
+      { id: "queue-2", kind: "highlight-analysis", videoName: "B.mkv", sourcePath: "D:\\Media\\B.mkv", state: "queued", startedAt: 300, updatedAt: 400 },
       { id: "queue-3", kind: "highlight-analysis", videoName: "C.mkv", state: "queued", startedAt: 500, updatedAt: 600 },
     ]);
 
@@ -1086,7 +1047,7 @@ test("整条任务队列可落库读回，排队中的任务身份与顺序都�
     );
 
     context.store.saveMediaProcessingTaskQueue([
-      { id: "queue-2", kind: "montage", videoName: "B.mkv", state: "cancelled", startedAt: 300, updatedAt: 700, finishedAt: 700 },
+      { id: "queue-2", kind: "highlight-analysis", videoName: "B.mkv", state: "cancelled", startedAt: 300, updatedAt: 700, finishedAt: 700 },
     ]);
     assert.deepEqual(
       context.store.loadMediaProcessingTaskQueue().map((snapshot) => `${snapshot.id}:${snapshot.state}`),

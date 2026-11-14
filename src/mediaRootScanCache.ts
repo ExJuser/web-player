@@ -21,7 +21,6 @@ export type LocalConfig = {
   mediaRoots: LocalMediaRoot[];
   casting?: { enabled: boolean; gatewayPort: number };
   ffmpeg: { ffmpeg: boolean; ffprobe: boolean };
-  lada: { available: boolean };
   ai: { configured: boolean; model: string };
 };
 

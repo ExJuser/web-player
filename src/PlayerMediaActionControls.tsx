@@ -1,56 +1,44 @@
-import { Brain, Scissors, Sparkles, Star, Subtitles, Tags, Wrench } from "lucide-react";
+import { Brain, Star, Subtitles, Tags, Wrench } from "lucide-react";
 import { useRef } from "react";
 
 import { ControlSelect } from "./ControlSelect";
 
 type PlayerMediaActionControlsProps = {
   canUseEmbeddedSubtitles: boolean;
-  canRestoreWithLada: boolean;
   currentVideoRating: number | null | undefined;
   hasCurrentVideo: boolean;
   hasSelectedSubtitle: boolean;
   isAiPanelOpen: boolean;
   isEmbeddedSubtitleLoading: boolean;
-  canGenerateMontage: boolean;
   isHighlightAnalysisLoading: boolean;
   canAnalyzeHighlights: boolean;
-  ladaDisabledReason: string;
-  montageDisabledReason: string;
   selectedSubtitleId: string;
   subtitleControlOptions: Array<{ value: string; label: string }>;
   videoTagCount: number;
   onChangeSubtitle: (subtitleId: string) => void;
-  onGenerateMontage: () => void;
   onAnalyzeHighlights: () => void;
   onOpenAiPanel: () => void;
   onOpenRatingDialog: () => void;
-  onOpenLadaRestoration: () => void;
   onOpenTagDialog: () => void;
   onProbeEmbeddedSubtitles: () => void;
 };
 
 export function PlayerMediaActionControls({
   canUseEmbeddedSubtitles,
-  canRestoreWithLada,
   currentVideoRating,
   hasCurrentVideo,
   hasSelectedSubtitle,
   isAiPanelOpen,
   isEmbeddedSubtitleLoading,
-  canGenerateMontage,
   isHighlightAnalysisLoading,
   canAnalyzeHighlights,
-  ladaDisabledReason,
-  montageDisabledReason,
   selectedSubtitleId,
   subtitleControlOptions,
   videoTagCount,
   onChangeSubtitle,
-  onGenerateMontage,
   onAnalyzeHighlights,
   onOpenAiPanel,
   onOpenRatingDialog,
-  onOpenLadaRestoration,
   onOpenTagDialog,
   onProbeEmbeddedSubtitles,
 }: PlayerMediaActionControlsProps) {
@@ -117,34 +105,15 @@ export function PlayerMediaActionControls({
             <Tags size={17} aria-hidden="true" />
             <span><strong>管理标签</strong><small>{videoTagCount ? `${videoTagCount} 个标签` : "整理影片信息"}</small></span>
           </button>
-        <button
-          type="button"
-          onClick={() => runToolAction(onAnalyzeHighlights)}
-          disabled={!canAnalyzeHighlights || isHighlightAnalysisLoading}
-          title={canAnalyzeHighlights ? "识别当前影片的多个高能片段" : "当前影片无法进行服务端分析"}
-        >
-          <Brain size={17} aria-hidden="true" />
-          <span><strong>{isHighlightAnalysisLoading ? "正在识别高能" : "智能识别高能"}</strong><small>{isHighlightAnalysisLoading ? "分析完成后自动保存片段" : "扫描当前影片并标记多个高能片段"}</small></span>
-        </button>
-        <button
-          className="lada-restoration-button"
-          type="button"
-          onClick={() => runToolAction(onOpenLadaRestoration)}
-          disabled={!canRestoreWithLada}
-          title={canRestoreWithLada ? undefined : ladaDisabledReason}
-        >
-          <Sparkles size={17} aria-hidden="true" />
-          <span><strong>生成修复版文件</strong><small>{canRestoreWithLada ? "用 LADA 修复并输出新文件" : ladaDisabledReason}</small></span>
-        </button>
-        <button
-          type="button"
-          onClick={() => runToolAction(onGenerateMontage)}
-          disabled={!canGenerateMontage}
-          title={canGenerateMontage ? undefined : montageDisabledReason}
-        >
-          <Scissors size={17} aria-hidden="true" />
-          <span><strong>生成剪辑版文件</strong><small>{canGenerateMontage ? "按已标记片段输出新文件" : montageDisabledReason}</small></span>
-        </button>
+          <button
+            type="button"
+            onClick={() => runToolAction(onAnalyzeHighlights)}
+            disabled={!canAnalyzeHighlights || isHighlightAnalysisLoading}
+            title={canAnalyzeHighlights ? "识别当前影片的多个高能片段" : "当前影片无法进行服务端分析"}
+          >
+            <Brain size={17} aria-hidden="true" />
+            <span><strong>{isHighlightAnalysisLoading ? "正在识别高能" : "智能识别高能"}</strong><small>{isHighlightAnalysisLoading ? "分析完成后自动保存片段" : "扫描当前影片并标记多个高能片段"}</small></span>
+          </button>
         </div>
       </details>
     </>

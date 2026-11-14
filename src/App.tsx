@@ -53,8 +53,6 @@ import { useDraggableDialog } from "./useDraggableDialog";
 import { useDuplicateDetectionController } from "./useDuplicateDetectionController";
 import { useEmbeddedSubtitleController } from "./useEmbeddedSubtitleController";
 import { useHighEnergySegmentController } from "./useHighEnergySegmentController";
-import { useHighlightMontageController } from "./useHighlightMontageController";
-import { useLadaRestorationController } from "./useLadaRestorationController";
 import { useManualSubtitleController } from "./useManualSubtitleController";
 import { useMediaLibraryInputController } from "./useMediaLibraryInputController";
 import { useMediaProcessingTaskSync } from "./useMediaProcessingTaskSync";
@@ -90,7 +88,7 @@ import { shouldRunShortcutAction } from "./shortcutActionPolicy";
 import { resolveAppShellClassName } from "./appShellClassName";
 import { shouldKeepPictureInPictureInBackground, shouldPauseWhenLeavingPlayer } from "./backgroundPlaybackPlan";
 import { fetchThumbnailBlob } from "./videoThumbnail";
-import { startHighlightAnalysis, startMediaProcessingTask } from "./mediaProcessingTaskApi";
+import { startHighlightAnalysis } from "./mediaProcessingTaskApi";
 import { fetchTranslatedSubtitle } from "./subtitleClient";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
@@ -129,15 +127,9 @@ import {
   supportsServerFileAccess,
   upsertLocalMediaRoot,
 } from "./localConfigClient";
-import { summarizeVideoEditSegments } from "./videoEditUtils";
 import { createLibraryPlaybackSegments, type PlaybackSegmentFilter } from "./playbackSegmentUtils";
-import type { HighlightMontageConfirmState, HighlightMontageResultState } from "./HighlightMontageDialogs";
-import type { LadaHighlightMontageMode, LadaRestorationConfirmState, LadaRestorationResultState } from "./LadaRestorationDialogs";
-import { readStoredLadaOptions, resolveLadaOptions, type LadaRestoreOptions } from "./ladaPreferences";
-import { loadLadaCapabilities } from "./ladaClient";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { hasUnfinishedMediaProcessingTasks, isActiveMediaProcessingTask, isQueuedMediaProcessingTask, mergeMediaProcessingTaskState } from "./mediaProcessingTaskClient";
-import { isMediaProcessingTaskRowState } from "./mediaProcessingTaskSyncPlan";
 import {
   controlRecommendationAnalysis as controlRecommendationAnalysisApi,
   loadRecommendationFeedStatus,
@@ -435,7 +427,6 @@ import {
   createVideoVersionGroups,
 } from "./videoVersionUtils";
 import {
-  createVideoVersionRelationGroupId,
   createVideoVersionRelationIndex,
   createVideoVersionPlaylistMetaFromRelationGroups,
   hasVideoVersionRelationChanges,
@@ -853,18 +844,7 @@ export default function App() {
   const [compatibleMediaTask, setCompatibleMediaTask] = useState<CompatibleMediaTaskState | null>(null);
   const compatibleMediaAbortControllerRef = useRef<AbortController | null>(null);
   const [compatibleMediaMessage, setCompatibleMediaMessage] = useState("");
-  const [highlightMontageConfirm, setHighlightMontageConfirm] = useState<HighlightMontageConfirmState | null>(null);
   const [mediaProcessingTasks, setMediaProcessingTasks] = useState<MediaProcessingTaskState[]>([]);
-  /**
-   * 本次会话里最后一次发起的影片处理请求（剪辑/修复的完整参数）。
-   * 失败后要能"按原参数重试"，而这个请求体只在发起时存在，刷新后服务端并没有存过它。
-   */
-  const [lastMediaProcessingRequest, setLastMediaProcessingRequest] = useState<
-    { kind: "montage" | "lada"; payload: Record<string, unknown> } | null
-  >(null);
-  const [highlightMontageResult, setHighlightMontageResult] = useState<HighlightMontageResultState | null>(null);
-  const [ladaRestorationConfirm, setLadaRestorationConfirm] = useState<LadaRestorationConfirmState | null>(null);
-  const [ladaRestorationResult, setLadaRestorationResult] = useState<LadaRestorationResultState | null>(null);
   const [isDeletingCompatibleMedia, setIsDeletingCompatibleMedia] = useState(false);
   const [playbackSourceChoices, setPlaybackSourceChoices] = useState<Record<string, PlaybackSourceChoice>>({});
   // 画面元素自己报的错（解码失败 / 读不到数据）。以前这里什么都不记，格式放不了时只剩一块黑屏。
@@ -896,7 +876,6 @@ export default function App() {
   const [isVideoVersionRelationSaving, setIsVideoVersionRelationSaving] = useState(false);
   const videoVersionRelationGroupsRef = useRef<VideoVersionRelationGroup[]>([]);
   const videoVersionRelationPersistedKeysRef = useRef(new Set<string>());
-  const handledGeneratedVersionIdsRef = useRef(new Set<string>());
   const updateVideoVersionRelationGroups = useCallback((groups: VideoVersionRelationGroup[]) => {
     videoVersionRelationGroupsRef.current = groups;
     setVideoVersionRelationGroups(groups);
@@ -3747,28 +3726,7 @@ export default function App() {
   // 队列现在支持并发与排队，所以"已有任务在跑"不再禁用发起入口，只提示新任务会排到队尾。
   const mediaProcessingQueueHint = hasUnfinishedMediaProcessingTask
     ? `后台任务队列：${mediaProcessingTasks.filter((task) => isActiveMediaProcessingTask(task)).length} 个正在运行，${mediaProcessingTasks.filter((task) => isQueuedMediaProcessingTask(task)).length} 个等待中。新发起的任务会排到队尾，前一个跑完自动开始。`
-    : "";  const highlightMontageDisabledReason = !currentVideo
-      ? "请先选择影片。"
-      : !currentVideoEditSegments.length
-        ? "请先用剪刀标记要保留的片段。"
-        : !currentMediaRootId || !currentMediaLibraryRoot
-          ? "当前影片没有可解析的媒体根目录。"
-          : !supportsServerFileAccess(currentMediaLibraryRoot)
-            ? "浏览器添加的媒体库需要先配置本机路径。"
-            : !localConfig?.ffmpeg.ffmpeg || !localConfig.ffmpeg.ffprobe
-              ? "需要先安装 ffmpeg 和 ffprobe。"
-              : "";
-  const canGenerateHighlightMontage = !highlightMontageDisabledReason;
-  const ladaRestorationDisabledReason = !currentVideo
-      ? "请先选择影片。"
-      : !currentMediaRootId || !currentMediaLibraryRoot
-        ? "当前影片没有可解析的媒体根目录。"
-        : !supportsServerFileAccess(currentMediaLibraryRoot)
-          ? "浏览器添加的媒体库需要先配置本机路径。"
-          : !localConfig?.lada.available
-            ? "未检测到 D:\\lada\\lada-cli.exe。"
-            : "";
-  const canRestoreWithLada = !ladaRestorationDisabledReason;
+    : "";
   // 发射（打点）统计对全部影片生效：媒体模式移除后不再按媒体库分类。
   const canRecordEmission = Boolean(currentVideo);
   const currentVideoSpecialStats = useMemo(() => {
@@ -3991,7 +3949,6 @@ export default function App() {
           mediaRoots: [],
           casting: { enabled: true, gatewayPort: 3002 },
           ffmpeg: { ffmpeg: false, ffprobe: false },
-          lada: { available: false },
           ai: { configured: false, model: "deepseek-chat" },
         });
       });
@@ -5021,40 +4978,6 @@ export default function App() {
   const videoVersionRelationDialogGroup = videoVersionRelationDialogGroupId
     ? resolvedVideoVersionRelationGroups.find((group) => group.id === videoVersionRelationDialogGroupId) ?? null
     : null;
-
-  useEffect(() => {
-    const result = highlightMontageResult ?? ladaRestorationResult;
-    const sourceVideoId = result?.sourceVideoId ?? null;
-    const targetVideoId = result?.videoId ?? null;
-    if (!result || !sourceVideoId || !targetVideoId || handledGeneratedVersionIdsRef.current.has(targetVideoId)) return;
-    const relationGroupId = result.relationGroupId
-      ?? videoVersionRelationGroupsRef.current.find((group) => group.sourceVideoId === sourceVideoId)?.id;
-    if (!relationGroupId) return;
-    handledGeneratedVersionIdsRef.current.add(targetVideoId);
-    const currentGroup = videoVersionRelationGroupsRef.current.find((group) => group.id === relationGroupId);
-    const role = result.role ?? (highlightMontageResult ? "edit" : "restored");
-    const members = currentGroup?.members.slice() ?? [{ videoId: sourceVideoId, role: "original" as const, sequence: 1, source: "generated" as const }];
-    if (!members.some((member) => member.videoId === sourceVideoId)) {
-      members.push({ videoId: sourceVideoId, role: "original", sequence: 1, source: "generated" });
-    }
-    if (!members.some((member) => member.videoId === targetVideoId)) {
-      const sequence = 1 + members.filter((member) => member.role === role).length;
-      members.push({ videoId: targetVideoId, role, sequence, source: "generated" });
-    }
-    const nextGroup: VideoVersionRelationGroup = {
-      id: relationGroupId,
-      sourceVideoId: currentGroup?.sourceVideoId ?? sourceVideoId,
-      members,
-      confidence: currentGroup?.confidence === "manual" ? "manual" : "explicit",
-      createdAt: currentGroup?.createdAt ?? Date.now(),
-      updatedAt: Date.now(),
-    };
-    updateVideoVersionRelationGroups([
-      ...videoVersionRelationGroupsRef.current.filter((group) => group.id !== relationGroupId),
-      nextGroup,
-    ]);
-    void saveVideoVersionRelation(nextGroup).catch(() => undefined);
-  }, [highlightMontageResult, ladaRestorationResult, updateVideoVersionRelationGroups]);
 
   useEffect(() => {
     if (appRoute.kind !== "player" || !hasInitialMediaLoadSettled) return;
@@ -6998,24 +6921,6 @@ export default function App() {
     });
   }, [compatibleMediaAction.canCreate, compatibleMediaAction.label, compatibleMediaAction.mode, compatibleMediaVideoId, currentMediaRootId, currentVideo]);
 
-  const openHighlightMontageConfirm = useCallback(() => {
-    if (!currentVideo || !currentMediaRootId || !canGenerateHighlightMontage) return;
-    const summary = summarizeVideoEditSegments(currentVideoEditSegments);
-    setHighlightMontageConfirm({
-      rootId: currentMediaRootId,
-      relativePath: currentVideo.relativePath,
-      sourceVideoId: currentVideo.id,
-      relationGroupId: currentVideoVersionGroup?.id ?? createVideoVersionRelationGroupId(currentVideo),
-      actorIds: currentVideoResolvedActors.actorIds,
-      videoName: currentVideo.name,
-      segments: currentVideoEditSegments,
-      highlights: currentVideoHighlights,
-      originalSegmentCount: currentVideoEditSegments.length,
-      mergedSegmentCount: summary.mergedSegmentCount,
-      durationSeconds: summary.durationSeconds,
-    });
-  }, [canGenerateHighlightMontage, currentMediaRootId, currentVideo, currentVideoEditSegments, currentVideoHighlights, currentVideoResolvedActors.actorIds, currentVideoVersionGroup]);
-
   const analyzeCurrentHighlights = useCallback(async () => {
     // 同一部影片连点两次没有意义（第二次只会拿到一条重复的排队任务）；别的任务在跑不影响发起。
     if (!currentVideo || !currentMediaRootId || isHighlightAnalysisLoading) return;
@@ -7034,52 +6939,6 @@ export default function App() {
       setIsHighlightAnalysisLoading(false);
     }
   }, [currentMediaRootId, currentVideo, fetchJson, isHighlightAnalysisLoading, setMessage]);
-
-
-  const openLadaRestorationConfirm = useCallback(async () => {
-    if (!currentVideo || !currentMediaRootId || !canRestoreWithLada) return;
-    const requestKey = `${currentMediaRootId}|${currentVideo.relativePath}`;
-    setLadaRestorationResult(null);
-    setLadaRestorationConfirm({
-      rootId: currentMediaRootId,
-      relativePath: currentVideo.relativePath,
-      sourceVideoId: currentVideo.id,
-      relationGroupId: currentVideoVersionGroup?.id ?? createVideoVersionRelationGroupId(currentVideo),
-      videoName: currentVideo.name,
-      highlights: currentVideoHighlights,
-      highlightsOnly: false,
-      highlightMontageMode: "lossless",
-      canCreateHighlightsOnly: Boolean(localConfig?.ffmpeg.ffmpeg && localConfig.ffmpeg.ffprobe),
-      capabilities: null,
-      options: null,
-      isLoading: true,
-      error: "",
-    });
-    try {
-      const capabilities = await loadLadaCapabilities();
-      const options = resolveLadaOptions(readStoredLadaOptions(), capabilities);
-      setLadaRestorationConfirm((current) => current && `${current.rootId}|${current.relativePath}` === requestKey
-        ? { ...current, capabilities, options, isLoading: false }
-        : current);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "读取 LADA 设备和编码预设失败。";
-      setLadaRestorationConfirm((current) => current && `${current.rootId}|${current.relativePath}` === requestKey
-        ? { ...current, isLoading: false, error: message }
-        : current);
-    }
-  }, [canRestoreWithLada, currentMediaRootId, currentVideo, currentVideoHighlights, currentVideoVersionGroup, localConfig?.ffmpeg.ffmpeg, localConfig?.ffmpeg.ffprobe]);
-
-  const updateLadaRestorationOptions = useCallback((options: LadaRestoreOptions) => {
-    setLadaRestorationConfirm((current) => current ? { ...current, options } : current);
-  }, []);
-
-  const updateLadaRestorationHighlightsOnly = useCallback((highlightsOnly: boolean) => {
-    setLadaRestorationConfirm((current) => current ? { ...current, highlightsOnly } : current);
-  }, []);
-
-  const updateLadaHighlightMontageMode = useCallback((highlightMontageMode: LadaHighlightMontageMode) => {
-    setLadaRestorationConfirm((current) => current ? { ...current, highlightMontageMode } : current);
-  }, []);
 
   const prepareCompatibleMediaPlaybackSwitch = useCallback((videoId: string) => {
     if (currentVideoIdRef.current !== videoId) return;
@@ -7143,24 +7002,6 @@ export default function App() {
     setCompatibleMediaTask(null);
   }, [compatibleMediaTask]);
 
-  const { createMontage: createHighlightMontage } = useHighlightMontageController({
-    confirm: highlightMontageConfirm,
-    setConfirm: setHighlightMontageConfirm,
-    setResult: setHighlightMontageResult,
-    setTasks: setMediaProcessingTasks,
-    setMessage,
-    onRequest: (payload) => setLastMediaProcessingRequest({ kind: "montage", payload }),
-  });
-
-  const { createRestoration: createLadaRestoration } = useLadaRestorationController({
-    confirm: ladaRestorationConfirm,
-    setConfirm: setLadaRestorationConfirm,
-    setResult: setLadaRestorationResult,
-    setTasks: setMediaProcessingTasks,
-    setMessage,
-    onRequest: (payload) => setLastMediaProcessingRequest({ kind: "lada", payload }),
-  });
-
   const {
     cancelTask: cancelMediaProcessingTask,
     dismissTask: dismissMediaProcessingTask,
@@ -7168,36 +7009,10 @@ export default function App() {
   } = useMediaProcessingTaskSync({
     tasks: mediaProcessingTasks,
     setTasks: setMediaProcessingTasks,
-    setHighlightMontageResult,
-    setLadaRestorationResult,
     setMessage,
     setVideoHighlights,
     videoHighlightsRef,
   });
-
-  /**
-   * 按上次的参数重试。
-   * 参数只在本次会话里（发起时记下来），刷新后服务端没存过请求体，所以那时只给 disabledReason。
-   */
-  const retryMediaProcessingTask = useCallback(async () => {
-    const request = lastMediaProcessingRequest;
-    // 已经在跑不挡重试：重试同样是"排到队尾"，拦下来只会让用户守着队列不敢动。
-    if (!request) return;
-    try {
-      const response = await startMediaProcessingTask(request);
-      // 重试是"再排一条"，不是把用户正在看的弹窗换掉，所以新任务默认收在列表里。
-      const { isDialogOpen: _isDialogOpen, isConnectionLost: _isConnectionLost, ...snapshot } = response.task;
-      setMediaProcessingTasks((current) => mergeMediaProcessingTaskState(current, snapshot));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "重试影片处理任务失败。");
-    }
-  }, [lastMediaProcessingRequest, setMessage]);
-
-  const canRetryMediaProcessingTask = Boolean(
-    lastMediaProcessingRequest
-    && mediaProcessingTask
-    && isMediaProcessingTaskRowState(mediaProcessingTask.state),
-  );
 
   /** 打开某一条任务的详情：按 id 定位，队列里同时有好几条时不能"打开最后一条"。 */
   const reopenMediaProcessingTask = useCallback((taskId?: string) => {
@@ -8800,8 +8615,6 @@ export default function App() {
     playlistPageSize,
     isStartFromHighEnergy: startFromHighEnergy,
     hasSelectedSubtitle: Boolean(selectedSubtitle),
-    canGenerateHighlightMontage,
-    canRestoreWithLada,
     canDeleteCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl) && !isDeletingCompatibleMedia,
     canCreateCompatibleMedia: compatibleMediaAction.canCreate && !compatibleMediaVideoId,
     compatibleMediaDisabledReason,
@@ -8810,7 +8623,6 @@ export default function App() {
     hasMediaProcessingTask: mediaProcessingTasks.length > 0,
     hasActiveMediaProcessingTask,
     hasQueuedMediaProcessingTask,
-    canRetryMediaProcessingTask,
     thumbnailQueueFailedCount: thumbnailQueueProgress?.failed.length ?? 0,
     retryFailedThumbnails: () => retryFailedThumbnails(),
     isMediaScanRunning: mediaScanStatus?.status === "running",
@@ -8900,8 +8712,6 @@ export default function App() {
     askSubtitleQuestion: () => { void askSubtitleQuestion(); },
     loadProgressRecap: () => { void loadProgressRecap(); },
     markHighEnergySegment: () => { void markCurrentHighEnergySegment(); },
-    openHighlightMontage: openHighlightMontageConfirm,
-    openLadaRestoration: () => { void openLadaRestorationConfirm(); },
     openCompatibleMediaDelete: openCompatibleMediaDeleteConfirm,
     openCompatibleMediaCreate: openCompatibleMediaCreateConfirm,
     pauseCompatibleMediaTask: pauseCompatibleMediaGeneration,
@@ -8910,7 +8720,6 @@ export default function App() {
     reopenMediaProcessingTask: () => reopenMediaProcessingTask(),
     cancelMediaProcessingTask: cancelPrimaryMediaProcessingTask,
     moveQueuedMediaProcessingTaskToFront,
-    retryMediaProcessingTask,
     openShortcutDialog: toggleShortcutDialog,
     openCacheStatusDialog,
     requestAddMediaLibrary: () => { void requestAddMediaLibrary(); },
@@ -9043,8 +8852,6 @@ export default function App() {
     onCancelTask: (taskId: string) => { void cancelMediaProcessingTask(taskId); },
     onDismissTask: dismissMediaProcessingTask,
     onMoveTaskToFront: (taskId: string) => { void moveMediaProcessingTaskToFront(taskId); },
-    // 只有"本次会话发起过、而且已经被判定为失败/取消/中断"的任务才给得出重试参数。
-    onRetryTask: canRetryMediaProcessingTask ? () => { void retryMediaProcessingTask(); } : undefined,
     onOpenCompatibleMediaTask: reopenCompatibleMediaTask,
     onPauseCompatibleMediaTask: pauseCompatibleMediaGeneration,
     onResumeCompatibleMediaTask: resumeCompatibleMediaGeneration,
@@ -9705,8 +9512,6 @@ export default function App() {
             canChangePlaybackRate={!castController.isActive || Boolean(castController.session?.canSetPlaybackRate)}
             canChangeVolume={!castController.isActive || Boolean(castController.session?.canSetVolume)}
             canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
-            canRestoreWithLada={canRestoreWithLada}
-            canGenerateMontage={canGenerateHighlightMontage}
             isHighlightAnalysisLoading={isHighlightAnalysisLoading || (hasActiveMediaProcessingTask && mediaProcessingTask?.kind === "highlight-analysis")}
             canAnalyzeHighlights={Boolean(!hasActiveMediaProcessingTask && currentVideo && currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot))}
             controlBarRef={controlBarRef}
@@ -9747,9 +9552,7 @@ export default function App() {
             isMuted={castController.isActive ? castController.session?.volume === 0 : isMuted}
             isDocumentPictureInPicture={isDocumentPictureInPictureOpen}
             isPrivacyMode={isPrivacyMode}
-            ladaDisabledReason={ladaRestorationDisabledReason}
             normalizedVideoRotation={normalizedVideoRotation}
-            montageDisabledReason={highlightMontageDisabledReason}
             playbackMode={playbackMode}
             playbackModeOptions={playbackModeOptions}
             playbackRateOptions={playbackRateSelectOptions}
@@ -9789,14 +9592,12 @@ export default function App() {
             onCreateCompatibleMedia={openCompatibleMediaCreateConfirm}
             onEditHighlight={editCurrentHighEnergySegment}
             onHideTimelinePreview={hideTimelinePreview}
-            onGenerateMontage={openHighlightMontageConfirm}
             onAnalyzeHighlights={() => void analyzeCurrentHighlights()}
             onKeepControlsVisible={keepControlsVisible}
             onMarkHighEnergySegment={markCurrentHighEnergySegment}
             onMarkEditSegment={markCurrentEditSegment}
             onOpenAiPanel={() => setIsAiPanelOpen(true)}
             onOpenRatingDialog={() => currentVideo && openVideoRatingDialog(currentVideo)}
-            onOpenLadaRestoration={() => void openLadaRestorationConfirm()}
             onOpenTagDialog={() => {
               setTagEditorVideoId(null);
               setIsTagDialogOpen(true);
@@ -10361,32 +10162,11 @@ export default function App() {
       onSave={(group) => void saveVideoVersionRelationGroup(group)}
     />
     <PlayerUtilityDialogs
-      highlightMontage={{
-        confirm: highlightMontageConfirm,
-        result: highlightMontageResult,
-        formatTime,
-        onCloseConfirm: () => setHighlightMontageConfirm(null),
-        onCreate: (mode) => void createHighlightMontage(mode),
-        onCloseResult: () => setHighlightMontageResult(null),
-      }}
-      ladaRestoration={{
-        confirm: ladaRestorationConfirm,
-        result: ladaRestorationResult,
-        formatFileSize,
-        onChangeOptions: updateLadaRestorationOptions,
-        onChangeHighlightsOnly: updateLadaRestorationHighlightsOnly,
-        onChangeHighlightMontageMode: updateLadaHighlightMontageMode,
-        onCloseConfirm: () => setLadaRestorationConfirm(null),
-        onCreate: () => void createLadaRestoration(),
-        onCloseResult: () => setLadaRestorationResult(null),
-      }}
       mediaProcessingTask={{
         task: mediaProcessingTask,
         onCancel: (taskId: string) => { void cancelMediaProcessingTask(taskId); },
         onRunInBackground: (taskId: string) => runMediaProcessingInBackground(taskId),
         onDismiss: dismissMediaProcessingTask,
-        // 结束态也要有出口：以前弹窗只有"关闭"，失败的任务只能在后台任务卡片里重试。
-        ...(canRetryMediaProcessingTask ? { onRetry: () => { void retryMediaProcessingTask(); } } : {}),
       }}
       compatibleMedia={{
         confirm: compatibleMediaConfirm,

@@ -67,8 +67,6 @@ export type CommandRegistryContext = {
   playlistPageSize: number;
   isStartFromHighEnergy: boolean;
   hasSelectedSubtitle: boolean;
-  canGenerateHighlightMontage: boolean;
-  canRestoreWithLada: boolean;
   canDeleteCompatibleMedia: boolean;
   /** 当前影片能否生成兼容 MP4（无损转封装，或将不兼容编码按需转成 H.264/AAC）。 */
   canCreateCompatibleMedia: boolean;
@@ -80,8 +78,6 @@ export type CommandRegistryContext = {
   hasActiveMediaProcessingTask: boolean;
   /** 队列里还有等待中的任务：取消/置顶这两条命令要对它们说得清。 */
   hasQueuedMediaProcessingTask: boolean;
-  /** 本次会话发起过的任务已经失败/取消/中断，且参数还留着：可以按原参数重试。 */
-  canRetryMediaProcessingTask: boolean;
   /**
    * 缩略图生成队列里失败了几张（0 = 没有）。
    * 失败项以前只表现为一张空占位，既不知道为什么也没法重来，所以它必须有命令入口。
@@ -213,8 +209,6 @@ export type CommandRegistryContext = {
   askSubtitleQuestion: () => void;
   loadProgressRecap: () => void;
   markHighEnergySegment: () => void;
-  openHighlightMontage: () => void;
-  openLadaRestoration: () => void;
   openCompatibleMediaDelete: () => void;
   openCompatibleMediaCreate: () => void;
   pauseCompatibleMediaTask: () => void;
@@ -224,7 +218,6 @@ export type CommandRegistryContext = {
   cancelMediaProcessingTask: () => void;
   /** 把排队中的影片处理任务移到队首：队列只按顺序放行。 */
   moveQueuedMediaProcessingTaskToFront: () => void;
-  retryMediaProcessingTask: () => Promise<void> | void;
 
   // —— 系统与看图 ——
   openShortcutDialog: () => void;
@@ -309,8 +302,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     playlistPageSize,
     isStartFromHighEnergy,
     hasSelectedSubtitle,
-    canGenerateHighlightMontage,
-    canRestoreWithLada,
     canDeleteCompatibleMedia,
     canCreateCompatibleMedia,
     compatibleMediaDisabledReason,
@@ -737,22 +728,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => context.markHighEnergySegment(),
   });
   add({
-    id: "player.montage",
-    title: "精彩混剪",
-    group: "创造性输出",
-    keywords: ["montage", "hunji", "clip"],
-    disabledReason: videoDisabled ?? (canGenerateHighlightMontage ? undefined : "当前影片没有可混剪的片段"),
-    run: () => context.openHighlightMontage(),
-  });
-  add({
-    id: "player.lada",
-    title: "LADA 马赛克修复",
-    group: "创造性输出",
-    keywords: ["lada", "mosaic", "xiufu"],
-    disabledReason: videoDisabled ?? (canRestoreWithLada ? undefined : "本机没有可用的 lada-cli"),
-    run: () => context.openLadaRestoration(),
-  });
-  add({
     id: "player.compatible.create",
     title: "生成或转码兼容 MP4",
     group: "创造性输出",
@@ -805,11 +780,11 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     id: "player.task.cancel",
     title: "取消影片处理任务",
     group: "创造性输出",
-    keywords: ["cancel", "quxiao", "task", "马赛克修复", "剪辑拼接", "高能识别"],
+    keywords: ["cancel", "quxiao", "task", "高能识别"],
     // 排队中的任务也要能取消：排了两小时的任务收不回来，等于队列只能进不能出。
     disabledReason: context.hasActiveMediaProcessingTask || context.hasQueuedMediaProcessingTask
       ? undefined
-      : "当前没有正在运行或排队中的马赛克修复 / 剪辑拼接任务",
+      : "当前没有正在运行或排队中的影片处理任务",
     run: () => context.cancelMediaProcessingTask(),
   });
   add({
@@ -819,15 +794,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     keywords: ["queue", "duilie", "priority", "zhiding", "置顶", "排队", "task"],
     disabledReason: context.hasQueuedMediaProcessingTask ? undefined : "当前没有排队中的影片处理任务",
     run: () => context.moveQueuedMediaProcessingTaskToFront(),
-  });
-  add({
-    id: "player.task.retry",
-    title: "重试上次影片处理任务",
-    group: "创造性输出",
-    keywords: ["retry", "chongshi", "task", "马赛克修复", "剪辑拼接"],
-    // 参数只在本次会话里记着：刷新之后服务端没有存过请求体，这里要如实说清为什么给不出重试。
-    disabledReason: context.canRetryMediaProcessingTask ? undefined : "没有可按原参数重试的失败任务（重试只在本次会话内有效）",
-    run: () => { void context.retryMediaProcessingTask(); },
   });
   add({
     id: "player.thumbnail.retry",

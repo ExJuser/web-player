@@ -2,7 +2,7 @@
 
 一个运行在浏览器里的本地视频播放器与个人媒体管理应用，基于 React 19 + TypeScript + Vite。选择本地文件夹或拖入文件即可扫描并播放视频，播放进度、收藏、标签、评分等数据保存在项目目录下，**视频文件不会上传到任何远程服务器**。
 
-除了视频播放，项目还扩展了看图（图片媒体库）、演员视图、观看统计、AI 字幕问答、精彩混剪等能力，适合个人本地媒体库的整理与观看。
+除了视频播放，项目还扩展了看图（图片媒体库）、演员视图、观看统计、AI 字幕问答、高能片段识别等能力，适合个人本地媒体库的整理与观看。
 
 ## 功能特性
 
@@ -17,7 +17,7 @@
 
 ### 交互层
 
-- **命令面板（Ctrl / Cmd + K）**：把导航、播放、整理、字幕 / AI、看图、系统设置等 80+ 个入口注册到统一动作总线，支持关键词、拼音全拼与首字母（`hj` → 精彩混剪）检索、最近使用排序；不可用的命令仍会列出并显示原因，命令本身也带兜底守卫
+- **命令面板（Ctrl / Cmd + K）**：把导航、播放、整理、字幕 / AI、看图、系统设置等 80+ 个入口注册到统一动作总线，支持关键词、拼音全拼与首字母（`gn` → 高能识别）检索、最近使用排序；不可用的命令仍会列出并显示原因，命令本身也带兜底守卫
 - **自然语言命令**：输入一句话交给本地服务代理（DeepSeek）解析成候选命令集合内的一条，可带时间参数（"跳到 12:30"）或文本参数（"搜孤独摇滚"）；模型返回的 id 必须命中候选列表，否则整条丢弃，不展示自由文本解释
 - **时间轴工作台**：在既有 34px 时间轴内新增"AI 摘要锚点"信息带（不改变轨道高度、不额外遮挡画面）；高能与剪辑标记支持拖动两端调整边界、拖动中段整体平移，松手才写库；鼠标悬停显示片段 / 锚点摘要
 - AI 摘要锚点的时间由客户端用字幕文本反推，界面上明确标注"AI 推断"，不冒充模型输出的时间戳
@@ -42,9 +42,7 @@
 
 ### 创作与处理
 
-- 精彩混剪：播放时标记片段，用 ffmpeg 硬件编码（NVENC / QSV / AMF）或 libx264 生成剪辑视频
-- 持久化媒体处理任务：remux、混剪等后台任务带进度，重启后可继续
-- LADA 马赛克修复：调用本机 lada-cli 修复指定区域（安装路径见 `server/ladaRestoration.mjs`）
+- 持久化媒体处理任务：高能识别等后台任务带进度，重启后可恢复记录
 - 缩略图：浏览器端生成 + 服务端 ffmpeg 生成，磁盘缓存 + 内存 LRU
 
 ### 看图模式
@@ -73,8 +71,7 @@
 - npm（或 pnpm）
 - 现代浏览器：推荐 Chromium 系（Chrome / Edge）。目录选择与持久化目录访问依赖 File System Access API（`showDirectoryPicker`），并非所有浏览器都支持
 - 可选外部依赖：
-  - ffmpeg / ffprobe：内嵌字幕提取、兼容性探测、混剪、服务端缩略图（媒体库需有服务端可读路径）
-  - lada-cli：马赛克修复（本机安装，路径见 `server/ladaRestoration.mjs`）
+  - ffmpeg / ffprobe：内嵌字幕提取、兼容性探测、服务端缩略图（媒体库需有服务端可读路径）
 
 ## 快速开始
 
@@ -91,7 +88,7 @@ Windows 用户也可以直接双击根目录的 `start.cmd` 一键启动（自�
 
 1. 打开应用，在首页添加媒体库：选择浏览器文件夹，或为已有媒体库配置本机路径（`localPath`）
 2. 等待扫描完成，从播放列表选择视频播放
-3. 可按需加载字幕、标记混剪片段、查看 AI 摘要等
+3. 可按需加载字幕、标记高能片段、查看 AI 摘要等
 4. 看图模式从首页"看图"入口进入，可单独添加图片媒体库
 
 ## 常用命令
@@ -160,7 +157,7 @@ DEEPSEEK_MODEL=deepseek-chat
 
 ## 本地 API（server/）
 
-本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、媒体处理任务、精彩混剪、LADA 修复、内嵌字幕、AI 摘要 / 问答 / 回顾、缓存状态与清理、缩略图服务等。
+本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、媒体处理任务（高能识别）、内嵌字幕、AI 摘要 / 问答 / 回顾、缓存状态与清理、缩略图服务等。
 
 ## 目录结构
 
@@ -177,8 +174,6 @@ DEEPSEEK_MODEL=deepseek-chat
 |   +-- sqliteStorage.mjs         # SQLite 存储（node:sqlite）
 |   +-- mediaRoots.mjs            # 媒体库 / 看图扫描、NFO 解析
 |   +-- mediaCompatibility.mjs    # ffprobe 探测、兼容 MP4 remux
-|   +-- highlightMontage.mjs      # 精彩混剪（ffmpeg 硬件编码）
-|   +-- ladaRestoration.mjs       # LADA 马赛克修复
 |   +-- videoThumbnailService.mjs # 服务端视频缩略图
 |   +-- embeddedSubtitles.mjs     # 内嵌字幕提取
 |   +-- deepSeekClient.mjs / aiLibraryService.mjs / aiStreamCache.mjs
@@ -187,7 +182,7 @@ DEEPSEEK_MODEL=deepseek-chat
 |   +-- App.tsx               # 主应用：路由、状态编排、控制器挂载
 |   +-- main.tsx / styles.css / responsive.css
 |   +-- playerTypes.ts / playerStorage.ts / playerUiState.ts / playerConstants.ts
-|   +-- useXxxController.ts   # 各功能控制器 hook（AI、混剪、看图等）
+|   +-- useXxxController.ts   # 各功能控制器 hook（AI、看图等）
 |   +-- *Section.tsx / *Dialog.tsx / *Card.tsx   # 各视图与组件
 +-- tests/                    # node --test 单元测试（server 模块 + 前端逻辑）
 +-- docs/                     # 设计文档与基准报告（含 superpowers specs / plans）

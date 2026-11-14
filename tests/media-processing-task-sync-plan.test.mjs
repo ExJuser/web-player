@@ -163,14 +163,14 @@ test("后台任务行把排队/在跑/结束分开说，排队行不打百分比
   assert.match(lost.meta, /999ms/);
 
   const failed = plan.describeMediaProcessingTaskRow({
-    task: { ...base, state: "failed", error: "LADA 失败", progress: 40 },
+    task: { ...base, state: "failed", error: "分析失败", progress: 40 },
     isConnectionLost: false,
     formatRelativeTime,
     formatElapsed,
   });
   assert.equal(failed.kindState, "failed");
   assert.equal(failed.statusText, "处理失败");
-  assert.equal(failed.meta, "LADA 失败");
+  assert.equal(failed.meta, "分析失败");
   assert.equal(failed.percent, null);
   assert.equal(failed.canCancel, false);
 });
@@ -183,7 +183,7 @@ test("等待原因的文案一律用服务端给的那句，客户端不再自�
   const queued = plan.describeMediaProcessingTaskRow({
     task: {
       id: "task-1",
-      kind: "lada",
+      kind: "highlight-analysis",
       videoName: "影片.mp4",
       state: "queued",
       status: "排队中，并发额度已被占用，前一个跑完就自动开始",

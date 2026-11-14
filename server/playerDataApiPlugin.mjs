@@ -16,7 +16,6 @@ import {
   transcodeCompatibleMedia,
   resolveCompatibleMediaPath,
 } from "./mediaCompatibility.mjs";
-import { assertMontageMediaRoot, createHighlightMontage } from "./highlightMontage.mjs";
 import {
   buildCleanupBrowse,
   buildCleanupInventory,
@@ -35,12 +34,6 @@ import {
   verifyCleanupEntry,
 } from "./libraryCleanup.mjs";
 import { createCleanupTaskController } from "./libraryCleanupTask.mjs";
-import {
-  assertLadaMediaRoot,
-  createLadaCapabilitiesLoader,
-  detectLadaExecutable,
-  restoreVideoWithLada,
-} from "./ladaRestoration.mjs";
 import {
   ensureFileExists,
   deleteConfiguredPhotoAlbum,
@@ -109,8 +102,6 @@ import {
   createInferredVideoVersionRelationGroups,
   mergeVideoVersionRelationGroups,
   normalizeVideoVersionRelationGroup,
-  createVideoVersionRelationGroupId,
-  parseVideoVersion,
 } from "./videoVersionRelations.mjs";
 
 // 参数化路由模式集中在模块顶层：正则只编译一次，且 middleware 中按需惰性匹配
@@ -732,38 +723,6 @@ async function validateVideoVersionRelationGroup(config, group) {
   }
 }
 
-function resolveGeneratedRelationGroupId(rootId, relativePath, sourcePath, relationGroupId) {
-  if (typeof relationGroupId === "string" && sanitizeStorageId(relationGroupId)) return relationGroupId;
-  const name = path.basename(sourcePath);
-  const parsed = parseVideoVersion(name);
-  return createVideoVersionRelationGroupId({ mediaRootId: rootId, relativePath, name }, parsed?.baseName);
-}
-
-function persistGeneratedVideoVersionRelation(store, { groupId, sourceVideoId, targetVideoId, role }) {
-  if (!sourceVideoId || !targetVideoId || !["edit", "restored"].includes(role)) return;
-  const existing = store.loadVideoVersionRelationGroups("global").find((group) => group.id === groupId);
-  const members = existing?.members.slice() ?? [{ videoId: sourceVideoId, role: "original", sequence: 1, source: "generated" }];
-  if (!members.some((member) => member.videoId === sourceVideoId)) {
-    members.push({ videoId: sourceVideoId, role: "original", sequence: 1, source: "generated" });
-  }
-  if (!members.some((member) => member.videoId === targetVideoId)) {
-    members.push({
-      videoId: targetVideoId,
-      role,
-      sequence: 1 + members.filter((member) => member.role === role).length,
-      source: "generated",
-    });
-  }
-  store.upsertVideoVersionRelationGroup("global", {
-    id: groupId,
-    sourceVideoId: existing?.sourceVideoId ?? sourceVideoId,
-    members,
-    confidence: existing?.confidence === "manual" ? "manual" : "explicit",
-    createdAt: existing?.createdAt ?? Date.now(),
-    updatedAt: Date.now(),
-  });
-}
-
 async function renameMediaVideo(config, payload) {
   const root = findMediaRoot(config, payload?.rootId);
   if (!root) throw new Error("Unknown media root.");
@@ -1010,7 +969,7 @@ async function updateIndex(libraryId, metadata) {
 }
 
 /**
- * 影片处理任务（马赛克修复 / 剪辑拼接 / 高能识别）的并发上限。
+ * 影片处理任务（高能识别）的并发上限。
  *
  * 默认 2：资源够时放行第二个任务，不够时调度策略自己会退回串行（见 `mediaProcessingQueuePolicy`）。
  * 用环境变量覆盖是因为插件是同步构造的，读 config/app.json 要 async——真放 3 个 ffmpeg
@@ -1052,7 +1011,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   const thumbnailMemoryCache = createThumbnailMemoryCache();
   const mediaRootScanCache = new BoundedLruCache({ maxEntries: 2, maxBytes: 8 * 1024 * 1024 });
   let toolsPromise = null;
-  let ladaAvailablePromise = null;
   let mediaRootsScanPromise = null;
   /** 当前这轮扫描的取消句柄；没有扫描在跑时为 null。 */
   let mediaRootsScanController = null;
@@ -1077,11 +1035,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     toolsPromise ??= detectTools();
     return toolsPromise;
   };
-  const getLadaAvailable = () => {
-    ladaAvailablePromise ??= detectLadaExecutable();
-    return ladaAvailablePromise;
-  };
-  const loadLadaCapabilities = createLadaCapabilitiesLoader(runProcess);
   const prepareEnhancementShaderPaths = () => prepareCastEnhancementShaders({ projectRoot, cacheRoot: dataRoot });
   const loadCastEnhancementCapabilities = createCastEnhancementCapabilitiesLoader({
     runProcess,
@@ -1096,7 +1049,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     persist: (snapshots) => persistMetadataScrapeTaskQueue(snapshots),
   });
 
-  // 元数据任务是网络任务，和 ffmpeg/lada 队列分开落库；写入同样串行，避免旧快照盖掉新状态。
+  // 元数据任务是网络任务，和影片处理队列分开落库；写入同样串行，避免旧快照盖掉新状态。
   let metadataScrapeTaskWriteChain = Promise.resolve();
   function persistMetadataScrapeTaskQueue(snapshots) {
     const queue = Array.isArray(snapshots) ? snapshots : [];
@@ -1174,7 +1127,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
    * 这个插件实例的任务队列所有权。
    *
    * dev server 热重启（vite 配置或 `server/*.mjs` 变化）会在同一个进程里重建插件实例：旧实例
-   * 的任务与 ffmpeg/lada-cli 子进程都还活着，新实例的恢复逻辑却会把它们标成"上次任务已中断"，
+   * 的任务与 ffmpeg 子进程都还活着，新实例的恢复逻辑却会把它们标成"上次任务已中断"，
    * 界面上就同时出现"已中断"和"其实还在写盘"。所以启动时先认领所有权，把上一个实例收掉
    * （见 `mediaProcessingTaskOwnership.mjs`）。
    */
@@ -1191,7 +1144,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const store = await getLocalDataStore();
         // 先等已排队的快照写完，再读"最新状态"，否则可能读回被新进度覆盖前的旧快照。
         await mediaProcessingTaskWriteChain;
-        // 再等上一个任务队列所有者真的收完（子进程退出）：否则刚被 kill 的 lada-cli/ffmpeg
+        // 再等上一个任务队列所有者真的收完（子进程退出）：否则刚被 kill 的 ffmpeg
         // 还占着临时文件，清扫会把残留产物当成"仍在使用"跳过，留在盘上。
         await mediaProcessingTaskOwnership?.previousSettled;
         return recoverMediaProcessingTask({ store, manager: mediaProcessingTaskManager });
@@ -1555,7 +1508,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     scanMediaRoots: scanMediaRootsOnce,
     isPlaybackActive: isPlaybackHeartbeatFresh,
     isEnhancementActive: () => enhancementCastActive,
-    // 统一后台队列（高能识别、马赛克修复、剪辑拼接）里只要还有在跑的重任务，就别再开刷片探针。
+    // 统一后台队列（高能识别）里只要还有在跑的重任务，就别再开刷片探针。
     // 口径按整条队列判断：只看"当前那条"会在并发两个任务时漏掉另一个。
     isOtherAnalysisRunning: () => mediaProcessingTaskManager.hasUnfinishedTasks(),
   });
@@ -1724,16 +1677,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       }
 
       if (url.pathname === "/api/local-config" && request.method === "GET") {
-        sendJson(response, 200, createPublicLocalConfig(await loadAppConfig(), await getTools(), env, await getLadaAvailable()));
-        return;
-      }
-
-      if (url.pathname === "/api/media/lada/options" && request.method === "GET") {
-        if (!await getLadaAvailable()) {
-          sendJson(response, 404, { error: "未找到 D:\\lada\\lada-cli.exe。" });
-          return;
-        }
-        sendJson(response, 200, await loadLadaCapabilities());
+        sendJson(response, 200, createPublicLocalConfig(await loadAppConfig(), await getTools(), env));
         return;
       }
 
@@ -2136,7 +2080,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const mediaRoot = await upsertMediaRoot(payload);
         invalidateMediaRootsScanSnapshot();
         sendJson(response, 200, {
-          ...createPublicLocalConfig(await loadAppConfig(), await getTools(), env, await getLadaAvailable()),
+          ...createPublicLocalConfig(await loadAppConfig(), await getTools(), env),
           mediaRoot,
         });
         return;
@@ -2155,7 +2099,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         }
         invalidateMediaRootsScanSnapshot();
         sendJson(response, 200, {
-          ...createPublicLocalConfig(result.config, await getTools(), env, await getLadaAvailable()),
+          ...createPublicLocalConfig(result.config, await getTools(), env),
           mediaRoot: result.mediaRoot,
           changes: result.changes,
         });
@@ -2170,7 +2114,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const result = await removeMediaRoot(payload);
         invalidateMediaRootsScanSnapshot();
         sendJson(response, 200, {
-          ...createPublicLocalConfig(result.config, await getTools(), env, await getLadaAvailable()),
+          ...createPublicLocalConfig(result.config, await getTools(), env),
           mediaRoot: result.mediaRoot,
         });
         return;
@@ -2181,7 +2125,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const result = await updateMediaRootLocalPath(payload);
         invalidateMediaRootsScanSnapshot();
         sendJson(response, 200, {
-          ...createPublicLocalConfig(result.config, await getTools(), env, await getLadaAvailable()),
+          ...createPublicLocalConfig(result.config, await getTools(), env),
           mediaRoot: result.mediaRoot,
         });
         return;
@@ -2428,109 +2372,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 200, mediaProcessingTaskApi.moveToFront(payload));
         } catch (error) {
           sendJson(response, 404, { error: error instanceof Error ? error.message : "媒体处理任务不存在或已结束。" });
-        }
-        return;
-      }
-
-      if (url.pathname === "/api/media/highlight-montage" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        const config = await loadAppConfig();
-        const root = findMediaRoot(config, payload?.rootId);
-        assertMontageMediaRoot(root);
-        const sourcePath = resolveVideoPathFromConfig(config, root.id, payload?.relativePath);
-        await ensureFileExists(sourcePath);
-        const sourceVideoId = typeof payload?.sourceVideoId === "string" ? payload.sourceVideoId : "";
-        const sourceHighlights = Array.isArray(payload?.highlights)
-          ? payload.highlights
-          : store.loadPlayerDataStore("global").videoHighlights[sourceVideoId] ?? [];
-        const relationGroupId = resolveGeneratedRelationGroupId(root.id, payload?.relativePath, sourcePath, payload?.relationGroupId);
-        try {
-          sendJson(response, 202, startMediaProcessingTask({
-            kind: "montage",
-            videoName: path.basename(sourcePath),
-            sourcePath,
-            initialStatus: "正在准备剪辑任务...",
-            run: ({ signal, onProgress }) => createHighlightMontage({
-              runProcess,
-              sourcePath,
-              rootId: root.id,
-              relativePath: payload?.relativePath,
-              sourceVideoId,
-              relationGroupId,
-              mode: payload?.mode === "lossless" ? "lossless" : "precise",
-              segments: payload?.segments,
-              sourceHighlights,
-              signal,
-              onProgress,
-              persistMetadata: (videoId, highlights) => store.copyVideoMetadata("global", sourceVideoId, videoId, {
-                actorIds: payload?.actorIds,
-                highlights,
-              }),
-            }).then((result) => {
-              persistGeneratedVideoVersionRelation(store, {
-                groupId: relationGroupId,
-                sourceVideoId,
-                targetVideoId: result.videoId,
-                role: result.role,
-              });
-              return result;
-            }),
-          }));
-        } catch (error) {
-          sendJson(response, 409, { error: error instanceof Error ? error.message : "加入后台任务队列失败。" });
-        }
-        return;
-      }
-
-      if (url.pathname === "/api/media/lada/restore" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        const config = await loadAppConfig();
-        const root = findMediaRoot(config, payload?.rootId);
-        if (!await getLadaAvailable()) throw new Error("未找到 D:\\lada\\lada-cli.exe。");
-        assertLadaMediaRoot(root);
-        const sourcePath = resolveVideoPathFromConfig(config, root.id, payload?.relativePath);
-        await ensureFileExists(sourcePath);
-        const capabilities = await loadLadaCapabilities();
-        const sourceVideoId = typeof payload?.sourceVideoId === "string" ? payload.sourceVideoId : "";
-        const sourceHighlights = Array.isArray(payload?.highlights)
-          ? payload.highlights
-          : store.loadPlayerDataStore("global").videoHighlights[sourceVideoId] ?? [];
-        const relationGroupId = resolveGeneratedRelationGroupId(root.id, payload?.relativePath, sourcePath, payload?.relationGroupId);
-        try {
-          sendJson(response, 202, startMediaProcessingTask({
-            kind: "lada",
-            videoName: path.basename(sourcePath),
-            sourcePath,
-            initialStatus: "正在准备马赛克修复...",
-            run: ({ signal, onProgress }) => restoreVideoWithLada({
-              runProcess,
-              sourcePath,
-              rootId: root.id,
-              relativePath: payload?.relativePath,
-              sourceVideoId,
-              relationGroupId,
-              sourceHighlights,
-              highlightsOnly: payload?.highlightsOnly === true,
-              highlightMontageMode: payload?.highlightMontageMode === "precise" ? "precise" : "lossless",
-              options: payload?.options,
-              capabilities,
-              signal,
-              onProgress,
-              persistHighlights: (videoId, highlights) => payload?.highlightsOnly === true
-                ? store.copyVideoMetadata("global", sourceVideoId, videoId, { highlights: [] })
-                : store.replaceVideoHighlights("global", videoId, highlights),
-            }).then((result) => {
-              persistGeneratedVideoVersionRelation(store, {
-                groupId: relationGroupId,
-                sourceVideoId,
-                targetVideoId: result.videoId,
-                role: result.role,
-              });
-              return result;
-            }),
-          }));
-        } catch (error) {
-          sendJson(response, 409, { error: error instanceof Error ? error.message : "加入后台任务队列失败。" });
         }
         return;
       }
@@ -3396,7 +3237,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       // 服务要走了，删除协程同样不能继续跑（它做的事不可逆）。
       cleanupTask.markInterrupted();
       void castServicePromise?.then((service) => service.close()).catch(() => undefined);
-      // 服务要走人了：把还在跑的 ffmpeg / lada-cli 一起收掉，别留孤儿进程继续写盘。
+      // 服务要走人了：把还在跑的 ffmpeg 一起收掉，别留孤儿进程继续写盘。
       void shutdownMediaProcessingRuntime();
     });
   };

@@ -1,4 +1,4 @@
-import { Brain, Scissors, Sparkles } from "lucide-react";
+import { Brain } from "lucide-react";
 
 import { ModalDialog } from "./ModalDialog";
 import type { MediaProcessingTaskSnapshot } from "./appTypes";
@@ -19,34 +19,27 @@ type MediaProcessingTaskDialogProps = {
   onCancel: (taskId: string) => void;
   onRunInBackground: (taskId: string) => void;
   onDismiss: (taskId: string) => void;
-  /**
-   * 按上次的参数重试；只有"本次会话发起过、参数还在"时才给得出（undefined = 不给按钮）。
-   * 结束态以前只有"关闭"：失败的行留在列表里，用户要么去后台任务卡片里找重试，要么重新发起。
-   */
-  onRetry?: () => void;
 };
 
-export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, onDismiss, onRetry }: MediaProcessingTaskDialogProps) {
+export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, onDismiss }: MediaProcessingTaskDialogProps) {
   if (!task?.isDialogOpen) {
     return <ModalDialog open={false} labelledBy="media-processing-task-title" onClose={() => onCancel(task?.id ?? "")}>{null}</ModalDialog>;
   }
-  const isLada = task.kind === "lada";
-  const isHighlightAnalysis = task.kind === "highlight-analysis";
-  const subject = isLada ? "马赛克修复" : isHighlightAnalysis ? "高能片段识别" : "剪辑拼接";
+  const subject = "高能片段识别";
   // 结束态（失败/取消/中断/完成）不能在标题上继续写"正在…"：那是界面在替任务撒谎。
   const isFinished = task.state === "failed"
     || task.state === "cancelled"
     || task.state === "interrupted"
     || task.state === "completed";
-  // 排队中的任务还没开始跑：标题不能说"正在修复"，进度条也不能打出来。
+  // 排队中的任务还没开始跑：标题不能说"正在识别"，进度条也不能打出来。
   const isQueued = task.state === "queued";
   const title = isFinished
     ? `${subject}任务已结束`
     : isQueued
       ? `${subject}已加入队列`
-      : `正在${isHighlightAnalysis ? "识别高能片段" : isLada ? "修复马赛克" : "生成剪辑版"}`;
+      : "正在识别高能片段";
   const progressLabel = `${subject}进度`;
-  const Icon = isLada ? Sparkles : isHighlightAnalysis ? Brain : Scissors;
+  const Icon = Brain;
   const stateText = task.state === "failed"
     ? "处理失败"
     : task.state === "cancelled"
@@ -69,7 +62,6 @@ export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, o
       onClose={isFinished ? () => onDismiss(task.id) : () => onCancel(task.id)}
       closeOnBackdrop={false}
       busy={task.state === "cancelling"}
-      className="compatible-media-dialog highlight-montage-dialog"
     >
         <div className="dialog-icon"><Icon size={28} className={isFinished || isConnectionLost || isQueued ? undefined : "spin-icon"} /></div>
         <div className="dialog-copy">
@@ -96,10 +88,7 @@ export function MediaProcessingTaskDialog({ task, onCancel, onRunInBackground, o
         )}
         <div className="dialog-actions">
           {isFinished ? (
-            <>
-              {onRetry ? <button className="secondary-button" type="button" onClick={onRetry}>重试</button> : null}
-              <button className="primary-button" type="button" onClick={() => onDismiss(task.id)} data-dialog-initial-focus>关闭</button>
-            </>
+            <button className="primary-button" type="button" onClick={() => onDismiss(task.id)} data-dialog-initial-focus>关闭</button>
           ) : (
             <>
               <button className="secondary-button" type="button" onClick={() => onCancel(task.id)} disabled={task.state === "cancelling"} data-dialog-initial-focus>

@@ -9,8 +9,7 @@ import test from "node:test";
  * 但当前影片可能因为分页 / 标签 / 评分 / 未看完筛选而不在列表里——所以
  * 评分和标签只保留底部那一份（底部一定命中当前影片），卡片菜单不再重复。
  *
- * 另外"标为修复版"（给现有文件贴标签）和"生成修复版文件"（跑 LADA 产出新文件）
- * 不是同一件事，文案必须能区分，别让用户以为是重复入口。
+ * 版本关系（原版 / 剪辑版 / 修复版）是独立的文件标记能力，生成新文件的两个入口已经移除。
  */
 const readSource = async (relativePath) =>
   (await readFile(new URL(`../${relativePath}`, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
@@ -48,10 +47,4 @@ test("版本标记收进卡片菜单里的子菜单，并标清只贴标签", ()
   assert.match(cardSource, /标为剪辑版|标为修复版/);
   // 当前版本徽标要出现在子菜单摘要上，用户才知道现在标的是什么。
   assert.match(cardSource, /episode-version-menu[\s\S]*episode-version-badge/);
-});
-
-test("底部把「生成新文件」和「标记」区分开", () => {
-  assert.match(mediaActionsSource, /生成修复版文件/);
-  assert.match(mediaActionsSource, /生成剪辑版文件/);
-  assert.doesNotMatch(mediaActionsSource, /创建修复版/, "「创建」和卡片菜单里的「标为」太像，会让人以为是重复入口");
 });

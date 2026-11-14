@@ -583,11 +583,11 @@ button {
   display: none;
 }
 
-.top-management-tools .highlight-montage-top-status {
+.top-management-tools .background-tasks-entry-button {
   max-width: 190px;
 }
 
-.top-management-tools .highlight-montage-top-status small {
+.top-management-tools .background-tasks-entry-button small {
   max-width: 90px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8824,13 +8824,13 @@ button {
   color: #f0a0a0;
 }
 
-.highlight-montage-top-status {
+.background-tasks-entry-button {
   min-width: 0;
   max-width: 220px;
   gap: 6px;
 }
 
-.highlight-montage-top-status small {
+.background-tasks-entry-button small {
   min-width: 0;
   overflow: hidden;
   color: #8e97a5;
@@ -8838,8 +8838,8 @@ button {
   white-space: nowrap;
 }
 
-.app-shell.theme-light .highlight-montage-top-status small,
-:root[data-theme="light"] .highlight-montage-top-status small {
+.app-shell.theme-light .background-tasks-entry-button small,
+:root[data-theme="light"] .background-tasks-entry-button small {
   color: #667085;
 }
 
@@ -12630,65 +12630,6 @@ button {
   background: rgba(73, 190, 132, 0.12);
 }
 
-.highlight-montage-mode-picker {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.highlight-montage-mode-picker legend {
-  margin-bottom: 8px;
-  color: #dce2ec;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.highlight-montage-mode-picker label {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-  min-width: 0;
-  padding: 11px 12px;
-  border: 1px solid #303743;
-  border-radius: 8px;
-  background: #20252d;
-  cursor: pointer;
-}
-
-.highlight-montage-mode-picker label.selected {
-  border-color: #00a1d6;
-  background: rgba(0, 161, 214, 0.1);
-}
-
-.highlight-montage-mode-picker input {
-  width: 16px;
-  height: 16px;
-  margin: 2px 0 0;
-  accent-color: #00a1d6;
-}
-
-.highlight-montage-mode-picker span {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.highlight-montage-mode-picker strong {
-  color: #f5f7fb;
-  font-size: 13px;
-}
-
-.highlight-montage-mode-picker small {
-  color: #9aa4b2;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
 .high-energy-tag-field {
   grid-column: 1 / -1;
   display: grid;
@@ -12815,127 +12756,6 @@ button {
   color: #b8c2cf;
   font-size: 12px;
   text-align: right;
-}
-
-.lada-options-status,
-.lada-options-error,
-.lada-options-grid {
-  grid-column: 1 / -1;
-}
-
-.lada-restoration-dialog {
-  width: min(760px, 100%);
-  max-height: calc(100vh - 36px);
-  overflow-y: auto;
-  scrollbar-color: rgba(0, 161, 214, 0.78) rgba(15, 18, 23, 0.7);
-  scrollbar-width: thin;
-}
-
-.lada-restoration-dialog::-webkit-scrollbar {
-  width: 8px;
-}
-
-.lada-restoration-dialog::-webkit-scrollbar-track {
-  background: rgba(15, 18, 23, 0.7);
-}
-
-.lada-restoration-dialog::-webkit-scrollbar-thumb {
-  border: 2px solid rgba(15, 18, 23, 0.7);
-  border-radius: 999px;
-  background: rgba(0, 161, 214, 0.78);
-}
-
-.lada-options-status,
-.lada-options-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid #303743;
-  border-radius: 8px;
-  background: #20252d;
-  color: #c9d1dc;
-  font-size: 13px;
-}
-
-.lada-options-error {
-  border-color: rgba(255, 107, 107, 0.45);
-  background: rgba(255, 107, 107, 0.1);
-  color: #ffb3b3;
-}
-
-.lada-options-grid {
-  display: grid;
-  grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.15fr);
-  gap: 14px;
-  min-width: 0;
-}
-
-.lada-option-field {
-  display: grid;
-  gap: 7px;
-  min-width: 0;
-  color: #dce2ec;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.lada-option-field .control-select,
-.lada-option-field .control-select-trigger {
-  width: 100%;
-  min-width: 0;
-}
-
-.lada-option-field:nth-child(2) .control-select-list {
-  right: 0;
-  left: auto;
-  width: min(520px, calc(100vw - 80px));
-  max-height: min(170px, calc(100vh - 140px));
-  transform: none;
-}
-
-.lada-option-field:nth-child(2) .control-select-list button {
-  line-height: 1.35;
-  text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.lada-option-field .control-group {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  width: 100%;
-  min-width: 0;
-  margin-left: 0;
-}
-
-.lada-option-hint {
-  color: #8f9aab;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.45;
-}
-
-.lada-option-toggles {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-}
-
-.lada-options-grid .highlight-montage-mode-picker {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 640px) {
-  .lada-options-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .lada-option-toggles {
-    grid-column: auto;
-  }
 }
 
 .dialog-close {
@@ -15614,8 +15434,7 @@ button {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* 版本标记收进子菜单：它和底部“生成修复版文件 / 生成剪辑版文件”是两件事——
-   这里只给现有文件贴标签，那里才跑任务产出新文件。 */
+/* 版本标记收进子菜单：这里只给现有文件贴标签，不生成新文件。 */
 .episode-action-menu-popover .episode-version-menu {
   display: grid;
   gap: 3px;
@@ -18216,72 +18035,6 @@ button {
   border-color: rgba(27, 135, 80, 0.24);
   color: #167044;
   background: rgba(73, 190, 132, 0.11);
-}
-
-.app-shell.theme-light .highlight-montage-mode-picker legend,
-.app-shell.theme-light .highlight-montage-mode-picker strong,
-:root[data-theme="light"] .highlight-montage-mode-picker legend,
-:root[data-theme="light"] .highlight-montage-mode-picker strong {
-  color: #172033;
-}
-
-.app-shell.theme-light .highlight-montage-mode-picker small,
-:root[data-theme="light"] .highlight-montage-mode-picker small {
-  color: #667085;
-}
-
-.app-shell.theme-light .highlight-montage-mode-picker label,
-:root[data-theme="light"] .highlight-montage-mode-picker label {
-  border-color: #cfd8e3;
-  background: #ffffff;
-}
-
-.app-shell.theme-light .highlight-montage-mode-picker label.selected,
-:root[data-theme="light"] .highlight-montage-mode-picker label.selected {
-  border-color: #00a1d6;
-  background: #eefaff;
-}
-
-.app-shell.theme-light .lada-options-status,
-.app-shell.theme-light .lada-options-error,
-:root[data-theme="light"] .lada-options-status,
-:root[data-theme="light"] .lada-options-error {
-  border-color: #cfd8e3;
-  background: #ffffff;
-  color: #243044;
-}
-
-.app-shell.theme-light .lada-options-error,
-:root[data-theme="light"] .lada-options-error {
-  border-color: #f4b4b4;
-  background: #fff1f1;
-  color: #b42318;
-}
-
-.app-shell.theme-light .lada-option-field,
-:root[data-theme="light"] .lada-option-field {
-  color: #344054;
-}
-
-.app-shell.theme-light .lada-option-hint,
-:root[data-theme="light"] .lada-option-hint {
-  color: #667085;
-}
-
-.app-shell.theme-light .lada-restoration-dialog,
-:root[data-theme="light"] .lada-restoration-dialog {
-  scrollbar-color: rgba(0, 119, 182, 0.72) #eef2f6;
-}
-
-.app-shell.theme-light .lada-restoration-dialog::-webkit-scrollbar-track,
-:root[data-theme="light"] .lada-restoration-dialog::-webkit-scrollbar-track {
-  background: #eef2f6;
-}
-
-.app-shell.theme-light .lada-restoration-dialog::-webkit-scrollbar-thumb,
-:root[data-theme="light"] .lada-restoration-dialog::-webkit-scrollbar-thumb {
-  border-color: #eef2f6;
-  background: rgba(0, 119, 182, 0.72);
 }
 
 /* Tag metadata workbench: one fixed viewport, one task surface, one change ledger. */

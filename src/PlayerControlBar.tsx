@@ -36,8 +36,6 @@ type PlayerControlBarProps = {
   canChangePlaybackRate: boolean;
   canChangeVolume: boolean;
   canUseEmbeddedSubtitles: boolean;
-  canRestoreWithLada: boolean;
-  canGenerateMontage: boolean;
   isHighlightAnalysisLoading: boolean;
   canAnalyzeHighlights: boolean;
   controlBarRef: Ref<HTMLDivElement>;
@@ -73,9 +71,7 @@ type PlayerControlBarProps = {
   /** 画面是否正在定制画中画小窗里；它不影响原生 `document.pictureInPictureElement`。 */
   isDocumentPictureInPicture: boolean;
   isPrivacyMode: boolean;
-  ladaDisabledReason: string;
   normalizedVideoRotation: number;
-  montageDisabledReason: string;
   playbackMode: PlaybackMode;
   playbackModeOptions: Array<{ value: PlaybackMode; label: string }>;
   playbackRateOptions: Array<{ value: number; label: string }>;
@@ -103,14 +99,12 @@ type PlayerControlBarProps = {
   onCreateCompatibleMedia: () => void;
   onEditHighlight: (highlight: VideoHighlightSegment) => void;
   onHideTimelinePreview: () => void;
-  onGenerateMontage: () => void;
   onAnalyzeHighlights: () => void;
   onKeepControlsVisible: () => void;
   onMarkHighEnergySegment: () => void;
   onMarkEditSegment: () => void;
   onOpenAiPanel: () => void;
   onOpenRatingDialog: () => void;
-  onOpenLadaRestoration: () => void;
   onOpenTagDialog: () => void;
   onPlayNext: () => void;
   onPlayPrevious: () => void;
@@ -147,8 +141,6 @@ export function PlayerControlBar({
   canChangePlaybackRate,
   canChangeVolume,
   canUseEmbeddedSubtitles,
-  canRestoreWithLada,
-  canGenerateMontage,
   controlBarRef,
   castControl,
   currentVideoHasCompatibleMedia,
@@ -183,9 +175,7 @@ export function PlayerControlBar({
   isMuted,
   isDocumentPictureInPicture,
   isPrivacyMode,
-  ladaDisabledReason,
   normalizedVideoRotation,
-  montageDisabledReason,
   playbackMode,
   playbackModeOptions,
   playbackRateOptions,
@@ -213,14 +203,12 @@ export function PlayerControlBar({
   onCreateCompatibleMedia,
   onEditHighlight,
   onHideTimelinePreview,
-  onGenerateMontage,
   onAnalyzeHighlights,
   onKeepControlsVisible,
   onMarkHighEnergySegment,
   onMarkEditSegment,
   onOpenAiPanel,
   onOpenRatingDialog,
-  onOpenLadaRestoration,
   onOpenTagDialog,
   onPlayNext,
   onPlayPrevious,
@@ -371,26 +359,20 @@ export function PlayerControlBar({
 
           <PlayerMediaActionControls
             canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
-            canRestoreWithLada={canRestoreWithLada}
             currentVideoRating={currentVideoRating}
             hasCurrentVideo={hasCurrentVideo}
             hasSelectedSubtitle={hasSelectedSubtitle}
             isAiPanelOpen={isAiPanelOpen}
             isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
-            canGenerateMontage={canGenerateMontage}
             isHighlightAnalysisLoading={isHighlightAnalysisLoading}
             canAnalyzeHighlights={canAnalyzeHighlights}
-            ladaDisabledReason={ladaDisabledReason}
-            montageDisabledReason={montageDisabledReason}
             selectedSubtitleId={selectedSubtitleId}
             subtitleControlOptions={subtitleControlOptions}
             videoTagCount={currentVideoTagsCount}
             onChangeSubtitle={onChangeSubtitle}
-            onGenerateMontage={onGenerateMontage}
             onAnalyzeHighlights={onAnalyzeHighlights}
             onOpenAiPanel={onOpenAiPanel}
             onOpenRatingDialog={onOpenRatingDialog}
-            onOpenLadaRestoration={onOpenLadaRestoration}
             onOpenTagDialog={onOpenTagDialog}
             onProbeEmbeddedSubtitles={onProbeEmbeddedSubtitles}
           />

@@ -2,7 +2,7 @@
  * ffmpeg `-progress pipe:1` 输出的解析（审计文档 D-B9）。
  *
  * 同一段解析以前在 `server/mediaCompatibility.mjs`（remux/转码）与
- * `server/highlightMontage.mjs`（剪辑）里各写一份，只有文案不同；两处都要处理
+ * `server/mediaCompatibility.mjs` 里各写一份，只有文案不同；两处都要处理
  * `out_time_us/out_time_ms/out_time`、百分比取整与去抖，任一处单独改动就会出现
  * "有的任务进度条会跳、有的不会"。
  *

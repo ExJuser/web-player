@@ -120,7 +120,7 @@ export function devApiRuntimePlugin({ projectRoot, env = {} } = {}) {
       const runtime = host;
       host = null;
       // vite 真的要走了（退出、或改了壳/配置导致的整机重启）：把这一代运行时的收尾跑掉，
-      // 别留下还在写盘的 ffmpeg/lada 子进程与占着设备却不推进的投屏会话。
+      // 别留下还在写盘的 ffmpeg 子进程与占着设备却不推进的投屏会话。
       await runtime?.dispose();
     };
     server.httpServer?.once("close", () => {

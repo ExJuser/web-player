@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
  * 按影片的元数据刮削任务队列（刮削 / 整理 / 迁移）。
  *
  * 与 `mediaProcessingTask` 分开：
- * - 刮削是网络任务，不能占 ffmpeg/lada 的 CPU/GPU 队列；
+ * - 刮削是网络任务，不能占 ffmpeg 的 CPU/GPU 队列；
  * - 任务以影片为身份，状态要能停在 `scraped` / `deferred`，等用户切走影片后再整理；
  * - 文件被 Amane 移动后，任务还要继续完成 `migrating`，不能被当成“已结束”。
  *

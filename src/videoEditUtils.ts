@@ -13,22 +13,3 @@ export function createVideoEditSegment(firstTime: number, secondTime: number, up
     updatedAt,
   };
 }
-
-export function summarizeVideoEditSegments(segments: VideoEditSegment[]) {
-  const sorted = segments
-    .map(({ startTime, endTime }) => ({ startTime, endTime }))
-    .sort((a, b) => a.startTime - b.startTime || a.endTime - b.endTime);
-  const merged: Array<{ startTime: number; endTime: number }> = [];
-  for (const segment of sorted) {
-    const previous = merged.at(-1);
-    if (previous && segment.startTime <= previous.endTime) {
-      previous.endTime = Math.max(previous.endTime, segment.endTime);
-    } else {
-      merged.push({ ...segment });
-    }
-  }
-  return {
-    mergedSegmentCount: merged.length,
-    durationSeconds: merged.reduce((total, segment) => total + segment.endTime - segment.startTime, 0),
-  };
-}

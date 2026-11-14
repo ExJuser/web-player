@@ -74,8 +74,8 @@ export function VideoVersionRelationDialog({ group, videosById, isSaving, error,
             );
           })}
         </div>
-        <small className="video-version-relation-confidence">当前来源：{group.confidence === "manual" ? "人工" : group.confidence === "explicit" ? "任务生成" : "文件名推断"}；{members.length} 个成员</small>
-        {error ? <div className="lada-options-error" role="alert">{error}</div> : null}
+        <small className="video-version-relation-confidence">当前来源：{group.confidence === "manual" ? "人工" : group.confidence === "explicit" ? "显式关系" : "文件名推断"}；{members.length} 个成员</small>
+        {error ? <div className="dialog-inline-error" role="alert">{error}</div> : null}
         <div className="dialog-actions">
           <button className="secondary-button" type="button" onClick={onClose} disabled={isSaving} data-dialog-initial-focus>取消</button>
           <button className="primary-button" type="button" onClick={save} disabled={isSaving || members.length < 2}>保存关系</button>

@@ -383,7 +383,7 @@ function createProgressMessages(operationLabel) {
 }
 
 function reportFfmpegProgress(chunk, state, durationSeconds, onProgress, operationLabel) {
-  // 解析与去抖在 server/ffmpegProgress.mjs（与 highlightMontage 同一份），这里只给文案。
+  // 解析与去抖在 server/ffmpegProgress.mjs，这里只给文案。
   parseFfmpegProgressChunk(chunk, state, durationSeconds, onProgress, createProgressMessages(operationLabel));
 }
 

@@ -117,18 +117,18 @@
 - **数字会不会撒谎**：计数口径要和真实状态一致——"已完成"只算当前版本产出的结果；计数分母要覆盖"从没处理过"的对象，不能只遍历缓存行；数据源变了要重新对齐（如按当前媒体库的扫描结果统计）。
 - **异常有没有出口**：读不到 / 解析失败 / 权限失效 / 文件消失这类状态必须可见、可重试、可恢复，不能显示成"没有数据"或永远"加载中"；被静默丢弃或全局屏蔽的东西（下载条目、屏蔽标签、失败任务）必须能查出来并撤销。派生的缓存（失败标记、曝光记录）要有清理或自愈路径。
 
-服务端长任务（马赛克修复 / 剪辑拼接 / 高能识别这类几小时的任务）走**同一条队列**，不要再退回"单槽 + 已有任务正在运行"：
+服务端长任务（高能识别这类可能跑很久的任务）走**同一条队列**，不要再退回"单槽 + 已有任务正在运行"：
 - 任务状态必须落库并带 `startedAt/updatedAt/finishedAt/attempt`，整条队列一起落（`saveMediaProcessingTaskQueue` / `loadMediaProcessingTaskQueue`，表 `media_processing_tasks` 上限 200 条）：只写"当前那条"的话，排队中的任务在重启后连身份都没有；只留 20 条会把还没跑的任务连行删掉。
-- 调度口径只有一份，在 `server/mediaProcessingQueuePolicy.mjs`：默认串行，CPU 核数（`availableParallelism` ≥ 4）与内存余量足够且用户并发上限 > 1 时才放行第二个；马赛克修复按 GPU 独占处理（它自己已经多路并行，叠第二个只会两边都变慢）；高能识别不占重任务额度。核数/内存这两条只拦"再来一个并发"，**不能拦住第一个任务**，否则任务会永远停在"排队中"而用户毫无办法。
+- 调度口径只有一份，在 `server/mediaProcessingQueuePolicy.mjs`：默认串行，CPU 核数（`availableParallelism` ≥ 4）与内存余量足够且用户并发上限 > 1 时才放行第二个重任务；高能识别不占重任务额度。核数/内存这两条只拦"再来一个并发"，**不能拦住第一个任务**，否则任务会永远停在"排队中"而用户毫无办法。
 - 排队中的任务也要有出口：取消（排队态直接移出队列，不是 abort）、置顶（`POST /api/media/processing-task/priority`），并注册到 `commandRegistry.ts`（`player.task.priority`）。入口的禁用口径按 `running/cancelling` 判断（`isActiveMediaProcessingTask`），拿"有没有任务记录"去禁用会变成"上次失败的行没关掉，这次永远跑不了"；发起方也不再因"已有任务在跑"被拦下。
 - 重启后未完成的任务标 `interrupted`（不是 `failed`，也不是完成），并把残留产物的清扫结果写进原因里；`interrupt` 必须按持久化那批任务的 id 收尾，用户重启后立刻又发起的新任务不能被一起标成"上次中断"，有活运行体（`activePromise`）或 `externalOwner` 的任务同样不许动。
-- 同一进程里任务队列只能有**一个所有者**：dev server 重建插件实例（`vite.config.ts`/壳文件变化导致整机重启，或 `server/*.mjs` 变化导致进程内热加载，见"开发服务器与 API 热加载"）时，旧实例的任务、定时器与 ffmpeg/lada-cli 子进程都还活着。新实例必须先用 `server/mediaProcessingTaskOwnership.mjs` 收掉上一个所有者（`manager.shutdown()`：abort 运行体、停掉一切回写、不放行新任务；再 `terminateActiveChildProcesses` 杀进程树），并 `await` 它的收尾 Promise 之后才清扫残留。旧实例还要自己活下来，就会出现"任务明明在跑到 7.9GB、界面却显示已中断 0%"的假失败。模块级变量挡不住这件事（换代后 `server/*.mjs` 是另一份模块实例，vite 重启还会重新打包配置模块图），登记表必须挂 `globalThis`。
+- 同一进程里任务队列只能有**一个所有者**：dev server 重建插件实例（`vite.config.ts`/壳文件变化导致整机重启，或 `server/*.mjs` 变化导致进程内热加载，见"开发服务器与 API 热加载"）时，旧实例的任务、定时器与 ffmpeg 子进程都还活着。新实例必须先用 `server/mediaProcessingTaskOwnership.mjs` 收掉上一个所有者（`manager.shutdown()`：abort 运行体、停掉一切回写、不放行新任务；再 `terminateActiveChildProcesses` 杀进程树），并 `await` 它的收尾 Promise 之后才清扫残留。旧实例还要自己活下来，就会出现"任务明明在跑到 7.9GB、界面却显示已中断 0%"的假失败。模块级变量挡不住这件事（换代后 `server/*.mjs` 是另一份模块实例，vite 重启还会重新打包配置模块图），登记表必须挂 `globalThis`。
 - 关停时**不写终态**：数据库留在 `running`/`queued`，下一个实例的恢复逻辑才认得出"上次没跑完"并清扫残留产物；写 `failed`/`cancelled` 会让几 GB 的僵尸目录永远留在媒体库（`loadUnfinishedMediaProcessingTaskSnapshots` 只认未完成态）。
 - 清扫残留产物要**逐条任务**做（`sweepMediaTaskArtifacts` 只认与源片同名的产物，按目录去重会漏掉同目录另一部影片的残留），清扫结果里的 `kept`（文件还被活着的进程占着）是"另一个进程正在跑它"的证据：这类任务按**外部任务**恢复（`externalOwner`，状态保持 `running`、进度从数据库刷新、取消要说清"去那个进程取消"），绝不能标成 `interrupted`。
 - 客户端嗅探拿的是整条队列（响应里 `tasks`，`task` 保留为"主要那条"以兼容旧调用方），排队行要有自己的行、排队位置与等待原因；去重记录（结果/提示只交付一次、关过的行不再出现）必须按 id 集合存，只记"上一条 id"会让并发第二条的结果再弹一次。这些口径集中在 `src/mediaProcessingTaskSyncPlan.ts`。
 - 落库节流按**每条任务各自计时**：并发两个任务共用一份时间戳时，一个任务写完会把另一个任务的进度挡掉，重启后它只剩很旧的百分比。
 
-客户端对这些任务的嗅探必须是**常驻电平触发**（`useMediaProcessingTaskSync` 的轮询循环不许把 `task?.id` 放进 effect 依赖）：只在"自己刚发起过"时去问服务端，请求往返里刷新、或任务由另一个标签页发起，界面就永远发现不了它在跑。节奏与阈值口径集中在 `src/mediaProcessingTaskSyncPlan.ts`——有任务 1 秒心跳、空闲 5 秒嗅探、页面不可见不轮询（回到可见立刻补一次）、连续失败 3 次标"失去联系"（读不到状态必须说出来，不能让进度条挂着旧百分比装作在跑）；结果与提示只交付一次、失败/取消/中断的行留痕到用户关闭（关过的 id 记在 localStorage，刷新不再出现）。**嗅探到的任务只进后台任务列表，不自动弹详情弹窗**（`resolveSniffedMediaProcessingTaskDialogOpen`）：只有用户这一次主动发起的那条才弹（走 `mergeMediaProcessingTaskState`）。曾经默认"本地第一次见到就 `isDialogOpen: true`"，而详情弹窗一次只显示第一条 `isDialogOpen` 的任务——后台有三条马赛克修复任务时，刷新后关掉一个又冒出下一个，像是连弹三个弹窗。
+客户端对这些任务的嗅探必须是**常驻电平触发**（`useMediaProcessingTaskSync` 的轮询循环不许把 `task?.id` 放进 effect 依赖）：只在"自己刚发起过"时去问服务端，请求往返里刷新、或任务由另一个标签页发起，界面就永远发现不了它在跑。节奏与阈值口径集中在 `src/mediaProcessingTaskSyncPlan.ts`——有任务 1 秒心跳、空闲 5 秒嗅探、页面不可见不轮询（回到可见立刻补一次）、连续失败 3 次标"失去联系"（读不到状态必须说出来，不能让进度条挂着旧百分比装作在跑）；结果与提示只交付一次、失败/取消/中断的行留痕到用户关闭（关过的 id 记在 localStorage，刷新不再出现）。**嗅探到的任务只进后台任务列表，不自动弹详情弹窗**（`resolveSniffedMediaProcessingTaskDialogOpen`）：只有用户这一次主动发起的那条才弹（走 `mergeMediaProcessingTaskState`）。曾经默认"本地第一次见到就 `isDialogOpen: true`"，而详情弹窗一次只显示第一条 `isDialogOpen` 的任务——后台有三条高能识别任务时，刷新后关掉一个又冒出下一个，像是连弹三个弹窗。
 
 破坏性或难以察觉的操作（删除、全局屏蔽、覆盖、放弃下载）必须有应用内确认或就地撤销。
 
@@ -164,13 +164,13 @@
 - 服务端缩略图的目标尺寸必须保持偶数（当前列表 320×180、标准 960×540）：`pad` 在 yuv420p 下不接受奇数目标尺寸，历史上的 240×135 会让 ffmpeg 对所有真实影片报 `Padded dimensions cannot be smaller than input dimensions`。`src/playerConstants.ts` 与 `server/videoThumbnailService.mjs` 两处同改，`format=yuv444p` 分支只作为以后误加奇数尺寸的防御。这类失败以前被客户端“浏览器兜底”吞掉（能解码的文件照样出图）；浏览器解不了画面时要先退回服务端标准尺寸（`renderVariant`），且服务端错误要与浏览器原因一起回传，不能又退回一句无信息的英文失败。
 - 全局媒体库服务端扫描必须复用小文件和特殊命名视频过滤规则，如 `theme_video`、`trailer`。
 - 改 `videoExtensions`（增删可入库的扩展名）时必须同步 bump `mediaScanDirectoryCacheVersion`：目录级缓存存的是"当时按旧白名单筛出来的文件"，不 bump 会继续复用旧记录，新格式永远扫不出来。
-- 影片处理任务的临时产物（剪辑的 `.片名-edit-<pid>-<时间戳>.tmp*`、马赛克修复的 `.片名-lada-<pid>-<随机串>/`）命名口径只有一份：本体在 `src/mediaTaskArtifactNames.mjs`，`server/mediaTaskArtifacts.mjs` 只补路径与清扫。扫描入库、库外清理分类、重启后的残留清扫都必须认这一份；改名字会让半成品变成"幽灵影片"（`.X-lada-*/output.mp4` 尤其隐蔽），或让死进程留下的残留永远删不掉。
+- 早期版本「马赛克修复 / 剪辑拼接」的临时产物（剪辑的 `.片名-edit-<pid>-<时间戳>.tmp*`、马赛克修复的 `.片名-lada-<pid>-<随机串>/`）命名口径只有一份：本体在 `src/mediaTaskArtifactNames.mjs`，`server/mediaTaskArtifacts.mjs` 只补路径与清扫。生成功能已移除，但历史残留仍要识别：扫描入库、库外清理分类、重启后的残留清扫都必须认这一份；不认会让半成品变成"幽灵影片"（`.X-lada-*/output.mp4` 尤其隐蔽），或让死进程留下的残留永远删不掉。
 - 浏览器不解封装的容器（`.wmv`/`.avi`/`.flv`）要允许入库保证"看得见"，但"能不能播"必须由 ffprobe 判定而不是扩展名：内部是 H.264 的走无损转封装（`remuxRecommended` + `canRemux`），VC-1/WMV3/MPEG-4 ASP 才是 `unsupported`。`.mkv` 在 Chromium 里通常能播（WebM 解封装器覆盖 Matroska），和它们状态相同但原因不同，文案不能合并成一句。
 - "生成兼容 MP4"这类既有能力必须确认真有 UI 入口：`getCompatibleMediaAction` 与 `compatibleMediaConfirm` 一度只有弹窗和控制器、没有任何地方调用 setter，功能整体处于死代码状态。
 - 播放兼容判定新增字段（如 `containerUndemuxable`）时必须让客户端缓存的 `playability` 同步失效重探：口径集中在 `src/mediaPlayabilityCache.ts` 的 `isUsableCachedPlayability`，客户端落库、合并扫描结果、按需探测三处共用；只改服务端缓存校验的话，旧记录仍会被当成“已探测过”，文件放不了却一声不吭。
 - 播放时自动加载同目录 `-translated` 字幕不能只依赖媒体库扫描缓存；需即时检查当前影片真实目录，以识别扫描后新生成的字幕。
 - 全局媒体库和看图扫描接口必须合并并发请求，避免 React StrictMode 或重复操作同时遍历大目录。
-- 下载、马赛克修复、剪辑拼接等共用后台任务组件，首页侧栏和顶部任务入口复用同一列表，不放在媒体库展开区；顶部入口采用类似影片信息的悬停浮层，不使用任务列表弹窗；下载检测不依赖当前视图或媒体库展开状态，检测到影片下载完成后主动刷新媒体库并移除下载条目。
+- 下载、缩略图等共用后台任务组件，首页侧栏和顶部任务入口复用同一列表，不放在媒体库展开区；顶部入口采用类似影片信息的悬停浮层，不使用任务列表弹窗；下载检测不依赖当前视图或媒体库展开状态，检测到影片下载完成后主动刷新媒体库并移除下载条目。
 - 迅雷 BT 完成检测需兼容按任务名创建的子目录，不能只拼接 SavePath 与 FilePath/FileName；等待阶段文案使用“等待文件就绪”。
 - Vite dev server 必须忽略 `.local-web-player-data`、`dist` 等本地生成目录监听，避免 `EMFILE`；编辑器原子保存产生的 `.文件名.<pid>.<uuid>.tmpdir/` 这类写完即删的临时目录同样要忽略（`**/*.tmpdir{,/**}`，要连目录本身一起匹配），否则 Windows 上 `fs.watch` 会因拿不到锁/文件已删抛 `EBUSY`，而 FSWatcher 的 error 事件没人接管，会直接崩掉整个 dev server。
 - 片库搜索是**全部已配置媒体库**的全局搜索：所有库统一展示，不再按媒体模式（追番 / 特殊）筛选媒体根或影片；不要用继续观看卡片当主要候选范围。

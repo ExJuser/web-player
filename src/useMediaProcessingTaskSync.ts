@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 
 import type { MediaProcessingTaskSnapshot } from "./appTypes";
-import type { HighlightMontageResultState } from "./HighlightMontageDialogs";
-import type { LadaRestorationResultState } from "./LadaRestorationDialogs";
 import { fetchLocalJson as fetchJson } from "./localApiClient";
 import {
   hasUnfinishedMediaProcessingTasks,
@@ -59,8 +57,6 @@ function writeStoredTaskIds(key: string, ids: ReadonlySet<string>) {
 type UseMediaProcessingTaskSyncOptions = {
   tasks: MediaProcessingTaskState[];
   setTasks: Dispatch<SetStateAction<MediaProcessingTaskState[]>>;
-  setHighlightMontageResult: Dispatch<SetStateAction<HighlightMontageResultState | null>>;
-  setLadaRestorationResult: Dispatch<SetStateAction<LadaRestorationResultState | null>>;
   setMessage: (message: string, tone?: "info" | "warning" | "error") => void;
   setVideoHighlights: Dispatch<SetStateAction<VideoHighlightStore>>;
   videoHighlightsRef: React.MutableRefObject<VideoHighlightStore>;
@@ -79,8 +75,6 @@ type UseMediaProcessingTaskSyncOptions = {
 export function useMediaProcessingTaskSync({
   tasks,
   setTasks,
-  setHighlightMontageResult,
-  setLadaRestorationResult,
   setMessage,
   setVideoHighlights,
   videoHighlightsRef,
@@ -168,15 +162,7 @@ export function useMediaProcessingTaskSync({
         for (const remote of remoteTasks) {
           if (!shouldDeliverMediaProcessingNotification(remote.id, handledTaskIdsRef.current)) continue;
           const action = resolveMediaProcessingTaskAction(remote, null);
-          if (action.type === "lada-completed") {
-            markHandled(remote.id);
-            setLadaRestorationResult(action.result);
-            setMessage(`已完成马赛克修复 ${action.result.fileName}。`);
-          } else if (action.type === "montage-completed") {
-            markHandled(remote.id);
-            setHighlightMontageResult(action.result);
-            setMessage(`已生成剪辑版 ${action.result.fileName}。`);
-          } else if (action.type === "highlight-analysis-completed") {
+          if (action.type === "highlight-analysis-completed") {
             markHandled(remote.id);
             setMessage(`高能片段识别完成，生成 ${action.result.generated} 个片段。`);
             void fetchJson<{ videoHighlights: VideoHighlightStore }>("/api/player-data/global?view=deferred")
@@ -225,7 +211,7 @@ export function useMediaProcessingTaskSync({
       clearTimer();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [setHighlightMontageResult, setLadaRestorationResult, setMessage, setTasks, setVideoHighlights, videoHighlightsRef]);
+  }, [setMessage, setTasks, setVideoHighlights, videoHighlightsRef]);
 
   /**
    * 取消任务：排队中的那一行立刻标成"取消中"（服务端会直接把它移出队列），

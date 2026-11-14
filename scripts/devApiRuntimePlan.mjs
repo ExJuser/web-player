@@ -5,7 +5,7 @@
  * `server/**` + `shared/**` + `src/*Core.mjs` 依赖图都成了 vite 的 **config 依赖**。
  * 改其中任何一个文件，vite 都会 `restartServer()`：关掉 websocket → 客户端
  * `vite:ws:disconnect` → 轮询到服务恢复后 `location.reload()`；同时旧实例的影片处理任务、
- * ffmpeg/lada 子进程被一起收掉。表现就是"改一行就整页刷新，agent 干活时整个项目不可用"。
+ * ffmpeg 子进程被一起收掉。表现就是"改一行就整页刷新，agent 干活时整个项目不可用"。
  *
  * 现在这些文件不再触发 vite 重启，改由 dev server 自己**在同一个进程里换一份 API 运行时**：
  * 不关 http server、不断 websocket、不刷新页面。这里只做纯判定：
@@ -110,7 +110,7 @@ export function planApiRuntimeConfigDependencies({ projectRoot = "", configFileD
  *
  * 口径只看**会真的丢东西**的两件事，不做"有任务记录就排队"这种过粗的判断：
  * - 影片处理任务（马赛克修复 / 剪辑拼接 / 高能识别）正在跑或正在取消：换运行时就是 abort 它，
- *   几小时的 lada-cli / ffmpeg 白跑，所以排队等它结束；
+ *   几小时的 ffmpeg 白跑，所以排队等它结束；
  *   由别的进程执行的任务（`externalOwner`）不算：它不归本进程，换运行时会按外部任务恢复，
  *   把它算成阻塞只会让热加载永远等一个本进程管不着的任务。
  * - 库外清理的删除协程正在跑：它删的是真文件，不可逆，绝不能半路被换掉。

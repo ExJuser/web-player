@@ -116,7 +116,7 @@ test("terminateChildProcess uses taskkill for a Windows process tree", async () 
   assert.equal(calls[0].options.windowsHide, true);
 });
 
-test("runProcess 登记在跑的子进程，退出时可以一起收掉（不留孤儿 ffmpeg/lada）", async () => {
+test("runProcess 登记在跑的子进程，退出时可以一起收掉（不留孤儿 ffmpeg）", async () => {
   const before = activeChildProcessCount();
   const controller = new AbortController();
   const promise = runProcess(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], {

@@ -3,7 +3,7 @@
  *
  * 为什么不是让 vite 重启：vite 的 `restartServer()` 会 `server.close()` → 向客户端发
  * `vite:ws:disconnect` → 客户端轮询到服务恢复后 `location.reload()`。所以"改文件就整页刷新"
- * 不是 HMR 的行为，而是重启的必然结果；同时旧实例的影片处理任务与 ffmpeg/lada 子进程都会被收掉。
+ * 不是 HMR 的行为，而是重启的必然结果；同时旧实例的影片处理任务与 ffmpeg 子进程都会被收掉。
  *
  * 这里的做法：
  * 1. 用 `module.registerHooks()` 给运行时依赖图挂一个 resolve 钩子，按**代次**追加查询串，

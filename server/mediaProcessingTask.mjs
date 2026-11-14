@@ -24,17 +24,17 @@ export function isTerminalMediaProcessingTaskState(state) {
 const maxRetainedMediaProcessingTaskRows = 60;
 
 /**
- * 影片处理任务（马赛克修复 / 剪辑拼接 / 高能识别）的唯一状态源。
+ * 影片处理任务的唯一状态源。
  *
- * 这些任务动辄跑几十分钟到几小时，状态只放进程内存的话有两条必丢路径：
- * 页面刷新看不出它在跑，服务重启后任务直接消失——而残留的 ffmpeg/lada 还在源片目录里写临时文件。
+ * 这些任务可能跑几十分钟到几小时，状态只放进程内存的话有两条必丢路径：
+ * 页面刷新看不出它在跑，服务重启后任务直接消失——而残留的 ffmpeg 还在源片目录里写临时文件。
  *
  * 这里做三件事：
  * 1. 快照从一开始就带 `startedAt/updatedAt/finishedAt/attempt` 与来源文件路径，
  *    让"它还在动吗"有依据，重启后也认得出这条任务属于哪个视频、残留产物在哪。
  * 2. 每次状态变化都通过 `persist` 回写（进度按 `persistIntervalMs` 节流）。
  * 3. 未完成的任务进等待队列：前一个跑完（或让路、或被取消）后由 `pump` 自动放行下一个，
- *    放行数量由 `resolveMediaProcessingQueuePlan` 按 CPU 核数、内存余量与 GPU 独占口径决定。
+ *    放行数量由 `resolveMediaProcessingQueuePlan` 按 CPU 核数与内存余量决定。
  *
  * 注意：这里不再拒绝第二个任务。"已有影片处理任务正在运行"会让用户只能守着前一个跑完；
  * 现在改回答"已加入队列"，能不能马上跑交给调度策略。
@@ -284,7 +284,7 @@ export function createMediaProcessingTaskManager({
    *
    * `externallyOwned` 是另一种情形：残留产物还被活着的进程占着，说明**另一个进程正在跑它**
    * （dev server 热重启留下的旧实例、或同一台机器上的第二个服务）。这种任务不能当"上次没跑完"
-   * 收尾——那正是用户看到的假失败：界面显示"已中断"，两路 lada-cli 却还在写盘。它的进度只能
+   * 收尾——那正是用户看到的假失败：界面显示"已中断"，ffmpeg 却还在写盘。它的进度只能
    * 从数据库读（`refreshExternallyOwnedTasks`），本进程不接管、也不放行。
    */
   const restoreOne = (persisted, { externallyOwned = false } = {}) => {
@@ -420,7 +420,7 @@ export function createMediaProcessingTaskManager({
         .filter((task) => isUnfinishedMediaProcessingTaskState(task.state))
         // 有活运行体的任务一个都不能动：`interrupt` 的语义是"上次没跑完，这次开机收尾"，
         // 而手上有运行体的任务正在跑。把它标成已中断只会让界面显示失败、进度停更，
-        // 子进程却继续往盘里写（实测就是这个假失败：显示已中断 0%，两路 lada-cli 写到 7.9GB）。
+        // 子进程却继续往盘里写（实测就是这个假失败：显示已中断 0%，ffmpeg 写到 7.9GB）。
         .filter((task) => !task.activePromise)
         // 由别的进程执行的任务也一样：它不是"上次没跑完"，标成中断就是假失败。
         .filter((task) => !task.externalOwner)
@@ -508,7 +508,7 @@ export function createMediaProcessingTaskManager({
       for (const task of targets) {
         task.pausedForEnhancement = true;
         task.resumeStatus = task.status;
-        // 说清"从头重跑"：ffmpeg/lada-cli 没有真正的暂停，让路是中断后重新执行，
+        // 说清"从头重跑"：ffmpeg 没有真正的暂停，让路是中断后重新执行，
         // 写成"已暂停…自动继续"会让用户以为会接着上次的进度，实际进度会归零。
         task.status = "投屏画质增强正在进行，任务已让路；关闭增强后会从头重新执行。";
         task.updatedAt = now();
@@ -537,7 +537,7 @@ export function createMediaProcessingTaskManager({
     },
     /**
      * 关停这个管理器：不再放行新任务、把在跑任务的运行体 abort 掉（run 实现收到 signal 会杀掉
-     * 自己的 ffmpeg/lada-cli），并且**停掉所有回写**。
+     * 自己的 ffmpeg），并且**停掉所有回写**。
      *
      * 故意不写终态：数据库留着"上次还没跑完"（`running`/`queued`）才是真话——下一个实例的恢复
      * 逻辑正是按这个口径把任务标 `interrupted`，并清扫它留在源片目录里的半成品。这里要是写

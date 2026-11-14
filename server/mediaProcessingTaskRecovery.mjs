@@ -40,12 +40,12 @@ function loadPersistedSnapshots(store) {
  * 清扫未完成任务留在源片目录里的半成品，并判断哪些任务其实"还有人正在跑"。
  *
  * **逐条任务扫，不按目录去重**：`sweepMediaTaskArtifacts` 只认与源片同名的产物
- * （`.片名-lada-*` / `.片名-edit-*`），同一目录里另一部影片的残留按目录去重会被整条跳过，
+ * （历史版本留下的 `.片名-lada-*` / `.片名-edit-*`），同一目录里另一部影片的残留按目录去重会被整条跳过，
  * 那些半成品就永远留在盘上。
  *
  * 清扫结果里的 `kept` 是"文件还被活着的进程占着"的直接证据：这条任务不是死进程留下的，
  * 而是有人正在写它，**绝不能标成"上次中断"**——那正是用户看到的假失败（界面显示已中断
- * 0%，两路 lada-cli 却还在把临时文件写到 7.9GB）。这种任务交回给正在跑它的那个进程收尾。
+ * 0%，ffmpeg 却还在把临时文件写到 7.9GB）。这种任务交回给正在跑它的那个进程收尾。
  */
 async function sweepInterruptedArtifacts(unfinished, { sweep, sweepLimit }) {
   const perTask = new Map();
@@ -77,7 +77,9 @@ export async function recoverMediaProcessingTask({
   terminalRestoreWindowMs = terminalMediaProcessingTaskRestoreWindowMs,
   sweepLimit = interruptedMediaProcessingTaskSweepLimit,
 } = {}) {
-  const persisted = loadPersistedSnapshots(store);
+  // 只恢复当前仍存在的任务类型：早期版本的马赛克修复 / 剪辑拼接任务已经随功能移除，
+  // 不能再用旧 kind 恢复成一行（客户端会把它当高能识别显示，结果也对不上）。
+  const persisted = loadPersistedSnapshots(store).filter((snapshot) => snapshot?.kind === "highlight-analysis");
   if (!persisted.length) return null;
 
   const unfinished = persisted.filter((snapshot) => isUnfinishedMediaProcessingTaskState(snapshot?.state));

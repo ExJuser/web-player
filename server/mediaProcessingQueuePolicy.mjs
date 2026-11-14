@@ -1,38 +1,34 @@
 import { availableParallelism, freemem } from "node:os";
 
 /**
- * 影片处理任务（马赛克修复 / 剪辑拼接 / 高能识别）的排队与并发策略。
+ * 影片处理任务的排队与并发策略。
  *
- * 背景：这些任务动辄几十分钟到几小时。以前只有一个任务槽，第二部影片只能被
+ * 背景：这些任务可能跑几十分钟到几小时。以前只有一个任务槽，第二个任务只能被
  * "已有影片处理任务正在运行。" 顶回去——用户得守着前一个跑完再点一次。
  * 现在未完成的任务进等待队列，前一个跑完自动接着开，资源确实够时还可以同时跑两个。
  *
+ * 当前只有高能识别使用这条队列（纯 CPU 短分析，随时可以开始）；重任务的排队口径仍保留在
+ * `resolveMediaProcessingQueuePlan` 里，供以后接入新的重任务时复用。
+ *
  * 这里只做纯计算（不改状态、不拉进程），口径集中在一处：
  * 前端要解释"它为什么还在排队"，服务端要决定"这一轮到底能放行哪几个"，
- * 两边各写一份就会出现"界面说在等 GPU、实际是被 CPU 核数卡住"。
+ * 两边各写一份就会出现"界面说在等资源、实际是被 CPU 核数卡住"。
  */
 
 /**
  * 排队中的任务为什么要等。
- * 不能合并成一句"排队中"：用户看到"前面还有 2 个"和"等 GPU 空出来"该做的事不一样
+ * 不能合并成一句"排队中"：用户看到"前面还有 2 个"和"等资源空出来"该做的事不一样
  * （前者等一会就好，后者要等几十分钟）。
  */
 export const mediaProcessingWaitReasons = {
   none: "",
   queueOrder: "queue-order",
   concurrencyLimit: "concurrency-limit",
-  gpuBusy: "gpu-busy",
-  gpuExclusive: "gpu-exclusive",
   cpuBusy: "cpu-busy",
   lowMemory: "low-memory",
 };
 
-/** 任务是不是 GPU 独占（同一个 GPU 上并行只会互相抢显存，而且它本身已经多路并行）。 */
-export function isGpuMediaProcessingTaskKind(kind) {
-  return kind === "lada";
-}
-
-/** 高能识别是纯 CPU 的短分析：不占重任务的并发额度，否则它会把剪辑/修复挤到队列后面。 */
+/** 高能识别是纯 CPU 的短分析：不占重任务的并发额度，否则它会把重任务挤到队列后面。 */
 export function isLightweightMediaProcessingTaskKind(kind) {
   return kind === "highlight-analysis";
 }
@@ -124,11 +120,10 @@ export function resolveMediaProcessingQueuePlan({
   const hasMemoryHeadroom = resources.hasMemoryHeadroom !== false;
 
   // 并发开关：核数不够或用户把并发设为 1 时一律退回串行；
-  // 已经在跑的任务不动——半路掐掉一个跑了半小时的修复比慢一点糟得多。
+  // 已经在跑的任务不动——半路掐掉一个跑了半小时的任务比慢一点糟得多。
   const heavyLimit = cpuCount < minParallelMediaProcessingCores || concurrencyLimit < 2 ? 1 : concurrencyLimit;
 
   let heavyRunning = running.filter((task) => isHeavyMediaProcessingTaskKind(task.kind)).length;
-  let hasGpuRunning = running.some((task) => isGpuMediaProcessingTaskKind(task.kind));
 
   const startableTaskIds = [];
   const waitReasonById = {};
@@ -138,24 +133,8 @@ export function resolveMediaProcessingQueuePlan({
       waitReasonById[task.id] = reason;
     };
     if (isLightweightMediaProcessingTaskKind(task.kind)) {
-      // 轻量分析随时可以开始：它不占重任务额度，也不需要额外显存。
+      // 轻量分析随时可以开始：它不占重任务额度。
       startableTaskIds.push(task.id);
-      continue;
-    }
-    if (isGpuMediaProcessingTaskKind(task.kind)) {
-      // 马赛克修复在服务端本来就要把显存切给多路 lada 并行，
-      // 再叠第二个重任务只会两边一起变慢，所以它独占机器。
-      if (heavyRunning > 0) {
-        reasonFor(hasGpuRunning ? mediaProcessingWaitReasons.gpuBusy : mediaProcessingWaitReasons.gpuExclusive);
-        continue;
-      }
-      startableTaskIds.push(task.id);
-      heavyRunning += 1;
-      hasGpuRunning = true;
-      continue;
-    }
-    if (hasGpuRunning) {
-      reasonFor(mediaProcessingWaitReasons.gpuExclusive);
       continue;
     }
     // 下面两条只拦"再来一个并发"，不能拦住第一个任务：机器再弱也得能跑起来，
@@ -204,10 +183,6 @@ export function describeMediaProcessingWaitReason(reason, { aheadCount = 0 } = {
       return ahead > 0 ? `排队中，前面还有 ${ahead} 个任务` : "排队中，等待开始";
     case mediaProcessingWaitReasons.concurrencyLimit:
       return "排队中，并发额度已被占用，前一个跑完就自动开始";
-    case mediaProcessingWaitReasons.gpuBusy:
-      return "排队中，等马赛克修复用完 GPU 后自动开始";
-    case mediaProcessingWaitReasons.gpuExclusive:
-      return "排队中，马赛克修复期间 GPU 独占，它跑完才轮到这一个";
     case mediaProcessingWaitReasons.cpuBusy:
       return "排队中，CPU 核心数不够，避免两个任务互相拖慢";
     case mediaProcessingWaitReasons.lowMemory:
