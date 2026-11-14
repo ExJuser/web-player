@@ -64,13 +64,6 @@ type VideoForCompatibilityUi = {
   };
 };
 
-type VideoForStatsUi = {
-  id?: string;
-  name?: string;
-  size?: number;
-  lastModified?: number;
-};
-
 type RatedVideoForUi = {
   id: string;
 };
@@ -373,12 +366,7 @@ export function createPrimaryHomeCard<Card>(primaryResumeCard: Card | null | und
   return primaryResumeCard ?? firstPlaylistCard ?? null;
 }
 
-export function createVideoStatsKey(video: VideoForStatsUi) {
-  const normalizedName = (video.name ?? "").trim().normalize("NFKC").toLowerCase();
-  const size = Number.isFinite(video.size) ? Math.max(0, Math.floor(video.size ?? 0)) : 0;
-  const lastModified = Number.isFinite(video.lastModified) ? Math.max(0, Math.round(video.lastModified ?? 0)) : 0;
-  return `${normalizedName}|${size}|${lastModified}`;
-}
+export { createVideoStatsKey } from "./videoStatsKey";
 
 export function getRatingFilterLabel(operator: RatingFilterOperator, threshold: number) {
   const symbol = operator === "gt" ? ">" : operator === "lt" ? "<" : "=";

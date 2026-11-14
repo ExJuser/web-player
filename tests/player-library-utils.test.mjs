@@ -312,3 +312,54 @@ test("merges watch activity when a renamed video id already has activity on the 
     "2026-09-11::new": { date: "2026-09-11", videoId: "new", watchedSeconds: 120, playCount: 2, completedCount: 1, emissionCount: 3, updatedAt: 200 },
   });
 });
+test("migrates playback stats when a renamed file keeps its size and mtime", () => {
+  const oldId = "root-a|待整理/ABC-123.mp4|1024|1700000000000";
+  const newId = "root-a|演员/ABC-123 标题/ABC-123.mp4|1024|1700000000000";
+  const stats = { totalPlayedSeconds: 600, playCount: 2, durationSeconds: 3600, emissionCount: 1, updatedAt: 1700000001000 };
+  const store = {
+    ...playerStorage.createDefaultPlayerDataStore(),
+    videoStats: { "abc-123.mp4|1024|1700000000000": stats },
+  };
+
+  const migrated = libraryUtils.migrateMovedVideoData(store, [
+    {
+      id: newId,
+      name: "ABC-123 标题.mp4",
+      relativePath: "演员/ABC-123 标题/ABC-123.mp4",
+      size: 1024,
+      lastModified: 1700000000000,
+    },
+  ]);
+
+  assert.equal(migrated.videoStats["abc-123 标题.mp4|1024|1700000000000"], stats);
+});
+
+test("does not guess playback stats when two videos share the same size and mtime", () => {
+  const store = {
+    ...playerStorage.createDefaultPlayerDataStore(),
+    videoStats: { "abc-123.mp4|1024|1700000000000": { totalPlayedSeconds: 60, playCount: 1, durationSeconds: 3600, emissionCount: 0, updatedAt: 1 } },
+  };
+
+  const migrated = libraryUtils.migrateMovedVideoData(store, [
+    { id: "root-b|New/ABC-123.mp4|1024|1700000000000", name: "ABC-123.mp4", relativePath: "New/ABC-123.mp4", size: 1024, lastModified: 1700000000000 },
+    { id: "root-c|Other/ABC-123.mp4|1024|1700000000000", name: "ABC-123.mp4", relativePath: "Other/ABC-123.mp4", size: 1024, lastModified: 1700000000000 },
+  ]);
+
+  assert.deepEqual(migrated.videoStats, store.videoStats);
+});
+
+test("migrates playback stats when a different copy replaces the file at a new id", () => {
+  const oldId = "root-a|待整理/www.98T.la@HMN-911_restored.mp4|9504133854|1794124271163";
+  const newId = "root-a|香水じゅん/HMN-911 标题/HMN-911.mp4|4706083536|1789688846000";
+  const stats = { totalPlayedSeconds: 4420, playCount: 1, durationSeconds: 7705, emissionCount: 0, updatedAt: 1789910410835 };
+  const store = {
+    ...playerStorage.createDefaultPlayerDataStore(),
+    progress: { [oldId]: { currentTime: 4420.85, duration: 7705.34, completed: false, updatedAt: 1789910410835 } },
+    videoStats: { "www.98t.la@hmn-911_restored.mp4|9504133854|1794124271163": stats },
+  };
+
+  const migrated = libraryUtils.migrateVideoDataById(store, oldId, newId);
+
+  assert.deepEqual(migrated.progress[newId], store.progress[oldId]);
+  assert.equal(migrated.videoStats["hmn-911.mp4|4706083536|1789688846000"], stats);
+});

@@ -12,6 +12,7 @@ import { createGlobalVideoId as createGlobalVideoIdShared, parseGlobalVideoId as
 import { findVideoArtworkName as findVideoArtworkNameCore } from "./videoArtworkCore.mjs";
 import { extractFilenameAvid, normalizeAvidKey } from "./videoAvidCore.mjs";
 import type { MediaCollection, PersistedEmbeddedSubtitle, PlayerDataStore, PlayerLibraryMetadata, VideoItem } from "./playerTypes";
+import { createVideoStatsKey } from "./videoStatsKey";
 import { createWatchActivityKey } from "./watchActivityInsights";
 
 type FileFingerprint = Pick<File, "size" | "lastModified">;
@@ -173,6 +174,36 @@ function movedVideoAvidKey(relativePath: string, size: number) {
   return `${avid}|${Math.max(0, Math.floor(size))}`;
 }
 
+/** 拆出统计键尾部的 `大小|修改时间`；其它形态返回 null（不认识就跳过，不猜）。 */
+function parseVideoStatsKey(statsKey: string) {
+  const modifiedSeparator = statsKey.lastIndexOf("|");
+  const sizeSeparator = modifiedSeparator > 0 ? statsKey.lastIndexOf("|", modifiedSeparator - 1) : -1;
+  if (sizeSeparator <= 0) return null;
+  const size = Number(statsKey.slice(sizeSeparator + 1, modifiedSeparator));
+  const lastModified = Number(statsKey.slice(modifiedSeparator + 1));
+  if (!Number.isFinite(size) || !Number.isFinite(lastModified)) return null;
+  return { size: Math.max(0, Math.floor(size)), lastModified: Math.max(0, Math.round(lastModified)) };
+}
+
+/** 由影片 id 反推它在 `videoStats` 里的键（名称取相对路径的最后一段）。 */
+function videoStatsKeyFromVideoId(videoId: string) {
+  const parsed = parseGlobalVideoId(videoId);
+  if (!parsed) return "";
+  return createVideoStatsKey({
+    name: basenameOf(parsed.relativePath),
+    size: parsed.size,
+    lastModified: parsed.lastModified,
+  });
+}
+
+function migrateVideoStatsById(stats: PlayerDataStore["videoStats"], oldId: string, newId: string) {
+  const oldStatsKey = videoStatsKeyFromVideoId(oldId);
+  const newStatsKey = videoStatsKeyFromVideoId(newId);
+  if (!oldStatsKey || !newStatsKey || oldStatsKey === newStatsKey) return stats;
+  if (stats[oldStatsKey] === undefined || stats[newStatsKey] !== undefined) return stats;
+  return { ...stats, [newStatsKey]: stats[oldStatsKey] };
+}
+
 function buildUniqueVideoMapping(videos: VideoIdentity[]) {
   const exact = new Map<string, string | null>();
   const basename = new Map<string, string | null>();
@@ -241,6 +272,24 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
 
   const mapping = buildUniqueVideoMapping(targetVideos);
   let didMigrate = false;
+
+  // 播放统计按“文件名 + 大小 + 修改时间”记账（见 videoStatsKey.ts），改名会换键。
+  // 同一份文件的大小与修改时间不变，所以按这两项对齐到新影片的统计键；同指纹对应多部影片时不猜。
+  const statsKeyByFingerprint = new Map<string, string | null>();
+  targetVideos.forEach((video) => {
+    const fingerprint = `${Math.max(0, Math.floor(video.size))}|${Math.max(0, Math.round(video.lastModified))}`;
+    const statsKey = createVideoStatsKey(video);
+    statsKeyByFingerprint.set(fingerprint, statsKeyByFingerprint.has(fingerprint) ? null : statsKey);
+  });
+  const nextVideoStats = { ...store.videoStats };
+  Object.entries(store.videoStats).forEach(([statsKey, stats]) => {
+    const parsed = parseVideoStatsKey(statsKey);
+    if (!parsed) return;
+    const nextStatsKey = statsKeyByFingerprint.get(`${parsed.size}|${parsed.lastModified}`);
+    if (!nextStatsKey || nextStatsKey === statsKey || nextVideoStats[nextStatsKey] !== undefined) return;
+    nextVideoStats[nextStatsKey] = stats;
+    didMigrate = true;
+  });
 
   const nextProgress = { ...store.progress };
   Object.entries(store.progress).forEach(([videoId, progress]) => {
@@ -342,6 +391,7 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
         videoTags: nextVideoTags,
         videoActorOverrides: nextVideoActorOverrides,
         watchActivity: nextWatchActivity,
+        videoStats: nextVideoStats,
         embeddedSubtitles: nextEmbeddedSubtitles,
       }
     : store;
@@ -378,6 +428,7 @@ export function migrateVideoDataById(store: PlayerDataStore, oldId: string, newI
     videoHighlights: copy(store.videoHighlights),
     videoEditSegments: copy(store.videoEditSegments),
     watchActivity,
+    videoStats: migrateVideoStatsById(store.videoStats, oldId, newId),
     embeddedSubtitles: store.embeddedSubtitles.map((item) => item.videoId === oldId ? { ...item, videoId: newId } : item),
   };
 }
