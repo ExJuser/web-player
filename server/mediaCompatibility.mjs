@@ -21,6 +21,8 @@ const compatibleVideoEncoderArgs = {
 const mediaContentTypesByExtension = {
   ".vtt": "text/vtt; charset=utf-8",
   ".srt": "application/x-subrip; charset=utf-8",
+  ".ass": "text/plain; charset=utf-8",
+  ".ssa": "text/plain; charset=utf-8",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".png": "image/png",

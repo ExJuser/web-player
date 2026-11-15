@@ -52,7 +52,8 @@ const ignoredVideoBasenames = new Set(IGNORED_VIDEO_BASENAMES);
 // 中断任务的半成品当成正式影片记下来了，不 bump 会继续复用那些幽灵条目。
 // 10：附属图识别新增文件夹级 `poster/fanart/thumb/folder.jpg` fallback；旧缓存里
 // 只有 `<视频主干>-poster` 的命中结果，不 bump 会继续复用没有 posterUrl 的旧记录。
-const mediaScanDirectoryCacheVersion = 10;
+// 11：SUBTITLE_EXTENSIONS 纳入 .ass/.ssa；旧缓存按旧字幕白名单筛过，不 bump 会一直缺这两类字幕。
+const mediaScanDirectoryCacheVersion = 11;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。
@@ -1120,7 +1121,7 @@ export async function findTranslatedSubtitle(config, rootId, relativePath) {
     const extension = path.extname(entry.name).toLowerCase();
     return subtitleExtensions.has(extension) && path.basename(entry.name, extension).toLowerCase() === expectedBaseName;
   });
-  const entry = [".srt", ".vtt"]
+  const entry = [".srt", ".vtt", ".ass", ".ssa"]
     .map((extension) => candidates.find((candidate) => path.extname(candidate.name).toLowerCase() === extension))
     .find(Boolean);
   if (!entry) return null;
@@ -1130,6 +1131,7 @@ export async function findTranslatedSubtitle(config, rootId, relativePath) {
   const subtitleRelativePath = relativeDirectory === "." ? entry.name : `${relativeDirectory}/${entry.name}`;
   const fileStat = await stat(path.join(directory, entry.name));
   const lastModified = Math.round(fileStat.mtimeMs);
+  const subtitleFormatByExtension = { ".srt": "srt", ".vtt": "vtt", ".ass": "ass", ".ssa": "ssa" };
   return {
     id: createGlobalMediaId(rootId, subtitleRelativePath, fileStat.size, lastModified),
     name: entry.name,
@@ -1139,7 +1141,7 @@ export async function findTranslatedSubtitle(config, rootId, relativePath) {
     lastModified,
     mediaRootId: rootId,
     source: "external",
-    format: path.extname(entry.name).toLowerCase() === ".vtt" ? "vtt" : "srt",
+    format: subtitleFormatByExtension[path.extname(entry.name).toLowerCase()] ?? "srt",
   };
 }
 

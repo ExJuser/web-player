@@ -20,8 +20,8 @@ export const SMALL_VIDEO_THRESHOLD_BYTES = 50 * 1024 * 1024;
 /** 按名忽略的库内视频 basename（去扩展名后比较，小写）。 */
 export const IGNORED_VIDEO_BASENAMES = Object.freeze(["theme_video", "trailer"]);
 
-/** 库内字幕（同目录 `-translated` 派生的系统标签也靠它判定）。 */
-export const SUBTITLE_EXTENSIONS = Object.freeze([".srt", ".vtt"]);
+/** 库内字幕（同目录 `-translated` 派生的系统标签也靠它判定）。ASS/SSA 只取文字与时间轴。 */
+export const SUBTITLE_EXTENSIONS = Object.freeze([".srt", ".vtt", ".ass", ".ssa"]);
 
 /** 看图媒体库与照片型资源的扩展名。 */
 export const PHOTO_EXTENSIONS = Object.freeze([

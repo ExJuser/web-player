@@ -15,6 +15,9 @@ test("classifies supported media files and ignored local videos", () => {
   assert.equal(libraryUtils.isVideoFile("Movie.wmv"), true);
   assert.equal(libraryUtils.isVideoFile("Movie.rmvb"), false);
   assert.equal(libraryUtils.isSubtitleFile("Episode.VTT"), true);
+  assert.equal(libraryUtils.isSubtitleFile("Episode.ASS"), true);
+  assert.equal(libraryUtils.isSubtitleFile("Episode.ssa"), true);
+  assert.equal(libraryUtils.isSubtitleFile("Episode.sup"), false);
   assert.equal(libraryUtils.isPhotoFile("cover.WEBP"), true);
   assert.equal(libraryUtils.isPhotoFile("cover.svg"), false);
 

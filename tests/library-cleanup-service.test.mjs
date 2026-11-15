@@ -67,7 +67,7 @@ test("清单按类别聚合、逐行标出可试看与试看不可用的项", as
         outOfLibraryEntry("behind the scenes/a.jpg", 10, "metadata-material", "low"),
         outOfLibraryEntry("menu.mp4", 20, "anime-extras"),
         outOfLibraryEntry("clip.rmvb", 30, "unsupported-video"),
-        outOfLibraryEntry("sub.ass", 40, "subtitle-unsupported"),
+        outOfLibraryEntry("sub.sup", 40, "subtitle-unsupported"),
       ],
     },
   });
@@ -91,7 +91,7 @@ test("清单按类别聚合、逐行标出可试看与试看不可用的项", as
   const byId = new Map(inventory.items.map((item) => [item.relativePath, item]));
   assert.equal(byId.get("menu.mp4").previewable, true, "白名单视频可试看");
   assert.equal(byId.get("clip.rmvb").previewable, false, "库外后缀不承诺试看");
-  assert.equal(byId.get("sub.ass").previewable, false);
+  assert.equal(byId.get("sub.sup").previewable, false);
   assert.equal(byId.get("behind the scenes/a.jpg").selectable, true);
 
   const category = inventory.summary.byCategory.find((item) => item.id === "anime-extras");

@@ -139,7 +139,8 @@ export type SubtitleItem = {
   isManual?: boolean;
   source?: "external" | "manual" | "embedded";
   rawText?: string;
-  format?: "srt" | "vtt";
+  /** `.ass`/`.ssa` 只作为来源标记：播放前统一转成 WebVTT，排版特效不保留。 */
+  format?: "srt" | "vtt" | "ass" | "ssa";
   videoId?: string;
   mediaRootId?: string;
   embeddedTrack?: EmbeddedSubtitleTrack;

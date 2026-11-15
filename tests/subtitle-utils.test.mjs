@@ -4,6 +4,7 @@ import test from "node:test";
 import { importTsModule } from "./importTsModule.mjs";
 
 const {
+  assToVtt,
   createSubtitleContextChunks,
   createViewedSubtitleText,
   normalizeSubtitleText,
@@ -53,6 +54,54 @@ A &amp; &lt;B&gt;
 
 00:00:03.000 --> 00:00:04.000
 Next`,
+  );
+});
+
+test("converts ASS/SSA cues to VTT, keeping text and timing only", () => {
+  const vtt = assToVtt(`[Script Info]
+Title: Test
+ScriptType: v4.00+
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize
+Style: Default,Arial,20
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Comment: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,ignored comment
+Dialogue: 0,0:00:05.00,0:00:06.50,Default,,0,0,0,,{\\pos(960,80)\\c&H0000FF&}Second\\Nline
+Dialogue: 0,0:00:01.00,0:00:02.25,Default,,0,0,0,,{\\k20}Hello{\\k30}, {\\i1}world{\\i0} & <you>
+Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,{\\p1}m 0 0 l 100 0 100 100{\\p0}
+Dialogue: 0,0:00:07.00,0:00:08.00,Default,,0,0,0,,a\\h b`);
+
+  assert.equal(
+    vtt,
+    `WEBVTT
+
+00:00:01.000 --> 00:00:02.250
+Hello, world &amp; &lt;you&gt;
+
+00:00:05.000 --> 00:00:06.500
+Second
+line
+
+00:00:07.000 --> 00:00:08.000
+a b`,
+  );
+  // 绘图指令不是字幕文字，{\p1} 到 {\p0} 之间必须整段丢弃。
+  assert.doesNotMatch(vtt, /m 0 0/);
+  assert.doesNotMatch(vtt, /\\pos|\\k20|\\i1/);
+});
+
+test("ASS conversion tolerates malformed or empty input", () => {
+  assert.equal(assToVtt(""), "WEBVTT\n\n");
+  assert.equal(
+    assToVtt(`[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:02.00,0:00:01.00,Default,,0,0,0,,reversed
+Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,
+Dialogue: 0,not-a-time,0:00:04.00,Default,,0,0,0,,bad time`),
+    "WEBVTT\n\n",
   );
 });
 

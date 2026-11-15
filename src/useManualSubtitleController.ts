@@ -25,7 +25,7 @@ export function useManualSubtitleController({
     if (!currentVideo) return;
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".srt,.vtt,text/vtt,application/x-subrip";
+    input.accept = ".srt,.vtt,.ass,.ssa,text/vtt,application/x-subrip,text/x-ssa,application/x-ass";
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file || !isSubtitleFile(file.name)) return;

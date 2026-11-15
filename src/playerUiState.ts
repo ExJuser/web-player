@@ -102,7 +102,7 @@ type SubtitleForUi = {
   isManual?: boolean;
   relativePath?: string;
   source?: "external" | "manual" | "embedded";
-  format?: "srt" | "vtt";
+  format?: "srt" | "vtt" | "ass" | "ssa";
   videoId?: string;
   embeddedTrack?: {
     streamIndex: number;

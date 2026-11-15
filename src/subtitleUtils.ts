@@ -49,6 +49,134 @@ export function srtToVtt(raw: string) {
   return `WEBVTT\n\n${cues.join("\n\n")}`;
 }
 
+const ASS_DEFAULT_FIELD_COUNT = 10;
+
+function splitAssFields(value: string, fieldCount: number) {
+  const parts: string[] = [];
+  let rest = value;
+  for (let index = 1; index < fieldCount; index += 1) {
+    const separator = rest.indexOf(",");
+    if (separator < 0) {
+      parts.push(rest);
+      return parts;
+    }
+    parts.push(rest.slice(0, separator));
+    rest = rest.slice(separator + 1);
+  }
+  parts.push(rest);
+  return parts;
+}
+
+function parseAssTimestamp(value: string) {
+  const match = value.trim().match(/^(\d+):(\d{1,2}):(\d{1,2})[.,](\d{1,3})$/);
+  if (!match) return Number.NaN;
+  const fraction = Number(`0.${match[4]}`);
+  return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + fraction;
+}
+
+function formatVttTimestamp(seconds: number) {
+  const totalMs = Math.max(0, Math.round(seconds * 1000));
+  const hours = Math.floor(totalMs / 3_600_000);
+  const minutes = Math.floor((totalMs % 3_600_000) / 60_000);
+  const secs = Math.floor((totalMs % 60_000) / 1000);
+  const millis = totalMs % 1000;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(millis).padStart(3, "0")}`;
+}
+
+/**
+ * ASS/SSA 的排版（样式、定位、卡拉OK、矢量绘图）WebVTT 表达不了，这里只保留文字与时间轴：
+ * 丢弃 `{...}` 覆盖块（同时跟踪 `\pN` 绘图态，绘图指令本身不是字幕文字）、把 `\N`/`\n` 换成换行、
+ * `\h` 换成空格。返回的 VTT 与 `srtToVtt` 输出同构，可直接复用现有 `<track>` 管线。
+ */
+export function assToVtt(raw: string) {
+  const lines = normalizeSubtitleText(raw).split("\n");
+  let inEvents = false;
+  let fields: string[] = [];
+  const cues: Array<{ start: number; end: number; text: string; order: number }> = [];
+
+  const plainTextFromAss = (value: string) => {
+    let text = "";
+    let drawing = false;
+    let index = 0;
+    while (index < value.length) {
+      const char = value[index];
+      if (char === "{") {
+        const end = value.indexOf("}", index + 1);
+        if (end < 0) {
+          text += char;
+          index += 1;
+          continue;
+        }
+        for (const match of value.slice(index + 1, end).matchAll(/\\p(\d+)/gi)) {
+          drawing = Number(match[1]) > 0;
+        }
+        index = end + 1;
+        continue;
+      }
+      if (!drawing) {
+        if (char === "\\") {
+          const next = value[index + 1];
+          if (next === "N" || next === "n") {
+            text += "\n";
+            index += 2;
+            continue;
+          }
+          if (next === "h") {
+            text += " ";
+            index += 2;
+            continue;
+          }
+        }
+        text += char;
+      }
+      index += 1;
+    }
+    return text;
+  };
+
+  lines.forEach((line, order) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith(";")) return;
+    if (trimmed.startsWith("[")) {
+      inEvents = /^\[events\]$/i.test(trimmed);
+      return;
+    }
+    if (!inEvents) return;
+    const separator = trimmed.indexOf(":");
+    if (separator < 0) return;
+    const kind = trimmed.slice(0, separator).trim().toLowerCase();
+    const value = trimmed.slice(separator + 1).trim();
+    if (kind === "format") {
+      fields = value.split(",").map((field) => field.trim().toLowerCase());
+      return;
+    }
+    if (kind !== "dialogue") return;
+
+    const fieldCount = fields.length || ASS_DEFAULT_FIELD_COUNT;
+    const parts = splitAssFields(value, fieldCount);
+    if (parts.length < fieldCount) return;
+    const fieldIndex = (name: string, fallback: number) => {
+      const index = fields.indexOf(name);
+      return index >= 0 ? index : fallback;
+    };
+    const start = parseAssTimestamp(parts[fieldIndex("start", 1)] ?? "");
+    const end = parseAssTimestamp(parts[fieldIndex("end", 2)] ?? "");
+    const text = plainTextFromAss(parts[fieldIndex("text", fieldCount - 1)] ?? "")
+      .split("\n")
+      .map((part) => part.replace(/[ \t]+/g, " ").trim())
+      .filter(Boolean)
+      .join("\n");
+    if (!text || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+    cues.push({ start, end, text: escapeVttText(text), order });
+  });
+
+  cues.sort((a, b) => a.start - b.start || a.order - b.order);
+  const blocks = cues.map(
+    (cue) => `${formatVttTimestamp(cue.start)} --> ${formatVttTimestamp(cue.end)}\n${cue.text}`,
+  );
+  return `WEBVTT\n\n${blocks.join("\n\n")}`;
+}
+
 export function parseSubtitleTimestamp(value: string) {
   const normalized = value.trim().replace(",", ".");
   const parts = normalized.split(":");

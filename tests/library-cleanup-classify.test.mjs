@@ -137,9 +137,9 @@ test("压缩包、其他字幕、音频、字体、图片、光盘附属各归�
     ["pack.rar", "archive"],
     ["pack.zip", "archive"],
     ["pack.7z", "archive"],
-    ["sub.ass", "subtitle-unsupported"],
+    ["sub.sub", "subtitle-unsupported"],
     ["sub.sup", "subtitle-unsupported"],
-    ["sub.ssa", "subtitle-unsupported"],
+    ["sub.idx", "subtitle-unsupported"],
     ["track.flac", "audio"],
     ["track.mp3", "audio"],
     ["font.ttf", "font"],
@@ -172,7 +172,7 @@ test("下载器临时后缀单独成类，并且是 blocked 不是 low", () => {
   assert.equal(classifyOutOfLibraryEntry({ name: "movie.part", relativePath: "X/movie.part", size: 1 }).category, "other");
 });
 
-test("-poster / .nfo / .srt 与库内影片受保护，且理由分开", () => {
+test("-poster / .nfo / 字幕与库内影片受保护，且理由分开", () => {
   const protectedCases = [
     [{ name: "BEB-016-poster.jpg", relativePath: "X/BEB-016-poster.jpg", size: 1024 }, "artwork"],
     [{ name: "BEB-016-fanart.webp", relativePath: "X/BEB-016-fanart.webp", size: 1024 }, "artwork"],
@@ -180,6 +180,8 @@ test("-poster / .nfo / .srt 与库内影片受保护，且理由分开", () => {
     [{ name: "BEB-016.nfo", relativePath: "X/BEB-016.nfo", size: 1024 }, "metadata"],
     [{ name: "BEB-016.srt", relativePath: "X/BEB-016.srt", size: 1024 }, "subtitle"],
     [{ name: "BEB-016.vtt", relativePath: "X/BEB-016.vtt", size: 1024 }, "subtitle"],
+    [{ name: "BEB-016.ass", relativePath: "X/BEB-016.ass", size: 1024 }, "subtitle"],
+    [{ name: "BEB-016.SSA", relativePath: "X/BEB-016.SSA", size: 1024 }, "subtitle"],
     [{ name: "BEB-016.mp4", relativePath: "X/BEB-016.mp4", size: bigSize }, "library-video"],
     [{ name: "BEB-016.mkv", relativePath: "X/BEB-016.mkv", size: bigSize }, "library-video"],
   ];

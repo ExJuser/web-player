@@ -1,5 +1,6 @@
 import type { PlayerDataStore, SubtitleItem, VideoItem } from "./playerTypes";
 import {
+  assToVtt,
   normalizeSubtitleText,
   srtToVtt,
   stripVttStyleBlocks,
@@ -14,36 +15,67 @@ export type ExtractedEmbeddedSubtitle = {
 
 export type FetchEmbeddedSubtitle = <T>(path: string, init?: RequestInit) => Promise<T>;
 
-export async function createSubtitleUrl(subtitle: SubtitleItem) {
+type SubtitleFormatSource = Pick<SubtitleItem, "format" | "relativePath" | "name">;
+
+const assSubtitleExtensions = new Set([".ass", ".ssa"]);
+
+function subtitleExtension(subtitle: SubtitleFormatSource) {
+  const path = (subtitle.relativePath || subtitle.name || "").toLowerCase();
+  const dotIndex = path.lastIndexOf(".");
+  return dotIndex >= 0 ? path.slice(dotIndex) : "";
+}
+
+/**
+ * 判定字幕原文的格式。扩展名优先（扫描会把 `.ass/.ssa` 原样带过来），
+ * 其次才是内容特征——手动选的文件可能没有可靠扩展名，内封字幕则恒为 VTT。
+ */
+function resolveSubtitleFormat(rawText: string, subtitle: SubtitleFormatSource) {
+  const extension = subtitleExtension(subtitle);
+  if (assSubtitleExtensions.has(extension)) return extension === ".ssa" ? "ssa" : "ass";
+  const format = subtitle.format?.toLowerCase();
+  if (format === "ass" || format === "ssa") return format;
+  if (format === "vtt" || extension === ".vtt") return "vtt";
+  const normalized = normalizeSubtitleText(rawText);
+  if (/^WEBVTT\b/i.test(normalized)) return "vtt";
+  if (/^\[(?:script info|events)\]/im.test(normalized) || /^\s*dialogue\s*:/im.test(normalized)) return "ass";
+  return "srt";
+}
+
+function subtitleTextToVtt(rawText: string, subtitle: SubtitleFormatSource) {
+  const normalized = normalizeSubtitleText(rawText);
+  const format = resolveSubtitleFormat(normalized, subtitle);
+  if (format === "vtt") return stripVttStyleBlocks(normalized);
+  if (format === "ass" || format === "ssa") return assToVtt(normalized);
+  return srtToVtt(normalized);
+}
+
+async function readSubtitleRawText(subtitle: SubtitleItem) {
+  if (subtitle.rawText) return subtitle.rawText;
   if (subtitle.url && !isObjectUrl(subtitle.url)) {
     const response = await fetch(subtitle.url, { headers: { Accept: "text/plain,text/vtt,*/*" } });
     if (!response.ok) throw new Error("Subtitle file is unavailable.");
-    const normalizedText = normalizeSubtitleText(await response.text());
-    const vtt = normalizedText.startsWith("WEBVTT") ? stripVttStyleBlocks(normalizedText) : srtToVtt(normalizedText);
-    return URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
-  }
-  const rawText = subtitle.rawText ?? (subtitle.file ? await subtitle.file.text() : "");
-  if (rawText) {
-    const normalizedText = normalizeSubtitleText(rawText);
-    const vtt =
-      subtitle.format === "vtt" || normalizedText.startsWith("WEBVTT")
-        ? stripVttStyleBlocks(normalizedText)
-        : srtToVtt(normalizedText);
-    return URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
+    return await response.text();
   }
   if (!subtitle.file) throw new Error("Subtitle file is unavailable.");
-  return URL.createObjectURL(subtitle.file);
+  return await subtitle.file.text();
+}
+
+export async function createSubtitleUrl(subtitle: SubtitleItem) {
+  const rawText = await readSubtitleRawText(subtitle);
+  const vtt = subtitleTextToVtt(rawText, subtitle);
+  return URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
 }
 
 export async function readSubtitleText(subtitle: SubtitleItem) {
-  if (subtitle.rawText) return normalizeSubtitleText(subtitle.rawText);
-  if (subtitle.url && !isObjectUrl(subtitle.url)) {
-    const response = await fetch(subtitle.url, { headers: { Accept: "text/plain,text/vtt,*/*" } });
-    if (!response.ok) return "";
-    return normalizeSubtitleText(await response.text());
+  try {
+    const rawText = await readSubtitleRawText(subtitle);
+    const normalized = normalizeSubtitleText(rawText);
+    const format = resolveSubtitleFormat(normalized, subtitle);
+    // AI 摘要 / 时间轴锚点都按 `-->` 解析：ASS 原文没有时间轴行，先转成 VTT 再交出去。
+    return format === "ass" || format === "ssa" ? assToVtt(normalized) : normalized;
+  } catch {
+    return "";
   }
-  if (!subtitle.file) return "";
-  return normalizeSubtitleText(await subtitle.file.text());
 }
 
 export async function restoreCachedEmbeddedSubtitles(

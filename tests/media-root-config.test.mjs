@@ -392,6 +392,26 @@ test("finds a translated subtitle beside the current video without rescanning", 
   });
 });
 
+test("finds an ASS translated subtitle and prefers the native-playable format", async () => {
+  await withTempConfig(async ({ directory }) => {
+    const showDirectory = path.join(directory, "Show");
+    await mkdir(showDirectory, { recursive: true });
+    await writeFile(path.join(showDirectory, "E01.mkv"), "video");
+    await writeFile(path.join(showDirectory, "E01-translated.ass"), "[Script Info]\n");
+    const config = { media: { roots: [{ id: "anime", label: "Anime", path: directory }] } };
+
+    const assOnly = await findTranslatedSubtitle(config, "anime", "Show/E01.mkv");
+    assert.equal(assOnly?.relativePath, "Show/E01-translated.ass");
+    assert.equal(assOnly?.url, "/api/media/anime/Show/E01-translated.ass");
+    assert.equal(assOnly?.format, "ass");
+
+    // 同目录同时有 .srt 与 .ass 时优先 .srt，行为与旧版一致。
+    await writeFile(path.join(showDirectory, "E01-translated.srt"), "subtitle");
+    const preferred = await findTranslatedSubtitle(config, "anime", "Show/E01.mkv");
+    assert.equal(preferred?.relativePath, "Show/E01-translated.srt");
+  });
+});
+
 test("photo album scan reads configured photo albums roots and builds server media urls", async () => {
   await withTempConfig(async ({ directory }) => {
     const albumPath = path.join(directory, "Model", "Set 01");

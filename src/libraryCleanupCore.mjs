@@ -37,8 +37,9 @@ export const CLEANUP_TEMP_DOWNLOAD_EXTENSIONS = Object.freeze([
 ]);
 
 /** 库不支持、但对用户有真实价值的字幕：删了对应剧集就没字幕了。 */
+// .ass/.ssa 已入库（播放前转 WebVTT），属于受保护的「媒体库字幕」，不在这里。
 export const CLEANUP_OTHER_SUBTITLE_EXTENSIONS = Object.freeze([
-  ".ass", ".ssa", ".sub", ".idx", ".sup", ".smi",
+  ".sub", ".idx", ".sup", ".smi",
 ]);
 
 /** 库内字幕（受保护）。 */
