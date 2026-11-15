@@ -48,10 +48,6 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.explore-content .special-insight-list {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 @media (max-width: 980px) {
   .explore-dashboard,
   .explore-content {
@@ -65,10 +61,6 @@
   .explore-content .special-insight-summary,
   .explore-content .special-insight-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .explore-content .special-insight-list {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -633,22 +625,6 @@
   white-space: nowrap;
 }
 
-.special-insight-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 18px;
-  min-width: 0;
-}
-
-.special-ranking-panel,
-.special-preference-panel {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  gap: 12px;
-}
-
 .explore-overview .special-insight-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -689,11 +665,6 @@
   box-shadow: var(--explore-shadow-insight-active);
 }
 
-.explore-overview .special-insight-list {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-}
-
 .explore-overview .special-insight-video-row {
   grid-template-columns: 30px 138px minmax(0, 1fr);
   min-height: 94px;
@@ -710,122 +681,10 @@
   outline: none;
 }
 
-.explore-overview .special-insight-rank {
-  border-radius: var(--explore-radius-badge);
-  background: color-mix(in srgb, var(--explore-amber) 14%, transparent);
-  color: var(--explore-amber);
-  font-family: var(--font-data);
-}
-
-.explore-overview .special-insight-row-copy strong {
-  color: var(--explore-paper);
-  font-size: 15px;
-}
-
-.explore-overview .special-insight-row-copy small {
-  color: color-mix(in srgb, var(--explore-paper) 52%, transparent);
-  font-size: 13px;
-}
-
-.special-preference-panel {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 16px;
-  border: 1px solid color-mix(in srgb, var(--explore-paper) 12%, transparent);
-  border-radius: var(--explore-radius-card);
-  background: var(--explore-night);
-}
-
-.special-preference-heading {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--explore-paper) 11%, transparent);
-  grid-column: 1 / -1;
-}
-
-.special-preference-heading > div {
-  display: grid;
-  gap: 4px;
-}
-
-.special-preference-heading h3 {
-  font-size: 22px;
-}
-
-.special-preference-heading small {
-  color: color-mix(in srgb, var(--explore-paper) 48%, transparent);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.special-facet-card {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  gap: 11px;
-  padding: 13px;
-  border: 1px solid color-mix(in srgb, var(--explore-paper) 10%, transparent);
-  border-radius: var(--explore-radius-control);
-  background: var(--explore-card);
-}
-
-.special-facet-card > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.special-facet-card h4 {
-  margin: 0;
-  color: var(--explore-paper);
-  font-size: 15px;
-}
-
-.special-facet-switch {
-  display: inline-flex;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--explore-paper) 12%, transparent);
-  border-radius: var(--explore-radius-tight);
-}
-
-.special-facet-switch button {
-  min-width: 44px;
-  min-height: 28px;
-  padding: 0 8px;
-  border-left: 1px solid color-mix(in srgb, var(--explore-paper) 12%, transparent);
-  background: transparent;
-  color: color-mix(in srgb, var(--explore-paper) 50%, transparent);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.special-facet-switch button:first-child {
-  border-left: 0;
-}
-
-.special-facet-switch button:hover,
-.special-facet-switch button:focus-visible,
-.special-facet-switch button.active {
-  background: color-mix(in srgb, var(--explore-amber) 14%, transparent);
-  color: var(--explore-amber);
-  outline: none;
-}
-
 .explore-overview .special-tag-group {
   --tag-accent: var(--explore-cyan);
   --tag-accent-soft: color-mix(in srgb, var(--tag-accent) 9%, transparent);
   --tag-accent-line: color-mix(in srgb, var(--tag-accent) 36%, transparent);
-}
-
-.explore-overview .special-tag-chart-played {
-  --tag-accent: var(--explore-amber);
-}
-
-.explore-overview .special-tag-chart-emission {
-  --tag-accent: var(--explore-paper);
 }
 
 .explore-overview .special-tag-group > span {
@@ -863,10 +722,6 @@
 .explore-overview .special-tag-group small {
   color: color-mix(in srgb, var(--explore-paper) 48%, transparent);
   font-size: 12px;
-}
-
-.explore-overview .special-tag-insight-rank {
-  font-size: 10px;
 }
 
 /* 累计排行：影片 / 演员 / 标签三个维度共用一套编号索引 */
@@ -2022,14 +1877,6 @@
   .explore-overview .watch-activity-video-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .special-preference-panel {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .special-preference-heading {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (max-width: 760px) {
@@ -2185,32 +2032,6 @@
     grid-template-columns: 94px minmax(0, 1fr);
     gap: 7px;
     padding: 7px;
-  }
-
-  .special-preference-panel {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 13px;
-  }
-
-  .special-preference-heading {
-    grid-column: auto;
-    align-items: start;
-    flex-direction: column;
-  }
-
-  .special-facet-card > header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .special-facet-switch {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .special-facet-switch button {
-    min-width: 0;
   }
 }
 

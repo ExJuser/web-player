@@ -58,24 +58,49 @@ TypeError: Cannot read properties of undefined (reading 'length')
 演员索引 12.4 ms / 搜索记录 13.5 ms / 冷构建 26.1 ms / 暖遍历 5.2 ms（暖=冷 19.9%）
 ```
 
-## 4. 验证
+## 4. CSS 死规则：删 44 条规则（收益比预估小一个数量级）
+
+用 postcss 严格判定（类名在 `src`+`tests`+`server`+`scripts` 全文 0 命中、且不是 `xxx-${` 动态前缀拼出来的）：
+
+| | 前 | 后 |
+| --- | ---: | ---: |
+| 规则数（两文件合计） | 3,495 | **3,451** |
+| 源码行数 | — | **-276 行** |
+| 源码字节 | — | **-6.0 kB** |
+| 打包 CSS raw / gzip | 551.3 kB / 83.6 kB | **546.5 kB / 83.0 kB** |
+
+删掉的是旧「特别洞察」面板与旧偏好/分面/排行面板的残留：`.special-insight-list|rank|row-copy|layout`、
+`.special-preference-panel|heading`、`.special-facet-card|switch`、`.special-ranking-panel`、`.special-tag-chart-played|emission`、
+`.special-tag-insight-rank`、`.toggle-row`。
+
+gzip 只降 0.6 kB——CSS 重复度高，6 kB 源码压完几乎不剩。**这条线到此为止，继续删规则不划算**。
+
+两处留着没动：`tests/tag-dialog-style.test.mjs:52` 和 `:59` 断言了 `.special-tag-group`、
+`.app-shell.theme-light .special-insight-tabs button:hover` 必须存在。类名在组件里 0 命中，但测试要求样式在——
+删就要连测试一起弱化，属于另一个决定（约 3.7 kB）。
+
+工具教训：第一版用手写字节切片删选择器片段，把 `.special-insight-summary span` 切成了 `.special-insight-sumall`。
+CSS 必须交给真正的解析器（`postcss`）按节点删，不要自己算偏移。
+
+## 5. 验证
 
 | 项 | 结果 |
 | --- | --- |
-| `npm run build` | 通过，2.65 s，产物与基线一致（入口 907.90 kB / gzip 288.10 kB） |
-| `npm test` | **1515 pass / 0 fail**，15.0 s |
+| `npm run build` | 通过，2.6–2.9 s，入口仍 907.90 kB / gzip 288.10 kB（CSS 降 4.8 kB raw） |
+| `npm test` | **1515 pass / 0 fail**，14.6 s |
+| `npm run check:styles` | 通过（coverage 6828/29636 行，23%） |
 | dev server `GET /` | 200 |
 | `GET /api/player-data/global` | 200，3,614,080 B |
 | `GET /api/local-config` | 200 |
 
 （dev server 全程未重启、未 kill；归档操作不触碰任何被引用的路径。）
 
-## 5. 下一步
+## 6. 下一步
 
-按收益排序，详见 `docs/slim-down-candidates.md`。三项都需要你点头，因为都要「看得见」的判定：
+按收益排序，详见 `docs/slim-down-candidates.md`：
 
-1. **CSS 死规则**：约 130 KB（623 条规则）在代码里找不到引用，删了要目视确认。
-2. **入口 907 KB**：291 个模块、0 第三方，全是应用代码；`App.tsx` 一个文件就占 163 KB（minified）。要拆就得动渲染结构。
+1. **入口 907 KB**：291 个模块、0 第三方，全是应用代码；`App.tsx` 一个文件就占 163 KB（minified）。把低频弹窗改 `React.lazy` 可望到 820 kB 量级。
+2. **CSS 不是删规则，是拆加载**：542 kB 单入口 CSS 每页全量下载，按视图拆才有效。
 3. **`/api/player-data/global` 3.6 MB / p50 274 ms**：在线最大的单点延迟，改响应体要前后端一起动。
 
 **明确不建议做的**：全仓死代码清理。证据见候选文档第 5 条——扫描 327 个 src 文件，导出符号「全文只出现一次」的数量是 **0**。

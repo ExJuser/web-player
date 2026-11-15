@@ -7260,15 +7260,6 @@ button {
   flex: 0 0 auto;
 }
 
-.special-insight-list {
-  display: grid;
-  gap: 6px;
-}
-
-.special-insight-list.compact {
-  margin-top: 6px;
-}
-
 .special-insight-video-row {
   display: grid;
   grid-template-columns: 26px clamp(128px, 8vw, 156px) minmax(0, 1fr);
@@ -7295,45 +7286,6 @@ button {
   outline: none;
 }
 
-.special-insight-rank {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: rgba(0, 161, 214, 0.16);
-  color: #79dfff;
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1;
-}
-
-.special-insight-row-copy {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.special-insight-row-copy strong,
-.special-insight-row-copy small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.special-insight-row-copy strong {
-  color: #f5f7fb;
-  font-size: 13px;
-  line-height: 1.25;
-}
-
-.special-insight-row-copy small {
-  color: #8e97a5;
-  font-size: 12px;
-  line-height: 1.25;
-}
-
 .special-tag-group {
   display: grid;
   align-content: start;
@@ -7342,18 +7294,6 @@ button {
   --tag-accent: var(--accent-primary);
   --tag-accent-soft: color-mix(in srgb, var(--accent-primary) 14%, transparent);
   --tag-accent-line: color-mix(in srgb, var(--accent-primary) 42%, transparent);
-}
-
-.special-tag-chart-played {
-  --tag-accent: var(--state-warning);
-  --tag-accent-soft: color-mix(in srgb, var(--state-warning) 13%, transparent);
-  --tag-accent-line: color-mix(in srgb, var(--state-warning) 42%, transparent);
-}
-
-.special-tag-chart-emission {
-  --tag-accent: var(--accent-violet);
-  --tag-accent-soft: color-mix(in srgb, var(--accent-violet) 13%, transparent);
-  --tag-accent-line: color-mix(in srgb, var(--accent-violet) 40%, transparent);
 }
 
 .special-tag-group > span {
@@ -7435,16 +7375,6 @@ button {
   border-radius: 999px;
   background: var(--tag-accent);
   box-shadow: 0 0 16px var(--tag-accent-line);
-}
-
-.special-tag-insight-rank {
-  position: absolute;
-  top: 6px;
-  left: 23px;
-  color: var(--tag-accent);
-  font-size: 9px;
-  font-weight: 900;
-  line-height: 1;
 }
 
 .special-tag-insight-copy {
@@ -13309,22 +13239,6 @@ button {
   text-transform: uppercase;
 }
 
-.toggle-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  color: #f5f7fb;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.toggle-row input {
-  width: 16px;
-  height: 16px;
-  accent-color: #00a1d6;
-}
-
 .rating-dialog-surface .dialog-copy h2 {
   margin: 0;
   color: #f5f7fb;
@@ -15383,12 +15297,6 @@ button {
 :root[data-theme="light"] .special-insight-video-row:focus-visible {
   border-color: rgba(0, 161, 214, 0.42);
   background: #eef7fb;
-  color: #0077a8;
-}
-
-.app-shell.theme-light .special-insight-rank,
-:root[data-theme="light"] .special-insight-rank {
-  background: #e1f5fd;
   color: #0077a8;
 }
 
@@ -19174,11 +19082,6 @@ button {
   .special-stats-details {
     transition: none;
   }
-}
-
-.app-shell.theme-light .toggle-row,
-:root[data-theme="light"] .toggle-row {
-  color: #243044;
 }
 
 /* Shared archive treatment for older home tools. */

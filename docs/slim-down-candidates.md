@@ -5,33 +5,51 @@
 
 ---
 
-## 1. CSS 死规则 —— 最划算，但必须目视确认
+## 1. CSS 死规则 —— 已做完，但收益比预估小一个数量级（实测 -4.8 kB / -0.6 kB gzip）
 
-**证据**：把 12 个 css 文件解析成 4,252 条规则，抽出 1,541 个类名，拿去 `src/`、`tests/`、`server/`、`scripts/` 全文找。
-**47 个类名在代码里 0 命中，涉及 623 条规则，约 130.2 KB（占 CSS 源码 684.7 KB 的 19%）**。
+**先说我之前估错的地方**：早先报「47 个类名 0 命中、623 条规则、130.2 KB」，这个数字站不住。两个原因：
 
-其中「整族都没人引用」的（全仓 0 命中，是已经删掉的功能留下的壳）：
+1. 把动态类算进去了。代码里真实存在 `is-${...}`、`tone-${...}`、`source-${...}`、`reader-background-${...}`、`subtitle-size-${...}` 这类模板拼接，
+   所以 `.reader-background-sepia`、`.subtitle-size-12` 在源码里搜不到字面量，但它们**活着**。
+   删之前必须先从代码里抽出所有 `xxx-${` 前缀（`.local-web-player-data/bench/css-remove.mjs` 会做这一步），否则必删错。
+2. 统计粒度太粗。当时按「一条规则只要含一个死类名就整条算进去」，而实际大量规则是这样的混合选择器：
 
-| 类名族 | 说明 |
+```css
+.app-shell.theme-light .special-insight-summary span,
+.app-shell.theme-light .special-insight-row-copy small,
+.app-shell.theme-light .special-tag-group small { ... }
+```
+
+  这种只能裁掉其中一段，不能整条删——整条删就是 130 KB 那个数字的由来。
+
+**严格判定后的真实规模**：13 个类名真死 → **44 条规则 / 276 行 / 6.0 KB 源码**。
+
+| 类名 | 来源 |
 | --- | --- |
-| `.special-preference-*` | 偏好面板 |
-| `.special-facet-*` | 分面卡片/开关 |
-| `.special-ranking-*` | 排行面板 |
-| `.special-tag-group` | 标签分组 |
-| `.tag-all-toggle*`、`.toggle-row` | 全选开关 |
-| `.subtitle-select` | 字幕选择器 |
+| `.special-preference-panel`、`.special-preference-heading` | 旧偏好面板 |
+| `.special-facet-card`、`.special-facet-switch` | 旧分面卡片 |
+| `.special-ranking-panel` | 旧排行面板 |
+| `.special-insight-list`、`.special-insight-rank`、`.special-insight-row-copy`、`.special-insight-layout` | 旧「特别洞察」列表（现役组件用的是 `.special-insights-card`，复数） |
+| `.special-tag-chart-played`、`.special-tag-chart-emission`、`.special-tag-insight-rank` | 旧标签图表 |
+| `.toggle-row` | 旧开关行 |
 
-已被部分引用的（**不能整族删**）：`.special-tag-chart*`（1 处）、`.special-tag-insight*`（5 处）、`.special-insight*`（14 处）。
+**实测 A/B**（同一构建流程，只替换这两个 CSS 文件）：
 
-**注意误报**：`.is-video`、`.is-inProgress`、`.tone-failed`、`.source-amane`、`.theme-light`、`.lucide-*` 这类是**动态拼接或库生成**的
-（代码里出现的是 `is-${...}`、`tone-${...}`、`lucide-react` 内部类），扫描器会误判成死类，**不要删**。
+| | raw | gzip |
+| --- | ---: | ---: |
+| 删前 | 551.3 kB | 83.6 kB |
+| 删后 | 546.5 kB | 83.0 kB |
 
-**预期收益**：CSS 560.18 kB raw / 85.09 kB gzip → 若删掉那 130 KB 中确认无用的部分，约省 10–15%（gzip 后 3–6 kB）。
-真正价值不在字节数，而在**规则数**（4,252 → 约 3,600）：CSS 越大，样式互相覆盖越难排查——这里已经有 **392 个选择器存在「同选择器多份不同声明」的覆盖关系**。
+**gzip 几乎不动（-0.6 kB）**：CSS 重复度高，6 KB 的删除只压掉 0.6 KB。规则数 3,495 → 3,451（-44），对可维护性也没有实质影响。
+结论：**CSS 死规则不是杠杆，别再往这个方向投入**。
 
-**风险 / gate**：`.local-web-player-data/bench/css-audit.mjs` 只是静态扫描，类名可能在运行时由未追踪的字符串拼出。
-必须：改完跑 `npm run check:styles` + `npm test`，然后**人工开浏览器把受影响的几个页面扫一眼**（默认禁止 agent 开浏览器）。
-**建议做法**：一次只删一族，单独提交，方便回滚。
+**两处被测试钉住、我没动**：`tests/tag-dialog-style.test.mjs:52` 断言 `.special-tag-group` 规则存在，`:59` 断言
+`.app-shell.theme-light .special-insight-tabs button:hover` 存在——这两个类名在组件里 0 命中，但测试要求样式存在。
+删它们等于弱化 contract，需要单独决定（约 3.7 KB）。
+
+**真正剩下的 CSS 问题不是死规则，是加载策略**：`styles.css`（19,080 行）+ `responsive.css` + `features/*.css` 全部由 `styles/index.css`
+用 `@import` 汇成**一个** 542 kB 的入口 CSS，每个页面都下载全部内容，哪怕只是打开播放器。
+要降首屏，方向是「按视图拆 CSS / 让懒加载组件带自己的 CSS」，不是继续找死规则。
 
 ## 2. 入口包体 907.90 kB —— 全是自己的代码，没有第三方可甩
 
