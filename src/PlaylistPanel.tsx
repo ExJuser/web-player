@@ -7,7 +7,6 @@ import { PlaylistPagination } from "./PlaylistPagination";
 import { PlaylistTools } from "./PlaylistTools";
 import { PlaylistVideoList } from "./PlaylistVideoList";
 import type { PlaylistGroupSegment } from "./playlistGrouping";
-import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { PlaybackRuntimeApi } from "./playbackRuntime";
 import type { PlaybackSegment } from "./playbackSegmentUtils";
 import type {
@@ -32,12 +31,10 @@ type PlaylistPanelProps = {
   archiveTabs: PlaylistArchiveTab[];
   currentVideoId: string | null;
   completedSegmentIds: Set<string>;
-  duplicatePlaylistMetaByVideoId: Map<string, DuplicatePlaylistVideoMeta>;
   favoriteVideoIds: Set<string>;
   hasLibraryVideos: boolean;
   hasVisibleVideos: boolean;
   isCurrentVideoVisible: boolean;
-  isDuplicatePlaylistActive: boolean;
   isTagPlaylistActive: boolean;
   isPlaylistSortReversed: boolean;
   isRatingPlaylistActive: boolean;
@@ -106,7 +103,6 @@ type PlaylistPanelProps = {
   onHandleVideoSearchFocusRequest: () => void;
   onOpenVideoSearchResult: (videoId: string) => void;
   onRequestVideoSearchPage: (page: number) => void;
-  onClearDuplicatePlaylist: () => void;
   onClearTagPlaylist: () => void;
   onClearRatingPlaylist: () => void;
   onCommitPlaylistPageInput: () => void;
@@ -141,12 +137,10 @@ export function PlaylistPanel({
   archiveTabs,
   currentVideoId,
   completedSegmentIds,
-  duplicatePlaylistMetaByVideoId,
   favoriteVideoIds,
   hasLibraryVideos,
   hasVisibleVideos,
   isCurrentVideoVisible,
-  isDuplicatePlaylistActive,
   isTagPlaylistActive,
   isPlaylistSortReversed,
   isRatingPlaylistActive,
@@ -211,7 +205,6 @@ export function PlaylistPanel({
   onHandleVideoSearchFocusRequest,
   onOpenVideoSearchResult,
   onRequestVideoSearchPage,
-  onClearDuplicatePlaylist,
   onClearTagPlaylist,
   onClearRatingPlaylist,
   onCommitPlaylistPageInput,
@@ -298,7 +291,6 @@ export function PlaylistPanel({
           hasLibraryVideos={hasLibraryVideos}
           hasVisibleVideos={hasVisibleVideos}
           isCurrentVideoVisible={isCurrentVideoVisible}
-          isDuplicatePlaylistActive={isDuplicatePlaylistActive}
           isTagPlaylistActive={isTagPlaylistActive}
           isPlaylistSortReversed={isPlaylistSortReversed}
           isRatingPlaylistActive={isRatingPlaylistActive}
@@ -308,7 +300,6 @@ export function PlaylistPanel({
           playlistSortOptions={playlistSortOptions}
           onChangePlaylistFilter={onChangePlaylistFilter}
           onChangePlaylistSortMode={onChangePlaylistSortMode}
-          onClearDuplicatePlaylist={onClearDuplicatePlaylist}
           onClearTagPlaylist={onClearTagPlaylist}
           onClearRatingPlaylist={onClearRatingPlaylist}
           onScrollPlaylistToCurrent={onScrollPlaylistToCurrent}
@@ -345,9 +336,7 @@ export function PlaylistPanel({
       {!videoSearchQuery.trim() ? <>
       <PlaylistVideoList
         currentVideoId={currentVideoId}
-        duplicatePlaylistMetaByVideoId={duplicatePlaylistMetaByVideoId}
         favoriteVideoIds={favoriteVideoIds}
-        isDuplicatePlaylistActive={isDuplicatePlaylistActive}
         isRatingPlaylistActive={isRatingPlaylistActive}
         isSearchPending={isSearchPending}
         isVideoDeletePending={isVideoDeletePending}

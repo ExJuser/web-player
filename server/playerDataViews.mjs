@@ -19,7 +19,6 @@ const startupFields = [
 const deferredFields = [
   "videoHighlights",
   "embeddedSubtitles",
-  "duplicateDetection",
 ];
 
 function selectFields(store, fields) {

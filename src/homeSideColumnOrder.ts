@@ -13,7 +13,6 @@ export const HOME_SIDE_CARD_KEYS = [
   "cacheStatus",
   "recentAdds",
   "tagStats",
-  "duplicate",
 ] as const;
 
 export type HomeSideCardKey = (typeof HOME_SIDE_CARD_KEYS)[number];

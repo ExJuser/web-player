@@ -178,7 +178,6 @@ type VideoSearchScope = {
 const openVideoSearchResult = useCallback((videoId: string) => {
   selectVideo(videoId, {
     syncSeriesMode: false,
-    keepDuplicatePlaylist: true,
     keepVersionPlaylist: true,
     keepRatingPlaylist: true,
   });

@@ -1,5 +1,4 @@
 import { extractFilenameSeriesCode } from "./playerSeriesUtils";
-import type { DuplicatePlaylistVideoMeta } from "./playerUiState";
 import type { PlaylistSortMode, VideoItem } from "./playerTypes";
 
 export type PlaylistVideoGroup = {
@@ -9,8 +8,6 @@ export type PlaylistVideoGroup = {
   code: string | null;
   /** 演员名称分组的第一位演员名；非演员分组时为 null。 */
   actorName: string | null;
-  /** 重复检测分组元数据；非重复分组时为 null。 */
-  duplicateMeta: DuplicatePlaylistVideoMeta | null;
   /** 整组影片（可能跨越多个分页）。 */
   videos: VideoItem[];
 };
@@ -29,7 +26,7 @@ export type PlaylistGroupSegment = {
 
 /**
  * 在**整个播放列表范围**内分组，而不是逐页分组。
- * 相邻规则与旧实现一致：重复模式按重复组序号，文件名排序按番号前缀，
+ * 相邻规则与旧实现一致：文件名排序按番号前缀，
  * 演员名称排序按第一位演员名，其余一个视频一组。
  * 跨页归属由 slicePlaylistGroupsForPage 处理，避免同系列被分页切线拆散。
  *
@@ -43,21 +40,14 @@ export type PlaylistGroupSegment = {
 export function createPlaylistVideoGroups(
   videos: VideoItem[],
   sortMode: PlaylistSortMode,
-  isDuplicatePlaylistActive: boolean,
-  duplicatePlaylistMetaByVideoId: ReadonlyMap<string, DuplicatePlaylistVideoMeta>,
   primaryActorNameByVideoId: ReadonlyMap<string, string> = new Map(),
 ): PlaylistVideoGroup[] {
   const groups: PlaylistVideoGroup[] = [];
   videos.forEach((video) => {
-    const duplicateMeta = isDuplicatePlaylistActive ? duplicatePlaylistMetaByVideoId.get(video.id) ?? null : null;
-    const code = !isDuplicatePlaylistActive && sortMode === "name" ? extractFilenameSeriesCode(video.name) : null;
-    const actorName = !isDuplicatePlaylistActive && sortMode === "actor" ? primaryActorNameByVideoId.get(video.id) ?? null : null;
+    const code = sortMode === "name" ? extractFilenameSeriesCode(video.name) : null;
+    const actorName = sortMode === "actor" ? primaryActorNameByVideoId.get(video.id) ?? null : null;
     const previous = groups.at(-1);
     if (previous) {
-      if (duplicateMeta?.groupIndex && previous.duplicateMeta?.groupIndex === duplicateMeta.groupIndex) {
-        previous.videos.push(video);
-        return;
-      }
       if (code && previous.code === code) {
         previous.videos.push(video);
         return;
@@ -69,16 +59,13 @@ export function createPlaylistVideoGroups(
       }
     }
     groups.push({
-      key: duplicateMeta
-        ? `duplicate-group:${duplicateMeta.groupIndex}:${video.id}`
-        : code
-          ? `filename-series:${code}:${video.id}`
-          : actorName
-            ? `actor:${actorName}:${video.id}`
-            : `video:${video.id}`,
+      key: code
+        ? `filename-series:${code}:${video.id}`
+        : actorName
+          ? `actor:${actorName}:${video.id}`
+          : `video:${video.id}`,
       code,
       actorName,
-      duplicateMeta,
       videos: [video],
     });
   });

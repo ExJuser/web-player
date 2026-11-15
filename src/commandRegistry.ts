@@ -119,8 +119,6 @@ export type CommandRegistryContext = {
    * 逐条注册会把真正常用的命令挤出模型视野。
    */
   startVideoSearch: (query: string) => void;
-  duplicateVideoCandidateCount: number;
-  isDuplicateVideoDetectionRunning: boolean;
   isPhotoImmersive: boolean;
   canDeleteCurrentPhoto: boolean;
 
@@ -227,7 +225,6 @@ export type CommandRegistryContext = {
   openClipboardIntent: () => void;
   /** 正在读取/拉起中：命令不可用，避免重复点出多次外部启动。 */
   isClipboardIntentBusy: boolean;
-  runDuplicateVideoDetection: () => void;
   openRandomPhotoAlbum: () => void;
   movePhoto: (delta: number) => void;
   togglePhotoAlbumFavorite: () => void;
@@ -309,8 +306,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     hasRatingEntry,
     hasSelectedPhotoAlbum,
     hasAvailablePhotoAlbums,
-    duplicateVideoCandidateCount,
-    isDuplicateVideoDetectionRunning,
     isMediaScanRunning,
     isPhotoImmersive,
     canDeleteCurrentPhoto,
@@ -891,7 +886,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     disabledReason: isMediaScanRunning ? undefined : "当前没有正在进行的媒体库扫描",
     run: () => context.cancelMediaScan(),
   });
-  add({ id: "system.duplicate", title: "检测重复视频", group: "系统", keywords: ["duplicate", "chongfu"], disabledReason: isDuplicateVideoDetectionRunning ? "重复视频检测正在进行" : duplicateVideoCandidateCount < 2 ? "当前媒体库视频不足 2 个" : undefined, run: () => context.runDuplicateVideoDetection() });
   // 库外文件清理：入口、重新扫描、暂停/继续/取消、重试失败项、选择低风险项都要能在命令面板里跑。
   add({
     id: "system.cleanup",

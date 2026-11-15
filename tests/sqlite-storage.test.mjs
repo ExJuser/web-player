@@ -78,10 +78,6 @@ test("sqlite player data patch updates selected fields without clearing deferred
       items: { video1: { currentTime: 1, duration: 10, completed: false, updatedAt: 1 } },
       videoTags: { video1: ["old"] },
       embeddedSubtitles: [{ id: "subtitle1", videoId: "video1", name: "字幕", relativePath: "video.mkv", format: "vtt" }],
-      duplicateDetection: {
-        updatedAt: 1,
-        pairs: [{ key: "a\u0000b", aId: "a", bId: "b", score: 120, severity: "duplicate", reasons: ["内容指纹一致"] }],
-      },
     });
 
     context.store.patchPlayerDataStore("global", {
@@ -93,8 +89,6 @@ test("sqlite player data patch updates selected fields without clearing deferred
     assert.equal(stored.items.video1.currentTime, 5);
     assert.deepEqual(stored.videoTags.video1, ["new"]);
     assert.equal(stored.embeddedSubtitles[0].id, "subtitle1");
-    // 空 pairs 的"结果"按"没有结果"落库（normalizeDuplicateDetection），这里用真实 pair 验证增量写不会清掉它。
-    assert.equal(stored.duplicateDetection.pairs[0].key, "a\u0000b");
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });
@@ -265,89 +259,6 @@ test("sqlite incremental writes keep unrelated player data", async () => {
     assert.equal(store.preferences.playlistSortMode, "rating");
     assert.equal(store.settings.theme, "light");
     assert.equal(store.settings.volume, 0.5);
-  } finally {
-    context.store.close();
-    await rm(context.root, { recursive: true, force: true });
-  }
-});
-
-test("sqlite player data patches keep the single duplicate detection result", async () => {
-  const context = await createTempStore();
-  try {
-    await context.store.initialize();
-    const result = {
-      updatedAt: 100,
-      message: "检测完成",
-      pairs: [{
-        key: "a\u0000b",
-        aId: "a",
-        bId: "b",
-        score: 120,
-        severity: "duplicate",
-        reasons: ["内容指纹一致"],
-      }],
-    };
-    context.store.patchPlayerDataStore("global", { duplicateDetection: result });
-    // 不带该字段的增量写入不能把已落库的那一份结果擦掉。
-    context.store.patchPlayerDataStore("global", {
-      progress: { video1: { currentTime: 5, duration: 10, completed: false, updatedAt: 200 } },
-    });
-
-    context.store.close();
-    context.store = new LocalDataSqliteStore({
-      dataRoot: context.dataRoot,
-      librariesRoot: context.librariesRoot,
-      photoAlbumsRoot: context.photoAlbumsRoot,
-      indexPath: path.join(context.dataRoot, "index.json"),
-      globalDataPath: path.join(context.dataRoot, "global.json"),
-    });
-    await context.store.initialize();
-
-    const store = context.store.loadPlayerDataStore("global");
-    assert.deepEqual(store.duplicateDetection, result);
-    assert.equal("duplicateDetections" in store, false);
-
-    // 显式写 null 才是"没有检测结果"，读取端要能区分出来。
-    context.store.patchPlayerDataStore("global", { duplicateDetection: null });
-    assert.equal(context.store.loadPlayerDataStore("global").duplicateDetection, null);
-  } finally {
-    context.store.close();
-    await rm(context.root, { recursive: true, force: true });
-  }
-});
-
-test("sqlite imports legacy duplicate detection json", async () => {
-  const context = await createTempStore();
-  try {
-    await writeFile(
-      path.join(context.dataRoot, "global.json"),
-      JSON.stringify({
-        version: 5,
-        items: {},
-        favorites: [],
-        duplicateDetection: {
-          scopeKey: "special\nvideo-a",
-          updatedAt: 100,
-          pairs: [{
-            key: "a\u0000b",
-            aId: "a",
-            bId: "b",
-            score: 120,
-            severity: "duplicate",
-            reasons: ["内容指纹一致"],
-          }],
-        },
-      }),
-      "utf8",
-    );
-
-    await context.store.initialize();
-    const store = context.store.loadPlayerDataStore("global");
-
-    // 单份结果按原 scopeKey 落库，不再派生媒体模式字段。
-    assert.equal(store.duplicateDetection.scopeKey, "special\nvideo-a");
-    assert.equal("mode" in store.duplicateDetection, false);
-    assert.equal(store.duplicateDetection.pairs[0].key, "a\u0000b");
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });
@@ -709,7 +620,7 @@ test("sqlite initialization migrates the legacy photo album scan json", async ()
   try {
     await context.store.initialize();
     assert.equal(context.store.hasTable("photo_album_scan_caches"), false);
-    assert.equal(context.store.getMeta("schema_version"), "10");
+    assert.equal(context.store.getMeta("schema_version"), "11");
     assert.deepEqual(context.store.loadPhotoAlbumScanCacheImages("legacy-album"), [legacyImage]);
   } finally {
     context.store.close();

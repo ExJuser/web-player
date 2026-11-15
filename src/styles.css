@@ -3831,95 +3831,6 @@ button {
   background: #00a1d6;
 }
 
-/* 摘要行只做卡片内的一条说明，不再套圆角边框盒子：
-   盒子边框紧贴文字、又和整块卡片的圆角/内边距叠在一起，视觉上多出一层“框中框”。 */
-.duplicate-video-summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #9bb7c2;
-  font-size: 0.9rem;
-  line-height: 1.5;
-}
-
-.duplicate-video-summary svg {
-  flex: none;
-  color: #6f8b96;
-}
-
-.duplicate-video-summary span {
-  min-width: 0;
-}
-
-.duplicate-video-coverage {
-  margin: 0;
-  padding: 6px 8px;
-  border: 1px solid #3a4a56;
-  border-radius: 6px;
-  background: #1a2630;
-  color: #d0a75c;
-  font-size: 0.82rem;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.app-shell.theme-light .duplicate-video-coverage,
-:root[data-theme="light"] .duplicate-video-coverage {
-  border-color: #e3cf9f;
-  background: #fdf6e6;
-  color: #8a6316;
-}
-
-.duplicate-detection-progress {
-  width: 100%;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 99px;
-  background: #343b45;
-}
-
-.duplicate-detection-progress span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: #00a1d6;
-  transition: width 120ms ease;
-}
-
-.duplicate-video-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.duplicate-detection-button {
-  flex: 1 1 150px;
-  width: 100%;
-  min-height: 36px;
-  justify-content: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.episode-duplicate-meta {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  width: fit-content;
-  max-width: 100%;
-  padding: 2px 7px;
-  border-radius: 999px;
-  border: 1px solid rgba(0, 161, 214, 0.32);
-  color: #9bdcf2;
-  background: rgba(0, 161, 214, 0.1);
-}
-
-.episode-duplicate-meta.severity-duplicate {
-  border-color: rgba(245, 99, 84, 0.36);
-  color: #ffb7ad;
-  background: rgba(245, 99, 84, 0.12);
-}
-
 .home-resume-actions {
   display: flex;
   align-items: center;
@@ -10956,73 +10867,6 @@ button {
   vertical-align: 1px;
 }
 
-.playlist-duplicate-group {
-  position: relative;
-  gap: 5px;
-  padding: 7px 7px 7px 10px;
-  border-color: color-mix(in srgb, #3aa8c5 58%, #293643);
-  background: linear-gradient(90deg, color-mix(in srgb, #2389a7 13%, var(--archive-card)) 0, var(--archive-card) 34%);
-  box-shadow: inset 3px 0 0 #3aa8c5;
-}
-
-.playlist-duplicate-group.severity-duplicate {
-  border-color: color-mix(in srgb, #d96a58 58%, #293643);
-  background: linear-gradient(90deg, color-mix(in srgb, #d96a58 13%, var(--archive-card)) 0, var(--archive-card) 34%);
-  box-shadow: inset 3px 0 0 #d96a58;
-}
-
-.playlist-duplicate-group-heading {
-  min-height: 27px;
-  padding: 0 4px 5px 2px;
-  border-bottom: 1px solid color-mix(in srgb, #3aa8c5 30%, transparent);
-}
-
-.playlist-duplicate-group.severity-duplicate .playlist-duplicate-group-heading {
-  border-bottom-color: color-mix(in srgb, #d96a58 30%, transparent);
-}
-
-.playlist-duplicate-group-heading strong {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  letter-spacing: 0.02em;
-}
-
-.playlist-duplicate-group-heading strong > span {
-  display: inline-grid;
-  width: 19px;
-  height: 19px;
-  place-items: center;
-  border-radius: 5px;
-  background: #3aa8c5;
-  color: #07171d;
-  font-size: 11px;
-  line-height: 1;
-}
-
-.playlist-duplicate-group.severity-duplicate .playlist-duplicate-group-heading strong > span {
-  background: #d96a58;
-  color: #1e0906;
-}
-
-.playlist-duplicate-group .episode-thumbnail {
-  align-self: center;
-}
-
-.app-shell.theme-light .playlist-duplicate-group,
-:root[data-theme="light"] .playlist-duplicate-group {
-  border-color: rgba(0, 119, 171, 0.38);
-  background: linear-gradient(90deg, rgba(0, 161, 214, 0.09) 0, var(--archive-card) 34%);
-  box-shadow: inset 3px 0 0 #008bb8;
-}
-
-.app-shell.theme-light .playlist-duplicate-group.severity-duplicate,
-:root[data-theme="light"] .playlist-duplicate-group.severity-duplicate {
-  border-color: rgba(199, 60, 44, 0.36);
-  background: linear-gradient(90deg, rgba(245, 99, 84, 0.09) 0, var(--archive-card) 34%);
-  box-shadow: inset 3px 0 0 #c94d3d;
-}
-
 .playlist-select {
   grid-area: summary;
   display: grid;
@@ -11367,17 +11211,12 @@ button {
   white-space: nowrap;
 }
 
-.episode-summary > .episode-sort-meta,
-.episode-summary > .episode-duplicate-meta {
+.episode-summary > .episode-sort-meta {
   display: block;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.episode-summary > .episode-duplicate-meta {
-  color: #b8a18c;
 }
 
 .episode-progress {
@@ -11507,20 +11346,6 @@ button {
 
 .episode-details .rating-chip {
   margin-top: 0;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.episode-details .episode-duplicate-meta {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #c7b09c;
-  font-size: 12px;
-  line-height: 17px;
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -12284,18 +12109,6 @@ button {
   background: #101318;
   color: #f2f5f8;
   font: inherit;
-}
-
-.episode-duplicate-meta.severity-edit {
-  border-color: rgba(243, 184, 71, 0.36);
-  color: #ffd68a;
-  background: rgba(243, 184, 71, 0.12);
-}
-
-.episode-duplicate-meta.severity-restored {
-  border-color: rgba(73, 190, 132, 0.36);
-  color: #91e5b9;
-  background: rgba(73, 190, 132, 0.12);
 }
 
 .high-energy-tag-field {
@@ -15164,13 +14977,6 @@ button {
   color: #344054;
 }
 
-.app-shell.theme-light .episode-summary > .episode-duplicate-meta,
-:root[data-theme="light"] .episode-summary > .episode-duplicate-meta,
-.app-shell.theme-light .episode-details .episode-duplicate-meta,
-:root[data-theme="light"] .episode-details .episode-duplicate-meta {
-  color: #89623f;
-}
-
 .app-shell.theme-light .photo-stage {
   border-color: #d7e0ea;
   background: #f8fafc;
@@ -16098,36 +15904,6 @@ button {
 
 .app-shell.theme-light .home-progress {
   background: #d7e0ea;
-}
-
-.app-shell.theme-light .duplicate-detection-progress,
-:root[data-theme="light"] .duplicate-detection-progress {
-  background: #d7e0ea;
-}
-
-.app-shell.theme-light .duplicate-video-summary,
-:root[data-theme="light"] .duplicate-video-summary {
-  color: #5d6a79;
-}
-
-.app-shell.theme-light .episode-duplicate-meta,
-:root[data-theme="light"] .episode-duplicate-meta {
-  border-color: rgba(0, 119, 171, 0.26);
-  color: #006d9e;
-  background: rgba(0, 161, 214, 0.09);
-}
-
-.app-shell.theme-light .episode-duplicate-meta.severity-duplicate,
-:root[data-theme="light"] .episode-duplicate-meta.severity-duplicate {
-  border-color: rgba(199, 60, 44, 0.24);
-  color: #a83b2e;
-  background: rgba(245, 99, 84, 0.1);
-}
-
-.app-shell.theme-light .episode-details .episode-duplicate-meta,
-:root[data-theme="light"] .episode-details .episode-duplicate-meta {
-  border: 0;
-  background: transparent;
 }
 
 .app-shell.theme-light .high-energy-tag-field span,
@@ -17554,20 +17330,6 @@ button {
   .actor-video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tag-actor-editor-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .tag-actor-actions > button { width: 100%; }
-}
-
-.app-shell.theme-light .episode-duplicate-meta.severity-edit,
-:root[data-theme="light"] .episode-duplicate-meta.severity-edit {
-  border-color: rgba(173, 117, 15, 0.26);
-  color: #8a5b00;
-  background: rgba(243, 184, 71, 0.12);
-}
-
-.app-shell.theme-light .episode-duplicate-meta.severity-restored,
-:root[data-theme="light"] .episode-duplicate-meta.severity-restored {
-  border-color: rgba(27, 135, 80, 0.24);
-  color: #167044;
-  background: rgba(73, 190, 132, 0.11);
 }
 
 /* Tag metadata workbench: one fixed viewport, one task surface, one change ledger. */
@@ -19421,8 +19183,7 @@ button {
 
 /* Shared archive treatment for older home tools. */
 .home-library-stats-card,
-.home-cache-status-card,
-.duplicate-video-card {
+.home-cache-status-card {
   border-color: #293743;
   border-radius: 8px;
   background: #151f28;
@@ -19430,8 +19191,7 @@ button {
 }
 
 .home-library-stats-card .home-section-header h2,
-.home-cache-status-card .home-section-header h2,
-.duplicate-video-card .home-section-header h2 {
+.home-cache-status-card .home-section-header h2 {
   font-family: var(--font-ui);
   font-weight: 700;
 }
@@ -19443,23 +19203,11 @@ button {
 
 .app-shell.theme-light .home-library-stats-card,
 .app-shell.theme-light .home-cache-status-card,
-.app-shell.theme-light .duplicate-video-card,
 :root[data-theme="light"] .home-library-stats-card,
-:root[data-theme="light"] .home-cache-status-card,
-:root[data-theme="light"] .duplicate-video-card {
+:root[data-theme="light"] .home-cache-status-card {
   border-color: #d7e0ea;
   background: #ffffff;
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06);
-}
-
-.app-shell.theme-light .duplicate-video-summary,
-:root[data-theme="light"] .duplicate-video-summary {
-  color: #536b7a;
-}
-
-.app-shell.theme-light .duplicate-video-summary svg,
-:root[data-theme="light"] .duplicate-video-summary svg {
-  color: #7d95a2;
 }
 
 .photo-viewer.reader-background-black {

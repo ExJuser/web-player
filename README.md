@@ -31,13 +31,12 @@
 - 搜索历史：搜索框空着且聚焦时展开最近 20 条关键词（首页浮层与播放器侧边搜索共用），点标签回填重搜、可就地确认清空；只记"真的打开了结果"与显式发起的搜索，落 localStorage 不改 sqlite 偏好
 - 排序（文件名 / 演员名称 / 评分 / 修改时间 / 大小 / 发行日期 / 播放时长与播放统计）、收藏筛选、播放列表分页
 - 标签系统：手动标签、标签合并与统计、标签探索；评分
-- 重复视频检测（名称相似度 + AI 辅助）
 - 兼容性处理：ffprobe 探测编码 / 容器兼容性；对可安全 remux 的文件（如 H.264 + AAC/MP3 的非友好容器）生成兼容 MP4；HEVC、10-bit、DTS/TrueHD 等需转码的格式只提示、不处理
 
 ### AI 与在线能力（本地服务代理）
 
 - AI 字幕摘要与字幕问答、无剧透回顾（DeepSeek，流式输出）
-- AI 标签合并建议、重复检测名称相似度辅助
+- AI 标签合并建议
 - 命令面板自然语言意图解析（`/api/ai/command/intent`，只在候选命令内选择）
 
 ### 创作与处理
@@ -135,7 +134,7 @@ Windows 用户也可以直接双击根目录的 `start.cmd` 一键启动（自�
 AI 与联网功能通过本地服务代理调用，密钥只保存在本机环境文件，不会暴露给浏览器。在项目根目录创建 `.env.local`：
 
 ```text
-# AI（字幕摘要 / 问答 / 回顾 / 标签建议 / 重复检测辅助）
+# AI（字幕摘要 / 问答 / 回顾 / 标签建议）
 DEEPSEEK_API_KEY=your_api_key
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-chat
@@ -147,7 +146,7 @@ DEEPSEEK_MODEL=deepseek-chat
 
 - 视频文件只从你选择的文件夹 / 文件播放，**本应用不会上传视频**
 - 播放进度、收藏、标签、评分、偏好、观看活动、缩略图、AI 缓存、兼容 MP4 等保存在项目目录 `.local-web-player-data/`：
-  - `web-player.sqlite`：进度、收藏、标签、评分、偏好、观看记录、重复检测等（`node:sqlite`）
+  - `web-player.sqlite`：进度、收藏、标签、评分、偏好、观看记录等（`node:sqlite`）
   - `thumbnails/`：视频缩略图缓存；`actor-covers/`：手动演员封面；`amane-actor-covers/`：Amane 演员头像缓存
   - `ai/`：AI 缓存
   - `compatible-media/`：兼容 MP4 产物

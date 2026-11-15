@@ -80,7 +80,6 @@ function buildStore() {
     embeddedSubtitles: [],
     preferences: {},
     settings: { volume: 0.85, skipFolderAccessPrompt: false },
-    duplicateDetection: null,
   };
 }
 

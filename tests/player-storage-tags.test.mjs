@@ -362,7 +362,6 @@ test("player data store saves watch activity in full payload", async () => {
       embeddedSubtitles: [],
       preferences: storage.defaultPlayerPreferences,
       settings: storage.defaultPlayerSettings,
-      duplicateDetection: null,
       metadata: undefined,
     });
 
@@ -456,93 +455,7 @@ test("default player data store contains tag containers", () => {
   assert.deepEqual(store.videoStats, {});
   assert.deepEqual(store.tagMergeDecisions, {});
   assert.deepEqual(store.videoHighlights, {});
-  // 单份重复检测结果 + 没有独立的模式偏好；按模式分组的旧容器已删除。
-  assert.equal(store.duplicateDetection, null);
-  assert.equal("duplicateDetections" in store, false);
   assert.equal("homeMediaMode" in store.preferences, false);
-});
-
-test("player data stores parse the single duplicate detection result", () => {
-  const parsed = storage.parsePlayerDataStore(JSON.stringify({
-    version: 6,
-    items: {},
-    duplicateDetection: {
-      scopeKey: "special\nvideo-a",
-      updatedAt: 100,
-      message: "检测完成",
-      pairs: [
-        {
-          key: "a\u0000b",
-          aId: "a",
-          bId: "b",
-          score: 145.4,
-          severity: "duplicate",
-          reasons: ["内容指纹一致", "内容指纹一致", ""],
-        },
-        {
-          key: "bad",
-          aId: "a",
-          bId: "c",
-          score: 10,
-          severity: "unknown",
-        },
-      ],
-    },
-  }));
-
-  assert.deepEqual(parsed.duplicateDetection, {
-    scopeKey: "special\nvideo-a",
-    updatedAt: 100,
-    message: "检测完成",
-    pairs: [{
-      key: "a\u0000b",
-      aId: "a",
-      bId: "b",
-      score: 145,
-      severity: "duplicate",
-      reasons: ["内容指纹一致"],
-    }],
-  });
-  // 结果里不再有媒体模式字段，也不再有按模式分组的容器。
-  assert.equal("mode" in parsed.duplicateDetection, false);
-  assert.equal("duplicateDetections" in parsed, false);
-});
-
-test("player data stores ignore the removed per-mode duplicate detection map", () => {
-  const parsed = storage.parsePlayerDataStore(JSON.stringify({
-    version: 5,
-    items: {},
-    duplicateDetections: {
-      special: {
-        mode: "special",
-        updatedAt: 100,
-        pairs: [{
-          key: "a\u0000b",
-          aId: "a",
-          bId: "b",
-          score: 145,
-          severity: "duplicate",
-          reasons: ["内容指纹一致"],
-        }],
-      },
-      anime: {
-        mode: "anime",
-        updatedAt: 200,
-        pairs: [{
-          key: "c\u0000d",
-          aId: "c",
-          bId: "d",
-          score: 90,
-          severity: "suspicious",
-          reasons: ["名称规范化一致"],
-        }],
-      },
-    },
-  }));
-
-  // 旧的按模式存的数据不再迁移：读不到就是没有。
-  assert.equal(parsed.duplicateDetection, null);
-  assert.equal("duplicateDetections" in parsed, false);
 });
 
 test("media root scan cache preserves and validates nfo metadata", () => {
@@ -592,48 +505,6 @@ test("media root scan cache rejects the stale NFO metadata cache written before 
   }));
 
   assert.equal(parsed, null);
-});
-
-test("duplicate detection parsing keeps valid pairs while normalizing bounded metadata", () => {
-  const message = `  ${"完成".repeat(120)}  `;
-  const parsed = storage.parseDuplicateDetectionResult({
-    scopeKey: "   ",
-    updatedAt: -2.6,
-    message,
-    pairs: [
-      null,
-      [],
-      {
-        key: "a\u0000b",
-        aId: "a",
-        bId: "b",
-        score: -4.6,
-        severity: "suspicious",
-        reasons: ["  名称一致  ", "名称一致", 42],
-      },
-      {
-        key: "bad-score",
-        aId: "a",
-        bId: "c",
-        score: Number.POSITIVE_INFINITY,
-        severity: "duplicate",
-      },
-    ],
-  });
-
-  // 单份结果只保留视频身份键；空 scopeKey 不再是"模式名"，如实留空。
-  assert.equal("mode" in parsed, false);
-  assert.equal(parsed.scopeKey, undefined);
-  assert.equal(parsed.updatedAt, 0);
-  assert.equal(parsed.message.length, 200);
-  assert.deepEqual(parsed.pairs, [{
-    key: "a\u0000b",
-    aId: "a",
-    bId: "b",
-    score: 0,
-    severity: "suspicious",
-    reasons: ["名称一致"],
-  }]);
 });
 
 test("player data stores parse valid high energy highlight segments", () => {

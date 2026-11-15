@@ -133,7 +133,6 @@ export function hasStoredData(store: PlayerDataStore) {
       Object.keys(store.watchActivity).length ||
       Object.keys(store.tagMergeDecisions).length ||
       store.embeddedSubtitles.length ||
-      Boolean(store.duplicateDetection) ||
       JSON.stringify(store.preferences) !== defaultPlayerPreferencesJson
   );
 }

@@ -82,16 +82,3 @@ test("media library refresh button keeps the sidebar control compact", () => {
   assert.match(rule?.groups?.body ?? "", /white-space:\s*nowrap;/);
 });
 
-test("duplicate detection progress has light theme coverage", () => {
-  assert.match(styles, /\.app-shell\.theme-light \.duplicate-detection-progress,/);
-  assert.match(styles, /:root\[data-theme="light"\] \.duplicate-detection-progress\s*\{(?<body>[^}]+background:\s*#d7e0ea;[^}]+)\}/);
-});
-
-test("duplicate detection coverage note keeps readable long text and light theme", () => {
-  const darkRule = styles.match(/\.duplicate-video-coverage\s*\{(?<body>[^}]+)\}/);
-  assert.ok(darkRule?.groups?.body, "缺少样式规则：.duplicate-video-coverage");
-  assert.match(darkRule?.groups?.body ?? "", /overflow-wrap:\s*anywhere;/);
-  assert.match(darkRule?.groups?.body ?? "", /font-size:\s*0\.82rem;/);
-  assert.match(styles, /\.app-shell\.theme-light \.duplicate-video-coverage,/);
-  assert.match(styles, /:root\[data-theme="light"\] \.duplicate-video-coverage\s*\{(?<body>[^}]+background:\s*#fdf6e6;[^}]+)\}/);
-});

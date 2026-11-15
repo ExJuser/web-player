@@ -50,7 +50,6 @@ import { useAutoNextController } from "./useAutoNextController";
 import { useCacheStatusDialog } from "./useCacheStatusDialog";
 import { useCompatibleMediaController } from "./useCompatibleMediaController";
 import { useDraggableDialog } from "./useDraggableDialog";
-import { useDuplicateDetectionController } from "./useDuplicateDetectionController";
 import { useEmbeddedSubtitleController } from "./useEmbeddedSubtitleController";
 import { useHighEnergySegmentController } from "./useHighEnergySegmentController";
 import { useManualSubtitleController } from "./useManualSubtitleController";
@@ -290,25 +289,15 @@ import { useDocumentPictureInPicture } from "./useDocumentPictureInPicture";
 import { useMediaSession } from "./useMediaSession";
 import {
   createEmptyMediaCollection,
-  createDuplicateDetectionScopeKey,
-  formatDuplicateDetectionCoverageNote,
   getFirstSortedVideo,
   getLatestResumableVideo,
   getSortedVideos,
   isResumableProgress,
   mergeMediaBatch,
   mergeVideoRuntimeState,
-  rebuildDuplicateVideoGroups,
   sortMediaCollection,
-  type DuplicateDetectionProgress,
-  type DuplicateVideoGroup,
 } from "./playerMediaUtils";
 import { preserveUnreadableRootItems } from "./mediaLibraryMerge";
-import {
-  createPersistedDuplicateDetectionResult,
-  type DuplicateFingerprintCacheEntry,
-  type DuplicateNameSimilarityCacheEntry,
-} from "./playerDuplicateRuntime";
 import {
   collectPhotoAlbumsFromDirectory,
   createCachedPhotoAlbumLibraryScan,
@@ -374,7 +363,6 @@ import {
 import { createHomeVideoCard as buildHomeVideoCard } from "./homeVideoCard";
 import {
   createPersistedEmbeddedSubtitles,
-  createDuplicatePlaylistMetaByVideoId,
   createLibraryStats,
   createMediaRootIdSet,
   createPlaylistPanelLabels,
@@ -391,7 +379,6 @@ import {
   formatPlaylistVisibleCountLabel,
   getActiveRatingPlaylistLabel,
   getCompatibleMediaAction,
-  getDuplicatePlaylistVideos,
   getRatingFilterLabel,
   getPlayableVideoUrl,
   createSubtitleControlOptions,
@@ -575,7 +562,7 @@ const noticeDismissDelayMs: Record<AppNoticeTone, number> = {
   error: 16_000,
 };
 
-type PlaylistArchiveTabKind = "library" | "search" | "favorites" | "duplicate" | "rating" | "tag";
+type PlaylistArchiveTabKind = "library" | "search" | "favorites" | "rating" | "tag";
 
 type PlaylistArchiveTabState = PlaylistArchiveTab & {
   kind: PlaylistArchiveTabKind;
@@ -709,7 +696,6 @@ export default function App() {
     actorTagDefinitionsRef,
     buildPlayerDataStore,
     directoryRef,
-    duplicateDetectionRef,
     favoriteVideoIdsRef,
     hasLoadedPlayerDataStoreRef,
     libraryIdRef,
@@ -768,13 +754,6 @@ export default function App() {
   const photoImageFilePromisesRef = useRef<Record<string, Promise<File | null>>>({});
   const photoViewerScrollDirectionRef = useRef<-1 | 0 | 1>(0);
   const photoAlbumHydrationPromisesRef = useRef(new Map<string, Promise<PhotoAlbum>>());
-  const duplicateDetectionRunIdRef = useRef(0);
-  const duplicateDetectionAbortRef = useRef<AbortController | null>(null);
-  const duplicateFingerprintCacheRef = useRef(new Map<string, DuplicateFingerprintCacheEntry>());
-  const duplicateNameSimilarityCacheRef = useRef(new Map<string, DuplicateNameSimilarityCacheEntry>());
-  const duplicateVideoGroupsRef = useRef<DuplicateVideoGroup[]>([]);
-  const duplicateDetectionResultScopeKeyRef = useRef("");
-  const duplicateDetectionMessageRef = useRef("尚未检测重复视频。");
   const lastExploreRouteRef = useRef<ExploreRoute>(
     appRoute.kind === "explore" ? appRoute : { kind: "explore", section: "overview" },
   );
@@ -841,12 +820,6 @@ export default function App() {
   const [aiMessage, setAiMessage] = useState("");
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [specialInsightTab, setSpecialInsightTab] = useState<SpecialInsightTab>("played");
-  const [duplicateVideoGroups, setDuplicateVideoGroups] = useState<DuplicateVideoGroup[]>([]);
-  const [duplicateDetectionProgress, setDuplicateDetectionProgress] = useState<DuplicateDetectionProgress | null>(null);
-  const [duplicateDetectionMessage, setDuplicateDetectionMessage] = useState("尚未检测重复视频。");
-  const [duplicateDetectionResultScopeKey, setDuplicateDetectionResultScopeKey] = useState("");
-  const [isDuplicateDetectionRunning, setIsDuplicateDetectionRunning] = useState(false);
-  const [isDuplicatePlaylistActive, setIsDuplicatePlaylistActive] = useState(false);
   const [isTagExplorerOpen, setIsTagExplorerOpen] = useState(false);
   const [tagPlaylistSelection, setTagPlaylistSelection] = useState<TagExplorerSelection | null>(null);
   const ratingFilterOperator: RatingFilterOperator = "gt";
@@ -1373,51 +1346,6 @@ export default function App() {
     return items.filter((item) => Boolean(item.mediaRootId && libraryRootIds.has(item.mediaRootId)));
   }, []);
 
-  const activateDuplicateDetectionResult = useCallback((
-    items: VideoItem[],
-    persisted: PlayerDataStore["duplicateDetection"] = duplicateDetectionRef.current,
-  ) => {
-    const libraryVideos = getLibraryVideos(items);
-    const currentScopeKey = createDuplicateDetectionScopeKey(libraryVideos);
-    const applyGroups = (groups: DuplicateVideoGroup[], message: string) => {
-      duplicateDetectionRef.current = groups.length
-        ? createPersistedDuplicateDetectionResult(groups, message, currentScopeKey)
-        : null;
-      duplicateVideoGroupsRef.current = groups;
-      duplicateDetectionResultScopeKeyRef.current = currentScopeKey;
-      duplicateDetectionMessageRef.current = message;
-      setDuplicateVideoGroups(groups);
-      setDuplicateDetectionResultScopeKey(currentScopeKey);
-      setDuplicateDetectionProgress(null);
-      setPlaylistPage(1);
-      setIsDuplicatePlaylistActive(false);
-      setRatingPlaylistMode(null);
-      setDuplicateDetectionMessage(message);
-    };
-    if (!persisted || persisted.scopeKey !== currentScopeKey) {
-      applyGroups([], "尚未检测重复视频。");
-      return;
-    }
-
-    const restoredGroups = rebuildDuplicateVideoGroups(libraryVideos, [{
-      id: "persisted",
-      severity: "suspicious",
-      score: 0,
-      reasons: [],
-      videos: [],
-      pairs: persisted.pairs,
-    }]);
-    if (!restoredGroups.length) {
-      applyGroups([], "尚未检测重复视频。");
-      return;
-    }
-
-    applyGroups(
-      restoredGroups,
-      persisted.message || `已恢复上次重复检测结果，发现 ${restoredGroups.length} 组重复或疑似重复视频。`,
-    );
-  }, [getLibraryVideos]);
-
   const resetPhotoAlbumObjectUrls = useCallback(() => {
     photoAlbumsRef.current.forEach((album) => {
       album.images.forEach((image) => revokeObjectUrl(image.url));
@@ -1486,8 +1414,6 @@ export default function App() {
   const applyPlayerDataStore = useApplyPlayerDataStore({
     actorProfilesRef,
     actorTagDefinitionsRef,
-    activateDuplicateDetectionResult,
-    duplicateDetectionRef,
     favoriteVideoIdsRef,
     hasLoadedPlayerDataStoreRef,
     libraryMetadataRef,
@@ -1525,7 +1451,6 @@ export default function App() {
     videoCommentsRef,
     videoHighlightsRef,
     videoRatingsRef,
-    videosRef,
     videoStatsRef,
     videoTagsRef,
     videoActorOverridesRef,
@@ -1539,9 +1464,7 @@ export default function App() {
       if (libraryIdRef.current !== "global" || hasHydratedDeferredPlayerDataRef.current) return;
 
       videoHighlightsRef.current = deferred.videoHighlights;
-      duplicateDetectionRef.current = deferred.duplicateDetection ?? null;
       setVideoHighlights(deferred.videoHighlights);
-      activateDuplicateDetectionResult(videosRef.current, deferred.duplicateDetection ?? null);
 
       const restoredEmbeddedSubtitles = await restoreCachedEmbeddedSubtitles(
         deferred.embeddedSubtitles,
@@ -1562,7 +1485,7 @@ export default function App() {
       performance.mark("startup:deferred-data-ready");
     })();
     await deferredPlayerDataPromiseRef.current;
-  }, [activateDuplicateDetectionResult, duplicateDetectionRef, libraryIdRef, subtitlesRef, videoHighlightsRef, videosRef]);
+  }, [libraryIdRef, subtitlesRef, videoHighlightsRef, videosRef]);
 
   const scanPhotoLibraryRoots = useCallback(async (
     roots: PhotoAlbumLibraryRoot[],
@@ -1936,17 +1859,6 @@ export default function App() {
   const libraryVideos = useMemo(
     () => filterVideosByMediaRootIds(videos, configuredMediaRootIds),
     [configuredMediaRootIds, videos],
-  );
-  const currentDuplicateDetectionScopeKey = useMemo(
-    () => createDuplicateDetectionScopeKey(libraryVideos),
-    [libraryVideos],
-  );
-  const isDuplicateDetectionResultCurrent = Boolean(
-    duplicateDetectionResultScopeKey && duplicateDetectionResultScopeKey === currentDuplicateDetectionScopeKey,
-  );
-  const activeDuplicateVideoGroups = useMemo(
-    () => (isDuplicateDetectionResultCurrent ? duplicateVideoGroups : []),
-    [duplicateVideoGroups, isDuplicateDetectionResultCurrent],
   );
   const libraryMediaRootStatuses = useMemo(
     () => filterMediaRootStatusesByMediaRootIds(mediaRootStatuses, configuredMediaRootIds),
@@ -2355,14 +2267,6 @@ export default function App() {
     () => getFavoritePlaylistVideos(playlistVideos, favoriteVideoIds),
     [favoriteVideoIds, playlistVideos],
   );
-  const duplicatePlaylistVideos = useMemo(
-    () => getDuplicatePlaylistVideos(videos, activeDuplicateVideoGroups),
-    [activeDuplicateVideoGroups, videos],
-  );
-  const duplicatePlaylistMetaByVideoId = useMemo(
-    () => createDuplicatePlaylistMetaByVideoId(videos, activeDuplicateVideoGroups),
-    [activeDuplicateVideoGroups, videos],
-  );
   const tagPlaylistVideos = useMemo(
     () => tagPlaylistSelection
       ? playlistVideos.filter((video) => matchesTagExplorerSelection(effectiveVideoTags[video.id] ?? [], tagPlaylistSelection))
@@ -2372,12 +2276,12 @@ export default function App() {
   const playlistScopeVideos = useMemo(
     () => {
       const resolvedVideos = resolveVisiblePlaylistVideos({
-        isDuplicatePlaylistActive, duplicatePlaylistVideos, ratingPlaylistMode, ratingPlaylistVideos, playlistFilter, favoritePlaylistVideos, playlistVideos,
+        ratingPlaylistMode, ratingPlaylistVideos, playlistFilter, favoritePlaylistVideos, playlistVideos,
       });
-      if (isDuplicatePlaylistActive || ratingPlaylistMode) return resolvedVideos;
+      if (ratingPlaylistMode) return resolvedVideos;
       return tagPlaylistSelection ? tagPlaylistVideos : resolvedVideos;
     },
-    [duplicatePlaylistVideos, favoritePlaylistVideos, isDuplicatePlaylistActive, playlistFilter, playlistVideos, ratingPlaylistMode, ratingPlaylistVideos, tagPlaylistSelection, tagPlaylistVideos],
+    [favoritePlaylistVideos, playlistFilter, playlistVideos, ratingPlaylistMode, ratingPlaylistVideos, tagPlaylistSelection, tagPlaylistVideos],
   );
   // 首页统一剪贴板入口的识别结果。识别是纯计算，放在搜索态判断之前；
   // 非关键词意图（磁力/番号/路径/网址）不进入全文搜索，避免粘贴磁力时先闪一次“没有找到”。
@@ -2535,7 +2439,7 @@ export default function App() {
   );
   const isRatingPlaylistActive = Boolean(ratingPlaylistMode);
   const isTagPlaylistActive = Boolean(
-    tagPlaylistSelection && !isDuplicatePlaylistActive && !isRatingPlaylistActive,
+    tagPlaylistSelection && !isRatingPlaylistActive,
   );
   const activeRatingPlaylistLabel = getActiveRatingPlaylistLabel(ratingPlaylistMode, ratingFilterLabel);
   const playlistIndexById = useMemo(
@@ -2543,10 +2447,10 @@ export default function App() {
       isTagPlaylistActive
         ? tagPlaylistVideos
         : resolvePlaylistIndexVideos({
-            isDuplicatePlaylistActive, isRatingPlaylistActive, duplicatePlaylistVideos, ratingPlaylistVideos, playlistVideos,
+            isRatingPlaylistActive, ratingPlaylistVideos, playlistVideos,
           }),
     ),
-    [duplicatePlaylistVideos, isDuplicatePlaylistActive, isRatingPlaylistActive, isTagPlaylistActive, playlistVideos, ratingPlaylistVideos, tagPlaylistVideos],
+    [isRatingPlaylistActive, isTagPlaylistActive, playlistVideos, ratingPlaylistVideos, tagPlaylistVideos],
   );
   const visibleVideoIndexById = useMemo(() => createVideoIndexById(playlistScopeVideos), [playlistScopeVideos]);
   const playlistPageCount = Math.max(1, Math.ceil(playlistScopeVideos.length / playlistPageSize));
@@ -2558,18 +2462,16 @@ export default function App() {
     () => playlistScopeVideos.slice(pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),
     [pagedPlaylistStartIndex, playlistPageSize, playlistScopeVideos],
   );
-  // 分组在完整播放列表范围内计算，再按页切片：同系列/重复组/同演员不会被分页切线拆成两组，
+  // 分组在完整播放列表范围内计算，再按页切片：同系列/同演员不会被分页切线拆成两组，
   // 跨页的续段由 PlaylistVideoList 显示“（续）”和整组数量。
   // 排序口径跟随 playlistVideos：分组判定必须与列表排序一致，否则会出现“排好序却不分组”的空档。
   const playlistVideoGroups = useMemo(
     () => createPlaylistVideoGroups(
       playlistScopeVideos,
       playlistSortMode,
-      isDuplicatePlaylistActive,
-      duplicatePlaylistMetaByVideoId,
       primaryActorNameByVideoId,
     ),
-    [duplicatePlaylistMetaByVideoId, isDuplicatePlaylistActive, playlistScopeVideos, playlistSortMode, primaryActorNameByVideoId],
+    [playlistScopeVideos, playlistSortMode, primaryActorNameByVideoId],
   );
   const pagedPlaylistGroupSegments = useMemo(
     () => slicePlaylistGroupsForPage(playlistVideoGroups, pagedPlaylistStartIndex, pagedPlaylistStartIndex + playlistPageSize),
@@ -2619,11 +2521,6 @@ export default function App() {
   useEffect(() => {
     setPlaylistPageInput(String(visiblePlaylistPage));
   }, [visiblePlaylistPage]);
-  useEffect(() => {
-    if (isDuplicatePlaylistActive && !duplicatePlaylistVideos.length) {
-      setIsDuplicatePlaylistActive(false);
-    }
-  }, [duplicatePlaylistVideos.length, isDuplicatePlaylistActive]);
   useEffect(() => {
     if (ratingPlaylistMode && !ratingPlaylistVideos.length) {
       setRatingPlaylistMode(null);
@@ -3028,27 +2925,6 @@ export default function App() {
       }),
     [createHomeVideoCard, libraryVideos, selectedWatchActivityDay, watchActivityRevision],
   );
-  const { cancelDuplicateVideoDetection, runDuplicateVideoDetection } = useDuplicateDetectionController({
-    duplicateDetectionAbortRef,
-    duplicateDetectionMessageRef,
-    duplicateDetectionRef,
-    duplicateDetectionResultScopeKeyRef,
-    duplicateDetectionRunIdRef,
-    duplicateFingerprintCacheRef,
-    duplicateNameSimilarityCacheRef,
-    duplicateVideoGroupsRef,
-    localConfigRef,
-    libraryVideos,
-    saveCurrentPlayerDataStore,
-    setDuplicateDetectionMessage,
-    setDuplicateDetectionProgress,
-    setDuplicateDetectionResultScopeKey,
-    setDuplicateVideoGroups,
-    setIsDuplicateDetectionRunning,
-    setIsDuplicatePlaylistActive,
-    setPlaylistPage,
-    setRatingPlaylistMode,
-  });
   const {
     editCurrentSegment: editCurrentHighEnergySegment,
     editSegment: editHighEnergySegment,
@@ -4690,7 +4566,6 @@ export default function App() {
     setCurrentTime,
     setCurrentVideoId,
     setDuration,
-    setIsDuplicatePlaylistActive,
     setIsMainVideoLoading,
     setIsPlaying,
     setPlaylistPage,
@@ -4704,8 +4579,6 @@ export default function App() {
     selectVideoRef.current = (videoId) => {
       if (isVideoSearchActive) {
         selectVideo(videoId, { preservePlaylistContext: true });
-      } else if (isDuplicatePlaylistActive) {
-        selectVideo(videoId, { keepDuplicatePlaylist: true });
       } else if (isRatingPlaylistActive) {
         selectVideo(videoId, { keepRatingPlaylist: true });
       } else {
@@ -4713,7 +4586,7 @@ export default function App() {
       }
     };
     openDownloadedVideoRef.current = (videoId) => { selectVideo(videoId); };
-  }, [isDuplicatePlaylistActive, isRatingPlaylistActive, isVideoSearchActive, selectVideo]);
+  }, [isRatingPlaylistActive, isVideoSearchActive, selectVideo]);
 
   const openVideoSearchResult = useCallback((videoId: string) => {
     // 只有关键词搜索才记历史：磁力/番号列表/路径既不是关键词，也不该落 localStorage。
@@ -4861,23 +4734,6 @@ export default function App() {
         delete nextChoices[video.id];
         return nextChoices;
       });
-      const libraryRootIds = new Set((localConfigRef.current?.mediaRoots ?? []).map((root) => root.id));
-      const nextDuplicateVideos = nextVideos.filter((item) => Boolean(item.mediaRootId && libraryRootIds.has(item.mediaRootId)));
-      if (duplicateDetectionResultScopeKeyRef.current) {
-        const nextDuplicateGroups = rebuildDuplicateVideoGroups(nextDuplicateVideos, duplicateVideoGroupsRef.current);
-        const nextMessage = nextDuplicateGroups.length ? "重复检测结果已根据删除操作更新。" : "重复列表已清空。";
-        const nextScopeKey = createDuplicateDetectionScopeKey(nextDuplicateVideos);
-        const nextPersistedResult = createPersistedDuplicateDetectionResult(nextDuplicateGroups, nextMessage, nextScopeKey);
-        duplicateDetectionRef.current = nextPersistedResult;
-        duplicateVideoGroupsRef.current = nextDuplicateGroups;
-        duplicateDetectionResultScopeKeyRef.current = nextScopeKey;
-        duplicateDetectionMessageRef.current = nextMessage;
-        setDuplicateVideoGroups(nextDuplicateGroups);
-        setDuplicateDetectionResultScopeKey(nextScopeKey);
-        setDuplicateDetectionMessage(nextMessage);
-      } else {
-        duplicateDetectionRef.current = null;
-      }
       setSubtitles(nextSubtitles);
       const currentGlobalMetadata = isPlayerGlobalMetadata(libraryMetadataRef.current) ? libraryMetadataRef.current : null;
       const nextMediaRootStatuses = decrementMediaRootVideoCount(
@@ -4910,7 +4766,6 @@ export default function App() {
           watchActivity: nextWatchActivity,
           videoHighlights: nextVideoHighlights,
           embeddedSubtitles: createPersistedEmbeddedSubtitles(subtitlesRef.current),
-          duplicateDetection: duplicateDetectionRef.current,
         }),
         loadCachedMediaRootScan()
           .then((cache) => {
@@ -4937,7 +4792,7 @@ export default function App() {
           .catch(() => undefined),
       ]);
     },
-    [duplicateDetectionRef, mediaRootStatuses, saveCurrentPlayerDataStore],
+    [mediaRootStatuses, saveCurrentPlayerDataStore],
   );
 
   const deleteBrowserVideoFile = useCallback(async (video: VideoItem) => {
@@ -5119,15 +4974,6 @@ export default function App() {
     selectVideo(videoId);
   }, [selectVideo]);
 
-  const openDuplicateVideo = useCallback(
-    (video: VideoItem, options?: { keepDuplicatePlaylist?: boolean }) => {
-      selectVideo(video.id, {
-        keepDuplicatePlaylist: options?.keepDuplicatePlaylist,
-        keepRatingPlaylist: false,
-      });    },
-    [selectVideo],
-  );
-
   const openTagPlaylist = useCallback((selection: TagExplorerSelection, startVideoId?: string) => {
     const matchingVideos = playlistVideos.filter(
       (video) => matchesTagExplorerSelection(effectiveVideoTags[video.id] ?? [], selection),
@@ -5137,23 +4983,10 @@ export default function App() {
     setPlaylistPage(1);
     setVideoSearchQuery("");
     setTagPlaylistSelection(selection);
-    setIsDuplicatePlaylistActive(false);
     setRatingPlaylistMode(null);
     setPlaylistFilter("all");
     selectVideo(firstVideo.id);
   }, [effectiveVideoTags, playlistVideos, selectVideo]);
-
-  const openDuplicatePlaylist = useCallback(() => {
-    const firstVideo = duplicatePlaylistVideos[0];
-    if (!firstVideo) return;
-    setPlaylistPage(1);
-    setVideoSearchQuery("");
-    setTagPlaylistSelection(null);
-    setIsDuplicatePlaylistActive(true);
-    setRatingPlaylistMode(null);
-    setPlaylistFilter("all");
-    selectVideo(firstVideo.id, { keepDuplicatePlaylist: true });
-  }, [duplicatePlaylistVideos, selectVideo]);
 
   const openFavoritePlaylist = useCallback(() => {
     const firstVideo = favoriteHomeCards[0]?.video;
@@ -5161,7 +4994,6 @@ export default function App() {
     setPlaylistPage(1);
     setVideoSearchQuery("");
     setTagPlaylistSelection(null);
-    setIsDuplicatePlaylistActive(false);
     setRatingPlaylistMode(null);
     setPlaylistFilter("favorites");
     selectVideo(firstVideo.id);
@@ -6184,7 +6016,6 @@ export default function App() {
       subtitlesRef.current = nextSubtitles;
       setVideos(media.videos);
       setSubtitles(nextSubtitles);
-      activateDuplicateDetectionResult(media.videos);
       updateSelectedSubtitleId("off");
       setPlaylistPage(1);
       setPlaylistFilter("all");
@@ -6200,7 +6031,6 @@ export default function App() {
       }
     },
     [
-      activateDuplicateDetectionResult,
       isCinemaMode,
       isPlaylistSortReversed,
       playlistPageSize,
@@ -6240,7 +6070,6 @@ export default function App() {
 
   useEffect(() => {
     return () => {
-      duplicateDetectionAbortRef.current?.abort();
       revokeVideoUrls(videosRef.current);
       subtitlesRef.current.forEach((subtitle) => {
         revokeObjectUrl(subtitle.url);
@@ -7877,14 +7706,6 @@ export default function App() {
     requestDeletePhotoAlbum,
     togglePhotoAlbumFavorite,
   ]);
-  const duplicateDetectionPercent = duplicateDetectionProgress?.percent ?? 0;
-  const duplicateDetectionCoverageNote = duplicateDetectionProgress?.coverage
-    ? formatDuplicateDetectionCoverageNote(duplicateDetectionProgress.coverage)
-    : "";
-  const duplicateDetectionDisplayMessage =
-    duplicateVideoGroups.length && !isDuplicateDetectionResultCurrent && !isDuplicateDetectionRunning
-      ? "媒体库已变化，请重新检测重复视频。"
-      : duplicateDetectionMessage;
   const currentPhoto = selectedPhotoAlbum?.images[currentPhotoIndex] ?? null;
   const currentPhotoUrl = getPhotoImageUrl(currentPhoto);
   const isCurrentPhotoUnavailable = Boolean(currentPhoto && !currentPhotoUrl && photoImageLoadFailures.has(currentPhoto.id));
@@ -8000,7 +7821,7 @@ export default function App() {
     setIsActorCopyDialogOpen(false);
   }, [currentVideo?.id, isPrivacyMode]);
   const isCurrentHighEnergyMarkPending = pendingHighEnergyStart?.videoId === currentVideo?.id;
-  const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isDuplicatePlaylistActive, isRatingPlaylistActive, playlistVisibleCountLabel, duplicateGroupCount: activeDuplicateVideoGroups.length, activeRatingPlaylistLabel, playlistVideoCount: libraryVideos.length, playlistFilter, totalVideoCount: videos.length });
+  const defaultPlaylistPanelLabels = createPlaylistPanelLabels({ isRatingPlaylistActive, playlistVisibleCountLabel, activeRatingPlaylistLabel, playlistVideoCount: libraryVideos.length, playlistFilter, totalVideoCount: videos.length });
   const playlistPanelAriaLabel = isTagPlaylistActive ? "标签组合播放列表" : defaultPlaylistPanelLabels.ariaLabel;
 
   useEffect(() => {
@@ -8012,9 +7833,7 @@ export default function App() {
     const trimmedSearchQuery = isVideoSearchActive ? videoSearchQuery.trim() : "";
     const tabIdentity = trimmedSearchQuery
       ? { id: "search", kind: "search" as const, label: `搜索 · ${trimmedSearchQuery}`, marker: "搜" }
-      : isDuplicatePlaylistActive
-      ? { id: "duplicate", kind: "duplicate" as const, label: "重复影片", marker: "重" }
-        : isRatingPlaylistActive
+      : isRatingPlaylistActive
           ? { id: "rating", kind: "rating" as const, label: activeRatingPlaylistLabel || "评分列表", marker: "评" }
           : isTagPlaylistActive
             ? { id: "tag", kind: "tag" as const, label: `标签 · ${formatTagExplorerSearchQuery(tagPlaylistSelection!)}`, marker: "签" }
@@ -8051,7 +7870,6 @@ export default function App() {
   }, [
     activeRatingPlaylistLabel,
     activePlaylistArchiveTabId,
-    isDuplicatePlaylistActive,
     isPlaylistSortReversed,
     isRatingPlaylistActive,
     isTagPlaylistActive,
@@ -8083,7 +7901,6 @@ export default function App() {
     setPlaylistFilter(tab.filter);
     setPlaylistSortMode(tab.sortMode);
     setIsPlaylistSortReversed(tab.reversed);
-    setIsDuplicatePlaylistActive(tab.kind === "duplicate");
     setRatingPlaylistMode(tab.kind === "rating" ? tab.ratingMode : null);
     setTagPlaylistSelection(tab.kind === "tag" ? tab.tagSelection : null);
 
@@ -8382,8 +8199,6 @@ export default function App() {
     hasRatingEntry: true,
     hasSelectedPhotoAlbum: Boolean(selectedPhotoAlbum),
     hasAvailablePhotoAlbums: visiblePhotoAlbums.length > 0 && !isPhotoAlbumsLoading,
-    duplicateVideoCandidateCount: libraryVideos.length,
-    isDuplicateVideoDetectionRunning: isDuplicateDetectionRunning,
     isPhotoImmersive,
     canDeleteCurrentPhoto: Boolean(currentPhoto),
     goHome: showHomeView,
@@ -8462,7 +8277,6 @@ export default function App() {
     requestAddMediaLibrary: () => { void requestAddMediaLibrary(); },
     openClipboardIntent,
     isClipboardIntentBusy: clipboardIntent.isBusy,
-    runDuplicateVideoDetection: () => { void runDuplicateVideoDetection(); },
     openRandomPhotoAlbum: () => { void openRandomPhotoAlbum(); },
     movePhoto,
     togglePhotoAlbumFavorite: () => { if (selectedPhotoAlbum) togglePhotoAlbumFavorite(selectedPhotoAlbum); },
@@ -8547,10 +8361,6 @@ export default function App() {
     compatibleMediaTask,
     mediaScan: describeMediaScanProgress(mediaScanStatus),
     onCancelMediaScan: () => { void cancelRunningMediaScan(); },
-    duplicateDetection: isDuplicateDetectionRunning ? {
-      progress: duplicateDetectionPercent,
-      status: duplicateDetectionDisplayMessage,
-    } : null,
     recommendationAnalysis: showRecommendationAnalysis ? recommendationAnalysis : null,
     // 画中画与投屏是同一类"画面已经搬走"：小窗在别的视图里也活着，后台任务卡片是唯一的常驻清单。
     pictureInPicture: isPictureInPicture && currentVideo
@@ -8595,8 +8405,6 @@ export default function App() {
     onCancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
     onRetryCompatibleMediaTask: retryCompatibleMediaTask,
     onDismissCompatibleMediaTask: () => setCompatibleMediaTask(null),
-    onCancelDuplicateDetection: cancelDuplicateVideoDetection,
-    onOpenDuplicateDetection: showHomeView,
     onOpenRecommendationAnalysis: showRecommendationFeed,
     onRetryRecommendationAnalysis: retryRecommendationAnalysis,
     onStartRecommendationUpgrade: startRecommendationUpgrade,
@@ -8843,18 +8651,6 @@ export default function App() {
                 onSearchTags: () => setIsTagExplorerOpen(true),
                 onManageTags: tagManager.open,
               } : null}
-              duplicateSummary={{
-                coverageNote: duplicateDetectionCoverageNote,
-                detectionMessage: duplicateDetectionDisplayMessage,
-                detectionPercent: duplicateDetectionPercent,
-                duplicatePlaylistCount: duplicatePlaylistVideos.length,
-                groupCount: activeDuplicateVideoGroups.length,
-                isRunning: isDuplicateDetectionRunning,
-                onOpenPlaylist: openDuplicatePlaylist,
-                onRunDetection: () => void runDuplicateVideoDetection(),
-                progress: duplicateDetectionProgress,
-                totalVideoCount: libraryVideos.length,
-              }}
               recentAdds={homeRecentAddsCards.length ? {
                 cards: homeRecentAddsCards,
                 formatRelativeTime,
@@ -9389,12 +9185,10 @@ export default function App() {
           ariaLabel={playlistPanelAriaLabel}
           currentVideoId={currentVideoId}
           completedSegmentIds={segmentPlayback.completedSegmentIds}
-          duplicatePlaylistMetaByVideoId={duplicatePlaylistMetaByVideoId}
           favoriteVideoIds={favoriteVideoIds}
           hasLibraryVideos={Boolean(libraryVideos.length)}
           hasVisibleVideos={Boolean(visibleVideos.length)}
           isCurrentVideoVisible={isCurrentVideoVisible}
-          isDuplicatePlaylistActive={isDuplicatePlaylistActive}
           isTagPlaylistActive={isTagPlaylistActive}
           isPlaylistSortReversed={isPlaylistSortReversed}
           isRatingPlaylistActive={isRatingPlaylistActive}
@@ -9466,10 +9260,6 @@ export default function App() {
           onHandleVideoSearchFocusRequest={handleVideoSearchFocusRequest}
           onOpenVideoSearchResult={openVideoSearchResult}
           onRequestVideoSearchPage={requestVideoSearchPage}
-          onClearDuplicatePlaylist={() => {
-            setPlaylistPage(1);
-            setIsDuplicatePlaylistActive(false);
-          }}
           onClearTagPlaylist={() => {
             setPlaylistPage(1);
             setTagPlaylistSelection(null);
@@ -9502,10 +9292,6 @@ export default function App() {
           onScrollPlaylistToTop={() => scrollPlaylistToTop()}
           onSelectVideo={(selectedVideo, isActive) => {
             if (isActive) return;
-            if (isDuplicatePlaylistActive) {
-              openDuplicateVideo(selectedVideo, { keepDuplicatePlaylist: true });
-              return;
-            }
             if (isRatingPlaylistActive) {
               selectVideo(selectedVideo.id, { keepRatingPlaylist: true });
               return;

@@ -10,17 +10,6 @@ function video(id, name, relativePath = name) {
   return { id, name, relativePath };
 }
 
-function duplicateMeta(groupIndex, groupSize = 2, severity = "duplicate") {
-  return {
-    groupIndex,
-    groupSize,
-    severity,
-    reasons: ["fixture"],
-    videoId: `v${groupIndex}`,
-    key: `dup-${groupIndex}`,
-  };
-}
-
 test("按文件名番号在整个播放列表范围内分组，不再逐页拆组", () => {
   const videos = [
     video("a1", "ABP-100.mp4"),
@@ -29,7 +18,7 @@ test("按文件名番号在整个播放列表范围内分组，不再逐页拆�
     video("b1", "XYZ-001.mp4"),
   ];
 
-  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+  const groups = grouping.createPlaylistVideoGroups(videos, "name");
 
   assert.equal(groups.length, 2);
   assert.equal(groups[0].code, "ABP");
@@ -47,14 +36,14 @@ test("FC2 影片按文件名排序时归入同一个 FC2 分组，写法差异�
     video("a1", "ABP-100.mp4"),
   ];
 
-  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+  const groups = grouping.createPlaylistVideoGroups(videos, "name");
   const fc2Group = groups.find((group) => group.code === "FC2");
   assert.ok(fc2Group, "FC2 影片应形成分组");
   assert.deepEqual(fc2Group.videos.map((item) => item.id), ["f1", "f2", "f3", "f4"]);
   assert.equal(groups.filter((group) => group.code === "FC2").length, 1);
 
   // 只有 1 部时 list 组件不渲染系列标题，但组身份仍然是 FC2，便于跨页延续
-  const single = grouping.createPlaylistVideoGroups([videos[2]], "name", false, new Map());
+  const single = grouping.createPlaylistVideoGroups([videos[2]], "name");
   assert.equal(single.length, 1);
   assert.equal(single[0].code, "FC2");
 });
@@ -65,7 +54,7 @@ test("FC2 分组跨页时前一段提示续见下页，后一段标记（续）�
     video("f2", "FC2-PPV-1234562.mp4"),
     video("f3", "FC2-PPV-1234563.mp4"),
   ];
-  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+  const groups = grouping.createPlaylistVideoGroups(videos, "name");
   assert.equal(groups.length, 1);
   assert.equal(groups[0].code, "FC2");
 
@@ -91,7 +80,7 @@ test("带不同站点前缀的 FC2 影片在真实排序链路下只产生一个
   ];
 
   const sorted = mediaUtils.getSortedVideos(videos, "name", false);
-  const groups = grouping.createPlaylistVideoGroups(sorted, "name", false, new Map());
+  const groups = grouping.createPlaylistVideoGroups(sorted, "name");
 
   assert.equal(groups.filter((group) => group.code === "FC2").length, 1);
   assert.equal(groups[0].code, "FC2");
@@ -108,7 +97,7 @@ test("带站点前缀与官方命名混用的 HEYZO 影片在真实排序链路�
   ];
 
   const sorted = mediaUtils.getSortedVideos(videos, "name", false);
-  const groups = grouping.createPlaylistVideoGroups(sorted, "name", false, new Map());
+  const groups = grouping.createPlaylistVideoGroups(sorted, "name");
 
   // 站点前缀、官方 heyzo_hd_XXXX_full、纯番号三种写法必须合成一组而不是各成一段
   assert.equal(groups.length, 1);
@@ -122,33 +111,10 @@ test("非文件名排序不做系列分组，每个视频单独成组", () => {
     video("a2", "ABP-101.mp4"),
   ];
 
-  const groups = grouping.createPlaylistVideoGroups(videos, "size", false, new Map());
+  const groups = grouping.createPlaylistVideoGroups(videos, "size");
 
   assert.equal(groups.length, 2);
   assert.deepEqual(groups.map((group) => group.code), [null, null]);
-});
-
-test("重复模式按重复组序号合并，非重复模式忽略重复元数据", () => {
-  const videos = [
-    video("a1", "ABP-100.mp4"),
-    video("a2", "ABP-101.mp4"),
-    video("b1", "XYZ-001.mp4"),
-  ];
-  const meta = new Map([
-    ["a1", duplicateMeta(1)],
-    ["a2", duplicateMeta(1)],
-    ["b1", duplicateMeta(2)],
-  ]);
-
-  const duplicateGroups = grouping.createPlaylistVideoGroups(videos, "name", true, meta);
-  assert.equal(duplicateGroups.length, 2);
-  assert.deepEqual(duplicateGroups[0].videos.map((item) => item.id), ["a1", "a2"]);
-  assert.equal(duplicateGroups[0].duplicateMeta.groupIndex, 1);
-
-  const plainGroups = grouping.createPlaylistVideoGroups(videos, "name", false, meta);
-  assert.equal(plainGroups.length, 2);
-  assert.deepEqual(plainGroups[0].videos.map((item) => item.id), ["a1", "a2"]);
-  assert.equal(plainGroups[0].duplicateMeta, null);
 });
 
 test("跨页的系列分成片段：前一段提示续见下页，后一段标记（续）并保留整组数量", () => {
@@ -161,7 +127,7 @@ test("跨页的系列分成片段：前一段提示续见下页，后一段标�
     video("r6", "ROYD-295-cd3.mp4"),
     video("r7", "ROYD-314.mp4"),
   ];
-  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+  const groups = grouping.createPlaylistVideoGroups(videos, "name");
   assert.equal(groups.length, 1);
 
   const firstPage = grouping.slicePlaylistGroupsForPage(groups, 0, 2);
@@ -194,7 +160,7 @@ test("复刻 ROYD-100 的翻页场景：页尾孤立的同系列影片不再被�
     video("royd295", "ROYD-295-cd3.mp4"),
     video("royd314", "ROYD-314.mp4"),
   ];
-  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+  const groups = grouping.createPlaylistVideoGroups(videos, "name");
 
   const page30 = grouping.slicePlaylistGroupsForPage(groups, 0, 3);
   assert.deepEqual(page30.map((segment) => segment.group.code), ["ROE", "ROYD"]);
@@ -223,7 +189,7 @@ test("演员名称排序时同一演员的影片合并成一组，单个影片�
   ]);
 
   const sorted = mediaUtils.getSortedVideos(videos, "actor", false, {}, actors);
-  const groups = grouping.createPlaylistVideoGroups(sorted, "actor", false, new Map(), actors);
+  const groups = grouping.createPlaylistVideoGroups(sorted, "actor", actors);
 
   assert.equal(groups.length, 3);
   const mizamiwa = groups.find((group) => group.actorName === "三上悠亚");
@@ -251,7 +217,7 @@ test("演员分组跨页时前一段提示续见下页，后一段标记（续�
     ["m2", "三上悠亚"],
     ["m3", "三上悠亚"],
   ]);
-  const groups = grouping.createPlaylistVideoGroups(videos, "actor", false, new Map(), actors);
+  const groups = grouping.createPlaylistVideoGroups(videos, "actor", actors);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].actorName, "三上悠亚");
 
@@ -267,7 +233,7 @@ test("非演员排序不做演员分组", () => {
   const videos = [video("m1", "AAA-001.mp4"), video("m2", "AAA-002.mp4")];
   const actors = new Map([["m1", "三上悠亚"], ["m2", "三上悠亚"]]);
 
-  const groups = grouping.createPlaylistVideoGroups(videos, "size", false, new Map(), actors);
+  const groups = grouping.createPlaylistVideoGroups(videos, "size", actors);
 
   assert.equal(groups.length, 2);
   assert.deepEqual(groups.map((group) => group.actorName), [null, null]);
@@ -275,7 +241,7 @@ test("非演员排序不做演员分组", () => {
 
 test("跨页切片不丢项也不重复，覆盖整页区间", () => {
   const videos = Array.from({ length: 9 }, (_, index) => video(`v${index}`, `ABP-10${index}.mp4`));
-  const groups = grouping.createPlaylistVideoGroups(videos, "name", false, new Map());
+  const groups = grouping.createPlaylistVideoGroups(videos, "name");
   assert.equal(groups.length, 1);
 
   const pageSize = 4;

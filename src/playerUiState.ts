@@ -13,13 +13,6 @@ import { createWatchActivityKey, type WatchActivityDayInsight } from "./watchAct
 export type RatingFilterOperator = "gt" | "lt" | "eq";
 export type RatingPlaylistMode = "numeric" | "unrated";
 
-export type DuplicatePlaylistVideoMeta = {
-  groupIndex: number;
-  groupSize: number;
-  severity: string;
-  reasons: string[];
-};
-
 type MediaRootForUi = {
   id?: string;
   label?: string;
@@ -102,12 +95,6 @@ type WatchActivityCardForUi<Video extends WatchActivityVideoForUi> = {
 };
 
 type WatchActivityStoreForUi = Record<string, { watchedSeconds?: number } | undefined>;
-
-type DuplicateVideoGroupForUi<Video extends RatedVideoForUi> = {
-  videos: Video[];
-  severity: string;
-  reasons: string[];
-};
 
 type SubtitleForUi = {
   id: string;
@@ -382,15 +369,12 @@ export function getFavoritePlaylistVideos<Video extends IdentifiedVideoForUi>(vi
 }
 
 export function resolveVisiblePlaylistVideos<Video>(input: {
-  isDuplicatePlaylistActive: boolean;
-  duplicatePlaylistVideos: Video[];
   ratingPlaylistMode: RatingPlaylistMode | null;
   ratingPlaylistVideos: Video[];
   playlistFilter: "all" | "favorites";
   favoritePlaylistVideos: Video[];
   playlistVideos: Video[];
 }) {
-  if (input.isDuplicatePlaylistActive) return input.duplicatePlaylistVideos;
   if (input.ratingPlaylistMode) return input.ratingPlaylistVideos;
   if (input.playlistFilter === "favorites") return input.favoritePlaylistVideos;
   return input.playlistVideos;
@@ -403,13 +387,10 @@ export function createVideoIndexById<Video extends IdentifiedVideoForUi>(videos:
 }
 
 export function resolvePlaylistIndexVideos<Video>(input: {
-  isDuplicatePlaylistActive: boolean;
   isRatingPlaylistActive: boolean;
-  duplicatePlaylistVideos: Video[];
   ratingPlaylistVideos: Video[];
   playlistVideos: Video[];
 }) {
-  if (input.isDuplicatePlaylistActive) return input.duplicatePlaylistVideos;
   if (input.isRatingPlaylistActive) return input.ratingPlaylistVideos;
   return input.playlistVideos;
 }
@@ -504,32 +485,24 @@ export function createPlaylistPageSizeSelectOptions(values = playlistPageSizeOpt
 }
 
 export function createPlaylistPanelLabels(input: {
-  isDuplicatePlaylistActive: boolean;
   isRatingPlaylistActive: boolean;
   playlistVisibleCountLabel: string;
-  duplicateGroupCount: number;
   activeRatingPlaylistLabel: string;
   playlistVideoCount: number;
   playlistFilter: "all" | "favorites";
   totalVideoCount: number;
 }) {
-  const ariaLabel = input.isDuplicatePlaylistActive
-    ? "重复视频列表"
-    : input.isRatingPlaylistActive
-      ? "评分视频列表"
-      : "播放列表";
+  const ariaLabel = input.isRatingPlaylistActive ? "评分视频列表" : "播放列表";
 
-  const title = input.isDuplicatePlaylistActive
-    ? `重复列表 · ${input.playlistVisibleCountLabel} 个视频 · ${input.duplicateGroupCount} 组`
-    : input.isRatingPlaylistActive
-      ? `评分列表 · ${input.playlistVisibleCountLabel} 个视频 · ${input.activeRatingPlaylistLabel}`
-      : input.playlistVideoCount
-        ? input.playlistFilter === "favorites"
-          ? `${input.playlistVisibleCountLabel} / ${input.playlistVideoCount} 个收藏`
-          : `${input.playlistVisibleCountLabel} 个视频`
-        : input.totalVideoCount
-          ? "当前媒体库没有视频"
-          : "等待新增媒体库";
+  const title = input.isRatingPlaylistActive
+    ? `评分列表 · ${input.playlistVisibleCountLabel} 个视频 · ${input.activeRatingPlaylistLabel}`
+    : input.playlistVideoCount
+      ? input.playlistFilter === "favorites"
+        ? `${input.playlistVisibleCountLabel} / ${input.playlistVideoCount} 个收藏`
+        : `${input.playlistVisibleCountLabel} 个视频`
+      : input.totalVideoCount
+        ? "当前媒体库没有视频"
+        : "等待新增媒体库";
 
   return { ariaLabel, title };
 }
@@ -584,82 +557,6 @@ export function createSelectedWatchActivityCards<Video extends WatchActivityVide
       return (bActivity?.watchedSeconds ?? 0) - (aActivity?.watchedSeconds ?? 0) || compareNaturalRelativePath(a.video.relativePath, b.video.relativePath);
     })
     .slice(0, maxCards);
-}
-
-export function getDuplicatePlaylistVideos<Video extends RatedVideoForUi>(
-  videos: Video[],
-  groups: Array<DuplicateVideoGroupForUi<RatedVideoForUi>>,
-) {
-  const availableVideosById = new Map(videos.map((video) => [video.id, video]));
-  const seenIds = new Set<string>();
-  const nextVideos: Video[] = [];
-
-  groups.forEach((group) => {
-    group.videos.forEach((groupVideo) => {
-      if (seenIds.has(groupVideo.id)) return;
-      const video = availableVideosById.get(groupVideo.id);
-      if (!video) return;
-      seenIds.add(video.id);
-      nextVideos.push(video);
-    });
-  });
-
-  return nextVideos;
-}
-
-type DuplicatePlaylistGroupEntry<Video> = {
-  videos: Video[];
-  severity: string;
-  reasons: string[];
-};
-
-/**
- * 重复列表的分组必须与最终渲染结果一致：
- * 跨组出现或已不在媒体库中的影片会被 `getDuplicatePlaylistVideos` 剔除，
- * 因此组内影片数与组编号都只能按“实际会渲染的影片”计算，
- * 否则会出现“组头写 2 部影片、实际只显示 1 部”和组编号跳号。
- */
-export function createDuplicatePlaylistGroupEntries<Video extends RatedVideoForUi>(
-  videos: Video[],
-  groups: Array<DuplicateVideoGroupForUi<RatedVideoForUi>>,
-): Array<DuplicatePlaylistGroupEntry<Video>> {
-  const availableVideosById = new Map(videos.map((video) => [video.id, video]));
-  const assignedIds = new Set<string>();
-  const entries: Array<DuplicatePlaylistGroupEntry<Video>> = [];
-
-  groups.forEach((group) => {
-    const groupVideos: Video[] = [];
-    group.videos.forEach((groupVideo) => {
-      if (assignedIds.has(groupVideo.id)) return;
-      const video = availableVideosById.get(groupVideo.id);
-      if (!video) return;
-      assignedIds.add(video.id);
-      groupVideos.push(video);
-    });
-    // 组内影片全部已归入更靠前的组时不再产生空组，组编号因此保持连续。
-    if (!groupVideos.length) return;
-    entries.push({ videos: groupVideos, severity: group.severity, reasons: group.reasons });
-  });
-
-  return entries;
-}
-
-export function createDuplicatePlaylistMetaByVideoId<Video extends RatedVideoForUi>(
-  videos: Video[],
-  groups: Array<DuplicateVideoGroupForUi<RatedVideoForUi>>,
-) {
-  const metaById = new Map<string, DuplicatePlaylistVideoMeta>();
-  createDuplicatePlaylistGroupEntries<Video>(videos, groups).forEach((entry, groupIndex) => {
-    entry.videos.forEach((video) => {
-      metaById.set(video.id, {
-        groupIndex: groupIndex + 1,
-        groupSize: entry.videos.length,
-        severity: entry.severity,
-        reasons: entry.reasons,
-      });
-    });
-  });
-  return metaById;
 }
 
 export function createSeriesTitleByVideoId<Video extends SeriesVideoForUi>(videos: Video[]) {

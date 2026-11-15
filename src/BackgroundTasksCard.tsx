@@ -35,7 +35,6 @@ export type BackgroundTasksCardProps = {
   /** 队列摘要（几个在跑、几个在等）：只在真有队列时有内容。 */
   queueHint?: string;
   compatibleMediaTask: CompatibleMediaTaskState | null;
-  duplicateDetection: { progress: number; status: string } | null;
   /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
   mediaScan: MediaScanProgress | null;
   /**
@@ -93,8 +92,6 @@ export type BackgroundTasksCardProps = {
   onCancelCompatibleMediaTask: () => void;
   onRetryCompatibleMediaTask: () => void;
   onDismissCompatibleMediaTask: () => void;
-  onCancelDuplicateDetection: () => void;
-  onOpenDuplicateDetection: () => void;
   onOpenRecommendationAnalysis: () => void;
   onRetryRecommendationAnalysis: () => void;
   /** 显式发起全库片段升级（打开刷片页只分析当前页）。 */
@@ -178,7 +175,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     tasks,
     queueHint,
     compatibleMediaTask,
-    duplicateDetection,
     mediaScan,
     onCancelMediaScan,
     recommendationAnalysis,
@@ -202,8 +198,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onCancelCompatibleMediaTask,
     onRetryCompatibleMediaTask,
     onDismissCompatibleMediaTask,
-    onCancelDuplicateDetection,
-    onOpenDuplicateDetection,
     onOpenRecommendationAnalysis,
     onRetryRecommendationAnalysis,
     onStartRecommendationUpgrade,
@@ -300,7 +294,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     status: string;
     meta: string;
     percent: number | null;
-    taskType: "processing" | "compatible" | "duplicate" | "recommendation" | "cleanup" | "thumbnail" | "scan" | null;
+    taskType: "processing" | "compatible" | "recommendation" | "cleanup" | "thumbnail" | "scan" | null;
     /** 「库里已经有这部片」的提示行；只有下载行会带它。 */
     libraryMatchText?: string;
   }> = sortedDownloads.map((item) => {
@@ -390,13 +384,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
         unavailable ? `${unavailable} 部所在目录未绑定本机路径，无法分析` : "",
       ].filter(Boolean).join(" · "),
       percent: null, taskType: "recommendation",
-    });
-  }
-  if (duplicateDetection) {
-    rows.unshift({
-      id: "duplicate-detection", title: "重复视频检测", kind: "重复检测",
-      state: "downloading", status: duplicateDetection.status, meta: duplicateDetection.status,
-      percent: Math.min(100, Math.max(0, Math.round(duplicateDetection.progress))), taskType: "duplicate",
     });
   }
   const thumbnailRow = thumbnailQueue ? describeThumbnailQueueRow(thumbnailQueue) : null;
@@ -656,12 +643,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                       <button className="secondary-button" type="button" onClick={onDismissCompatibleMediaTask}>关闭</button>
                     </>
                   )}
-                </div>
-              ) : null}
-              {row.taskType === "duplicate" ? (
-                <div className="dialog-actions media-download-actions">
-                  <button className="secondary-button" type="button" onClick={onOpenDuplicateDetection}>返回检测页</button>
-                  <button className="secondary-button" type="button" onClick={onCancelDuplicateDetection}>取消任务</button>
                 </div>
               ) : null}
               {row.taskType === "cleanup" ? (

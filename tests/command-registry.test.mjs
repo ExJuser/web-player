@@ -71,8 +71,6 @@ function createHarness(overrides = {}) {
     hasRatingEntry: false,
     hasSelectedPhotoAlbum: false,
     hasAvailablePhotoAlbums: false,
-    duplicateVideoCandidateCount: 0,
-    isDuplicateVideoDetectionRunning: false,
     isPhotoImmersive: false,
     canDeleteCurrentPhoto: false,
     goHome: record("goHome"),
@@ -146,7 +144,6 @@ function createHarness(overrides = {}) {
     requestAddMediaLibrary: record("requestAddMediaLibrary"),
     openClipboardIntent: record("openClipboardIntent"),
     isClipboardIntentBusy: false,
-    runDuplicateVideoDetection: record("runDuplicateVideoDetection"),
     openRandomPhotoAlbum: record("openRandomPhotoAlbum"),
     movePhoto: record("movePhoto"),
     togglePhotoAlbumFavorite: record("togglePhotoAlbumFavorite"),
@@ -363,7 +360,6 @@ test("capability guards explain why a command is unavailable", () => {
   assert.equal(aiIdle.get("player.ai.summary").disabledReason, undefined);
   assert.equal(aiIdle.get("player.ai.cancel").disabledReason, "当前没有正在生成的 AI 结果");
   assert.equal(byId.get("player.cinema").disabledReason, undefined);
-  assert.equal(byId.get("system.duplicate").disabledReason, "当前媒体库视频不足 2 个");
   assert.equal(byId.get("photos.random").disabledReason, "当前没有可打开的图集");
   assert.equal(byId.get("system.shortcuts").disabledReason, undefined);
   // 统一剪贴板入口：空状态也可用；正在读取/拉起时保留条目但给禁用原因。
@@ -390,10 +386,8 @@ test("capability guards explain why a command is unavailable", () => {
   const available = new Map(createAppCommands(createHarness({
     ...withVideo,
     hasAvailablePhotoAlbums: true,
-    duplicateVideoCandidateCount: 2,
   }).context).map((command) => [command.id, command]));
   assert.equal(available.get("player.cinema").disabledReason, undefined);
-  assert.equal(available.get("system.duplicate").disabledReason, undefined);
   assert.equal(available.get("photos.random").disabledReason, undefined);
 });
 

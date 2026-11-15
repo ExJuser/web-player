@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { GripVertical } from "lucide-react";
 
-import { DuplicateVideoSummaryCard } from "./DuplicateVideoSummaryCard";
 import { HomeCacheStatusCard } from "./HomeCacheStatusCard";
 import { BackgroundTasksCard } from "./BackgroundTasksCard";
 import { hasBackgroundTasksCardContent } from "./backgroundTasksSummary";
@@ -20,7 +19,6 @@ import {
 type HomeSideColumnProps = {
   cacheStatus: ComponentProps<typeof HomeCacheStatusCard>;
   libraryStats: ComponentProps<typeof HomeLibraryStatsCard>;
-  duplicateSummary: ComponentProps<typeof DuplicateVideoSummaryCard> | null;
   mediaLibrary: ComponentProps<typeof HomeMediaLibraryCard>;
   downloads: ComponentProps<typeof BackgroundTasksCard>;
   recentAdds: ComponentProps<typeof HomeRecentAddsCard> | null;
@@ -45,7 +43,6 @@ type DragState = {
 export function HomeSideColumn({
   cacheStatus,
   libraryStats,
-  duplicateSummary,
   mediaLibrary,
   downloads,
   recentAdds,
@@ -75,9 +72,6 @@ export function HomeSideColumn({
     entries.push({ key: "recentAdds", label: "最近添加", node: <HomeRecentAddsCard {...recentAdds} /> });
   }
   if (tagStats) entries.push({ key: "tagStats", label: "标签统计", node: <HomeTagStats {...tagStats} /> });
-  if (duplicateSummary) {
-    entries.push({ key: "duplicate", label: "重复视频", node: <DuplicateVideoSummaryCard {...duplicateSummary} /> });
-  }
 
   // 按记忆顺序排列当前可见卡片；order 之外的（理论不会发生）追加到末尾兜底。
   const orderedEntries: SideCardEntry[] = [];

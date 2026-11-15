@@ -341,27 +341,12 @@ test("home card helpers sort resumable recent and favorite cards", () => {
 
 test("playlist visibility helpers preserve playlist priority and indexes", () => {
   const allVideos = [{ id: "all" }, { id: "fav" }, { id: "series" }];
-  const duplicateVideos = [{ id: "duplicate" }];
   const ratingVideos = [{ id: "rating" }];
   const favoriteVideos = uiState.getFavoritePlaylistVideos(allVideos, new Set(["fav"]));
 
   assert.deepEqual(favoriteVideos, [allVideos[1]]);
   assert.deepEqual(
     uiState.resolveVisiblePlaylistVideos({
-      isDuplicatePlaylistActive: true,
-      duplicatePlaylistVideos: duplicateVideos,
-      ratingPlaylistMode: "numeric",
-      ratingPlaylistVideos: ratingVideos,
-      playlistFilter: "favorites",
-      favoritePlaylistVideos: favoriteVideos,
-      playlistVideos: allVideos,
-    }),
-    duplicateVideos,
-  );
-  assert.deepEqual(
-    uiState.resolveVisiblePlaylistVideos({
-      isDuplicatePlaylistActive: false,
-      duplicatePlaylistVideos: duplicateVideos,
       ratingPlaylistMode: "numeric",
       ratingPlaylistVideos: ratingVideos,
       playlistFilter: "favorites",
@@ -372,8 +357,6 @@ test("playlist visibility helpers preserve playlist priority and indexes", () =>
   );
   assert.deepEqual(
     uiState.resolveVisiblePlaylistVideos({
-      isDuplicatePlaylistActive: false,
-      duplicatePlaylistVideos: duplicateVideos,
       ratingPlaylistMode: null,
       ratingPlaylistVideos: ratingVideos,
       playlistFilter: "favorites",
@@ -465,10 +448,8 @@ test("playlist pagination helpers derive labels and page size options", () => {
 
 test("playlist panel labels preserve playlist title branches", () => {
   const base = {
-    isDuplicatePlaylistActive: false,
     isRatingPlaylistActive: false,
     playlistVisibleCountLabel: "1-30 / 80",
-    duplicateGroupCount: 0,
     activeRatingPlaylistLabel: "评分 > 8",
     playlistVideoCount: 80,
     playlistFilter: "all",
@@ -478,10 +459,6 @@ test("playlist panel labels preserve playlist title branches", () => {
   assert.deepEqual(uiState.createPlaylistPanelLabels(base), {
     ariaLabel: "播放列表",
     title: "1-30 / 80 个视频",
-  });
-  assert.deepEqual(uiState.createPlaylistPanelLabels({ ...base, isDuplicatePlaylistActive: true, duplicateGroupCount: 3 }), {
-    ariaLabel: "重复视频列表",
-    title: "重复列表 · 1-30 / 80 个视频 · 3 组",
   });
   assert.deepEqual(uiState.createPlaylistPanelLabels({ ...base, isRatingPlaylistActive: true }), {
     ariaLabel: "评分视频列表",
@@ -525,71 +502,6 @@ test("watch activity helpers build carousel and selected day cards", () => {
     }).map((card) => card.video.id),
     ["b", "a"],
   );
-});
-
-test("duplicate playlist helpers dedupe videos and build metadata", () => {
-  const videos = [{ id: "a", name: "a.mp4" }, { id: "b", name: "b.mp4" }, { id: "c", name: "c.mp4" }];
-  const groups = [
-    { videos: [{ id: "a" }, { id: "b" }], severity: "duplicate", reasons: ["same size"] },
-    { videos: [{ id: "b" }, { id: "missing" }, { id: "c" }], severity: "suspicious", reasons: ["similar"] },
-  ];
-
-  assert.deepEqual(uiState.getDuplicatePlaylistVideos(videos, groups), [videos[0], videos[1], videos[2]]);
-  // b 已归入第 1 组，第 2 组实际只剩 c 一部，组内数量不能沿用原始 groups 的 3。
-  assert.deepEqual(uiState.createDuplicatePlaylistMetaByVideoId(videos, groups).get("a"), {
-    groupIndex: 1,
-    groupSize: 2,
-    severity: "duplicate",
-    reasons: ["same size"],
-  });
-  assert.deepEqual(uiState.createDuplicatePlaylistMetaByVideoId(videos, groups).get("b"), {
-    groupIndex: 1,
-    groupSize: 2,
-    severity: "duplicate",
-    reasons: ["same size"],
-  });
-  assert.deepEqual(uiState.createDuplicatePlaylistMetaByVideoId(videos, groups).get("c"), {
-    groupIndex: 2,
-    groupSize: 1,
-    severity: "suspicious",
-    reasons: ["similar"],
-  });
-});
-
-test("duplicate playlist group entries keep numbering and sizes consistent with rendered videos", () => {
-  const videos = ["a", "b", "c", "d"].map((id) => ({ id, name: `${id}.mp4` }));
-  const groups = [
-    // 只有一部可用影片的组仍会显示，组内数量必须是 1。
-    { videos: [{ id: "a" }, { id: "gone" }], severity: "suspicious", reasons: ["r1"] },
-    // 这一组的影片都已归入第 1 组，必须整组消失，组编号不能出现空档。
-    { videos: [{ id: "a" }, { id: "gone" }], severity: "suspicious", reasons: ["r2"] },
-    { videos: [{ id: "b" }, { id: "c" }], severity: "duplicate", reasons: ["r3"] },
-    { videos: [{ id: "d" }], severity: "suspicious", reasons: ["r4"] },
-  ];
-
-  const entries = uiState.createDuplicatePlaylistGroupEntries(videos, groups);
-  assert.deepEqual(entries.map((entry) => entry.videos.map((video) => video.id)), [["a"], ["b", "c"], ["d"]]);
-  assert.deepEqual(entries.map((entry) => entry.severity), ["suspicious", "duplicate", "suspicious"]);
-
-  const metaById = uiState.createDuplicatePlaylistMetaByVideoId(videos, groups);
-  assert.deepEqual(Array.from(metaById.entries()), [
-    ["a", { groupIndex: 1, groupSize: 1, severity: "suspicious", reasons: ["r1"] }],
-    ["b", { groupIndex: 2, groupSize: 2, severity: "duplicate", reasons: ["r3"] }],
-    ["c", { groupIndex: 2, groupSize: 2, severity: "duplicate", reasons: ["r3"] }],
-    ["d", { groupIndex: 3, groupSize: 1, severity: "suspicious", reasons: ["r4"] }],
-  ]);
-
-  // 渲染侧按 groupIndex 连续分组时，每组影片数必须与组头显示的 groupSize 相同。
-  const playlistIds = uiState.getDuplicatePlaylistVideos(videos, groups).map((video) => video.id);
-  const renderedGroupSizes = playlistIds.reduce((sizes, videoId) => {
-    const index = metaById.get(videoId).groupIndex;
-    sizes.set(index, (sizes.get(index) ?? 0) + 1);
-    return sizes;
-  }, new Map());
-  metaById.forEach((meta) => {
-    assert.equal(renderedGroupSizes.get(meta.groupIndex), meta.groupSize);
-  });
-  assert.deepEqual(Array.from(renderedGroupSizes.keys()).sort((a, b) => a - b), [1, 2, 3]);
 });
 
 test("stable series titles keep identity while playback rebuilds the playlist array", () => {

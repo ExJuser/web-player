@@ -274,26 +274,6 @@ export type PlayerGlobalMetadata = {
   };
 };
 
-export type PersistedDuplicateVideoPair = {
-  key: string;
-  aId: string;
-  bId: string;
-  score: number;
-  severity: "duplicate" | "suspicious";
-  reasons: string[];
-  /** 该候选对是否进入过内容指纹阶段；缺省表示旧数据或本次未运行指纹阶段。 */
-  fingerprintChecked?: boolean;
-  /** 仅当 fingerprintChecked 为 true 时有意义：抽样指纹是否完全一致。 */
-  fingerprintMatched?: boolean;
-};
-
-export type PersistedDuplicateDetectionResult = {
-  scopeKey?: string;
-  pairs: PersistedDuplicateVideoPair[];
-  updatedAt: number;
-  message?: string;
-};
-
 export type PlayerDataStore = {
   version?: number;
   progress: ProgressStore;
@@ -311,7 +291,6 @@ export type PlayerDataStore = {
   embeddedSubtitles: PersistedEmbeddedSubtitle[];
   preferences: PlayerPreferences;
   settings: PlayerPersistentSettings;
-  duplicateDetection?: PersistedDuplicateDetectionResult | null;
   metadata?: PlayerLibraryMetadata | PlayerGlobalMetadata;
 };
 
@@ -338,7 +317,6 @@ export type PlayerDeferredData = Pick<
   PlayerDataStore,
   | "videoHighlights"
   | "embeddedSubtitles"
-  | "duplicateDetection"
 >;
 
 export type PlaylistFilter = "all" | "favorites";

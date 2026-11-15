@@ -15,6 +15,7 @@ import { readJsonFile } from "./jsonFiles.mjs";
 // 两侧不一致就把整份缓存静默判废，所以只允许有一份定义（契约测试 tests/store-version-contract.test.mjs）。
 //
 // 10：已移除的"弹幕"功能留下的两张旧表由启动迁移丢弃（见 dropObsoleteFeatureTables）。
+// 11：已移除的"重复视频检测"功能留下的 duplicate_detections 同样在启动时丢弃。
 export const schemaVersion = SCHEMA_VERSION;
 export const playerStoreVersion = PLAYER_DATA_STORE_VERSION;
 export const photoAlbumStoreVersion = PHOTO_ALBUM_STORE_VERSION;
@@ -58,13 +59,6 @@ function asObject(value) {
 
 function isValidActivityDate(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
-}
-
-/** 只接受"这一份"重复检测结果；没有 pair 的结果写 null，便于读取端区分"没检测过"。 */
-function normalizeDuplicateDetection(store) {
-  const result = store?.duplicateDetection;
-  if (!result || typeof result !== "object" || Array.isArray(result) || !Array.isArray(result.pairs)) return null;
-  return result.pairs.length ? result : null;
 }
 
 function allRows(statement, ...params) {
@@ -250,10 +244,10 @@ export const databaseCacheGroupDefinitions = [
   {
     id: "db-actor-organize",
     label: "演员与整理数据",
-    tables: ["actors", "actor_aliases", "actor_tag_definitions", "video_actor_overrides", "video_actor_override_members", "tag_merge_decisions", "duplicate_detections"],
+    tables: ["actors", "actor_aliases", "actor_tag_definitions", "video_actor_overrides", "video_actor_override_members", "tag_merge_decisions"],
     updatedAtColumn: "updated_at",
     clearable: false,
-    note: "演员档案、标签合并决定与重复检测结果：持久化数据，不清除。",
+    note: "演员档案与标签合并决定：持久化数据，不清除。",
   },
   {
     id: "db-subtitles",
@@ -573,12 +567,6 @@ export class LocalDataSqliteStore {
         updated_at INTEGER NOT NULL
       );
 
-      CREATE TABLE IF NOT EXISTS duplicate_detections (
-        library_id TEXT PRIMARY KEY,
-        detections_json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-
       CREATE TABLE IF NOT EXISTS photo_album_favorites (
         album_id TEXT PRIMARY KEY,
         created_at INTEGER NOT NULL
@@ -827,7 +815,7 @@ export class LocalDataSqliteStore {
    * "本地缓存状态"里的分组行数虚高、也让人以为功能还在，所以启动时直接丢掉（有表才删）。
    */
   dropObsoleteFeatureTables() {
-    const obsoleteTables = ["video_version_group_members", "video_version_groups", "video_edit_segments", "danmaku_selections", "danmaku_preferences"];
+    const obsoleteTables = ["video_version_group_members", "video_version_groups", "video_edit_segments", "danmaku_selections", "danmaku_preferences", "duplicate_detections"];
     const existing = obsoleteTables.filter((table) => this.hasTable(table));
     if (!existing.length) return;
     this.transaction(() => {
@@ -984,7 +972,6 @@ export class LocalDataSqliteStore {
     this.replaceEmbeddedSubtitlesField(libraryId, store.embeddedSubtitles);
     this.replacePlayerPreferencesField(libraryId, store.preferences);
     this.replacePlayerSettingsField(libraryId, store.settings);
-    this.replaceDuplicateDetectionField(libraryId, store);
   }
 
   // 按字段整表替换。每个方法只删/写自己对应的表，供全量保存与增量 PATCH 复用；
@@ -1226,12 +1213,6 @@ export class LocalDataSqliteStore {
       .run(libraryId, stringifyJson(settings ?? {}), now());
   }
 
-  replaceDuplicateDetectionField(libraryId, store) {
-    this.db
-      .prepare("INSERT INTO duplicate_detections (library_id, detections_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(library_id) DO UPDATE SET detections_json = excluded.detections_json, updated_at = excluded.updated_at")
-      .run(libraryId, stringifyJson(normalizeDuplicateDetection(store)), now());
-  }
-
   // view 为 "startup" | "deferred" 时只查询对应视图需要的表，
   // 避免启动阶段每次视图请求都全量加载 21+ 张表后再 JS 裁剪。
   loadPlayerDataStore(libraryId, view) {
@@ -1252,7 +1233,6 @@ export class LocalDataSqliteStore {
           OR EXISTS(SELECT 1 FROM video_ratings WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM watch_activity WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM video_highlights WHERE library_id = ?1)
-          OR EXISTS(SELECT 1 FROM duplicate_detections WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM player_preferences WHERE library_id = ?1)
         AS has_any
       `).get(libraryId);
@@ -1440,7 +1420,6 @@ export class LocalDataSqliteStore {
       ...(wantsDeferred ? {
         videoHighlights,
         embeddedSubtitles,
-        duplicateDetection: parseJson(this.db.prepare("SELECT detections_json FROM duplicate_detections WHERE library_id = ?").get(libraryId)?.detections_json, null),
       } : {}),
     };
   }
@@ -1516,10 +1495,6 @@ export class LocalDataSqliteStore {
       if (Object.hasOwn(normalizedPatch, "settings")) {
         this.replacePlayerSettingsField(libraryId, normalizedPatch.settings);
         delete normalizedPatch.settings;
-      }
-      if (Object.hasOwn(normalizedPatch, "duplicateDetection")) {
-        this.replaceDuplicateDetectionField(libraryId, { duplicateDetection: normalizedPatch.duplicateDetection });
-        delete normalizedPatch.duplicateDetection;
       }
     });
   }

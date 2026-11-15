@@ -48,7 +48,7 @@ test("photo album scan cache version stays in sync with the client validator", (
 
 test("schema version is pinned to the current migration target", () => {
   // 改这里必须同时给出迁移步骤（审计文档 B-1），所以刻意写死期望值。
-  assert.equal(schemaVersion, 10);
+  assert.equal(schemaVersion, 11);
 });
 
 test("both sides read the version numbers from the shared module", () => {

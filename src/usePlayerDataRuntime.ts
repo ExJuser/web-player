@@ -53,7 +53,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
   const tagMergeDecisionsRef = useRef<TagMergeDecisionStore>({});
   const videosRef = useRef<VideoItem[]>([]);
   const subtitlesRef = useRef<SubtitleItem[]>([]);
-  const duplicateDetectionRef = useRef<PlayerDataStore["duplicateDetection"]>(null);
 
   const buildPlayerDataStore = useCallback(
     (overrides?: Partial<PlayerDataStore>): PlayerDataStore => ({
@@ -73,7 +72,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
       embeddedSubtitles: createPersistedEmbeddedSubtitles(subtitlesRef.current),
       preferences: playerPreferencesRef.current,
       settings: playerSettingsRef.current,
-      duplicateDetection: duplicateDetectionRef.current,
       metadata: libraryMetadataRef.current,
       ...overrides,
     }),
@@ -96,7 +94,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
     actorTagDefinitionsRef,
     buildPlayerDataStore,
     directoryRef,
-    duplicateDetectionRef,
     favoriteVideoIdsRef,
     hasLoadedPlayerDataStoreRef,
     libraryIdRef,
@@ -121,11 +118,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
 type UseApplyPlayerDataStoreOptions = {
   actorProfilesRef: MutableRefObject<ActorProfileStore>;
   actorTagDefinitionsRef: MutableRefObject<ActorTagDefinitionStore>;
-  activateDuplicateDetectionResult: (
-    videos: VideoItem[],
-    result: PlayerDataStore["duplicateDetection"],
-  ) => void;
-  duplicateDetectionRef: MutableRefObject<PlayerDataStore["duplicateDetection"]>;
   favoriteVideoIdsRef: MutableRefObject<Set<string>>;
   hasLoadedPlayerDataStoreRef: MutableRefObject<boolean>;
   libraryMetadataRef: MutableRefObject<PlayerDataStore["metadata"] | undefined>;
@@ -165,7 +157,6 @@ type UseApplyPlayerDataStoreOptions = {
   videoCommentsRef: MutableRefObject<VideoCommentStore>;
   videoHighlightsRef: MutableRefObject<VideoHighlightStore>;
   videoRatingsRef: MutableRefObject<VideoRatingStore>;
-  videosRef: MutableRefObject<VideoItem[]>;
   videoStatsRef: MutableRefObject<VideoStatsStore>;
   videoTagsRef: MutableRefObject<VideoTagStore>;
   videoActorOverridesRef: MutableRefObject<VideoActorOverrideStore>;
@@ -175,8 +166,6 @@ type UseApplyPlayerDataStoreOptions = {
 export function useApplyPlayerDataStore({
   actorProfilesRef,
   actorTagDefinitionsRef,
-  activateDuplicateDetectionResult,
-  duplicateDetectionRef,
   favoriteVideoIdsRef,
   hasLoadedPlayerDataStoreRef,
   libraryMetadataRef,
@@ -215,7 +204,6 @@ export function useApplyPlayerDataStore({
   videoCommentsRef,
   videoHighlightsRef,
   videoRatingsRef,
-  videosRef,
   videoStatsRef,
   videoTagsRef,
   videoActorOverridesRef,
@@ -238,7 +226,6 @@ export function useApplyPlayerDataStore({
     videoHighlightsRef.current = nextDataStore.videoHighlights;
     tagMergeDecisionsRef.current = nextDataStore.tagMergeDecisions;
     libraryMetadataRef.current = nextDataStore.metadata;
-    duplicateDetectionRef.current = nextDataStore.duplicateDetection ?? null;
     setProgressStore(nextDataStore.progress);
     setPlaylistSortMode(nextDataStore.preferences.playlistSortMode);
     setIsPlaylistSortReversed(nextDataStore.preferences.isPlaylistSortReversed);
@@ -269,12 +256,9 @@ export function useApplyPlayerDataStore({
     setVideoHighlights(nextDataStore.videoHighlights);
     setWatchActivityRevision((revision) => revision + 1);
     setTagMergeDecisions(nextDataStore.tagMergeDecisions);
-    activateDuplicateDetectionResult(videosRef.current, nextDataStore.duplicateDetection ?? null);
   }, [
     actorProfilesRef,
     actorTagDefinitionsRef,
-    activateDuplicateDetectionResult,
-    duplicateDetectionRef,
     favoriteVideoIdsRef,
     hasLoadedPlayerDataStoreRef,
     libraryMetadataRef,
@@ -311,7 +295,6 @@ export function useApplyPlayerDataStore({
     videoCommentsRef,
     videoHighlightsRef,
     videoRatingsRef,
-    videosRef,
     videoStatsRef,
     videoTagsRef,
     videoActorOverridesRef,

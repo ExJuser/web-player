@@ -44,4 +44,4 @@ export const PHOTO_ALBUM_STORE_VERSION = 1;
 export const PHOTO_ALBUM_SCAN_CACHE_VERSION = 1;
 
 /** sqlite 库结构版本。改它必须同时给出迁移步骤（审计文档 B-1），不是单纯的数字。 */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;

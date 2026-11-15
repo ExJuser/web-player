@@ -57,7 +57,7 @@ import {
   createSubtitleSummaryCache,
   writeCachedAiStreamResult,
 } from "./aiStreamCache.mjs";
-import { scoreDuplicateNameSimilarityWithAi, suggestTagMergeWithAi } from "./aiLibraryService.mjs";
+import { suggestTagMergeWithAi } from "./aiLibraryService.mjs";
 import { resolveCommandIntentWithAi } from "./aiCommandService.mjs";
 import { clearLocalCacheItems, createCacheStatus as createLocalCacheStatus } from "./cacheStatus.mjs";
 import { callDeepSeek, chunkText, streamDeepSeek } from "./deepSeekClient.mjs";
@@ -2427,12 +2427,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       if (url.pathname === "/api/ai/subtitles/recap" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         await streamProgressRecap(env, payload, response);
-        return;
-      }
-
-      if (url.pathname === "/api/ai/duplicate/name-similarity" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        sendJson(response, 200, await scoreDuplicateNameSimilarityWithAi(env, payload));
         return;
       }
 

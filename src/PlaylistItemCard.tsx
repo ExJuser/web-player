@@ -5,12 +5,11 @@ import { RatingChip, TagChips } from "./MetadataChips";
 import type { MetadataTaskBadge } from "./metadataScrapeClient";
 import { formatFileSize, formatModifiedTime, formatTime } from "./playerFormatUtils";
 import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore } from "./playerTypes";
-import { createVideoStatsKey, formatNfoReleaseDate, type DuplicatePlaylistVideoMeta } from "./playerUiState";
+import { createVideoStatsKey, formatNfoReleaseDate } from "./playerUiState";
 import { retryThumbnail } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 
 type PlaylistItemCardProps = {
-  duplicateMeta?: DuplicatePlaylistVideoMeta | null;
   progress?: PlaybackProgress;
   isActive: boolean;
   isCompleted: boolean;
@@ -66,7 +65,6 @@ function isVisibleMenuFocusable(element: HTMLElement) {
 }
 
 export const PlaylistItemCard = memo(function PlaylistItemCard({
-  duplicateMeta,
   progress,
   isActive,
   isCompleted,
@@ -294,14 +292,6 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
                 <button className="secondary-button" type="button" onClick={() => retryThumbnail(video.id)}>
                   重试缩略图
                 </button>
-              </div>
-            ) : null}
-            {duplicateMeta ? (
-              <div className="episode-detail-block">
-                <span className="episode-detail-label">重复检测</span>
-                <span className={`episode-duplicate-meta severity-${duplicateMeta.severity}`}>
-                  第 {duplicateMeta.groupIndex} 组 · {duplicateMeta.severity === "duplicate" ? "高度重复" : "疑似重复"} · {duplicateMeta.groupSize} 个 · {duplicateMeta.reasons.join("、")}
-                </span>
               </div>
             ) : null}
           </div>

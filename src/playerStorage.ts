@@ -13,7 +13,6 @@ import type {
   PlayerLibraryMetadata,
   PhotoAlbumLibraryRoot,
   PlayerStartupData,
-  PersistedDuplicateVideoPair,
   PlayerPersistentSettings,
   PlayerPreferences,
   RecentVideoTag,
@@ -395,79 +394,6 @@ export function parseTagMergeDecisions(source: unknown): TagMergeDecisionStore {
   return decisions;
 }
 
-type PersistedDuplicateDetectionSource = {
-  scopeKey?: unknown;
-  pairs?: unknown;
-  updatedAt?: unknown;
-  message?: unknown;
-};
-
-function readPersistedDuplicateDetectionSource(source: unknown) {
-  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
-  const result = source as PersistedDuplicateDetectionSource;
-  return Array.isArray(result.pairs) ? { result, pairs: result.pairs } : null;
-}
-
-function parsePersistedDuplicatePair(source: unknown): PersistedDuplicateVideoPair | null {
-  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
-  const pair = source as {
-    key?: unknown;
-    aId?: unknown;
-    bId?: unknown;
-    score?: unknown;
-    severity?: unknown;
-    reasons?: unknown;
-    fingerprintChecked?: unknown;
-    fingerprintMatched?: unknown;
-  };
-  const severity: PersistedDuplicateVideoPair["severity"] | null =
-    pair.severity === "duplicate" || pair.severity === "suspicious" ? pair.severity : null;
-  if (
-    typeof pair.key !== "string" ||
-    typeof pair.aId !== "string" ||
-    typeof pair.bId !== "string" ||
-    typeof pair.score !== "number" ||
-    !Number.isFinite(pair.score) ||
-    !severity
-  ) {
-    return null;
-  }
-  const fingerprintChecked = pair.fingerprintChecked === true;
-  return {
-    key: pair.key,
-    aId: pair.aId,
-    bId: pair.bId,
-    score: Math.max(0, Math.round(pair.score)),
-    severity,
-    reasons: Array.isArray(pair.reasons)
-      ? Array.from(new Set(
-          pair.reasons
-            .filter((reason): reason is string => typeof reason === "string" && Boolean(reason.trim()))
-            .map((reason) => reason.trim()),
-        ))
-      : [],
-    ...(fingerprintChecked ? { fingerprintChecked: true, fingerprintMatched: pair.fingerprintMatched === true } : {}),
-  };
-}
-
-export function parseDuplicateDetectionResult(source: unknown): PlayerDataStore["duplicateDetection"] {
-  const parsed = readPersistedDuplicateDetectionSource(source);
-  if (!parsed) return null;
-  const pairs = parsed.pairs.flatMap((item) => {
-    const pair = parsePersistedDuplicatePair(item);
-    return pair ? [pair] : [];
-  });
-
-  if (!pairs.length) return null;
-  const { result } = parsed;
-  return {
-    scopeKey: typeof result.scopeKey === "string" && result.scopeKey.trim() ? result.scopeKey : undefined,
-    pairs,
-    updatedAt: typeof result.updatedAt === "number" && Number.isFinite(result.updatedAt) ? Math.max(0, Math.round(result.updatedAt)) : Date.now(),
-    message: typeof result.message === "string" && result.message.trim() ? result.message.trim().slice(0, 200) : undefined,
-  };
-}
-
 export function parsePersistedEmbeddedSubtitles(source: unknown): PersistedEmbeddedSubtitle[] {
   if (!Array.isArray(source)) return [];
 
@@ -673,7 +599,6 @@ export function parsePlayerDataStore(raw: string): PlayerDataStore {
     videoHighlights?: unknown;
     tagMergeDecisions?: unknown;
     embeddedSubtitles?: unknown;
-    duplicateDetection?: unknown;
     metadata?: unknown;
   };
   const progressSource = parsed && typeof parsed === "object" && parsed.items ? parsed.items : parsed;
@@ -699,7 +624,6 @@ export function parsePlayerDataStore(raw: string): PlayerDataStore {
     embeddedSubtitles: parsePersistedEmbeddedSubtitles(parsed?.embeddedSubtitles),
     preferences: parsePlayerPreferences(parsed?.preferences),
     settings: parsePlayerSettings(parsed?.settings),
-    duplicateDetection: parseDuplicateDetectionResult(parsed?.duplicateDetection),
     metadata:
       parsed?.metadata && typeof parsed.metadata === "object" && !Array.isArray(parsed.metadata)
         ? (parsed.metadata as PlayerLibraryMetadata)
@@ -725,7 +649,6 @@ export function createDefaultPlayerDataStore(metadata?: PlayerDataStore["metadat
     embeddedSubtitles: [],
     preferences: defaultPlayerPreferences,
     settings: defaultPlayerSettings,
-    duplicateDetection: null,
     metadata,
   };
 }
@@ -1057,7 +980,6 @@ export async function loadGlobalPlayerDeferredData(): Promise<PlayerDeferredData
   return {
     videoHighlights: store.videoHighlights,
     embeddedSubtitles: store.embeddedSubtitles,
-    duplicateDetection: store.duplicateDetection,
   };
 }
 
@@ -1129,7 +1051,6 @@ function createPersistedPlayerDataPayload(store: PlayerDataStore) {
     embeddedSubtitles: parsePersistedEmbeddedSubtitles(store.embeddedSubtitles),
     preferences: getPersistedPlayerPreferences(store.preferences),
     settings: parsePlayerSettings(store.settings),
-    duplicateDetection: parseDuplicateDetectionResult(store.duplicateDetection),
     metadata: store.metadata,
   };
 }

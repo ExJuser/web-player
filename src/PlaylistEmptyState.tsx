@@ -1,5 +1,4 @@
 type PlaylistEmptyStateProps = {
-  isDuplicatePlaylistActive: boolean;
   isSearchPending: boolean;
   isRatingPlaylistActive: boolean;
   message: string;
@@ -12,7 +11,6 @@ type PlaylistEmptyStateProps = {
 };
 
 export function PlaylistEmptyState({
-  isDuplicatePlaylistActive,
   isSearchPending,
   isRatingPlaylistActive,
   message,
@@ -35,16 +33,13 @@ export function PlaylistEmptyState({
       </div>
     );
   }
-  if (isDuplicatePlaylistActive && !visibleVideoCount) {
-    return <div className="empty-list">重复列表已清空</div>;
-  }
   if (isRatingPlaylistActive && !visibleVideoCount) {
     return <div className="empty-list">评分列表已清空</div>;
   }
-  if (!isDuplicatePlaylistActive && !isRatingPlaylistActive && !playlistVideoCount) {
+  if (!isRatingPlaylistActive && !playlistVideoCount) {
     return <div className="empty-list">当前媒体库没有视频</div>;
   }
-  if (playlistVideoCount && !isDuplicatePlaylistActive && !isRatingPlaylistActive && !visibleVideoCount) {
+  if (playlistVideoCount && !isRatingPlaylistActive && !visibleVideoCount) {
     return <div className="empty-list">还没有收藏的视频</div>;
   }
   return null;

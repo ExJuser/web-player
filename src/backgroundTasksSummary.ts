@@ -17,7 +17,6 @@ export type BackgroundTaskPresence = {
   tasks: { length: number };
   compatibleMediaTask: unknown;
   mediaScan: unknown;
-  duplicateDetection: unknown;
   recommendationAnalysis: unknown;
   pictureInPicture: unknown;
   /** 库外文件清理：运行中/已暂停各占一行；没有任务或已结束都不占位（结果留在清理页里）。 */
@@ -40,7 +39,6 @@ export function countBackgroundTasks(tasks: BackgroundTaskPresence): number {
     + tasks.tasks.length
     + (tasks.compatibleMediaTask ? 1 : 0)
     + (tasks.mediaScan ? 1 : 0)
-    + (tasks.duplicateDetection ? 1 : 0)
     + (tasks.recommendationAnalysis ? 1 : 0)
     + (tasks.pictureInPicture ? 1 : 0)
     + (tasks.libraryCleanup ? 1 : 0)
@@ -56,7 +54,6 @@ export function hasBackgroundTasksCardContent(tasks: BackgroundTaskPresence): bo
     || tasks.tasks.length
     || tasks.compatibleMediaTask
     || tasks.mediaScan
-    || tasks.duplicateDetection
     || tasks.recommendationAnalysis
     || tasks.pictureInPicture
     || tasks.libraryCleanup

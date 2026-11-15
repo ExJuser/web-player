@@ -21,11 +21,6 @@ const store = {
   metadata: { id: "global" },
   videoHighlights: { video: [{ id: "highlight" }] },
   embeddedSubtitles: [{ id: "subtitle" }],
-  duplicateDetection: {
-    scopeKey: "root-a|a.mp4|1024|1\nroot-b|b.mp4|1024|2",
-    updatedAt: 100,
-    pairs: [{ key: "video-a\u0000video-b", aId: "video-a", bId: "video-b", score: 120, severity: "duplicate", reasons: ["内容指纹一致"] }],
-  },
 };
 
 test("player startup view excludes deferred player-only data", () => {
@@ -33,13 +28,11 @@ test("player startup view excludes deferred player-only data", () => {
   assert.deepEqual(startup.videoTags, store.videoTags);
   assert.deepEqual(startup.preferences, store.preferences);
   assert.equal("embeddedSubtitles" in startup, false);
-  assert.equal("duplicateDetection" in startup, false);
 });
 
 test("player deferred view excludes mutable startup data", () => {
   const deferred = createPlayerDeferredData(store);
   assert.deepEqual(deferred.embeddedSubtitles, store.embeddedSubtitles);
-  assert.deepEqual(deferred.duplicateDetection, store.duplicateDetection);
   assert.equal("videoTags" in deferred, false);
   assert.equal("preferences" in deferred, false);
 });

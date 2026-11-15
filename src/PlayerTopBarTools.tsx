@@ -57,7 +57,6 @@ export function BackgroundTasksEntry({ backgroundTasks }: { backgroundTasks: Bac
           {...backgroundTasks}
           onOpenCast={() => { setIsOpen(false); backgroundTasks.onOpenCast(); }}
           onOpenPictureInPicturePlayer={() => { setIsOpen(false); backgroundTasks.onOpenPictureInPicturePlayer(); }}
-          onOpenDuplicateDetection={() => { setIsOpen(false); backgroundTasks.onOpenDuplicateDetection(); }}
           onOpenRecommendationAnalysis={() => { setIsOpen(false); backgroundTasks.onOpenRecommendationAnalysis(); }}
           onOpenTask={(taskId) => { setIsOpen(false); backgroundTasks.onOpenTask(taskId); }}
           onCancelTask={(taskId) => { setIsOpen(false); backgroundTasks.onCancelTask(taskId); }}

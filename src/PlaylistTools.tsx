@@ -8,7 +8,6 @@ type PlaylistToolsProps = {
   hasLibraryVideos: boolean;
   hasVisibleVideos: boolean;
   isCurrentVideoVisible: boolean;
-  isDuplicatePlaylistActive: boolean;
   isTagPlaylistActive: boolean;
   isPlaylistSortReversed: boolean;
   isRatingPlaylistActive: boolean;
@@ -18,7 +17,6 @@ type PlaylistToolsProps = {
   playlistScrollTop: number;
   onChangePlaylistFilter: (filter: PlaylistFilter) => void;
   onChangePlaylistSortMode: (sortMode: PlaylistSortMode) => void;
-  onClearDuplicatePlaylist: () => void;
   onClearTagPlaylist: () => void;
   onClearRatingPlaylist: () => void;
   onScrollPlaylistToCurrent: () => void;
@@ -30,7 +28,6 @@ export function PlaylistTools({
   hasLibraryVideos,
   hasVisibleVideos,
   isCurrentVideoVisible,
-  isDuplicatePlaylistActive,
   isTagPlaylistActive,
   isPlaylistSortReversed,
   isRatingPlaylistActive,
@@ -40,14 +37,13 @@ export function PlaylistTools({
   playlistSortOptions,
   onChangePlaylistFilter,
   onChangePlaylistSortMode,
-  onClearDuplicatePlaylist,
   onClearTagPlaylist,
   onClearRatingPlaylist,
   onScrollPlaylistToCurrent,
   onScrollPlaylistToTop,
   onTogglePlaylistSortDirection,
 }: PlaylistToolsProps) {
-  const isPlaylistListLocked = isDuplicatePlaylistActive || isRatingPlaylistActive;
+  const isPlaylistListLocked = isRatingPlaylistActive;
 
   return (
     <div className="playlist-tools">
@@ -90,11 +86,7 @@ export function PlaylistTools({
       >
         <LocateFixed size={16} />
       </button>
-      {isDuplicatePlaylistActive ? (
-        <button className="playlist-clear-button" type="button" onClick={onClearDuplicatePlaylist} title="退出重复列表">
-          退出
-        </button>
-      ) : isRatingPlaylistActive ? (
+      {isRatingPlaylistActive ? (
         <button className="playlist-clear-button" type="button" onClick={onClearRatingPlaylist} title="退出评分列表">
           退出
         </button>
