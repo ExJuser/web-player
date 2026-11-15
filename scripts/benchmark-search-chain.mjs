@@ -87,14 +87,14 @@ const versionKey = "1";
 const cold = measureTimed("缓存解析器冷构建（全量 20k）", () => {
   const out = {};
   for (const video of videos) {
-    out[video.id] = resolver({ video, profiles: actorProfiles, tagDefinitions: actorTagDefinitions, overrides: videoActorOverrides, tags: videoTags[video.id] ?? [], versionKey });
+    out[video.id] = resolver({ video, profiles: actorProfiles, tagDefinitions: actorTagDefinitions, overrides: videoActorOverrides, tags: videoTags[video.id] ?? [], identity: [versionKey] });
   }
   return out;
 });
 const warm = measureTimed("缓存解析器暖遍历（依赖变化重跑）", () => {
   const out = {};
   for (const video of videos) {
-    out[video.id] = resolver({ video, profiles: actorProfiles, tagDefinitions: actorTagDefinitions, overrides: videoActorOverrides, tags: videoTags[video.id] ?? [], versionKey });
+    out[video.id] = resolver({ video, profiles: actorProfiles, tagDefinitions: actorTagDefinitions, overrides: videoActorOverrides, tags: videoTags[video.id] ?? [], identity: [versionKey] });
   }
   return out;
 });

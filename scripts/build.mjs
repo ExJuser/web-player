@@ -11,7 +11,7 @@
  * 所以 dev server 正在跑的时候构建也不会触发 HMR 抖动。
  */
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -37,8 +37,23 @@ function run(command, args, env) {
   });
 }
 
-async function main() {
+/**
+ * 构建前清空临时目录。
+ *
+ * vite/esbuild 的中间产物没有任何保留价值，但之前只建不清，历史上累积到 391 MB / 1467 个文件。
+ * 清空失败（例如别的构建正占用文件）不算构建失败：临时目录本来就是丢弃型资源。
+ */
+async function resetTempDir() {
+  try {
+    await rm(tempDir, { recursive: true, force: true, maxRetries: 3 });
+  } catch (error) {
+    console.warn(`[build] 临时目录清理失败，继续构建：${error.message}`);
+  }
   await mkdir(tempDir, { recursive: true });
+}
+
+async function main() {
+  await resetTempDir();
   const env = { ...process.env, TMP: tempDir, TEMP: tempDir };
   const node = process.execPath;
 
