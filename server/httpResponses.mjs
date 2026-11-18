@@ -67,6 +67,46 @@ export function parseHttpRange(range, fileSize) {
   return { start, end: Math.min(requestedEnd, fileSize - 1) };
 }
 
+/**
+ * 把文件流接到响应上，并在任一端提前结束时收掉另一端。
+ *
+ * 1. 客户端中断（拖动进度条、切集、关页面）时 `pipe` 只会把源流 unpipe 回暂停态，
+ *    不会 destroy 它，文件句柄要等进程退出才释放。长会话里每个被中断的 Range 请求
+ *    漏一个句柄，攒到进程上限后所有 `open` 都报 EMFILE——也就是这次崩溃的前半段。
+ * 2. `ReadStream` 的 'error'（EMFILE、文件被删、权限变化）没人接会冒成
+ *    uncaughtException，`node:events` 直接 `throw er`，整个 dev server 当场退出。
+ *    这里把它收成一条失败响应：还没发头就给明确状态码，已经发头就断开这条连接。
+ */
+export function pipeMediaFileStream(stream, response) {
+  let closed = false;
+  const destroyStream = () => {
+    if (closed) return;
+    closed = true;
+    stream.destroy();
+  };
+  response.once("close", destroyStream);
+  stream.once("end", () => response.off("close", destroyStream));
+  stream.once("error", (error) => {
+    destroyStream();
+    if (response.destroyed) return;
+    if (response.headersSent || response.writableEnded) {
+      response.destroy();
+      return;
+    }
+    response.statusCode = error?.code === "ENOENT" ? 404 : 500;
+    response.removeHeader("Content-Length");
+    response.removeHeader("Content-Range");
+    response.removeHeader("Content-Type");
+    response.removeHeader("Accept-Ranges");
+    response.end();
+  });
+  if (response.destroyed) {
+    destroyStream();
+    return;
+  }
+  stream.pipe(response);
+}
+
 export async function sendMediaFile(request, response, filePath) {
   const fileStat = await stat(filePath);
   const fileSize = fileStat.size;
@@ -87,7 +127,7 @@ export async function sendMediaFile(request, response, filePath) {
     response.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${fileSize}`);
     response.setHeader("Content-Length", String(range.end - range.start + 1));
     if (request.method === "HEAD") response.end();
-    else createReadStream(filePath, { start: range.start, end: range.end }).pipe(response);
+    else pipeMediaFileStream(createReadStream(filePath, { start: range.start, end: range.end }), response);
     return;
   }
 
@@ -96,5 +136,5 @@ export async function sendMediaFile(request, response, filePath) {
   response.setHeader("Accept-Ranges", "bytes");
   response.setHeader("Content-Length", String(fileSize));
   if (request.method === "HEAD") response.end();
-  else createReadStream(filePath).pipe(response);
+  else pipeMediaFileStream(createReadStream(filePath), response);
 }

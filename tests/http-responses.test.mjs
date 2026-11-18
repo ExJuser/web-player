@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { Writable, Readable } from "node:stream";
 import test from "node:test";
 
-import { parseHttpRange, sendBlob, sendJson, sendNdjson, writeStreamEvent } from "../server/httpResponses.mjs";
+import { parseHttpRange, pipeMediaFileStream, sendBlob, sendJson, sendNdjson, writeStreamEvent } from "../server/httpResponses.mjs";
 
 function createMockResponse() {
   const headers = {};
@@ -64,6 +66,56 @@ test("sendBlob writes immutable cache metadata", () => {
   assert.equal(response.headers["Content-Length"], "5");
   assert.equal(response.headers["Cache-Control"], "public, max-age=31536000, immutable");
   assert.equal(response.headers.ETag, '"thumbnail"');
+});
+
+function createStreamResponse() {
+  const response = new Writable({ write(chunk, encoding, callback) { callback(); } });
+  response.headersSent = false;
+  response.removeHeader = () => {};
+  return response;
+}
+
+test("pipeMediaFileStream releases the file stream when the client aborts the response", async () => {
+  const stream = new Readable({ read() {} });
+  const response = createStreamResponse();
+  const closed = once(response, "close");
+
+  pipeMediaFileStream(stream, response);
+  // 浏览器拖动进度条/切集时会直接断开旧的 Range 请求：pipe 不会销毁源流，
+  // 句柄必须在这里主动收掉，否则长会话累积到 EMFILE。
+  response.destroy();
+  await closed;
+
+  assert.equal(stream.destroyed, true);
+});
+
+test("pipeMediaFileStream answers 500 instead of crashing on a source stream error", async () => {
+  const stream = new Readable({ read() {} });
+  const response = createStreamResponse();
+  const removedHeaders = [];
+  response.removeHeader = (name) => removedHeaders.push(name);
+  const closed = once(response, "close");
+
+  pipeMediaFileStream(stream, response);
+  stream.destroy(Object.assign(new Error("EMFILE: too many open files"), { code: "EMFILE" }));
+  await closed;
+
+  assert.equal(stream.destroyed, true);
+  assert.equal(response.statusCode, 500);
+  assert.equal(response.writableEnded, true);
+  assert.deepEqual(removedHeaders, ["Content-Length", "Content-Range", "Content-Type", "Accept-Ranges"]);
+});
+
+test("pipeMediaFileStream reports a vanished source file as 404", async () => {
+  const stream = new Readable({ read() {} });
+  const response = createStreamResponse();
+  const closed = once(response, "close");
+
+  pipeMediaFileStream(stream, response);
+  stream.destroy(Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" }));
+  await closed;
+
+  assert.equal(response.statusCode, 404);
 });
 
 test("ndjson helpers set streaming headers and append newline events", () => {
