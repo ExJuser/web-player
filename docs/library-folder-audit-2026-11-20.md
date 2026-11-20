@@ -336,6 +336,25 @@
 
 只读脚本：`.local-web-player-data/research/audit.mjs`（遍历 `config/app.json` 的 8 个 `media.roots[].localPath`，按 `shared/mediaConstants.mjs` 与 `src/videoAvidCore.mjs` 的同一口径分类），输出 `.local-web-player-data/research/audit-2026-11-20.json`。`folder-health.mjs` / `folder-dupes.mjs` / `verify.mjs` 是过程中的中间版本，`audit.mjs` 是最终口径。
 
+## 七、执行结果（2026-11-20 21:39）
+
+按第五节执行，脚本 `.local-web-player-data/research/exec.mjs`（`--apply` 才动手，每一步执行前重新校验现场：目录里不能出现视频、对应的正片必须仍存在），操作日志 `exec-log-apply.json`。
+
+| 操作 | 数量 | 说明 |
+| --- | ---: | --- |
+| 删除空壳作品目录 | 88 | 只删只有图/NFO 的旧目录；其中 3 个把缺的图/NFO 先补进正片目录（IPZZ-319 的 CD3 图、SSIS-402、SSIS-724） |
+| 移入隔离区 | 12 | 10 个死演员目录 + `MKMP-693`、`PLA-062` 两个全库无正片的作品目录；共 245 文件 / 21.25 MB，落在 `.local-web-player-data/library-quarantine-2026-11-20/`，可还原 |
+| 删除重复视频 | 2 | `AVSA-452.restored.mp4`（5.27 GB，HEVC 8,798 秒的短版，保留 11,990 秒 H.264 原片 7.60 GB）；`FC2-1261799_sp.mp4`（0.98 GB，651 秒样片，正片 3,591 秒） |
+| 分片合并 | 2 组 | `FC2-3780016`、`FC2-3845406` 的 CD2 移进 CD1 目录，空出来的目录删除 |
+| 字节级重复 | 0 | `012318-589` 的 F 份在清理前已被 Amane 移走，只剩 E 份，无需再删 |
+
+清理后重扫（`audit-after.json`）：长影片 **1115** 部（清理前 1117，减少的正是上面两个重复视频），空壳目录 **0**、完全空目录 **0**、无正片演员目录 **0**、同番号双文件夹 **0**、同番号多目录 **0**；4 个 `trailer` 全部保留。
+
+两点遗留：
+
+1. `012318-589` 的播放进度、评分和标签原本记在 F 库那份的 id 上（`media-52e198a5fb|立花瑠莉/…`），Amane 把文件移走后这些记录会指向不存在的文件；E 库这份的 id 没有进度。要保留历史得在重扫后手动补，或者接受从零开始。
+2. 70 个跨库演员目录（附录 C）没有动，属于合并库的大工程。
+
 ## 附录 A：77 组同番号双文件夹（完整）
 
 - **E:\学习资料\依本しおり\AVSA-452**
