@@ -73,6 +73,11 @@ type ActorDashboardSectionProps = {
   onOpenVideo: (video: VideoItem) => void;
   onEditVideoActors: (video: VideoItem) => void;
   onScrapeVideoMetadata?: (video: VideoItem) => void;
+  /** 待归档页多选后的批量刮削：确认、入队与进度由 App 的批量弹窗负责。 */
+  onScrapeVideoMetadataBatch?: (videos: VideoItem[]) => void;
+  /** 刮削队列里还要人管的数量（运行/排队、待整理、失败）；0 或空时不显示入口。 */
+  metadataScrapeQueue?: { active: number; failed: number; deferred: number } | null;
+  onOpenMetadataScrapeQueue?: () => void;
   onThumbnailError: (videoId: string) => void;
   libraryId: string | null;
   actorCoverVersions: Record<string, number>;
@@ -285,6 +290,9 @@ export function ActorDashboardSection({
   onOpenVideo,
   onEditVideoActors,
   onScrapeVideoMetadata,
+  onScrapeVideoMetadataBatch,
+  metadataScrapeQueue,
+  onOpenMetadataScrapeQueue,
   onThumbnailError,
   libraryId,
   actorCoverVersions,
@@ -533,6 +541,14 @@ export function ActorDashboardSection({
     }
   };
 
+  const scrapeSelectedUnresolvedVideos = () => {
+    if (!onScrapeVideoMetadataBatch) return;
+    // 选择集可能跨页、也可能包含刚被单独归档掉的影片：只提交当前仍未归档的那些。
+    const videos = unresolvedVideos.filter((video) => selectedUnresolvedIds.has(video.id));
+    if (!videos.length) return;
+    onScrapeVideoMetadataBatch(videos);
+  };
+
   if (selected) {
     const totalVideoCount = selected.videos.length;
     const watchedCount = totalVideoCount - selected.stats.unwatchedCount;
@@ -759,11 +775,21 @@ export function ActorDashboardSection({
         </header>
         <div className="actor-unresolved-toolbar" role="group" aria-label="批量整理">
           <span className="actor-unresolved-selection-count">
-            {selectedUnresolvedIds.size ? `已选 ${selectedUnresolvedIds.size} 部影片` : "勾选影片后可以批量指定演员"}
+            {selectedUnresolvedIds.size ? `已选 ${selectedUnresolvedIds.size} 部影片` : "勾选影片后可以批量刮削或指定演员"}
           </span>
           <div className="actor-unresolved-toolbar-actions">
+            {onOpenMetadataScrapeQueue && metadataScrapeQueue && metadataScrapeQueue.active + metadataScrapeQueue.failed + metadataScrapeQueue.deferred > 0 ? (
+              <button className="secondary-button" type="button" onClick={onOpenMetadataScrapeQueue}>
+                <Sparkles size={15} aria-hidden="true" /> 刮削队列（{metadataScrapeQueue.active + metadataScrapeQueue.failed + metadataScrapeQueue.deferred}）
+              </button>
+            ) : null}
             <button className="secondary-button" type="button" disabled={!visibleUnresolvedVideos.length} onClick={selectLoadedUnresolvedVideos}>全选已加载</button>
             <button className="secondary-button" type="button" disabled={!selectedUnresolvedIds.size} onClick={() => setSelectedUnresolvedIds(new Set())}>清空选择</button>
+            {onScrapeVideoMetadataBatch ? (
+              <button className="secondary-button" type="button" disabled={!selectedUnresolvedIds.size} onClick={scrapeSelectedUnresolvedVideos}>
+                <Sparkles size={15} aria-hidden="true" /> 批量刮削（{selectedUnresolvedIds.size}）
+              </button>
+            ) : null}
             <button className="primary-button" type="button" disabled={!selectedUnresolvedIds.size} onClick={() => setIsBatchAssignOpen(true)}>
               <UserRound size={15} aria-hidden="true" /> 批量指定演员（{selectedUnresolvedIds.size}）
             </button>

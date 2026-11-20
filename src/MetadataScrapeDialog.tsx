@@ -125,7 +125,7 @@ export function MetadataScrapeDialog({
           ) : (
             <div className="dialog-copy">
               <p>刮削服务：<code>{providerBaseUrl || "已配置"}</code></p>
-              <p>正在播放的影片只会更新元数据，等你切换影片后再整理文件。</p>
+              <p>正在播放的影片只会先更新元数据；切换影片后会自动整理文件，也可以稍后在「刮削队列」里手动点「立即整理」。</p>
             </div>
           )}
         </>

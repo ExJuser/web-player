@@ -12408,6 +12408,134 @@ button {
   margin-top: 4px;
 }
 
+/* 批量刮削弹窗：正文同样整行铺开；列表限高滚动，行内动作固定在右侧。 */
+.metadata-scrape-batch-dialog {
+  width: min(680px, 100%);
+}
+
+.metadata-scrape-batch-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  grid-column: 1 / -1;
+}
+
+.metadata-scrape-batch-body .dialog-copy {
+  padding-right: 0;
+}
+
+.metadata-scrape-batch-preview {
+  max-height: 96px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow-y: auto;
+  color: #8e97a5;
+  font-size: 12px;
+}
+
+.metadata-scrape-batch-list {
+  display: flex;
+  max-height: 300px;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0 6px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.metadata-scrape-batch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid #2a313b;
+  border-radius: 7px;
+  background: #1b2027;
+}
+
+.metadata-scrape-batch-row.is-failed {
+  border-color: rgba(224, 106, 106, 0.5);
+}
+
+.metadata-scrape-batch-row.is-deferred {
+  border-color: rgba(212, 174, 82, 0.45);
+}
+
+.metadata-scrape-batch-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.metadata-scrape-batch-copy strong {
+  overflow: hidden;
+  color: #f5f7fb;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metadata-scrape-batch-copy span {
+  color: #8e97a5;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.metadata-scrape-batch-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.metadata-scrape-batch-actions .secondary-button {
+  width: auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.metadata-scrape-batch-more {
+  padding: 4px 2px;
+  color: #8e97a5;
+  font-size: 12px;
+}
+
+.app-shell.theme-light .metadata-scrape-batch-row,
+:root[data-theme="light"] .metadata-scrape-batch-row {
+  border-color: rgba(24, 30, 38, 0.12);
+  background: #f3f5f8;
+}
+
+.app-shell.theme-light .metadata-scrape-batch-row.is-failed,
+:root[data-theme="light"] .metadata-scrape-batch-row.is-failed {
+  border-color: rgba(184, 62, 62, 0.4);
+}
+
+.app-shell.theme-light .metadata-scrape-batch-row.is-deferred,
+:root[data-theme="light"] .metadata-scrape-batch-row.is-deferred {
+  border-color: rgba(163, 125, 24, 0.4);
+}
+
+.app-shell.theme-light .metadata-scrape-batch-copy strong,
+:root[data-theme="light"] .metadata-scrape-batch-copy strong {
+  color: #1f2530;
+}
+
+.app-shell.theme-light .metadata-scrape-batch-copy span,
+.app-shell.theme-light .metadata-scrape-batch-more,
+.app-shell.theme-light .metadata-scrape-batch-preview,
+:root[data-theme="light"] .metadata-scrape-batch-copy span,
+:root[data-theme="light"] .metadata-scrape-batch-more,
+:root[data-theme="light"] .metadata-scrape-batch-preview {
+  color: #5b6675;
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;

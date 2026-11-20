@@ -86,6 +86,9 @@ export type BackgroundTasksCardProps = {
   thumbnailQueue: ThumbnailQueueProgress | null;
   /** 重试失败的缩略图：未就绪的项本来就等于上次没成功的项。 */
   onRetryThumbnails: () => void;
+  /** Amane 元数据刮削队列：只统计还要人管的活（运行/排队、待整理、失败）。 */
+  metadataScrape?: { active: number; failed: number; deferred: number } | null;
+  onOpenMetadataScrapeQueue?: () => void;
   onOpenCompatibleMediaTask: () => void;
   onPauseCompatibleMediaTask: () => void;
   onResumeCompatibleMediaTask: () => void;
@@ -209,6 +212,8 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onCancelCleanup,
     thumbnailQueue,
     onRetryThumbnails,
+    metadataScrape,
+    onOpenMetadataScrapeQueue,
     mediaRoots,
     downloads,
     downloadMonitorStatus,
@@ -294,7 +299,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     status: string;
     meta: string;
     percent: number | null;
-    taskType: "processing" | "compatible" | "recommendation" | "cleanup" | "thumbnail" | "scan" | null;
+    taskType: "processing" | "compatible" | "recommendation" | "cleanup" | "thumbnail" | "scan" | "metadataScrape" | null;
     /** 「库里已经有这部片」的提示行；只有下载行会带它。 */
     libraryMatchText?: string;
   }> = sortedDownloads.map((item) => {
@@ -397,6 +402,24 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
       meta: thumbnailRow.meta,
       percent: thumbnailRow.percent,
       taskType: "thumbnail",
+    });
+  }
+  // 刮削队列：运行/排队、待整理、失败三类都要能看见并点进队列处理。
+  // 已完成的记录不进这张卡，否则刮过几十部后它会永远占着一行。
+  if (metadataScrape && metadataScrape.active + metadataScrape.failed + metadataScrape.deferred > 0) {
+    rows.unshift({
+      id: "metadata-scrape",
+      title: "元数据刮削",
+      kind: "Amane 刮削",
+      state: metadataScrape.active ? "downloading" : metadataScrape.failed ? "failed" : "paused",
+      status: metadataScrape.active ? "正在刮削" : metadataScrape.failed ? "刮削失败" : "待整理",
+      meta: [
+        metadataScrape.active ? `${metadataScrape.active} 部处理中` : "",
+        metadataScrape.deferred ? `${metadataScrape.deferred} 部待整理（点「立即整理」后才会移动文件）` : "",
+        metadataScrape.failed ? `${metadataScrape.failed} 部失败` : "",
+      ].filter(Boolean).join(" · "),
+      percent: null,
+      taskType: "metadataScrape",
     });
   }
   // 队列里每一条任务各占一行：等待中的也要看得见（含排队位置与等待原因），
@@ -594,6 +617,11 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                   <button className="secondary-button" type="button" onClick={onRetryThumbnails} disabled={thumbnailQueue?.isRunning === true}>
                     {thumbnailQueue?.isRunning ? "正在重试" : "重试失败项"}
                   </button>
+                </div>
+              ) : null}
+              {row.taskType === "metadataScrape" ? (
+                <div className="dialog-actions media-download-actions">
+                  <button className="secondary-button" type="button" onClick={onOpenMetadataScrapeQueue} disabled={!onOpenMetadataScrapeQueue}>打开刮削队列</button>
                 </div>
               ) : null}
               {row.taskType === "processing" ? (() => {
