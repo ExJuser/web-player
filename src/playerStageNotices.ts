@@ -175,7 +175,7 @@ const mediaElementErrorReasons: Record<number, string> = {
 
 /**
  * 判断当前页面里的画中画窗口是不是本播放器的 <video>。
- * 画中画元素可能是别的组件（多路播放等）放进去的，不能只看 document.pictureInPictureElement 存不存在。
+ * 画中画元素可能是别处（或浏览器自己）放进来的，不能只看 document.pictureInPictureElement 存不存在。
  */
 export function isVideoInPictureInPicture(
   ownerDocument: Pick<Document, "pictureInPictureElement"> | null | undefined,

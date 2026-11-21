@@ -14,7 +14,6 @@ const pipHookSource = fs.readFileSync(new URL("../src/useDocumentPictureInPictur
 
 const base = {
   hasCurrentVideo: true,
-  isMultiViewOpen: false,
   isPrivacyMode: false,
   isIdleVisible: false,
   isCasting: false,
@@ -27,7 +26,6 @@ test("回首页 / 片库等非播放视图允许画中画继续播", () => {
 test("会卸载画面或不允许出声的视图不让小窗留在后台", () => {
   for (const override of [
     { hasCurrentVideo: false },
-    { isMultiViewOpen: true },
     { isPrivacyMode: true },
     { isIdleVisible: true },
     { isCasting: true },

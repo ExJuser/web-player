@@ -212,7 +212,7 @@ export function formatPlaybackRateLabel(rate: number): string {
  *
  * 与浏览器原生画中画同一口径：小窗一关就暂停，不做"关了小窗还在后台出声"。
  * 两种情形不算"用户退出"：画面已经播完（不该再补一次暂停）、播放器画面已被卸载
- * （回首页/多路播放/隐私模式，那里各自有收尾逻辑）。所以这里只描述意图，不执行动作。
+ * （回首页/隐私模式，那里各自有收尾逻辑）。所以这里只描述意图，不执行动作。
  */
 export function resolvePictureInPictureCloseIntent(input: {
   reason: "manual" | "unmounted" | "ended" | "player-unmounted";

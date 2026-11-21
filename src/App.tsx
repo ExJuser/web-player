@@ -28,7 +28,6 @@ import type { CommandIntentContext } from "./commandTypes";
 import { createAiAnchorMarkers, createAiSummaryAnchors, createSubtitleTokenIndex } from "./timelineAiAnchors";
 import { resolveTopBarFallbackText } from "./topBarFallbackText";
 import { useCommandPaletteController } from "./useCommandPaletteController";
-import { MultiViewPlayer } from "./MultiViewPlayer";
 import { CastControl } from "./casting/CastControl";
 import { isRemotePlaying, useCastController } from "./casting/useCastController";
 import { useCastSessionsMonitor } from "./casting/useCastSessionsMonitor";
@@ -831,8 +830,6 @@ export default function App() {
   const [currentVideoId, setCurrentVideoId] = useState<string | null>(
     appRoute.kind === "player" ? appRoute.videoId : null,
   );
-  const [isMultiViewOpen, setIsMultiViewOpen] = useState(false);
-  const [multiViewVideoIds, setMultiViewVideoIds] = useState<string[]>([]);
   const activeView = activeViewForRoute(appRoute);
   const [photoAlbums, setPhotoAlbums] = useState<PhotoAlbum[]>([]);
   const [photoRootStatuses, setPhotoRootStatuses] = useState<PlayerMediaRootStatus[]>([]);
@@ -4656,11 +4653,10 @@ export default function App() {
    * 画面可以留在画中画里跨视图继续播的影片 id。
    *
    * 回首页 / 片库 / 探索时要保持非空：用户得边看边粘磁力、找下一部。
-   * 多路播放、隐私模式、挂机、投屏返回 null，由相应流程先收掉小窗。
+   * 隐私模式、挂机、投屏返回 null，由相应流程先收掉小窗。
    */
   const pictureInPictureVideoId = shouldKeepPictureInPictureInBackground({
     hasCurrentVideo: Boolean(currentVideo),
-    isMultiViewOpen,
     isPrivacyMode,
     isIdleVisible,
     isCasting: castController.isActive,
@@ -5783,7 +5779,7 @@ export default function App() {
     const observer = new ResizeObserver(updateControlBarHeight);
     observer.observe(bar);
     return () => observer.disconnect();
-  }, [isMultiViewOpen]);
+  }, []);
 
   useEffect(() => {
     if (isFullscreen || isPlaylistCollapsed || activeView !== "player") {
@@ -6210,7 +6206,7 @@ export default function App() {
         element.src = currentVideoPlaybackUrl;
       }
     });
-  }, [currentVideo?.id, currentVideoPlaybackUrl, isMultiViewOpen]);
+  }, [currentVideo?.id, currentVideoPlaybackUrl]);
 
   useEffect(() => {
     setVideoRotation(0);
@@ -6362,7 +6358,7 @@ export default function App() {
       }
     }
     attemptPendingAutoPlay();
-    // 主视频元素重挂载（如退出多路播放）时，pause 事件可能在卸载过程中丢失，
+    // 主视频元素重挂载时，pause 事件可能在卸载过程中丢失，
     // 导致 playbackRuntime.isPlaying 与实际暂停状态脱节，这里按元素实际状态兜底同步。
     if (element.paused) setIsPlaying(false);
 
@@ -6380,7 +6376,7 @@ export default function App() {
       isMainVideoLoadingRef.current = false;
       setIsMainVideoLoading(false);
     };
-  }, [activeView, currentVideo?.id, currentVideoPlaybackUrl, isMultiViewOpen, updateVideoMetadata]);
+  }, [activeView, currentVideo?.id, currentVideoPlaybackUrl, updateVideoMetadata]);
 
   useEffect(() => {
     const element = activeVideoElement();
@@ -9086,31 +9082,23 @@ export default function App() {
         ) : null}
 
         <div
-          className={`player-frame ${isMultiViewOpen ? "multi-view-active" : ""} ${isNonPlayerViewVisible ? "home-hidden" : ""} ${isNativePictureInPicture ? "native-pip-active" : ""} ${isFullscreen ? "fullscreen" : ""} ${areControlsVisible ? "" : "controls-hidden"}`}
+          className={`player-frame ${isNonPlayerViewVisible ? "home-hidden" : ""} ${isNativePictureInPicture ? "native-pip-active" : ""} ${isFullscreen ? "fullscreen" : ""} ${areControlsVisible ? "" : "controls-hidden"}`}
           ref={playerRef}
           onMouseEnter={handlePlayerPointerMove}
           onMouseMove={handlePlayerPointerMove}
-          onContextMenu={isMultiViewOpen ? undefined : handlePlayerContextMenu}
-          onPointerDownCapture={isMultiViewOpen ? undefined : handlePlayerPointerDown}
-          onPointerUpCapture={isMultiViewOpen ? undefined : handlePlayerPointerUp}
-          onPointerCancel={isMultiViewOpen ? undefined : handlePlayerPointerCancel}
-          onDoubleClick={isMultiViewOpen ? undefined : handlePlayerDoubleClick}
-          onWheel={isMultiViewOpen ? undefined : handlePlayerWheel}
+          onContextMenu={handlePlayerContextMenu}
+          onPointerDownCapture={handlePlayerPointerDown}
+          onPointerUpCapture={handlePlayerPointerUp}
+          onPointerCancel={handlePlayerPointerCancel}
+          onDoubleClick={handlePlayerDoubleClick}
+          onWheel={handlePlayerWheel}
           onMouseLeave={() => {
             hideControls();
             stopRightMouseHoldSpeed();
           }}
           tabIndex={-1}
         >
-          {isMultiViewOpen ? (
-            <MultiViewPlayer
-              videos={playlistVideos}
-              selectedVideoIds={multiViewVideoIds}
-              getVideoUrl={(video) => getPlayableVideoUrl(video, playbackSourceChoices[video.id] ?? "compatible")}
-              onChangeSelectedVideoIds={setMultiViewVideoIds}
-              onClose={() => setIsMultiViewOpen(false)}
-            />
-          ) : <PlayerStage
+          <PlayerStage
             autoNextPrompt={autoNextPrompt}
             currentVideoSourceAspectRatio={currentVideoSourceAspectRatio}
             currentVideoName={currentVideo?.name ?? ""}
@@ -9145,9 +9133,9 @@ export default function App() {
             onTogglePlay={togglePlay}
             onVideoError={handleVideoElementError}
             onCreateCompatibleMedia={compatibleMediaVideoId ? reopenCompatibleMediaTask : openCompatibleMediaCreateConfirm}
-          />}
+          />
 
-          {!isMultiViewOpen ? <PlayerControlBar
+          <PlayerControlBar
             canPlayNext={segmentPlayback.isActive ? segmentPlayback.canPlayNext : canPlayNext}
             canPlayPrevious={segmentPlayback.isActive ? segmentPlayback.canPlayPrevious : canPlayPrevious}
             canRecordEmission={canRecordEmission}
@@ -9257,24 +9245,6 @@ export default function App() {
             onToggleCinemaMode={toggleCinemaMode}
             onToggleFullscreen={toggleFullscreen}
             onToggleMute={togglePlaybackMute}
-            onToggleMultiView={() => {
-              // 多路播放会整块换掉 PlayerStage，`<video>` 也随之从 React 树里卸载；画面若还在
-              // 定制小窗里，React 就会去 removeChild 一个已经在小窗 document 里的节点
-              // （提交阶段报错 → 没边界就整棵树卸载）。所以先同步收掉小窗，把画面还给主窗口。
-              closeDocumentPictureInPictureRef.current();
-              // 先停画面再落库：进度写入自带播放心跳，顺序反了会被当成"还在播放"。
-              videoRef.current?.pause();
-              setIsPlaying(false);
-              persistCurrentProgress();
-              const currentIndex = currentVideoId
-                ? playlistVideos.findIndex((video) => video.id === currentVideoId)
-                : -1;
-              const initialVideos = currentIndex >= 0
-                ? [...playlistVideos.slice(currentIndex), ...playlistVideos.slice(0, currentIndex)].slice(0, 4)
-                : playlistVideos.slice(0, 4);
-              setMultiViewVideoIds((current) => current.length ? current : initialVideos.map((video) => video.id));
-              setIsMultiViewOpen(true);
-            }}
             onTogglePictureInPicture={togglePictureInPicture}
             onTogglePlay={togglePlay}
             onTogglePrivacyMode={togglePrivacyMode}
@@ -9284,7 +9254,7 @@ export default function App() {
             onUpdateTimelinePreviewFromTime={updateTimelinePreviewFromTime}
             aiAnchorMarkers={timelineAiAnchorMarkers}
             onAdjustHighlightRange={(highlightId, range) => { void adjustCurrentVideoHighlightRange(highlightId, range); }}
-          /> : null}
+          />
         </div>
       </section>
 

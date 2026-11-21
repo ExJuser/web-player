@@ -8,7 +8,7 @@ export type DocumentPictureInPictureOptions = Omit<
   "onClose" | "onReturnToPlayer"
 > & {
   /**
-   * 当前影片 id；为 null 表示这种视图不允许后台播放（多路播放、隐私模式、挂机、投屏）。
+   * 当前影片 id；为 null 表示这种视图不允许后台播放（隐私模式、挂机、投屏）。
    * 回首页 / 片库 / 探索等非播放视图仍会带着 id：小窗要继续演，用户才能边看边找下一部。
    */
   activeVideoId: string | null;
@@ -57,7 +57,7 @@ export type DocumentPictureInPictureApi = {
   toggleMinimize: () => void;
   /**
    * 收起小窗并把画面交给主窗口。
-   * 只用于"主窗口主动收"（投屏、多路播放、隐私模式），默认保持"关小窗即暂停"的口径。
+   * 只用于"主窗口主动收"（投屏、隐私模式），默认保持"关小窗即暂停"的口径。
    */
   close: (options?: DocumentPictureInPictureCloseOptions) => void;
   /**
@@ -276,7 +276,7 @@ export function useDocumentPictureInPicture(
     else controller.minimize();
   }, []);
 
-  // 多路播放 / 隐私模式 / 挂机 / 开始投屏：这些视图不允许后台播放，必须收掉小窗。
+  // 隐私模式 / 挂机 / 开始投屏：这些视图不允许后台播放，必须收掉小窗。
   // 回首页、片库、探索不在此列：用户要边看边找下一部，小窗留在桌面上继续演。
   useEffect(() => {
     if (!isWindowOpen || options.activeVideoId) return;

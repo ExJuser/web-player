@@ -1455,7 +1455,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   // 窗口取 20 秒，覆盖一次上报间隔加网络抖动。
   //
   // 心跳来源必须是**显式的播放状态**（进度写入带 `playing`、挂机心跳带 `playing`、服务器端投屏读电视状态），
-  // 不能见到一次进度写入就当成"在播放"：暂停、停止、离开播放器、开多路播放时都会补写一次进度，
+  // 不能见到一次进度写入就当成"在播放"：暂停、停止、离开播放器时都会补写一次进度，
   // 那些写入会把心跳续上，于是用户明明停了片，后台任务卡片还停在"正在播放，全库升级自动让路；停止播放后继续"。
   let lastPlaybackActivityAt = 0;
   const playbackActivityWindowMs = 20_000;

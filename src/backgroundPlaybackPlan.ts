@@ -5,14 +5,12 @@
  * 这些操作不该打断正在看的画面，所以画中画小窗在非播放视图里要继续存在并继续播。
  *
  * 但"离开播放器"不等于"任何视图都允许后台播放"：
- * - 多路播放会整块卸载 PlayerStage，画面必须先回主窗口；
  * - 隐私模式要求画面消失；
  * - 挂机频道会锁住本机播放，画面交给频道控制；
  * - 投屏已经把画面交给电视，再留一个小窗只会两处出声。
  */
 export type BackgroundPictureInPictureContext = {
   hasCurrentVideo: boolean;
-  isMultiViewOpen: boolean;
   isPrivacyMode: boolean;
   isIdleVisible: boolean;
   isCasting: boolean;
@@ -22,7 +20,6 @@ export function shouldKeepPictureInPictureInBackground(
   input: BackgroundPictureInPictureContext,
 ): boolean {
   return input.hasCurrentVideo
-    && !input.isMultiViewOpen
     && !input.isPrivacyMode
     && !input.isIdleVisible
     && !input.isCasting;

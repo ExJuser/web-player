@@ -92,12 +92,6 @@ test("小窗搬走画面期间 <video> 仍留在 React 树里，不换成占位�
   // 画面在小窗里时也必须继续渲染这个元素：`currentVideo` 被清空那一刻若把它摘掉，
   // 同样会去删一个在小窗里的节点，所以画中画状态要和"有当前影片"一起判定。
   assert.match(playerStageSource, /hasCurrentVideo \|\| isDocumentPictureInPicture \? \(/);
-  // 多路播放会整块卸载 PlayerStage，必须先同步收掉小窗、把画面还给主窗口，再停画面并落库
-  // （顺序反了会把"已经停掉的播放"当成还在播放，续上服务端的播放心跳）。
-  assert.match(
-    appSource,
-    /closeDocumentPictureInPictureRef\.current\(\);[\s\S]{0,400}?videoRef\.current\?\.pause\(\);[\s\S]{0,200}?persistCurrentProgress\(\);/,
-  );
   // 关小窗要真的停下来：画面是同一块元素、中途没离开过 document，不能指望浏览器自动暂停。
   assert.match(appSource, /onPause: \(\) => \{\s*activeVideoElement\(\)\?\.pause\(\);\s*handlePause\(\);\s*\},/);
 });
