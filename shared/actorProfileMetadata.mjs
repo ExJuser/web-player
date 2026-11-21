@@ -7,6 +7,16 @@
 
 export const actorGenderValues = ["male", "female", "unknown"];
 
+/**
+ * 是否明确标为男性。
+ *
+ * 演员视图、复制演员表等"默认屏蔽男演员"的地方共用这一份口径：
+ * 只有 Amane 明确给出 `male` 才算，`unknown` / 缺失一律保留。
+ */
+export function isMaleActorProfile(profile) {
+  return typeof profile?.gender === "string" && profile.gender.trim().toLowerCase() === "male";
+}
+
 const maxActorMetadataTextLength = 80;
 
 function toPositiveInteger(value, max = 999) {

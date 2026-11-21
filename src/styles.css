@@ -10623,6 +10623,39 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+/* 男演员过滤开关：只要档案里识别出男性就出现，不跟筛选框的 8 人门槛绑在一起。
+   整行可点，右侧的计数说明这次过滤掉了几位。 */
+.actor-copy-gender-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #303743;
+  border-radius: 6px;
+  background: #20252d;
+  color: #dce2ec;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.actor-copy-gender-filter input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #00a1d6;
+  cursor: pointer;
+}
+
+.actor-copy-gender-filter-count {
+  margin-left: auto;
+  color: #8e97a5;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .actor-copy-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
@@ -15145,6 +15178,18 @@ button {
 .app-shell.theme-light .actor-copy-filter input::placeholder,
 :root[data-theme="light"] .actor-copy-filter input::placeholder {
   color: #94a3b8;
+}
+
+.app-shell.theme-light .actor-copy-gender-filter,
+:root[data-theme="light"] .actor-copy-gender-filter {
+  border-color: #d7e0ea;
+  background: #f7f9fb;
+  color: #1f2937;
+}
+
+.app-shell.theme-light .actor-copy-gender-filter-count,
+:root[data-theme="light"] .actor-copy-gender-filter-count {
+  color: #64748b;
 }
 
 .app-shell.theme-light .actor-copy-row,

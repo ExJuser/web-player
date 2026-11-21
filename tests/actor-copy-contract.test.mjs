@@ -46,6 +46,21 @@ test("演员表滚动的边界与深浅色都在样式里处理", () => {
   assert.match(coreSource, /actorCopyFilterThreshold/);
 });
 
+test("复制演员表默认过滤男演员，开关可持久化并同时覆盖深浅色", () => {
+  assert.match(coreSource, /partitionActorCopyNamesByGender/);
+  assert.match(dialogSource, /partitionActorCopyNamesByGender/);
+  assert.match(dialogSource, /hideMaleActors/);
+  assert.match(dialogSource, /onToggleHideMaleActors/);
+  assert.match(dialogSource, /actor-copy-gender-filter/);
+  assert.match(appSource, /readActorCopyHideMaleActors/);
+  assert.match(appSource, /writeActorCopyHideMaleActors/);
+  assert.match(appSource, /hideMaleActors=\{actorCopyHideMaleActors\}/);
+  assert.match(appSource, /gender: profile\.gender/);
+  assert.match(stylesSource, /\.actor-copy-gender-filter\s*\{/);
+  assert.match(stylesSource, /\.app-shell\.theme-light \.actor-copy-gender-filter/);
+  assert.match(stylesSource, /:root\[data-theme="light"\] \.actor-copy-gender-filter/);
+});
+
 test("每位演员都有自己的档案入口，不再只给第一位", () => {
   // 每一行 = 复制按钮 + 档案按钮：只给第一位留出口，名单里其他演员在弹窗里没有可达路径。
   assert.match(dialogSource, /actor-copy-row-archive/);

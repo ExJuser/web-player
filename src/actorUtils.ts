@@ -1,3 +1,4 @@
+import { isMaleActorProfile } from "../shared/actorProfileMetadata.mjs";
 import { isUnknownActorName, normalizeActorKey } from "./actorNfoCore.mjs";
 import { createVideoStatsKey } from "./playerUiState";
 import { normalizeTagKey } from "./tagUtils";
@@ -91,7 +92,7 @@ export type ActorProfileVital = {
  * 否则一次同步失败就会把整个演员视图清空。
  */
 export function isActorBrowsable(profile: Pick<ActorProfile, "gender">) {
-  return profile.gender !== "male";
+  return !isMaleActorProfile(profile);
 }
 
 /** 演员档案页展示的身高/三围等；没有的字段不占位。 */

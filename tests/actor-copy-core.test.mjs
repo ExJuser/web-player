@@ -10,6 +10,7 @@ import {
   filterActorCopyNames,
   joinActorNamesForCopy,
   normalizeActorCopyNames,
+  partitionActorCopyNamesByGender,
   resolveActorCopyArchiveIds,
   shouldShowActorCopyFilter,
 } from "../src/actorCopyCore.mjs";
@@ -108,4 +109,26 @@ test("筛选框只在演员多到值得占一行时出现", () => {
   assert.equal(shouldShowActorCopyFilter(actorCopyFilterThreshold - 1), false);
   assert.equal(shouldShowActorCopyFilter(actorCopyFilterThreshold), true);
   assert.equal(shouldShowActorCopyFilter(100), true);
+});
+
+test("按档案性别拆分复制名单，只过滤明确男性", () => {
+  const names = ["男演员", "女演员", "未知演员"];
+  const partition = partitionActorCopyNamesByGender(names, [
+    { id: "actor:male", name: "男演员", gender: "male" },
+    { id: "actor:female", name: "女演员", gender: "female" },
+    { id: "actor:unknown", name: "未知演员", gender: "unknown" },
+  ]);
+  assert.deepEqual(partition.maleNames, ["男演员"]);
+  assert.deepEqual(partition.names, ["女演员", "未知演员"], "女性与性别未知的演员都保留");
+
+  assert.deepEqual(
+    partitionActorCopyNamesByGender([" 男演员 "], [{ id: "actor:male", name: "男演员", gender: " MALE " }]),
+    { names: [], maleNames: ["男演员"] },
+    "性别值大小写/空白归一后再判断",
+  );
+  assert.deepEqual(partitionActorCopyNamesByGender(["无档案演员"], []), { names: ["无档案演员"], maleNames: [] });
+  assert.deepEqual(partitionActorCopyNamesByGender(["女演员"], [{ id: "actor:female", name: "女演员" }]), {
+    names: ["女演员"],
+    maleNames: [],
+  });
 });

@@ -1,3 +1,4 @@
+import { isMaleActorProfile } from "../shared/actorProfileMetadata.mjs";
 import { normalizeActorKey } from "./actorNfoCore.mjs";
 
 /**
@@ -105,6 +106,33 @@ export function filterActorCopyNames(names, query) {
 
 export function shouldShowActorCopyFilter(count) {
   return Number(count) >= actorCopyFilterThreshold;
+}
+
+/**
+ * 按演员档案的性别把复制名单拆成"其余演员"和"男演员"两组。
+ *
+ * 只有档案明确标成 male 的演员才进 `maleNames`；性别未知/缺失的留在 `names`，
+ * 与演员视图"默认只隐藏明确男性"的口径一致。档案按归一化 key 对齐，
+ * 名单里的显示名保持原样。
+ *
+ * @param {readonly unknown[] | null | undefined} names
+ * @param {readonly { id?: string, name?: string, gender?: string }[] | null | undefined} [targets]
+ * @returns {{ names: string[], maleNames: string[] }}
+ */
+export function partitionActorCopyNamesByGender(names, targets) {
+  const genderByKey = new Map();
+  for (const target of targets ?? []) {
+    const key = normalizeActorKey(target?.name);
+    if (!key || genderByKey.has(key)) continue;
+    genderByKey.set(key, target?.gender);
+  }
+  const kept = [];
+  const maleNames = [];
+  for (const name of normalizeActorCopyNames(names)) {
+    if (isMaleActorProfile({ gender: genderByKey.get(normalizeActorKey(name)) })) maleNames.push(name);
+    else kept.push(name);
+  }
+  return { names: kept, maleNames };
 }
 
 /**

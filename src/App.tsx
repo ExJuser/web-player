@@ -433,6 +433,7 @@ import { createPrimaryHomeLabels, formatSpecialInsightVideoMetric } from "./appV
 import { createUploadedActorCoverBlob } from "./actorCoverImage";
 import { ActorCopyDialog } from "./ActorCopyDialog";
 import { joinActorNamesForCopy, normalizeActorCopyNames, type ActorCopyMode } from "./actorCopyCore.mjs";
+import { readActorCopyHideMaleActors, writeActorCopyHideMaleActors } from "./actorCopyPreferences";
 import { AiSubtitleDialog, type AiSubtitleTab } from "./AiSubtitleDialog";
 import { AvidCheckDialog } from "./AvidCheckDialog";
 import { useAvidCheckController } from "./useAvidCheckController";
@@ -7667,6 +7668,12 @@ export default function App() {
   // 演员表入口：单演员保留原来的"点一下直接复制"，多演员改为打开弹窗。
   // 名单可能接近解析上限 100 位，App 只保存解析结果，展示收窄交给顶栏模型与弹窗。
   const [isActorCopyDialogOpen, setIsActorCopyDialogOpen] = useState(false);
+  // 复制演员表是否过滤男演员：默认开启，只存本机偏好（localStorage），不进影片数据。
+  const [actorCopyHideMaleActors, setActorCopyHideMaleActors] = useState(readActorCopyHideMaleActors);
+  const updateActorCopyHideMaleActors = useCallback((hideMaleActors: boolean) => {
+    setActorCopyHideMaleActors(hideMaleActors);
+    writeActorCopyHideMaleActors(hideMaleActors);
+  }, []);
   const currentVideoActorNames = useMemo(() => {
     if (!currentVideo) return [];
     return normalizeActorCopyNames(resolveVideoActorMetadata(currentVideo).names);
@@ -7751,7 +7758,7 @@ export default function App() {
       const profile = actorProfiles[actorId];
       if (!profile || seenActorIds.has(profile.id)) return [];
       seenActorIds.add(profile.id);
-      return [{ id: profile.id, name: profile.name }];
+      return [{ id: profile.id, name: profile.name, gender: profile.gender }];
     });
   }, [actorProfiles, currentVideoResolvedActors.actorIds]);
   const openCurrentVideoActorArchive = useCallback((actorId?: string) => {
@@ -9289,6 +9296,8 @@ export default function App() {
       isOpen={isActorCopyDialogOpen}
       names={currentVideoActorNames}
       archiveTargets={currentVideoActorArchiveTargets}
+      hideMaleActors={actorCopyHideMaleActors}
+      onToggleHideMaleActors={updateActorCopyHideMaleActors}
       onOpenActorArchive={openCurrentVideoActorArchive}
       onClose={() => setIsActorCopyDialogOpen(false)}
       onCopy={copyActorNamesToClipboard}
