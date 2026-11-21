@@ -10,7 +10,6 @@ test("parses and serializes every supported route", () => {
     [{ kind: "home" }, "#/home"],
     [{ kind: "library" }, "#/library"],
     [{ kind: "feed" }, "#/feed"],
-    [{ kind: "idle" }, "#/idle"],
     [{ kind: "explore", section: "overview" }, "#/explore/overview"],
     [{ kind: "explore", section: "actors" }, "#/explore/actors"],
     [{ kind: "photos" }, "#/photos"],

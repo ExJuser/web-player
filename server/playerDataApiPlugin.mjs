@@ -143,8 +143,6 @@ let embeddedSubtitlesRoot;
 let imagePreviewsRoot;
 let compatibleMediaRoot;
 let castingRoot;
-let castSegmentsRoot;
-let castWorkingRoot;
 let aiRoot;
 let indexPath;
 let globalDataPath;
@@ -189,8 +187,6 @@ function initializeApiServices(projectRoot) {
   imagePreviewsRoot = path.join(dataRoot, "image-previews");
   compatibleMediaRoot = path.join(dataRoot, "compatible-media");
   castingRoot = path.join(dataRoot, "casting");
-  castSegmentsRoot = path.join(castingRoot, "segments");
-  castWorkingRoot = path.join(castingRoot, "work");
   aiRoot = path.join(dataRoot, "ai");
   indexPath = path.join(dataRoot, "index.json");
   globalDataPath = path.join(dataRoot, "global.json");
@@ -310,23 +306,6 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       storage: "disk",
       countKind: "files",
       note: "库外文件清理里 TIFF 这类浏览器不能直接显示的图片，由服务端转成的 PNG 预览：清除后再次预览时重新生成。",
-    },
-    {
-      id: "cast-segments",
-      label: "连续投屏分片",
-      path: castSegmentsRoot,
-      storage: "disk",
-      countKind: "files",
-      note: "连续投屏按时间窗切出的可再生成片段（含挂机增强重出的片段，体积约为源片段的 4 倍）；超过容量上限或清除后会在下次投屏时重新生成。",
-    },
-    {
-      id: "cast-work",
-      label: "连续投屏临时文件",
-      path: castWorkingRoot,
-      storage: "disk",
-      countKind: "files",
-      clearable: false,
-      note: "当前连续投屏使用的拼接清单和临时 MP4；投屏停止后自动删除，不可在播放中手动清除。",
     },
     {
       id: "cast-shaders",
@@ -1177,15 +1156,12 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const gatewayPort = Number.isInteger(config?.casting?.gatewayPort) ? config.casting.gatewayPort : 3002;
         return createCastService({
           compatibleMediaRoot,
-          segmentCacheRoot: castSegmentsRoot,
-          castWorkingRoot,
           gatewayPort,
           hasFfmpeg: async () => (await getTools()).ffmpeg,
           probeMedia: (filePath) => probeMediaFile(runProcess, filePath),
           loadEnhancementCapabilities: loadCastEnhancementCapabilities,
           prepareEnhancementShaderPaths,
           loadConfig: loadAppConfig,
-          onPlaybackActivity: (playing) => { reportPlaybackActivity(playing !== false); },
           onEnhancementActivityChange: (active) => {
             enhancementCastActive = active;
             if (active) mediaProcessingTaskManager.pauseForEnhancement();
@@ -1454,7 +1430,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   // 播放心跳：只有"真的在播放"才续期。刷片全库升级据此让路，避免一边看片一边被 2 路 ffmpeg 抢 CPU；
   // 窗口取 20 秒，覆盖一次上报间隔加网络抖动。
   //
-  // 心跳来源必须是**显式的播放状态**（进度写入带 `playing`、挂机心跳带 `playing`、服务器端投屏读电视状态），
+  // 心跳来源必须是**显式的播放状态**（进度写入带 `playing`、服务器端投屏读电视状态），
   // 不能见到一次进度写入就当成"在播放"：暂停、停止、离开播放器时都会补写一次进度，
   // 那些写入会把心跳续上，于是用户明明停了片，后台任务卡片还停在"正在播放，全库升级自动让路；停止播放后继续"。
   let lastPlaybackActivityAt = 0;
@@ -1578,17 +1554,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           cursor: url.searchParams.get("cursor"),
           limit: url.searchParams.get("limit"),
           seed: url.searchParams.get("seed"),
-          purpose: url.searchParams.get("purpose"),
           filter: url.searchParams.get("filter"),
         }));
-        return;
-      }
-
-      if (url.pathname === "/api/idle/heartbeat" && request.method === "POST") {
-        // 挂机页每 5 秒一次：`playing=0` 表示挂机已暂停/正在准备，退出挂机时也会补一次，
-        // 让全库升级立刻接上（没带参数按"在播放"处理，兼容旧客户端）。
-        reportPlaybackActivity(url.searchParams.get("playing") !== "0");
-        sendJson(response, 200, { ok: true });
         return;
       }
 

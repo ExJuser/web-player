@@ -6,9 +6,9 @@ export function readCastEnhancementCapabilities() {
 }
 
 /**
- * 能力探测的共享缓存：探测结果在服务端是进程内缓存的，但播放器投屏与挂机挂机投屏
- * 是两个控制器，各自挂载时都会请求一次。共用同一个 promise 只发一次请求，
- * 也让两处的开关拿到同一份结论（失败不缓存，下一次挂载重新探测）。
+ * 能力探测的共享缓存：探测结果在服务端是进程内缓存的，但投屏入口会在不同视图重复挂载，
+ * 各自挂载时都会请求一次。共用同一个 promise 只发一次请求，
+ * 也让各处的开关拿到同一份结论（失败不缓存，下一次挂载重新探测）。
  */
 let enhancementCapabilitiesPromise: Promise<CastEnhancementCapabilities> | null = null;
 

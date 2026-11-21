@@ -41,10 +41,6 @@ export type CastDevice = {
 };
 
 export type CastSession = {
-  /** `continuous` = 单流连播：电视只换一次 URI，换段发生在服务端拼好的流内部。 */
-  idle?: { index: number; round: number; elapsed: number; paused: boolean; failureCount: number; consecutiveFailures: number; completedKeys: string[]; failures: Array<{ title: string; reason: string; at: number }>; continuous?: boolean; waitingForNextBatch?: boolean; preparedSegments?: number; plannedSegments?: number; preparingSegmentSeconds?: number };
-  /** 连续流模式或回退原因的一句话说明，用于挂机界面显示"为什么这样投"。 */
-  continuousReason?: string;
   id: string;
   protocol: CastProtocol;
   state: CastSessionState;
@@ -68,16 +64,6 @@ export type CastSession = {
     speed?: number;
     /** FFmpeg 输出码率，单位 Mbps；不是链路可用带宽。 */
     bitrate?: number;
-    /** 挂机口径：最近一次增强切段的墙钟耗时（秒）。 */
-    segmentSeconds?: number;
-    /** 挂机口径：当前档下已切好的段数（分子）。 */
-    preparedSegments?: number;
-    /** 挂机口径：本会话登记的队列段数（含被排除的段，用于说明"可增强多少"）。 */
-    plannedSegments?: number;
-    /** 队列里因为色彩管线不安全（HDR/10-bit）被排除的段数。 */
-    ineligibleSegments?: number;
-    /** 挂机口径：可以进入增强流的段数（"已备 N/M"的分母，排除掉的段不算）。 */
-    eligibleSegments?: number;
     elapsedSeconds?: number;
     degradedReason?: string;
     attempts?: Array<{
@@ -122,8 +108,6 @@ export type CastEnhancementCapabilities = {
 };
 
 export type StartDlnaCastRequest = {
-  idleQueue?: Array<{ videoId: string; rootId: string; relativePath: string; title: string; startTime: number; endTime: number; duration: number; sourceChoice: "original" | "compatible" }>;
-  idleIndex?: number;
   protocol: "dlna";
   deviceId: string;
   videoId: string;

@@ -24,10 +24,6 @@ test("所有标签展示入口都收到隐藏清单", () => {
   assert.match(appSource, /hiddenTagKeys=\{hiddenVideoTagKeys\}/);
   // TagDialog 与刷片页各一处
   assert.equal(appSource.match(/hiddenTagKeys=\{hiddenVideoTagKeys\}/g)?.length, 2);
-  assert.match(
-    appSource,
-    /useIdleChannelController\(isIdleVisible && !castController\.isActive, showHomeView, shortcuts, hiddenVideoTagKeys\)/,
-  );
 });
 
 test("删除标签只写隐藏清单，不碰影片标签数据", () => {

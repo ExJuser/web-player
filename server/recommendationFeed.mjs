@@ -1284,13 +1284,12 @@ export function createRecommendationFeedService({
       onProgress?.({ percent: 99, message: `已识别 ${generated.length} 个高能片段，正在保存...` });
       return { videoId: video.id, duration, generated: generated.length, preserved: manual.length + adjustedAuto.length, highlights: nextHighlights };
     },
-    async getFeed({ cursor = 0, limit = 8, seed = "", purpose = "feed", filter = "all" }) {
+    async getFeed({ cursor = 0, limit = 8, seed = "", filter = "all" }) {
       const [config, scan, cache, store] = await Promise.all([
         loadConfig(), scanMediaRoots(), loadCache(), loadStoreSnapshot(),
       ]);
       const libraryVideos = scan.videos;
-      const idleUnavailable = purpose === "idle" ? unanalyzableVideoIds(scan) : null;
-      const feedFilter = purpose === "idle" || !["untouched", "partial", "favorites"].includes(filter) ? "all" : filter;
+      const feedFilter = ["untouched", "partial", "favorites"].includes(filter) ? filter : "all";
       const favoriteIds = new Set(store?.favorites ?? []);
       // 负反馈过滤：单片屏蔽（dismissed）与标签级屏蔽（recommendationDismissedTags，来自"不感兴趣：这类标签"）。
       const dismissedTags = new Set(
@@ -1318,14 +1317,9 @@ export function createRecommendationFeedService({
       // 探索路按会话 seed 洗牌后插入，洗牌在去重之前执行：vary 提供会话内随机性，diversify 最后保证相邻不同系列。
       const explore = recallExplore(eligibleVideos, seed);
       const ranked = diversify(varyRecommendationOrder(mergeExplore(sortedSnapshot.videos, explore), seed))
-        .filter((video) => !idleUnavailable?.has(video.id))
         .filter((video) => matchesRecommendationFeedFilter(video, store, favoriteIds, feedFilter));
       const start = Math.max(0, Math.floor(Number(cursor) || 0));
-      // 挂机只消费现有池，并覆盖额外的人工片段；刷片仍保持无限流语义。
-      const idle = purpose === "idle";
-      const idleRounds = idle ? ranked.reduce((max, video) => Math.max(max, Math.min(120, 5 + (store.videoHighlights?.[video.id]?.length || 0))), 5) : 5;
-      const totalCandidates = ranked.length * idleRounds;
-      const pageSize = ranked.length ? Math.min(clamp(Math.floor(Number(limit) || 8), 1, 20), idle ? Math.max(0, totalCandidates - start) : 20) : 0;
+      const pageSize = ranked.length ? Math.min(clamp(Math.floor(Number(limit) || 8), 1, 20), 20) : 0;
       const page = Array.from({ length: pageSize }, (_, index) => ({
         video: ranked[(start + index) % ranked.length],
         sequence: start + index,
@@ -1353,20 +1347,11 @@ export function createRecommendationFeedService({
         // 并避开最近播过的窗口——本会话刚播过的窗口时间戳最新，天然也在回避范围内，
         // 因此同一会话内不会重复同一段，跨会话也会持续往后轮转。
         const pool = resolveFeedPool({ video, segment, store });
-        if (idle) {
-          // 不改变刷片池；挂机同时接纳用户维护的高能片段窗口。
-          const manual = [...(store.videoHighlights?.[video.id] ?? [])];
-          const extra = manual.filter((item) => Number.isFinite(item.startTime) && Number.isFinite(item.endTime) && item.startTime >= 0 && item.endTime > item.startTime)
-            .map((item) => ({ startTime: item.startTime, endTime: item.endTime, source: item.source === "auto" ? "signals" : "manual", score: 1, reasons: ["已保存的高能片段"] }));
-          // resolveFeedPool 可能返回缓存数组，因此先复制，禁止写回片段池。
-          const unique = new Map([...pool, ...extra].map((item) => [`${item.startTime}:${item.endTime}`, item]));
-          segment = { ...segment, pool: [...unique.values()] };
-        }
-        const selectionPool = idle ? segment.pool : pool;
+        const selectionPool = pool;
         const chosen = choosePoolEntry(selectionPool, {
           rotation: stableNumber(`${seed}|${video.id}`),
           occurrence,
-          exposedEvents: idle ? [] : cache.feedback[video.id]?.segmentEvents ?? [],
+          exposedEvents: cache.feedback[video.id]?.segmentEvents ?? [],
           now,
         }) ?? segment;
         segment = { ...segment, ...chosen };
@@ -1412,15 +1397,14 @@ export function createRecommendationFeedService({
       // 当前页优先立刻排队。全库升级不在这里启动：那是一次几百部影片的长尾重算，
       // 必须由用户显式发起（startLibraryUpgrade），否则"打开刷片页"就等于把整机 CPU 占满。
       const unanalyzable = unanalyzableVideoIds(scan);
-      if (!idle) queueAnalysis(page
+      queueAnalysis(page
         .map((item) => item.video)
         .filter((video) => needsAnalysis(video, cache.segments[video.id], unanalyzable))
         .map((video) => ({ config, scan, store, video, feedback: cache.feedback[video.id] })));
       return {
         version: 1,
         items,
-        nextCursor: page.length && (!idle || start + page.length < totalCandidates) ? String(start + page.length) : null,
-        ...(idle ? { totalCandidates } : {}),
+        nextCursor: page.length ? String(start + page.length) : null,
         // 与 /api/recommendations/status 同一口径：暂停/让路/升级进度都要在刷片页头部看得到。
         analysis: await buildStatus(),
       };

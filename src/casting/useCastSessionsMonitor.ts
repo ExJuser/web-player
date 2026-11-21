@@ -5,8 +5,6 @@ import type { CastSession } from "./castTypes";
 
 type UseCastSessionsMonitorArgs = {
   enabled: boolean;
-  /** 断开成功后回调（例如让挂机界面立刻回到本机挂机，而不是等下一次轮询）。 */
-  onStopped?: (sessionId: string) => void;
 };
 
 type UseCastSessionsMonitorResult = {
@@ -36,11 +34,11 @@ function errorText(error: unknown) {
 /**
  * 轮询服务端的投屏会话清单。
  *
- * 挂机投屏是"服务端推进、电视播放"的长任务：网页关掉或异常中断后电视还在播，
+ * 投屏是"服务端推进、电视播放"的长任务：网页关掉或异常中断后电视还在播，
  * 只有服务端记得这条会话。没有这份清单，首页后台任务既看不到它、也没法手动断开，
  * 用户再投同一台电视就只会拿到 deviceBusy。
  */
-export function useCastSessionsMonitor({ enabled, onStopped }: UseCastSessionsMonitorArgs): UseCastSessionsMonitorResult {
+export function useCastSessionsMonitor({ enabled }: UseCastSessionsMonitorArgs): UseCastSessionsMonitorResult {
   const [sessions, setSessions] = useState<CastSession[]>([]);
   const [readError, setReadError] = useState("");
   const [stopError, setStopError] = useState("");
@@ -51,8 +49,6 @@ export function useCastSessionsMonitor({ enabled, onStopped }: UseCastSessionsMo
   const runIdRef = useRef(0);
   const failureCountRef = useRef(0);
   const refreshRef = useRef<() => Promise<void>>(() => Promise.resolve());
-  const onStoppedRef = useRef(onStopped);
-  onStoppedRef.current = onStopped;
 
   const clearScheduledWork = useCallback(() => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -130,7 +126,6 @@ export function useCastSessionsMonitor({ enabled, onStopped }: UseCastSessionsMo
       await stopCastSession(sessionId);
       sessionsRef.current = sessionsRef.current.filter((session) => session.id !== sessionId);
       setSessions(sessionsRef.current);
-      onStoppedRef.current?.(sessionId);
       return true;
     } catch (reason) {
       // 失败必须说出来并保留这一行：静默消失会让用户以为电视已经断开。

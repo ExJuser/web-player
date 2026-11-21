@@ -57,7 +57,7 @@ test("复制番号 / 演员名走提示条，不再吐在画面正中", () => {
 });
 
 test("片段边界调整的成功与失败走同一条通道", () => {
-  const block = sliceFrom("const adjustCurrentVideoHighlightRange", "// 挂机不渲染常驻音量滑块");
+  const block = sliceFrom("const adjustCurrentVideoHighlightRange", "// 服务端仍在进行的投屏会话清单");
   assert.doesNotMatch(block, /showPlayerOverlayFeedback/, "成功只在画面正中闪一下、失败才进提示条，口径不一致");
   assert.match(block, /已调整高能片段边界：\$\{formatTime\(range\.start\)\} - \$\{formatTime\(range\.end\)\}/);
 });

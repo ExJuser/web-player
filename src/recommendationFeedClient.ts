@@ -106,9 +106,9 @@ export function loadRecommendationFeed(cursor?: string | null, sessionSeed?: str
 }
 
 /**
- * 剔掉刷片/挂机条目里被标签管理软删除的标签。
+ * 剔掉刷片条目里被标签管理软删除的标签。
  * 标签来自服务端库里的原始数据，而隐藏清单只存在客户端偏好里，
- * 所以两个取流入口（刷片页、挂机队列）都走这一个函数，
+ * 所以取流入口都走这一个函数，
  * 否则同一个标签会在影片卡片上消失、却在刷片卡上又冒出来。
  */
 export function stripHiddenFeedTags(

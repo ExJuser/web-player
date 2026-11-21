@@ -18,10 +18,6 @@ import {
 
 import { fetchLocalJson as fetchJson } from "./localApiClient";
 import { CommandPalette } from "./CommandPalette";
-import { useIdleChannelController } from "./useIdleChannelController";
-import { buildIdleFilmMeta } from "./idleFilmMeta";
-import { originalEntryTime } from "./recommendationFeedWindow";
-import { lockLocalPlayback } from "./casting/castLocalPlayback";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { createAppCommands, type CommandRegistryContext } from "./commandRegistry";
 import type { CommandIntentContext } from "./commandTypes";
@@ -519,7 +515,6 @@ const loadActorDashboard = () => import("./ActorDashboardSection");
 const loadPhotoDashboard = () => import("./PhotoDashboardSection");
 const loadPhotoViewer = () => import("./PhotoViewerSection");
 const loadRecommendationFeed = () => import("./RecommendationFeedSection");
-const IdleChannelSection = lazy(() => import("./IdleChannelSection").then((module) => ({ default: module.IdleChannelSection })));
 const LibraryCleanupSection = lazy(() =>
   import("./LibraryCleanupSection").then((module) => ({ default: module.LibraryCleanupSection })));
 
@@ -2604,9 +2599,8 @@ export default function App() {
   const isPhotoAlbumViewVisible =
     (activeView === "photos" || activeView === "photoViewer") && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isThumbnailDashboardVisible = isHomeViewVisible || isExploreViewVisible || isLibraryViewVisible;
-  const isIdleVisible = activeView === "idle";
   const isCleanupViewVisible = activeView === "cleanup" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
-  const isNonPlayerViewVisible = isHomeViewVisible || isLibraryViewVisible || isExploreViewVisible || isRecommendationFeedVisible || isPhotoAlbumViewVisible || isIdleVisible || isCleanupViewVisible;
+  const isNonPlayerViewVisible = isHomeViewVisible || isLibraryViewVisible || isExploreViewVisible || isRecommendationFeedVisible || isPhotoAlbumViewVisible || isCleanupViewVisible;
   const firstPlayableHomeCard = playlistVideos[0] ? createHomeVideoCard(playlistVideos[0]) : null;
   const primaryHomeCard = createPrimaryHomeCard(primaryResumeCard, firstPlayableHomeCard);
   // 仅首页可见时统计：播放器/看图视图下每次进度保存都会触发 O(20k) 统计重算，属于纯浪费
@@ -4653,12 +4647,11 @@ export default function App() {
    * 画面可以留在画中画里跨视图继续播的影片 id。
    *
    * 回首页 / 片库 / 探索时要保持非空：用户得边看边粘磁力、找下一部。
-   * 隐私模式、挂机、投屏返回 null，由相应流程先收掉小窗。
+   * 隐私模式、投屏返回 null，由相应流程先收掉小窗。
    */
   const pictureInPictureVideoId = shouldKeepPictureInPictureInBackground({
     hasCurrentVideo: Boolean(currentVideo),
     isPrivacyMode,
-    isIdleVisible,
     isCasting: castController.isActive,
   })
     ? currentVideo?.id ?? null
@@ -5162,7 +5155,7 @@ export default function App() {
   /**
    * 按关键词发起一次搜索：记入搜索历史、回填搜索框，并把焦点交还给它。
    * 搜索历史标签、命令面板与 AI 意图（"搜索某某"）共用这一条；
-   * 当前视图里没有搜索框（刷片 / 看图 / 挂机 / 清理）时先回首页，
+   * 当前视图里没有搜索框（刷片 / 看图 / 清理）时先回首页，
    * 否则命令执行完界面上不会发生任何可见的事。
    */
   const startVideoSearch = useCallback((query: string) => {
@@ -7149,7 +7142,6 @@ export default function App() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      if (activeView === "idle") return;
       const activeShortcuts = playerPreferencesRef.current.shortcuts;
       const eventCode = shortcutCodeFromEvent(event);
       if (event.key === "Escape" && autoNextPrompt) {
@@ -7833,7 +7825,7 @@ export default function App() {
     if (!currentVideo) return [];
     return normalizeActorCopyNames(resolveVideoActorMetadata(currentVideo).names);
   }, [currentVideo, resolveVideoActorMetadata]);
-  // 顶栏中间的文案口径集中在 src/topBarFallbackText.ts：整页视图（清理、挂机…）必须留空，
+  // 顶栏中间的文案口径集中在 src/topBarFallbackText.ts：整页视图（清理、刷片…）必须留空，
   // 否则会把上一个播放影片的片名一直留在顶栏上。
   const currentVideoSummaryFallbackText = resolveTopBarFallbackText({
     isPrivacyMode,
@@ -8093,16 +8085,10 @@ export default function App() {
     }
   }, [currentVideo, formatTime, setMessage]);
 
-  // 挂机不渲染常驻音量滑块，靠画面滚轮与音量快捷键（跟随用户配置，默认 ↑/↓）调节。
-  const idleController = useIdleChannelController(isIdleVisible && !castController.isActive, showHomeView, shortcuts, hiddenVideoTagKeys);
-  // 服务端仍在进行的投屏会话清单：挂机投屏由服务端推进，网页异常中断后电视还在播，
+  // 服务端仍在进行的投屏会话清单：网页异常中断后电视还在播，
   // 只有这份清单能让首页后台任务把它显示出来并手动断开（否则同一台电视永远卡在 deviceBusy）。
   const castSessionsMonitor = useCastSessionsMonitor({
     enabled: Boolean(localConfig),
-    onStopped: (sessionId) => {
-      // 从后台任务里断开的正好是当前挂机投屏：立刻让挂机界面回到本机挂机，不要等下一次轮询报"会话不存在"。
-      if (idleController.session?.id === sessionId) void idleController.stopCast();
-    },
   });
   const detachedCastSessions = useMemo(
     () => castSessionsMonitor.sessions.filter((session) => session.id !== backgroundCastSession?.id),
@@ -8114,47 +8100,6 @@ export default function App() {
   );
   // 演员索引只为"标签里哪些其实是演员"服务：与演员视图 commonTags 同口径，避免同一个名字既算演员又算标签。
   const actorAliasIndex = useMemo(() => createActorAliasIndex(actorProfiles), [actorProfiles]);
-  // 挂机当前片段的影片元信息：评分/标签直接来自推荐流条目，演员用与播放器、搜索同一份解析。
-  const idleFilmMeta = useMemo(() => {
-    const item = idleController.current;
-    if (!item) return null;
-    const video = videos.find((entry) => entry.id === item.videoId) ?? null;
-    const actorMetadata = video ? resolveVideoActorMetadata(video) : { names: [], aliases: [] };
-    return buildIdleFilmMeta({
-      rating: item.rating,
-      tags: item.tags,
-      actorNames: actorMetadata.names,
-      actorAliasIndex,
-      actorTagDefinitions,
-    });
-  }, [actorAliasIndex, actorTagDefinitions, idleController.current, resolveVideoActorMetadata, videos]);
-  // 挂机里"回到影片"：退出频道（含停止投屏）后在播放器打开当前片段所属影片，
-  // 定位口径复用刷片"看原片"的 originalEntryTime——片段前 10 秒进，已经在片段里看了一会儿就往前 3 秒续上。
-  const openIdleCurrentVideo = () => {
-    const item = idleController.current;
-    if (!item || idleController.castBusy) return;
-    const startTime = originalEntryTime(item, true, idleController.currentTime);
-    void idleController.leave(() => openVideoFromRecommendation({
-      videoId: item.videoId,
-      title: item.title,
-      relativePath: item.relativePath,
-      mediaRootId: item.mediaRootId,
-      playbackUrl: item.playbackUrl,
-      thumbnailUrl: item.thumbnailUrl,
-      duration: item.duration,
-    }, startTime));
-  };
-  const showIdle = () => {
-    if (castController.isActive) { setMessage("请先停止当前影片投屏，再打开挂机频道。"); return; }
-    videoRef.current?.pause();
-    setIsCinemaMode(false);
-    navigateAppRoute({ kind: "idle" });
-  };
-  useEffect(() => {
-    if (!isIdleVisible) return;
-    pendingAutoPlayVideoIdRef.current = null;
-    if (videoRef.current) return lockLocalPlayback(videoRef.current);
-  }, [isIdleVisible]);
 
   // 非播放视图也带着 id：原生画中画与定制小窗一样，回首页后要继续播、后台任务行也要继续显示。
   const isNativePictureInPicture = usePictureInPictureState(videoRef, pictureInPictureVideoId);
@@ -8315,10 +8260,6 @@ export default function App() {
     goHome: showHomeView,
     goLibrary: showLibraryView,
     goRecommendationFeed: showRecommendationFeed,
-    goIdle: showIdle,
-    idle: idleController,
-    idleEntryDisabledReason: castController.isActive ? "请先停止当前影片投屏" : undefined,
-    openIdleCurrentVideo,
     removableMediaRoots: configuredMediaRoots,
     isLibraryScanning: isScanning,
     requestRemoveMediaRoot,
@@ -8562,7 +8503,6 @@ export default function App() {
     isCinemaMode,
     isPhotoImmersive,
     activeView,
-    isIdleVisible,
     isRecommendationFeedVisible,
     isNonPlayerViewVisible,
     isPlaylistCollapsed,
@@ -8644,7 +8584,6 @@ export default function App() {
             onShowExploreOverview: () => navigateExploreSection("overview"),
             onShowExploreActors: () => navigateExploreSection("actors"),
             onShowFeed: showRecommendationFeed,
-            onShowIdle: showIdle,
             onShowHome: showHomeView,
             onShowLibrary: showLibraryView,
             onShowPhotoAlbums: showPhotoAlbumsView,
@@ -8773,12 +8712,6 @@ export default function App() {
               } : null}
             />
           </section>
-        ) : null}
-
-        {isIdleVisible ? (
-          <LazyFeatureBoundary label="挂机频道">
-            {castController.isActive ? <section><p>请先停止当前影片投屏，再打开挂机频道。</p><button type="button" onClick={showHomeView}>返回首页</button></section> : <IdleChannelSection controller={idleController} filmMeta={idleFilmMeta} onOpenVideo={openIdleCurrentVideo} onUpgrade={() => { void idleController.leave(showRecommendationFeed); }} />}
-          </LazyFeatureBoundary>
         ) : null}
 
         {isCleanupViewVisible ? (

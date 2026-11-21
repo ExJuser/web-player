@@ -8,7 +8,7 @@ export type DocumentPictureInPictureOptions = Omit<
   "onClose" | "onReturnToPlayer"
 > & {
   /**
-   * 当前影片 id；为 null 表示这种视图不允许后台播放（隐私模式、挂机、投屏）。
+   * 当前影片 id；为 null 表示这种视图不允许后台播放（隐私模式、投屏）。
    * 回首页 / 片库 / 探索等非播放视图仍会带着 id：小窗要继续演，用户才能边看边找下一部。
    */
   activeVideoId: string | null;
@@ -276,7 +276,7 @@ export function useDocumentPictureInPicture(
     else controller.minimize();
   }, []);
 
-  // 隐私模式 / 挂机 / 开始投屏：这些视图不允许后台播放，必须收掉小窗。
+  // 隐私模式 / 开始投屏：这些视图不允许后台播放，必须收掉小窗。
   // 回首页、片库、探索不在此列：用户要边看边找下一部，小窗留在桌面上继续演。
   useEffect(() => {
     if (!isWindowOpen || options.activeVideoId) return;

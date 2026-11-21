@@ -13,45 +13,6 @@ test("paces casting above the media bitrate without saturating the LAN", () => {
   assert.equal(calculateCastPacingRate(1024 * 1024 * 1024, 10), 16 * 1024 * 1024);
 });
 
-test("re-opens the continuous stream when the device reconnects to the same URL", async () => {
-  // 很多电视会"先探一下再正式拉流"，或者缓冲中断后重连同一个 URL。
-  // 旧响应关闭时会把 ffmpeg 停掉，但 token 上缓存的流必须一起清掉，
-  // 否则第二次请求拿到的是一个已经死掉的响应 —— 电视看到空流，位置停在 0，
-  // 服务端只会记成"电视无法播放这一段的格式"。
-  const opened = [];
-  const gateway = createCastMediaGateway({ host: "127.0.0.1", port: 0 });
-  try {
-    const port = await gateway.start();
-    const token = gateway.registerStream({
-      contentType: "video/mp2t",
-      open: async ({ reconnected } = {}) => {
-        opened.push(reconnected === true);
-        const stream = new Readable({ read() {} });
-        stream.push(Buffer.alloc(1024, 0x47));
-        return { stream, stop: async () => { stream.push(null); } };
-      },
-    });
-    const url = `http://127.0.0.1:${port}${token.path}`;
-
-    const first = await fetch(url);
-    assert.equal(first.status, 200);
-    const reader = first.body.getReader();
-    await reader.read();
-    await reader.cancel();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    const second = await fetch(url);
-    assert.equal(second.status, 200);
-    const reader2 = second.body.getReader();
-    const chunk = await reader2.read();
-    await reader2.cancel();
-    assert.ok(chunk.value?.length, "重连必须重新起流，不能返回一个已经死掉的响应");
-    assert.deepEqual(opened, [false, true], "重连要告诉上层这是重连，好从当前片段接着播");
-  } finally {
-    await gateway.close();
-  }
-});
-
 test("serves and cleans up a transcoded casting stream", async () => {
   const inputs = [];
   let closed = 0;

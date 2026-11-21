@@ -896,7 +896,7 @@ test("a stopped playback report resumes the library-wide upgrade without waiting
   assert.equal(probedPaths.size, 0, "播放中全库升级先让路");
   assert.equal((await service.getStatus()).yieldReason, "playback");
 
-  // 客户端报"停止播放"（暂停、退出播放器、挂机暂停都会报）：必须立刻接着跑，
+  // 客户端报"停止播放"（暂停、退出播放器都会报）：必须立刻接着跑，
   // 不能干等 20 秒的让路重试——界面那行"停止播放后继续"就是靠这个立刻兑现。
   isPlaying = false;
   await service.handlePlaybackActivity(false);

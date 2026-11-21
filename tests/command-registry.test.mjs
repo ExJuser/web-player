@@ -76,7 +76,6 @@ function createHarness(overrides = {}) {
     goHome: record("goHome"),
     goLibrary: record("goLibrary"),
     goRecommendationFeed: record("goRecommendationFeed"),
-    openIdleCurrentVideo: record("openIdleCurrentVideo"),
     removableMediaRoots: [{ id: "root-a", label: "待整理", basename: "待整理", path: "D:/media" }],
     isLibraryScanning: false,
     requestRemoveMediaRoot: record("requestRemoveMediaRoot"),
@@ -202,78 +201,6 @@ const withVideo = {
   hasMediaProcessingTask: true,
   hasRatingEntry: true,
 };
-
-test("idle commands guard inactive, preparing, casting and empty states", () => {
-  let skips = 0;
-  const idle = { current: null, devices: [], phase: "preparing", castBusy: false, volume: 0.7, canSetVolume: true, skip: () => { skips++; } };
-  const off = createHarness({ idle });
-  assert.ok(findCommandById(createAppCommands(off.context), "idle.skip").disabledReason);
-  off.run("idle.skip");
-  assert.equal(skips, 0);
-  const preparing = createHarness({ ...withVideo, activeView: "idle", idle });
-  const commands = createAppCommands(preparing.context);
-  assert.equal(findCommandById(commands, "idle.togglePause").disabledReason, undefined);
-  assert.ok(findCommandById(commands, "idle.skip").disabledReason);
-  assert.match(findCommandById(commands, "player.togglePlay").disabledReason, /挂机/);
-  const playing = createHarness({ activeView: "idle", idle: { ...idle, phase: "ready", current: { id: "a" } } });
-  playing.run("idle.skip");
-  assert.equal(skips, 1);
-  const busy = createHarness({ activeView: "idle", idle: { ...idle, current: { id: "a" }, castBusy: true } });
-  busy.run("idle.skip");
-  assert.equal(skips, 1);
-
-  // "回到当前片段所属影片"共用同一套守卫：不在挂机 / 队列为空 / 正在控制电视时保留条目并给出原因。
-  assert.ok(findCommandById(createAppCommands(off.context), "idle.openVideo").disabledReason);
-  off.run("idle.openVideo");
-  assert.equal(off.calls.filter(([name]) => name === "openIdleCurrentVideo").length, 0);
-  playing.run("idle.openVideo");
-  assert.equal(playing.calls.filter(([name]) => name === "openIdleCurrentVideo").length, 1);
-  assert.ok(findCommandById(createAppCommands(busy.context), "idle.openVideo").disabledReason);
-  busy.run("idle.openVideo");
-  assert.equal(busy.calls.filter(([name]) => name === "openIdleCurrentVideo").length, 0, "正在控制电视时不应放行");
-});
-
-test("idle cast enhancement commands follow capability, queue and session state", () => {
-  const enhanceCalls = [];
-  const readyIdle = {
-    current: { id: "a" },
-    devices: [],
-    phase: "ready",
-    castBusy: false,
-    volume: 0.7,
-    canSetVolume: true,
-    skip: () => {},
-    enhancementMode: "off",
-    enhancementCapabilities: { available: true, profiles: { anime: { available: true }, general: { available: true } } },
-    setEnhancementMode: (mode) => enhanceCalls.push(mode),
-    stopCast: () => {},
-    discover: () => {},
-    startCast: () => {},
-  };
-  const active = createHarness({ ...withVideo, activeView: "idle", idle: readyIdle });
-  const commands = new Map(createAppCommands(active.context).map((command) => [command.id, command]));
-  assert.equal(commands.get("idle.cast.enhance.toggle").title, "挂机 · 开启实时画质增强");
-  assert.equal(commands.get("idle.cast.enhance.toggle").disabledReason, undefined);
-  active.run("idle.cast.enhance.toggle");
-  assert.deepEqual(enhanceCalls, ["auto"], "命令不可用时 run 由注册表兜底，可用时必须真的切换");
-  active.run("idle.cast.enhance.anime");
-  assert.deepEqual(enhanceCalls, ["auto", "anime"]);
-
-  // 本机没有对应档位 / 队列为空 / 不在挂机页 / 逐段回退：条目保留并给出原因。
-  const noAnime = new Map(createAppCommands(createHarness({
-    ...withVideo,
-    activeView: "idle",
-    idle: { ...readyIdle, enhancementCapabilities: { available: true, profiles: { anime: { available: false }, general: { available: true } } } },
-  }).context).map((command) => [command.id, command]));
-  assert.match(noAnime.get("idle.cast.enhance.anime").disabledReason, /不支持该画质增强档位/);
-  const offline = new Map(createAppCommands(createHarness({
-    ...withVideo,
-    activeView: "idle",
-    idle: { ...readyIdle, enhancementDisabledReason: "画质增强不可用：未检测到可用的 NVIDIA 硬件编码器" },
-  }).context).map((command) => [command.id, command]));
-  assert.match(offline.get("idle.cast.enhance.toggle").disabledReason, /NVIDIA/);
-  assert.ok(findCommandById(createAppCommands(createHarness({ idle: readyIdle }).context), "idle.cast.enhance.toggle").disabledReason);
-});
 
 test("registry exposes a large, unique, well-formed command set", () => {
   const { context } = createHarness(withVideo);
@@ -664,7 +591,7 @@ test("every removable media root gets its own command, disabled while scanning",
 
 test("每条失去界面掌控的投屏会话都有自己的断开命令", () => {
   const harness = createHarness({
-    detachedCastSessions: [{ id: "session-a", label: "挂机连播（客厅电视）" }],
+    detachedCastSessions: [{ id: "session-a", label: "投屏（客厅电视）" }],
   });
   const command = findCommandById(harness.commands, "cast.stop.session-a");
   assert.ok(command, "后台任务里的断开入口必须同时进动作总线");

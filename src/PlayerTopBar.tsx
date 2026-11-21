@@ -1,4 +1,4 @@
-import { ChartColumn, ChevronDown, Clapperboard, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, Radio, UserRound, Users } from "lucide-react";
+import { ChartColumn, ChevronDown, Clapperboard, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, UserRound, Users } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
@@ -50,7 +50,6 @@ export type PlayerTopBarNavigationProps = {
   onShowExploreOverview: () => void;
   onShowExploreActors: () => void;
   onShowFeed: () => void;
-  onShowIdle: () => void;
   onShowHome: () => void;
   onShowLibrary: () => void;
   onShowPhotoAlbums: () => void;
@@ -169,7 +168,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onShowExploreOverview,
     onShowExploreActors,
     onShowFeed,
-    onShowIdle,
     onShowHome,
     onShowLibrary,
     onShowPhotoAlbums,
@@ -198,7 +196,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     { id: "actors", label: "演员", icon: <Users size={17} />, available: canShowExplore, run: onShowExploreActors, preload: onPreloadActors },
     { id: "feed", label: "刷片", icon: <Clapperboard size={17} />, available: Boolean(videoCount), run: onShowFeed },
     { id: "photos", label: "看图", icon: <Images size={17} />, available: true, run: onShowPhotoAlbums, preload: onPreloadPhotoAlbums },
-    { id: "idle", label: "挂机", icon: <Radio size={17} />, available: true, run: onShowIdle },
   ];
   const availableModeItems = modeMenuItems.filter((item) => item.available);
 

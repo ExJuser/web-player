@@ -19,10 +19,10 @@ test("发现播放器视图显示当前影片路径，没有当前影片才用�
   assert.equal(resolveTopBarFallbackText({ ...base, currentVideoPath: null }), "已清理 3 个库外文件");
 });
 
-test("整页功能视图（库外文件清理、挂机…）不在顶栏残留上一个影片的片名", () => {
+test("整页功能视图（库外文件清理、刷片…）不在顶栏残留上一个影片的片名", () => {
   // 清理页：activeView === "cleanup" 且非隐私模式下 isNonPlayerViewVisible 为 true。
   assert.equal(resolveTopBarFallbackText({ ...base, isNonPlayerViewVisible: true }), "");
-  // 挂机视图：顶栏本来就 display:none，口径同样必须是空串。
+  // 整页视图即使没有当前影片，口径同样必须是空串。
   assert.equal(
     resolveTopBarFallbackText({ ...base, isNonPlayerViewVisible: true, currentVideoPath: "" }),
     "",

@@ -116,7 +116,7 @@ export function planApiRuntimeConfigDependencies({ projectRoot = "", configFileD
  * - 库外清理的删除协程正在跑：它删的是真文件，不可逆，绝不能半路被换掉。
  *   暂停态（`paused`）不算——那时它一个文件都不在删。
  *
- * 投屏不算阻塞（挂机会话可能连着几小时，阻塞等于 agent 的改动永远不生效），但会在 `notes`
+ * 投屏不算阻塞（投屏会话可能连着几小时，阻塞等于 agent 的改动永远不生效），但会在 `notes`
  * 里说清"这次热加载会断开电视"，让日志里有痕迹可查。
  */
 export function describeApiRuntimeBlockers({ mediaProcessingTasks = [], cleanupStatus = "idle", castSessions = 0 } = {}) {

@@ -20,7 +20,7 @@ export type BackgroundTasksCardProps = {
   castSession: CastSession | null;
   castTitle: string;
   /**
-   * 界面已不掌控、但服务端仍在进行的投屏会话（挂机投屏最常见：网页异常中断后电视还在播）。
+   * 界面已不掌控、但服务端仍在进行的投屏会话（网页异常中断后电视还在播）。
    * 没有这一行，用户就只剩 deviceBusy 报错，没法手动断开。
    */
   detachedCastSessions: CastSession[];

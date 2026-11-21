@@ -18,7 +18,7 @@ function parseFrameRate(value) {
 
 /**
  * ffprobe 的原始 JSON → 增强决策需要的视频参数。
- * 投屏链路（普通投屏与挂机连续流）共用这一份解析，避免两处口径漂移。
+ * 投屏链路共用这一份解析，避免两处口径漂移。
  */
 export function createVideoProbeFromFfprobe(rawProbe) {
   const video = rawProbe?.streams?.find((stream) => stream?.codec_type === "video");
@@ -52,9 +52,7 @@ export function createCastEnhancementPlan(input = {}) {
   const highFrameRate = finitePositive(input.fps, 0) > 40;
   const targetHeight = input.targetHeight === 1440 ? 1440 : highFrameRate ? 1440 : 2160;
   const targetWidth = targetHeight === 1440 ? 2560 : 3840;
-  // 连续流必须整条流共用一种编码与分辨率，"片源已经达到目标"不等于"可以混进增强流"，
-  // 所以挂机路径会用 allowAlreadyAtTarget 关掉这条拒绝，只保留色彩管线安全性检查。
-  if (!input.allowAlreadyAtTarget && (sourceWidth >= targetWidth || sourceHeight >= targetHeight)) {
+  if (sourceWidth >= targetWidth || sourceHeight >= targetHeight) {
     return { available: false, reason: "alreadyAtTarget" };
   }
 
@@ -77,8 +75,8 @@ export function escapeLibplaceboPath(filePath) {
 }
 
 /**
- * 只拼 `libplacebo` 那一截滤镜（含 hwupload/hwdownload）：普通投屏的转码流与挂机的
- * 连续流切段都用它，保证两条链路的放大/着色器参数只有一个来源。
+ * 只拼 `libplacebo` 那一截滤镜（含 hwupload/hwdownload）：投屏转码流与
+ * 切段都用它，保证放大/着色器参数只有一个来源。
  */
 export function createEnhancementLibplaceboFilter(enhance) {
   if (!enhance || enhance.available === false) throw new TypeError("Enhancement plan is required.");

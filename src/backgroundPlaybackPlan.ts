@@ -6,13 +6,11 @@
  *
  * 但"离开播放器"不等于"任何视图都允许后台播放"：
  * - 隐私模式要求画面消失；
- * - 挂机频道会锁住本机播放，画面交给频道控制；
  * - 投屏已经把画面交给电视，再留一个小窗只会两处出声。
  */
 export type BackgroundPictureInPictureContext = {
   hasCurrentVideo: boolean;
   isPrivacyMode: boolean;
-  isIdleVisible: boolean;
   isCasting: boolean;
 };
 
@@ -21,7 +19,6 @@ export function shouldKeepPictureInPictureInBackground(
 ): boolean {
   return input.hasCurrentVideo
     && !input.isPrivacyMode
-    && !input.isIdleVisible
     && !input.isCasting;
 }
 

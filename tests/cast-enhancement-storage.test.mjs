@@ -43,7 +43,7 @@ test("cast device enhancement profiles keep validated combinations and expire", 
   assert.equal(storageModule.readCastDeviceEnhancementProfile("tv-a", storage, 2_000 + 31 * 24 * 60 * 60 * 1000), null);
 });
 
-test("verified and failed enhancement observations use one shared口径 for both cast paths", () => {
+test("verified and failed enhancement observations share one recording口径", () => {
   const values = new Map();
   const storage = {
     getItem: (key) => values.get(key) ?? null,
@@ -59,20 +59,6 @@ test("verified and failed enhancement observations use one shared口径 for both
   assert.deepEqual(storageModule.readCastDeviceEnhancementProfile("tv-a", storage, 1_000), {
     checkedAt: 1_000,
     hevc2160: true,
-    transcodedMpegTs: true,
-    failureReasons: {},
-  });
-
-  // 挂机投屏：没有长跑转码流，用"本段耗时 + 已就绪段数"作为跑通的证据。
-  storageModule.recordCastEnhancementObservation({
-    id: "s2",
-    protocol: "dlna",
-    deviceId: "tv-b",
-    enhance: { active: true, requestedMode: "general", encoder: "hevc", targetHeight: 1440, segmentSeconds: 12, preparedSegments: 3 },
-  }, storage, 1_000);
-  assert.deepEqual(storageModule.readCastDeviceEnhancementProfile("tv-b", storage, 1_000), {
-    checkedAt: 1_000,
-    hevc1440: true,
     transcodedMpegTs: true,
     failureReasons: {},
   });
@@ -107,13 +93,13 @@ test("verified and failed enhancement observations use one shared口径 for both
 test("观测签名只在真正变化时改变：轮询不该每次都重写设备画像", () => {
   const dlna = {
     id: "s1", protocol: "dlna", deviceId: "tv-a",
-    enhance: { active: true, requestedMode: "auto", encoder: "hevc", targetHeight: 2160, preparedSegments: 3 },
+    enhance: { active: true, requestedMode: "auto", encoder: "hevc", targetHeight: 2160 },
   };
   // 同一个会话每 1.5s 就是一份新快照：数字在动，但观测签名必须稳定。
   const first = storageModule.castEnhancementObservationKey(dlna);
-  assert.equal(storageModule.castEnhancementObservationKey({ ...dlna, enhance: { ...dlna.enhance, preparedSegments: 9, elapsedSeconds: 300 } }), first);
-  // 但"第一次拿到真实数字"必须换签名：否则这一档跑通了这条观测永远写不进设备画像。
-  assert.notEqual(storageModule.castEnhancementObservationKey({ ...dlna, enhance: { ...dlna.enhance, segmentSeconds: 12 } }), first);
+  assert.equal(storageModule.castEnhancementObservationKey({ ...dlna, enhance: { ...dlna.enhance, elapsedSeconds: 300 } }), first);
+  // 但"第一次拿到实时 speed"必须换签名：否则这一档跑通了这条观测永远写不进设备画像。
+  assert.notEqual(storageModule.castEnhancementObservationKey({ ...dlna, enhance: { ...dlna.enhance, speed: 1.8 } }), first);
   assert.notEqual(storageModule.castEnhancementObservationKey({ ...dlna, enhance: { ...dlna.enhance, active: false, attempts: [{ encoder: "hevc", targetHeight: 2160, reason: "deviceRejected" }] } }), first);
   assert.equal(storageModule.castEnhancementObservationKey({ id: "native:1", protocol: "native", deviceId: null, enhance: dlna.enhance }), "");
   assert.equal(storageModule.castEnhancementObservationKey({ ...dlna, enhance: { active: false, requestedMode: "off" } }), "");

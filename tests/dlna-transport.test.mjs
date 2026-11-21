@@ -31,7 +31,7 @@ test("sends the continuous stream duration to the renderer in SOAP metadata", as
   const transport = createDlnaTransport({ avTransport: { controlUrl: "http://tv/control", serviceType: "AVTransport" } }, {
     fetch: async (_url, options) => { body = options.body; return new Response(""); },
   });
-  await transport.setMedia({ title: "挂机", url: "http://server/stream.ts", contentType: "video/mp2t", durationSeconds: 3661 });
+  await transport.setMedia({ title: "影片", url: "http://server/stream.ts", contentType: "video/mp2t", durationSeconds: 3661 });
   assert.match(body, /duration=&quot;01:01:01&quot;/);
   for (const durationSeconds of [undefined, 0, -1, Infinity, NaN]) {
     assert.doesNotMatch(createDidlLite({ durationSeconds }), / duration=/);

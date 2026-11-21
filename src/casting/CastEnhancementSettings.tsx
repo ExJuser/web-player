@@ -19,17 +19,14 @@ type CastEnhancementSettingsProps = {
   protocolNote?: string;
   /** 首次投屏提示：能力可用且用户还没做过选择时显示。 */
   showPrompt?: boolean;
-  /** 挂机口径：切档会从当前位置重开电视流，需要提前说清。 */
-  idle?: boolean;
   onPromptAccept: () => void;
   onPromptDismiss: () => void;
   onChange: (mode: CastEnhancementMode) => void;
 };
 
 /**
- * 投屏画质增强的设置区：播放器投屏与挂机投屏**共用同一份实现**，
- * 因为它们读写的是同一份用户偏好与同一份服务端能力，分成两套一定会漂移。
- * 挂机只多一行"切档会从当前位置重开电视流"的提示。
+ * 投屏画质增强的设置区：读写的是同一份用户偏好与同一份服务端能力，
+ * 分成两套一定会漂移。
  */
 export function CastEnhancementSettings({
   capabilities,
@@ -41,7 +38,6 @@ export function CastEnhancementSettings({
   session = null,
   protocolNote,
   showPrompt = false,
-  idle = false,
   onPromptAccept,
   onPromptDismiss,
   onChange,
@@ -65,7 +61,7 @@ export function CastEnhancementSettings({
         </div>
       ) : null}
 
-      <section className="cast-enhancement-settings" aria-label={idle ? "挂机投屏画质增强" : "投屏画质增强"}>
+      <section className="cast-enhancement-settings" aria-label="投屏画质增强">
         <div className="cast-enhancement-heading">
           <span><Sparkles size={17} aria-hidden="true" /><strong>实时画质增强</strong></span>
           <button
@@ -94,7 +90,6 @@ export function CastEnhancementSettings({
         {session ? <small className="cast-enhancement-metrics">{formatCastEnhancementStatus(session.enhance)}</small> : null}
         <small>{protocolNote ?? describeCastEnhancementCapability(capabilities)}</small>
         {disabledReason && !protocolNote ? <small>{disabledReason}</small> : null}
-        {idle ? <small>切换档位会按新档重切当前片段，电视会从当前位置重新起流。</small> : null}
         {session?.enhance?.active ? <small>码率是编码器的实际输出，不代表 Wi-Fi 可用带宽。</small> : null}
         {enabled ? <small>增强流使用首音轨并转为 AAC 双声道；外挂字幕不会进入投屏流。</small> : null}
       </section>

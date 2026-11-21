@@ -26,34 +26,15 @@ const base = {
   lastUpdatedAt: 1_000,
 };
 
-test("挂机投屏行说明段/轮与异常，而不是给一条会误导的进度条", () => {
-  const row = describeCastSessionRow({
-    ...base,
-    title: "挂机片段",
-    idle: { index: 3, round: 2, elapsed: 12, paused: true, failureCount: 2, consecutiveFailures: 1, completedKeys: [], failures: [], continuous: true },
-  }, formatTime);
-  assert.equal(row.title, "挂机片段");
-  assert.equal(row.kindLabel, "挂机投屏（单流连播）");
-  assert.equal(row.statusText, "正在投屏");
-  assert.match(row.meta, /客厅电视/);
-  assert.match(row.meta, /第 4 段 · 第 2 轮/);
-  assert.match(row.meta, /挂机已暂停/);
-  assert.match(row.meta, /连续 1 段异常/);
-  assert.match(row.meta, /片段异常 2 次/);
-  assert.equal(row.percent, null, "挂机是服务端推进的长任务，进度条只会误导");
-});
-
 test("后台任务行要带出增强状态：网页异常中断后这是唯一的入口", () => {
   const enhancing = describeCastSessionRow({
     ...base,
-    idle: { index: 0, round: 1, elapsed: 0, paused: false, failureCount: 0, consecutiveFailures: 0, completedKeys: [], failures: [], continuous: true },
-    enhance: { active: true, requestedMode: "auto", targetHeight: 2160, preparedSegments: 4, plannedSegments: 9, eligibleSegments: 8, segmentSeconds: 12 },
+    enhance: { active: true, requestedMode: "auto", targetHeight: 2160 },
   }, formatTime);
-  assert.match(enhancing.meta, /增强中 · 4K · 已备 4\/8 段/);
+  assert.match(enhancing.meta, /增强中 · 4K/);
 
   const degraded = describeCastSessionRow({
     ...base,
-    idle: { index: 0, round: 1, elapsed: 0, paused: false, failureCount: 0, consecutiveFailures: 0, completedKeys: [], failures: [], continuous: true },
     enhance: { active: false, requestedMode: "auto", degradedReason: "hdrUnsupported" },
   }, formatTime);
   assert.match(degraded.meta, /已降级为原画/);
@@ -83,5 +64,4 @@ test("会话状态文案覆盖全部断线口径", () => {
 
 test("断开命令标题带设备名，避免两台电视同名影片分不清", () => {
   assert.equal(detachedCastCommandLabel({ ...base, title: "电影" }), "电影（客厅电视）");
-  assert.equal(detachedCastCommandLabel({ ...base, title: "", idle: { index: 0, round: 1 } }), "挂机连播（客厅电视）");
 });

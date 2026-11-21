@@ -507,7 +507,7 @@ export function useCastController({
     const observationKey = castEnhancementObservationKey(session);
     if (!observationKey || observationKey === recordedEnhancementObservationRef.current) return;
     recordedEnhancementObservationRef.current = observationKey;
-    // 设备画像的写入口径由 castEnhancementStorage 统一持有，挂机投屏用的是同一份实现。
+    // 设备画像的写入口径由 castEnhancementStorage 统一持有。
     recordCastEnhancementObservation(session);
   }, [session]);
 

@@ -15,7 +15,6 @@ const pipHookSource = fs.readFileSync(new URL("../src/useDocumentPictureInPictur
 const base = {
   hasCurrentVideo: true,
   isPrivacyMode: false,
-  isIdleVisible: false,
   isCasting: false,
 };
 
@@ -27,7 +26,6 @@ test("会卸载画面或不允许出声的视图不让小窗留在后台", () =>
   for (const override of [
     { hasCurrentVideo: false },
     { isPrivacyMode: true },
-    { isIdleVisible: true },
     { isCasting: true },
   ]) {
     assert.equal(

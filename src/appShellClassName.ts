@@ -18,7 +18,6 @@ export type AppShellClassInput = {
   isCinemaMode: boolean;
   isPhotoImmersive: boolean;
   activeView: ActiveView;
-  isIdleVisible: boolean;
   isRecommendationFeedVisible: boolean;
   isNonPlayerViewVisible: boolean;
   isPlaylistCollapsed: boolean;
@@ -38,7 +37,6 @@ export const appShellClassRules: Array<{ className: string; when: (input: AppShe
   { className: "cinema-mode", when: (input) => input.isCinemaMode },
   { className: "photo-immersive", when: (input) => input.isPhotoImmersive },
   { className: "photo-viewer-view", when: (input) => input.activeView === "photoViewer" },
-  { className: "idle-view", when: (input) => input.isIdleVisible },
   { className: "feed-view", when: (input) => input.isRecommendationFeedVisible },
   { className: "home-view", when: (input) => input.isNonPlayerViewVisible },
   { className: "library-view", when: (input) => input.activeView === "library" },
