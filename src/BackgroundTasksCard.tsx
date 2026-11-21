@@ -1,4 +1,4 @@
-import { AlertTriangle, Cast, Gauge, Pause, PictureInPicture2, Play, Sparkles } from "lucide-react";
+import { AlertTriangle, Cast, Gauge, Pause, PictureInPicture2, Play } from "lucide-react";
 import { useId, useState } from "react";
 import { describePictureInPictureTaskRow, type PictureInPictureTaskInfo } from "./backgroundPictureInPictureTask";
 import { countBackgroundTasks } from "./backgroundTasksSummary";
@@ -14,7 +14,6 @@ import { describeDownloadFailure, describeDownloadLibraryMatch, describeDownload
 import type { MediaScanProgress } from "./mediaRootScanCache";
 import { formatFileSize, formatRelativeTime, formatTime } from "./playerFormatUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
-import type { RecommendationAnalysisState } from "./recommendationFeedClient";
 
 export type BackgroundTasksCardProps = {
   castSession: CastSession | null;
@@ -42,7 +41,6 @@ export type BackgroundTasksCardProps = {
    * 大库一轮几十分钟，没有这个出口用户只能等到整轮跑完（审计文档 D-3）。
    */
   onCancelMediaScan: () => void;
-  recommendationAnalysis: RecommendationAnalysisState | null;
   /** 正在浏览器画中画小窗里播放的影片；没有小窗时为 null（那一行也就不存在）。 */
   pictureInPicture: PictureInPictureTaskInfo | null;
   /**
@@ -95,13 +93,6 @@ export type BackgroundTasksCardProps = {
   onCancelCompatibleMediaTask: () => void;
   onRetryCompatibleMediaTask: () => void;
   onDismissCompatibleMediaTask: () => void;
-  onOpenRecommendationAnalysis: () => void;
-  onRetryRecommendationAnalysis: () => void;
-  /** 显式发起全库片段升级（打开刷片页只分析当前页）。 */
-  onStartRecommendationUpgrade: () => void;
-  /** 暂停/继续片段分析，按当前状态切换。 */
-  onToggleRecommendationAnalysisPause: () => void;
-  onCancelRecommendationAnalysis: () => void;
   mediaRoots: LocalMediaRoot[];
   downloads: MediaDownloadItem[];
   downloadMonitorStatus: "idle" | "loading" | "ready" | "unavailable" | "error";
@@ -180,7 +171,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     compatibleMediaTask,
     mediaScan,
     onCancelMediaScan,
-    recommendationAnalysis,
     pictureInPicture,
     libraryCleanup,
     playbackRuntime,
@@ -201,11 +191,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onCancelCompatibleMediaTask,
     onRetryCompatibleMediaTask,
     onDismissCompatibleMediaTask,
-    onOpenRecommendationAnalysis,
-    onRetryRecommendationAnalysis,
-    onStartRecommendationUpgrade,
-    onToggleRecommendationAnalysisPause,
-    onCancelRecommendationAnalysis,
     onOpenCleanup,
     onPauseCleanup,
     onResumeCleanup,
@@ -299,7 +284,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     status: string;
     meta: string;
     percent: number | null;
-    taskType: "processing" | "compatible" | "recommendation" | "cleanup" | "thumbnail" | "scan" | "metadataScrape" | null;
+    taskType: "processing" | "compatible" | "cleanup" | "thumbnail" | "scan" | "metadataScrape" | null;
     /** 「库里已经有这部片」的提示行；只有下载行会带它。 */
     libraryMatchText?: string;
   }> = sortedDownloads.map((item) => {
@@ -344,51 +329,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
       meta: libraryCleanup.meta,
       percent: libraryCleanup.percent,
       taskType: "cleanup",
-    });
-  }
-  if (recommendationAnalysis) {
-    const activeCount = recommendationAnalysis.active.length;
-    const waitingCount = Math.max(0, recommendationAnalysis.queued - activeCount);
-    const outdated = recommendationAnalysis.outdated ?? 0;
-    const failed = recommendationAnalysis.failed ?? 0;
-    const unavailable = recommendationAnalysis.unavailable ?? 0;
-    const paused = Boolean(recommendationAnalysis.paused);
-    const yieldReason = recommendationAnalysis.yieldReason ?? "";
-    // 全库升级是一条长尾（几百部），只报"N 部等待"看不出整体进度，把 done/total 一起说清。
-    const upgradeProgress = recommendationAnalysis.upgrade
-      ? `全库升级 ${recommendationAnalysis.upgrade.done}/${recommendationAnalysis.upgrade.total}`
-      : "";
-    // 让路只说"原因"，不说"暂停"：用户没点过暂停，但 CPU 确实闲着，界面必须讲清楚是谁在占。
-    const statusText = paused
-      ? "已暂停"
-      : recommendationAnalysis.analyzing
-        ? "深度分析中"
-        : yieldReason
-          ? "让路中"
-          : recommendationAnalysis.queued
-            ? "等待分析"
-            : "待升级";
-    rows.unshift({
-      id: "recommendation-analysis", title: "刷片推荐深度分析", kind: "刷片推荐",
-      state: recommendationAnalysis.analyzing ? "downloading" : paused ? "paused" : "queued",
-      status: statusText,
-      meta: [
-        paused
-          ? `${upgradeProgress ? `${upgradeProgress} · ` : ""}已暂停 · ${waitingCount} 部等待 · 点"继续分析"接着跑`
-          : yieldReason === "cast-enhancement"
-            ? "投屏画质增强进行中，全库升级自动让路；关闭增强后继续"
-            : yieldReason === "playback"
-              ? "正在播放，全库升级自动让路；停止播放后继续"
-              : yieldReason === "other-task"
-                ? "其他后台任务进行中，分析自动让路"
-                : recommendationAnalysis.analyzing
-                  ? `${upgradeProgress ? `${upgradeProgress} · ` : ""}正在提取画面、声音与字幕信号 · ${activeCount} 部并行处理 · ${waitingCount} 部等待`
-                  : `${waitingCount} 部影片等待处理`,
-        !recommendationAnalysis.upgrade && outdated ? `${outdated} 部还没拿到片段池，可升级全库片段` : "",
-        failed ? `${failed} 部失败待重试` : "",
-        unavailable ? `${unavailable} 部所在目录未绑定本机路径，无法分析` : "",
-      ].filter(Boolean).join(" · "),
-      percent: null, taskType: "recommendation",
     });
   }
   const thumbnailRow = thumbnailQueue ? describeThumbnailQueueRow(thumbnailQueue) : null;
@@ -565,12 +505,10 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
             />
           ) : null}
           {visibleRows.map((row) => (
-            <div className={`media-download-row is-${row.state}${row.taskType === "recommendation" ? " media-recommendation-row" : ""}`} key={row.id} role="group" aria-label={`${row.kind}，${row.title}，${row.status}`}>
+            <div className={`media-download-row is-${row.state}`} key={row.id} role="group" aria-label={`${row.kind}，${row.title}，${row.status}`}>
               <div className="media-download-title-line">
                 <strong className="media-download-title">{row.title}</strong>
-                {row.taskType === "recommendation" ? (
-                  <span className="media-recommendation-status"><Sparkles size={12} aria-hidden="true" />{row.status}</span>
-                ) : row.state === "queued" ? (
+                {row.state === "queued" ? (
                   // 排队中的行不打百分比：它还没开始跑，一个 0% 会被读成"卡住了"。
                   <span className="media-download-queued-badge">排队中</span>
                 ) : row.percent === null ? null : <span className="media-download-percent">{row.percent}%</span>}
@@ -583,21 +521,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                   <AlertTriangle size={12} aria-hidden="true" />
                   <span>{row.libraryMatchText}</span>
                 </p>
-              ) : null}
-              {row.taskType === "recommendation" && recommendationAnalysis ? (
-                <div className="media-recommendation-detail">
-                  {recommendationAnalysis.active.length ? (
-                    <div className="media-recommendation-current" title={recommendationAnalysis.active.map((item) => item.title).join("、")}>
-                      <span>当前 · 已运行 {formatAnalysisElapsed(Math.min(...recommendationAnalysis.active.map((item) => item.startedAt)))}</span>
-                      <strong>{recommendationAnalysis.active.map((item) => item.title).join("、")}</strong>
-                    </div>
-                  ) : null}
-                  <div className="media-recommendation-stats" aria-label={`已完成 ${recommendationAnalysis.analyzed} 部，待升级 ${recommendationAnalysis.outdated} 部，处理中 ${recommendationAnalysis.active.length} 部，待处理 ${Math.max(0, recommendationAnalysis.queued - recommendationAnalysis.active.length)} 部${recommendationAnalysis.unavailable ? `，${recommendationAnalysis.unavailable} 部所在目录无法分析` : ""}`}>
-                    <span><strong>{recommendationAnalysis.analyzed}</strong> 已完成</span>
-                    <span><strong>{recommendationAnalysis.outdated}</strong> 待升级</span>
-                    <span><strong>{recommendationAnalysis.active.length}</strong> 处理中</span>
-                  </div>
-                </div>
               ) : null}
               {row.percent === null ? null : (
                 <div className="media-download-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percent} aria-label={`${row.kind}进度`}>
@@ -683,27 +606,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                     <button className="secondary-button" type="button" onClick={onResumeCleanup}>继续</button>
                   ) : null}
                   <button className="secondary-button" type="button" onClick={onCancelCleanup}>取消剩余</button>
-                </div>
-              ) : null}
-              {row.taskType === "recommendation" && recommendationAnalysis ? (
-                <div className="dialog-actions media-download-actions">
-                  {recommendationAnalysis.failed ? (
-                    <button className="secondary-button" type="button" onClick={onRetryRecommendationAnalysis}>重试失败项</button>
-                  ) : null}
-                  {recommendationAnalysis.paused || recommendationAnalysis.analyzing || recommendationAnalysis.queued ? (
-                    <button className="secondary-button" type="button" onClick={onToggleRecommendationAnalysisPause}>
-                      {recommendationAnalysis.paused ? "继续分析" : "暂停分析"}
-                    </button>
-                  ) : null}
-                  {recommendationAnalysis.analyzing || recommendationAnalysis.queued || recommendationAnalysis.upgrade ? (
-                    <button className="secondary-button" type="button" onClick={onCancelRecommendationAnalysis}>取消分析</button>
-                  ) : null}
-                  {!recommendationAnalysis.upgrade && !recommendationAnalysis.paused && !recommendationAnalysis.analyzing && !recommendationAnalysis.queued && recommendationAnalysis.outdated > 0 ? (
-                    <button className="secondary-button" type="button" onClick={onStartRecommendationUpgrade}>
-                      升级全库片段（{recommendationAnalysis.outdated} 部）
-                    </button>
-                  ) : null}
-                  <button className="secondary-button" type="button" onClick={onOpenRecommendationAnalysis}>进入刷片</button>
                 </div>
               ) : null}
             </div>

@@ -283,7 +283,7 @@ export function LibraryCleanupPreview({ item, zoomRequest, absolutePath, onCopyP
         </div>
       </div>
       <p className="library-cleanup-preview-footnote">
-        {isDirectory ? "只会删除仍为空的文件夹，不会递归删除其中内容。" : "预览不会写播放进度、不进播放队列、也不写刷片曝光。"}
+        {isDirectory ? "只会删除仍为空的文件夹，不会递归删除其中内容。" : "预览不会写播放进度、不进播放队列。"}
       </p>
 
       {/* 放大预览：右侧一列再宽也有限，整屏浮层里按原比例显示，图片能看细节、视频能正常播放。 */}

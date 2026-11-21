@@ -33,12 +33,12 @@ test("publishes push and replace navigation once and exposes it immediately", ()
   let notifications = 0;
   const unsubscribe = store.subscribe(() => notifications += 1);
 
-  store.navigate({ kind: "feed" });
+  store.navigate({ kind: "library" });
   assert.equal(notifications, 1);
-  assert.deepEqual(store.getCurrentRoute(), { kind: "feed" });
+  assert.deepEqual(store.getCurrentRoute(), { kind: "library" });
   assert.equal(browser.historyCalls.push.length, 1);
 
-  store.navigate({ kind: "feed" });
+  store.navigate({ kind: "library" });
   assert.equal(notifications, 1);
   assert.equal(browser.historyCalls.push.length, 1);
 
@@ -54,7 +54,7 @@ test("deduplicates popstate and hashchange for the same hash", () => {
   let notifications = 0;
   const unsubscribe = store.subscribe(() => notifications += 1);
 
-  browser.location.hash = "#/feed";
+  browser.location.hash = "#/library";
   browser.emit("popstate");
   browser.emit("hashchange");
   assert.equal(notifications, 1);
@@ -63,7 +63,7 @@ test("deduplicates popstate and hashchange for the same hash", () => {
   browser.emit("hashchange");
   assert.equal(notifications, 2);
 
-  browser.location.hash = "#/feed";
+  browser.location.hash = "#/library";
   browser.emit("popstate");
   assert.equal(notifications, 3);
   unsubscribe();

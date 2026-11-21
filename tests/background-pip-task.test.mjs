@@ -138,7 +138,6 @@ function presence(overrides = {}) {
     tasks: [],
     compatibleMediaTask: null,
     mediaScan: null,
-    recommendationAnalysis: null,
     pictureInPicture: null,
     downloads: [],
     downloadMonitorStatus: "ready",
@@ -156,9 +155,8 @@ test("background task count is the same number the three consumers show", () => 
     detachedCastSessions: [{ id: "cast-b" }, { id: "cast-c" }],
     downloads: [{ id: "download-a" }],
     mediaScan: { percent: 10 },
-    recommendationAnalysis: { analyzing: true },
     compatibleMediaTask: { videoName: "兼容版" },
-  })), 8);
+  })), 7);
   // 队列里每一行都算一行：在跑的一个 + 排队的两个 = 3，入口数字必须与卡片行数一致。
   assert.equal(countBackgroundTasks(presence({
     tasks: [{ id: "task-running" }, { id: "task-queued-a" }, { id: "task-queued-b" }],

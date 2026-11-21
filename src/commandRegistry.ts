@@ -124,22 +124,10 @@ export type CommandRegistryContext = {
   goHome: () => void;
   /** 打开片库：以作品封面浏览全部影片。 */
   goLibrary: () => void;
-  goRecommendationFeed: () => void;
   /** 可移除的媒体库，用来为每个库注册一条移除命令。 */
   removableMediaRoots: Array<{ id: string; label: string; basename: string; path: string; source?: "browser" | "local"; localPath?: string }>;
   isLibraryScanning: boolean;
   requestRemoveMediaRoot: (root: { id: string; label: string; basename: string; path: string; source?: "browser" | "local"; localPath?: string }) => void;
-  /** 重新排队刷片分析失败项。没有失败项时命令保留但给出禁用原因。 */
-  retryRecommendationAnalysis: () => void;
-  failedRecommendationAnalysisCount: number;
-  /** 显式发起全库片段升级（进入刷片页只分析当前页，全库重算必须由用户点一下）。 */
-  startRecommendationUpgrade: () => void;
-  /** 媒体库里还需要分析的影片数：为 0 时升级命令保留但给出禁用原因。 */
-  recommendationUpgradeCount: number;
-  /** 暂停/继续刷片片段分析，标题与禁用原因都跟随当前状态。 */
-  toggleRecommendationAnalysisPause: () => void;
-  isRecommendationAnalysisPaused: boolean;
-  hasRecommendationAnalysisWork: boolean;
   goExplore: () => void;
   goExploreSection: (section: ExploreSection) => void;
   goPhotos: () => void;
@@ -331,37 +319,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
 
   // —— 导航 ——
   add({ id: "view.home", title: "返回首页", group: "导航", keywords: ["home", "shouye"], run: () => context.goHome() });
-  add({ id: "view.feed", title: "打开刷片模式", group: "导航", keywords: ["feed", "shuapian", "recommend"], run: () => context.goRecommendationFeed() });
-  add({
-    id: "feed.retry-failed-analysis",
-    title: "刷片 · 重试分析失败项",
-    group: "导航",
-    keywords: ["retry", "chongshi", "shuapian", "analysis"],
-    disabledReason: context.failedRecommendationAnalysisCount > 0
-      ? undefined
-      : "当前没有分析失败的影片",
-    run: () => context.retryRecommendationAnalysis(),
-  });
-  add({
-    id: "feed.upgrade-library",
-    title: "刷片 · 升级全库片段",
-    group: "导航",
-    keywords: ["upgrade", "shengji", "shuapian", "analysis"],
-    disabledReason: context.recommendationUpgradeCount > 0
-      ? undefined
-      : "当前媒体库没有需要升级的影片",
-    run: () => context.startRecommendationUpgrade(),
-  });
-  add({
-    id: "feed.toggle-analysis",
-    title: context.isRecommendationAnalysisPaused ? "刷片 · 继续片段分析" : "刷片 · 暂停片段分析",
-    group: "导航",
-    keywords: ["pause", "resume", "zanting", "jixu", "shuapian", "analysis"],
-    disabledReason: context.hasRecommendationAnalysisWork
-      ? undefined
-      : "当前没有正在进行的片段分析",
-    run: () => context.toggleRecommendationAnalysisPause(),
-  });
   add({ id: "view.library", title: "打开片库", group: "导航", keywords: ["library", "pianku", "browse", "films"], run: () => context.goLibrary() });
   add({ id: "view.explore", title: "打开探索视图", group: "导航", keywords: ["explore", "tansuo"], run: () => context.goExplore() });
   add({ id: "view.explore.overview", title: "打开概览视图", group: "导航", keywords: ["overview", "gailan"], run: () => context.goExploreSection("overview") });

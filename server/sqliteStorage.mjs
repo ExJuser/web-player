@@ -16,6 +16,7 @@ import { readJsonFile } from "./jsonFiles.mjs";
 //
 // 10：已移除的"弹幕"功能留下的两张旧表由启动迁移丢弃（见 dropObsoleteFeatureTables）。
 // 11：已移除的"重复视频检测"功能留下的 duplicate_detections 同样在启动时丢弃。
+// 12：已移除的推荐流留下的 recommendation_segments / recommendation_feedback 同样在启动时丢弃。
 export const schemaVersion = SCHEMA_VERSION;
 export const playerStoreVersion = PLAYER_DATA_STORE_VERSION;
 export const photoAlbumStoreVersion = PHOTO_ALBUM_STORE_VERSION;
@@ -321,22 +322,6 @@ export const databaseCacheGroupDefinitions = [
     clearable: true,
     note: "播放前对文件做的兼容性探测结果：清除后按需重新探测。",
   },
-  {
-    id: "db-recommendation-segments",
-    label: "刷片片段池",
-    tables: ["recommendation_segments"],
-    updatedAtColumn: "updated_at",
-    clearable: true,
-    note: "每部影片的推荐片段池：清除后需在刷片页重新分析全库片段。",
-  },
-  {
-    id: "db-recommendation-feedback",
-    label: "刷片曝光与反馈",
-    tables: ["recommendation_feedback"],
-    updatedAtColumn: "updated_at",
-    clearable: false,
-    note: "刷片曝光记录与喜欢/跳过反馈：推荐流的会话依据，不清除。",
-  },
 ];
 
 // 看图扫描缓存存的是数据库里的三张表，但清空必须走 clearPhotoAlbumScanCache()（级联删除），
@@ -376,7 +361,6 @@ export class LocalDataSqliteStore {
     `);
     this.createSchema();
     await this.importLegacyJsonOnce();
-    await this.importLegacyRecommendationsOnce();
     this.db.exec("PRAGMA optimize;");
   }
 
@@ -761,18 +745,6 @@ export class LocalDataSqliteStore {
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (root_id, relative_path)
       );
-
-      CREATE TABLE IF NOT EXISTS recommendation_segments (
-        video_id TEXT PRIMARY KEY,
-        segment_json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS recommendation_feedback (
-        video_id TEXT PRIMARY KEY,
-        feedback_json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
     `);
     this.migrateLegacyPhotoAlbumScanCache();
     this.dropObsoleteFeatureTables();
@@ -815,7 +787,7 @@ export class LocalDataSqliteStore {
    * "本地缓存状态"里的分组行数虚高、也让人以为功能还在，所以启动时直接丢掉（有表才删）。
    */
   dropObsoleteFeatureTables() {
-    const obsoleteTables = ["video_version_group_members", "video_version_groups", "video_edit_segments", "danmaku_selections", "danmaku_preferences", "duplicate_detections"];
+    const obsoleteTables = ["video_version_group_members", "video_version_groups", "video_edit_segments", "danmaku_selections", "danmaku_preferences", "duplicate_detections", "recommendation_segments", "recommendation_feedback"];
     const existing = obsoleteTables.filter((table) => this.hasTable(table));
     if (!existing.length) return;
     this.transaction(() => {
@@ -891,26 +863,6 @@ export class LocalDataSqliteStore {
       if (indexStore) this.setMeta("legacy_index_json", stringifyJson(indexStore));
       this.setMeta("legacy_json_imported_at", String(now()));
     });
-  }
-
-  async importLegacyRecommendationsOnce() {
-    if (this.getMeta("legacy_recommendations_imported_at")) return;
-    const legacy = await readJsonFile(path.join(this.dataRoot, "recommendations.json"), null);
-    this.transaction(() => {
-      const saveSegment = this.db.prepare("INSERT OR IGNORE INTO recommendation_segments (video_id, segment_json, updated_at) VALUES (?, ?, ?)");
-      const saveFeedback = this.db.prepare("INSERT OR IGNORE INTO recommendation_feedback (video_id, feedback_json, updated_at) VALUES (?, ?, ?)");
-      const importedAt = now();
-      for (const [videoId, segment] of Object.entries(asObject(legacy?.segments))) {
-        saveSegment.run(videoId, stringifyJson(segment), Number(segment?.analyzedAt) || importedAt);
-      }
-      for (const [videoId, feedback] of Object.entries(asObject(legacy?.feedback))) {
-        saveFeedback.run(videoId, stringifyJson(feedback), Number(feedback?.updatedAt) || importedAt);
-      }
-      this.setMeta("legacy_recommendations_imported_at", String(importedAt));
-    });
-    // 导入完成后这份旧 JSON 不再被读取：留在数据根目录只会被算进"其他本地数据"，
-    // 让用户以为自己有一份清不掉的缓存。删掉它（失败也不影响导入结果）。
-    if (legacy) await unlink(path.join(this.dataRoot, "recommendations.json")).catch(() => undefined);
   }
 
   saveMetadataSync(libraryId, metadata) {
@@ -2631,38 +2583,6 @@ export class LocalDataSqliteStore {
         .prepare("DELETE FROM media_probe_cache WHERE root_id = ? AND relative_path = ?")
         .run(rootId, relativePath).changes;
     });
-  }
-
-  loadRecommendationCache() {
-    const segments = {};
-    const feedback = {};
-    for (const row of allRows(this.db.prepare("SELECT video_id, segment_json FROM recommendation_segments"))) {
-      segments[row.video_id] = parseJson(row.segment_json, {});
-    }
-    for (const row of allRows(this.db.prepare("SELECT video_id, feedback_json FROM recommendation_feedback"))) {
-      feedback[row.video_id] = parseJson(row.feedback_json, {});
-    }
-    return { segments, feedback };
-  }
-
-  saveRecommendationSegment(videoId, segment) {
-    this.db
-      .prepare(`
-        INSERT INTO recommendation_segments (video_id, segment_json, updated_at)
-        VALUES (?, ?, ?)
-        ON CONFLICT(video_id) DO UPDATE SET segment_json = excluded.segment_json, updated_at = excluded.updated_at
-      `)
-      .run(videoId, stringifyJson(segment), Number(segment?.analyzedAt) || now());
-  }
-
-  saveRecommendationFeedback(videoId, feedback) {
-    this.db
-      .prepare(`
-        INSERT INTO recommendation_feedback (video_id, feedback_json, updated_at)
-        VALUES (?, ?, ?)
-        ON CONFLICT(video_id) DO UPDATE SET feedback_json = excluded.feedback_json, updated_at = excluded.updated_at
-      `)
-      .run(videoId, stringifyJson(feedback), Number(feedback?.updatedAt) || now());
   }
 
   clearCacheEntriesByKinds(kinds) {

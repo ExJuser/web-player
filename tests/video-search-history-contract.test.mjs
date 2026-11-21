@@ -72,7 +72,7 @@ test("app records a keyword only when a search actually leads somewhere", () => 
   assert.match(searchBody, /rememberVideoSearchQuery\(trimmed\)/);
   assert.match(searchBody, /updateVideoSearchQuery\(trimmed\)/);
   assert.match(searchBody, /setVideoSearchFocusToken\(\(token\) => token \+ 1\)/);
-  // 刷片 / 看图 / 清理里没有搜索框：命令跑完必须有可见结果，否则先回首页。
+  // 看图 / 清理里没有搜索框：命令跑完必须有可见结果，否则先回首页。
   assert.match(searchBody, /if \(!isHomeViewVisible && isNonPlayerViewVisible\) showHomeView\(\);/);
 });
 

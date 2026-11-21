@@ -45,7 +45,7 @@ test("the code-point variant keeps the feed's own口径 for astral characters", 
   // BMP 之内两者一致。
   assert.equal(fnv1aNumberOverCodePoints("abc"), fnv1aNumber("abc"));
   assert.equal(fnv1aNumberOverCodePoints("影片-01.mkv"), fnv1aNumber("影片-01.mkv"));
-  // BMP 之外（代理对）刻意不同：合并成一份会静默改变刷片流的排序/轮换，所以差异被测试锁住。
+  // BMP 之外（代理对）刻意不同：合并成一份会静默改变排序/分组，所以差异被测试锁住。
   assert.notEqual(fnv1aNumberOverCodePoints("🎬"), fnv1aNumber("🎬"));
   assert.equal(fnv1aNumberOverCodePoints("🎬"), fnv1aNumber("\ud83c"));
 });

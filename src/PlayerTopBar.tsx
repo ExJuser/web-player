@@ -1,4 +1,4 @@
-import { ChartColumn, ChevronDown, Clapperboard, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, UserRound, Users } from "lucide-react";
+import { ChartColumn, ChevronDown, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, UserRound, Users } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
@@ -49,7 +49,6 @@ export type PlayerTopBarSearchProps = {
 export type PlayerTopBarNavigationProps = {
   onShowExploreOverview: () => void;
   onShowExploreActors: () => void;
-  onShowFeed: () => void;
   onShowHome: () => void;
   onShowLibrary: () => void;
   onShowPhotoAlbums: () => void;
@@ -62,7 +61,6 @@ export type PlayerTopBarInfoProps = {
   metadataRows: readonly VideoMetadataRow[];
   summaryFallbackText: string;
   playabilityMessage: string;
-  recommendationFeedTitle: string;
 };
 
 type PlayerTopBarProps = {
@@ -167,7 +165,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const {
     onShowExploreOverview,
     onShowExploreActors,
-    onShowFeed,
     onShowHome,
     onShowLibrary,
     onShowPhotoAlbums,
@@ -175,7 +172,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onPreloadPhotoAlbums,
   } = navigation;
   // 同上：顶栏信息的四项解构回原名。
-  const { metadataRows, summaryFallbackText, playabilityMessage, recommendationFeedTitle } = info;
+  const { metadataRows, summaryFallbackText, playabilityMessage } = info;
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
@@ -194,7 +191,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     // 各自直接进模式菜单，点开就是对应的页面，不需要先在页内再切一次。
     { id: "overview", label: "概览", icon: <ChartColumn size={17} />, available: canShowExplore, run: onShowExploreOverview },
     { id: "actors", label: "演员", icon: <Users size={17} />, available: canShowExplore, run: onShowExploreActors, preload: onPreloadActors },
-    { id: "feed", label: "刷片", icon: <Clapperboard size={17} />, available: Boolean(videoCount), run: onShowFeed },
     { id: "photos", label: "看图", icon: <Images size={17} />, available: true, run: onShowPhotoAlbums, preload: onPreloadPhotoAlbums },
   ];
   const availableModeItems = modeMenuItems.filter((item) => item.available);
@@ -389,8 +385,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             onSelectSearchHistory={onSelectVideoSearchHistory}
             onThumbnailError={onThumbnailError}
           />
-        ) : recommendationFeedTitle ? (
-          <p className="current-video-title" title={recommendationFeedTitle}>{recommendationFeedTitle}</p>
         ) : summaryFallbackText ? (
           <p className="current-video-title">{summaryFallbackText}</p>
         ) : null}

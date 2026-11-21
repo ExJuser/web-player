@@ -28,8 +28,8 @@ async function createStore() {
 test("database cache groups report row counts from the real tables", async () => {
   const { root, store } = await createStore();
   try {
-    store.saveRecommendationSegment("v1", { analyzedAt: 1700000000000, segments: [] });
-    store.saveRecommendationSegment("v2", { analyzedAt: 1700000001000, segments: [] });
+    store.saveMediaProbeCache("root-1", "a.mp4", { size: 10, lastModified: 1000 }, { playable: true });
+    store.saveMediaProbeCache("root-1", "b.mp4", { size: 20, lastModified: 2000 }, { playable: false });
     store.replaceProgressField("global", {
       v1: { currentTime: 12, duration: 60, completed: false, updatedAt: 1700000002000 },
     });
@@ -40,13 +40,14 @@ test("database cache groups report row counts from the real tables", async () =>
     assert.equal(byId.get("db-playback").updatedAt, 1700000002000);
     assert.equal(byId.get("db-player-settings").entries, 0);
     assert.equal(byId.get("db-timeline-markers").entries, 0);
-    assert.equal(byId.get("db-recommendation-segments").entries, 2);
-    assert.equal(byId.get("db-recommendation-segments").updatedAt, 1700000001000);
+    assert.equal(byId.get("db-media-probe").entries, 2);
     assert.equal(byId.get("db-media-scan-runs").entries, 1);
     assert.equal(byId.get("db-media-scan-runs").updatedAt, 1700000003000);
+    // 已移除的刷片推荐缓存分组不应再出现。
+    assert.equal(byId.has("db-recommendation-segments"), false);
+    assert.equal(byId.has("db-recommendation-feedback"), false);
     // 没写过的表也要报成 0，而不是消失。
-    assert.equal(byId.get("db-media-probe").entries, 0);
-    assert.equal(byId.get("db-media-probe").updatedAt, null);
+    assert.equal(byId.get("db-media-probe").entries > 0, true);
 
     // 分组定义必须说清"这是什么"和"能不能清"，否则界面只能给一串数字。
     for (const group of databaseCacheGroupDefinitions) {
@@ -58,6 +59,7 @@ test("database cache groups report row counts from the real tables", async () =>
       assert.ok(groupedTables.has(table), `${table} 未加入本地缓存状态分组`);
     }
     assert.equal(groupedTables.has("video_edit_segments"), false, "已移除的剪辑片段表不应再出现在缓存分组");
+    assert.equal(groupedTables.has("recommendation_segments"), false, "已移除的推荐片段表不应再出现在缓存分组");
   } finally {
     store.close();
     await rm(root, { recursive: true, force: true });
@@ -67,24 +69,24 @@ test("database cache groups report row counts from the real tables", async () =>
 test("clearDatabaseCacheGroup deletes one group and refuses read-only groups", async () => {
   const { root, store } = await createStore();
   try {
-    store.saveRecommendationSegment("v1", { analyzedAt: 1700000000000, segments: [] });
-    store.saveRecommendationSegment("v2", { analyzedAt: 1700000001000, segments: [] });
+    store.saveMediaProbeCache("root-1", "a.mp4", { size: 10, lastModified: 1000 }, { playable: true });
+    store.saveMediaProbeCache("root-1", "b.mp4", { size: 20, lastModified: 2000 }, { playable: false });
     store.replaceProgressField("global", {
       v1: { currentTime: 12, duration: 60, completed: false, updatedAt: 1700000002000 },
     });
 
-    store.clearDatabaseCacheGroup("db-recommendation-segments");
+    store.clearDatabaseCacheGroup("db-media-probe");
     const afterClear = new Map(store.createDatabaseCacheGroupStats().map((group) => [group.id, group]));
-    assert.equal(afterClear.get("db-recommendation-segments").entries, 0);
+    assert.equal(afterClear.get("db-media-probe").entries, 0);
     assert.equal(afterClear.get("db-playback").entries, 1, "清除一个分组不能牵连其它分组");
 
     assert.throws(() => store.clearDatabaseCacheGroup("db-playback"), /read-only/);
     assert.throws(() => store.clearDatabaseCacheGroup("db-does-not-exist"), /Unknown/);
 
     // 清完分组后数据库仍然可用：别的数据照常读写。
-    store.saveRecommendationSegment("v3", { analyzedAt: 1700000004000, segments: [] });
+    store.saveMediaProbeCache("root-1", "c.mp4", { size: 30, lastModified: 3000 }, { playable: true });
     assert.equal(
-      store.createDatabaseCacheGroupStats().find((group) => group.id === "db-recommendation-segments").entries,
+      store.createDatabaseCacheGroupStats().find((group) => group.id === "db-media-probe").entries,
       1,
     );
   } finally {

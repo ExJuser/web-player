@@ -24,7 +24,7 @@ type UpdateProgressOptions = {
   completed?: boolean;
   /**
    * 这次写入时是否真的在播放（服务端就用它当播放心跳，见 `savePlayerProgress`）。
-   * 暂停、播完、离开播放器时补写的进度必须显式报 `false`，否则刷片全库升级会一直以为用户在播放。
+   * 暂停、播完、离开播放器时补写的进度必须显式报 `false`，否则后台分析会一直以为用户在播放。
    * 不传表示与播放无关，不改动心跳。
    */
   playing?: boolean;

@@ -38,13 +38,6 @@ export const styleModules = [
     hardcodedColorPolicy: "deny",
   },
   {
-    id: "recommendation-feed",
-    file: "src/styles/features/recommendation-feed.css",
-    owns: [".recommendation-feed"],
-    allowsForeign: [],
-    hardcodedColorPolicy: "deny",
-  },
-  {
     id: "library-browser",
     file: "src/styles/features/library-browser.css",
     owns: [
@@ -83,7 +76,6 @@ export const styleContract = {
     "./features/timeline-workbench.css",
     "./features/document-pip.css",
     "./features/library-cleanup.css",
-    "./features/recommendation-feed.css",
     "./features/library-browser.css",
   ],
   tokenFile: "src/styles/foundations/tokens.css",

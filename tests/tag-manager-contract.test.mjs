@@ -22,8 +22,8 @@ test("影片标签统一按隐藏清单过滤后再合并系统标签", () => {
 
 test("所有标签展示入口都收到隐藏清单", () => {
   assert.match(appSource, /hiddenTagKeys=\{hiddenVideoTagKeys\}/);
-  // TagDialog 与刷片页各一处
-  assert.equal(appSource.match(/hiddenTagKeys=\{hiddenVideoTagKeys\}/g)?.length, 2);
+  // 只有 TagDialog 一处展示标签并接收隐藏清单
+  assert.equal(appSource.match(/hiddenTagKeys=\{hiddenVideoTagKeys\}/g)?.length, 1);
 });
 
 test("删除标签只写隐藏清单，不碰影片标签数据", () => {

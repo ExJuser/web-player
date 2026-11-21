@@ -127,15 +127,6 @@ import { createLibraryPlaybackSegments } from "./playbackSegmentUtils";
 import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import { hasUnfinishedMediaProcessingTasks, isActiveMediaProcessingTask, isQueuedMediaProcessingTask, mergeMediaProcessingTaskState } from "./mediaProcessingTaskClient";
 import {
-  controlRecommendationAnalysis as controlRecommendationAnalysisApi,
-  loadRecommendationFeedStatus,
-  restoreRecommendationBlock,
-  retryRecommendationFailures,
-  type RecommendationAnalysisAction,
-  type RecommendationAnalysisState,
-  type RecommendationOpenVideo,
-} from "./recommendationFeedClient";
-import {
   buildSpecialModeInsights,
   type SpecialInsightTab,
   type SpecialModeVideoInsight,
@@ -514,7 +505,6 @@ import {
 const loadActorDashboard = () => import("./ActorDashboardSection");
 const loadPhotoDashboard = () => import("./PhotoDashboardSection");
 const loadPhotoViewer = () => import("./PhotoViewerSection");
-const loadRecommendationFeed = () => import("./RecommendationFeedSection");
 const LibraryCleanupSection = lazy(() =>
   import("./LibraryCleanupSection").then((module) => ({ default: module.LibraryCleanupSection })));
 
@@ -524,8 +514,6 @@ const PhotoDashboardSection = lazy(() =>
   loadPhotoDashboard().then((module) => ({ default: module.PhotoDashboardSection })));
 const PhotoViewerSection = lazy(() =>
   loadPhotoViewer().then((module) => ({ default: module.PhotoViewerSection })));
-const RecommendationFeedSection = lazy(() =>
-  loadRecommendationFeed().then((module) => ({ default: module.RecommendationFeedSection })));
 
 // 侧边列表宽度的口径统一在 playerLayout.ts（自适应分配与手动拖拽共用一份）。
 
@@ -581,7 +569,7 @@ function isServerPhotoImage(image: PhotoAlbumImage) {
 /**
  * 元素此刻是不是真的在播放。
  *
- * 进度落库同时充当服务端"正在播放"的心跳（刷片全库升级据此让路），所以这个判断必须严格：
+ * 进度落库同时充当服务端"正在播放"的心跳（后台分析任务据此让路），所以这个判断必须严格：
  * 暂停、播完、还没开始播都不算，否则用户停了片，后台任务卡片还停在"正在播放，全库升级自动让路"。
  */
 function isVideoElementPlaying(element: HTMLVideoElement | null | undefined) {
@@ -733,7 +721,6 @@ export default function App() {
   const didHoldSpeedStartPlaybackRef = useRef(false);
   const wasHoldSpeedPlaybackPausedRef = useRef(false);
   const startFromBeginningVideoIdRef = useRef<string | null>(null);
-  const recommendationSeekRef = useRef<{ videoId: string; time: number } | null>(null);
   const autoSubtitleSelectionVideoIdRef = useRef<string | null>(null);
   const lastSubtitleSelectionVideoIdRef = useRef<string | null>(null);
   const selectedSubtitleIdRef = useRef("off");
@@ -754,26 +741,6 @@ export default function App() {
     appRoute.kind === "explore" ? appRoute : { kind: "explore", section: "overview" },
   );
   const [hasInitialMediaLoadSettled, setHasInitialMediaLoadSettled] = useState(false);
-  const [hasOpenedRecommendationFeed, setHasOpenedRecommendationFeed] = useState(appRoute.kind === "feed");
-  const [recommendationFeedTitle, setRecommendationFeedTitle] = useState("");
-  const [recommendationAnalysis, setRecommendationAnalysis] = useState<RecommendationAnalysisState | null>(null);
-  const isRecommendationAnalysisActive = Boolean(recommendationAnalysis?.analyzing || recommendationAnalysis?.queued);
-  /**
-   * 后台任务卡片里那一行只在"有活儿或曾经开过刷片"时出现：
-   * 分析进行中/已暂停/有失败项要有地方控制，用户看过刷片后也要能看到"还有 N 部可以升级"的入口，
-   * 但从不看刷片的用户不该被一行常驻的"待升级"打扰。
-   */
-  const showRecommendationAnalysis = Boolean(recommendationAnalysis) && (
-    isRecommendationAnalysisActive
-    // 暂停但已经没有任何待处理项时不要再挂着一行"已暂停 0 部等待"：那行只有"继续分析"可点，
-    // 点了也没事可做，用户没法把它清掉。刷片页头部仍会显示暂停态，需要恢复时从那里点。
-    || (Boolean(recommendationAnalysis?.paused) && Boolean(recommendationAnalysis?.queued || recommendationAnalysis?.upgrade))
-    || Boolean(recommendationAnalysis?.failed)
-    || (hasOpenedRecommendationFeed && Boolean(recommendationAnalysis?.outdated))
-  );
-  const updateRecommendationAnalysis = useCallback((state: RecommendationAnalysisState) => {
-    setRecommendationAnalysis(state);
-  }, []);
 
   useEffect(() => {
     if (!shouldStartLegacyThumbnailMigration()) return;
@@ -923,10 +890,6 @@ export default function App() {
   }, [appRoute]);
 
   useEffect(() => {
-    if (appRoute.kind === "feed") setHasOpenedRecommendationFeed(true);
-  }, [appRoute.kind]);
-
-  useEffect(() => {
     if (appRoute.kind !== "photoViewer") setIsPhotoImmersive(false);
   }, [appRoute.kind]);
 
@@ -1015,7 +978,7 @@ export default function App() {
   const [videoSearchPage, setVideoSearchPage] = useState(1);
   // 搜索历史的"关键词回填 + 聚焦输入框"：命令面板与历史标签都走这条。
   // 这是一个**待处理请求**（非 0 即有请求），由搜索框聚焦后回报归零：
-  // 首页浮层只在聚焦时才展开结果，而"从刷片页回首页再搜"时搜索框是请求之后才挂载的，
+  // 首页浮层只在聚焦时才展开结果，而"从其他视图回首页再搜"时搜索框是请求之后才挂载的，
   // 用递增计数会让它在挂载时错过、用布尔量又会让之后无关的重挂载抢焦点。
   const [videoSearchFocusToken, setVideoSearchFocusToken] = useState(0);
   const {
@@ -1141,78 +1104,6 @@ export default function App() {
    * 多条或读不到剪贴板时用弹窗选择/手动粘贴。
    */
   const thunderLink = useThunderLinkController({ setMessage, isPrivacyMode });
-  /**
-   * "不感兴趣：这类标签"写的是全局黑名单：误点一次就会让一批影片从推荐流里静默消失。
-   * 这里保留当前被屏蔽的标签，既给就地"撤销"，也在刷片页提供集中管理入口。
-   */
-  const [blockedRecommendationTags, setBlockedRecommendationTags] = useState<string[]>([]);
-  const restoreBlockedTags = useCallback((tags: string[]) => {
-    const clean = Array.from(new Set(tags.filter(Boolean)));
-    if (!clean.length) return;
-    void restoreRecommendationBlock({ tags: clean })
-      .then(() => {
-        setBlockedRecommendationTags((current) => current.filter((tag) => !clean.includes(tag)));
-        setMessage(`已恢复 ${clean.length} 个标签，带这些标签的影片会重新进入推荐流。`);
-      })
-      .catch((error) => setMessage(error instanceof Error ? error.message : "恢复屏蔽标签失败。", "error"));
-  }, [setMessage]);
-  const handleTagsDismissed = useCallback((tags: string[]) => {
-    const clean = Array.from(new Set(tags.filter(Boolean)));
-    if (!clean.length) return;
-    setBlockedRecommendationTags((current) => Array.from(new Set([...current, ...clean])));
-    // 误点是最常见的场景：提示条上直接给一次撤销，不必去找管理入口。
-    notify(
-      `已屏蔽这些标签：${clean.slice(0, 3).join("、")}${clean.length > 3 ? " 等" : ""}，带它们的影片不再进入推荐。`,
-      "warning",
-      { label: "撤销", run: () => restoreBlockedTags(clean) },
-    );
-  }, [notify, restoreBlockedTags]);
-
-  /** 手动重试分析失败的影片（否则只能等 1 小时退避，且失败状态在队列跑完后会消失）。 */
-  const retryRecommendationAnalysis = useCallback(() => {
-    void retryRecommendationFailures()
-      .then(async (result) => {
-        setMessage(
-          result.cleared ? `已重新排队 ${result.cleared} 部影片的片段分析。` : "没有需要重试的影片。",
-          result.cleared ? "info" : "warning",
-        );
-        setRecommendationAnalysis(await loadRecommendationFeedStatus());
-      })
-      .catch((error) => {
-        setMessage(error instanceof Error ? error.message : "重试失败项失败。", "error");
-      });
-  }, [setMessage]);
-
-  /** 刷片分析的显式控制：全库升级 / 暂停 / 继续 / 取消。 */
-  const controlRecommendationAnalysis = useCallback((action: RecommendationAnalysisAction) => {
-    void controlRecommendationAnalysisApi(action)
-      .then((status) => setRecommendationAnalysis(status))
-      .catch((error) => {
-        setMessage(error instanceof Error ? error.message : "刷片分析操作失败。", "error");
-      });
-  }, [setMessage]);
-  const toggleRecommendationAnalysisPause = useCallback(() => {
-    controlRecommendationAnalysis(recommendationAnalysis?.paused ? "resume" : "pause");
-  }, [controlRecommendationAnalysis, recommendationAnalysis?.paused]);
-  const startRecommendationUpgrade = useCallback(() => {
-    controlRecommendationAnalysis("upgrade");
-  }, [controlRecommendationAnalysis]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const syncStatus = () => loadRecommendationFeedStatus()
-      .then((status) => {
-        if (!cancelled) setRecommendationAnalysis(status);
-      })
-      .catch(() => undefined);
-    void syncStatus();
-    if (!isRecommendationAnalysisActive) return () => { cancelled = true; };
-    const intervalId = window.setInterval(syncStatus, 3_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-    };
-  }, [isRecommendationAnalysisActive]);
 
   /**
    * 看图阅读页看不到图集列表工具栏的状态行，而阅读页又不允许浮层遮挡图片，
@@ -2591,7 +2482,6 @@ export default function App() {
     () => summarizeExploreUsage(readExploreUsageStore(), Date.now(), 7),
     [exploreUsageRevision, isExploreViewVisible, specialHomeSection],
   );
-  const isRecommendationFeedVisible = activeView === "feed" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const shouldLoadWatchActivity = isExploreViewVisible
     && specialHomeSection === "overview";
   const shouldLoadSpecialInsights = isExploreViewVisible
@@ -2600,7 +2490,7 @@ export default function App() {
     (activeView === "photos" || activeView === "photoViewer") && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isThumbnailDashboardVisible = isHomeViewVisible || isExploreViewVisible || isLibraryViewVisible;
   const isCleanupViewVisible = activeView === "cleanup" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
-  const isNonPlayerViewVisible = isHomeViewVisible || isLibraryViewVisible || isExploreViewVisible || isRecommendationFeedVisible || isPhotoAlbumViewVisible || isCleanupViewVisible;
+  const isNonPlayerViewVisible = isHomeViewVisible || isLibraryViewVisible || isExploreViewVisible || isPhotoAlbumViewVisible || isCleanupViewVisible;
   const firstPlayableHomeCard = playlistVideos[0] ? createHomeVideoCard(playlistVideos[0]) : null;
   const primaryHomeCard = createPrimaryHomeCard(primaryResumeCard, firstPlayableHomeCard);
   // 仅首页可见时统计：播放器/看图视图下每次进度保存都会触发 O(20k) 统计重算，属于纯浪费
@@ -5049,35 +4939,6 @@ export default function App() {
   const showExploreRewatchList = useCallback(() => setExploreActionListMode("rewatch"), []);
   const closeExploreActionList = useCallback(() => setExploreActionListMode(null), []);
 
-  /**
-   * 从刷片推荐流打开原片。推荐流由服务端实时扫描全部已配置媒体根生成，
-   * 而前端本地媒体库可能只包含浏览器授权/缓存加载的部分视频（例如仅通过
-   * 浏览器添加了部分目录，或本地缓存早于文件变动）。目标影片缺失时，先用
-   * 推荐流数据补一个可播放条目，保证"看原片"能直接打开，而不是静默无反应。
-   */
-  const openVideoFromRecommendation = useCallback((video: RecommendationOpenVideo, time: number) => {
-    const videoId = video.videoId;
-    recommendationSeekRef.current = { videoId, time: Math.max(0, time) };
-    const known = videosRef.current.some((candidate) => candidate.id === videoId);
-    if (!known && video.playbackUrl) {
-      const fallbackVideo: VideoItem = {
-        id: videoId,
-        name: video.title || video.relativePath.split("/").filter(Boolean).pop() || videoId,
-        relativePath: video.relativePath,
-        url: video.playbackUrl,
-        size: 0,
-        lastModified: 0,
-        mediaRootId: video.mediaRootId,
-        playbackSource: "server",
-        ...(video.thumbnailUrl ? { thumbnailUrl: video.thumbnailUrl } : {}),
-        ...(Number.isFinite(video.duration) && video.duration > 0 ? { duration: video.duration } : {}),
-      };
-      videosRef.current = [...videosRef.current, fallbackVideo];
-      setVideos((current) => (current.some((candidate) => candidate.id === videoId) ? current : [...current, fallbackVideo]));
-    }
-    selectVideo(videoId);
-  }, [selectVideo]);
-
   const openTagPlaylist = useCallback((selection: TagExplorerSelection, startVideoId?: string) => {
     const matchingVideos = playlistVideos.filter(
       (video) => matchesTagExplorerSelection(effectiveVideoTags[video.id] ?? [], selection),
@@ -5115,11 +4976,6 @@ export default function App() {
     navigateAppRoute({ kind: "library" });
   }, [navigateAppRoute]);
 
-  const showRecommendationFeed = useCallback(() => {
-    setHasOpenedRecommendationFeed(true);
-    navigateAppRoute({ kind: "feed" });
-  }, [navigateAppRoute]);
-
   const updateVideoSearchQuery = useCallback((query: string) => {
     const wasSearching = Boolean(videoSearchQuery.trim());
     const isSearching = Boolean(query.trim());
@@ -5155,7 +5011,7 @@ export default function App() {
   /**
    * 按关键词发起一次搜索：记入搜索历史、回填搜索框，并把焦点交还给它。
    * 搜索历史标签、命令面板与 AI 意图（"搜索某某"）共用这一条；
-   * 当前视图里没有搜索框（刷片 / 看图 / 清理）时先回首页，
+   * 当前视图里没有搜索框（看图 / 清理）时先回首页，
    * 否则命令执行完界面上不会发生任何可见的事。
    */
   const startVideoSearch = useCallback((query: string) => {
@@ -6246,15 +6102,11 @@ export default function App() {
       startFromBeginningVideoIdRef.current = null;
     }
     const segmentPlaybackStartTime = segmentPlayback.getPendingStartTime(currentVideo.id);
-    const recommendationSeek = recommendationSeekRef.current?.videoId === currentVideo.id
-      ? recommendationSeekRef.current.time
-      : null;
-    if (recommendationSeek !== null) recommendationSeekRef.current = null;
     const progress = progressStoreRef.current[currentVideo.id];
     const renameRestore = pendingRenamePlaybackRestoreRef.current?.videoId === currentVideo.id
       ? pendingRenamePlaybackRestoreRef.current
       : null;
-    const resumeAt = renameRestore?.currentTime ?? segmentPlaybackStartTime ?? recommendationSeek ?? resolveInitialPlaybackTime({
+    const resumeAt = renameRestore?.currentTime ?? segmentPlaybackStartTime ?? resolveInitialPlaybackTime({
       progressTime: progress?.currentTime,
       progressCompleted: progress?.completed,
       progressDuration: progress?.duration,
@@ -7825,7 +7677,7 @@ export default function App() {
     if (!currentVideo) return [];
     return normalizeActorCopyNames(resolveVideoActorMetadata(currentVideo).names);
   }, [currentVideo, resolveVideoActorMetadata]);
-  // 顶栏中间的文案口径集中在 src/topBarFallbackText.ts：整页视图（清理、刷片…）必须留空，
+  // 顶栏中间的文案口径集中在 src/topBarFallbackText.ts：整页视图（清理…）必须留空，
   // 否则会把上一个播放影片的片名一直留在顶栏上。
   const currentVideoSummaryFallbackText = resolveTopBarFallbackText({
     isPrivacyMode,
@@ -8121,7 +7973,7 @@ export default function App() {
     previousNavigationRouteRef.current = appRoute;
     if (previousRoute.kind === "player" && appRoute.kind !== "player") {
       // 先停画面再落库：进度写入自带播放心跳，顺序反了会把"已经离开播放器"又续成"正在播放"，
-      // 刷片全库升级就会一直让路。画中画还在播是例外——那本来就是在播。
+      // 后台分析任务就会一直让路。画中画还在播是例外——那本来就是在播。
       if (shouldPauseWhenLeavingPlayer({ isPictureInPictureActive: isPictureInPicture })) {
         activeVideoElement()?.pause();
       }
@@ -8259,17 +8111,9 @@ export default function App() {
     canDeleteCurrentPhoto: Boolean(currentPhoto),
     goHome: showHomeView,
     goLibrary: showLibraryView,
-    goRecommendationFeed: showRecommendationFeed,
     removableMediaRoots: configuredMediaRoots,
     isLibraryScanning: isScanning,
     requestRemoveMediaRoot,
-    retryRecommendationAnalysis,
-    failedRecommendationAnalysisCount: recommendationAnalysis?.failed ?? 0,
-    startRecommendationUpgrade,
-    recommendationUpgradeCount: recommendationAnalysis?.outdated ?? 0,
-    toggleRecommendationAnalysisPause,
-    isRecommendationAnalysisPaused: Boolean(recommendationAnalysis?.paused),
-    hasRecommendationAnalysisWork: Boolean(recommendationAnalysis?.analyzing || recommendationAnalysis?.queued || recommendationAnalysis?.paused),
     goExplore: showExploreView,
     goExploreSection: navigateExploreSection,
     goPhotos: showPhotoAlbumsView,
@@ -8388,7 +8232,7 @@ export default function App() {
   const toggleCommandPalette = commandPalette.toggle;
 
   // Ctrl/Cmd+K：独立挂在 window 上，因此面板自身输入框内也能再次切换；
-  // 且早于播放器快捷键的 defaultPrevented 判定，首页/看图/feed 都能唤起。
+  // 且早于播放器快捷键的 defaultPrevented 判定，首页/看图都能唤起。
   useEffect(() => {
     const handleCommandPaletteShortcut = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return;
@@ -8414,7 +8258,6 @@ export default function App() {
     compatibleMediaTask,
     mediaScan: describeMediaScanProgress(mediaScanStatus),
     onCancelMediaScan: () => { void cancelRunningMediaScan(); },
-    recommendationAnalysis: showRecommendationAnalysis ? recommendationAnalysis : null,
     // 画中画与投屏是同一类"画面已经搬走"：小窗在别的视图里也活着，后台任务卡片是唯一的常驻清单。
     pictureInPicture: isPictureInPicture && currentVideo
       ? {
@@ -8460,11 +8303,6 @@ export default function App() {
     onCancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
     onRetryCompatibleMediaTask: retryCompatibleMediaTask,
     onDismissCompatibleMediaTask: () => setCompatibleMediaTask(null),
-    onOpenRecommendationAnalysis: showRecommendationFeed,
-    onRetryRecommendationAnalysis: retryRecommendationAnalysis,
-    onStartRecommendationUpgrade: startRecommendationUpgrade,
-    onToggleRecommendationAnalysisPause: toggleRecommendationAnalysisPause,
-    onCancelRecommendationAnalysis: () => controlRecommendationAnalysis("cancel"),
     mediaRoots: mediaDownloadRoots,
     downloads: mediaDownloadMonitor.downloads,
     downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
@@ -8503,7 +8341,6 @@ export default function App() {
     isCinemaMode,
     isPhotoImmersive,
     activeView,
-    isRecommendationFeedVisible,
     isNonPlayerViewVisible,
     isPlaylistCollapsed,
     isFullscreen,
@@ -8583,7 +8420,6 @@ export default function App() {
           navigation={{
             onShowExploreOverview: () => navigateExploreSection("overview"),
             onShowExploreActors: () => navigateExploreSection("actors"),
-            onShowFeed: showRecommendationFeed,
             onShowHome: showHomeView,
             onShowLibrary: showLibraryView,
             onShowPhotoAlbums: showPhotoAlbumsView,
@@ -8601,7 +8437,6 @@ export default function App() {
           info={{
             metadataRows: currentVideoMetadataRows,
             playabilityMessage: currentVideoPlayabilityMessage,
-            recommendationFeedTitle: isRecommendationFeedVisible ? recommendationFeedTitle : "",
             summaryFallbackText: currentVideoSummaryFallbackText,
           }}
           theme={theme}
@@ -8720,32 +8555,6 @@ export default function App() {
               onRescanMediaRoots={loadGlobalMediaLibrary}
               onTaskFinished={handleCleanupTaskFinished}
               onNotice={notify}
-            />
-          </LazyFeatureBoundary>
-        ) : null}
-
-        {hasOpenedRecommendationFeed ? (
-          <LazyFeatureBoundary label="刷片推荐流">
-            <RecommendationFeedSection
-              active={isRecommendationFeedVisible}
-              analysis={recommendationAnalysis}
-              onActiveTitleChange={setRecommendationFeedTitle}
-              onAnalysisStateChange={updateRecommendationAnalysis}
-              onControlAnalysis={controlRecommendationAnalysis}
-              onRetryRecommendationFailures={retryRecommendationAnalysis}
-              backgroundTasks={backgroundTasksProps}
-              theme={theme}
-              onToggleTheme={toggleTheme}
-              onClose={showHomeView}
-              onOpenOriginal={openVideoFromRecommendation}
-              blockedTags={blockedRecommendationTags}
-              hiddenTagKeys={hiddenVideoTagKeys}
-              onRestoreBlockedTags={restoreBlockedTags}
-              onTagsDismissed={handleTagsDismissed}
-              volume={volume}
-              isMuted={isMuted}
-              onVolumeChange={changeVolume}
-              onSetMuted={setMuted}
             />
           </LazyFeatureBoundary>
         ) : null}

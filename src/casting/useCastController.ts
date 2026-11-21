@@ -72,7 +72,7 @@ function clearStoredDlnaSessionId() {
 /**
  * 投屏会话此刻是不是真的在播。
  *
- * 导出给 App 用：进度落库同时充当服务端"正在播放"的心跳（刷片全库升级据此让路），
+ * 导出给 App 用：进度落库同时充当服务端"正在播放"的心跳（后台分析任务据此让路），
  * 电视暂停/断开/正在结束时不能再报"正在播放"，否则用户停了投屏，后台任务还在让路。
  */
 export function isRemotePlaying(session: CastSession) {
@@ -452,7 +452,7 @@ export function useCastController({
       : active.currentTime;
     setSession((current) => current ? { ...current, state: "stopping" } : current);
     // 停止投屏要显式报"已经不在播放"（`stopping` 不算播放中）：这次收尾写入带的是播放心跳，
-    // 报成在播就会让刷片全库升级继续让路。
+    // 报成在播就会让后台分析任务继续让路。
     onRemoteProgress({ ...active, state: "stopping", currentTime: finalTime });
     try {
       if (active.protocol === "dlna") await stopCastSession(active.id);

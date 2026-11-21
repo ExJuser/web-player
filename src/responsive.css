@@ -483,26 +483,26 @@ button,
  * 这一区间改成两行网格：第一行放模式与工具，第二行让搜索占满整行。
  */
 @media (max-width: 980px) and (min-width: 721px) {
-  .app-shell.home-view:not(.feed-view) .top-bar {
+  .app-shell.home-view .top-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) max-content;
     align-items: center;
     gap: 6px 10px;
   }
 
-  .app-shell.home-view:not(.feed-view) .top-workspace-nav {
+  .app-shell.home-view .top-workspace-nav {
     grid-column: 1;
     grid-row: 1;
     justify-self: start;
   }
 
-  .app-shell.home-view:not(.feed-view) .top-actions {
+  .app-shell.home-view .top-actions {
     grid-column: 2;
     grid-row: 1;
     justify-self: end;
   }
 
-  .app-shell.home-view:not(.feed-view) .video-summary {
+  .app-shell.home-view .video-summary {
     grid-column: 1 / -1;
     grid-row: 2;
     width: 100%;

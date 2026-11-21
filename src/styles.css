@@ -252,7 +252,7 @@ button {
 }
 
 /* 首页子视图沿用播放器的信息轨语言，搜索和视图标题共享同一层级。 */
-.app-shell.home-view:not(.feed-view) .top-bar {
+.app-shell.home-view .top-bar {
   position: relative;
   min-height: 42px;
   padding: 5px 6px 5px 12px;
@@ -262,7 +262,7 @@ button {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 6px 18px rgba(0, 0, 0, 0.14);
 }
 
-.app-shell.home-view:not(.feed-view) .top-bar::before {
+.app-shell.home-view .top-bar::before {
   position: absolute;
   top: 10px;
   bottom: 10px;
@@ -274,37 +274,37 @@ button {
   content: "";
 }
 
-.app-shell.home-view:not(.feed-view) .video-summary {
+.app-shell.home-view .video-summary {
   padding-left: 8px;
 }
 
-.app-shell.home-view:not(.feed-view) .current-video-title {
+.app-shell.home-view .current-video-title {
   color: #f1f5f7;
   font-size: 14px;
   font-weight: 650;
   letter-spacing: 0.01em;
 }
 
-.app-shell.home-view:not(.feed-view) .top-actions {
+.app-shell.home-view .top-actions {
   gap: 5px;
   padding-left: 8px;
   border-left: 1px solid #303a46;
 }
 
-.app-shell.home-view:not(.feed-view) .top-workspace-nav .top-home-button,
-.app-shell.home-view:not(.feed-view) .top-actions .top-home-button,
-.app-shell.home-view:not(.feed-view) .top-actions .theme-toggle {
+.app-shell.home-view .top-workspace-nav .top-home-button,
+.app-shell.home-view .top-actions .top-home-button,
+.app-shell.home-view .top-actions .theme-toggle {
   border-color: #384452;
   background: #222a33;
   color: #cbd5de;
 }
 
-.app-shell.home-view:not(.feed-view) .top-workspace-nav .top-home-button:hover,
-.app-shell.home-view:not(.feed-view) .top-workspace-nav .top-home-button:focus-visible,
-.app-shell.home-view:not(.feed-view) .top-actions .top-home-button:hover,
-.app-shell.home-view:not(.feed-view) .top-actions .top-home-button:focus-visible,
-.app-shell.home-view:not(.feed-view) .top-actions .theme-toggle:hover,
-.app-shell.home-view:not(.feed-view) .top-actions .theme-toggle:focus-visible {
+.app-shell.home-view .top-workspace-nav .top-home-button:hover,
+.app-shell.home-view .top-workspace-nav .top-home-button:focus-visible,
+.app-shell.home-view .top-actions .top-home-button:hover,
+.app-shell.home-view .top-actions .top-home-button:focus-visible,
+.app-shell.home-view .top-actions .theme-toggle:hover,
+.app-shell.home-view .top-actions .theme-toggle:focus-visible {
   border-color: #4bbbd4;
   background: #263743;
   color: #e9fbff;
@@ -7196,12 +7196,6 @@ button {
     var(--color-surface-2);
 }
 
-.media-recommendation-row {
-  border-color: color-mix(in srgb, var(--accent-primary) 26%, transparent);
-  background:
-    linear-gradient(112deg, color-mix(in srgb, var(--accent-primary) 7%, transparent), transparent 64%),
-    var(--color-surface-2);
-}
 
 .media-download-title-line {
   display: grid;
@@ -7246,73 +7240,6 @@ button {
   white-space: nowrap;
 }
 
-.media-recommendation-status {
-  display: inline-flex;
-  align-items: center;
-  justify-self: end;
-  max-width: 100%;
-  gap: 5px;
-  min-height: 22px;
-  padding: 2px 7px;
-  border: 1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
-  color: var(--accent-primary);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.media-recommendation-detail {
-  display: grid;
-  min-width: 0;
-  gap: 7px;
-  padding: 7px 8px;
-  border-radius: calc(var(--radius-control) - 2px);
-  background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
-}
-
-.media-recommendation-current {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: 7px;
-  min-width: 0;
-  color: var(--color-text-muted);
-  font-size: 10px;
-}
-
-.media-recommendation-current strong {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.media-recommendation-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.media-recommendation-stats span {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  color: var(--color-text-muted);
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.media-recommendation-stats strong {
-  color: var(--color-text-primary);
-  font-family: var(--font-data);
-  font-size: 13px;
-}
 
 .media-download-meta {
   min-width: 0;
@@ -7365,7 +7292,7 @@ button {
 
 .media-download-actions {
   margin-top: 2px;
-  /* 后台任务浮层在窄屏只有两三百像素：动作行必须能换行，否则"暂停/取消/进入刷片"会横向溢出被裁掉。 */
+  /* 后台任务浮层在窄屏只有两三百像素：动作行必须能换行，否则"暂停/取消"会横向溢出被裁掉。 */
   flex-wrap: wrap;
   gap: 8px;
 }
@@ -7444,14 +7371,6 @@ button {
   border-color: color-mix(in srgb, var(--accent-primary) 36%, #d7e0ea);
   background:
     linear-gradient(110deg, color-mix(in srgb, var(--accent-primary) 8%, transparent), transparent 58%),
-    #f8fafc;
-}
-
-.app-shell.theme-light .media-recommendation-row,
-:root[data-theme="light"] .media-recommendation-row {
-  border-color: color-mix(in srgb, var(--accent-primary) 28%, #d7e0ea);
-  background:
-    linear-gradient(112deg, color-mix(in srgb, var(--accent-primary) 7%, transparent), transparent 64%),
     #f8fafc;
 }
 
@@ -13791,34 +13710,34 @@ button {
   color: #3a4a58;
 }
 
-.app-shell.theme-light.home-view:not(.feed-view) .top-bar,
-:root[data-theme="light"] .app-shell.home-view:not(.feed-view) .top-bar {
+.app-shell.theme-light.home-view .top-bar,
+:root[data-theme="light"] .app-shell.home-view .top-bar {
   border-color: #cbd6df;
   background: #f3f6f8;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 5px 16px rgba(37, 54, 68, 0.08);
 }
 
-.app-shell.theme-light.home-view:not(.feed-view) .top-bar::before,
-:root[data-theme="light"] .app-shell.home-view:not(.feed-view) .top-bar::before {
+.app-shell.theme-light.home-view .top-bar::before,
+:root[data-theme="light"] .app-shell.home-view .top-bar::before {
   background: #008fb1;
   box-shadow: none;
 }
 
-.app-shell.theme-light.home-view:not(.feed-view) .current-video-title,
-:root[data-theme="light"] .app-shell.home-view:not(.feed-view) .current-video-title {
+.app-shell.theme-light.home-view .current-video-title,
+:root[data-theme="light"] .app-shell.home-view .current-video-title {
   color: #1e2b38;
 }
 
-.app-shell.theme-light.home-view:not(.feed-view) .top-actions,
-:root[data-theme="light"] .app-shell.home-view:not(.feed-view) .top-actions {
+.app-shell.theme-light.home-view .top-actions,
+:root[data-theme="light"] .app-shell.home-view .top-actions {
   border-color: #d2dce4;
 }
 
-.app-shell.theme-light.home-view:not(.feed-view) .top-workspace-nav .top-home-button,
-.app-shell.theme-light.home-view:not(.feed-view) .top-actions .top-home-button,
-.app-shell.theme-light.home-view:not(.feed-view) .top-actions .theme-toggle,
-:root[data-theme="light"] .app-shell.home-view:not(.feed-view) .top-actions .top-home-button,
-:root[data-theme="light"] .app-shell.home-view:not(.feed-view) .top-actions .theme-toggle {
+.app-shell.theme-light.home-view .top-workspace-nav .top-home-button,
+.app-shell.theme-light.home-view .top-actions .top-home-button,
+.app-shell.theme-light.home-view .top-actions .theme-toggle,
+:root[data-theme="light"] .app-shell.home-view .top-actions .top-home-button,
+:root[data-theme="light"] .app-shell.home-view .top-actions .theme-toggle {
   border-color: #c7d3dd;
   background: #ffffff;
   color: #3a4a58;

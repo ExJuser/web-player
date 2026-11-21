@@ -22,7 +22,7 @@ const initialTimelinePreview: TimelinePreviewState = {
 };
 
 type UseTimelinePreviewControllerOptions = {
-  /** 仅供"换了片子就重置预览帧"的守卫使用：主播放器传完整影片，刷片推荐流传片段条目。 */
+  /** 仅供"换了片子就重置预览帧"的守卫使用：主播放器传完整影片，片段预览传片段条目。 */
   currentVideo: { id: string; url: string } | null;
   duration: number;
   isPrivacyMode: boolean;
@@ -150,7 +150,7 @@ export function useTimelinePreviewController({
     previewVideo.currentTime = targetTime;
   }, [currentVideo, duration, isPrivacyMode, previewCanvasRef, previewVideoRef]);
 
-  // 换片（播放器换影片、推荐流换片段）时旧帧不再代表当前来源，必须清掉，等悬停时重新取帧。
+  // 换片（播放器换影片、片段切换）时旧帧不再代表当前来源，必须清掉，等悬停时重新取帧。
   const currentVideoId = currentVideo?.id ?? "";
   useEffect(() => {
     timelineFrameRequestRef.current += 1;

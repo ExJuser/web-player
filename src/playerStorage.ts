@@ -98,7 +98,7 @@ export function createProgress(currentTime: number, duration: number, completed 
  * 只有调用方**显式**传入 true/false 才改变完成状态；暂停、seek、切下一集这类
  * 普通保存没有 completed 参数，必须沿用上一次的值。否则播完写入的 completed=true
  * 会被紧随其后的 `persistCurrentProgress()` 覆盖成 false——进度条还停在片尾，
- * 「看完」却永远不成立，首页/刷片/统计一起失真。
+ * 「看完」却永远不成立，首页/统计一起失真。
  */
 export function resolveProgressCompleted(
   explicitCompleted: boolean | undefined,
@@ -1327,7 +1327,7 @@ export async function deleteActorCover(libraryId: string | null, actorId: string
 /**
  * 写播放进度。
  *
- * `options.playing` 同时充当服务端"正在播放"的播放心跳（刷片全库升级据此让路）：
+ * `options.playing` 同时充当服务端"正在播放"的播放心跳（后台分析任务据此让路）：
  * - `true`：这次写入发生在真的播放时（每 5 秒一次的进度落库就是心跳）；
  * - `false`：暂停、播完、离开播放器时补写的进度，服务端据此立刻收掉心跳；
  * - 不传：这次写入与播放无关（例如批量改写进度），不改动心跳。

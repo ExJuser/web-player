@@ -165,7 +165,7 @@ export function VideoSearchView({
 
   useEffect(() => {
     // token 是"一次待处理的请求"而不是单调递增的计数：处理完立刻归零，
-    // 这样"命令先跑、搜索框随后才挂载"（例如从刷片页回首页）也能聚焦一次，
+    // 这样"命令先跑、搜索框随后才挂载"（例如从其他视图回首页）也能聚焦一次，
     // 而之后无关的重新挂载不会抢走焦点。
     if (!focusRequestToken) return;
     inputRef.current?.focus();

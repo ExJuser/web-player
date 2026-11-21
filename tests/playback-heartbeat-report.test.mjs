@@ -8,7 +8,7 @@ const storage = await importTsModule(new URL("../src/playerStorage.ts", import.m
 const progress = { currentTime: 12, duration: 100, completed: false, updatedAt: 1700000000000 };
 
 /**
- * 进度写入同时充当服务端"正在播放"的播放心跳（刷片全库升级据此让路）。
+ * 进度写入同时充当服务端"正在播放"的播放心跳（后台分析任务据此让路）。
  * 这里锁的是三种口径，缺一个都会让界面出现"停了播放还写着正在播放，全库升级自动让路"：
  * - 真的在播：带 playing=1 续心跳；
  * - 暂停/播完/离开播放器时补写的进度：playing=0，服务端立刻收掉心跳；
