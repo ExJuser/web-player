@@ -48,18 +48,6 @@ test("tag chips have explicit light theme colors in app and root theme scopes", 
   }
 });
 
-test("special insight controls have light theme coverage in app and root theme scopes", () => {
-  assert.match(styles, /\.special-tag-group\s*\{(?<body>[^}]+align-content:\s*start;[^}]+)\}/);
-  assert.match(styles, /\.special-tag-chart\s*\{(?<body>[^}]+align-content:\s*start;[^}]+)\}/);
-  assert.match(styles, /\.app-shell\.theme-light \.special-tag-insight,/);
-  assert.match(styles, /\.app-shell\.theme-light \.special-tag-insight-meter,/);
-  assert.match(styles, /\.special-tag-insight-meter span\s*\{(?<body>[^}]+height:\s*var\(--tag-share\);[^}]+)\}/);
-  assert.match(styles, /:root\[data-theme="light"\] \.special-tag-insight\s*\{/);
-  assert.match(styles, /:root\[data-theme="light"\] \.special-tag-insight-copy small\s*\{/);
-  assert.match(styles, /\.app-shell\.theme-light \.special-insight-tabs button:hover,/);
-  assert.match(styles, /:root\[data-theme="light"\] \.special-insight-video-row:focus-visible\s*\{/);
-});
-
 test("watch activity controls have responsive and light theme coverage", () => {
   assert.match(styles, /\.watch-activity-calendar\s*\{(?<body>[^}]+grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\);[^}]+)\}/);
   assert.match(styles, /\.watch-activity-month\s*\{(?<body>[^}]+background:\s*#1b222c;[^}]+)\}/);

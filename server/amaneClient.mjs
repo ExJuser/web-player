@@ -2,7 +2,7 @@
  * Amane 本地服务的 HTTP 客户端。
  *
  * 只负责“说清楚 Amane 的接口”，不负责任务状态机（见 metadataScrapeTaskQueue）和
- * 文件迁移（见 src/videoIdentityReconcile / playerLibraryUtils）。
+ * 文件迁移（见 src/playerLibraryUtils）。
  *
  * 设计约束：
  * - token 只存在服务端，错误信息里不回传 token / 完整 URL；

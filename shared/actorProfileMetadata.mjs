@@ -56,8 +56,3 @@ export function normalizeActorProfileMetadata(source) {
 
   return metadata;
 }
-
-/** 演员档案里"有明确男性标记"才过滤；未知性别保留，避免把没同步到资料的演员一并藏掉。 */
-export function isMaleActorProfile(profile) {
-  return profile?.gender === "male";
-}

@@ -16,7 +16,6 @@
   --explore-radius-hairline: 1px;
   --explore-shadow-day-carousel: inset 0 -16px 20px color-mix(in srgb, var(--explore-night) 60%, transparent);
   --explore-shadow-day-active: 0 0 0 1px var(--explore-amber), 0 0 0 4px color-mix(in srgb, var(--explore-amber) 14%, transparent);
-  --explore-shadow-insight-active: inset 0 -3px 0 var(--explore-amber);
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -43,8 +42,7 @@
   scrollbar-width: thin;
 }
 
-.explore-content .special-insight-summary,
-.explore-content .special-insight-tabs {
+.explore-content .special-insight-summary {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
@@ -58,8 +56,7 @@
 }
 
 @media (max-width: 640px) {
-  .explore-content .special-insight-summary,
-  .explore-content .special-insight-tabs {
+  .explore-content .special-insight-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -107,8 +104,7 @@
 }
 
 .explore-overview-eyebrow,
-.explore-section-eyebrow,
-.special-preference-heading span {
+.explore-section-eyebrow {
   color: var(--explore-cyan);
   font-family: var(--font-data);
   font-size: 11px;
@@ -119,8 +115,7 @@
 }
 
 .explore-overview-hero h1,
-.explore-section-heading h2,
-.special-preference-heading h3 {
+.explore-section-heading h2 {
   margin: 0;
   color: var(--explore-paper);
   font-family: var(--font-reading);
@@ -625,104 +620,6 @@
   white-space: nowrap;
 }
 
-.explore-overview .special-insight-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  padding: 4px;
-  border: 1px solid color-mix(in srgb, var(--explore-paper) 14%, transparent);
-  border-radius: var(--explore-radius-control);
-  background: var(--explore-night);
-}
-
-.explore-overview .special-insight-tabs button {
-  position: relative;
-  min-height: 38px;
-  border: 1px solid transparent;
-  border-radius: var(--explore-radius-tight);
-  background: transparent;
-  color: color-mix(in srgb, var(--explore-paper) 68%, transparent);
-  font-size: 13px;
-}
-
-.explore-overview .special-insight-tabs button::after {
-  display: none;
-}
-
-.explore-overview .special-insight-tabs button:hover,
-.explore-overview .special-insight-tabs button:focus-visible {
-  border-color: color-mix(in srgb, var(--explore-cyan) 72%, transparent);
-  background: color-mix(in srgb, var(--explore-cyan) 10%, transparent);
-  color: var(--explore-paper);
-  outline: none;
-}
-
-.explore-overview .special-insight-tabs button.active {
-  border-color: var(--explore-paper);
-  background: var(--explore-paper);
-  color: var(--explore-night);
-  font-weight: 800;
-  box-shadow: var(--explore-shadow-insight-active);
-}
-
-.explore-overview .special-insight-video-row {
-  grid-template-columns: 30px 138px minmax(0, 1fr);
-  min-height: 94px;
-  padding: 10px;
-  border-color: color-mix(in srgb, var(--explore-paper) 11%, transparent);
-  border-radius: var(--explore-radius-control);
-  background: var(--explore-card);
-}
-
-.explore-overview .special-insight-video-row:hover,
-.explore-overview .special-insight-video-row:focus-visible {
-  border-color: var(--explore-cyan);
-  background: color-mix(in srgb, var(--explore-cyan) 8%, var(--explore-card));
-  outline: none;
-}
-
-.explore-overview .special-tag-group {
-  --tag-accent: var(--explore-cyan);
-  --tag-accent-soft: color-mix(in srgb, var(--tag-accent) 9%, transparent);
-  --tag-accent-line: color-mix(in srgb, var(--tag-accent) 36%, transparent);
-}
-
-.explore-overview .special-tag-group > span {
-  color: color-mix(in srgb, var(--explore-paper) 54%, transparent);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-}
-
-.explore-overview .special-tag-insight {
-  min-height: 48px;
-  border-color: color-mix(in srgb, var(--explore-paper) 10%, transparent);
-  border-radius: var(--explore-radius-tight);
-  background: color-mix(in srgb, var(--tag-accent) 6%, var(--explore-night));
-  cursor: pointer;
-}
-
-.explore-overview .special-tag-insight:hover,
-.explore-overview .special-tag-insight:focus-visible {
-  border-color: var(--explore-cyan);
-  background: color-mix(in srgb, var(--tag-accent) 16%, var(--explore-night));
-  outline: none;
-}
-
-.explore-overview .special-tag-insight::after {
-  display: none;
-}
-
-.explore-overview .special-tag-insight-copy span,
-.explore-overview .special-tag-insight strong {
-  color: var(--explore-paper);
-  font-size: 13px;
-}
-
-.explore-overview .special-tag-insight-copy small,
-.explore-overview .special-tag-group small {
-  color: color-mix(in srgb, var(--explore-paper) 48%, transparent);
-  font-size: 12px;
-}
 
 /* 累计排行：影片 / 演员 / 标签三个维度共用一套编号索引 */
 .special-index-controls {
@@ -1398,13 +1295,6 @@
   }
 }
 
-.explore-overview .special-tag-insight-meter {
-  background: color-mix(in srgb, var(--explore-paper) 8%, transparent);
-}
-
-.explore-overview .special-tag-insight-meter span {
-  box-shadow: none;
-}
 
 /* Explore overview: weekly summary, actions, and first-run state */
 .explore-week-sentence,
@@ -1865,8 +1755,7 @@
 }
 
 @media (max-width: 1180px) {
-  .watch-activity-layout,
-  .special-insight-layout {
+  .watch-activity-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1966,8 +1855,7 @@
   }
 
   .explore-overview .watch-activity-calendar,
-  .explore-overview .watch-activity-video-list,
-  .explore-overview .special-insight-list {
+  .explore-overview .watch-activity-video-list {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1975,33 +1863,6 @@
     white-space: normal;
   }
 
-  .explore-overview .special-insight-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
-
-  .explore-overview .special-insight-tabs button {
-    border: 1px solid color-mix(in srgb, var(--explore-paper) 11%, transparent);
-    border-radius: var(--explore-radius-tight);
-  }
-
-  .explore-overview .special-insight-tabs button::after {
-    display: none;
-  }
-
-  .explore-overview .special-insight-tabs button.active {
-    border-color: var(--explore-paper);
-    background: var(--explore-paper);
-    color: var(--explore-night);
-  }
-
-  .explore-overview .special-insight-video-row {
-    grid-template-columns: 24px 94px minmax(0, 1fr);
-    gap: 7px;
-    padding: 7px;
-  }
 
   .recently-added-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));

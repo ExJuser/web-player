@@ -1231,12 +1231,6 @@ export default function App() {
     setSelectedSubtitleId(nextSubtitleId);
   }, []);
 
-  /** 只保留仍配置在媒体库里的影片：库被移除后缓存里可能还留着它的条目。 */
-  const getLibraryVideos = useCallback((items: VideoItem[]) => {
-    const libraryRootIds = new Set((localConfigRef.current?.mediaRoots ?? []).map((root) => root.id));
-    return items.filter((item) => Boolean(item.mediaRootId && libraryRootIds.has(item.mediaRootId)));
-  }, []);
-
   const resetPhotoAlbumObjectUrls = useCallback(() => {
     photoAlbumsRef.current.forEach((album) => {
       album.images.forEach((image) => revokeObjectUrl(image.url));

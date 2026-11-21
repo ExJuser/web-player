@@ -50,7 +50,6 @@ import {
   updateMediaRootLocalPath as updateMediaRootLocalPathInConfig,
   upsertMediaRoot as upsertMediaRootInConfig,
 } from "./mediaRoots.mjs";
-import { parseAiJsonObject } from "./aiResponseUtils.mjs";
 import {
   createProgressRecapCache,
   createSubtitleAnswerCache,
