@@ -339,21 +339,21 @@ function ActorProfileLedger({ entry, watchedCount, inProgressCount, averageRatin
         <span className="actor-profile-ledger-label">观影进度</span>
         <div className="actor-profile-ledger-progress">
           <strong>{watchedCount}<span>/{total}</span></strong>
+          {total ? (
+            <div
+              className="actor-profile-progress-track"
+              role="progressbar"
+              aria-label={`已看 ${watchedCount} 部，共 ${total} 部`}
+              aria-valuemin={0}
+              aria-valuemax={total}
+              aria-valuenow={watchedCount}
+            >
+              <i className="is-completed" style={{ width: `${completedPercent}%` }} />
+              <i className="is-in-progress" style={{ width: `${inProgressPercent}%` }} />
+            </div>
+          ) : null}
           <em>{watchedPercent}%</em>
         </div>
-        {total ? (
-          <div
-            className="actor-profile-progress-track"
-            role="progressbar"
-            aria-label={`已看 ${watchedCount} 部，共 ${total} 部`}
-            aria-valuemin={0}
-            aria-valuemax={total}
-            aria-valuenow={watchedCount}
-          >
-            <i className="is-completed" style={{ width: `${completedPercent}%` }} />
-            <i className="is-in-progress" style={{ width: `${inProgressPercent}%` }} />
-          </div>
-        ) : null}
         <div className="actor-profile-progress-legend">
           <span className="is-completed">看完 <b>{completedCount}</b></span>
           <span className="is-in-progress">在看 <b>{inProgressCount}</b></span>
@@ -371,8 +371,8 @@ function ActorProfileLedger({ entry, watchedCount, inProgressCount, averageRatin
               return <i key={index} className={filled >= 0.75 ? "is-full" : filled >= 0.25 ? "is-half" : ""} />;
             })}
           </div>
+          <small className="actor-profile-ledger-hint">{ratedCount ? `${ratedCount} 部已评分` : "还没有评分"}</small>
         </div>
-        <small className="actor-profile-ledger-hint">{ratedCount ? `${ratedCount} 部已评分` : "还没有评分"}</small>
       </div>
       <dl className="actor-profile-ledger-stats">
         <div><dt>播放</dt><dd>{entry.stats.playCount}<small>次</small></dd></div>

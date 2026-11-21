@@ -18743,11 +18743,12 @@ button {
 
 .actor-profile-hero {
   display: grid;
-  /* 三区一行：竖幅封面认人、中间标题与资料、右侧观影台账；底部一条胶片带横跨整块。 */
-  grid-template-columns: clamp(208px, 17vw, 248px) minmax(0, 1fr) minmax(272px, 324px);
+  /* 封面认人、正文排资料；台账横跨整块做一条数据带，胶片带收尾。 */
+  grid-template-columns: clamp(232px, 13.5vw, 256px) minmax(0, 1fr);
   grid-template-areas:
-    "cover main ledger"
-    "recent recent recent";
+    "cover main"
+    "ledger ledger"
+    "recent recent";
   align-items: stretch;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
@@ -18773,11 +18774,11 @@ button {
 .actor-profile-main {
   display: grid;
   min-width: 0;
-  /* 中栏内容比封面/台账矮，垂直居中比顶到上面留一截空白更像排版而不是漏排。 */
+  /* 正文比封面矮时上下留同样的白，读起来是排版留白而不是漏排。 */
   align-content: center;
   grid-area: main;
   gap: 14px;
-  padding: 18px 20px;
+  padding: 20px 24px;
 }
 
 .actor-profile-title {
@@ -18788,7 +18789,7 @@ button {
 }
 
 .actor-profile-main h1 {
-  font-size: clamp(34px, 3.2vw, 56px);
+  font-size: clamp(36px, 3.4vw, 60px);
   letter-spacing: -0.04em;
   line-height: 1;
 }
@@ -18819,12 +18820,22 @@ button {
 .actor-profile-ledger {
   display: grid;
   min-width: 0;
-  align-content: start;
+  /* 四条数据横着排成一条台账带：进度、评分、四个计数、脚注。 */
   grid-area: ledger;
-  gap: 15px;
-  padding: 18px 18px 16px;
-  border-left: 1px solid color-mix(in srgb, var(--archive-paper) 11%, transparent);
-  background: color-mix(in srgb, var(--archive-shelf) 72%, transparent);
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.9fr) minmax(0, 1.8fr) minmax(0, 0.85fr);
+  align-items: center;
+  border-top: 1px solid color-mix(in srgb, var(--archive-paper) 11%, transparent);
+  background: color-mix(in srgb, var(--archive-shelf) 66%, transparent);
+}
+
+.actor-profile-ledger > * {
+  min-width: 0;
+  padding: 10px 18px;
+  border-left: 1px solid color-mix(in srgb, var(--archive-paper) 8%, transparent);
+}
+
+.actor-profile-ledger > *:first-child {
+  border-left: 0;
 }
 
 .actor-profile-ledger-block {
@@ -18841,16 +18852,16 @@ button {
 }
 
 .actor-profile-ledger-progress {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(48px, 1fr) auto;
+  gap: 10px;
 }
 
 .actor-profile-ledger-progress strong {
   color: var(--archive-paper);
   font-family: var(--font-data);
-  font-size: 30px;
+  font-size: 24px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -18873,6 +18884,7 @@ button {
   display: flex;
   overflow: hidden;
   height: 6px;
+  align-self: center;
   border-radius: 999px;
   background: color-mix(in srgb, var(--archive-paper) 12%, transparent);
 }
@@ -18933,15 +18945,15 @@ button {
 .actor-profile-ledger-rating {
   display: flex;
   min-width: 0;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 2px 8px;
+  gap: 4px 8px;
 }
 
 .actor-profile-ledger-rating strong {
   color: var(--archive-amber);
   font-family: var(--font-data);
-  font-size: 30px;
+  font-size: 26px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -18958,10 +18970,8 @@ button {
 
 .actor-profile-rating-dots {
   display: flex;
-  width: 100%;
-  flex: 1 1 100%;
+  flex: 0 1 108px;
   gap: 3px;
-  margin-top: 3px;
 }
 
 .actor-profile-rating-dots > i {
@@ -18984,23 +18994,21 @@ button {
 .actor-profile-ledger-hint {
   color: color-mix(in srgb, var(--archive-paper) 40%, transparent);
   font-size: 10px;
+  white-space: nowrap;
 }
 
 .actor-profile-ledger-stats {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px 14px;
   margin: 0;
-  background: color-mix(in srgb, var(--archive-paper) 9%, transparent);
 }
 
 .actor-profile-ledger-stats > div {
   display: grid;
   min-width: 0;
-  gap: 2px;
-  padding: 8px 10px;
-  background: var(--archive-night);
+  gap: 3px;
 }
 
 .actor-profile-ledger-stats dt {
@@ -19056,7 +19064,7 @@ button {
   align-items: baseline;
   grid-template-columns: 46px minmax(0, 1fr);
   gap: 10px;
-  padding: 8px 10px;
+  padding: 9px 10px;
   border-top: 1px solid color-mix(in srgb, var(--archive-paper) 8%, transparent);
 }
 
@@ -19076,6 +19084,7 @@ button {
   display: flex;
   min-width: 0;
   align-items: baseline;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 22px;
   margin: 0;
@@ -19749,7 +19758,7 @@ button {
   }
 }
 
-/* 超宽屏（首屏截图那种 ~2200px）把资料两组并排，别让中间栏右侧空一大片。 */
+/* 超宽屏把资料两组并排，别让资料表横跨 1600px 后中间空一大片。 */
 @media (min-width: 1501px) {
   .actor-profile-dossier {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -19762,30 +19771,6 @@ button {
   }
 }
 
-/* 再宽一档：中栏自己分两列，标题与资料并排，避免一行字横跨 1600px。 */
-@media (min-width: 1900px) {
-  .actor-profile-main {
-    align-items: start;
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-    grid-template-areas:
-      "title dossier"
-      "title tags";
-    gap: 14px 30px;
-  }
-
-  .actor-profile-title {
-    grid-area: title;
-  }
-
-  .actor-profile-dossier {
-    grid-area: dossier;
-  }
-
-  .actor-profile-tags-line {
-    grid-area: tags;
-  }
-}
-
 @media (max-width: 1100px) {
   .actor-archive .actor-video-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -19795,23 +19780,9 @@ button {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* 中宽屏把台账从右栏挪到主区下方横排，避免中间那栏被压得太窄。 */
+  /* 中宽屏封面收窄一档，正文与台账带结构不变。 */
   .actor-profile-hero {
     grid-template-columns: clamp(196px, 20vw, 232px) minmax(0, 1fr);
-    grid-template-areas:
-      "cover main"
-      "ledger ledger"
-      "recent recent";
-  }
-
-  .actor-profile-ledger {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(300px, 1.2fr);
-    border-left: 0;
-    border-top: 1px solid color-mix(in srgb, var(--archive-paper) 11%, transparent);
-  }
-
-  .actor-profile-ledger-note {
-    grid-column: 1 / -1;
   }
 }
 
@@ -19851,7 +19822,16 @@ button {
 
   .actor-profile-ledger {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    padding: 16px 18px;
+  }
+
+  .actor-profile-ledger > * {
+    padding: 12px 16px;
+  }
+
+  .actor-profile-ledger > *:nth-child(3),
+  .actor-profile-ledger > *:nth-child(4) {
+    border-left: 0;
+    border-top: 1px solid color-mix(in srgb, var(--archive-paper) 8%, transparent);
   }
 
   .actor-profile-ledger-stats {
@@ -19991,6 +19971,15 @@ button {
 
   .actor-profile-ledger {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actor-profile-ledger > * {
+    border-left: 0;
+    border-top: 1px solid color-mix(in srgb, var(--archive-paper) 8%, transparent);
+  }
+
+  .actor-profile-ledger > *:first-child {
+    border-top: 0;
   }
 
   .actor-profile-ledger-stats {
