@@ -140,9 +140,9 @@ export function calculateActorAge(birthday: string | null | undefined, now = new
 }
 
 /**
- * 档案首屏的资料格：年龄 / 身高 / 三围 / 生日 / 出生地。
- * 性别不占一格（档案列表默认就是女性，男演员会在标题旁注明），
- * 这样资料格与下面的统计轨都是 8 格，宽屏下两条数据的竖线能对齐。
+ * 档案首屏的资料项：年龄 / 身高 / 三围 / 罩杯 / 生日 / 出生地。
+ * 性别不占一项（档案列表默认就是女性，男演员会在标题旁注明）。
+ * 顺序保持 age 在前、vitals 在后，档案页再按"身体 / 档案"两组重排展示。
  */
 export function buildActorProfileFacts(
   profile: Pick<ActorProfile, "height" | "bust" | "waist" | "hip" | "cup" | "birthday" | "birthplace">,

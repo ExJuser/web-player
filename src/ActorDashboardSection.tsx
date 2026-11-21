@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { resolveActorGender, type ActorGender } from "../shared/actorProfileMetadata.mjs";
 import { sortActorCollaborators, summarizeActorCollaborations, type ActorCollaborationIndex, type ActorCollaborationSort } from "./actorCollaboration";
 import { filterAndSortActors, selectActorCoverVideo, sortActorVideos, type ActorSort, type ActorVideoSort } from "./actorDiscovery";
-import { buildActorProfileFacts, isActorBrowsable, type ActorInsight } from "./actorUtils";
+import { buildActorProfileFacts, isActorBrowsable, type ActorInsight, type ActorProfileFact } from "./actorUtils";
 import type { ActorProfileSyncState } from "./amaneActorDirectory";
 import { BatchActorAssignDialog } from "./BatchActorAssignDialog";
 import { ControlSelect } from "./ControlSelect";
@@ -264,35 +264,183 @@ function ActorCreditStrip({ entry, formatDuration, formatRelativeTime }: {
   );
 }
 
+type ActorDossierCell = { key: string; label: string; value: string; unit?: string };
+type ActorDossierGroup = { key: string; label: string; cells: ActorDossierCell[] };
+
 /**
- * 档案首屏的统计轨：卡片上的 5 项不够回答"这位演员我到底看了多少"，
- * 详情页把播放/发射/收藏也一起摆出来，并横向铺满，避免右半边留白。
+ * 档案资料按"身体 / 档案"两组排，而不是 8 个等宽格。
+ *
+ * 三围本来是一组数据（胸围·腰围·臀围），摊成三格既占宽度又读不出关系；
+ * 这里合成一格 92 · 59 · 89，缺项时退回单项，避免只剩数字没有量纲。
  */
-function ActorProfileMetrics({ entry, favoriteCount, formatDuration, formatRelativeTime }: {
+function buildActorDossierGroups(
+  profile: Pick<ActorProfile, "bust" | "waist" | "hip">,
+  facts: ActorProfileFact[],
+): ActorDossierGroup[] {
+  const factByKey = new Map(facts.map((fact) => [fact.key, fact]));
+  const bodyCells: ActorDossierCell[] = [];
+  const height = factByKey.get("height");
+  if (height) {
+    // 身高事实自带 " cm"，与三围合成一格后把量纲拆出来，让两行的单位同样小一号。
+    const heightMatch = /^(\d+(?:\.\d+)?)\s*cm$/u.exec(height.value);
+    bodyCells.push(heightMatch
+      ? { key: "height", label: "身高", value: heightMatch[1], unit: "cm" }
+      : { key: "height", label: "身高", value: height.value });
+  }
+  const measurements = [profile.bust, profile.waist, profile.hip]
+    .filter((value): value is number => typeof value === "number" && value > 0);
+  if (measurements.length >= 2) {
+    bodyCells.push({ key: "measurements", label: "三围", value: measurements.join(" · "), unit: "cm" });
+  } else if (measurements.length === 1) {
+    const label = profile.bust ? "胸围" : profile.waist ? "腰围" : "臀围";
+    bodyCells.push({ key: "measurements", label, value: String(measurements[0]), unit: "cm" });
+  }
+  const cup = factByKey.get("cup");
+  if (cup) bodyCells.push({ key: "cup", label: "罩杯", value: cup.value });
+
+  const archiveCells: ActorDossierCell[] = (["age", "birthday", "birthplace"] as const)
+    .map((key) => factByKey.get(key))
+    .filter((fact): fact is ActorProfileFact => Boolean(fact))
+    .map((fact) => ({ key: fact.key, label: fact.label, value: fact.value }));
+
+  const groups: ActorDossierGroup[] = [];
+  if (bodyCells.length) groups.push({ key: "body", label: "身体", cells: bodyCells });
+  if (archiveCells.length) groups.push({ key: "archive", label: "档案", cells: archiveCells });
+  return groups;
+}
+
+/**
+ * 首屏右侧的观影台账：一个进度（看完/在看/未看三段）、一个评分（点阵）、四个数字。
+ *
+ * 旧版两件事都做了两遍——右上角说一遍未看/在看/看完，下面统计轨再说一遍；
+ * 这里只留一份，且用图形而不是纯文字回答"看了多少、评价如何"。
+ */
+function ActorProfileLedger({ entry, watchedCount, inProgressCount, averageRating, ratedCount, favoriteCount, formatDuration, formatRelativeTime }: {
   entry: ActorInsight;
+  watchedCount: number;
+  inProgressCount: number;
+  averageRating: number | null;
+  ratedCount: number;
   favoriteCount: number;
   formatDuration: (seconds: number) => string;
   formatRelativeTime: (timestamp: number) => string;
 }) {
-  const metrics = [
-    { key: "videos", label: "影片", value: String(entry.videos.length) },
-    { key: "unwatched", label: "未看", value: String(entry.stats.unwatchedCount) },
-    { key: "completed", label: "看完", value: String(entry.stats.completedCount) },
-    { key: "plays", label: "播放", value: `${entry.stats.playCount} 次` },
-    { key: "emissions", label: "发射", value: `${entry.stats.emissionCount} 次` },
-    { key: "duration", label: "时长", value: formatDuration(entry.stats.totalPlayedSeconds) },
-    { key: "favorites", label: "收藏", value: `${favoriteCount} 部` },
-    { key: "recent", label: "最近", value: entry.stats.lastWatchedAt ? formatRelativeTime(entry.stats.lastWatchedAt) : "暂无" },
-  ];
+  const total = entry.videos.length;
+  const completedCount = entry.stats.completedCount;
+  const unwatchedCount = entry.stats.unwatchedCount;
+  const lastWatchedAt = entry.stats.lastWatchedAt;
+  const watchedPercent = total ? Math.round((watchedCount / total) * 100) : 0;
+  const completedPercent = total ? (completedCount / total) * 100 : 0;
+  const inProgressPercent = total ? (inProgressCount / total) * 100 : 0;
+  const ratingValue = averageRating ?? 0;
   return (
-    <dl className="actor-profile-metrics" aria-label={`${entry.actor.name}观看统计`}>
-      {metrics.map((metric) => (
-        <div key={metric.key}>
-          <dt>{metric.label}</dt>
-          <dd title={metric.value}>{metric.value}</dd>
+    <aside className="actor-profile-ledger" aria-label="观影台账">
+      <div className="actor-profile-ledger-block">
+        <span className="actor-profile-ledger-label">观影进度</span>
+        <div className="actor-profile-ledger-progress">
+          <strong>{watchedCount}<span>/{total}</span></strong>
+          <em>{watchedPercent}%</em>
         </div>
-      ))}
-    </dl>
+        {total ? (
+          <div
+            className="actor-profile-progress-track"
+            role="progressbar"
+            aria-label={`已看 ${watchedCount} 部，共 ${total} 部`}
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={watchedCount}
+          >
+            <i className="is-completed" style={{ width: `${completedPercent}%` }} />
+            <i className="is-in-progress" style={{ width: `${inProgressPercent}%` }} />
+          </div>
+        ) : null}
+        <div className="actor-profile-progress-legend">
+          <span className="is-completed">看完 <b>{completedCount}</b></span>
+          <span className="is-in-progress">在看 <b>{inProgressCount}</b></span>
+          <span className="is-unwatched">未看 <b>{unwatchedCount}</b></span>
+        </div>
+      </div>
+      <div className="actor-profile-ledger-block">
+        <span className="actor-profile-ledger-label">平均评分</span>
+        <div className="actor-profile-ledger-rating">
+          <strong className={averageRating === null ? "is-empty" : ""}>{averageRating === null ? "—" : averageRating.toFixed(1)}</strong>
+          <span>/ 10</span>
+          <div className="actor-profile-rating-dots" aria-hidden="true">
+            {Array.from({ length: 10 }, (_, index) => {
+              const filled = ratingValue - index;
+              return <i key={index} className={filled >= 0.75 ? "is-full" : filled >= 0.25 ? "is-half" : ""} />;
+            })}
+          </div>
+        </div>
+        <small className="actor-profile-ledger-hint">{ratedCount ? `${ratedCount} 部已评分` : "还没有评分"}</small>
+      </div>
+      <dl className="actor-profile-ledger-stats">
+        <div><dt>播放</dt><dd>{entry.stats.playCount}<small>次</small></dd></div>
+        <div><dt>累计时长</dt><dd>{formatDuration(entry.stats.totalPlayedSeconds)}</dd></div>
+        <div><dt>发射</dt><dd>{entry.stats.emissionCount}<small>次</small></dd></div>
+        <div><dt>收藏</dt><dd>{favoriteCount}<small>部</small></dd></div>
+      </dl>
+      <p className="actor-profile-ledger-note">
+        {lastWatchedAt ? `最近播放 ${formatRelativeTime(lastWatchedAt)}` : "还没有播放记录"}
+        <span aria-hidden="true">·</span>
+        {unwatchedCount ? `还有 ${unwatchedCount} 部没看` : "全部看过"}
+      </p>
+    </aside>
+  );
+}
+
+/**
+ * 首屏底部的胶片带：先排看过的（按最近播放），不足时用最近入库补齐。
+ *
+ * 档案页下半屏才是影片网格，这一条只负责"给一张脸之外再给几张画面"，
+ * 缩略图仍走 useVideoThumbnail 登记，不另建清单。
+ */
+function buildActorRecentEntries(entry: ActorInsight, limit: number) {
+  const hasPlayback = (lastWatchedAt: number | null) => typeof lastWatchedAt === "number" && lastWatchedAt > 0;
+  const played = entry.videos
+    .filter(({ lastWatchedAt }) => hasPlayback(lastWatchedAt))
+    .sort((a, b) => (b.lastWatchedAt ?? 0) - (a.lastWatchedAt ?? 0));
+  const recent = entry.videos
+    .filter(({ lastWatchedAt }) => !hasPlayback(lastWatchedAt))
+    .sort((a, b) => b.video.lastModified - a.video.lastModified);
+  return [...played, ...recent].slice(0, limit);
+}
+
+function ActorProfileRecent({ entries, total, formatRelativeTime, onOpenVideo, onThumbnailError }: {
+  entries: ReturnType<typeof buildActorRecentEntries>;
+  total: number;
+  formatRelativeTime: (timestamp: number) => string;
+  onOpenVideo: (video: VideoItem) => void;
+  onThumbnailError: (videoId: string) => void;
+}) {
+  if (!entries.length) return null;
+  const hasPlayback = entries.some(({ lastWatchedAt }) => typeof lastWatchedAt === "number" && lastWatchedAt > 0);
+  return (
+    <div className="actor-profile-recent" role="group" aria-label={hasPlayback ? "最近播放" : "最近入库"}>
+      <div className="actor-profile-recent-heading">
+        <strong>{hasPlayback ? "最近播放" : "最近入库"}</strong>
+        <small>{entries.length} / {total} 部</small>
+      </div>
+      <div className="actor-profile-recent-track">
+        {entries.map(({ video, lastWatchedAt, watched }) => (
+          <button
+            className="actor-profile-recent-card"
+            type="button"
+            key={video.id}
+            title={`打开 ${video.name}`}
+            onClick={() => onOpenVideo(video)}
+          >
+            <ActorVideoCover
+              video={video}
+              onThumbnailError={onThumbnailError}
+              badge={<span className={`actor-video-watch-badge is-${watched}`}>{describeActorWatchState(watched)}</span>}
+            />
+            <strong>{video.name}</strong>
+            <small>{lastWatchedAt ? `上次 ${formatRelativeTime(lastWatchedAt)}` : `入档 ${formatRelativeTime(video.lastModified)}`}</small>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -672,7 +820,7 @@ export function ActorDashboardSection({
     const totalVideoCount = selected.videos.length;
     const watchedCount = totalVideoCount - selected.stats.unwatchedCount;
     const inProgressCount = Math.max(0, watchedCount - selected.stats.completedCount);
-    const watchedPercent = totalVideoCount ? Math.round((watchedCount / totalVideoCount) * 100) : 0;
+
     const ratedValues = selected.videos
       .map(({ video }) => videoRatings[video.id])
       .filter((rating): rating is number => typeof rating === "number" && Number.isFinite(rating));
@@ -688,6 +836,8 @@ export function ActorDashboardSection({
         .filter((label) => label && label !== selected.actor.name),
     ));
     const visibleAliasLabels = aliasLabels.slice(0, 5);
+    const dossierGroups = buildActorDossierGroups(selected.actor, selectedFacts);
+    const recentEntries = buildActorRecentEntries(selected, 6);
     return (
       <section ref={actorDashboardRef} className="actor-dashboard actor-archive actor-detail" aria-label={`${selected.actor.name}演员详情`}>
         <div className="actor-detail-toolbar">
@@ -726,37 +876,24 @@ export function ActorDashboardSection({
               ) : null}
               <p className="actor-profile-lede">由 {totalVideoCount} 部影片组成的个人放映档案 · 最近入库 {formatRelativeTime(selected.latestModified)}{collaborationSummary ? ` · 与 ${collaborationSummary.totalCount} 位演员同片` : ""}</p>
             </div>
-            <div className="actor-profile-glance" aria-label="观影概览">
-              <div className="actor-profile-progress">
-                <span className="actor-profile-glance-label">观影进度</span>
-                <span className="actor-profile-progress-head"><strong>{watchedCount} / {totalVideoCount}</strong><small>{watchedPercent}%</small></span>
-                <span
-                  className="actor-profile-progress-track"
-                  role="progressbar"
-                  aria-label={`已看 ${watchedCount} 部，共 ${totalVideoCount} 部`}
-                  aria-valuemin={0}
-                  aria-valuemax={totalVideoCount}
-                  aria-valuenow={watchedCount}
-                >
-                  <i style={{ width: `${watchedPercent}%` }} />
-                </span>
-                <small className="actor-profile-progress-note">未看 {selected.stats.unwatchedCount} · 在看 {inProgressCount} · 看完 {selected.stats.completedCount}</small>
-              </div>
-              <div className="actor-profile-rating">
-                <span className="actor-profile-glance-label">平均评分 / 10</span>
-                <strong className={averageRating === null ? "is-empty" : ""}>{averageRating === null ? "—" : averageRating.toFixed(1)}</strong>
-                <small>{ratedValues.length ? `${ratedValues.length} 部已评分` : "暂无评分"}</small>
-              </div>
-            </div>
-            {selectedFacts.length ? (
-              <dl className="actor-profile-facts" aria-label="演员资料">
-                {selectedFacts.map((fact) => (
-                  <div key={fact.key}>
-                    <dt>{fact.label}</dt>
-                    <dd title={fact.value}>{fact.value}</dd>
+            {dossierGroups.length ? (
+              <div className="actor-profile-dossier" aria-label="演员资料">
+                {dossierGroups.map((group) => (
+                  <div className="actor-profile-dossier-row" key={group.key}>
+                    <span className="actor-profile-dossier-label">{group.label}</span>
+                    <dl className="actor-profile-dossier-cells">
+                      {group.cells.map((cell) => (
+                        <div key={cell.key}>
+                          <dt>{cell.label}</dt>
+                          <dd title={`${cell.label} ${cell.value}${cell.unit ? ` ${cell.unit}` : ""}`}>
+                            {cell.value}{cell.unit ? <small>{cell.unit}</small> : null}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
                   </div>
                 ))}
-              </dl>
+              </div>
             ) : null}
             <div className="actor-profile-tags-line">
               <span className="actor-profile-block-label">常演标签</span>
@@ -782,8 +919,24 @@ export function ActorDashboardSection({
                 )) : <em>暂无常用标签</em>}
               </span>
             </div>
-            <ActorProfileMetrics entry={selected} favoriteCount={favoriteCount} formatDuration={formatDuration} formatRelativeTime={formatRelativeTime} />
           </div>
+          <ActorProfileLedger
+            entry={selected}
+            watchedCount={watchedCount}
+            inProgressCount={inProgressCount}
+            averageRating={averageRating}
+            ratedCount={ratedValues.length}
+            favoriteCount={favoriteCount}
+            formatDuration={formatDuration}
+            formatRelativeTime={formatRelativeTime}
+          />
+          <ActorProfileRecent
+            entries={recentEntries}
+            total={totalVideoCount}
+            formatRelativeTime={formatRelativeTime}
+            onOpenVideo={onOpenVideo}
+            onThumbnailError={onThumbnailError}
+          />
         </header>
         {collaborationSummary ? (
           <section className="actor-collaboration" aria-label="合作演员">
