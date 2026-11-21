@@ -8662,6 +8662,7 @@ export default function App() {
                 <LazyFeatureBoundary label="演员视图">
                   <ActorDashboardSection
                     actors={actorInsights.actors}
+                    collaborationByActor={actorInsights.collaborationByActor}
                     unresolvedVideos={actorInsights.unresolvedVideos}
                     selectedActorId={selectedActorId}
                     libraryId={libraryId}

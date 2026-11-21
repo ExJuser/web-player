@@ -1,4 +1,5 @@
 import { isMaleActorProfile } from "../shared/actorProfileMetadata.mjs";
+import { createActorCollaborationIndex, recordActorCollaboration } from "./actorCollaboration";
 import { isUnknownActorName, normalizeActorKey } from "./actorNfoCore.mjs";
 import { createVideoStatsKey } from "./playerUiState";
 import { normalizeTagKey } from "./tagUtils";
@@ -333,6 +334,7 @@ export function buildActorInsights(input: {
 }) {
   const entriesByActor = new Map<string, ActorVideoEntry[]>();
   const unresolvedVideos: VideoItem[] = [];
+  const collaborationByActor = createActorCollaborationIndex();
   const lastWatchedAtByVideoId = new Map<string, number>();
   Object.values(input.watchActivity ?? {}).forEach((activity) => {
     if (activity.watchedSeconds <= 0 && activity.playCount <= 0) return;
@@ -348,6 +350,7 @@ export function buildActorInsights(input: {
       unresolvedVideos.push(video);
       return;
     }
+    recordActorCollaboration(collaborationByActor, resolved.actorIds);
     resolved.actorIds.forEach((actorId) => {
       const entries = entriesByActor.get(actorId) ?? [];
       entries.push({
@@ -408,5 +411,5 @@ export function buildActorInsights(input: {
       },
     });
   });
-  return { actors, unresolvedVideos: unresolvedVideos.sort((a, b) => b.lastModified - a.lastModified) };
+  return { actors, unresolvedVideos: unresolvedVideos.sort((a, b) => b.lastModified - a.lastModified), collaborationByActor };
 }

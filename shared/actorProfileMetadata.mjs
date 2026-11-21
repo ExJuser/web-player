@@ -8,13 +8,24 @@
 export const actorGenderValues = ["male", "female", "unknown"];
 
 /**
+ * 把演员性别归一到三个合法值。
+ *
+ * 合作统计要按性别分组，缺资料不能并进男性或女性；未知一律落到 `unknown`，
+ * 这样界面可以明确写"性别未收录"，而不是把缺失读成"没有"。
+ */
+export function resolveActorGender(profile) {
+  const gender = typeof profile?.gender === "string" ? profile.gender.trim().toLowerCase() : "";
+  return actorGenderValues.includes(gender) ? gender : "unknown";
+}
+
+/**
  * 是否明确标为男性。
  *
  * 演员视图、复制演员表等"默认屏蔽男演员"的地方共用这一份口径：
  * 只有 Amane 明确给出 `male` 才算，`unknown` / 缺失一律保留。
  */
 export function isMaleActorProfile(profile) {
-  return typeof profile?.gender === "string" && profile.gender.trim().toLowerCase() === "male";
+  return resolveActorGender(profile) === "male";
 }
 
 const maxActorMetadataTextLength = 80;

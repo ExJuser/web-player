@@ -135,6 +135,29 @@ test("counts unwatched films from the progress store and treats a missing store 
   assert.equal(withoutProgress.stats.completedCount, 0);
 });
 
+test("records co-actor counts once per shared film and keeps the index symmetrical", () => {
+  const videos = [video("one"), video("two"), video("solo")];
+  const profiles = {
+    "actor:a": { id: "actor:a", name: "A", aliases: [], updatedAt: 1 },
+    "actor:b": { id: "actor:b", name: "B", aliases: [], updatedAt: 1 },
+  };
+  const result = actors.buildActorInsights({
+    videos,
+    profiles,
+    videoTags: {},
+    actorTagDefinitions: {},
+    videoActorOverrides: {
+      one: { actorIds: ["actor:a", "actor:b"], updatedAt: 1 },
+      two: { actorIds: ["actor:a", "actor:b"], updatedAt: 1 },
+      solo: { actorIds: ["actor:a"], updatedAt: 1 },
+    },
+  });
+
+  assert.equal(result.collaborationByActor.get("actor:a").get("actor:b"), 2);
+  assert.equal(result.collaborationByActor.get("actor:b").get("actor:a"), 2);
+  assert.equal(result.collaborationByActor.get("actor:a").size, 1);
+});
+
 test("parses and preserves external actor profile metadata", () => {
   const parsed = storage.parseActorProfiles({
     "actor:julia": {

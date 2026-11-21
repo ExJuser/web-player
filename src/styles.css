@@ -19158,6 +19158,257 @@ button {
   font-family: var(--font-data);
 }
 
+/* 演员合作区：夹在档案 hero 与出演目录之间，回答"和谁同片、同片多少部"。
+   只做同片计数，不做关系图；性别未收录单独成类，不并进男/女。 */
+.actor-collaboration {
+  display: grid;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid color-mix(in srgb, var(--archive-paper) 10%, transparent);
+}
+
+.actor-collaboration-heading {
+  padding-top: 0;
+}
+
+.actor-collaboration-summary {
+  margin: 0;
+  color: color-mix(in srgb, var(--archive-paper) 52%, transparent);
+  font-family: var(--font-data);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  line-height: 1.6;
+}
+
+.actor-collaboration-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.actor-collaboration-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 14%, transparent);
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--archive-paper) 64%, transparent);
+  font-family: var(--font-data);
+  font-size: 12px;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.actor-collaboration-filter-chip:hover,
+.actor-collaboration-filter-chip:focus-visible {
+  border-color: var(--archive-cyan);
+  color: var(--archive-paper);
+  outline: none;
+}
+
+.actor-collaboration-filter-chip.is-active {
+  border-color: var(--archive-amber);
+  color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-amber) 10%, transparent);
+}
+
+.actor-collaboration-filter-chip span {
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.actor-collaboration-filter-chip.is-active span {
+  color: inherit;
+}
+
+.actor-collaborator-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.actor-collaborator-card {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
+  border-radius: 10px;
+  background: var(--archive-card);
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.actor-collaborator-card:hover,
+.actor-collaborator-card:focus-within {
+  border-color: color-mix(in srgb, var(--archive-amber) 48%, transparent);
+  background: color-mix(in srgb, var(--archive-amber) 4%, var(--archive-card));
+}
+
+.actor-collaborator-card.is-active {
+  border-color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-amber) 7%, var(--archive-card));
+  box-shadow: inset 3px 0 0 var(--archive-amber);
+}
+
+.actor-collaborator-main {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+
+.actor-collaborator-main:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid var(--archive-cyan);
+  outline-offset: 2px;
+}
+
+.actor-collaborator-main .actor-cover {
+  width: 56px;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  border-radius: 6px;
+}
+
+/* 合作卡只负责认人，不重复展示封面来源；来源仍可在对方档案里看到。 */
+.actor-collaborator-main .actor-cover-source {
+  display: none;
+}
+
+.actor-collaborator-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.actor-collaborator-name-line {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.actor-collaborator-name-line strong {
+  overflow: hidden;
+  color: var(--archive-paper);
+  font-family: var(--font-reading);
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actor-collaborator-name-line small {
+  flex: none;
+  color: color-mix(in srgb, var(--archive-paper) 44%, transparent);
+  font-family: var(--font-data);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.actor-collaborator-shared-count {
+  color: var(--archive-cyan);
+  font-family: var(--font-data);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.actor-collaborator-unwatched {
+  color: color-mix(in srgb, var(--archive-paper) 46%, transparent);
+  font-family: var(--font-data);
+  font-size: 11px;
+}
+
+.actor-collaborator-filter {
+  justify-self: start;
+  width: auto;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.actor-collaborator-filter.is-active {
+  border-color: var(--archive-amber);
+  color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-amber) 10%, var(--archive-night));
+}
+
+.actor-active-collaborator-filter {
+  border-color: var(--archive-amber);
+  color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-amber) 10%, var(--archive-night));
+}
+
+.actor-collaboration-sort {
+  min-width: 120px;
+}
+
+.actor-collaboration-empty {
+  min-height: 180px;
+  padding: 22px;
+}
+
+.app-shell.theme-light .actor-collaboration .actor-collaborator-card,
+:root[data-theme="light"] .actor-collaboration .actor-collaborator-card {
+  border-color: color-mix(in srgb, var(--archive-paper) 14%, transparent);
+  background: var(--archive-card);
+}
+
+.app-shell.theme-light .actor-collaboration-filter-chip,
+:root[data-theme="light"] .actor-collaboration-filter-chip {
+  border-color: color-mix(in srgb, var(--archive-paper) 16%, transparent);
+  color: color-mix(in srgb, var(--archive-paper) 68%, transparent);
+  background: var(--archive-night);
+}
+
+.app-shell.theme-light .actor-collaboration-filter-chip:hover,
+.app-shell.theme-light .actor-collaboration-filter-chip:focus-visible,
+:root[data-theme="light"] .actor-collaboration-filter-chip:hover,
+:root[data-theme="light"] .actor-collaboration-filter-chip:focus-visible {
+  border-color: var(--archive-cyan);
+  color: var(--archive-paper);
+}
+
+.app-shell.theme-light .actor-collaboration-filter-chip.is-active,
+:root[data-theme="light"] .actor-collaboration-filter-chip.is-active {
+  border-color: var(--archive-amber);
+  color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-amber) 12%, var(--archive-card));
+}
+
+@media (max-width: 980px) {
+  .actor-collaborator-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .actor-collaboration-heading {
+    display: grid;
+    align-items: start;
+    gap: 10px;
+  }
+
+  .actor-collaboration-actions {
+    justify-content: flex-start;
+  }
+}
+
 .app-shell.theme-light .actor-archive .actor-card,
 .app-shell.theme-light .actor-archive .actor-video-card,
 .app-shell.theme-light .actor-archive .actor-toolbar label,

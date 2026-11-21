@@ -21,4 +21,7 @@ export const actorGenderValues: ActorGender[];
 
 export function normalizeActorProfileMetadata(source: unknown): ActorProfileMetadata;
 
+/** 缺失/非法值一律归一为 `unknown`，不猜测。 */
+export function resolveActorGender(profile: { gender?: ActorGender } | null | undefined): ActorGender;
+
 export function isMaleActorProfile(profile: { gender?: ActorGender } | null | undefined): boolean;
