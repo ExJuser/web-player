@@ -184,7 +184,7 @@ DEEPSEEK_MODEL=deepseek-chat
 |   +-- useXxxController.ts   # 各功能控制器 hook（AI、看图等）
 |   +-- *Section.tsx / *Dialog.tsx / *Card.tsx   # 各视图与组件
 +-- tests/                    # node --test 单元测试（server 模块 + 前端逻辑）
-+-- docs/                     # 设计文档与基准报告（含 superpowers specs / plans）
++-- docs/                     # 架构、接入与基准文档
 +-- public/                   # 静态资源（favicon 等）
 +-- index.html / vite.config.ts / package.json
 ```

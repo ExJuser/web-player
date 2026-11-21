@@ -17,8 +17,7 @@
 // Stage: MAIN is RGB before linearization, i.e. gamma-encoded display-referred values,
 // which is the space RCAS is designed for. It therefore runs on the source-sized plane,
 // making this a like-for-like replacement for the shader it supersedes. Moving the hook to
-// SCALED (after upscaling) is a separate calibration experiment, recorded in
-// docs/superpowers/specs/2026-09-12-cast-realtime-enhancement-design.md.
+// SCALED (after upscaling) is a separate calibration experiment.
 //
 // Calibration knobs below are server-side constants on purpose: the casting API never
 // accepts shader parameters or paths from clients.

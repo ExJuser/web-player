@@ -3,7 +3,7 @@
 采集环境：Node v24.17.0 / npm 11.13.0 / 20 核 / 31.8 GB RAM / D: 154.2 GB 可用。
 分支 `chore/slim-down`（基于 master 6e67c74b）。采集时用户 dev server 正在运行（端口 3001，PID 17720）。
 
-本文件只记录**测量结果**，不含判断与计划；判断见 `docs/slim-down-plan-prompt.md`，执行记录见 `docs/slim-down-report.md`。
+本文件只记录**测量结果**，不含判断与计划；候选清单见 `docs/slim-down-candidates.md`，执行记录见 `docs/slim-down-report.md`。
 
 ---
 
