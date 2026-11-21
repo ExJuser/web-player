@@ -399,28 +399,6 @@ export function isVideoVisible<Video extends IdentifiedVideoForUi>(videoId: stri
   return Boolean(videoId && visibleVideos.some((video) => video.id === videoId));
 }
 
-export function createRatingStats<Video extends RatedVideoForUi>(
-  videos: Video[],
-  ratings: Record<string, number | undefined>,
-) {
-  let rated = 0;
-  let high = 0;
-  let low = 0;
-  videos.forEach((video) => {
-    const rating = ratings[video.id];
-    if (typeof rating !== "number") return;
-    rated += 1;
-    if (rating > 8) high += 1;
-    if (rating < 6) low += 1;
-  });
-  return {
-    rated,
-    unrated: Math.max(videos.length - rated, 0),
-    high,
-    low,
-  };
-}
-
 export function doesVideoMatchRatingFilter(
   rating: number | undefined,
   operator: RatingFilterOperator,
@@ -444,19 +422,6 @@ export function filterRatingPlaylistVideos<Video extends RatedVideoForUi>(
     return videos.filter((video) => typeof ratings[video.id] !== "number");
   }
   return videos.filter((video) => doesVideoMatchRatingFilter(ratings[video.id], operator, threshold));
-}
-
-export function countRatingFilterMatches<Video extends RatedVideoForUi>(
-  videos: Video[],
-  ratings: Record<string, number | undefined>,
-  operator: RatingFilterOperator,
-  threshold: number,
-) {
-  let matches = 0;
-  videos.forEach((video) => {
-    if (doesVideoMatchRatingFilter(ratings[video.id], operator, threshold)) matches += 1;
-  });
-  return matches;
 }
 
 export function createPlaylistPageLabels(input: {

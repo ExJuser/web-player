@@ -13,6 +13,5 @@ export function parseVideoNfoBytes(input: Uint8Array | ArrayBuffer, fileName?: s
   actorHints: VideoActorHints;
   metadata: VideoNfoMetadata;
 };
-export function parseActorNfoBytes(input: Uint8Array | ArrayBuffer, fileName?: string): VideoActorHints;
 export function createMatchingNfoNameLookup(entryNames: string[]): (videoName: string) => string | null;
 export function findMatchingNfoName(videoName: string, entryNames: string[]): string | null;

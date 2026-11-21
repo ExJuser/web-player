@@ -37,14 +37,7 @@ export type ThunderProtocolParseResult =
       ed2kUrl?: undefined;
     };
 
-export type ThunderProtocolLink = {
-  raw: string;
-} & ThunderProtocolParseResult;
-
 export function parseThunderProtocolLink(value: unknown): ThunderProtocolParseResult;
-export function decodeThunderProtocolUrl(value: unknown): string | null;
-export function extractThunderProtocolLinksFromText(text: unknown): ThunderProtocolLink[];
-
 export function describeThunderLink(value: unknown): ThunderLinkCandidate | null;
 export function analyzeThunderLinks(text: unknown): {
   links: ThunderLinkCandidate[];

@@ -142,8 +142,3 @@ export function matchDownloadAgainstLibrary({ displayName, downloadBytes = null 
   };
 }
 
-/** 便于服务端点名的组合入口：一次建索引，再按下载条目查。 */
-export function createDownloadLibraryMatcher(videos, options) {
-  const index = buildLibraryVideoIndex(videos, options);
-  return (item) => matchDownloadAgainstLibrary(item, index);
-}

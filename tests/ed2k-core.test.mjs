@@ -3,9 +3,7 @@ import test from "node:test";
 
 import {
   describeEd2kLink,
-  extractEd2kLinksFromText,
   normalizeEd2kLink,
-  parseEd2kLinks,
 } from "../src/ed2kCore.mjs";
 
 const hash = "5285c12b24139bcb89b45ff3acc46aff";
@@ -37,24 +35,6 @@ test("拒绝服务器链接、缺文件名、非法体积与非法哈希", () =>
   assert.equal(normalizeEd2kLink("ed2k://|file|a.mp4|123456|NOT-A-HASH|/"), null);
 });
 
-test("兼容 HTML 实体、尾部括号与重复链接", () => {
-  const source = `[下载](${fileLink}) ${fileLink.toUpperCase()}`;
-  const links = extractEd2kLinksFromText(source);
-  assert.equal(links.length, 1);
-  assert.equal(links[0], fileLink);
-});
-
-test("富解析按文件哈希去重并保留展示名", () => {
-  const second = `ed2k://|file|SSIS-456.mp4|123456|${"A".repeat(32)}|/`;
-  const parsed = parseEd2kLinks(`${fileLink}\n${fileLink}\n${second}`);
-  assert.equal(parsed.length, 2);
-  assert.deepEqual(parsed.map((item) => item.fileName), [
-    "www.98T.la@300MIUM-1457_restored.mp4",
-    "SSIS-456.mp4",
-  ]);
-  assert.equal(parsed[1].fileHash, "a".repeat(32));
-});
-
 test("文件名带空格时按 `|` 结构识别，不在空格处截断成伪链接", () => {
   const withSpace = "ed2k://|file|www.98T.la@PRWF-017 小松空_restored.mp4|9355070413|BA99B963E17C29245E3017920A893AB1|/";
   assert.equal(normalizeEd2kLink(withSpace), withSpace);
@@ -64,11 +44,5 @@ test("文件名带空格时按 `|` 结构识别，不在空格处截断成伪链
     fileName: "www.98T.la@PRWF-017 小松空_restored.mp4",
     fileSize: 9355070413,
   });
-  assert.deepEqual(extractEd2kLinksFromText(`下载：${withSpace} 提取码 abcd`), [withSpace]);
 });
 
-test("多行列表里带空格的文件名逐条识别", () => {
-  const first = `ed2k://|file|ABP-123 中文字幕.mp4|123456|${"A".repeat(32)}|/`;
-  const second = `ed2k://|file|SSIS 456.mp4|654321|${"B".repeat(32)}|/`;
-  assert.deepEqual(extractEd2kLinksFromText(`${first}\n${second}`), [first, second]);
-});

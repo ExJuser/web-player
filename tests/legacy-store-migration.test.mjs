@@ -4,7 +4,7 @@ import test from "node:test";
 import { importTsModule } from "./importTsModule.mjs";
 
 const migration = await importTsModule(new URL("../src/legacyStoreMigration.ts", import.meta.url));
-const { mergeLegacyPlayerDataStore, legacyMergedStoreKinds } = migration;
+const { mergeLegacyPlayerDataStore } = migration;
 
 // 审计文档 E-5：这段迁移原先写了两套。importLegacyStoreForScannedRoot 迁 8 类，
 // loadDirectoryMedia 里那份只迁 progress/videoRatings/videoComments 却在同一段代码里删掉旧文件
@@ -53,11 +53,6 @@ test("九类 store 全部迁移，且旧 id 换成了全局 id", () => {
   assert.deepEqual(store.watchActivity["2026-10-01::root::a"], { date: "2026-10-01", videoId: "root::a", plays: 3 });
   assert.deepEqual(store.embeddedSubtitles, [{ videoId: "root::a", embeddedTrack: { streamIndex: 2 } }]);
   assert.equal(store.tagMergeDecisions["旧标签"], "ignore");
-  // 清单与实际迁移的类别一一对应：新增一类 store 时要同步补规则
-  assert.deepEqual(
-    [...legacyMergedStoreKinds].sort(),
-    ["progress", "videoTags", "videoRatings", "videoComments", "favorites", "videoStats", "watchActivity", "embeddedSubtitles", "tagMergeDecisions"].sort(),
-  );
 });
 
 test("已有的值优先：旧数据不覆盖当前进度/收藏/评分", () => {

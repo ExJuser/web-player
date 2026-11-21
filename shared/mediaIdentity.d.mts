@@ -10,10 +10,6 @@ export function createGlobalVideoId(
   lastModified: number,
 ): string;
 
-export const globalVideoIdPattern: RegExp;
-
-export function isGlobalVideoId(value: unknown): boolean;
-
 export type ParsedGlobalVideoId = {
   mediaRootId: string;
   relativePath: string;

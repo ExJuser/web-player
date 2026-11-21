@@ -224,10 +224,6 @@ export function parseVideoNfoBytes(input, fileName = "") {
   };
 }
 
-export function parseActorNfoBytes(input, fileName = "") {
-  return parseVideoNfoBytes(input, fileName).actorHints;
-}
-
 function normalizeFileStem(fileName) {
   const dotIndex = fileName.lastIndexOf(".");
   return (dotIndex > 0 ? fileName.slice(0, dotIndex) : fileName).normalize("NFKC").toLowerCase();

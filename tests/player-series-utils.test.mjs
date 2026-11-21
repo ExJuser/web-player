@@ -109,12 +109,3 @@ test("番号数字后粘 1~2 个字母的字幕/无码标记仍算番号", () =>
   assert.equal(seriesUtils.extractFilenameSeriesCode("ABP-123UC.mp4"), "ABP");
   assert.equal(seriesUtils.extractFilenameSeriesCode("MXGS-846-UC.mp4"), "MXGS");
 });
-
-test("creates stable series keys with optional media-root scope", () => {
-  assert.equal(seriesUtils.seriesKeyFromTitle("  My Show  "), "my show");
-  assert.equal(seriesUtils.scopedSeriesKeyForVideo({ relativePath: "My Show/E01.mkv" }, "My Show"), "my show");
-  assert.equal(
-    seriesUtils.scopedSeriesKeyForVideo({ mediaRootId: "root-anime", relativePath: "My Show/E01.mkv" }, "My Show"),
-    "root-anime:my show",
-  );
-});

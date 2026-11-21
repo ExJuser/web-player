@@ -37,13 +37,6 @@ export type TagMergeSuggestion = {
   score: number;
 };
 
-export type TagUsageStat = {
-  key: string;
-  tag: string;
-  videoCount: number;
-  videoIds: string[];
-};
-
 export type TagInputSuggestion = {
   key: string;
   label: string;
@@ -331,13 +324,6 @@ export function createTagAdditionPlan({
   };
 }
 
-export function doTagsSatisfyAllFilters(tags: string[], filters: string[]) {
-  const filterKeys = filters.map(normalizeTagKey).filter(Boolean);
-  if (!filterKeys.length) return true;
-  const tagKeys = new Set(tags.map(normalizeTagKey).filter(Boolean));
-  return filterKeys.every((key) => tagKeys.has(key));
-}
-
 export type TagCoverageEntry = {
   key: string;
   label: string;
@@ -385,37 +371,6 @@ export function createTagCoverageStats<T>(
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "zh-Hans-CN", { numeric: true }))
       .slice(0, limit),
   };
-}
-
-export function buildGlobalTagUsageStats(videoTags: Record<string, string[]>): TagUsageStat[] {  const statsByKey = new Map<string, TagUsageStat>();
-
-  Object.entries(videoTags).forEach(([videoId, tags]) => {
-    const seenKeysInVideo = new Set<string>();
-    tags.forEach((tag) => {
-      const key = normalizeTagKey(tag);
-      if (!key || seenKeysInVideo.has(key)) return;
-      seenKeysInVideo.add(key);
-
-      const existing = statsByKey.get(key);
-      if (existing) {
-        existing.videoCount += 1;
-        existing.videoIds.push(videoId);
-        return;
-      }
-
-      statsByKey.set(key, {
-        key,
-        tag,
-        videoCount: 1,
-        videoIds: [videoId],
-      });
-    });
-  });
-
-  return Array.from(statsByKey.values()).sort((a, b) => {
-    if (b.videoCount !== a.videoCount) return b.videoCount - a.videoCount;
-    return a.tag.localeCompare(b.tag, "zh-Hans-CN");
-  });
 }
 
 function getSingleTagSearchScore(queryKey: string, querySynonymGroup: number, tag: string, tagKey = normalizeTagKey(tag)) {

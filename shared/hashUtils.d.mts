@@ -4,4 +4,3 @@
 export function fnv1aNumber(value: string): number;
 export function fnv1aBase36(value: string): string;
 export function fnv1aNumberSeeded(value: string, seed: number): number;
-export function fnv1aNumberOverCodePoints(value: string): number;

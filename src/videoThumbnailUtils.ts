@@ -10,13 +10,6 @@ export function getPlayerFrameAspectRatio(width?: number, height?: number) {
   return width / height;
 }
 
-export function createThumbnailTargetTimes(duration: number) {
-  if (!Number.isFinite(duration) || duration <= 0) return [0];
-  return [duration * 0.1, duration * 0.25, duration * 0.5, duration * 0.75, 2]
-    .map((time) => Math.min(Math.max(time, 0.1), Math.max(0.1, duration - 0.1)))
-    .filter((time, index, times) => times.findIndex((other) => Math.abs(other - time) < 0.05) === index);
-}
-
 export function isCanvasNearlyBlack(
   context: Pick<CanvasRenderingContext2D, "getImageData">,
   width: number,

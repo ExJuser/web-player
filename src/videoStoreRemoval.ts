@@ -39,20 +39,6 @@ export type VideoRemovalInput = {
   subtitles: readonly SubtitleItem[];
 };
 
-/** 删除一部影片时要跟着摘掉的 store 清单：新增一类"按影片存"的数据时补在这里。 */
-export const videoScopedStoreKinds = [
-  "progress",
-  "videoTags",
-  "videoActorOverrides",
-  "videoRatings",
-  "videoComments",
-  "videoStats",
-  "watchActivity",
-  "videoHighlights",
-  "favorites",
-  "subtitles",
-] as const;
-
 export function removeVideoFromPlayerStores(input: VideoRemovalInput) {
   const { videoId, statsKey } = input;
   const nextProgress = { ...input.progress };

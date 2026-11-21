@@ -987,17 +987,3 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
 export function findCommandById(commands: AppCommand[], id: string) {
   return commands.find((command) => command.id === id) ?? null;
 }
-
-export function getRunnableCommands(commands: AppCommand[]) {
-  return commands.filter((command) => !command.disabledReason);
-}
-
-export function assertUniqueCommandIds(commands: AppCommand[]) {
-  const seen = new Set<string>();
-  const duplicates: string[] = [];
-  commands.forEach((command) => {
-    if (seen.has(command.id)) duplicates.push(command.id);
-    seen.add(command.id);
-  });
-  return duplicates;
-}

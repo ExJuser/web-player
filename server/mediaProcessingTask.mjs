@@ -339,7 +339,7 @@ export function createMediaProcessingTaskManager({
       lastPlan = resolvePlan();
       return taskSnapshots();
     },
-    /** 有没有任务还在跑/排队（投屏增强让路、刷片分析让路都按它判断）。 */
+    /** 有没有任务还在跑/排队（投屏增强让路按它判断）。 */
     hasUnfinishedTasks() {
       return tasks.some((task) => isUnfinishedMediaProcessingTaskState(task.state));
     },

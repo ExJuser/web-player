@@ -21,10 +21,6 @@ export function trackChildProcess(child) {
   return untrack;
 }
 
-export function activeChildProcessCount() {
-  return activeChildProcesses.size;
-}
-
 /** 异步收尾：等每个子进程（含进程树）真正结束。 */
 export async function terminateActiveChildProcesses({ killTree = true } = {}) {
   const children = [...activeChildProcesses];

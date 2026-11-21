@@ -31,13 +31,6 @@ export function createGlobalVideoId(mediaRootId, relativePath, size, lastModifie
   return `${mediaRootId}|${relativePath}|${size}|${lastModified}`;
 }
 
-/** 全局影片 id 的形态校验（服务端在收到客户端提交的 id 时用它）。 */
-export const globalVideoIdPattern = /^[^|]+\|.+\|-?\d+(?:\.\d+)?\|-?\d+(?:\.\d+)?$/;
-
-export function isGlobalVideoId(value) {
-  return typeof value === "string" && globalVideoIdPattern.test(value);
-}
-
 /**
  * 解析全局影片 id；不符合形态时返回 `null`。
  * 从右往左找分隔符：relativePath 本身可以包含 `|`，只有最后两个是 size/lastModified。

@@ -5,7 +5,7 @@
  * `GET /api/media-roots/cleanup-inventory`；这里只做「客户端怎么描述选择」和
  * 「怎么把服务端数字讲清楚」，不自己重算受保护/可删除结论。
  */
-import { CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES, getOutOfLibraryCategory } from "./libraryCleanupCore.mjs";
+import { getOutOfLibraryCategory } from "./libraryCleanupCore.mjs";
 import type { CleanupLocation } from "./libraryCleanupLocation";
 
 export type CleanupCategoryId =
@@ -256,13 +256,6 @@ export type CleanupTaskResult = {
   failedItems: Array<{ rootId: string; relativePath: string; name: string; reason: string; message: string }>;
 };
 
-export const cleanupPageSizeOptions = [
-  { value: 25, label: "25" },
-  { value: 50, label: "50" },
-  { value: 100, label: "100" },
-  { value: 200, label: "200" },
-];
-
 export const cleanupSortOptions: Array<{ value: CleanupSortMode; label: string }> = [
   { value: "size-desc", label: "体积从大到小" },
   { value: "size-asc", label: "体积从小到大" },
@@ -335,10 +328,6 @@ export function cleanupRevealDisabledReason(
   return canRevealCleanupItem(byRoot, item)
     ? undefined
     : "这个媒体库没有配置本机路径，无法打开所在文件夹；可以改用「复制路径」。";
-}
-
-export function cleanupIdentityKey(item: CleanupItemIdentity | CleanupItem): string {
-  return `${item.rootId}|${item.relativePath}|${item.size}|${"mtime" in item ? item.mtime : item.lastModified}`;
 }
 
 export function createCleanupIdentity(item: CleanupItem): CleanupItemIdentity {
@@ -585,37 +574,6 @@ export function cleanupTriggerDisabledReason(input: {
   return undefined;
 }
 
-export function cleanupRescanDisabledReason(input: { isScanning: boolean; hasRoots: boolean }): string | undefined {
-  if (!input.hasRoots) return "还没有可扫描的媒体库";
-  if (input.isScanning) return "媒体库正在扫描";
-  return undefined;
-}
-
-export function cleanupPauseDisabledReason(phase: string): string | undefined {
-  return phase === "running" ? undefined : "清理任务没有在运行";
-}
-
-export function cleanupResumeDisabledReason(phase: string): string | undefined {
-  return phase === "paused" ? undefined : "清理任务没有暂停";
-}
-
-export function cleanupCancelDisabledReason(phase: string): string | undefined {
-  return phase === "running" || phase === "paused" ? undefined : "清理任务没有在运行";
-}
-
-export function cleanupRetryFailedDisabledReason(result: CleanupTaskResult | null): string | undefined {
-  if (!result) return "还没有清理结果";
-  return result.failedItems.length ? undefined : "没有失败项";
-}
-
-export function cleanupSelectSuggestedDisabledReason(input: {
-  suggestedCount: number;
-  isStale: boolean;
-}): string | undefined {
-  if (input.isStale) return "清单已过期，请先重新扫描媒体库";
-  return input.suggestedCount > 0 ? undefined : "没有低风险项";
-}
-
 /** 分类徽标文案：直接用共享常量里的展示名。 */
 export function cleanupCategoryLabel(categoryId: string): string {
   return getOutOfLibraryCategory(categoryId).label;
@@ -623,11 +581,6 @@ export function cleanupCategoryLabel(categoryId: string): string {
 
 export function cleanupCategoryRiskNote(categoryId: string): string {
   return getOutOfLibraryCategory(categoryId).riskNote;
-}
-
-/** 小文件阈值文案集中在共享常量里，页面不自造数字。 */
-export function cleanupSmallVideoThresholdLabel(): string {
-  return `${Math.round(CLEANUP_SMALL_VIDEO_THRESHOLD_BYTES / (1024 * 1024))} MiB`;
 }
 
 export function formatCleanupBytes(bytes: number): string {
@@ -654,13 +607,6 @@ export function formatCleanupTimestamp(value: number | null): string {
   if (Number.isNaN(date.getTime())) return "还没有扫描过";
   const pad = (input: number) => String(input).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-/** 首页/动作条共用的一句话新鲜度说明。 */
-export function describeCleanupFreshness(inventory: Pick<CleanupInventory, "scannedAt" | "isStale">): string {
-  const scannedAt = formatCleanupTimestamp(inventory.scannedAt);
-  if (inventory.isStale) return `清单可能不完整（上次扫描：${scannedAt}）`;
-  return `清单来自 ${scannedAt} 的扫描`;
 }
 
 export type CleanupPageActions = {
@@ -740,11 +686,3 @@ export function describeCleanupTaskRow(task: {
   };
 }
 
-/** 每页数量与页码换算，分页交互与播放列表同规格。 */
-export function cleanupPaginationBounds(page: number, pageSize: number, total: number) {
-  const pageCount = Math.max(1, Math.ceil(Math.max(0, total) / Math.max(1, pageSize)));
-  const safePage = Math.min(pageCount, Math.max(1, page));
-  const start = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
-  const end = Math.min(total, safePage * pageSize);
-  return { pageCount, page: safePage, start, end };
-}

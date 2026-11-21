@@ -10,21 +10,7 @@ const failure = (videoId, name, message = "解码失败") => ({ videoId, name, m
 // 审计文档 T-1：缩略图队列以前只有一个"写回影片状态"的回调——没有分子分母、失败只留
 // 一个 status: "failed"（没有原因、没有清单、没有重试入口）。这一组断言锁住新的口径。
 
-test("失败清单按 videoId 去重，重试后又失败只留最新一条", () => {
-  const merged = plan.mergeThumbnailQueueFailures(
-    [failure("a", "A.mkv", "旧原因")],
-    [failure("a", "A.mkv", "新原因"), failure("b", "B.mkv")],
-  );
-  assert.deepEqual(merged.map((item) => [item.videoId, item.message]), [["a", "新原因"], ["b", "解码失败"]]);
-});
-
-test("失败清单有上限，不会随浏览无限增长", () => {
-  const many = Array.from({ length: plan.thumbnailQueueFailureLimit + 20 }, (_, index) => failure(`v${index}`, `V${index}.mkv`));
-  assert.equal(plan.mergeThumbnailQueueFailures([], many).length, plan.thumbnailQueueFailureLimit);
-});
-
 test("没有失败项就不出行：正常生成中每张卡片自己有 loading 态", () => {
-  assert.equal(plan.describeThumbnailQueueRow(plan.emptyThumbnailQueueProgress), null);
   assert.equal(plan.describeThumbnailQueueRow({ isRunning: true, total: 20, done: 5, failed: [] }), null);
 });
 

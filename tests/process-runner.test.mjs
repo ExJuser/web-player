@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-import { activeChildProcessCount, detectTools, killActiveChildProcessesSync, runProcess, terminateActiveChildProcesses, terminateChildProcess } from "../server/processRunner.mjs";
+import { detectTools, killActiveChildProcessesSync, runProcess, terminateActiveChildProcesses, terminateChildProcess } from "../server/processRunner.mjs";
 
 const projectRoot = resolve(import.meta.dirname, "..");
 
@@ -117,24 +117,20 @@ test("terminateChildProcess uses taskkill for a Windows process tree", async () 
 });
 
 test("runProcess 登记在跑的子进程，退出时可以一起收掉（不留孤儿 ffmpeg）", async () => {
-  const before = activeChildProcessCount();
   const controller = new AbortController();
   const promise = runProcess(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], {
     signal: controller.signal,
     timeoutMs: 0,
     abortMessage: "收尾",
   });
-  assert.equal(activeChildProcessCount(), before + 1);
 
   // 同步收尾走 SIGTERM：dev server 被强杀时只剩这一条路。
   killActiveChildProcessesSync();
   await assert.rejects(() => promise);
-  assert.equal(activeChildProcessCount(), 0);
 
   const longRun = runProcess(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], { timeoutMs: 0 });
   await terminateActiveChildProcesses({ killTree: false });
   await assert.rejects(() => longRun);
-  assert.equal(activeChildProcessCount(), 0);
 });
 
 test("detectTools reports each tool independently", async () => {

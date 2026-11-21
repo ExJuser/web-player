@@ -3,8 +3,6 @@ import test from "node:test";
 
 import {
   createGlobalVideoId,
-  globalVideoIdPattern,
-  isGlobalVideoId,
   normalizeTagKey,
   parseGlobalVideoId,
 } from "../shared/mediaIdentity.mjs";
@@ -43,13 +41,4 @@ test("parseGlobalVideoId rejects ids that are not of the global form", () => {
   for (const value of ["", "only-path", "root|path", "root|path|abc|def", "|path|1|2", "root||1|2", null, 42]) {
     assert.equal(parseGlobalVideoId(value), null, String(value));
   }
-});
-
-test("isGlobalVideoId matches the server-side validator", () => {
-  assert.equal(isGlobalVideoId("root|dir/a.mp4|10|20"), true);
-  assert.equal(isGlobalVideoId("root|dir/a.mp4|-1|1700000000000.5"), true);
-  assert.equal(isGlobalVideoId("root|dir/a.mp4|abc|20"), false);
-  assert.equal(isGlobalVideoId("no-separators"), false);
-  assert.equal(isGlobalVideoId(null), false);
-  assert.equal(globalVideoIdPattern.test("root|dir/a.mp4|10|20"), true);
 });

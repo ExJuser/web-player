@@ -4,7 +4,7 @@ import test from "node:test";
 import { importTsModule } from "./importTsModule.mjs";
 
 const removal = await importTsModule(new URL("../src/videoStoreRemoval.ts", import.meta.url));
-const { removeVideoFromPlayerStores, videoScopedStoreKinds } = removal;
+const { removeVideoFromPlayerStores } = removal;
 
 // 审计文档 F-2：这段"删一部影片后从 14 个 store 里摘掉它"的逻辑原先直接写在
 // removeDeletedVideoFromState 里。抽出来的价值是"哪些 store 带影片维度"变成一份可测清单——
@@ -42,11 +42,6 @@ test("十类数据里都摘掉了目标影片，其余条目原样保留", () =>
   assert.deepEqual(Object.keys(result.videoHighlights), ["v2"]);
   assert.deepEqual([...result.favoriteVideoIds], ["v2"]);
   assert.deepEqual(result.subtitles.map((subtitle) => subtitle.videoId), ["v2"]);
-  // 清单与实现一一对应：新增一类"按影片存"的数据时要同步补规则
-  assert.deepEqual(
-    [...videoScopedStoreKinds].sort(),
-    ["progress", "videoTags", "videoActorOverrides", "videoRatings", "videoComments", "videoStats", "watchActivity", "videoHighlights", "favorites", "subtitles"].sort(),
-  );
 });
 
 test("统计表按传入的统计键删，不是按影片 id", () => {

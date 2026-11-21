@@ -19,7 +19,6 @@ import { decodeLinkEntities, linkTrailingPunctuation, sanitizeLinkDisplayName } 
  * 里面的 `|` 还被当成“或”操作符。这里按结构定位到 32 位 MD4，不再靠空白定界。
  */
 export const ed2kFileLinkSource = String.raw`ed2k:\/\/\|file\|[^|\r\n]*\|\d+\|[0-9a-f]{32}(?:\|(?:h=[^|\r\n]*\|)?\/?)?`;
-const ed2kLinkPattern = new RegExp(ed2kFileLinkSource, "giu");
 
 function parseEd2kFileLink(link) {
   if (!/^ed2k:\/\/\|file\|/iu.test(link)) return null;
@@ -62,24 +61,3 @@ export function describeEd2kLink(value) {
   };
 }
 
-/** 从任意文本里提取 ed2k 文件链接：按出现顺序返回，同一文件哈希只留第一条。 */
-export function extractEd2kLinksFromText(text) {
-  const source = decodeLinkEntities(text);
-  const links = [];
-  const seen = new Set();
-  for (const match of source.matchAll(ed2kLinkPattern)) {
-    const candidate = describeEd2kLink(match[0]);
-    if (!candidate) continue;
-    if (seen.has(candidate.fileHash)) continue;
-    seen.add(candidate.fileHash);
-    links.push(candidate.ed2kUrl);
-  }
-  return links;
-}
-
-/** `extractEd2kLinksFromText` 的富版本：手动粘贴框需要展示识别到的任务名。 */
-export function parseEd2kLinks(text) {
-  return extractEd2kLinksFromText(text)
-    .map((link) => describeEd2kLink(link))
-    .filter(Boolean);
-}

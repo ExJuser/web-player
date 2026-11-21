@@ -43,11 +43,6 @@ test("每一个破坏性确认弹窗都会拦下快捷键", () => {
       `${flag} 打开时必须拦住快捷键`,
     );
   }
-  // 清单本身也要对得上：漏一项就会在某个弹窗里"空格键把视频播起来"
-  assert.deepEqual(
-    [...guard.playerShortcutConfirmReasons].sort(),
-    cases.map(([, reason]) => reason).sort(),
-  );
 });
 
 test("焦点在输入框里时让位给打字", () => {

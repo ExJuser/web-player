@@ -99,23 +99,6 @@ export function parseThunderProtocolLink(value) {
   return { ok: false, reason: "nested", message: "迅雷链接嵌套层数过多，无法识别。" };
 }
 
-/** 解码 `thunder://`；失败返回 null。供只需要 URL 的调用方使用。 */
-export function decodeThunderProtocolUrl(value) {
-  const parsed = parseThunderProtocolLink(value);
-  return parsed.ok ? parsed.decodedUrl : null;
-}
-
-/** 从任意文本里提取 `thunder://` 链接并逐条解析，顺序与原文一致。 */
-export function extractThunderProtocolLinksFromText(text) {
-  const source = decodeLinkEntities(text);
-  const results = [];
-  for (const match of source.matchAll(/thunder:\/\/[A-Za-z0-9+/=_-]+/giu)) {
-    const raw = match[0];
-    results.push({ raw, ...parseThunderProtocolLink(raw) });
-  }
-  return results;
-}
-
 function magnetCandidate(value, source) {
   const candidate = describeMagnetLink(value);
   if (!candidate) return null;

@@ -49,14 +49,3 @@ export type CleanupPreviewKind = "video" | "image" | "image-transcode";
 
 export function canPreviewCleanupEntry(input: { name?: string }): boolean;
 export function getCleanupPreviewKind(input: { name?: string }): CleanupPreviewKind | null;
-export function summarizeOutOfLibraryEntries(entries: Array<{
-  category?: string;
-  selectionRisk?: string;
-  size?: number;
-}>): {
-  count: number;
-  bytes: number;
-  suggestedCount: number;
-  suggestedBytes: number;
-  byCategory: Map<string, { count: number; bytes: number; suggestedCount: number; suggestedBytes: number }>;
-};

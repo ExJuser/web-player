@@ -27,22 +27,6 @@ test("collects browser photo files into sorted albums", () => {
   assert.equal(result.albums[0].imageCount, 1);
 });
 
-test("creates cached scan and root status shells", () => {
-  const collected = scan.collectPhotoAlbumsFromBrowserFiles("Pictures", "root-1", [
-    { file: createImage("01.jpg", 10), relativePath: "Trip/01.jpg", parentDirectory },
-  ]);
-  const cached = scan.createCachedPhotoAlbumScan(collected);
-  const status = scan.createPhotoAlbumRootStatusFromCache(cached, "needsAccess", "missing permission");
-
-  assert.equal(cached.version, 1);
-  assert.equal(cached.rootName, "Pictures");
-  assert.equal(cached.albums.length, 1);
-  assert.equal(status.id, "root-1");
-  assert.equal(status.status, "needsAccess");
-  assert.equal(status.videoCount, 1);
-  assert.equal(status.error, "missing permission");
-});
-
 test("creates one aggregate cache while keeping per-library status", () => {
   const first = scan.collectPhotoAlbumsFromBrowserFiles("旅行", "photo-root-1", [
     { file: createImage("01.jpg", 10), relativePath: "Trip/01.jpg", parentDirectory },

@@ -297,13 +297,6 @@ test("includes actor special tags in pinyin suggestions ahead of regular tags", 
   ]);
 });
 
-test("requires every selected tag filter to match by normalized key", () => {
-  assert.equal(tagUtils.doTagsSatisfyAllFilters(["剧情", "AI-字幕"], []), true);
-  assert.equal(tagUtils.doTagsSatisfyAllFilters(["剧情", "AI-字幕", "长镜头"], ["剧情", "ＡＩ字幕"]), true);
-  assert.equal(tagUtils.doTagsSatisfyAllFilters(["剧情", "AI-字幕"], ["剧情", "长镜头"]), false);
-  assert.equal(tagUtils.doTagsSatisfyAllFilters(["剧情"], ["  ", "剧情"]), true);
-});
-
 test("derives a Chinese subtitle system tag only from same-directory translated subtitles", () => {
   const videos = [
     { id: "video-1", relativePath: "Show/E01.mkv", mediaRootId: "root-1" },
@@ -327,23 +320,6 @@ test("merges same-name user and system tags as one searchable tag", () => {
       { "video-1": ["中文字幕"] },
     ),
     { "video-1": ["中文字幕", "剧情"], "video-2": ["中文字幕"] },
-  );
-});
-
-test("builds global tag usage stats by tagged video count", () => {
-  assert.deepEqual(
-    tagUtils.buildGlobalTagUsageStats({
-      "root-a:video-1": ["好看", "美女", "好 看"],
-      "root-a:video-2": ["美女", "剧情"],
-      "root-b:video-3": ["好看", "AI-字幕"],
-      "root-b:video-4": ["  ", "ＡＩ字幕"],
-    }),
-    [
-      { key: "好看", tag: "好看", videoCount: 2, videoIds: ["root-a:video-1", "root-b:video-3"] },
-      { key: "美女", tag: "美女", videoCount: 2, videoIds: ["root-a:video-1", "root-a:video-2"] },
-      { key: "ai字幕", tag: "AI-字幕", videoCount: 2, videoIds: ["root-b:video-3", "root-b:video-4"] },
-      { key: "剧情", tag: "剧情", videoCount: 1, videoIds: ["root-a:video-2"] },
-    ],
   );
 });
 

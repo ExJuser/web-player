@@ -28,13 +28,6 @@ export function normalizeAmanePath(value) {
   return normalized.toLowerCase();
 }
 
-export function isPathInsideAmaneRoot(childPath, rootPath) {
-  const child = normalizeAmanePath(childPath);
-  const root = normalizeAmanePath(rootPath);
-  if (!child || !root) return false;
-  return child === root || child.startsWith(`${root}/`);
-}
-
 export function parentPathOf(value) {
   const normalized = String(value ?? "").trim().replace(/\\/gu, "/").replace(/\/+$/u, "");
   const index = normalized.lastIndexOf("/");

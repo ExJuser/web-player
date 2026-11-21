@@ -57,11 +57,3 @@ export function inferSeriesTitle(video: SeriesVideo) {
   );
 }
 
-export function seriesKeyFromTitle(title: string) {
-  return title.trim().toLowerCase();
-}
-
-export function scopedSeriesKeyForVideo(video: SeriesVideo, title: string) {
-  const titleKey = seriesKeyFromTitle(title);
-  return video.mediaRootId ? `${video.mediaRootId}:${titleKey}` : titleKey;
-}

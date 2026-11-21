@@ -44,9 +44,8 @@ test("显式选择按身份键增删，不可选项无法进入选择集", () =>
   assert.equal(cleanup.toggleExplicitCleanupSelection(items, duplicate, true).length, 1);
 });
 
-test("身份键包含 rootId / 路径 / 大小 / mtime 四要素", () => {
+test("身份键包含 rootId / 路径", () => {
   const item = createItem({ relativePath: "a/x.mp4", size: 10, lastModified: 100 });
-  assert.equal(cleanup.cleanupIdentityKey(cleanup.createCleanupIdentity(item)), "root|a/x.mp4|10|100");
   assert.equal(cleanup.cleanupItemKey(item), "root|a/x.mp4");
 });
 
@@ -266,49 +265,6 @@ test("删除按钮的 disabledReason 按状态与原因分开", () => {
   assert.equal(cleanup.cleanupTriggerDisabledReason({ selectionCount: 3, isStale: false, hasLocalRoot: true, phase: "idle" }), undefined);
 });
 
-test("重新扫描/暂停/继续/取消/重试失败项的 disabledReason", () => {
-  assert.equal(cleanup.cleanupRescanDisabledReason({ isScanning: false, hasRoots: true }), undefined);
-  assert.match(cleanup.cleanupRescanDisabledReason({ isScanning: true, hasRoots: true }), /正在扫描/);
-  assert.match(cleanup.cleanupRescanDisabledReason({ isScanning: false, hasRoots: false }), /还没有可扫描/);
-
-  assert.equal(cleanup.cleanupPauseDisabledReason("running"), undefined);
-  assert.match(cleanup.cleanupPauseDisabledReason("paused"), /没有在运行/);
-  assert.equal(cleanup.cleanupResumeDisabledReason("paused"), undefined);
-  assert.match(cleanup.cleanupResumeDisabledReason("running"), /没有暂停/);
-  assert.equal(cleanup.cleanupCancelDisabledReason("running"), undefined);
-  assert.equal(cleanup.cleanupCancelDisabledReason("paused"), undefined);
-  assert.match(cleanup.cleanupCancelDisabledReason("completed"), /没有在运行/);
-
-  assert.match(cleanup.cleanupRetryFailedDisabledReason(null), /还没有清理结果/);
-  assert.match(
-    cleanup.cleanupRetryFailedDisabledReason({ deleted: 1, missing: 0, failed: 0, deletedBytes: 1, aborted: false, failedItems: [] }),
-    /没有失败项/,
-  );
-  assert.equal(
-    cleanup.cleanupRetryFailedDisabledReason({
-      deleted: 1,
-      missing: 0,
-      failed: 1,
-      deletedBytes: 1,
-      aborted: false,
-      failedItems: [{ rootId: "root", relativePath: "a.rar", name: "a.rar", reason: "EBUSY", message: "占用" }],
-    }),
-    undefined,
-  );
-
-  assert.match(cleanup.cleanupSelectSuggestedDisabledReason({ suggestedCount: 0, isStale: false }), /没有低风险项/);
-  assert.match(cleanup.cleanupSelectSuggestedDisabledReason({ suggestedCount: 3, isStale: true }), /重新扫描/);
-  assert.equal(cleanup.cleanupSelectSuggestedDisabledReason({ suggestedCount: 3, isStale: false }), undefined);
-});
-
-test("分页换算：越界页码夹回，空清单 start/end 为 0", () => {
-  assert.deepEqual(cleanup.cleanupPaginationBounds(1, 50, 13678), { pageCount: 274, page: 1, start: 1, end: 50 });
-  assert.deepEqual(cleanup.cleanupPaginationBounds(274, 50, 13678), { pageCount: 274, page: 274, start: 13651, end: 13678 });
-  assert.deepEqual(cleanup.cleanupPaginationBounds(999, 50, 13678), { pageCount: 274, page: 274, start: 13651, end: 13678 });
-  assert.deepEqual(cleanup.cleanupPaginationBounds(0, 50, 13678), { pageCount: 274, page: 1, start: 1, end: 50 });
-  assert.deepEqual(cleanup.cleanupPaginationBounds(1, 50, 0), { pageCount: 1, page: 1, start: 0, end: 0 });
-});
-
 test("格式：字节、计数、时间戳都有稳定输出", () => {
   assert.equal(cleanup.formatCleanupBytes(0), "0 B");
   assert.equal(cleanup.formatCleanupBytes(999), "999 B");
@@ -319,14 +275,6 @@ test("格式：字节、计数、时间戳都有稳定输出", () => {
   assert.equal(cleanup.formatCleanupTimestamp(null), "还没有扫描过");
   assert.equal(cleanup.formatCleanupTimestamp(0), "还没有扫描过");
   assert.match(cleanup.formatCleanupTimestamp(Date.UTC(2026, 8, 13, 4, 5)), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
-});
-
-test("新鲜度说明区分「完整」与「可能不完整」", () => {
-  const fresh = cleanup.describeCleanupFreshness({ scannedAt: Date.UTC(2026, 8, 13, 4, 5), isStale: false });
-  assert.match(fresh, /^清单来自 /);
-  const stale = cleanup.describeCleanupFreshness({ scannedAt: null, isStale: true });
-  assert.match(stale, /清单可能不完整/);
-  assert.match(stale, /还没有扫描过/);
 });
 
 test("后台任务行的状态文案覆盖运行/暂停/完成/取消/失败", () => {
@@ -383,11 +331,9 @@ test("类别标签与风险文案来自共享常量，不在页面里另写一�
   assert.equal(cleanup.cleanupCategoryLabel("subtitle-unsupported"), "其他字幕");
   assert.equal(cleanup.cleanupCategoryLabel("没这个类别"), "其他");
   assert.match(cleanup.cleanupCategoryRiskNote("ephemeral-download"), /下载/);
-  assert.match(cleanup.cleanupSmallVideoThresholdLabel(), /50 MiB/);
 });
 
-test("排序与每页数量选项稳定", () => {
+test("排序选项稳定", () => {
   assert.deepEqual(cleanup.cleanupSortOptions.map((option) => option.value), ["size-desc", "size-asc", "mtime-desc", "path"]);
-  assert.deepEqual(cleanup.cleanupPageSizeOptions.map((option) => option.value), [25, 50, 100, 200]);
   assert.deepEqual(cleanup.defaultCleanupFilter, { category: "", rootIds: [], query: "", sort: "size-desc" });
 });

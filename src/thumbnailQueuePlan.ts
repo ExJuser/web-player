@@ -26,34 +26,11 @@ export type ThumbnailQueueProgress = {
   failed: ThumbnailQueueFailure[];
 };
 
-export const emptyThumbnailQueueProgress: ThumbnailQueueProgress = {
-  isRunning: false,
-  total: 0,
-  done: 0,
-  failed: [],
-};
-
-/** 失败清单最多留多少条：只用于展示与重试，不需要无限增长。 */
-export const thumbnailQueueFailureLimit = 50;
 /** 行上最多列几个失败文件名的原因，其余用计数概括（文件名可能很长）。 */
 const failurePreviewLimit = 2;
 const failureNameMaxLength = 18;
 /** 没有原因时也要说清"这里本来是给什么用的"，不能留空。 */
 const fallbackFailureMessage = "未给出原因";
-
-/** 同一个 videoId 只留最新一条（重试后又失败不该出现两行）。 */
-export function mergeThumbnailQueueFailures(
-  current: readonly ThumbnailQueueFailure[],
-  incoming: readonly ThumbnailQueueFailure[],
-): ThumbnailQueueFailure[] {
-  if (!incoming.length) return current.slice(0, thumbnailQueueFailureLimit);
-  const byVideoId = new Map(current.map((item) => [item.videoId, item]));
-  for (const item of incoming) {
-    if (!item?.videoId) continue;
-    byVideoId.set(item.videoId, item);
-  }
-  return [...byVideoId.values()].slice(0, thumbnailQueueFailureLimit);
-}
 
 export function truncateThumbnailQueueName(name: string) {
   const text = String(name ?? "").trim();

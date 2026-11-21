@@ -17,5 +17,3 @@ export const ed2kFileLinkSource: string;
 
 export function normalizeEd2kLink(value: unknown): string | null;
 export function describeEd2kLink(value: unknown): ThunderEd2kCandidate | null;
-export function extractEd2kLinksFromText(text: unknown): string[];
-export function parseEd2kLinks(text: unknown): ThunderEd2kCandidate[];

@@ -44,12 +44,3 @@ export function resolvePlayerShortcutBlockReason(input: PlayerShortcutBlockInput
   return null;
 }
 
-/** 破坏性确认弹窗的完整清单：改这里要同步 command/a11y 两侧（见 AGENTS「交互层扩展」）。 */
-export const playerShortcutConfirmReasons = [
-  "shortcut-dialog",
-  "photo-delete-confirm",
-  "photo-album-delete-confirm",
-  "video-delete-confirm",
-  "clear-cache-confirm",
-  "compatible-media-confirm",
-] as const satisfies readonly PlayerShortcutBlockReason[];

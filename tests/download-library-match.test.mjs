@@ -4,7 +4,6 @@ import test from "node:test";
 import {
   buildLibraryVideoIndex,
   compareDownloadSize,
-  createDownloadLibraryMatcher,
   createLibraryMatchKey,
   matchDownloadAgainstLibrary,
 } from "../server/downloadLibraryMatch.mjs";
@@ -106,8 +105,6 @@ test("库内有多份时只报前三条但要给出总份数", () => {
 });
 
 test("索引为空（读不到媒体库）时不判定，也不假装库里没有", () => {
-  const matcher = createDownloadLibraryMatcher([]);
-  assert.equal(matcher({ displayName: "ABP-123.mp4", downloadBytes: MIB }), null);
   assert.equal(matchDownloadAgainstLibrary({ displayName: "ABP-123.mp4" }, null), null);
   assert.equal(matchDownloadAgainstLibrary({ displayName: "ABP-123.mp4" }, new Map()), null);
 });

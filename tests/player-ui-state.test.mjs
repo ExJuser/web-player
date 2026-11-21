@@ -401,22 +401,15 @@ test("video stats key changes when file fingerprint changes", () => {
   assert.notEqual(base, uiState.createVideoStatsKey({ name: "Movie.mp4", size: 1024, lastModified: 1700000001000 }));
 });
 
-test("rating playlist helpers derive stats and filtered videos", () => {
+test("rating playlist helpers derive filtered videos", () => {
   const videos = [{ id: "a" }, { id: "b" }, { id: "c" }];
   const ratings = { a: 9, b: 5 };
 
   assert.equal(uiState.getRatingFilterLabel("gt", 8), "评分 > 8");
   assert.equal(uiState.getActiveRatingPlaylistLabel("unrated", "评分 > 8"), "未评分");
   assert.equal(uiState.getActiveRatingPlaylistLabel("numeric", "评分 > 8"), "评分 > 8");
-  assert.deepEqual(uiState.createRatingStats(videos, ratings), {
-    rated: 2,
-    unrated: 1,
-    high: 1,
-    low: 1,
-  });
   assert.deepEqual(uiState.filterRatingPlaylistVideos(videos, ratings, "numeric", "gt", 8), [videos[0]]);
   assert.deepEqual(uiState.filterRatingPlaylistVideos(videos, ratings, "unrated", "gt", 8), [videos[2]]);
-  assert.equal(uiState.countRatingFilterMatches(videos, ratings, "lt", 6), 1);
 });
 
 test("playlist pagination helpers derive labels and page size options", () => {

@@ -12,5 +12,3 @@ export type ThunderMagnetCandidate = {
 
 export function normalizeMagnetLink(value: unknown): string | null;
 export function describeMagnetLink(value: unknown): ThunderMagnetCandidate | null;
-export function extractMagnetLinksFromText(text: unknown): string[];
-export function parseMagnetLinks(text: unknown): ThunderMagnetCandidate[];

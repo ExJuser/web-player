@@ -203,34 +203,6 @@ export async function photoFileExists(parentDirectory: FileSystemDirectoryHandle
   }
 }
 
-export function createCachedPhotoAlbumScan(scan: Awaited<ReturnType<typeof collectPhotoAlbumsFromDirectory>>): CachedPhotoAlbumScan {
-  return {
-    version: photoAlbumScanCacheVersion,
-    rootId: scan.rootId,
-    rootName: scan.rootLabel,
-    albums: scan.albums,
-    scannedFiles: scan.scannedFiles,
-    updatedAt: Date.now(),
-  };
-}
-
-export function createPhotoAlbumRootStatusFromCache(
-  cache: CachedPhotoAlbumScan,
-  status: PlayerMediaRootStatus["status"] = "ready",
-  error?: string,
-): PlayerMediaRootStatus {
-  return {
-    id: cache.rootId,
-    label: cache.rootName,
-    source: "browser",
-    status,
-    videoCount: cache.albums.length,
-    scannedFiles: cache.scannedFiles,
-    updatedAt: cache.updatedAt,
-    error,
-  };
-}
-
 export async function getPhotoImageFileFromDirectory(directory: FileSystemDirectoryHandle, relativePath: string) {
   const parts = relativePath.replace(/\\/g, "/").split("/").filter(Boolean);
   const fileName = parts.pop();

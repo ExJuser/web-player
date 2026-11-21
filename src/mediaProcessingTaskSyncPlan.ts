@@ -36,11 +36,6 @@ export function isUnfinishedMediaProcessingTaskState(state: MediaProcessingTaskR
   return state === "queued" || state === "running" || state === "cancelling";
 }
 
-/** 还没结束的行：排队中、在跑、正在取消。 */
-export function isUnfinishedMediaProcessingTask<T extends Pick<MediaProcessingTaskSnapshot, "state">>(task: T): task is T {
-  return isUnfinishedMediaProcessingTaskState(task.state);
-}
-
 /** 终态里需要留在后台任务列表里给用户看的：完成的行不留（结果在弹窗里）。 */
 export function isMediaProcessingTaskRowState(state: MediaProcessingTaskRunState | undefined) {
   return state === "failed" || state === "cancelled" || state === "interrupted";
@@ -222,12 +217,3 @@ export function describeMediaProcessingTaskRow({
   };
 }
 
-/** 队列摘要：任务是并发跑的，"正在运行 N 个 / 排队 N 个"必须分别说。 */
-export function summarizeMediaProcessingQueue(tasks: Pick<MediaProcessingTaskSnapshot, "state">[]) {
-  return {
-    running: tasks.filter((task) => task.state === "running" || task.state === "cancelling").length,
-    queued: tasks.filter((task) => task.state === "queued").length,
-    unfinished: tasks.filter(isUnfinishedMediaProcessingTask).length,
-    finished: tasks.filter((task) => !isUnfinishedMediaProcessingTask(task)).length,
-  };
-}

@@ -97,12 +97,6 @@ test("未结束的判定覆盖排队，且能当类型收窄用在 filter 上", 
   assert.equal(plan.isUnfinishedMediaProcessingTaskState("cancelling"), true);
   assert.equal(plan.isUnfinishedMediaProcessingTaskState("completed"), false);
   assert.equal(plan.isUnfinishedMediaProcessingTaskState("interrupted"), false);
-  assert.equal(
-    plan.summarizeMediaProcessingQueue([
-      { state: "running" }, { state: "queued" }, { state: "queued" }, { state: "failed" },
-    ]).queued,
-    2,
-  );
 });
 
 test("中断/取消是 warning，失败才是 error", () => {

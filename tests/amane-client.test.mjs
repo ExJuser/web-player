@@ -4,7 +4,6 @@ import test from "node:test";
 import {
   AmaneClientError,
   createAmaneClient,
-  isPathInsideAmaneRoot,
   isProxyableAmaneImageUrl,
   normalizeAmanePath,
   parentPathOf,
@@ -27,11 +26,9 @@ function createFetchStub(handler) {
   return { fetchImpl, calls };
 }
 
-test("normalizes Windows paths for matching and containment", () => {
+test("normalizes Windows paths for matching", () => {
   assert.equal(normalizeAmanePath("E:\\学习资料\\A\\"), "e:/学习资料/a");
   assert.equal(parentPathOf("E:\\学习资料\\A\\ABC-123.mp4"), "E:/学习资料/A");
-  assert.equal(isPathInsideAmaneRoot("E:\\学习资料\\A\\ABC-123.mp4", "E:\\学习资料"), true);
-  assert.equal(isPathInsideAmaneRoot("E:\\学习资料2\\ABC-123.mp4", "E:\\学习资料"), false);
 });
 
 test("sends bearer token and maps 401 to a clear error", async () => {

@@ -115,19 +115,3 @@ export function mergeLegacyPlayerDataStore({
 
   return { store: didImport ? next : baseStore, didImport };
 }
-
-/**
- * 旧数据里被迁移的 store 类别清单（给测试与文档用）：
- * 这个清单就是"新增一类 store 要补一行规则"的锚点。
- */
-export const legacyMergedStoreKinds = [
-  "progress",
-  "videoTags",
-  "videoRatings",
-  "videoComments",
-  "favorites",
-  "videoStats",
-  "watchActivity",
-  "embeddedSubtitles",
-  "tagMergeDecisions",
-] as const;

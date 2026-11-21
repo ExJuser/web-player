@@ -11,8 +11,6 @@
  */
 import { decodeLinkEntities, linkTrailingPunctuation, sanitizeLinkDisplayName } from "./linkText.mjs";
 
-const magnetLinkPattern = /magnet:\?[^\s<>"']+/giu;
-
 /**
  * 取第一个可用的 `xt` 值（`urn:btih:` / `urn:btmh:` / 其他 urn 都接受）。
  * 只要求有非空 hash，不在客户端按迅雷支持范围做二次猜测：服务端真正拉起时
@@ -57,28 +55,4 @@ export function describeMagnetLink(value) {
   };
 }
 
-/**
- * 从任意剪贴板文本里提取磁力链接：按首次出现顺序返回，同一 info hash 只留第一条。
- * 解析失败/重复的条目直接跳过，不把不可下载的文本交给服务端。
- */
-export function extractMagnetLinksFromText(text) {
-  const source = decodeLinkEntities(text);
-  const links = [];
-  const seen = new Set();
-  for (const match of source.matchAll(magnetLinkPattern)) {
-    const candidate = describeMagnetLink(match[0]);
-    if (!candidate) continue;
-    const key = candidate.infoHash.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    links.push(candidate.magnetUrl);
-  }
-  return links;
-}
 
-/** `extractMagnetLinksFromText` 的富版本：手动粘贴框需要展示识别到的任务名。 */
-export function parseMagnetLinks(text) {
-  return extractMagnetLinksFromText(text)
-    .map((link) => describeMagnetLink(link))
-    .filter(Boolean);
-}

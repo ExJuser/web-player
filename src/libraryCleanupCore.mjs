@@ -381,35 +381,3 @@ export function getCleanupPreviewKind({ name } = {}) {
   const extension = extensionOf(basenameOf(name || ""));
   return previewKindByExtension.get(extension) ?? null;
 }
-
-/**
- * 汇总一组库外条目（每个条目形如 { category, selectionRisk, size }）。
- * `suggested` 只统计 selectionRisk === "low" 的静态低风险项（即位于明确素材目录里的素材文件）；
- * 动态禁用（进行中下载、下载监控不可读）由服务端在查询后减掉，见 server/libraryCleanup.mjs。
- */
-export function summarizeOutOfLibraryEntries(entries) {
-  const byCategory = new Map();
-  let count = 0;
-  let bytes = 0;
-  let suggestedCount = 0;
-  let suggestedBytes = 0;
-  for (const entry of Array.isArray(entries) ? entries : []) {
-    const category = isOutOfLibraryCategoryId(entry?.category) ? entry.category : "other";
-    const size = Number(entry?.size) || 0;
-    const bucket = byCategory.get(category) ?? { count: 0, bytes: 0, suggestedCount: 0, suggestedBytes: 0 };
-    bucket.count += 1;
-    bucket.bytes += size;
-    if (entry?.selectionRisk === "low") {
-      bucket.suggestedCount += 1;
-      bucket.suggestedBytes += size;
-    }
-    byCategory.set(category, bucket);
-    count += 1;
-    bytes += size;
-    if (entry?.selectionRisk === "low") {
-      suggestedCount += 1;
-      suggestedBytes += size;
-    }
-  }
-  return { count, bytes, suggestedCount, suggestedBytes, byCategory };
-}

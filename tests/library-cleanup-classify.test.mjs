@@ -15,7 +15,6 @@ import {
   isProtectedLibraryFile,
   normalizeCleanupRelativePath,
   OUT_OF_LIBRARY_CATEGORIES,
-  summarizeOutOfLibraryEntries,
 } from "../src/libraryCleanupCore.mjs";
 import { isVideoFileEligibleForLibrary } from "../server/mediaRoots.mjs";
 
@@ -261,21 +260,4 @@ test("TIFF 走服务端转码预览，常见图片走浏览器直出", () => {
     assert.ok(!CLEANUP_VIDEO_EXTENSIONS.includes(extension), `${extension} 不是视频`);
     assert.equal(classifyOutOfLibraryEntry({ name: `scan${extension}`, size: 1024 }).category, "image-extra");
   }
-});
-
-test("summarizeOutOfLibraryEntries 按类别归并并单列低风险建议", () => {
-  const entries = [
-    { category: "metadata-material", selectionRisk: "low", size: 100 },
-    { category: "metadata-material", selectionRisk: "medium", size: 200 },
-    { category: "small-unknown", selectionRisk: "medium", size: 50 },
-    { category: "不存在的类别", selectionRisk: "medium", size: 1 },
-  ];
-  const summary = summarizeOutOfLibraryEntries(entries);
-  assert.equal(summary.count, 4);
-  assert.equal(summary.bytes, 351);
-  assert.equal(summary.suggestedCount, 1);
-  assert.equal(summary.suggestedBytes, 100);
-  assert.deepEqual(summary.byCategory.get("metadata-material"), { count: 2, bytes: 300, suggestedCount: 1, suggestedBytes: 100 });
-  assert.deepEqual(summary.byCategory.get("small-unknown"), { count: 1, bytes: 50, suggestedCount: 0, suggestedBytes: 0 });
-  assert.equal(summary.byCategory.get("other").count, 1);
 });
