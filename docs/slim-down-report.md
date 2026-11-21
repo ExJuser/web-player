@@ -104,3 +104,14 @@ CSS 必须交给真正的解析器（`postcss`）按节点删，不要自己算�
 3. **`/api/player-data/global` 3.6 MB / p50 274 ms**：在线最大的单点延迟，改响应体要前后端一起动。
 
 **明确不建议做的**：全仓死代码清理。证据见候选文档第 5 条——扫描 327 个 src 文件，导出符号「全文只出现一次」的数量是 **0**。
+
+## 7. 死导出清理（2026-11-22）
+
+上一节的结论基于「标识符全文只出现一次」的正则口径。本轮改用 TypeScript 编译器建引用图，并按「生产引用 / 仅测试引用」拆分，只删生产端零引用、测试端唯一覆盖的导出；「仅在本文件内部使用」的导出不动。
+
+- `c412b9ed refactor: 清理死代码与废弃样式`（14 文件，+11/−1102）：删除重复实现 `src/browserPhotoAlbums.ts` 与已被 `migrateMovedVideoData` 取代的 `src/videoIdentityReconcile.mjs`；清理 `special-insight-*`、`tag-picker-*`、`tag-actor-editor` 等无引用样式及失效 CSS 变量。
+- `420e88ed refactor: 清理无引用的死导出与死代码`（56 文件，+16/−894）：删除 48 个仅测试引用的导出及连带失效的辅助常量/类型，同步精简对应测试；`opencc-js`、`pinyin-pro`、`fast-xml-parser` 等依赖与 `public/` 资源均已确认在用。
+
+保留：`/api/local-config/media-root/local-path` 与 `/api/media/compatible/remux` 仓内客户端已不调用，但设计文档记录为兼容/外部客户端接口，按「不影响现有功能」保留。
+
+验证：`npx tsc --noEmit` 通过；`npm test` **1348 pass / 0 fail**；`npm run check:styles` 通过。
