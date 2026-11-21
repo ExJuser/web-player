@@ -857,9 +857,14 @@ export function ActorDashboardSection({
                             <strong>{collaborator.actor.name}</strong>
                             <small>{describeCollaborationGender(collaborator.gender)}</small>
                           </span>
-                          <span className="actor-collaborator-shared-count">合作 {collaborator.sharedVideoIds.length} 部</span>
-                          {collaborator.sharedUnwatchedCount ? (
-                            <small className="actor-collaborator-unwatched">其中 {collaborator.sharedUnwatchedCount} 部未看</small>
+                          <span className="actor-collaborator-shared-line">
+                            <span className="actor-collaborator-shared-count">合作 {collaborator.sharedVideoIds.length} 部</span>
+                            {collaborator.sharedUnwatchedCount ? (
+                              <small className="actor-collaborator-unwatched">其中 {collaborator.sharedUnwatchedCount} 部未看</small>
+                            ) : null}
+                          </span>
+                          {collaborator.lastSharedModified ? (
+                            <small className="actor-collaborator-recent">最近同片 {formatRelativeTime(collaborator.lastSharedModified)}</small>
                           ) : null}
                         </span>
                       </button>

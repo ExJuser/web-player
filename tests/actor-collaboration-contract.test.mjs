@@ -23,6 +23,8 @@ test("演员详情页把合作索引接到合作区，并提供性别/排序/展
   assert.match(sectionSource, /展开全部（\$\{filteredCollaborators\.length\}）/);
   assert.match(sectionSource, /同框 \$\{collaborator\.sharedVideoIds\.length\} 部/);
   assert.match(sectionSource, /actor-active-collaborator-filter/);
+  assert.match(sectionSource, /actor-collaborator-shared-line/);
+  assert.match(sectionSource, /最近同片 \{formatRelativeTime\(collaborator\.lastSharedModified\)\}/);
   assert.match(sectionSource, /ref=\{filmographyRef\}/);
 });
 
@@ -45,10 +47,11 @@ test("合作索引在演员归属的同一遍扫描中产出，且 UI 只消费�
   assert.match(profileSource, /isMaleActorProfile\(profile\) \{\s*return resolveActorGender\(profile\) === "male"/s);
 });
 
-test("合作区样式覆盖双列/移动单列与深浅色", () => {
+test("合作区样式覆盖自适应多列/移动单列与深浅色", () => {
   assert.match(stylesSource, /\.actor-collaboration\s*\{/);
-  assert.match(stylesSource, /\.actor-collaborator-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/s);
-  assert.match(stylesSource, /@media \(max-width: 980px\)[\s\S]*?\.actor-collaborator-grid[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(stylesSource, /\.actor-collaborator-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill, minmax\(280px, 1fr\)\)/s);
+  assert.match(stylesSource, /\.actor-collaborator-card\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/s);
+  assert.match(stylesSource, /@media \(max-width: 560px\)[\s\S]*?\.actor-collaborator-grid[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(stylesSource, /\.app-shell\.theme-light \.actor-collaboration/);
   assert.match(stylesSource, /:root\[data-theme="light"\] \.actor-collaboration/);
   assert.match(stylesSource, /\.actor-collaborator-main \.actor-cover-source\s*\{[^}]*display:\s*none/s);

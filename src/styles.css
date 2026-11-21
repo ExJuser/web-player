@@ -19226,18 +19226,19 @@ button {
 
 .actor-collaborator-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px;
 }
 
 .actor-collaborator-card {
   display: grid;
   min-width: 0;
-  align-content: start;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 8px;
-  padding: 10px;
+  padding: 8px;
   border: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--archive-card);
   transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
 }
@@ -19258,9 +19259,9 @@ button {
   display: grid;
   width: 100%;
   min-width: 0;
-  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 0;
   border: 0;
   color: inherit;
@@ -19276,10 +19277,10 @@ button {
 }
 
 .actor-collaborator-main .actor-cover {
-  width: 56px;
+  width: 44px;
   height: auto;
   aspect-ratio: 2 / 3;
-  border-radius: 6px;
+  border-radius: 5px;
 }
 
 /* 合作卡只负责认人，不重复展示封面来源；来源仍可在对方档案里看到。 */
@@ -19290,23 +19291,25 @@ button {
 .actor-collaborator-copy {
   display: grid;
   min-width: 0;
-  gap: 3px;
+  gap: 2px;
 }
 
 .actor-collaborator-name-line {
   display: flex;
   min-width: 0;
   align-items: baseline;
-  gap: 7px;
+  gap: 6px;
 }
 
 .actor-collaborator-name-line strong {
+  flex: 1 1 auto;
   overflow: hidden;
+  min-width: 0;
   color: var(--archive-paper);
   font-family: var(--font-reading);
-  font-size: 16px;
+  font-size: 14px;
   letter-spacing: -0.01em;
-  line-height: 1.3;
+  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -19315,31 +19318,51 @@ button {
   flex: none;
   color: color-mix(in srgb, var(--archive-paper) 44%, transparent);
   font-family: var(--font-data);
-  font-size: 10px;
+  font-size: 9px;
   letter-spacing: 0.04em;
+}
+
+.actor-collaborator-shared-line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
 }
 
 .actor-collaborator-shared-count {
   color: var(--archive-cyan);
   font-family: var(--font-data);
-  font-size: 12px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
 .actor-collaborator-unwatched {
   color: color-mix(in srgb, var(--archive-paper) 46%, transparent);
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: 10px;
+}
+
+.actor-collaborator-recent {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--archive-paper) 38%, transparent);
+  font-family: var(--font-data);
+  font-size: 10px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .actor-collaborator-filter {
-  justify-self: start;
+  align-self: center;
+  justify-self: end;
   width: auto;
   min-width: 0;
-  min-height: 30px;
-  padding: 0 10px;
+  min-height: 28px;
+  padding: 0 8px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .actor-collaborator-filter.is-active {
@@ -19391,7 +19414,7 @@ button {
   background: color-mix(in srgb, var(--archive-amber) 12%, var(--archive-card));
 }
 
-@media (max-width: 980px) {
+@media (max-width: 560px) {
   .actor-collaborator-grid {
     grid-template-columns: minmax(0, 1fr);
   }
