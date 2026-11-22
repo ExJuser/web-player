@@ -36,8 +36,6 @@ type PlayerControlBarProps = {
   canChangePlaybackRate: boolean;
   canChangeVolume: boolean;
   canUseEmbeddedSubtitles: boolean;
-  isHighlightAnalysisLoading: boolean;
-  canAnalyzeHighlights: boolean;
   controlBarRef: Ref<HTMLDivElement>;
   castControl: ReactNode;
   currentVideoHasCompatibleMedia: boolean;
@@ -95,7 +93,6 @@ type PlayerControlBarProps = {
   onCreateCompatibleMedia: () => void;
   onEditHighlight: (highlight: VideoHighlightSegment) => void;
   onHideTimelinePreview: () => void;
-  onAnalyzeHighlights: () => void;
   onKeepControlsVisible: () => void;
   onMarkHighEnergySegment: () => void;
   onOpenAiPanel: () => void;
@@ -155,8 +152,6 @@ export function PlayerControlBar({
   isCasting,
   isDeletingCompatibleMedia,
   isEmbeddedSubtitleLoading,
-  isHighlightAnalysisLoading,
-  canAnalyzeHighlights,
   isHighEnergyMarkDisabled,
   isHighEnergyMarkPending,
   highEnergyPendingStartTime,
@@ -191,7 +186,6 @@ export function PlayerControlBar({
   onCreateCompatibleMedia,
   onEditHighlight,
   onHideTimelinePreview,
-  onAnalyzeHighlights,
   onKeepControlsVisible,
   onMarkHighEnergySegment,
   onOpenAiPanel,
@@ -340,13 +334,10 @@ export function PlayerControlBar({
             hasSelectedSubtitle={hasSelectedSubtitle}
             isAiPanelOpen={isAiPanelOpen}
             isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
-            isHighlightAnalysisLoading={isHighlightAnalysisLoading}
-            canAnalyzeHighlights={canAnalyzeHighlights}
             selectedSubtitleId={selectedSubtitleId}
             subtitleControlOptions={subtitleControlOptions}
             videoTagCount={currentVideoTagsCount}
             onChangeSubtitle={onChangeSubtitle}
-            onAnalyzeHighlights={onAnalyzeHighlights}
             onOpenAiPanel={onOpenAiPanel}
             onOpenRatingDialog={onOpenRatingDialog}
             onOpenTagDialog={onOpenTagDialog}

@@ -3,10 +3,8 @@ import { useId, useState } from "react";
 import { describePictureInPictureTaskRow, type PictureInPictureTaskInfo } from "./backgroundPictureInPictureTask";
 import { countBackgroundTasks } from "./backgroundTasksSummary";
 import { describeThumbnailQueueRow, type ThumbnailQueueProgress } from "./thumbnailQueuePlan";
-import { describeMediaProcessingTaskRow } from "./mediaProcessingTaskSyncPlan";
 import { describeCastSessionRow, castSessionStateText } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
-import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
 import type { CompatibleMediaTaskState } from "./CompatibleMediaDialogs";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { MediaDownloadItem } from "./mediaDownloadTypes";
@@ -29,10 +27,6 @@ export type BackgroundTasksCardProps = {
   castSessionsNotice: string;
   /** 重新读取投屏会话清单：读不到要有出口，不能只留一句报错。 */
   onRetryCastSessions: () => void;
-  /** 影片处理任务队列（高能识别）：等待中的任务也各占一行。 */
-  tasks: MediaProcessingTaskState[];
-  /** 队列摘要（几个在跑、几个在等）：只在真有队列时有内容。 */
-  queueHint?: string;
   compatibleMediaTask: CompatibleMediaTaskState | null;
   /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
   mediaScan: MediaScanProgress | null;
@@ -71,12 +65,6 @@ export type BackgroundTasksCardProps = {
   onOpenPictureInPicturePlayer: () => void;
   onTogglePictureInPicturePlayback: () => void;
   onExitPictureInPicture: () => void;
-  onOpenTask: (taskId: string) => void;
-  onCancelTask: (taskId: string) => void;
-  /** 关闭已结束（失败/取消/中断/完成）的任务行，按任务 id。 */
-  onDismissTask: (taskId: string) => void;
-  /** 把排队中的任务插到队首：队列只按顺序放行，没有它用户只能把前面的任务逐个取消。 */
-  onMoveTaskToFront: (taskId: string) => void;
   /**
    * 缩略图生成队列的进度与失败清单。**只在有失败项时出行**（见 thumbnailQueuePlan）：
    * 正常生成中列表里每张卡片自己有 loading 态，需要出口的是"失败了却只有一张空占位"。
@@ -166,8 +154,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     stoppingCastIds,
     castSessionsNotice,
     onRetryCastSessions,
-    tasks,
-    queueHint,
     compatibleMediaTask,
     mediaScan,
     onCancelMediaScan,
@@ -181,10 +167,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onOpenPictureInPicturePlayer,
     onTogglePictureInPicturePlayback,
     onExitPictureInPicture,
-    onOpenTask,
-    onCancelTask,
-    onDismissTask,
-    onMoveTaskToFront,
     onOpenCompatibleMediaTask,
     onPauseCompatibleMediaTask,
     onResumeCompatibleMediaTask,
@@ -240,15 +222,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     return `约 ${Math.ceil(hours / 24)} 天`;
   }
 
-  function formatAnalysisElapsed(startedAt: number) {
-    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-    if (elapsedSeconds < 60) return "不足 1 分钟";
-    const minutes = Math.floor(elapsedSeconds / 60);
-    if (minutes < 60) return `${minutes} 分钟`;
-    const hours = Math.floor(minutes / 60);
-    return `${hours} 小时 ${minutes % 60} 分钟`;
-  }
-
   function formatDownloadMeta(item: MediaDownloadItem) {
     const sizeText = item.totalBytes > 0
       ? `${formatFileSize(item.receivedBytes)} / ${formatFileSize(item.totalBytes)}`
@@ -284,7 +257,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     status: string;
     meta: string;
     percent: number | null;
-    taskType: "processing" | "compatible" | "cleanup" | "thumbnail" | "scan" | "metadataScrape" | null;
+    taskType: "compatible" | "cleanup" | "thumbnail" | "scan" | "metadataScrape" | null;
     /** 「库里已经有这部片」的提示行；只有下载行会带它。 */
     libraryMatchText?: string;
   }> = sortedDownloads.map((item) => {
@@ -362,26 +335,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
       taskType: "metadataScrape",
     });
   }
-  // 队列里每一条任务各占一行：等待中的也要看得见（含排队位置与等待原因），
-  // 否则用户不知道后面压着什么，也就无从取消/置顶/取舍。
-  for (const task of tasks) {
-    const row = describeMediaProcessingTaskRow({
-      task,
-      isConnectionLost: task.isConnectionLost === true,
-      formatRelativeTime,
-      formatElapsed: formatAnalysisElapsed,
-    });
-    rows.unshift({
-      id: `processing:${task.id}`,
-      title: task.videoName,
-      kind: "高能识别",
-      state: row.kindState,
-      status: row.statusText,
-      meta: row.meta,
-      percent: row.percent,
-      taskType: "processing",
-    });
-  }
   if (compatibleMediaTask) {
     const isFinished = compatibleMediaTask.state === "completed" || compatibleMediaTask.state === "failed" || compatibleMediaTask.state === "cancelled";
     rows.unshift({
@@ -431,7 +384,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
         ) : null}
       </div>
       {!taskCount && !hasDownloadNotice && !castSessionsNotice ? <p className="media-download-state">暂无后台任务</p> : null}
-      {queueHint ? <p className="media-download-state media-processing-queue-hint">{queueHint}</p> : null}
       {hasDownloadNotice ? (
         <p className="media-download-state" aria-live="polite">{downloadStatusText}</p>
       ) : null}
@@ -547,30 +499,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                   <button className="secondary-button" type="button" onClick={onOpenMetadataScrapeQueue} disabled={!onOpenMetadataScrapeQueue}>打开刮削队列</button>
                 </div>
               ) : null}
-              {row.taskType === "processing" ? (() => {
-                const rowTask = tasks.find((candidate) => `processing:${candidate.id}` === row.id);
-                if (!rowTask) return null;
-                const isFinished = rowTask.state === "failed" || rowTask.state === "cancelled"
-                  || rowTask.state === "interrupted" || rowTask.state === "completed";
-                return (
-                  <div className="dialog-actions media-download-actions">
-                    {isFinished ? (
-                      <button className="secondary-button" type="button" onClick={() => onDismissTask(rowTask.id)}>关闭</button>
-                    ) : (
-                      <>
-                        <button className="secondary-button" type="button" onClick={() => onOpenTask(rowTask.id)}>查看详情</button>
-                        {/* 排队中的任务也要能置顶：队列只按顺序放行，否则用户只能把前面的任务逐个取消。 */}
-                        {rowTask.state === "queued" ? (
-                          <button className="secondary-button" type="button" onClick={() => onMoveTaskToFront(rowTask.id)}>置顶</button>
-                        ) : null}
-                        <button className="secondary-button" type="button" onClick={() => onCancelTask(rowTask.id)} disabled={rowTask.state === "cancelling"}>
-                          {rowTask.state === "cancelling" ? "正在取消" : "取消任务"}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                );
-              })() : null}
               {row.taskType === "compatible" ? (
                 <div className="dialog-actions media-download-actions">
                   {compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling" ? (

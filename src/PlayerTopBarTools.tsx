@@ -57,10 +57,6 @@ export function BackgroundTasksEntry({ backgroundTasks }: { backgroundTasks: Bac
           {...backgroundTasks}
           onOpenCast={() => { setIsOpen(false); backgroundTasks.onOpenCast(); }}
           onOpenPictureInPicturePlayer={() => { setIsOpen(false); backgroundTasks.onOpenPictureInPicturePlayer(); }}
-          onOpenTask={(taskId) => { setIsOpen(false); backgroundTasks.onOpenTask(taskId); }}
-          onCancelTask={(taskId) => { setIsOpen(false); backgroundTasks.onCancelTask(taskId); }}
-          onDismissTask={(taskId) => { setIsOpen(false); backgroundTasks.onDismissTask(taskId); }}
-          onMoveTaskToFront={(taskId) => { backgroundTasks.onMoveTaskToFront(taskId); }}
         />
       </div>
     </div>

@@ -21,9 +21,6 @@ export const schemaVersion = SCHEMA_VERSION;
 export const playerStoreVersion = PLAYER_DATA_STORE_VERSION;
 export const photoAlbumStoreVersion = PHOTO_ALBUM_STORE_VERSION;
 export const photoAlbumScanCacheVersion = PHOTO_ALBUM_SCAN_CACHE_VERSION;
-// 影片处理任务快照保留条数：既要够看清"上一次为什么失败/什么时候跑完"，
-// 又要装得下还没跑的等待队列（几十个排队任务是正常用法，按 20 条修剪会把它们删掉）。
-const mediaProcessingTaskHistoryLimit = 200;
 const metadataScrapeTaskHistoryLimit = 200;
 // 扫描记录同样只保留最近若干次：状态查询只取最新一条，历史行只用于"上一次扫成什么样"。
 const mediaScanRunHistoryLimit = 50;
@@ -118,30 +115,6 @@ function progressUpsertValues(libraryId, videoId, progress) {
     progress.completed ? 1 : 0,
     progress.history ? stringifyJson(progress.history) : null,
     Number(progress.updatedAt) || now(),
-  ];
-}
-
-const mediaProcessingTaskUpsertSql = `
-  INSERT INTO media_processing_tasks (task_id, kind, state, snapshot_json, started_at, updated_at, finished_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?)
-  ON CONFLICT(task_id) DO UPDATE SET
-    kind = excluded.kind,
-    state = excluded.state,
-    snapshot_json = excluded.snapshot_json,
-    started_at = excluded.started_at,
-    updated_at = excluded.updated_at,
-    finished_at = excluded.finished_at
-`;
-
-function mediaProcessingTaskValues(snapshot) {
-  return [
-    String(snapshot?.id ?? "").trim(),
-    String(snapshot?.kind ?? ""),
-    String(snapshot?.state ?? ""),
-    stringifyJson(snapshot),
-    Number(snapshot?.startedAt) || now(),
-    Number(snapshot?.updatedAt) || now(),
-    Number(snapshot?.finishedAt) || null,
   ];
 }
 
@@ -289,14 +262,6 @@ export const databaseCacheGroupDefinitions = [
     updatedAtColumn: "started_at",
     clearable: true,
     note: "每次媒体库扫描的运行记录（会随时间越积越多）：清除不影响媒体库，只丢失历史排查信息。",
-  },
-  {
-    id: "db-media-processing-tasks",
-    label: "影片处理任务记录",
-    tables: ["media_processing_tasks"],
-    updatedAtColumn: "updated_at",
-    clearable: true,
-    note: "高能识别的任务队列与历史快照（等待中、在跑与最近的结束记录）：清除后正在跑的任务不会中断，但排队中的任务会连身份一起丢掉、刷新页面也看不到进度与失败原因。",
   },
   {
     id: "db-metadata-scrape-tasks",
@@ -690,25 +655,8 @@ export class LocalDataSqliteStore {
       CREATE INDEX IF NOT EXISTS media_scan_runs_started_at_idx
       ON media_scan_runs(started_at DESC);
 
-      -- 影片处理任务（高能识别）的快照。
-      -- 任务动辄几小时，状态只放进程内存的话：页面刷新看不出它在跑，服务重启后
-      -- 任务直接消失（残留的 ffmpeg 还在写临时文件），失败原因也一并丢掉。
-      CREATE TABLE IF NOT EXISTS media_processing_tasks (
-        task_id TEXT PRIMARY KEY,
-        kind TEXT NOT NULL,
-        state TEXT NOT NULL,
-        snapshot_json TEXT NOT NULL,
-        started_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        finished_at INTEGER
-      );
-
-      CREATE INDEX IF NOT EXISTS media_processing_tasks_updated_at_idx
-      ON media_processing_tasks(updated_at DESC);
-
       -- 按影片的元数据刮削任务（刮削 / 整理 / 迁移）。
-      -- 与影片处理任务分开：刮削是网络任务，不该占 ffmpeg 的 CPU/GPU 队列，
-      -- 也不该因为一次几小时的重任务把刮削永久排在后面。
+      -- 与媒体扫描分开：刮削是网络任务，不该占 ffmpeg 的 CPU/GPU 队列。
       CREATE TABLE IF NOT EXISTS metadata_scrape_tasks (
         task_id TEXT PRIMARY KEY,
         provider TEXT NOT NULL,
@@ -2016,54 +1964,6 @@ export class LocalDataSqliteStore {
     return row ? parseJson(row.stats_json, null) : null;
   }
 
-  /**
-   * 影片处理任务快照写入：任务每有变化都调一次（进度写入由调用方节流）。
-   * 单条 upsert + 修剪，保证"最后一次状态"永远读得回来。
-   */
-  saveMediaProcessingTask(snapshot) {
-    const taskId = String(snapshot?.id ?? "").trim();
-    if (!taskId) throw new Error("Media processing task id is required.");
-    this.db.prepare(mediaProcessingTaskUpsertSql).run(...mediaProcessingTaskValues(snapshot));
-    this.pruneMediaProcessingTasks();
-    return snapshot;
-  }
-
-  /**
-   * 整条任务队列落库：一行一条。
-   *
-   * 队列里的任务身份、排队位置与失败原因都要能在刷新与服务重启后读回来，
-   * 所以写的是"整份队列"而不是只有当前那条——只写当前那条的话，排队中的任务
-   * 在重启后连它被发起过都不知道。
-   */
-  saveMediaProcessingTaskQueue(snapshots) {
-    const rows = Array.isArray(snapshots) ? snapshots.filter((snapshot) => String(snapshot?.id ?? "").trim()) : [];
-    if (!rows.length) return [];
-    this.transaction(() => {
-      const save = this.db.prepare(mediaProcessingTaskUpsertSql);
-      for (const snapshot of rows) {
-        save.run(...mediaProcessingTaskValues(snapshot));
-      }
-      this.pruneMediaProcessingTasks();
-    });
-    return rows;
-  }
-
-  /**
-   * 修剪任务行。
-   * 上限放宽到 200：队列里可能同时躺着几十个等待任务，只留"最近 20 条"会把
-   * 还没跑的任务连行一起删掉，重启后任务凭空消失。
-   */
-  pruneMediaProcessingTasks() {
-    return this.db
-      .prepare(`
-        DELETE FROM media_processing_tasks
-        WHERE task_id NOT IN (
-          SELECT task_id FROM media_processing_tasks ORDER BY updated_at DESC LIMIT ?
-        )
-      `)
-      .run(mediaProcessingTaskHistoryLimit);
-  }
-
   /** 只保留最近若干次扫描记录：状态查询按 started_at DESC LIMIT 1 取值，历史行没有别的作用。 */
   pruneMediaScanRuns() {
     return this.db
@@ -2100,46 +2000,6 @@ export class LocalDataSqliteStore {
   /** 丢掉整份扫描缓存：库挪走/权限失效后旧快照必须能清掉，否则客户端一直读陈旧数据。 */
   clearMediaRootScanCache() {
     return this.db.prepare("DELETE FROM media_root_scan_caches").run();
-  }
-
-  loadMediaProcessingTaskSnapshot(taskId = "") {
-    const row = taskId
-      ? this.db.prepare("SELECT snapshot_json FROM media_processing_tasks WHERE task_id = ?").get(taskId)
-      : this.db.prepare("SELECT snapshot_json FROM media_processing_tasks ORDER BY updated_at DESC LIMIT 1").get();
-    return row ? parseJson(row.snapshot_json, null) : null;
-  }
-
-  /**
-   * 读回整条任务队列，按发起时间排序（排队顺序就是发起顺序）。
-   *
-   * 列里存着别处残留的旧快照（历史行可能比整份队列新），所以先取"最新那份队列快照"
-   * 里的任务，再用其它行的快照补齐——两边都不丢。
-   */
-  loadMediaProcessingTaskQueue() {
-    const rows = allRows(this.db.prepare(
-      "SELECT snapshot_json FROM media_processing_tasks ORDER BY started_at ASC, updated_at ASC",
-    ));
-    const byId = new Map();
-    for (const row of rows) {
-      const snapshot = parseJson(row.snapshot_json, null);
-      if (!snapshot?.id) continue;
-      byId.set(snapshot.id, snapshot);
-    }
-    const latestQueue = parseJson(
-      this.db.prepare("SELECT snapshot_json FROM media_processing_tasks ORDER BY updated_at DESC LIMIT 1").get()?.snapshot_json,
-      null,
-    );
-    for (const snapshot of Array.isArray(latestQueue) ? latestQueue : []) {
-      if (snapshot?.id && !byId.has(snapshot.id)) byId.set(snapshot.id, snapshot);
-    }
-    return [...byId.values()].sort((a, b) => (Number(a?.startedAt) || 0) - (Number(b?.startedAt) || 0));
-  }
-
-  /** 服务重启后要认领的任务：上次结束时还没结束（排队/在跑/正在取消）的那些。 */
-  loadUnfinishedMediaProcessingTaskSnapshots() {
-    return allRows(this.db.prepare("SELECT snapshot_json FROM media_processing_tasks WHERE state IN ('queued', 'running', 'cancelling') ORDER BY started_at ASC"))
-      .map((row) => parseJson(row.snapshot_json, null))
-      .filter(Boolean);
   }
 
   saveMetadataScrapeTaskQueue(snapshots) {

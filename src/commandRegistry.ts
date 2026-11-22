@@ -71,11 +71,6 @@ export type CommandRegistryContext = {
   compatibleMediaDisabledReason?: string;
   hasActiveCompatibleMediaTask: boolean;
   hasPausedCompatibleMediaTask: boolean;
-  hasMediaProcessingTask: boolean;
-  /** 有影片处理任务真的在跑（失败/中断的留痕行不算）：只有它才占住"再发起一次"的入口。 */
-  hasActiveMediaProcessingTask: boolean;
-  /** 队列里还有等待中的任务：取消/置顶这两条命令要对它们说得清。 */
-  hasQueuedMediaProcessingTask: boolean;
   /**
    * 缩略图生成队列里失败了几张（0 = 没有）。
    * 失败项以前只表现为一张空占位，既不知道为什么也没法重来，所以它必须有命令入口。
@@ -195,10 +190,6 @@ export type CommandRegistryContext = {
   pauseCompatibleMediaTask: () => void;
   resumeCompatibleMediaTask: () => void;
   cancelCompatibleMediaTask: () => void;
-  reopenMediaProcessingTask: () => void;
-  cancelMediaProcessingTask: () => void;
-  /** 把排队中的影片处理任务移到队首：队列只按顺序放行。 */
-  moveQueuedMediaProcessingTaskToFront: () => void;
 
   // —— 系统与看图 ——
   openShortcutDialog: () => void;
@@ -285,7 +276,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     canDeleteCompatibleMedia,
     canCreateCompatibleMedia,
     compatibleMediaDisabledReason,
-    hasMediaProcessingTask,
     hasRatingEntry,
     hasSelectedPhotoAlbum,
     hasAvailablePhotoAlbums,
@@ -689,33 +679,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     keywords: ["compatible", "remux", "cancel", "quxiao"],
     disabledReason: context.hasActiveCompatibleMediaTask || context.hasPausedCompatibleMediaTask ? undefined : "当前没有正在生成的兼容 MP4",
     run: () => context.cancelCompatibleMediaTask(),
-  });
-  add({
-    id: "player.task.reopen",
-    title: "重新打开后台任务",
-    group: "创造性输出",
-    keywords: ["task", "renwu", "progress"],
-    disabledReason: hasMediaProcessingTask ? undefined : "当前没有后台任务",
-    run: () => context.reopenMediaProcessingTask(),
-  });
-  add({
-    id: "player.task.cancel",
-    title: "取消影片处理任务",
-    group: "创造性输出",
-    keywords: ["cancel", "quxiao", "task", "高能识别"],
-    // 排队中的任务也要能取消：排了两小时的任务收不回来，等于队列只能进不能出。
-    disabledReason: context.hasActiveMediaProcessingTask || context.hasQueuedMediaProcessingTask
-      ? undefined
-      : "当前没有正在运行或排队中的影片处理任务",
-    run: () => context.cancelMediaProcessingTask(),
-  });
-  add({
-    id: "player.task.priority",
-    title: "把排队中的影片处理任务置顶",
-    group: "创造性输出",
-    keywords: ["queue", "duilie", "priority", "zhiding", "置顶", "排队", "task"],
-    disabledReason: context.hasQueuedMediaProcessingTask ? undefined : "当前没有排队中的影片处理任务",
-    run: () => context.moveQueuedMediaProcessingTaskToFront(),
   });
   add({
     id: "player.thumbnail.retry",

@@ -20,7 +20,7 @@ test("App.tsx 不再直接打接口（接口形状归各 client 模块）", () =
   assert.deepEqual(
     directCalls.map(({ number, line }) => `${number}: ${line}`),
     [],
-    "接口调用要放进 client 模块（models: localConfigClient / mediaVideoClient / mediaRootScanCache / subtitleClient / mediaProcessingTaskApi）",
+    "接口调用要放进 client 模块（models: localConfigClient / mediaVideoClient / mediaRootScanCache / subtitleClient）",
   );
 
   // 裸 URL 字面量也不该再出现在 App 里（接口路径属于 client 模块的知识）

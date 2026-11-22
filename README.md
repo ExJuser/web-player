@@ -17,7 +17,7 @@
 
 ### 交互层
 
-- **命令面板（Ctrl / Cmd + K）**：把导航、播放、整理、字幕 / AI、看图、系统设置等 80+ 个入口注册到统一动作总线，支持关键词、拼音全拼与首字母（`gn` → 高能识别）检索、最近使用排序；不可用的命令仍会列出并显示原因，命令本身也带兜底守卫
+- **命令面板（Ctrl / Cmd + K）**：把导航、播放、整理、字幕 / AI、看图、系统设置等 80+ 个入口注册到统一动作总线，支持关键词、拼音全拼与首字母检索、最近使用排序；不可用的命令仍会列出并显示原因，命令本身也带兜底守卫
 - **自然语言命令**：输入一句话交给本地服务代理（DeepSeek）解析成候选命令集合内的一条，可带时间参数（"跳到 12:30"）或文本参数（"搜孤独摇滚"）；模型返回的 id 必须命中候选列表，否则整条丢弃，不展示自由文本解释
 - **时间轴工作台**：在既有 34px 时间轴内新增"AI 摘要锚点"信息带（不改变轨道高度、不额外遮挡画面）；高能与剪辑标记支持拖动两端调整边界、拖动中段整体平移，松手才写库；鼠标悬停显示片段 / 锚点摘要
 - AI 摘要锚点的时间由客户端用字幕文本反推，界面上明确标注"AI 推断"，不冒充模型输出的时间戳
@@ -41,7 +41,7 @@
 
 ### 创作与处理
 
-- 持久化媒体处理任务：高能识别等后台任务带进度，重启后可恢复记录
+- 长任务可观测：兼容 MP4 生成、缩略图生成、媒体库扫描、元数据刮削各自带 done/total，可暂停 / 取消（失败项可重试），异常有可见出口
 - 缩略图：浏览器端生成 + 服务端 ffmpeg 生成，磁盘缓存 + 内存 LRU
 
 ### 看图模式
@@ -175,7 +175,7 @@ DEEPSEEK_MODEL=deepseek-chat
 
 ## 本地 API（server/）
 
-本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、媒体处理任务（高能识别）、内嵌字幕、AI 摘要 / 问答 / 回顾、缓存状态与清理、缩略图服务等。
+本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、元数据刮削任务、内嵌字幕、AI 摘要 / 问答 / 回顾、缓存状态与清理、缩略图服务等。
 
 打包后的便携版使用同一份 `playerDataApiPlugin`，由 `server/standaloneServer.mjs` 挂到原生 http server 上；静态页面从 SEA 内嵌资源读取，开发时的 `dist/` 与打包后的资源语义一致。托盘启动器只负责隐藏启动服务端、轮询就绪与转发退出，不复制任何 API 逻辑。
 
@@ -204,7 +204,7 @@ DEEPSEEK_MODEL=deepseek-chat
 |   +-- videoThumbnailService.mjs # 服务端视频缩略图
 |   +-- embeddedSubtitles.mjs     # 内嵌字幕提取
 |   +-- deepSeekClient.mjs / aiLibraryService.mjs / aiStreamCache.mjs
-|   +-- mediaProcessingTask.mjs / cacheStatus.mjs ...
+|   +-- metadataScrapeTaskQueue.mjs / cacheStatus.mjs ...
 +-- src/                      # 前端（React 19 + TS）
 |   +-- App.tsx               # 主应用：路由、状态编排、控制器挂载
 |   +-- main.tsx / styles.css / responsive.css

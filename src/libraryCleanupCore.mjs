@@ -295,7 +295,7 @@ function isAnimeExtrasName(name) {
 /**
  * 库内影片判定：白名单视频扩展名，且不是小文件、不是被按名忽略的 trailer/theme_video。
  * 这正是 server/mediaRoots.mjs 的 isVideoFileEligibleForLibrary() 的语义。
- * 影片处理任务的临时产物（中断留下的半成品）也不算影片：否则它会被当成"受保护的库内影片"
+ * 历史遗留的编辑任务临时产物（中断留下的半成品）也不算影片：否则它会被当成"受保护的库内影片"
  * 而既不进库也不进清理清单，变成谁也看不见的残留。
  */
 export function isLibraryEligibleVideo(name, size) {
@@ -345,7 +345,7 @@ export function classifyOutOfLibraryEntry({ name, relativePath, size } = {}) {
     return { category: "ephemeral-download", selectionRisk: "blocked" };
   }
 
-  // 2. 影片处理任务中断留下的临时产物（半成品/中间文件）：归「其他」，删掉只是丢掉一次失败的中间结果。
+  // 2. 历史遗留的编辑任务临时产物（半成品/中间文件）：归「其他」，删掉只是丢掉一次失败的中间结果。
   if (isMediaTaskArtifactName(fileName)) {
     return { category: "other", selectionRisk: "medium" };
   }

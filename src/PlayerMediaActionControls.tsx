@@ -1,4 +1,4 @@
-import { Brain, Star, Subtitles, Tags, Wrench } from "lucide-react";
+import { Star, Subtitles, Tags, Wrench } from "lucide-react";
 import { useRef } from "react";
 
 import { ControlSelect } from "./ControlSelect";
@@ -10,13 +10,10 @@ type PlayerMediaActionControlsProps = {
   hasSelectedSubtitle: boolean;
   isAiPanelOpen: boolean;
   isEmbeddedSubtitleLoading: boolean;
-  isHighlightAnalysisLoading: boolean;
-  canAnalyzeHighlights: boolean;
   selectedSubtitleId: string;
   subtitleControlOptions: Array<{ value: string; label: string }>;
   videoTagCount: number;
   onChangeSubtitle: (subtitleId: string) => void;
-  onAnalyzeHighlights: () => void;
   onOpenAiPanel: () => void;
   onOpenRatingDialog: () => void;
   onOpenTagDialog: () => void;
@@ -30,13 +27,10 @@ export function PlayerMediaActionControls({
   hasSelectedSubtitle,
   isAiPanelOpen,
   isEmbeddedSubtitleLoading,
-  isHighlightAnalysisLoading,
-  canAnalyzeHighlights,
   selectedSubtitleId,
   subtitleControlOptions,
   videoTagCount,
   onChangeSubtitle,
-  onAnalyzeHighlights,
   onOpenAiPanel,
   onOpenRatingDialog,
   onOpenTagDialog,
@@ -104,15 +98,6 @@ export function PlayerMediaActionControls({
           >
             <Tags size={17} aria-hidden="true" />
             <span><strong>管理标签</strong><small>{videoTagCount ? `${videoTagCount} 个标签` : "整理影片信息"}</small></span>
-          </button>
-          <button
-            type="button"
-            onClick={() => runToolAction(onAnalyzeHighlights)}
-            disabled={!canAnalyzeHighlights || isHighlightAnalysisLoading}
-            title={canAnalyzeHighlights ? "识别当前影片的多个高能片段" : "当前影片无法进行服务端分析"}
-          >
-            <Brain size={17} aria-hidden="true" />
-            <span><strong>{isHighlightAnalysisLoading ? "正在识别高能" : "智能识别高能"}</strong><small>{isHighlightAnalysisLoading ? "分析完成后自动保存片段" : "扫描当前影片并标记多个高能片段"}</small></span>
           </button>
         </div>
       </details>

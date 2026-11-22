@@ -10,11 +10,6 @@ export type BackgroundTaskPresence = {
   detachedCastSessions: { length: number };
   /** 投屏清单读取失败的一句话说明：读不到会话时更需要卡片里的"重试"出口。 */
   castSessionsNotice: string;
-  /**
-   * 影片处理任务队列（高能识别）。
-   * 队列里每一行都占一行：等待中的任务也要能看见，否则用户不知道后面还压着什么。
-   */
-  tasks: { length: number };
   compatibleMediaTask: unknown;
   mediaScan: unknown;
   pictureInPicture: unknown;
@@ -45,7 +40,6 @@ export function countBackgroundTasks(tasks: BackgroundTaskPresence): number {
   return tasks.downloads.length
     + tasks.detachedCastSessions.length
     + (tasks.castSession ? 1 : 0)
-    + tasks.tasks.length
     + (tasks.compatibleMediaTask ? 1 : 0)
     + (tasks.mediaScan ? 1 : 0)
     + (tasks.pictureInPicture ? 1 : 0)
@@ -60,7 +54,6 @@ export function hasBackgroundTasksCardContent(tasks: BackgroundTaskPresence): bo
     tasks.castSession
     || tasks.detachedCastSessions.length
     || tasks.castSessionsNotice
-    || tasks.tasks.length
     || tasks.compatibleMediaTask
     || tasks.mediaScan
     || tasks.pictureInPicture

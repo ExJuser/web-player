@@ -80,11 +80,11 @@ export const cacheStorageKindLabels: Record<CacheStorageKind, string> = {
 
 /**
  * 清缓存时要分清哪些条目由客户端自己处理、哪些发给服务端。
- * 以 id 前缀/白名单判断：只认 `photo-runtime-` 的话，新增的本地统计项
+ * 以 id 前缀判断：只认 `photo-runtime-` 的话，新增的本地统计项
  * 会被发给服务端，接口清不掉、客户端也不清，界面上会"清了个寂寞"。
  */
 export function isClientCacheItemId(id: string) {
-  return id.startsWith("photo-runtime-") || id === "explore-usage";
+  return id.startsWith("photo-runtime-");
 }
 
 export function getCacheCountUnit(countKind: CacheCountKind) {

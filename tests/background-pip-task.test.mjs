@@ -135,7 +135,6 @@ function presence(overrides = {}) {
     castSession: null,
     detachedCastSessions: [],
     castSessionsNotice: "",
-    tasks: [],
     compatibleMediaTask: null,
     mediaScan: null,
     pictureInPicture: null,
@@ -157,10 +156,6 @@ test("background task count is the same number the three consumers show", () => 
     mediaScan: { percent: 10 },
     compatibleMediaTask: { videoName: "兼容版" },
   })), 7);
-  // 队列里每一行都算一行：在跑的一个 + 排队的两个 = 3，入口数字必须与卡片行数一致。
-  assert.equal(countBackgroundTasks(presence({
-    tasks: [{ id: "task-running" }, { id: "task-queued-a" }, { id: "task-queued-b" }],
-  })), 3);
 });
 
 test("background task card shows itself for picture-in-picture and for download errors", () => {

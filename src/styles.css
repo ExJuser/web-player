@@ -7144,14 +7144,6 @@ button {
   white-space: nowrap;
 }
 
-/* 队列摘要：说清"几个在跑、几个在等"，不是状态提示，所以用正文色而不是警示色。 */
-.media-processing-queue-hint {
-  margin: 0 0 6px;
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  line-height: 1.5;
-}
-
 .media-download-row.is-failed .media-download-percent,
 .media-download-row.is-failed .media-download-state {
   color: var(--color-state-danger);

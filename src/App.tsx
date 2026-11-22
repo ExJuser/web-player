@@ -49,7 +49,6 @@ import { useEmbeddedSubtitleController } from "./useEmbeddedSubtitleController";
 import { useHighEnergySegmentController } from "./useHighEnergySegmentController";
 import { useManualSubtitleController } from "./useManualSubtitleController";
 import { useMediaLibraryInputController } from "./useMediaLibraryInputController";
-import { useMediaProcessingTaskSync } from "./useMediaProcessingTaskSync";
 import { useMediaRootEditDialog } from "./useMediaRootEditDialog";
 import { useMediaRootPrompts } from "./useMediaRootPrompts";
 import { useMediaProbeController } from "./useMediaProbeController";
@@ -84,7 +83,6 @@ import { shouldRunShortcutAction } from "./shortcutActionPolicy";
 import { resolveAppShellClassName } from "./appShellClassName";
 import { shouldKeepPictureInPictureInBackground, shouldPauseWhenLeavingPlayer } from "./backgroundPlaybackPlan";
 import { fetchThumbnailBlob } from "./videoThumbnail";
-import { startHighlightAnalysis } from "./mediaProcessingTaskApi";
 import { fetchTranslatedSubtitle } from "./subtitleClient";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
@@ -124,8 +122,6 @@ import {
 } from "./localConfigClient";
 import { shouldAutoRefreshLibrary } from "./libraryAutoRefresh";
 import { createLibraryPlaybackSegments } from "./playbackSegmentUtils";
-import type { MediaProcessingTaskState } from "./MediaProcessingTaskDialog";
-import { hasUnfinishedMediaProcessingTasks, isActiveMediaProcessingTask, isQueuedMediaProcessingTask, mergeMediaProcessingTaskState } from "./mediaProcessingTaskClient";
 import {
   buildSpecialModeInsights,
   type SpecialInsightTab,
@@ -191,15 +187,6 @@ import {
 } from "./actorUtils";
 import { buildBatchActorAssignment } from "./actorBatchAssign";
 import { findActorSearchMatch } from "./actorDiscovery";
-import { ExploreUsageSection } from "./ExploreUsageSection";
-import {
-  clearExploreUsage,
-  exploreUsageEventName,
-  getExploreUsageCacheInfo,
-  readExploreUsageStore,
-  recordExploreUsage,
-  summarizeExploreUsage,
-} from "./exploreUsage";
 import { normalizeActorKey } from "./actorNfoCore.mjs";
 import {
   createPhotoAlbumStats,
@@ -757,7 +744,6 @@ export default function App() {
   const [isEmbeddedSubtitleDialogOpen, setIsEmbeddedSubtitleDialogOpen] = useState(false);
   const [embeddedSubtitleMessage, setEmbeddedSubtitleMessage] = useState("");
   const [isEmbeddedSubtitleLoading, setIsEmbeddedSubtitleLoading] = useState(false);
-  const [isHighlightAnalysisLoading, setIsHighlightAnalysisLoading] = useState(false);
   const [, setMediaProbeVideoId] = useState<string | null>(null);
   const mediaProbeVideoIdRef = useRef<string | null>(null);
   const [compatibleMediaVideoId, setCompatibleMediaVideoId] = useState<string | null>(null);
@@ -766,7 +752,6 @@ export default function App() {
   const [compatibleMediaTask, setCompatibleMediaTask] = useState<CompatibleMediaTaskState | null>(null);
   const compatibleMediaAbortControllerRef = useRef<AbortController | null>(null);
   const [compatibleMediaMessage, setCompatibleMediaMessage] = useState("");
-  const [mediaProcessingTasks, setMediaProcessingTasks] = useState<MediaProcessingTaskState[]>([]);
   const [isDeletingCompatibleMedia, setIsDeletingCompatibleMedia] = useState(false);
   const [playbackSourceChoices, setPlaybackSourceChoices] = useState<Record<string, PlaybackSourceChoice>>({});
   // 画面元素自己报的错（解码失败 / 读不到数据）。以前这里什么都不记，格式放不了时只剩一块黑屏。
@@ -2451,32 +2436,6 @@ export default function App() {
   );
   const isHomeViewVisible = activeView === "home" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isExploreViewVisible = activeView === "explore" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
-  /**
-   * 探索使用计数：只在本机聚合，用来回答"演员视图有没有被用起来"。
-   * 事件到就重读一次，概览里的"本周探索"不需要轮询。
-   */
-  const [exploreUsageRevision, setExploreUsageRevision] = useState(0);
-  useEffect(() => {
-    const handleExploreUsageChange = () => setExploreUsageRevision((revision) => revision + 1);
-    window.addEventListener(exploreUsageEventName, handleExploreUsageChange);
-    return () => window.removeEventListener(exploreUsageEventName, handleExploreUsageChange);
-  }, []);
-  const exploreActorViewRecordRef = useRef(false);
-  useEffect(() => {
-    const isActorSectionVisible = isExploreViewVisible && specialHomeSection === "actors";
-    if (!isActorSectionVisible) {
-      exploreActorViewRecordRef.current = false;
-      return;
-    }
-    // StrictMode 的挂载-卸载-再挂载不能记两次；真正切走再回来才重新计。
-    if (exploreActorViewRecordRef.current) return;
-    exploreActorViewRecordRef.current = true;
-    recordExploreUsage("actorViewOpened");
-  }, [isExploreViewVisible, specialHomeSection]);
-  const exploreUsageSummary = useMemo(
-    () => summarizeExploreUsage(readExploreUsageStore(), Date.now(), 7),
-    [exploreUsageRevision, isExploreViewVisible, specialHomeSection],
-  );
   const shouldLoadWatchActivity = isExploreViewVisible
     && specialHomeSection === "overview";
   const shouldLoadSpecialInsights = isExploreViewVisible
@@ -3330,24 +3289,6 @@ export default function App() {
       videoElementError,
     ],
   );
-  // 只有"还在跑/正在取消"的任务才占住"同一部影片再发起一次"的入口：失败、取消、中断的记录留在后台任务里是为了留痕，
-  // 服务端其实已经空闲，拿 task 是否存在去禁用按钮就会变成"留着上次失败的行，这次再也跑不了"。
-  // 排队中的任务同样不占入口——队列的用法就是"先排上，回头再来看"。
-  const hasActiveMediaProcessingTask = mediaProcessingTasks.some((task) => isActiveMediaProcessingTask(task));
-  const hasQueuedMediaProcessingTask = mediaProcessingTasks.some((task) => isQueuedMediaProcessingTask(task));
-  const hasUnfinishedMediaProcessingTask = hasUnfinishedMediaProcessingTasks(mediaProcessingTasks);
-  // 详情弹窗总要看一条：优先"用户正在看的"，其次真正在跑的，再次排在队首的，最后才是留痕的结束记录。
-  const mediaProcessingTask = useMemo(() => (
-    mediaProcessingTasks.find((task) => task.isDialogOpen)
-    ?? mediaProcessingTasks.find((task) => isActiveMediaProcessingTask(task))
-    ?? mediaProcessingTasks.find((task) => isQueuedMediaProcessingTask(task))
-    ?? mediaProcessingTasks.at(-1)
-    ?? null
-  ), [mediaProcessingTasks]);
-  // 队列现在支持并发与排队，所以"已有任务在跑"不再禁用发起入口，只提示新任务会排到队尾。
-  const mediaProcessingQueueHint = hasUnfinishedMediaProcessingTask
-    ? `后台任务队列：${mediaProcessingTasks.filter((task) => isActiveMediaProcessingTask(task)).length} 个正在运行，${mediaProcessingTasks.filter((task) => isQueuedMediaProcessingTask(task)).length} 个等待中。新发起的任务会排到队尾，前一个跑完自动开始。`
-    : "";
   // 发射（打点）统计对全部影片生效：媒体模式移除后不再按媒体库分类。
   const canRecordEmission = Boolean(currentVideo);
   const currentVideoSpecialStats = useMemo(() => {
@@ -6465,25 +6406,6 @@ export default function App() {
     });
   }, [compatibleMediaAction.canCreate, compatibleMediaAction.label, compatibleMediaAction.mode, compatibleMediaVideoId, currentMediaRootId, currentVideo]);
 
-  const analyzeCurrentHighlights = useCallback(async () => {
-    // 同一部影片连点两次没有意义（第二次只会拿到一条重复的排队任务）；别的任务在跑不影响发起。
-    if (!currentVideo || !currentMediaRootId || isHighlightAnalysisLoading) return;
-    setIsHighlightAnalysisLoading(true);
-    setMessage("正在扫描当前影片的高能片段...", "progress");
-    try {
-      const result = await startHighlightAnalysis({
-        videoId: currentVideo.id,
-        videoName: currentVideo.name,
-        mode: "balanced",
-      });
-      setMediaProcessingTasks((current) => mergeMediaProcessingTaskState(current, result.task));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "高能片段识别失败。", "error");
-    } finally {
-      setIsHighlightAnalysisLoading(false);
-    }
-  }, [currentMediaRootId, currentVideo, fetchJson, isHighlightAnalysisLoading, setMessage]);
-
   const prepareCompatibleMediaPlaybackSwitch = useCallback((videoId: string) => {
     if (currentVideoIdRef.current !== videoId) return;
     const element = activeVideoElement();
@@ -6545,46 +6467,6 @@ export default function App() {
     });
     setCompatibleMediaTask(null);
   }, [compatibleMediaTask]);
-
-  const {
-    cancelTask: cancelMediaProcessingTask,
-    dismissTask: dismissMediaProcessingTask,
-    moveTaskToFront: moveMediaProcessingTaskToFront,
-  } = useMediaProcessingTaskSync({
-    tasks: mediaProcessingTasks,
-    setTasks: setMediaProcessingTasks,
-    setMessage,
-    setVideoHighlights,
-    videoHighlightsRef,
-  });
-
-  /** 打开某一条任务的详情：按 id 定位，队列里同时有好几条时不能"打开最后一条"。 */
-  const reopenMediaProcessingTask = useCallback((taskId?: string) => {
-    setMediaProcessingTasks((current) => {
-      const targetId = taskId ?? current.find((task) => isActiveMediaProcessingTask(task))?.id ?? current.at(-1)?.id;
-      if (!targetId) return current;
-      return current.map((task) => ({ ...task, isDialogOpen: task.id === targetId }));
-    });
-  }, []);
-
-  /** 收起当前弹窗（"后台运行"）：只收起正在看的那条，队列本身不动。 */
-  const runMediaProcessingInBackground = useCallback((taskId?: string) => {
-    setMediaProcessingTasks((current) => {
-      const targetId = taskId ?? current.find((task) => task.isDialogOpen)?.id;
-      if (!targetId) return current;
-      return current.map((task) => (task.id === targetId ? { ...task, isDialogOpen: false } : task));
-    });
-  }, []);
-
-  /** 命令面板与弹窗默认操作的那条：在跑的优先，其次排队，最后是留痕记录。 */
-  const primaryMediaProcessingTaskId = mediaProcessingTask?.id ?? "";
-  const cancelPrimaryMediaProcessingTask = useCallback(() => {
-    if (primaryMediaProcessingTaskId) void cancelMediaProcessingTask(primaryMediaProcessingTaskId);
-  }, [cancelMediaProcessingTask, primaryMediaProcessingTaskId]);
-  const moveQueuedMediaProcessingTaskToFront = useCallback(() => {
-    const queued = mediaProcessingTasks.find((task) => isQueuedMediaProcessingTask(task));
-    if (queued) void moveMediaProcessingTaskToFront(queued.id);
-  }, [mediaProcessingTasks, moveMediaProcessingTaskToFront]);
 
   const extractEmbeddedSubtitle = useCallback(
     async (track: EmbeddedSubtitleTrack) => {
@@ -6677,28 +6559,10 @@ export default function App() {
     if (ids.includes("photo-runtime-previews")) clearPhotoPreviewCache();
     // 解码失败标记也是缓存的一部分：清运行时缓存时一并清掉，否则"图片可能已损坏"会一直粘着。
     if (ids.includes("photo-runtime-object-urls") || ids.includes("photo-runtime-previews")) clearAllPhotoDecodeFailures();
-    // 探索使用统计同样落在浏览器本地：清了之后"本周探索"必须归零，不能还显示旧数字。
-    if (ids.includes("explore-usage")) clearExploreUsage();
-  }, []);
-  const getExploreUsageCacheItems = useCallback((): CacheStatusItem[] => {
-    const info = getExploreUsageCacheInfo();
-    return [{
-      id: "explore-usage",
-      label: "探索使用统计",
-      path: "浏览器内存 · 本地事件计数",
-      bytes: 0,
-      files: 0,
-      storage: "memory",
-      countKind: "entries",
-      note: "演员视图的本地使用计数（打开档案、从档案播放、随机探索、批量归位）：只存本机、不上传；清除后「本周探索」归零。",
-      memoryBytes: 0,
-      memoryEntries: info.entries,
-      updatedAt: info.updatedAt,
-    }];
   }, []);
   const getClientRuntimeCacheItems = useCallback(
-    () => [...getPhotoRuntimeCacheItems(), ...getExploreUsageCacheItems()],
-    [getExploreUsageCacheItems, getPhotoRuntimeCacheItems],
+    () => getPhotoRuntimeCacheItems(),
+    [getPhotoRuntimeCacheItems],
   );
 
   const {
@@ -8083,9 +7947,6 @@ export default function App() {
     compatibleMediaDisabledReason,
     hasActiveCompatibleMediaTask: compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling",
     hasPausedCompatibleMediaTask: compatibleMediaTask?.state === "paused",
-    hasMediaProcessingTask: mediaProcessingTasks.length > 0,
-    hasActiveMediaProcessingTask,
-    hasQueuedMediaProcessingTask,
     thumbnailQueueFailedCount: thumbnailQueueProgress?.failed.length ?? 0,
     retryFailedThumbnails: () => retryFailedThumbnails(),
     isMediaScanRunning: mediaScanStatus?.status === "running",
@@ -8167,9 +8028,6 @@ export default function App() {
     pauseCompatibleMediaTask: pauseCompatibleMediaGeneration,
     resumeCompatibleMediaTask: resumeCompatibleMediaGeneration,
     cancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
-    reopenMediaProcessingTask: () => reopenMediaProcessingTask(),
-    cancelMediaProcessingTask: cancelPrimaryMediaProcessingTask,
-    moveQueuedMediaProcessingTaskToFront,
     openShortcutDialog: toggleShortcutDialog,
     openCacheStatusDialog,
     requestAddMediaLibrary: () => { void requestAddMediaLibrary(); },
@@ -8253,9 +8111,6 @@ export default function App() {
     stoppingCastIds: castSessionsMonitor.stoppingIds,
     castSessionsNotice: castSessionsMonitor.notice,
     onRetryCastSessions: () => { void castSessionsMonitor.refreshNow(); },
-    tasks: mediaProcessingTasks,
-    // 队列摘要（几个在跑、几个在等）跟着 props 一起走，卡片只在"真有队列"时显示它。
-    queueHint: mediaProcessingQueueHint,
     compatibleMediaTask,
     mediaScan: describeMediaScanProgress(mediaScanStatus),
     onCancelMediaScan: () => { void cancelRunningMediaScan(); },
@@ -8294,10 +8149,6 @@ export default function App() {
     onOpenPictureInPicturePlayer: openPlayerView,
     onTogglePictureInPicturePlayback: () => { void togglePlay(); },
     onExitPictureInPicture: () => { void togglePictureInPicture(); },
-    onOpenTask: (taskId: string) => reopenMediaProcessingTask(taskId),
-    onCancelTask: (taskId: string) => { void cancelMediaProcessingTask(taskId); },
-    onDismissTask: dismissMediaProcessingTask,
-    onMoveTaskToFront: (taskId: string) => { void moveMediaProcessingTaskToFront(taskId); },
     onOpenCompatibleMediaTask: reopenCompatibleMediaTask,
     onPauseCompatibleMediaTask: pauseCompatibleMediaGeneration,
     onResumeCompatibleMediaTask: resumeCompatibleMediaGeneration,
@@ -8590,8 +8441,6 @@ export default function App() {
                       onRangeChange={setWatchActivityRange}
                     />
                   ) : null}
-
-                  <ExploreUsageSection summary={exploreUsageSummary} />
 
                   {exploreWeekMomentum?.hasActivity ? <ExploreMetricNotes /> : null}
 
@@ -8886,8 +8735,6 @@ export default function App() {
             canChangePlaybackRate={!castController.isActive || Boolean(castController.session?.canSetPlaybackRate)}
             canChangeVolume={!castController.isActive || Boolean(castController.session?.canSetVolume)}
             canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
-            isHighlightAnalysisLoading={isHighlightAnalysisLoading || (hasActiveMediaProcessingTask && mediaProcessingTask?.kind === "highlight-analysis")}
-            canAnalyzeHighlights={Boolean(!hasActiveMediaProcessingTask && currentVideo && currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot))}
             controlBarRef={controlBarRef}
             castControl={
               <CastControl
@@ -8962,7 +8809,6 @@ export default function App() {
             onCreateCompatibleMedia={openCompatibleMediaCreateConfirm}
             onEditHighlight={editCurrentHighEnergySegment}
             onHideTimelinePreview={hideTimelinePreview}
-            onAnalyzeHighlights={() => void analyzeCurrentHighlights()}
             onKeepControlsVisible={keepControlsVisible}
             onMarkHighEnergySegment={markCurrentHighEnergySegment}
             onOpenAiPanel={() => setIsAiPanelOpen(true)}
@@ -9476,12 +9322,6 @@ export default function App() {
       }}
     />
     <PlayerUtilityDialogs
-      mediaProcessingTask={{
-        task: mediaProcessingTask,
-        onCancel: (taskId: string) => { void cancelMediaProcessingTask(taskId); },
-        onRunInBackground: (taskId: string) => runMediaProcessingInBackground(taskId),
-        onDismiss: dismissMediaProcessingTask,
-      }}
       compatibleMedia={{
         confirm: compatibleMediaConfirm,
         task: compatibleMediaTask,

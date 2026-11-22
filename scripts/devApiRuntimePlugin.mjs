@@ -4,7 +4,7 @@
  * 这个文件是**壳**：它只做三件事——
  * 1. `configResolved` 里把 `server/**`、`shared/**`、服务端用的 `src/` 内核从 vite 的
  *    `configFileDependencies` 里摘掉。留着它们，改一个文件就是 `restartServer()`：
- *    关 websocket → 客户端 `location.reload()`，同时正在跑的影片处理任务被收掉。
+ *    关 websocket → 客户端 `location.reload()`，同时正在跑的 ffmpeg 子进程被收掉。
  * 2. `configureServer` 里装一个**只在进程内换运行时**的宿主（`devApiRuntimeReload.mjs`），
  *    并把中间件委托给它；文件变更由宿主自己热加载，不再碰 vite 的生命周期。
  * 3. 暴露一个只读状态接口 `GET /api/dev/runtime-status`（仅回环地址），

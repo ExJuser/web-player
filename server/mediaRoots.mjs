@@ -102,7 +102,7 @@ function isIgnoredVideoFile(fileName) {
 }
 
 function shouldFilterVideoFile(fileName, size) {
-  // 中断的影片处理任务会在源片目录留下半成品，扩展名与正式影片一样：
+  // 历史遗留的编辑产物（早期版本中断时留下）会在源片目录留下半成品，扩展名与正式影片一样：
   // 按名字挡掉，否则一次服务重启就能让媒体库多出一部截断的"影片"。
   return size < smallVideoFileThresholdBytes || isIgnoredVideoFile(fileName) || isMediaTaskArtifactName(fileName);
 }
@@ -638,7 +638,7 @@ export async function scanMediaRoot(root, options = {}) {
       const fileStat = fileStatResult.value;
 
       const extension = path.extname(entry.name).toLowerCase();
-      // 影片处理任务中断留下的临时产物（`.片名-edit-<pid>-<ts>.tmp.mp4`）扩展名与正式影片一样，
+      // 历史遗留的编辑任务产物（`.片名-edit-<pid>-<ts>.tmp.mp4`）扩展名与正式影片一样，
       // 但绝不能当影片入库：一次服务重启就能给媒体库添一部截断的"影片"。
       // 也不能静默丢掉——它进清理清单（「其他」）让用户看得见、删得掉。
       const isMediaTaskArtifact = isMediaTaskArtifactName(entry.name);
@@ -752,7 +752,7 @@ export async function scanMediaRoot(root, options = {}) {
       previous: cachedDirectory ?? null,
     });
     for (const entry of entries) {
-      // 同上：影片处理任务的临时工作目录不参与递归。
+      // 同上：编辑任务的临时工作目录不参与递归。
       if (entry.isDirectory() && !isMediaTaskArtifactDirectoryName(entry.name)) {
         await walk(path.join(directory, entry.name), [...segments, entry.name]);
       }

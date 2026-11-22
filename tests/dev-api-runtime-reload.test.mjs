@@ -27,7 +27,6 @@ export function playerDataApiPlugin() {
     name: "fixture-api",
     async describeDevRuntimeWork() {
       return {
-        mediaProcessingTasks: globalThis.__fixtureTasks ?? [],
         cleanupStatus: globalThis.__fixtureCleanupStatus ?? "idle",
         castSessions: globalThis.__fixtureCastSessions ?? 0,
       };
@@ -163,25 +162,8 @@ test("监听口径：只认服务端运行时模块，前端文件不触发热�
   assert.equal(isApiRuntimeReloadableModulePath(plan, path.join(root, "src", "App.tsx")), false);
 });
 
-test("阻塞口径：在跑的影片处理任务与库外清理才算阻塞，投屏只记提示", () => {
+test("阻塞口径：库外清理才算阻塞，投屏只记提示", () => {
   assert.deepEqual(describeApiRuntimeBlockers({}), { blocking: false, reasons: [], notes: [] });
-  const running = describeApiRuntimeBlockers({
-    mediaProcessingTasks: [{ videoName: "ABC-123.mp4", state: "running", progress: 41.6 }],
-    cleanupStatus: "idle",
-  });
-  assert.equal(running.blocking, true);
-  assert.match(running.reasons[0], /ABC-123\.mp4（42%）/u);
-  assert.equal(
-    describeApiRuntimeBlockers({ mediaProcessingTasks: [{ videoName: "排队中", state: "queued" }] }).blocking,
-    false,
-  );
-  // 由别的进程执行的任务不归本进程：算成阻塞会让热加载永远等一个本进程管不着的任务。
-  assert.equal(
-    describeApiRuntimeBlockers({
-      mediaProcessingTasks: [{ videoName: "外部任务", state: "running", externalOwner: true }],
-    }).blocking,
-    false,
-  );
   assert.equal(describeApiRuntimeBlockers({ cleanupStatus: "running" }).blocking, true);
   // 暂停态一个文件都不在删，不该挡住代码更新。
   assert.equal(describeApiRuntimeBlockers({ cleanupStatus: "paused" }).blocking, false);
@@ -229,12 +211,12 @@ test("热加载换到新代码：叶子模块的改动也要生效", async () =>
   }
 });
 
-test("有长任务在跑时排队等待，任务结束后自动补上这次热加载", async () => {
+test("库外清理在删文件时排队等待，清理结束后自动补上这次热加载", async () => {
   const fixture = await createFixture();
   const { host, entries } = await createHost(fixture);
   try {
     const base = (await host.getStatus()).generation;
-    globalThis.__fixtureTasks = [{ videoName: "正在修的片子.mp4", state: "running", progress: 12 }];
+    globalThis.__fixtureCleanupStatus = "running";
     await writeFile(fixture.leafPath, leafSource("B"), "utf8");
     await host.reload({ files: [fixture.leafPath] });
 
@@ -242,17 +224,17 @@ test("有长任务在跑时排队等待，任务结束后自动补上这次热�
     assert.equal((await callApi(host)).body, "A");
     const waiting = await host.getStatus();
     assert.equal(waiting.pending.waitingForTasks, true);
-    assert.match(waiting.blockers[0], /正在修的片子\.mp4（12%）/u);
+    assert.match(waiting.blockers[0], /库外清理正在删除文件/u);
     assert.ok(entries.some((entry) => entry.level === "info" && entry.message.includes("待热加载")));
 
-    // 任务结束：不需要任何人再改文件，热加载自己补上。
-    globalThis.__fixtureTasks = [];
+    // 清理结束：不需要任何人再改文件，热加载自己补上。
+    globalThis.__fixtureCleanupStatus = "idle";
     await waitFor(async () => (await callApi(host)).body === "B");
     const done = await host.getStatus();
     assert.equal(done.pending, null);
     assert.equal(done.generation, base + 1);
   } finally {
-    globalThis.__fixtureTasks = [];
+    globalThis.__fixtureCleanupStatus = "idle";
     await host.dispose();
     await rm(fixture.root, { recursive: true, force: true });
   }

@@ -4,14 +4,14 @@
  * 背景：`vite.config.ts` 曾经静态 import `server/playerDataApiPlugin.mjs`，于是整张
  * `server/**` + `shared/**` + `src/*Core.mjs` 依赖图都成了 vite 的 **config 依赖**。
  * 改其中任何一个文件，vite 都会 `restartServer()`：关掉 websocket → 客户端
- * `vite:ws:disconnect` → 轮询到服务恢复后 `location.reload()`；同时旧实例的影片处理任务、
- * ffmpeg 子进程被一起收掉。表现就是"改一行就整页刷新，agent 干活时整个项目不可用"。
+ * `vite:ws:disconnect` → 轮询到服务恢复后 `location.reload()`；同时旧实例正在跑的 ffmpeg
+ * 子进程被一起收掉。表现就是"改一行就整页刷新，agent 干活时整个项目不可用"。
  *
  * 现在这些文件不再触发 vite 重启，改由 dev server 自己**在同一个进程里换一份 API 运行时**：
  * 不关 http server、不断 websocket、不刷新页面。这里只做纯判定：
  * - 哪些 config 依赖要摘掉（= 原来的重启触发器）与哪些要留给 vite（= 热加载器自身的壳）；
  * - 哪些文件变更要触发热加载、哪些模块换代码时要重新求值；
- * - 现在能不能安全地换运行时（正在跑的影片处理任务 / 库外清理删除）。
+ * - 现在能不能安全地换运行时（库外清理正在删除文件时不能）。
  *
  * 定时器与模块装载在 `devApiRuntimeReload.mjs`，vite 胶水在 `devApiRuntimePlugin.mjs`。
  */
@@ -108,30 +108,15 @@ export function planApiRuntimeConfigDependencies({ projectRoot = "", configFileD
 /**
  * 现在能不能换运行时。事实由当前这一代运行时给（`describeDevRuntimeWork`），判定只在这里做一份。
  *
- * 口径只看**会真的丢东西**的两件事，不做"有任务记录就排队"这种过粗的判断：
- * - 影片处理任务（马赛克修复 / 剪辑拼接 / 高能识别）正在跑或正在取消：换运行时就是 abort 它，
- *   几小时的 ffmpeg 白跑，所以排队等它结束；
- *   由别的进程执行的任务（`externalOwner`）不算：它不归本进程，换运行时会按外部任务恢复，
- *   把它算成阻塞只会让热加载永远等一个本进程管不着的任务。
+ * 口径只看**会真的丢东西**的事，不做"有任何记录就排队"这种过粗的判断：
  * - 库外清理的删除协程正在跑：它删的是真文件，不可逆，绝不能半路被换掉。
  *   暂停态（`paused`）不算——那时它一个文件都不在删。
  *
  * 投屏不算阻塞（投屏会话可能连着几小时，阻塞等于 agent 的改动永远不生效），但会在 `notes`
  * 里说清"这次热加载会断开电视"，让日志里有痕迹可查。
  */
-export function describeApiRuntimeBlockers({ mediaProcessingTasks = [], cleanupStatus = "idle", castSessions = 0 } = {}) {
+export function describeApiRuntimeBlockers({ cleanupStatus = "idle", castSessions = 0 } = {}) {
   const reasons = [];
-  const runningTasks = (Array.isArray(mediaProcessingTasks) ? mediaProcessingTasks : []).filter(
-    (task) => !task?.externalOwner && (task?.state === "running" || task?.state === "cancelling"),
-  );
-  if (runningTasks.length) {
-    const described = runningTasks.map((task) => {
-      const name = String(task?.videoName || task?.kind || "未命名影片");
-      const progress = Math.max(0, Math.min(100, Math.round(Number(task?.progress) || 0)));
-      return `${name}（${progress}%）`;
-    });
-    reasons.push(`影片处理任务运行中：${described.join("、")}`);
-  }
   if (cleanupStatus === "running") reasons.push("库外清理正在删除文件");
   const notes = [];
   const sessions = Math.max(0, Math.round(Number(castSessions) || 0));

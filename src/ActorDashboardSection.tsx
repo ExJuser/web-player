@@ -9,7 +9,6 @@ import type { ActorProfileSyncState } from "./amaneActorDirectory";
 import { BatchActorAssignDialog } from "./BatchActorAssignDialog";
 import { ControlSelect } from "./ControlSelect";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
-import { recordExploreUsage } from "./exploreUsage";
 import { RatingChip, TagChips } from "./MetadataChips";
 import { createAmaneActorCoverUrl, readActorCover } from "./playerStorage";
 import type { ActorProfile, ActorProfileStore, VideoCommentStore, VideoItem, VideoRatingStore, VideoStats, VideoStatsStore, VideoTagStore } from "./playerTypes";
@@ -725,7 +724,6 @@ export function ActorDashboardSection({
     [unresolvedVideos, visibleUnresolvedCount],
   );
   const showNextActorBatch = () => {
-    recordExploreUsage("actorShuffle");
     setDiscoveryState((current) => {
       const shownActorIds = visibleActorCards.map(({ entry }) => entry.actor.id);
       const accumulatedActorIds = [...shownActorIds, ...current.recentActorIds]
@@ -777,8 +775,6 @@ export function ActorDashboardSection({
       const assignedCount = await onAssignActorsToVideos(videoIds, actorIds, newActorName);
       // 0 表示没有写成功（未选演员或落盘失败）：保留弹窗与选择，用户可以直接重试。
       if (!assignedCount) return;
-      recordExploreUsage("actorBatchAssignments");
-      recordExploreUsage("actorBatchVideos", assignedCount);
       setSelectedUnresolvedIds(new Set());
       setIsBatchAssignOpen(false);
     } finally {
@@ -910,7 +906,6 @@ export function ActorDashboardSection({
                       setActiveTag(nextTag);
                       if (nextTag) {
                         setActiveCollaboratorId(null);
-                        recordExploreUsage("actorTagFiltered");
                       }
                     }}
                   >
@@ -993,7 +988,6 @@ export function ActorDashboardSection({
                         type="button"
                         title={`打开 ${collaborator.actor.name} 的演员档案`}
                         onClick={() => {
-                          recordExploreUsage("actorCardOpened");
                           onSelectActor(collaborator.actor.id);
                         }}
                       >
@@ -1082,7 +1076,6 @@ export function ActorDashboardSection({
               onClick={() => {
                 const candidates = randomUnwatchedCandidates;
                 if (!candidates.length) return;
-                recordExploreUsage("actorRandomOpened");
                 onOpenVideo(candidates[Math.floor(Math.random() * candidates.length)].video);
               }}
             >
@@ -1109,7 +1102,7 @@ export function ActorDashboardSection({
         <div className="actor-video-grid actor-filmography-grid">
           {visibleActorVideos.map(({ video, source, lastWatchedAt, watched }) => {
             return <article className="actor-video-card" key={video.id}>
-              <button type="button" onClick={() => { recordExploreUsage("actorVideoOpened"); onOpenVideo(video); }}>
+              <button type="button" onClick={() => onOpenVideo(video)}>
                 <ActorVideoCover
                   video={video}
                   onThumbnailError={onThumbnailError}
@@ -1283,7 +1276,7 @@ export function ActorDashboardSection({
       </div>
       {visibleActorCards.length ? <div className="actor-card-grid">{visibleActorCards.map(({ entry, coverVideo }, index) => {
         const sortedPosition = index + 1;
-        return <button className="actor-card" type="button" key={entry.actor.id} onClick={() => { recordExploreUsage("actorCardOpened"); onSelectActor(entry.actor.id); }}>
+        return <button className="actor-card" type="button" key={entry.actor.id} onClick={() => onSelectActor(entry.actor.id)}>
           <StoredActorCover actor={entry.actor} fallbackVideo={coverVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={actorCoverVersions[entry.actor.id] ?? 0} />
           <span className="actor-card-details">
             <span className="actor-card-index">{sort === "explore" ? "本次探索" : `排序 ${String(sortedPosition).padStart(2, "0")}`}</span>

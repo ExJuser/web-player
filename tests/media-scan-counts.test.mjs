@@ -86,7 +86,7 @@ test("过滤计数同样只算本目录，逐目录相加等于根级 filteredSm
   }
 });
 
-test("中断的影片处理任务残留不会进库，也不递归进临时工作目录", async () => {
+test("中断的编辑任务残留不会进库，也不递归进临时工作目录", async () => {
   const rootPath = await mkdtemp(path.join(os.tmpdir(), "web-player-scan-artifacts-"));
   const root = { id: "root", label: "Root", path: rootPath, source: "local" };
   try {

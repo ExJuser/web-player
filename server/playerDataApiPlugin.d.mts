@@ -5,13 +5,6 @@ import type { Plugin } from "vite";
  * `scripts/devApiRuntimePlan.mjs` 的 `describeApiRuntimeBlockers` 里。
  */
 export type DevRuntimeWorkReport = {
-  mediaProcessingTasks: Array<{
-    kind?: string;
-    videoName?: string;
-    state?: string;
-    progress?: number;
-    externalOwner?: boolean;
-  }>;
   cleanupStatus: string;
   castSessions: number;
 };

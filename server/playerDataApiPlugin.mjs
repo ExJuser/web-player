@@ -65,16 +65,12 @@ import { hashValue } from "./hashUtils.mjs";
 import { sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writeStreamEvent } from "./httpResponses.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
-import { createMediaProcessingTaskApi, createMediaProcessingTaskManager } from "./mediaProcessingTask.mjs";
 import { createMetadataScrapeTaskQueue } from "./metadataScrapeTaskQueue.mjs";
 import { createAmaneClient } from "./amaneClient.mjs";
 import { createAmaneActorDirectoryLoader } from "./amaneActorDirectory.mjs";
 import { createAmaneActorImageService } from "./amaneActorImageService.mjs";
 import { createMetadataScrapeService } from "./metadataScrapeService.mjs";
 import { backupVideoSidecars } from "./metadataScrapeBackup.mjs";
-import { claimMediaProcessingTaskOwnership } from "./mediaProcessingTaskOwnership.mjs";
-import { normalizeMediaProcessingConcurrency } from "./mediaProcessingQueuePolicy.mjs";
-import { recoverMediaProcessingTask } from "./mediaProcessingTaskRecovery.mjs";
 import { detectTools, killActiveChildProcessesSync, runProcess, terminateActiveChildProcesses } from "./processRunner.mjs";
 import { ApiError, createApiError, parseJsonBody, readBody, sanitizeStorageId } from "./requestUtils.mjs";
 import { LocalDataSqliteStore, databaseCacheGroupDefinitions, photoAlbumScanCacheGroupDefinition } from "./sqliteStorage.mjs";
@@ -88,7 +84,6 @@ import {
   parseThumbnailQueryItems,
   summarizeThumbnailJobError,
 } from "./thumbnailQueryPolicy.mjs";
-import { createHighlightAnalysisService } from "./highlightAnalysis.mjs";
 import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
 import { openThunderLinks } from "./thunderLinkLauncher.mjs";
 import { matchThunderLinksAgainstLibrary } from "./thunderLinkDuplicateCheck.mjs";
@@ -917,17 +912,6 @@ async function updateIndex(libraryId, metadata) {
   await writeJsonFile(indexPath, index);
 }
 
-/**
- * 影片处理任务（高能识别）的并发上限。
- *
- * 默认 2：资源够时放行第二个任务，不够时调度策略自己会退回串行（见 `mediaProcessingQueuePolicy`）。
- * 用环境变量覆盖是因为插件是同步构造的，读 config/app.json 要 async——真放 3 个 ffmpeg
- * 重编码的机器毕竟是少数，需要时设 `WEB_PLAYER_MEDIA_TASK_CONCURRENCY=3` 即可。
- */
-function mediaProcessingTaskConcurrency() {
-  return normalizeMediaProcessingConcurrency(process.env?.WEB_PLAYER_MEDIA_TASK_CONCURRENCY);
-}
-
 export function playerDataApiPlugin({ projectRoot, env }) {
   initializeApiServices(projectRoot);
   // `/api/*` 的请求来源校验（审计文档 A-1）：信任名单按"回环地址 + 本机网卡地址 + 主机名"建立，
@@ -989,11 +973,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     runProcess,
     prepareShaderPaths: prepareEnhancementShaderPaths,
   });
-  const mediaProcessingTaskManager = createMediaProcessingTaskManager({
-    persist: (snapshots) => persistMediaProcessingTaskQueue(snapshots),
-    concurrency: mediaProcessingTaskConcurrency(),
-  });
-  const mediaProcessingTaskApi = createMediaProcessingTaskApi(mediaProcessingTaskManager);
   const metadataScrapeTaskQueue = createMetadataScrapeTaskQueue({
     persist: (snapshots) => persistMetadataScrapeTaskQueue(snapshots),
   });
@@ -1056,56 +1035,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     return metadataScrapeService;
   }
 
-  // 任务快照落库是"串行 + 后台"的：调用方（进度回调）不能因为磁盘慢而卡住，
-  // 但写入顺序必须保持——否则迟到的旧队列会盖掉新状态。
-  let mediaProcessingTaskWriteChain = Promise.resolve();
-  function persistMediaProcessingTaskQueue(snapshots) {
-    const queue = Array.isArray(snapshots) ? snapshots : [];
-    mediaProcessingTaskWriteChain = mediaProcessingTaskWriteChain
-      .then(() => getLocalDataStore())
-      .then((store) => (store.saveMediaProcessingTaskQueue
-        ? store.saveMediaProcessingTaskQueue(queue)
-        : queue.at(-1) ? store.saveMediaProcessingTask(queue.at(-1)) : null))
-      .catch((error) => {
-        console.error(`[media-task] 任务队列落库失败：${error?.message ?? error}`);
-      });
-    return mediaProcessingTaskWriteChain;
-  }
-
-  /**
-   * 这个插件实例的任务队列所有权。
-   *
-   * dev server 热重启（vite 配置或 `server/*.mjs` 变化）会在同一个进程里重建插件实例：旧实例
-   * 的任务与 ffmpeg 子进程都还活着，新实例的恢复逻辑却会把它们标成"上次任务已中断"，
-   * 界面上就同时出现"已中断"和"其实还在写盘"。所以启动时先认领所有权，把上一个实例收掉
-   * （见 `mediaProcessingTaskOwnership.mjs`）。
-   */
-  let mediaProcessingTaskOwnership = null;
-
-  /**
-   * 认领服务重启前没跑完的任务（并清扫它留在源片目录里的半成品）。
-   * 失败不能让 dev server 起不来，但也不能只做一次就永远放弃：清掉缓存 Promise，下次请求再试。
-   */
-  let mediaProcessingTaskRecoveryPromise = null;
-  function recoverInterruptedMediaProcessingTasks() {
-    if (!mediaProcessingTaskRecoveryPromise) {
-      mediaProcessingTaskRecoveryPromise = (async () => {
-        const store = await getLocalDataStore();
-        // 先等已排队的快照写完，再读"最新状态"，否则可能读回被新进度覆盖前的旧快照。
-        await mediaProcessingTaskWriteChain;
-        // 再等上一个任务队列所有者真的收完（子进程退出）：否则刚被 kill 的 ffmpeg
-        // 还占着临时文件，清扫会把残留产物当成"仍在使用"跳过，留在盘上。
-        await mediaProcessingTaskOwnership?.previousSettled;
-        return recoverMediaProcessingTask({ store, manager: mediaProcessingTaskManager });
-      })().catch((error) => {
-        mediaProcessingTaskRecoveryPromise = null;
-        console.error(`[media-task] 恢复中断任务失败：${error?.message ?? error}`);
-        return null;
-      });
-    }
-    return mediaProcessingTaskRecoveryPromise;
-  }
-
   /**
    * 进程被强杀时 httpServer 的 close 不一定会跑到，最后再兜一次同步收尾。
    *
@@ -1122,28 +1051,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     process.once("exit", guard);
   }
 
-  function shutdownMediaProcessingRuntime() {
-    return terminateActiveChildProcesses({ killTree: true }).catch(() => undefined);
-  }
-
-  /**
-   * 由另一个进程执行的任务：进度只有数据库这一个来源，刷新后再回答客户端。
-   *
-   * 只在真有这类任务时才读库（正常情况一条都没有）：心跳轮询是每秒一次的，
-   * 不能让每次轮询都顺手查一遍数据库。
-   */
-  async function refreshExternallyOwnedMediaProcessingTasks() {
-    if (typeof mediaProcessingTaskManager.hasExternallyOwnedTasks !== "function") return;
-    if (!mediaProcessingTaskManager.hasExternallyOwnedTasks()) return;
-    const store = await getLocalDataStore();
-    mediaProcessingTaskManager.refreshExternallyOwnedTasks(store.loadMediaProcessingTaskQueue?.() ?? []);
-  }
-
-  const startMediaProcessingTask = (input) => {
-    const result = mediaProcessingTaskApi.start(input);
-    if (enhancementCastActive) mediaProcessingTaskManager.pauseForEnhancement();
-    return result;
-  };
   const mediaRootsScanSnapshotTtlMs = 60_000;
   const invalidateMediaRootsScanSnapshot = () => {
     mediaRootsScanSnapshot = null;
@@ -1163,8 +1070,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           loadConfig: loadAppConfig,
           onEnhancementActivityChange: (active) => {
             enhancementCastActive = active;
-            if (active) mediaProcessingTaskManager.pauseForEnhancement();
-            else mediaProcessingTaskManager.resumeAfterEnhancement();
           },
         });
       }).catch((error) => {
@@ -1425,16 +1330,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     }
     return photoAlbumsScanPromise;
   };
-  const highlightAnalysis = createHighlightAnalysisService({
-    loadConfig: loadAppConfig,
-    loadPlayerStore: async (view) => (await getLocalDataStore()).loadPlayerDataStore("global", view),
-    loadLocalDataStore: getLocalDataStore,
-    resolveMediaPath: resolveMediaPathFromConfig,
-    resolveVideoPath: resolveVideoPathFromConfig,
-    runProcess,
-    scanMediaRoots: scanMediaRootsOnce,
-  });
-
   const middleware = async (request, response, next) => {
     if (!request.url?.startsWith("/api/")) {
       next();
@@ -1522,24 +1417,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 200, (await getCastService()).revokeMediaToken(tokenId));
           return;
         }
-      }
-
-      if (url.pathname === "/api/highlights/analyze" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        try {
-          sendJson(response, 202, startMediaProcessingTask({
-            kind: "highlight-analysis",
-            videoName: typeof payload?.videoName === "string" && payload.videoName.trim() ? payload.videoName.trim() : "当前影片",
-            initialStatus: "正在准备高能片段识别...",
-            run: async ({ signal, onProgress }) => {
-              const result = await highlightAnalysis.analyzeHighlights({ ...payload, signal, onProgress });
-              return { generated: result.generated };
-            },
-          }));
-        } catch (error) {
-          sendJson(response, 409, { error: error instanceof Error ? error.message : "加入后台任务队列失败。" });
-        }
-        return;
       }
 
       if (url.pathname === "/api/local-config" && request.method === "GET") {
@@ -2203,37 +2080,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           return;
         }
         sendJson(response, 200, cancelled);
-        return;
-      }
-
-      if (url.pathname === "/api/media/processing-task" && request.method === "GET") {
-        // 先认领上次没跑完的任务：否则页面刷新后只会看到"暂无后台任务"，
-        // 而残留进程还在往磁盘里写。
-        await recoverInterruptedMediaProcessingTasks();
-        // 还在被别的进程执行的任务：进度从数据库刷新，别让界面挂着旧百分比装作在跑。
-        await refreshExternallyOwnedMediaProcessingTasks();
-        sendJson(response, 200, mediaProcessingTaskApi.get());
-        return;
-      }
-
-      if (url.pathname === "/api/media/processing-task" && request.method === "DELETE") {
-        const payload = await parseJsonBody(request);
-        try {
-          sendJson(response, 200, mediaProcessingTaskApi.cancel(payload));
-        } catch (error) {
-          sendJson(response, 404, { error: error instanceof Error ? error.message : "媒体处理任务不存在或已结束。" });
-        }
-        return;
-      }
-
-      // 排队中的任务置顶：队列只按顺序放行，没有这个入口用户只能把前面的任务逐个取消。
-      if (url.pathname === "/api/media/processing-task/priority" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        try {
-          sendJson(response, 200, mediaProcessingTaskApi.moveToFront(payload));
-        } catch (error) {
-          sendJson(response, 404, { error: error instanceof Error ? error.message : "媒体处理任务不存在或已结束。" });
-        }
         return;
       }
 
@@ -2976,6 +2822,18 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   };
 
   /**
+   * dev 热重启会在同一进程里重建插件实例：先把上一个实例的后台活收掉（ffmpeg 子进程 + 删除协程），
+   * 否则两边都以为自己是主人——旧实例继续写盘/删盘，新实例却看不见它的任务。
+   *
+   * 收尾动作挂在 `globalThis` 上：跨模块实例只有这里看得见。
+   */
+  const runtimeOwnerKey = Symbol.for("local-web-player.apiRuntimeOwner");
+  const disposeRuntime = async () => {
+    await terminateActiveChildProcesses({ killTree: true }).catch(() => undefined);
+    cleanupTask.markInterrupted();
+  };
+
+  /**
    * 换一份运行时之前要问的"现在有什么活正在干"：dev 热加载（`../scripts/devApiRuntimeReload.mjs`）用它
    * 决定"立刻换"还是"排队等任务结束"。
    *
@@ -2986,7 +2844,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   async function describeDevRuntimeWork() {
     const castService = castServicePromise ? await castServicePromise.catch(() => null) : null;
     return {
-      mediaProcessingTasks: typeof mediaProcessingTaskManager.list === "function" ? mediaProcessingTaskManager.list() : [],
       cleanupStatus: cleanupTask.getState().status,
       castSessions: castService?.listSessions?.()?.length ?? 0,
       thumbnailJobs: videoThumbnailService.getStats(),
@@ -2994,20 +2851,12 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   }
 
   const onServerStarted = (server) => {
-    // 先认领所有权再恢复：热重启时把上一个实例的任务与子进程收掉，否则两边都以为自己是主人
-    // ——旧实例继续往盘里写，新实例把任务报成"上次已中断"（用户看到的就是这种假失败）。
-    mediaProcessingTaskOwnership ??= claimMediaProcessingTaskOwnership({
-      dispose: async () => {
-        mediaProcessingTaskManager.shutdown();
-        await shutdownMediaProcessingRuntime();
-        // 库外清理的删除协程不在影片处理任务队列里，必须单独收：漏了它，热重启后旧实例
-        // 继续删盘，新实例的 /cleanup-task 却是 idle（用户看不到任务，也没有暂停/取消入口）。
-        cleanupTask.markInterrupted();
-      },
-    });
+    const previousDispose = globalThis[runtimeOwnerKey];
+    globalThis[runtimeOwnerKey] = disposeRuntime;
+    if (typeof previousDispose === "function" && previousDispose !== disposeRuntime) {
+      void Promise.resolve().then(() => previousDispose()).catch(() => undefined);
+    }
     server.middlewares.use(middleware);
-    // 启动即认领上次没跑完的影片处理任务并清扫残留产物（不 await：不能阻塞 dev server 起来）。
-    void recoverInterruptedMediaProcessingTasks();
     // 上一次进程被强杀时留下的 "running" 扫描记录要标成 interrupted：
     // 不标的话 /scan-status 会一直如实回报"扫描中"，界面永远停在那里。
     void getLocalDataStore()
@@ -3015,15 +2864,12 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       .catch((error) => console.error(`[media-scan] 标记中断扫描失败：${error?.message ?? error}`));
     registerChildProcessExitGuard();
     server.httpServer?.once("close", () => {
-      mediaProcessingTaskOwnership?.release();
-      // 关停时不写终态：数据库留在"上次没跑完"，下一个实例的恢复逻辑才认得出要标 interrupted、
-      // 要清扫哪条任务的残留产物。
-      mediaProcessingTaskManager.shutdown();
       // 服务要走了，删除协程同样不能继续跑（它做的事不可逆）。
       cleanupTask.markInterrupted();
       void castServicePromise?.then((service) => service.close()).catch(() => undefined);
       // 服务要走人了：把还在跑的 ffmpeg 一起收掉，别留孤儿进程继续写盘。
-      void shutdownMediaProcessingRuntime();
+      void terminateActiveChildProcesses({ killTree: true }).catch(() => undefined);
+      if (globalThis[runtimeOwnerKey] === disposeRuntime) delete globalThis[runtimeOwnerKey];
     });
   };
 
