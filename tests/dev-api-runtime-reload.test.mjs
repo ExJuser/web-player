@@ -27,7 +27,6 @@ export function playerDataApiPlugin() {
     name: "fixture-api",
     async describeDevRuntimeWork() {
       return {
-        cleanupStatus: globalThis.__fixtureCleanupStatus ?? "idle",
         castSessions: globalThis.__fixtureCastSessions ?? 0,
       };
     },
@@ -162,11 +161,8 @@ test("监听口径：只认服务端运行时模块，前端文件不触发热�
   assert.equal(isApiRuntimeReloadableModulePath(plan, path.join(root, "src", "App.tsx")), false);
 });
 
-test("阻塞口径：库外清理才算阻塞，投屏只记提示", () => {
+test("阻塞口径：投屏只记提示，不挡代码更新", () => {
   assert.deepEqual(describeApiRuntimeBlockers({}), { blocking: false, reasons: [], notes: [] });
-  assert.equal(describeApiRuntimeBlockers({ cleanupStatus: "running" }).blocking, true);
-  // 暂停态一个文件都不在删，不该挡住代码更新。
-  assert.equal(describeApiRuntimeBlockers({ cleanupStatus: "paused" }).blocking, false);
   const withCast = describeApiRuntimeBlockers({ castSessions: 2 });
   assert.equal(withCast.blocking, false);
   assert.match(withCast.notes[0], /2 个投屏会话/u);
@@ -206,35 +202,6 @@ test("热加载换到新代码：叶子模块的改动也要生效", async () =>
     assert.equal(status.lastFailure, null);
     assert.equal(status.lastReload.source, "watch");
   } finally {
-    await host.dispose();
-    await rm(fixture.root, { recursive: true, force: true });
-  }
-});
-
-test("库外清理在删文件时排队等待，清理结束后自动补上这次热加载", async () => {
-  const fixture = await createFixture();
-  const { host, entries } = await createHost(fixture);
-  try {
-    const base = (await host.getStatus()).generation;
-    globalThis.__fixtureCleanupStatus = "running";
-    await writeFile(fixture.leafPath, leafSource("B"), "utf8");
-    await host.reload({ files: [fixture.leafPath] });
-
-    // 排队：这一代不能换，旧运行时继续服务。
-    assert.equal((await callApi(host)).body, "A");
-    const waiting = await host.getStatus();
-    assert.equal(waiting.pending.waitingForTasks, true);
-    assert.match(waiting.blockers[0], /库外清理正在删除文件/u);
-    assert.ok(entries.some((entry) => entry.level === "info" && entry.message.includes("待热加载")));
-
-    // 清理结束：不需要任何人再改文件，热加载自己补上。
-    globalThis.__fixtureCleanupStatus = "idle";
-    await waitFor(async () => (await callApi(host)).body === "B");
-    const done = await host.getStatus();
-    assert.equal(done.pending, null);
-    assert.equal(done.generation, base + 1);
-  } finally {
-    globalThis.__fixtureCleanupStatus = "idle";
     await host.dispose();
     await rm(fixture.root, { recursive: true, force: true });
   }

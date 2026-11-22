@@ -13,8 +13,6 @@ export type BackgroundTaskPresence = {
   compatibleMediaTask: unknown;
   mediaScan: unknown;
   pictureInPicture: unknown;
-  /** 库外文件清理：运行中/已暂停各占一行；没有任务或已结束都不占位（结果留在清理页里）。 */
-  libraryCleanup: { statusText: string } | null;
   /**
    * 缩略图生成队列：**只在有失败项时出行**。
    * 正常生成中列表里每张卡片自己有 loading 态，那已经是就地进度；需要出口的是"失败了"——
@@ -40,7 +38,6 @@ export function countBackgroundTasks(tasks: BackgroundTaskPresence): number {
     + (tasks.compatibleMediaTask ? 1 : 0)
     + (tasks.mediaScan ? 1 : 0)
     + (tasks.pictureInPicture ? 1 : 0)
-    + (tasks.libraryCleanup ? 1 : 0)
     + (tasks.thumbnailQueue ? 1 : 0)
     + metadataScrapeRowCount(tasks.metadataScrape);
 }
@@ -54,7 +51,6 @@ export function hasBackgroundTasksCardContent(tasks: BackgroundTaskPresence): bo
     || tasks.compatibleMediaTask
     || tasks.mediaScan
     || tasks.pictureInPicture
-    || tasks.libraryCleanup
     || tasks.thumbnailQueue
     || metadataScrapeRowCount(tasks.metadataScrape) > 0,
   );

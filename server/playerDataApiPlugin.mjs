@@ -16,29 +16,12 @@ import {
   resolveCompatibleMediaPath,
 } from "./mediaCompatibility.mjs";
 import {
-  buildCleanupBrowse,
-  buildCleanupInventory,
-  cleanupConfirmationTtlMs,
-  createCleanupConfirmationStore,
-  dedupeCleanupSelectionByRealPath,
-  markCleanupContentChanged,
-  matchesCleanupSelectionVersion,
-  matchesInventoryId,
-  openCleanupDirectory,
-  resolveCleanupSelection,
-  revealCleanupEntry,
-  shouldRejectCleanupSelection,
-  summarizeCleanupSelection,
-  verifyCleanupEntry,
-} from "./libraryCleanup.mjs";
-import { createCleanupTaskController } from "./libraryCleanupTask.mjs";
-import {
   ensureFileExists,
   deleteConfiguredPhotoAlbum,
   findTranslatedSubtitle,
+  mediaRootServerPath,
   normalizeMediaRoots as normalizeMediaRootsFromConfig,
   removeMediaRoot as removeMediaRootFromConfig,
-  resolveImagePreviewSourcePathInsideRealRoot as resolveImagePreviewSourcePathInsideRealRootFromConfig,
   resolveMediaPath as resolveMediaPathFromConfig,
   resolveMediaPathInsideRealRoot as resolveMediaPathInsideRealRootFromConfig,
   resolvePhotoPath as resolvePhotoPathFromConfig,
@@ -74,13 +57,13 @@ import { LocalDataSqliteStore, databaseCacheGroupDefinitions, photoAlbumScanCach
 import { BoundedLruCache } from "./boundedLruCache.mjs";
 import { createPlayerDeferredData, createPlayerStartupData } from "./playerDataViews.mjs";
 import { createVideoThumbnailService } from "./videoThumbnailService.mjs";
-import { createImagePreviewCacheId, createImagePreviewService } from "./imagePreviewService.mjs";
 import { createThumbnailMemoryCache } from "./thumbnailMemoryCache.mjs";
 import {
   isRetryableThumbnailJobError,
   parseThumbnailQueryItems,
   summarizeThumbnailJobError,
 } from "./thumbnailQueryPolicy.mjs";
+import { revealMediaPathInFileManager } from "./fileManagerReveal.mjs";
 import { createCastService, CastServiceError } from "./casting/castService.mjs";
 import { createCastEnhancementCapabilitiesLoader } from "./casting/castEnhancementCapabilities.mjs";
 import { prepareCastEnhancementShaders } from "./casting/castEnhancementShaders.mjs";
@@ -126,7 +109,6 @@ let thumbnailsRoot;
 let actorCoversRoot;
 let amaneActorCoversRoot;
 let photoAlbumsRoot;
-let imagePreviewsRoot;
 let compatibleMediaRoot;
 let castingRoot;
 let aiRoot;
@@ -168,7 +150,6 @@ function initializeApiServices(projectRoot) {
   actorCoversRoot = path.join(dataRoot, "actor-covers");
   amaneActorCoversRoot = path.join(dataRoot, "amane-actor-covers");
   photoAlbumsRoot = path.join(dataRoot, "photo-albums");
-  imagePreviewsRoot = path.join(dataRoot, "image-previews");
   compatibleMediaRoot = path.join(dataRoot, "compatible-media");
   castingRoot = path.join(dataRoot, "casting");
   aiRoot = path.join(dataRoot, "ai");
@@ -258,14 +239,6 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       countKind: "files",
       clearable: true,
       note: "重新刮削前备份的 NFO/海报/剧照，每部影片只保留最近一次；清除后不影响影片本身，只是不能再恢复上一次的元数据。",
-    },
-    {
-      id: "image-previews",
-      label: "图片预览转码",
-      path: imagePreviewsRoot,
-      storage: "disk",
-      countKind: "files",
-      note: "库外文件清理里 TIFF 这类浏览器不能直接显示的图片，由服务端转成的 PNG 预览：清除后再次预览时重新生成。",
     },
     {
       id: "cast-shaders",
@@ -906,7 +879,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       if (oldest) thumbnailJobFailures.delete(oldest);
     }
   };
-  const imagePreviewService = createImagePreviewService({ cacheRoot: imagePreviewsRoot, runProcess, maxConcurrency: 1 });
   const thumbnailMemoryCache = createThumbnailMemoryCache();
   const mediaRootScanCache = new BoundedLruCache({ maxEntries: 2, maxBytes: 8 * 1024 * 1024 });
   let toolsPromise = null;
@@ -1149,44 +1121,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     }
     return mediaRootsScanPromise;
   };
-  const cleanupConfirmations = createCleanupConfirmationStore();
-  const cleanupTask = createCleanupTaskController({
-    verifyEntry: async (entry) => {
-      const config = await loadAppConfig();
-      const root = normalizeMediaRootsFromConfig(config).find((item) => item.id === entry.rootId);
-      if (!root) return { ok: false, status: "failed", reason: "UNKNOWN_ROOT", message: "媒体库已经不在配置里。" };
-      return verifyCleanupEntry({
-        root,
-        entry,
-        lstat,
-        realpath,
-      });
-    },
-    removeFile: (filePath, entry) => entry?.entryKind === "directory"
-      ? rmdir(filePath)
-      : rm(filePath, { force: false }),
-    onEntryRemoved: async (entry) => {
-      const store = await getLocalDataStore();
-      store.deleteMediaScanEntry(entry.rootId, entry.relativePath);
-      markCleanupContentChanged();
-      // 用户可能试看过这个文件，probe 缓存留着就是孤儿行。
-      store.deleteMediaProbeCache?.(entry.rootId, entry.relativePath);
-      invalidateMediaRootsScanSnapshot();
-    },
-  });
-  const resolveCleanupRootIds = async () => {
-    const config = await loadAppConfig();
-    const roots = normalizeMediaRootsFromConfig(config).filter((root) => {
-      const rootPath = root.source === "browser" ? root.localPath || "" : root.path;
-      return Boolean(rootPath) && path.isAbsolute(rootPath);
-    });
-    const store = await getLocalDataStore();
-    return { config, roots, store, commits: store.loadMediaScanRootCommits() };
-  };
-  const requireCleanupInventory = async (inventoryId) => {
-    const { roots, commits } = await resolveCleanupRootIds();
-    return matchesInventoryId(inventoryId, { rootIds: roots.map((root) => root.id), commits });
-  };
   const scanPhotoAlbumsOnce = async () => {
     if (!photoAlbumsScanPromise) {
       photoAlbumsScanPromise = (async () => {
@@ -1316,268 +1250,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
-      if (url.pathname === "/api/media-roots/cleanup-inventory" && request.method === "GET") {
-        const config = await loadAppConfig();
-        sendJson(response, 200, await buildCleanupInventory({
-          config,
-          store,
-          category: url.searchParams.get("category") ?? "",
-          // 媒体库筛选是多选：同名参数可以重复出现。
-          rootIds: url.searchParams.getAll("rootId"),
-          query: url.searchParams.get("query") ?? "",
-          sort: url.searchParams.get("sort") ?? "size-desc",
-          page: url.searchParams.get("page") ?? 1,
-          pageSize: url.searchParams.get("pageSize") ?? 50,
-          isScanRunning: Boolean(mediaRootsScanPromise),
-        }));
-        return;
-      }
-
-      if (url.pathname === "/api/media-roots/cleanup/browse" && request.method === "GET") {
-        try {
-          const config = await loadAppConfig();
-          const store = await getLocalDataStore();
-          sendJson(response, 200, await buildCleanupBrowse({
-            config,
-            store,
-            rootId: url.searchParams.get("rootId") ?? "",
-            filterRootIds: url.searchParams.getAll("filterRootId"),
-            directory: url.searchParams.get("directory") ?? "",
-            view: url.searchParams.get("view") === "list" ? "list" : "folders",
-            category: url.searchParams.get("category") ?? "",
-            query: url.searchParams.get("query") ?? "",
-            sort: url.searchParams.get("sort") ?? "size-desc",
-            page: url.searchParams.get("page") ?? 1,
-            pageSize: url.searchParams.get("pageSize") ?? 50,
-          }));
-        } catch (error) {
-          sendJson(response, Number(error?.status) || 500, { error: error instanceof Error ? error.message : "目录清单加载失败。", code: error?.code || "browseFailed" });
-        }
-        return;
-      }
-
-      if (url.pathname === "/api/media-roots/cleanup/open-directory" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        const rootId = typeof payload?.rootId === "string" ? payload.rootId : "";
-        const roots = normalizeMediaRootsFromConfig(await loadAppConfig());
-        const root = roots.find((item) => item.id === rootId);
-        if (!root) {
-          sendJson(response, 404, { error: "这个媒体库已经不在配置里了。", code: "rootNotFound" });
-          return;
-        }
-        const opened = await openCleanupDirectory({ root, directory: payload?.directory, cwd: dataRoot });
-        if (opened.ok) sendJson(response, 200, opened);
-        else sendJson(response, opened.code === "DIRECTORY_MISSING" ? 404 : opened.code === "NO_LOCAL_PATH" ? 409 : 400, { error: opened.message, code: opened.code });
-        return;
-      }
-
-      if (url.pathname === "/api/media-roots/cleanup/reveal" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        const rootId = typeof payload?.rootId === "string" ? payload.rootId : "";
-        const relativePath = typeof payload?.relativePath === "string" ? payload.relativePath : "";
-        const roots = normalizeMediaRootsFromConfig(await loadAppConfig());
-        const root = roots.find((item) => item.id === rootId);
-        if (!root) {
-          sendJson(response, 404, { error: "这个媒体库已经不在配置里了，请重新扫描媒体库。", code: "ROOT_NOT_FOUND" });
-          return;
-        }
-        // 工作目录固定成数据目录：文件管理器进程不继承服务进程的 cwd，相对路径就没法被误解成 cwd。
-        const revealed = await revealCleanupEntry({ root, relativePath, cwd: dataRoot });
-        if (revealed.ok) {
-          sendJson(response, 200, { absolutePath: revealed.absolutePath, directory: revealed.directory });
-          return;
-        }
-        const status = revealed.code === "NO_LOCAL_PATH" ? 409
-          : revealed.code === "TARGET_MISSING" ? 404
-            : revealed.code === "OUTSIDE_ROOT" ? 403
-              : 400;
-        sendJson(response, status, { error: revealed.message, code: revealed.code });
-        return;
-      }
-
-      if ((url.pathname === "/api/media-roots/cleanup/selection-summary"
-        || url.pathname === "/api/media-roots/cleanup/selection-items") && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        const inventoryId = typeof payload?.inventoryId === "string" ? payload.inventoryId : "";
-        const { config, roots, store: cleanupStore, commits } = await resolveCleanupRootIds();
-        if (!inventoryId || !matchesInventoryId(inventoryId, { rootIds: roots.map((root) => root.id), commits })) {
-          sendJson(response, 409, { error: "清单已经变化，请刷新后重新选择。", code: "inventoryStale" });
-          return;
-        }
-        let resolvedItems;
-        try {
-          if (!matchesCleanupSelectionVersion(payload?.selection, roots, commits)) {
-            sendJson(response, 409, { error: "清单已经变化，请重新选择。", code: "selectionChanged" });
-            return;
-          }
-          resolvedItems = resolveCleanupSelection({
-            store: cleanupStore,
-            commits,
-            rootIds: roots.map((root) => root.id),
-            selection: payload?.selection,
-          });
-        } catch (error) {
-          sendJson(response, Number(error?.status) || 400, { error: error instanceof Error ? error.message : "选择范围无效。", code: error?.code || "invalidSelection" });
-          return;
-        }
-        const selectableItems = resolvedItems.filter((item) => item.selectable);
-        if (url.pathname.endsWith("selection-summary")) {
-          sendJson(response, 200, {
-            selectionRevision: Number(payload?.selectionRevision) || 0,
-            summary: summarizeCleanupSelection(selectableItems),
-            blockedCount: resolvedItems.length - selectableItems.length,
-          });
-          return;
-        }
-        const pageSize = Math.min(200, Math.max(1, Number(payload?.pageSize) || 50));
-        const pageCount = Math.max(1, Math.ceil(selectableItems.length / pageSize));
-        const page = Math.min(pageCount, Math.max(1, Number(payload?.page) || 1));
-        sendJson(response, 200, {
-          selectionRevision: Number(payload?.selectionRevision) || 0,
-          items: selectableItems.slice((page - 1) * pageSize, page * pageSize),
-          page: { page, pageSize, total: selectableItems.length, pageCount },
-        });
-        return;
-      }
-
-      if (url.pathname === "/api/media-roots/cleanup/prepare" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        const inventoryId = typeof payload?.inventoryId === "string" ? payload.inventoryId : "";
-        const { config, roots, store: cleanupStore, commits } = await resolveCleanupRootIds();
-        if (!inventoryId || !matchesInventoryId(inventoryId, { rootIds: roots.map((root) => root.id), commits })) {
-          sendJson(response, 409, {
-            error: "清单已经变化，请刷新清单后重新确认。",
-            code: "inventoryStale",
-          });
-          return;
-        }
-        let items;
-        try {
-          if (!matchesCleanupSelectionVersion(payload?.selection, roots, commits)) {
-            sendJson(response, 409, { error: "清单已经变化，请重新选择。", code: "selectionChanged" });
-            return;
-          }
-          items = resolveCleanupSelection({
-            store: cleanupStore,
-            commits,
-            rootIds: roots.map((root) => root.id),
-            selection: payload?.selection,
-          });
-        } catch (error) {
-          sendJson(response, Number(error?.status) || 400, { error: error instanceof Error ? error.message : "选择范围无效。", code: error?.code || "invalidSelection" });
-          return;
-        }
-        const selectableItems = items.filter((item) => item.selectable);
-        // 空选择不是错误：取消最后一个勾选、或「当前筛选」一条都没匹配到都会走到这里。
-        // 这类请求回一份 0 的汇总（页面用它显示「已选 0 个」）即可，不要让界面弹
-        // 「选中的文件都不可删除」——用户什么都没选，那不是问题。
-        if (shouldRejectCleanupSelection(items)) {
-          sendJson(response, 400, { error: "选中的文件都不可删除（可能清单已过期或文件已变化）。" });
-          return;
-        }
-        const deduplicated = await dedupeCleanupSelectionByRealPath(selectableItems, roots);
-        const blockedCount = items.length - selectableItems.length;
-        const summary = { ...summarizeCleanupSelection(deduplicated.items), blockedCount };
-        const confirmationId = cleanupConfirmations.create({
-          inventoryId,
-          items: deduplicated.items.map((item) => ({
-            rootId: item.rootId,
-            relativePath: item.relativePath,
-            name: item.name,
-            size: item.size,
-            lastModified: item.lastModified,
-            category: item.category,
-            entryKind: item.entryKind,
-          })),
-          summary,
-        });
-        sendJson(response, 200, {
-          confirmationId,
-          expiresAt: Date.now() + cleanupConfirmationTtlMs,
-          summary,
-          blockedCount,
-          mergedDuplicateCount: deduplicated.mergedDuplicateCount,
-          scopeSelection: payload?.selection?.mode === "scopes",
-        });
-        return;
-      }
-
-      if (url.pathname === "/api/media-roots/cleanup" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        const confirmationId = typeof payload?.confirmationId === "string" ? payload.confirmationId : "";
-        const confirmation = cleanupConfirmations.read(confirmationId);
-        if (!confirmation) {
-          sendJson(response, 409, { error: "确认信息已过期，请重新确认。", code: "confirmationExpired" });
-          return;
-        }
-        if (!confirmation.items.length) {
-          // 空确认（prepare 时空选择会给出 0 的汇总）不该启动一个什么都不删的任务。
-          sendJson(response, 400, { error: "这份确认里没有可删除的文件。" });
-          return;
-        }
-        if (!await requireCleanupInventory(confirmation.inventoryId)) {
-          sendJson(response, 409, { error: "清单已经变化，请刷新清单后重新确认。", code: "inventoryStale" });
-          return;
-        }
-        if (cleanupTask.isRunning()) {
-          sendJson(response, 409, { error: "已经有一个清理任务在进行中。", code: "taskBusy" });
-          return;
-        }
-        const consumed = cleanupConfirmations.consume(confirmationId);
-        if (!consumed) {
-          sendJson(response, 409, { error: "确认信息已经被使用，请重新确认。", code: "confirmationConsumed" });
-          return;
-        }
-        sendNdjson(response, 200);
-        const unsubscribe = cleanupTask.subscribe((event) => {
-          writeStreamEvent(response, event);
-        });
-        response.on("close", () => unsubscribe());
-        try {
-          await cleanupTask.start({ ...consumed, confirmationId });
-        } catch (error) {
-          // 任务还没真正开始就把确认还回去，别让用户重新点一遍「准备」。
-          cleanupConfirmations.release(confirmationId);
-          writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "清理任务启动失败。" });
-        } finally {
-          unsubscribe();
-          response.end();
-        }
-        return;
-      }
-
-      if (url.pathname === "/api/media-roots/cleanup-task" && request.method === "GET") {
-        sendJson(response, 200, cleanupTask.getState(true));
-        return;
-      }
-
-      if (url.pathname === "/api/media-roots/cleanup-task/pause" && request.method === "POST") {
-        try {
-          sendJson(response, 200, cleanupTask.pause());
-        } catch (error) {
-          sendJson(response, 409, { error: error instanceof Error ? error.message : "清理任务没有在运行。" });
-        }
-        return;
-      }
-
-      if (url.pathname === "/api/media-roots/cleanup-task/resume" && request.method === "POST") {
-        try {
-          sendJson(response, 200, cleanupTask.resume());
-        } catch (error) {
-          sendJson(response, 409, { error: error instanceof Error ? error.message : "清理任务没有暂停。" });
-        }
-        return;
-      }
-
-      if (url.pathname === "/api/media-roots/cleanup-task" && request.method === "DELETE") {
-        try {
-          sendJson(response, 200, cleanupTask.cancel());
-        } catch (error) {
-          sendJson(response, 409, { error: error instanceof Error ? error.message : "清理任务没有在运行。" });
-        }
-        return;
-      }
-
       if (url.pathname === "/api/media-roots/scan-status" && request.method === "GET") {
         sendJson(response, 200, mediaScanTaskSnapshot ?? store.loadMediaScanTaskSnapshot() ?? {
           status: "idle",
@@ -1628,6 +1300,29 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 200, { ok: true });
           return;
         }
+      }
+
+      // 播放器的「打开所在文件夹」：browser 源媒体库的本机路径只存在服务端配置里，
+      // 所以定位动作一律走后端，客户端只递 `rootId + relativePath`。
+      if (url.pathname === "/api/media-roots/reveal" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const root = findMediaRoot(await loadAppConfig(), payload?.rootId);
+        if (!root) {
+          throw createApiError(400, "未知的媒体库根目录。");
+        }
+        const rootPath = mediaRootServerPath(root);
+        try {
+          sendJson(response, 200, await revealMediaPathInFileManager({
+            rootPath,
+            relativePath: payload?.relativePath,
+            cwd: rootPath,
+          }));
+        } catch (error) {
+          if (!(error instanceof Error)) throw error;
+          // NO_LOCAL_PATH：这个库还没配本机路径；TARGET_MISSING：文件已经不在磁盘上。
+          throw createApiError(error.code === "TARGET_MISSING" ? 404 : 409, error.message);
+        }
+        return;
       }
 
       if (url.pathname === "/api/photo-albums/scan" && request.method === "GET") {
@@ -1705,35 +1400,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           result.status = await createCacheStatus(thumbnailMemoryCache.stats());
         }
         sendJson(response, 200, result);
-        return;
-      }
-
-      // 浏览器解不了的图片（TIFF）预览：就地用 ffmpeg 转成 PNG 再发回缓存文件。
-      // 走查询参数而不是路径段，避免和上面的 /api/media/<rootId>/<相对路径> 抢路由。
-      if (url.pathname === "/api/media/image-preview" && (request.method === "GET" || request.method === "HEAD")) {
-        const config = await loadAppConfig();
-        const rootId = url.searchParams.get("rootId") ?? "";
-        const relativePath = url.searchParams.get("relativePath") ?? "";
-        const root = findMediaRoot(config, rootId);
-        if (!root) {
-          sendJson(response, 400, { error: "Unknown media root." });
-          return;
-        }
-        if (root.source === "browser" && !root.localPath) {
-          sendJson(response, 409, { error: "浏览器媒体库需要先配置本机路径，才能由服务端转换图片预览。" });
-          return;
-        }
-        const sourcePath = await resolveImagePreviewSourcePathInsideRealRootFromConfig(config, rootId, relativePath);
-        await ensureFileExists(sourcePath);
-        if (!(await getTools()).ffmpeg) {
-          sendJson(response, 409, { error: "未检测到 ffmpeg，无法把这张图片转成浏览器可显示的样子。" });
-          return;
-        }
-        const sourceStat = await stat(sourcePath);
-        const previewId = createImagePreviewCacheId(rootId, relativePath, sourceStat.size, Math.round(sourceStat.mtimeMs));
-        const generated = await imagePreviewService.generate({ previewId, sourcePath });
-        // 缓存文件名以 .png 结尾，sendMediaFile 会据此给出 image/png 并支持 Range/HEAD。
-        await sendMediaFile(request, response, generated.filePath);
         return;
       }
 
@@ -2621,15 +2287,14 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   };
 
   /**
-   * dev 热重启会在同一进程里重建插件实例：先把上一个实例的后台活收掉（ffmpeg 子进程 + 删除协程），
-   * 否则两边都以为自己是主人——旧实例继续写盘/删盘，新实例却看不见它的任务。
+   * dev 热重启会在同一进程里重建插件实例：先把上一个实例的后台活收掉（ffmpeg 子进程），
+   * 否则两边都以为自己是主人——旧实例继续写盘，新实例却看不见它的任务。
    *
    * 收尾动作挂在 `globalThis` 上：跨模块实例只有这里看得见。
    */
   const runtimeOwnerKey = Symbol.for("local-web-player.apiRuntimeOwner");
   const disposeRuntime = async () => {
     await terminateActiveChildProcesses({ killTree: true }).catch(() => undefined);
-    cleanupTask.markInterrupted();
   };
 
   /**
@@ -2643,7 +2308,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   async function describeDevRuntimeWork() {
     const castService = castServicePromise ? await castServicePromise.catch(() => null) : null;
     return {
-      cleanupStatus: cleanupTask.getState().status,
       castSessions: castService?.listSessions?.()?.length ?? 0,
       thumbnailJobs: videoThumbnailService.getStats(),
     };
@@ -2663,8 +2327,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       .catch((error) => console.error(`[media-scan] 标记中断扫描失败：${error?.message ?? error}`));
     registerChildProcessExitGuard();
     server.httpServer?.once("close", () => {
-      // 服务要走了，删除协程同样不能继续跑（它做的事不可逆）。
-      cleanupTask.markInterrupted();
       void castServicePromise?.then((service) => service.close()).catch(() => undefined);
       // 服务要走人了：把还在跑的 ffmpeg 一起收掉，别留孤儿进程继续写盘。
       void terminateActiveChildProcesses({ killTree: true }).catch(() => undefined);

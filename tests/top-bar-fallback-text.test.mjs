@@ -10,17 +10,17 @@ const base = {
   photoAlbumTitle: "",
   isNonPlayerViewVisible: false,
   currentVideoPath: "show/MKBD-03.mp4",
-  message: "已清理 3 个库外文件",
+  message: "已添加 3 个演员",
 };
 
 test("发现播放器视图显示当前影片路径，没有当前影片才用全局提示兜底", () => {
   assert.equal(resolveTopBarFallbackText(base), "show/MKBD-03.mp4");
-  assert.equal(resolveTopBarFallbackText({ ...base, currentVideoPath: "" }), "已清理 3 个库外文件");
-  assert.equal(resolveTopBarFallbackText({ ...base, currentVideoPath: null }), "已清理 3 个库外文件");
+  assert.equal(resolveTopBarFallbackText({ ...base, currentVideoPath: "" }), "已添加 3 个演员");
+  assert.equal(resolveTopBarFallbackText({ ...base, currentVideoPath: null }), "已添加 3 个演员");
 });
 
-test("整页功能视图（库外文件清理等）不在顶栏残留上一个影片的片名", () => {
-  // 清理页：activeView === "cleanup" 且非隐私模式下 isNonPlayerViewVisible 为 true。
+test("整页功能视图（片库 / 看图等）不在顶栏残留上一个影片的片名", () => {
+  // 片库/看图这类整页视图：非隐私模式下 isNonPlayerViewVisible 为 true。
   assert.equal(resolveTopBarFallbackText({ ...base, isNonPlayerViewVisible: true }), "");
   // 整页视图即使没有当前影片，口径同样必须是空串。
   assert.equal(

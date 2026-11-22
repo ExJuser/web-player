@@ -5,8 +5,8 @@
  * 服务端按平台拉起 explorer / open / xdg-open（见 server/fileManagerReveal.mjs），
  * 网页这边只负责把 `rootId + relativePath` 递过去、把实际打开的目录拿回来。
  *
- * 播放器侧边播放列表的「打开所在文件夹」与库外文件清理页共用这一份：接口路径与请求形状
- * 只在这里出现一次，换个接口不用满仓库找调用点。
+ * 播放器侧边播放列表的「打开所在文件夹」走这一份：接口路径与请求形状只在这里出现一次，
+ * 换个接口不用满仓库找调用点。
  */
 import { fetchLocalJson } from "./localApiClient";
 
@@ -18,7 +18,7 @@ export type RevealedMediaPath = {
 };
 
 export async function requestRevealMediaPath(rootId: string, relativePath: string): Promise<RevealedMediaPath> {
-  const payload = await fetchLocalJson<{ absolutePath?: string; directory?: string }>("/api/media-roots/cleanup/reveal", {
+  const payload = await fetchLocalJson<{ absolutePath?: string; directory?: string }>("/api/media-roots/reveal", {
     method: "POST",
     body: JSON.stringify({ rootId, relativePath }),
   });

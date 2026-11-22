@@ -301,19 +301,6 @@ import {
   type ScannedServerVideo,
 } from "./mediaRootScanCache";
 import {
-  describeCleanupTaskRow,
-  formatCleanupBytes,
-  formatCleanupCount,
-  type CleanupTaskResult,
-} from "./libraryCleanup";
-import {
-  getCleanupConsoleActions,
-  getCleanupConsoleState,
-  getCleanupTaskSnapshot,
-  subscribeCleanupConsole,
-  subscribeCleanupTask,
-} from "./libraryCleanupTaskStore";
-import {
   photoAlbumPageRowCount,
   photoThumbnailWindowSize,
   shouldStartLegacyThumbnailMigration,
@@ -479,8 +466,6 @@ import {
 const loadActorDashboard = () => import("./ActorDashboardSection");
 const loadPhotoDashboard = () => import("./PhotoDashboardSection");
 const loadPhotoViewer = () => import("./PhotoViewerSection");
-const LibraryCleanupSection = lazy(() =>
-  import("./LibraryCleanupSection").then((module) => ({ default: module.LibraryCleanupSection })));
 
 const ActorDashboardSection = lazy(() =>
   loadActorDashboard().then((module) => ({ default: module.ActorDashboardSection })));
@@ -1687,20 +1672,6 @@ export default function App() {
     () => filterMediaRootStatusesByMediaRootIds(mediaRootStatuses, configuredMediaRootIds),
     [configuredMediaRootIds, mediaRootStatuses],
   );
-  // 首页媒体库卡片那一行「库外文件 N 个」：数字来自最近一次扫描结果。
-  // 没扫过就没有这个字段——显示「扫描后可见」，不能拿 0 冒充"没有库外文件"。
-  const cleanupEntry = useMemo(() => {
-    const statuses = libraryMediaRootStatuses.filter((status) => typeof status.outOfLibrary?.count === "number");
-    if (!statuses.length) return null;
-    const count = statuses.reduce((sum, status) => sum + (status.outOfLibrary?.count ?? 0), 0);
-    const bytes = statuses.reduce((sum, status) => sum + (status.outOfLibrary?.bytes ?? 0), 0);
-    return {
-      count,
-      bytes,
-      isComplete: statuses.every((status) => status.status === "ready"),
-      formattedBytes: formatCleanupBytes(bytes),
-    };
-  }, [libraryMediaRootStatuses]);
   // 演员元数据逐视频缓存：大媒体库上每次收藏/标签变化都会触发全量重算
   // （2 万视频约 1 秒），缓存命中后同一依赖变化的遍历只需约 12ms。
   // 失效口径按数据源**引用**比较（见 actorUtils 的 identity），
@@ -2390,8 +2361,7 @@ export default function App() {
   const isPhotoAlbumViewVisible =
     (activeView === "photos" || activeView === "photoViewer") && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isThumbnailDashboardVisible = isHomeViewVisible || isExploreViewVisible || isLibraryViewVisible;
-  const isCleanupViewVisible = activeView === "cleanup" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
-  const isNonPlayerViewVisible = isHomeViewVisible || isLibraryViewVisible || isExploreViewVisible || isPhotoAlbumViewVisible || isCleanupViewVisible;
+  const isNonPlayerViewVisible = isHomeViewVisible || isLibraryViewVisible || isExploreViewVisible || isPhotoAlbumViewVisible;
   const firstPlayableHomeCard = playlistVideos[0] ? createHomeVideoCard(playlistVideos[0]) : null;
   const primaryHomeCard = createPrimaryHomeCard(primaryResumeCard, firstPlayableHomeCard);
   // 仅首页可见时统计：播放器/看图视图下每次进度保存都会触发 O(20k) 统计重算，属于纯浪费
@@ -7614,16 +7584,6 @@ export default function App() {
   ]);
 
   // ——— 命令面板：把 80+ 个入口收敛成一份可检索的动作总线 ———
-  // 清理任务的状态源不在页面组件里：离开 #/cleanup 后命令面板与后台任务卡片仍要能操作它。
-  const cleanupTaskSnapshot = useSyncExternalStore(subscribeCleanupTask, getCleanupTaskSnapshot, getCleanupTaskSnapshot);
-  const cleanupConsoleState = useSyncExternalStore(subscribeCleanupConsole, getCleanupConsoleState, getCleanupConsoleState);
-  const showCleanupView = useCallback(() => {
-    navigateAppRoute({ kind: "cleanup" });
-  }, [navigateAppRoute]);
-  const cleanupTaskRow = useMemo(
-    () => describeCleanupTaskRow(cleanupTaskSnapshot),
-    [cleanupTaskSnapshot],
-  );
   const commandContext: CommandRegistryContext = {
     activeView,
     hasCurrentVideo: Boolean(currentVideo),
@@ -7749,35 +7709,6 @@ export default function App() {
     markPhotoAlbumCompleted: markSelectedPhotoAlbumCompleted,
     resetPhotoAlbumProgress: resetSelectedPhotoAlbumProgress,
     requestDeleteCurrentPhoto,
-    hasMediaRoots: (localConfig?.mediaRoots.length ?? 0) > 0,
-    goCleanup: showCleanupView,
-    rescanCleanupMediaRoots: () => {
-      const actions = getCleanupConsoleActions();
-      if (actions) actions.rescan();
-      else void loadGlobalMediaLibrary();
-    },
-    cleanupState: cleanupConsoleState,
-    pauseCleanup: () => getCleanupConsoleActions()?.pause(),
-    resumeCleanup: () => getCleanupConsoleActions()?.resume(),
-    cancelCleanup: () => getCleanupConsoleActions()?.cancel(),
-    retryCleanupFailed: () => getCleanupConsoleActions()?.retryFailed(),
-    selectCleanupSuggested: () => {
-      // 命令面板里"选择低风险项"要先把用户带到清单页，否则没有任何可见反馈。
-      showCleanupView();
-      window.setTimeout(() => getCleanupConsoleActions()?.selectSuggested(), 0);
-    },
-    selectCleanupPage: () => {
-      // 同一口径：先到清单页，再让页面把当前这一页**追加**进已选（不替换已有选择）。
-      showCleanupView();
-      window.setTimeout(() => getCleanupConsoleActions()?.selectPage(), 0);
-    },
-    cleanupBack: () => getCleanupConsoleActions()?.back(),
-    cleanupForward: () => getCleanupConsoleActions()?.forward(),
-    cleanupUp: () => getCleanupConsoleActions()?.up(),
-    showCleanupFolders: () => getCleanupConsoleActions()?.showFolders(),
-    showCleanupList: () => getCleanupConsoleActions()?.showList(),
-    selectCleanupCurrentDirectory: () => getCleanupConsoleActions()?.selectCurrentDirectory(),
-    openCleanupCurrentDirectory: () => getCleanupConsoleActions()?.openCurrentDirectory(),
   };
   const appCommands = createAppCommands(commandContext);
 
@@ -7833,19 +7764,6 @@ export default function App() {
           isMinimized: isDocumentPictureInPictureMinimized,
         }
       : null,
-    // 清理任务由服务端 taskId 持有，状态来自 App 级状态源：离开清理页这一行还在。
-    libraryCleanup: cleanupTaskRow
-      ? {
-          phase: cleanupTaskSnapshot.phase as "preparing" | "running" | "paused" | "completed" | "failed",
-          statusText: cleanupTaskRow.statusText,
-          meta: cleanupTaskRow.meta,
-          percent: cleanupTaskRow.percent,
-        }
-      : null,
-    onOpenCleanup: showCleanupView,
-    onPauseCleanup: () => getCleanupConsoleActions()?.pause(),
-    onResumeCleanup: () => getCleanupConsoleActions()?.resume(),
-    onCancelCleanup: () => getCleanupConsoleActions()?.cancel(),
     thumbnailQueue: thumbnailQueueProgress,
     onRetryThumbnails: () => retryFailedThumbnails(),
     metadataScrape: metadataScrapeQueueSummary,
@@ -7864,27 +7782,6 @@ export default function App() {
     onRetryCompatibleMediaTask: retryCompatibleMediaTask,
     onDismissCompatibleMediaTask: () => setCompatibleMediaTask(null),
   };
-
-  // 清理任务结束后统一收口：清单页自己会重新拉清单，这里负责首页统计与提示条，
-  // 避免"清单少了几千个文件，首页还显示旧数字"。
-  // 完成通知走全局提示条（和「已加载全局媒体库…」同一个组件），页面里不再自己弹一份汇总卡：
-  // 清理页只在「有失败项要重试」或「有已消失要解释」时才给详情面板。
-  const handleCleanupTaskFinished = useCallback((result: CleanupTaskResult) => {
-    if (result.deleted > 0 || result.missing > 0) {
-      void loadGlobalMediaLibrary().catch(() => undefined);
-    }
-    if (!result.deleted && !result.missing && !result.failed) return;
-    const segments = [
-      `已删除 ${formatCleanupCount(result.deleted)} 个`,
-      result.missing > 0 ? `已消失 ${formatCleanupCount(result.missing)} 个` : "",
-      result.failed > 0 ? `失败 ${formatCleanupCount(result.failed)} 个` : "",
-      `释放 ${formatCleanupBytes(result.deletedBytes)}`,
-    ].filter(Boolean);
-    setMessage(
-      `${result.aborted ? "媒体库清理已取消" : "媒体库清理完成"}：${segments.join(" · ")}`,
-      result.failed > 0 ? "warning" : "info",
-    );
-  }, [loadGlobalMediaLibrary, setMessage]);
 
   /**
    * 界面当前处于哪些状态：类名口径在 appShellClassName.ts（纯函数 + 测试）。
@@ -8081,9 +7978,7 @@ export default function App() {
                   mediaRootCount: localConfig?.mediaRoots.length ?? 0,
                   mediaRoots: configuredMediaRoots,
                   mediaRootStatuses: libraryMediaRootStatuses,
-                  cleanupEntry,
                   onEdit: openMediaRootEditDialog,
-                  onOpenCleanup: showCleanupView,
                   onRefresh: () => void loadGlobalMediaLibrary(),
                   onRemove: requestRemoveMediaRoot,
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),
@@ -8102,16 +7997,6 @@ export default function App() {
               } : null}
             />
           </section>
-        ) : null}
-
-        {isCleanupViewVisible ? (
-          <LazyFeatureBoundary label="媒体库清理">
-            <LibraryCleanupSection
-              onRescanMediaRoots={loadGlobalMediaLibrary}
-              onTaskFinished={handleCleanupTaskFinished}
-              onNotice={notify}
-            />
-          </LazyFeatureBoundary>
         ) : null}
 
         {isExploreViewVisible ? (

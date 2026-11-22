@@ -5,7 +5,6 @@ import type { Plugin } from "vite";
  * `scripts/devApiRuntimePlan.mjs` 的 `describeApiRuntimeBlockers` 里。
  */
 export type DevRuntimeWorkReport = {
-  cleanupStatus: string;
   castSessions: number;
 };
 

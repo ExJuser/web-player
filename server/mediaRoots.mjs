@@ -2,15 +2,9 @@ import { access, lstat, readFile, readdir, realpath, rm, rmdir, stat } from "nod
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { createMatchingNfoNameLookup, maxActorNfoBytes, parseVideoNfoBytes } from "../src/actorNfoCore.mjs";
-import {
-  classifyOutOfLibraryEntry,
-  isProtectedLibraryFile,
-  OUT_OF_LIBRARY_CATEGORIES,
-} from "../src/libraryCleanupCore.mjs";
 // 媒体扩展名 / 小视频阈值 / 忽略名单是跨端口径，本体在 shared/mediaConstants.mjs。
 import {
   IGNORED_VIDEO_BASENAMES,
-  IMAGE_PREVIEW_EXTENSIONS,
   PHOTO_EXTENSIONS,
   SMALL_VIDEO_THRESHOLD_BYTES,
   SUBTITLE_EXTENSIONS,
@@ -30,18 +24,17 @@ export const videoExtensions = new Set(VIDEO_EXTENSIONS);
 export const subtitleExtensions = new Set(SUBTITLE_EXTENSIONS);
 export const photoExtensions = new Set(PHOTO_EXTENSIONS);
 // 浏览器不解码 TIFF（只有 macOS 上的 Safari 靠系统 ImageIO 能显示），所以它既不能进
-// photoExtensions（并进去就是一张裂图），也不能进 mediaExtensions；预览由服务端
-// ffmpeg 转成 PNG 单独提供，见 server/imagePreviewService.mjs 与 /api/media/image-preview。
-const imagePreviewExtensions = new Set(IMAGE_PREVIEW_EXTENSIONS);
+// photoExtensions（并进去就是一张裂图），也不能进 mediaExtensions：这类文件在索引里只是
+// 看得见、不提供预览。扩展名清单见 shared/mediaConstants.mjs。
 const mediaExtensions = new Set([...videoExtensions, ...subtitleExtensions, ...photoExtensions]);
 const smallVideoFileThresholdBytes = SMALL_VIDEO_THRESHOLD_BYTES;
 const fileOperationConcurrency = Math.min(8, Math.max(2, availableParallelism()));
 let activeFileOperations = 0;
 const pendingFileOperations = [];
 const ignoredVideoBasenames = new Set(IGNORED_VIDEO_BASENAMES);
-// 8：目录记录新增空文件夹清理条目；旧缓存没有这类条目，必须重建。
-// 7：清理侧 `CLEANUP_IMAGE_EXTENSIONS` 纳入 `.tiff`，目录记录里存的是「当时算出来的
-// category/selectionRisk」，不 bump 会继续复用旧记录，`.tiff` 会一直留在「其他」类别。
+// 8：目录记录新增空文件夹条目；旧缓存没有这类条目，必须重建。
+// 7：目录记录里存的是「当时算出来的 category/selectionRisk」，已随清理页下线删除；
+// 不 bump 会继续复用带这些字段的旧记录。
 // 6：目录级计数改为「只含本目录」。5 及以前的记录把子目录的 scannedFiles/filteredSmallVideos
 // 也算进父目录（整棵子树），缓存复用时还会层层相加，首页「已过滤 N」因此虚高数倍。
 // 计数语义变了，旧行不能继续复用，必须 bump。
@@ -128,10 +121,10 @@ async function statSupportedFiles(entries, directory, isSupported) {
 /**
  * 目录指纹取全部普通文件（旧实现只 stat 白名单视频/字幕/nfo/在用封面图）。
  * 不这样做的后果：用户手动删掉一个 .xltd/.rar/.ass 不会改变指纹 → 目录缓存被复用 →
- * 清理清单里留下幽灵项。
+ * 已删除的字幕/影片一直留在索引里当幽灵项。
  *
- * 单个 stat 失败不再让整棵扫描抛错：失败项没有可信的 size/mtime，不能伪造为可删除条目，
- * 交给调用方记进 scanIssues，页面可见、可重试、不可勾选。
+ * 单个 stat 失败不再让整棵扫描抛错：失败项没有可信的 size/mtime，不能伪造为已存在条目，
+ * 交给调用方记进 scanIssues，页面可见、可重试。
  * 符号链接只 lstat 记类型，既不跟随遍历也不进指纹内容。
  */
 async function statAllFiles(entries, directory) {
@@ -421,6 +414,11 @@ function serverPathForRoot(root) {
   return root.path;
 }
 
+/** 同一口径给插件层用（播放器「打开所在文件夹」要拿根目录的本机路径）。 */
+export function mediaRootServerPath(root) {
+  return serverPathForRoot(root);
+}
+
 function createGlobalMediaId(rootId, relativePath, size, lastModified) {
   // 格式本体在 shared/mediaIdentity.mjs：客户端生成同一个 id，多一段少一段就是"进度/标签全丢"。
   return createGlobalVideoIdShared(rootId, relativePath, size, lastModified);
@@ -448,8 +446,6 @@ function createRootStatus(root, status, overrides = {}) {
     videoCount: 0,
     scannedFiles: 0,
     updatedAt: Date.now(),
-    // 库外文件汇总：首页媒体库卡片那一行入口就看它，旧缓存没有这个字段也是合法的。
-    outOfLibrary: { count: 0, bytes: 0 },
     scanIssueCount: 0,
     ...overrides,
   };
@@ -475,9 +471,7 @@ export async function scanMediaRoot(root, options = {}) {
       videos: [],
       subtitles: [],
       filteredSmallVideos: 0,
-      outOfLibraryEntries: [],
       scanIssues: [],
-      outOfLibrary: buildOutOfLibrarySummary([], []),
     };
     await options.onRootComplete?.(result, []);
     return result;
@@ -491,7 +485,6 @@ export async function scanMediaRoot(root, options = {}) {
   let reusedDirectories = 0;
   let changedDirectories = 0;
   const directoryRecords = [];
-  const outOfLibraryEntries = [];
   const scanIssues = [];
 
   function recordIssue(issue) {
@@ -549,10 +542,8 @@ export async function scanMediaRoot(root, options = {}) {
         rootId: root.id,
         relativeDirectory,
         fingerprint,
-        outOfLibraryEntries: Array.isArray(cachedDirectory.outOfLibraryEntries) ? cachedDirectory.outOfLibraryEntries : [],
         scanIssues: Array.isArray(cachedDirectory.scanIssues) ? cachedDirectory.scanIssues : [],
       };
-      outOfLibraryEntries.push(...record.outOfLibraryEntries);
       record.scanIssues.forEach(recordIssue);
       directoryRecords.push(record);
       options.onDirectoryScanned?.({ rootId: root.id, relativeDirectory, reused: true, record });
@@ -569,7 +560,6 @@ export async function scanMediaRoot(root, options = {}) {
     changedDirectories += 1;
     const directoryVideos = [];
     const directorySubtitles = [];
-    const directoryOutOfLibraryEntries = [];
     const directoryScanIssues = [];
     let directoryScannedFiles = 0;
     let directoryFilteredSmallVideos = 0;
@@ -579,32 +569,6 @@ export async function scanMediaRoot(root, options = {}) {
       directoryScanIssues.push(issue);
       recordIssue(issue);
     };
-    // 媒体库根目录永远不作为清理对象；其余目录只有在磁盘上真实没有任何条目时才入清单。
-    // 删除前还会再次 readdir 校验，扫描后新增的内容不会被误删。
-    if (relativeDirectory && entries.length === 0) {
-      try {
-        const directoryStat = await runWithFileOperationSlot(() => stat(directory));
-        const emptyDirectoryEntry = {
-          relativePath: relativeDirectory,
-          name: path.basename(directory),
-          size: 0,
-          lastModified: Math.round(directoryStat.mtimeMs),
-          category: "empty-directory",
-          selectionRisk: "low",
-          entryKind: "directory",
-        };
-        directoryOutOfLibraryEntries.push(emptyDirectoryEntry);
-        outOfLibraryEntries.push(emptyDirectoryEntry);
-      } catch (error) {
-        collectIssue({
-          relativePath: relativeDirectory,
-          relativeDirectory,
-          phase: "stat",
-          code: error?.code || "EUNKNOWN",
-          message: error instanceof Error ? error.message : "无法读取空文件夹状态。",
-        });
-      }
-    }
     // 先处理本目录文件、再递归子目录：计数必须是「本目录」口径。
     // 原实现在循环内递归，子目录累加的计数被算进父目录 delta，每条目录记录存的是整棵子树。
     for (const entry of entries) {
@@ -618,7 +582,7 @@ export async function scanMediaRoot(root, options = {}) {
           relativeDirectory,
           phase: "lstat",
           code: "SYMLINK",
-          message: "符号链接或 junction，已跳过（清理不会删除链接本身）。",
+          message: "符号链接或 junction，已跳过（不会删除链接本身）。",
         });
         continue;
       }
@@ -640,27 +604,10 @@ export async function scanMediaRoot(root, options = {}) {
       const extension = path.extname(entry.name).toLowerCase();
       // 历史遗留的编辑任务产物（`.片名-edit-<pid>-<ts>.tmp.mp4`）扩展名与正式影片一样，
       // 但绝不能当影片入库：一次服务重启就能给媒体库添一部截断的"影片"。
-      // 也不能静默丢掉——它进清理清单（「其他」）让用户看得见、删得掉。
       const isMediaTaskArtifact = isMediaTaskArtifactName(entry.name);
       const isLibraryCandidate = !isMediaTaskArtifact && (videoExtensions.has(extension) || subtitleExtensions.has(extension));
-      if (!isLibraryCandidate) {
-        // 库看不见的东西：受保护的（在用封面/nfo/srt…）直接跳过，其余进清理清单。
-        const protection = isProtectedLibraryFile({ name: entry.name, relativePath, size: fileStat.size });
-        if (!protection) {
-          const classified = classifyOutOfLibraryEntry({ name: entry.name, relativePath, size: fileStat.size });
-          const outOfLibraryEntry = {
-            relativePath,
-            name: entry.name,
-            size: fileStat.size,
-            lastModified: Math.round(fileStat.mtimeMs),
-            category: classified.category,
-            selectionRisk: classified.selectionRisk,
-          };
-          directoryOutOfLibraryEntries.push(outOfLibraryEntry);
-          outOfLibraryEntries.push(outOfLibraryEntry);
-        }
-        continue;
-      }
+      // 库看不见的东西（封面/nfo/srt、压缩包、菜单视频…）不入库，也不记任何清单：留一行也不留。
+      if (!isLibraryCandidate) continue;
 
       scannedFiles += 1;
       directoryScannedFiles += 1;
@@ -740,7 +687,6 @@ export async function scanMediaRoot(root, options = {}) {
       subtitles: directorySubtitles,
       scannedFiles: directoryScannedFiles,
       filteredSmallVideos: directoryFilteredSmallVideos,
-      outOfLibraryEntries: directoryOutOfLibraryEntries,
       scanIssues: directoryScanIssues,
     };
     directoryRecords.push(record);
@@ -763,7 +709,6 @@ export async function scanMediaRoot(root, options = {}) {
     await walk(resolvedRoot, []);
     videos.sort(compareRelativePath);
     subtitles.sort(compareRelativePath);
-    const outOfLibrary = buildOutOfLibrarySummary(outOfLibraryEntries, scanIssues);
     const result = {
       root,
       status: createRootStatus(root, "ready", {
@@ -771,63 +716,33 @@ export async function scanMediaRoot(root, options = {}) {
         scannedFiles,
         reusedDirectories,
         changedDirectories,
-        outOfLibrary,
         scanIssueCount: scanIssues.length,
       }),
       videos,
       subtitles,
       filteredSmallVideos,
-      outOfLibraryEntries,
       scanIssues,
-      outOfLibrary,
     };
     await options.onRootComplete?.(result, directoryRecords);
     return result;
   } catch (error) {
-    const outOfLibrary = buildOutOfLibrarySummary(outOfLibraryEntries, scanIssues);
     const result = {
       root,
       status: createRootStatus(root, "error", {
         scannedFiles,
         reusedDirectories,
         changedDirectories,
-        outOfLibrary,
         scanIssueCount: scanIssues.length,
         error: error instanceof Error ? error.message : "扫描媒体根失败。",
       }),
       videos,
       subtitles,
       filteredSmallVideos,
-      outOfLibraryEntries,
       scanIssues,
-      outOfLibrary,
     };
     await options.onRootComplete?.(result, directoryRecords);
     return result;
   }
-}
-
-/**
- * 扫描结果里的库外文件汇总。分类计数与体积都按逐文件行算，不读目录级计数。
- * 顺序与 OUT_OF_LIBRARY_CATEGORIES 一致，客户端可以直接当导航用。
- */
-export function buildOutOfLibrarySummary(entries, issues = []) {
-  const list = Array.isArray(entries) ? entries : [];
-  const buckets = new Map(OUT_OF_LIBRARY_CATEGORIES.map((category) => [category.id, { count: 0, bytes: 0 }]));
-  let bytes = 0;
-  for (const entry of list) {
-    const bucket = buckets.get(entry?.category);
-    if (!bucket) continue;
-    bucket.count += 1;
-    bucket.bytes += Number(entry?.size) || 0;
-    bytes += Number(entry?.size) || 0;
-  }
-  return {
-    count: list.length,
-    bytes,
-    byCategory: Object.fromEntries(buckets),
-    issueCount: Array.isArray(issues) ? issues.length : 0,
-  };
 }
 
 /**
@@ -859,35 +774,28 @@ export async function scanConfiguredMediaRoots(config, options = {}) {
   const subtitles = [];
   let scannedFiles = 0;
   let filteredSmallVideos = 0;
-  const outOfLibraryEntries = [];
   const scanIssues = [];
   for (const result of rootsResult) {
     videos.push(...result.videos);
     subtitles.push(...result.subtitles);
     scannedFiles += result.status.scannedFiles;
     filteredSmallVideos += result.filteredSmallVideos;
-    outOfLibraryEntries.push(...(result.outOfLibraryEntries ?? []));
     scanIssues.push(...(result.scanIssues ?? []));
   }
-  const metadataOutOfLibrary = buildOutOfLibrarySummary(outOfLibraryEntries, scanIssues);
   return {
     roots: rootsResult,
     videos,
     subtitles,
     scannedFiles,
     filteredSmallVideos,
-    outOfLibraryEntries,
     scanIssues,
-    outOfLibrary: metadataOutOfLibrary,
     metadata: {
       id: "global",
       name: "全局媒体库",
       videoCount: videos.length,
       scannedFiles,
       filteredSmallVideos,
-      outOfLibrary: metadataOutOfLibrary,
       updatedAt: Date.now(),
-      // scanMediaRoot 已经把每个根的库外汇总写进 status 了（需要本机路径的失败根是 0）。
       mediaRoots: rootsResult.map((result) => result.status),
     },
   };
@@ -1079,7 +987,7 @@ export async function resolveMediaPathInsideRealRoot(config, rootId, relativePat
   return assertResolvedPathInsideRealRoot(config, rootId, resolveMediaPath(config, rootId, relativePath, allowedExtensions));
 }
 
-/** 前面已经解析出绝对路径时（例如要沿用 `resolveImagePreviewSourcePath` 的错误文案）直接走这一步。 */
+/** 前面已经解析出绝对路径时（例如要沿用 `resolvePhotoPath` 的错误文案）直接走这一步。 */
 export async function assertResolvedPathInsideRealRoot(config, rootId, resolvedPath) {
   const root = mediaRootsForPathResolution(config).find((item) => item.id === rootId);
   if (!root) throw new Error("Unknown media root.");
@@ -1154,26 +1062,6 @@ export function resolvePhotoPath(config, rootId, relativePath) {
     }
     throw error;
   }
-}
-
-/**
- * 服务端转码预览的源文件（TIFF）：只放行浏览器解不了、ffmpeg 能解的图片扩展名。
- * 与 `resolvePhotoPath` 分开是刻意的——`/api/media` 拿这些文件只会出一张裂图。
- */
-export function resolveImagePreviewSourcePath(config, rootId, relativePath) {
-  try {
-    return resolveMediaPath(config, rootId, relativePath, imagePreviewExtensions);
-  } catch (error) {
-    if (error instanceof Error && error.message === "Unsupported media file.") {
-      throw new Error("Unsupported image preview file.");
-    }
-    throw error;
-  }
-}
-
-/** 与 `resolveMediaPathInsideRealRoot` 同理：转码预览也要先确认真实路径没逃出媒体根。 */
-export async function resolveImagePreviewSourcePathInsideRealRoot(config, rootId, relativePath) {
-  return assertResolvedPathInsideRealRoot(config, rootId, resolveImagePreviewSourcePath(config, rootId, relativePath));
 }
 
 export async function deleteConfiguredPhotoAlbum(config, rootId, relativePath) {

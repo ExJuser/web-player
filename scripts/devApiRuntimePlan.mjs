@@ -11,7 +11,7 @@
  * 不关 http server、不断 websocket、不刷新页面。这里只做纯判定：
  * - 哪些 config 依赖要摘掉（= 原来的重启触发器）与哪些要留给 vite（= 热加载器自身的壳）；
  * - 哪些文件变更要触发热加载、哪些模块换代码时要重新求值；
- * - 现在能不能安全地换运行时（库外清理正在删除文件时不能）。
+ * - 现在能不能安全地换运行时（投屏会话正在推流时不能）。
  *
  * 定时器与模块装载在 `devApiRuntimeReload.mjs`，vite 胶水在 `devApiRuntimePlugin.mjs`。
  */
@@ -108,16 +108,13 @@ export function planApiRuntimeConfigDependencies({ projectRoot = "", configFileD
 /**
  * 现在能不能换运行时。事实由当前这一代运行时给（`describeDevRuntimeWork`），判定只在这里做一份。
  *
- * 口径只看**会真的丢东西**的事，不做"有任何记录就排队"这种过粗的判断：
- * - 库外清理的删除协程正在跑：它删的是真文件，不可逆，绝不能半路被换掉。
- *   暂停态（`paused`）不算——那时它一个文件都不在删。
+ * 口径只看**会真的丢东西**的事，不做"有任何记录就排队"这种过粗的判断。
  *
  * 投屏不算阻塞（投屏会话可能连着几小时，阻塞等于 agent 的改动永远不生效），但会在 `notes`
  * 里说清"这次热加载会断开电视"，让日志里有痕迹可查。
  */
-export function describeApiRuntimeBlockers({ cleanupStatus = "idle", castSessions = 0 } = {}) {
+export function describeApiRuntimeBlockers({ castSessions = 0 } = {}) {
   const reasons = [];
-  if (cleanupStatus === "running") reasons.push("库外清理正在删除文件");
   const notes = [];
   const sessions = Math.max(0, Math.round(Number(castSessions) || 0));
   if (sessions) notes.push(`有 ${sessions} 个投屏会话，换运行时会断开电视播放`);

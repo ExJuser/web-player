@@ -41,9 +41,9 @@ test("App 用服务端接口定位，并把实际打开的目录写进提示条"
   assert.match(appSource, /const openedDirectory = directory \|\| absolutePath;/);
   assert.match(appSource, /已在文件管理器中打开《\$\{video\.name\}》所在文件夹：\$\{openedDirectory\}/);
   assert.match(appSource, /error instanceof Error \? error\.message : "打开所在文件夹失败。"/);
-  assert.match(revealClientSource, /"\/api\/media-roots\/cleanup\/reveal"/);
+  assert.match(revealClientSource, /"\/api\/media-roots\/reveal"/);
   // 接口路径不许再散在视图层（app-api-boundary-contract 的同一条口径）。
-  assert.doesNotMatch(appSource, /"\/api\/media-roots\/cleanup\/reveal"/);
+  assert.doesNotMatch(appSource, /"\/api\/media-roots\/reveal"/);
   assert.doesNotMatch(appSource, /copyVideoLocalPath/);
 });
 

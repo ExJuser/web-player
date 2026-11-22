@@ -1,6 +1,6 @@
 # 媒体库、扫描与数据身份
 
-改扫描、媒体根目录、播放兼容判定、番号/标签持久化或库外清理之前先读本文。
+改扫描、媒体根目录、播放兼容判定或番号/标签持久化之前先读本文。
 
 ## 媒体库与扫描
 
@@ -12,16 +12,16 @@
 - 刮削与整理归 Amane：库开 `automation=scrape` + `auto_organize=true` 时新影片由它改名/移动，本应用只在用户显式点"刮削元数据"时兜底；整理会换掉相对路径与影片 id，只有重扫才由 `migrateMovedVideoData` 按"番号 + 大小"接回进度/标签；回到页面且距上次成功扫描 ≥10 分钟必须自动重扫（判定只在 `src/libraryAutoRefresh.ts`），不退化成"只在启动时扫一次"。
 - 服务端扫描必须复用小文件与特殊命名过滤规则（如 `theme_video`、`trailer`）。
 - 改 `videoExtensions` 必须同步 bump `mediaScanDirectoryCacheVersion`，否则旧缓存继续复用、新格式永远扫不出来。
-- 早期「马赛克修复 / 剪辑拼接」临时产物的命名口径只剩 `src/mediaTaskArtifactNames.mjs`（生成功能与清扫逻辑均已删除）：剪辑是 `.片名-edit-<pid>-<时间戳>.tmp*`，马赛克修复是 `.片名-lada-<pid>-<随机串>/`。扫描入库与库外清理分类必须继续认它，否则出现"幽灵影片"（`.X-lada-*/output.mp4`）或残留被当成正式影片。
+- 早期「马赛克修复 / 剪辑拼接」临时产物的命名口径只剩 `src/mediaTaskArtifactNames.mjs`（生成功能与清扫逻辑均已删除）：剪辑是 `.片名-edit-<pid>-<时间戳>.tmp*`，马赛克修复是 `.片名-lada-<pid>-<随机串>/`。扫描入库必须继续认它，否则残留被当成正式影片（`.X-lada-*/output.mp4`）。
+- 「库外清理」（扫描结果里"不在媒体库根目录下的文件"的浏览、预览、分类、删除）整块已下线：前端 `src/libraryCleanup*`、`src/LibraryCleanup*`、`src/useLibraryCleanupPage.ts` 与服务端 `server/libraryCleanup.mjs`、`server/libraryCleanupTask.mjs` 以及 `/api/media-roots/cleanup*` 路由都不在了。**扫描也不再统计 `outOfLibrary`**（`media_scan_entries` 的 out-of-library 行、`media_scan_root_commits` 的写入、根状态的 `outOfLibrary` 汇总、缓存里的同名字段一起删光）：唯一消费方是清理页入口，随功能一起消失。旧表与旧列残留无害，不要为它加迁移、也不写 `DROP TABLE`。同批下线的还有 TIFF 转码预览（`server/imagePreviewService.mjs`、`/api/media/image-preview`、`shared/mediaConstants.mjs` 的 `IMAGE_PREVIEW_EXTENSIONS`、缓存分组 `image-previews`）：它唯一的使用方就是清理页预览面板；`.tif/.tiff` 现在既不进 `PHOTO_EXTENSIONS` 也不进 `mediaExtensions`，只在索引里可见、不提供预览。
 - 浏览器不解封装的容器（`.wmv`/`.avi`/`.flv`）允许入库保证"看得见"，"能不能播"由 ffprobe 判定而非扩展名：内部是 H.264 的走无损转封装（`remuxRecommended` + `canRemux`），VC-1/WMV3/MPEG-4 ASP 才是 `unsupported`；`.mkv` 通常能播（Chromium 的 WebM 解封装器覆盖 Matroska），状态相同但原因不同，文案不能合并。
 - 既有能力必须确认真有 UI 入口（`getCompatibleMediaAction` 与 `compatibleMediaConfirm` 曾只有弹窗和控制器，整体死代码）。
 - 播放兼容判定新增字段（如 `containerUndemuxable`）必须让客户端 `playability` 缓存失效重探：口径在 `src/mediaPlayabilityCache.ts` 的 `isUsableCachedPlayability`，落库、合并扫描结果、按需探测三处共用；只改服务端缓存校验会让"文件放不了却一声不吭"。
 - 自动加载同目录 `-translated` 字幕不能只看扫描缓存，要即时检查当前影片真实目录（识别扫描后新生成的字幕）。
 - 全局媒体库与看图扫描接口必须合并并发请求（StrictMode/重复操作会同时遍历大目录）。
-- 「用迅雷/下载器下载磁力、ed2k、thunder 链接」整条链路已下线（唤起迅雷、下载进度监控、下载完成入库、重复下载提示全删）：服务端 `server/thunderLinkLauncher.mjs`、`server/thunderDownloadMonitor.mjs`、`server/thunderLinkDuplicateCheck.mjs`、`server/downloadLibraryMatch.mjs` 与前端 `src/thunderLink*`、`src/mediaDownload*`、`src/useMediaDownloadMonitor.ts` 都不在了；`server/libraryCleanup.mjs` 也没有下载态保护分支。库外清理里 `.xltd`/`.!qb`/`.crdownload`/`.downloading`/`.aria2` 现在按普通未知文件归 `other`，不再单列「下载 / 临时残留」。
+- 「用迅雷/下载器下载磁力、ed2k、thunder 链接」整条链路已下线（唤起迅雷、下载进度监控、下载完成入库、重复下载提示全删）：服务端 `server/thunderLinkLauncher.mjs`、`server/thunderDownloadMonitor.mjs`、`server/thunderLinkDuplicateCheck.mjs`、`server/downloadLibraryMatch.mjs` 与前端 `src/thunderLink*`、`src/mediaDownload*`、`src/useMediaDownloadMonitor.ts` 都不在了。`.xltd`/`.!qb`/`.crdownload`/`.downloading`/`.aria2` 这类下载残留现在只是普通未知文件，扫描不收录。
 - 片库搜索是**全部已配置媒体库**的全局搜索，不按媒体模式（追番/特殊）筛选媒体根或影片，不用继续观看卡片当主要候选；AI 搜索无有效 `matchIds` 时不展示模型对某个候选的自由文本解释。
-- 库外清理按点击区域区分意图：文件名/路径/徽标/大小/时间的单击只预览、双击放大；勾选只由左侧整行高的宽选择带触发（不逼用户瞄准 14px 复选框）；右侧「打开 / 复制路径」只做各自动作；双击第二次 click 不重复刷新预览。
-- 侧边播放列表的路径动作是「打开所在文件夹」，不是「复制完整路径」，与库外清理页共用同一接口；接口路径只在 `src/mediaRevealClient.ts`（`App.tsx` 不出现 `/api/` 字面量）；本机路径口径只在 `src/mediaPathUtils.ts` 的 `localRootPathForMediaRoot`（browser 取 `localPath`、local 取 `path`）。
+- 侧边播放列表的路径动作是「打开所在文件夹」，不是「复制完整路径」；接口路径只在 `src/mediaRevealClient.ts`（`POST /api/media-roots/reveal`，`App.tsx` 不出现 `/api/` 字面量），服务端解析与拉起在 `server/fileManagerReveal.mjs`（只接受「媒体库根 + 相对路径」，拼出来的路径必须仍在根内）；本机路径口径只在 `src/mediaPathUtils.ts` 的 `localRootPathForMediaRoot`（browser 取 `localPath`、local 取 `path`）。
 
 ## 数据身份与持久化
 

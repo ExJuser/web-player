@@ -6,7 +6,6 @@ export const SMALL_VIDEO_THRESHOLD_BYTES: number;
 export const IGNORED_VIDEO_BASENAMES: readonly string[];
 export const SUBTITLE_EXTENSIONS: readonly string[];
 export const PHOTO_EXTENSIONS: readonly string[];
-export const IMAGE_PREVIEW_EXTENSIONS: readonly string[];
 export const PLAYER_DATA_STORE_VERSION: number;
 export const PHOTO_ALBUM_STORE_VERSION: number;
 export const PHOTO_ALBUM_SCAN_CACHE_VERSION: number;

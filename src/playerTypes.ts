@@ -228,15 +228,6 @@ export type PlayerMediaRootStatus = {
   scannedFiles: number;
   updatedAt: number;
   error?: string;
-  /**
-   * 库外文件汇总（媒体库目录里「库看不见」的文件）。
-   * 只用于首页那一行入口与扫描结果说明；真正的清单在服务端的 media_scan_entries 里。
-   * 可选：旧扫描缓存没有这个字段，不能当成"0 个库外文件"。
-   */
-  outOfLibrary?: {
-    count: number;
-    bytes: number;
-  };
   /** 本轮扫描遇到的问题数（读不到的目录/文件）；有值时说明清单可能不完整。 */
   scanIssueCount?: number;
 };
@@ -248,12 +239,6 @@ export type PlayerGlobalMetadata = {
   scannedFiles: number;
   updatedAt: number;
   mediaRoots: PlayerMediaRootStatus[];
-  /** 全库库外文件汇总；旧缓存没有这个字段。 */
-  outOfLibrary?: {
-    count: number;
-    bytes: number;
-    issueCount?: number;
-  };
 };
 
 export type PlayerDataStore = {
@@ -312,7 +297,7 @@ export type PlaylistSortMode =
   | "playCount"
   | "emissionCount";
 export type PlaybackMode = "sequential" | "single-loop" | "list-loop" | "shuffle" | "favorites-only";
-export type ActiveView = "home" | "library" | "explore" | "cleanup" | "player" | "photos" | "photoViewer";
+export type ActiveView = "home" | "library" | "explore" | "player" | "photos" | "photoViewer";
 export type AutoNextPrompt = {
   nextVideoId: string;
   nextVideoName: string;

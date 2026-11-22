@@ -91,17 +91,16 @@ test("media scan indexes real empty folders but never the media root", async () 
     await mkdir(path.join(rootPath, "not-empty"));
     await writeFile(path.join(rootPath, "not-empty", "keep.txt"), "keep", "utf8");
 
-    const result = await scanMediaRoot(root);
-    assert.deepEqual(result.outOfLibraryEntries.filter((item) => item.entryKind === "directory"), [{
-      relativePath: "empty-folder",
-      name: "empty-folder",
-      size: 0,
-      lastModified: result.outOfLibraryEntries.find((item) => item.relativePath === "empty-folder").lastModified,
-      category: "empty-directory",
-      selectionRisk: "low",
-      entryKind: "directory",
-    }]);
-    assert.equal(result.outOfLibraryEntries.some((item) => item.relativePath === ""), false);
+    let directories = [];
+    const result = await scanMediaRoot(root, {
+      onRootComplete(_result, records) {
+        directories = records;
+      },
+    });
+    // 空目录也要有目录记录（否则「空文件夹」在文件名索引里彻底消失）。
+    const recorded = directories.map((directory) => directory.relativeDirectory);
+    assert.equal(recorded.includes("empty-folder"), true);
+    assert.equal(result.videos.length, 0);
   } finally {
     await rm(rootPath, { recursive: true, force: true });
   }

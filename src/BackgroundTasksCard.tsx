@@ -35,20 +35,6 @@ export type BackgroundTasksCardProps = {
   /** 正在浏览器画中画小窗里播放的影片；没有小窗时为 null（那一行也就不存在）。 */
   pictureInPicture: PictureInPictureTaskInfo | null;
   /**
-   * 库外文件清理任务。状态来自 App 级状态源（服务端 taskId 持有任务），
-   * 所以离开清理页之后这一行还在，暂停/继续/取消也就有落点。
-   */
-  libraryCleanup: {
-    phase: "preparing" | "running" | "paused" | "completed" | "failed";
-    statusText: string;
-    meta: string;
-    percent: number | null;
-  } | null;
-  onOpenCleanup: () => void;
-  onPauseCleanup: () => void;
-  onResumeCleanup: () => void;
-  onCancelCleanup: () => void;
-  /**
    * 画中画行的进度来源。订阅只发生在那一行内部：提到 App 或整张卡片上会让
    * 每次 timeupdate（约 4 次/秒）都重渲染整张后台任务清单。
    */
@@ -150,7 +136,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     mediaScan,
     onCancelMediaScan,
     pictureInPicture,
-    libraryCleanup,
     playbackRuntime,
     onOpenCast,
     onToggleCast,
@@ -165,10 +150,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onCancelCompatibleMediaTask,
     onRetryCompatibleMediaTask,
     onDismissCompatibleMediaTask,
-    onOpenCleanup,
-    onPauseCleanup,
-    onResumeCleanup,
-    onCancelCleanup,
     thumbnailQueue,
     onRetryThumbnails,
     metadataScrape,
@@ -195,7 +176,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     status: string;
     meta: string;
     percent: number | null;
-    taskType: "compatible" | "cleanup" | "thumbnail" | "scan" | "metadataScrape" | null;
+    taskType: "compatible" | "thumbnail" | "scan" | "metadataScrape" | null;
   }> = [];
   if (mediaScan) {
     rows.unshift({
@@ -203,18 +184,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
       state: mediaScan.statusText === "扫描失败" ? "failed" : mediaScan.isRunning ? "downloading" : "paused",
       status: mediaScan.statusText, meta: mediaScan.meta,
       percent: mediaScan.percent, taskType: "scan",
-    });
-  }
-  if (libraryCleanup) {
-    rows.unshift({
-      id: "library-cleanup",
-      title: "媒体库清理",
-      kind: "待清理项",
-      state: libraryCleanup.phase === "paused" ? "paused" : libraryCleanup.phase === "failed" ? "failed" : "downloading",
-      status: libraryCleanup.statusText,
-      meta: libraryCleanup.meta,
-      percent: libraryCleanup.percent,
-      taskType: "cleanup",
     });
   }
   const thumbnailRow = thumbnailQueue ? describeThumbnailQueueRow(thumbnailQueue) : null;
@@ -410,18 +379,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                       <button className="secondary-button" type="button" onClick={onDismissCompatibleMediaTask}>关闭</button>
                     </>
                   )}
-                </div>
-              ) : null}
-              {row.taskType === "cleanup" ? (
-                <div className="dialog-actions media-download-actions">
-                  <button className="secondary-button" type="button" onClick={onOpenCleanup}>打开清理页</button>
-                  {libraryCleanup?.phase === "running" ? (
-                    <button className="secondary-button" type="button" onClick={onPauseCleanup}>暂停</button>
-                  ) : null}
-                  {libraryCleanup?.phase === "paused" ? (
-                    <button className="secondary-button" type="button" onClick={onResumeCleanup}>继续</button>
-                  ) : null}
-                  <button className="secondary-button" type="button" onClick={onCancelCleanup}>取消剩余</button>
                 </div>
               ) : null}
             </div>

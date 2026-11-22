@@ -15,7 +15,7 @@
 
 服务端长任务各自持有状态，**不要**再引入一条通用"媒体处理任务队列"：
 
-- 媒体库扫描、缩略图生成、Amane 元数据刮削、兼容 MP4 生成、库外清理各有自己的状态与落库表（`media_scan_runs` / `metadata_scrape_tasks` / `media_root_scan` 等），互不共用队列，也不互相占额度。
+- 媒体库扫描、缩略图生成、Amane 元数据刮削、兼容 MP4 生成各有自己的状态与落库表（`media_scan_runs` / `metadata_scrape_tasks` / `media_root_scan` 等），互不共用队列，也不互相占额度。
 - 状态落库要带 `startedAt/updatedAt/finishedAt`，并能在重启后认得出"上次没跑完"：标 `interrupted`（不是 `failed`/完成），残留清扫结果写进原因。
 - 暂停/取消/重试一律注册 `commandRegistry.ts` 并按状态给 `disabledReason`；禁用口径看"是否真的在跑/在删"，不要看"有没有历史记录"（上次失败的行没关掉就永远跑不了）。
 - 落库节流按每个任务各自计时，共用一份时间戳会让一个任务挡掉另一个的进度。

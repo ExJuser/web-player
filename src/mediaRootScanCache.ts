@@ -40,15 +40,7 @@ export type MediaRootScanResult = {
   videos: ScannedServerVideo[];
   subtitles: ScannedServerSubtitle[];
   filteredSmallVideos: number;
-  /** 库外文件逐文件条目；服务端才是权威来源（media_scan_entries），客户端只用它做汇总。 */
-  outOfLibraryEntries?: Array<{ relativePath: string; size: number; category: string; selectionRisk: string }>;
   scanIssues?: Array<{ relativePath: string; phase: string; code: string; message: string }>;
-  outOfLibrary?: {
-    count: number;
-    bytes: number;
-    byCategory: Record<string, { count: number; bytes: number }>;
-    issueCount: number;
-  };
 };
 
 export type MediaRootsScanResponse = {
@@ -57,12 +49,6 @@ export type MediaRootsScanResponse = {
   subtitles: ScannedServerSubtitle[];
   scannedFiles: number;
   filteredSmallVideos: number;
-  outOfLibrary?: {
-    count: number;
-    bytes: number;
-    byCategory: Record<string, { count: number; bytes: number }>;
-    issueCount: number;
-  };
   metadata: PlayerGlobalMetadata;
 };
 

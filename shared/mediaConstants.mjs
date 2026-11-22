@@ -28,12 +28,6 @@ export const PHOTO_EXTENSIONS = Object.freeze([
   ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp",
 ]);
 
-/**
- * 是图片，但浏览器解不了，必须由服务端 ffmpeg 转成 PNG 才能预览（目前只有 TIFF）。
- * 这些扩展名不能进 `PHOTO_EXTENSIONS`：放进 `/api/media` 只会得到一张裂图。
- */
-export const IMAGE_PREVIEW_EXTENSIONS = Object.freeze([".tif", ".tiff"]);
-
 /** PlayerDataStore（播放进度 / 收藏 / 标签 / 高能片段…）的持久化版本。 */
 export const PLAYER_DATA_STORE_VERSION = 6;
 

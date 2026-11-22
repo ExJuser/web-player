@@ -116,13 +116,8 @@ test("中断的编辑任务残留不会进库，也不递归进临时工作目�
     // 产物本身不算"被过滤的小视频"，它是任务残留，不该混进这个计数里。
     assert.equal(result.filteredSmallVideos, 0);
     assert.equal(directories.some((directory) => directory.relativeDirectory.includes("lada")), false);
-    // 但也不能静默丢掉：残留要能在库外文件清理里查到并删掉。
-    const listed = directories
-      .flatMap((directory) => directory.outOfLibraryEntries ?? [])
-      .map((entry) => entry.name);
-    assert.equal(listed.includes(".Movie-edit-4321-1700000000000.tmp.mp4"), true);
-    assert.equal(listed.includes(".Movie-edit-4321-1700000000000.tmp.mp4.ffconcat"), true);
-    assert.equal(result.outOfLibrary.count, listed.length);
+    // 残留必须按产物跳过：`.Movie-edit-*.tmp.mp4` 扩展名和正式影片一样，漏判就会被当影片入库。
+    assert.equal(result.videos.some((video) => video.name.startsWith(".")), false);
   } finally {
     await rm(rootPath, { recursive: true, force: true });
   }

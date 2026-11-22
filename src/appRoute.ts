@@ -15,7 +15,6 @@ export type AppRoute =
   | { kind: "home" }
   /** 片库：以作品封面为入口浏览全部影片，不依附播放器侧栏。 */
   | { kind: "library" }
-  | { kind: "cleanup" }
   | ExploreRoute
   | { kind: "player"; videoId: string }
   | { kind: "photos" }
@@ -40,7 +39,6 @@ export function parseAppRoute(hash: string): AppRoute {
 
   if (path === "/home") return homeRoute;
   if (path === "/library") return { kind: "library" };
-  if (path === "/cleanup") return { kind: "cleanup" };
   if (path === "/explore/overview") return { kind: "explore", section: "overview" };
   if (path === "/explore/actors") {
     const actorId = params.get("actor")?.trim();
@@ -80,8 +78,6 @@ export function serializeAppRoute(route: AppRoute) {
       return "#/home";
     case "library":
       return "#/library";
-    case "cleanup":
-      return "#/cleanup";
     case "explore":
       if (route.section === "actors") {
         if (route.actorId) params.set("actor", route.actorId);
@@ -108,8 +104,6 @@ export function activeViewForRoute(route: AppRoute): ActiveView {
       return "home";
     case "library":
       return "library";
-    case "cleanup":
-      return "cleanup";
     case "explore":
       return "explore";
     case "player":

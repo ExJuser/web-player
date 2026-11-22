@@ -1,12 +1,12 @@
-// 用系统文件管理器定位一个磁盘文件（库外文件清理页的「打开所在文件夹」）。
+// 用系统文件管理器定位一个磁盘文件（播放器的「打开所在文件夹」）。
 //
 // 为什么放服务端：媒体库根目录的本机绝对路径只有服务端知道（browser 源媒体库拿的是
 // 目录句柄 + `localPath`），网页没法把一个浏览器侧路径交给资源管理器。
 //
-// 安全边界：只接受「媒体库根 + 相对路径」，由调用方先做 root 内解析（见 libraryCleanup.mjs
-// 的 resolveCleanupEntryPath）。这里再做两层防护——工作目录固定成调用方给的安全目录
-// （不继承服务进程 cwd，免得某个平台的 open 变体把相对路径当成 cwd 打开），并且整条路径
-// 只作为**单个参数**传给文件管理器，`shell: false`，路径里的空格、`&`、`"` 都不会变成命令。
+// 安全边界：只接受「媒体库根 + 相对路径」，拼出来的路径必须仍在根目录内（`..` 逃逸直接拒）。
+// 这里再做两层防护——工作目录固定成调用方给的安全目录（不继承服务进程 cwd，免得某个平台
+// 的 open 变体把相对路径当成 cwd 打开），并且整条路径只作为**单个参数**传给文件管理器，
+// `shell: false`，路径里的空格、`&`、`"` 都不会变成命令。
 import { spawn } from "node:child_process";
 import { lstat } from "node:fs/promises";
 import path from "node:path";
@@ -52,18 +52,6 @@ export function openPathWithFileManager(targetPath, {
   return spawnDetached(spawnImpl, "xdg-open", [pathImpl.isAbsolute(directory) ? directory : resolvedTarget], {
     cwd: safeCwd(cwd, pathImpl),
   });
-}
-
-/** 打开目录本身；与“定位文件”分开，Windows 不能再对目录取 dirname。 */
-export function openDirectoryWithFileManager(directoryPath, {
-  platform = process.platform,
-  spawnImpl = spawn,
-  cwd = process.cwd(),
-} = {}) {
-  const pathImpl = pathFor(platform);
-  const directory = pathImpl.resolve(directoryPath);
-  const command = platform === "win32" ? "explorer.exe" : platform === "darwin" ? "open" : "xdg-open";
-  return spawnDetached(spawnImpl, command, [directory], { cwd: safeCwd(cwd, pathImpl) });
 }
 
 /** 兜底工作目录：必须是绝对路径，否则 spawn 会拿服务进程 cwd 去解析（等于没兜底）。 */
@@ -114,7 +102,12 @@ export async function revealMediaPathInFileManager({ rootPath, relativePath, ...
   if (typeof relativePath !== "string" || !relativePath) {
     throw revealError("INVALID_PATH", "缺少要定位的文件路径。");
   }
-  const target = pathImpl.join(rootPath, ...String(relativePath).replace(/\\/g, "/").split("/").filter(Boolean));
+  const resolvedRoot = pathImpl.resolve(String(rootPath));
+  const target = pathImpl.join(resolvedRoot, ...String(relativePath).replace(/\\/g, "/").split("/").filter(Boolean));
+  // `join` 会吃掉 `..`：不在这里拦一道，`../..` 就能让资源管理器打开媒体库外面的目录。
+  if (target !== resolvedRoot && !target.startsWith(resolvedRoot.endsWith(pathImpl.sep) ? resolvedRoot : resolvedRoot + pathImpl.sep)) {
+    throw revealError("INVALID_PATH", "这个文件不在媒体库根目录下，无法打开所在文件夹。");
+  }
   const lstatImpl = options.lstatImpl ?? lstat;
   const info = await lstatImpl(target).catch((error) => {
     if (missingPathCodes.has(error?.code)) return null;

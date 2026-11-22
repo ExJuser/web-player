@@ -2,7 +2,7 @@
  * 番号提取的唯一实现（前后端共用）。
  *
  * 原先这段逻辑只在 `src/playerSeriesUtils.ts` 里，只有播放列表在用；现在番号核对
- * （`avidCheckCore.mjs`）、影片卡片、刮削、库外清理预览都要同一口径，各写一份必然漂移，
+ * （`avidCheckCore.mjs`）、影片卡片、刮削预览都要同一口径，各写一份必然漂移，
  * 所以把纯字符串口径搬到 .mjs，
  * TS 侧只做再导出（类型见 `videoAvidCore.d.mts`）。不要在这里引入任何 DOM / Node API。
  */

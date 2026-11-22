@@ -9,7 +9,7 @@ const playerStorage = await importTsModule(new URL("../src/playerStorage.ts", im
 test("classifies supported media files and ignored local videos", () => {
   assert.equal(libraryUtils.isVideoFile("Movie.MKV"), true);
   assert.equal(libraryUtils.isVideoFile("Movie.txt"), false);
-  // 库外容器也要算视频文件，否则浏览器目录扫描仍然看不见它们。
+  // 少见容器也要算视频文件，否则浏览器目录扫描仍然看不见它们。
   assert.equal(libraryUtils.isVideoFile("Movie.FLV"), true);
   assert.equal(libraryUtils.isVideoFile("Movie.avi"), true);
   assert.equal(libraryUtils.isVideoFile("Movie.wmv"), true);
