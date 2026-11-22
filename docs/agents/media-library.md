@@ -12,7 +12,7 @@
 - 刮削与整理归 Amane：库开 `automation=scrape` + `auto_organize=true` 时新影片由它改名/移动，本应用只在用户显式点"刮削元数据"时兜底；整理会换掉相对路径与影片 id，只有重扫才由 `migrateMovedVideoData` 按"番号 + 大小"接回进度/标签；回到页面且距上次成功扫描 ≥10 分钟必须自动重扫（判定只在 `src/libraryAutoRefresh.ts`），不退化成"只在启动时扫一次"。
 - 服务端扫描必须复用小文件与特殊命名过滤规则（如 `theme_video`、`trailer`）。
 - 改 `videoExtensions` 必须同步 bump `mediaScanDirectoryCacheVersion`，否则旧缓存继续复用、新格式永远扫不出来。
-- 早期「马赛克修复 / 剪辑拼接」临时产物命名口径只有 `src/mediaTaskArtifactNames.mjs`（`server/mediaTaskArtifacts.mjs` 只补路径与清扫）：剪辑是 `.片名-edit-<pid>-<时间戳>.tmp*`，马赛克修复是 `.片名-lada-<pid>-<随机串>/`。扫描入库、库外清理分类、重启清扫都要认它，否则出现"幽灵影片"（`.X-lada-*/output.mp4`）或残留永远删不掉。
+- 早期「马赛克修复 / 剪辑拼接」临时产物的命名口径只剩 `src/mediaTaskArtifactNames.mjs`（生成功能与清扫逻辑均已删除）：剪辑是 `.片名-edit-<pid>-<时间戳>.tmp*`，马赛克修复是 `.片名-lada-<pid>-<随机串>/`。扫描入库与库外清理分类必须继续认它，否则出现"幽灵影片"（`.X-lada-*/output.mp4`）或残留被当成正式影片。
 - 浏览器不解封装的容器（`.wmv`/`.avi`/`.flv`）允许入库保证"看得见"，"能不能播"由 ffprobe 判定而非扩展名：内部是 H.264 的走无损转封装（`remuxRecommended` + `canRemux`），VC-1/WMV3/MPEG-4 ASP 才是 `unsupported`；`.mkv` 通常能播（Chromium 的 WebM 解封装器覆盖 Matroska），状态相同但原因不同，文案不能合并。
 - 既有能力必须确认真有 UI 入口（`getCompatibleMediaAction` 与 `compatibleMediaConfirm` 曾只有弹窗和控制器，整体死代码）。
 - 播放兼容判定新增字段（如 `containerUndemuxable`）必须让客户端 `playability` 缓存失效重探：口径在 `src/mediaPlayabilityCache.ts` 的 `isUsableCachedPlayability`，落库、合并扫描结果、按需探测三处共用；只改服务端缓存校验会让"文件放不了却一声不吭"。

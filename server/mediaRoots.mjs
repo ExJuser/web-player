@@ -19,7 +19,7 @@ import {
 import { hashValue } from "./hashUtils.mjs";
 import { createGlobalVideoId as createGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
-import { isMediaTaskArtifactDirectoryName, isMediaTaskArtifactName } from "./mediaTaskArtifacts.mjs";
+import { isMediaTaskArtifactDirectoryName, isMediaTaskArtifactName } from "../src/mediaTaskArtifactNames.mjs";
 import { findVideoArtworkName } from "../src/videoArtworkCore.mjs";
 
 // `.wmv/.avi/.flv` 的容器不在浏览器支持范围内，入库只是让它们「看得见」：
