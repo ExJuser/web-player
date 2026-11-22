@@ -1,0 +1,38 @@
+# 媒体库、扫描与数据身份
+
+改扫描、媒体根目录、播放兼容判定、番号/标签持久化或库外清理之前先读本文。
+
+## 媒体库与扫描
+
+- 依赖 `ffmpeg`/`ffprobe` 前必须确认 `source !== "browser"` 或存在已验证的 `localPath`，不让入口可点后才报错。
+- 媒体库身份不是目录名（browser 目录只给句柄和目录名，`F:\学习资料` 与 `G:\学习资料` 都叫"学习资料"）：新增目录必须先用句柄 `isSameEntry` 证明（句柄按 rootId 存 IndexedDB，见 `src/mediaRootDirectoryIdentity.ts`，移除媒体库时一起丢）；证明不了又同名由用户在"已有同名媒体库"弹窗选"重新扫描已有媒体库 / 添加为新媒体库"（判定在 `src/mediaRootDirectoryMatch.mjs`），**绝不按目录名替用户认定已添加**（那会让用户既加不进新目录，点"重新扫描"又拿旧 rootId 去装另一个目录的文件）。只有选了"添加为新库"客户端才带 `allowDuplicatePath`，服务端 `upsertMediaRoot` 也只对 `source === "browser"` 放行同名 `path`（browser 的 `path` 是目录名，真实路径只写 `localPath`）。
+- 定位文件不要用 `explorer.exe /select,<路径>`（长中文/方括号路径如 `G:\番剧\约会大作战\[DBD-Raws]…` 会让 explorer 无视并把「文档」打开）：只传所在目录一个参数，接口同时回 `absolutePath` 与 `directory`，提示条按 `directory` 回话；一律 `shell: false`、路径作单个参数、cwd 固定为数据目录。
+- 不在首页或全局扫描阶段批量跑 `ffprobe`/`ffmpeg`；兼容性探测按需触发、缓存或限并发。
+- 服务端缩略图尺寸必须偶数（见 `ui.md` 的缩略图一节）；浏览器解不了画面时先退回服务端标准尺寸（`renderVariant`），服务端错误要与浏览器原因一起回传，不吞成一句英文失败。
+- 刮削与整理归 Amane：库开 `automation=scrape` + `auto_organize=true` 时新影片由它改名/移动，本应用只在用户显式点"刮削元数据"时兜底；整理会换掉相对路径与影片 id，只有重扫才由 `migrateMovedVideoData` 按"番号 + 大小"接回进度/标签；回到页面且距上次成功扫描 ≥10 分钟必须自动重扫（判定只在 `src/libraryAutoRefresh.ts`），不退化成"只在启动时扫一次"。
+- 服务端扫描必须复用小文件与特殊命名过滤规则（如 `theme_video`、`trailer`）。
+- 改 `videoExtensions` 必须同步 bump `mediaScanDirectoryCacheVersion`，否则旧缓存继续复用、新格式永远扫不出来。
+- 早期「马赛克修复 / 剪辑拼接」临时产物命名口径只有 `src/mediaTaskArtifactNames.mjs`（`server/mediaTaskArtifacts.mjs` 只补路径与清扫）：剪辑是 `.片名-edit-<pid>-<时间戳>.tmp*`，马赛克修复是 `.片名-lada-<pid>-<随机串>/`。扫描入库、库外清理分类、重启清扫都要认它，否则出现"幽灵影片"（`.X-lada-*/output.mp4`）或残留永远删不掉。
+- 浏览器不解封装的容器（`.wmv`/`.avi`/`.flv`）允许入库保证"看得见"，"能不能播"由 ffprobe 判定而非扩展名：内部是 H.264 的走无损转封装（`remuxRecommended` + `canRemux`），VC-1/WMV3/MPEG-4 ASP 才是 `unsupported`；`.mkv` 通常能播（Chromium 的 WebM 解封装器覆盖 Matroska），状态相同但原因不同，文案不能合并。
+- 既有能力必须确认真有 UI 入口（`getCompatibleMediaAction` 与 `compatibleMediaConfirm` 曾只有弹窗和控制器，整体死代码）。
+- 播放兼容判定新增字段（如 `containerUndemuxable`）必须让客户端 `playability` 缓存失效重探：口径在 `src/mediaPlayabilityCache.ts` 的 `isUsableCachedPlayability`，落库、合并扫描结果、按需探测三处共用；只改服务端缓存校验会让"文件放不了却一声不吭"。
+- 自动加载同目录 `-translated` 字幕不能只看扫描缓存，要即时检查当前影片真实目录（识别扫描后新生成的字幕）。
+- 全局媒体库与看图扫描接口必须合并并发请求（StrictMode/重复操作会同时遍历大目录）。
+- 迅雷 BT 完成检测要兼容按任务名创建的子目录，不能只拼 `SavePath` 与 `FilePath`/`FileName`；等待阶段文案用"等待文件就绪"。
+- 片库搜索是**全部已配置媒体库**的全局搜索，不按媒体模式（追番/特殊）筛选媒体根或影片，不用继续观看卡片当主要候选；AI 搜索无有效 `matchIds` 时不展示模型对某个候选的自由文本解释。
+- 库外清理按点击区域区分意图：文件名/路径/徽标/大小/时间的单击只预览、双击放大；勾选只由左侧整行高的宽选择带触发（不逼用户瞄准 14px 复选框）；右侧「打开 / 复制路径」只做各自动作；双击第二次 click 不重复刷新预览。
+- 侧边播放列表的路径动作是「打开所在文件夹」，不是「复制完整路径」，与库外清理页共用同一接口；接口路径只在 `src/mediaRevealClient.ts`（`App.tsx` 不出现 `/api/` 字面量）；本机路径口径只在 `src/mediaPathUtils.ts` 的 `localRootPathForMediaRoot`（browser 取 `localPath`、local 取 `path`）。
+
+## 数据身份与持久化
+
+- `label`、Tag 都是可重复的显示元数据，不能当唯一标识；关联、合并、相似关系用归一化 key、`videoId` 或全局 id。
+- 全局媒体库下 `video.id` 必须含 `mediaRootId`；旧数据用旧相对路径 id 映射，不假设单库内唯一。
+- 浏览器添加的媒体根只有目录句柄与相对路径；补本机绝对路径写 `localPath`，不覆盖 `path`。
+- 自动"中文字幕"是同目录 `-translated.srt/vtt` 派生的只读系统标签，与手动同名标签身份独立；展示去重，搜索/排除/统计按归一化标签视为等价。
+- 搜索 `-关键词` 排除要覆盖普通标签、演员名称与别名（不能因标签被归入演员而漏过）。
+- 番号识别（复制与分组共用）排除 `HEVC-10bit`、`X264-10bit`、`YYDM-11FANS` 这类"数字后粘技术词"；数字后只粘 1~2 个字母的 `ABP-123C`/`MXGS-846UC` 仍算番号；有真番号时照常识别。
+- 番号提取口径只有一份：`src/videoAvidCore.mjs`（`extractFilenameAvid`/`normalizeAvidKey`），`playerSeriesUtils.ts` 与 `mediaPathUtils.ts` 只再导出，服务端（下载查重等）`import` 它，不复制正则；比较键归一大小写、分隔符与全角。
+- 影片标签"删除"是软删除：隐藏清单在偏好 `hiddenVideoTags`（归一化 key），`videoTags`、播放进度、时长不动；只在 `App.tsx` 的 `effectiveVideoTags` 一层过滤（`filterHiddenVideoTags` → `mergeVideoTagStores`），系统标签不参与隐藏，读标签的界面都走这个口径。
+- 标签"修改"是真改：`renameVideoTag` 全库替换（同影片已有目标标签就合并），同一笔保存同步 `recentVideoTags`、隐藏清单与按标签筛的片单 key；删除/恢复只写偏好。
+- 删除标签要应用内确认 + 提示条"撤销"；隐藏清单能在标签管理弹窗查出并恢复（`src/tagManager.ts` 纯逻辑，`TagManagerDialog`，控制器 `useVideoTagManager`）。
+- 标签管理只管影片标签；`actorTagDefinitions` 的演员标签只读（改名会让演员归属失效）；看图标签走图集自己的弹窗。

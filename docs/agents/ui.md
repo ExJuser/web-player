@@ -1,0 +1,89 @@
+# UI、播放器与看图
+
+改播放器、首页、片库、演员档案、命令面板、看图模式或缩略图之前先读本文。
+
+## 播放器与全局限层
+
+- 移除播放器顶部入口只影响播放器视图，不删首页"看图""新增媒体库""本地缓存"入口。
+- 播放器常驻顶部控件不得覆盖画面；压缩空间用画面外的紧凑信息轨；只有用户主动展开的临时面板可覆盖画面。
+- "画面出不来"的原因与补救放画面区中央 `PlayerStageNotice`（与投屏、画中画同一套卡片），不塞进播放设置；只有"能播、只需修索引/时间戳"的维护动作留在播放设置。
+- "画面出不来"三个口径缺一不可：`containerUndemuxable`（服务端 ffprobe，不按扩展名猜）、媒体元素 `error` 事件、`isVideoTrackUndecoded`（ffprobe 有视频轨 + `readyState >= HAVE_CURRENT_DATA` 却 `videoWidth === 0`）。第三个必须留：Chromium 播 mpeg4/MPEG-4 Part 2 时 `error` 为 null、`readyState` 4、音频照放、`videoWidth` 0、`totalVideoFrames` 0，只靠前两个就是有声黑屏无提示。`unsupported`（HEVC/10-bit）不能断言"播不了"，用户可能有硬解。
+- 桌面双栏：播放器边框从紧凑顶栏下方连续延伸到与侧边列表对齐的底边；`.player-frame`/`.player-top-rail` 始终占满播放器列，不按视频宽高比收窄或 `align-self: center`（否则竖屏下顶部操作栏和画面缩成屏幕中间一条浮岛）。侧边列表宽度手动与自适应都封顶 `playlistResizeMaxWidth`（否则竖屏会撑到 1500px+、条目卡片整片留白），腾出的宽度给播放器列。
+- 禁用原生 `alert`/`confirm`/`prompt`，确认、错误、权限提示用应用内弹窗或就近状态。
+- 全局提示条必须是固定定位浮层（不能进布局流）；进行中状态只更新文案不弹；默认 `pointer-events: none`，只让关闭按钮可点。播放器视图也要渲染它（`isNonPlayerViewVisible ? !isPhotoImmersive : !isPrivacyMode`），否则播放器内动作全无回执：贴画面左下角、`.is-player-stage` 抬到控制条上方、让位高度用 App 实测的 `--player-control-bar-height`（收起态的 5px 不采信），隐私模式与看图沉浸式不显示。离散回执（复制番号/演员名、片段边界）走提示条，音量/倍速/快进等连续反馈留画面中央 OSD。
+- 时间轴新标记类型只能放既有 34px 轨道内的空带（高能带下方约 5px），不增轨道高度、不加覆盖画面的常驻行。拖拽过程只更新本地预览、松手才写库；命中区按标记宽度左右 28% 判边界、中间判平移；纯计算在 `src/timelineMarkerDrag.ts`。
+- AI 摘要/问答的时间戳由客户端从字幕反推，必须带 `inferred` 并标"AI 推断"，不冒充模型输出的时间点。
+- 长按倍速的上/下键与音量按 `isHoldSpeedActive` 分流：生效时走 `stepHoldPlaybackRate`（档位即 `holdRates`，两端夹住不回环）并写回 `holdPlaybackRate` 偏好；`holdRates` 上限 8x（普通倍速 3x）。定制小窗里一次调整只在松手时回报一次，否则主窗口会把倍速刷回固定值、长按倍速当场失效。
+- 片段缩略图按各片段时间点独立取帧，不复用影片代表图；片段列表分页复用影片列表的分页交互与 UI；连播的"正在播放"放片段面板标题栏；连播以整个媒体库为队列，支持跨影片连播与跳段。
+- 浏览器画中画与投屏同属"画面已搬走"（播放器只是 CSS 隐藏、小窗仍活着）：回首页/片库/探索不暂停，自定义小窗的 `activeVideoId` 不置空，只有隐私模式与投屏收小窗。后台任务列表显示播放/暂停/播完与「退出画中画 / 返回播放器 / 继续播放」，行数与显示门槛统一走 `src/backgroundTasksSummary.ts`；"返回播放器"是静默收窗（把画面搬回主窗口，不暂停、不提示），只有用户主动关窗才"关窗即暂停"。
+- 定制画中画小窗搬的是同一个 `<video>`，它必须继续挂在主窗口 React 树里（`currentVideo` 清空时也留）：换成占位节点或摘掉会让 React 对已在小窗文档的节点 `removeChild` → `NotFoundError` → 无错误边界时整树卸载、画面落到 `document.body`。任何会整体卸载画面的入口先同步收小窗；小窗挂在该元素上的原生监听器（点击播放、play/pause）要逐个拆，否则退出后点画面 toggle 两次且每次开关多叠一层。
+
+## 通用样式与布局
+
+- 修 UI 溢出时同时检查文本横向约束、换行、行高、高度与实际裁切方向；用户要求调高统计栏时优先加容器及子项高度。
+- 移动端按钮同排问题同时检查全局按钮宽度与 flex 收缩规则。
+- 浅色/深色适配同时检查 `.app-shell.theme-light` 与 `:root[data-theme="light"]`。
+- 自定义弹出菜单内的原生 `button` 必须显式设背景色与禁用态，两套主题都覆盖。
+- 不暴露原生滚动条，滚动区用项目自定义样式。
+- 不用 `input[type=file][webkitdirectory]` 选目录；用 File System Access API，不支持时给应用内提示。
+
+## 首页与片库
+
+- 首页"继续观看"高 540px，缩略图与文字层级同步放大；主标题用文件名（去扩展名），不用推断系列名或文件夹名，文件夹只作辅助位置；标签自然换行。
+- 标"断点"的画面按已保存进度精确取帧，代表图只能作回退并标"预览"；加载断点图用中性占位（不先显示代表图再切换），完成淡入，生成失败才回退"预览"。
+- "最近观看"最多 10 条、无"查看全部"；"收藏 / 稍后看"用全宽横向内容带放在它上方，两者单卡宽度一致（桌面半宽、移动整行）。
+- 首页搜索用顶部居中常驻输入框（桌面最大宽 1150px），同宽且不被父容器裁切的浮层实时展示全部媒体库结果，带 288×162 缩略图，字号与大图协调，不只跳转播放器搜索。
+- 片库封面墙桌面约 7 列（1500/1280/1040/820/620 → 6/5/4/3/2），无限加载 +「加载更多」兜底，无页码；屏外卡片不登记缩略图需求（`useVideoThumbnail` 的 `enabled`），否则滚几屏就塞几百张进队列。
+- 侧边播放列表用任一排序口径时，卡片必须展示对应字段值，缺失给明确占位。
+- 番号分组只合并相邻影片：文件名排序按番号聚块（块内按文件名），不被站点名/字幕组前缀拆散；不要改成跨位置全局收集（分组顺序与列表索引会错位）。"演员名称"排序按第一位演员归组，无演员的排末尾且不互并；不复制条目（索引、队列、缩略图、分页都按唯一影片计）。
+- 影片卡片的操作菜单与详情箭头独立高亮，不靠整卡 hover 触发。
+- 下载、缩略图等共用后台任务组件：首页侧栏与顶部入口复用同一列表，不放媒体库展开区；顶部入口用悬停浮层而非弹窗；下载检测不依赖当前视图或展开状态，完成后主动刷新媒体库并移除条目。
+
+## 演员档案
+
+- 演员档案与待归档片目用无限滚动，无分页/页码/每页数量；不设"主档案"大卡，所有演员卡同规格；封面（卡片与档案首图）2:3 竖幅、优先 Amane 头像，网格按 240px 最小宽度自适应（约 7 位/屏），演员详情内的影片缩略图仍用 800:538。
+- Amane 头像必须经 `/api/player-data/actor-images/<id>` 代理缓存到 `amane-actor-covers/`，不下发外部 URL 或 token；无头像时回退影片同名海报/截帧。演员缩略图留白用当前主题的卡片正文背景色（不用紫色渐变）；由影片画面生成的缩略图用 `object-fit: cover` 并允许裁切，同名图片与独立封面完整显示。
+- 演员表弹窗里每位演员都能进自己的档案（按钮挂各自行尾，不只给第一位）；显示名与档案 id 按归一化 key 对齐，未收录的只保留复制。
+
+## 缩略图
+
+- "哪些影片要缩略图"只能由渲染组件用 `useVideoThumbnail(video)` 登记（挂载 acquire / 卸载 release），禁止在 `App.tsx` 或视图里维护手写清单（累计排行 Top 10 曾因此空白数月，卡片看起来和"生成失败"一样）。新界面用 `useVideoThumbnail` 或 `HomeCardThumbnail`，不在组件里直接读 `playlistThumbnailStore`（`thumbnail-demand-contract` 测试会拦）。
+- 缩略图失败不能由 `<img onError>` 写终态：调 `thumbnailScheduler.reportThumbnailImageError`（先自动修复一次），按 2s/8s/30s 退避、三次后留原因；卡片给警示与重试，后台任务行保留「重试失败项」。
+- 目标尺寸必须偶数（列表 320×180、标准 960×540），`src/playerConstants.ts` 与 `server/videoThumbnailService.mjs` 同改；`pad` 在 yuv420p 下不接受奇数（历史上的 240×135 让所有真实影片报 `Padded dimensions cannot be smaller than input dimensions`）。
+- 清空缓存必须调 `invalidateThumbnailUrls()` 让客户端 URL 失效重排；只删盘会整列表 404 被误判成失败。
+- 服务端查询口径只有 `POST /api/player-data/thumbnails/query`（批量答 `ready/queued/rendering/failed` 并入队），客户端不逐张 fetch 或 POST `/generate`；旧运行时保留 60 秒逐张兜底（`legacyThumbnailModeUntil`）。`thumbnailId` 过 `sanitizeStorageId`（禁 `../`），单批上限 200，失败带 `reason/retryable`，环境类错误（源文件不存在、未绑定本机路径、无 ffmpeg）不自动重试。
+- 队列状态由 `videoThumbnailService` 的 `getStats/getStatus` 回答并上报 `describeDevRuntimeWork` 的 `thumbnailJobs`，不在路由里另建队列状态；手动重试要同时清客户端退避与服务端记录（`POST /thumbnails/retry`）。
+- 缓存版本与键哈希只在 `shared/thumbnailCacheContract.mjs`；覆盖率按"扫描结果 × 缓存实际文件"算，不拿目录文件数冒充。
+- 原生字幕 `::cue` 的字号/字体/粗细用明确宿主类与静态 CSS，不用自定义属性。字号必须**同时**下发到 `::cue` 与 `::-webkit-media-text-track-container`：Chromium 会用系统字幕外观生成 UA 样式表覆盖 `::cue` 的 font-size/color/background/font-family/text-shadow（`!important` 也压不过；`font-weight`/`visibility` 不受影响），缺容器那份就会出现"内封字幕加载后调不了字号"。
+
+## 命令面板与搜索历史
+
+- 新增用户入口同时注册到 `src/commandRegistry.ts`（`createAppCommands` 接收 App 组装的 `CommandRegistryContext`），不只加按钮或弹窗；不可用时保留条目并给 `disabledReason`，`run` 由注册表兜底。
+- 命令面板 Ctrl/Cmd+K 挂在 `App.tsx` 全局 keydown 的 `defaultPrevented` 之后、Escape 特判之前，不放进 `!isFormControl` 分支（否则面板输入框内按 Ctrl+K 关不掉）。
+- 命令检索覆盖中文、拼音全拼与首字母；`pinyin-pro` 走 `preloadPinyinSearch` 按需加载并缓存，不进主包、不每次渲染重算。
+- AI 意图只在候选命令集合内选择，`commandId` 未命中整条丢弃，不展示模型自由文本（与 AI 搜索同一口径）。
+- 纯 UI 便利数据（最近使用命令）放 localStorage，不改 `playerDataStoreVersion`（须与 `server/sqliteStorage.mjs` 同步）。
+- 搜索历史（`src/videoSearchHistory.ts` + `useVideoSearchHistory`，只落 localStorage）只记真的打开过结果与显式发起的搜索，不逐条注册成命令（服务端 AI 候选上限 80 条）；清空走应用内确认；聚焦判定挂整块 `section.video-search`，挂输入框会让浮层在 Tab 到历史标签时先卸载。
+
+## 投屏
+
+- 修大屏投屏进度必须查媒体容器时长索引、HTTP 文件长度与 Range 支持，不能只补 DIDL 时长或用网页/服务端估算代替。
+- 所有 DLNA 投屏会话必须能在首页/顶栏「后台任务」看到并手动断开（网页中断后电视仍在播，只回"该设备已有投屏会话"会让同一台电视再也投不上去）；`deviceBusy` 要指出断开入口，会话被别处断开要回退未投屏状态。电视失联（SOAP 异常）连续计数、标 `disconnected` 留痕，持续失联由服务端收掉会话。
+
+## 看图模式
+
+- 看图媒体库与影片媒体库独立维护，支持添加多个本地文件夹并合并；新增用追加模式，旧单目录句柄自动迁移为第一个看图库，不扫描影片库或其他本机目录作回退。
+- 刷新后首次进入先立即显示缓存，再后台扫描已保存且仍有权限的看图库；完成前保留现有卡片与封面，无权限目录保留身份并提示重新授权。
+- 目录选择用 `showDirectoryPicker({ mode: "readwrite" })`；无写权限只清该库的授权与扫描条目，保留媒体库身份并提供逐库重新授权。
+- 看图界面顶部不显示影片模式的全局"新增媒体库"；管理区提供新增、刷新全部、逐库状态、重新授权与移除，空状态保留"新增看图媒体库"。
+- 图片多时用分页/窗口化，不一次渲染全部卡片或缩略图；blob URL 只为当前分页封面、阅读图片与可见缩略图按需创建，翻页/切换时回收。
+- 阅读页顶部不显示图集名称/路径；收藏、标记已读、重读靠右同一行。
+- 低分辨率图放大时图片元素占满舞台，用 `object-fit: contain` 保持比例；阅读舞台不用遮挡图片的原生 `title`。
+- 沉浸式阅读同时隐藏全局顶栏（不保留标题/首页/主题切换占位），隐藏规则要覆盖 `.app-shell.home-view .top-bar` 的 `display: grid`。
+- 竖向连续阅读时上下键单次滚动视口高度的 5%；按住用逐帧连续滚动，不依赖系统按键重复事件。
+- 删除浏览器目录里的视频或图片只用 `queryPermission`，不调 `requestPermission({ mode: "readwrite" })`；无权限用应用内提示中止。
+- 图片删除必须应用内确认；缓存图缺 `parentDirectory` 时用已保存根目录 + 相对路径重解析；删除后只更新当前图集缓存条目（数量/大小/更新时间，必要时移除空图集），不重扫整个目录；确认后反查文件是否仍存在，失败原因显示在弹窗内。
+
+## 浏览器检查（如确有必要）
+
+- in-app browser 的 `evaluate` 不一定暴露 `CSSStyleRule` 构造器；检查样式用 `selectorText`/`style` 判断，不依赖 `instanceof`。
