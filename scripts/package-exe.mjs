@@ -77,6 +77,15 @@ async function computeBuildId(distFiles, shaderFiles) {
   return `${packageJson.version}-${hash.digest("hex").slice(0, 12)}`;
 }
 
+async function setReleaseIntegrity() {
+  try {
+    await run("icacls", [releaseRoot, "/setintegritylevel", "High", "/T"]);
+    console.log("[package] release 完整性级别已设为 High，避免沙箱 Low 标签导致托盘图标无法注册");
+  } catch (error) {
+    console.warn(`[package] 设置 release 完整性级别失败（普通环境不影响托盘）：${error.message}`);
+  }
+}
+
 async function writeIfMissing(filePath, content) {
   try {
     await stat(filePath);
@@ -104,6 +113,9 @@ const releaseReadme = `Local Web Player 便携版
 
 托盘菜单：
   打开 Web UI / 打开数据目录 / 打开设置文件 / 打开日志目录 / 重启服务器 / 退出
+
+如果托盘图标没有直接显示在任务栏，点任务栏的 ^ 查看隐藏图标；也可以在
+“设置 > 个性化 > 任务栏 > 其他系统托盘图标”里把 Local Web Player 设为显示。
 
 启动选项（传给 LocalWebPlayer.exe）：
   --local         只允许本机访问（默认监听 0.0.0.0，局域网可访问）
@@ -320,6 +332,8 @@ namespace LocalWebPlayer.Launcher
     ].join("\n"),
     "utf8",
   );
+
+  await setReleaseIntegrity();
 
   const launcherStat = await stat(launcherExecutablePath);
   const serverStat = await stat(serverExecutablePath);

@@ -37,6 +37,7 @@
 - 默认数据目录的判定只有一份，在托盘启动器 `ResolveDefaultRoot()`：从启动器目录向上最多 4 层查找 `.local-web-player-project` 标记，找到就用该目录，否则用启动器目录；`--root` 始终最高优先。打包脚本必须在项目根写入这个标记，`.gitignore` 已忽略它。不要改成按 `package.json` 名字或 `config/` 是否存在去猜，否则独立分发的 release 会误读上层目录。
 - .NET Framework 的 `ProcessStartInfo.EnvironmentVariables` 在环境里同时存在 `NO_PROXY` 与 `no_proxy` 时会抛“已添加项”；不要用它注入 token，改为父进程 `Environment.SetEnvironmentVariable` 后立即 `Process.Start`，再在 `finally` 恢复。
 - 便携版把 `<root>/tools/ffmpeg/bin` 在启动时排到 `process.env.PATH` 最前（`prependBundledToolPath`），ffmpeg/ffprobe 的探测与子进程共用这一份 PATH；不要在业务模块里另写工具路径解析。
+- 打包最后必须把 `release/` 设为 High 完整性（`icacls <release> /setintegritylevel High /T`）。本仓库根目录在 DSH 沙箱下带 Low 标签，`release/` 会继承它，启动器会被 Windows 以低完整性启动，无法向高完整性 Explorer 注册 `NotifyIcon`——现象正是“启动器和服务端都在跑，但托盘里没有图标”，且 `NotifyIcon.Visible` 仍为 true。High 标签不会提权，普通环境下进程仍按父进程完整性启动；`setReleaseIntegrity()` 失败只告警，不要因此中断打包。
 - 冒烟测试：`release/LocalWebPlayer.exe --root <临时目录> --smoke-test` 走完整的隐藏启动 → 就绪 → 优雅退出（`--smoke-test` 仅用于构建验证，不写进用户文档）；`release/LocalWebPlayer.Server.exe --root <临时目录> --port 0 --no-open` 验证 API、静态资源与重复实例检测。不要占用用户正在用的 3001。
 
 
