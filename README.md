@@ -67,7 +67,7 @@
 ## 环境要求
 
 - Node.js ≥ 22.12（推荐 24；本地存储使用 `node:sqlite`，Node 22.5+ 可用，23.4+ 起无需实验标志）
-- npm（或 pnpm）
+- npm（项目只使用 npm，锁文件为 `package-lock.json`）
 - 现代浏览器：推荐 Chromium 系（Chrome / Edge）。目录选择与持久化目录访问依赖 File System Access API（`showDirectoryPicker`），并非所有浏览器都支持
 - 可选外部依赖：
   - ffmpeg / ffprobe：内嵌字幕提取、兼容性探测、服务端缩略图（媒体库需有服务端可读路径）
