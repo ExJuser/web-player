@@ -83,6 +83,18 @@ Windows 用户也可以直接双击根目录的 `start.cmd` 一键启动（自�
 
 默认地址 `http://127.0.0.1:3001`（端口在 `config/app.json` 的 `server.port` 配置）。
 
+### 打包为单文件可执行程序
+
+如果不想让目标机器装 Node，可以生成 Windows 单文件程序：
+
+```bash
+npm run package:exe
+```
+
+产物是 `release/LocalWebPlayer.exe`（约 90 MB，已内嵌前端与本地服务），双击即启动并自动打开浏览器，不再需要 `start.cmd` 或 npm。首次运行会在 exe 同目录创建 `config/app.json` 与 `.local-web-player-data/`；配置文件、`.env.local` 与升级方式见同目录的 `README.txt`。
+
+打包脚本只支持 Windows；它先走 `npm run build`，再以 Node SEA + postject 注入。默认监听 `0.0.0.0`，可用 `LocalWebPlayer.exe --local` 只允许本机访问。目标机器没有 ffmpeg 时，可把 `ffmpeg.exe` / `ffprobe.exe` 放到 exe 同目录的 `tools/ffmpeg/bin/`，启动时会自动加入 PATH。
+
 使用步骤：
 
 1. 打开应用，在首页添加媒体库：选择浏览器文件夹，或为已有媒体库配置本机路径（`localPath`）
@@ -97,6 +109,7 @@ Windows 用户也可以直接双击根目录的 `start.cmd` 一键启动（自�
 | `npm run dev` | 启动 Vite 开发服务器（绑定 127.0.0.1，端口见配置） |
 | `npm run build` | `tsc --noEmit` 类型检查 + Vite 生产构建到 `dist/` |
 | `npm run preview` | 本地预览生产构建（本地 API 同样可用） |
+| `npm run package:exe` | 打包 Windows 单文件 `release/LocalWebPlayer.exe`（`--skip-build` 可复用现有 `dist/`） |
 | `npm test` | 运行 `node --test` 单元测试 |
 | `npm run benchmark:large-library` | 大媒体库性能基准 |
 
@@ -152,11 +165,13 @@ DEEPSEEK_MODEL=deepseek-chat
   - `compatible-media/`：兼容 MP4 产物
 - 不会向所选媒体文件夹写入进度 / 收藏 / 偏好 / 缩略图
 - 最近使用的文件夹句柄存于浏览器 IndexedDB（浏览器不提供可序列化的文件系统句柄格式）
-- 应用必须通过 `npm run dev` / `npm run preview` 启动，本地项目数据 API 才能写入 `.local-web-player-data/`；直接打开构建后的 HTML 无法持久化数据
+- 应用必须通过 `npm run dev` / `npm run preview` / `npm run package:exe` 产出的程序启动，本地项目数据 API 才能写入 `.local-web-player-data/`；直接打开构建后的 HTML 无法持久化数据
 
 ## 本地 API（server/）
 
 本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、媒体处理任务（高能识别）、内嵌字幕、AI 摘要 / 问答 / 回顾、缓存状态与清理、缩略图服务等。
+
+打包后的 exe 使用同一份 `playerDataApiPlugin`，由 `server/standaloneServer.mjs` 挂到原生 http server 上；静态页面从 SEA 内嵌资源读取，开发时的 `dist/` 与打包后的资源语义一致。
 
 ## 目录结构
 
@@ -167,9 +182,12 @@ DEEPSEEK_MODEL=deepseek-chat
 |   +-- app.example.json      # 配置示例
 +-- scripts/
 |   +-- dev-server.mjs        # Vite 包装：按配置绑定 127.0.0.1:port
+|   +-- package-exe.mjs       # 打包单文件 exe（构建 + esbuild CJS + SEA 注入）
 |   +-- performance-baseline.mjs / large-library-fixtures.mjs   # 大媒体库基准
 +-- server/                   # 本地 Node 服务端（.mjs，Vite 插件形式）
 |   +-- playerDataApiPlugin.mjs   # /api/* 本地 API 插件
+|   +-- standaloneServer.mjs      # 打包后的独立 http 服务（API + 静态资源）
+|   +-- staticSite.mjs / seaRuntime.mjs / portGuard.mjs
 |   +-- sqliteStorage.mjs         # SQLite 存储（node:sqlite）
 |   +-- mediaRoots.mjs            # 媒体库 / 看图扫描、NFO 解析
 |   +-- mediaCompatibility.mjs    # ffprobe 探测、兼容 MP4 remux
@@ -203,6 +221,7 @@ npm test
 - 某些媒体格式可能取决于浏览器内置编解码器；无法直接播放时可用兼容 MP4 生成（仅限可安全 remux 的文件）
 - 大文件夹扫描与缩略图生成可能较慢；扫描结果与缩略图均有缓存
 - `node:sqlite` 需要较新 Node 版本；AI 功能需要配置对应密钥
+- 打包出的 exe 未做代码签名，Windows SmartScreen 可能提示“未知发布者”；这是直接用 `node.exe` 注入 SEA blob 的预期表现
 
 ## License
 

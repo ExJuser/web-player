@@ -2,7 +2,21 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const defaultCwd = resolve(fileURLToPath(new URL("..", import.meta.url)));
+// 默认 cwd 必须是项目根：ffmpeg 的相对输出路径、日志与临时目录都挂在这里。
+// SEA 打包后没有 import.meta.url，独立入口会在启动时用 setProcessDefaultCwd 显式指定；
+// dev/测试仍回退到模块所在目录的上一级（server/ → 项目根）。
+let defaultCwdOverride = null;
+
+export function setProcessDefaultCwd(dir) {
+  defaultCwdOverride = resolve(dir);
+}
+
+function resolveDefaultCwd() {
+  if (defaultCwdOverride) return defaultCwdOverride;
+  const fromEnv = process.env.LOCAL_WEB_PLAYER_PROJECT_ROOT?.trim();
+  if (fromEnv) return resolve(fromEnv);
+  return resolve(fileURLToPath(new URL("..", import.meta.url)));
+}
 
 /**
  * 正在跑的子进程登记表。
@@ -94,7 +108,7 @@ export function runProcess(command, args, options = {}) {
     let settled = false;
     let terminating = false;
     const child = spawn(command, args, {
-      cwd: options.cwd ?? defaultCwd,
+      cwd: options.cwd ?? resolveDefaultCwd(),
       windowsHide: true,
       shell: false,
     });

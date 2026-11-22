@@ -9,6 +9,7 @@
     "check:styles": "node scripts/check-style-contract.mjs",
     "build": "node scripts/build.mjs",
     "preview": "node scripts/dev-server.mjs preview",
+    "package:exe": "node scripts/package-exe.mjs",
     "benchmark:large-library": "node scripts/performance-baseline.mjs"
   },
   "dependencies": {
@@ -25,6 +26,7 @@
   "devDependencies": {
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
-    "esbuild": "^0.27.7"
+    "esbuild": "^0.27.7",
+    "postject": "^1.0.0-alpha.6"
   }
 }
