@@ -83,17 +83,23 @@ Windows 用户也可以直接双击根目录的 `start.cmd` 一键启动（自�
 
 默认地址 `http://127.0.0.1:3001`（端口在 `config/app.json` 的 `server.port` 配置）。
 
-### 打包为单文件可执行程序
+### 打包为便携版目录（托盘程序）
 
-如果不想让目标机器装 Node，可以生成 Windows 单文件程序：
+如果不想让目标机器装 Node，可以生成 Windows 便携版：
 
 ```bash
 npm run package:exe
 ```
 
-产物是 `release/LocalWebPlayer.exe`（约 90 MB，已内嵌前端与本地服务），双击即启动并自动打开浏览器，不再需要 `start.cmd` 或 npm。首次运行会在 exe 同目录创建 `config/app.json` 与 `.local-web-player-data/`；配置文件、`.env.local` 与升级方式见同目录的 `README.txt`。
+产物是 `release/` 目录，而不是单个文件：
 
-打包脚本只支持 Windows；它先走 `npm run build`，再以 Node SEA + postject 注入。默认监听 `0.0.0.0`，可用 `LocalWebPlayer.exe --local` 只允许本机访问。目标机器没有 ffmpeg 时，可把 `ffmpeg.exe` / `ffprobe.exe` 放到 exe 同目录的 `tools/ffmpeg/bin/`，启动时会自动加入 PATH。
+- `LocalWebPlayer.exe`：托盘启动器（约 20 KB，WinForms），双击后常驻托盘
+- `LocalWebPlayer.Server.exe`：内嵌前端与本地服务的 SEA 程序（约 90 MB），由启动器隐藏启动
+- `config/app.json`、`.env.local.example`、`README.txt`
+
+关闭浏览器窗口不会停止服务；请使用托盘菜单的“打开 Web UI / 打开数据目录 / 打开设置文件 / 打开日志目录 / 重启服务器 / 退出 Local Web Player”。首次运行会在启动器同目录创建 `config/app.json` 与 `.local-web-player-data/`。
+
+打包脚本只支持 Windows；它先走 `npm run build`，再把服务端打成 SEA，最后用系统自带的 `csc.exe` 编译托盘启动器。默认监听 `0.0.0.0`，可用 `LocalWebPlayer.exe --local` 只允许本机访问。目标机器需要 Windows 自带的 .NET Framework 4.x（Windows 10/11 默认包含）来运行托盘启动器；服务端本身是 Node SEA，不需要安装 Node。目标机器没有 ffmpeg 时，可把 `ffmpeg.exe` / `ffprobe.exe` 放到启动器同目录的 `tools/ffmpeg/bin/`，启动时会自动加入 PATH。
 
 使用步骤：
 
@@ -109,7 +115,7 @@ npm run package:exe
 | `npm run dev` | 启动 Vite 开发服务器（绑定 127.0.0.1，端口见配置） |
 | `npm run build` | `tsc --noEmit` 类型检查 + Vite 生产构建到 `dist/` |
 | `npm run preview` | 本地预览生产构建（本地 API 同样可用） |
-| `npm run package:exe` | 打包 Windows 单文件 `release/LocalWebPlayer.exe`（`--skip-build` 可复用现有 `dist/`） |
+| `npm run package:exe` | 打包 Windows 便携版到 `release/`（托盘启动器 + SEA 服务端；`--skip-build` 可复用现有 `dist/`） |
 | `npm test` | 运行 `node --test` 单元测试 |
 | `npm run benchmark:large-library` | 大媒体库性能基准 |
 
@@ -171,7 +177,7 @@ DEEPSEEK_MODEL=deepseek-chat
 
 本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、媒体处理任务（高能识别）、内嵌字幕、AI 摘要 / 问答 / 回顾、缓存状态与清理、缩略图服务等。
 
-打包后的 exe 使用同一份 `playerDataApiPlugin`，由 `server/standaloneServer.mjs` 挂到原生 http server 上；静态页面从 SEA 内嵌资源读取，开发时的 `dist/` 与打包后的资源语义一致。
+打包后的便携版使用同一份 `playerDataApiPlugin`，由 `server/standaloneServer.mjs` 挂到原生 http server 上；静态页面从 SEA 内嵌资源读取，开发时的 `dist/` 与打包后的资源语义一致。托盘启动器只负责隐藏启动服务端、轮询就绪与转发退出，不复制任何 API 逻辑。
 
 ## 目录结构
 
@@ -180,13 +186,17 @@ DEEPSEEK_MODEL=deepseek-chat
 +-- config/
 |   +-- app.json              # 端口与媒体根配置（git 忽略，个人数据）
 |   +-- app.example.json      # 配置示例
++-- launcher/
+|   +-- LocalWebPlayerLauncher.cs  # WinForms 托盘启动器（隐藏启动服务端、菜单、优雅退出）
+|   +-- app.ico                    # 启动器与托盘图标
 +-- scripts/
 |   +-- dev-server.mjs        # Vite 包装：按配置绑定 127.0.0.1:port
-|   +-- package-exe.mjs       # 打包单文件 exe（构建 + esbuild CJS + SEA 注入）
+|   +-- package-exe.mjs       # 打包便携版（构建 + esbuild CJS + SEA 注入 + csc 编译托盘壳）
 |   +-- performance-baseline.mjs / large-library-fixtures.mjs   # 大媒体库基准
 +-- server/                   # 本地 Node 服务端（.mjs，Vite 插件形式）
 |   +-- playerDataApiPlugin.mjs   # /api/* 本地 API 插件
-|   +-- standaloneServer.mjs      # 打包后的独立 http 服务（API + 静态资源）
+|   +-- standaloneServer.mjs      # 便携版 http 服务（API + 静态资源 + 托盘控制接口）
+|   +-- standaloneMain.mjs        # SEA 入口（CJS 打包，不能有顶层 await）
 |   +-- staticSite.mjs / seaRuntime.mjs / portGuard.mjs
 |   +-- sqliteStorage.mjs         # SQLite 存储（node:sqlite）
 |   +-- mediaRoots.mjs            # 媒体库 / 看图扫描、NFO 解析
@@ -221,7 +231,7 @@ npm test
 - 某些媒体格式可能取决于浏览器内置编解码器；无法直接播放时可用兼容 MP4 生成（仅限可安全 remux 的文件）
 - 大文件夹扫描与缩略图生成可能较慢；扫描结果与缩略图均有缓存
 - `node:sqlite` 需要较新 Node 版本；AI 功能需要配置对应密钥
-- 打包出的 exe 未做代码签名，Windows SmartScreen 可能提示“未知发布者”；这是直接用 `node.exe` 注入 SEA blob 的预期表现
+- 托盘启动器与服务端 exe 均未做代码签名，Windows SmartScreen 可能提示“未知发布者”；这是直接用 `node.exe` 注入 SEA blob 的预期表现
 
 ## License
 

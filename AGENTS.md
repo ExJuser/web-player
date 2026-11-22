@@ -28,12 +28,15 @@
 
 ## 打包为可执行程序
 
-- `npm run package:exe` 必须走 `scripts/package-exe.mjs`：先跑 `scripts/build.mjs`，再把 `server/standaloneMain.mjs` 用 esbuild 打成 CJS，收集 `dist/**` 与 `assets/shaders/**` 作为 SEA assets，用 postject 注入到 `node.exe` 的副本，产物是 `release/LocalWebPlayer.exe`。`release/` 已被 git 忽略，不要提交二进制。
+- `npm run package:exe` 必须走 `scripts/package-exe.mjs`：先跑 `scripts/build.mjs`，把 `server/standaloneMain.mjs` 用 esbuild 打成 CJS，收集 `dist/**` 与 `assets/shaders/**` 作为 SEA assets，用 postject 注入到 `node.exe` 的副本，产物是 `release/LocalWebPlayer.Server.exe`；再用系统 `csc.exe` 把 `launcher/LocalWebPlayerLauncher.cs` 编译成 `release/LocalWebPlayer.exe` 托盘启动器。`release/` 已被 git 忽略，不要提交二进制。
+- 便携版是**目录**不是单文件：`LocalWebPlayer.exe`（WinForms 托盘壳，GUI 子系统）+ `LocalWebPlayer.Server.exe`（SEA 服务端，Console 子系统）+ `config/`。不要试图只改 PE 子系统来去掉控制台：那样没有托盘、退出入口和错误提示，启动失败只能去任务管理器。
 - **SEA 入口只支持 CJS**：`server/standaloneMain.mjs` 及其依赖图里不能出现顶层 `await`；也不要新加 `import.meta.url`/`import.meta.dirname` 依赖，CJS 打包后它是空的（`server/processRunner.mjs` 已改成 `setProcessDefaultCwd()` / `LOCAL_WEB_PLAYER_PROJECT_ROOT` 兜底，构建脚本另有 define+banner 防御）。需要项目根就显式从 `runStandalone` 传下去。
 - 静态资源口径只有一份在 `server/staticSite.mjs`（磁盘与 SEA 内嵌共用）：`assets/` 长缓存、其余 `no-cache`、ETag/304、目录穿越拒绝、只接受 GET/HEAD。打包后 dist 从 SEA 资源表按需读进内存，不复制到 `.local-web-player-data/`；着色器仍解压到 `<root>/assets/shaders`，因为 `server/casting/castEnhancementShaders.mjs` 按这个路径硬读，解压标记 `.local-web-player-data/runtime-shaders.json` 按 buildId 失效。
 - 独立服务与 dev server 必须挂同一份 `playerDataApiPlugin`（`server/standaloneServer.mjs` 只提供 `{ middlewares.use, httpServer }` 假 server），不要为 exe 另写一套 API；关停时走插件自己的 `httpServer.once("close")` 收尾（任务所有权、ffmpeg 子进程、投屏），不要直接 `process.exit`。
+- 托盘启动器只负责隐藏启动服务端（`UseShellExecute=false` + `CreateNoWindow=true`）、轮询 `/api/local-config`、托盘菜单和转发退出，不要在启动器里复制 API、扫描或清理逻辑。服务端优雅退出接口是 `POST /api/standalone/shutdown`，只接受回环地址和 `X-Standalone-Token`；token 由启动器随机生成、经 `LOCAL_WEB_PLAYER_CONTROL_TOKEN` 传给子进程，服务端读完后必须从自己的 env 删除（避免 ffmpeg 子进程继承），再走同一条 `close + 300ms` 收尾。
+- .NET Framework 的 `ProcessStartInfo.EnvironmentVariables` 在环境里同时存在 `NO_PROXY` 与 `no_proxy` 时会抛“已添加项”；不要用它注入 token，改为父进程 `Environment.SetEnvironmentVariable` 后立即 `Process.Start`，再在 `finally` 恢复。
 - 便携版把 `<root>/tools/ffmpeg/bin` 在启动时排到 `process.env.PATH` 最前（`prependBundledToolPath`），ffmpeg/ffprobe 的探测与子进程共用这一份 PATH；不要在业务模块里另写工具路径解析。
-- 打包冒烟测试用 `release/LocalWebPlayer.exe --root <临时目录> --port 0 --no-open`，从输出里取实际端口再验 `/`、`/assets/*`、`/api/local-config`、重复实例检测；不要占用用户正在用的 3001。
+- 冒烟测试：`release/LocalWebPlayer.exe --root <临时目录> --smoke-test` 走完整的隐藏启动 → 就绪 → 优雅退出（`--smoke-test` 仅用于构建验证，不写进用户文档）；`release/LocalWebPlayer.Server.exe --root <临时目录> --port 0 --no-open` 验证 API、静态资源与重复实例检测。不要占用用户正在用的 3001。
 
 
 ## UI 与浏览器交互

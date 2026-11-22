@@ -1,10 +1,11 @@
-// 把 Web Player 打成单个 Windows 可执行文件（Node SEA）。
+// 把 Web Player 打成 Windows 便携目录：托盘启动器 + SEA 服务端。
 //
 // 流程：
 //   1. `scripts/build.mjs` 产出 dist（必须走它，原因见 AGENTS.md 的 esbuild 临时目录问题）
 //   2. esbuild 把独立服务器入口打成 CJS（SEA 入口只支持 CJS，不支持 ESM/top-level await）
 //   3. 把 dist 与 assets/shaders 作为 SEA assets 写进 blob
-//   4. 复制当前 node.exe 并用 postject 注入 blob → release/LocalWebPlayer.exe
+//   4. 复制当前 node.exe 并用 postject 注入 blob → release/LocalWebPlayer.Server.exe
+//   5. 用系统自带 csc.exe 编译 WinForms 托盘启动器 → release/LocalWebPlayer.exe
 //
 // 用法：`npm run package:exe`（加 `--skip-build` 可复用现有 dist 迭代）
 import { spawn } from "node:child_process";
@@ -20,6 +21,9 @@ const packageRoot = path.join(projectRoot, ".local-web-player-data", "package");
 const releaseRoot = path.join(projectRoot, "release");
 const distRoot = path.join(projectRoot, "dist");
 const shaderRoot = path.join(projectRoot, "assets", "shaders");
+const launcherRoot = path.join(projectRoot, "launcher");
+const launcherSource = path.join(launcherRoot, "LocalWebPlayerLauncher.cs");
+const launcherIcon = path.join(launcherRoot, "app.ico");
 const seaFuse = "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2";
 
 function run(command, args, options = {}) {
@@ -86,29 +90,56 @@ async function writeIfMissing(filePath, content) {
 const releaseReadme = `Local Web Player 便携版
 ======================
 
-双击 LocalWebPlayer.exe 启动，启动后会自动打开浏览器。
+双击 LocalWebPlayer.exe 启动（托盘程序），启动后会自动打开浏览器。
+关闭浏览器窗口不会停止服务；请使用托盘菜单的“退出 Local Web Player”。
 
-- 默认监听 0.0.0.0:3001，局域网内其他设备可访问；只想本机访问可运行：
-    LocalWebPlayer.exe --local
-- 配置文件：config\\app.json（端口、媒体库、投屏、并发数等）
-- 数据目录：.local-web-player-data\\（影片进度、标签、缩略图、sqlite 数据库）
-- 可选环境变量：.env.local（例如 DEEPSEEK_API_KEY，可从 .env.local.example 复制）
-- 需要 ffmpeg / ffprobe 在 PATH 中，或在 exe 同目录的 tools\\ffmpeg\\bin 下；
-  没有 ffmpeg 时浏览与播放仍可用，缩略图、探测、转封装等后台能力会报缺少工具。
+目录内容：
+  LocalWebPlayer.exe         托盘启动器
+  LocalWebPlayer.Server.exe  服务端（调试时可直接运行，会显示控制台日志）
+  config\\app.json            端口、媒体库、投屏、并发数等配置
+  .local-web-player-data\\    影片进度、标签、缩略图、sqlite 数据库
+  logs\\                      启动器与服务端日志
+  tools\\ffmpeg\\bin\\         可选的便携版 ffmpeg / ffprobe
 
-命令行参数：
-  --port <端口>   覆盖 config\\app.json 的 server.port
-  --host <地址>   监听地址，默认 0.0.0.0
-  --local         只允许本机访问（--host 127.0.0.1）
-  --root <目录>   配置与数据目录，默认 exe 所在目录
-  --no-open       启动后不自动打开浏览器
-  --help          显示帮助
+托盘菜单：
+  打开 Web UI / 打开数据目录 / 打开设置文件 / 打开日志目录 / 重启服务器 / 退出
+
+启动选项（传给 LocalWebPlayer.exe）：
+  --local         只允许本机访问（默认监听 0.0.0.0，局域网可访问）
+  --root <目录>   配置与数据目录，默认启动器所在目录
+  --no-browser    启动后不自动打开浏览器（调试用）
+
+调试服务端（会显示控制台）：
+  LocalWebPlayer.Server.exe --port 3010 --local
 
 说明：
-- 这是未签名的自包含程序，Windows 可能提示“未知发布者”；SHA-256 校验值见构建输出。
-- 程序关闭窗口即停止服务；媒体处理任务会被记为中断，下次启动可继续/重试。
-- 升级时直接替换 exe 即可，config\\ 与 .local-web-player-data\\ 不要删除。
+- 默认监听 0.0.0.0:3001；端口、媒体库等在 config\\app.json 里改。
+- 可选环境变量：.env.local（例如 DEEPSEEK_API_KEY，可从 .env.local.example 复制）。
+- 托盘启动器需要 Windows 自带的 .NET Framework 4.x（Windows 10/11 默认包含）；
+  服务端是 Node SEA，不需要安装 Node。
+- 需要 ffmpeg / ffprobe 在 PATH 中，或放在本目录的 tools\\ffmpeg\\bin 下；
+  没有 ffmpeg 时浏览与播放仍可用，缩略图、探测、转封装等后台能力会报缺少工具。
+- 这是未签名的程序，Windows 可能提示“未知发布者”；SHA-256 校验值见构建输出。
+- 升级时替换 LocalWebPlayer.exe 与 LocalWebPlayer.Server.exe，config\\ 与
+  .local-web-player-data\\ 不要删除。
+- 正常退出会先请求服务端收尾（中断媒体任务、关闭投屏、结束 ffmpeg）；直接结束
+  启动器进程时，启动器会强制结束服务端进程树。
 `;
+
+function toAssemblyVersion(version) {
+  const parts = String(version)
+    .split(/[.+-]/)
+    .map((part) => part.replace(/\D/g, ""))
+    .filter(Boolean)
+    .slice(0, 3);
+  while (parts.length < 3) parts.push("0");
+  return `${parts.join(".")}.0`;
+}
+
+function findCsc() {
+  const windowsDir = process.env.SystemRoot ?? process.env.WINDIR ?? "C:\\Windows";
+  return path.join(windowsDir, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
+}
 
 const envExample = `# 复制为 .env.local 后填写；不要把真实密钥提交到仓库。
 DEEPSEEK_API_KEY=
@@ -119,7 +150,17 @@ async function main() {
   const skipBuild = process.argv.includes("--skip-build");
 
   if (process.platform !== "win32") {
-    throw new Error("当前打包脚本只支持 Windows（SEA 注入 + node.exe 复制）。");
+    throw new Error("当前打包脚本只支持 Windows（SEA 注入 + node.exe 复制 + csc）。");
+  }
+
+  const packageJson = JSON.parse(await readFile(path.join(projectRoot, "package.json"), "utf8"));
+  const cscPath = findCsc();
+  for (const requiredPath of [cscPath, launcherSource, launcherIcon]) {
+    try {
+      await stat(requiredPath);
+    } catch {
+      throw new Error(`缺少托盘启动器构建文件：${requiredPath}`);
+    }
   }
 
   if (!skipBuild) {
@@ -205,16 +246,53 @@ async function main() {
   await runNode(["--experimental-sea-config", seaConfigPath]);
 
   await mkdir(releaseRoot, { recursive: true });
-  const executablePath = path.join(releaseRoot, "LocalWebPlayer.exe");
-  await rm(executablePath, { force: true });
-  await copyFile(process.execPath, executablePath);
+  const serverExecutablePath = path.join(releaseRoot, "LocalWebPlayer.Server.exe");
+  const launcherExecutablePath = path.join(releaseRoot, "LocalWebPlayer.exe");
+  await rm(serverExecutablePath, { force: true });
+  await rm(launcherExecutablePath, { force: true });
+  await copyFile(process.execPath, serverExecutablePath);
 
   console.log("[package] 注入 SEA blob…");
   const { inject } = await import("postject");
-  await inject(executablePath, "NODE_SEA_BLOB", await readFile(blobPath), {
+  await inject(serverExecutablePath, "NODE_SEA_BLOB", await readFile(blobPath), {
     sentinelFuse: seaFuse,
     machoSegmentName: "NODE_SEA",
   });
+
+  const assemblyVersion = toAssemblyVersion(packageJson.version);
+  const launcherInfoPath = path.join(packageRoot, "LauncherBuildInfo.cs");
+  await writeFile(
+    launcherInfoPath,
+    `using System.Reflection;
+
+[assembly: AssemblyVersion("${assemblyVersion}")]
+[assembly: AssemblyFileVersion("${assemblyVersion}")]
+[assembly: AssemblyProduct("Local Web Player")]
+
+namespace LocalWebPlayer.Launcher
+{
+    internal static class LauncherBuildInfo
+    {
+        internal const string Version = "${packageJson.version}";
+    }
+}
+`,
+    "utf8",
+  );
+
+  console.log("[package] 编译托盘启动器…");
+  await run(cscPath, [
+    "/nologo",
+    "/target:winexe",
+    "/codepage:65001",
+    "/optimize+",
+    `/out:${launcherExecutablePath}`,
+    `/win32icon:${launcherIcon}`,
+    "/reference:System.Windows.Forms.dll",
+    "/reference:System.Drawing.dll",
+    launcherSource,
+    launcherInfoPath,
+  ]);
 
   await writeIfMissing(path.join(releaseRoot, "config", "app.json"), `${JSON.stringify({
     server: { port: 3001 },
@@ -222,18 +300,22 @@ async function main() {
     media: { roots: [] },
     photoAlbums: { roots: [] },
   }, null, 2)}\n`);
-  await writeIfMissing(path.join(releaseRoot, "README.txt"), releaseReadme);
+  // README 随版本更新，必须覆盖；config 与 .env.local.example 只在缺失时创建。
+  await writeFile(path.join(releaseRoot, "README.txt"), releaseReadme, "utf8");
   await writeIfMissing(path.join(releaseRoot, ".env.local.example"), envExample);
 
-  const executableStat = await stat(executablePath);
-  const digest = createHash("sha256").update(await readFile(executablePath)).digest("hex");
+  const launcherStat = await stat(launcherExecutablePath);
+  const serverStat = await stat(serverExecutablePath);
+  const launcherDigest = createHash("sha256").update(await readFile(launcherExecutablePath)).digest("hex");
+  const serverDigest = createHash("sha256").update(await readFile(serverExecutablePath)).digest("hex");
   console.log("");
   console.log("[package] 完成：");
-  console.log(`  文件: ${executablePath}`);
-  console.log(`  大小: ${(executableStat.size / 1024 / 1024).toFixed(1)} MB`);
-  console.log(`  SHA-256: ${digest}`);
+  console.log(`  启动器: ${launcherExecutablePath}`);
+  console.log(`           ${(launcherStat.size / 1024).toFixed(1)} KB  SHA-256: ${launcherDigest}`);
+  console.log(`  服务端: ${serverExecutablePath}`);
+  console.log(`           ${(serverStat.size / 1024 / 1024).toFixed(1)} MB  SHA-256: ${serverDigest}`);
   console.log("");
-  console.log("  直接双击 LocalWebPlayer.exe 即可；首次运行会在同目录创建 .local-web-player-data/。");
+  console.log("  双击 LocalWebPlayer.exe 启动托盘程序；首次运行会在同目录创建 .local-web-player-data/。");
 }
 
 main().catch((error) => {

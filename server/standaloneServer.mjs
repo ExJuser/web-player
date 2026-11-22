@@ -4,6 +4,7 @@
 // 这样 exe 里的东西和 dev server 完全同源：API、缩略图、投屏、ffmpeg 任务都走同一份
 // `server/**` 代码，差别只有"静态文件从 dist 目录还是从 SEA 资源表读"。
 import { spawn } from "node:child_process";
+import { timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import http from "node:http";
 import { networkInterfaces } from "node:os";
@@ -19,10 +20,11 @@ import { setProcessDefaultCwd } from "./processRunner.mjs";
 import { createDiskStaticSite, createStaticRequestHandler } from "./staticSite.mjs";
 
 const defaultPort = 3001;
-const usage = `Local Web Player 便携版
+const usage = `Local Web Player 便携版服务端
 
-用法: LocalWebPlayer.exe [选项]
+用法: LocalWebPlayer.Server.exe [选项]
 
+  托盘版请双击 LocalWebPlayer.exe；直接运行本文件会显示控制台日志。
   --port <端口>   覆盖 config/app.json 里的 server.port（例如 3010）
   --host <地址>   监听地址，默认 0.0.0.0（局域网可访问）
   --local         只允许本机访问，等同 --host 127.0.0.1
@@ -198,6 +200,70 @@ function sendServerError(response, error) {
   console.error(`[standalone] 请求处理失败：${error instanceof Error ? error.stack ?? error.message : String(error)}`);
 }
 
+function isLoopbackAddress(address) {
+  if (typeof address !== "string") return false;
+  const normalized = address.startsWith("::ffff:") ? address.slice("::ffff:".length) : address;
+  return normalized === "127.0.0.1" || normalized === "::1";
+}
+
+function tokensMatch(expected, actual) {
+  if (typeof actual !== "string" || actual.length !== expected.length) return false;
+  return timingSafeEqual(Buffer.from(expected, "utf8"), Buffer.from(actual, "utf8"));
+}
+
+function sendPlainResponse(response, status, text, headers = {}) {
+  const body = Buffer.from(text, "utf8");
+  response.writeHead(status, {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Content-Length": body.length,
+    "Cache-Control": "no-store",
+    ...headers,
+  });
+  response.end(body);
+}
+
+/**
+ * 只允许托盘启动器通过回环地址 + 随机 token 请求优雅关闭。
+ * 服务端默认监听 0.0.0.0，所以不能只凭端口判断调用方。
+ */
+function handleControlRequest({ request, response, controlToken, controlRequested, onShutdown }) {
+  const pathname = (request.url ?? "/").split("?")[0];
+  if (pathname !== "/api/standalone/shutdown") return false;
+
+  if (!controlToken) {
+    sendPlainResponse(response, 404, "Not Found");
+    return true;
+  }
+  if (request.method !== "POST") {
+    sendPlainResponse(response, 405, "Method Not Allowed", { Allow: "POST" });
+    return true;
+  }
+  const token = request.headers["x-standalone-token"];
+  if (!isLoopbackAddress(request.socket.remoteAddress) || !tokensMatch(controlToken, token)) {
+    sendPlainResponse(response, 403, "Forbidden");
+    return true;
+  }
+  if (controlRequested.value) {
+    sendPlainResponse(response, 409, "Shutdown already requested");
+    return true;
+  }
+
+  controlRequested.value = true;
+  response.writeHead(204, { "Cache-Control": "no-store" });
+  response.end(() => {
+    if (typeof onShutdown !== "function") return;
+    try {
+      void Promise.resolve(onShutdown()).catch((error) => {
+        console.error(`[standalone] 控制关闭失败：${error instanceof Error ? error.message : String(error)}`);
+      });
+    } catch (error) {
+      console.error(`[standalone] 控制关闭失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
+  return true;
+}
+
+
 /**
  * 启动独立服务器。返回的 close() 会触发 API 插件挂在 httpServer "close" 上的收尾逻辑
  * （任务所有权、ffmpeg 子进程、投屏会话等），不要绕过它直接 process.exit。
@@ -209,8 +275,11 @@ export async function startStandaloneServer({
   port = defaultPort,
   env = process.env,
   apiPluginFactory = playerDataApiPlugin,
+  controlToken = "",
+  onShutdown = null,
 }) {
   let apiMiddleware = null;
+  const controlRequested = { value: false };
   const server = http.createServer();
 
   const apiPlugin = apiPluginFactory({ projectRoot, env });
@@ -225,6 +294,17 @@ export async function startStandaloneServer({
 
   const handleStatic = createStaticRequestHandler(staticSite);
   const handleRequest = (request, response) => {
+    if (
+      handleControlRequest({
+        request,
+        response,
+        controlToken,
+        controlRequested,
+        onShutdown,
+      })
+    ) {
+      return;
+    }
     const next = () => {
       void handleStatic(request, response).catch((error) => sendServerError(response, error));
     };
@@ -285,12 +365,12 @@ function formatStartupMessage({ projectRoot, host, port }) {
   return `${lines.join("\n")}\n`;
 }
 
-function installShutdownHandlers(instance) {
+function createShutdown(instance) {
   let closing = false;
-  const shutdown = (signal) => {
+  return (reason) => {
     if (closing) return;
     closing = true;
-    console.log(`\n[standalone] 收到 ${signal}，正在停止…`);
+    console.log(`\n[standalone] 收到 ${reason}，正在停止…`);
     const forceExit = setTimeout(() => process.exit(1), 5000);
     forceExit.unref();
     void instance
@@ -303,9 +383,14 @@ function installShutdownHandlers(instance) {
         process.exit(0);
       });
   };
+}
+
+function installShutdownHandlers(instance) {
+  const shutdown = createShutdown(instance);
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
   if (process.platform === "win32") process.on("SIGBREAK", () => shutdown("SIGBREAK"));
+  return shutdown;
 }
 
 export async function runStandalone(argv = process.argv.slice(2), options = {}) {
@@ -347,6 +432,9 @@ export async function runStandalone(argv = process.argv.slice(2), options = {}) 
   }
 
   const env = loadStandaloneEnv(projectRoot, { warn: console.warn });
+  const controlToken = env.LOCAL_WEB_PLAYER_CONTROL_TOKEN?.trim() ?? "";
+  // 托盘启动器用这个 token 请求优雅关闭；不要让它继续传给 ffmpeg 等子进程。
+  if (controlToken) delete env.LOCAL_WEB_PLAYER_CONTROL_TOKEN;
   const host = parsed.host ?? env.LOCAL_WEB_PLAYER_HOST ?? "0.0.0.0";
   // API 插件与 ffmpeg 子进程都以项目根为 cwd；SEA 里没有 import.meta.url 可推导。
   setProcessDefaultCwd(projectRoot);
@@ -383,8 +471,22 @@ export async function runStandalone(argv = process.argv.slice(2), options = {}) 
   }
 
   let instance;
+  let shutdown = null;
+  let controlShutdownPending = false;
+  const requestControlShutdown = () => {
+    if (shutdown) shutdown("tray control");
+    else controlShutdownPending = true;
+  };
   try {
-    instance = await startStandaloneServer({ projectRoot, staticSite, host, port, env });
+    instance = await startStandaloneServer({
+      projectRoot,
+      staticSite,
+      host,
+      port,
+      env,
+      controlToken,
+      onShutdown: requestControlShutdown,
+    });
   } catch (error) {
     if (error?.code === "EADDRINUSE") {
       console.error(formatPortConflictMessage({ port, httpStatus: 0, isThisProject: false }));
@@ -402,6 +504,7 @@ export async function runStandalone(argv = process.argv.slice(2), options = {}) 
       }
     }, 300).unref();
   }
-  installShutdownHandlers(instance);
+  shutdown = installShutdownHandlers(instance);
+  if (controlShutdownPending) shutdown("tray control");
   return instance;
 }

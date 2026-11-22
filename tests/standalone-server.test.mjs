@@ -263,3 +263,50 @@ test("prependBundledToolPath 把便携 ffmpeg 目录排到 PATH 最前且不重�
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("托盘控制接口只接受回环地址与正确 token，且只能触发一次", async (t) => {
+  const root = await makeTempDir("lwp-control-");
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let shutdownCalls = 0;
+  const instance = await startStandaloneServer({
+    projectRoot: root,
+    staticSite: createDiskStaticSite(root),
+    host: "127.0.0.1",
+    port: 0,
+    apiPluginFactory: () => ({
+      configureServer({ middlewares }) {
+        middlewares.use((request, response, next) => next());
+      },
+    }),
+    controlToken: "test-control-token",
+    onShutdown: () => {
+      shutdownCalls += 1;
+    },
+  });
+  t.after(() => instance.close());
+
+  const endpoint = `${instance.origin}/api/standalone/shutdown`;
+  assert.equal((await fetch(endpoint, { method: "POST" })).status, 403);
+  assert.equal(
+    (await fetch(endpoint, { method: "GET", headers: { "x-standalone-token": "test-control-token" } })).status,
+    405,
+  );
+  assert.equal(
+    (await fetch(endpoint, { method: "POST", headers: { "x-standalone-token": "wrong" } })).status,
+    403,
+  );
+
+  const accepted = await fetch(endpoint, {
+    method: "POST",
+    headers: { "x-standalone-token": "test-control-token" },
+  });
+  assert.equal(accepted.status, 204);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(shutdownCalls, 1);
+
+  const repeated = await fetch(endpoint, {
+    method: "POST",
+    headers: { "x-standalone-token": "test-control-token" },
+  });
+  assert.equal(repeated.status, 409);
+});
