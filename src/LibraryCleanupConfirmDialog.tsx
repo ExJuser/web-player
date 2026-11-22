@@ -99,7 +99,7 @@ export function LibraryCleanupConfirmDialog({
           ) : null}
           {summary.blockedCount > 0 ? (
             <p className="library-cleanup-confirm-note">
-              另有 {formatCleanupCount(summary.blockedCount)} 个选中的文件不可删除（属于正在下载的任务或清单已过期），已自动排除。
+              另有 {formatCleanupCount(summary.blockedCount)} 个选中的文件不可删除（清单已过期或文件已变化），已自动排除。
             </p>
           ) : null}
         </>

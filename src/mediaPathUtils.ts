@@ -5,7 +5,7 @@ export type MediaPathVideo = {
   mediaRootId?: string;
 };
 
-// 口径搬到前后端共用的 videoAvidCore.mjs（迅雷下载监测在服务端也要按扩展名去尾巴），
+// 口径搬到前后端共用的 videoAvidCore.mjs（服务端判番号也要按扩展名去尾巴），
 // 这里继续导出同一个函数，避免出现第二份实现。
 export { baseNameWithoutExtension };
 

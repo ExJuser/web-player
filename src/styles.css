@@ -7058,26 +7058,6 @@ button {
   line-height: 1.4;
 }
 
-.media-download-library-match {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  padding: 6px 8px;
-  border-left: 2px solid var(--color-state-warning);
-  border-radius: var(--radius-compact);
-  background: color-mix(in srgb, var(--color-state-warning) 12%, transparent);
-  color: var(--color-state-warning);
-  font-size: 11px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.media-download-library-match svg {
-  flex: 0 0 auto;
-  margin-top: 2px;
-}
-
 .media-download-progress-track {
   width: 100%;
   height: 4px;
@@ -10544,7 +10524,6 @@ button {
 .media-root-edit-dialog,
 .high-energy-tag-dialog,
 .compatible-media-dialog,
-.thunder-link-dialog,
 .avid-check-dialog,
 .actor-copy-dialog {
   position: relative;
@@ -10561,12 +10540,6 @@ button {
 
 .compatible-media-dialog {
   width: min(560px, 100%);
-}
-
-.thunder-link-dialog {
-  width: min(600px, 100%);
-  max-height: calc(100dvh - 36px);
-  overflow-y: auto;
 }
 
 /* 演员表：最多接近 100 位，名单自己滚动；筛选框只在演员多到值得占一行时出现。 */
@@ -10792,170 +10765,6 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-.thunder-link-list-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  grid-column: 1 / -1;
-  color: #8e97a5;
-  font-size: 12px;
-}
-
-.thunder-link-list {
-  display: grid;
-  gap: 6px;
-  grid-column: 1 / -1;
-  max-height: min(320px, 42vh);
-  margin: 0;
-  padding: 0 2px 0 0;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.thunder-link-option {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  padding: 9px 11px;
-  border: 1px solid #303743;
-  border-radius: 6px;
-  background: #20252d;
-  cursor: pointer;
-}
-
-.thunder-link-option.is-selected {
-  border-color: rgba(0, 161, 214, 0.55);
-  background: rgba(0, 161, 214, 0.1);
-}
-
-.thunder-link-option input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: #00a1d6;
-}
-
-.thunder-link-option-copy {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.thunder-link-option-copy strong,
-.thunder-link-option-copy code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.thunder-link-option-copy strong {
-  color: #f5f7fb;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.thunder-link-option-copy code {
-  color: #8e97a5;
-  font-family: var(--font-data);
-  font-size: 11px;
-}
-
-.thunder-link-field {
-  display: grid;
-  gap: 8px;
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-
-.thunder-link-field > span {
-  color: #dce2ec;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.thunder-link-field textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 104px;
-  padding: 10px 11px;
-  border: 1px solid #46505e;
-  border-radius: 6px;
-  background: #101318;
-  color: #f2f5f8;
-  font-family: var(--font-data);
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  resize: vertical;
-}
-
-.thunder-link-hint {
-  grid-column: 1 / -1;
-  margin: -4px 0 0;
-  color: #8e97a5;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* 拉起迅雷前的查重命中：把库里那份摆出来，而不是只回一句"可能已经下载过"。 */
-.thunder-link-duplicate {
-  display: grid;
-  gap: 8px;
-  grid-column: 1 / -1;
-  padding: 12px 13px;
-  border: 1px solid rgba(245, 158, 11, 0.42);
-  border-radius: 6px;
-  background: rgba(245, 158, 11, 0.09);
-}
-
-.thunder-link-duplicate-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #ffca7a;
-  font-size: 13px;
-}
-
-.thunder-link-duplicate-head svg {
-  flex: none;
-}
-
-.thunder-link-duplicate ul {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.thunder-link-duplicate li {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.thunder-link-duplicate-name {
-  color: #ffe3b0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.thunder-link-duplicate-detail,
-.thunder-link-duplicate p {
-  color: #d9c7a4;
-  overflow-wrap: anywhere;
-}
-
-.thunder-link-duplicate p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.55;
 }
 
 .avid-check-dialog {
@@ -13725,7 +13534,6 @@ button {
 .app-shell.theme-light .media-root-label-dialog,
 .app-shell.theme-light .media-root-edit-dialog,
 .app-shell.theme-light .high-energy-tag-dialog,
-.app-shell.theme-light .thunder-link-dialog,
 .app-shell.theme-light .avid-check-dialog,
 .app-shell.theme-light .actor-copy-dialog,
 .app-shell.theme-light .shortcut-dialog,
@@ -15141,7 +14949,6 @@ button {
 :root[data-theme="light"] .media-root-edit-dialog,
 :root[data-theme="light"] .high-energy-tag-dialog,
 :root[data-theme="light"] .compatible-media-dialog,
-:root[data-theme="light"] .thunder-link-dialog,
 :root[data-theme="light"] .avid-check-dialog,
 :root[data-theme="light"] .actor-copy-dialog,
 :root[data-theme="light"] .shortcut-dialog,
@@ -15226,67 +15033,6 @@ button {
 .app-shell.theme-light .actor-copy-actions-note,
 :root[data-theme="light"] .actor-copy-actions-note {
   color: #64748b;
-}
-
-.app-shell.theme-light .thunder-link-list-toolbar,
-:root[data-theme="light"] .thunder-link-list-toolbar,
-.app-shell.theme-light .thunder-link-hint,
-:root[data-theme="light"] .thunder-link-hint {
-  color: #64748b;
-}
-
-.app-shell.theme-light .thunder-link-duplicate,
-:root[data-theme="light"] .thunder-link-duplicate {
-  border-color: rgba(180, 83, 9, 0.32);
-  background: #fffbeb;
-}
-
-.app-shell.theme-light .thunder-link-duplicate-head,
-:root[data-theme="light"] .thunder-link-duplicate-head {
-  color: #b45309;
-}
-
-.app-shell.theme-light .thunder-link-duplicate-name,
-:root[data-theme="light"] .thunder-link-duplicate-name {
-  color: #92400e;
-}
-
-.app-shell.theme-light .thunder-link-duplicate-detail,
-:root[data-theme="light"] .thunder-link-duplicate-detail,
-.app-shell.theme-light .thunder-link-duplicate p,
-:root[data-theme="light"] .thunder-link-duplicate p {
-  color: #9a6a2f;
-}
-
-.app-shell.theme-light .thunder-link-option,
-:root[data-theme="light"] .thunder-link-option {
-  border-color: #d7e0ea;
-  background: #f8fafc;
-}
-
-.app-shell.theme-light .thunder-link-option.is-selected,
-:root[data-theme="light"] .thunder-link-option.is-selected {
-  border-color: rgba(0, 119, 168, 0.38);
-  background: rgba(0, 119, 168, 0.08);
-}
-
-.app-shell.theme-light .thunder-link-option-copy strong,
-:root[data-theme="light"] .thunder-link-option-copy strong,
-.app-shell.theme-light .thunder-link-field > span,
-:root[data-theme="light"] .thunder-link-field > span {
-  color: #172033;
-}
-
-.app-shell.theme-light .thunder-link-option-copy code,
-:root[data-theme="light"] .thunder-link-option-copy code {
-  color: #64748b;
-}
-
-.app-shell.theme-light .thunder-link-field textarea,
-:root[data-theme="light"] .thunder-link-field textarea {
-  border-color: #d7e0ea;
-  background: #ffffff;
-  color: #172033;
 }
 
 .app-shell.theme-light .avid-check-stat,
@@ -20622,7 +20368,6 @@ button {
   font-size: 12px;
 }
 
-.clipboard-intent-download-card,
 .clipboard-intent-url {
   display: flex;
   align-items: flex-start;
@@ -20635,14 +20380,12 @@ button {
   color: #cbd4de;
 }
 
-.clipboard-intent-download-card > span,
 .clipboard-intent-url > span {
   display: grid;
   gap: 3px;
   min-width: 0;
 }
 
-.clipboard-intent-download-card strong,
 .clipboard-intent-url strong {
   overflow: hidden;
   color: #eef3f8;
@@ -20652,115 +20395,12 @@ button {
   white-space: nowrap;
 }
 
-.clipboard-intent-download-card code,
 .clipboard-intent-url small {
   overflow: hidden;
   color: #8b95a3;
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.clipboard-intent-download-list {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.clipboard-intent-download-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 7px 9px;
-  border: 1px solid #2d3540;
-  border-radius: 6px;
-  background: #1b222a;
-  color: #cbd4de;
-}
-
-.clipboard-intent-download-list li > span {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.clipboard-intent-download-list strong {
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.clipboard-intent-download-list code {
-  overflow: hidden;
-  color: #7f8b99;
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.clipboard-intent-warning,
-.clipboard-intent-error {
-  display: grid;
-  gap: 7px;
-  padding: 9px 10px;
-  border-radius: 7px;
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.clipboard-intent-warning {
-  border: 1px solid #6b5527;
-  background: #2b2518;
-  color: #e7d7a8;
-}
-
-.clipboard-intent-error {
-  border: 1px solid #6b3d3d;
-  background: #2c2020;
-  color: #e8b6b6;
-}
-
-.clipboard-intent-warning-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #f0c96a;
-}
-
-.clipboard-intent-warning ul {
-  display: grid;
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.clipboard-intent-warning li {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.clipboard-intent-warning li > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.clipboard-intent-warning li small {
-  color: #c5b384;
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.clipboard-intent-warning p {
-  margin: 0;
-  color: #c5b384;
 }
 
 .clipboard-intent-stats {
@@ -21010,12 +20650,8 @@ button {
   color: #65717f;
 }
 
-.app-shell.theme-light .clipboard-intent-download-card,
-.app-shell.theme-light .clipboard-intent-download-list li,
 .app-shell.theme-light .clipboard-intent-video,
 .app-shell.theme-light .clipboard-intent-path,
-:root[data-theme="light"] .clipboard-intent-download-card,
-:root[data-theme="light"] .clipboard-intent-download-list li,
 :root[data-theme="light"] .clipboard-intent-video,
 :root[data-theme="light"] .clipboard-intent-path {
   border-color: #d9e0e8;
@@ -21023,20 +20659,12 @@ button {
   color: #3d4754;
 }
 
-.app-shell.theme-light .clipboard-intent-download-card strong,
-.app-shell.theme-light .clipboard-intent-download-list strong,
 .app-shell.theme-light .clipboard-intent-video-copy strong,
-:root[data-theme="light"] .clipboard-intent-download-card strong,
-:root[data-theme="light"] .clipboard-intent-download-list strong,
 :root[data-theme="light"] .clipboard-intent-video-copy strong {
   color: #1f2733;
 }
 
-.app-shell.theme-light .clipboard-intent-download-card code,
-.app-shell.theme-light .clipboard-intent-download-list code,
 .app-shell.theme-light .clipboard-intent-video-copy small,
-:root[data-theme="light"] .clipboard-intent-download-card code,
-:root[data-theme="light"] .clipboard-intent-download-list code,
 :root[data-theme="light"] .clipboard-intent-video-copy small {
   color: #6f7b89;
 }
@@ -21049,32 +20677,6 @@ button {
 :root[data-theme="light"] .clipboard-intent-video.is-active {
   border-color: #84bdd0;
   background: #eef8fb;
-}
-
-.app-shell.theme-light .clipboard-intent-warning,
-:root[data-theme="light"] .clipboard-intent-warning {
-  border-color: #e3d2a5;
-  background: #fbf6e9;
-  color: #755d29;
-}
-
-.app-shell.theme-light .clipboard-intent-warning-head,
-:root[data-theme="light"] .clipboard-intent-warning-head {
-  color: #8a6a1f;
-}
-
-.app-shell.theme-light .clipboard-intent-warning li small,
-.app-shell.theme-light .clipboard-intent-warning p,
-:root[data-theme="light"] .clipboard-intent-warning li small,
-:root[data-theme="light"] .clipboard-intent-warning p {
-  color: #7e6b3d;
-}
-
-.app-shell.theme-light .clipboard-intent-error,
-:root[data-theme="light"] .clipboard-intent-error {
-  border-color: #e5c4c4;
-  background: #fcf2f2;
-  color: #7e3b3b;
 }
 
 .app-shell.theme-light .clipboard-intent-empty,

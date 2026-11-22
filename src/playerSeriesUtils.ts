@@ -2,7 +2,7 @@ import { baseNameWithoutExtension } from "./mediaPathUtils";
 import { extractFilenameAvid } from "./videoAvidCore.mjs";
 
 /**
- * 番号提取本体在 `videoAvidCore.mjs`（前后端共用，服务端下载监测也要同一口径）。
+ * 番号提取本体在 `videoAvidCore.mjs`（前后端共用）。
  * 这里只保留"番号 → 系列分组键"这层 UI 语义，以及剧集名推断。
  */
 export { extractFilenameAvid };

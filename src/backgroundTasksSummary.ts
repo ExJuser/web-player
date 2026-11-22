@@ -21,8 +21,6 @@ export type BackgroundTaskPresence = {
    * 它只表现为一张空占位，用户既不知道为什么，也无法重来（审计文档 T-1）。
    */
   thumbnailQueue: { failed: { length: number } } | null;
-  downloads: { length: number };
-  downloadMonitorStatus: string;
   /**
    * Amane 元数据刮削队列（含待整理与失败）。只统计还需要人管的活：
    * 已完成的历史记录不进这张卡，否则刮过几十部后它会永远占着一行。
@@ -37,8 +35,7 @@ function metadataScrapeRowCount(metadataScrape: BackgroundTaskPresence["metadata
 
 /** 卡片里会渲染的行数（含钉在列表最前的投屏会话行与画中画行）。 */
 export function countBackgroundTasks(tasks: BackgroundTaskPresence): number {
-  return tasks.downloads.length
-    + tasks.detachedCastSessions.length
+  return tasks.detachedCastSessions.length
     + (tasks.castSession ? 1 : 0)
     + (tasks.compatibleMediaTask ? 1 : 0)
     + (tasks.mediaScan ? 1 : 0)
@@ -48,7 +45,7 @@ export function countBackgroundTasks(tasks: BackgroundTaskPresence): number {
     + metadataScrapeRowCount(tasks.metadataScrape);
 }
 
-/** 首页侧栏要不要出这张卡：没内容就不占位置，但下载检测不可用/出错时必须有出口。 */
+/** 首页侧栏要不要出这张卡：没内容就不占位置。 */
 export function hasBackgroundTasksCardContent(tasks: BackgroundTaskPresence): boolean {
   return Boolean(
     tasks.castSession
@@ -59,9 +56,6 @@ export function hasBackgroundTasksCardContent(tasks: BackgroundTaskPresence): bo
     || tasks.pictureInPicture
     || tasks.libraryCleanup
     || tasks.thumbnailQueue
-    || metadataScrapeRowCount(tasks.metadataScrape) > 0
-    || tasks.downloads.length
-    || tasks.downloadMonitorStatus === "unavailable"
-    || tasks.downloadMonitorStatus === "error",
+    || metadataScrapeRowCount(tasks.metadataScrape) > 0,
   );
 }

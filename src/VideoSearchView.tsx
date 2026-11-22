@@ -9,7 +9,7 @@ import { VideoSearchPagination } from "./VideoSearchPagination";
 import { VideoSearchResultItem } from "./VideoSearchResultItem";
 
 /**
- * 搜索框里的“非关键词意图”视图（番号 / 磁力 / 路径 / 网址）。
+ * 搜索框里的“非关键词意图”视图（番号 / 路径 / 网址）。
  *
  * `VideoSearchView` 同时被首页和播放器侧栏复用；只有首页会传这个对象，
  * 侧栏不传就仍然是原来的纯关键词搜索。
@@ -25,7 +25,7 @@ export type VideoSearchIntentView = {
   activeIndex: number;
   isBusy: boolean;
   /**
-   * Enter 的行为：可逆动作（打开番号命中 / 播放路径命中的影片）与下载链接直接 activate；
+   * Enter 的行为：可逆动作（打开番号命中 / 播放路径命中的影片）直接 activate；
    * 会离开应用的动作用（打开外部网址、定位文件夹）只把焦点送到主按钮，由用户再确认一次。
    */
   enterAction?: "activate" | "focusPrimary";
@@ -193,7 +193,6 @@ export function VideoSearchView({
   /**
    * 会离开应用的意图（打开外部网址 / 定位文件夹）不响应单次 Enter 直接执行：
    * 把焦点送到面板主按钮，第二次 Enter 或点击才真正打开浏览器或资源管理器。
-   * 下载链接由 App 判成 `activate`，单次回车就交给迅雷（查重弹窗仍是确认闸门）。
    */
   const focusIntentPrimaryButton = () => {
     const root = inputRef.current?.closest(".video-search");
@@ -337,7 +336,7 @@ export function VideoSearchView({
           onCompositionStart={() => { isComposingRef.current = true; }}
           onCompositionEnd={() => { isComposingRef.current = false; }}
           placeholder="搜索片名、演员、标签、路径…"
-          aria-label="搜索影片；可搜索片名、演员、标签、路径、系列、备注或媒体库，也可粘贴番号、磁力/ed2k 链接、路径或网址"
+          aria-label="搜索影片；可搜索片名、演员、标签、路径、系列、备注或媒体库，也可粘贴番号、路径或网址"
           role="combobox"
           aria-autocomplete="list"
           aria-controls={
@@ -478,7 +477,7 @@ export function VideoSearchView({
         <div className="video-search-history video-search-empty-hint" id={emptyHintId} role="note">
           <strong>搜索片名、演员、标签、路径…</strong>
           <span>还支持系列、备注、媒体库；用 -标签 排除，用 | 表示“或”。</span>
-          <span>粘贴番号 / 磁力 / ed2k / 路径 / 网址会自动识别；Alt+V 读取剪贴板。</span>
+          <span>粘贴番号 / 路径 / 网址会自动识别；Alt+V 读取剪贴板。</span>
         </div>
       ) : null}
       {shouldShowHistory ? (

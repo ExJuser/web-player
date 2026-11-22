@@ -11,7 +11,7 @@ type RootScopedItem = {
  *
  * 服务端对读不到的媒体根（浏览器授权目录未绑定本机路径、目录被删/改名、磁盘掉线）
  * 返回 status !== "ready" 且 videos 为空。如果直接用扫描结果替换整个列表，
- * 用户点一次"刷新全部媒体库"（下载完成后也会自动触发一次）就会把播放列表、
+ * 用户点一次"刷新全部媒体库"就会把播放列表、
  * 继续观看和收藏全部静默清空，而且浏览器的扫描结果从不写缓存，刷新页面也回不来。
  */
 export function preserveUnreadableRootItems<T extends RootScopedItem>(

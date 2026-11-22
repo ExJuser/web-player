@@ -19,7 +19,6 @@ import { openDirectoryWithFileManager, revealMediaPathInFileManager } from "./fi
 
 export const cleanupConfirmationTtlMs = 10 * 60 * 1000;
 export const cleanupPageSizeMax = 200;
-export const cleanupDownloadStateTtlMs = 5000;
 export const cleanupSelectionRuleLimit = 1000;
 export const cleanupSelectionFileLimit = 50_000;
 
@@ -62,20 +61,19 @@ function cleanupRevision(prefix, parts) {
   return `${prefix}-${createHash("sha256").update(parts.join("\n")).digest("hex").slice(0, 20)}`;
 }
 
-function createCleanupVersion(roots, commits, downloadState) {
+function createCleanupVersion(roots, commits) {
   const scanParts = roots.map((root) => `${root.id}|${serverPathForRoot(root)}|${commits.get(root.id)?.runId ?? ""}`).sort();
-  const protectionParts = [downloadState?.readable ? "readable" : `blocked:${downloadState?.reason ?? "unknown"}`,
-    ...(downloadState?.activePaths ?? []).slice().sort()];
   return {
     scanRevision: cleanupRevision("scan", scanParts),
     contentRevision: `content-${cleanupContentRevision}`,
-    protectionRevision: cleanupRevision("protection", protectionParts),
+    // 保护口径曾经随外部状态（下载临时文件是否活跃）变化；那条链路已下线，现在只剩静态保护，取值恒定。
+    protectionRevision: cleanupRevision("protection", ["static"]),
   };
 }
 
-export function matchesCleanupSelectionVersion(selection, roots, commits, downloadState) {
+export function matchesCleanupSelectionVersion(selection, roots, commits) {
   if (selection?.mode !== "scopes") return true;
-  const current = createCleanupVersion(roots, commits, downloadState);
+  const current = createCleanupVersion(roots, commits);
   return selection.scanRevision === current.scanRevision
     && selection.contentRevision === current.contentRevision
     && selection.protectionRevision === current.protectionRevision;
@@ -85,17 +83,11 @@ export function markCleanupContentChanged() {
   cleanupContentRevision += 1;
 }
 
-function decorateCleanupItem(item, downloadState) {
-  const activeDownload = item.category === "ephemeral-download"
-    && (!downloadState?.readable ? true : isEntryInActiveDownload(downloadState, item.rootId, item.relativePath));
-  const blockedReason = activeDownload
-    ? (downloadState?.readable ? "这个文件属于正在下载的任务" : "读不到下载任务状态，先不动下载临时文件")
-    : null;
+function decorateCleanupItem(item) {
   return {
     ...item,
-    selectable: blockedReason === null,
-    blockedReason,
-    activeDownload,
+    selectable: true,
+    blockedReason: null,
     previewable: item.entryKind !== "directory" && canPreviewCleanupEntry({ name: item.name }),
   };
 }
@@ -159,7 +151,6 @@ function summarizeCleanupCategoryFacets(items) {
 export async function buildCleanupBrowse({
   config,
   store,
-  downloadState,
   rootId = "",
   filterRootIds = [],
   directory = "",
@@ -210,7 +201,7 @@ export async function buildCleanupBrowse({
     }).length > 0;
     if (!hasKnownDescendant) throw Object.assign(new Error("这个位置不在当前扫描清单中。"), { code: "locationUnknown", status: 409 });
   }
-  const items = rawItems.map((item) => decorateCleanupItem(item, downloadState));
+  const items = rawItems.map((item) => decorateCleanupItem(item));
   const facetItems = normalizedCategory
     ? store.listOutOfLibraryEntriesInScope({
         rootIds: localRoots.map((root) => root.id),
@@ -218,7 +209,7 @@ export async function buildCleanupBrowse({
         filterRootIds: activeRoots.map((root) => root.id),
         directoryByRoot,
         query: normalizedQuery,
-      }).map((item) => decorateCleanupItem(item, downloadState))
+      }).map((item) => decorateCleanupItem(item))
     : items;
   const rootFacetItems = shouldApplyRootFilter
     ? store.listOutOfLibraryEntriesInScope({
@@ -228,7 +219,7 @@ export async function buildCleanupBrowse({
         directoryByRoot: new Map(localRoots.map((root) => [root.id, ""])),
         category: normalizedCategory,
         query: normalizedQuery,
-      }).map((item) => decorateCleanupItem(item, downloadState))
+      }).map((item) => decorateCleanupItem(item))
     : facetItems;
   const issueItems = store.listMediaScanIssues({ rootIds: activeRoots.map((root) => root.id), commits, rootId, limit: 200 });
   const relevantIssues = issueItems.filter((issue) => {
@@ -239,7 +230,7 @@ export async function buildCleanupBrowse({
   const isComplete = relevantIssues.length === 0
     && activeRoots.length === expectedRootCount
     && activeRoots.every((root) => commits.get(root.id)?.runId);
-  const version = createCleanupVersion(localRoots, commits, downloadState);
+  const version = createCleanupVersion(localRoots, commits);
   const inventoryId = createInventoryId(localRoots.map((root) => root.id), commits);
   const rootLabels = new Map(roots.map((root) => [root.id, root.label]));
   const rootPaths = new Map(roots.map((root) => [root.id, serverPathForRoot(root)]));
@@ -383,43 +374,6 @@ export async function buildCleanupBrowse({
 }
 
 /**
- * 库外文件的路径 → 是否属于「正在下载的任务」。
- *
- * Thunder 的临时文件是 `<最终路径>.bt.xltd`，所以按「最终路径 + 临时后缀」前缀匹配。
- * 关键在 fail closed：读不到任务库（notReadable / notInstalled / unsupportedSchema）时，
- * 下载器特有的临时后缀全部算作活动，不能把"没查到任务"当成"任务已结束"。
- */
-export function createCleanupDownloadStateResolver({
-  listActiveTaskPaths,
-  normalizeMediaRoots: normalize = normalizeMediaRoots,
-  now = () => Date.now(),
-  ttlMs = cleanupDownloadStateTtlMs,
-} = {}) {
-  let cached = null;
-  return async function resolveDownloadState(config) {
-    if (cached && now() - cached.sampledAt < ttlMs) return cached;
-    const roots = normalize(config);
-    let result = { readable: false, reason: "notReadable", paths: [] };
-    try {
-      result = await listActiveTaskPaths({ roots, sampledAt: now() }) ?? result;
-    } catch {
-      result = { readable: false, reason: "notReadable", paths: [] };
-    }
-    const rootPathById = new Map(roots.map((root) => [root.id, serverPathForRoot(root)]));
-    cached = {
-      readable: result.readable === true,
-      reason: result.readable === true ? null : result.reason || "notReadable",
-      sampledAt: now(),
-      rootPathById,
-      activePaths: (Array.isArray(result.paths) ? result.paths : [])
-        .map((value) => String(value ?? "").replace(/\\/g, "/").toLowerCase())
-        .filter(Boolean),
-    };
-    return cached;
-  };
-}
-
-/**
  * 「媒体库根 + 相对路径」→ 磁盘路径的统一入口（只做静态校验，不碰文件系统）。
  *
  * 删除校验与「打开所在文件夹」共用这一份：相对路径不得为空/绝对/含 `..`，解析结果必须
@@ -461,22 +415,12 @@ export function resolveCleanupDirectoryPath(root, directory = "") {
   return { ok: true, resolvedRoot, target, normalizedDirectory };
 }
 
-export function isEntryInActiveDownload(downloadState, rootId, relativePath) {
-  if (!downloadState) return false;
-  const rootPath = downloadState.rootPathById.get(rootId);
-  if (!rootPath) return false;
-  const normalizedRelative = String(relativePath ?? "").replace(/\\/g, "/").toLowerCase();
-  const absolute = `${rootPath.replace(/\\/g, "/").replace(/\/+$/u, "")}/${normalizedRelative}`.toLowerCase();
-  return downloadState.activePaths.some((active) => absolute.startsWith(`${active}.bt.`) || absolute === active);
-}
-
 /**
  * 组装一页清单。分页、聚合、排序都在 SQL 里做（见 sqliteStorage.listOutOfLibraryEntries）。
  */
 export async function buildCleanupInventory({
   config,
   store,
-  downloadState,
   category = "",
   rootIds = [],
   query = "",
@@ -514,7 +458,7 @@ export async function buildCleanupInventory({
     pageSize: normalizedPageSize,
   });
 
-  const items = (result.items ?? []).map((item) => decorateCleanupItem(item, downloadState));
+  const items = (result.items ?? []).map((item) => decorateCleanupItem(item));
 
   const byCategoryMap = new Map((result.byCategory ?? []).map((bucket) => [bucket.id, bucket]));
   const byCategory = OUT_OF_LIBRARY_CATEGORIES.map((category) => {
@@ -537,8 +481,7 @@ export async function buildCleanupInventory({
   // 选中某个分类后不会塌成该分类自己的数字。被筛掉的条数由 page.total 单独表达。
   const totalBytes = byCategory.reduce((sum, bucket) => sum + (Number(bucket.bytes) || 0), 0);
   const totalCount = byCategory.reduce((sum, bucket) => sum + (Number(bucket.count) || 0), 0);
-  // 低风险建议量直接来自 SQL 的 selectionRisk = 'low' 聚合；
-  // 活动下载属于 ephemeral-download（blocked），本来就不在 low 里，不用再减一遍。
+  // 低风险建议量直接来自 SQL 的 selectionRisk = 'low' 聚合。
   const suggested = byCategory.reduce((acc, bucket) => ({
     count: acc.count + (Number(bucket.suggestedCount) || 0),
     bytes: acc.bytes + (Number(bucket.suggestedBytes) || 0),
@@ -702,14 +645,13 @@ function isPathSelectedByDirectoryRules(ruleIndex, rootId, relativePath) {
  * 选择协议两种形态（都绑定 inventoryId）：
  *   - explicit：逐行勾选 / 「全选（当前列表）」累积出来的身份列表
  *   - query：跨页全选，客户端给筛选条件 + 排除项 + 追加项，服务端在 SQL 里解析
- * 两种情况都要重新套用 selectable / activeDownload 保护，服务端说了算。
+ * 两种情况都要重新套用 selectable 保护，服务端说了算。
  */
 export function resolveCleanupSelection({
   store,
   commits,
   rootIds,
   selection,
-  downloadState,
 } = {}) {
   const mode = selection?.mode === "scopes" ? "scopes" : selection?.mode === "query" ? "query" : "explicit";
   const items = [];
@@ -818,15 +760,15 @@ export function resolveCleanupSelection({
   }
 
   if (items.length > cleanupSelectionFileLimit) throwCleanupSelectionTooLarge();
-  return items.map((item) => decorateCleanupItem(item, downloadState));
+  return items.map((item) => decorateCleanupItem(item));
 }
 
 /**
  * 选择解析结果是否要按「一个都删不了」报错。
  *
  * 空选择（取消最后一个勾选、「当前筛选」一条都没匹配到）不是错误：统计已选会照常请求
- * prepare，拿一份 0 的汇总就行。只有「确实选到了文件、但全都不可删除」（正在下载、
- * 清单已过期）才值得报错。
+ * prepare，拿一份 0 的汇总就行。只有「确实选到了文件、但全都不可删除」（清单已过期、
+ * 文件已变化）才值得报错。
  */
 export function shouldRejectCleanupSelection(items) {
   const list = Array.isArray(items) ? items : [];
@@ -889,13 +831,12 @@ export async function dedupeCleanupSelectionByRealPath(items, roots, { realpathI
 /**
  * 删除前的逐项校验（**不信任客户端**）：
  *   root 配置 → 路径约束 → lstat（普通文件、非链接）→ realpath 仍在根内
- *   → size+mtime 与扫描身份一致 → 重新分类且不受保护 → 下载状态复核
+ *   → size+mtime 与扫描身份一致 → 重新分类且不受保护
  * 返回 { ok: true, absolutePath } 或 { ok: false, status, reason, message }。
  */
 export async function verifyCleanupEntry({
   root,
   entry,
-  downloadState,
   // 默认取真实的 fs 实现：调用方（路由）本来就会传，但单测/内部调用漏传时
   // 不该拿到 `lstat is not a function` 这种把参数名当错误的失败。
   realpath: realpathImpl = realpath,
@@ -962,18 +903,6 @@ export async function verifyCleanupEntry({
     return { ok: false, status: "failed", reason: "PROTECTED", message: `这个文件受保护（${protection.label}），不能删除。` };
   }
   const classified = classifyOutOfLibraryEntry({ name: path.basename(target), relativePath: normalizedRelativePath, size });
-  if (classified.selectionRisk === "blocked" || entry.category === "ephemeral-download" || classified.category === "ephemeral-download") {
-    const active = !downloadState?.readable
-      || isEntryInActiveDownload(downloadState, root.id, normalizedRelativePath);
-    if (active) {
-      return {
-        ok: false,
-        status: "failed",
-        reason: "ACTIVE_DOWNLOAD",
-        message: downloadState?.readable ? "这个文件属于正在下载的任务。" : "读不到下载任务状态，先不动下载临时文件。",
-      };
-    }
-  }
 
   return { ok: true, absolutePath: target, realPath: realTarget, size, mtime, category: classified.category };
 }

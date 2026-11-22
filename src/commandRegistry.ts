@@ -746,17 +746,17 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "system.addLibrary", title: "新增媒体库", group: "系统", keywords: ["library", "meitiku", "folder"], run: () => context.requestAddMediaLibrary() });
   add({
     id: "system.clipboardIntent",
-    title: "从剪贴板识别（番号 / 磁力 / ed2k / 路径 / 网址）",
+    title: "从剪贴板识别（番号 / 路径 / 网址）",
     group: "系统",
     keywords: [
-      "clipboard", "jianqieban", "剪贴板", "magnet", "cilian", "磁力", "磁力链接", "ed2k", "thunder", "xunlei", "迅雷", "下载",
-      "avid", "fanhao", "番号", "核对", "hejiao", "查重", "chazhong", "重复", "chongfu", "下载过",
+      "clipboard", "jianqieban", "剪贴板",
+      "avid", "fanhao", "番号", "核对", "hejiao",
       "path", "路径", "url", "网址",
     ],
     hint: "粘贴到首页搜索框，或点这里读取剪贴板",
     disabledReason: context.isPrivacyMode
       ? "隐私模式下不显示首页搜索框"
-      : context.isClipboardIntentBusy ? "正在读取剪贴板或拉起迅雷" : undefined,
+      : context.isClipboardIntentBusy ? "正在读取剪贴板" : undefined,
     run: () => context.openClipboardIntent(),
   });
   add({

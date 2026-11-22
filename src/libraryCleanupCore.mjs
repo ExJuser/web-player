@@ -31,11 +31,6 @@ export const CLEANUP_ARCHIVE_EXTENSIONS = Object.freeze([
   ".rar", ".zip", ".7z", ".tar", ".gz", ".bz2", ".xz", ".tgz",
 ]);
 
-/** 下载器特有的临时文件后缀：这几个才能断言「属于某个下载任务」。 */
-export const CLEANUP_TEMP_DOWNLOAD_EXTENSIONS = Object.freeze([
-  ".xltd", ".!qb", ".crdownload", ".downloading", ".aria2",
-]);
-
 /** 库不支持、但对用户有真实价值的字幕：删了对应剧集就没字幕了。 */
 // .ass/.ssa 已入库（播放前转 WebVTT），属于受保护的「媒体库字幕」，不在这里。
 export const CLEANUP_OTHER_SUBTITLE_EXTENSIONS = Object.freeze([
@@ -84,7 +79,6 @@ export const CLEANUP_EXTRAS_DIRECTORY_NAMES = Object.freeze([
 const videoExtensionSet = new Set(CLEANUP_VIDEO_EXTENSIONS);
 // 与 /api/media 的 photoExtensions 保持一致：这几个浏览器能直接显示，走 <img src="/api/media/...">。
 const previewImageExtensionSet = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
-const tempDownloadExtensionSet = new Set(CLEANUP_TEMP_DOWNLOAD_EXTENSIONS);
 const subtitleExtensionSet = new Set(CLEANUP_SUBTITLE_EXTENSIONS);
 const imageExtensionSet = new Set(CLEANUP_IMAGE_EXTENSIONS);
 const materialDirectoryNameSet = new Set(CLEANUP_MATERIAL_DIRECTORY_NAMES);
@@ -130,14 +124,6 @@ export const OUT_OF_LIBRARY_CATEGORIES = Object.freeze([
     note: "预告、花絮、主题视频、背景图等 Kodi/Emby 风格素材。应用当前不使用这些素材；仍可能是用户希望保留的预告或花絮。",
     riskNote: "应用当前不使用这些素材；仍可能是用户希望保留的预告或花絮",
     selectionRisk: "medium",
-    defaultSuggested: false,
-  },
-  {
-    id: "ephemeral-download",
-    label: "下载 / 临时残留",
-    note: "下载器未完成任务的临时文件。下载完成后这些临时文件会自动消失，不需要清理。",
-    riskNote: "属于下载器未完成的任务，下载完成后会自动消失",
-    selectionRisk: "blocked",
     defaultSuggested: false,
   },
   {
@@ -340,23 +326,18 @@ export function classifyOutOfLibraryEntry({ name, relativePath, size } = {}) {
   const fileName = basenameOf(name || relativePath || "");
   const extension = extensionOf(fileName);
 
-  // 1. 下载器临时残留：唯一能断言「属于某个下载任务」的类别，优先级最高。
-  if (tempDownloadExtensionSet.has(extension)) {
-    return { category: "ephemeral-download", selectionRisk: "blocked" };
-  }
-
-  // 2. 历史遗留的编辑任务临时产物（半成品/中间文件）：归「其他」，删掉只是丢掉一次失败的中间结果。
+  // 1. 历史遗留的编辑任务临时产物（半成品/中间文件）：归「其他」，删掉只是丢掉一次失败的中间结果。
   if (isMediaTaskArtifactName(fileName)) {
     return { category: "other", selectionRisk: "medium" };
   }
 
-  // 3. 影片素材：位于明确素材目录时是低风险建议项，仅按名命中只列出。
+  // 2. 影片素材：位于明确素材目录时是低风险建议项，仅按名命中只列出。
   const materialDirectory = isMaterialDirectory(relativePath || fileName);
   if (isMetadataMaterialName(fileName) || materialDirectory) {
     return { category: "metadata-material", selectionRisk: materialDirectory ? "low" : "medium" };
   }
 
-  // 4. 影片周边：命名或目录都算。
+  // 3. 影片周边：命名或目录都算。
   if (isAnimeExtrasName(fileName) || isExtrasDirectory(relativePath || fileName)) {
     return { category: "anime-extras", selectionRisk: "medium" };
   }

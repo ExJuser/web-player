@@ -138,8 +138,6 @@ function presence(overrides = {}) {
     compatibleMediaTask: null,
     mediaScan: null,
     pictureInPicture: null,
-    downloads: [],
-    downloadMonitorStatus: "ready",
     ...overrides,
   };
 }
@@ -152,17 +150,13 @@ test("background task count is the same number the three consumers show", () => 
     pictureInPicture: { videoName: "第 03 集" },
     castSession: { id: "cast-a" },
     detachedCastSessions: [{ id: "cast-b" }, { id: "cast-c" }],
-    downloads: [{ id: "download-a" }],
     mediaScan: { percent: 10 },
     compatibleMediaTask: { videoName: "兼容版" },
-  })), 7);
+  })), 6);
 });
 
-test("background task card shows itself for picture-in-picture and for download errors", () => {
+test("background task card shows itself for picture-in-picture and cast notice failures", () => {
   assert.equal(hasBackgroundTasksCardContent(presence()), false);
   assert.equal(hasBackgroundTasksCardContent(presence({ pictureInPicture: { videoName: "第 03 集" } })), true);
   assert.equal(hasBackgroundTasksCardContent(presence({ castSessionsNotice: "投屏清单读取失败" })), true);
-  assert.equal(hasBackgroundTasksCardContent(presence({ downloadMonitorStatus: "error" })), true);
-  assert.equal(hasBackgroundTasksCardContent(presence({ downloadMonitorStatus: "unavailable" })), true);
-  assert.equal(hasBackgroundTasksCardContent(presence({ downloadMonitorStatus: "idle" })), false);
 });

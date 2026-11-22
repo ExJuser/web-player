@@ -25,7 +25,7 @@ const smallSize = 8 * MiB;
 test("类别定义完整且 id 唯一", () => {
   const ids = OUT_OF_LIBRARY_CATEGORIES.map((category) => category.id);
   assert.equal(new Set(ids).size, ids.length);
-  for (const id of ["metadata-material", "ephemeral-download", "small-unknown", "anime-extras",
+  for (const id of ["metadata-material", "small-unknown", "anime-extras",
     "unsupported-video", "archive", "subtitle-unsupported", "audio", "font", "image-extra",
     "disc-misc", "other"]) {
     assert.ok(ids.includes(id), `缺少类别 ${id}`);
@@ -159,16 +159,6 @@ test("压缩包、其他字幕、音频、字体、图片、光盘附属各归�
       `${name} 应归 ${category}`,
     );
   }
-});
-
-test("下载器临时后缀单独成类，并且是 blocked 不是 low", () => {
-  for (const name of ["movie.mp4.xltd", "movie.mp4.!qb", "movie.crdownload", "movie.downloading", "movie.aria2"]) {
-    const entry = classifyOutOfLibraryEntry({ name, relativePath: `X/${name}`, size: 16 * 1024 * MiB });
-    assert.equal(entry.category, "ephemeral-download", `${name} 应归下载/临时残留`);
-    assert.equal(entry.selectionRisk, "blocked");
-  }
-  // 通用临时后缀属于 other，不是下载器专有
-  assert.equal(classifyOutOfLibraryEntry({ name: "movie.part", relativePath: "X/movie.part", size: 1 }).category, "other");
 });
 
 test("-poster / .nfo / 字幕与库内影片受保护，且理由分开", () => {

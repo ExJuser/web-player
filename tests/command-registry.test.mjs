@@ -270,12 +270,11 @@ test("capability guards explain why a command is unavailable", () => {
   // 统一剪贴板入口：空状态也可用；正在读取/拉起时保留条目但给禁用原因。
   assert.equal(byId.get("system.clipboardIntent").disabledReason, undefined);
   const clipboardBusy = new Map(createAppCommands(createHarness({ isClipboardIntentBusy: true }).context).map((command) => [command.id, command]));
-  assert.match(clipboardBusy.get("system.clipboardIntent").disabledReason, /正在读取剪贴板或拉起迅雷/);
+  assert.match(clipboardBusy.get("system.clipboardIntent").disabledReason, /正在读取剪贴板/);
   const clipboardInvocation = createHarness();
   clipboardInvocation.run("system.clipboardIntent");
   assert.equal(clipboardInvocation.calls.some(([name]) => name === "openClipboardIntent"), true);
   // 旧的并列入口已被统一入口取代，不能再出现。
-  assert.equal(byId.get("system.thunderMagnet"), undefined);
   assert.equal(byId.get("system.avidCheck"), undefined);
   // 媒体模式概念已移除：不再有切换追番 / 特殊模式的命令。
   assert.equal(byId.get("library.mode.anime"), undefined);

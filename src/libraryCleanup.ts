@@ -1,7 +1,7 @@
 /**
  * 库外文件清理的客户端纯逻辑层：类型、选择集、聚合口径、分页换算。
  *
- * 服务端是唯一事实来源——清单行、可选择性、活动下载判定都来自
+ * 服务端是唯一事实来源——清单行、可选择性、保护判定都来自
  * `GET /api/media-roots/cleanup-inventory`；这里只做「客户端怎么描述选择」和
  * 「怎么把服务端数字讲清楚」，不自己重算受保护/可删除结论。
  */
@@ -11,7 +11,6 @@ import type { CleanupLocation } from "./libraryCleanupLocation";
 export type CleanupCategoryId =
   | "empty-directory"
   | "metadata-material"
-  | "ephemeral-download"
   | "small-unknown"
   | "anime-extras"
   | "unsupported-video"
@@ -35,7 +34,6 @@ export type CleanupItem = {
   selectionRisk: "low" | "medium" | "blocked";
   selectable: boolean;
   blockedReason: string | null;
-  activeDownload: boolean;
   previewable: boolean;
   entryKind: "file" | "directory";
 };
@@ -339,7 +337,7 @@ export function createCleanupIdentity(item: CleanupItem): CleanupItemIdentity {
   };
 }
 
-/** 显式选择：当前页勾选与取消勾选。不可选项（进行中下载等）一律拒绝进入选择集。 */
+/** 显式选择：当前页勾选与取消勾选。不可选项（清单过期、文件已变化等）一律拒绝进入选择集。 */
 export function toggleExplicitCleanupSelection(
   items: CleanupItemIdentity[],
   item: CleanupItem,
@@ -549,7 +547,7 @@ export function appendCleanupPageSelection(
 /**
  * 「选择已加载内容」不可用的原因。
  *
- * 两句话必须分开：已加载内容没有可选项（全被下载保护挡住、或清单还没到）和「都已经在已选里」
+ * 两句话必须分开：已加载内容没有可选项（全被保护挡住、或清单还没到）和「都已经在已选里」
  * 是完全不同的处境，合并成一句"不能全选"等于让用户自己猜。
  */
 export function cleanupSelectPageDisabledReason(input: {

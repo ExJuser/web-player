@@ -74,7 +74,7 @@ export function HomeMediaLibraryCard({
         <RefreshCw size={16} className={isScanning ? "spin-icon" : undefined} />
         {isScanning ? "扫描中" : "刷新全部媒体库"}
       </button>
-      {/* 库外文件（小文件/素材/压缩包/字幕/下载残留）以前完全看不见，也没有任何入口。 */}
+      {/* 库外文件（小文件/素材/压缩包/字幕/未知残留）以前完全看不见，也没有任何入口。 */}
       <button
         className="media-library-cleanup-entry"
         type="button"

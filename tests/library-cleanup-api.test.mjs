@@ -59,7 +59,7 @@ async function commitInventory(store, mediaRootPath, rootId, relativePaths, { ca
       size: fileStat.size,
       lastModified: Math.round(fileStat.mtimeMs),
       category,
-      selectionRisk: category === "ephemeral-download" ? "blocked" : category === "metadata-material" ? "low" : "medium",
+      selectionRisk: category === "metadata-material" ? "low" : "medium",
     });
   }
   const runId = `run-${rootId}${runSuffix}`;
@@ -82,7 +82,7 @@ async function commitInventory(store, mediaRootPath, rootId, relativePaths, { ca
   return entries;
 }
 
-function createController({ store, config, downloadStateRef = { current: { readable: true, activePaths: [], rootPathById: new Map() } } }) {
+function createController({ store, config }) {
   return createCleanupTaskController({
     verifyEntry: async (entry) => {
       const root = config.media.roots.find((item) => item.id === entry.rootId);
@@ -91,7 +91,6 @@ function createController({ store, config, downloadStateRef = { current: { reada
         config,
         root,
         entry,
-        downloadState: downloadStateRef.current,
         lstat,
         realpath,
       });
@@ -111,9 +110,8 @@ test("端到端：列出 → prepare → 删除 → 清单收敛", async (t) => 
     categoryOf: (relativePath) => relativePath.includes("behind the scenes") ? "metadata-material" : "archive",
   });
   const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
-  const downloadState = { readable: true, activePaths: [], rootPathById: new Map([["root", mediaRootPath]]) };
 
-  const inventory = await buildCleanupInventory({ config, store, downloadState });
+  const inventory = await buildCleanupInventory({ config, store });
   assert.equal(inventory.page.total, 2);
   assert.equal(inventory.summary.suggested.count, 1);
 
@@ -123,7 +121,6 @@ test("端到端：列出 → prepare → 删除 → 清单收敛", async (t) => 
     commits,
     rootIds: ["root"],
     selection: { mode: "query", filter: { category: "metadata-material", rootIds: [], query: "", sort: "size-desc" }, excluded: [] },
-    downloadState,
   });
   assert.equal(selection.length, 1);
   assert.equal(selection[0].relativePath, "show/behind the scenes/b.jpg");
@@ -139,7 +136,7 @@ test("端到端：列出 → prepare → 删除 → 清单收敛", async (t) => 
   assert.equal(result.result.failedItems.length, 0);
   await assert.rejects(stat(path.join(mediaRootPath, "show/behind the scenes/b.jpg")), /ENOENT/);
 
-  const after = await buildCleanupInventory({ config, store, downloadState });
+  const after = await buildCleanupInventory({ config, store });
   assert.equal(after.page.total, 1, "删除后清单要立刻收敛");
   assert.equal(after.summary.count, 1);
 });
@@ -153,13 +150,11 @@ test("query 选择里的追加项与条件结果取并集，排除项仍然优�
     categoryOf: (relativePath) => (relativePath.endsWith(".jpg") ? "metadata-material" : "archive"),
   });
   const commits = store.loadMediaScanRootCommits();
-  const downloadState = { readable: true, activePaths: [], rootPathById: new Map([["root", mediaRootPath]]) };
 
   const selection = resolveCleanupSelection({
     store,
     commits,
     rootIds: ["root"],
-    downloadState,
     selection: {
       mode: "query",
       filter: { category: "metadata-material", rootIds: [], query: "", sort: "size-desc" },
@@ -185,7 +180,6 @@ test("query 选择里的追加项与条件结果取并集，排除项仍然优�
     store,
     commits,
     rootIds: ["root"],
-    downloadState,
     selection: { mode: "query", filter: { category: "", rootIds: [], query: "", sort: "size-desc" }, excluded: [] },
   });
   assert.equal(legacy.length, 3);
@@ -202,7 +196,6 @@ test("拒绝受保护文件：库内影片、在用封面、.nfo、.srt", async 
   await writeEntryFile(mediaRootPath, "show/movie.nfo", "<movie/>");
   await writeEntryFile(mediaRootPath, "show/movie.srt", "1");
   const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
-  const downloadState = { readable: true, activePaths: [], rootPathById: new Map([["root", mediaRootPath]]) };
 
   // 即使有人伪造清单行指向受保护文件，删除前重算也要拒绝。
   for (const relativePath of ["show/movie.mp4", "show/movie-poster.jpg", "show/movie.nfo", "show/movie.srt"]) {
@@ -217,7 +210,6 @@ test("拒绝受保护文件：库内影片、在用封面、.nfo、.srt", async 
         lastModified: Math.round(targetStat.mtimeMs),
         category: "archive",
       },
-      downloadState,
       lstat,
       realpath,
     });
@@ -240,12 +232,10 @@ test("拒绝目录、符号链接与路径逃逸", async (t) => {
     // Windows 上无权限创建符号链接时跳过链接用例，其余断言照跑。
   }
   const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
-  const downloadState = { readable: true, activePaths: [], rootPathById: new Map([["root", mediaRootPath]]) };
   const verify = (relativePath, overrides = {}) => verifyCleanupEntry({
     config,
     root: config.media.roots[0],
     entry: { rootId: "root", relativePath, size: 0, lastModified: 0, category: "archive", ...overrides },
-    downloadState,
     lstat,
     realpath,
   });
@@ -298,13 +288,11 @@ test("文件身份变化（size/mtime 与扫描不一致）被拒绝并要求重
   const { mediaRootPath } = await createIsolatedRoot(t);
   const fileStat = await writeEntryFile(mediaRootPath, "show/changing.rar", "original");
   const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
-  const downloadState = { readable: true, activePaths: [], rootPathById: new Map([["root", mediaRootPath]]) };
 
   const changed = await verifyCleanupEntry({
     config,
     root: config.media.roots[0],
     entry: { rootId: "root", relativePath: "show/changing.rar", size: fileStat.size + 1, lastModified: Math.round(fileStat.mtimeMs), category: "archive" },
-    downloadState,
     lstat,
     realpath,
   });
@@ -319,7 +307,6 @@ test("文件身份变化（size/mtime 与扫描不一致）被拒绝并要求重
     config,
     root: config.media.roots[0],
     entry: { rootId: "root", relativePath: "show/changing.rar", size: fileStat.size, lastModified: Math.round(fileStat.mtimeMs), category: "archive" },
-    downloadState,
     lstat,
     realpath,
   });
@@ -327,57 +314,12 @@ test("文件身份变化（size/mtime 与扫描不一致）被拒绝并要求重
   assert.equal(touched.status, "changed");
 });
 
-test("进行中下载拒绝删除；下载监控不可读时下载临时后缀也拒绝（fail closed）", async (t) => {
-  const { mediaRootPath } = await createIsolatedRoot(t);
-  await writeEntryFile(mediaRootPath, "show/movie.mp4.bt.xltd", "partial");
-  const otherPath = path.join(mediaRootPath, "show", "other.mp4.bt.xltd");
-  await writeEntryFile(mediaRootPath, "show/other.mp4.bt.xltd", "partial-2");
-  const otherStat = await stat(otherPath);
-  const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
-
-  const activeDownloadState = {
-    readable: true,
-    activePaths: [`${mediaRootPath.replace(/\\/g, "/")}/show/movie.mp4`.toLowerCase()],
-    rootPathById: new Map([["root", mediaRootPath]]),
-  };
-  const verify = async (downloadState, relativePath) => {
-    const targetStat = await stat(path.join(mediaRootPath, ...relativePath.split("/")));
-    return verifyCleanupEntry({
-      config,
-      root: config.media.roots[0],
-      entry: {
-        rootId: "root",
-        relativePath,
-        size: targetStat.size,
-        lastModified: Math.round(targetStat.mtimeMs),
-        category: "ephemeral-download",
-      },
-      downloadState,
-      lstat,
-      realpath,
-    });
-  };
-
-  const active = await verify(activeDownloadState, "show/movie.mp4.bt.xltd");
-  assert.equal(active.ok, false);
-  assert.equal(active.reason, "ACTIVE_DOWNLOAD");
-
-  const idle = await verify(activeDownloadState, "show/other.mp4.bt.xltd");
-  assert.equal(idle.ok, true, "没命中活动任务时允许删除残留");
-  void otherStat;
-
-  const unreadable = await verify({ readable: false, reason: "notReadable", activePaths: [], rootPathById: new Map() }, "show/other.mp4.bt.xltd");
-  assert.equal(unreadable.ok, false, "监控不可读时不能把「没查到任务」当成「任务已结束」");
-  assert.match(unreadable.message, /读不到下载任务状态/);
-});
-
 test("inventoryId 绑定配置根与成功 runId，过期即冲突", async (t) => {
   const { mediaRootPath, store } = await createIsolatedRoot(t);
   await writeEntryFile(mediaRootPath, "show/a.rar", "a");
   await commitInventory(store, mediaRootPath, "root", ["show/a.rar"]);
   const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
-  const downloadState = { readable: true, activePaths: [], rootPathById: new Map() };
-  const inventory = await buildCleanupInventory({ config, store, downloadState });
+  const inventory = await buildCleanupInventory({ config, store });
 
   assert.ok(parseInventoryId(inventory.inventoryId));
   assert.equal(matchesInventoryId(inventory.inventoryId, { rootIds: ["root"], commits: store.loadMediaScanRootCommits() }), true);
@@ -411,7 +353,6 @@ test("取消不记失败，已消失算已清理，失败项留在结果里可�
   await writeEntryFile(mediaRootPath, "show/gone.rar", "gone");
   await writeEntryFile(mediaRootPath, "show/keep.rar", "keep");
   const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
-  const downloadState = { readable: true, activePaths: [], rootPathById: new Map([["root", mediaRootPath]]) };
 
   const goneStat = await stat(path.join(mediaRootPath, "show", "gone.rar"));
   const keepStat = await stat(path.join(mediaRootPath, "show", "keep.rar"));
@@ -435,7 +376,6 @@ test("取消不记失败，已消失算已清理，失败项留在结果里可�
   const failing = createController({
     store,
     config,
-    downloadStateRef: { current: downloadState },
   });
   const failingItems = [{
     rootId: "root",

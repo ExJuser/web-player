@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { buildCleanupBrowse, buildCleanupInventory, createCleanupDownloadStateResolver, isEntryInActiveDownload, shouldRejectCleanupSelection } from "../server/libraryCleanup.mjs";
+import { buildCleanupBrowse, buildCleanupInventory, shouldRejectCleanupSelection } from "../server/libraryCleanup.mjs";
 import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
 
 function createStore(root) {
@@ -76,7 +76,6 @@ test("清单按类别聚合、逐行标出可试看与试看不可用的项", as
   const inventory = await buildCleanupInventory({
     config,
     store,
-    downloadState: { readable: true, paths: [], rootPathById: new Map([["anime", mediaRootPath]]) },
   });
 
   assert.equal(inventory.page.total, 4);
@@ -98,7 +97,7 @@ test("清单按类别聚合、逐行标出可试看与试看不可用的项", as
   assert.equal(category.label, "影片周边");
   assert.ok(category.note.length > 0);
   assert.equal(category.count, 1);
-  assert.equal(inventory.summary.byCategory.length, 13, "13 个类别即使为 0 也要列出来");
+  assert.equal(inventory.summary.byCategory.length, 12, "12 个类别即使为 0 也要列出来");
   assert.equal(inventory.summary.byCategory.find((item) => item.id === "empty-directory").count, 0);
   assert.equal(inventory.summary.byCategory.find((item) => item.id === "archive").count, 0);
 });
@@ -108,7 +107,7 @@ test("空选择不算「都不可删除」，只有真的选了却全被拦才�
   assert.equal(shouldRejectCleanupSelection([]), false);
   assert.equal(shouldRejectCleanupSelection(null), false);
   assert.equal(shouldRejectCleanupSelection(undefined), false);
-  // 选了但全被拦（正在下载/清单过期）：这才值得报错。
+  // 选了但全被拦（清单过期 / 文件已变化）：这才值得报错。
   assert.equal(shouldRejectCleanupSelection([{ selectable: false }]), true);
   assert.equal(shouldRejectCleanupSelection([{ selectable: true }, { selectable: false }]), false);
 });
@@ -132,7 +131,6 @@ test("清单带上媒体库的本机路径，复制路径才能给出完整路�
   const inventory = await buildCleanupInventory({
     config,
     store,
-    downloadState: { readable: true, paths: [], rootPathById: new Map() },
   });
   const byId = new Map(inventory.summary.byRoot.map((root) => [root.rootId, root]));
   assert.equal(byId.get("local").serverPath, mediaRootPath);
@@ -160,7 +158,6 @@ test("文件夹视图按选中的媒体库筛选根节点", async (t) => {
   const browse = await buildCleanupBrowse({
     config,
     store,
-    downloadState: { readable: true, activePaths: [], rootPathById: new Map() },
     filterRootIds: ["b"],
     view: "folders",
   });
@@ -169,89 +166,6 @@ test("文件夹视图按选中的媒体库筛选根节点", async (t) => {
   assert.equal(browse.nodes[0].serverPath, mediaRootPath);
   assert.equal(browse.scopeSummary.matchedCount, 1);
   assert.deepEqual(browse.facets.byRoot.map((root) => root.rootId), ["a", "b"], "筛选导航仍需列出全部媒体库");
-});
-
-test("下载监控可读时只禁用命中活动任务的临时文件", async (t) => {
-  const { store, mediaRootPath } = await createFixture(t, {
-    roots: ["root"],
-    entriesByRoot: {
-      root: [
-        outOfLibraryEntry("downloading/movie.mp4.bt.xltd", 100, "ephemeral-download", "blocked"),
-        outOfLibraryEntry("other/old.mp4.bt.xltd", 200, "ephemeral-download", "blocked"),
-      ],
-    },
-  });
-  const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
-  const downloadState = {
-    readable: true,
-    activePaths: [`${mediaRootPath.replace(/\\/g, "/")}/downloading/movie.mp4`.toLowerCase()],
-    rootPathById: new Map([["root", mediaRootPath]]),
-  };
-
-  const inventory = await buildCleanupInventory({ config, store, downloadState });
-  const byPath = new Map(inventory.items.map((item) => [item.relativePath, item]));
-  assert.equal(byPath.get("downloading/movie.mp4.bt.xltd").activeDownload, true);
-  assert.equal(byPath.get("downloading/movie.mp4.bt.xltd").selectable, false);
-  assert.match(byPath.get("downloading/movie.mp4.bt.xltd").blockedReason, /正在下载/);
-  assert.equal(byPath.get("other/old.mp4.bt.xltd").activeDownload, false);
-  assert.equal(byPath.get("other/old.mp4.bt.xltd").selectable, true);
-});
-
-test("读不到下载任务时下载临时文件全部禁用（fail closed）", async (t) => {
-  const { store, mediaRootPath } = await createFixture(t, {
-    roots: ["root"],
-    entriesByRoot: {
-      root: [
-        outOfLibraryEntry("a/movie.mp4.bt.xltd", 100, "ephemeral-download", "blocked"),
-        outOfLibraryEntry("b/clip.rar", 200, "archive"),
-      ],
-    },
-  });
-  const config = { media: { roots: [{ id: "root", label: "Root", path: mediaRootPath, source: "local" }] } };
-
-  const inventory = await buildCleanupInventory({
-    config,
-    store,
-    downloadState: { readable: false, reason: "notReadable", paths: [], rootPathById: new Map([["root", mediaRootPath]]) },
-  });
-  const byPath = new Map(inventory.items.map((item) => [item.relativePath, item]));
-  assert.equal(byPath.get("a/movie.mp4.bt.xltd").selectable, false);
-  assert.match(byPath.get("a/movie.mp4.bt.xltd").blockedReason, /读不到下载任务状态/);
-  assert.equal(byPath.get("b/clip.rar").selectable, true, "非下载类别不受影响");
-});
-
-test("下载状态解析器在监控不可读时保持 fail closed，并缓存结果", async () => {
-  let calls = 0;
-  let sampledAt = 1000;
-  const resolve = createCleanupDownloadStateResolver({
-    listActiveTaskPaths: async () => {
-      calls += 1;
-      return { readable: false, reason: "notInstalled", paths: [] };
-    },
-    normalizeMediaRoots: () => [{ id: "root", label: "Root", path: "D:/media", source: "local" }],
-    now: () => sampledAt,
-    ttlMs: 5000,
-  });
-  const first = await resolve({});
-  const second = await resolve({});
-  assert.equal(calls, 1, "TTL 内复用同一份采样");
-  assert.equal(first.readable, false);
-  assert.equal(second.readable, false);
-  sampledAt += 6000;
-  await resolve({});
-  assert.equal(calls, 2, "超过 TTL 重新采样");
-});
-
-test("活动下载路径匹配：临时后缀与最终路径都能命中，且不跨库误伤", () => {
-  const downloadState = {
-    readable: true,
-    activePaths: ["d:/media/show/movie.mp4"],
-    rootPathById: new Map([["root", "D:\\media"], ["other", "E:\\media"]]),
-  };
-  assert.equal(isEntryInActiveDownload(downloadState, "root", "show/movie.mp4.bt.xltd"), true);
-  assert.equal(isEntryInActiveDownload(downloadState, "root", "show/movie.mp4"), true);
-  assert.equal(isEntryInActiveDownload(downloadState, "root", "show/other.mp4.bt.xltd"), false);
-  assert.equal(isEntryInActiveDownload(downloadState, "other", "show/movie.mp4.bt.xltd"), false);
 });
 
 test("未配置本机路径的媒体库显式报出，不静默跳过", async (t) => {
@@ -267,7 +181,7 @@ test("未配置本机路径的媒体库显式报出，不静默跳过", async (t
       ],
     },
   };
-  const inventory = await buildCleanupInventory({ config, store, downloadState: { readable: true, paths: [], rootPathById: new Map() } });
+  const inventory = await buildCleanupInventory({ config, store });
   assert.deepEqual(inventory.scan.missingLocalPathRoots, [{ rootId: "browser", label: "浏览器库" }]);
   assert.equal(inventory.isStale, true, "有库没本机路径算陈旧，页面要能说明原因");
   assert.equal(inventory.scan.rootsTotal, 2);
@@ -283,7 +197,7 @@ test("从未扫描过的库标为 pending，清单数字保持为 0 而不是假
       ],
     },
   };
-  const inventory = await buildCleanupInventory({ config, store, downloadState: { readable: true, paths: [], rootPathById: new Map() } });
+  const inventory = await buildCleanupInventory({ config, store });
   assert.equal(inventory.summary.count, 0);
   assert.equal(inventory.scannedAt, null);
   assert.deepEqual(inventory.scan.pendingRoots, [{ rootId: "never", label: "没扫过" }]);
@@ -300,7 +214,6 @@ test("筛选参数被规范化，非法值回落到默认", async (t) => {
   const inventory = await buildCleanupInventory({
     config,
     store,
-    downloadState: { readable: true, paths: [], rootPathById: new Map() },
     category: "不存在的类别",
     rootIds: ["不存在的库"],
     sort: "乱写的排序",
@@ -327,14 +240,13 @@ test("选中某个分类后「全部」仍是全部文件的合计，其他分�
     },
   });
   const config = { media: { roots: [{ id: "anime", label: "Anime", path: mediaRootPath, source: "local" }] } };
-  const downloadState = { readable: true, paths: [], rootPathById: new Map([["anime", mediaRootPath]]) };
 
-  const all = await buildCleanupInventory({ config, store, downloadState });
+  const all = await buildCleanupInventory({ config, store });
   assert.equal(all.summary.count, 4);
   assert.equal(all.summary.bytes, 370);
   assert.equal(all.summary.suggested.count, 2);
 
-  const material = await buildCleanupInventory({ config, store, downloadState, category: "metadata-material" });
+  const material = await buildCleanupInventory({ config, store, category: "metadata-material" });
   assert.equal(material.page.total, 2, "行清单要被分类筛选收窄");
   assert.equal(material.summary.count, 4, "「全部」不能变成选中分类的合计");
   assert.equal(material.summary.bytes, 370);
@@ -346,7 +258,7 @@ test("选中某个分类后「全部」仍是全部文件的合计，其他分�
   assert.equal(material.summary.byRoot.reduce((sum, bucket) => sum + bucket.count, 0), 2, "媒体库分面跟随分类筛选");
 
   // 反过来：选中媒体库时分类分面仍然给出该库内各分类的数字，媒体库清单不被自己清空。
-  const scoped = await buildCleanupInventory({ config, store, downloadState, rootIds: ["anime"] });
+  const scoped = await buildCleanupInventory({ config, store, rootIds: ["anime"] });
   assert.equal(scoped.page.total, 4);
   assert.equal(scoped.summary.byRoot.length, 1);
   assert.equal(scoped.summary.byCategory.reduce((sum, bucket) => sum + bucket.count, 0), 4);
@@ -371,13 +283,12 @@ test("媒体库筛选支持多选：并集计数、去重、非法 id 被丢掉"
       ],
     },
   };
-  const downloadState = { readable: true, paths: [], rootPathById: new Map() };
 
-  const all = await buildCleanupInventory({ config, store, downloadState });
+  const all = await buildCleanupInventory({ config, store });
   assert.equal(all.page.total, 4);
   assert.deepEqual(all.filter.rootIds, []);
 
-  const union = await buildCleanupInventory({ config, store, downloadState, rootIds: ["a", "b"] });
+  const union = await buildCleanupInventory({ config, store, rootIds: ["a", "b"] });
   assert.equal(union.page.total, 3, "两个库的并集");
   assert.deepEqual(union.filter.rootIds, ["a", "b"]);
   // 分类分面跟着多选收窄（只看 a+b），媒体库分面仍然列出全部三个库，才能继续加选。
@@ -385,12 +296,12 @@ test("媒体库筛选支持多选：并集计数、去重、非法 id 被丢掉"
   assert.deepEqual(union.summary.byRoot.map((bucket) => bucket.rootId).sort(), ["a", "b", "c"]);
 
   // 重复 id 只算一次；不存在的 id 丢掉后不影响剩下的选择。
-  const deduped = await buildCleanupInventory({ config, store, downloadState, rootIds: ["a", "a", "missing"] });
+  const deduped = await buildCleanupInventory({ config, store, rootIds: ["a", "a", "missing"] });
   assert.equal(deduped.page.total, 2);
   assert.deepEqual(deduped.filter.rootIds, ["a"]);
 
   // 只有非法 id = 没选中任何库：不能静默退化成「全部」。
-  const onlyInvalid = await buildCleanupInventory({ config, store, downloadState, rootIds: ["missing"] });
+  const onlyInvalid = await buildCleanupInventory({ config, store, rootIds: ["missing"] });
   assert.equal(onlyInvalid.page.total, 4);
   assert.deepEqual(onlyInvalid.filter.rootIds, []);
 });

@@ -8,11 +8,8 @@ import type {
   AvidCheckResult,
   AvidCheckVideo,
 } from "./avidCheckCore.mjs";
-import type { ThunderLinkCandidate } from "./thunderLinkCore.mjs";
 
-export type ClipboardIntentKind = "empty" | "download" | "avid" | "path" | "url" | "keyword" | "unsupported";
-
-export type ClipboardDownloadLink = ThunderLinkCandidate;
+export type ClipboardIntentKind = "empty" | "avid" | "path" | "url" | "keyword";
 
 export type ClipboardAvidIntent = AvidCheckResult & {
   /** `exact`：整段就是番号/番号列表；`partial`：标题里夹了番号。 */
@@ -57,12 +54,9 @@ export type ClipboardIntentAnalysis = {
   trimmed: string;
   isTruncated: boolean;
   primaryKind: ClipboardIntentKind;
-  /** 磁力 / ed2k / thunder:// 解出的下载任务，统一成同一形状。 */
-  downloads: ClipboardDownloadLink[];
   avid: ClipboardAvidIntent | null;
   path: ClipboardPathIntent | null;
   url: ClipboardUrlIntent | null;
-  unsupportedReason: string | null;
   secondary: ClipboardSecondaryIntent | null;
   warnings: string[];
 };

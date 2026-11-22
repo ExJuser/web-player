@@ -18,7 +18,7 @@
 - 播放兼容判定新增字段（如 `containerUndemuxable`）必须让客户端 `playability` 缓存失效重探：口径在 `src/mediaPlayabilityCache.ts` 的 `isUsableCachedPlayability`，落库、合并扫描结果、按需探测三处共用；只改服务端缓存校验会让"文件放不了却一声不吭"。
 - 自动加载同目录 `-translated` 字幕不能只看扫描缓存，要即时检查当前影片真实目录（识别扫描后新生成的字幕）。
 - 全局媒体库与看图扫描接口必须合并并发请求（StrictMode/重复操作会同时遍历大目录）。
-- 迅雷 BT 完成检测要兼容按任务名创建的子目录，不能只拼 `SavePath` 与 `FilePath`/`FileName`；等待阶段文案用"等待文件就绪"。
+- 「用迅雷/下载器下载磁力、ed2k、thunder 链接」整条链路已下线（唤起迅雷、下载进度监控、下载完成入库、重复下载提示全删）：服务端 `server/thunderLinkLauncher.mjs`、`server/thunderDownloadMonitor.mjs`、`server/thunderLinkDuplicateCheck.mjs`、`server/downloadLibraryMatch.mjs` 与前端 `src/thunderLink*`、`src/mediaDownload*`、`src/useMediaDownloadMonitor.ts` 都不在了；`server/libraryCleanup.mjs` 也没有下载态保护分支。库外清理里 `.xltd`/`.!qb`/`.crdownload`/`.downloading`/`.aria2` 现在按普通未知文件归 `other`，不再单列「下载 / 临时残留」。
 - 片库搜索是**全部已配置媒体库**的全局搜索，不按媒体模式（追番/特殊）筛选媒体根或影片，不用继续观看卡片当主要候选；AI 搜索无有效 `matchIds` 时不展示模型对某个候选的自由文本解释。
 - 库外清理按点击区域区分意图：文件名/路径/徽标/大小/时间的单击只预览、双击放大；勾选只由左侧整行高的宽选择带触发（不逼用户瞄准 14px 复选框）；右侧「打开 / 复制路径」只做各自动作；双击第二次 click 不重复刷新预览。
 - 侧边播放列表的路径动作是「打开所在文件夹」，不是「复制完整路径」，与库外清理页共用同一接口；接口路径只在 `src/mediaRevealClient.ts`（`App.tsx` 不出现 `/api/` 字面量）；本机路径口径只在 `src/mediaPathUtils.ts` 的 `localRootPathForMediaRoot`（browser 取 `localPath`、local 取 `path`）。
@@ -31,7 +31,7 @@
 - 自动"中文字幕"是同目录 `-translated.srt/vtt` 派生的只读系统标签，与手动同名标签身份独立；展示去重，搜索/排除/统计按归一化标签视为等价。
 - 搜索 `-关键词` 排除要覆盖普通标签、演员名称与别名（不能因标签被归入演员而漏过）。
 - 番号识别（复制与分组共用）排除 `HEVC-10bit`、`X264-10bit`、`YYDM-11FANS` 这类"数字后粘技术词"；数字后只粘 1~2 个字母的 `ABP-123C`/`MXGS-846UC` 仍算番号；有真番号时照常识别。
-- 番号提取口径只有一份：`src/videoAvidCore.mjs`（`extractFilenameAvid`/`normalizeAvidKey`），`playerSeriesUtils.ts` 与 `mediaPathUtils.ts` 只再导出，服务端（下载查重等）`import` 它，不复制正则；比较键归一大小写、分隔符与全角。
+- 番号提取口径只有一份：`src/videoAvidCore.mjs`（`extractFilenameAvid`/`normalizeAvidKey`），`playerSeriesUtils.ts` 与 `mediaPathUtils.ts` 只再导出，服务端 `import` 它，不复制正则；比较键归一大小写、分隔符与全角。
 - 影片标签"删除"是软删除：隐藏清单在偏好 `hiddenVideoTags`（归一化 key），`videoTags`、播放进度、时长不动；只在 `App.tsx` 的 `effectiveVideoTags` 一层过滤（`filterHiddenVideoTags` → `mergeVideoTagStores`），系统标签不参与隐藏，读标签的界面都走这个口径。
 - 标签"修改"是真改：`renameVideoTag` 全库替换（同影片已有目标标签就合并），同一笔保存同步 `recentVideoTags`、隐藏清单与按标签筛的片单 key；删除/恢复只写偏好。
 - 删除标签要应用内确认 + 提示条"撤销"；隐藏清单能在标签管理弹窗查出并恢复（`src/tagManager.ts` 纯逻辑，`TagManagerDialog`，控制器 `useVideoTagManager`）。

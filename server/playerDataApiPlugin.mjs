@@ -20,7 +20,6 @@ import {
   buildCleanupInventory,
   cleanupConfirmationTtlMs,
   createCleanupConfirmationStore,
-  createCleanupDownloadStateResolver,
   dedupeCleanupSelectionByRealPath,
   markCleanupContentChanged,
   matchesCleanupSelectionVersion,
@@ -82,10 +81,6 @@ import {
   parseThumbnailQueryItems,
   summarizeThumbnailJobError,
 } from "./thumbnailQueryPolicy.mjs";
-import { createThunderDownloadMonitor } from "./thunderDownloadMonitor.mjs";
-import { openThunderLinks } from "./thunderLinkLauncher.mjs";
-import { matchThunderLinksAgainstLibrary } from "./thunderLinkDuplicateCheck.mjs";
-import { buildLibraryVideoIndex } from "./downloadLibraryMatch.mjs";
 import { createCastService, CastServiceError } from "./casting/castService.mjs";
 import { createCastEnhancementCapabilitiesLoader } from "./casting/castEnhancementCapabilities.mjs";
 import { prepareCastEnhancementShaders } from "./casting/castEnhancementShaders.mjs";
@@ -1131,8 +1126,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           };
           store.updateMediaScanRun(mediaScanTaskSnapshot);
           if (!failedRoots.length) mediaRootsScanSnapshot = { result, createdAt: Date.now() };
-          // 扫描结果就是库内影片清单的权威来源：新入库的影片要立刻能被下载监测查到。
-          if (!failedRoots.length) invalidateLibraryVideoIndex();
           return result;
         } catch (error) {
           // 取消不是失败：状态写成 cancelled（界面说"已取消"），也绝不把半套结果当成库内清单。
@@ -1156,93 +1149,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     }
     return mediaRootsScanPromise;
   };
-  let pendingThunderRefreshRootIds = new Set();
-  let thunderRefreshTimer = null;
-  const scheduleThunderMediaRootRefresh = (rootIds) => {
-    rootIds.forEach((rootId) => pendingThunderRefreshRootIds.add(rootId));
-    if (thunderRefreshTimer !== null) return;
-    thunderRefreshTimer = setTimeout(() => {
-      thunderRefreshTimer = null;
-      pendingThunderRefreshRootIds = new Set();
-      void scanMediaRootsOnce({ force: true }).catch(() => undefined);
-    }, 10_000);
-  };
-  /**
-   * 库内影片索引：下载监测按番号判断"库里是不是已经有这部片"时要用。
-   *
-   * 迅雷采样是同步判定的（`listMediaDownloads` 里逐条目查索引），而读扫描缓存要走 sqlite，
-   * 所以这里做成**缓存 + 后台刷新**：先给出上一份索引，过期后在后台重建，下一次采样自然用上。
-   * 缓存为空且从未成功读过时返回 null —— 调用方必须把它当"查不了"而不是"库里没有"。
-   *
-   * 不做增长预算：扫描缓存本身就是全库影片数组（几万部量级），索引只多存一份 key → 影片的引用，
-   * 且整个对象随下一次扫描结果整体替换，不存在逐次累积。
-   */
-  const libraryVideoIndexTtlMs = 60_000;
-  let libraryVideoIndexCache = { index: null, loadedAt: 0 };
-  let libraryVideoIndexPromise = null;
-  const loadLibraryVideoIndex = async () => {
-    const store = await getLocalDataStore();
-    const config = await loadAppConfig();
-    const cache = store.loadMediaRootScanCache();
-    const videos = Array.isArray(cache?.videos) ? cache.videos : [];
-    const libraryLabels = new Map(normalizeMediaRootsFromConfig(config).map((root) => [root.id, root.label]));
-    return buildLibraryVideoIndex(videos, { libraryLabels });
-  };
-  const refreshLibraryVideoIndex = ({ force = false } = {}) => {
-    if (libraryVideoIndexPromise) return libraryVideoIndexPromise;
-    if (!force && libraryVideoIndexCache.index && Date.now() - libraryVideoIndexCache.loadedAt < libraryVideoIndexTtlMs) {
-      return Promise.resolve(libraryVideoIndexCache.index);
-    }
-    libraryVideoIndexPromise = loadLibraryVideoIndex()
-      .then((index) => {
-        libraryVideoIndexCache = { index, loadedAt: Date.now() };
-        return index;
-      })
-      .catch(() => libraryVideoIndexCache.index)
-      .finally(() => {
-        libraryVideoIndexPromise = null;
-      });
-    return libraryVideoIndexPromise;
-  };
-  const thunderDownloadMonitor = createThunderDownloadMonitor({
-    onCompleted: async (rootId) => {
-      scheduleThunderMediaRootRefresh([rootId]);
-    },
-    // 采样发生在同步逐条目循环里，不能用 await 换索引：先交出手上这份（可能来自慢一拍的缓存），
-    // 并顺手把过期刷新排到后台，避免"第一次轮询永远查不到库"。
-    getLibraryVideoIndex: () => {
-      if (!libraryVideoIndexCache.index || Date.now() - libraryVideoIndexCache.loadedAt >= libraryVideoIndexTtlMs) {
-        void refreshLibraryVideoIndex();
-      }
-      return libraryVideoIndexCache.index;
-    },
-  });
-  // 库外文件清理要判断「这个临时文件是不是正在下载的任务」：监控读不到时 fail closed，
-  // 同一份采样在 5 秒内复用，避免清单列表和预览各查一次迅雷任务库。
-  const resolveCleanupDownloadState = createCleanupDownloadStateResolver({
-    listActiveTaskPaths: (options) => thunderDownloadMonitor.listActiveTaskPaths(options),
-  });
-  // 库内影片清单变了（扫描完成、客户端写回扫描缓存）就重建索引：
-  // 否则用户刚入库一部片、马上又去下载同一个番号，1 分钟 TTL 之内会漏报"库里已经有了"。
-  const invalidateLibraryVideoIndex = () => {
-    libraryVideoIndexCache = { index: null, loadedAt: 0 };
-    void refreshLibraryVideoIndex({ force: true });
-  };
-  /**
-   * 拉起迅雷前的查重（`拉起迅雷前先查重`）。
-   *
-   * 与下载监测不同，这里是用户点击后的一次性判定，可以 `await` 一份索引：监测在同步采样循环里
-   * 只能交出手上缓存，服务刚启动时可能还没读过索引，第一次点击就会被当成"没命中"。
-   * 索引为空或读不到时返回空数组（放行）：没有库可查不该拦住下载，也不能谎报"库里没有"；
-   * 命中结论只作为提示，是否继续由用户在界面上确认。库内清单变化时
-   * `invalidateLibraryVideoIndex` 会把缓存置空，下一次点击自然读到新索引。
-   */
-  const findThunderLinkLibraryDuplicates = async (links) => {
-    if (!Array.isArray(links) || !links.length) return [];
-    const index = await refreshLibraryVideoIndex();
-    if (!index || index.size === 0) return [];
-    return matchThunderLinksAgainstLibrary(links, index);
-  };
   const cleanupConfirmations = createCleanupConfirmationStore();
   const cleanupTask = createCleanupTaskController({
     verifyEntry: async (entry) => {
@@ -1252,7 +1158,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       return verifyCleanupEntry({
         root,
         entry,
-        downloadState: await resolveCleanupDownloadState(config),
         lstat,
         realpath,
       });
@@ -1411,63 +1316,11 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
-      if (url.pathname === "/api/media-roots/downloads" && request.method === "GET") {
-        const config = await loadAppConfig();
-        sendJson(response, 200, await thunderDownloadMonitor.listMediaDownloads({
-          roots: normalizeMediaRootsFromConfig(config),
-        }));
-        return;
-      }
-
-      // 剪贴板由页面读取，服务端只负责把选中的磁力 / ed2k 链接交给本机迅雷：
-      // 这样局域网设备不会读到跑服务这台机器的剪贴板，接口也不接收整段剪贴板文本。
-      if (url.pathname === "/api/thunder/links/open" && request.method === "POST") {
-        try {
-          const payload = await parseJsonBody(request);
-          const links = Array.isArray(payload?.links)
-            ? payload.links.filter((item) => typeof item === "string")
-            : [];
-          // 拉起前先查重：用户往往是在别处看到链接就直接点下载，不会先去应用里查一遍。
-          // 命中时先用 409 把库内那份交回去，由界面确认；`allowDuplicates` 是用户看过提示后
-          // 再点一次的结果。不能只在前端查——漏掉这一步就等于没有这道闸门。
-          if (payload?.allowDuplicates !== true) {
-            const duplicates = await findThunderLinkLibraryDuplicates(links);
-            if (duplicates.length) {
-              sendJson(response, 409, {
-                error: duplicates.length === 1
-                  ? "媒体库里疑似已有这部影片，确认后仍可下载。"
-                  : `媒体库里疑似已有 ${duplicates.length} 部影片，确认后仍可下载。`,
-                code: "LIBRARY_DUPLICATE",
-                duplicates,
-              });
-              return;
-            }
-          }
-          const result = await openThunderLinks({ links });
-          sendJson(response, 200, result);
-        } catch (error) {
-          const code = error?.code || "LAUNCH_FAILED";
-          if (code !== "INVALID_THUNDER_LINK" && code !== "TOO_MANY_LINKS" && code !== "THUNDER_NOT_FOUND") {
-            // 只记错误码：链接里可能带用户片名，不往日志里落。
-            console.warn(`[thunder] 拉起迅雷失败：${code}`);
-          }
-          const status = code === "INVALID_THUNDER_LINK" || code === "TOO_MANY_LINKS" ? 400
-            : code === "THUNDER_NOT_FOUND" ? 409
-              : 500;
-          sendJson(response, status, {
-            error: error instanceof Error ? error.message : "拉起迅雷失败。",
-            code,
-          });
-        }
-        return;
-      }
-
       if (url.pathname === "/api/media-roots/cleanup-inventory" && request.method === "GET") {
         const config = await loadAppConfig();
         sendJson(response, 200, await buildCleanupInventory({
           config,
           store,
-          downloadState: await resolveCleanupDownloadState(config),
           category: url.searchParams.get("category") ?? "",
           // 媒体库筛选是多选：同名参数可以重复出现。
           rootIds: url.searchParams.getAll("rootId"),
@@ -1487,7 +1340,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 200, await buildCleanupBrowse({
             config,
             store,
-            downloadState: await resolveCleanupDownloadState(config),
             rootId: url.searchParams.get("rootId") ?? "",
             filterRootIds: url.searchParams.getAll("filterRootId"),
             directory: url.searchParams.get("directory") ?? "",
@@ -1554,9 +1406,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         }
         let resolvedItems;
         try {
-          const downloadState = await resolveCleanupDownloadState(config);
-          if (!matchesCleanupSelectionVersion(payload?.selection, roots, commits, downloadState)) {
-            sendJson(response, 409, { error: "清单或下载保护状态已经变化，请重新选择。", code: "selectionChanged" });
+          if (!matchesCleanupSelectionVersion(payload?.selection, roots, commits)) {
+            sendJson(response, 409, { error: "清单已经变化，请重新选择。", code: "selectionChanged" });
             return;
           }
           resolvedItems = resolveCleanupSelection({
@@ -1564,7 +1415,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
             commits,
             rootIds: roots.map((root) => root.id),
             selection: payload?.selection,
-            downloadState,
           });
         } catch (error) {
           sendJson(response, Number(error?.status) || 400, { error: error instanceof Error ? error.message : "选择范围无效。", code: error?.code || "invalidSelection" });
@@ -1603,9 +1453,8 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         }
         let items;
         try {
-          const downloadState = await resolveCleanupDownloadState(config);
-          if (!matchesCleanupSelectionVersion(payload?.selection, roots, commits, downloadState)) {
-            sendJson(response, 409, { error: "清单或下载保护状态已经变化，请重新选择。", code: "selectionChanged" });
+          if (!matchesCleanupSelectionVersion(payload?.selection, roots, commits)) {
+            sendJson(response, 409, { error: "清单已经变化，请重新选择。", code: "selectionChanged" });
             return;
           }
           items = resolveCleanupSelection({
@@ -1613,7 +1462,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
             commits,
             rootIds: roots.map((root) => root.id),
             selection: payload?.selection,
-            downloadState,
           });
         } catch (error) {
           sendJson(response, Number(error?.status) || 400, { error: error instanceof Error ? error.message : "选择范围无效。", code: error?.code || "invalidSelection" });
@@ -1624,7 +1472,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         // 这类请求回一份 0 的汇总（页面用它显示「已选 0 个」）即可，不要让界面弹
         // 「选中的文件都不可删除」——用户什么都没选，那不是问题。
         if (shouldRejectCleanupSelection(items)) {
-          sendJson(response, 400, { error: "选中的文件都不可删除（可能是正在下载的任务或清单已过期）。" });
+          sendJson(response, 400, { error: "选中的文件都不可删除（可能清单已过期或文件已变化）。" });
           return;
         }
         const deduplicated = await dedupeCleanupSelectionByRealPath(selectableItems, roots);
@@ -1768,7 +1616,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           store.saveMediaRootScanCache(payload);
           const serialized = JSON.stringify(payload);
           mediaRootScanCache.set("global", { serialized }, Buffer.byteLength(serialized));
-          invalidateLibraryVideoIndex();
           sendJson(response, 200, { ok: true });
           return;
         }
@@ -1778,7 +1625,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           store.clearMediaRootScanCache();
           mediaRootScanCache.clear();
           invalidateMediaRootsScanSnapshot();
-          invalidateLibraryVideoIndex();
           sendJson(response, 200, { ok: true });
           return;
         }

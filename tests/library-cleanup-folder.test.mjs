@@ -47,7 +47,6 @@ async function createFixture(t) {
   return {
     store,
     config: { media: { roots: [{ id: "root", label: "媒体库", path: mediaRoot, source: "local" }] } },
-    downloadState: { readable: true, activePaths: [], rootPathById: new Map([["root", mediaRoot]]) },
   };
 }
 
@@ -90,13 +89,12 @@ test("文件夹视图只列直属节点，目录统计覆盖子树且参与统�
 });
 
 test("目录复合选择遵守最深规则，文件例外最后生效", async (t) => {
-  const { store, downloadState } = await createFixture(t);
+  const { store } = await createFixture(t);
   const commits = store.loadMediaScanRootCommits();
   const items = resolveCleanupSelection({
     store,
     commits,
     rootIds: ["root"],
-    downloadState,
     selection: {
       mode: "scopes",
       rootIds: ["root"],

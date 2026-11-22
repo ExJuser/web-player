@@ -51,7 +51,6 @@ import { useMediaLibraryInputController } from "./useMediaLibraryInputController
 import { useMediaRootEditDialog } from "./useMediaRootEditDialog";
 import { useMediaRootPrompts } from "./useMediaRootPrompts";
 import { useMediaProbeController } from "./useMediaProbeController";
-import { useMediaDownloadMonitor } from "./useMediaDownloadMonitor";
 import { useApplyPlayerDataStore, usePlayerDataRuntime } from "./usePlayerDataRuntime";
 import { usePlaybackActivityController } from "./usePlaybackActivityController";
 import { usePlaybackSegmentController } from "./usePlaybackSegmentController";
@@ -235,9 +234,6 @@ import {
   migrateVideoDataById,
 } from "./playerLibraryUtils";
 import { extractFilenameAvid, inferSeriesTitle } from "./playerSeriesUtils";
-import { describeDownloadLibraryMatch } from "./mediaDownloadNotice";
-import { resolveDownloadCompletionVideos } from "./mediaDownloadCompletion.mjs";
-import type { MediaDownloadItem } from "./mediaDownloadTypes";
 import {
   clamp,
   formatShortcutKey,
@@ -458,8 +454,6 @@ import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
 import { RatingDialog } from "./RatingDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
 import { TagDialog } from "./TagDialog";
-import { ThunderLinkDialog } from "./ThunderLinkDialog";
-import { useThunderLinkController } from "./useThunderLinkController";
 import { WatchActivitySection } from "./WatchActivitySection";
 import {
   buildExploreActionCandidates,
@@ -646,8 +640,6 @@ export default function App() {
   const playlistRef = useRef<HTMLDivElement | null>(null);
   const currentVideoIdRef = useRef<string | null>(null);
   const selectVideoRef = useRef<(videoId: string) => void>(() => undefined);
-  /** 下载完成通知里的「立即播放」：按普通打开处理，不继承当前筛选/版本/重复片单。 */
-  const openDownloadedVideoRef = useRef<(videoId: string) => void>(() => undefined);
   const saveTimerRef = useRef<number | null>(null);
   const seekTimerRef = useRef<number | null>(null);
   const pendingSeekTimeRef = useRef<number | null>(null);
@@ -936,7 +928,7 @@ export default function App() {
   /**
    * 首页搜索框里粘贴的多行原文。
    *
-   * `<input type="search">` 会把换行折叠成一行；番号列表/多条磁力必须保留原始行边界，
+   * `<input type="search">` 会把换行折叠成一行；番号列表必须保留原始行边界，
    * 所以多行粘贴时把原文单独存一份，识别与复制都基于它。用户手动编辑输入框时清空。
    */
   const [clipboardIntentText, setClipboardIntentText] = useState("");
@@ -1050,7 +1042,7 @@ export default function App() {
   const [message, setMessageState] = useState<string>(DEFAULT_APP_MESSAGE);
   const [appNotice, setAppNotice] = useState<AppNotice | null>(null);
   /**
-   * 全局提示条状态。以前所有"扫描失败/保存失败/下载完成"都只写进 message，
+   * 全局提示条状态。以前所有"扫描失败/保存失败"都只写进 message，
    * 而 message 只在播放器子树里渲染（首页视图会把整棵播放器子树 display:none），
    * 于是首页上的一切成败都没有可见通道。现在事件型消息同时进这条提示条。
    */
@@ -1073,12 +1065,6 @@ export default function App() {
     }, appNotice.action ? noticeActionDismissDelayMs : noticeDismissDelayMs[appNotice.tone]);
     return () => window.clearTimeout(timerId);
   }, [appNotice]);
-  /**
-   * 顶栏「迅雷下载」与命令总线的同一个入口：读浏览器剪贴板 → 单条直接拉起，
-   * 多条或读不到剪贴板时用弹窗选择/手动粘贴。
-   */
-  const thunderLink = useThunderLinkController({ setMessage, isPrivacyMode });
-
   /**
    * 看图阅读页看不到图集列表工具栏的状态行，而阅读页又不允许浮层遮挡图片，
    * 所以阅读中产生的图集状态（收藏/标记已读/进度保存失败）镜像到提示条，由阅读器顶栏中部显示。
@@ -2128,7 +2114,7 @@ export default function App() {
     [favoritePlaylistVideos, playlistFilter, playlistVideos, ratingPlaylistMode, ratingPlaylistVideos, tagPlaylistSelection, tagPlaylistVideos],
   );
   // 首页统一剪贴板入口的识别结果。识别是纯计算，放在搜索态判断之前；
-  // 非关键词意图（磁力/番号/路径/网址）不进入全文搜索，避免粘贴磁力时先闪一次“没有找到”。
+  // 非关键词意图（番号/路径/网址）不进入全文搜索，避免粘贴路径时先闪一次“没有找到”。
   const clipboardIntentAvidIndex = useMemo(
     () => createAvidLibraryIndex(libraryVideos),
     [libraryVideos],
@@ -2169,7 +2155,7 @@ export default function App() {
    * 粘贴的是普通关键词时不接管，交给浏览器原生插入。
    *
    * 原先任何非空粘贴都会整段替换查询，用户在已有查询里追加一个词也会丢掉前半段。
-   * 多行原文仍然必须接管（input 会折叠换行），磁力/路径/URL/精确番号也都保留识别；
+   * 多行原文仍然必须接管（input 会折叠换行），路径/URL/精确番号也都保留识别；
    * 其余内容让默认粘贴发生，再由 onChange 同步查询。
    */
   const shouldTakeOverSearchPaste = useCallback((text: string) => {
@@ -2187,10 +2173,7 @@ export default function App() {
   /**
    * 意图面板里 Enter 的行为。
    *
-   * 下载链接（磁力 / ed2k）按 Enter 直接执行面板主操作：单条交给迅雷，多条打开勾选弹窗。
-   * 用户已经粘贴了一条完整链接并看到识别结果，再把“按一次回车只聚焦按钮”当成回执，
-   * 表现就是“敲回车没反应”；拉起前的查重弹窗仍然是真正下载前的确认闸门。
-   * 打开外部网址 / 定位资源管理器属于离开应用的动作，仍只聚焦主按钮，避免一次回车
+   * 打开外部网址 / 定位资源管理器属于离开应用的动作，只聚焦主按钮，避免一次回车
    * 就把窗口切走；播放与打开番号命中是应用内可逆动作，保留一键 Enter。
    */
   const clipboardIntentEnterAction: "activate" | "focusPrimary" =
@@ -2198,9 +2181,7 @@ export default function App() {
       ? ((clipboardIntentAnalysis.avid?.found.length ?? 0) > 0 ? "activate" : "focusPrimary")
       : clipboardIntentAnalysis.primaryKind === "path" && clipboardIntentAnalysis.path?.videoId
         ? "activate"
-        : clipboardIntentAnalysis.primaryKind === "download"
-          ? "activate"
-          : "focusPrimary";
+        : "focusPrimary";
   // 片库是独立页面：隐私模式 / 影院模式 / 全屏时和首页一样让出主区域。
   // 必须在搜索记录构建前定义——片库搜索与播放器侧栏共用同一份搜索记录。
   const isLibraryViewVisible = activeView === "library" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
@@ -3824,58 +3805,6 @@ export default function App() {
     }
   }, [currentVideoId, metadataScrape.providerStatus.configured, metadataScrape.resumeTask, metadataScrape.tasks]);
 
-  /**
-   * 下载完成：先强制刷新媒体库，再把"刚消失的下载条目"映射成刷新后的影片。
-   *
-   * 不能只凭「条目消失」就提示完成——用户在迅雷里删任务也会让条目消失。
-   * 这里同时看条目最后状态和影片是不是本轮新出现：切到后台期间完成、回来时
-   * 条目直接从 downloading 消失的情况也能识别。
-   */
-  const handleDownloadItemsRemoved = useCallback(async (removedItems: MediaDownloadItem[]) => {
-    const previousVideos = videosRef.current;
-    await loadGlobalMediaLibrary();
-    if (!removedItems.length) return;
-    const importedVideos = resolveDownloadCompletionVideos({
-      removedItems,
-      previousVideos,
-      nextVideos: videosRef.current,
-    });
-    const first = importedVideos[0];
-    if (!first) return;
-    const extra = importedVideos.length > 1 ? `（另有 ${importedVideos.length - 1} 部）` : "";
-    notify(
-      isPrivacyMode ? `下载完成，已加入媒体库${extra}` : `下载完成：${first.name}${extra}`,
-      "info",
-      {
-        label: "立即播放",
-        run: () => { openDownloadedVideoRef.current(first.id); },
-      },
-    );
-  }, [isPrivacyMode, loadGlobalMediaLibrary, notify]);
-
-  const mediaDownloadRoots = useMemo(
-    () => (localConfig?.mediaRoots ?? []).filter((root) => supportsServerFileAccess(root)),
-    [localConfig?.mediaRoots],
-  );
-  const mediaDownloadMonitor = useMediaDownloadMonitor({
-    enabled: Boolean(localConfig),
-    mediaRoots: mediaDownloadRoots,
-    fetchJson,
-    onItemsRemoved: handleDownloadItemsRemoved,
-    // 迅雷里刚建立的任务如果库里已经有同名影片，只在它第一次出现时提示一次：
-    // 用户下载时不会先来应用里查，这条提示是他唯一能在下完之前取消迅雷任务的机会。
-    // 提示条只放得下一句话，多条命中时其余只报条数，完整内容在后台任务卡片那一行。
-    onNewDownloadMatches: (items) => {
-      const first = items[0];
-      if (!first?.libraryMatch) return;
-      const extra = items.length > 1 ? `（另有 ${items.length - 1} 个新任务也命中媒体库）` : "";
-      notify(
-        `${describeDownloadLibraryMatch(first.libraryMatch, formatFileSize, formatTime)}${extra}`,
-        "warning",
-      );
-    },
-  });
-
   useEffect(() => {
     if (!localConfig) return;
     if (mediaRootCacheLoadAttemptedRef.current) return;
@@ -4426,7 +4355,7 @@ export default function App() {
   /**
    * 画面可以留在画中画里跨视图继续播的影片 id。
    *
-   * 回首页 / 片库 / 探索时要保持非空：用户得边看边粘磁力、找下一部。
+   * 回首页 / 片库 / 探索时要保持非空：用户得边看边粘番号、找下一部。
    * 隐私模式、投屏返回 null，由相应流程先收掉小窗。
    */
   const pictureInPictureVideoId = shouldKeepPictureInPictureInBackground({
@@ -4469,11 +4398,10 @@ export default function App() {
         selectVideo(videoId);
       }
     };
-    openDownloadedVideoRef.current = (videoId) => { selectVideo(videoId); };
   }, [isRatingPlaylistActive, isVideoSearchActive, selectVideo]);
 
   const openVideoSearchResult = useCallback((videoId: string) => {
-    // 只有关键词搜索才记历史：磁力/番号列表/路径既不是关键词，也不该落 localStorage。
+    // 只有关键词搜索才记历史：番号列表/路径既不是关键词，也不该落 localStorage。
     if (keywordSearchQuery.trim()) rememberVideoSearchQuery(keywordSearchQuery);
     if (videoId === currentVideoId && !isHomeViewVisible) return;
     selectVideo(videoId, { preservePlaylistContext: true });
@@ -4509,7 +4437,6 @@ export default function App() {
   }, [clearClipboardSearch, openAvidCheckVideo]);
   const clipboardIntent = useClipboardIntentController({
     analysis: clipboardIntentAnalysis,
-    isPrivacyMode,
     setMessage,
     setQuery: setClipboardSearchQuery,
     setRawText: setClipboardIntentText,
@@ -4520,10 +4447,7 @@ export default function App() {
     openFullAvidResult: avidCheck.openResult,
     openAvidManual: avidCheck.openManual,
     copyMissingAvids: avidCheck.copyMissingEntries,
-    openDownloadSelection: (candidates) => thunderLink.openSelection(candidates),
-    openDownloadManual: (text) => thunderLink.openManual(text),
     openInternalRoute: openClipboardInternalRoute,
-    isThunderDialogBusy: thunderLink.isLaunching,
     shouldTakeOverPaste: shouldTakeOverSearchPaste,
   });
 
@@ -7525,7 +7449,7 @@ export default function App() {
   }, [isFullscreen]);
 
   useEffect(() => {
-    // 磁力/番号/路径不是“搜索会话”：不要为它们建播放列表搜索标签，清空后也不该留下空标签。
+    // 番号/路径不是“搜索会话”：不要为它们建播放列表搜索标签，清空后也不该留下空标签。
     const trimmedSearchQuery = isVideoSearchActive ? videoSearchQuery.trim() : "";
     const tabIdentity = trimmedSearchQuery
       ? { id: "search", kind: "search" as const, label: `搜索 · ${trimmedSearchQuery}`, marker: "搜" }
@@ -7705,7 +7629,7 @@ export default function App() {
   /**
    * 路由切换的播放收尾。
    *
-   * 离开播放器时：画中画还在演就不暂停（用户要回首页粘磁力 / 找下一部），否则维持"离开即暂停"。
+   * 离开播放器时：画中画还在演就不暂停（用户要回首页粘番号 / 找下一部），否则维持"离开即暂停"。
    * 回到播放器时：画面还在小窗里就先静默搬回主窗口，不能留下一个空的主播放器和盖在桌面上的小窗。
    */
   const previousNavigationRouteRef = useRef<AppRoute>(appRoute);
@@ -8030,10 +7954,6 @@ export default function App() {
     onCancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
     onRetryCompatibleMediaTask: retryCompatibleMediaTask,
     onDismissCompatibleMediaTask: () => setCompatibleMediaTask(null),
-    mediaRoots: mediaDownloadRoots,
-    downloads: mediaDownloadMonitor.downloads,
-    downloadMonitorStatus: mediaDownloadMonitor.monitorStatus,
-    downloadLastUpdatedAt: mediaDownloadMonitor.lastUpdatedAt,
   };
 
   // 清理任务结束后统一收口：清单页自己会重新拉清单，这里负责首页统计与提示条，
@@ -8112,7 +8032,6 @@ export default function App() {
                 <ClipboardIntentPanel
                   controller={clipboardIntent}
                   mediaRootLabels={mediaRootLabelsById}
-                  isPrivacyMode={isPrivacyMode}
                   listboxId="video-search-intent-listbox"
                   optionIdPrefix="video-search-intent-option"
                 />
@@ -8988,16 +8907,6 @@ export default function App() {
         avidCheck.closeDialog();
         openClipboardVideo(videoId);
       }}
-    />
-    <ThunderLinkDialog
-      {...thunderLink.dialog}
-      isPrivacyMode={isPrivacyMode}
-      onClose={thunderLink.closeDialog}
-      onToggleCandidate={thunderLink.toggleCandidate}
-      onToggleAllCandidates={thunderLink.toggleAllCandidates}
-      onDraftChange={thunderLink.updateDraft}
-      onLaunch={() => { void thunderLink.launchSelected(); }}
-      onSkipDuplicates={() => { void thunderLink.launchWithoutDuplicates(); }}
     />
     <ExploreActionListDialog
       mode={exploreActionListMode}

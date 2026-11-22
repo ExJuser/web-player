@@ -1,4 +1,4 @@
-import { AlertTriangle, Cast, Gauge, Pause, PictureInPicture2, Play } from "lucide-react";
+import { Cast, Pause, PictureInPicture2, Play } from "lucide-react";
 import { useId, useState } from "react";
 import { describePictureInPictureTaskRow, type PictureInPictureTaskInfo } from "./backgroundPictureInPictureTask";
 import { countBackgroundTasks } from "./backgroundTasksSummary";
@@ -6,11 +6,8 @@ import { describeThumbnailQueueRow, type ThumbnailQueueProgress } from "./thumbn
 import { describeCastSessionRow, castSessionStateText } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
 import type { CompatibleMediaTaskState } from "./CompatibleMediaDialogs";
-import type { LocalMediaRoot } from "./mediaRootScanCache";
-import type { MediaDownloadItem } from "./mediaDownloadTypes";
-import { describeDownloadFailure, describeDownloadLibraryMatch, describeDownloadNotice } from "./mediaDownloadNotice";
 import type { MediaScanProgress } from "./mediaRootScanCache";
-import { formatFileSize, formatRelativeTime, formatTime } from "./playerFormatUtils";
+import { formatTime } from "./playerFormatUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 
 export type BackgroundTasksCardProps = {
@@ -81,10 +78,6 @@ export type BackgroundTasksCardProps = {
   onCancelCompatibleMediaTask: () => void;
   onRetryCompatibleMediaTask: () => void;
   onDismissCompatibleMediaTask: () => void;
-  mediaRoots: LocalMediaRoot[];
-  downloads: MediaDownloadItem[];
-  downloadMonitorStatus: "idle" | "loading" | "ready" | "unavailable" | "error";
-  downloadLastUpdatedAt: number | null;
   compactTaskLimit?: number;
 };
 
@@ -181,10 +174,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onRetryThumbnails,
     metadataScrape,
     onOpenMetadataScrapeQueue,
-    mediaRoots,
-    downloads,
-    downloadMonitorStatus,
-    downloadLastUpdatedAt,
     compactTaskLimit,
   } = props;
   const headingId = useId();
@@ -194,61 +183,12 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
   const pinnedRowCount = (castSession ? 1 : 0) + detachedCastSessions.length + (pictureInPicture ? 1 : 0);
   const taskCount = countBackgroundTasks(props);
   const detachedCastRows = detachedCastSessions.map((session) => describeCastSessionRow(session, formatTime));
-  const rootLabelById = new Map(mediaRoots.map((root) => [root.id, root.label]));
-  const hasDownloadNotice = downloadMonitorStatus === "unavailable" || downloadMonitorStatus === "error";
-  const downloadStatusText = downloadMonitorStatus === "error"
-    ? "暂时无法读取迅雷下载状态"
-    : "未检测到迅雷下载任务";
-  const totalDownloadSpeed = downloads.reduce((total, item) => (
-    item.state === "downloading" && Number.isFinite(item.speedBytesPerSecond) && item.speedBytesPerSecond !== null
-      ? total + Math.max(0, item.speedBytesPerSecond)
-      : total
-  ), 0);
-  const hasActiveDownloads = downloads.some((item) => item.state === "downloading");
   const castStateText = castSession ? castSessionStateText(castSession.state) : "";
   const castPercent = castSession && castSession.duration > 0
     ? Math.min(100, Math.max(0, Math.round((castSession.currentTime / castSession.duration) * 100)))
     : null;
   const canToggleCast = Boolean(castSession && castSession.canPause && (castSession.state === "casting" || castSession.state === "paused"));
 
-  function formatDownloadEta(seconds: number | null) {
-    if (!Number.isFinite(seconds) || seconds === null || seconds < 0) return null;
-    const value = Math.max(1, Math.ceil(seconds));
-    if (value < 60) return `约 ${value} 秒`;
-    const minutes = Math.ceil(value / 60);
-    if (minutes < 60) return `约 ${minutes} 分钟`;
-    const hours = Math.ceil(minutes / 60);
-    if (hours < 24) return `约 ${hours} 小时`;
-    return `约 ${Math.ceil(hours / 24)} 天`;
-  }
-
-  function formatDownloadMeta(item: MediaDownloadItem) {
-    const sizeText = item.totalBytes > 0
-      ? `${formatFileSize(item.receivedBytes)} / ${formatFileSize(item.totalBytes)}`
-      : `已下载 ${formatFileSize(item.receivedBytes)}`;
-    const statusText = item.state === "queued"
-      ? "等待下载"
-      : item.state === "paused"
-        ? "已暂停"
-        : item.state === "finishing"
-          ? "等待文件就绪"
-          : item.state === "unconfirmed"
-            ? "未能确认文件"
-            : item.state === "failed"
-              ? "下载失败"
-              : null;
-    const noticeText = item.notice ? describeDownloadNotice(item.notice, formatFileSize) : null;
-    const failureText = item.state === "failed" ? describeDownloadFailure(item, formatFileSize) : null;
-    const speedText = item.speedBytesPerSecond == null ? null : `${formatFileSize(item.speedBytesPerSecond)}/s`;
-    const etaText = formatDownloadEta(item.etaSeconds);
-    return [rootLabelById.get(item.mediaRootId) ?? "媒体库", sizeText, failureText ?? noticeText, statusText ?? speedText, statusText ? null : etaText]
-      .filter(Boolean)
-      .join(" · ");
-  }
-
-  const sortedDownloads = [...downloads].sort((a, b) =>
-    (b.state === "finishing" ? 1 : b.progress ?? -1) - (a.state === "finishing" ? 1 : a.progress ?? -1),
-  );
   const rows: Array<{
     id: string;
     title: string;
@@ -258,32 +198,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     meta: string;
     percent: number | null;
     taskType: "compatible" | "cleanup" | "thumbnail" | "scan" | "metadataScrape" | null;
-    /** 「库里已经有这部片」的提示行；只有下载行会带它。 */
-    libraryMatchText?: string;
-  }> = sortedDownloads.map((item) => {
-    // 未能确认文件的条目不给进度条：一条满格进度会暗示"已成功"。
-    const percent = item.progress === null || item.state === "unconfirmed"
-      ? null
-      : item.state === "finishing" ? 100 : Math.min(99, Math.floor(item.progress * 100));
-    const stateText = item.state === "downloading"
-      ? "正在下载"
-      : item.state === "queued"
-        ? "等待下载"
-        : item.state === "paused"
-          ? "已暂停"
-          : item.state === "finishing"
-            ? "等待文件就绪"
-            : item.state === "unconfirmed"
-              ? "未能确认文件"
-              : "下载失败";
-    return {
-      id: `download:${item.id}`, title: item.displayName, kind: "下载",
-      state: item.state, status: stateText, meta: formatDownloadMeta(item), percent, taskType: null,
-      libraryMatchText: item.libraryMatch
-        ? describeDownloadLibraryMatch(item.libraryMatch, formatFileSize, formatTime)
-        : "",
-    };
-  });
+  }> = [];
   if (mediaScan) {
     rows.unshift({
       id: "media-scan", title: "媒体库扫描", kind: "扫描",
@@ -373,20 +288,8 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     <section className="home-section media-library-downloads" aria-labelledby={headingId}>
       <div className="media-library-downloads-heading">
         <h3 id={headingId}>后台任务{taskCount ? `（${taskCount}）` : ""}</h3>
-        {downloads.length ? (
-          <span aria-label={`${hasActiveDownloads ? `总下载速度 ${formatFileSize(totalDownloadSpeed)}/s，` : ""}更新于 ${formatRelativeTime(downloadLastUpdatedAt ?? Date.now())}`}>
-            {hasActiveDownloads ? <Gauge size={13} aria-hidden="true" /> : null}
-            <span className="media-library-downloads-summary-text">
-              {hasActiveDownloads ? `${formatFileSize(totalDownloadSpeed)}/s · ` : ""}
-              更新于 {formatRelativeTime(downloadLastUpdatedAt ?? Date.now())}
-            </span>
-          </span>
-        ) : null}
       </div>
-      {!taskCount && !hasDownloadNotice && !castSessionsNotice ? <p className="media-download-state">暂无后台任务</p> : null}
-      {hasDownloadNotice ? (
-        <p className="media-download-state" aria-live="polite">{downloadStatusText}</p>
-      ) : null}
+      {!taskCount && !castSessionsNotice ? <p className="media-download-state">暂无后台任务</p> : null}
       {castSessionsNotice ? (
         <p className="media-download-state media-cast-notice" aria-live="polite">
           <span>{castSessionsNotice}</span>
@@ -466,14 +369,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                 ) : row.percent === null ? null : <span className="media-download-percent">{row.percent}%</span>}
               </div>
               <div className="media-download-meta">{row.kind} · {row.meta}</div>
-              {row.libraryMatchText ? (
-                // 这一行不是"任务状态"，而是"你正在下一部库里已经有的片"的提醒。
-                // 放在状态行下面单独一行，颜色用警示色，避免被挤进 meta 那句话里看不见。
-                <p className="media-download-library-match">
-                  <AlertTriangle size={12} aria-hidden="true" />
-                  <span>{row.libraryMatchText}</span>
-                </p>
-              ) : null}
               {row.percent === null ? null : (
                 <div className="media-download-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percent} aria-label={`${row.kind}进度`}>
                   <div className="media-download-progress-fill" style={{ width: `${row.percent}%` }} />

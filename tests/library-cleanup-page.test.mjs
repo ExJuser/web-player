@@ -18,7 +18,6 @@ function createItem(overrides = {}) {
     selectionRisk: overrides.selectionRisk ?? "medium",
     selectable: overrides.selectable ?? true,
     blockedReason: overrides.blockedReason ?? null,
-    activeDownload: overrides.activeDownload ?? false,
     previewable: overrides.previewable ?? true,
   };
 }
@@ -330,7 +329,7 @@ test("类别标签与风险文案来自共享常量，不在页面里另写一�
   assert.equal(cleanup.cleanupCategoryLabel("metadata-material"), "影片素材");
   assert.equal(cleanup.cleanupCategoryLabel("subtitle-unsupported"), "其他字幕");
   assert.equal(cleanup.cleanupCategoryLabel("没这个类别"), "其他");
-  assert.match(cleanup.cleanupCategoryRiskNote("ephemeral-download"), /下载/);
+  assert.match(cleanup.cleanupCategoryRiskNote("archive"), /字体包/);
 });
 
 test("排序选项稳定", () => {
