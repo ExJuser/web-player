@@ -67,8 +67,7 @@ import { setNormalizedMediaVolume } from "./audioNormalization";
 import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { useObjectUrlStore } from "./useObjectUrlStore";
 import { MetadataScrapeDialog } from "./MetadataScrapeDialog";
-import { MetadataScrapeBatchDialog } from "./MetadataScrapeBatchDialog";
-import { summarizeMetadataScrapeQueue } from "./metadataScrapeBatchPlan";
+import { summarizeMetadataScrapeQueue } from "./metadataScrapeQueueSummary";
 import { useMetadataScrapeController } from "./useMetadataScrapeController";
 import { LibraryBrowserSection } from "./LibraryBrowserSection";
 import { LibraryDetailDrawer } from "./LibraryDetailDrawer";
@@ -1004,12 +1003,6 @@ export default function App() {
   const [isVideoRenamePending, setIsVideoRenamePending] = useState(false);
   const [metadataScrapeCandidate, setMetadataScrapeCandidate] = useState<VideoItem | null>(null);
   const [metadataScrapeError, setMetadataScrapeError] = useState("");
-  /** 批量刮削：null 的 videos + 打开态表示"刮削队列"，有数组表示从待归档页多选进来。 */
-  const [isMetadataScrapeBatchOpen, setIsMetadataScrapeBatchOpen] = useState(false);
-  const [metadataScrapeBatchVideos, setMetadataScrapeBatchVideos] = useState<VideoItem[] | null>(null);
-  const [metadataScrapeBatchStarted, setMetadataScrapeBatchStarted] = useState(false);
-  const [metadataScrapeBatchStarting, setMetadataScrapeBatchStarting] = useState(false);
-  const [metadataScrapeBatchProgress, setMetadataScrapeBatchProgress] = useState<{ done: number; total: number } | null>(null);
   const pendingRenamedVideoRef = useRef<{ rootId: string; relativePath: string } | null>(null);
   const preservedPlaylistPageRef = useRef<number | null>(null);
   const searchReturnSnapshotRef = useRef<{ page: number; scrollTop: number } | null>(null);
@@ -3702,88 +3695,6 @@ export default function App() {
     () => summarizeMetadataScrapeQueue(metadataScrape.tasks),
     [metadataScrape.tasks],
   );
-
-  const openMetadataScrapeBatch = useCallback((videos: VideoItem[]) => {
-    setMetadataScrapeError("");
-    setMetadataScrapeBatchVideos(videos);
-    setMetadataScrapeBatchStarted(false);
-    setMetadataScrapeBatchProgress(null);
-    setIsMetadataScrapeBatchOpen(true);
-  }, []);
-
-  const openMetadataScrapeQueue = useCallback(() => {
-    setMetadataScrapeError("");
-    setMetadataScrapeBatchVideos(null);
-    setMetadataScrapeBatchStarted(true);
-    setMetadataScrapeBatchProgress(null);
-    setIsMetadataScrapeBatchOpen(true);
-  }, []);
-
-  const closeMetadataScrapeBatch = useCallback(() => {
-    if (metadataScrapeBatchStarting) return;
-    setIsMetadataScrapeBatchOpen(false);
-    setMetadataScrapeBatchVideos(null);
-    setMetadataScrapeBatchStarted(false);
-    setMetadataScrapeBatchProgress(null);
-  }, [metadataScrapeBatchStarting]);
-
-  const startMetadataScrapeBatch = useCallback(async () => {
-    const videos = metadataScrapeBatchVideos;
-    if (!videos?.length) return;
-    setMetadataScrapeError("");
-    setMetadataScrapeBatchStarted(true);
-    setMetadataScrapeBatchStarting(true);
-    setMetadataScrapeBatchProgress({ done: 0, total: videos.length });
-    try {
-      await metadataScrape.startBatch(videos, {
-        onProgress: (done, total) => setMetadataScrapeBatchProgress({ done, total }),
-      });
-    } catch (error) {
-      setMetadataScrapeError(error instanceof Error ? error.message : "批量刮削失败。");
-      // 一部都没入队（未配置/网络失败）时回到确认页，别让用户停在空进度上。
-      setMetadataScrapeBatchStarted(false);
-    } finally {
-      setMetadataScrapeBatchStarting(false);
-      setMetadataScrapeBatchProgress(null);
-    }
-  }, [metadataScrape, metadataScrapeBatchVideos]);
-
-  const cancelMetadataScrapeTaskById = useCallback((taskId: string) => {
-    setMetadataScrapeError("");
-    void metadataScrape.cancelTask(taskId).catch((error) => {
-      setMetadataScrapeError(error instanceof Error ? error.message : "取消任务失败。");
-    });
-  }, [metadataScrape]);
-
-  const retryMetadataScrapeTaskById = useCallback((taskId: string) => {
-    setMetadataScrapeError("");
-    void metadataScrape.retryTask(taskId).catch((error) => {
-      setMetadataScrapeError(error instanceof Error ? error.message : "重试任务失败。");
-    });
-  }, [metadataScrape]);
-
-  const resumeMetadataScrapeTaskById = useCallback((taskId: string) => {
-    setMetadataScrapeError("");
-    void metadataScrape.resumeTask(taskId).catch((error) => {
-      setMetadataScrapeError(error instanceof Error ? error.message : "继续整理失败。");
-    });
-  }, [metadataScrape]);
-
-  const cancelMetadataScrapeRemaining = useCallback((taskIds: string[]) => {
-    setMetadataScrapeError("");
-    void Promise.allSettled(taskIds.map((taskId) => metadataScrape.cancelTask(taskId))).then((results) => {
-      const failed = results.filter((result) => result.status === "rejected").length;
-      if (failed) setMetadataScrapeError(`${failed} 个任务取消失败，请稍后重试。`);
-    });
-  }, [metadataScrape]);
-
-  const retryMetadataScrapeFailed = useCallback((taskIds: string[]) => {
-    setMetadataScrapeError("");
-    void Promise.allSettled(taskIds.map((taskId) => metadataScrape.retryTask(taskId))).then((results) => {
-      const failed = results.filter((result) => result.status === "rejected").length;
-      if (failed) setMetadataScrapeError(`${failed} 个任务重试失败，请稍后重试。`);
-    });
-  }, [metadataScrape]);
 
   /**
    * 「正在播放的影片先只更新元数据，切走后再整理」的落地机制：
@@ -7813,7 +7724,6 @@ export default function App() {
     isActorProfileSyncConfigured: actorProfileSync.state.status !== "disabled",
     requestRenameCurrentVideo: () => { if (currentVideo) requestRenameVideo(currentVideo); },
     requestScrapeCurrentVideo: () => { if (currentVideo) openMetadataScrapeDialog(currentVideo); },
-    requestScrapeQueue: openMetadataScrapeQueue,
     isMetadataScrapeConfigured: metadataScrape.providerStatus.configured,
     requestDeleteCurrentVideo: () => { if (currentVideo) requestDeleteVideo(currentVideo); },
     chooseSubtitleFile,
@@ -7939,7 +7849,6 @@ export default function App() {
     thumbnailQueue: thumbnailQueueProgress,
     onRetryThumbnails: () => retryFailedThumbnails(),
     metadataScrape: metadataScrapeQueueSummary,
-    onOpenMetadataScrapeQueue: openMetadataScrapeQueue,
     playbackRuntime,
     onOpenCast: openBackgroundCast,
     onToggleCast: toggleBackgroundCast,
@@ -8323,9 +8232,6 @@ export default function App() {
                     onOpenVideo={openVideoFromHome}
                     onEditVideoActors={(video) => setActorEditVideoId(video.id)}
                     onScrapeVideoMetadata={openMetadataScrapeDialog}
-                    onScrapeVideoMetadataBatch={openMetadataScrapeBatch}
-                    metadataScrapeQueue={metadataScrapeQueueSummary}
-                    onOpenMetadataScrapeQueue={openMetadataScrapeQueue}
                     onThumbnailError={markVideoThumbnailFailed}
                     onSetActorCover={(actorId, video) => void saveActorCoverFromVideo(actorId, video)}
                     onUploadActorCover={(actorId, file) => void saveUploadedActorCover(actorId, file)}
@@ -8976,24 +8882,6 @@ export default function App() {
           setMetadataScrapeError(error instanceof Error ? error.message : "继续整理失败。");
         });
       }}
-    />
-    <MetadataScrapeBatchDialog
-      isOpen={isMetadataScrapeBatchOpen}
-      videos={metadataScrapeBatchVideos}
-      tasks={metadataScrape.tasks}
-      started={metadataScrapeBatchStarted}
-      isStarting={metadataScrapeBatchStarting}
-      startProgress={metadataScrapeBatchProgress}
-      providerConfigured={metadataScrape.providerStatus.configured}
-      currentVideoId={currentVideoId}
-      error={metadataScrapeError || metadataScrape.error}
-      onClose={closeMetadataScrapeBatch}
-      onStart={() => { void startMetadataScrapeBatch(); }}
-      onCancelTask={cancelMetadataScrapeTaskById}
-      onRetryTask={retryMetadataScrapeTaskById}
-      onResumeTask={resumeMetadataScrapeTaskById}
-      onCancelRemaining={cancelMetadataScrapeRemaining}
-      onRetryFailed={retryMetadataScrapeFailed}
     />
     <DeleteConfirmDialog
       isOpen={Boolean(photoMediaRootRemoveCandidate)}

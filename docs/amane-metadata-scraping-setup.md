@@ -27,7 +27,7 @@
 - 路径模板保留版本标记，例如视频 `{actor}/{number} {title}/{number}[-CD{cd?}][-{sub?}][-{def?}].{ext}`；这样仍是 `演员/番号 标题/番号.mp4`，和现有媒体库结构一致；
 - NFO 用默认 `{link_dir}/{video_name}.nfo`；图片建议 `{link_dir}/{video_name}-poster.jpg` 等，和现有识别一致。
 
-模板先拿一部**已经整理过**的影片试跑，确认不会把现有 `actor/number title` 结构改成别的样子，再批量开 `auto_organize`。
+模板先拿一部**已经整理过**的影片试跑，确认不会把现有 `actor/number title` 结构改成别的样子，再逐个库打开 `auto_organize`。
 
 监控的边界（v0.22.0 实测，别指望它替代扫描）：
 

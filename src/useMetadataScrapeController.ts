@@ -172,52 +172,6 @@ export function useMetadataScrapeController({
     }
   }, [enqueueTask, providerStatus.configured]);
 
-  /**
-   * 批量入队：逐部请求，单部失败不打断整批（失败项留在返回值里给界面重试），
-   * 队列本身由服务端串行执行，这里只是把选中的影片一次性交过去。
-   */
-  const startBatch = useCallback(async (
-    videos: VideoItem[],
-    { onProgress, deferOrganize = false }: {
-      onProgress?: (done: number, total: number) => void;
-      deferOrganize?: boolean;
-    } = {},
-  ) => {
-    if (!providerStatus.configured) {
-      throw new Error("尚未配置 Amane 刮削服务。");
-    }
-    setIsStarting(true);
-    setError("");
-    const failures: Array<{ video: VideoItem; message: string }> = [];
-    let queued = 0;
-    try {
-      for (let index = 0; index < videos.length; index += 1) {
-        const video = videos[index];
-        try {
-          await enqueueTask(video, { deferOrganize });
-          queued += 1;
-        } catch (startError) {
-          failures.push({
-            video,
-            message: startError instanceof Error ? startError.message : "启动刮削失败。",
-          });
-        }
-        onProgress?.(index + 1, videos.length);
-        // 队列接口按部 enqueue，稍微让出事件循环，避免一屏几十部时请求打满。
-        if (index < videos.length - 1) await new Promise((resolve) => { window.setTimeout(resolve, 120); });
-      }
-      if (failures.length) {
-        setError(`${failures.length} 部未能加入队列：${failures[0].message}`);
-        notifyRef.current?.(`已加入 ${queued} 部，${failures.length} 部失败。`, "warning");
-      } else {
-        notifyRef.current?.(`已把 ${queued} 部影片加入刮削队列。`, "info");
-      }
-      return { queued, failures };
-    } finally {
-      setIsStarting(false);
-    }
-  }, [enqueueTask, providerStatus.configured]);
-
   const cancelTask = useCallback(async (taskId: string) => {
     await cancelMetadataScrapeTask(taskId);
   }, []);
@@ -238,7 +192,6 @@ export function useMetadataScrapeController({
     error,
     setError,
     startTask,
-    startBatch,
     cancelTask,
     retryTask,
     resumeTask,

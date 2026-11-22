@@ -22,6 +22,7 @@
 - 关停时不写终态，留给下一个实例判断；写 `failed`/`cancelled` 会让几 GB 僵尸目录永远留在媒体库。
 - 同进程只能有一个运行时所有者：dev 重建插件实例时旧实例的子进程、定时器都还活着，新实例先收掉上一个（`terminateActiveChildProcesses` 杀进程树）再干活；登记表挂 `globalThis`（模块级变量挡不住换代）。
 - 2026-11 已删除通用"媒体处理任务队列"框架（`server/mediaProcessingTask*.mjs` / `mediaProcessingQueuePolicy.mjs`）与它唯一的使用者"自动高能分析"：手动高能标记仍在（`video_highlights` 表 + 时间轴工作台），只是不再有服务端识别任务。旧表 `media_processing_tasks` 留在库里不迁移（残留无害，方便回滚）。
+- 2026-11 已删除元数据刮削的批量入口（批量对话框、批量选择计划与批次进度界面）：刮削只有 amane 一个 provider，实际只在两天内用过；单条刮削弹窗（`src/MetadataScrapeDialog.tsx`）与后台任务卡片的队列摘要仍是唯一入口，服务端任务队列与 `metadata_scrape_tasks` 读写不变。
 - 破坏性或难察觉的操作（删除、全局屏蔽、覆盖）必须有应用内确认或就地撤销。
 
 

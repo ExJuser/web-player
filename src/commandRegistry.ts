@@ -175,8 +175,6 @@ export type CommandRegistryContext = {
   requestRenameCurrentVideo: () => void;
   requestDeleteCurrentVideo: () => void;
   requestScrapeCurrentVideo?: () => void;
-  /** 打开批量刮削队列（待归档页多选与后台任务行共用同一入口）。 */
-  requestScrapeQueue?: () => void;
   isMetadataScrapeConfigured?: boolean;
   chooseSubtitleFile: () => void;
   openAiSubtitlePanel: () => void;
@@ -616,18 +614,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
           ? "尚未配置 Amane 刮削服务"
           : undefined),
     run: () => context.requestScrapeCurrentVideo?.(),
-  });
-  add({
-    id: "player.metadata.queue",
-    title: "打开元数据刮削队列",
-    group: "整理",
-    keywords: ["scrape", "queue", "batch", "piliang", "guaxiao", "duilie", "yuanshuju"],
-    disabledReason: !context.requestScrapeQueue
-      ? "当前版本不支持刮削队列"
-      : context.isMetadataScrapeConfigured === false
-        ? "尚未配置 Amane 刮削服务"
-        : undefined,
-    run: () => context.requestScrapeQueue?.(),
   });
   add({ id: "player.delete", title: "删除当前影片", group: "整理", keywords: ["delete", "shanchu"], disabledReason: videoDisabled, run: () => context.requestDeleteCurrentVideo() });
   add({

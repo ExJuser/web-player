@@ -71,7 +71,6 @@ export type BackgroundTasksCardProps = {
   onRetryThumbnails: () => void;
   /** Amane 元数据刮削队列：只统计还要人管的活（运行/排队、待整理、失败）。 */
   metadataScrape?: { active: number; failed: number; deferred: number } | null;
-  onOpenMetadataScrapeQueue?: () => void;
   onOpenCompatibleMediaTask: () => void;
   onPauseCompatibleMediaTask: () => void;
   onResumeCompatibleMediaTask: () => void;
@@ -173,7 +172,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     thumbnailQueue,
     onRetryThumbnails,
     metadataScrape,
-    onOpenMetadataScrapeQueue,
     compactTaskLimit,
   } = props;
   const headingId = useId();
@@ -387,11 +385,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                   <button className="secondary-button" type="button" onClick={onRetryThumbnails} disabled={thumbnailQueue?.isRunning === true}>
                     {thumbnailQueue?.isRunning ? "正在重试" : "重试失败项"}
                   </button>
-                </div>
-              ) : null}
-              {row.taskType === "metadataScrape" ? (
-                <div className="dialog-actions media-download-actions">
-                  <button className="secondary-button" type="button" onClick={onOpenMetadataScrapeQueue} disabled={!onOpenMetadataScrapeQueue}>打开刮削队列</button>
                 </div>
               ) : null}
               {row.taskType === "compatible" ? (
