@@ -22,7 +22,7 @@ namespace LocalWebPlayer.Launcher
         private static void Main(string[] args)
         {
             string appDir = Path.GetFullPath(Application.StartupPath);
-            string root = appDir;
+            string root = ResolveDefaultRoot(appDir);
             bool noBrowser = false;
             bool localOnly = false;
             bool smokeTest = false;
@@ -91,6 +91,28 @@ namespace LocalWebPlayer.Launcher
                 }
                 GC.KeepAlive(mutex);
             }
+        }
+
+        // release 目录位于源码项目内时，默认使用项目根目录的 config 与数据，
+        // 这样开发机上的托盘程序可以直接接着原来的媒体库和播放进度用。
+        // 把 release 目录单独复制到别处后不存在这个标记，就退回启动器所在目录。
+        private static string ResolveDefaultRoot(string appDir)
+        {
+            string current = appDir;
+            for (int depth = 0; depth < 4; depth += 1)
+            {
+                string parent = Path.GetDirectoryName(current);
+                if (String.IsNullOrEmpty(parent))
+                {
+                    break;
+                }
+                if (File.Exists(Path.Combine(parent, ".local-web-player-project")))
+                {
+                    return parent;
+                }
+                current = parent;
+            }
+            return appDir;
         }
 
         private static void AppendFatal(string root, Exception error)

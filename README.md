@@ -97,7 +97,7 @@ npm run package:exe
 - `LocalWebPlayer.Server.exe`：内嵌前端与本地服务的 SEA 程序（约 90 MB），由启动器隐藏启动
 - `config/app.json`、`.env.local.example`、`README.txt`
 
-关闭浏览器窗口不会停止服务；请使用托盘菜单的“打开 Web UI / 打开数据目录 / 打开设置文件 / 打开日志目录 / 重启服务器 / 退出 Local Web Player”。首次运行会在启动器同目录创建 `config/app.json` 与 `.local-web-player-data/`。
+关闭浏览器窗口不会停止服务；请使用托盘菜单的“打开 Web UI / 打开数据目录 / 打开设置文件 / 打开日志目录 / 重启服务器 / 退出 Local Web Player”。默认数据目录是启动器所在目录；如果 `release/` 位于源码项目内（打包脚本会在项目根目录写 `.local-web-player-project` 标记），启动器会向上找到项目根目录，直接使用现有的 `config/app.json` 与 `.local-web-player-data/`。把 `release/` 单独复制到别处后标记不存在，就使用自身目录；也可以用 `--root` 强制指定。
 
 打包脚本只支持 Windows；它先走 `npm run build`，再把服务端打成 SEA，最后用系统自带的 `csc.exe` 编译托盘启动器。默认监听 `0.0.0.0`，可用 `LocalWebPlayer.exe --local` 只允许本机访问。目标机器需要 Windows 自带的 .NET Framework 4.x（Windows 10/11 默认包含）来运行托盘启动器；服务端本身是 Node SEA，不需要安装 Node。目标机器没有 ffmpeg 时，可把 `ffmpeg.exe` / `ffprobe.exe` 放到启动器同目录的 `tools/ffmpeg/bin/`，启动时会自动加入 PATH。
 

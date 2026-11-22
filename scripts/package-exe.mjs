@@ -24,6 +24,7 @@ const shaderRoot = path.join(projectRoot, "assets", "shaders");
 const launcherRoot = path.join(projectRoot, "launcher");
 const launcherSource = path.join(launcherRoot, "LocalWebPlayerLauncher.cs");
 const launcherIcon = path.join(launcherRoot, "app.ico");
+const projectMarkerPath = path.join(projectRoot, ".local-web-player-project");
 const seaFuse = "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2";
 
 function run(command, args, options = {}) {
@@ -106,13 +107,17 @@ const releaseReadme = `Local Web Player 便携版
 
 启动选项（传给 LocalWebPlayer.exe）：
   --local         只允许本机访问（默认监听 0.0.0.0，局域网可访问）
-  --root <目录>   配置与数据目录，默认启动器所在目录
+  --root <目录>   配置与数据目录；默认启动器所在目录，或源码项目根目录（见下）
   --no-browser    启动后不自动打开浏览器（调试用）
 
 调试服务端（会显示控制台）：
   LocalWebPlayer.Server.exe --port 3010 --local
 
 说明：
+- 默认数据目录：启动器会从自身目录向上查找 .local-web-player-project 标记。
+  如果本目录在源码项目里，会使用项目根目录的 config\\ 与 .local-web-player-data\\，
+  方便直接沿用开发时的媒体库和播放进度；把本目录单独复制到别处后，则使用本目录。
+  需要强制指定时用 --root。
 - 默认监听 0.0.0.0:3001；端口、媒体库等在 config\\app.json 里改。
 - 可选环境变量：.env.local（例如 DEEPSEEK_API_KEY，可从 .env.local.example 复制）。
 - 托盘启动器需要 Windows 自带的 .NET Framework 4.x（Windows 10/11 默认包含）；
@@ -304,6 +309,18 @@ namespace LocalWebPlayer.Launcher
   await writeFile(path.join(releaseRoot, "README.txt"), releaseReadme, "utf8");
   await writeIfMissing(path.join(releaseRoot, ".env.local.example"), envExample);
 
+  // 标记源码项目根目录：release/ 下的托盘启动器会向上找到它，默认读取本目录的数据。
+  // 把 release/ 单独复制到别处后没有这个标记，启动器就退回自身目录，不影响便携分发。
+  await writeFile(
+    projectMarkerPath,
+    [
+      "Local Web Player 项目标记。",
+      "release/ 下的托盘启动器会向上查找此文件，并默认使用本目录的 config/ 与 .local-web-player-data/。",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+
   const launcherStat = await stat(launcherExecutablePath);
   const serverStat = await stat(serverExecutablePath);
   const launcherDigest = createHash("sha256").update(await readFile(launcherExecutablePath)).digest("hex");
@@ -315,7 +332,7 @@ namespace LocalWebPlayer.Launcher
   console.log(`  服务端: ${serverExecutablePath}`);
   console.log(`           ${(serverStat.size / 1024 / 1024).toFixed(1)} MB  SHA-256: ${serverDigest}`);
   console.log("");
-  console.log("  双击 LocalWebPlayer.exe 启动托盘程序；首次运行会在同目录创建 .local-web-player-data/。");
+  console.log("  双击 LocalWebPlayer.exe 启动托盘程序；源码项目内默认使用项目根目录的数据，独立分发时使用自身目录。");
 }
 
 main().catch((error) => {
