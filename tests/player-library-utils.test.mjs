@@ -155,20 +155,6 @@ test("migrates video data when the same file moves to another media root", () =>
         updatedAt: 1700000002000,
       },
     },
-    embeddedSubtitles: [
-      {
-        id: "sub-1",
-        name: "E01 内封字幕",
-        relativePath: "Series/E01.mkv#subtitle-2",
-        format: "srt",
-        videoId: oldId,
-        embeddedTrack: {
-          streamIndex: 2,
-          codec: "subrip",
-          extractable: true,
-        },
-      },
-    ],
   };
 
   const migrated = libraryUtils.migrateMovedVideoData(store, [
@@ -189,7 +175,6 @@ test("migrates video data when the same file moves to another media root", () =>
     videoId: newId,
   });
   assert.deepEqual(migrated.favorites, [oldId, newId]);
-  assert.equal(migrated.embeddedSubtitles.at(-1).videoId, newId);
 });
 
 test("migrates video data when a video is renamed and moved across actor folders", () => {

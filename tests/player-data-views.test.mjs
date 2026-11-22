@@ -20,19 +20,18 @@ const store = {
   settings: { theme: "dark" },
   metadata: { id: "global" },
   videoHighlights: { video: [{ id: "highlight" }] },
-  embeddedSubtitles: [{ id: "subtitle" }],
 };
 
 test("player startup view excludes deferred player-only data", () => {
   const startup = createPlayerStartupData(store);
   assert.deepEqual(startup.videoTags, store.videoTags);
   assert.deepEqual(startup.preferences, store.preferences);
-  assert.equal("embeddedSubtitles" in startup, false);
+  assert.equal("videoHighlights" in startup, false);
 });
 
 test("player deferred view excludes mutable startup data", () => {
   const deferred = createPlayerDeferredData(store);
-  assert.deepEqual(deferred.embeddedSubtitles, store.embeddedSubtitles);
+  assert.deepEqual(deferred.videoHighlights, store.videoHighlights);
   assert.equal("videoTags" in deferred, false);
   assert.equal("preferences" in deferred, false);
 });

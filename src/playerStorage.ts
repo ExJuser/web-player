@@ -17,7 +17,6 @@ import type {
   PlayerPreferences,
   RecentVideoTag,
   ProgressStore,
-  PersistedEmbeddedSubtitle,
   ShortcutAction,
   ShortcutMap,
   SubtitleItem,
@@ -395,49 +394,6 @@ export function parseTagMergeDecisions(source: unknown): TagMergeDecisionStore {
   return decisions;
 }
 
-export function parsePersistedEmbeddedSubtitles(source: unknown): PersistedEmbeddedSubtitle[] {
-  if (!Array.isArray(source)) return [];
-
-  return source.flatMap((value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return [];
-    const subtitle = value as Partial<PersistedEmbeddedSubtitle>;
-    const track = subtitle.embeddedTrack;
-    if (
-      typeof subtitle.id !== "string" ||
-      typeof subtitle.name !== "string" ||
-      typeof subtitle.relativePath !== "string" ||
-      (subtitle.format !== "srt" && subtitle.format !== "vtt") ||
-      typeof subtitle.videoId !== "string" ||
-      !track ||
-      typeof track !== "object" ||
-      Array.isArray(track) ||
-      !Number.isInteger(track.streamIndex) ||
-      typeof track.codec !== "string" ||
-      typeof track.extractable !== "boolean"
-    ) {
-      return [];
-    }
-
-    return [
-      {
-        id: subtitle.id,
-        name: subtitle.name,
-        relativePath: subtitle.relativePath,
-        format: subtitle.format,
-        videoId: subtitle.videoId,
-        embeddedTrack: {
-          streamIndex: track.streamIndex,
-          codec: track.codec,
-          language: typeof track.language === "string" ? track.language : undefined,
-          title: typeof track.title === "string" ? track.title : undefined,
-          extractable: track.extractable,
-          reason: typeof track.reason === "string" ? track.reason : undefined,
-        },
-      },
-    ];
-  });
-}
-
 export function parseShortcuts(source: unknown): ShortcutMap {
   if (!source || typeof source !== "object" || Array.isArray(source)) return defaultShortcuts;
   const shortcuts = source as Partial<ShortcutMap>;
@@ -599,7 +555,6 @@ export function parsePlayerDataStore(raw: string): PlayerDataStore {
     watchActivity?: unknown;
     videoHighlights?: unknown;
     tagMergeDecisions?: unknown;
-    embeddedSubtitles?: unknown;
     metadata?: unknown;
   };
   const progressSource = parsed && typeof parsed === "object" && parsed.items ? parsed.items : parsed;
@@ -622,7 +577,6 @@ export function parsePlayerDataStore(raw: string): PlayerDataStore {
     watchActivity: parseWatchActivity(parsed?.watchActivity),
     videoHighlights: parseVideoHighlights(parsed?.videoHighlights),
     tagMergeDecisions: parseTagMergeDecisions(parsed?.tagMergeDecisions),
-    embeddedSubtitles: parsePersistedEmbeddedSubtitles(parsed?.embeddedSubtitles),
     preferences: parsePlayerPreferences(parsed?.preferences),
     settings: parsePlayerSettings(parsed?.settings),
     metadata:
@@ -647,7 +601,6 @@ export function createDefaultPlayerDataStore(metadata?: PlayerDataStore["metadat
     watchActivity: {},
     videoHighlights: {},
     tagMergeDecisions: {},
-    embeddedSubtitles: [],
     preferences: defaultPlayerPreferences,
     settings: defaultPlayerSettings,
     metadata,
@@ -980,7 +933,6 @@ export async function loadGlobalPlayerDeferredData(): Promise<PlayerDeferredData
   const store = await loadPlayerDataStoreFromApi("global?view=deferred");
   return {
     videoHighlights: store.videoHighlights,
-    embeddedSubtitles: store.embeddedSubtitles,
   };
 }
 
@@ -1049,7 +1001,6 @@ function createPersistedPlayerDataPayload(store: PlayerDataStore) {
     watchActivity: parseWatchActivity(store.watchActivity),
     videoHighlights: parseVideoHighlights(store.videoHighlights),
     tagMergeDecisions: parseTagMergeDecisions(store.tagMergeDecisions),
-    embeddedSubtitles: parsePersistedEmbeddedSubtitles(store.embeddedSubtitles),
     preferences: getPersistedPlayerPreferences(store.preferences),
     settings: parsePlayerSettings(store.settings),
     metadata: store.metadata,

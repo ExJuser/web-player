@@ -101,26 +101,9 @@ type SubtitleForUi = {
   name?: string;
   isManual?: boolean;
   relativePath?: string;
-  source?: "external" | "manual" | "embedded";
+  source?: "external" | "manual";
   format?: "srt" | "vtt" | "ass" | "ssa";
   videoId?: string;
-  embeddedTrack?: {
-    streamIndex: number;
-    codec: string;
-    language?: string;
-    title?: string;
-    extractable: boolean;
-    reason?: string;
-  };
-};
-
-type PersistedEmbeddedSubtitleForUi = {
-  id: string;
-  name: string;
-  relativePath: string;
-  format: "srt" | "vtt";
-  videoId: string;
-  embeddedTrack: NonNullable<SubtitleForUi["embeddedTrack"]>;
 };
 
 const playabilityStatusLabels: Record<NonNullable<VideoForCompatibilityUi["playability"]>["status"], string> = {
@@ -573,38 +556,4 @@ export function resolveSubtitleSelection(
   if (subtitles.some((subtitle) => subtitle.id === currentSelection)) return currentSelection;
   if (currentSelection === "off" && !options?.autoSelectFromOff) return "off";
   return subtitles.find((subtitle) => !subtitle.isManual)?.id ?? "off";
-}
-
-export function resolveRestoredEmbeddedSubtitleSelection(
-  currentSelection: string,
-  restoredSubtitles: SubtitleForUi[],
-  videoId: string,
-  autoSelectVideoId: string | null,
-) {
-  if (currentSelection !== "off" || autoSelectVideoId !== videoId) return currentSelection;
-  return restoredSubtitles.find((subtitle) => subtitle.source === "embedded" && subtitle.videoId === videoId)?.id ?? currentSelection;
-}
-
-export function createPersistedEmbeddedSubtitles(subtitles: SubtitleForUi[]): PersistedEmbeddedSubtitleForUi[] {
-  return subtitles
-    .flatMap((subtitle) => {
-      if (
-        subtitle.source === "embedded" &&
-        subtitle.videoId &&
-        subtitle.relativePath &&
-        subtitle.embeddedTrack
-      ) {
-        return [
-          {
-            id: subtitle.id,
-            name: subtitle.name ?? "内封字幕",
-            relativePath: subtitle.relativePath,
-            format: subtitle.format === "srt" ? "srt" : "vtt",
-            videoId: subtitle.videoId,
-            embeddedTrack: subtitle.embeddedTrack,
-          },
-        ];
-      }
-      return [];
-    });
 }

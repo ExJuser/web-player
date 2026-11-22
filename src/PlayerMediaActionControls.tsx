@@ -4,12 +4,10 @@ import { useRef } from "react";
 import { ControlSelect } from "./ControlSelect";
 
 type PlayerMediaActionControlsProps = {
-  canUseEmbeddedSubtitles: boolean;
   currentVideoRating: number | null | undefined;
   hasCurrentVideo: boolean;
   hasSelectedSubtitle: boolean;
   isAiPanelOpen: boolean;
-  isEmbeddedSubtitleLoading: boolean;
   selectedSubtitleId: string;
   subtitleControlOptions: Array<{ value: string; label: string }>;
   videoTagCount: number;
@@ -17,16 +15,13 @@ type PlayerMediaActionControlsProps = {
   onOpenAiPanel: () => void;
   onOpenRatingDialog: () => void;
   onOpenTagDialog: () => void;
-  onProbeEmbeddedSubtitles: () => void;
 };
 
 export function PlayerMediaActionControls({
-  canUseEmbeddedSubtitles,
   currentVideoRating,
   hasCurrentVideo,
   hasSelectedSubtitle,
   isAiPanelOpen,
-  isEmbeddedSubtitleLoading,
   selectedSubtitleId,
   subtitleControlOptions,
   videoTagCount,
@@ -34,7 +29,6 @@ export function PlayerMediaActionControls({
   onOpenAiPanel,
   onOpenRatingDialog,
   onOpenTagDialog,
-  onProbeEmbeddedSubtitles,
 }: PlayerMediaActionControlsProps) {
   const toolMenuRef = useRef<HTMLDetailsElement>(null);
   const hasRating = typeof currentVideoRating === "number";
@@ -55,17 +49,8 @@ export function PlayerMediaActionControls({
         disabled={!hasCurrentVideo}
       />
 
-      {/* CC / AI 与影片工具、评分曾经按媒体模式二选一渲染；模式移除后统一展示，
+      {/* AI 与影片工具、评分曾经按媒体模式二选一渲染；模式移除后统一展示，
           否则「AI 字幕问答 / 无剧透回顾」会失去播放器里唯一的入口。 */}
-      <button
-        className="icon-button"
-        type="button"
-        onClick={onProbeEmbeddedSubtitles}
-        disabled={!canUseEmbeddedSubtitles || isEmbeddedSubtitleLoading}
-        title={canUseEmbeddedSubtitles ? "检测内封字幕" : "需要在 config/app.json 配置媒体根路径，并安装 ffmpeg/ffprobe"}
-      >
-        CC
-      </button>
       <button
         className={`icon-button ${isAiPanelOpen ? "active" : ""}`}
         type="button"

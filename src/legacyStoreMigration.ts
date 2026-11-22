@@ -1,13 +1,13 @@
 import { createWatchActivityKey } from "./watchActivityInsights";
-import type { PersistedEmbeddedSubtitle, PlayerDataStore } from "./playerTypes";
+import type { PlayerDataStore } from "./playerTypes";
 
 /**
  * 旧数据（按相对路径 id 存的进度库）迁移到全局 id（审计文档 E-5）。
  *
  * 这段逻辑原先在 `App.tsx` 里写了两套：`importLegacyStoreForScannedRoot` 内 8 段同构循环，
  * `loadDirectoryMedia` 里又内联 3 段——只迁 progress / videoRatings / videoComments，
- * 却在同一段代码里把旧文件删掉。也就是说走这条路径时，收藏、标签、统计、观看记录、
- * 内嵌字幕是**直接丢**的（不是"暂时没迁"）。
+ * 却在同一段代码里把旧文件删掉。也就是说走这条路径时，收藏、标签、统计、观看记录
+ * 是**直接丢**的（不是"暂时没迁"）。
  *
  * 现在按"每类 store 一条迁移规则"表驱动，两处共用同一份实现；新增一类 store 时只加一行规则。
  */
@@ -92,23 +92,7 @@ export function mergeLegacyPlayerDataStore({
   }
   next.watchActivity = watchActivity;
 
-  // ⑤ 内嵌字幕按（全局 id + 轨道号）去重
-  const embeddedSubtitles: PersistedEmbeddedSubtitle[] = [...baseStore.embeddedSubtitles];
-  const existingSubtitleKeys = new Set(
-    embeddedSubtitles.map((subtitle) => `${subtitle.videoId}:${subtitle.embeddedTrack.streamIndex}`),
-  );
-  for (const subtitle of legacyStore.embeddedSubtitles ?? []) {
-    const globalId = legacyToGlobalId.get(subtitle.videoId);
-    if (!globalId) continue;
-    const key = `${globalId}:${subtitle.embeddedTrack.streamIndex}`;
-    if (existingSubtitleKeys.has(key)) continue;
-    existingSubtitleKeys.add(key);
-    embeddedSubtitles.push({ ...subtitle, videoId: globalId });
-    didImport = true;
-  }
-  next.embeddedSubtitles = embeddedSubtitles;
-
-  // ⑥ 标签合并决策：按 key 合并，不涉及影片 id
+  // ⑤ 标签合并决策：按 key 合并，不涉及影片 id
   const tagMergeDecisions = { ...baseStore.tagMergeDecisions, ...legacyStore.tagMergeDecisions };
   if (Object.keys(tagMergeDecisions).length !== Object.keys(baseStore.tagMergeDecisions).length) didImport = true;
   next.tagMergeDecisions = tagMergeDecisions;

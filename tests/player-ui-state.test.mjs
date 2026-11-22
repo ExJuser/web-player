@@ -568,33 +568,6 @@ test("off subtitle selection is preserved outside auto-select window", () => {
   );
 });
 
-test("restored embedded subtitles are auto-selected while entering the video", () => {
-  assert.equal(
-    uiState.resolveRestoredEmbeddedSubtitleSelection(
-      "off",
-      [
-        { id: "embedded:video-1:cache-1", source: "embedded", videoId: "video-1" },
-        { id: "embedded:video-2:cache-1", source: "embedded", videoId: "video-2" },
-      ],
-      "video-1",
-      "video-1",
-    ),
-    "embedded:video-1:cache-1",
-  );
-});
-
-test("restored embedded subtitles do not override a preserved off selection", () => {
-  assert.equal(
-    uiState.resolveRestoredEmbeddedSubtitleSelection(
-      "off",
-      [{ id: "embedded:video-1:cache-1", source: "embedded", videoId: "video-1" }],
-      "video-1",
-      null,
-    ),
-    "off",
-  );
-});
-
 test("existing available subtitle selection is preserved", () => {
   assert.equal(
     uiState.resolveSubtitleSelection("manual:1", [
@@ -602,37 +575,5 @@ test("existing available subtitle selection is preserved", () => {
       { id: "manual:1", isManual: true },
     ]),
     "manual:1",
-  );
-});
-
-test("embedded subtitles are converted to persisted restore records", () => {
-  assert.deepEqual(
-    uiState.createPersistedEmbeddedSubtitles([
-      {
-        id: "embedded:video-1:cache-1",
-        name: "内封字幕 chi CHS",
-        relativePath: "Show/E01.mkv#subtitle-2",
-        source: "embedded",
-        format: "vtt",
-        videoId: "video-1",
-        embeddedTrack: { streamIndex: 2, codec: "ass", language: "chi", title: "CHS", extractable: true },
-      },
-      {
-        id: "external:1",
-        name: "E01.srt",
-        relativePath: "Show/E01.srt",
-        source: "external",
-      },
-    ]),
-    [
-      {
-        id: "embedded:video-1:cache-1",
-        name: "内封字幕 chi CHS",
-        relativePath: "Show/E01.mkv#subtitle-2",
-        format: "vtt",
-        videoId: "video-1",
-        embeddedTrack: { streamIndex: 2, codec: "ass", language: "chi", title: "CHS", extractable: true },
-      },
-    ],
   );
 });

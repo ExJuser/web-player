@@ -207,7 +207,7 @@ export function classifyMediaProbe(rawProbe, fileName = "") {
       probe,
       basePlayability(
         "direct",
-        hasImageSubtitle ? "视频可直接播放；内封图形字幕不会原生显示。" : "视频可直接播放。",
+        hasImageSubtitle ? "视频可直接播放；图片型字幕轨不会原生显示。" : "视频可直接播放。",
         probe,
       ),
       { canRemux: hasMp4CompatibleStreams },

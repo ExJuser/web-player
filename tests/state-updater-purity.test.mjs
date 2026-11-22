@@ -16,7 +16,6 @@ import test from "node:test";
 
 const inspectedFiles = [
   "../src/App.tsx",
-  "../src/useEmbeddedSubtitleController.ts",
   "../src/useManualSubtitleController.ts",
 ];
 

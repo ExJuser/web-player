@@ -77,7 +77,6 @@ function buildStore() {
     videoStats: {},
     videoHighlights: {},
     tagMergeDecisions: {},
-    embeddedSubtitles: [],
     preferences: {},
     settings: { volume: 0.85, skipFolderAccessPrompt: false },
   };

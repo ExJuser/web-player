@@ -10,7 +10,7 @@
 
 - 支持格式：`.mp4` `.webm` `.ogg` `.mov` `.m4v` `.mkv`；字幕 `.srt` / `.vtt`
 - 字幕自动匹配：按影片文件名匹配同目录字幕；同目录 `-translated` 中文字幕自动关联为只读的"中文字幕"系统标签
-- 内嵌字幕提取（需 ffmpeg）：提取容器内文本字幕；PGS / VobSub 等图片字幕仅检测、不做 OCR
+- 外挂字幕（`.srt` / `.vtt`）：选择、切换、显示与字号 / 字体 / 字重样式；容器内字幕轨不提取（`PGS` / `VobSub` 等图片字幕同理）
 - 播放模式：顺序播放、单集循环、列表循环、随机播放、只看收藏
 - 倍速、音量、静音、画中画、全屏、影院模式、画面旋转、快捷键自定义
 - 播放进度保存与断点续看；隐私模式一键快速隐藏播放内容；浅色 / 深色主题
@@ -70,7 +70,7 @@
 - npm（项目只使用 npm，锁文件为 `package-lock.json`）
 - 现代浏览器：推荐 Chromium 系（Chrome / Edge）。目录选择与持久化目录访问依赖 File System Access API（`showDirectoryPicker`），并非所有浏览器都支持
 - 可选外部依赖：
-  - ffmpeg / ffprobe：内嵌字幕提取、兼容性探测、服务端缩略图（媒体库需有服务端可读路径）
+  - ffmpeg / ffprobe：兼容性探测、服务端缩略图（媒体库需有服务端可读路径）
 
 ## 快速开始
 
@@ -175,7 +175,7 @@ DEEPSEEK_MODEL=deepseek-chat
 
 ## 本地 API（server/）
 
-本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、元数据刮削任务、内嵌字幕、AI 摘要 / 问答 / 回顾、缓存状态与清理、缩略图服务等。
+本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、元数据刮削任务、AI 摘要 / 问答 / 回顾、缓存状态与清理、缩略图服务等。
 
 打包后的便携版使用同一份 `playerDataApiPlugin`，由 `server/standaloneServer.mjs` 挂到原生 http server 上；静态页面从 SEA 内嵌资源读取，开发时的 `dist/` 与打包后的资源语义一致。托盘启动器只负责隐藏启动服务端、轮询就绪与转发退出，不复制任何 API 逻辑。
 
@@ -202,7 +202,6 @@ DEEPSEEK_MODEL=deepseek-chat
 |   +-- mediaRoots.mjs            # 媒体库 / 看图扫描、NFO 解析
 |   +-- mediaCompatibility.mjs    # ffprobe 探测、兼容 MP4 remux
 |   +-- videoThumbnailService.mjs # 服务端视频缩略图
-|   +-- embeddedSubtitles.mjs     # 内嵌字幕提取
 |   +-- deepSeekClient.mjs / aiLibraryService.mjs / aiStreamCache.mjs
 |   +-- metadataScrapeTaskQueue.mjs / cacheStatus.mjs ...
 +-- src/                      # 前端（React 19 + TS）

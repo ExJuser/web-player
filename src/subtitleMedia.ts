@@ -1,4 +1,4 @@
-import type { PlayerDataStore, SubtitleItem, VideoItem } from "./playerTypes";
+import type { SubtitleItem } from "./playerTypes";
 import {
   assToVtt,
   normalizeSubtitleText,
@@ -6,14 +6,6 @@ import {
   stripVttStyleBlocks,
 } from "./subtitleUtils";
 import { isObjectUrl } from "./playerLibraryUtils";
-
-export type ExtractedEmbeddedSubtitle = {
-  id?: string;
-  text: string;
-  format: "srt" | "vtt";
-};
-
-export type FetchEmbeddedSubtitle = <T>(path: string, init?: RequestInit) => Promise<T>;
 
 type SubtitleFormatSource = Pick<SubtitleItem, "format" | "relativePath" | "name">;
 
@@ -27,7 +19,7 @@ function subtitleExtension(subtitle: SubtitleFormatSource) {
 
 /**
  * 判定字幕原文的格式。扩展名优先（扫描会把 `.ass/.ssa` 原样带过来），
- * 其次才是内容特征——手动选的文件可能没有可靠扩展名，内封字幕则恒为 VTT。
+ * 其次才是内容特征——手动选的文件可能没有可靠扩展名。
  */
 function resolveSubtitleFormat(rawText: string, subtitle: SubtitleFormatSource) {
   const extension = subtitleExtension(subtitle);
@@ -76,49 +68,4 @@ export async function readSubtitleText(subtitle: SubtitleItem) {
   } catch {
     return "";
   }
-}
-
-export async function restoreCachedEmbeddedSubtitles(
-  persistedSubtitles: PlayerDataStore["embeddedSubtitles"],
-  videos: VideoItem[],
-  fallbackRootId: string | null,
-  fetchJson: FetchEmbeddedSubtitle,
-) {
-  const videosById = new Map(videos.map((video) => [video.id, video]));
-  const restored = await Promise.all(
-    persistedSubtitles.map(async (persisted) => {
-      const video = videosById.get(persisted.videoId);
-      const relativePath = video?.relativePath ?? persisted.relativePath.split("#subtitle-")[0];
-      const rootId = video?.mediaRootId ?? fallbackRootId;
-      if (!rootId || !relativePath || !persisted.embeddedTrack) return null;
-
-      try {
-        const payload = await fetchJson<ExtractedEmbeddedSubtitle>("/api/subtitles/embedded/cached", {
-          method: "POST",
-          body: JSON.stringify({
-            rootId,
-            relativePath,
-            streamIndex: persisted.embeddedTrack.streamIndex,
-          }),
-        });
-        if (!payload.text.trim()) return null;
-        const subtitle: SubtitleItem = {
-          ...persisted,
-          source: "embedded",
-          rawText: payload.text,
-          format: payload.format,
-          url: "",
-          videoId: video?.id ?? persisted.videoId,
-        };
-        return {
-          ...subtitle,
-          url: await createSubtitleUrl(subtitle),
-        };
-      } catch {
-        return null;
-      }
-    }),
-  );
-
-  return restored.filter((subtitle): subtitle is SubtitleItem => Boolean(subtitle));
 }

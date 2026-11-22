@@ -8,7 +8,7 @@ const { mergeLegacyPlayerDataStore } = migration;
 
 // 审计文档 E-5：这段迁移原先写了两套。importLegacyStoreForScannedRoot 迁 8 类，
 // loadDirectoryMedia 里那份只迁 progress/videoRatings/videoComments 却在同一段代码里删掉旧文件
-// ——收藏、标签、统计、观看记录、内嵌字幕是直接丢。现在两处共用这份表驱动实现。
+// ——收藏、标签、统计、观看记录是直接丢。现在两处共用这份表驱动实现。
 
 const createBaseStore = (overrides = {}) => ({
   version: 6,
@@ -19,7 +19,6 @@ const createBaseStore = (overrides = {}) => ({
   videoTags: {},
   videoStats: {},
   watchActivity: {},
-  embeddedSubtitles: [],
   tagMergeDecisions: {},
   ...overrides,
 });
@@ -32,12 +31,11 @@ const legacyStore = {
   videoTags: { "old-a": ["标签"] },
   videoStats: { "旧统计键": { plays: 3 } },
   watchActivity: { "2026-10-01::old-a": { date: "2026-10-01", videoId: "old-a", plays: 3 } },
-  embeddedSubtitles: [{ videoId: "old-a", embeddedTrack: { streamIndex: 2 } }],
   tagMergeDecisions: { 旧标签: "ignore" },
 };
 const idMap = new Map([["old-a", "root::a"], ["old-b", "root::b"]]);
 
-test("九类 store 全部迁移，且旧 id 换成了全局 id", () => {
+test("八类 store 全部迁移，且旧 id 换成了全局 id", () => {
   const { store, didImport } = mergeLegacyPlayerDataStore({
     baseStore: createBaseStore(),
     legacyStore,
@@ -51,7 +49,6 @@ test("九类 store 全部迁移，且旧 id 换成了全局 id", () => {
   assert.deepEqual(store.videoTags["root::a"], ["标签"]);
   assert.equal(store.videoStats["旧统计键"].plays, 3);
   assert.deepEqual(store.watchActivity["2026-10-01::root::a"], { date: "2026-10-01", videoId: "root::a", plays: 3 });
-  assert.deepEqual(store.embeddedSubtitles, [{ videoId: "root::a", embeddedTrack: { streamIndex: 2 } }]);
   assert.equal(store.tagMergeDecisions["旧标签"], "ignore");
 });
 
@@ -83,7 +80,6 @@ test("映射不到全局 id 的旧条目被跳过，不会写进库里", () => {
   });
   assert.deepEqual(Object.keys(store.progress), ["root::b"]);
   assert.deepEqual(store.favorites, ["root::b"]);
-  assert.deepEqual(store.embeddedSubtitles, []);
   assert.deepEqual(store.watchActivity, {});
 });
 
@@ -100,15 +96,6 @@ test("没有旧数据可迁时返回原对象且 didImport 为假", () => {
   const noMap = mergeLegacyPlayerDataStore({ baseStore, legacyStore, legacyToGlobalId: new Map() });
   assert.equal(noMap.didImport, false);
   assert.equal(noMap.store, baseStore);
-});
-
-test("内嵌字幕按（全局 id + 轨道号）去重", () => {
-  const baseStore = createBaseStore({
-    embeddedSubtitles: [{ videoId: "root::a", embeddedTrack: { streamIndex: 2 } }],
-  });
-  const { store } = mergeLegacyPlayerDataStore({ baseStore, legacyStore, legacyToGlobalId: idMap });
-  assert.equal(store.embeddedSubtitles.length, 1);
-  assert.equal(store.embeddedSubtitles[0].videoId, "root::a");
 });
 
 test("原输入对象不被修改", () => {

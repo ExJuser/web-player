@@ -83,7 +83,7 @@ export function CompatibleMediaDialogs({
             </div>
             <div className="compatible-media-dialog-file">
               <strong>{confirm.videoName}</strong>
-              <span>输出会保存到项目本地缓存目录；多音轨、内封字幕和章节仍请使用原版。</span>
+              <span>输出会保存到项目本地缓存目录；多音轨和章节仍请使用原版。</span>
             </div>
             <div className="dialog-actions">
               <button className="secondary-button" type="button" onClick={onCloseConfirm} data-dialog-initial-focus>

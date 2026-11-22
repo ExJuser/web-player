@@ -359,7 +359,6 @@ test("player data store saves watch activity in full payload", async () => {
       },
       videoHighlights: {},
       tagMergeDecisions: {},
-      embeddedSubtitles: [],
       preferences: storage.defaultPlayerPreferences,
       settings: storage.defaultPlayerSettings,
       metadata: undefined,

@@ -60,8 +60,6 @@ import { suggestTagMergeWithAi } from "./aiLibraryService.mjs";
 import { resolveCommandIntentWithAi } from "./aiCommandService.mjs";
 import { clearLocalCacheItems, createCacheStatus as createLocalCacheStatus } from "./cacheStatus.mjs";
 import { callDeepSeek, chunkText, streamDeepSeek } from "./deepSeekClient.mjs";
-import { createEmbeddedSubtitleService } from "./embeddedSubtitles.mjs";
-import { hashValue } from "./hashUtils.mjs";
 import { sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writeStreamEvent } from "./httpResponses.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
@@ -133,7 +131,6 @@ let thumbnailsRoot;
 let actorCoversRoot;
 let amaneActorCoversRoot;
 let photoAlbumsRoot;
-let embeddedSubtitlesRoot;
 let imagePreviewsRoot;
 let compatibleMediaRoot;
 let castingRoot;
@@ -143,7 +140,6 @@ let globalDataPath;
 let appConfigPath;
 let localDataStore;
 let localDataStoreEntry;
-let embeddedSubtitles;
 
 const serverPhotoAlbumCacheRootId = "server-photo-albums";
 const serverPhotoAlbumCacheRootName = "媒体库看图";
@@ -177,7 +173,6 @@ function initializeApiServices(projectRoot) {
   actorCoversRoot = path.join(dataRoot, "actor-covers");
   amaneActorCoversRoot = path.join(dataRoot, "amane-actor-covers");
   photoAlbumsRoot = path.join(dataRoot, "photo-albums");
-  embeddedSubtitlesRoot = path.join(dataRoot, "subtitles");
   imagePreviewsRoot = path.join(dataRoot, "image-previews");
   compatibleMediaRoot = path.join(dataRoot, "compatible-media");
   castingRoot = path.join(dataRoot, "casting");
@@ -187,22 +182,6 @@ function initializeApiServices(projectRoot) {
   appConfigPath = path.resolve(projectRoot, "config", "app.json");
   localDataStoreEntry = resolveProcessLocalDataStore({ dataRoot, librariesRoot, photoAlbumsRoot, indexPath, globalDataPath });
   localDataStore = localDataStoreEntry.store;
-  embeddedSubtitles = createEmbeddedSubtitleService({
-    cacheRoot: embeddedSubtitlesRoot,
-    resolveVideoPath: resolveVideoPathFromConfig,
-    ensureFileExists,
-    runProcess,
-    hashValue,
-    readTextFile,
-  });
-}
-
-async function readTextFile(filePath, fallback = null) {
-  try {
-    return await readFile(filePath, "utf8");
-  } catch {
-    return fallback;
-  }
 }
 
 async function isUsableThumbnailFile(filePath) {
@@ -267,14 +246,6 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       clearable: false,
       note: `${photoAlbumScanCacheGroupDefinition.note} 没有独立文件可删，因此在看图媒体库管理里刷新重建。`,
       getStats: () => localDataStore.getPhotoAlbumScanCacheStats(),
-    },
-    {
-      id: "subtitles",
-      label: "内封字幕",
-      path: embeddedSubtitlesRoot,
-      storage: "disk",
-      countKind: "files",
-      note: "从视频里抽取的内封字幕文件：清除后再次播放时按需重新抽取。",
     },
     {
       id: "compatible-media",
@@ -2119,12 +2090,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
-      if (url.pathname === "/api/subtitles/embedded/probe" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        sendJson(response, 200, await embeddedSubtitles.probeEmbeddedSubtitles(await loadAppConfig(), payload));
-        return;
-      }
-
       if (url.pathname === "/api/subtitles/translated" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         const subtitle = await findTranslatedSubtitle(
@@ -2133,18 +2098,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           payload?.relativePath,
         );
         sendJson(response, 200, { subtitle });
-        return;
-      }
-
-      if (url.pathname === "/api/subtitles/embedded/extract" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        sendJson(response, 200, await embeddedSubtitles.extractEmbeddedSubtitle(await loadAppConfig(), payload));
-        return;
-      }
-
-      if (url.pathname === "/api/subtitles/embedded/cached" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        sendJson(response, 200, await embeddedSubtitles.readCachedEmbeddedSubtitle(await loadAppConfig(), payload));
         return;
       }
 

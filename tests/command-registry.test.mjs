@@ -111,7 +111,6 @@ function createHarness(overrides = {}) {
     requestRenameCurrentVideo: record("requestRenameCurrentVideo"),
     requestDeleteCurrentVideo: record("requestDeleteCurrentVideo"),
     chooseSubtitleFile: record("chooseSubtitleFile"),
-    probeEmbeddedSubtitles: record("probeEmbeddedSubtitles"),
     openAiSubtitlePanel: record("openAiSubtitlePanel"),
     loadSubtitleSummary: record("loadSubtitleSummary"),
     askSubtitleQuestion: record("askSubtitleQuestion"),

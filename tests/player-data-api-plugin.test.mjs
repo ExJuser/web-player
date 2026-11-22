@@ -309,7 +309,6 @@ test("startup view excludes deferred player-only data", async () => {
   // 启动视图含 items/favorites，但不含 deferred 字段（progress 归入 items）。
   assert.ok("items" in payload);
   assert.ok(!("videoHighlights" in payload));
-  assert.ok(!("embeddedSubtitles" in payload));
 });
 
 test("preference writes round trip through the global store", async () => {

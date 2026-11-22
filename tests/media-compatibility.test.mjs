@@ -68,7 +68,7 @@ test("direct MP4 media reports image subtitle limitations", () => {
   );
 
   assert.equal(result.playability.status, "direct");
-  assert.match(result.playability.reason, /图形字幕/);
+  assert.match(result.playability.reason, /图片型字幕轨/);
 });
 
 test("direct H.264 media reports high decode load risk", () => {

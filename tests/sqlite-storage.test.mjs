@@ -77,7 +77,7 @@ test("sqlite player data patch updates selected fields without clearing deferred
     context.store.savePlayerDataStore("global", {
       items: { video1: { currentTime: 1, duration: 10, completed: false, updatedAt: 1 } },
       videoTags: { video1: ["old"] },
-      embeddedSubtitles: [{ id: "subtitle1", videoId: "video1", name: "字幕", relativePath: "video.mkv", format: "vtt" }],
+      videoHighlights: { video1: [{ id: "highlight1", startTime: 1, endTime: 2, updatedAt: 1 }] },
     });
 
     context.store.patchPlayerDataStore("global", {
@@ -88,7 +88,7 @@ test("sqlite player data patch updates selected fields without clearing deferred
     const stored = context.store.loadPlayerDataStore("global");
     assert.equal(stored.items.video1.currentTime, 5);
     assert.deepEqual(stored.videoTags.video1, ["new"]);
-    assert.equal(stored.embeddedSubtitles[0].id, "subtitle1");
+    assert.equal(stored.videoHighlights.video1[0].id, "highlight1");
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });
@@ -152,7 +152,6 @@ test("sqlite store imports legacy player and photo album json once", async () =>
           video1: [{ id: "mark-1", startTime: 12, endTime: 18, tag: "名场面", updatedAt: 1200 }],
         },
         tagMergeDecisions: {},
-        embeddedSubtitles: [],
         preferences: { playlistSortMode: "size" },
         settings: { volume: 0.4, skipFolderAccessPrompt: true },
         metadata: { id: "global", name: "全局媒体库", videoCount: 1, scannedFiles: 1, updatedAt: 1000, mediaRoots: [] },
@@ -221,7 +220,6 @@ test("sqlite incremental writes keep unrelated player data", async () => {
       watchActivity: {},
       videoHighlights: {},
       tagMergeDecisions: {},
-      embeddedSubtitles: [],
       preferences: { playlistSortMode: "size" },
       settings: { volume: 0.5, skipFolderAccessPrompt: false },
     });
@@ -728,18 +726,15 @@ test("sqlite view loads only query their view tables", async () => {
       items: { "video-1": { currentTime: 1, duration: 10, completed: false, updatedAt: 1 } },
       favorites: ["video-1"],
       videoHighlights: { "video-1": [{ id: "h1", startTime: 1, endTime: 2, updatedAt: 1 }] },
-      embeddedSubtitles: [{ id: "sub1", videoId: "video-1", name: "字幕", relativePath: "a.mkv", format: "vtt" }],
     });
 
     const startup = context.store.loadPlayerDataStore("global", "startup");
     assert.equal(startup.items["video-1"].currentTime, 1);
     assert.deepEqual(startup.favorites, ["video-1"]);
     assert.equal(Object.hasOwn(startup, "videoHighlights"), false);
-    assert.equal(Object.hasOwn(startup, "embeddedSubtitles"), false);
 
     const deferred = context.store.loadPlayerDataStore("global", "deferred");
     assert.deepEqual(deferred.videoHighlights["video-1"], [{ id: "h1", startTime: 1, endTime: 2, updatedAt: 1 }]);
-    assert.equal(deferred.embeddedSubtitles[0].id, "sub1");
     assert.equal(Object.hasOwn(deferred, "items"), false);
     assert.equal(Object.hasOwn(deferred, "favorites"), false);
 
@@ -747,7 +742,6 @@ test("sqlite view loads only query their view tables", async () => {
     const full = context.store.loadPlayerDataStore("global");
     assert.equal(full.items["video-1"].currentTime, 1);
     assert.equal(full.videoHighlights["video-1"].length, 1);
-    assert.equal(full.embeddedSubtitles.length, 1);
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });
@@ -762,7 +756,7 @@ test("sqlite patch only rewrites the patched field tables and preserves favorite
       items: { "video-1": { currentTime: 1, duration: 10, completed: false, updatedAt: 1 } },
       favorites: [],
       videoTags: { "video-1": ["旧标签"] },
-      embeddedSubtitles: [{ id: "sub1", videoId: "video-1", name: "字幕", relativePath: "a.mkv", format: "vtt" }],
+      videoHighlights: { "video-1": [{ id: "h1", startTime: 1, endTime: 2, updatedAt: 1 }] },
     });
     // 先收藏 video-2，稍后收藏 video-1 → 顺序应保持 video-2 在前
     context.store.setFavorite("global", "video-2", true);
@@ -775,7 +769,7 @@ test("sqlite patch only rewrites the patched field tables and preserves favorite
     // 未 patch 的字段原样保留
     assert.equal(stored.items["video-1"].currentTime, 1);
     assert.deepEqual(stored.videoTags["video-1"], ["旧标签"]);
-    assert.equal(stored.embeddedSubtitles[0].id, "sub1");
+    assert.equal(stored.videoHighlights["video-1"][0].id, "h1");
     // 空 patch 是 no-op，不抛错
     context.store.patchPlayerDataStore("global", {});
   } finally {

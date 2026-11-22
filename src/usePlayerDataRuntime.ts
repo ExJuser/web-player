@@ -26,7 +26,6 @@ import type {
   VideoTagStore,
   WatchActivityStore,
 } from "./playerTypes";
-import { createPersistedEmbeddedSubtitles } from "./playerUiState";
 
 export function usePlayerDataRuntime(initialVolume: number) {
   const directoryRef = useRef<FileSystemDirectoryHandle | null>(null);
@@ -69,7 +68,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
       watchActivity: watchActivityRef.current,
       videoHighlights: videoHighlightsRef.current,
       tagMergeDecisions: tagMergeDecisionsRef.current,
-      embeddedSubtitles: createPersistedEmbeddedSubtitles(subtitlesRef.current),
       preferences: playerPreferencesRef.current,
       settings: playerSettingsRef.current,
       metadata: libraryMetadataRef.current,

@@ -10,7 +10,7 @@ const appSource = await readFile(new URL("../src/App.tsx", import.meta.url), "ut
  * （`f7da8b7` / `86d491c` / `c6f26ca` / `cd997e4`），这条守卫把结果钉住。
  *
  * 允许的例外只有"把 `fetchJson` 当依赖注入传给子模块"——那是接口设计，不是直连：
- * 看图扫描（`loadServerPhotoAlbumScan`）与内嵌字幕恢复（`restoreCachedEmbeddedSubtitles`）。
+ * 看图扫描（`loadServerPhotoAlbumScan`）。
  */
 test("App.tsx 不再直接打接口（接口形状归各 client 模块）", () => {
   const directCalls = appSource

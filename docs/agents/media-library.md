@@ -36,3 +36,4 @@
 - 标签"修改"是真改：`renameVideoTag` 全库替换（同影片已有目标标签就合并），同一笔保存同步 `recentVideoTags`、隐藏清单与按标签筛的片单 key；删除/恢复只写偏好。
 - 删除标签要应用内确认 + 提示条"撤销"；隐藏清单能在标签管理弹窗查出并恢复（`src/tagManager.ts` 纯逻辑，`TagManagerDialog`，控制器 `useVideoTagManager`）。
 - 标签管理只管影片标签；`actorTagDefinitions` 的演员标签只读（改名会让演员归属失效）；看图标签走图集自己的弹窗。
+- 旧的 `embedded_subtitles` 表（内嵌字幕索引）随「内封字幕提取」功能下线：代码不再建表、不再读写，也不写 `DROP TABLE` 迁移——库里残留的旧表无害，别为它加迁移。

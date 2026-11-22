@@ -179,7 +179,6 @@ export type CommandRegistryContext = {
   requestScrapeQueue?: () => void;
   isMetadataScrapeConfigured?: boolean;
   chooseSubtitleFile: () => void;
-  probeEmbeddedSubtitles: () => void;
   openAiSubtitlePanel: () => void;
   loadSubtitleSummary: () => void;
   askSubtitleQuestion: () => void;
@@ -692,14 +691,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
 
   // —— 字幕与 AI ——
   add({ id: "player.subtitle.file", title: "手动选择字幕文件", group: "字幕与 AI", keywords: ["subtitle", "zimu"], disabledReason: videoDisabled, run: () => context.chooseSubtitleFile() });
-  add({
-    id: "player.subtitle.embedded",
-    title: "检测并提取内封字幕",
-    group: "字幕与 AI",
-    keywords: ["embedded subtitle", "neifeng"],
-    disabledReason: videoDisabled,
-    run: () => context.probeEmbeddedSubtitles(),
-  });
   add({
     id: "player.ai.panel",
     title: "打开 AI 字幕面板",

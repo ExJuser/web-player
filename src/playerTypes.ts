@@ -137,31 +137,12 @@ export type SubtitleItem = {
   file?: File;
   url: string;
   isManual?: boolean;
-  source?: "external" | "manual" | "embedded";
+  source?: "external" | "manual";
   rawText?: string;
   /** `.ass`/`.ssa` 只作为来源标记：播放前统一转成 WebVTT，排版特效不保留。 */
   format?: "srt" | "vtt" | "ass" | "ssa";
   videoId?: string;
   mediaRootId?: string;
-  embeddedTrack?: EmbeddedSubtitleTrack;
-};
-
-export type EmbeddedSubtitleTrack = {
-  streamIndex: number;
-  codec: string;
-  language?: string;
-  title?: string;
-  extractable: boolean;
-  reason?: string;
-};
-
-export type PersistedEmbeddedSubtitle = {
-  id: string;
-  name: string;
-  relativePath: string;
-  format: "srt" | "vtt";
-  videoId: string;
-  embeddedTrack: EmbeddedSubtitleTrack;
 };
 
 export type PlaybackProgress = {
@@ -289,7 +270,6 @@ export type PlayerDataStore = {
   watchActivity: WatchActivityStore;
   videoHighlights: VideoHighlightStore;
   tagMergeDecisions: TagMergeDecisionStore;
-  embeddedSubtitles: PersistedEmbeddedSubtitle[];
   preferences: PlayerPreferences;
   settings: PlayerPersistentSettings;
   metadata?: PlayerLibraryMetadata | PlayerGlobalMetadata;
@@ -316,8 +296,7 @@ export type PlayerStartupData = Pick<
 
 export type PlayerDeferredData = Pick<
   PlayerDataStore,
-  | "videoHighlights"
-  | "embeddedSubtitles"
+  "videoHighlights"
 >;
 
 export type PlaylistFilter = "all" | "favorites";

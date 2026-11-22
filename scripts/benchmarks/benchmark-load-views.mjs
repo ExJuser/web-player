@@ -59,7 +59,6 @@ async function main() {
       favorites,
       videoTags,
       videoHighlights,
-      embeddedSubtitles: [],
     });
 
     console.log(`数据规模: progress=${PROGRESS_COUNT} favorites=2000 tags≈16000 highlights=500`);

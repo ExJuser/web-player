@@ -45,7 +45,6 @@ import { useAutoNextController } from "./useAutoNextController";
 import { useCacheStatusDialog } from "./useCacheStatusDialog";
 import { useCompatibleMediaController } from "./useCompatibleMediaController";
 import { useDraggableDialog } from "./useDraggableDialog";
-import { useEmbeddedSubtitleController } from "./useEmbeddedSubtitleController";
 import { useHighEnergySegmentController } from "./useHighEnergySegmentController";
 import { useManualSubtitleController } from "./useManualSubtitleController";
 import { useMediaLibraryInputController } from "./useMediaLibraryInputController";
@@ -140,7 +139,6 @@ import {
 import type {
   ActorProfileStore,
   ActorTagDefinitionStore,
-  EmbeddedSubtitleTrack,
   FileSystemDirectoryHandle,
   HiddenVideoTag,
   HomeVideoCard,
@@ -296,11 +294,7 @@ import {
   ensureDirectoryReadPermission,
   resolveBrowserVideoParentDirectory,
 } from "./browserMediaScan";
-import {
-  createSubtitleUrl,
-  readSubtitleText,
-  restoreCachedEmbeddedSubtitles,
-} from "./subtitleMedia";
+import { createSubtitleUrl, readSubtitleText } from "./subtitleMedia";
 import { parseSubtitleCues, type SubtitleCue } from "./subtitleUtils";
 import {
   alignCachedMediaRootScanWithConfig,
@@ -337,7 +331,6 @@ import {
 } from "./homeCardCandidates";
 import { createHomeVideoCard as buildHomeVideoCard } from "./homeVideoCard";
 import {
-  createPersistedEmbeddedSubtitles,
   createLibraryStats,
   createMediaRootIdSet,
   createPlaylistPanelLabels,
@@ -691,7 +684,6 @@ export default function App() {
   const mediaRootCacheLoadAttemptedRef = useRef(false);
   const deferredPlayerDataPromiseRef = useRef<Promise<void> | null>(null);
   const hasHydratedDeferredPlayerDataRef = useRef(false);
-  const cachedEmbeddedSubtitleLookupKeysRef = useRef(new Set<string>());
   const photoAlbumAutoLoadAttemptedRef = useRef(false);
   const isMainVideoLoadingRef = useRef(false);
   const pendingAutoPlayVideoIdRef = useRef<string | null>(null);
@@ -740,10 +732,6 @@ export default function App() {
   const [localConfig, setLocalConfig] = useState<LocalConfig | null>(null);
   const [mediaRootStatuses, setMediaRootStatuses] = useState<PlayerMediaRootStatus[]>([]);
   const [mediaRootId, setMediaRootId] = useState<string | null>(null);
-  const [embeddedSubtitleTracks, setEmbeddedSubtitleTracks] = useState<EmbeddedSubtitleTrack[]>([]);
-  const [isEmbeddedSubtitleDialogOpen, setIsEmbeddedSubtitleDialogOpen] = useState(false);
-  const [embeddedSubtitleMessage, setEmbeddedSubtitleMessage] = useState("");
-  const [isEmbeddedSubtitleLoading, setIsEmbeddedSubtitleLoading] = useState(false);
   const [, setMediaProbeVideoId] = useState<string | null>(null);
   const mediaProbeVideoIdRef = useRef<string | null>(null);
   const [compatibleMediaVideoId, setCompatibleMediaVideoId] = useState<string | null>(null);
@@ -1337,26 +1325,11 @@ export default function App() {
       videoHighlightsRef.current = deferred.videoHighlights;
       setVideoHighlights(deferred.videoHighlights);
 
-      const restoredEmbeddedSubtitles = await restoreCachedEmbeddedSubtitles(
-        deferred.embeddedSubtitles,
-        videosRef.current,
-        null,
-        fetchJson,
-      );
-      if (restoredEmbeddedSubtitles.length) {
-        const restoredIds = new Set(restoredEmbeddedSubtitles.map((subtitle) => subtitle.id));
-        const mergedSubtitles = [
-          ...subtitlesRef.current.filter((subtitle) => !restoredIds.has(subtitle.id)),
-          ...restoredEmbeddedSubtitles,
-        ];
-        subtitlesRef.current = mergedSubtitles;
-        setSubtitles(mergedSubtitles);
-      }
       hasHydratedDeferredPlayerDataRef.current = true;
       performance.mark("startup:deferred-data-ready");
     })();
     await deferredPlayerDataPromiseRef.current;
-  }, [libraryIdRef, subtitlesRef, videoHighlightsRef, videosRef]);
+  }, [libraryIdRef, videoHighlightsRef]);
 
   const scanPhotoLibraryRoots = useCallback(async (
     roots: PhotoAlbumLibraryRoot[],
@@ -3196,13 +3169,6 @@ export default function App() {
       isCancelled = true;
     };
   }, [currentMediaLibraryRoot, currentMediaRootId, currentVideo, subtitlesRef]);
-  const canUseEmbeddedSubtitles = Boolean(
-    currentVideo &&
-      currentMediaRootId &&
-      supportsServerFileAccess(currentMediaLibraryRoot) &&
-      localConfig?.ffmpeg.ffmpeg &&
-      localConfig.ffmpeg.ffprobe,
-  );
   const canUseServerMediaTools = Boolean(
     currentVideo &&
       currentMediaRootId &&
@@ -3665,21 +3631,9 @@ export default function App() {
       performance.measure("startup:react-state-apply", { start: applyStartedAt, end: performance.now() });
       hasHydratedDeferredPlayerDataRef.current = true;
 
-      const restoredEmbeddedSubtitles = await restoreCachedEmbeddedSubtitles(nextDataStore.embeddedSubtitles, nextVideos, null, fetchJson);
-      if (restoredEmbeddedSubtitles.length) {
-        const restoredIds = new Set(restoredEmbeddedSubtitles.map((subtitle) => subtitle.id));
-        const mergedSubtitles = [
-          ...nextSubtitles.filter((subtitle) => !restoredIds.has(subtitle.id)),
-          ...restoredEmbeddedSubtitles,
-        ];
-        subtitlesRef.current = mergedSubtitles;
-        setSubtitles(mergedSubtitles);
-      }
-
       await saveGlobalPlayerDataStore({
         ...nextDataStore,
         metadata: scan.metadata,
-        embeddedSubtitles: createPersistedEmbeddedSubtitles(subtitlesRef.current),
       }).catch(() => undefined);
       await saveCachedMediaRootScan(createCachedMediaRootScan(scan, nextVideos, scan.subtitles)).catch(() => undefined);
 
@@ -4695,7 +4649,6 @@ export default function App() {
           videoStats: nextVideoStats,
           watchActivity: nextWatchActivity,
           videoHighlights: nextVideoHighlights,
-          embeddedSubtitles: createPersistedEmbeddedSubtitles(subtitlesRef.current),
         }),
         loadCachedMediaRootScan()
           .then((cache) => {
@@ -5674,8 +5627,6 @@ export default function App() {
         libraryIdRef.current = "global";
         setLibraryId("global");
         setMediaRootId(nextMediaRootId);
-        setEmbeddedSubtitleTracks([]);
-        setEmbeddedSubtitleMessage("");
         setSubtitleSummary("");
         setSubtitleAnswer("");
         setAiMessage("");
@@ -5728,7 +5679,7 @@ export default function App() {
         if (legacyDataStore) {
           // 与 importLegacyStoreForScannedRoot 共用同一份表驱动迁移（审计文档 E-5）。
           // 这里以前只迁 progress/ratings/comments 就把旧文件删了——收藏、标签、统计、
-          // 观看记录、内嵌字幕会直接丢。
+          // 观看记录、高分片段会直接丢。
           const legacyToGlobalId = new Map(media.videos.map((video) => [createLegacyVideoId(video.relativePath, video), video.id]));
           const merged = mergeLegacyPlayerDataStore({
             baseStore: nextDataStore,
@@ -5767,7 +5718,7 @@ export default function App() {
             revokeObjectUrl(subtitle.url);
           }
         });
-        let mergedSubtitles = [...existingSubtitlesOutsideRoot, ...media.subtitles];
+        const mergedSubtitles = [...existingSubtitlesOutsideRoot, ...media.subtitles];
 
         const rootStatuses = mediaRootStatuses.filter((status) => status.id !== nextMediaRootId);
         const rootStatus: PlayerMediaRootStatus = {
@@ -5790,17 +5741,6 @@ export default function App() {
         };
         nextDataStore = { ...nextDataStore, metadata: globalMetadata };
 
-        const restoredEmbeddedSubtitles = await restoreCachedEmbeddedSubtitles(
-          nextDataStore.embeddedSubtitles,
-          mergedVideos,
-          nextMediaRootId,
-          fetchJson,
-        );
-        if (restoredEmbeddedSubtitles.length) {
-          const restoredIds = new Set(restoredEmbeddedSubtitles.map((subtitle) => subtitle.id));
-          mergedSubtitles = [...mergedSubtitles.filter((subtitle) => !restoredIds.has(subtitle.id)), ...restoredEmbeddedSubtitles];
-        }
-
         videosRef.current = mergedVideos;
         subtitlesRef.current = mergedSubtitles;
         libraryMetadataRef.current = globalMetadata;
@@ -5808,10 +5748,7 @@ export default function App() {
         setVideos(mergedVideos);
         setSubtitles(mergedSubtitles);
         applyPlayerDataStore(nextDataStore);
-        await saveGlobalPlayerDataStore({
-          ...nextDataStore,
-          embeddedSubtitles: createPersistedEmbeddedSubtitles(mergedSubtitles),
-        }).catch(() => undefined);
+        await saveGlobalPlayerDataStore(nextDataStore).catch(() => undefined);
 
         if (mergedVideos.length) {
           const resumeTarget = getLatestResumableVideo(media.videos, nextDataStore.progress);
@@ -5871,8 +5808,6 @@ export default function App() {
       libraryMetadataRef.current = undefined;
       setLibraryId(null);
       setMediaRootId(null);
-      setEmbeddedSubtitleTracks([]);
-      setEmbeddedSubtitleMessage("");
       setSubtitleSummary("");
       setSubtitleAnswer("");
       setAiMessage("");
@@ -6341,47 +6276,6 @@ export default function App() {
     updateSelectedSubtitleId,
   });
 
-  const {
-    loadEmbeddedSubtitleForVideo,
-    probeEmbeddedSubtitleTracksForVideo,
-  } = useEmbeddedSubtitleController({
-    autoSubtitleSelectionVideoIdRef,
-    cachedEmbeddedSubtitleLookupKeysRef,
-    canUseEmbeddedSubtitles,
-    currentMediaRootId,
-    currentVideo,
-    currentVideoSubtitles,
-    saveCurrentPlayerDataStore,
-    selectedSubtitleIdRef,
-    setMessage,
-    setSubtitles,
-    subtitlesRef,
-    updateSelectedSubtitleId,
-  });
-
-  const probeEmbeddedSubtitles = useCallback(async () => {
-    if (!currentVideo || !currentMediaRootId) {
-      setEmbeddedSubtitleMessage("当前视频没有匹配到 config/app.json 中的媒体根路径。");
-      return;
-    }
-    if (!localConfig?.ffmpeg.ffmpeg || !localConfig.ffmpeg.ffprobe) {
-      setEmbeddedSubtitleMessage("未检测到系统 ffmpeg/ffprobe，请安装后重启开发服务。");
-      return;
-    }
-    setIsEmbeddedSubtitleLoading(true);
-    setEmbeddedSubtitleMessage("正在检测内封字幕...");
-    try {
-      const tracks = await probeEmbeddedSubtitleTracksForVideo(currentVideo, currentMediaRootId);
-      setEmbeddedSubtitleTracks(tracks);
-      setIsEmbeddedSubtitleDialogOpen(true);
-      setEmbeddedSubtitleMessage(tracks.length ? "" : "没有检测到内封字幕轨。");
-    } catch (error) {
-      setEmbeddedSubtitleMessage(error instanceof Error ? error.message : "检测内封字幕失败。");
-    } finally {
-      setIsEmbeddedSubtitleLoading(false);
-    }
-  }, [currentMediaRootId, currentVideo, localConfig, probeEmbeddedSubtitleTracksForVideo]);
-
   const openCompatibleMediaDeleteConfirm = useCallback(() => {
     if (!currentVideo || !currentMediaRootId || !currentVideo.playability?.compatibleUrl || isDeletingCompatibleMedia) return;
     setCompatibleMediaDeleteConfirm({
@@ -6467,24 +6361,6 @@ export default function App() {
     });
     setCompatibleMediaTask(null);
   }, [compatibleMediaTask]);
-
-  const extractEmbeddedSubtitle = useCallback(
-    async (track: EmbeddedSubtitleTrack) => {
-      if (!currentVideo || !currentMediaRootId || !track.extractable) return;
-      setIsEmbeddedSubtitleLoading(true);
-      setEmbeddedSubtitleMessage("正在提取内封字幕...");
-      try {
-        await loadEmbeddedSubtitleForVideo(currentVideo, currentMediaRootId, track, { select: true });
-        setIsEmbeddedSubtitleDialogOpen(false);
-        setEmbeddedSubtitleMessage("已加载内封字幕。");
-      } catch (error) {
-        setEmbeddedSubtitleMessage(error instanceof Error ? error.message : "提取内封字幕失败。");
-      } finally {
-        setIsEmbeddedSubtitleLoading(false);
-      }
-    },
-    [currentMediaRootId, currentVideo, loadEmbeddedSubtitleForVideo],
-  );
 
   const {
     askSubtitleQuestion,
@@ -8017,7 +7893,6 @@ export default function App() {
     isMetadataScrapeConfigured: metadataScrape.providerStatus.configured,
     requestDeleteCurrentVideo: () => { if (currentVideo) requestDeleteVideo(currentVideo); },
     chooseSubtitleFile,
-    probeEmbeddedSubtitles: () => { void probeEmbeddedSubtitles(); },
     openAiSubtitlePanel: () => setIsAiPanelOpen(true),
     loadSubtitleSummary: () => { void loadSubtitleSummary(); },
     askSubtitleQuestion: () => { void askSubtitleQuestion(); },
@@ -8734,7 +8609,6 @@ export default function App() {
             canRecordEmission={canRecordEmission}
             canChangePlaybackRate={!castController.isActive || Boolean(castController.session?.canSetPlaybackRate)}
             canChangeVolume={!castController.isActive || Boolean(castController.session?.canSetVolume)}
-            canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
             controlBarRef={controlBarRef}
             castControl={
               <CastControl
@@ -8762,7 +8636,6 @@ export default function App() {
             isCinemaMode={isCinemaMode}
             isCasting={castController.isActive}
             isDeletingCompatibleMedia={isDeletingCompatibleMedia}
-            isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
             isHighEnergyMarkDisabled={!currentVideo || isPrivacyMode}
             isHighEnergyMarkPending={isCurrentHighEnergyMarkPending}
             highEnergyPendingStartTime={isCurrentHighEnergyMarkPending ? pendingHighEnergyStart?.time ?? null : null}
@@ -8821,7 +8694,6 @@ export default function App() {
             }}
             onPlayNext={playNextInCurrentContext}
             onPlayPrevious={playPreviousInCurrentContext}
-            onProbeEmbeddedSubtitles={probeEmbeddedSubtitles}
             onRecordEmission={recordEmissionForCurrentVideo}
             onRemoveHighlight={(highlightId) => {
               // 时间轴上的删除与片段面板保持一致：先确认再写库。
@@ -9336,14 +9208,6 @@ export default function App() {
         onRunInBackground: runCompatibleMediaInBackground,
         onCloseDeleteConfirm: () => setCompatibleMediaDeleteConfirm(null),
         onDelete: () => void deleteCompatibleMedia(),
-      }}
-      embeddedSubtitle={{
-        isOpen: isEmbeddedSubtitleDialogOpen,
-        tracks: embeddedSubtitleTracks,
-        message: embeddedSubtitleMessage,
-        isLoading: isEmbeddedSubtitleLoading,
-        onClose: () => setIsEmbeddedSubtitleDialogOpen(false),
-        onExtract: (track) => void extractEmbeddedSubtitle(track),
       }}
       cacheStatus={{
         isOpen: isCacheStatusDialogOpen,

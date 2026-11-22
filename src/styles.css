@@ -2003,7 +2003,7 @@ button {
  * `video::cue { ... }`（`CSSDefaultStyleSheets::EnsureDefaultStyleSheetsForElement`），
  * 这张表压过页面样式，连 `!important` 也翻不回来：实测 Chrome 154 / Edge 148 里
  * `.subtitle-size-N::cue { font-size }`、cue 的 color / background-color / font-family
- * 全部无效，只有 UA 表没管的 font-weight、visibility 之类还能调——表现就是"内封字幕加载后
+ * 全部无效，只有 UA 表没管的 font-weight、visibility 之类还能调——表现就是"字幕加载后
  * 调字号没反应，只有粗细正常"。
  *
  * cue 的字号是按 text track 容器的字号算的（容器没被那张 UA 表覆盖），所以字号改由容器下发；

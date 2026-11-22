@@ -19,7 +19,7 @@ function readFontSizeOptions() {
  * 它压过页面样式，连 `!important` 都翻不回来：`.subtitle-size-N::cue { font-size }` 在
  * 这些浏览器里整条失效，只有 UA 表没管的 font-weight 还能调。字号只有同时下发到
  * text track 容器（`::-webkit-media-text-track-container`，UA 表没覆盖它）才真正生效，
- * 也就是"内封字幕加载后调不了字号"这个 bug 的修法。
+ * 也就是"文本字幕轨加载后调不了字号"这个 bug 的修法。
  *
  * 两处都要写：容器那份给 Chromium，`::cue` 那份给不认这个伪元素的浏览器。
  */

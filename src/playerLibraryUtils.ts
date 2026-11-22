@@ -11,7 +11,7 @@ import { fnv1aBase36 } from "../shared/hashUtils.mjs";
 import { createGlobalVideoId as createGlobalVideoIdShared, parseGlobalVideoId as parseGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
 import { findVideoArtworkName as findVideoArtworkNameCore } from "./videoArtworkCore.mjs";
 import { extractFilenameAvid, normalizeAvidKey } from "./videoAvidCore.mjs";
-import type { MediaCollection, PersistedEmbeddedSubtitle, PlayerDataStore, PlayerLibraryMetadata, VideoItem } from "./playerTypes";
+import type { MediaCollection, PlayerDataStore, PlayerLibraryMetadata, VideoItem } from "./playerTypes";
 import { createVideoStatsKey } from "./videoStatsKey";
 import { createWatchActivityKey } from "./watchActivityInsights";
 
@@ -132,7 +132,6 @@ export function hasStoredData(store: PlayerDataStore) {
       Object.keys(store.videoStats).length ||
       Object.keys(store.watchActivity).length ||
       Object.keys(store.tagMergeDecisions).length ||
-      store.embeddedSubtitles.length ||
       JSON.stringify(store.preferences) !== defaultPlayerPreferencesJson
   );
 }
@@ -245,27 +244,6 @@ function resolveMovedVideoId(
   return null;
 }
 
-function migrateEmbeddedSubtitles(
-  subtitles: PersistedEmbeddedSubtitle[],
-  mapping: ReturnType<typeof buildUniqueVideoMapping>,
-) {
-  let didMigrate = false;
-  const existingKeys = new Set(subtitles.map((subtitle) => `${subtitle.videoId}:${subtitle.embeddedTrack.streamIndex}`));
-  const nextSubtitles = [...subtitles];
-
-  subtitles.forEach((subtitle) => {
-    const nextVideoId = resolveMovedVideoId(subtitle.videoId, mapping);
-    if (!nextVideoId) return;
-    const key = `${nextVideoId}:${subtitle.embeddedTrack.streamIndex}`;
-    if (existingKeys.has(key)) return;
-    existingKeys.add(key);
-    nextSubtitles.push({ ...subtitle, videoId: nextVideoId });
-    didMigrate = true;
-  });
-
-  return { subtitles: nextSubtitles, didMigrate };
-}
-
 export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: VideoIdentity[]) {
   if (!targetVideos.length || !hasStoredData(store)) return store;
 
@@ -363,12 +341,6 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
     didMigrate = true;
   });
 
-  const { subtitles: nextEmbeddedSubtitles, didMigrate: didMigrateSubtitles } = migrateEmbeddedSubtitles(
-    store.embeddedSubtitles,
-    mapping,
-  );
-  didMigrate ||= didMigrateSubtitles;
-
   return didMigrate
     ? {
         ...store,
@@ -381,7 +353,6 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
         videoActorOverrides: nextVideoActorOverrides,
         watchActivity: nextWatchActivity,
         videoStats: nextVideoStats,
-        embeddedSubtitles: nextEmbeddedSubtitles,
       }
     : store;
 }
@@ -417,6 +388,5 @@ export function migrateVideoDataById(store: PlayerDataStore, oldId: string, newI
     videoHighlights: copy(store.videoHighlights),
     watchActivity,
     videoStats: migrateVideoStatsById(store.videoStats, oldId, newId),
-    embeddedSubtitles: store.embeddedSubtitles.map((item) => item.videoId === oldId ? { ...item, videoId: newId } : item),
   };
 }

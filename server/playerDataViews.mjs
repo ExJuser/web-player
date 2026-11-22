@@ -18,7 +18,6 @@ const startupFields = [
 
 const deferredFields = [
   "videoHighlights",
-  "embeddedSubtitles",
 ];
 
 function selectFields(store, fields) {

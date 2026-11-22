@@ -54,7 +54,7 @@
 - 服务端查询口径只有 `POST /api/player-data/thumbnails/query`（批量答 `ready/queued/rendering/failed` 并入队），客户端不逐张 fetch 或 POST `/generate`；旧运行时保留 60 秒逐张兜底（`legacyThumbnailModeUntil`）。`thumbnailId` 过 `sanitizeStorageId`（禁 `../`），单批上限 200，失败带 `reason/retryable`，环境类错误（源文件不存在、未绑定本机路径、无 ffmpeg）不自动重试。
 - 队列状态由 `videoThumbnailService` 的 `getStats/getStatus` 回答并上报 `describeDevRuntimeWork` 的 `thumbnailJobs`，不在路由里另建队列状态；手动重试要同时清客户端退避与服务端记录（`POST /thumbnails/retry`）。
 - 缓存版本与键哈希只在 `shared/thumbnailCacheContract.mjs`；覆盖率按"扫描结果 × 缓存实际文件"算，不拿目录文件数冒充。
-- 原生字幕 `::cue` 的字号/字体/粗细用明确宿主类与静态 CSS，不用自定义属性。字号必须**同时**下发到 `::cue` 与 `::-webkit-media-text-track-container`：Chromium 会用系统字幕外观生成 UA 样式表覆盖 `::cue` 的 font-size/color/background/font-family/text-shadow（`!important` 也压不过；`font-weight`/`visibility` 不受影响），缺容器那份就会出现"内封字幕加载后调不了字号"。
+- 原生字幕 `::cue` 的字号/字体/粗细用明确宿主类与静态 CSS，不用自定义属性。字号必须**同时**下发到 `::cue` 与 `::-webkit-media-text-track-container`：Chromium 会用系统字幕外观生成 UA 样式表覆盖 `::cue` 的 font-size/color/background/font-family/text-shadow（`!important` 也压不过；`font-weight`/`visibility` 不受影响），缺容器那份就会出现"文本字幕轨加载后调不了字号"。
 
 ## 命令面板与搜索历史
 

@@ -35,7 +35,6 @@ type PlayerControlBarProps = {
   canRecordEmission: boolean;
   canChangePlaybackRate: boolean;
   canChangeVolume: boolean;
-  canUseEmbeddedSubtitles: boolean;
   controlBarRef: Ref<HTMLDivElement>;
   castControl: ReactNode;
   currentVideoHasCompatibleMedia: boolean;
@@ -57,7 +56,6 @@ type PlayerControlBarProps = {
   isCinemaMode: boolean;
   isCasting: boolean;
   isDeletingCompatibleMedia: boolean;
-  isEmbeddedSubtitleLoading: boolean;
   isHighEnergyMarkDisabled: boolean;
   isHighEnergyMarkPending: boolean;
   highEnergyPendingStartTime: number | null;
@@ -100,7 +98,6 @@ type PlayerControlBarProps = {
   onOpenTagDialog: () => void;
   onPlayNext: () => void;
   onPlayPrevious: () => void;
-  onProbeEmbeddedSubtitles: () => void;
   onRecordEmission: () => void;
   onRemoveHighlight: (highlightId: string) => void;
   onReturnFocusToPlayer: () => void;
@@ -129,7 +126,6 @@ export function PlayerControlBar({
   canRecordEmission,
   canChangePlaybackRate,
   canChangeVolume,
-  canUseEmbeddedSubtitles,
   controlBarRef,
   castControl,
   currentVideoHasCompatibleMedia,
@@ -151,7 +147,6 @@ export function PlayerControlBar({
   isCinemaMode,
   isCasting,
   isDeletingCompatibleMedia,
-  isEmbeddedSubtitleLoading,
   isHighEnergyMarkDisabled,
   isHighEnergyMarkPending,
   highEnergyPendingStartTime,
@@ -193,7 +188,6 @@ export function PlayerControlBar({
   onOpenTagDialog,
   onPlayNext,
   onPlayPrevious,
-  onProbeEmbeddedSubtitles,
   onRecordEmission,
   onRemoveHighlight,
   onReturnFocusToPlayer,
@@ -328,12 +322,10 @@ export function PlayerControlBar({
           />
 
           <PlayerMediaActionControls
-            canUseEmbeddedSubtitles={canUseEmbeddedSubtitles}
             currentVideoRating={currentVideoRating}
             hasCurrentVideo={hasCurrentVideo}
             hasSelectedSubtitle={hasSelectedSubtitle}
             isAiPanelOpen={isAiPanelOpen}
-            isEmbeddedSubtitleLoading={isEmbeddedSubtitleLoading}
             selectedSubtitleId={selectedSubtitleId}
             subtitleControlOptions={subtitleControlOptions}
             videoTagCount={currentVideoTagsCount}
@@ -341,7 +333,6 @@ export function PlayerControlBar({
             onOpenAiPanel={onOpenAiPanel}
             onOpenRatingDialog={onOpenRatingDialog}
             onOpenTagDialog={onOpenTagDialog}
-            onProbeEmbeddedSubtitles={onProbeEmbeddedSubtitles}
           />
         </div>
         <span className="control-spacer" />

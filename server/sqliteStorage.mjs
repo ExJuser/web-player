@@ -224,14 +224,6 @@ export const databaseCacheGroupDefinitions = [
     note: "演员档案与标签合并决定：持久化数据，不清除。",
   },
   {
-    id: "db-subtitles",
-    label: "字幕索引",
-    tables: ["embedded_subtitles"],
-    updatedAtColumn: "updated_at",
-    clearable: false,
-    note: "内封字幕索引：记录从视频里抽取过的字幕轨道，持久化数据，不清除。",
-  },
-  {
     id: "db-photo-albums",
     label: "看图持久化数据",
     tables: ["photo_album_favorites", "photo_album_progress", "photo_album_cover_preferences", "photo_album_tags", "photo_album_preferences"],
@@ -491,17 +483,6 @@ export class LocalDataSqliteStore {
         decision TEXT NOT NULL,
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (library_id, decision_key)
-      );
-
-      CREATE TABLE IF NOT EXISTS embedded_subtitles (
-        library_id TEXT NOT NULL,
-        subtitle_id TEXT NOT NULL,
-        video_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        relative_path TEXT NOT NULL,
-        format TEXT NOT NULL,
-        track_json TEXT NOT NULL,
-        PRIMARY KEY (library_id, subtitle_id)
       );
 
       CREATE TABLE IF NOT EXISTS player_preferences (
@@ -869,7 +850,6 @@ export class LocalDataSqliteStore {
     this.replaceWatchActivityField(libraryId, store.watchActivity);
     this.replaceVideoHighlightsField(libraryId, store.videoHighlights);
     this.replaceTagMergeDecisionsField(libraryId, store.tagMergeDecisions);
-    this.replaceEmbeddedSubtitlesField(libraryId, store.embeddedSubtitles);
     this.replacePlayerPreferencesField(libraryId, store.preferences);
     this.replacePlayerSettingsField(libraryId, store.settings);
   }
@@ -1081,26 +1061,6 @@ export class LocalDataSqliteStore {
     }
   }
 
-  replaceEmbeddedSubtitlesField(libraryId, embeddedSubtitles) {
-    this.db.prepare("DELETE FROM embedded_subtitles WHERE library_id = ?").run(libraryId);
-    const subtitleInsert = this.db.prepare(`
-      INSERT INTO embedded_subtitles (library_id, subtitle_id, video_id, name, relative_path, format, track_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `);
-    for (const subtitle of Array.isArray(embeddedSubtitles) ? embeddedSubtitles : []) {
-      if (!subtitle?.id || !subtitle?.videoId) continue;
-      subtitleInsert.run(
-        libraryId,
-        subtitle.id,
-        subtitle.videoId,
-        String(subtitle.name ?? ""),
-        String(subtitle.relativePath ?? ""),
-        String(subtitle.format ?? ""),
-        stringifyJson(subtitle.embeddedTrack ?? null),
-      );
-    }
-  }
-
   replacePlayerPreferencesField(libraryId, preferences) {
     this.db
       .prepare("INSERT INTO player_preferences (library_id, preferences_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(library_id) DO UPDATE SET preferences_json = excluded.preferences_json, updated_at = excluded.updated_at")
@@ -1285,20 +1245,6 @@ export class LocalDataSqliteStore {
       }
     }
 
-    const embeddedSubtitles = [];
-    if (wantsDeferred) {
-      for (const row of allRows(this.db.prepare("SELECT * FROM embedded_subtitles WHERE library_id = ?"), libraryId)) {
-        embeddedSubtitles.push({
-          id: row.subtitle_id,
-          videoId: row.video_id,
-          name: row.name,
-          relativePath: row.relative_path,
-          format: row.format,
-          embeddedTrack: parseJson(row.track_json, null),
-        });
-      }
-    }
-
     return {
       version: playerStoreVersion,
       ...(wantsStartup ? {
@@ -1319,7 +1265,6 @@ export class LocalDataSqliteStore {
       } : {}),
       ...(wantsDeferred ? {
         videoHighlights,
-        embeddedSubtitles,
       } : {}),
     };
   }
@@ -1383,10 +1328,6 @@ export class LocalDataSqliteStore {
       if (Object.hasOwn(normalizedPatch, "tagMergeDecisions")) {
         this.replaceTagMergeDecisionsField(libraryId, normalizedPatch.tagMergeDecisions);
         delete normalizedPatch.tagMergeDecisions;
-      }
-      if (Object.hasOwn(normalizedPatch, "embeddedSubtitles")) {
-        this.replaceEmbeddedSubtitlesField(libraryId, normalizedPatch.embeddedSubtitles);
-        delete normalizedPatch.embeddedSubtitles;
       }
       if (Object.hasOwn(normalizedPatch, "preferences")) {
         this.replacePlayerPreferencesField(libraryId, normalizedPatch.preferences);
