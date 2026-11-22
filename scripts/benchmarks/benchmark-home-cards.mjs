@@ -1,13 +1,13 @@
 // 首页卡片 memo 重算代价基准：模拟"每次播放进度保存（5s 一次）→
 // resumable/recent/favorite/next-episode 四个卡片 memo 全量重算"的成本。
-// 用法：node scripts/benchmark-home-cards.mjs
+// 用法：node scripts/benchmarks/benchmark-home-cards.mjs
 import { performance } from "node:perf_hooks";
-import { importTsModule } from "../tests/importTsModule.mjs";
+import { importTsModule } from "../../tests/importTsModule.mjs";
 
-const uiState = await importTsModule(new URL("../src/playerUiState.ts", import.meta.url));
-const candidates = await importTsModule(new URL("../src/homeCardCandidates.ts", import.meta.url));
-const seriesUtils = await importTsModule(new URL("../src/playerSeriesUtils.ts", import.meta.url));
-const mediaPathUtils = await importTsModule(new URL("../src/mediaPathUtils.ts", import.meta.url));
+const uiState = await importTsModule(new URL("../../src/playerUiState.ts", import.meta.url));
+const candidates = await importTsModule(new URL("../../src/homeCardCandidates.ts", import.meta.url));
+const seriesUtils = await importTsModule(new URL("../../src/playerSeriesUtils.ts", import.meta.url));
+const mediaPathUtils = await importTsModule(new URL("../../src/mediaPathUtils.ts", import.meta.url));
 
 const COUNT = 20000;
 const videos = [];

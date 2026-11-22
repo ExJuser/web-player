@@ -1,11 +1,11 @@
 // 搜索记录链基准：videoActorSearchMetadata + playlistSearchRecords 构建成本（2 万视频）。
-// 用法：node scripts/benchmark-search-chain.mjs
+// 用法：node scripts/benchmarks/benchmark-search-chain.mjs
 import { performance } from "node:perf_hooks";
-import { importTsModule } from "../tests/importTsModule.mjs";
+import { importTsModule } from "../../tests/importTsModule.mjs";
 
-const actorUtils = await importTsModule(new URL("../src/actorUtils.ts", import.meta.url));
-const seriesUtils = await importTsModule(new URL("../src/playerSeriesUtils.ts", import.meta.url));
-const tagUtils = await importTsModule(new URL("../src/tagUtils.ts", import.meta.url));
+const actorUtils = await importTsModule(new URL("../../src/actorUtils.ts", import.meta.url));
+const seriesUtils = await importTsModule(new URL("../../src/playerSeriesUtils.ts", import.meta.url));
+const tagUtils = await importTsModule(new URL("../../src/tagUtils.ts", import.meta.url));
 
 const COUNT = 20000;
 const videos = [];

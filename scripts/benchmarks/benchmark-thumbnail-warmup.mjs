@@ -1,11 +1,11 @@
 // 缩略图内存缓存启动预热基准：全盘预热（旧行为，阻塞 dev server 启动）
 // vs 按缓存容量封顶预热（新行为，后台执行）。
-// 用法：node scripts/benchmark-thumbnail-warmup.mjs
+// 用法：node scripts/benchmarks/benchmark-thumbnail-warmup.mjs
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { createThumbnailMemoryCache } from "../server/thumbnailMemoryCache.mjs";
+import { createThumbnailMemoryCache } from "../../server/thumbnailMemoryCache.mjs";
 
 const FILE_COUNT = 5000;
 const FILE_BYTES = 8 * 1024;

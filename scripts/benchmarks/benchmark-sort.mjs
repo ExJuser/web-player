@@ -1,10 +1,10 @@
 // 缩略图提交代价基准：每次 setVideos 触发的过滤+重排成本（2 万视频规模）。
-// 用法：node scripts/benchmark-sort.mjs
+// 用法：node scripts/benchmarks/benchmark-sort.mjs
 import { performance } from "node:perf_hooks";
-import { importTsModule } from "../tests/importTsModule.mjs";
+import { importTsModule } from "../../tests/importTsModule.mjs";
 
-const uiState = await importTsModule(new URL("../src/playerUiState.ts", import.meta.url));
-const mediaUtils = await importTsModule(new URL("../src/playerMediaUtils.ts", import.meta.url));
+const uiState = await importTsModule(new URL("../../src/playerUiState.ts", import.meta.url));
+const mediaUtils = await importTsModule(new URL("../../src/playerMediaUtils.ts", import.meta.url));
 
 const COUNT = 20000;
 const videos = [];

@@ -1,9 +1,9 @@
 // 浏览器目录扫描并发基准：模拟每文件 I/O 延迟，对比串行与有界并发(8)的墙钟时间。
-// 用法：node scripts/benchmark-browser-scan.mjs
+// 用法：node scripts/benchmarks/benchmark-browser-scan.mjs
 import { performance } from "node:perf_hooks";
-import { importTsModule } from "../tests/importTsModule.mjs";
+import { importTsModule } from "../../tests/importTsModule.mjs";
 
-const browserMediaScan = await importTsModule(new URL("../src/browserMediaScan.ts", import.meta.url));
+const browserMediaScan = await importTsModule(new URL("../../src/browserMediaScan.ts", import.meta.url));
 
 const FILE_COUNT = 200;
 const FILE_DELAY_MS = 15;

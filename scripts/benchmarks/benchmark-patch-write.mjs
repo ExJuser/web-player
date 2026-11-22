@@ -1,10 +1,10 @@
 // 数据写路径微基准：全量保存（旧 patch 的代价） vs 字段级 PATCH（新实现）。
-// 用法：node scripts/benchmark-patch-write.mjs
+// 用法：node scripts/benchmarks/benchmark-patch-write.mjs
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
-import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
+import { LocalDataSqliteStore } from "../../server/sqliteStorage.mjs";
 
 const PROGRESS_COUNT = 8000;
 const FAVORITE_COUNT = 2000;

@@ -1,11 +1,11 @@
 // API 路由正则分发基准：每请求全量执行 25 次匹配（旧） vs 惰性按需匹配（新）。
 // 真实 middleware 的 if-else 链按顺序执行：静态路由在命中 url.pathname === 分支前
 // 只执行位于其之前的参数化匹配；新实现里参数化匹配各自"命中即停"。
-// 用法：node scripts/benchmark-route-dispatch.mjs
+// 用法：node scripts/benchmarks/benchmark-route-dispatch.mjs
 import { readFile } from "node:fs/promises";
 
 // 从插件源码提取 routePatterns 对象字面量求值，保证与真实实现一致。
-const pluginSource = await readFile(new URL("../server/playerDataApiPlugin.mjs", import.meta.url), "utf8");
+const pluginSource = await readFile(new URL("../../server/playerDataApiPlugin.mjs", import.meta.url), "utf8");
 const patternsStart = pluginSource.indexOf("const routePatterns = {");
 const patternsEnd = pluginSource.indexOf("};", patternsStart) + 1;
 const patternsLiteral = pluginSource.slice(patternsStart + "const routePatterns = ".length, patternsEnd);

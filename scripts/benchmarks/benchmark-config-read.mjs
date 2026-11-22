@@ -1,10 +1,10 @@
 // config/app.json 读取基准：每次请求全量读盘解析（旧） vs mtime 命中缓存（新）。
-// 用法：node scripts/benchmark-config-read.mjs
+// 用法：node scripts/benchmarks/benchmark-config-read.mjs
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { readJsonFile } from "../server/jsonFiles.mjs";
+import { readJsonFile } from "../../server/jsonFiles.mjs";
 import { stat } from "node:fs/promises";
 
 const ITERATIONS = 2000;

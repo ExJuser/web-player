@@ -43,7 +43,7 @@ npm run benchmark:large-library
 - 全局 CSS：201.8 KiB raw / 33.2 KiB gzip。
 - OpenCC：98.8 KiB raw / 50.0 KiB gzip。
 
-## 优化记录（逐轮量化，脚本在 `scripts/benchmark-*.mjs`）
+## 优化记录（逐轮量化，脚本在 `scripts/benchmarks/benchmark-*.mjs`）
 
 | 轮次 | 修复项 | 修复前 → 修复后 | 验证/基准脚本 |
 | --- | --- | --- | --- |
@@ -96,15 +96,15 @@ npm run benchmark:large-library
 
 ```powershell
 node scripts/performance-baseline.mjs        # 大库搜索/千图/产物体积
-node scripts/benchmark-patch-write.mjs       # SQLite 增量写入
-node scripts/benchmark-sort.mjs              # 播放列表排序 vs 单遍首元素
-node scripts/benchmark-browser-scan.mjs      # 浏览器目录扫描并发
-node scripts/benchmark-load-views.mjs        # 启动/deferred 视图 SQL 次数
-node scripts/benchmark-search-chain.mjs      # 搜索链路（含演员元数据解析）
-node scripts/benchmark-thumbnail-warmup.mjs  # 缩略图预热封顶
-node scripts/benchmark-config-read.mjs       # config mtime 缓存
-node scripts/benchmark-route-dispatch.mjs    # API 路由正则惰性匹配
-node scripts/benchmark-home-cards.mjs        # 首页卡片候选优先（进度保存重算）
+node scripts/benchmarks/benchmark-patch-write.mjs       # SQLite 增量写入
+node scripts/benchmarks/benchmark-sort.mjs              # 播放列表排序 vs 单遍首元素
+node scripts/benchmarks/benchmark-browser-scan.mjs      # 浏览器目录扫描并发
+node scripts/benchmarks/benchmark-load-views.mjs        # 启动/deferred 视图 SQL 次数
+node scripts/benchmarks/benchmark-search-chain.mjs      # 搜索链路（含演员元数据解析）
+node scripts/benchmarks/benchmark-thumbnail-warmup.mjs  # 缩略图预热封顶
+node scripts/benchmarks/benchmark-config-read.mjs       # config mtime 缓存
+node scripts/benchmarks/benchmark-route-dispatch.mjs    # API 路由正则惰性匹配
+node scripts/benchmarks/benchmark-home-cards.mjs        # 首页卡片候选优先（进度保存重算）
 ```
 
 ### 仍搁置的高价值项

@@ -1,9 +1,9 @@
 // 启动数据加载基准：全量 vs startup vs deferred 视图的 SQL 查询次数。
-// 用法：node scripts/benchmark-load-views.mjs
+// 用法：node scripts/benchmarks/benchmark-load-views.mjs
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
+import { LocalDataSqliteStore } from "../../server/sqliteStorage.mjs";
 
 const PROGRESS_COUNT = 8000;
 
