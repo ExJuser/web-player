@@ -84,6 +84,7 @@ import { fetchTranslatedSubtitle } from "./subtitleClient";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
 import { deleteMediaVideo, renameMediaVideo } from "./mediaVideoClient";
+import { collectVideoSidecarFileNames } from "./videoSidecarCore.mjs";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
 import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
@@ -533,6 +534,19 @@ function isServerPhotoImage(image: PhotoAlbumImage) {
  */
 function isVideoElementPlaying(element: HTMLVideoElement | null | undefined) {
   return Boolean(element && !element.paused && !element.ended);
+}
+
+/**
+ * 这次删除要不要走浏览器 File System Access。
+ *
+ * 浏览器来源的媒体库没有服务端本地路径，只能删目录内的条目、删不掉文件夹本身；
+ * 删除分支与确认弹窗文案共用这一份判断。
+ */
+function shouldDeleteVideoInBrowser(video: VideoItem | null | undefined, mediaRoots: LocalMediaRoot[] | undefined) {
+  if (!video) return false;
+  if (video.playbackSource === "browser") return true;
+  const root = video.mediaRootId ? mediaRoots?.find((item) => item.id === video.mediaRootId) : null;
+  return root?.source === "browser" && !root.localPath;
 }
 
 /** 删除影片后同步减掉所在媒体根的计数：内存配置与扫描缓存两处共用。 */
@@ -4496,10 +4510,32 @@ export default function App() {
       throw new Error("浏览器没有这个目录的写入权限，请重新选择媒体库文件夹后再删除。");
     }
 
+    // 浏览器句柄只能删目录内的条目、删不了目录本身：至少把同目录里属于这部影片的
+    // NFO / 海报 / 剧照 / 字幕一起删掉，口径与服务端删除共用 videoSidecarCore。
+    const fileNames: string[] = [];
+    for await (const entry of parentDirectory.values()) {
+      if (entry.kind === "file") fileNames.push(entry.name);
+    }
+    const sidecarNames = collectVideoSidecarFileNames(fileName, fileNames);
+
     await parentDirectory.removeEntry(fileName);
     if (await browserVideoFileExists(parentDirectory, fileName)) {
       throw new Error("浏览器没有删除这个本地文件，请确认文件未被占用，并重新选择媒体库文件夹授予写入权限。");
     }
+
+    const failedSidecars: Array<{ name: string; reason: string }> = [];
+    for (const name of sidecarNames) {
+      try {
+        await parentDirectory.removeEntry(name);
+      } catch (error) {
+        failedSidecars.push({ name, reason: error instanceof Error ? error.message : "删除失败" });
+      }
+    }
+    return {
+      deletedSidecars: sidecarNames.filter((name) => !failedSidecars.some((failure) => failure.name === name)),
+      failedSidecars,
+      directoryRemoved: false,
+    };
   }, []);
 
   const confirmDeleteVideo = useCallback(async () => {
@@ -4511,8 +4547,7 @@ export default function App() {
       setMessage(`《${video.name}》已从播放列表移除`);
       return;
     }
-    const root = video.mediaRootId ? localConfigRef.current?.mediaRoots.find((item) => item.id === video.mediaRootId) : null;
-    const shouldUseBrowserDelete = video.playbackSource === "browser" || (root?.source === "browser" && !root.localPath);
+    const shouldUseBrowserDelete = shouldDeleteVideoInBrowser(video, localConfigRef.current?.mediaRoots);
     const currentVisibleIndex = playbackQueueVideos.findIndex((item) => item.id === video.id);
     const nextVideo =
       currentVisibleIndex >= 0
@@ -4534,11 +4569,19 @@ export default function App() {
         }
       }
 
+      let failedSidecars: Array<{ name: string }> = [];
+      let deletedSidecarCount = 0;
+      let directoryRemoved = false;
       if (shouldUseBrowserDelete) {
-        await deleteBrowserVideoFile(video);
+        const result = await deleteBrowserVideoFile(video);
+        failedSidecars = result.failedSidecars;
+        deletedSidecarCount = result.deletedSidecars.length;
       } else {
         if (!video.mediaRootId) throw new Error("当前视频缺少媒体库信息，无法定位磁盘文件。");
-        await deleteMediaVideo({ rootId: video.mediaRootId, relativePath: video.relativePath });
+        const result = await deleteMediaVideo({ rootId: video.mediaRootId, relativePath: video.relativePath });
+        failedSidecars = result.failedSidecars ?? [];
+        deletedSidecarCount = (result.deletedSidecars ?? []).length;
+        directoryRemoved = Boolean(result.directoryRemoved);
       }
 
       if (isDeletingCurrentVideo) {
@@ -4568,7 +4611,19 @@ export default function App() {
       await removeDeletedVideoFromState(video);
       setVideoDeleteCandidate(null);
       setVideoDeleteError("");
-      setMessage(`已删除《${video.name}》`);
+      const cleanedParts: string[] = [];
+      if (deletedSidecarCount > 0) cleanedParts.push(`${deletedSidecarCount} 个附属文件`);
+      if (directoryRemoved) cleanedParts.push("空文件夹");
+      const cleanupNote = cleanedParts.length ? `，同时清理了 ${cleanedParts.join(" 和 ")}` : "";
+      const failedSidecarSummary = failedSidecars
+        .slice(0, 3)
+        .map((item) => item.name)
+        .join("、");
+      setMessage(
+        failedSidecars.length
+          ? `已删除《${video.name}》${cleanupNote}，但 ${failedSidecars.length} 个附属文件未能删除：${failedSidecarSummary}${failedSidecars.length > 3 ? " 等" : ""}`
+          : `已删除《${video.name}》${cleanupNote}`,
+      );
     } catch (error) {
       setVideoDeleteError(error instanceof Error ? error.message : "删除视频失败，请确认文件未被占用且仍在媒体库中。");
     } finally {
@@ -8636,7 +8691,9 @@ export default function App() {
         isOpen: Boolean(videoDeleteCandidate),
         titleId: "delete-video-title",
         title: "删除视频文件？",
-        description: "这个操作会直接从磁盘删除视频文件，删除后无法在播放器内恢复。",
+        description: shouldDeleteVideoInBrowser(videoDeleteCandidate, localConfigRef.current?.mediaRoots)
+          ? "会从磁盘删除视频文件，并一并删除同目录里属于它的 NFO、海报/剧照和字幕。浏览器来源的媒体库删不掉文件夹本身，空文件夹需要到文件管理器里手动删除。删除后无法在播放器内恢复。"
+          : "会从磁盘删除视频文件，并一并删除同目录里属于它的 NFO、海报/剧照和字幕；如果文件夹里没有其他文件，会同时删除这个空文件夹。删除后无法在播放器内恢复。",
         primaryText: "删除文件",
         pendingText: "删除中...",
         isPending: isVideoDeletePending,

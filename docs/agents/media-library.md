@@ -22,6 +22,7 @@
 - 「用迅雷/下载器下载磁力、ed2k、thunder 链接」整条链路已下线（唤起迅雷、下载进度监控、下载完成入库、重复下载提示全删）：服务端 `server/thunderLinkLauncher.mjs`、`server/thunderDownloadMonitor.mjs`、`server/thunderLinkDuplicateCheck.mjs`、`server/downloadLibraryMatch.mjs` 与前端 `src/thunderLink*`、`src/mediaDownload*`、`src/useMediaDownloadMonitor.ts` 都不在了。`.xltd`/`.!qb`/`.crdownload`/`.downloading`/`.aria2` 这类下载残留现在只是普通未知文件，扫描不收录。
 - 片库搜索是**全部已配置媒体库**的全局搜索，不按媒体模式（追番/特殊）筛选媒体根或影片，不用继续观看卡片当主要候选；AI 搜索无有效 `matchIds` 时不展示模型对某个候选的自由文本解释。
 - 侧边播放列表的路径动作是「打开所在文件夹」，不是「复制完整路径」；接口路径只在 `src/mediaRevealClient.ts`（`POST /api/media-roots/reveal`，`App.tsx` 不出现 `/api/` 字面量），服务端解析与拉起在 `server/fileManagerReveal.mjs`（只接受「媒体库根 + 相对路径」，拼出来的路径必须仍在根内）；本机路径口径只在 `src/mediaPathUtils.ts` 的 `localRootPathForMediaRoot`（browser 取 `localPath`、local 取 `path`）。
+- 「删除磁盘文件」不是只删视频：哪些文件算这部影片的附件，口径只有一份 `src/videoSidecarCore.mjs`（服务端 `server/videoDeletion.mjs` 的 `deleteConfiguredVideo` 与 `App.tsx` 的浏览器 File System Access 删除共用）。删视频后一并删同主干 NFO、`-poster/-fanart/-thumb` 与同主干字幕（`<主干>.srt`、`<主干>.chs.srt`、`<主干>-translated.srt`）；文件夹级 `poster/fanart/thumb/folder.*` 只在目录里**只有这一部影片**时才删（`shouldUseFolderArtwork` 在"多部影片同番号"时也返回 true，用它会把另一部影片的图删掉），目录只在完全空掉时 `rmdir`、永不删媒体根。视频删失败整笔报错、不动附件；附件逐个尽力删，失败进 `failedSidecars` 并在提示条点名，不把"视频已删掉"报成失败。浏览器来源的媒体库删不掉文件夹本身，确认文案要说明「空文件夹需手动删」。
 
 ## 数据身份与持久化
 

@@ -51,6 +51,7 @@ import { createAmaneActorDirectoryLoader } from "./amaneActorDirectory.mjs";
 import { createAmaneActorImageService } from "./amaneActorImageService.mjs";
 import { createMetadataScrapeService } from "./metadataScrapeService.mjs";
 import { backupVideoSidecars } from "./metadataScrapeBackup.mjs";
+import { deleteConfiguredVideo } from "./videoDeletion.mjs";
 import { detectTools, killActiveChildProcessesSync, runProcess, terminateActiveChildProcesses } from "./processRunner.mjs";
 import { ApiError, createApiError, parseJsonBody, readBody, sanitizeStorageId } from "./requestUtils.mjs";
 import { LocalDataSqliteStore, databaseCacheGroupDefinitions, photoAlbumScanCacheGroupDefinition } from "./sqliteStorage.mjs";
@@ -595,15 +596,9 @@ async function deleteMediaVideo(config, payload) {
     throw new Error("浏览器添加的媒体库需要重新授权目录后才能删除磁盘文件。");
   }
 
-  const videoPath = resolveVideoPathFromConfig(config, payload?.rootId, payload?.relativePath);
-  try {
-    await ensureFileExists(videoPath);
-  } catch (error) {
-    if (error?.code === "ENOENT") return { deleted: false, missing: true };
-    throw error;
-  }
-  await rm(videoPath, { force: false });
-  return { deleted: true };
+  // 视频 + 同目录的 NFO/海报/剧照/字幕 + 空掉的目录：口径在 src/videoSidecarCore.mjs，
+  // 浏览器删除路径共用同一份，不在视图层再写一套后缀列表。
+  return deleteConfiguredVideo(config, payload?.rootId, payload?.relativePath);
 }
 
 async function renameMediaVideo(config, payload) {
