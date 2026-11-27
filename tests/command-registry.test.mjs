@@ -107,6 +107,16 @@ function createHarness(overrides = {}) {
     startVideoSearch: record("startVideoSearch"),
     openCurrentVideoRating: record("openCurrentVideoRating"),
     copyCurrentVideoActorNames: record("copyCurrentVideoActorNames"),
+    // 顶栏标题的三段文本由 App 用 playerTitleCopyCore 算好后传进来；命令面板只读结果。
+    currentVideoTitleCopy: {
+      full: "ABP-123 第 03 集",
+      withoutAvid: "第 03 集",
+      avid: "ABP-123",
+      hasAvid: true,
+      canCopyWithoutAvid: true,
+      canCopyFull: true,
+    },
+    copyCurrentVideoTitle: record("copyCurrentVideoTitle"),
     openCurrentVideoActorList: record("openCurrentVideoActorList"),
     requestRenameCurrentVideo: record("requestRenameCurrentVideo"),
     requestDeleteCurrentVideo: record("requestDeleteCurrentVideo"),
@@ -417,6 +427,43 @@ test("copy-actor and actor-list commands follow the current video's actor data",
   const closedById = new Map(createAppCommands(videoClosed.context).map((command) => [command.id, command]));
   assert.equal(closedById.get("player.copyActorName").disabledReason, "先打开一部影片");
   assert.equal(closedById.get("player.actorList").disabledReason, "先打开一部影片");
+});
+
+test("title copy commands expose both granularities and explain the unavailable one", () => {
+  const withTitle = createHarness({ hasCurrentVideo: true });
+  const byId = new Map(createAppCommands(withTitle.context).map((command) => [command.id, command]));
+  assert.equal(byId.get("player.copyTitle").disabledReason, undefined);
+  assert.equal(byId.get("player.copyTitle").hint, "ABP-123 第 03 集");
+  assert.equal(byId.get("player.copyTitleWithoutAvid").disabledReason, undefined);
+  assert.equal(byId.get("player.copyTitleWithoutAvid").hint, "第 03 集");
+  withTitle.run("player.copyTitle");
+  assert.deepEqual(withTitle.calls, [["copyCurrentVideoTitle", "full"]]);
+  withTitle.run("player.copyTitleWithoutAvid");
+  assert.deepEqual(withTitle.calls.at(-1), ["copyCurrentVideoTitle", "withoutAvid"]);
+
+  // 没有番号：去番号项保留条目并说明原因，完整标题照旧可用。
+  const noAvid = createHarness({
+    hasCurrentVideo: true,
+    currentVideoTitleCopy: { full: "家庭录像 2024 春", withoutAvid: "家庭录像 2024 春", avid: "", hasAvid: false, canCopyWithoutAvid: false, canCopyFull: true },
+  });
+  const noAvidById = new Map(createAppCommands(noAvid.context).map((command) => [command.id, command]));
+  assert.equal(noAvidById.get("player.copyTitle").disabledReason, undefined);
+  assert.equal(noAvidById.get("player.copyTitleWithoutAvid").disabledReason, "文件名里没有识别到番号");
+  noAvid.run("player.copyTitleWithoutAvid");
+  assert.deepEqual(noAvid.calls, []);
+
+  // 标题里只有番号：去掉后为空，理由要跟"没有番号"区分开。
+  const onlyAvid = createHarness({
+    hasCurrentVideo: true,
+    currentVideoTitleCopy: { full: "ABP-123", withoutAvid: "", avid: "ABP-123", hasAvid: true, canCopyWithoutAvid: false, canCopyFull: true },
+  });
+  const onlyAvidById = new Map(createAppCommands(onlyAvid.context).map((command) => [command.id, command]));
+  assert.equal(onlyAvidById.get("player.copyTitleWithoutAvid").disabledReason, "标题去掉番号后没有剩余文字");
+
+  // 没有打开影片时两条都不可用。
+  const closed = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
+  assert.equal(closed.get("player.copyTitle").disabledReason, "先打开一部影片");
+  assert.equal(closed.get("player.copyTitleWithoutAvid").disabledReason, "先打开一部影片");
 });
 
 test("actor profile refresh command follows Amane availability and delegates when runnable", () => {

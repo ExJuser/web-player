@@ -233,7 +233,12 @@ import {
   migrateMovedVideoData,
   migrateVideoDataById,
 } from "./playerLibraryUtils";
-import { extractFilenameAvid, inferSeriesTitle } from "./playerSeriesUtils";
+import { inferSeriesTitle } from "./playerSeriesUtils";
+import {
+  buildPlayerTitleCopyTargets,
+  createPlayerTitleCopyMessage,
+  resolvePlayerTitleCopyText,
+} from "./playerTitleCopyCore.mjs";
 import {
   clamp,
   formatShortcutKey,
@@ -7291,12 +7296,25 @@ export default function App() {
     message,
   });
   const currentVideoPlayabilityMessage = currentVideo?.playability?.performanceWarning ?? "";
+  // 顶栏标题的三段复制文本（完整 / 去番号 / 番号）只在这里算一次：顶栏右键菜单和命令面板都读它，
+  // 去番号口径在 src/playerTitleCopyCore.mjs（番号本体仍走 videoAvidCore，不另写正则）。
+  //
+  // 只有"顶栏那块字真的是当前影片标题"时才给完整标题：整页视图里它是"概览/演员/图集名"，
+  // 隐私模式里是"正在播放：推荐视频"，对着这些点"复制完整标题"是复制错东西。
+  // 番号仍从文件名取，与点击标题的既有口径一致。
+  const currentVideoTitleCopy = useMemo(
+    () => buildPlayerTitleCopyTargets({
+      title: currentVideo && !isPrivacyMode && !isNonPlayerViewVisible ? currentVideoSummaryFallbackText : "",
+      filename: currentVideo?.name ?? "",
+    }),
+    [currentVideo, currentVideoSummaryFallbackText, isPrivacyMode, isNonPlayerViewVisible],
+  );
   // 复制类动作是"点完就该有结果"的离散反馈，走全局提示条（播放器视图里贴画面左下角）：
   // 以前吐在画面正中的 900ms OSD 会正好挡住刚复制的那块画面，且和"未识别到番号"这类
   // 需要读一句的失败原因共用同一种一闪而过的样式。
   const copyCurrentVideoAvid = async () => {
     if (!currentVideo) return;
-    const avid = extractFilenameAvid(currentVideo.name);
+    const avid = currentVideoTitleCopy.avid;
     if (!avid) {
       setMessage("这段文件名里没有可识别的番号。", "warning");
       return;
@@ -7306,6 +7324,24 @@ export default function App() {
       setMessage(`已复制番号：${avid}`);
     } catch {
       setMessage("复制番号失败，请检查剪贴板权限。", "warning");
+    }
+  };
+  /**
+   * 顶栏标题的完整版 / 去番号版复制：与点击复制番号共用提示条，
+   * 但提示里只放截断版——剪贴板里永远是完整文本。
+   */
+  const copyCurrentVideoTitle = async (part: "full" | "withoutAvid") => {
+    if (!currentVideo) return;
+    const text = resolvePlayerTitleCopyText(currentVideoTitleCopy, part);
+    if (!text) {
+      setMessage(part === "withoutAvid" ? "这个标题去掉番号后没有可复制的内容。" : "当前没有可复制的标题。", "warning");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage(createPlayerTitleCopyMessage(currentVideoTitleCopy, part));
+    } catch {
+      setMessage("复制标题失败，请检查剪贴板权限。", "warning");
     }
   };
   const copyActorNamesToClipboard = async (names: readonly string[], mode: ActorCopyMode = "lines") => {
@@ -7733,6 +7769,8 @@ export default function App() {
     revealCurrentVideoInFolder: () => { if (currentVideo) void revealVideoInFolder(currentVideo); },
     currentVideoHasLocalPath: Boolean(currentVideo?.mediaRootId && mediaRootLocalPathByRootId.has(currentVideo.mediaRootId)),
     copyCurrentVideoActorNames,
+    currentVideoTitleCopy,
+    copyCurrentVideoTitle: (part) => { void copyCurrentVideoTitle(part); },
     openCurrentVideoActorList,
     openCurrentVideoActorArchive,
     refreshActorProfiles: () => { void refreshActorProfiles({ force: true }); },
@@ -7945,12 +7983,14 @@ export default function App() {
             metadataRows: currentVideoMetadataRows,
             playabilityMessage: currentVideoPlayabilityMessage,
             summaryFallbackText: currentVideoSummaryFallbackText,
+            titleCopy: currentVideoTitleCopy,
           }}
           theme={theme}
           videoCount={videos.length}
           onAddMediaLibrary={requestAddMediaLibrary}
           onThumbnailError={markVideoThumbnailFailed}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
+          onCopyCurrentVideoTitle={copyCurrentVideoTitle}
           currentVideoActorNames={currentVideoActorNames}
           currentVideoSingleActorId={currentVideoSingleActorId}
           onOpenActorArchive={openCurrentVideoActorArchive}

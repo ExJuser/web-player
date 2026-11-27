@@ -15,6 +15,7 @@ import type {
   PlaybackMode,
   PlaylistSortMode,
 } from "./playerTypes";
+import { shortenForNotice, type PlayerTitleCopyTargets } from "./playerTitleCopyCore.mjs";
 
 /**
  * 动作总线：把分散在 App.tsx 与各 controller 里的入口收敛成一份可检索的命令清单。
@@ -164,6 +165,13 @@ export type CommandRegistryContext = {
   currentVideoHasLocalPath: boolean;
   /** 复制当前影片的演员名（多演员时按每行一位复制整份演员表，与顶栏入口同一口径）。 */
   copyCurrentVideoActorNames: () => void;
+  /**
+   * 当前影片标题的三段复制文本：完整标题 / 去番号标题 / 番号。
+   * 与顶栏标题右键菜单共用 `src/playerTitleCopyCore.mjs` 的同一份口径，命令面板只读结果。
+   */
+  currentVideoTitleCopy: PlayerTitleCopyTargets;
+  /** 复制当前影片标题（完整或去番号）；番号本体仍由顶栏点击复制。 */
+  copyCurrentVideoTitle: (part: "full" | "withoutAvid") => void;
   /** 打开当前影片的演员表弹窗：逐位复制或一次复制整份。 */
   openCurrentVideoActorList: () => void;
   /** 单演员时直接打开演员档案；多演员时退化为打开演员表弹窗（档案需要选一位）。 */
@@ -252,6 +260,16 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   const currentVideoActorCount = currentVideoActorNames.length;
   const currentVideoActorHint = currentVideoActorCount > 1 ? `共 ${currentVideoActorCount} 位` : currentVideoActorNames[0];
   const currentVideoActorDisabledReason = videoDisabled ?? (currentVideoActorCount ? undefined : "当前影片没有演员数据");
+  // 标题复制：三段文本来自同一份 model，这里只决定 hint 与禁用理由。
+  // 去番号项要在"没有番号"和"有番号但去掉后啥也不剩"两种情况给不同理由，否则用户分不清为何不可用。
+  const currentVideoTitleCopy = context.currentVideoTitleCopy;
+  const currentVideoTitleCopyDisabledReason = videoDisabled ?? (currentVideoTitleCopy.canCopyFull ? undefined : "当前没有可复制的标题");
+  const currentVideoTitleWithoutAvidDisabledReason = videoDisabled
+    ?? (currentVideoTitleCopy.canCopyWithoutAvid
+      ? undefined
+      : currentVideoTitleCopy.hasAvid
+        ? "标题去掉番号后没有剩余文字"
+        : "文件名里没有识别到番号");
   /** AI 生成进行中：同一端点不能重入，但取消入口必须可用。 */
   const aiBusyReason = "AI 正在生成，请先等待或取消当前生成";
   const photoViewerDisabled = activeView === "photoViewer" && hasSelectedPhotoAlbum ? undefined : "先打开一本图集";
@@ -532,6 +550,28 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     hint: currentVideoActorCount ? `${currentVideoActorCount} 位` : undefined,
     disabledReason: currentVideoActorDisabledReason,
     run: () => context.openCurrentVideoActorList(),
+  });
+  add({
+    id: "player.copyTitle",
+    title: "复制当前影片完整标题",
+    group: "整理",
+    keywords: ["copy", "title", "biaoti", "fuzhi", "quanwen", "完整标题", "复制标题"],
+    hint: currentVideoTitleCopy.full ? shortenForNotice(currentVideoTitleCopy.full, 28) : undefined,
+    disabledReason: currentVideoTitleCopyDisabledReason,
+    run: () => context.copyCurrentVideoTitle("full"),
+  });
+  add({
+    id: "player.copyTitleWithoutAvid",
+    title: "复制当前影片标题（去番号）",
+    group: "整理",
+    keywords: ["copy", "title", "biaoti", "fuzhi", "avid", "fanhao", "qufanhao", "去番号", "去掉番号"],
+    hint: currentVideoTitleCopy.canCopyWithoutAvid
+      ? shortenForNotice(currentVideoTitleCopy.withoutAvid, 28)
+      : currentVideoTitleCopy.hasAvid
+        ? currentVideoTitleCopy.avid
+        : undefined,
+    disabledReason: currentVideoTitleWithoutAvidDisabledReason,
+    run: () => context.copyCurrentVideoTitle("withoutAvid"),
   });
   add({
     id: "player.openActorArchive",
