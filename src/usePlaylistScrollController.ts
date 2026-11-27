@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import { playlistScrollFrameDelay } from "./playerConstants";
+import { getPlaylistPageForIndex } from "./playlistPageMath";
 
 type PlaylistViewport = { scrollTop: number; height: number };
 
@@ -77,7 +78,7 @@ export function usePlaylistScrollController({
     const index = visibleVideoIndexById.get(currentVideoId);
     if (index === undefined) return;
     markPlaylistAutoScrolling();
-    const targetPage = Math.floor(index / playlistPageSize) + 1;
+    const targetPage = getPlaylistPageForIndex(index, playlistPageSize);
     setPlaylistPage(targetPage);
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => scrollPlaylistItemIntoView(currentVideoId, behavior));

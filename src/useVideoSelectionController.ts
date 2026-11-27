@@ -18,6 +18,14 @@ type UseVideoSelectionControllerOptions = {
   isMainVideoLoadingRef: MutableRefObject<boolean>;
   pendingAutoPlayVideoIdRef: MutableRefObject<string | null>;
   persistCurrentProgress: () => void;
+  /**
+   * 目标影片在当前播放列表里所在的页；不在列表里（或范围即将变化）时返回 null。
+   *
+   * 选中影片时直接落到这一页，而不是先回第 1 页再让自动滚动改回来：那一次中间状态
+   * 会让底部“第 X / Y 页”和列表内容闪一帧；用户刚滚过列表时自动滚动还会被
+   * 800ms 节流跳过，页码就真的停在第 1 页了。
+   */
+  resolvePlaylistPage?: (videoId: string) => number | null;
   resetTimelinePreview: () => void;
   resetHoldSpeedState: () => void;
   onNavigateToPlayer: (videoId: string) => void;
@@ -43,6 +51,7 @@ export function useVideoSelectionController({
   resetTimelinePreview,
   resetHoldSpeedState,
   onNavigateToPlayer,
+  resolvePlaylistPage,
   setCurrentTime,
   setCurrentVideoId,
   setDuration,
@@ -62,7 +71,7 @@ export function useVideoSelectionController({
       resetHoldSpeedState();
       if (!options?.preservePlaylistContext) {
         if (!options?.keepRatingPlaylist) {
-          setPlaylistPage(1);
+          setPlaylistPage(resolvePlaylistPage?.(videoId) ?? 1);
           setRatingPlaylistMode(null);
         }
       }
@@ -90,6 +99,7 @@ export function useVideoSelectionController({
       resetTimelinePreview,
       resetHoldSpeedState,
       onNavigateToPlayer,
+      resolvePlaylistPage,
       setCurrentTime,
       setCurrentVideoId,
       setDuration,

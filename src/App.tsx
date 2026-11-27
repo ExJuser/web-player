@@ -350,6 +350,7 @@ import {
   type RatingFilterOperator,
   type RatingPlaylistMode,
 } from "./playerUiState";
+import { getPlaylistPageForIndex } from "./playlistPageMath";
 import { buildSubtitleSystemVideoTags, createNfoTagCandidates, createTagCoverageStats, mergeVideoTagStores, normalizeTagKey } from "./tagUtils";
 import { createHiddenTagKeySet, filterHiddenVideoTags } from "./tagManager";
 import { TagManagerDialog } from "./TagManagerDialog";
@@ -2261,6 +2262,15 @@ export default function App() {
     [isRatingPlaylistActive, isTagPlaylistActive, playlistVideos, ratingPlaylistVideos, tagPlaylistVideos],
   );
   const visibleVideoIndexById = useMemo(() => createVideoIndexById(playlistScopeVideos), [playlistScopeVideos]);
+  /**
+   * 选中影片时直接落到它所在的页（见 useVideoSelectionController 的 resolvePlaylistPage）。
+   * 评分列表在选中这一步就会被清掉，此时当前索引属于旧范围，不能拿来算新页码。
+   */
+  const resolvePlaylistPageForVideo = useCallback((videoId: string) => {
+    if (ratingPlaylistMode) return null;
+    const index = visibleVideoIndexById.get(videoId);
+    return index === undefined ? null : getPlaylistPageForIndex(index, playlistPageSize);
+  }, [playlistPageSize, ratingPlaylistMode, visibleVideoIndexById]);
   const playlistPageCount = Math.max(1, Math.ceil(playlistScopeVideos.length / playlistPageSize));
   const visiblePlaylistPage = preservedPlaylistPageRef.current !== null
     ? preservedPlaylistPageRef.current
@@ -4276,6 +4286,7 @@ export default function App() {
     resetTimelinePreview,
     resetHoldSpeedState,
     onNavigateToPlayer: navigateToPlayerRoute,
+    resolvePlaylistPage: resolvePlaylistPageForVideo,
     setCurrentTime,
     setCurrentVideoId,
     setDuration,
