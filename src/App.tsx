@@ -7994,14 +7994,12 @@ export default function App() {
             metadataRows: currentVideoMetadataRows,
             playabilityMessage: currentVideoPlayabilityMessage,
             summaryFallbackText: currentVideoSummaryFallbackText,
-            titleCopy: currentVideoTitleCopy,
           }}
           theme={theme}
           videoCount={videos.length}
           onAddMediaLibrary={requestAddMediaLibrary}
           onThumbnailError={markVideoThumbnailFailed}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}
-          onCopyCurrentVideoTitle={copyCurrentVideoTitle}
           currentVideoActorNames={currentVideoActorNames}
           currentVideoSingleActorId={currentVideoSingleActorId}
           onOpenActorArchive={openCurrentVideoActorArchive}

@@ -1,8 +1,7 @@
 import { ChartColumn, ChevronDown, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, UserRound, Users } from "lucide-react";
-import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
-import { shortenForNotice, type PlayerTitleCopyTargets } from "./playerTitleCopyCore.mjs";
 import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
@@ -62,11 +61,6 @@ export type PlayerTopBarInfoProps = {
   metadataRows: readonly VideoMetadataRow[];
   summaryFallbackText: string;
   playabilityMessage: string;
-  /**
-   * 顶栏标题的三段可选文本（完整标题 / 去番号标题 / 番号）。
-   * 口径在 `src/playerTitleCopyCore.mjs`：标题右键菜单与命令面板读同一份，不各写一条去番号逻辑。
-   */
-  titleCopy: PlayerTitleCopyTargets;
 };
 
 type PlayerTopBarProps = {
@@ -100,8 +94,6 @@ type PlayerTopBarProps = {
   onAddMediaLibrary: () => void;
   onThumbnailError: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
-  /** 标题右键菜单里的"复制完整标题 / 复制去番号标题"：写剪贴板与提示条都在 App。 */
-  onCopyCurrentVideoTitle: (part: "full" | "withoutAvid") => void;
   /** 单演员时直接复制；多演员时保留给命令总线，顶栏入口改为打开演员表。 */
   onCopyCurrentVideoActorNames: () => void;
   /** 打开演员表弹窗（逐位复制 / 整份复制）；多演员顶栏入口与命令总线共用。 */
@@ -132,7 +124,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onAddMediaLibrary,
     onThumbnailError,
     onCopyCurrentVideoAvid,
-    onCopyCurrentVideoTitle,
     onCopyCurrentVideoActorNames,
     onOpenCurrentVideoActorList,
     navigation,
@@ -181,7 +172,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onPreloadPhotoAlbums,
   } = navigation;
   // 同上：顶栏信息的五项解构回原名。
-  const { metadataRows, summaryFallbackText, playabilityMessage, titleCopy } = info;
+  const { metadataRows, summaryFallbackText, playabilityMessage } = info;
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
@@ -230,159 +221,19 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [isMetadataPinnedOpen]);
 
-  // ---- 顶栏标题：可拖选 + 右键复制菜单 ----
-  // 标题整块原来只是"点一下复制番号"的按钮，用户想复制其中一段（比如番号后面的片名）时无从下手。
-  // 现在：文字可拖选；普通单击仍复制番号，但"拖选收尾的那一下 click"不复制，
-  // 免得刚选好的选区被番号覆盖进剪贴板；右键 / Shift+F10 / 菜单键给出三段复制入口。
-  const titleButtonRef = useRef<HTMLButtonElement>(null);
-  const titleMenuRef = useRef<HTMLDivElement>(null);
-  const [titleMenuPosition, setTitleMenuPosition] = useState<{ left: number; top: number } | null>(null);
-
-  const closeTitleCopyMenu = (restoreFocus = false) => {
-    setTitleMenuPosition(null);
-    if (restoreFocus) titleButtonRef.current?.focus();
-  };
-
-  const openTitleCopyMenu = () => {
-    const rect = titleButtonRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    // 菜单是 fixed 定位：顶栏在页面顶部，正常向下展开就够；窗口很矮时翻到标题上方，
-    // 左右都留 8px 边距，避免贴边被裁掉。高度按三项 + 内边距估算。
-    const menuWidth = 236;
-    const estimatedHeight = 168;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
-    const belowTop = rect.bottom + 6;
-    const top = belowTop + estimatedHeight > window.innerHeight - 8
-      ? Math.max(8, rect.top - estimatedHeight - 6)
-      : belowTop;
-    setTitleMenuPosition({ left, top });
-  };
-
-  useEffect(() => {
-    if (!titleMenuPosition) return;
-    titleMenuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-  }, [titleMenuPosition]);
-
-  useEffect(() => {
-    if (!titleMenuPosition) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      // 点标题本身交给 onClick / onContextMenu 处理，不然菜单刚开就被这里关掉。
-      if (titleMenuRef.current?.contains(target) || titleButtonRef.current?.contains(target)) return;
-      setTitleMenuPosition(null);
-    };
-    const handleClose = () => setTitleMenuPosition(null);
-    document.addEventListener("pointerdown", handlePointerDown);
-    // fixed 菜单的锚点会随窗口尺寸和滚动漂走：直接收起，比跟着重算省心。
-    window.addEventListener("resize", handleClose);
-    window.addEventListener("scroll", handleClose, true);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      window.removeEventListener("resize", handleClose);
-      window.removeEventListener("scroll", handleClose, true);
-    };
-  }, [titleMenuPosition]);
-
-  /** 拖选收尾那一下的 click 不复制番号：判据是"此刻选区非空且落在标题里"。 */
-  const isTitleTextSelected = () => {
+  // ---- 顶栏标题：可拖选，单击复制番号 ----
+  // 标题是按钮，但文字必须能拖选——想复制番号后面那段片名时，"点一下复制番号"不够用。
+  // 坑在"拖选收尾的那一下 click"：不识别的话，松手瞬间就把刚选的文字换成番号写进剪贴板。
+  // 判据是"此刻选区非空且落在标题里"，不看 pointerdown 位置：拖到按钮外再松手同样算拖选。
+  const handleTitleClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const selection = window.getSelection();
-    if (!selection || selection.isCollapsed) return false;
-    const button = titleButtonRef.current;
-    if (!button) return false;
-    const anchorNode = selection.anchorNode;
-    const focusNode = selection.focusNode;
-    return Boolean(
-      (anchorNode && button.contains(anchorNode)) || (focusNode && button.contains(focusNode)),
-    );
-  };
-
-  const handleTitleClick = () => {
-    // 菜单开着时再点标题当作"收起"：不然点一下既复制番号又留着菜单，看不出点到了什么。
-    if (titleMenuPosition) {
-      closeTitleCopyMenu(true);
-      return;
+    if (selection && !selection.isCollapsed) {
+      const { anchorNode, focusNode } = selection;
+      const isInsideTitle = (node: Node | null) => Boolean(node && event.currentTarget.contains(node));
+      if (isInsideTitle(anchorNode) || isInsideTitle(focusNode)) return;
     }
-    if (isTitleTextSelected()) return;
     onCopyCurrentVideoAvid();
   };
-
-  const handleTitleContextMenu = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    openTitleCopyMenu();
-  };
-
-  const handleTitleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    const opensMenu = event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey) || (event.key === "ArrowDown" && event.altKey);
-    if (!opensMenu) return;
-    event.preventDefault();
-    event.stopPropagation();
-    openTitleCopyMenu();
-  };
-
-  const handleTitleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" || event.key === "Tab") {
-      event.preventDefault();
-      event.stopPropagation();
-      closeTitleCopyMenu(true);
-      return;
-    }
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
-    if (!items.length) return;
-    const activeIndex = items.indexOf(document.activeElement as HTMLButtonElement);
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      items[(activeIndex + 1) % items.length].focus();
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      items[(activeIndex - 1 + items.length) % items.length].focus();
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      items[0].focus();
-    } else if (event.key === "End") {
-      event.preventDefault();
-      items[items.length - 1].focus();
-    }
-  };
-
-  const runTitleCopyItem = (run: () => void) => {
-    closeTitleCopyMenu(true);
-    run();
-  };
-
-  // 菜单每项都带上"将要复制成什么"：三段文本口径不同，光看标签分不清去番号版长什么样。
-  const titleCopyItems = [
-    {
-      id: "full",
-      label: "复制完整标题",
-      preview: shortenForNotice(titleCopy.full, 30) || "没有可复制的标题",
-      hint: "复制顶栏显示的标题原文（含番号）",
-      disabled: !titleCopy.canCopyFull,
-      run: () => onCopyCurrentVideoTitle("full"),
-    },
-    {
-      id: "withoutAvid",
-      label: "复制标题（去番号）",
-      preview: titleCopy.canCopyWithoutAvid
-        ? shortenForNotice(titleCopy.withoutAvid, 30)
-        : titleCopy.hasAvid
-          ? "去掉番号后没有剩余文字"
-          : "文件名里没有识别到番号",
-      hint: titleCopy.canCopyWithoutAvid
-        ? "复制去掉番号后的标题，适合粘到搜索框"
-        : "当前标题没有可去掉的番号",
-      disabled: !titleCopy.canCopyWithoutAvid,
-      run: () => onCopyCurrentVideoTitle("withoutAvid"),
-    },
-    {
-      id: "avid",
-      label: "复制番号",
-      preview: titleCopy.avid || "文件名里没有识别到番号",
-      hint: "从文件名识别出的番号（与点击标题一致）",
-      disabled: !titleCopy.avid,
-      run: () => onCopyCurrentVideoAvid(),
-    },
-  ];
 
   return (
     <header className={`top-bar${isPlayerTopRail ? " player-top-rail" : ""}`} ref={ref}>
@@ -464,45 +315,14 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
               </span>
             </button>
             <button
-              ref={titleButtonRef}
-              className={`player-top-current-title${titleMenuPosition ? " is-copy-menu-open" : ""}`}
+              className="player-top-current-title"
               type="button"
-              aria-haspopup="menu"
-              aria-expanded={Boolean(titleMenuPosition)}
               onClick={handleTitleClick}
-              onContextMenu={handleTitleContextMenu}
-              onKeyDown={handleTitleKeyDown}
-              title={`${summaryFallbackText}\n点击复制番号 · 右键复制标题 · 可拖选复制任意片段`}
-              aria-label="当前影片标题：点击复制番号，右键或 Shift+F10 复制完整标题/去番号标题，拖选可复制任意片段"
+              title={`${summaryFallbackText}\n点击复制番号 · 可拖选复制任意片段`}
+              aria-label="当前影片标题：点击复制番号，拖选可复制任意片段"
             >
               {summaryFallbackText}
             </button>
-            {titleMenuPosition ? (
-              <div
-                ref={titleMenuRef}
-                className="player-title-copy-menu"
-                role="menu"
-                aria-label="复制标题"
-                style={{ left: `${titleMenuPosition.left}px`, top: `${titleMenuPosition.top}px` }}
-                onKeyDown={handleTitleMenuKeyDown}
-              >
-                <p className="player-title-copy-menu-note" role="presentation">拖选标题可复制任意片段</p>
-                {titleCopyItems.map((item) => (
-                  <button
-                    key={item.id}
-                    className="player-title-copy-menu-item"
-                    type="button"
-                    role="menuitem"
-                    title={item.hint}
-                    disabled={item.disabled}
-                    onClick={() => runTitleCopyItem(item.run)}
-                  >
-                    <span className="player-title-copy-menu-label">{item.label}</span>
-                    <small className="player-title-copy-menu-preview">{item.preview}</small>
-                  </button>
-                ))}
-              </div>
-            ) : null}
             {actorCopyEntry.count ? (
               currentVideoSingleActorId ? (
                 // 单演员：姓名本身是档案入口，旁边的小图标保留原来的复制动作。

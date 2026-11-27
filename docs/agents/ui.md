@@ -11,7 +11,7 @@
 - 桌面双栏：播放器边框从紧凑顶栏下方连续延伸到与侧边列表对齐的底边；`.player-frame`/`.player-top-rail` 始终占满播放器列，不按视频宽高比收窄或 `align-self: center`（否则竖屏下顶部操作栏和画面缩成屏幕中间一条浮岛）。侧边列表宽度手动与自适应都封顶 `playlistResizeMaxWidth`（否则竖屏会撑到 1500px+、条目卡片整片留白），腾出的宽度给播放器列。
 - 禁用原生 `alert`/`confirm`/`prompt`，确认、错误、权限提示用应用内弹窗或就近状态。
 - 全局提示条必须是固定定位浮层（不能进布局流）；进行中状态只更新文案不弹；默认 `pointer-events: none`，只让关闭按钮可点。播放器视图也要渲染它（`isNonPlayerViewVisible ? !isPhotoImmersive : !isPrivacyMode`），否则播放器内动作全无回执：贴画面左下角、`.is-player-stage` 抬到控制条上方、让位高度用 App 实测的 `--player-control-bar-height`（收起态的 5px 不采信），隐私模式与看图沉浸式不显示。离散回执（复制番号/演员名、片段边界）走提示条，音量/倍速/快进等连续反馈留画面中央 OSD。
-- 顶栏标题（`relativePath`）要能拖选复制任意片段：`.player-top-current-title` 放开 `user-select: text`，拖选收尾的那一下 click 不得触发"复制番号"（`PlayerTopBar` 用 `isTitleTextSelected()` 拦），否则刚选好的选区会被番号覆盖进剪贴板；右键 / Shift+F10 / Alt+ArrowDown 弹出"完整标题 / 去番号标题 / 番号"三项，去番号项不可用时保留条目并写清理由（无番号 vs 去掉后为空是两句话）。三种粒度只在 `src/playerTitleCopyCore.mjs` 算一次（番号本体仍走 `videoAvidCore.mjs`），顶栏菜单与命令面板共用同一份，不各写一条去番号逻辑。
+- 顶栏标题（`relativePath`）要能拖选复制任意片段：`.player-top-current-title` 放开 `user-select: text`，拖选收尾的那一下 click 不得触发"复制番号"（`PlayerTopBar` 的 `handleTitleClick` 用"选区非空且落在标题内"拦），否则刚选好的选区会被番号覆盖进剪贴板。标题上不再挂右键菜单：完整标题 / 去番号标题只从命令面板走（`player.copyTitle` / `player.copyTitleWithoutAvid`），粒度口径在 `src/playerTitleCopyCore.mjs` 算一次（番号本体仍走 `videoAvidCore.mjs`），不各写一条去番号逻辑。
 - 时间轴新标记类型只能放既有 34px 轨道内的空带（高能带下方约 5px），不增轨道高度、不加覆盖画面的常驻行。拖拽过程只更新本地预览、松手才写库；命中区按标记宽度左右 28% 判边界、中间判平移；纯计算在 `src/timelineMarkerDrag.ts`。
 - AI 摘要/问答的时间戳由客户端从字幕反推，必须带 `inferred` 并标"AI 推断"，不冒充模型输出的时间点。
 - 长按倍速的上/下键与音量按 `isHoldSpeedActive` 分流：生效时走 `stepHoldPlaybackRate`（档位即 `holdRates`，两端夹住不回环）并写回 `holdPlaybackRate` 偏好；`holdRates` 上限 8x（普通倍速 3x）。定制小窗里一次调整只在松手时回报一次，否则主窗口会把倍速刷回固定值、长按倍速当场失效。
