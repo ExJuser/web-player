@@ -137,7 +137,8 @@ export function getVisiblePhotoAlbums(input: {
   });
 }
 
-export function getPagedPhotoAlbums(albums: PhotoAlbum[], page: number, pageSize: number) {
+/** 分页切片：书架里既可能是单本卡也可能是系列卡，所以对元素类型保持泛型。 */
+export function getPagedPhotoAlbums<T>(albums: readonly T[], page: number, pageSize: number) {
   const start = (page - 1) * pageSize;
   return albums.slice(start, start + pageSize);
 }

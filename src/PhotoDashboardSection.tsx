@@ -7,6 +7,7 @@ import { PhotoAlbumStats } from "./PhotoAlbumStats";
 import { PhotoTagStats } from "./PhotoTagStats";
 import { PhotoAlbumToolbar, type PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import { PhotoRootStatusCard } from "./PhotoRootStatusCard";
+import type { PhotoShelfItem } from "./photoShelf";
 import type { PhotoAlbum, PhotoAlbumLibraryRoot, PhotoAlbumSortDirection, PhotoAlbumSortMode, PlayerMediaRootStatus } from "./playerTypes";
 
 type PhotoDashboardSectionProps = {
@@ -18,7 +19,8 @@ type PhotoDashboardSectionProps = {
   isLoading: boolean;
   message: string;
   pageCount: number;
-  pagedPhotoAlbums: PhotoAlbum[];
+  /** 网格里的一格：系列卡或单本卡（聚合成什么样由 photoShelf.ts 决定）。 */
+  pagedShelfItems: PhotoShelfItem[];
   photoLibraryRoots: PhotoAlbumLibraryRoot[];
   photoRootStatuses: PlayerMediaRootStatus[];
   searchQuery: string;
@@ -51,7 +53,9 @@ type PhotoDashboardSectionProps = {
   onRefresh: () => void;
   onRemoveRoot: (root: PhotoAlbumLibraryRoot) => void;
   onReauthorizeRoot: (root: PhotoAlbumLibraryRoot) => void;
-  onRenderAlbum: (album: PhotoAlbum) => ReactNode;
+  onRenderShelfItem: (item: PhotoShelfItem) => ReactNode;
+  /** 系列内的章节列表在网格上方显示面包屑（返回全部 / 系列名 / 话数）。 */
+  shelfHeader?: ReactNode;
   onSearchChange: (query: string) => void;
   onSearchClear: () => void;
   onSearchSubmit: () => void;
@@ -70,7 +74,7 @@ export function PhotoDashboardSection({
   isLoading,
   message,
   pageCount,
-  pagedPhotoAlbums,
+  pagedShelfItems,
   photoLibraryRoots,
   photoRootStatuses,
   searchQuery,
@@ -93,7 +97,8 @@ export function PhotoDashboardSection({
   onRefresh,
   onRemoveRoot,
   onReauthorizeRoot,
-  onRenderAlbum,
+  onRenderShelfItem,
+  shelfHeader,
   onSearchChange,
   onSearchClear,
   onSearchSubmit,
@@ -185,10 +190,12 @@ export function PhotoDashboardSection({
         />
       </div>
 
+      {shelfHeader}
+
       {totalVisibleAlbums ? (
         <>
           <section ref={albumGridRef} className={`photo-album-grid ${isGridCompact ? "photo-album-grid-compact" : ""}`.trim()}>
-            {pagedPhotoAlbums.map(onRenderAlbum)}
+            {pagedShelfItems.map(onRenderShelfItem)}
           </section>
           <PhotoAlbumPagination
             currentPage={currentPage}

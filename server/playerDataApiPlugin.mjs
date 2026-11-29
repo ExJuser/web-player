@@ -25,6 +25,7 @@ import {
   resolveMediaPath as resolveMediaPathFromConfig,
   resolveMediaPathInsideRealRoot as resolveMediaPathInsideRealRootFromConfig,
   resolvePhotoPath as resolvePhotoPathFromConfig,
+  readConfiguredPhotoArchiveEntry,
   resolveVideoPath as resolveVideoPathFromConfig,
   scanConfiguredPhotoAlbums,
   scanConfiguredMediaRoots,
@@ -1202,6 +1203,23 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         // 这里会真正把文件内容发给调用方，必须用 realpath 确认路径没有靠符号链接逃出媒体根。
         const filePath = await resolveMediaPathInsideRealRootFromConfig(await loadAppConfig(), rootId, relativePath);
         await sendMediaFile(request, response, filePath);
+        return;
+      }
+
+      if (url.pathname === "/api/photo-albums/archive-entry" && request.method === "GET") {
+        // 压缩包里的一页：条目名必须走查询参数，否则名字里的 `/`、`#`、`?` 会把路径切坏。
+        // 库归属、包路径 realpath、条目名解析全部在 readConfiguredPhotoArchiveEntry 里校验。
+        const archiveEntry = await readConfiguredPhotoArchiveEntry(await loadAppConfig(), {
+          rootId: url.searchParams.get("root") ?? "",
+          archivePath: url.searchParams.get("archive") ?? "",
+          entryName: url.searchParams.get("entry") ?? "",
+        });
+        // 压缩包内容不会原地变：换包就是换 mtime/size，ETag 随之变化，所以可以长缓存。
+        sendBlob(response, 200, archiveEntry.buffer, {
+          contentType: archiveEntry.contentType,
+          cacheControl: "private, max-age=31536000, immutable",
+          etag: archiveEntry.etag,
+        });
         return;
       }
 

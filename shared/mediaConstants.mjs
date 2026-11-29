@@ -34,8 +34,12 @@ export const PLAYER_DATA_STORE_VERSION = 6;
 /** 看图全局存档（收藏 / 进度 / 封面 / 标签 / 偏好）的持久化版本。 */
 export const PHOTO_ALBUM_STORE_VERSION = 1;
 
-/** 看图扫描缓存（相册清单）的版本；客户端按它校验服务端返回的缓存。 */
-export const PHOTO_ALBUM_SCAN_CACHE_VERSION = 1;
+/**
+ * 看图扫描缓存（相册清单）的版本；客户端按它校验服务端返回的缓存。
+ * v2 起每本多了 kind/seriesId/seriesTitle/chapterTitle/archivePath（系列与压缩包），
+ * 旧缓存缺这些字段会让压缩包图集被当成目录图集渲染，所以必须升版本重扫。
+ */
+export const PHOTO_ALBUM_SCAN_CACHE_VERSION = 2;
 
 /** sqlite 库结构版本。改它必须同时给出迁移步骤（审计文档 B-1），不是单纯的数字。 */
 export const SCHEMA_VERSION = 12;

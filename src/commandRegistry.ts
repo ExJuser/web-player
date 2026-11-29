@@ -269,12 +269,12 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "view.explore", title: "打开探索视图", group: "导航", keywords: ["explore", "tansuo"], run: () => context.goExplore() });
   add({ id: "view.explore.overview", title: "打开概览视图", group: "导航", keywords: ["overview", "gailan"], run: () => context.goExploreSection("overview") });
   add({ id: "view.explore.actors", title: "打开演员视图", group: "导航", keywords: ["actors", "yanyuan", "yanyuan shitu"], run: () => context.goExploreSection("actors") });
-  add({ id: "view.photos", title: "打开看图模式", group: "导航", keywords: ["photos", "kantu", "album"], run: () => context.goPhotos() });
+  add({ id: "view.photos", title: "打开看图模式", group: "导航", keywords: ["photos", "kantu", "album", "漫画", "manhua", "写真", "书架", "shujia", "cbz"], run: () => context.goPhotos() });
   add({
     id: "view.photos.list",
     title: "看图 · 返回图集列表",
     group: "导航",
-    keywords: ["album list"],
+    keywords: ["album list", "书架", "shujia", "返回全部"],
     disabledReason: hasSelectedPhotoAlbum ? undefined : "先打开一本图集",
     run: () => context.goPhotoAlbumList(),
   });

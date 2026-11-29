@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getPhotoImageFileFromDirectory } from "./photoAlbumScan";
+import { readPhotoImageFile } from "./photoAlbumScan";
 import { clearPhotoDecodeFailure } from "./photoFileStatus";
 import { prunePhotoObjectUrlCache, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import {
@@ -69,7 +69,8 @@ export function usePhotoObjectUrls({
     const runId = ++loadRunIdRef.current;
     const neededImages = new Map<string, PhotoAlbumImage>();
     const rememberNeededImage = (image?: PhotoAlbumImage | null) => {
-      if (image && !image.url && (image.file || photoAlbumDirectoriesRef.current[image.mediaRootId])) {
+      // 压缩包里的页没有 file、也没有可用的目录路径，靠 archiveFile + archiveEntryName 现取。
+      if (image && !image.url && (image.file || image.archiveFile || photoAlbumDirectoriesRef.current[image.mediaRootId])) {
         neededImages.set(image.id, image);
       }
     };
@@ -149,7 +150,7 @@ export function usePhotoObjectUrls({
         photoObjectUrlAccessRef.current[id] = now;
         photoObjectUrlMetadataRef.current[id] = { bytes: image.file.size, createdAt: now, decoded: false, lastAccessedAt: now };
         didChange = true;
-      } else if (photoAlbumDirectoriesRef.current[image.mediaRootId]) {
+      } else if (image.archiveFile || photoAlbumDirectoriesRef.current[image.mediaRootId]) {
         missingImages.push(image);
       }
     });
@@ -172,11 +173,12 @@ export function usePhotoObjectUrls({
     let isCancelled = false;
     const isStaleRun = () => isCancelled || loadRunIdRef.current !== runId;
     const loadMissingImage = async (image: PhotoAlbumImage) => {
-      const directory = photoAlbumDirectoriesRef.current[image.mediaRootId];
-      if (!directory) return;
+      const directory = photoAlbumDirectoriesRef.current[image.mediaRootId] ?? null;
+      if (!directory && !image.archiveFile) return;
       let filePromise = photoImageFilePromisesRef.current[image.id];
       if (!filePromise) {
-        filePromise = getPhotoImageFileFromDirectory(directory, image.relativePath).catch(() => null);
+        // 压缩包里的页走「切片 + 解压 + CRC 校验」，文件夹里的页走目录句柄取 File，出口统一。
+        filePromise = readPhotoImageFile(image, directory).catch(() => null);
         photoImageFilePromisesRef.current[image.id] = filePromise;
       }
       const file = await filePromise;

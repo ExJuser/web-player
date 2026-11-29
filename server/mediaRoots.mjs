@@ -10,6 +10,17 @@ import {
   SUBTITLE_EXTENSIONS,
   VIDEO_EXTENSIONS,
 } from "../shared/mediaConstants.mjs";
+// 书架模型（系列 / 章节 / 页）与压缩包页序判定是跨端口径，本体在 shared/photoBookModel.mjs。
+import {
+  PHOTO_ARCHIVE_EXTENSIONS,
+  comparePhotoPageNames,
+  describePhotoBook,
+  isPhotoArchiveName,
+  isPhotoPageEntryName,
+  stripPhotoArchiveExtension,
+} from "../shared/photoBookModel.mjs";
+import { readZipCentralDirectory, readZipEntryBuffer } from "./zipArchive.mjs";
+import { mediaContentTypeForPath } from "./mediaCompatibility.mjs";
 import { hashValue } from "./hashUtils.mjs";
 import { createGlobalVideoId as createGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
@@ -805,6 +816,19 @@ export async function scanConfiguredMediaRoots(config, options = {}) {
   };
 }
 
+/**
+ * 看图库扫描：把目录树整理成「系列 / 章节 / 页」。
+ *
+ * 立书规则（与 shared/photoBookModel.mjs 的 describePhotoBook 配套，改一处必须同步另一处）：
+ * - 深度 0（库根）：只收直属图片成一本书，子目录各自另算；
+ * - 深度 1（系列目录）：直属图片自成一章；子目录继续递归；
+ * - 深度 2（章节目录）：整棵子树的图片都算这一章——再往下的目录不单独成书，
+ *   否则 `系列/第01话/分镜A/` 会变成一本「只有 20 页」的假章节；
+ * - 压缩包（.zip/.cbz）在任意深度都自成一章，页来自 ZIP 中央目录。
+ *
+ * 读不了的压缩包不进相册列表，只记一条 scanIssue：宁可界面上说「这个包读不了」，
+ * 也不要塞一本 0 页的空图集让用户点进去看空白。
+ */
 async function scanPhotoAlbumsRoot(root) {
   const rootPath = serverPathForRoot(root);
   if (!rootPath || !path.isAbsolute(rootPath)) {
@@ -819,29 +843,22 @@ async function scanPhotoAlbumsRoot(root) {
 
   const resolvedRoot = path.resolve(rootPath);
   const albums = [];
+  const scanIssues = [];
   let scannedFiles = 0;
 
-  async function walk(directory, segments) {
-    const directoryStat = await stat(directory);
-    const entries = await readdir(directory, { withFileTypes: true });
+  const isDirectoryBookCandidate = (entry) => entry.isDirectory()
+    && !entry.name.startsWith(".")
+    && !isMediaTaskArtifactDirectoryName(entry.name);
+
+  async function collectDirectImages(entries, directory, segments) {
+    const fileStatsByName = await statSupportedFiles(entries, directory, (fileName) => photoExtensions.has(path.extname(fileName).toLowerCase()));
     const images = [];
     let totalSize = 0;
     let updatedAt = 0;
-    const fileStatsByName = await statSupportedFiles(entries, directory, (fileName) => photoExtensions.has(path.extname(fileName).toLowerCase()));
-
     for (const entry of entries) {
-      const nextSegments = [...segments, entry.name];
-      const entryPath = path.join(directory, entry.name);
-      if (entry.isDirectory()) {
-        await walk(entryPath, nextSegments);
-        continue;
-      }
       if (!entry.isFile()) continue;
-
-      const extension = path.extname(entry.name).toLowerCase();
-      if (!photoExtensions.has(extension)) continue;
+      if (!photoExtensions.has(path.extname(entry.name).toLowerCase())) continue;
       scannedFiles += 1;
-
       const fileStatResult = fileStatsByName.get(entry.name);
       if (fileStatResult?.error) throw fileStatResult.error;
       const fileStat = fileStatResult?.value;
@@ -849,7 +866,7 @@ async function scanPhotoAlbumsRoot(root) {
       const lastModified = Math.round(fileStat.mtimeMs);
       totalSize += fileStat.size;
       updatedAt = Math.max(updatedAt, lastModified);
-      const relativePath = nextSegments.join("/");
+      const relativePath = [...segments, entry.name].join("/");
       images.push({
         id: createGlobalMediaId(root.id, relativePath, fileStat.size, lastModified),
         name: entry.name,
@@ -860,34 +877,148 @@ async function scanPhotoAlbumsRoot(root) {
         mediaRootId: root.id,
       });
     }
+    images.sort(comparePhotoPageNames);
+    return { images, totalSize, updatedAt };
+  }
 
+  /** 一次遍历同时收：直属图片、整棵子树的图片、压缩包文件；免得为两种书各扫一遍目录。 */
+  async function walkTree(directory, segments) {
+    const directoryStat = await stat(directory);
+    const entries = await readdir(directory, { withFileTypes: true });
+    const direct = await collectDirectImages(entries, directory, segments);
+    const subtree = { images: [...direct.images], totalSize: direct.totalSize, updatedAt: direct.updatedAt };
+    const archives = [];
+    const children = [];
+
+    for (const entry of entries) {
+      if (entry.isFile() && isPhotoArchiveName(entry.name)) {
+        const archivePath = path.join(directory, entry.name);
+        try {
+          const archiveStat = await runWithFileOperationSlot(() => stat(archivePath));
+          archives.push({ relativePath: [...segments, entry.name].join("/"), absolutePath: archivePath, fileStat: archiveStat });
+        } catch (error) {
+          scanIssues.push({ path: [...segments, entry.name].join("/"), reason: "读不到这个压缩包：" + (error instanceof Error ? error.message : "未知错误") });
+        }
+        continue;
+      }
+      if (!isDirectoryBookCandidate(entry)) continue;
+      children.push(await walkTree(path.join(directory, entry.name), [...segments, entry.name]));
+    }
+
+    for (const child of children) {
+      subtree.images.push(...child.subtree.images);
+      subtree.totalSize += child.subtree.totalSize;
+      subtree.updatedAt = Math.max(subtree.updatedAt, child.subtree.updatedAt);
+      archives.push(...child.archives);
+    }
+    return { segments, directoryStat, direct, subtree, archives, children };
+  }
+
+  function pushAlbum({ relativePath, title, images, totalSize, updatedAt, folderModifiedAt, kind, seriesId, seriesTitle, chapterTitle, archivePath = null }) {
     if (!images.length) return;
-    images.sort(compareRelativePath);
-    const folderPath = segments.join("/");
-    const title = segments.at(-1) || root.label;
     albums.push({
-      id: createStableFolderId(root.id, folderPath),
+      id: createStableFolderId(root.id, relativePath),
       title,
-      relativePath: folderPath,
+      relativePath,
       mediaRootId: root.id,
       mediaRootLabel: root.label,
       coverImageUrl: images[0].url,
       imageCount: images.length,
       totalSize,
       updatedAt,
-      folderModifiedAt: Math.round(directoryStat.mtimeMs),
+      folderModifiedAt,
+      kind,
+      seriesId,
+      seriesTitle,
+      chapterTitle,
+      archivePath,
       images: images.map((image, index) => ({ ...image, index })),
     });
   }
 
+  function buildFolderAlbums(node) {
+    const depth = node.segments.length;
+    // 深度 2 起把整棵子树的图片合成一章；更深的目录不再单独成书（见函数头注释）。
+    if (depth <= 2) {
+      const pages = depth >= 2 ? node.subtree : node.direct;
+      if (pages.images.length) {
+        const relativePath = node.segments.join("/");
+        const location = describePhotoBook({ rootId: root.id, rootLabel: root.label, relativePath });
+        pushAlbum({
+          relativePath,
+          title: location.chapterTitle,
+          images: pages.images,
+          totalSize: pages.totalSize,
+          updatedAt: pages.updatedAt,
+          folderModifiedAt: Math.round(node.directoryStat.mtimeMs),
+          kind: "folder",
+          seriesId: location.seriesId,
+          seriesTitle: location.seriesTitle,
+          chapterTitle: location.chapterTitle,
+        });
+      }
+    }
+    for (const child of node.children) buildFolderAlbums(child);
+  }
+
+  async function pushArchiveAlbum({ relativePath, absolutePath, fileStat }) {
+    const location = describePhotoBook({ rootId: root.id, rootLabel: root.label, relativePath });
+    try {
+      const { entries } = await readZipCentralDirectory(absolutePath);
+      const pages = entries
+        .filter((entry) => isPhotoPageEntryName(entry.normalizedName))
+        .sort((a, b) => comparePhotoPageNames(a.normalizedName, b.normalizedName));
+      if (!pages.length) {
+        scanIssues.push({ path: relativePath, reason: "压缩包里没有能显示的图片页（只支持 jpg/png/webp/gif/avif/bmp）。" });
+        return;
+      }
+      const lastModified = Math.round(fileStat.mtimeMs);
+      let totalSize = 0;
+      const images = pages.map((entry) => {
+        totalSize += entry.uncompressedSize;
+        return {
+          id: createGlobalMediaId(root.id, `${relativePath}#${entry.normalizedName}`, entry.uncompressedSize, lastModified),
+          name: entry.normalizedName.split("/").at(-1),
+          relativePath: `${relativePath}#${entry.normalizedName}`,
+          url: encodePhotoArchiveEntryUrl(root.id, relativePath, entry.normalizedName),
+          size: entry.uncompressedSize,
+          lastModified,
+          mediaRootId: root.id,
+          archivePath: relativePath,
+          archiveEntryName: entry.normalizedName,
+        };
+      });
+      scannedFiles += 1;
+      pushAlbum({
+        relativePath,
+        title: location.chapterTitle || stripPhotoArchiveExtension(relativePath),
+        images,
+        totalSize,
+        updatedAt: lastModified,
+        folderModifiedAt: lastModified,
+        kind: "archive",
+        seriesId: location.seriesId,
+        seriesTitle: location.seriesTitle,
+        chapterTitle: location.chapterTitle,
+        archivePath: relativePath,
+      });
+    } catch (error) {
+      scanIssues.push({ path: relativePath, reason: photoArchiveIssueReason(error) });
+    }
+  }
+
   try {
-    await walk(resolvedRoot, []);
-    albums.sort((a, b) => b.updatedAt - a.updatedAt || compareRelativePath(a, b));
+    const tree = await walkTree(resolvedRoot, []);
+    buildFolderAlbums(tree);
+    for (const archive of tree.archives) await pushArchiveAlbum(archive);
+    albums.sort((a, b) => b.updatedAt - a.updatedAt || a.seriesTitle?.localeCompare(b.seriesTitle ?? "", undefined, { numeric: true, sensitivity: "base" }) || compareRelativePath(a, b));
     return {
       root,
       status: createRootStatus(root, "ready", {
         videoCount: albums.length,
         scannedFiles,
+        scanIssueCount: scanIssues.length,
+        ...(scanIssues.length ? { scanIssues } : {}),
       }),
       albums,
     };
@@ -896,11 +1027,32 @@ async function scanPhotoAlbumsRoot(root) {
       root,
       status: createRootStatus(root, "error", {
         scannedFiles,
+        scanIssueCount: scanIssues.length,
+        ...(scanIssues.length ? { scanIssues } : {}),
         error: error instanceof Error ? error.message : "扫描看图文件夹失败。",
       }),
       albums,
     };
   }
+}
+
+/** 压缩包读不了的几种原因翻译成人话；码表本体在 shared/zipArchiveCore.mjs。 */
+function photoArchiveIssueReason(error) {
+  switch (error?.code) {
+    case "encryptedEntry": return "压缩包已加密或设了密码，读不了里面的图。";
+    case "unsupportedZip64": return "压缩包用了 ZIP64 结构，当前版本读不了。";
+    case "unsupportedMethod": return "压缩包用了不支持的压缩算法，另存为标准 ZIP 再试。";
+    case "entryTooLarge":
+    case "tooManyEntries": return "压缩包太大或条目太多，超出了看图模式的读取上限。";
+    case "missingEntry": return "压缩包内容与目录不一致，文件可能已被改动。";
+    default: return "无法识别为有效的 ZIP/CBZ（文件可能损坏，或只是改了后缀名）。";
+  }
+}
+
+/** 压缩包内单页的读取地址：条目名走查询参数，避免 `/`、`#` 这类字符把路径切坏。 */
+function encodePhotoArchiveEntryUrl(rootId, archivePath, entryName) {
+  const params = new URLSearchParams({ root: rootId, archive: archivePath, entry: entryName });
+  return `/api/photo-albums/archive-entry?${params.toString()}`;
 }
 
 export async function scanConfiguredPhotoAlbums(config) {
@@ -923,9 +1075,21 @@ export async function scanConfiguredPhotoAlbums(config) {
   const rootsResult = await Promise.all(roots.map((root) => scanPhotoAlbumsRoot(root)));
   const albums = [];
   let scannedFiles = 0;
+  let scanIssueCount = 0;
+  let seriesCount = 0;
+  let archiveCount = 0;
+  const seriesIds = new Set();
   for (const result of rootsResult) {
     albums.push(...result.albums);
     scannedFiles += result.status.scannedFiles;
+    scanIssueCount += result.status.scanIssueCount ?? 0;
+    for (const album of result.albums) {
+      if (album.kind === "archive") archiveCount += 1;
+      if (album.seriesId && !seriesIds.has(album.seriesId)) {
+        seriesIds.add(album.seriesId);
+        seriesCount += 1;
+      }
+    }
   }
   return {
     roots: rootsResult,
@@ -936,6 +1100,9 @@ export async function scanConfiguredPhotoAlbums(config) {
       name: "看图",
       albumCount: albums.length,
       scannedFiles,
+      scanIssueCount,
+      seriesCount,
+      archiveCount,
       updatedAt: Date.now(),
       mediaRoots: rootsResult.map((result) => result.status),
     },
@@ -1068,6 +1235,30 @@ export function resolvePhotoPath(config, rootId, relativePath) {
   }
 }
 
+/**
+ * 读压缩包（ZIP/CBZ）里的一页。
+ *
+ * 三层校验都不能省：库必须是看图库（不能借影片库的 root 读包）、包路径必须落在库根的真实路径里
+ * （防符号链接跳出）、条目名必须由 ZIP 中央目录解析得出（条目名是压缩包作者写的，不能直接拼）。
+ */
+export async function readConfiguredPhotoArchiveEntry(config, { rootId, archivePath, entryName } = {}) {
+  if (typeof rootId !== "string" || !rootId.trim()) throw new Error("缺少看图媒体库标识。");
+  const isPhotoRoot = photoAlbumsRootsForConfig(config).some((root) => root.id === rootId);
+  if (!isPhotoRoot) throw new Error("Unknown photo album root.");
+  if (!isPhotoArchiveName(archivePath)) throw new Error("Unsupported photo archive file.");
+  if (typeof entryName !== "string" || !entryName.trim()) throw new Error("缺少压缩包条目名。");
+
+  const archiveFilePath = await resolveMediaPathInsideRealRoot(config, rootId, archivePath, new Set(PHOTO_ARCHIVE_EXTENSIONS));
+  const archiveStat = await stat(archiveFilePath);
+  const buffer = await readZipEntryBuffer(archiveFilePath, entryName);
+  return {
+    buffer,
+    contentType: mediaContentTypeForPath(entryName),
+    // 包里条目本身没有稳定时间戳，用「包的 mtime+size + 条目名」做 ETag：换包即换 ETag。
+    etag: `"${archiveStat.mtimeMs.toString(36)}-${archiveStat.size.toString(36)}-${hashValue(entryName).slice(0, 12)}"`,
+  };
+}
+
 export async function deleteConfiguredPhotoAlbum(config, rootId, relativePath) {
   const root = mediaRootsForPathResolution(config).find((item) => item.id === rootId);
   if (!root) throw new Error("Unknown media root.");
@@ -1098,6 +1289,12 @@ export async function deleteConfiguredPhotoAlbum(config, rootId, relativePath) {
   }
 
   const albumStat = await stat(albumDirectory);
+  // 压缩包「一本」就是一个文件：删它等于删这一本，不牵扯同目录的兄弟章节。
+  if (albumStat.isFile()) {
+    if (!isPhotoArchiveName(albumDirectory)) throw new Error("Photo album path is not a directory.");
+    await rm(albumDirectory, { force: false });
+    return { deletedImages: 0, deletedArchive: true, directoryRemoved: false, directoryRetainedReason: "archive-file" };
+  }
   if (!albumStat.isDirectory()) throw new Error("Photo album path is not a directory.");
   const entries = await readdir(albumDirectory, { withFileTypes: true });
   const photoEntries = entries.filter((entry) => entry.isFile() && photoExtensions.has(path.extname(entry.name).toLowerCase()));

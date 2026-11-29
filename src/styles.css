@@ -4197,6 +4197,69 @@ button {
   font-size: 13px;
 }
 
+/* 系列卡：沿用单本卡的骨架，多一行「x/y 话已读」与一句「下一话」提示。 */
+.photo-series-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  color: #8b95a3;
+  font-size: 12px;
+}
+
+.photo-series-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.photo-series-next-hint {
+  overflow: hidden;
+  color: #6f7886;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 点进某部作品后的面包屑：返回全部 / 作品名 / 继续读。 */
+.photo-series-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #242a31;
+  border-radius: 10px;
+  background: #191d23;
+}
+
+.photo-series-header-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.photo-series-header-copy strong {
+  overflow: hidden;
+  color: #e6ebf2;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-series-header-copy span {
+  color: #7d8794;
+  font-size: 12px;
+}
+
+.photo-series-header .primary-button,
+.photo-series-header .secondary-button {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
 .photo-album-delete-button {
   width: 34px !important;
   margin-left: auto;
@@ -14181,6 +14244,26 @@ button {
 :root[data-theme="light"] .home-resume-card {
   border-color: #d7e0ea;
   background: #ffffff;
+}
+
+.app-shell.theme-light .photo-series-header,
+:root[data-theme="light"] .photo-series-header {
+  border-color: #d7e0ea;
+  background: #ffffff;
+}
+
+.app-shell.theme-light .photo-series-header-copy strong,
+:root[data-theme="light"] .photo-series-header-copy strong {
+  color: #17212b;
+}
+
+.app-shell.theme-light .photo-series-header-copy span,
+.app-shell.theme-light .photo-series-meta,
+.app-shell.theme-light .photo-series-next-hint,
+:root[data-theme="light"] .photo-series-header-copy span,
+:root[data-theme="light"] .photo-series-meta,
+:root[data-theme="light"] .photo-series-next-hint {
+  color: #64748b;
 }
 
 .app-shell.theme-light .home-side-card-drag-handle,

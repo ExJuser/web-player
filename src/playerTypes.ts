@@ -412,6 +412,9 @@ export type PhotoAlbumImage = {
   mediaRootId: string;
   index: number;
   parentDirectory?: FileSystemDirectoryHandle;
+  /** 页来自压缩包时：包本身（浏览器句柄库用），以及页在包里的条目名（服务端用同一个字段回读）。 */
+  archiveFile?: File;
+  archiveEntryName?: string;
 };
 
 export type PhotoAlbum = {
@@ -425,6 +428,14 @@ export type PhotoAlbum = {
   totalSize: number;
   updatedAt: number;
   folderModifiedAt?: number;
+  /** folder = 目录形态一章；archive = 一个 ZIP/CBZ 就是一话。旧缓存没有这个字段，按 folder 处理。 */
+  kind?: "folder" | "archive";
+  /** 系列聚合键（`<rootId>|series:<系列名>`）；null/undefined 表示这本没有系列，自己占一张卡。 */
+  seriesId?: string | null;
+  seriesTitle?: string | null;
+  chapterTitle?: string | null;
+  /** 压缩包形态时是包文件的相对路径；目录形态为 null。 */
+  archivePath?: string | null;
   images: PhotoAlbumImage[];
 };
 

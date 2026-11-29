@@ -88,6 +88,10 @@
 - 竖向连续阅读时上下键单次滚动视口高度的 5%；按住用逐帧连续滚动，不依赖系统按键重复事件。
 - 删除浏览器目录里的视频或图片只用 `queryPermission`，不调 `requestPermission({ mode: "readwrite" })`；无权限用应用内提示中止。
 - 图片删除必须应用内确认；缓存图缺 `parentDirectory` 时用已保存根目录 + 相对路径重解析；删除后只更新当前图集缓存条目（数量/大小/更新时间，必要时移除空图集），不重扫整个目录；确认后反查文件是否仍存在，失败原因显示在弹窗内。
+- 一本书的坐标只由 `shared/photoBookModel.mjs` 定义：根下第一级 = 系列，第二级 = 话（压缩包是去扩展名的文件名），更深的目录压平进同一话；根目录直属的图集没有系列，自己就是一张卡。服务端 `server/mediaRoots.mjs` 与浏览器 `src/photoAlbumScan.ts` 都必须调 `describePhotoBook`，不许各写一份「哪一级算一本」。
+- ZIP/CBZ 只认 ZIP 容器：结构解析在 `shared/zipArchiveCore.mjs`（唯一一份），服务端 IO 在 `server/zipArchive.mjs`，浏览器走 `src/photoArchiveReader.ts` 的 File 切片 + `DecompressionStream("deflate-raw")`。压缩包页不进 `photoExtensions`，其 url 是 `/api/photo-albums/archive-entry?root=&archive=&entry=` 或用 `archiveFile`/`archiveEntryName` 现场解压，别把包内条目名字当成真实文件路径喂给 `resolvePhotoPath`。
+- 图集列表是书架：`src/photoShelf.ts` 把章节聚成系列卡（复用 `.photo-album-card` 骨架），点系列卡是进章节列表而不是开阅读器；卡片角标显示话数，进度只算真正翻到末页的话。
+- 坏包/加密包/空包只写 `scanIssues` 并在界面如实说明「无法读取压缩包」，绝不生成空图集或静默丢弃；扫描缓存版本 `PHOTO_ALBUM_SCAN_CACHE_VERSION` 随 album 字段一起升。
 
 ## 浏览器检查（如确有必要）
 

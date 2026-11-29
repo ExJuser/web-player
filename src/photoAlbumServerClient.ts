@@ -18,6 +18,10 @@ export type PhotoAlbumScanResponse = {
     scannedFiles: number;
     updatedAt: number;
     mediaRoots: PlayerMediaRootStatus[];
+    /** 读不了的压缩包数量（加密 / 改了后缀 / 坏包），只做提示，不阻断扫描。 */
+    scanIssueCount?: number;
+    seriesCount?: number;
+    archiveCount?: number;
   };
 };
 

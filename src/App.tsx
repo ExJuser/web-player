@@ -1,5 +1,7 @@
 import {
+  ArrowLeft,
   FolderOpen,
+  Play,
   X,
 } from "lucide-react";
 import {
@@ -430,6 +432,9 @@ import {
   rememberMediaRootDirectory,
 } from "./mediaRootDirectoryIdentity";
 import { PhotoAlbumCard } from "./PhotoAlbumCard";
+import { PhotoSeriesCard } from "./PhotoSeriesCard";
+import { buildPhotoShelfItems, shelfItemCoverAlbums } from "./photoShelf";
+import type { PhotoSeriesShelfItem, PhotoShelfItem } from "./photoShelf";
 import { PhotoAlbumTagDialog } from "./PhotoAlbumTagDialog";
 import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import { PlaylistPanel } from "./PlaylistPanel";
@@ -979,6 +984,8 @@ export default function App() {
     relativePath: string;
     imageCount: number;
     totalSize: number;
+    /** 压缩包形态的书删除时删的是文件本身，文案要跟着变。 */
+    kind?: "folder" | "archive" | null;
   } | null>(null);
   const [photoMediaRootRemoveCandidate, setPhotoMediaRootRemoveCandidate] = useState<PhotoAlbumLibraryRoot | null>(null);
   const [isPhotoMediaRootRemovePending, setIsPhotoMediaRootRemovePending] = useState(false);
@@ -1236,9 +1243,12 @@ export default function App() {
     setPhotoAlbumPage(1);
     setPhotoRootStatuses(scan.metadata.mediaRoots);
     setHasLoadedPhotoAlbums(true);
+    const issueSummary = scan.metadata.scanIssueCount
+      ? `；${scan.metadata.scanIssueCount} 个压缩包无法读取`
+      : "";
     setPhotoAlbumMessage(scan.albums.length
-      ? `已从媒体库加载 ${scan.albums.length} 本相册，扫描 ${scan.scannedFiles} 张图片`
-      : "已扫描媒体库，未找到包含图片的图集");
+      ? `已从媒体库加载 ${scan.albums.length} 本相册，扫描 ${scan.scannedFiles} 张图片${issueSummary}`
+      : `已扫描媒体库，未找到包含图片的图集${issueSummary}`);
   }, [photoAlbumDirectoriesRef, resetPhotoAlbumObjectUrls]);
 
   const applyPlayerDataStore = useApplyPlayerDataStore({
@@ -1326,6 +1336,8 @@ export default function App() {
       // 多 root 并行扫描（限 3 路），按 root 原顺序汇总结果；单 root 失败不影响其他
       const photoRootScanConcurrency = 3;
       const rootScanResults = new Array<{ scan?: Awaited<ReturnType<typeof collectPhotoAlbumsFromDirectory>>; status: PlayerMediaRootStatus }>(roots.length);
+      // 压缩包读不了（加密/改后缀/坏包）不阻断整次扫描，但要攒起来告诉用户，不能静默少几本。
+      const archiveIssues: Array<{ path: string; reason: string }> = [];
       let nextRootIndex = 0;
       const rootScanWorker = async () => {
         while (nextRootIndex < roots.length) {
@@ -1369,6 +1381,7 @@ export default function App() {
           nextAlbums.push(...(fullCachedScan?.albums ?? photoAlbumsRef.current)
             .filter((album) => album.mediaRootId === roots[index].id));
         }
+        if (result.scan?.scanIssues?.length) archiveIssues.push(...result.scan.scanIssues);
         nextStatuses.push(result.status);
       }
 
@@ -1390,9 +1403,12 @@ export default function App() {
       setHasLoadedPhotoAlbums(true);
       await saveCachedPhotoAlbumScan(createCachedPhotoAlbumLibraryScan(nextAlbums)).catch(() => undefined);
       const failedCount = nextStatuses.filter((status) => status.status !== "ready").length;
+      const issueSummary = archiveIssues.length
+        ? `；${archiveIssues.length} 个压缩包无法读取（${archiveIssues[0].path}：${archiveIssues[0].reason}）`
+        : "";
       setPhotoAlbumMessage(failedCount
-        ? `已加载 ${nextAlbums.length} 本相册；${failedCount} 个看图媒体库不可用`
-        : `已从 ${nextStatuses.length} 个看图媒体库加载 ${nextAlbums.length} 本相册`);
+        ? `已加载 ${nextAlbums.length} 本相册；${failedCount} 个看图媒体库不可用${issueSummary}`
+        : `已从 ${nextStatuses.length} 个看图媒体库加载 ${nextAlbums.length} 本相册${issueSummary}`);
     } finally {
       if (!options?.background) setIsPhotoAlbumsLoading(false);
     }
@@ -2911,10 +2927,26 @@ export default function App() {
   const selectedVisiblePhotoAlbumIndex = selectedPhotoAlbum
     ? visiblePhotoAlbums.findIndex((album) => album.id === selectedPhotoAlbum.id)
     : -1;
-  const { pageCount: photoAlbumPageCount, start: photoAlbumPageStart, end: photoAlbumPageEnd } = getPhotoAlbumPageBounds(visiblePhotoAlbums.length, photoAlbumPage, photoAlbumPageSize);
-  const pagedPhotoAlbums = useMemo(
-    () => getPagedPhotoAlbums(visiblePhotoAlbums, photoAlbumPage, photoAlbumPageSize),
-    [photoAlbumPage, photoAlbumPageSize, visiblePhotoAlbums],
+  /** 书架视图：null 表示「全部」，否则只看这一部作品的章节列表。 */
+  const [photoSeriesId, setPhotoSeriesId] = useState<string | null>(null);
+  const photoShelfGroups = useMemo(
+    () => buildPhotoShelfItems(visiblePhotoAlbums, photoAlbumProgress),
+    [photoAlbumProgress, visiblePhotoAlbums],
+  );
+  const activePhotoSeries = useMemo(
+    () => (photoSeriesId ? photoShelfGroups.find((item) => item.type === "series" && item.id === photoSeriesId) ?? null : null),
+    [photoSeriesId, photoShelfGroups],
+  );
+  const photoShelfItems = useMemo<PhotoShelfItem[]>(
+    () => (activePhotoSeries && activePhotoSeries.type === "series"
+      ? activePhotoSeries.chapters.map((album) => ({ type: "album" as const, id: album.id, album }))
+      : photoShelfGroups),
+    [activePhotoSeries, photoShelfGroups],
+  );
+  const { pageCount: photoAlbumPageCount, start: photoAlbumPageStart, end: photoAlbumPageEnd } = getPhotoAlbumPageBounds(photoShelfItems.length, photoAlbumPage, photoAlbumPageSize);
+  const pagedPhotoShelfItems = useMemo(
+    () => getPagedPhotoAlbums(photoShelfItems, photoAlbumPage, photoAlbumPageSize),
+    [photoAlbumPage, photoAlbumPageSize, photoShelfItems],
   );
   const matchedPhotoAlbums = useMemo(
     () => photoAlbumSearchQuery.trim()
@@ -2924,10 +2956,10 @@ export default function App() {
   );
   const photoAlbumSearchResults = useMemo(() => matchedPhotoAlbums.slice(0, 8), [matchedPhotoAlbums]);
   const photoAlbumCoverAlbums = useMemo(
-    () => Array.from(new Map([...pagedPhotoAlbums, ...photoAlbumSearchResults].map((album) => [album.id, album])).values()),
-    [pagedPhotoAlbums, photoAlbumSearchResults],
+    () => Array.from(new Map([...shelfItemCoverAlbums(photoShelfItems), ...photoAlbumSearchResults].map((album) => [album.id, album])).values()),
+    [photoAlbumSearchResults, photoShelfItems],
   );
-  const isPhotoAlbumGridCompact = pagedPhotoAlbums.length <= 5;
+  const isPhotoAlbumGridCompact = photoShelfItems.length <= 5;
   const photoAlbumStats = useMemo(() => createPhotoAlbumStats(photoAlbums, favoritePhotoAlbumIds, photoAlbumProgress), [favoritePhotoAlbumIds, photoAlbumProgress, photoAlbums]);
   const photoAlbumTagStats = useMemo(() => {
     const stats = createTagCoverageStats(
@@ -5055,6 +5087,7 @@ export default function App() {
       relativePath: album.relativePath,
       imageCount: album.imageCount,
       totalSize: album.totalSize,
+      kind: album.kind ?? null,
     });
   }, []);
 
@@ -5252,6 +5285,33 @@ export default function App() {
         deletedImageCount = result.deletedImages;
         directoryRemoved = result.directoryRemoved;
         directoryRetainedReason = result.directoryRetainedReason;
+      } else if (resolvedAlbum.kind === "archive" && resolvedAlbum.archivePath) {
+        // 压缩包形态的书没有目录可删：删掉这个 .cbz/.zip 文件本身。
+        const rootDirectory = photoAlbumDirectoriesRef.current[album.mediaRootId];
+        if (!rootDirectory?.removeEntry) {
+          setPhotoDeleteError("当前图集来源不支持直接删除，请刷新看图文件夹或在文件管理器中删除。");
+          setIsPhotoDeletePending(false);
+          return;
+        }
+        const archiveParts = resolvedAlbum.archivePath.replace(/\\/g, "/").split("/").filter(Boolean);
+        const archiveName = archiveParts.pop() ?? "";
+        if (!archiveName) throw new Error("Photo archive path is empty.");
+        const parentDirectory = archiveParts.length
+          ? await resolvePhotoAlbumDirectory(rootDirectory, archiveParts.join("/"))
+          : rootDirectory;
+        if (!parentDirectory.removeEntry) {
+          setPhotoDeleteError("当前图集来源不支持直接删除，请刷新看图文件夹或在文件管理器中删除。");
+          setIsPhotoDeletePending(false);
+          return;
+        }
+        if (!(await hasDirectoryWritePermission(parentDirectory))) {
+          await clearPhotoAlbumAccessAfterWritePermissionDenied(album.mediaRootId);
+          setIsPhotoDeletePending(false);
+          return;
+        }
+        await parentDirectory.removeEntry(archiveName);
+        deletedImageCount = resolvedAlbum.images.length;
+        directoryRemoved = true;
       } else {
         const rootDirectory = photoAlbumDirectoriesRef.current[album.mediaRootId];
         if (!rootDirectory?.removeEntry) {
@@ -7267,6 +7327,48 @@ export default function App() {
     requestDeletePhotoAlbum,
     togglePhotoAlbumFavorite,
   ]);
+  const openPhotoSeries = useCallback((series: PhotoSeriesShelfItem) => {
+    setPhotoSeriesId(series.id);
+    setPhotoAlbumPage(1);
+  }, []);
+  const continuePhotoSeries = useCallback((series: PhotoSeriesShelfItem) => {
+    const target = series.lastReadChapter ?? series.chapters[0] ?? null;
+    if (!target) return;
+    setPhotoSeriesId(series.id);
+    openPhotoAlbum(target, { fromBeginning: !series.lastReadChapter });
+  }, [openPhotoAlbum]);
+  const renderPhotoShelfItem = useCallback((item: PhotoShelfItem) => {
+    if (item.type === "album") return renderPhotoAlbumCard(item.album);
+    // 系列卡封面取第一话的封面（含用户指定过的封面偏好），点进去才是章节列表。
+    const coverAlbum = item.coverAlbum;
+    const preferredCover = coverAlbum.images.find((image) => image.id === photoAlbumCoverPreferences[coverAlbum.id]) ?? null;
+    const coverImageUrl = getPhotoImageUrl(preferredCover) || coverAlbum.coverImageUrl || getPhotoImageUrl(coverAlbum.images[0]);
+    return (
+      <PhotoSeriesCard
+        key={item.id}
+        coverImageUrl={coverImageUrl}
+        series={item}
+        updatedLabel={formatRelativeTime(item.updatedAt)}
+        onContinueReading={continuePhotoSeries}
+        onOpenSeries={openPhotoSeries}
+      />
+    );
+  }, [continuePhotoSeries, getPhotoImageUrl, openPhotoSeries, photoAlbumCoverPreferences, renderPhotoAlbumCard]);
+  // 点进某部作品后的面包屑：返回全部 + 作品名 + 已读话数 + 继续读。
+  const photoShelfHeader = activePhotoSeries && activePhotoSeries.type === "series" ? (
+    <div className="photo-series-header">
+      <button className="secondary-button" type="button" onClick={() => { setPhotoSeriesId(null); setPhotoAlbumPage(1); }}>
+        <ArrowLeft size={16} />全部作品
+      </button>
+      <div className="photo-series-header-copy">
+        <strong>{activePhotoSeries.seriesTitle}</strong>
+        <span>共 {activePhotoSeries.chapters.length} 话 · 已读 {activePhotoSeries.readChapterCount} 话</span>
+      </div>
+      <button className="primary-button" type="button" onClick={() => continuePhotoSeries(activePhotoSeries)}>
+        <Play size={16} />{activePhotoSeries.lastReadChapter ? "继续读" : "从第一话开始"}
+      </button>
+    </div>
+  ) : null;
   const currentPhoto = selectedPhotoAlbum?.images[currentPhotoIndex] ?? null;
   const currentPhotoUrl = getPhotoImageUrl(currentPhoto);
   const isCurrentPhotoUnavailable = Boolean(currentPhoto && !currentPhotoUrl && photoImageLoadFailures.has(currentPhoto.id));
@@ -8205,7 +8307,7 @@ export default function App() {
               isLoading={isPhotoAlbumsLoading}
               message={photoAlbumMessage}
               pageCount={photoAlbumPageCount}
-              pagedPhotoAlbums={pagedPhotoAlbums}
+              pagedShelfItems={pagedPhotoShelfItems}
               photoLibraryRoots={photoLibraryRoots}
               photoRootStatuses={photoRootStatuses}
               appliedSearchQuery={photoAlbumAppliedSearchQuery}
@@ -8227,7 +8329,7 @@ export default function App() {
               stats={photoAlbumStats}
               tagStats={photoAlbumTagStats}
               tagFilterKey={photoAlbumTagFilter}
-              totalVisibleAlbums={visiblePhotoAlbums.length}
+              totalVisibleAlbums={photoShelfItems.length}
               onChooseDirectory={() => void choosePhotoAlbumDirectory()}
               onFilterChange={updatePhotoAlbumFilter}
               onGridColumnCountChange={setPhotoAlbumGridColumnCount}
@@ -8236,7 +8338,8 @@ export default function App() {
               onRefresh={() => void refreshPhotoAlbumDirectory()}
               onRemoveRoot={setPhotoMediaRootRemoveCandidate}
               onReauthorizeRoot={(root) => void reauthorizePhotoLibraryRoot(root)}
-              onRenderAlbum={renderPhotoAlbumCard}
+              onRenderShelfItem={renderPhotoShelfItem}
+              shelfHeader={photoShelfHeader}
               onSearchChange={setPhotoAlbumSearchQuery}
               onSearchClear={() => { setPhotoAlbumSearchQuery(""); setPhotoAlbumAppliedSearchQuery(""); }}
               onSearchSubmit={() => setPhotoAlbumAppliedSearchQuery(photoAlbumSearchQuery.trim())}
@@ -8703,9 +8806,11 @@ export default function App() {
       photoAlbum={{
         isOpen: Boolean(photoAlbumDeleteCandidate),
         titleId: "delete-photo-album-title",
-        title: "删除整个图集？",
-        description: "这个操作会直接从本地磁盘删除图集中的图片，并同时清理空文件夹；其他文件不会被删除。删除后无法在播放器内恢复。",
-        primaryText: "删除整本",
+        title: photoAlbumDeleteCandidate?.kind === "archive" ? "删除这个压缩包？" : "删除整个图集？",
+        description: photoAlbumDeleteCandidate?.kind === "archive"
+          ? "这个操作会直接从本地磁盘删除这个 CBZ/ZIP 压缩包（整话的全部页面都在包里）；其他文件不会被删除。删除后无法在播放器内恢复。"
+          : "这个操作会直接从本地磁盘删除图集中的图片，并同时清理空文件夹；其他文件不会被删除。删除后无法在播放器内恢复。",
+        primaryText: photoAlbumDeleteCandidate?.kind === "archive" ? "删除压缩包" : "删除整本",
         pendingText: "删除中",
         isPending: isPhotoDeletePending,
         previewTitle: photoAlbumDeleteCandidate?.title ?? "",
