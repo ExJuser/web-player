@@ -1520,23 +1520,6 @@ button {
   }
 }
 
-.icon-button.privacy-toggle.active {
-  border-color: #00a1d6;
-  background: #07394a;
-  color: #79dfff;
-}
-
-.icon-button.cinema-toggle {
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.icon-button.cinema-toggle.active {
-  border-color: #00a1d6;
-  background: #07394a;
-  color: #79dfff;
-}
-
 .control-toggle {
   display: inline-flex;
   align-items: center;
@@ -7718,6 +7701,32 @@ button {
   padding: 0 2px 0 6px;
 }
 
+/* 画面区：投屏｜标签·画中画·更多｜全屏，三组之间各一根刻度线。
+   按钮之间 6px 一格——图标本身 20px，再挤就分不清边界了。 */
+.control-row > .control-primary-view {
+  gap: 6px;
+}
+
+.control-primary-view-divider {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: var(--bar-hairline);
+}
+
+/* 菜单锚点只负责包住触发键，不参与分区排布，也不额外撑宽度。 */
+.view-menu-anchor {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+/* 菜单开着时按键维持浮起态，用户松手也知道面板是从哪冒出来的。 */
+.control-bar .icon-button.view-menu-trigger.is-open {
+  background: var(--bar-hover);
+  color: #ffffff;
+}
+
 .control-bar .icon-button,
 .control-bar .control-select-trigger,
 .control-bar .subtitle-select {
@@ -8081,27 +8090,12 @@ button {
   color: #ffffff;
 }
 
-/* 1180–1320：先把"高能开播"的文案和字幕下拉的宽度让出来，
-   避免整行提前换行（换行会把播放区挤到第二行，很难看）。 */
+/* 1320 以下先把字幕下拉收窄，避免整行提前换行（换行会把播放区挤到第二行）。
+   高能开播已移进画面设置菜单，不再占底栏宽度，这条断点只剩字幕这一件事。 */
 @media (max-width: 1320px) {
-  .control-bar .high-energy-toggle > span {
-    display: none;
-  }
-
-  .control-bar .high-energy-toggle {
-    padding: 0 8px;
-  }
-
   .control-bar .subtitle-control .control-select {
     min-width: 108px;
     max-width: 118px;
-  }
-}
-
-/* 1180 以下：键盘快捷键按钮让位（它和 T/全屏一样有热键，藏起来不影响操作）。 */
-@media (max-width: 1180px) {
-  .control-bar .view-control-tertiary {
-    display: none;
   }
 }
 
@@ -9105,6 +9099,146 @@ button {
   font-size: 12px;
 }
 
+/* 画面设置菜单：外壳与行完全沿用播放设置那一套，只把右侧控件列改成按内容宽度自适应——
+   里面是开关和短标签，不需要 132px 的固定列。 */
+.view-menu .player-options-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.view-menu-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  padding: 0 2px 0 0;
+  border: 0;
+  background: none;
+  color: var(--bar-text-dim);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.view-menu-switch-track {
+  position: relative;
+  display: block;
+  width: 30px;
+  height: 17px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.view-menu-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #8b98aa;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.view-menu-switch.is-on .view-menu-switch-track {
+  background: rgba(90, 217, 243, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(90, 217, 243, 0.45);
+}
+
+.view-menu-switch.is-on .view-menu-switch-knob {
+  transform: translateX(13px);
+  background: #5ad9f3;
+}
+
+.view-menu-switch.is-on .view-menu-switch-state {
+  color: #7fe6fb;
+}
+
+.view-menu-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.view-menu-switch:focus-visible {
+  outline: 2px solid #5ad9f3;
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.view-menu-action {
+  min-width: 74px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: #c8d3e0;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.view-menu-action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  color: #eef4fb;
+}
+
+.view-menu-action.is-on {
+  background: rgba(90, 217, 243, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(90, 217, 243, 0.38);
+  color: #7fe6fb;
+}
+
+.view-menu-action:disabled {
+  color: #59636f;
+  cursor: not-allowed;
+}
+
+.view-menu-action:focus-visible {
+  outline: 2px solid #5ad9f3;
+  outline-offset: 2px;
+}
+
+/* 「键盘快捷键」是跳转项而不是开关，所以整行可点、右侧给箭头。 */
+.view-menu-row-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.view-menu-row-action:hover {
+  background: rgba(255, 255, 255, 0.028);
+}
+
+.view-menu-row-action:focus-visible {
+  outline: 2px solid #5ad9f3;
+  outline-offset: -2px;
+}
+
+.view-menu-chevron {
+  justify-self: end;
+  color: #7b8798;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-menu-switch-track,
+  .view-menu-switch-knob,
+  .view-menu-action {
+    transition: none;
+  }
+}
+
 .app-shell.theme-light .timeline-segment-popover,
 :root[data-theme="light"] .timeline-segment-popover {
   border-color: #cfd8e3;
@@ -9238,6 +9372,77 @@ button {
 .app-shell.theme-light .player-compatible-create-note,
 :root[data-theme="light"] .player-compatible-create-note {
   color: #55627a;
+}
+
+/* 画面设置菜单在浅色下：开关轨道用冷灰而不是半透明白，动作键沿用面板按钮那套描边。 */
+.app-shell.theme-light .view-menu-switch,
+:root[data-theme="light"] .view-menu-switch {
+  color: #55627a;
+}
+
+.app-shell.theme-light .view-menu-switch-track,
+:root[data-theme="light"] .view-menu-switch-track {
+  background: #e8eef6;
+  box-shadow: inset 0 0 0 1px #cfd8e3;
+}
+
+.app-shell.theme-light .view-menu-switch-knob,
+:root[data-theme="light"] .view-menu-switch-knob {
+  background: #98a2b3;
+}
+
+.app-shell.theme-light .view-menu-switch.is-on .view-menu-switch-track,
+:root[data-theme="light"] .view-menu-switch.is-on .view-menu-switch-track {
+  background: #d9f3fb;
+  box-shadow: inset 0 0 0 1px #9dd8ee;
+}
+
+.app-shell.theme-light .view-menu-switch.is-on .view-menu-switch-knob,
+:root[data-theme="light"] .view-menu-switch.is-on .view-menu-switch-knob {
+  background: #0b7d99;
+}
+
+.app-shell.theme-light .view-menu-switch.is-on .view-menu-switch-state,
+:root[data-theme="light"] .view-menu-switch.is-on .view-menu-switch-state {
+  color: #0b7d99;
+}
+
+.app-shell.theme-light .view-menu-action,
+:root[data-theme="light"] .view-menu-action {
+  background: #f5f8fc;
+  box-shadow: inset 0 0 0 1px #d5dfea;
+  color: #1b2a3d;
+}
+
+.app-shell.theme-light .view-menu-action:hover:not(:disabled),
+:root[data-theme="light"] .view-menu-action:hover:not(:disabled) {
+  background: #eaf3fa;
+  box-shadow: inset 0 0 0 1px #9dd8ee;
+  color: #062e3f;
+}
+
+.app-shell.theme-light .view-menu-action.is-on,
+:root[data-theme="light"] .view-menu-action.is-on {
+  background: #e8f7fd;
+  box-shadow: inset 0 0 0 1px #9dd8ee;
+  color: #0b7d99;
+}
+
+.app-shell.theme-light .view-menu-action:disabled,
+:root[data-theme="light"] .view-menu-action:disabled {
+  background: #f0f3f7;
+  box-shadow: inset 0 0 0 1px #e6ecf3;
+  color: #98a2b3;
+}
+
+.app-shell.theme-light .view-menu-row-action:hover,
+:root[data-theme="light"] .view-menu-row-action:hover {
+  background: #f4f8fc;
+}
+
+.app-shell.theme-light .view-menu-chevron,
+:root[data-theme="light"] .view-menu-chevron {
+  color: #7b8794;
 }
 
 .app-shell.theme-light .timeline-segment-popover > span,
@@ -13639,8 +13844,6 @@ button {
 }
 
 .app-shell.theme-light .theme-toggle,
-.app-shell.theme-light .icon-button.privacy-toggle.active,
-.app-shell.theme-light .icon-button.cinema-toggle.active,
 .app-shell.theme-light .control-toggle.active,
 :root[data-theme="light"] .control-toggle.active,
 .app-shell.theme-light .playlist-order-button.active {

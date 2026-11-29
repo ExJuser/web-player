@@ -1,10 +1,11 @@
 import { RefreshCw, Settings2, Trash2, X } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ControlSelect } from "./ControlSelect";
 import type { PlaybackMode, SubtitleStylePreferences } from "./playerTypes";
+import { useAnchoredPanel } from "./useAnchoredPanel";
 
 type PlaybackSourceChoice = "compatible" | "original";
 
@@ -54,15 +55,8 @@ const subtitleFontWeightOptions: Array<{ value: SubtitleStylePreferences["fontWe
   { value: 700, label: "粗体" },
 ];
 
-/** 面板宽度（桌面档）；窄屏吃满视口两侧各留 12px。 */
+/** 面板宽度（桌面档）；窄屏由 useAnchoredPanel 改成整宽。 */
 const PANEL_WIDTH = 344;
-const PANEL_GUTTER = 12;
-/** 面板下沿与齿轮之间的气口。 */
-const ANCHOR_GAP = 10;
-/** 低于这个宽度改成贴底整宽浮层，否则 344px 的浮层会横跨整个小窗。 */
-const SHEET_WIDTH_THRESHOLD = 720;
-
-type PanelBox = { top: number; left: number; width: number };
 
 /** 设置面板里的一行：左边名字固定一列，右边控件固定 132px——行高与右沿这才对得上。 */
 function OptionRow({ label, children }: { label: string; children: ReactNode }) {
@@ -99,98 +93,27 @@ export function PlayerOptionControls({
   onChangeSubtitleStyle,
 }: PlayerOptionControlsProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
-  const [panelBox, setPanelBox] = useState<PanelBox | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
-
-  // 面板挂在 app-shell（或全屏元素）下，而不是齿轮旁边：控制条有 overflow 收起动画、
-  // 坞本身还有 backdrop-filter 的层叠上下文，留在里面既会被裁切也压不住其它浮层。
-  useEffect(() => {
-    const resolvePortalTarget = () => {
-      const fullscreenElement = document.fullscreenElement;
-      if (fullscreenElement instanceof HTMLElement) {
-        setPortalTarget(fullscreenElement);
-        return;
-      }
-      setPortalTarget(document.querySelector<HTMLElement>(".app-shell") ?? document.body);
-    };
-
-    resolvePortalTarget();
-    document.addEventListener("fullscreenchange", resolvePortalTarget);
-    return () => document.removeEventListener("fullscreenchange", resolvePortalTarget);
-  }, []);
+  // 挂载点、定位、宽度自适应都在 useAnchoredPanel 里，播放设置的画面菜单共用同一份。
+  const { portalTarget, panelStyle } = useAnchoredPanel({
+    isOpen,
+    triggerRef,
+    panelRef,
+    width: PANEL_WIDTH,
+  });
 
   const closePanel = useCallback((restoreFocus: boolean) => {
     setIsOpen(false);
-    setPanelBox(null);
     if (restoreFocus) window.requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
 
-  /** 定位自己算：桌面贴着齿轮向上、放不下翻到下方，窄屏贴底整宽，四边永远留 12px。 */
-  const positionPanel = useCallback(() => {
-    const trigger = triggerRef.current;
-    const panel = panelRef.current;
-    if (!trigger || !panel) return;
-
-    const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
-    const isSheet = viewportWidth < SHEET_WIDTH_THRESHOLD;
-    const width = Math.max(
-      0,
-      Math.min(isSheet ? viewportWidth - PANEL_GUTTER * 2 : PANEL_WIDTH, viewportWidth - PANEL_GUTTER * 2),
-    );
-
-    // 先把宽度写死再量高度：换行会改变高度，量两次会让面板在第一帧跳一下。
-    panel.style.width = `${width}px`;
-    const panelHeight = panel.getBoundingClientRect().height;
-
-    const anchor = trigger.getBoundingClientRect();
-    const above = anchor.top - ANCHOR_GAP - panelHeight;
-    const below = anchor.bottom + ANCHOR_GAP;
-    // 上方放得下就贴着齿轮往上长；放不下才翻到下面，且无论如何夹在视口里。
-    // 窄屏也走同一套：面板永远不压住触发它的那条控制栏。
-    const top = above >= PANEL_GUTTER
-      ? above
-      : Math.min(below, Math.max(PANEL_GUTTER, viewportHeight - PANEL_GUTTER - panelHeight));
-    const left = isSheet
-      ? PANEL_GUTTER
-      : Math.min(
-        Math.max(PANEL_GUTTER, anchor.right - width),
-        Math.max(PANEL_GUTTER, viewportWidth - PANEL_GUTTER - width),
-      );
-
-    setPanelBox({ left, top: Math.max(PANEL_GUTTER, top), width });
-  }, []);
-
-  useLayoutEffect(() => {
+  // 面板在 DOM 尾部（portal），不主动接焦的话 Tab 会从控制栏一路走到别处再落回来。
+  useEffect(() => {
     if (!isOpen || !portalTarget) return;
-
-    positionPanel();
-    // 面板在 DOM 尾部（portal），不主动接焦的话 Tab 会从控制栏一路走到别处再落回来。
     panelRef.current?.focus({ preventScroll: true });
-
-    // 内容变了（多出「片源」行、说明卡展开）高度就变，跟着重量一次。
-    const panel = panelRef.current;
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => positionPanel());
-    if (panel && observer) observer.observe(panel);
-    // 面板自己滚的时候别重定位（否则一边滚一边量高度，位置会抖）。
-    const handleScroll = (event: Event) => {
-      const target = event.target;
-      if (target instanceof Node && panelRef.current?.contains(target)) return;
-      positionPanel();
-    };
-    window.addEventListener("resize", positionPanel);
-    document.addEventListener("scroll", handleScroll, true);
-    document.addEventListener("fullscreenchange", positionPanel);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", positionPanel);
-      document.removeEventListener("scroll", handleScroll, true);
-      document.removeEventListener("fullscreenchange", positionPanel);
-    };
-  }, [isOpen, portalTarget, positionPanel]);
+  }, [isOpen, portalTarget]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -215,10 +138,6 @@ export function PlayerOptionControls({
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [closePanel, isOpen]);
-
-  const panelStyle: CSSProperties = panelBox
-    ? { top: panelBox.top, left: panelBox.left, width: panelBox.width }
-    : { top: 0, left: 0, width: PANEL_WIDTH, visibility: "hidden" };
 
   const panel = isOpen && portalTarget
     ? createPortal(

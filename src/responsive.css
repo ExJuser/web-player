@@ -385,12 +385,10 @@ button,
     display: none;
   }
 
-  .control-primary-view .fullscreen-toggle {
-    order: -2;
-  }
-
-  .control-primary-view .rotate-toggle {
-    order: -1;
+  /* 画面区不再重排顺序：投屏｜标签·画中画·更多｜全屏 按 DOM 走，
+     发丝分隔线才不会跑到簇头去。窄屏给 4px 一格，触控也不粘手。 */
+  .control-row > .control-primary-view {
+    gap: 4px;
   }
 
   .control-secondary-strip {

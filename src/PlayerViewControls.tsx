@@ -1,5 +1,7 @@
-import { EyeOff, Keyboard, Maximize, PictureInPicture2, RotateCw, Tags, Zap } from "lucide-react";
+import { Maximize, PictureInPicture2, Tags } from "lucide-react";
 import type { ReactNode } from "react";
+
+import { PlayerViewMenu } from "./PlayerViewMenu";
 
 type PlayerViewControlsProps = {
   hasCurrentVideo: boolean;
@@ -41,6 +43,11 @@ function describePictureInPictureButtonTitle(
   return normalizedVideoRotation ? "画中画（画面当前是旋转后的角度）" : "画中画";
 }
 
+/**
+ * 画面区只放四个高频动作 + 一个「更多」，用发丝分隔线分组：
+ * 投屏｜标签·画中画·更多｜全屏。旋转、影院、隐私、快捷键、高能开播都收进更多菜单，
+ * 那里每项都有中文标签——底栏不再是一排认不出来的图标。
+ */
 export function PlayerViewControls({
   hasCurrentVideo,
   castControl,
@@ -63,20 +70,8 @@ export function PlayerViewControls({
 }: PlayerViewControlsProps) {
   return (
     <>
-      {showStartFromHighEnergy ? (
-        <label className={`control-toggle high-energy-toggle ${startFromHighEnergy ? "active" : ""}`} title="播放视频默认从高能片段开始">
-          <input
-            type="checkbox"
-            checked={startFromHighEnergy}
-            onChange={onToggleStartFromHighEnergy}
-            aria-label="播放视频默认从高能时刻开始"
-          />
-          <Zap size={16} aria-hidden="true" />
-          <span>高能开播</span>
-        </label>
-      ) : null}
-
       {castControl}
+      {castControl ? <span className="control-primary-view-divider" aria-hidden="true" /> : null}
       {/* 标签编辑：影片工具菜单只剩这一项，提成图标按钮放进画面区，
           带数量角标——标签数是"这部片整理到哪一步"的唯一线索。 */}
       <button
@@ -93,39 +88,21 @@ export function PlayerViewControls({
       <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={describePictureInPictureButtonTitle(isCasting, isDocumentPictureInPicture, Boolean(document.pictureInPictureElement), normalizedVideoRotation)}>
         <PictureInPicture2 size={20} />
       </button>
-      <button
-        className={`icon-button rotate-toggle ${normalizedVideoRotation ? "active" : ""}`}
-        type="button"
-        onClick={onRotateVideo}
-        disabled={!hasCurrentVideo || isCasting}
-        title={`旋转视频${normalizedVideoRotation ? ` (${normalizedVideoRotation}deg)` : ""}`}
-        aria-label={`旋转视频${normalizedVideoRotation ? `, 当前 ${normalizedVideoRotation} 度` : ""}`}
-        aria-pressed={normalizedVideoRotation !== 0}
-      >
-        <RotateCw size={20} />
-      </button>
-      <button className="icon-button view-control-secondary view-control-tertiary" type="button" onClick={onToggleShortcutDialog} title="快捷键帮助">
-        <Keyboard size={20} />
-      </button>
-      <button
-        className={`icon-button privacy-toggle view-control-secondary ${isPrivacyMode ? "active" : ""}`}
-        type="button"
-        onClick={onTogglePrivacyMode}
-        title="隐私模式 / 快速清屏 (P)"
-        aria-pressed={isPrivacyMode}
-      >
-        <EyeOff size={20} />
-      </button>
-      <button
-        className={`icon-button cinema-toggle view-control-secondary ${isCinemaMode ? "active" : ""}`}
-        type="button"
-        onClick={onToggleCinemaMode}
-        disabled={!hasCurrentVideo}
-        title="影院模式"
-        aria-pressed={isCinemaMode}
-      >
-        T
-      </button>
+      <PlayerViewMenu
+        hasCurrentVideo={hasCurrentVideo}
+        isCinemaMode={isCinemaMode}
+        isCasting={isCasting}
+        isPrivacyMode={isPrivacyMode}
+        normalizedVideoRotation={normalizedVideoRotation}
+        showStartFromHighEnergy={showStartFromHighEnergy}
+        startFromHighEnergy={startFromHighEnergy}
+        onRotateVideo={onRotateVideo}
+        onToggleCinemaMode={onToggleCinemaMode}
+        onTogglePrivacyMode={onTogglePrivacyMode}
+        onToggleShortcutDialog={onToggleShortcutDialog}
+        onToggleStartFromHighEnergy={onToggleStartFromHighEnergy}
+      />
+      <span className="control-primary-view-divider" aria-hidden="true" />
       <button className="icon-button fullscreen-toggle" type="button" onClick={onToggleFullscreen} disabled={!hasCurrentVideo} title="全屏" aria-label="全屏播放">
         <Maximize size={20} />
       </button>
