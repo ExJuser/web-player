@@ -14,13 +14,6 @@ export const styleModules = [
     hardcodedColorPolicy: "deny",
   },
   {
-    id: "timeline-workbench",
-    file: "src/styles/features/timeline-workbench.css",
-    owns: [".timeline-ai-", ".timeline-workbench-"],
-    allowsForeign: [],
-    hardcodedColorPolicy: "deny",
-  },
-  {
     id: "document-pip",
     // 定制画中画小窗的样式：规则在小窗自己的 document 里生效，只允许 .document-pip 前缀，
     // 但主窗口挂载时也要加载（打开小窗时要把样式表整份搬过去）。
@@ -65,7 +58,6 @@ export const styleContract = {
     "../responsive.css",
     "./features/explore-shell.css",
     "./features/command-palette.css",
-    "./features/timeline-workbench.css",
     "./features/document-pip.css",
     "./features/library-browser.css",
   ],

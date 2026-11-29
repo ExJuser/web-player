@@ -3,6 +3,5 @@
 @import "../responsive.css";
 @import "./features/explore-shell.css";
 @import "./features/command-palette.css";
-@import "./features/timeline-workbench.css";
 @import "./features/document-pip.css";
 @import "./features/library-browser.css";

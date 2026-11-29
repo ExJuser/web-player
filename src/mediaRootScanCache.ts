@@ -21,7 +21,6 @@ export type LocalConfig = {
   mediaRoots: LocalMediaRoot[];
   casting?: { enabled: boolean; gatewayPort: number };
   ffmpeg: { ffmpeg: boolean; ffprobe: boolean };
-  ai: { configured: boolean; model: string };
 };
 
 export type ScannedServerVideo = VideoItem & {

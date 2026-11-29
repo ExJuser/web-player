@@ -15,7 +15,6 @@ const {
   rates,
   seekSteps,
 } = await importTsModule(new URL("../src/playerConstants.ts", import.meta.url));
-const { createCommandIntentCandidates } = await importTsModule(new URL("../src/commandTypes.ts", import.meta.url));
 
 /** 记录所有被调用的动作，便于断言命令确实委派给了正确的回调 */
 function createHarness(overrides = {}) {
@@ -29,10 +28,7 @@ function createHarness(overrides = {}) {
     currentVideoLabel: "",
     currentVideoActorNames: [],
     isCurrentVideoFavorite: false,
-    isAiConfigured: false,
-    isAiLoading: false,
-    cancelAiGeneration: record("cancelAiGeneration"),
-    isPrivacyMode: false,
+   isPrivacyMode: false,
     isPictureInPicture: false,
     isDocumentPictureInPicture: false,
     isDocumentPictureInPictureMinimized: false,
@@ -47,8 +43,7 @@ function createHarness(overrides = {}) {
     isPlaylistSortReversed: false,
     playlistPageSize: 50,
     isStartFromHighEnergy: false,
-    hasSelectedSubtitle: false,
-    canDeleteCompatibleMedia: false,
+   canDeleteCompatibleMedia: false,
     canCreateCompatibleMedia: false,
     compatibleMediaDisabledReason: undefined,
     hasActiveCompatibleMediaTask: false,
@@ -89,8 +84,7 @@ function createHarness(overrides = {}) {
     togglePrivacyMode: record("togglePrivacyMode"),
     togglePlay: record("togglePlay"),
     seekBy: record("seekBy"),
-    seekTo: record("seekTo"),
-    playNextInContext: record("playNextInContext"),
+   playNextInContext: record("playNextInContext"),
     playPreviousInContext: record("playPreviousInContext"),
     toggleCurrentFavorite: record("toggleCurrentFavorite"),
     toggleMute: record("toggleMute"),
@@ -120,11 +114,7 @@ function createHarness(overrides = {}) {
     requestRenameCurrentVideo: record("requestRenameCurrentVideo"),
     requestDeleteCurrentVideo: record("requestDeleteCurrentVideo"),
     chooseSubtitleFile: record("chooseSubtitleFile"),
-    openAiSubtitlePanel: record("openAiSubtitlePanel"),
-    loadSubtitleSummary: record("loadSubtitleSummary"),
-    askSubtitleQuestion: record("askSubtitleQuestion"),
-    loadProgressRecap: record("loadProgressRecap"),
-    markHighEnergySegment: record("markHighEnergySegment"),
+   markHighEnergySegment: record("markHighEnergySegment"),
     openCompatibleMediaDelete: record("openCompatibleMediaDelete"),
     openCompatibleMediaCreate: record("openCompatibleMediaCreate"),
     pauseCompatibleMediaTask: record("pauseCompatibleMediaTask"),
@@ -144,10 +134,10 @@ function createHarness(overrides = {}) {
     requestDeleteCurrentPhoto: record("requestDeleteCurrentPhoto"),
     ...overrides,
   };
-  return { context, calls, commands: createAppCommands(context), run: (id, payload) => {
+  return { context, calls, commands: createAppCommands(context), run: (id) => {
     const command = findCommandById(createAppCommands(context), id);
     assert.ok(command, `命令 ${id} 应存在`);
-    command.run(payload);
+    command.run();
     return command;
   } };
 }
@@ -157,9 +147,7 @@ const withVideo = {
   hasCurrentVideo: true,
   currentVideoLabel: "第 03 集.mkv",
   isCurrentVideoFavorite: true,
-  isAiConfigured: true,
-  hasSelectedSubtitle: true,
-  canDeleteCompatibleMedia: true,
+ canDeleteCompatibleMedia: true,
   canCreateCompatibleMedia: true,
 };
 
@@ -199,8 +187,7 @@ test("commands requiring a video are disabled with an explicit reason until one 
   const byId = new Map(commands.map((command) => [command.id, command]));
   assert.equal(byId.get("player.togglePlay").disabledReason, "先打开一部影片");
   assert.equal(byId.get("player.delete").disabledReason, "先打开一部影片");
-  assert.equal(byId.get("player.seekTo").disabledReason, "先打开一部影片");
-  assert.equal(byId.get("player.favorite").title, "收藏当前影片");
+ assert.equal(byId.get("player.favorite").title, "收藏当前影片");
   assert.equal(byId.get("view.home").disabledReason, undefined, "导航类命令与影片无关");
 
   const withVideoCommands = createAppCommands(createHarness(withVideo).context);
@@ -218,32 +205,13 @@ test("capability guards explain why a command is unavailable", () => {
   assert.equal(byId.get("player.compatible.pause").disabledReason, "当前没有可暂停的兼容 MP4 任务");
   assert.equal(byId.get("player.compatible.resume").disabledReason, "当前没有已暂停的兼容 MP4 任务");
   assert.equal(byId.get("player.compatible.cancel").disabledReason, "当前没有正在生成的兼容 MP4");
-  assert.equal(byId.get("player.ai.summary").disabledReason, "先在播放器里选择一条字幕");
-  // 缩略图失败项也要能查出来并重试：没有失败项时给原因，不藏条目。
+ // 缩略图失败项也要能查出来并重试：没有失败项时给原因，不藏条目。
   assert.equal(byId.get("player.thumbnail.retry").disabledReason, "当前没有生成失败的缩略图");
   // 媒体库扫描的取消入口：没有扫描在跑时给原因，不藏条目。
   assert.equal(byId.get("system.scan.cancel").disabledReason, "当前没有正在进行的媒体库扫描");
   const scanning = new Map(createAppCommands(createHarness({ isMediaScanRunning: true }).context).map((command) => [command.id, command]));
   assert.equal(scanning.get("system.scan.cancel").disabledReason, undefined);
-  // AI 生成中不能重入（两轮流会往同一个 state 拼答案），但取消入口必须可用。
-  assert.equal(byId.get("player.ai.cancel").disabledReason, "当前没有正在生成的 AI 结果");
-  const aiBusy = new Map(createAppCommands(createHarness({
-    isAiConfigured: true,
-    hasSelectedSubtitle: true,
-    isAiLoading: true,
-  }).context).map((command) => [command.id, command]));
-  assert.match(aiBusy.get("player.ai.summary").disabledReason, /AI 正在生成/);
-  assert.match(aiBusy.get("player.ai.ask").disabledReason, /AI 正在生成/);
-  assert.match(aiBusy.get("player.ai.recap").disabledReason, /AI 正在生成/);
-  assert.equal(aiBusy.get("player.ai.cancel").disabledReason, undefined);
-  const aiIdle = new Map(createAppCommands(createHarness({
-    isAiConfigured: true,
-    hasSelectedSubtitle: true,
-    isAiLoading: false,
-  }).context).map((command) => [command.id, command]));
-  assert.equal(aiIdle.get("player.ai.summary").disabledReason, undefined);
-  assert.equal(aiIdle.get("player.ai.cancel").disabledReason, "当前没有正在生成的 AI 结果");
-  assert.equal(byId.get("player.cinema").disabledReason, undefined);
+ assert.equal(byId.get("player.cinema").disabledReason, undefined);
   assert.equal(byId.get("photos.random").disabledReason, "当前没有可打开的图集");
   assert.equal(byId.get("system.shortcuts").disabledReason, undefined);
   // 统一剪贴板入口：空状态也可用；正在读取/拉起时保留条目但给禁用原因。
@@ -262,11 +230,7 @@ test("capability guards explain why a command is unavailable", () => {
   const withoutVideo = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
   assert.equal(withoutVideo.get("player.cinema").disabledReason, "先打开一部影片");
 
-  const aiOff = new Map(createAppCommands(createHarness({ ...withVideo, isAiConfigured: false }).context).map((command) => [command.id, command]));
-  assert.equal(aiOff.get("player.ai.summary").disabledReason, "未配置 DEEPSEEK_API_KEY");
-  assert.equal(aiOff.get("player.ai.panel").disabledReason, "未配置 DEEPSEEK_API_KEY");
-
-  const available = new Map(createAppCommands(createHarness({
+ const available = new Map(createAppCommands(createHarness({
     ...withVideo,
     hasAvailablePhotoAlbums: true,
   }).context).map((command) => [command.id, command]));
@@ -330,12 +294,10 @@ test("search history command keeps a count hint and a state-aware reason", () =>
   withHistory.run("library.search.clearHistory");
   assert.deepEqual(withHistory.calls, [["clearVideoSearchHistory"]]);
 
-  // AI 意图带来的 text 要原样交给搜索；没有 text 时也要走同一条（聚焦搜索框）。
+  // 聚焦首页搜索框；没有 payload，搜索框由用户自己输入。
   const search = createHarness();
-  search.commands.find((command) => command.id === "library.search").run({ text: "无职转生" });
   search.commands.find((command) => command.id === "library.search").run();
-  assert.deepEqual(search.calls, [["startVideoSearch", "无职转生"], ["startVideoSearch", ""]]);
-  assert.equal(createAppCommands(createHarness().context).find((command) => command.id === "library.search").input, "text");
+  assert.deepEqual(search.calls, [["startVideoSearch", ""]]);
 
   const blocked = createHarness({ videoSearchHistoryCount: 0 });
   blocked.run("library.search.clearHistory");
@@ -509,8 +471,6 @@ test("running a command delegates to the matching callback", () => {
   harness.run("playback.holdRate.2.5");
   harness.run("player.rate.1.5");
   harness.run("player.seekForward");
-  harness.run("player.seekTo", { seconds: 750.6 });
-  harness.run("player.seekTo");
   harness.run("player.favorite");
   harness.run("photos.next");
   harness.run("photos.previous");
@@ -524,8 +484,6 @@ test("running a command delegates to the matching callback", () => {
     ["updateHoldPlaybackRate", 2.5],
     ["setPlaybackRate", 1.5],
     ["seekBy", 15],
-    ["seekTo", 750.6],
-    ["seekTo", 0],
     ["toggleCurrentFavorite"],
     ["movePhoto", 1],
     ["movePhoto", -1],
@@ -536,7 +494,6 @@ test("running a command delegates to the matching callback", () => {
 test("running a disabled command is a no-op and does not call its callback", () => {
   const harness = createHarness();
   harness.run("player.delete");
-  harness.run("player.seekTo", { seconds: 100 });
   assert.deepEqual(harness.calls, []);
 });
 
@@ -590,15 +547,6 @@ test("投屏画质增强命令保留入口并按能力守卫", () => {
 
   const noAnime = createHarness({ castEnhancementProfiles: { anime: false, general: true } });
   assert.equal(findCommandById(noAnime.commands, "player.cast.enhance.anime").disabledReason, "本机不支持该画质增强档位");
-});
-
-test("AI intent candidates only include runnable commands", () => {
-  const commands = createAppCommands(createHarness(withVideo).context);
-  const candidates = createCommandIntentCandidates(commands);
-  assert.ok(candidates.length > 0);
-  assert.ok(candidates.every((candidate) => candidate.id && candidate.title && !("run" in candidate)));
-  assert.ok(candidates.some((candidate) => candidate.id === "player.seekTo" && candidate.input === "seconds"));
-  assert.ok(!createCommandIntentCandidates(createAppCommands(createHarness().context)).some((candidate) => candidate.id === "player.delete"));
 });
 
 test("findCommandById returns null for unknown ids", () => {

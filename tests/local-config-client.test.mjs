@@ -9,7 +9,7 @@ test("normalizeClientLocalConfig adds default optional service configs", () => {
   const result = localConfigClient.normalizeClientLocalConfig({
     mediaRoots: [],
     ffmpeg: { ffmpeg: false, ffprobe: false },
-    ai: { configured: false, model: "deepseek-chat" },
+
   });
 
   assert.deepEqual(result.casting, { enabled: true, gatewayPort: 3002 });
@@ -19,7 +19,7 @@ test("normalizeClientLocalConfig preserves existing casting config", () => {
   const result = localConfigClient.normalizeClientLocalConfig({
     mediaRoots: [],
     ffmpeg: { ffmpeg: true, ffprobe: true },
-    ai: { configured: true, model: "deepseek-chat" },
+
     casting: { enabled: false, gatewayPort: 4010 },
   });
 

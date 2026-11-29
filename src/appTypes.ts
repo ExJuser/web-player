@@ -2,12 +2,6 @@ import type { TagMergeSuggestion } from "./tagUtils";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { VideoMetadata, VideoPlayability } from "./playerTypes";
 
-export type AiTagMergeSuggestionResponse = {
-  existingTag?: string;
-  newTag?: string;
-  reason?: string;
-};
-
 export type TagMergePrompt = {
   pendingTags: string[];
   suggestion: TagMergeSuggestion;

@@ -32,16 +32,7 @@ import {
   updateMediaRootLocalPath as updateMediaRootLocalPathInConfig,
   upsertMediaRoot as upsertMediaRootInConfig,
 } from "./mediaRoots.mjs";
-import {
-  createProgressRecapCache,
-  createSubtitleAnswerCache,
-  createSubtitleSummaryCache,
-  writeCachedAiStreamResult,
-} from "./aiStreamCache.mjs";
-import { suggestTagMergeWithAi } from "./aiLibraryService.mjs";
-import { resolveCommandIntentWithAi } from "./aiCommandService.mjs";
 import { clearLocalCacheItems, createCacheStatus as createLocalCacheStatus } from "./cacheStatus.mjs";
-import { callDeepSeek, chunkText, streamDeepSeek } from "./deepSeekClient.mjs";
 import { sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writeStreamEvent } from "./httpResponses.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
@@ -111,7 +102,6 @@ let amaneActorCoversRoot;
 let photoAlbumsRoot;
 let compatibleMediaRoot;
 let castingRoot;
-let aiRoot;
 let indexPath;
 let globalDataPath;
 let appConfigPath;
@@ -152,7 +142,6 @@ function initializeApiServices(projectRoot) {
   photoAlbumsRoot = path.join(dataRoot, "photo-albums");
   compatibleMediaRoot = path.join(dataRoot, "compatible-media");
   castingRoot = path.join(dataRoot, "casting");
-  aiRoot = path.join(dataRoot, "ai");
   indexPath = path.join(dataRoot, "index.json");
   globalDataPath = path.join(dataRoot, "global.json");
   appConfigPath = path.resolve(projectRoot, "config", "app.json");
@@ -247,30 +236,6 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       storage: "disk",
       countKind: "files",
       note: "投屏增强用的着色器拼接产物（Anime4K 链）与 libplacebo 编译缓存（每个编译产物一个条目文件，按内容与尺寸分键）：清除后下次投屏会自动重新生成并重新编译，只影响首次起流速度。",
-    },
-    {
-      id: "ai-summaries",
-      label: "AI 字幕总结",
-      path: path.join(aiRoot, "summaries"),
-      storage: "disk",
-      countKind: "files",
-      note: "AI 生成的剧集总结：清除后需要重新发起生成。",
-    },
-    {
-      id: "ai-qa",
-      label: "AI 字幕问答",
-      path: path.join(aiRoot, "qa"),
-      storage: "disk",
-      countKind: "files",
-      note: "AI 问答的历史结果：清除后需要重新提问。",
-    },
-    {
-      id: "ai-recaps",
-      label: "AI 进度回顾",
-      path: path.join(aiRoot, "recaps"),
-      storage: "disk",
-      countKind: "files",
-      note: "无剧透回顾的生成结果：清除后可重新生成。",
     },
     {
       id: "index",
@@ -661,173 +626,6 @@ async function streamCreateCompatibleMedia(config, payload, request, response) {
     writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "生成兼容 MP4 失败。" });
   } finally {
     finished = true;
-    response.end();
-  }
-}
-
-/**
- * AI 流式请求的中断口：页面关掉、切走、或用户点"取消"时客户端会断开 NDJSON 连接，
- * 必须把正在跑的 DeepSeek 调用一起 abort——以前服务端会照跑到结束，token 白烧。
- */
-function createAiStreamAbort(response) {
-  const controller = new AbortController();
-  let finished = false;
-  response.on("close", () => {
-    if (!finished) controller.abort();
-  });
-  return {
-    signal: controller.signal,
-    /** 正常收尾：此后 response 的 close 不再当成"客户端主动断开"。 */
-    close() { finished = true; },
-  };
-}
-
-/** 客户端主动断开不是"生成失败"：这条错误不该写回客户端，也不该进日志当故障。 */
-function isAiStreamAborted(error) {
-  return error?.name === "AbortError" || error?.code === "ABORT_ERR";
-}
-
-async function streamSubtitleSummary(env, payload, response) {
-  sendNdjson(response, 200);
-  const abort = createAiStreamAbort(response);
-  try {
-    const subtitleText = typeof payload?.subtitleText === "string" ? payload.subtitleText.trim() : "";
-    if (!subtitleText) throw new Error("Subtitle text is required.");
-    const { cachePath } = createSubtitleSummaryCache(aiRoot, payload?.videoName, subtitleText);
-    const cached = await readJsonFile(cachePath, null);
-    if (writeCachedAiStreamResult(response, cached, "summary")) return;
-
-    const chunks = chunkText(subtitleText);
-    const parts = [];
-    for (let index = 0; index < chunks.length; index += 1) {
-      if (abort.signal.aborted) throw new DOMException("Aborted", "AbortError");
-      if (chunks.length > 1) {
-        writeStreamEvent(response, { type: "message", text: `正在分析第 ${index + 1}/${chunks.length} 段字幕...` });
-      }
-      parts.push(
-        await callDeepSeek(env, [
-          { role: "system", content: "你是一个视频字幕分析助手。只根据字幕内容总结，不要编造。输出简洁中文，控制在 80-120 字。" },
-          { role: "user", content: `视频：${payload?.videoName || "未命名"}\n\n请概括这段字幕的关键事件、人物关系和情绪变化：\n\n${chunks[index]}` },
-        ], { signal: abort.signal }),
-      );
-    }
-
-    if (chunks.length > 1) {
-      writeStreamEvent(response, { type: "message", text: "正在合并字幕总结..." });
-    }
-    const messages =
-      parts.length === 1
-        ? [
-            { role: "system", content: "你是一个视频字幕分析助手。只根据字幕内容总结，不要编造。输出简洁中文，控制在 180-260 字。" },
-            { role: "user", content: `视频：${payload?.videoName || "未命名"}\n\n请总结这段字幕的主要内容、人物关系、情绪基调和关键词：\n\n${subtitleText}` },
-          ]
-        : [
-            { role: "system", content: "你是一个视频字幕分析助手。请合并分段摘要，避免重复，不要加入字幕外信息。输出简洁中文，控制在 180-260 字。" },
-            { role: "user", content: `视频：${payload?.videoName || "未命名"}\n\n请合并以下分段摘要，输出本集概要、关键事件、人物关系、情绪基调和关键词：\n\n${parts.join("\n\n---\n\n")}` },
-          ];
-    let summary = "";
-    summary = await streamDeepSeek(env, messages, (delta) => {
-      writeStreamEvent(response, { type: "delta", text: delta });
-    }, { signal: abort.signal });
-    const result = { summary, updatedAt: Date.now() };
-    await writeJsonFile(cachePath, result);
-    writeStreamEvent(response, { type: "done" });
-  } catch (error) {
-    if (!isAiStreamAborted(error)) {
-      writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "Failed to summarize subtitles." });
-    }
-  } finally {
-    abort.close();
-    response.end();
-  }
-}
-
-async function streamSubtitleAnswer(env, payload, response) {
-  sendNdjson(response, 200);
-  const abort = createAiStreamAbort(response);
-  try {
-    const question = typeof payload?.question === "string" ? payload.question.trim() : "";
-    const chunks = Array.isArray(payload?.chunks) ? payload.chunks : [];
-    if (!question) throw new Error("Question is required.");
-    if (!chunks.length) throw new Error("Relevant subtitle chunks are required.");
-    const context = chunks
-      .map((chunk) => `[${chunk.start || "?"} - ${chunk.end || "?"}]\n${chunk.text || ""}`)
-      .join("\n\n");
-    const { cachePath } = createSubtitleAnswerCache(aiRoot, payload?.videoName, question, context);
-    const cached = await readJsonFile(cachePath, null);
-    if (writeCachedAiStreamResult(response, cached, "answer")) return;
-
-    const answer = await streamDeepSeek(
-      env,
-      [
-        {
-          role: "system",
-          content:
-            "你是一个视频字幕问答助手。只能根据给定字幕片段回答；如果片段不足以回答，请明确说明。回答要直接、简洁，控制在 120-220 字，必要时引用时间范围。",
-        },
-        { role: "user", content: `视频：${payload?.videoName || "未命名"}\n问题：${question}\n\n相关字幕片段：\n${context}` },
-      ],
-      (delta) => {
-        writeStreamEvent(response, { type: "delta", text: delta });
-      },
-      { signal: abort.signal },
-    );
-    const result = { answer, updatedAt: Date.now() };
-    await writeJsonFile(cachePath, result);
-    writeStreamEvent(response, { type: "done" });
-  } catch (error) {
-    if (!isAiStreamAborted(error)) {
-      writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "Failed to answer subtitle question." });
-    }
-  } finally {
-    abort.close();
-    response.end();
-  }
-}
-
-async function streamProgressRecap(env, payload, response) {
-  sendNdjson(response, 200);
-  const abort = createAiStreamAbort(response);
-  try {
-    const viewedText = typeof payload?.viewedText === "string" ? payload.viewedText.trim() : "";
-    const currentTime = Number(payload?.currentTime);
-    const subtitleId = typeof payload?.subtitleId === "string" ? payload.subtitleId : "";
-    if (!viewedText) throw new Error("Viewed subtitle text is required.");
-    if (!Number.isFinite(currentTime) || currentTime < 0) throw new Error("Current time is required.");
-
-    const recapEndSeconds = Math.floor(currentTime);
-    const { cachePath } = createProgressRecapCache(aiRoot, payload?.videoName, subtitleId, recapEndSeconds, viewedText);
-    const cached = await readJsonFile(cachePath, null);
-    if (writeCachedAiStreamResult(response, cached, "recap")) return;
-
-    writeStreamEvent(response, { type: "message", text: "正在生成无剧透进度回顾..." });
-    const recap = await streamDeepSeek(
-      env,
-      [
-        {
-          role: "system",
-          content:
-            "你是视频字幕进度回顾助手。只能基于用户提供的已观看字幕内容回答，不得推断、补充或暗示后续剧情，不得提及尚未在字幕中出现的事件。请用简洁中文输出 120-220 字。",
-        },
-        {
-          role: "user",
-          content: `视频：${payload?.videoName || "未命名"}\n看到这里为止：${recapEndSeconds} 秒\n\n请生成“看到这里为止”的无剧透回顾，概括已发生的关键事件、人物关系和当前悬念。只使用下面这些字幕：\n\n${viewedText}`,
-        },
-      ],
-      (delta) => {
-        writeStreamEvent(response, { type: "delta", text: delta });
-      },
-      { signal: abort.signal },
-    );
-    const result = { recap, updatedAt: Date.now() };
-    await writeJsonFile(cachePath, result);
-    writeStreamEvent(response, { type: "done" });
-  } catch (error) {
-    if (!isAiStreamAborted(error)) {
-      writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "Failed to generate progress recap." });
-    }
-  } finally {
-    abort.close();
     response.end();
   }
 }
@@ -1224,7 +1022,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       }
 
       if (url.pathname === "/api/local-config" && request.method === "GET") {
-        sendJson(response, 200, createPublicLocalConfig(await loadAppConfig(), await getTools(), env));
+        sendJson(response, 200, createPublicLocalConfig(await loadAppConfig(), await getTools()));
         return;
       }
 
@@ -1329,7 +1127,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const mediaRoot = await upsertMediaRoot(payload);
         invalidateMediaRootsScanSnapshot();
         sendJson(response, 200, {
-          ...createPublicLocalConfig(await loadAppConfig(), await getTools(), env),
+          ...createPublicLocalConfig(await loadAppConfig(), await getTools()),
           mediaRoot,
         });
         return;
@@ -1348,7 +1146,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         }
         invalidateMediaRootsScanSnapshot();
         sendJson(response, 200, {
-          ...createPublicLocalConfig(result.config, await getTools(), env),
+          ...createPublicLocalConfig(result.config, await getTools()),
           mediaRoot: result.mediaRoot,
           changes: result.changes,
         });
@@ -1363,7 +1161,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const result = await removeMediaRoot(payload);
         invalidateMediaRootsScanSnapshot();
         sendJson(response, 200, {
-          ...createPublicLocalConfig(result.config, await getTools(), env),
+          ...createPublicLocalConfig(result.config, await getTools()),
           mediaRoot: result.mediaRoot,
         });
         return;
@@ -1374,7 +1172,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         const result = await updateMediaRootLocalPath(payload);
         invalidateMediaRootsScanSnapshot();
         sendJson(response, 200, {
-          ...createPublicLocalConfig(result.config, await getTools(), env),
+          ...createPublicLocalConfig(result.config, await getTools()),
           mediaRoot: result.mediaRoot,
         });
         return;
@@ -1604,30 +1402,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           payload?.relativePath,
         );
         sendJson(response, 200, { subtitle });
-        return;
-      }
-
-      if (url.pathname === "/api/ai/subtitles/summarize" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        await streamSubtitleSummary(env, payload, response);
-        return;
-      }
-
-      if (url.pathname === "/api/ai/subtitles/ask" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        await streamSubtitleAnswer(env, payload, response);
-        return;
-      }
-
-      if (url.pathname === "/api/ai/subtitles/recap" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        await streamProgressRecap(env, payload, response);
-        return;
-      }
-
-      if (url.pathname === "/api/ai/command/intent" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        sendJson(response, 200, await resolveCommandIntentWithAi(env, payload));
         return;
       }
 
@@ -1871,12 +1645,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           updatedAt: payload?.updatedAt,
         });
         sendJson(response, updated ? 200 : 404, updated ? { ok: true } : { error: "Photo album scan cache not found." });
-        return;
-      }
-
-      if (url.pathname === "/api/ai/tags/merge-suggestion" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        sendJson(response, 200, await suggestTagMergeWithAi(env, payload));
         return;
       }
 

@@ -131,7 +131,7 @@ const releaseReadme = `Local Web Player 便携版
   方便直接沿用开发时的媒体库和播放进度；把本目录单独复制到别处后，则使用本目录。
   需要强制指定时用 --root。
 - 默认监听 0.0.0.0:3001；端口、媒体库等在 config\\app.json 里改。
-- 可选环境变量：.env.local（例如 DEEPSEEK_API_KEY，可从 .env.local.example 复制）。
+- 可选环境变量：.env.local（例如 LOCAL_WEB_PLAYER_ALLOWED_HOSTS，可从 .env.local.example 复制）。
 - 托盘启动器需要 Windows 自带的 .NET Framework 4.x（Windows 10/11 默认包含）；
   服务端是 Node SEA，不需要安装 Node。
 - 需要 ffmpeg / ffprobe 在 PATH 中，或放在本目录的 tools\\ffmpeg\\bin 下；
@@ -159,8 +159,8 @@ function findCsc() {
 }
 
 const envExample = `# 复制为 .env.local 后填写；不要把真实密钥提交到仓库。
-DEEPSEEK_API_KEY=
-DEEPSEEK_MODEL=deepseek-chat
+# 允许额外访问的主机名（逗号分隔），例如局域网访问
+# LOCAL_WEB_PLAYER_ALLOWED_HOSTS=192.168.1.20
 `;
 
 async function main() {

@@ -1,22 +1,20 @@
 import { clamp } from "./playerInteractionUtils";
 
 /**
- * 时间轴工作台的纯逻辑：把高能片段与 AI 摘要锚点统一成同一种标记模型。
+ * 时间轴工作台的纯逻辑：把高能片段整理成统一的标记模型。
  * 这里只做归一化 + 轨道计算，不碰 DOM，便于单测。
  */
 
-export type TimelineMarkerKind = "highlight" | "ai";
+export type TimelineMarkerKind = "highlight";
 
 export type TimelineMarker = {
   id: string;
   kind: TimelineMarkerKind;
   start: number;
-  /** 点标记（如 AI 锚点）可以没有 end */
+  /** 点标记可以没有 end */
   end?: number;
   label: string;
   tag?: string;
-  /** AI 锚点的时间是客户端从字幕推断的，UI 必须显式标注 */
-  inferred?: boolean;
 };
 
 /** 与 HighEnergyTagDialog 一致的最小区间跨度（秒） */

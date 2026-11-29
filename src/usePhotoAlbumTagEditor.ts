@@ -8,9 +8,7 @@ import {
   type SetStateAction,
 } from "react";
 
-import type { AiTagMergeSuggestionResponse, TagMergePrompt } from "./appTypes";
-import { fetchLocalJson as fetchJson } from "./localApiClient";
-import type { LocalConfig } from "./mediaRootScanCache";
+import type { TagMergePrompt } from "./appTypes";
 import { savePhotoAlbumPreferences, savePhotoAlbumTags } from "./photoAlbumStorage";
 import type { PhotoAlbum, PhotoAlbumPreferences } from "./playerTypes";
 import {
@@ -28,7 +26,6 @@ import {
 } from "./tagUtils";
 
 type UsePhotoAlbumTagEditorParams = {
-  localConfig: LocalConfig | null;
   photoAlbumPreferencesRef: MutableRefObject<PhotoAlbumPreferences>;
   photoAlbumTagsRef: MutableRefObject<Record<string, string[]>>;
   photoAlbums: PhotoAlbum[];
@@ -36,7 +33,6 @@ type UsePhotoAlbumTagEditorParams = {
 };
 
 export function usePhotoAlbumTagEditor({
-  localConfig,
   photoAlbumPreferencesRef,
   photoAlbumTagsRef,
   photoAlbums,
@@ -46,7 +42,6 @@ export function usePhotoAlbumTagEditor({
   const [tagInput, setTagInput] = useState("");
   const [message, setMessage] = useState("");
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
-  const [isSuggestionLoading, setIsSuggestionLoading] = useState(false);
   const [mergePrompt, setMergePrompt] = useState<TagMergePrompt | null>(null);
   const [preferencesRevision, setPreferencesRevision] = useState(0);
   const [pinyinReady, setPinyinReady] = useState(false);
@@ -145,7 +140,7 @@ export function usePhotoAlbumTagEditor({
   const getAllTags = useCallback(() => tagSearchIndex.map((tag) => tag.label), [tagSearchIndex]);
 
   const addTags = useCallback(async (tags = parseTagInput(tagInput), options?: { skipPrompt?: boolean }) => {
-    if (!editorAlbum || isSuggestionLoading) return;
+    if (!editorAlbum) return;
     const incomingTags = parseTagInput(tags.join(" "));
     if (!incomingTags.length) {
       setMessage("请输入至少一个标签。");
@@ -162,27 +157,6 @@ export function usePhotoAlbumTagEditor({
         setMessage("");
         return;
       }
-      if (localConfig?.ai.configured && allTags.length) {
-        setIsSuggestionLoading(true);
-        try {
-          const aiSuggestion = await fetchJson<AiTagMergeSuggestionResponse>("/api/ai/tags/merge-suggestion", {
-            method: "POST",
-            body: JSON.stringify({ newTags: unmatchedTags, existingTags: allTags }),
-          });
-          if (aiSuggestion.newTag && aiSuggestion.existingTag) {
-            setMergePrompt({
-              pendingTags: resolvedTags,
-              suggestion: { newTag: aiSuggestion.newTag, existingTag: aiSuggestion.existingTag, reason: "相似标签", score: 0.86 },
-            });
-            setMessage(aiSuggestion.reason || "");
-            return;
-          }
-        } catch {
-          setMessage("AI 标签合并建议不可用，已使用离线规则。");
-        } finally {
-          setIsSuggestionLoading(false);
-        }
-      }
     }
     const existingTags = photoAlbumTagsRef.current[editorAlbum.id] ?? [];
     const nextTags = mergeTags(existingTags, resolvedTags);
@@ -191,7 +165,7 @@ export function usePhotoAlbumTagEditor({
     if (await replaceTags(editorAlbum, nextTags, `已保存 ${nextTags.length} 个标签。`)) recordRecentTags(addedTags);
     setTagInput("");
     setMergePrompt(null);
-  }, [editorAlbum, getAllTags, isSuggestionLoading, localConfig, photoAlbumPreferencesRef, photoAlbumTagsRef, recordRecentTags, replaceTags, tagInput]);
+  }, [editorAlbum, getAllTags, photoAlbumPreferencesRef, photoAlbumTagsRef, recordRecentTags, replaceTags, tagInput]);
 
   const selectSuggestion = useCallback((tag: string) => {
     const resolvedInput = tagInput.replace(/[^\s,，、;；|]*$/u, tag);
@@ -230,7 +204,6 @@ export function usePhotoAlbumTagEditor({
     closeEditor,
     commonTags: tagViews.commonTags,
     editorAlbum,
-    isSuggestionLoading,
     keepMergeSuggestion: () => resolveMergePrompt("keep"),
     mergePrompt,
     message,

@@ -4,7 +4,6 @@ import { PlayerMediaActionControls } from "./PlayerMediaActionControls";
 import { PlayerOptionControls } from "./PlayerOptionControls";
 import { PlayerPlaybackControls } from "./PlayerPlaybackControls";
 import { PlayerTimelineControls } from "./PlayerTimelineControls";
-import type { TimelineMarker } from "./timelineMarkers";
 import { PlayerViewControls } from "./PlayerViewControls";
 import { SpecialStatsControl } from "./SpecialStatsControl";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
@@ -49,10 +48,8 @@ type PlayerControlBarProps = {
   currentVideoTagsCount: number;
   effectivePlaybackRate: number;
   hasCurrentVideo: boolean;
-  hasSelectedSubtitle: boolean;
   holdPlaybackRate: number;
   holdRateOptions: Array<{ value: number; label: string }>;
-  isAiPanelOpen: boolean;
   isCinemaMode: boolean;
   isCasting: boolean;
   isDeletingCompatibleMedia: boolean;
@@ -93,7 +90,6 @@ type PlayerControlBarProps = {
   onHideTimelinePreview: () => void;
   onKeepControlsVisible: () => void;
   onMarkHighEnergySegment: () => void;
-  onOpenAiPanel: () => void;
   onOpenCommentDialog: () => void;
   onOpenTagDialog: () => void;
   onPlayNext: () => void;
@@ -115,8 +111,6 @@ type PlayerControlBarProps = {
   onToggleStartFromHighEnergy: () => void;
   onUpdateTimelinePreview: (clientX: number, isDragging: boolean) => void;
   onUpdateTimelinePreviewFromTime: (time: number, isDragging: boolean) => void;
-  /** 时间轴工作台：AI 摘要锚点（时间由字幕推断） */
-  aiAnchorMarkers: TimelineMarker[];
   onAdjustHighlightRange: (highlightId: string, range: { start: number; end: number }) => void;
 };
 
@@ -140,10 +134,8 @@ export function PlayerControlBar({
   currentVideoTagsCount,
   effectivePlaybackRate,
   hasCurrentVideo,
-  hasSelectedSubtitle,
   holdPlaybackRate,
   holdRateOptions,
-  isAiPanelOpen,
   isCinemaMode,
   isCasting,
   isDeletingCompatibleMedia,
@@ -183,7 +175,6 @@ export function PlayerControlBar({
   onHideTimelinePreview,
   onKeepControlsVisible,
   onMarkHighEnergySegment,
-  onOpenAiPanel,
   onOpenCommentDialog,
   onOpenTagDialog,
   onPlayNext,
@@ -205,7 +196,6 @@ export function PlayerControlBar({
   onToggleStartFromHighEnergy,
   onUpdateTimelinePreview,
   onUpdateTimelinePreviewFromTime,
-  aiAnchorMarkers,
   onAdjustHighlightRange,
 }: PlayerControlBarProps) {
   const { currentTime, duration, isPlaying } = usePlaybackSnapshot(playbackRuntime);
@@ -260,7 +250,6 @@ export function PlayerControlBar({
         progressPercent={progressPercent}
         timelinePreview={timelinePreview}
         timelineRef={timelineRef}
-        aiAnchorMarkers={aiAnchorMarkers}
         onHideTimelinePreview={onHideTimelinePreview}
         onMarkHighEnergySegment={onMarkHighEnergySegment}
         onEditHighlight={onEditHighlight}
@@ -324,13 +313,10 @@ export function PlayerControlBar({
           <PlayerMediaActionControls
             currentVideoScore={currentVideoScore}
             hasCurrentVideo={hasCurrentVideo}
-            hasSelectedSubtitle={hasSelectedSubtitle}
-            isAiPanelOpen={isAiPanelOpen}
             selectedSubtitleId={selectedSubtitleId}
             subtitleControlOptions={subtitleControlOptions}
             videoTagCount={currentVideoTagsCount}
             onChangeSubtitle={onChangeSubtitle}
-            onOpenAiPanel={onOpenAiPanel}
             onOpenCommentDialog={onOpenCommentDialog}
             onOpenTagDialog={onOpenTagDialog}
           />

@@ -2,7 +2,7 @@
 
 一个运行在浏览器里的本地视频播放器与个人媒体管理应用，基于 React 19 + TypeScript + Vite。选择本地文件夹或拖入文件即可扫描并播放视频，播放进度、收藏、标签、备注等数据保存在项目目录下，**视频文件不会上传到任何远程服务器**。
 
-除了视频播放，项目还扩展了看图（图片媒体库）、演员视图、观看统计、AI 字幕问答、高能片段识别等能力，适合个人本地媒体库的整理与观看。
+除了视频播放，项目还扩展了看图（图片媒体库）、演员视图、观看统计、高能片段识别等能力，适合个人本地媒体库的整理与观看。
 
 ## 功能特性
 
@@ -17,10 +17,8 @@
 
 ### 交互层
 
-- **命令面板（Ctrl / Cmd + K）**：把导航、播放、整理、字幕 / AI、看图、系统设置等 80+ 个入口注册到统一动作总线，支持关键词、拼音全拼与首字母检索、最近使用排序；不可用的命令仍会列出并显示原因，命令本身也带兜底守卫
-- **自然语言命令**：输入一句话交给本地服务代理（DeepSeek）解析成候选命令集合内的一条，可带时间参数（"跳到 12:30"）或文本参数（"搜孤独摇滚"）；模型返回的 id 必须命中候选列表，否则整条丢弃，不展示自由文本解释
-- **时间轴工作台**：在既有 34px 时间轴内新增"AI 摘要锚点"信息带（不改变轨道高度、不额外遮挡画面）；高能与剪辑标记支持拖动两端调整边界、拖动中段整体平移，松手才写库；鼠标悬停显示片段 / 锚点摘要
-- AI 摘要锚点的时间由客户端用字幕文本反推，界面上明确标注"AI 推断"，不冒充模型输出的时间戳
+- **命令面板（Ctrl / Cmd + K）**：把导航、播放、整理、字幕、看图、系统设置等 80+ 个入口注册到统一动作总线，支持关键词、拼音全拼与首字母检索、最近使用排序；不可用的命令仍会列出并显示原因，命令本身也带兜底守卫
+- **时间轴工作台**：高能与剪辑标记支持拖动两端调整边界、拖动中段整体平移，松手才写库；鼠标悬停显示片段摘要
 
 ### 媒体库与首页
 
@@ -32,12 +30,6 @@
 - 排序（文件名 / 演员名称 / 站点评分 / 修改时间 / 大小 / 发行日期 / 播放时长与播放统计）、收藏筛选、播放列表分页
 - 标签系统：手动标签、标签合并与统计、标签探索；影片备注（站点评分只读展示）
 - 兼容性处理：ffprobe 探测编码 / 容器兼容性；对可安全 remux 的文件（如 H.264 + AAC/MP3 的非友好容器）生成兼容 MP4；HEVC、10-bit、DTS/TrueHD 等需转码的格式只提示、不处理
-
-### AI 与在线能力（本地服务代理）
-
-- AI 字幕摘要与字幕问答、无剧透回顾（DeepSeek，流式输出）
-- AI 标签合并建议
-- 命令面板自然语言意图解析（`/api/ai/command/intent`，只在候选命令内选择）
 
 ### 创作与处理
 
@@ -105,7 +97,7 @@ npm run package:exe
 
 1. 打开应用，在首页添加媒体库：选择浏览器文件夹，或为已有媒体库配置本机路径（`localPath`）
 2. 等待扫描完成，从播放列表选择视频播放
-3. 可按需加载字幕、标记高能片段、查看 AI 摘要等
+3. 可按需加载字幕、标记高能片段、查看片段标记等
 4. 看图模式从首页"看图"入口进入，可单独添加图片媒体库
 
 ## 常用命令
@@ -150,13 +142,11 @@ npm run package:exe
 
 ### 环境变量（.env.local）
 
-AI 与联网功能通过本地服务代理调用，密钥只保存在本机环境文件，不会暴露给浏览器。在项目根目录创建 `.env.local`：
+可选配置通过本地服务代理读取本机环境文件，不会暴露给浏览器。在项目根目录创建 `.env.local`：
 
 ```text
-# AI（字幕摘要 / 问答 / 回顾 / 标签建议）
-DEEPSEEK_API_KEY=your_api_key
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-chat
+# 允许额外访问的主机名（逗号分隔），例如局域网访问
+LOCAL_WEB_PLAYER_ALLOWED_HOSTS=192.168.1.20
 ```
 
 > 应用只把"是否已配置"这类状态暴露给浏览器，不会下发 token 或请求头。
@@ -164,10 +154,9 @@ DEEPSEEK_MODEL=deepseek-chat
 ## 数据存储与隐私
 
 - 视频文件只从你选择的文件夹 / 文件播放，**本应用不会上传视频**
-- 播放进度、收藏、标签、备注、偏好、观看活动、缩略图、AI 缓存、兼容 MP4 等保存在项目目录 `.local-web-player-data/`：
+- 播放进度、收藏、标签、备注、偏好、观看活动、缩略图、兼容 MP4 等保存在项目目录 `.local-web-player-data/`：
   - `web-player.sqlite`：进度、收藏、标签、备注、偏好、观看记录等（`node:sqlite`）
   - `thumbnails/`：视频缩略图缓存；`actor-covers/`：手动演员封面；`amane-actor-covers/`：Amane 演员头像缓存
-  - `ai/`：AI 缓存
   - `compatible-media/`：兼容 MP4 产物
 - 不会向所选媒体文件夹写入进度 / 收藏 / 偏好 / 缩略图
 - 最近使用的文件夹句柄存于浏览器 IndexedDB（浏览器不提供可序列化的文件系统句柄格式）
@@ -175,7 +164,7 @@ DEEPSEEK_MODEL=deepseek-chat
 
 ## 本地 API（server/）
 
-本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、元数据刮削任务、AI 摘要 / 问答 / 回顾、缓存状态与清理、缩略图服务等。
+本地服务以 Vite 插件形式实现（`vite.config.ts` 注册 `playerDataApiPlugin`），在 dev / preview 时挂载 `/api/*` 接口，覆盖：媒体库与看图扫描、播放数据读写、媒体探测与兼容 remux、元数据刮削任务、缓存状态与清理、缩略图服务等。
 
 打包后的便携版使用同一份 `playerDataApiPlugin`，由 `server/standaloneServer.mjs` 挂到原生 http server 上；静态页面从 SEA 内嵌资源读取，开发时的 `dist/` 与打包后的资源语义一致。托盘启动器只负责隐藏启动服务端、轮询就绪与转发退出，不复制任何 API 逻辑。
 
@@ -202,13 +191,12 @@ DEEPSEEK_MODEL=deepseek-chat
 |   +-- mediaRoots.mjs            # 媒体库 / 看图扫描、NFO 解析
 |   +-- mediaCompatibility.mjs    # ffprobe 探测、兼容 MP4 remux
 |   +-- videoThumbnailService.mjs # 服务端视频缩略图
-|   +-- deepSeekClient.mjs / aiLibraryService.mjs / aiStreamCache.mjs
 |   +-- metadataScrapeTaskQueue.mjs / cacheStatus.mjs ...
 +-- src/                      # 前端（React 19 + TS）
 |   +-- App.tsx               # 主应用：路由、状态编排、控制器挂载
 |   +-- main.tsx / styles.css / responsive.css
 |   +-- playerTypes.ts / playerStorage.ts / playerUiState.ts / playerConstants.ts
-|   +-- useXxxController.ts   # 各功能控制器 hook（AI、看图等）
+|   +-- useXxxController.ts   # 各功能控制器 hook（看图、标签等）
 |   +-- *Section.tsx / *Dialog.tsx / *Card.tsx   # 各视图与组件
 +-- tests/                    # node --test 单元测试（server 模块 + 前端逻辑）
 +-- docs/                     # 架构、接入与基准文档
@@ -222,14 +210,14 @@ DEEPSEEK_MODEL=deepseek-chat
 npm test
 ```
 
-测试位于 `tests/`，覆盖服务端模块（媒体库扫描、sqlite 存储、AI / 混剪、兼容性等）与前端逻辑（播放器状态、标签、缩略图、看图运行时等）。
+测试位于 `tests/`，覆盖服务端模块（媒体库扫描、sqlite 存储、混剪、兼容性等）与前端逻辑（播放器状态、标签、缩略图、看图运行时等）。
 
 ## 注意事项与已知限制
 
 - 目录选择依赖浏览器对 `showDirectoryPicker` 的支持；浏览器媒体库授权失效时需要重新授权（看图模式支持逐库重新授权）
 - 某些媒体格式可能取决于浏览器内置编解码器；无法直接播放时可用兼容 MP4 生成（仅限可安全 remux 的文件）
 - 大文件夹扫描与缩略图生成可能较慢；扫描结果与缩略图均有缓存
-- `node:sqlite` 需要较新 Node 版本；AI 功能需要配置对应密钥
+- `node:sqlite` 需要较新 Node 版本
 - 托盘启动器与服务端 exe 均未做代码签名，Windows SmartScreen 可能提示“未知发布者”；这是直接用 `node.exe` 注入 SEA blob 的预期表现
 
 ## License

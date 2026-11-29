@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
-import type { AiTagMergeSuggestionResponse, TagMergePrompt } from "./appTypes";
-import { fetchLocalJson as fetchJson } from "./localApiClient";
-import type { LocalConfig } from "./mediaRootScanCache";
+import type { TagMergePrompt } from "./appTypes";
 import { saveTagMergeDecisions } from "./playerStorage";
 import type { ActorProfileStore, PlayerPreferences, TagMergeDecisionStore, VideoItem, VideoTagStore } from "./playerTypes";
 import type { TagDraftSource } from "./useTagDialogDraft";
@@ -27,7 +25,6 @@ type UseVideoTagControllerOptions = {
   isTagInputActor: boolean;
   isTagSuggestionLoading: boolean;
   isKnownActorName: (name: string) => boolean;
-  localConfig: LocalConfig | null;
   onMarkActorTags: (tags: string[], force?: boolean) => void;
   onRemoveDraftTag: (tag: string) => void;
   onReplaceDraftTags: (nextTags: string[], addedTags: string[], addedFrom: TagDraftSource) => void;
@@ -55,7 +52,6 @@ export function useVideoTagController({
   isTagInputActor,
   isTagSuggestionLoading,
   isKnownActorName,
-  localConfig,
   onMarkActorTags,
   onRemoveDraftTag,
   onReplaceDraftTags,
@@ -171,40 +167,10 @@ export function useVideoTagController({
 
     const { addedTags, nextTags, offlineSuggestion, resolvedTags, unmatchedMergeTags } = plan;
 
-    if (!skipPrompt && unmatchedMergeTags.length) {
-      if (offlineSuggestion) {
-        setTagMergePrompt({ pendingTags: resolvedTags, suggestion: offlineSuggestion, markAsActor });
-        setTagMessage("");
-        return;
-      }
-
-      if (localConfig?.ai.configured && allTags.length) {
-        setIsTagSuggestionLoading(true);
-        try {
-          const aiSuggestion = await fetchJson<AiTagMergeSuggestionResponse>("/api/ai/tags/merge-suggestion", {
-            method: "POST",
-            body: JSON.stringify({ newTags: unmatchedMergeTags, existingTags: allTags }),
-          });
-          if (aiSuggestion.newTag && aiSuggestion.existingTag) {
-            setTagMergePrompt({
-              pendingTags: resolvedTags,
-              suggestion: {
-                newTag: aiSuggestion.newTag,
-                existingTag: aiSuggestion.existingTag,
-                reason: "相似标签",
-                score: 0.86,
-              },
-              markAsActor,
-            });
-            setTagMessage(aiSuggestion.reason || "");
-            return;
-          }
-        } catch {
-          setTagMessage("AI 标签合并建议不可用，已使用离线规则。");
-        } finally {
-          setIsTagSuggestionLoading(false);
-        }
-      }
+    if (!skipPrompt && unmatchedMergeTags.length && offlineSuggestion) {
+      setTagMergePrompt({ pendingTags: resolvedTags, suggestion: offlineSuggestion, markAsActor });
+      setTagMessage("");
+      return;
     }
 
     onReplaceDraftTags(nextTags, addedTags, addedFrom);
@@ -217,10 +183,8 @@ export function useVideoTagController({
     currentVideoTags,
     getAllLibraryTags,
     isKnownActorName,
-    localConfig,
     onMarkActorTags,
     onReplaceDraftTags,
-    setIsTagSuggestionLoading,
     setTagInput,
     setTagMergePrompt,
     setTagMessage,

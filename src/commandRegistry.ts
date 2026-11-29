@@ -32,14 +32,6 @@ export type CommandRegistryContext = {
   /** 当前影片解析出的演员名；可能接近解析上限 100 位，展示时由调用方收窄。 */
   currentVideoActorNames: readonly string[];
   isCurrentVideoFavorite: boolean;
-  isAiConfigured: boolean;
-  /**
-   * AI 正在生成（总结/问答/回顾）。
-   * 生成中同一端点不能再入一次（两轮流会往同一个 state 拼答案），但"取消生成"必须可用。
-   */
-  isAiLoading: boolean;
-  /** 取消当前 AI 生成；返回是否真的取消掉了。 */
-  cancelAiGeneration: () => boolean;
   isPrivacyMode: boolean;
   /** 画面是否正在画中画小窗里（定制小窗与浏览器原生小窗都算），用于把"画中画"命令改写成"退出画中画"。 */
   isPictureInPicture: boolean;
@@ -64,7 +56,6 @@ export type CommandRegistryContext = {
   isPlaylistSortReversed: boolean;
   playlistPageSize: number;
   isStartFromHighEnergy: boolean;
-  hasSelectedSubtitle: boolean;
   canDeleteCompatibleMedia: boolean;
   /** 当前影片能否生成兼容 MP4（无损转封装，或将不兼容编码按需转成 H.264/AAC）。 */
   canCreateCompatibleMedia: boolean;
@@ -143,7 +134,6 @@ export type CommandRegistryContext = {
   // —— 播放器 ——
   togglePlay: () => void;
   seekBy: (seconds: number) => void;
-  seekTo: (seconds: number) => void;
   playNextInContext: () => void;
   playPreviousInContext: () => void;
   toggleCurrentFavorite: () => void;
@@ -183,10 +173,6 @@ export type CommandRegistryContext = {
   requestScrapeCurrentVideo?: () => void;
   isMetadataScrapeConfigured?: boolean;
   chooseSubtitleFile: () => void;
-  openAiSubtitlePanel: () => void;
-  loadSubtitleSummary: () => void;
-  askSubtitleQuestion: () => void;
-  loadProgressRecap: () => void;
   markHighEnergySegment: () => void;
   openCompatibleMediaDelete: () => void;
   openCompatibleMediaCreate: () => void;
@@ -212,8 +198,6 @@ export type CommandRegistryContext = {
 };
 
 const needsVideoReason = "先打开一部影片";
-const needsSubtitleReason = "先在播放器里选择一条字幕";
-const needsAiReason = "未配置 DEEPSEEK_API_KEY";
 
 export function createAppCommands(context: CommandRegistryContext): AppCommand[] {
   const {
@@ -223,8 +207,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     currentVideoActorNames,
     isCurrentVideoFavorite,
     isCurrentVideoCompleted,
-    isAiConfigured,
-    isAiLoading,
     isPrivacyMode,
     isPictureInPicture,
     isDocumentPictureInPicture,
@@ -240,7 +222,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     isPlaylistSortReversed,
     playlistPageSize,
     isStartFromHighEnergy,
-    hasSelectedSubtitle,
     canDeleteCompatibleMedia,
     canCreateCompatibleMedia,
     compatibleMediaDisabledReason,
@@ -268,18 +249,16 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
       : currentVideoTitleCopy.hasAvid
         ? "标题去掉番号后没有剩余文字"
         : "文件名里没有识别到番号");
-  /** AI 生成进行中：同一端点不能重入，但取消入口必须可用。 */
-  const aiBusyReason = "AI 正在生成，请先等待或取消当前生成";
   const photoViewerDisabled = activeView === "photoViewer" && hasSelectedPhotoAlbum ? undefined : "先打开一本图集";
 
   const add = (command: AppCommand) => {
-    // 统一兜底：不可用的命令即使被程序化调用（AI 意图、快捷键扩展等）也不会真正执行
+    // 统一兜底：不可用的命令即使被程序化调用（快捷键扩展等）也不会真正执行
     const { disabledReason, run } = command;
     commands.push({
       ...command,
-      run: (payload) => {
+      run: () => {
         if (disabledReason) return undefined;
-        return run(payload);
+        return run();
       },
     });
   };
@@ -385,16 +364,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "player.togglePlay", title: "播放 / 暂停", group: "播放", keywords: ["play", "pause", "bofang"], disabledReason: videoDisabled, hint: videoHint, run: () => context.togglePlay() });
   add({ id: "player.seekBackward", title: "快退一步", group: "播放", keywords: ["back", "kuaitui"], disabledReason: videoDisabled, run: () => context.seekBy(-seekStep) });
   add({ id: "player.seekForward", title: "快进一步", group: "播放", keywords: ["forward", "kuaijin"], disabledReason: videoDisabled, run: () => context.seekBy(seekStep) });
-  add({
-    id: "player.seekTo",
-    title: "跳转到指定时间",
-    group: "播放",
-    keywords: ["seek to", "jump", "tiaozhuan"],
-    input: "seconds",
-    hint: "可以说「跳到 12:30」",
-    disabledReason: videoDisabled,
-    run: (payload) => context.seekTo(Math.max(0, payload?.seconds ?? 0)),
-  });
   add({ id: "player.next", title: "下一集", group: "播放", keywords: ["next", "xiayiji"], disabledReason: videoDisabled, run: () => context.playNextInContext() });
   add({ id: "player.previous", title: "上一集", group: "播放", keywords: ["previous", "shangyiji"], disabledReason: videoDisabled, run: () => context.playPreviousInContext() });
   rates.forEach((rate) => {
@@ -509,10 +478,9 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: "搜索影片",
     group: "整理",
     keywords: ["search", "sousuo", "chazhao", "查找", "影片搜索"],
-    input: "text",
-    hint: "可以说「搜索无职转生」",
-    // 没有 text 时也走同一条：把焦点交回搜索框（并打开历史面板），而不是什么都不发生。
-    run: (payload) => context.startVideoSearch(payload?.text ?? ""),
+    hint: "回到首页搜索框，并打开搜索历史",
+    // 把焦点交回搜索框（并打开历史面板），而不是什么都不发生。
+    run: () => context.startVideoSearch(""),
   });
   add({
     id: "library.search.clearHistory",
@@ -677,56 +645,8 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => context.retryFailedThumbnails(),
   });
 
-  // —— 字幕与 AI ——
-  add({ id: "player.subtitle.file", title: "手动选择字幕文件", group: "字幕与 AI", keywords: ["subtitle", "zimu"], disabledReason: videoDisabled, run: () => context.chooseSubtitleFile() });
-  add({
-    id: "player.ai.panel",
-    title: "打开 AI 字幕面板",
-    group: "字幕与 AI",
-    keywords: ["ai", "zimu"],
-    disabledReason: videoDisabled ?? (hasSelectedSubtitle ? undefined : needsSubtitleReason) ?? (isAiConfigured ? undefined : needsAiReason),
-    run: () => context.openAiSubtitlePanel(),
-  });
-  add({
-    id: "player.ai.summary",
-    title: "生成字幕总结",
-    group: "字幕与 AI",
-    keywords: ["summary", "zongjie", "ai"],
-    // 已经在生成时不能再起一轮：两轮流一起追加 delta 会拼出前后不接的答案（审计文档 T-2）。
-    disabledReason: (isAiLoading ? aiBusyReason : undefined)
-      ?? (hasSelectedSubtitle ? undefined : needsSubtitleReason)
-      ?? (isAiConfigured ? undefined : needsAiReason),
-    run: () => context.loadSubtitleSummary(),
-  });
-  add({
-    id: "player.ai.ask",
-    title: "基于字幕提问",
-    group: "字幕与 AI",
-    keywords: ["ask", "question", "tiwen", "ai"],
-    disabledReason: (isAiLoading ? aiBusyReason : undefined)
-      ?? (hasSelectedSubtitle ? undefined : needsSubtitleReason)
-      ?? (isAiConfigured ? undefined : needsAiReason),
-    run: () => context.askSubtitleQuestion(),
-  });
-  add({
-    id: "player.ai.recap",
-    title: "无剧透回顾",
-    group: "字幕与 AI",
-    keywords: ["recap", "huigu", "ai"],
-    disabledReason: (isAiLoading ? aiBusyReason : undefined)
-      ?? (hasSelectedSubtitle ? undefined : needsSubtitleReason)
-      ?? (isAiConfigured ? undefined : needsAiReason),
-    run: () => context.loadProgressRecap(),
-  });
-  add({
-    id: "player.ai.cancel",
-    title: "取消 AI 生成",
-    group: "字幕与 AI",
-    keywords: ["cancel", "quxiao", "ai", "tingzhi"],
-    // 长任务必须有退出通道，而且要同时能被命令面板/AI 意图触达（AGENTS「长任务与状态自检」）。
-    disabledReason: isAiLoading ? undefined : "当前没有正在生成的 AI 结果",
-    run: () => { context.cancelAiGeneration(); },
-  });
+  // —— 字幕 ——
+  add({ id: "player.subtitle.file", title: "手动选择字幕文件", group: "字幕", keywords: ["subtitle", "zimu"], disabledReason: videoDisabled, run: () => context.chooseSubtitleFile() });
 
   // —— 系统 ——
   add({ id: "system.shortcuts", title: "快捷键设置", group: "系统", keywords: ["shortcut", "kuaijiejian", "keymap"], run: () => context.openShortcutDialog() });

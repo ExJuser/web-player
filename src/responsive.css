@@ -19,11 +19,8 @@ button,
   touch-action: manipulation;
 }
 
-.control-primary-playback,
-.control-secondary-strip,
-.control-primary-view {
-  display: contents;
-}
+/* 底栏三个分区现在是真实容器（胶囊），不再用 display:contents 打散成
+   .control-row 的直接 flex 子项——分区本身就是布局单位，窄屏断点也按分区重排。 */
 
 /* The home rail changes the card width independently from the viewport. */
 .app-shell.home-view .home-primary-column {
@@ -279,8 +276,9 @@ button,
   }
 
   .control-bar {
+    --bar-size: 42px;
     min-height: 0;
-    gap: 8px;
+    gap: 4px;
     padding: 8px 8px max(10px, env(safe-area-inset-bottom));
   }
 
@@ -334,38 +332,41 @@ button,
 
   .control-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(96px, 42%);
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
     align-items: start;
   }
 
-  .control-primary-playback,
-  .control-primary-view,
-  .control-secondary-strip {
+  /* 窄屏两行：上行「播放 + 画面」，下行「影片信息 + 播放数据」。
+     三个胶囊分区保留，只把高度换成 --bar-size 派生的尺寸（触控 44px 起）。 */
+  .control-row > .control-primary-playback,
+  .control-row > .control-secondary-strip,
+  .control-row > .control-primary-view {
     display: flex;
     align-items: center;
     min-width: 0;
-    gap: 6px;
+    height: calc(var(--bar-size) + 8px);
+    gap: 2px;
+    padding: 0 3px;
+    border-radius: 13px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
   }
 
   .control-primary-playback {
     grid-column: 1;
     grid-row: 1;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
   }
 
   .control-primary-view {
     grid-column: 2;
     grid-row: 1;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
   }
 
   .control-primary-playback::-webkit-scrollbar,
-  .control-primary-view::-webkit-scrollbar {
+  .control-primary-view::-webkit-scrollbar,
+  .control-secondary-strip::-webkit-scrollbar {
     display: none;
   }
 
@@ -378,11 +379,9 @@ button,
   }
 
   .control-secondary-strip {
-    grid-column: 1 / -1;
+    grid-column: 1;
     grid-row: 2;
-    flex-wrap: wrap;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    flex-wrap: nowrap;
   }
 
   .control-spacer {
@@ -390,39 +389,41 @@ button,
   }
 
   .control-row > .special-stats-control {
-    grid-column: 1 / -1;
-    width: 100%;
+    grid-column: 2;
+    grid-row: 2;
+    width: auto;
+    height: calc(var(--bar-size) + 8px);
+    padding: 0 3px;
   }
 
   .control-row > .special-stats-control > .icon-button {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
+    width: var(--bar-size);
+    min-width: var(--bar-size);
+    height: var(--bar-size);
   }
 
   .control-row > .special-stats-control .special-stats-card {
-    min-height: 44px;
-    max-height: 44px;
+    width: auto;
+    min-height: var(--bar-size);
+    max-height: var(--bar-size);
+    padding: 0 4px;
   }
 
-  .control-primary-playback > .icon-button,
-  .control-primary-view > .icon-button,
-  .control-secondary-strip > .icon-button,
-  .control-secondary-strip > .player-options-menu > .icon-button {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
+  .control-bar .icon-button.play-toggle {
+    width: calc(var(--bar-size) + 2px);
+    height: calc(var(--bar-size) + 2px);
+    min-width: calc(var(--bar-size) + 2px);
   }
 
   .volume-control {
-    width: 44px;
-    min-width: 44px;
+    width: auto;
+    min-width: 0;
     gap: 0;
   }
 
   .volume-toggle {
-    width: 44px;
-    height: 44px;
+    width: var(--bar-size);
+    height: var(--bar-size);
   }
 
   .volume-control input {
@@ -436,18 +437,19 @@ button,
   }
 
   .control-select-trigger {
-    min-height: 44px;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .subtitle-control .control-select {
-    width: min(126px, 36vw);
+    width: auto;
+    min-width: 104px;
+    max-width: min(132px, 40vw);
   }
 
-  .player-tool-menu > summary,
   .player-rating-action,
+  .player-tool-menu > summary,
   .timeline-highlight-action {
-    min-height: 44px;
+    min-height: var(--bar-size);
   }
 
   .player-tool-menu-popover {

@@ -1,10 +1,8 @@
-import { CornerDownLeft, Loader2, Search, Sparkles, X } from "lucide-react";
+import { CornerDownLeft, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
-import { formatCommandSeconds } from "./aiCommandClient";
 import { ModalDialog } from "./ModalDialog";
-import type { CommandIntent } from "./commandTypes";
 import type { CommandPaletteRow } from "./useCommandPaletteController";
 
 type CommandPaletteProps = {
@@ -12,38 +10,24 @@ type CommandPaletteProps = {
   rows: CommandPaletteRow[];
   query: string;
   activeIndex: number;
-  intent: CommandIntent | null;
-  isIntentPending: boolean;
   message: string;
-  isAiConfigured: boolean;
   onQueryChange: (value: string) => void;
   onActiveIndexChange: (index: number) => void;
   onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   onRunIndex: (index: number) => void;
-  onResolveIntent: () => void;
   onClose: () => void;
 };
-
-function describeIntentPayload(intent: CommandIntent) {
-  if (typeof intent.seconds === "number") return `跳到 ${formatCommandSeconds(intent.seconds)}`;
-  if (intent.text) return `参数「${intent.text}」`;
-  return "";
-}
 
 export function CommandPalette({
   isOpen,
   rows,
   query,
   activeIndex,
-  intent,
-  isIntentPending,
   message,
-  isAiConfigured,
   onQueryChange,
   onActiveIndexChange,
   onKeyDown,
   onRunIndex,
-  onResolveIntent,
   onClose,
 }: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -59,7 +43,6 @@ export function CommandPalette({
   }, [activeIndex, isOpen, rows.length]);
 
   const optionId = (index: number) => `command-palette-option-${index}`;
-  const payloadLabel = intent ? describeIntentPayload(intent) : "";
 
   return (
     <ModalDialog
@@ -76,7 +59,7 @@ export function CommandPalette({
         命令面板
       </h2>
       <p id="command-palette-description" className="command-palette-description">
-        搜索命令、用拼音首字母跳转，或直接用一句话描述你想做的事。
+        搜索命令，或用拼音首字母快速跳转。
       </p>
 
       <div className="command-palette-search">
@@ -86,7 +69,7 @@ export function CommandPalette({
           className="command-palette-input"
           type="text"
           value={query}
-          placeholder="例如：高能 / gn / 跳到 12:30"
+          placeholder="例如：高能 / gn / 字幕"
           aria-label="搜索命令"
           aria-controls="command-palette-list"
           aria-activedescendant={rows.length ? optionId(activeIndex) : undefined}
@@ -100,49 +83,10 @@ export function CommandPalette({
         </button>
       </div>
 
-      {intent ? (
-        <div className="command-palette-intent">
-          <span className="command-palette-intent-badge">
-            <Sparkles size={14} aria-hidden="true" />
-            AI 意图
-          </span>
-          {intent.reason ? <span className="command-palette-intent-reason">{intent.reason}</span> : null}
-          {payloadLabel ? <span className="command-palette-intent-payload">{payloadLabel}</span> : null}
-          <span className="command-palette-intent-hint">回车执行 · Backspace 重新输入</span>
-        </div>
-      ) : null}
-
       <div className="command-palette-list" id="command-palette-list" role="listbox" aria-label="命令结果" ref={listRef}>
         {rows.length ? (
           rows.map((row, index) => {
             const isActive = index === activeIndex;
-            if (row.kind === "ai") {
-              return (
-                <button
-                  key="command-palette-ai"
-                  id={optionId(index)}
-                  data-command-index={index}
-                  className={`command-palette-item is-ai ${isActive ? "is-active" : ""}`}
-                  type="button"
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={isActive}
-                  onMouseEnter={() => onActiveIndexChange(index)}
-                  onClick={onResolveIntent}
-                >
-                  {isIntentPending ? (
-                    <Loader2 className="command-palette-spinner" size={16} aria-hidden="true" />
-                  ) : (
-                    <Sparkles size={16} aria-hidden="true" />
-                  )}
-                  <span className="command-palette-item-title">
-                    {isIntentPending ? "AI 正在理解…" : `让 AI 理解「${query.trim()}」`}
-                  </span>
-                  <span className="command-palette-item-meta">自然语言</span>
-                </button>
-              );
-            }
-
             const { command } = row;
             const isDisabled = Boolean(command.disabledReason);
             return (
@@ -169,9 +113,7 @@ export function CommandPalette({
             );
           })
         ) : (
-          <p className="command-palette-empty">
-            {isIntentPending ? "AI 正在理解…" : "没有匹配的命令，试试更短的关键词或拼音首字母。"}
-          </p>
+          <p className="command-palette-empty">没有匹配的命令，试试更短的关键词或拼音首字母。</p>
         )}
       </div>
 
@@ -185,9 +127,7 @@ export function CommandPalette({
           执行
           <kbd>Esc</kbd> 关闭
         </span>
-        <span className="command-palette-status">
-          {message || (isAiConfigured ? "支持自然语言，例如「跳到 12:30」" : "未配置 DEEPSEEK_API_KEY，自然语言命令不可用")}
-        </span>
+        <span className="command-palette-status">{message || "拼音首字母也能搜，例如「gn」"}</span>
       </div>
     </ModalDialog>
   );

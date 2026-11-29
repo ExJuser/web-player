@@ -1,11 +1,9 @@
 import { Pencil, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ChangeEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 
-import { TimelineWorkbenchBands } from "./TimelineWorkbenchBands";
 import { clamp } from "./playerInteractionUtils";
 import { createPlaybackHistoryGradient, createPlaybackHistoryWaveform, getPlaybackHistoryAtTime } from "./playbackHistory";
 import type { PlaybackHistory, VideoHighlightSegment } from "./playerTypes";
-import type { TimelineMarker } from "./timelineMarkers";
 import { useTimelineMarkerDrag } from "./useTimelineMarkerDrag";
 
 type TimelinePreviewState = {
@@ -31,8 +29,6 @@ type PlayerTimelineControlsProps = {
   progressPercent: number;
   timelinePreview: TimelinePreviewState;
   timelineRef: Ref<HTMLInputElement>;
-  /** 工作台：AI 摘要锚点（时间由字幕推断） */
-  aiAnchorMarkers: TimelineMarker[];
   onHideTimelinePreview: () => void;
   onMarkHighEnergySegment: () => void;
   onEditHighlight: (highlight: VideoHighlightSegment) => void;
@@ -60,7 +56,6 @@ export function PlayerTimelineControls({
   progressPercent,
   timelinePreview,
   timelineRef,
-  aiAnchorMarkers,
   onHideTimelinePreview,
   onMarkHighEnergySegment,
   onEditHighlight,
@@ -264,12 +259,6 @@ export function PlayerTimelineControls({
             </div>
           </div>
         ) : null}
-        <TimelineWorkbenchBands
-          duration={duration}
-          formatTime={formatTime}
-          aiAnchors={aiAnchorMarkers}
-          onSeek={onSeek}
-        />
         {historyWaveform ? (
           <span
             className="timeline-history-wave"

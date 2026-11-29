@@ -7,13 +7,10 @@ import { formatVideoScore } from "./videoScore";
 type PlayerMediaActionControlsProps = {
   currentVideoScore: number | null | undefined;
   hasCurrentVideo: boolean;
-  hasSelectedSubtitle: boolean;
-  isAiPanelOpen: boolean;
   selectedSubtitleId: string;
   subtitleControlOptions: Array<{ value: string; label: string }>;
   videoTagCount: number;
   onChangeSubtitle: (subtitleId: string) => void;
-  onOpenAiPanel: () => void;
   onOpenCommentDialog: () => void;
   onOpenTagDialog: () => void;
 };
@@ -21,13 +18,10 @@ type PlayerMediaActionControlsProps = {
 export function PlayerMediaActionControls({
   currentVideoScore,
   hasCurrentVideo,
-  hasSelectedSubtitle,
-  isAiPanelOpen,
   selectedSubtitleId,
   subtitleControlOptions,
   videoTagCount,
   onChangeSubtitle,
-  onOpenAiPanel,
   onOpenCommentDialog,
   onOpenTagDialog,
 }: PlayerMediaActionControlsProps) {
@@ -50,17 +44,6 @@ export function PlayerMediaActionControls({
         disabled={!hasCurrentVideo}
       />
 
-      {/* AI 与影片工具、评分曾经按媒体模式二选一渲染；模式移除后统一展示，
-          否则「AI 字幕问答 / 无剧透回顾」会失去播放器里唯一的入口。 */}
-      <button
-        className={`icon-button ${isAiPanelOpen ? "active" : ""}`}
-        type="button"
-        onClick={onOpenAiPanel}
-        disabled={!hasSelectedSubtitle}
-        title={hasSelectedSubtitle ? "字幕总结和问答" : "请先选择字幕"}
-      >
-        AI
-      </button>
       {/* 评分只读展示（Amane 刮削写入的站点评分）；点这个按钮打开的是备注弹窗。 */}
       <button
         className={`player-rating-action ${hasRating ? "active" : ""}`}
@@ -72,7 +55,14 @@ export function PlayerMediaActionControls({
         {hasRating
           ? <Star size={16} fill="currentColor" aria-hidden="true" />
           : <MessageSquare size={16} aria-hidden="true" />}
-        <span>{hasRating ? `站点评分 ${formatVideoScore(currentVideoScore)}` : "备注"}</span>
+        {hasRating ? (
+          <>
+            <span className="rating-caption">站点评分</span>
+            <span className="rating-value">{formatVideoScore(currentVideoScore)}</span>
+          </>
+        ) : (
+          <span>备注</span>
+        )}
       </button>
       <details className="player-tool-menu" data-dismiss-on-outside ref={toolMenuRef}>
         <summary aria-label="打开影片工具">

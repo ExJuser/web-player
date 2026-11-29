@@ -23,7 +23,7 @@ flowchart LR
     DB["SQLite\n进度与元数据"]
     MEDIA["Windows 媒体目录"]
     FFMPEG["FFmpeg / FFprobe"]
-    REMOTE["DeepSeek / Bangumi / 弹幕源"]
+    REMOTE["Bangumi / 弹幕源"]
 
     IOS -->|"JSON、NDJSON、HTTP Range、HLS"| API
     API --> DB
@@ -48,7 +48,7 @@ flowchart LR
 - 读取和写入 SQLite。
 - 提供媒体、缩略图、字幕和封面资源。
 - 使用 FFmpeg/FFprobe 检测兼容性、提取字幕、remux 或转码。
-- 代理 DeepSeek、Bangumi、Bilibili、Bahamut 等外部服务。
+- 代理 Bangumi、Bilibili、Bahamut 等外部服务。
 - 对 iOS 不兼容的媒体提供兼容 MP4 或 HLS 播放出口。
 
 ### 2.3 明确不做
@@ -58,7 +58,7 @@ flowchart LR
 - 离线下载和离线播放。
 - SwiftData/Core Data 媒体数据库。
 - 把 React 页面嵌入 WKWebView。
-- 在 iOS 中保存 DeepSeek 或 Bangumi 密钥。
+- 在 iOS 中保存 Bangumi 密钥。
 - 在第一版迁移看图、视频编辑、LADA 修复和高能集锦生成。
 
 ## 3. 技术选型
@@ -216,7 +216,6 @@ LocalWebPlayerIOS/
 | 评论 | `PUT/DELETE /api/player-data/comments/{videoId}` | 8 |
 | 弹幕获取 | `POST /api/danmaku/fetch` | 8 |
 | 弹幕内容 | `POST /api/danmaku/source` | 8 |
-| AI 字幕能力 | `/api/ai/subtitles/*` | 8 |
 
 接口错误统一解码服务端的 `{ "error": "..." }`。非 2xx 响应不得直接显示系统英文错误，需映射为连接失败、资源不存在、格式不兼容、服务器处理中等用户可理解状态。
 
@@ -550,7 +549,7 @@ MVP 里程碑：完成阶段 3 后，项目已经具备“浏览—播放—同�
 - [ ] 电话或其他音频中断结束后状态合理，不自动双重播放。
 - [ ] AirPlay 目标可用时系统路由按钮正常工作。
 
-### 阶段 8：弹幕、标签与 AI 等扩展功能
+### 阶段 8：弹幕、标签等扩展功能
 
 目标：按使用频率逐个迁移 Web 端高价值功能。
 
@@ -559,8 +558,7 @@ MVP 里程碑：完成阶段 3 后，项目已经具备“浏览—播放—同�
 1. 收藏、标签、评分、评论编辑。
 2. 弹幕源选择和弹幕渲染。
 3. 演员信息和标签筛选。
-4. 无剧透回顾、字幕摘要和问答。
-5. 观看统计和活动日历。
+4. 观看统计和活动日历。
 
 验收：
 
@@ -568,8 +566,6 @@ MVP 里程碑：完成阶段 3 后，项目已经具备“浏览—播放—同�
 - [ ] iOS 和 Web 对同一视频的收藏、标签、评分和评论最终一致。
 - [ ] 弹幕密集样本下控制条仍可响应，字幕不被弹幕遮挡。
 - [ ] seek 后旧弹幕立即清理，新时间点弹幕重新调度。
-- [ ] AI 流式内容可逐段显示、取消并正确呈现服务端错误。
-- [ ] DeepSeek 密钥始终只存在 Windows 环境。
 - [ ] 无有效 `matchIds` 时不展示模型对任意候选的自由解释。
 
 ### 阶段 9：稳定性与日常使用验收
@@ -659,7 +655,7 @@ iOS 客户端提交：
 是否允许进入下一阶段：是 / 否
 ```
 
-未通过的阶段出口条件必须先解决或明确降级，不要在播放器基础链路不稳定时继续堆叠弹幕、AI 和复杂首页功能。
+未通过的阶段出口条件必须先解决或明确降级，不要在播放器基础链路不稳定时继续堆叠弹幕和复杂首页功能。
 
 ## 14. 实施原则总结
 

@@ -86,41 +86,6 @@
   color: var(--color-text-primary);
 }
 
-.command-palette-intent {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid color-mix(in srgb, var(--color-state-success) 45%, transparent);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--color-state-success) 12%, transparent);
-  font-size: 12px;
-}
-
-.command-palette-intent-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--color-state-success);
-  font-weight: 700;
-}
-
-.command-palette-intent-reason {
-  color: var(--color-text-secondary);
-}
-
-.command-palette-intent-payload {
-  color: var(--color-text-primary);
-  font-family: var(--font-data);
-}
-
-.command-palette-intent-hint {
-  margin-left: auto;
-  color: var(--color-text-muted);
-}
-
 .command-palette-list {
   display: flex;
   flex-direction: column;
@@ -166,12 +131,6 @@
   font-size: 13.5px;
   text-align: left;
   cursor: pointer;
-}
-
-.command-palette-item.is-ai {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  background: color-mix(in srgb, var(--color-action-primary) 12%, transparent);
-  color: var(--color-text-primary);
 }
 
 .command-palette-item:hover:not(.is-disabled),
@@ -257,17 +216,6 @@
   white-space: nowrap;
 }
 
-.command-palette-spinner {
-  animation: command-palette-spin 900ms linear infinite;
-  color: var(--color-action-primary);
-}
-
-@keyframes command-palette-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (max-width: 560px) {
   .command-palette {
     padding: var(--space-4) var(--space-4) var(--space-3);
@@ -275,11 +223,5 @@
 
   .command-palette-item-meta {
     max-width: 112px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .command-palette-spinner {
-    animation: none;
   }
 }

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const paletteStyles = await readFile(new URL("../src/styles/features/command-palette.css", import.meta.url), "utf8");
-const workbenchStyles = await readFile(new URL("../src/styles/features/timeline-workbench.css", import.meta.url), "utf8");
+const workbenchStyles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
 const styleEntry = await readFile(new URL("../src/styles/index.css", import.meta.url), "utf8");
 
 function requireRuleBody(match, selector) {
@@ -13,7 +13,6 @@ function requireRuleBody(match, selector) {
 
 test("new interaction surfaces are registered in the style entry", () => {
   assert.match(styleEntry, /@import "\.\/features\/command-palette\.css";/);
-  assert.match(styleEntry, /@import "\.\/features\/timeline-workbench\.css";/);
 });
 
 test("command palette is a top-anchored, bounded overlay", () => {
@@ -57,11 +56,6 @@ test("command palette uses theme tokens so both light and dark themes are covere
   assert.match(paletteStyles, /var\(--color-focus-ring\)/);
 });
 
-test("the palette loading spinner respects reduced motion", () => {
-  assert.match(paletteStyles, /\.command-palette-spinner\s*\{[^}]*animation:\s*command-palette-spin/s);
-  assert.match(paletteStyles, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.command-palette-spinner\s*\{[^}]*animation:\s*none;/s);
-});
-
 test("command palette meta column is bounded by definite units, not percentages", () => {
   // 该列是 auto 轨道：百分比 max-width 会与轨道尺寸形成循环，
   // Chrome 内在尺寸计算时按极小值处理，整列会塌成两三个字符（曾出现的实际 UI 异常）。
@@ -77,27 +71,9 @@ test("command palette meta column is bounded by definite units, not percentages"
   assert.match(title?.groups?.body ?? "", /min-width:\s*0;/);
 });
 
-test("workbench bands stay inside the existing track height", () => {
-  const aiBand = workbenchStyles.match(/\.timeline-ai-anchors\s*\{(?<body>[^}]+)\}/);
-  assert.ok(aiBand?.groups?.body, "缺少样式规则：.timeline-ai-anchors");
-  assert.match(aiBand?.groups?.body ?? "", /inset:\s*9px 0 auto;/);
-  assert.match(aiBand?.groups?.body ?? "", /height:\s*5px;/);
-});
-
-test("marker drag states and the tooltip are explicit", () => {
+test("marker drag states are explicit", () => {
   assert.match(workbenchStyles, /\.timeline-highlights button\.is-dragging::before\s*\{/);
   assert.doesNotMatch(workbenchStyles, /timeline-edit/);
   assert.match(workbenchStyles, /\.timeline-highlights button\s*\{[^}]*touch-action:\s*none;/s);
-
-  const tip = workbenchStyles.match(/\.timeline-workbench-tip\s*\{(?<body>[^}]+)\}/);
-  assert.ok(tip?.groups?.body, "缺少样式规则：.timeline-workbench-tip");
-  assert.match(tip?.groups?.body ?? "", /left:\s*clamp\(96px, var\(--workbench-tip-left\), calc\(100% - 96px\)\);/);
-  assert.match(tip?.groups?.body ?? "", /pointer-events:\s*none;/);
-});
-
-test("workbench bands keep the marker layers clickable", () => {
-  assert.match(workbenchStyles, /\.timeline-ai-anchor\s*\{[^}]*pointer-events:\s*auto;/s);
-  const bands = workbenchStyles.match(/\.timeline-ai-anchors\s*\{(?<body>[^}]+)\}/);
-  assert.ok(bands?.groups?.body, "缺少样式规则：.timeline-ai-anchors");
-  assert.match(bands?.groups?.body ?? "", /pointer-events:\s*none;/);
+  assert.match(workbenchStyles, /\.timeline-highlights button\.is-dragging\s*\{[^}]*cursor:\s*grabbing;/s);
 });

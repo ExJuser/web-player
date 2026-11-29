@@ -34,7 +34,7 @@ const usage = `Local Web Player 便携版服务端
 
 配置文件: <root>/config/app.json
 数据目录: <root>/.local-web-player-data
-环境变量: <root>/.env.local（例如 DEEPSEEK_API_KEY）
+环境变量: <root>/.env.local（例如 LOCAL_WEB_PLAYER_ALLOWED_HOSTS）
 `;
 
 export function parseStandaloneArgs(argv) {

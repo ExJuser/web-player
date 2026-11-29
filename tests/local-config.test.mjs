@@ -23,10 +23,6 @@ test("public local config exposes safe media roots and service status", () => {
       },
     },
     { ffmpeg: true, ffprobe: false },
-    {
-      DEEPSEEK_API_KEY: "secret",
-      DEEPSEEK_MODEL: "deepseek-reasoner",
-    },
   );
 
   assert.deepEqual(result, {
@@ -50,12 +46,5 @@ test("public local config exposes safe media roots and service status", () => {
     ],
     casting: { enabled: true, gatewayPort: 3002 },
     ffmpeg: { ffmpeg: true, ffprobe: false },
-    ai: { configured: true, model: "deepseek-reasoner" },
   });
-});
-
-test("public local config reports unconfigured optional services", () => {
-  const result = createPublicLocalConfig(defaultAppConfig, {}, {});
-
-  assert.deepEqual(result.ai, { configured: false, model: "deepseek-chat" });
 });

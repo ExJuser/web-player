@@ -420,16 +420,6 @@ test("GET local config reflects external edits through the mtime cache", async (
   assert.equal(second.payload.mediaRoots[0].id, "root-1");
 });
 
-test("AI command intent endpoint degrades to an empty intent without an API key", async () => {
-  const { status, payload } = await requestJson(fixture.middleware, {
-    method: "POST",
-    url: "/api/ai/command/intent",
-    body: { query: "跳到 12 分钟", commands: [{ id: "player.seekTo", title: "跳转到指定时间", input: "seconds" }] },
-  });
-  assert.equal(status, 200);
-  assert.deepEqual(payload, { commandId: null, reason: "" });
-});
-
 test("missing thumbnail file returns 404", async () => {
   const { status } = await requestJson(fixture.middleware, { url: "/api/player-data/thumbnails/root.1.zzzzzz" });
   assert.equal(status, 404);

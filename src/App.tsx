@@ -20,8 +20,6 @@ import { fetchLocalJson as fetchJson } from "./localApiClient";
 import { CommandPalette } from "./CommandPalette";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import { createAppCommands, type CommandRegistryContext } from "./commandRegistry";
-import type { CommandIntentContext } from "./commandTypes";
-import { createAiAnchorMarkers, createAiSummaryAnchors, createSubtitleTokenIndex } from "./timelineAiAnchors";
 import { resolveTopBarFallbackText } from "./topBarFallbackText";
 import { useCommandPaletteController } from "./useCommandPaletteController";
 import { CastControl } from "./casting/CastControl";
@@ -40,7 +38,6 @@ import {
   type PhotoViewerReturnTarget,
 } from "./appRoute";
 import { ROCKET_LAUNCH_EFFECT_DURATION_MS } from "./rocketLaunchParticles";
-import { useAiSubtitleController } from "./useAiSubtitleController";
 import { useAutoNextController } from "./useAutoNextController";
 import { useCacheStatusDialog } from "./useCacheStatusDialog";
 import { useCompatibleMediaController } from "./useCompatibleMediaController";
@@ -296,8 +293,7 @@ import {
   ensureDirectoryReadPermission,
   resolveBrowserVideoParentDirectory,
 } from "./browserMediaScan";
-import { createSubtitleUrl, readSubtitleText } from "./subtitleMedia";
-import { parseSubtitleCues, type SubtitleCue } from "./subtitleUtils";
+import { createSubtitleUrl } from "./subtitleMedia";
 import {
   alignCachedMediaRootScanWithConfig,
   createCachedMediaRootScan,
@@ -404,7 +400,6 @@ import { createUploadedActorCoverBlob } from "./actorCoverImage";
 import { ActorCopyDialog } from "./ActorCopyDialog";
 import { joinActorNamesForCopy, normalizeActorCopyNames, type ActorCopyMode } from "./actorCopyCore.mjs";
 import { readActorCopyHideMaleActors, writeActorCopyHideMaleActors } from "./actorCopyPreferences";
-import { AiSubtitleDialog, type AiSubtitleTab } from "./AiSubtitleDialog";
 import { AvidCheckDialog } from "./AvidCheckDialog";
 import { useAvidCheckController } from "./useAvidCheckController";
 import { createAvidLibraryIndex } from "./avidCheckCore.mjs";
@@ -744,14 +739,6 @@ export default function App() {
   // mpeg4 这类"内核没有解码器"的文件就落在这里：error 为 null、音频照放、画面全黑，
   // 只有把元素的实际状态记下来才判得出来（口径见 `isVideoTrackUndecoded`）。
   const [videoElementPicture, setVideoElementPicture] = useState<{ videoId: string; videoWidth: number; readyState: number } | null>(null);
-  const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
-  const [aiTab, setAiTab] = useState<AiSubtitleTab>("summary");
-  const [subtitleSummary, setSubtitleSummary] = useState("");
-  const [subtitleQuestion, setSubtitleQuestion] = useState("");
-  const [subtitleAnswer, setSubtitleAnswer] = useState("");
-  const [subtitleRecap, setSubtitleRecap] = useState("");
-  const [aiMessage, setAiMessage] = useState("");
-  const [isAiLoading, setIsAiLoading] = useState(false);
   const [specialInsightTab, setSpecialInsightTab] = useState<SpecialInsightTab>("played");
   const [isTagExplorerOpen, setIsTagExplorerOpen] = useState(false);
   const [tagPlaylistSelection, setTagPlaylistSelection] = useState<TagExplorerSelection | null>(null);
@@ -1920,7 +1907,6 @@ export default function App() {
     isTagInputActor,
     isTagSuggestionLoading,
     isKnownActorName,
-    localConfig,
     onMarkActorTags: addTagEditorActorTags,
     onRemoveDraftTag: tagDialogDraft.removeTag,
     onReplaceDraftTags: tagDialogDraft.replaceUserTags,
@@ -2859,7 +2845,6 @@ export default function App() {
     closeEditor: closePhotoAlbumTagEditor,
     commonTags: commonPhotoAlbumTags,
     editorAlbum: photoAlbumTagEditorAlbum,
-    isSuggestionLoading: isPhotoAlbumTagSuggestionLoading,
     keepMergeSuggestion: keepPhotoAlbumTagMergeSuggestion,
     mergePrompt: photoAlbumTagMergePrompt,
     message: photoAlbumTagMessage,
@@ -2873,7 +2858,6 @@ export default function App() {
     tagInput: photoAlbumTagInput,
     tagInputSuggestions: photoAlbumTagInputSuggestions,
   } = usePhotoAlbumTagEditor({
-    localConfig,
     photoAlbumPreferencesRef,
     photoAlbumTagsRef,
     photoAlbums,
@@ -3444,7 +3428,6 @@ export default function App() {
           mediaRoots: [],
           casting: { enabled: true, gatewayPort: 3002 },
           ffmpeg: { ffmpeg: false, ffprobe: false },
-          ai: { configured: false, model: "deepseek-chat" },
         });
       });
     return () => {
@@ -5490,9 +5473,6 @@ export default function App() {
         libraryIdRef.current = "global";
         setLibraryId("global");
         setMediaRootId(nextMediaRootId);
-        setSubtitleSummary("");
-        setSubtitleAnswer("");
-        setAiMessage("");
         updateSelectedSubtitleId("off");
         setPlaylistPage(1);
         setPlaylistFilter("all");
@@ -5672,9 +5652,6 @@ export default function App() {
       libraryMetadataRef.current = undefined;
       setLibraryId(null);
       setMediaRootId(null);
-      setSubtitleSummary("");
-      setSubtitleAnswer("");
-      setAiMessage("");
       progressStoreRef.current = {};
       videoTagsRef.current = {};
       actorProfilesRef.current = {};
@@ -6225,26 +6202,6 @@ export default function App() {
     });
     setCompatibleMediaTask(null);
   }, [compatibleMediaTask]);
-
-  const {
-    askSubtitleQuestion,
-    cancelAiGeneration,
-    loadProgressRecap,
-    loadSubtitleSummary,
-  } = useAiSubtitleController({
-    currentVideo,
-    getCurrentTime: playbackRuntime.getCurrentTime,
-    localConfig,
-    selectedSubtitle,
-    setAiMessage,
-    setAiTab,
-    setIsAiLoading,
-    setIsAiPanelOpen,
-    setSubtitleAnswer,
-    setSubtitleRecap,
-    setSubtitleSummary,
-    subtitleQuestion,
-  });
 
   const getPhotoRuntimeCacheItems = useCallback((): CacheStatusItem[] => {
     const objectUrlIds = Object.keys(photoObjectUrlsStore.read());
@@ -7513,43 +7470,6 @@ export default function App() {
     setPlaylistArchiveTabs((previous) => previous.filter((tab) => tab.id !== tabId));
   };
 
-  // ——— 时间轴工作台：AI 摘要锚点 ———
-  // AI 摘要是自由文本，没有可靠时间戳：这里用字幕文本反推时间点，落成带 inferred 标记的锚点。
-  const [timelineSubtitleCues, setTimelineSubtitleCues] = useState<SubtitleCue[]>([]);
-  const hasSubtitleSummary = Boolean(subtitleSummary.trim());
-  useEffect(() => {
-    if (!selectedSubtitle || !hasSubtitleSummary) {
-      setTimelineSubtitleCues([]);
-      return undefined;
-    }
-    let isCancelled = false;
-    readSubtitleText(selectedSubtitle)
-      .then((text) => {
-        if (isCancelled) return;
-        setTimelineSubtitleCues(parseSubtitleCues(text));
-      })
-      .catch(() => {
-        if (!isCancelled) setTimelineSubtitleCues([]);
-      });
-    return () => {
-      isCancelled = true;
-    };
-    // 只在字幕本体变化时重新读取；摘要流式追加不会重复解析字幕
-  }, [hasSubtitleSummary, selectedSubtitle?.id]);
-
-  const timelineSubtitleCueIndex = useMemo(
-    () => createSubtitleTokenIndex(timelineSubtitleCues),
-    [timelineSubtitleCues],
-  );
-  const timelineAiAnchorMarkers = useMemo(() => {
-    if (!hasSubtitleSummary || !timelineSubtitleCues.length) return [];
-    return createAiAnchorMarkers(createAiSummaryAnchors({
-      summaryText: subtitleSummary,
-      cues: timelineSubtitleCues,
-      tokenIndex: timelineSubtitleCueIndex,
-    }));
-  }, [hasSubtitleSummary, subtitleSummary, timelineSubtitleCues, timelineSubtitleCueIndex]);
-
   const adjustCurrentVideoHighlightRange = useCallback(async (highlightId: string, range: { start: number; end: number }) => {
     const video = currentVideo;
     if (!video) return;
@@ -7683,9 +7603,6 @@ export default function App() {
     isCurrentVideoCompleted: Boolean(currentVideo && progressStore[currentVideo.id]?.completed),
     markCurrentVideoWatched: () => markCurrentVideoCompleted(true),
     markCurrentVideoUnwatched: () => markCurrentVideoCompleted(false),
-    isAiConfigured: Boolean(localConfig?.ai.configured),
-    isAiLoading,
-    cancelAiGeneration,
     isPrivacyMode,
     isPictureInPicture,
     isDocumentPictureInPicture: isDocumentPictureInPictureOpen,
@@ -7702,7 +7619,6 @@ export default function App() {
     isPlaylistSortReversed,
     playlistPageSize,
     isStartFromHighEnergy: startFromHighEnergy,
-    hasSelectedSubtitle: Boolean(selectedSubtitle),
     canDeleteCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl) && !isDeletingCompatibleMedia,
     canCreateCompatibleMedia: compatibleMediaAction.canCreate && !compatibleMediaVideoId,
     compatibleMediaDisabledReason,
@@ -7753,7 +7669,6 @@ export default function App() {
     togglePrivacyMode,
     togglePlay: () => { void togglePlay(); },
     seekBy,
-    seekTo,
     playNextInContext: playNextInCurrentContext,
     playPreviousInContext: playPreviousInCurrentContext,
     toggleCurrentFavorite,
@@ -7778,10 +7693,6 @@ export default function App() {
     isMetadataScrapeConfigured: metadataScrape.providerStatus.configured,
     requestDeleteCurrentVideo: () => { if (currentVideo) requestDeleteVideo(currentVideo); },
     chooseSubtitleFile,
-    openAiSubtitlePanel: () => setIsAiPanelOpen(true),
-    loadSubtitleSummary: () => { void loadSubtitleSummary(); },
-    askSubtitleQuestion: () => { void askSubtitleQuestion(); },
-    loadProgressRecap: () => { void loadProgressRecap(); },
     markHighEnergySegment: () => { void markCurrentHighEnergySegment(); },
     openCompatibleMediaDelete: openCompatibleMediaDeleteConfirm,
     openCompatibleMediaCreate: openCompatibleMediaCreateConfirm,
@@ -7803,21 +7714,8 @@ export default function App() {
   };
   const appCommands = createAppCommands(commandContext);
 
-  const getCommandIntentContext = useCallback((): CommandIntentContext => ({
-    view: activeView,
-    ...(currentVideo
-      ? {
-          videoTitle: currentVideo.name,
-          isFavorite: favoriteVideoIds.has(currentVideo.id),
-          tags: videoTags[currentVideo.id] ?? [],
-        }
-      : {}),
-  }), [activeView, currentVideo, favoriteVideoIds, videoTags]);
-
   const commandPalette = useCommandPaletteController({
     commands: appCommands,
-    isAiConfigured: Boolean(localConfig?.ai.configured),
-    getIntentContext: getCommandIntentContext,
   });
   const toggleCommandPalette = commandPalette.toggle;
 
@@ -8430,10 +8328,8 @@ export default function App() {
             currentVideoTagsCount={currentVideoEffectiveTags.length}
             effectivePlaybackRate={castController.isActive ? castController.session?.playbackRate ?? effectivePlaybackRate : effectivePlaybackRate}
             hasCurrentVideo={Boolean(currentVideo)}
-            hasSelectedSubtitle={Boolean(selectedSubtitle)}
             holdPlaybackRate={holdPlaybackRate}
             holdRateOptions={holdRateSelectOptions}
-            isAiPanelOpen={isAiPanelOpen}
             isCinemaMode={isCinemaMode}
             isCasting={castController.isActive}
             isDeletingCompatibleMedia={isDeletingCompatibleMedia}
@@ -8485,7 +8381,6 @@ export default function App() {
             onHideTimelinePreview={hideTimelinePreview}
             onKeepControlsVisible={keepControlsVisible}
             onMarkHighEnergySegment={markCurrentHighEnergySegment}
-            onOpenAiPanel={() => setIsAiPanelOpen(true)}
             onOpenCommentDialog={() => currentVideo && openVideoCommentDialog(currentVideo)}
             onOpenTagDialog={() => {
               setTagEditorVideoId(null);
@@ -8515,7 +8410,6 @@ export default function App() {
             onToggleStartFromHighEnergy={toggleStartFromHighEnergy}
             onUpdateTimelinePreview={updateTimelinePreview}
             onUpdateTimelinePreviewFromTime={updateTimelinePreviewFromTime}
-            aiAnchorMarkers={timelineAiAnchorMarkers}
             onAdjustHighlightRange={(highlightId, range) => { void adjustCurrentVideoHighlightRange(highlightId, range); }}
           />
         </div>
@@ -8909,7 +8803,6 @@ export default function App() {
       album={photoAlbumTagEditorAlbum}
       allTags={allPhotoAlbumTags}
       commonTags={commonPhotoAlbumTags}
-      isSuggestionLoading={isPhotoAlbumTagSuggestionLoading}
       mergePrompt={photoAlbumTagMergePrompt}
       tags={photoAlbumTagEditorAlbum ? photoAlbumTags[photoAlbumTagEditorAlbum.id] ?? [] : []}
       tagInput={photoAlbumTagInput}
@@ -9128,27 +9021,6 @@ export default function App() {
       onRestoreAutomatic={restoreVideoActorAutomatic}
     />
 
-    <AiSubtitleDialog
-      isOpen={isAiPanelOpen}
-      selectedSubtitleName={selectedSubtitle?.name ?? ""}
-      isAiConfigured={Boolean(localConfig?.ai.configured)}
-      aiTab={aiTab}
-      subtitleSummary={subtitleSummary}
-      subtitleQuestion={subtitleQuestion}
-      subtitleAnswer={subtitleAnswer}
-      subtitleRecap={subtitleRecap}
-      aiMessage={aiMessage}
-      isAiLoading={isAiLoading}
-      playbackRuntime={playbackRuntime}
-      onClose={() => setIsAiPanelOpen(false)}
-      onTabChange={setAiTab}
-      onQuestionChange={setSubtitleQuestion}
-      onLoadSummary={() => void loadSubtitleSummary()}
-      onAskQuestion={() => void askSubtitleQuestion()}
-      onLoadRecap={() => void loadProgressRecap()}
-      onCancel={cancelAiGeneration}
-      formatTime={formatTime}
-    />
     <ShortcutDialog
       isOpen={isShortcutDialogOpen}
       shortcutGroups={shortcutGroups}
@@ -9166,15 +9038,11 @@ export default function App() {
       rows={commandPalette.rows}
       query={commandPalette.query}
       activeIndex={commandPalette.activeIndex}
-      intent={commandPalette.intent}
-      isIntentPending={commandPalette.isIntentPending}
       message={commandPalette.message}
-      isAiConfigured={commandPalette.isAiConfigured}
       onQueryChange={commandPalette.setQuery}
       onActiveIndexChange={commandPalette.setActiveIndex}
       onKeyDown={commandPalette.handleKeyDown}
       onRunIndex={commandPalette.runByIndex}
-      onResolveIntent={() => void commandPalette.resolveIntent()}
       onClose={commandPalette.close}
     />
     </>

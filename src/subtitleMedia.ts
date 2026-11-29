@@ -63,7 +63,7 @@ export async function readSubtitleText(subtitle: SubtitleItem) {
     const rawText = await readSubtitleRawText(subtitle);
     const normalized = normalizeSubtitleText(rawText);
     const format = resolveSubtitleFormat(normalized, subtitle);
-    // AI 摘要 / 时间轴锚点都按 `-->` 解析：ASS 原文没有时间轴行，先转成 VTT 再交出去。
+    // 字幕统一按 `-->` 解析：ASS 原文没有时间轴行，先转成 VTT 再交出去。
     return format === "ass" || format === "ssa" ? assToVtt(normalized) : normalized;
   } catch {
     return "";

@@ -8,12 +8,12 @@
 - 播放器常驻顶部控件不得覆盖画面；压缩空间用画面外的紧凑信息轨；只有用户主动展开的临时面板可覆盖画面。
 - "画面出不来"的原因与补救放画面区中央 `PlayerStageNotice`（与投屏、画中画同一套卡片），不塞进播放设置；只有"能播、只需修索引/时间戳"的维护动作留在播放设置。
 - "画面出不来"三个口径缺一不可：`containerUndemuxable`（服务端 ffprobe，不按扩展名猜）、媒体元素 `error` 事件、`isVideoTrackUndecoded`（ffprobe 有视频轨 + `readyState >= HAVE_CURRENT_DATA` 却 `videoWidth === 0`）。第三个必须留：Chromium 播 mpeg4/MPEG-4 Part 2 时 `error` 为 null、`readyState` 4、音频照放、`videoWidth` 0、`totalVideoFrames` 0，只靠前两个就是有声黑屏无提示。`unsupported`（HEVC/10-bit）不能断言"播不了"，用户可能有硬解。
+- 播放器底栏（`.control-bar`）分三段胶囊分区：`.control-primary-playback`（播放）、`.control-secondary-strip`（影片信息）、`.control-primary-view`（画面）加右侧 `.special-stats-control`。分区是真实容器，不要再加 `display: contents` 把它解散回一排按钮；胶囊内的控件一律无边无底（幽灵态），hover 才浮一层底。颜色只用两族语义：青色 `--bar-accent` 给控制与开关，金色 `--bar-gold` 给影片资料（站点评分 / 影片工具 / 标记高能），实心强调色只留主播放键 `.play-toggle` 一个。浅色主题与全屏/影院只换 `.control-bar` 上的 `--bar-*` 变量，不逐条重写控件规则。宽度分级：≤1320 收「高能开播」文案与字幕下拉宽，≤1180 只留评分数字并藏键盘快捷键键，≤720 转两行网格且尺寸由 `--bar-size` 派生（44px 触控）。
 - 桌面双栏：播放器边框从紧凑顶栏下方连续延伸到与侧边列表对齐的底边；`.player-frame`/`.player-top-rail` 始终占满播放器列，不按视频宽高比收窄或 `align-self: center`（否则竖屏下顶部操作栏和画面缩成屏幕中间一条浮岛）。侧边列表宽度手动与自适应都封顶 `playlistResizeMaxWidth`（否则竖屏会撑到 1500px+、条目卡片整片留白），腾出的宽度给播放器列。
 - 禁用原生 `alert`/`confirm`/`prompt`，确认、错误、权限提示用应用内弹窗或就近状态。
 - 全局提示条必须是固定定位浮层（不能进布局流）；进行中状态只更新文案不弹；默认 `pointer-events: none`，只让关闭按钮可点。播放器视图也要渲染它（`isNonPlayerViewVisible ? !isPhotoImmersive : !isPrivacyMode`），否则播放器内动作全无回执：贴画面左下角、`.is-player-stage` 抬到控制条上方、让位高度用 App 实测的 `--player-control-bar-height`（收起态的 5px 不采信），隐私模式与看图沉浸式不显示。离散回执（复制番号/演员名、片段边界）走提示条，音量/倍速/快进等连续反馈留画面中央 OSD。
 - 顶栏标题（`relativePath`）要能拖选复制任意片段：`.player-top-current-title` 放开 `user-select: text`，拖选收尾的那一下 click 不得触发"复制番号"（`PlayerTopBar` 的 `handleTitleClick` 用"选区非空且落在标题内"拦），否则刚选好的选区会被番号覆盖进剪贴板。标题上不再挂右键菜单：完整标题 / 去番号标题只从命令面板走（`player.copyTitle` / `player.copyTitleWithoutAvid`），粒度口径在 `src/playerTitleCopyCore.mjs` 算一次（番号本体仍走 `videoAvidCore.mjs`），不各写一条去番号逻辑。
 - 时间轴新标记类型只能放既有 34px 轨道内的空带（高能带下方约 5px），不增轨道高度、不加覆盖画面的常驻行。拖拽过程只更新本地预览、松手才写库；命中区按标记宽度左右 28% 判边界、中间判平移；纯计算在 `src/timelineMarkerDrag.ts`。
-- AI 摘要/问答的时间戳由客户端从字幕反推，必须带 `inferred` 并标"AI 推断"，不冒充模型输出的时间点。
 - 长按倍速的上/下键与音量按 `isHoldSpeedActive` 分流：生效时走 `stepHoldPlaybackRate`（档位即 `holdRates`，两端夹住不回环）并写回 `holdPlaybackRate` 偏好；`holdRates` 上限 8x（普通倍速 3x）。定制小窗里一次调整只在松手时回报一次，否则主窗口会把倍速刷回固定值、长按倍速当场失效。
 - 片段缩略图按各片段时间点独立取帧，不复用影片代表图；片段列表分页复用影片列表的分页交互与 UI；连播的"正在播放"放片段面板标题栏；连播以整个媒体库为队列，支持跨影片连播与跳段。
 - 浏览器画中画与投屏同属"画面已搬走"（播放器只是 CSS 隐藏、小窗仍活着）：回首页/片库/探索不暂停，自定义小窗的 `activeVideoId` 不置空，只有隐私模式与投屏收小窗。后台任务列表显示播放/暂停/播完与「退出画中画 / 返回播放器 / 继续播放」，行数与显示门槛统一走 `src/backgroundTasksSummary.ts`；"返回播放器"是静默收窗（把画面搬回主窗口，不暂停、不提示），只有用户主动关窗才"关窗即暂停"。

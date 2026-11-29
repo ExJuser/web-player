@@ -60,7 +60,7 @@ export function PlayerViewControls({
   return (
     <>
       {showStartFromHighEnergy ? (
-        <label className={`control-toggle ${startFromHighEnergy ? "active" : ""}`} title="播放视频默认从高能片段开始">
+        <label className={`control-toggle high-energy-toggle ${startFromHighEnergy ? "active" : ""}`} title="播放视频默认从高能片段开始">
           <input
             type="checkbox"
             checked={startFromHighEnergy}
@@ -87,7 +87,7 @@ export function PlayerViewControls({
       >
         <RotateCw size={20} />
       </button>
-      <button className="icon-button view-control-secondary" type="button" onClick={onToggleShortcutDialog} title="快捷键帮助">
+      <button className="icon-button view-control-secondary view-control-tertiary" type="button" onClick={onToggleShortcutDialog} title="快捷键帮助">
         <Keyboard size={20} />
       </button>
       <button

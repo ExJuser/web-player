@@ -1,4 +1,4 @@
-import { RefreshCw, Tags, X } from "lucide-react";
+import { Tags, X } from "lucide-react";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { ModalDialog } from "./ModalDialog";
@@ -13,7 +13,6 @@ type PhotoAlbumTagDialogProps = {
   album: PhotoAlbum | null;
   allTags: TagOption[];
   commonTags: TagOption[];
-  isSuggestionLoading: boolean;
   mergePrompt: TagMergePrompt | null;
   tags: string[];
   tagInput: string;
@@ -36,7 +35,6 @@ export function PhotoAlbumTagDialog({
   album,
   allTags,
   commonTags,
-  isSuggestionLoading,
   mergePrompt,
   tags,
   tagInput,
@@ -113,9 +111,8 @@ export function PhotoAlbumTagDialog({
               aria-activedescendant={optionCount ? `photo-tag-input-suggestion-${activeSuggestionIndex}` : undefined}
             />
           </div>
-          <button className={`primary-button tag-query-button${isSuggestionLoading ? " loading" : ""}`} type="submit" disabled={!tagInput.trim() || isSuggestionLoading}>
-            {isSuggestionLoading ? <RefreshCw aria-hidden="true" size={16} /> : null}
-            {isSuggestionLoading ? "查询中" : "添加"}
+          <button className="primary-button tag-query-button" type="submit" disabled={!tagInput.trim()}>
+            添加
           </button>
         </form>
 
@@ -144,7 +141,7 @@ export function PhotoAlbumTagDialog({
             </div>
             <div className={`common-tag-list custom-scrollbar${tagView === "all" ? " expanded" : ""}`}>
               {visibleTags.map((tag) => (
-                <button className="tag-editor-chip" key={normalizeTagKey(tag.label)} type="button" disabled={isSuggestionLoading} title={`${tag.label}：关联 ${tag.count} 本图集`} onClick={() => onSelectSuggestion(tag.label)}>
+                <button className="tag-editor-chip" key={normalizeTagKey(tag.label)} type="button" title={`${tag.label}：关联 ${tag.count} 本图集`} onClick={() => onSelectSuggestion(tag.label)}>
                   <span>{tag.label}</span><small>{tag.count ? `${tag.count} 本` : "最近使用"}</small>
                 </button>
               ))}

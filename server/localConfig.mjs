@@ -7,7 +7,7 @@ export const defaultAppConfig = {
   photoAlbums: { roots: [] },
 };
 
-export function createPublicLocalConfig(config, tools, env = {}) {
+export function createPublicLocalConfig(config, tools) {
   const roots = normalizeMediaRoots(config).map((root) => ({
     id: root.id,
     label: root.label,
@@ -23,9 +23,5 @@ export function createPublicLocalConfig(config, tools, env = {}) {
       gatewayPort: Number.isInteger(config?.casting?.gatewayPort) ? config.casting.gatewayPort : 3002,
     },
     ffmpeg: tools,
-    ai: {
-      configured: Boolean(env.DEEPSEEK_API_KEY),
-      model: env.DEEPSEEK_MODEL || "deepseek-chat",
-    },
   };
 }
