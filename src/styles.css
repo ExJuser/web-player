@@ -2141,24 +2141,32 @@ button {
 }
 
 /* ── 播放器底栏 ────────────────────────────────────────────────
-   底栏分两行：进度行 + 分区控制行。控制行不再是"一排同重量的方按钮"，
-   而是三个胶囊分区（播放 / 影片 / 画面）加右侧数据区：
-   · 分区内的控件一律无边无底（幽灵态），hover 才浮一层白，选中转青色；
-   · 只留主播放键一个实心强调色，视线先落在它上面；
-   · 金色只给"站点评分 / 影片工具 / 高能"这类影片语义，其余走中性色。
-   颜色全部走下面的 --bar-* 变量，浅色主题与全屏/影院只换变量不重写规则。 */
+   底栏分两行：进度行 + 一条控制坞（dock）。控制行以前是三个各自带描边的
+   药丸，描边互相打架、看着像三块贴纸；现在改成一条连续面板：
+   · 面板本身承担材质（顶沿高光 / 收边描边 / 底部内阴影 / 外投影），
+     分区内部不再有任何底与描边，分区之间只用一根 20px 的渐隐刻度线分隔；
+   · 主播放键是坞里唯一实心、也是唯一的正圆，其余键统一 32px / 8px 圆角，
+     同一边长让整行读起来是"一排键"而不是"一堆方块"；
+   · 颜色只表意：青 = 可切换的控制态，金 = 影片资料（标签、高能），
+     紫只剩发射键的幽灵轮廓；中性键 hover 才浮一层白。
+   颜色与材质全部走下面的 --bar-* 变量，浅色主题与全屏/影院只换变量。 */
 .control-bar {
-  --bar-text: #e7ecf4;
-  --bar-text-dim: #97a3b4;
-  --bar-accent: #4fd0ee;
+  --bar-text: #e6ecf5;
+  --bar-text-dim: #8b98aa;
+  --bar-accent: #5ad9f3;
   --bar-accent-ink: #04151b;
-  --bar-gold: #f0c182;
-  --bar-gold-fill: rgba(240, 193, 130, 0.14);
-  --bar-gold-ring: inset 0 0 0 1px rgba(240, 193, 130, 0.3);
-  --bar-capsule-fill: rgba(8, 12, 18, 0.62);
-  --bar-capsule-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --bar-hover: rgba(255, 255, 255, 0.12);
+  --bar-gold: #ecc188;
+  --bar-gold-fill: rgba(236, 193, 136, 0.13);
+  --bar-gold-ring: inset 0 0 0 1px rgba(236, 193, 136, 0.32);
+  --bar-dock-fill: linear-gradient(180deg, rgba(20, 26, 35, 0.92) 0%, rgba(10, 14, 20, 0.9) 100%);
+  --bar-dock-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --bar-dock-light: inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  --bar-dock-shade: inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+  --bar-dock-drop: 0 14px 30px -16px rgba(0, 0, 0, 0.9);
+  --bar-hairline: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0) 100%);
+  --bar-hover: rgba(255, 255, 255, 0.1);
   --bar-size: 32px;
+  --bar-radius: 8px;
   position: absolute;
   right: 0;
   bottom: 0;
@@ -2167,7 +2175,7 @@ button {
   display: flex;
   min-height: 84px;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   padding: 8px 14px 12px;
   border-top: 1px solid transparent;
   background: linear-gradient(180deg, rgba(6, 9, 13, 0) 0%, rgba(6, 9, 13, 0.24) 32%, rgba(6, 9, 13, 0.66) 76%, rgba(6, 9, 13, 0.86) 100%);
@@ -2217,6 +2225,7 @@ button {
   bottom: 0;
   left: 0;
   z-index: 2;
+  padding: 10px 18px 16px;
   border-top-color: rgba(255, 255, 255, 0.06);
 }
 
@@ -2312,11 +2321,8 @@ button {
   bottom: 0;
   left: 0;
   z-index: 2;
+  padding: 10px 18px 16px;
   border-top-color: rgba(255, 255, 255, 0.06);
-}
-
-.app-shell.cinema-mode .control-row {
-  padding-bottom: 2px;
 }
 
 .app-shell.cinema-mode .timeline {
@@ -7284,20 +7290,33 @@ button {
   min-width: 0;
 }
 
+/* 控制坞：底栏第二行是一整块连续面板。材质只在这一层做（顶沿高光 +
+   收边描边 + 底部内阴影 + 外投影），分区内部因此可以做到完全无框。 */
 .control-row {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 10px;
+  gap: 4px 8px;
+  min-height: 46px;
+  padding: 4px 8px;
+  border-radius: 14px;
+  background: var(--bar-dock-fill);
+  box-shadow:
+    var(--bar-dock-edge),
+    var(--bar-dock-light),
+    var(--bar-dock-shade),
+    var(--bar-dock-drop);
+  backdrop-filter: blur(18px) saturate(1.15);
 }
 
 .timeline-row > span {
-  width: 52px;
+  width: 46px;
   color: var(--bar-text-dim);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
   text-align: center;
 }
 
@@ -7654,8 +7673,8 @@ button {
   cursor: pointer;
 }
 
-/* 分区胶囊：底栏三个控件组的共同容器。收起边框、只留一层半透明底 + 内描边，
-   里面的控件才是视觉主体；各分区之间靠间距分开，不再靠每条描边。 */
+/* 分区：坞里的四个控制组只负责排布与对齐，各自不再带底与描边——
+   材质统一在 .control-row 那一层，重复描边只会让每条边互相打架。 */
 .control-row > .control-primary-playback,
 .control-row > .control-secondary-strip,
 .control-row > .control-primary-view,
@@ -7666,14 +7685,24 @@ button {
   gap: 2px;
   min-width: 0;
   height: 38px;
-  padding: 0 4px;
-  border-radius: 12px;
-  background: var(--bar-capsule-fill);
-  box-shadow: var(--bar-capsule-ring);
+  padding: 0 2px;
+  border-radius: 10px;
+  background: none;
+  box-shadow: none;
+}
+
+/* 分区之间只用一根 20px 上下渐隐的刻度线，像设备面板的丝印，不是整条分隔。 */
+.control-row > .control-secondary-strip::before {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 6px 0 2px;
+  background: var(--bar-hairline);
 }
 
 .control-row > .special-stats-control {
-  padding-right: 5px;
+  padding: 0 2px 0 6px;
 }
 
 .control-bar .icon-button,
@@ -7685,15 +7714,21 @@ button {
   backdrop-filter: none;
 }
 
+/* 播放分区：三个传动键围绕主键，间距比其它分区略松，让主键周围的"气口"更明显。 */
+.control-row > .control-primary-playback {
+  gap: 4px;
+}
+
 .control-bar .icon-button {
   width: var(--bar-size);
   height: var(--bar-size);
   min-width: var(--bar-size);
-  border-radius: 9px;
+  border-radius: var(--bar-radius);
   color: var(--bar-text);
   transition:
     background 0.14s ease,
     color 0.14s ease,
+    box-shadow 0.14s ease,
     transform 0.14s ease;
 }
 
@@ -7705,9 +7740,9 @@ button {
 
 .control-bar .icon-button.active,
 .control-bar .icon-button[aria-pressed="true"] {
-  background: rgba(79, 208, 238, 0.16);
+  background: rgba(90, 217, 243, 0.15);
+  box-shadow: inset 0 0 0 1px rgba(90, 217, 243, 0.34);
   color: var(--bar-accent);
-  box-shadow: inset 0 0 0 1px rgba(79, 208, 238, 0.34);
 }
 
 .control-bar .icon-button:disabled {
@@ -7724,56 +7759,72 @@ button {
   outline-offset: -2px;
 }
 
-/* 主播放键是全栏唯一的实心强调色：它必须比旁边任何控件都先被看到。 */
+/* 主播放键是全栏唯一的实心色、也是唯一的正圆：36px 比旁边的 32px 键大一档，
+   上沿一道高光、下沿一道内阴影，让它是"一颗按键"而不是一块彩色方块。 */
 .control-bar .icon-button.play-toggle {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
   margin: 0 2px;
-  background: linear-gradient(160deg, #6ce4f8, #14a2c6 78%);
+  border-radius: 999px;
+  background: radial-gradient(115% 115% at 50% 22%, #83e9fb 0%, #2ab6d6 48%, #0d80a0 100%);
   box-shadow:
-    0 4px 14px rgba(46, 196, 229, 0.32),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+    0 6px 16px -4px rgba(24, 160, 190, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.26);
   color: var(--bar-accent-ink);
 }
 
 .control-bar .icon-button.play-toggle:hover:not(:disabled) {
-  background: linear-gradient(160deg, #86ebfb, #22b4d8 78%);
+  background: radial-gradient(115% 115% at 50% 22%, #a1f0fd 0%, #35c6e6 48%, #1090b2 100%);
   box-shadow:
-    0 6px 18px rgba(46, 196, 229, 0.4),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+    0 8px 20px -4px rgba(24, 160, 190, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.26);
   color: var(--bar-accent-ink);
   transform: translateY(-1px);
 }
 
 .control-bar .icon-button.play-toggle:active:not(:disabled) {
-  transform: translateY(0) scale(0.97);
+  transform: translateY(0) scale(0.96);
 }
 
-/* 发射按钮保留紫色语义（它和"播放数据"是一组），不和青色开关混在一起。 */
+/* 发射键保留紫色语义，但收成一圈幽灵轮廓：它只是数据区里的一个动作，
+   不该和播放键抢"唯一实心"的位置。 */
 .control-bar .emission-launch-button {
-  background: rgba(127, 84, 215, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(127, 84, 215, 0.42);
-  color: #cbb6ff;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(158, 128, 245, 0.3);
+  color: #b9a4ef;
 }
 
 .control-bar .emission-launch-button:hover:not(:disabled) {
-  background: rgba(127, 84, 215, 0.34);
-  box-shadow: inset 0 0 0 1px rgba(127, 84, 215, 0.56);
-  color: #efe6ff;
+  background: rgba(140, 106, 228, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(158, 128, 245, 0.5);
+  color: #ded2ff;
 }
 
-/* 下拉：胶囊里只留文本 + 箭头，hover 才给底。 */
+.control-bar .emission-launch-button:disabled,
+.control-bar .emission-launch-button:disabled:hover {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: #59636f;
+}
+
+/* 下拉芯片：比图标键多一层极淡的凹槽（半透明白底 + 1px 内描边），
+   这样"能点开的旋钮"和"点一下执行"的图标在坞里一眼分得开。 */
 .control-bar .control-select-trigger {
   height: var(--bar-size);
   min-width: 0;
-  padding: 0 6px 0 8px;
-  border-radius: 9px;
+  padding: 0 6px 0 9px;
+  border-radius: var(--bar-radius);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   color: var(--bar-text);
   font-size: 12.5px;
   font-weight: 600;
   transition:
     background 0.14s ease,
+    box-shadow 0.14s ease,
     color 0.14s ease;
 }
 
@@ -7781,8 +7832,8 @@ button {
 .control-bar .control-select-trigger:focus-visible,
 .control-bar .control-select-trigger[aria-expanded="true"] {
   border: 0;
-  background: var(--bar-hover);
-  box-shadow: none;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   color: #ffffff;
 }
 
@@ -7799,13 +7850,9 @@ button {
   opacity: 0.8;
 }
 
-.control-bar .rate-control {
-  margin-left: 2px;
-}
-
 .control-bar .rate-control .control-select {
   min-width: 0;
-  width: 58px;
+  width: 60px;
 }
 
 .control-bar .subtitle-control {
@@ -7814,19 +7861,25 @@ button {
 
 .control-bar .subtitle-control .control-select {
   width: auto;
-  min-width: 128px;
-  max-width: 168px;
+  min-width: 116px;
+  max-width: 156px;
 }
 
-/* ── 音量：图标 + 细轨，指针进组才展开滑轨，省出横向空间给影片信息。 ── */
+/* ── 音量：图标 + 3px 自绘细轨。原生 range 轨在暗底上分不出已填充的那一截，
+   所以轨道颜色由 --volume-fill（PlayerPlaybackControls 内联给出）染色，
+   拇指只做一个 10px 的小圆点，不抢主键。 ── */
 .control-bar .volume-control {
   gap: 0;
+  margin-left: 8px;
 }
 
 .control-bar .volume-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: var(--bar-size);
   height: var(--bar-size);
-  border-radius: 9px;
+  border-radius: var(--bar-radius);
   color: var(--bar-text);
   transition: background 0.14s ease;
 }
@@ -7837,19 +7890,70 @@ button {
 }
 
 .control-bar .volume-control input {
-  width: clamp(52px, 6vw, 76px);
-  height: 18px;
-  margin: 0 6px 0 0;
-  accent-color: var(--bar-accent);
+  width: clamp(56px, 6vw, 84px);
+  height: 16px;
+  margin: 0 4px 0 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
   cursor: pointer;
-  opacity: 0.82;
-  transition: opacity 0.14s ease;
 }
 
-/* 滑轨宽度固定：hover 时只提亮，不撑开分区，避免整行控件左跳右跳。 */
-.control-bar .volume-control:hover input,
+.control-bar .volume-control input::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--bar-accent) 0%,
+    var(--bar-accent) var(--volume-fill, 100%),
+    rgba(255, 255, 255, 0.17) var(--volume-fill, 100%),
+    rgba(255, 255, 255, 0.17) 100%
+  );
+}
+
+.control-bar .volume-control input::-webkit-slider-thumb {
+  width: 10px;
+  height: 10px;
+  margin-top: -3.5px;
+  border: 0;
+  border-radius: 999px;
+  background: #eaf6fb;
+  box-shadow:
+    0 0 0 3px rgba(90, 217, 243, 0.16),
+    0 1px 3px rgba(0, 0, 0, 0.5);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.control-bar .volume-control input::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.17);
+}
+
+.control-bar .volume-control input::-moz-range-progress {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--bar-accent);
+}
+
+.control-bar .volume-control input::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 999px;
+  background: #eaf6fb;
+}
+
+.control-bar .volume-control input:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
 .control-bar .volume-control input:focus-visible {
-  opacity: 1;
+  outline: 2px solid var(--bar-accent);
+  outline-offset: 0;
+  border-radius: 999px;
 }
 
 /* ── 标签编辑：原「影片工具」菜单只剩这一项，提成图标按钮放进画面区。
@@ -7876,7 +7980,7 @@ button {
 }
 
 .control-bar .icon-button.tag-action.active:hover {
-  background: rgba(240, 193, 130, 0.22);
+  background: rgba(236, 193, 136, 0.22);
   color: var(--bar-gold);
 }
 
@@ -7896,7 +8000,7 @@ button {
   gap: 5px;
   padding: 0 10px 0 8px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--bar-radius);
   background: transparent;
   color: var(--bar-text);
   font-size: 12.5px;
@@ -7913,8 +8017,8 @@ button {
 
 .control-bar .control-toggle.active {
   border: 0;
-  background: rgba(79, 208, 238, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(79, 208, 238, 0.34);
+  background: rgba(90, 217, 243, 0.15);
+  box-shadow: inset 0 0 0 1px rgba(90, 217, 243, 0.34);
   color: var(--bar-accent);
 }
 
@@ -8814,7 +8918,7 @@ button {
   align-items: center;
   flex: 0 1 auto;
   flex-wrap: nowrap;
-  gap: 6px;
+  gap: 4px;
   margin-left: auto;
   min-width: 0;
 }
@@ -8830,10 +8934,10 @@ button {
   display: inline-flex;
   align-items: center;
   flex: none;
-  width: 102px;
+  width: 96px;
   max-width: calc(100vw - 80px);
-  min-height: 30px;
-  max-height: 30px;
+  min-height: 32px;
+  max-height: 32px;
   overflow: visible;
   padding: 0;
   border: 0;
@@ -8863,11 +8967,11 @@ button {
   justify-content: center;
   gap: 5px;
   border: 1px solid #344050;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #171d25;
   color: #cbd5e1;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -13250,20 +13354,61 @@ button {
   background: #050607;
 }
 
-/* 浅色主题只换底栏变量：胶囊转白、文字转深，控件不逐条重写。
-   全屏/影院的浅色态（后面的 14548 段）再把变量换回深色即可。 */
+/* 浅色主题只换底栏变量：坞转近白玻璃、文字转深，控件不逐条重写。
+   全屏/影院的浅色态（后面的 14840 段）再把变量换回深色即可。 */
 .app-shell.theme-light .control-bar,
 :root[data-theme="light"] .control-bar {
   --bar-text: #172033;
   --bar-text-dim: #5b6b7d;
-  --bar-capsule-fill: rgba(255, 255, 255, 0.76);
-  --bar-capsule-ring: inset 0 0 0 1px rgba(15, 23, 42, 0.09);
+  --bar-accent: #0a8fb4;
+  --bar-dock-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 242, 249, 0.92) 100%);
+  --bar-dock-edge: inset 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --bar-dock-light: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --bar-dock-shade: inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+  --bar-dock-drop: 0 14px 30px -18px rgba(15, 23, 42, 0.42);
+  --bar-hairline: linear-gradient(180deg, rgba(15, 23, 42, 0) 0%, rgba(15, 23, 42, 0.18) 50%, rgba(15, 23, 42, 0) 100%);
   --bar-hover: rgba(15, 23, 42, 0.08);
   --bar-gold: #8a5a12;
   --bar-gold-fill: rgba(215, 154, 74, 0.16);
   --bar-gold-ring: inset 0 0 0 1px rgba(215, 154, 74, 0.34);
   border-top-color: transparent;
   background: linear-gradient(180deg, rgba(248, 250, 252, 0) 0%, rgba(248, 250, 252, 0.28) 32%, rgba(248, 250, 252, 0.8) 78%, rgba(248, 250, 252, 0.94) 100%);
+}
+
+/* 浅色坞里的下拉芯片：凹槽比深色更淡，只留一层影，别把白面板压脏。 */
+.app-shell.theme-light .control-bar .control-select-trigger,
+:root[data-theme="light"] .control-bar .control-select-trigger {
+  background: rgba(15, 23, 42, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.07);
+}
+
+.app-shell.theme-light .control-bar .volume-control input::-webkit-slider-runnable-track,
+:root[data-theme="light"] .control-bar .volume-control input::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    90deg,
+    var(--bar-accent) 0%,
+    var(--bar-accent) var(--volume-fill, 100%),
+    rgba(15, 23, 42, 0.16) var(--volume-fill, 100%),
+    rgba(15, 23, 42, 0.16) 100%
+  );
+}
+
+.app-shell.theme-light .control-bar .volume-control input::-webkit-slider-thumb,
+:root[data-theme="light"] .control-bar .volume-control input::-webkit-slider-thumb {
+  background: #1b2735;
+  box-shadow:
+    0 0 0 3px rgba(10, 143, 180, 0.16),
+    0 1px 3px rgba(15, 23, 42, 0.35);
+}
+
+.app-shell.theme-light .control-bar .volume-control input::-moz-range-track,
+:root[data-theme="light"] .control-bar .volume-control input::-moz-range-track {
+  background: rgba(15, 23, 42, 0.16);
+}
+
+.app-shell.theme-light .control-bar .volume-control input::-moz-range-thumb,
+:root[data-theme="light"] .control-bar .volume-control input::-moz-range-thumb {
+  background: #1b2735;
 }
 
 .app-shell.theme-light .control-bar .icon-button,
@@ -13289,7 +13434,7 @@ button {
 :root[data-theme="light"] .control-bar .control-select-trigger[aria-expanded="true"] {
   border: 0;
   background: var(--bar-hover);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);
   color: #0b1420;
 }
 
@@ -14732,16 +14877,21 @@ button {
 /* 浅色主题进全屏/影院：底栏回到深色（画面本来就铺满），只把这组变量换回去。 */
 .app-shell.theme-light .player-frame.fullscreen .control-bar,
 .app-shell.theme-light.cinema-mode .control-bar {
-  --bar-text: #f5f7fb;
-  --bar-text-dim: #aab1bd;
-  --bar-capsule-fill: rgba(8, 12, 18, 0.62);
-  --bar-capsule-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --bar-hover: rgba(255, 255, 255, 0.12);
-  --bar-gold: #f0c182;
-  --bar-gold-fill: rgba(240, 193, 130, 0.14);
-  --bar-gold-ring: inset 0 0 0 1px rgba(240, 193, 130, 0.3);
+  --bar-text: #e6ecf5;
+  --bar-text-dim: #8b98aa;
+  --bar-accent: #5ad9f3;
+  --bar-dock-fill: linear-gradient(180deg, rgba(20, 26, 35, 0.92) 0%, rgba(10, 14, 20, 0.9) 100%);
+  --bar-dock-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --bar-dock-light: inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  --bar-dock-shade: inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+  --bar-dock-drop: 0 14px 30px -16px rgba(0, 0, 0, 0.9);
+  --bar-hairline: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0) 100%);
+  --bar-hover: rgba(255, 255, 255, 0.1);
+  --bar-gold: #ecc188;
+  --bar-gold-fill: rgba(236, 193, 136, 0.13);
+  --bar-gold-ring: inset 0 0 0 1px rgba(236, 193, 136, 0.32);
   background: linear-gradient(180deg, rgba(6, 9, 13, 0) 0%, rgba(6, 9, 13, 0.24) 32%, rgba(6, 9, 13, 0.66) 76%, rgba(6, 9, 13, 0.86) 100%);
-  color: #f5f7fb;
+  color: #e6ecf5;
 }
 
 .app-shell.theme-light.cinema-mode .top-bar {
@@ -14754,13 +14904,9 @@ button {
   color: #f5f7fb;
 }
 
-/* 变量换回深色后，这里不能再给控件叠一层深底，否则胶囊里出现双层色块。 */
+/* 变量换回深色后，图标键不能再叠深底（会出现双层色块）；下拉芯片保留深色凹槽。 */
 .app-shell.theme-light .player-frame.fullscreen .control-bar .icon-button,
 .app-shell.theme-light.cinema-mode .control-bar .icon-button,
-.app-shell.theme-light .player-frame.fullscreen .control-bar .control-select-trigger,
-.app-shell.theme-light.cinema-mode .control-bar .control-select-trigger,
-.app-shell.theme-light .player-frame.fullscreen .control-bar .subtitle-select,
-.app-shell.theme-light.cinema-mode .control-bar .subtitle-select,
 .app-shell.theme-light .player-frame.fullscreen .control-bar .control-toggle,
 .app-shell.theme-light.cinema-mode .control-bar .control-toggle {
   border: 0;
@@ -14769,13 +14915,26 @@ button {
   color: var(--bar-text);
 }
 
+.app-shell.theme-light .player-frame.fullscreen .control-bar .control-select-trigger,
+.app-shell.theme-light.cinema-mode .control-bar .control-select-trigger {
+  border: 0;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: var(--bar-text);
+}
+
 .app-shell.theme-light .player-frame.fullscreen .control-bar .icon-button:hover:not(:disabled),
-.app-shell.theme-light.cinema-mode .control-bar .icon-button:hover:not(:disabled),
+.app-shell.theme-light.cinema-mode .control-bar .icon-button:hover:not(:disabled) {
+  background: var(--bar-hover);
+  color: #ffffff;
+}
+
 .app-shell.theme-light .player-frame.fullscreen .control-bar .control-select-trigger:hover,
 .app-shell.theme-light .player-frame.fullscreen .control-bar .control-select-trigger[aria-expanded="true"],
 .app-shell.theme-light.cinema-mode .control-bar .control-select-trigger:hover,
 .app-shell.theme-light.cinema-mode .control-bar .control-select-trigger[aria-expanded="true"] {
   background: var(--bar-hover);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   color: #ffffff;
 }
 

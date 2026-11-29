@@ -5343,8 +5343,8 @@ export default function App() {
 
   /**
    * 播放器提示条要让开常驻播放控制条：高度只能实测，写死一个数必然在某个布局下压住控件——
-   * 桌面两行约 80px，窄屏 control-row 变成两行网格、按钮 44px 能到 150px 以上，收起播放列表
-   * 让画面变窄还会再换行。量到的值写到 CSS 变量上，由 .app-notice.is-player-stage 消费。
+   * 桌面两行约 100px（进度行 + 46px 控制坞 + 内外边距），窄屏 control-row 变成两行网格、按钮 44px
+   * 能到 150px 以上，收起播放列表让画面变窄还会再换行。量到的值写到 CSS 变量上，由 .app-notice.is-player-stage 消费。
    * 收起状态（.controls-hidden）控制条只有 5px，这个值不能采信，否则提示条会在指针划过时
    * 跟着控制条上下跳、关闭按钮追不上。
    */

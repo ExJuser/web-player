@@ -1,5 +1,6 @@
 import type { CSSProperties, FocusEventHandler, MouseEventHandler, PointerEventHandler, ReactNode, Ref } from "react";
 
+import { ControlSelect } from "./ControlSelect";
 import { PlayerMediaActionControls } from "./PlayerMediaActionControls";
 import { PlayerOptionControls } from "./PlayerOptionControls";
 import { PlayerPlaybackControls } from "./PlayerPlaybackControls";
@@ -263,15 +264,11 @@ export function PlayerControlBar({
           <PlayerPlaybackControls
             canPlayNext={canPlayNext}
             canPlayPrevious={canPlayPrevious}
-            canChangePlaybackRate={canChangePlaybackRate}
             canChangeVolume={canChangeVolume}
             hasCurrentVideo={hasCurrentVideo}
             isMuted={isMuted}
             isPlaying={isPlaying}
-            playbackRate={effectivePlaybackRate}
-            playbackRateOptions={playbackRateOptions}
             volume={volume}
-            onChangePlaybackRate={onChangePlaybackRate}
             onChangeVolume={onChangeVolume}
             onPlayNext={onPlayNext}
             onPlayPrevious={onPlayPrevious}
@@ -304,6 +301,16 @@ export function PlayerControlBar({
             onChangeSubtitleStyle={onChangeSubtitleStyle}
             onDeleteCompatibleMedia={onDeleteCompatibleMedia}
             onCreateCompatibleMedia={onCreateCompatibleMedia}
+          />
+
+          <ControlSelect
+            label="播放速度"
+            ariaLabel="播放速度"
+            value={effectivePlaybackRate}
+            options={playbackRateOptions}
+            onChange={onChangePlaybackRate}
+            className="rate-control"
+            disabled={!hasCurrentVideo || !canChangePlaybackRate}
           />
 
           <PlayerMediaActionControls

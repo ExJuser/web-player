@@ -276,7 +276,7 @@ button,
   }
 
   .control-bar {
-    --bar-size: 42px;
+    --bar-size: 44px;
     min-height: 0;
     gap: 4px;
     padding: 8px 8px max(10px, env(safe-area-inset-bottom));
@@ -333,12 +333,16 @@ button,
   .control-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px;
+    gap: 4px 8px;
+    min-height: 0;
     align-items: start;
+    padding: 4px 6px;
+    border-radius: 16px;
   }
 
   /* 窄屏两行：上行「播放 + 画面」，下行「影片信息 + 播放数据」。
-     三个胶囊分区保留，只把高度换成 --bar-size 派生的尺寸（触控 44px 起）。 */
+     坞本身还是一块面板，两行只是在面板内部换排布；分区高度跟 --bar-size
+     派生（触控 44px 起），主键比其它键大 2px，圆角与桌面一致。 */
   .control-row > .control-primary-playback,
   .control-row > .control-secondary-strip,
   .control-row > .control-primary-view {
@@ -348,10 +352,16 @@ button,
     height: calc(var(--bar-size) + 8px);
     gap: 2px;
     padding: 0 3px;
-    border-radius: 13px;
+    border-radius: 10px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
+  }
+
+  /* 刻度线在窄屏是竖排两行之间的唯一分界，保留但收短。 */
+  .control-row > .control-secondary-strip::before {
+    height: 24px;
+    margin: 0 4px 0 0;
   }
 
   .control-primary-playback {
@@ -404,9 +414,10 @@ button,
 
   .control-row > .special-stats-control .special-stats-card {
     width: auto;
+    min-width: 84px;
     min-height: var(--bar-size);
     max-height: var(--bar-size);
-    padding: 0 4px;
+    padding: 0 6px;
   }
 
   .control-bar .icon-button.play-toggle {
@@ -509,10 +520,29 @@ button,
     padding: 6px 8px;
   }
 
+  /* 矮横屏把键放大到 40px，坞也要跟着抬高度，否则按钮会顶出面板边。 */
+  .control-bar .control-row {
+    min-height: 0;
+    padding: 4px 6px;
+  }
+
+  .control-row > .control-primary-playback,
+  .control-row > .control-secondary-strip,
+  .control-row > .control-primary-view,
+  .control-row > .special-stats-control {
+    height: 48px;
+  }
+
   .control-bar .icon-button {
     width: 40px;
     min-width: 40px;
     height: 40px;
+  }
+
+  .control-bar .icon-button.play-toggle {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
   }
 
   .control-bar .volume-toggle {

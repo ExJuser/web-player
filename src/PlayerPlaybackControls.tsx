@@ -1,19 +1,14 @@
+import type { CSSProperties } from "react";
 import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
-
-import { ControlSelect } from "./ControlSelect";
 
 type PlayerPlaybackControlsProps = {
   canPlayNext: boolean;
   canPlayPrevious: boolean;
-  canChangePlaybackRate: boolean;
   canChangeVolume: boolean;
   hasCurrentVideo: boolean;
   isMuted: boolean;
   isPlaying: boolean;
-  playbackRate: number;
-  playbackRateOptions: Array<{ value: number; label: string }>;
   volume: number;
-  onChangePlaybackRate: (rate: number) => void;
   onChangeVolume: (volume: number) => void;
   onPlayNext: () => void;
   onPlayPrevious: () => void;
@@ -21,24 +16,28 @@ type PlayerPlaybackControlsProps = {
   onTogglePlay: () => void;
 };
 
+/**
+ * 播放分区的三个传动键（上集 / 播放暂停 / 下集）与音量。
+ * 倍速属于"播放设置"，跟着齿轮和字幕一起放在设置区，不占传动键的横向空间。
+ * 音量滑轨的已填充比例用 `--volume-fill` 交给样式表：range 原生轨在暗底上
+ * 分不出当前音量，自绘轨需要这个比例。
+ */
 export function PlayerPlaybackControls({
   canPlayNext,
   canPlayPrevious,
-  canChangePlaybackRate,
   canChangeVolume,
   hasCurrentVideo,
   isMuted,
   isPlaying,
-  playbackRate,
-  playbackRateOptions,
   volume,
-  onChangePlaybackRate,
   onChangeVolume,
   onPlayNext,
   onPlayPrevious,
   onToggleMute,
   onTogglePlay,
 }: PlayerPlaybackControlsProps) {
+  const volumeFill = `${Math.round(Math.min(Math.max(volume, 0), 1) * 100)}%`;
+
   return (
     <>
       <button className="icon-button" type="button" onClick={onPlayPrevious} disabled={!canPlayPrevious} title="上一集" aria-label="上一集">
@@ -71,18 +70,9 @@ export function PlayerPlaybackControls({
           value={volume}
           onChange={(event) => onChangeVolume(Number(event.target.value))}
           disabled={!hasCurrentVideo || !canChangeVolume}
+          style={{ "--volume-fill": volumeFill } as CSSProperties}
         />
       </label>
-
-      <ControlSelect
-        label="播放速度"
-        ariaLabel="播放速度"
-        value={playbackRate}
-        options={playbackRateOptions}
-        onChange={onChangePlaybackRate}
-        className="rate-control"
-        disabled={!hasCurrentVideo || !canChangePlaybackRate}
-      />
     </>
   );
 }
