@@ -11,6 +11,7 @@ import {
 import { importTsModule } from "./importTsModule.mjs";
 
 const storage = await importTsModule(new URL("../src/playerStorage.ts", import.meta.url));
+const gallery = await importTsModule(new URL("../src/fanartGalleryCore.ts", import.meta.url));
 
 test("collectExtraFanartNames keeps images in natural order and drops everything else", () => {
   const names = collectExtraFanartNames([
@@ -96,4 +97,38 @@ test("media root scan cache keeps extrafanart paths and normalizes separators", 
   assert.equal("fanarts" in storage.parseCachedMediaRootScan(cacheWith(undefined)).videos[0], false);
   assert.equal("fanarts" in storage.parseCachedMediaRootScan(cacheWith([])).videos[0], false);
   assert.equal("fanarts" in storage.parseCachedMediaRootScan(cacheWith("a.jpg")).videos[0], false);
+});
+
+test("drawer grid collapses to six fanarts and only offers the gallery above that", () => {
+  const urls = Array.from({ length: 12 }, (_, index) => `MIDA-190/extrafanart/${index + 1}.jpg`);
+
+  // 12 张：抽屉只铺前 6 张，剩下 6 张进「查看全部 12 张」。
+  const many = gallery.resolveFanartGalleryLayout(urls);
+  assert.deepEqual(many.visibleUrls, urls.slice(0, 6));
+  assert.equal(many.hiddenCount, 6);
+
+  // 正好 6 张：全铺开，不出现「查看全部」入口。
+  const exact = gallery.resolveFanartGalleryLayout(urls.slice(0, 6));
+  assert.equal(exact.visibleUrls.length, 6);
+  assert.equal(exact.hiddenCount, 0);
+
+  // 3 张：全铺开，同样没有入口。
+  const few = gallery.resolveFanartGalleryLayout(urls.slice(0, 3));
+  assert.equal(few.visibleUrls.length, 3);
+  assert.equal(few.hiddenCount, 0);
+
+  assert.equal(gallery.collapsedFanartCount, 6);
+  assert.deepEqual(gallery.resolveFanartGalleryLayout([]), { visibleUrls: [], hiddenCount: 0 });
+});
+
+test("drawer grid never collapses to nothing and ignores junk limits", () => {
+  const urls = ["a.jpg", "b.jpg"];
+
+  // 上限非法时回落到默认 6 张，而不是把所有剧照藏起来或整块消失。
+  assert.deepEqual(gallery.resolveFanartGalleryLayout(urls, 0).visibleUrls, ["a.jpg"]);
+  assert.equal(gallery.resolveFanartGalleryLayout(urls, Number.NaN).visibleUrls.length, 2);
+  assert.equal(gallery.resolveFanartGalleryLayout(urls, -3).visibleUrls.length, 1);
+  assert.equal(gallery.resolveFanartGalleryLayout(urls, 2.7).visibleUrls.length, 2);
+  // 不修改入参，调用方拿到的列表可以安全地就地渲染。
+  assert.deepEqual(urls, ["a.jpg", "b.jpg"]);
 });

@@ -1589,25 +1589,24 @@ button.library-detail-actor:focus-visible {
   white-space: pre-wrap;
 }
 
-/* 剧照条：同目录 `extrafanart/` 的图，横向一排小图，点开看大图。
-   一部片最多 30 张，所以用横向滚动而不是网格——网格会把抽屉撑得很长。 */
+/* 剧照网格：同目录 `extrafanart/` 的图，3 列 16:9 铺开，默认只铺 6 张。
+   以前是横向一条 104px 小图 + 横向滚动条：缩略图看不清、滚动条本身也难看，
+   所以改网格 + 折叠，超出 6 张的部分交给全屏画廊看全。 */
 .library-detail-section h3 small {
   color: var(--color-text-muted);
   font-size: 10px;
   font-weight: 600;
 }
 
-.library-detail-fanart-strip {
-  display: flex;
+.library-detail-fanart-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
 }
 
 .library-detail-fanart-item {
-  flex: 0 0 auto;
-  width: 104px;
-  height: 59px;
+  position: relative;
+  aspect-ratio: 16 / 9;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--color-border-subtle);
@@ -1621,11 +1620,36 @@ button.library-detail-actor:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 160ms ease;
 }
 
 .library-detail-fanart-item:hover,
 .library-detail-fanart-item:focus-visible {
   border-color: var(--color-action-primary);
+}
+
+.library-detail-fanart-item:hover img {
+  transform: scale(1.04);
+}
+
+.library-detail-fanart-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 11px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.library-detail-fanart-more:hover,
+.library-detail-fanart-more:focus-visible {
+  border-color: var(--color-action-primary);
+  color: var(--color-text-primary);
 }
 
 .library-detail-fanart-item:focus-visible {
@@ -1709,6 +1733,118 @@ button.library-detail-actor:focus-visible {
   color: #e6ecf7;
   font-size: 11px;
   letter-spacing: 0.04em;
+}
+
+/* 剧照全屏画廊：先看全（自适应多列网格），点一张再进单张大图。
+   尺寸随视口走，内层网格自己滚动，所以外层不出现滚动条。 */
+.library-fanart-surface.is-gallery {
+  width: min(94vw, 1240px);
+  max-height: 90vh;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-direction: column;
+}
+
+.library-fanart-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-height: 90vh;
+  padding: 16px 18px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-lg);
+  background: rgba(10, 14, 22, 0.94);
+}
+
+.library-fanart-gallery-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.library-fanart-gallery-header h2 {
+  margin: 0;
+  color: #eef3fb;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.library-fanart-gallery-header small {
+  margin-left: 7px;
+  color: rgba(226, 234, 246, 0.58);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.library-fanart-gallery-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  background: rgba(12, 16, 24, 0.72);
+  color: #f2f6ff;
+  cursor: pointer;
+}
+
+.library-fanart-gallery-close:hover,
+.library-fanart-gallery-close:focus-visible {
+  border-color: rgba(255, 255, 255, 0.42);
+  background: rgba(20, 26, 38, 0.9);
+}
+
+.library-fanart-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 8px;
+  max-height: calc(90vh - 118px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.library-fanart-gallery-item {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+}
+
+.library-fanart-gallery-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 160ms ease;
+}
+
+.library-fanart-gallery-item span {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: rgba(8, 11, 18, 0.72);
+  color: #e6ecf7;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.library-fanart-gallery-item:hover,
+.library-fanart-gallery-item:focus-visible {
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.library-fanart-gallery-item:hover img {
+  transform: scale(1.04);
 }
 
 /* 底部动作区：主操作一行（播放占满剩余宽度，其余等宽），管理动作走等宽网格。
