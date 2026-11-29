@@ -357,10 +357,14 @@ function ActorProfileIntro({ amaneActorId }: { amaneActorId?: number }) {
 }
 
 /**
- * 生涯区块：发行年份分布 + 平均评分/片长 + 厂牌/导演偏好。
+ * 生涯区块：发行年份分布 + 派生指标（峰值年、年均发行、评分/片长均值）+ 厂牌/导演偏好。
  *
  * 全是从本机数据派生的，所以对每个演员都有内容；没有发行日期的影片不画进柱状图，
  * 而是在右上角写明覆盖了多少部，避免"柱子和影片数对不上"。
+ *
+ * 布局刻意不给柱图留可拉伸的宽度：柱子固定 38px 一列、按年份自然排开，
+ * 只有年数多到装不下才横向滚动。之前的 `flex: 1` 让三年的片子摊满整幅屏宽，
+ * 三根细柱中间全是空气——看着像进度条，实际一个字都读不出来。
  */
 function ActorCareerSection({ career, formatDuration, onOpenDirectorInLibrary }: {
   career: ActorCareerSummary;
@@ -371,6 +375,7 @@ function ActorCareerSection({ career, formatDuration, onOpenDirectorInLibrary }:
   const hasPreferences = career.topStudios.length > 0 || career.topDirectors.length > 0;
   if (!hasYears && !hasPreferences && career.averageScore === null && career.averageDurationSeconds === null) return null;
   const maxCount = hasYears ? Math.max(...career.years.map((bucket) => bucket.count), 1) : 1;
+  const emptyYears = career.spanYears - career.activeYearCount;
   return (
     <section className="actor-career" aria-label="生涯">
       <div className="actor-section-heading">
@@ -384,66 +389,94 @@ function ActorCareerSection({ career, formatDuration, onOpenDirectorInLibrary }:
             : career.datedCount ? "全部影片都有发行日期" : "还没有解析到发行日期"}
         </p>
       </div>
-      {hasYears ? (
-        <div
-          className="actor-career-years"
-          role="img"
-          aria-label={`按年发行量：${career.firstYear} 到 ${career.lastYear}`}
-        >
-          {career.years.map((bucket) => (
-            <span
-              key={bucket.year}
-              className={`actor-career-year${bucket.count ? "" : " is-empty"}`}
-              title={`${bucket.year} 年 · ${bucket.count} 部`}
+      <div className="actor-career-grid">
+        {hasYears ? (
+          <figure className="actor-career-chart">
+            <div
+              className="actor-career-years"
+              role="img"
+              aria-label={`按年发行量：${career.firstYear} 到 ${career.lastYear}，最多的一年 ${career.peakCount} 部`}
             >
-              <i style={{ height: `${bucket.count ? Math.max(8, Math.round((bucket.count / maxCount) * 100)) : 2}%` }} />
-              <small>{bucket.count || ""}</small>
-            </span>
-          ))}
-        </div>
-      ) : null}
-      <div className="actor-career-body">
+              {career.years.map((bucket) => (
+                <span
+                  key={bucket.year}
+                  className={`actor-career-year${bucket.count ? "" : " is-empty"}`}
+                  title={`${bucket.year} 年 · ${bucket.count} 部`}
+                >
+                  <em>{bucket.count || ""}</em>
+                  <i style={{ height: `${bucket.count ? Math.max(8, Math.round((bucket.count / maxCount) * 100)) : 4}%` }} />
+                  <small>{bucket.year}</small>
+                </span>
+              ))}
+            </div>
+            <figcaption>
+              每年发行量
+              {emptyYears > 0 ? ` · ${career.spanYears} 年里有 ${emptyYears} 年空窗` : ""}
+              {career.totalDurationSeconds !== null ? ` · 合计 ${formatDuration(career.totalDurationSeconds)}` : ""}
+            </figcaption>
+          </figure>
+        ) : null}
         <dl className="actor-career-stats">
           <div>
+            <dt>高产年</dt>
+            <dd>
+              {career.peakYear ?? "—"}
+              {career.peakCount ? <small> · {career.peakCount} 部</small> : null}
+            </dd>
+          </div>
+          <div>
+            <dt>年均发行</dt>
+            <dd>
+              {career.averageYearlyCount === null ? "—" : career.averageYearlyCount.toFixed(1)}
+              {career.averageYearlyCount === null ? null : <small> 部 / 年</small>}
+            </dd>
+          </div>
+          <div>
             <dt>平均评分</dt>
-            <dd>{career.averageScore === null ? "—" : career.averageScore.toFixed(1)}<small>{career.scoredCount ? ` / ${career.scoredCount} 部` : ""}</small></dd>
+            <dd>
+              {career.averageScore === null ? "—" : career.averageScore.toFixed(1)}
+              {career.scoredCount ? <small> · {career.scoredCount} 部</small> : null}
+            </dd>
           </div>
           <div>
             <dt>平均片长</dt>
-            <dd>{career.averageDurationSeconds === null ? "—" : formatDuration(career.averageDurationSeconds)}</dd>
+            <dd>
+              {career.averageDurationSeconds === null ? "—" : formatDuration(career.averageDurationSeconds)}
+              {career.timedCount ? <small> · {career.timedCount} 部</small> : null}
+            </dd>
           </div>
         </dl>
-        {hasPreferences ? (
-          <div className="actor-career-preferences">
-            {career.topStudios.length ? (
-              <div className="actor-career-preference-row">
-                <span className="actor-profile-block-label">厂牌偏好</span>
-                {career.topStudios.map((studio) => (
-                  <span className="actor-career-preference" key={studio.key} title={`${studio.label} · ${studio.count} 部`}>
-                    {studio.label}<small>{studio.count}</small>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-            {career.topDirectors.length ? (
-              <div className="actor-career-preference-row">
-                <span className="actor-profile-block-label">导演偏好</span>
-                {career.topDirectors.map((director) => (
-                  <button
-                    key={director.key}
-                    type="button"
-                    className="actor-career-preference is-action"
-                    title={`在片库里查看 ${director.label} 的全部影片`}
-                    onClick={() => onOpenDirectorInLibrary({ key: director.key, name: director.label })}
-                  >
-                    {director.label}<small>{director.count}</small><ArrowUpRight size={12} />
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
       </div>
+      {hasPreferences ? (
+        <div className="actor-career-preferences">
+          {career.topStudios.length ? (
+            <div className="actor-career-preference-row">
+              <span className="actor-profile-block-label">厂牌偏好</span>
+              {career.topStudios.map((studio) => (
+                <span className="actor-career-preference" key={studio.key} title={`${studio.label} · ${studio.count} 部`}>
+                  {studio.label}<small>{studio.count}</small>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {career.topDirectors.length ? (
+            <div className="actor-career-preference-row">
+              <span className="actor-profile-block-label">导演偏好</span>
+              {career.topDirectors.map((director) => (
+                <button
+                  key={director.key}
+                  type="button"
+                  className="actor-career-preference is-action"
+                  title={`在片库里查看 ${director.label} 的全部影片`}
+                  onClick={() => onOpenDirectorInLibrary({ key: director.key, name: director.label })}
+                >
+                  {director.label}<small>{director.count}</small><ArrowUpRight size={12} />
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

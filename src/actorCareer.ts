@@ -33,6 +33,15 @@ export type ActorCareerSummary = {
   spanYears: number;
   /** 按年份升序，中间没有作品的年份补 0，用来画连续柱状图。 */
   years: ActorCareerYearBucket[];
+  /** 真的有作品的年份数，跨年空洞不计；`spanYears - activeYearCount` 就是空窗年数。 */
+  activeYearCount: number;
+  /** 部数最多的一年；并列时取更近的那年，没有发行日期时为 null。 */
+  peakYear: number | null;
+  peakCount: number;
+  /** `datedCount / spanYears`，保留原值，小数位由界面决定。 */
+  averageYearlyCount: number | null;
+  /** 探到时长的那几部相加；不是"平均片长 × 部数"，缺时长的影片不参与。 */
+  totalDurationSeconds: number | null;
   topStudios: ActorCareerPreference[];
   topDirectors: ActorCareerPreference[];
   averageScore: number | null;
@@ -135,6 +144,18 @@ export function buildActorCareer(
     }
   }
 
+  // 峰值与活跃年数从 countByYear 派生而不是 years：跨度超过 maxCareerYears 时 years 为空，
+  // 但"最多的一年"仍然是真实可答的，不能因为不画柱子就退回 null。
+  let peakYear: number | null = null;
+  let peakCount = 0;
+  for (const year of datedYears) {
+    const count = countByYear.get(year) ?? 0;
+    if (count >= peakCount) {
+      peakYear = year;
+      peakCount = count;
+    }
+  }
+
   return {
     datedCount,
     undatedCount: entries.length - datedCount,
@@ -142,6 +163,11 @@ export function buildActorCareer(
     lastYear,
     spanYears,
     years,
+    activeYearCount: countByYear.size,
+    peakYear,
+    peakCount,
+    averageYearlyCount: spanYears > 0 ? datedCount / spanYears : null,
+    totalDurationSeconds: timedCount ? durationTotal : null,
     topStudios: toPreferenceList(studioBuckets, preferenceLimit),
     topDirectors: toPreferenceList(directorBuckets, preferenceLimit),
     averageScore: scoredCount ? scoreTotal / scoredCount : null,

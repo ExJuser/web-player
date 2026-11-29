@@ -49,7 +49,58 @@ test("returns no year buckets when nothing has a release date", () => {
   assert.deepEqual(summary.years, []);
   assert.equal(summary.firstYear, null);
   assert.equal(summary.spanYears, 0);
+  assert.equal(summary.activeYearCount, 0);
+  assert.equal(summary.peakYear, null);
+  assert.equal(summary.peakCount, 0);
+  assert.equal(summary.averageYearlyCount, null);
   assert.equal(summary.undatedCount, 2);
+});
+
+test("derives peak year, average yearly output and empty-year count from the buckets", () => {
+  const summary = career.buildActorCareer([
+    entry("a", { releaseDate: release(2024) }),
+    entry("b", { releaseDate: release(2026) }),
+    entry("c", { releaseDate: release(2026) }),
+  ]);
+  assert.equal(summary.activeYearCount, 2);
+  assert.equal(summary.spanYears, 3);
+  assert.equal(summary.peakYear, 2026);
+  assert.equal(summary.peakCount, 2);
+  assert.equal(summary.averageYearlyCount, 1);
+  assert.equal(summary.totalDurationSeconds, null);
+});
+
+test("breaks peak ties toward the later year", () => {
+  const summary = career.buildActorCareer([
+    entry("a", { releaseDate: release(2020) }),
+    entry("b", { releaseDate: release(2021) }),
+  ]);
+  assert.equal(summary.peakYear, 2021);
+  assert.equal(summary.peakCount, 1);
+  assert.equal(summary.averageYearlyCount, 1);
+});
+
+test("keeps the peak year answerable when the span is too wide to bucket", () => {
+  const summary = career.buildActorCareer([
+    entry("a", { releaseDate: release(1950) }),
+    entry("b", { releaseDate: release(1950) }),
+    entry("c", { releaseDate: release(2060) }),
+  ]);
+  assert.deepEqual(summary.years, []);
+  assert.equal(summary.spanYears, 111);
+  assert.equal(summary.activeYearCount, 2);
+  assert.equal(summary.peakYear, 1950);
+  assert.equal(summary.peakCount, 2);
+});
+
+test("sums only the durations it actually probed", () => {
+  const summary = career.buildActorCareer([
+    entry("a", { duration: 3600 }),
+    entry("b", { duration: 5400 }),
+    entry("c"),
+  ]);
+  assert.equal(summary.timedCount, 2);
+  assert.equal(summary.totalDurationSeconds, 9000);
 });
 
 test("ranks studio and director preferences by film count with normalized keys", () => {
