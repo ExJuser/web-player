@@ -8322,7 +8322,6 @@ export default function App() {
             isCompatibleMediaRepair={isCompatibleMediaRepair}
             currentVideoHighlights={currentVideoHighlights}
             currentVideoHistory={currentVideo ? progressStore[currentVideo.id]?.history : undefined}
-            currentVideoScore={currentVideoScore}
             currentVideoSpecialStats={currentVideoSpecialStats}
             currentVideoSourceChoice={currentVideoSourceChoice}
             currentVideoTagsCount={currentVideoEffectiveTags.length}
@@ -8381,7 +8380,6 @@ export default function App() {
             onHideTimelinePreview={hideTimelinePreview}
             onKeepControlsVisible={keepControlsVisible}
             onMarkHighEnergySegment={markCurrentHighEnergySegment}
-            onOpenCommentDialog={() => currentVideo && openVideoCommentDialog(currentVideo)}
             onOpenTagDialog={() => {
               setTagEditorVideoId(null);
               setIsTagDialogOpen(true);

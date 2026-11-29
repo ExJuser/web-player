@@ -7719,8 +7719,6 @@ button {
 /* 键盘导航：底栏控件统一一圈青色焦点环，内缩 2px 免得被胶囊裁掉。 */
 .control-bar .icon-button:focus-visible,
 .control-bar .control-select-trigger:focus-visible,
-.control-bar .player-rating-action:focus-visible,
-.control-bar .player-tool-menu > summary:focus-visible,
 .control-bar .special-stats-summary:focus-visible {
   outline: 2px solid var(--bar-accent);
   outline-offset: -2px;
@@ -7854,79 +7852,41 @@ button {
   opacity: 1;
 }
 
-/* ── 影片语义芯片：评分 / 影片工具 / 标记高能，统一金色，hover 才浮底。 ── */
-.control-bar .player-rating-action,
-.control-bar .player-tool-menu > summary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: var(--bar-size);
-  padding: 0 9px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-  color: var(--bar-text);
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  transition:
-    background 0.14s ease,
-    color 0.14s ease;
+/* ── 标签编辑：原「影片工具」菜单只剩这一项，提成图标按钮放进画面区。
+   有标签时转金色并带数量——金色在底栏代表影片资料，和青色开关区分开。 ── */
+.control-bar .icon-button.tag-action {
+  position: relative;
+  width: var(--bar-size);
+  padding: 0;
+  gap: 0;
 }
 
-.control-bar .player-rating-action:hover,
-.control-bar .player-rating-action:focus-visible,
-.control-bar .player-tool-menu > summary:hover,
-.control-bar .player-tool-menu > summary:focus-visible,
-.control-bar .player-tool-menu[open] > summary {
+.control-bar .icon-button.tag-action:hover:not(:disabled) {
+  background: var(--bar-hover);
+  color: #ffffff;
+}
+
+.control-bar .icon-button.tag-action.active {
+  width: auto;
+  padding: 0 7px 0 6px;
+  gap: 3px;
   background: var(--bar-gold-fill);
   color: var(--bar-gold);
-}
-
-.control-bar .player-rating-action.active {
-  background: var(--bar-gold-fill);
   box-shadow: var(--bar-gold-ring);
-  color: var(--bar-gold);
 }
 
-.control-bar .player-rating-action.active:hover,
-.control-bar .player-rating-action.active:focus-visible {
+.control-bar .icon-button.tag-action.active:hover {
   background: rgba(240, 193, 130, 0.22);
-  color: #ffd9a4;
-}
-
-/* 评分芯片把"站点评分"和数字分开：数字是数据，常态就带金色；
-   文案是中性的说明，窄屏先让位。 */
-.control-bar .rating-caption {
-  color: var(--bar-text-dim);
-  font-weight: 500;
-}
-
-.control-bar .rating-value {
-  margin-left: -2px;
   color: var(--bar-gold);
-  font-variant-numeric: tabular-nums;
+}
+
+.control-bar .tag-action-count {
+  color: inherit;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.control-bar .player-rating-action:hover .rating-caption,
-.control-bar .player-rating-action:focus-visible .rating-caption,
-.control-bar .player-rating-action.active .rating-caption {
-  color: currentColor;
-}
-
-.control-bar .player-rating-action:disabled,
-.control-bar .player-tool-menu > summary:disabled {
-  cursor: not-allowed;
-  background: transparent;
-  box-shadow: none;
-  color: #59636f;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 /* ── 开关（高能开播等）：与画面开关同一套青色语义，
@@ -7999,21 +7959,8 @@ button {
   }
 }
 
-/* 1180 以下：评分芯片只留星标 + 数字，键盘快捷键按钮让位
-   （它和 T/全屏一样有热键，藏起来不影响操作）。 */
+/* 1180 以下：键盘快捷键按钮让位（它和 T/全屏一样有热键，藏起来不影响操作）。 */
 @media (max-width: 1180px) {
-  .control-bar .rating-caption {
-    display: none;
-  }
-
-  .control-bar .player-rating-action {
-    padding: 0 8px;
-  }
-
-  .control-bar .rating-value {
-    margin-left: 0;
-  }
-
   .control-bar .view-control-tertiary {
     display: none;
   }
@@ -8060,84 +8007,6 @@ button {
   border-color: transparent;
   background: transparent;
   color: #59636f;
-}
-
-.player-tool-menu {
-  position: relative;
-  flex: 0 0 auto;
-}
-
-.player-tool-menu > summary {
-  list-style: none;
-}
-
-.player-tool-menu > summary::-webkit-details-marker {
-  display: none;
-}
-
-.player-tool-menu-popover {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 10px);
-  z-index: 10;
-  display: grid;
-  width: 292px;
-  gap: 4px;
-  padding: 7px;
-  border: 1px solid #3a4654;
-  border-radius: 10px;
-  background: #101720;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.46);
-}
-
-.player-tool-menu-popover button {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 48px;
-  padding: 7px 10px;
-  border-radius: 7px;
-  background: #17212c;
-  color: var(--archive-paper);
-  cursor: pointer;
-  text-align: left;
-}
-
-.player-tool-menu-popover button:hover,
-.player-tool-menu-popover button:focus-visible,
-.player-tool-menu-popover button.active {
-  background: #25303c;
-  color: #f2c47f;
-}
-
-.player-tool-menu-popover button:disabled {
-  cursor: not-allowed;
-  background: #121820;
-  color: #65717e;
-}
-
-.player-tool-menu-popover button > span,
-.player-tool-menu-popover button strong,
-.player-tool-menu-popover button small {
-  display: block;
-  min-width: 0;
-}
-
-.player-tool-menu-popover button strong {
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.player-tool-menu-popover button small {
-  margin-top: 1px;
-  overflow: hidden;
-  color: #8d9aa8;
-  font-size: 11px;
-  line-height: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .icon-button:disabled {
@@ -16984,24 +16853,20 @@ button {
 }
 
 .app-shell.theme-light .episode-action-menu-popover,
-.app-shell.theme-light .player-tool-menu-popover,
 :root[data-theme="light"] .playlist-archive-more-popover,
 .app-shell.theme-light .playlist-archive-more-popover,
-:root[data-theme="light"] .episode-action-menu-popover,
-:root[data-theme="light"] .player-tool-menu-popover {
+:root[data-theme="light"] .episode-action-menu-popover {
   border-color: #c7d2d8;
   background: #f8fafb;
   box-shadow: 0 16px 38px rgba(48, 65, 76, 0.2);
 }
 
 .app-shell.theme-light .episode-action-menu-popover button,
-.app-shell.theme-light .player-tool-menu-popover button,
 :root[data-theme="light"] .playlist-archive-more-popover > div,
 .app-shell.theme-light .playlist-archive-more-popover > div,
 :root[data-theme="light"] .playlist-archive-more-popover button,
 .app-shell.theme-light .playlist-archive-more-popover button,
-:root[data-theme="light"] .episode-action-menu-popover button,
-:root[data-theme="light"] .player-tool-menu-popover button {
+:root[data-theme="light"] .episode-action-menu-popover button {
   background: #edf2f4;
   color: #253640;
 }
@@ -17013,12 +16878,8 @@ button {
 
 .app-shell.theme-light .episode-action-menu-popover button:hover,
 .app-shell.theme-light .episode-action-menu-popover button:focus-visible,
-.app-shell.theme-light .player-tool-menu-popover button:hover,
-.app-shell.theme-light .player-tool-menu-popover button:focus-visible,
 :root[data-theme="light"] .episode-action-menu-popover button:hover,
-:root[data-theme="light"] .episode-action-menu-popover button:focus-visible,
-:root[data-theme="light"] .player-tool-menu-popover button:hover,
-:root[data-theme="light"] .player-tool-menu-popover button:focus-visible {
+:root[data-theme="light"] .episode-action-menu-popover button:focus-visible {
   background: #dfe8ec;
   color: #172630;
 }

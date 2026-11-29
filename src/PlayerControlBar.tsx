@@ -42,7 +42,6 @@ type PlayerControlBarProps = {
   isCompatibleMediaRepair: boolean;
   currentVideoHighlights: VideoHighlightSegment[];
   currentVideoHistory?: PlaybackHistory;
-  currentVideoScore: number | null | undefined;
   currentVideoSpecialStats: SpecialVideoStats;
   currentVideoSourceChoice: PlaybackSourceChoice;
   currentVideoTagsCount: number;
@@ -90,7 +89,6 @@ type PlayerControlBarProps = {
   onHideTimelinePreview: () => void;
   onKeepControlsVisible: () => void;
   onMarkHighEnergySegment: () => void;
-  onOpenCommentDialog: () => void;
   onOpenTagDialog: () => void;
   onPlayNext: () => void;
   onPlayPrevious: () => void;
@@ -128,7 +126,6 @@ export function PlayerControlBar({
   isCompatibleMediaRepair,
   currentVideoHighlights,
   currentVideoHistory,
-  currentVideoScore,
   currentVideoSpecialStats,
   currentVideoSourceChoice,
   currentVideoTagsCount,
@@ -175,7 +172,6 @@ export function PlayerControlBar({
   onHideTimelinePreview,
   onKeepControlsVisible,
   onMarkHighEnergySegment,
-  onOpenCommentDialog,
   onOpenTagDialog,
   onPlayNext,
   onPlayPrevious,
@@ -311,14 +307,10 @@ export function PlayerControlBar({
           />
 
           <PlayerMediaActionControls
-            currentVideoScore={currentVideoScore}
             hasCurrentVideo={hasCurrentVideo}
             selectedSubtitleId={selectedSubtitleId}
             subtitleControlOptions={subtitleControlOptions}
-            videoTagCount={currentVideoTagsCount}
             onChangeSubtitle={onChangeSubtitle}
-            onOpenCommentDialog={onOpenCommentDialog}
-            onOpenTagDialog={onOpenTagDialog}
           />
         </div>
         <span className="control-spacer" />
@@ -334,6 +326,8 @@ export function PlayerControlBar({
             normalizedVideoRotation={normalizedVideoRotation}
             showStartFromHighEnergy
             startFromHighEnergy={startFromHighEnergy}
+            videoTagCount={currentVideoTagsCount}
+            onOpenTagDialog={onOpenTagDialog}
             onRotateVideo={onRotateVideo}
             onToggleCinemaMode={onToggleCinemaMode}
             onToggleFullscreen={onToggleFullscreen}

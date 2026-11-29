@@ -446,21 +446,8 @@ button,
     max-width: min(132px, 40vw);
   }
 
-  .player-rating-action,
-  .player-tool-menu > summary,
   .timeline-highlight-action {
     min-height: var(--bar-size);
-  }
-
-  .player-tool-menu-popover {
-    position: fixed;
-    right: max(12px, env(safe-area-inset-right));
-    bottom: max(12px, env(safe-area-inset-bottom));
-    left: max(12px, env(safe-area-inset-left));
-    width: auto;
-    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
   .player-options-popover {
@@ -541,8 +528,6 @@ button,
     min-height: 40px;
   }
 
-  .control-bar .player-tool-menu > summary,
-  .control-bar .player-rating-action,
   .control-bar .timeline-highlight-action {
     height: 40px;
   }

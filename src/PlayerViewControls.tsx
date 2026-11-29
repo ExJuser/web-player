@@ -1,4 +1,4 @@
-import { EyeOff, Keyboard, Maximize, PictureInPicture2, RotateCw, Zap } from "lucide-react";
+import { EyeOff, Keyboard, Maximize, PictureInPicture2, RotateCw, Tags, Zap } from "lucide-react";
 import type { ReactNode } from "react";
 
 type PlayerViewControlsProps = {
@@ -12,6 +12,8 @@ type PlayerViewControlsProps = {
   normalizedVideoRotation: number;
   showStartFromHighEnergy: boolean;
   startFromHighEnergy: boolean;
+  videoTagCount: number;
+  onOpenTagDialog: () => void;
   onRotateVideo: () => void;
   onToggleCinemaMode: () => void;
   onToggleFullscreen: () => void;
@@ -49,6 +51,8 @@ export function PlayerViewControls({
   normalizedVideoRotation,
   showStartFromHighEnergy,
   startFromHighEnergy,
+  videoTagCount,
+  onOpenTagDialog,
   onRotateVideo,
   onToggleCinemaMode,
   onToggleFullscreen,
@@ -73,6 +77,19 @@ export function PlayerViewControls({
       ) : null}
 
       {castControl}
+      {/* 标签编辑：影片工具菜单只剩这一项，提成图标按钮放进画面区，
+          带数量角标——标签数是"这部片整理到哪一步"的唯一线索。 */}
+      <button
+        className={`icon-button tag-action ${videoTagCount ? "active" : ""}`}
+        type="button"
+        onClick={onOpenTagDialog}
+        disabled={!hasCurrentVideo}
+        title={videoTagCount ? `编辑标签 · ${videoTagCount} 个标签` : "编辑标签"}
+        aria-label={videoTagCount ? `编辑标签，当前 ${videoTagCount} 个` : "编辑标签"}
+      >
+        <Tags size={20} />
+        {videoTagCount ? <span className="tag-action-count" aria-hidden="true">{videoTagCount > 99 ? "99+" : videoTagCount}</span> : null}
+      </button>
       <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={describePictureInPictureButtonTitle(isCasting, isDocumentPictureInPicture, Boolean(document.pictureInPictureElement), normalizedVideoRotation)}>
         <PictureInPicture2 size={20} />
       </button>
