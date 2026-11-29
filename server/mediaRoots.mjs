@@ -25,7 +25,8 @@ import { hashValue } from "./hashUtils.mjs";
 import { createGlobalVideoId as createGlobalVideoIdShared } from "../shared/mediaIdentity.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { isMediaTaskArtifactDirectoryName, isMediaTaskArtifactName } from "../src/mediaTaskArtifactNames.mjs";
-import { findVideoArtworkName } from "../src/videoArtworkCore.mjs";
+import { findVideoArtworkName, collectExtraFanartNames, isExtraFanartDirectoryName, shouldUseFolderArtwork } from "../src/videoArtworkCore.mjs";
+import { encodeMediaUrl } from "../shared/mediaUrl.mjs";
 
 // `.wmv/.avi/.flv` 的容器不在浏览器支持范围内，入库只是让它们「看得见」：
 // 能不能直接播由 mediaCompatibility 按 ffprobe 结果判定（内部是 H.264 的可以无损转封装成 MP4）。
@@ -61,7 +62,9 @@ const ignoredVideoBasenames = new Set(IGNORED_VIDEO_BASENAMES);
 //     旧缓存里的 nfoMetadata 没有这两个字段，不 bump 会一直显示"暂无评分"却查不出原因。
 // 13：NFO 解析新增 `<studio>` / `<maker>` / `<director>`（厂牌与导演）；
 //     旧缓存没有这两个字段，不 bump 会让片库的厂牌/导演筛选与详情抽屉一直是空的。
-const mediaScanDirectoryCacheVersion = 13;
+// 14：扫描开始读目录里的 `extrafanart/` 子目录，把剧照挂到 `video.fanarts`；
+//     旧缓存没有这个字段，不 bump 会让详情抽屉一直显示"没有剧照"。
+const mediaScanDirectoryCacheVersion = 14;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。
@@ -443,15 +446,6 @@ function createStableFolderId(rootId, relativePath) {
   return `${rootId}|${relativePath || "."}`;
 }
 
-function encodeMediaUrl(rootId, relativePath) {
-  return `/api/media/${encodeURIComponent(rootId)}/${relativePath
-    .replace(/\\/g, "/")
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => encodeURIComponent(segment))
-    .join("/")}`;
-}
-
 function createRootStatus(root, status, overrides = {}) {
   return {
     id: root.id,
@@ -534,6 +528,24 @@ export async function scanMediaRoot(root, options = {}) {
     for (const entry of entries) {
       if (entry.isFile()) fileEntryNames.push(entry.name);
     }
+    // 剧照是目录级资产：这个目录里的 extrafanart/ 只有在本目录的影片都同属一部（或同番号多碟）时才算数，
+    // 所以先把目录名找出来，真正归属判定留到逐部影片时用 shouldUseFolderArtwork。
+    const extraFanartEntry = entries.find(
+      (entry) => entry.isDirectory() && isExtraFanartDirectoryName(entry.name),
+    );
+    let extraFanartNamesPromise = null;
+    const loadExtraFanartNames = () => {
+      if (!extraFanartEntry) return Promise.resolve([]);
+      if (!extraFanartNamesPromise) {
+        extraFanartNamesPromise = runWithFileOperationSlot(() =>
+          readdir(path.join(directory, extraFanartEntry.name), { withFileTypes: true }))
+          .then((items) => collectExtraFanartNames(
+            items.filter((item) => item.isFile()).map((item) => item.name),
+          ))
+          .catch(() => []);
+      }
+      return extraFanartNamesPromise;
+    };
     const fingerprintStatsByName = await statAllFiles(entries, directory);
     const fingerprint = createDirectoryFingerprint(fingerprintStatsByName);
     const cachedDirectory = options.getDirectoryRecord?.(root.id, relativeDirectory);
@@ -655,6 +667,12 @@ export async function scanMediaRoot(root, options = {}) {
         }
         if (thumbName) {
           video.thumbUrl = encodeMediaUrl(root.id, [...segments, thumbName].join("/"));
+        }
+        if (extraFanartEntry && shouldUseFolderArtwork(entry.name, fileEntryNames)) {
+          const fanartNames = await loadExtraFanartNames();
+          if (fanartNames.length) {
+            video.fanarts = fanartNames.map((name) => [...segments, extraFanartEntry.name, name].join("/"));
+          }
         }
         const nfoName = findMatchingNfoName(entry.name);
         if (nfoName) {

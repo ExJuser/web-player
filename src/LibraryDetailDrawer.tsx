@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { normalizeActorKey } from "./actorNfoCore.mjs";
 import { getLibraryScrapeState, getLibraryWatchState } from "./libraryBrowse";
+import { LibraryFanartGallery } from "./LibraryFanartGallery";
 import { baseNameWithoutExtension } from "./mediaPathUtils";
 import { TagChips } from "./MetadataChips";
 import type { MetadataTaskBadge } from "./metadataScrapeClient";
@@ -208,6 +209,8 @@ function LibraryDetailContent({
             <blockquote className="library-detail-comment">{card.ratingComment}</blockquote>
           </section>
         ) : null}
+
+        <LibraryFanartGallery video={video} />
       </div>
 
       <footer className="library-detail-actions">

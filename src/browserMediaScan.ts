@@ -14,6 +14,7 @@ import {
   isVideoFile,
   shouldFilterLocalVideoFile,
 } from "./playerLibraryUtils";
+import { collectExtraFanartNames, isExtraFanartDirectoryName, shouldUseFolderArtwork } from "./videoArtworkCore.mjs";
 import { shouldFlushMediaScan } from "./playerMediaUtils";
 import { createMatchingNfoNameLookup, maxActorNfoBytes, parseVideoNfoBytes } from "./actorNfoCore.mjs";
 
@@ -55,6 +56,8 @@ type BrowserMediaFileContext = {
   fileEntryNames: string[];
   fileEntriesByName: Map<string, FileSystemFileHandle>;
   findMatchingNfoName: ReturnType<typeof createMatchingNfoNameLookup>;
+  extraFanartDirectory?: FileSystemDirectoryHandle;
+  loadExtraFanartNames: () => Promise<string[]>;
 };
 
 type BrowserMediaFileResult =
@@ -99,6 +102,12 @@ async function createBrowserDirectoryVideo(
   const thumbName = findVideoArtworkName(entry.name, context.fileEntryNames, "thumb");
   const thumbFile = await readOptionalBrowserFile(thumbName ? context.fileEntriesByName.get(thumbName) : undefined);
   if (thumbFile) video.thumbFile = thumbFile;
+  if (context.extraFanartDirectory && shouldUseFolderArtwork(entry.name, context.fileEntryNames)) {
+    const fanartNames = await context.loadExtraFanartNames();
+    if (fanartNames.length) {
+      video.fanarts = fanartNames.map((name) => [...context.segments, context.extraFanartDirectory!.name, name].join("/"));
+    }
+  }
 
   const nfoName = context.findMatchingNfoName(entry.name);
   const nfoEntry = nfoName ? context.fileEntriesByName.get(nfoName) : undefined;
@@ -174,11 +183,41 @@ export async function* collectVideos(
     const fileEntryNames = fileEntries.map((entry) => entry.name);
     const fileEntriesByName = new Map(fileEntries.map((entry) => [entry.name, entry]));
     const findMatchingNfoName = createMatchingNfoNameLookup(fileEntryNames);
-    const context = { directory: handle, segments, rootId, fileEntryNames, fileEntriesByName, findMatchingNfoName };
+    // 剧照目录只需列一次：同一目录里的多部影片共用同一份 `extrafanart/` 名单。
+    const extraFanartDirectory = entries.find(
+      (entry): entry is FileSystemDirectoryHandle => entry.kind === "directory" && isExtraFanartDirectoryName(entry.name),
+    );
+    let extraFanartNamesPromise: Promise<string[]> | null = null;
+    const loadExtraFanartNames = () => {
+      if (!extraFanartDirectory) return Promise.resolve([] as string[]);
+      extraFanartNamesPromise ??= (async () => {
+        const names: string[] = [];
+        try {
+          for await (const child of extraFanartDirectory.values()) {
+            if (child.kind === "file") names.push(child.name);
+          }
+        } catch {
+          return [];
+        }
+        return collectExtraFanartNames(names);
+      })();
+      return extraFanartNamesPromise;
+    };
+    const context = {
+      directory: handle,
+      segments,
+      rootId,
+      fileEntryNames,
+      fileEntriesByName,
+      findMatchingNfoName,
+      extraFanartDirectory,
+      loadExtraFanartNames,
+    };
 
     // 先深度优先处理子目录（保持目录顺序与批次产出顺序）
     for (const entry of entries) {
-      if (entry.kind === "directory") {
+      // 剧照目录里只会有图片，递归进去纯属白读 I/O。
+      if (entry.kind === "directory" && !isExtraFanartDirectoryName(entry.name)) {
         yield* walk(entry, [...segments, entry.name]);
       }
     }

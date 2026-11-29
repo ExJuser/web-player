@@ -72,6 +72,7 @@ import { fnv1aBase36 } from "../shared/hashUtils.mjs";
 import { normalizeActorProfileMetadata } from "../shared/actorProfileMetadata.mjs";
 import { createThumbnailCacheId } from "../shared/thumbnailCacheContract.mjs";
 import { hashString, sanitizeLibraryName } from "./playerLibraryUtils";
+import { maxVideoFanarts } from "./videoArtworkCore.mjs";
 import { createWatchActivityKey, isValidWatchActivityDate } from "./watchActivityInsights";
 
 const LEGACY_THUMBNAIL_STORE_NAME = "thumbnails";
@@ -82,7 +83,9 @@ const LEGACY_THUMBNAIL_STORE_NAME = "thumbnails";
 //    旧缓存里的 nfoMetadata 没这两个字段，不 bump 会一直显示"暂无评分"。
 // 9：NFO 解析新增 `<studio>` / `<maker>` / `<director>`（厂牌与导演）；
 //    旧缓存没有这两个字段，不 bump 会让筛选面板与详情抽屉永远是空的。
-export const mediaRootScanCacheVersion = 9;
+// 10：扫描新增 `video.fanarts`（同目录 `extrafanart/` 剧照，存根相对路径）；
+//     旧缓存没有这个字段，不 bump 会让详情抽屉一直显示"没有剧照"。
+export const mediaRootScanCacheVersion = 10;
 
 export function createProgress(currentTime: number, duration: number, completed = false): PlaybackProgress | null {
   if (!Number.isFinite(currentTime) || !Number.isFinite(duration)) return null;
@@ -631,6 +634,7 @@ function parseCachedServerVideo(source: unknown): VideoItem | null {
     ...(typeof video.posterUrl === "string" && video.posterUrl.trim() ? { posterUrl: video.posterUrl } : {}),
     ...(typeof video.fanartUrl === "string" && video.fanartUrl.trim() ? { fanartUrl: video.fanartUrl } : {}),
     ...(typeof video.thumbUrl === "string" && video.thumbUrl.trim() ? { thumbUrl: video.thumbUrl } : {}),
+    ...(parseCachedFanartPaths(video.fanarts) ?? {}),
     ...(parseVideoActorHints(video.actorHints) ? { actorHints: parseVideoActorHints(video.actorHints)! } : {}),
     ...(parsedNfoMetadata ? { nfoMetadata: parsedNfoMetadata } : {}),
     ...(parseFiniteNumber(video.duration) > 0 ? { duration: parseFiniteNumber(video.duration) } : {}),
@@ -643,6 +647,19 @@ function parseCachedServerVideo(source: unknown): VideoItem | null {
       ? { playability: video.playability as VideoItem["playability"] }
       : {}),
   };
+}
+
+function parseCachedFanartPaths(source: unknown): { fanarts: string[] } | undefined {
+  if (!Array.isArray(source)) return undefined;
+  const paths: string[] = [];
+  for (const value of source) {
+    if (typeof value !== "string") continue;
+    const relativePath = value.replace(/\\/g, "/").trim();
+    if (!relativePath) continue;
+    paths.push(relativePath);
+    if (paths.length >= maxVideoFanarts) break;
+  }
+  return paths.length ? { fanarts: paths } : undefined;
 }
 
 function parseCachedNfoLabels(source: unknown, limit: number) {
@@ -851,6 +868,7 @@ function serializeCachedMediaRootScan(scan: CachedMediaRootScan): CachedMediaRoo
       posterUrl: video.posterUrl,
       fanartUrl: video.fanartUrl,
       thumbUrl: video.thumbUrl,
+      fanarts: video.fanarts,
       duration: video.duration,
       width: video.width,
       height: video.height,

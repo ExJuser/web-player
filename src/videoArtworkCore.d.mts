@@ -13,3 +13,11 @@ export function findVideoArtworkName(
   suffix: "poster" | "fanart" | "thumb",
   options?: { allowFolderLevel?: boolean },
 ): string | undefined;
+
+export const extraFanartDirectoryName: string;
+
+export const maxVideoFanarts: number;
+
+export function isExtraFanartDirectoryName(name: string): boolean;
+
+export function collectExtraFanartNames(fileNames: string[], limit?: number): string[];

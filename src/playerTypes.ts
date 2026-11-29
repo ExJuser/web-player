@@ -48,6 +48,12 @@ export type VideoItem = {
   fanartUrl?: string;
   thumbFile?: File;
   thumbUrl?: string;
+  /**
+   * 剧照：影片同目录 `extrafanart/` 里的图片，存**媒体库根相对路径**（不是 URL）。
+   * 服务端来源按 `encodeMediaUrl(mediaRootId, path)` 拼 URL，浏览器来源按
+   * `parentDirectory` 里的文件句柄懒读——两种来源共用一份字段，避免各挂一套。
+   */
+  fanarts?: string[];
   parentDirectory?: FileSystemDirectoryHandle;
   mediaRootId?: string;
   playbackSource?: "browser" | "server";

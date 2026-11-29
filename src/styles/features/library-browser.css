@@ -1589,6 +1589,128 @@ button.library-detail-actor:focus-visible {
   white-space: pre-wrap;
 }
 
+/* 剧照条：同目录 `extrafanart/` 的图，横向一排小图，点开看大图。
+   一部片最多 30 张，所以用横向滚动而不是网格——网格会把抽屉撑得很长。 */
+.library-detail-section h3 small {
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.library-detail-fanart-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.library-detail-fanart-item {
+  flex: 0 0 auto;
+  width: 104px;
+  height: 59px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  cursor: pointer;
+}
+
+.library-detail-fanart-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.library-detail-fanart-item:hover,
+.library-detail-fanart-item:focus-visible {
+  border-color: var(--color-action-primary);
+}
+
+.library-detail-fanart-item:focus-visible {
+  outline: 1px solid var(--color-action-primary);
+  outline-offset: -1px;
+}
+
+/* 剧照大图覆盖层：铺满视口、深底、图按视口缩放，左右箭头贴在两侧。 */
+.library-fanart-backdrop {
+  background: rgba(4, 6, 10, 0.88);
+}
+
+.library-fanart-surface {
+  position: relative;
+  display: flex;
+  width: min(94vw, 1280px);
+  max-width: none;
+  max-height: 92vh;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.library-fanart-image {
+  display: block;
+  max-width: 100%;
+  max-height: 88vh;
+  border-radius: var(--radius-md);
+  object-fit: contain;
+}
+
+.library-fanart-close,
+.library-fanart-nav {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  background: rgba(12, 16, 24, 0.72);
+  color: #f2f6ff;
+  cursor: pointer;
+}
+
+.library-fanart-close {
+  top: 10px;
+  right: 10px;
+}
+
+.library-fanart-nav.is-previous {
+  left: 10px;
+}
+
+.library-fanart-nav.is-next {
+  right: 10px;
+}
+
+.library-fanart-close:hover,
+.library-fanart-nav:hover,
+.library-fanart-close:focus-visible,
+.library-fanart-nav:focus-visible {
+  border-color: rgba(255, 255, 255, 0.42);
+  background: rgba(20, 26, 38, 0.9);
+}
+
+.library-fanart-counter {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  margin: 0;
+  padding: 2px 10px;
+  transform: translateX(-50%);
+  border-radius: var(--radius-pill);
+  background: rgba(12, 16, 24, 0.72);
+  color: #e6ecf7;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
 /* 底部动作区：主操作一行（播放占满剩余宽度，其余等宽），管理动作走等宽网格。
    以前两排按钮都按文字宽度 flex-wrap，行尾参差、播放键也没有主次之分。 */
 .library-detail-actions {
