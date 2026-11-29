@@ -7472,7 +7472,14 @@ button {
 /* 控制坞：底栏第二行是一整块连续面板。材质只在这一层做（顶沿高光 +
    收边描边 + 底部内阴影 + 外投影），分区内部因此可以做到完全无框。 */
 .control-row {
+  /* 坞里向上弹的下拉必须压过进度条那一行。
+     坞用 backdrop-filter 做毛玻璃，这一层会自成层叠上下文；而进度条行的 .timeline 是
+     控制条里的 z-index:1 定位元素，坞不抬层级就排在它下面——.control-select-list 的
+     z-index:60 只在本层叠上下文内有效，列表一旦越过坞上沿伸进进度行，就被那条 5px
+     进度条横着割成两半（字幕下拉的「选择字幕…」正是这么被切掉的）。
+     2 刚好压过进度条；进度预览（3）与分段浮层（7）仍留在坞之上，不被坞挡住。 */
   position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
