@@ -7697,8 +7697,21 @@ button {
   flex: none;
   width: 1px;
   height: 20px;
-  margin: 0 6px 0 2px;
+  margin: 0;
   background: var(--bar-hairline);
+}
+
+/* 次级分区（齿轮 / 播放速度 / 字幕）的统一气口：10px 一格。
+   上一版是 gap:2px 再靠零散的 margin-left:6px 补，结果齿轮几乎贴住「播放速度」，
+   组与组之间又各差 2px——间距和行高都跟着一起乱。 */
+.control-row > .control-secondary-strip {
+  gap: 10px;
+}
+
+/* 间距只由 gap 管，别再让下面那两条全局的 `.control-group + …` margin 叠进来
+   （同样两类的特异性、它们写在更后面，所以这里多带一层 .control-bar 压住）。 */
+.control-bar .control-row > .control-secondary-strip > * + * {
+  margin-left: 0;
 }
 
 .control-row > .special-stats-control {
@@ -7855,8 +7868,30 @@ button {
   width: 60px;
 }
 
+/* 底栏里的标签只是控件的名字：比数值小半档、压成暗色、中线对齐 32px 芯片。
+   这样「播放速度 1x」「字幕 关闭」读起来是「名字 + 值」，而不是一串同权重的字。 */
+.control-bar .control-group,
 .control-bar .subtitle-control {
-  gap: 4px;
+  gap: 7px;
+  font-size: 12px;
+}
+
+.control-bar .control-group-label {
+  display: inline-flex;
+  align-items: center;
+  color: var(--bar-text-dim);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.control-bar .subtitle-control {
+  gap: 6px;
+}
+
+.control-bar .subtitle-control .control-group-label {
+  color: var(--bar-text-dim);
 }
 
 .control-bar .subtitle-control .control-select {
@@ -8784,109 +8819,425 @@ button {
   background: rgba(0, 119, 168, 0.72);
 }
 
+/* ── 播放设置：坞里唯一会展开的面板。
+   定位交给 PlayerOptionControls（桌面贴着齿轮向上、放不下翻到下方、窄屏贴底整宽），
+   这里只管材质与内部网格：一条头、一段身体，身体里每一行固定「名字 1fr / 控件 132px」，
+   行和行之间一根 hairline。不靠浮动 gap 撑行高——那正是上一版各走各的根源。 ── */
 .player-options-popover {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
-  z-index: 60;
-  display: grid;
-  width: min(320px, calc(100vw - 28px));
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid #36414d;
-  border-radius: 8px;
-  background: #14191f;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.44);
+  position: fixed;
+  z-index: 240;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+  border: 1px solid #333e4c;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #171d25 0%, #11161c 100%);
+  box-shadow:
+    0 28px 64px -28px rgba(0, 0, 0, 0.92),
+    0 2px 10px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
   color: #e8edf3;
+  font-size: 12.5px;
+  line-height: 1.4;
 }
 
-.player-options-popover > strong {
-  font-size: 13px;
+/* 打开时面板自己接焦（Tab 才不会从控制栏跳到别处再绕回来），本身不需要焦点框。 */
+.player-options-popover:focus {
+  outline: 0;
 }
 
-.player-options-grid {
-  display: grid;
-  gap: 9px;
-}
-
-.player-options-section-title {
-  padding-top: 3px;
-  border-top: 1px solid #303945;
-  color: #aab4c2;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.player-options-grid > .control-group,
-.player-source-setting > .control-group {
-  width: 100%;
-  margin-left: 0;
+.player-options-header {
+  display: flex;
+  flex: none;
+  align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  padding: 11px 10px 11px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
-.player-options-grid .control-select {
-  width: 142px;
+.player-options-title {
+  color: #eef3f9;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
 }
 
-.player-source-setting {
+.player-options-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #93a0b1;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.player-options-close:hover:not(:disabled),
+.player-options-close:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.player-options-close:focus-visible {
+  outline: 2px solid #5ad9f3;
+  outline-offset: -2px;
+}
+
+.player-options-body {
+  display: grid;
+  gap: 14px;
+  min-height: 0;
+  padding: 14px 0 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.player-options-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.player-options-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.player-options-body::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  background-clip: padding-box;
+}
+
+.player-options-section {
+  display: grid;
+  gap: 4px;
+}
+
+/* 分区小标题是索引不是装饰：11px、加宽字距、压暗，和行里的名字差一档。 */
+.player-options-section-title {
+  padding: 0 14px 2px;
+  color: #8a97a8;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  line-height: 1.4;
+}
+
+.player-options-list {
+  display: grid;
+}
+
+.player-options-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 0 14px;
+  transition: background 0.14s ease;
+}
+
+.player-options-row + .player-options-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+.player-options-row:hover {
+  background: rgba(255, 255, 255, 0.028);
+}
+
+.player-options-row-label {
+  overflow: hidden;
+  color: #a9b5c4;
+  font-size: 12px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-options-row-control {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
 }
 
-.player-source-setting > .control-group {
-  flex: 1;
+.player-options-row-control > .control-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0;
 }
 
-.player-source-setting .control-select {
-  width: 88px;
+.player-options-row-control .control-select {
+  width: 100%;
+  min-width: 0;
 }
 
-/* 「生成兼容 MP4」入口：说明文案与按钮同处一列，按钮占满宽度便于点击。 */
+/* 片源行的删除键：和下拉同高的一枚幽灵方键，悬停才转成危险色。 */
+.player-options-row-action {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  color: #93a0b1;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    box-shadow 0.14s ease,
+    color 0.14s ease;
+}
+
+.player-options-row-action:hover:not(:disabled),
+.player-options-row-action:focus-visible {
+  background: rgba(255, 116, 116, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 116, 116, 0.32);
+  color: #ffb3b3;
+}
+
+.player-options-row-action:focus-visible {
+  outline: 2px solid #5ad9f3;
+  outline-offset: -2px;
+}
+
+.player-options-row-action:disabled {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  color: #59636f;
+  cursor: default;
+}
+
+/* 面板里的下拉比底栏芯片矮 2px：行内 30px 控件 + 38px 行高才留得住上下呼吸。
+   列表右沿对齐这一列，不再按触发器居中——居中会横向越出面板被裁。 */
+.player-options-popover .control-select-trigger {
+  height: 30px;
+  min-width: 0;
+  padding: 0 5px 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #e6ecf5;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.player-options-popover .control-select-trigger:hover,
+.player-options-popover .control-select-trigger:focus-visible,
+.player-options-popover .control-select-trigger[aria-expanded="true"] {
+  border-color: rgba(90, 217, 243, 0.4);
+  background: rgba(90, 217, 243, 0.1);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.player-options-popover .control-select-trigger:disabled,
+.player-options-popover .control-select-trigger:disabled:hover {
+  border-color: rgba(255, 255, 255, 0.05);
+  background: transparent;
+  color: #5b6674;
+}
+
+.player-options-popover .control-select-chevron {
+  color: #5ad9f3;
+  opacity: 0.75;
+}
+
+.player-options-popover .control-select-list {
+  right: 0;
+  left: auto;
+  width: 100%;
+  min-width: 100%;
+  max-height: 200px;
+  transform: none;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #1a212a;
+  box-shadow: 0 18px 34px -18px rgba(0, 0, 0, 0.92);
+}
+
+/* 字号是唯一一列超过 5 项的下拉（7 档）：两列网格才不用在面板里滚，
+   也顺手让「12px/14px…」这种等长短值读起来像一组刻度。 */
+.player-options-popover .font-size-control .control-select-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: max(100%, 148px);
+}
+
+.player-options-popover .control-select-list button {
+  min-height: 30px;
+  font-size: 12px;
+}
+
+/* 「生成兼容 MP4」入口：一张青色提示卡，说明在上、动作在下，与设置行隔开一段。 */
 .player-compatible-create {
   display: grid;
-  gap: 6px;
-  padding-bottom: 3px;
-  border-bottom: 1px solid #303945;
+  gap: 8px;
+  margin: 0 14px;
+  padding: 10px 11px 11px;
+  border-radius: 10px;
+  background: rgba(90, 217, 243, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(90, 217, 243, 0.18);
 }
 
 .player-compatible-create-note {
-  color: #aab4c2;
-  font-size: 12px;
-  line-height: 1.5;
+  color: #9fb0c2;
+  font-size: 11.5px;
+  line-height: 1.55;
 }
 
 .player-compatible-create-button {
   width: 100%;
   min-width: 0;
-  height: 34px;
+  height: 30px;
+  padding: 0 10px;
   font-size: 12px;
 }
 
 .app-shell.theme-light .timeline-segment-popover,
-:root[data-theme="light"] .timeline-segment-popover,
-.app-shell.theme-light .player-options-popover,
-:root[data-theme="light"] .player-options-popover {
+:root[data-theme="light"] .timeline-segment-popover {
   border-color: #cfd8e3;
   background: #ffffff;
   box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
   color: #172033;
 }
 
+/* 播放设置面板在浅色下另起一套：白底细描边，行悬停用一层冷灰，
+   深色那套「半透明白」在白底上会变成脏灰。 */
+.app-shell.theme-light .player-options-popover,
+:root[data-theme="light"] .player-options-popover {
+  border-color: #d8e1ec;
+  background: linear-gradient(180deg, #ffffff 0%, #f7fafd 100%);
+  box-shadow:
+    0 24px 48px -24px rgba(15, 23, 42, 0.26),
+    0 1px 3px rgba(15, 23, 42, 0.08);
+  color: #172033;
+}
+
+.app-shell.theme-light .player-options-header,
+:root[data-theme="light"] .player-options-header {
+  border-color: #e6ecf3;
+}
+
+.app-shell.theme-light .player-options-title,
+:root[data-theme="light"] .player-options-title {
+  color: #101828;
+}
+
+.app-shell.theme-light .player-options-close,
+:root[data-theme="light"] .player-options-close {
+  color: #667085;
+}
+
+.app-shell.theme-light .player-options-close:hover:not(:disabled),
+:root[data-theme="light"] .player-options-close:hover:not(:disabled),
+.app-shell.theme-light .player-options-close:focus-visible,
+:root[data-theme="light"] .player-options-close:focus-visible {
+  background: #edf2f7;
+  color: #101828;
+}
+
 .app-shell.theme-light .player-options-section-title,
 :root[data-theme="light"] .player-options-section-title {
   border-color: #dbe2ea;
+  color: #7b8794;
+}
+
+.app-shell.theme-light .player-options-row + .player-options-row,
+:root[data-theme="light"] .player-options-row + .player-options-row {
+  border-color: #edf1f6;
+}
+
+.app-shell.theme-light .player-options-row:hover,
+:root[data-theme="light"] .player-options-row:hover {
+  background: #f4f8fc;
+}
+
+.app-shell.theme-light .player-options-row-label,
+:root[data-theme="light"] .player-options-row-label {
+  color: #55627a;
+}
+
+.app-shell.theme-light .player-options-popover .control-select-trigger,
+:root[data-theme="light"] .player-options-popover .control-select-trigger {
+  border-color: #d5dfea;
+  background: #f5f8fc;
+  color: #1b2a3d;
+}
+
+.app-shell.theme-light .player-options-popover .control-select-trigger:hover,
+:root[data-theme="light"] .player-options-popover .control-select-trigger:hover,
+.app-shell.theme-light .player-options-popover .control-select-trigger:focus-visible,
+:root[data-theme="light"] .player-options-popover .control-select-trigger:focus-visible,
+.app-shell.theme-light .player-options-popover .control-select-trigger[aria-expanded="true"],
+:root[data-theme="light"] .player-options-popover .control-select-trigger[aria-expanded="true"] {
+  border-color: #9dd8ee;
+  background: #e8f7fd;
+  color: #062e3f;
+}
+
+.app-shell.theme-light .player-options-popover .control-select-trigger:disabled,
+:root[data-theme="light"] .player-options-popover .control-select-trigger:disabled {
+  border-color: #e6ecf3;
+  background: #f0f3f7;
+  color: #98a2b3;
+}
+
+.app-shell.theme-light .player-options-popover .control-select-chevron,
+:root[data-theme="light"] .player-options-popover .control-select-chevron {
+  color: #0b7d99;
+}
+
+.app-shell.theme-light .player-options-popover .control-select-list,
+:root[data-theme="light"] .player-options-popover .control-select-list {
+  border-color: #dbe4ee;
+  background: #ffffff;
+  box-shadow: 0 18px 34px -18px rgba(15, 23, 42, 0.22);
+}
+
+.app-shell.theme-light .player-options-row-action,
+:root[data-theme="light"] .player-options-row-action {
+  background: #f2f6fa;
+  box-shadow: inset 0 0 0 1px #dbe4ee;
   color: #667085;
+}
+
+.app-shell.theme-light .player-options-row-action:hover:not(:disabled),
+:root[data-theme="light"] .player-options-row-action:hover:not(:disabled),
+.app-shell.theme-light .player-options-row-action:focus-visible,
+:root[data-theme="light"] .player-options-row-action:focus-visible {
+  background: #fdecec;
+  box-shadow: inset 0 0 0 1px #f5c2c0;
+  color: #b42318;
+}
+
+.app-shell.theme-light .player-options-row-action:disabled,
+:root[data-theme="light"] .player-options-row-action:disabled {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #e6ecf3;
+  color: #98a2b3;
 }
 
 .app-shell.theme-light .player-compatible-create,
 :root[data-theme="light"] .player-compatible-create {
-  border-color: #dbe2ea;
+  background: #f2fafe;
+  box-shadow: inset 0 0 0 1px #cfe9f4;
 }
 
 .app-shell.theme-light .player-compatible-create-note,
 :root[data-theme="light"] .player-compatible-create-note {
-  color: #667085;
+  color: #55627a;
 }
 
 .app-shell.theme-light .timeline-segment-popover > span,

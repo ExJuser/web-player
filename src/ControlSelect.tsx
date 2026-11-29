@@ -24,6 +24,11 @@ type ControlSelectProps<T extends ControlSelectValue> = {
    * 工具栏里的控件必须传 `"down"`——向上弹会盖住上面的页头/状态条。
    */
   placement?: "up" | "down";
+  /**
+   * 调用方自己在行首画了标签（播放设置那种「名字 1fr / 控件 132px」的表格行）时传 true：
+   * 视觉标签让位给行标签，语义仍由 ariaLabel 兜住，DOM 里不再留一个空 span 蹭间距。
+   */
+  hideLabel?: boolean;
 };
 
 export function ControlSelect<T extends ControlSelectValue>({
@@ -35,6 +40,7 @@ export function ControlSelect<T extends ControlSelectValue>({
   className = "",
   disabled = false,
   placement = "up",
+  hideLabel = false,
 }: ControlSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -133,7 +139,7 @@ export function ControlSelect<T extends ControlSelectValue>({
 
   return (
     <div className={`control-group ${className}`.trim()}>
-      <span className="control-group-label">{label}</span>
+      {hideLabel ? null : <span className="control-group-label">{label}</span>}
       <div className="control-select" ref={selectRef} onBlur={handleBlur}>
         <button
           ref={triggerRef}

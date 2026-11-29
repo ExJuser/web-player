@@ -358,10 +358,15 @@ button,
     scrollbar-width: none;
   }
 
-  /* 刻度线在窄屏是竖排两行之间的唯一分界，保留但收短。 */
+  /* 刻度线在窄屏是竖排两行之间的唯一分界，保留但收短；
+     次级分区仍然按「一格一段」的间距排，不因为能横滑就挤成一坨。 */
+  .control-row > .control-secondary-strip {
+    gap: 8px;
+  }
+
   .control-row > .control-secondary-strip::before {
     height: 24px;
-    margin: 0 4px 0 0;
+    margin: 0;
   }
 
   .control-primary-playback {
@@ -461,15 +466,10 @@ button,
     min-height: var(--bar-size);
   }
 
+  /* 窄屏的整宽贴底浮层由 PlayerOptionControls 自己算 left/top/width（内联样式），
+     这里只补视口高度上限，免得再写一套 right/bottom 和 JS 的盒子打架。 */
   .player-options-popover {
-    position: fixed;
-    right: max(12px, env(safe-area-inset-right));
-    bottom: max(12px, env(safe-area-inset-bottom));
-    left: max(12px, env(safe-area-inset-left));
-    width: auto;
-    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    max-height: calc(100dvh - 24px);
   }
 
   .control-select-list {
