@@ -19956,6 +19956,228 @@ button {
 
 /* 演员合作区：夹在档案 hero 与出演目录之间，回答"和谁同片、同片多少部"。
    只做同片计数，不做关系图；性别未收录单独成类，不并进男/女。 */
+/* 生涯区块：发行年份柱 + 两个均值 + 厂牌/导演偏好。
+   柱高按最大年份计数归一，缺数据的年份保留一根 2% 的底座（说明"那一年确实空白"）。
+   数据全由本地派生，所以没有数据时整块不渲染，不做"暂无数据"占位。 */
+.actor-career {
+  display: grid;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid color-mix(in srgb, var(--archive-paper) 10%, transparent);
+}
+
+.actor-career-coverage {
+  margin: 0;
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-family: var(--font-data);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.actor-career-years {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 74px;
+  padding: 6px 2px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
+}
+
+.actor-career-year {
+  display: flex;
+  flex: 1 0 14px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 14px;
+  height: 100%;
+  gap: 2px;
+}
+
+.actor-career-year i {
+  width: 100%;
+  max-width: 22px;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--archive-cyan) 62%, transparent);
+  transition: background 140ms ease;
+}
+
+.actor-career-year.is-empty i {
+  background: color-mix(in srgb, var(--archive-paper) 16%, transparent);
+}
+
+.actor-career-year small {
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-family: var(--font-data);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.actor-career-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.actor-career-stats {
+  display: flex;
+  gap: 20px;
+  margin: 0;
+}
+
+.actor-career-stats dt {
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-family: var(--font-data);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.actor-career-stats dd {
+  margin: 2px 0 0;
+  color: var(--archive-paper);
+  font-family: var(--font-data);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.actor-career-stats dd small {
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-size: 11px;
+}
+
+.actor-career-preferences {
+  display: grid;
+  flex: 1 1 320px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.actor-career-preference-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.actor-career-preference {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 14%, transparent);
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--archive-paper) 68%, transparent);
+  font-family: var(--font-data);
+  font-size: 12px;
+  background: color-mix(in srgb, var(--archive-paper) 3%, transparent);
+}
+
+.actor-career-preference small {
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.actor-career-preference.is-action {
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.actor-career-preference.is-action:hover,
+.actor-career-preference.is-action:focus-visible {
+  border-color: var(--archive-cyan);
+  color: var(--archive-paper);
+  outline: none;
+}
+
+/* 人物简介：Amane 的 `overview` 是日文百科原文，长段落，默认截到 6 行。 */
+.actor-profile-intro {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-left: 2px solid color-mix(in srgb, var(--archive-cyan) 40%, transparent);
+  border-radius: 0 6px 6px 0;
+  background: color-mix(in srgb, var(--archive-paper) 3%, transparent);
+}
+
+.actor-profile-intro.is-loading,
+.actor-profile-intro.is-empty,
+.actor-profile-intro.is-error {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-left-color: color-mix(in srgb, var(--archive-paper) 18%, transparent);
+  color: color-mix(in srgb, var(--archive-paper) 48%, transparent);
+  font-family: var(--font-data);
+  font-size: 12px;
+}
+
+.actor-profile-intro.is-error {
+  border-left-color: color-mix(in srgb, var(--archive-amber) 60%, transparent);
+  color: color-mix(in srgb, var(--archive-amber) 80%, transparent);
+}
+
+.actor-profile-intro-tagline {
+  margin: 0;
+  color: color-mix(in srgb, var(--archive-cyan) 78%, transparent);
+  font-family: var(--font-data);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.actor-profile-intro-text {
+  margin: 0;
+  color: color-mix(in srgb, var(--archive-paper) 76%, transparent);
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-line;
+}
+
+.actor-profile-intro-text.is-clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+
+.actor-profile-intro-toggle {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  color: color-mix(in srgb, var(--archive-cyan) 82%, transparent);
+  font-family: var(--font-data);
+  font-size: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.actor-profile-intro-toggle:hover,
+.actor-profile-intro-toggle:focus-visible {
+  color: var(--archive-cyan);
+  outline: none;
+  text-decoration: underline;
+}
+
+.actor-profile-intro-sources {
+  margin: 0;
+  color: color-mix(in srgb, var(--archive-paper) 38%, transparent);
+  font-family: var(--font-data);
+  font-size: 11px;
+}
+
+.actor-profile-intro-sources a {
+  color: color-mix(in srgb, var(--archive-cyan) 72%, transparent);
+  text-decoration: none;
+}
+
+.actor-profile-intro-sources a:hover {
+  color: var(--archive-cyan);
+  text-decoration: underline;
+}
+
 .actor-collaboration {
   display: grid;
   gap: 14px;

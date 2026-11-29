@@ -2,10 +2,12 @@ import { ArrowLeft, ArrowUpRight, Check, Clapperboard, Clock3, EyeOff, Film, His
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { resolveActorGender, type ActorGender } from "../shared/actorProfileMetadata.mjs";
+import { buildActorCareer, type ActorCareerSummary } from "./actorCareer";
 import { sortActorCollaborators, summarizeActorCollaborations, summarizeActorDirectorCollaborations, type ActorCollaborationIndex, type ActorCollaborationSort } from "./actorCollaboration";
 import { filterAndSortActors, selectActorCoverVideo, sortActorVideos, type ActorSort, type ActorVideoSort } from "./actorDiscovery";
 import { buildActorProfileFacts, isActorBrowsable, type ActorInsight, type ActorProfileFact } from "./actorUtils";
 import type { ActorProfileSyncState } from "./amaneActorDirectory";
+import { amaneActorSourceNames, useAmaneActorProfile } from "./amaneActorProfile";
 import { BatchActorAssignDialog } from "./BatchActorAssignDialog";
 import { ControlSelect } from "./ControlSelect";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
@@ -76,6 +78,8 @@ type ActorDashboardSectionProps = {
   collaborationByActor: ActorCollaborationIndex;
   /** 影片 id → 导演显示名；合作导演与"按导演看全部作品"都靠它。 */
   directorsByVideoId: Readonly<Record<string, string[] | undefined>>;
+  /** 影片 id → 厂牌原值；生涯区块的「厂牌偏好」靠它。 */
+  studiosByVideoId: Readonly<Record<string, string | undefined>>;
   /** 跳出演员页：到片库只看这位导演的作品（写进 URL，可刷新可分享）。 */
   onOpenDirectorInLibrary: (director: { key: string; name: string }) => void;
   unresolvedVideos: VideoItem[];
@@ -308,6 +312,143 @@ function buildActorDossierGroups(
 }
 
 /**
+ * 演员页的人物简介：Amane 的 `overview`（日文百科原文，不做机翻）+ `tagline` + 来源站链接。
+ *
+ * 简介不在演员目录里，得按 Amane 演员 id 单拉（见 `useAmaneActorProfile`）。缺简介是常态
+ * ——男优九成没有——所以空态写成一句实话，而不是留一块空白让人以为加载失败。
+ */
+function ActorProfileIntro({ amaneActorId }: { amaneActorId?: number }) {
+  const { status, profile, message } = useAmaneActorProfile(amaneActorId ?? null);
+  const [isExpanded, setIsExpanded] = useState(false);
+  if (!amaneActorId) return null;
+  if (status === "loading") return <p className="actor-profile-intro is-loading">正在读取 Amane 人物简介…</p>;
+  if (status === "error") return <p className="actor-profile-intro is-error">{message}</p>;
+  const overview = profile?.overview?.trim() ?? "";
+  const tagline = profile?.tagline?.trim() ?? "";
+  const sources = Object.entries(profile?.sourceUrls ?? {}).slice(0, 4);
+  if (!overview && !tagline) return <p className="actor-profile-intro is-empty">这位演员还没有公开的人物简介。</p>;
+  const needsToggle = overview.length > 240;
+  return (
+    <div className="actor-profile-intro">
+      {tagline ? <p className="actor-profile-intro-tagline">{tagline}</p> : null}
+      {overview ? (
+        <>
+          <p className={`actor-profile-intro-text${needsToggle && !isExpanded ? " is-clamped" : ""}`}>{overview}</p>
+          {needsToggle ? (
+            <button type="button" className="actor-profile-intro-toggle" onClick={() => setIsExpanded((open) => !open)}>
+              {isExpanded ? "收起简介" : "展开全文"}
+            </button>
+          ) : null}
+        </>
+      ) : null}
+      {sources.length ? (
+        <p className="actor-profile-intro-sources">
+          资料来自
+          {sources.map(([provider, url], index) => (
+            <span key={provider}>
+              {index ? " / " : " "}
+              <a href={url} target="_blank" rel="noreferrer noopener">{amaneActorSourceNames[provider] ?? provider}</a>
+            </span>
+          ))}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * 生涯区块：发行年份分布 + 平均评分/片长 + 厂牌/导演偏好。
+ *
+ * 全是从本机数据派生的，所以对每个演员都有内容；没有发行日期的影片不画进柱状图，
+ * 而是在右上角写明覆盖了多少部，避免"柱子和影片数对不上"。
+ */
+function ActorCareerSection({ career, formatDuration, onOpenDirectorInLibrary }: {
+  career: ActorCareerSummary;
+  formatDuration: (seconds: number) => string;
+  onOpenDirectorInLibrary: (director: { key: string; name: string }) => void;
+}) {
+  const hasYears = career.years.length > 0;
+  const hasPreferences = career.topStudios.length > 0 || career.topDirectors.length > 0;
+  if (!hasYears && !hasPreferences && career.averageScore === null && career.averageDurationSeconds === null) return null;
+  const maxCount = hasYears ? Math.max(...career.years.map((bucket) => bucket.count), 1) : 1;
+  return (
+    <section className="actor-career" aria-label="生涯">
+      <div className="actor-section-heading">
+        <div className="actor-section-heading-copy">
+          <span className="actor-archive-eyebrow">生涯</span>
+          <h2>{career.firstYear !== null ? `${career.firstYear} – ${career.lastYear} · ${career.spanYears} 年` : "发行年份未知"}</h2>
+        </div>
+        <p className="actor-career-coverage">
+          {career.undatedCount
+            ? `${career.datedCount} / ${career.datedCount + career.undatedCount} 部有发行日期`
+            : career.datedCount ? "全部影片都有发行日期" : "还没有解析到发行日期"}
+        </p>
+      </div>
+      {hasYears ? (
+        <div
+          className="actor-career-years"
+          role="img"
+          aria-label={`按年发行量：${career.firstYear} 到 ${career.lastYear}`}
+        >
+          {career.years.map((bucket) => (
+            <span
+              key={bucket.year}
+              className={`actor-career-year${bucket.count ? "" : " is-empty"}`}
+              title={`${bucket.year} 年 · ${bucket.count} 部`}
+            >
+              <i style={{ height: `${bucket.count ? Math.max(8, Math.round((bucket.count / maxCount) * 100)) : 2}%` }} />
+              <small>{bucket.count || ""}</small>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <div className="actor-career-body">
+        <dl className="actor-career-stats">
+          <div>
+            <dt>平均评分</dt>
+            <dd>{career.averageScore === null ? "—" : career.averageScore.toFixed(1)}<small>{career.scoredCount ? ` / ${career.scoredCount} 部` : ""}</small></dd>
+          </div>
+          <div>
+            <dt>平均片长</dt>
+            <dd>{career.averageDurationSeconds === null ? "—" : formatDuration(career.averageDurationSeconds)}</dd>
+          </div>
+        </dl>
+        {hasPreferences ? (
+          <div className="actor-career-preferences">
+            {career.topStudios.length ? (
+              <div className="actor-career-preference-row">
+                <span className="actor-profile-block-label">厂牌偏好</span>
+                {career.topStudios.map((studio) => (
+                  <span className="actor-career-preference" key={studio.key} title={`${studio.label} · ${studio.count} 部`}>
+                    {studio.label}<small>{studio.count}</small>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {career.topDirectors.length ? (
+              <div className="actor-career-preference-row">
+                <span className="actor-profile-block-label">导演偏好</span>
+                {career.topDirectors.map((director) => (
+                  <button
+                    key={director.key}
+                    type="button"
+                    className="actor-career-preference is-action"
+                    title={`在片库里查看 ${director.label} 的全部影片`}
+                    onClick={() => onOpenDirectorInLibrary({ key: director.key, name: director.label })}
+                  >
+                    {director.label}<small>{director.count}</small><ArrowUpRight size={12} />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/**
  * 首屏右侧的观影台账：一个进度（看完/在看/未看三段）、一个评分（点阵）、四个数字。
  *
  * 旧版两件事都做了两遍——右上角说一遍未看/在看/看完，下面统计轨再说一遍；
@@ -446,6 +587,7 @@ export function ActorDashboardSection({
   actors,
   collaborationByActor,
   directorsByVideoId,
+  studiosByVideoId,
   onOpenDirectorInLibrary,
   unresolvedVideos,
   selectedActorId,
@@ -854,6 +996,11 @@ export function ActorDashboardSection({
     const favoriteCount = selected.videos.filter(({ video }) => favoriteVideoIds.has(video.id)).length;
     const genderLabel = selected.actor.gender === "female" ? "女性" : selected.actor.gender === "male" ? "男性" : "";
     const selectedFacts = buildActorProfileFacts(selected.actor);
+    const career = buildActorCareer(selected.videos, {
+      studiosByVideoId,
+      directorsByVideoId,
+      scoreByVideoId: videoScores,
+    });
     const aliasLabels = Array.from(new Set(
       selected.actor.aliases
         .map((alias) => alias.label.trim())
@@ -900,6 +1047,7 @@ export function ActorDashboardSection({
               ) : null}
               <p className="actor-profile-lede">由 {totalVideoCount} 部影片组成的个人放映档案 · 最近入库 {formatRelativeTime(selected.latestModified)}{collaborationSummary ? ` · 与 ${collaborationSummary.totalCount} 位演员同片` : ""}</p>
             </div>
+            <ActorProfileIntro amaneActorId={selected.actor.amaneActorId} />
             {dossierGroups.length ? (
               <div className="actor-profile-dossier" aria-label="演员资料">
                 {dossierGroups.map((group) => (
@@ -961,6 +1109,11 @@ export function ActorDashboardSection({
             onThumbnailError={onThumbnailError}
           />
         </header>
+        <ActorCareerSection
+          career={career}
+          formatDuration={formatDuration}
+          onOpenDirectorInLibrary={onOpenDirectorInLibrary}
+        />
         {collaborationSummary ? (
           <section className="actor-collaboration" aria-label="合作演员">
             <div className="actor-section-heading actor-collaboration-heading">

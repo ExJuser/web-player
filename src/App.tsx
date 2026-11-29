@@ -8311,6 +8311,7 @@ export default function App() {
                     actors={actorInsights.actors}
                     collaborationByActor={actorInsights.collaborationByActor}
                     directorsByVideoId={videoDirectors}
+                    studiosByVideoId={videoStudios}
                     unresolvedVideos={actorInsights.unresolvedVideos}
                     selectedActorId={selectedActorId}
                     libraryId={libraryId}

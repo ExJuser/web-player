@@ -179,6 +179,16 @@ test("metadata scrape task routes expose the queue and 404 missing tasks", async
   assert.match(missing.payload?.error ?? "", /不存在/u);
 });
 
+test("actor profile route fails closed when Amane is not configured", async () => {
+  const profile = await requestJson(fixture.middleware, { url: "/api/metadata/actors/18/profile" });
+  assert.equal(profile.status, 409);
+  assert.equal(profile.payload?.code, "METADATA_PROVIDER_NOT_CONFIGURED");
+
+  // 非数字 id 不落进这条路由，按未知接口 404，避免把任意 path 当演员 id 转给 Amane。
+  const malformed = await requestJson(fixture.middleware, { url: "/api/metadata/actors/abc/profile" });
+  assert.equal(malformed.status, 404);
+});
+
 test("metadata scrape start fails closed when Amane is not configured", async () => {
   const status = await requestJson(fixture.middleware, { url: "/api/metadata/provider-status" });
   assert.equal(status.status, 200);

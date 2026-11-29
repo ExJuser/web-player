@@ -114,3 +114,79 @@ export function createAmaneActorDirectoryLoader({
     peek: () => cache,
   };
 }
+
+export const amaneActorProfileTtlMs = 10 * 60 * 1000;
+const maxOverviewLength = 4000;
+const maxTaglineLength = 160;
+const maxActorProfileCacheEntries = 400;
+
+/**
+ * 演员的人物简介（Amane 的 `overview` / `tagline` / 来源站链接）。
+ *
+ * 列表接口不填简介（文档写明只填卡片字段），所以只能按 id 拉详情；633 位演员全量拉
+ * 是 633 次请求、且九成简介不会被打开看。这里只做按需拉取 + 进程内 TTL 缓存。
+ */
+export function mapAmaneActorProfile(actor) {
+  if (!actor || typeof actor !== "object") return null;
+  const name = cleanText(actor.name, maxActorNameLength);
+  if (!name) return null;
+  const overview = typeof actor.overview === "string" ? actor.overview.trim().slice(0, maxOverviewLength) : "";
+  const tagline = cleanText(actor.tagline, maxTaglineLength);
+  const sourceUrls = {};
+  if (actor.source_urls && typeof actor.source_urls === "object" && !Array.isArray(actor.source_urls)) {
+    for (const [provider, url] of Object.entries(actor.source_urls)) {
+      const text = typeof url === "string" ? url.trim() : "";
+      // 只放行 http(s)，避免把 javascript: 之类的内容原样交给前端渲染成链接。
+      if (text && /^https?:\/\//iu.test(text)) sourceUrls[provider] = text;
+    }
+  }
+  return {
+    amaneId: Number(actor.id) || 0,
+    name,
+    overview,
+    tagline,
+    sourceUrls,
+    updatedAt: typeof actor.updated_at === "string" ? actor.updated_at : null,
+  };
+}
+
+export function createAmaneActorProfileLoader({
+  client,
+  ttlMs = amaneActorProfileTtlMs,
+  now = Date.now,
+} = {}) {
+  if (!client) throw new Error("amane actor profile loader requires a client.");
+  /** amaneId → { fetchedAt, profile }；超过上限时先删最早的一条，够用了。 */
+  const cache = new Map();
+  const inFlight = new Map();
+
+  const load = async (amaneId) => {
+    const id = Number(amaneId);
+    if (!Number.isFinite(id) || id <= 0) return null;
+    const cached = cache.get(id);
+    if (cached && now() - cached.fetchedAt < ttlMs) return cached.profile;
+    const running = inFlight.get(id);
+    if (running) return running;
+    const task = (async () => {
+      const profile = mapAmaneActorProfile(await client.getActor(id));
+      if (!profile) return null;
+      if (cache.size >= maxActorProfileCacheEntries && !cache.has(id)) {
+        const oldest = cache.keys().next();
+        if (!oldest.done) cache.delete(oldest.value);
+      }
+      cache.set(id, { fetchedAt: now(), profile });
+      return profile;
+    })();
+    inFlight.set(id, task);
+    try {
+      return await task;
+    } finally {
+      inFlight.delete(id);
+    }
+  };
+
+  return {
+    load,
+    clear: () => cache.clear(),
+  };
+}

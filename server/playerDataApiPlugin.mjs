@@ -39,7 +39,7 @@ import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
 import { createMetadataScrapeTaskQueue } from "./metadataScrapeTaskQueue.mjs";
 import { createAmaneClient } from "./amaneClient.mjs";
-import { createAmaneActorDirectoryLoader } from "./amaneActorDirectory.mjs";
+import { createAmaneActorDirectoryLoader, createAmaneActorProfileLoader } from "./amaneActorDirectory.mjs";
 import { createAmaneActorImageService } from "./amaneActorImageService.mjs";
 import { createMetadataScrapeService } from "./metadataScrapeService.mjs";
 import { backupVideoSidecars } from "./metadataScrapeBackup.mjs";
@@ -755,6 +755,10 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   const amaneActorImageService = amaneClient
     ? createAmaneActorImageService({ client: amaneClient, cacheRoot: amaneActorCoversRoot })
     : null;
+  // 人物简介同样按需拉：列表接口不填 overview，全量拉 633 位既慢又白拉。
+  const amaneActorProfileLoader = amaneClient
+    ? createAmaneActorProfileLoader({ client: amaneClient })
+    : null;
 
   async function getMetadataScrapeService() {
     if (!metadataScrapeService) {
@@ -1278,6 +1282,31 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 502, {
             error: `读取 Amane 演员资料失败：${error instanceof Error ? error.message : String(error)}`,
             code: "AMANE_ACTOR_DIRECTORY_FAILED",
+          });
+        }
+        return;
+      }
+
+      const actorProfileMatch = /^\/api\/metadata\/actors\/(\d{1,12})\/profile$/u.exec(url.pathname);
+      if (actorProfileMatch && request.method === "GET") {
+        if (!amaneActorProfileLoader) {
+          sendJson(response, 409, {
+            error: "尚未配置 Amane 刮削服务。",
+            code: "METADATA_PROVIDER_NOT_CONFIGURED",
+          });
+          return;
+        }
+        try {
+          const profile = await amaneActorProfileLoader.load(Number(actorProfileMatch[1]));
+          if (!profile) {
+            sendJson(response, 404, { error: "Amane 里没有这位演员。" });
+            return;
+          }
+          sendJson(response, 200, { configured: true, ...profile });
+        } catch (error) {
+          sendJson(response, 502, {
+            error: `读取 Amane 演员简介失败：${error instanceof Error ? error.message : String(error)}`,
+            code: "AMANE_ACTOR_PROFILE_FAILED",
           });
         }
         return;
