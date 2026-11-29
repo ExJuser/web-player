@@ -7714,19 +7714,6 @@ button {
   background: var(--bar-hairline);
 }
 
-/* 菜单锚点只负责包住触发键，不参与分区排布，也不额外撑宽度。 */
-.view-menu-anchor {
-  display: flex;
-  align-items: center;
-  flex: none;
-}
-
-/* 菜单开着时按键维持浮起态，用户松手也知道面板是从哪冒出来的。 */
-.control-bar .icon-button.view-menu-trigger.is-open {
-  background: var(--bar-hover);
-  color: #ffffff;
-}
-
 .control-bar .icon-button,
 .control-bar .control-select-trigger,
 .control-bar .subtitle-select {
@@ -9099,14 +9086,9 @@ button {
   font-size: 12px;
 }
 
-/* 画面设置菜单：外壳与行完全沿用播放设置那一套，只把右侧控件列改成按内容宽度自适应——
-   里面是开关和短标签，不需要 132px 的固定列。 */
-.view-menu .player-options-row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-}
-
-.view-menu-switch {
+/* 画面分区里的开关与旋转键：行规格跟「播放」「字幕样式」完全一致（132px 控件列右对齐），
+   所以这里只画控件本身，不另起一套行布局。 */
+.view-setting-switch {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -9120,7 +9102,7 @@ button {
   cursor: pointer;
 }
 
-.view-menu-switch-track {
+.view-setting-switch-track {
   position: relative;
   display: block;
   width: 30px;
@@ -9131,7 +9113,7 @@ button {
   transition: background 0.16s ease, box-shadow 0.16s ease;
 }
 
-.view-menu-switch-knob {
+.view-setting-switch-knob {
   position: absolute;
   top: 3px;
   left: 3px;
@@ -9142,32 +9124,32 @@ button {
   transition: transform 0.16s ease, background 0.16s ease;
 }
 
-.view-menu-switch.is-on .view-menu-switch-track {
+.view-setting-switch.is-on .view-setting-switch-track {
   background: rgba(90, 217, 243, 0.22);
   box-shadow: inset 0 0 0 1px rgba(90, 217, 243, 0.45);
 }
 
-.view-menu-switch.is-on .view-menu-switch-knob {
+.view-setting-switch.is-on .view-setting-switch-knob {
   transform: translateX(13px);
   background: #5ad9f3;
 }
 
-.view-menu-switch.is-on .view-menu-switch-state {
+.view-setting-switch.is-on .view-setting-switch-state {
   color: #7fe6fb;
 }
 
-.view-menu-switch:disabled {
+.view-setting-switch:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.view-menu-switch:focus-visible {
+.view-setting-switch:focus-visible {
   outline: 2px solid #5ad9f3;
   outline-offset: 2px;
   border-radius: 999px;
 }
 
-.view-menu-action {
+.view-setting-action {
   min-width: 74px;
   height: 30px;
   padding: 0 10px;
@@ -9182,29 +9164,29 @@ button {
   transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.view-menu-action:hover:not(:disabled) {
+.view-setting-action:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.09);
   color: #eef4fb;
 }
 
-.view-menu-action.is-on {
+.view-setting-action.is-on {
   background: rgba(90, 217, 243, 0.12);
   box-shadow: inset 0 0 0 1px rgba(90, 217, 243, 0.38);
   color: #7fe6fb;
 }
 
-.view-menu-action:disabled {
+.view-setting-action:disabled {
   color: #59636f;
   cursor: not-allowed;
 }
 
-.view-menu-action:focus-visible {
+.view-setting-action:focus-visible {
   outline: 2px solid #5ad9f3;
   outline-offset: 2px;
 }
 
 /* 「键盘快捷键」是跳转项而不是开关，所以整行可点、右侧给箭头。 */
-.view-menu-row-action {
+.view-setting-row-action {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -9217,24 +9199,24 @@ button {
   cursor: pointer;
 }
 
-.view-menu-row-action:hover {
+.view-setting-row-action:hover {
   background: rgba(255, 255, 255, 0.028);
 }
 
-.view-menu-row-action:focus-visible {
+.view-setting-row-action:focus-visible {
   outline: 2px solid #5ad9f3;
   outline-offset: -2px;
 }
 
-.view-menu-chevron {
+.view-setting-chevron {
   justify-self: end;
   color: #7b8798;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .view-menu-switch-track,
-  .view-menu-switch-knob,
-  .view-menu-action {
+  .view-setting-switch-track,
+  .view-setting-switch-knob,
+  .view-setting-action {
     transition: none;
   }
 }
@@ -9375,73 +9357,73 @@ button {
 }
 
 /* 画面设置菜单在浅色下：开关轨道用冷灰而不是半透明白，动作键沿用面板按钮那套描边。 */
-.app-shell.theme-light .view-menu-switch,
-:root[data-theme="light"] .view-menu-switch {
+.app-shell.theme-light .view-setting-switch,
+:root[data-theme="light"] .view-setting-switch {
   color: #55627a;
 }
 
-.app-shell.theme-light .view-menu-switch-track,
-:root[data-theme="light"] .view-menu-switch-track {
+.app-shell.theme-light .view-setting-switch-track,
+:root[data-theme="light"] .view-setting-switch-track {
   background: #e8eef6;
   box-shadow: inset 0 0 0 1px #cfd8e3;
 }
 
-.app-shell.theme-light .view-menu-switch-knob,
-:root[data-theme="light"] .view-menu-switch-knob {
+.app-shell.theme-light .view-setting-switch-knob,
+:root[data-theme="light"] .view-setting-switch-knob {
   background: #98a2b3;
 }
 
-.app-shell.theme-light .view-menu-switch.is-on .view-menu-switch-track,
-:root[data-theme="light"] .view-menu-switch.is-on .view-menu-switch-track {
+.app-shell.theme-light .view-setting-switch.is-on .view-setting-switch-track,
+:root[data-theme="light"] .view-setting-switch.is-on .view-setting-switch-track {
   background: #d9f3fb;
   box-shadow: inset 0 0 0 1px #9dd8ee;
 }
 
-.app-shell.theme-light .view-menu-switch.is-on .view-menu-switch-knob,
-:root[data-theme="light"] .view-menu-switch.is-on .view-menu-switch-knob {
+.app-shell.theme-light .view-setting-switch.is-on .view-setting-switch-knob,
+:root[data-theme="light"] .view-setting-switch.is-on .view-setting-switch-knob {
   background: #0b7d99;
 }
 
-.app-shell.theme-light .view-menu-switch.is-on .view-menu-switch-state,
-:root[data-theme="light"] .view-menu-switch.is-on .view-menu-switch-state {
+.app-shell.theme-light .view-setting-switch.is-on .view-setting-switch-state,
+:root[data-theme="light"] .view-setting-switch.is-on .view-setting-switch-state {
   color: #0b7d99;
 }
 
-.app-shell.theme-light .view-menu-action,
-:root[data-theme="light"] .view-menu-action {
+.app-shell.theme-light .view-setting-action,
+:root[data-theme="light"] .view-setting-action {
   background: #f5f8fc;
   box-shadow: inset 0 0 0 1px #d5dfea;
   color: #1b2a3d;
 }
 
-.app-shell.theme-light .view-menu-action:hover:not(:disabled),
-:root[data-theme="light"] .view-menu-action:hover:not(:disabled) {
+.app-shell.theme-light .view-setting-action:hover:not(:disabled),
+:root[data-theme="light"] .view-setting-action:hover:not(:disabled) {
   background: #eaf3fa;
   box-shadow: inset 0 0 0 1px #9dd8ee;
   color: #062e3f;
 }
 
-.app-shell.theme-light .view-menu-action.is-on,
-:root[data-theme="light"] .view-menu-action.is-on {
+.app-shell.theme-light .view-setting-action.is-on,
+:root[data-theme="light"] .view-setting-action.is-on {
   background: #e8f7fd;
   box-shadow: inset 0 0 0 1px #9dd8ee;
   color: #0b7d99;
 }
 
-.app-shell.theme-light .view-menu-action:disabled,
-:root[data-theme="light"] .view-menu-action:disabled {
+.app-shell.theme-light .view-setting-action:disabled,
+:root[data-theme="light"] .view-setting-action:disabled {
   background: #f0f3f7;
   box-shadow: inset 0 0 0 1px #e6ecf3;
   color: #98a2b3;
 }
 
-.app-shell.theme-light .view-menu-row-action:hover,
-:root[data-theme="light"] .view-menu-row-action:hover {
+.app-shell.theme-light .view-setting-row-action:hover,
+:root[data-theme="light"] .view-setting-row-action:hover {
   background: #f4f8fc;
 }
 
-.app-shell.theme-light .view-menu-chevron,
-:root[data-theme="light"] .view-menu-chevron {
+.app-shell.theme-light .view-setting-chevron,
+:root[data-theme="light"] .view-setting-chevron {
   color: #7b8794;
 }
 

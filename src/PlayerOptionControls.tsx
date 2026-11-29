@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { ControlSelect } from "./ControlSelect";
 import type { PlaybackMode, SubtitleStylePreferences } from "./playerTypes";
+import { ShortcutRow, ViewRotationControl, ViewSettingSwitch, type ViewSettings } from "./PlayerViewSettings";
 import { useAnchoredPanel } from "./useAnchoredPanel";
 
 type PlaybackSourceChoice = "compatible" | "original";
@@ -26,6 +27,8 @@ type PlayerOptionControlsProps = {
   showPlaybackMode: boolean;
   sourceChoice: PlaybackSourceChoice;
   subtitleStyle: SubtitleStylePreferences;
+  /** 画面相关的开关与动作：影院/隐私/旋转/高能开播/快捷键帮助，与播放、字幕共用一个面板。 */
+  viewSettings: ViewSettings;
   onChangeHoldPlaybackRate: (rate: number) => void;
   onChangePlaybackMode: (mode: PlaybackMode) => void;
   onChangeSeekStep: (step: number) => void;
@@ -84,6 +87,7 @@ export function PlayerOptionControls({
   showPlaybackMode,
   sourceChoice,
   subtitleStyle,
+  viewSettings,
   onChangeHoldPlaybackRate,
   onChangePlaybackMode,
   onChangeSeekStep,
@@ -145,24 +149,54 @@ export function PlayerOptionControls({
           className="player-options-popover"
           ref={panelRef}
           role="dialog"
-          aria-label="播放设置"
+          aria-label="播放与画面设置"
           tabIndex={-1}
           style={panelStyle}
         >
           <header className="player-options-header">
-            <span className="player-options-title">播放设置</span>
+            <span className="player-options-title">播放与画面</span>
             <button
               className="player-options-close"
               type="button"
               onClick={() => closePanel(true)}
-              aria-label="关闭播放设置"
-              title="关闭播放设置"
+              aria-label="关闭播放与画面设置"
+              title="关闭播放与画面设置"
             >
               <X size={16} aria-hidden="true" />
             </button>
           </header>
 
           <div className="player-options-body">
+            {/* 画面在最上面：影院、清屏这类是"当下就想改"的，翻到最底下才找到会很烦。 */}
+            <div className="player-options-section">
+              <span className="player-options-section-title">画面</span>
+              <div className="player-options-list">
+                <OptionRow label="影院模式">
+                  <ViewSettingSwitch
+                    label="影院模式"
+                    checked={viewSettings.isCinemaMode}
+                    disabled={!hasCurrentVideo}
+                    onChange={viewSettings.onToggleCinemaMode}
+                  />
+                </OptionRow>
+                <OptionRow label="隐私模式">
+                  <ViewSettingSwitch
+                    label="隐私模式：快速清屏，热键 P"
+                    checked={viewSettings.isPrivacyMode}
+                    onChange={viewSettings.onTogglePrivacyMode}
+                  />
+                </OptionRow>
+                <OptionRow label="画面旋转">
+                  <ViewRotationControl
+                    hasCurrentVideo={hasCurrentVideo}
+                    isCasting={viewSettings.isCasting}
+                    normalizedVideoRotation={viewSettings.normalizedVideoRotation}
+                    onRotateVideo={viewSettings.onRotateVideo}
+                  />
+                </OptionRow>
+              </div>
+            </div>
+
             {/* 只有「文件能播、只是索引/时间戳要修」才留在播放设置里；
                 「这个格式浏览器播不了」属于画面区状态，走 PlayerStageNotice，不在这里重复一份。 */}
             {!hasCompatibleMedia && isCompatibleMediaRepair ? (
@@ -246,6 +280,16 @@ export function PlayerOptionControls({
                     onChange={onChangeHoldPlaybackRate}
                   />
                 </OptionRow>
+
+                {viewSettings.showStartFromHighEnergy ? (
+                  <OptionRow label="高能开播">
+                    <ViewSettingSwitch
+                      label="播放视频时默认从高能片段开始"
+                      checked={viewSettings.startFromHighEnergy}
+                      onChange={viewSettings.onToggleStartFromHighEnergy}
+                    />
+                  </OptionRow>
+                ) : null}
               </div>
             </div>
 
@@ -285,6 +329,18 @@ export function PlayerOptionControls({
                 </OptionRow>
               </div>
             </div>
+
+            <div className="player-options-section">
+              <span className="player-options-section-title">帮助</span>
+              <div className="player-options-list">
+                <ShortcutRow
+                  onOpen={() => {
+                    closePanel(false);
+                    viewSettings.onToggleShortcutDialog();
+                  }}
+                />
+              </div>
+            </div>
           </div>
         </div>,
         portalTarget,
@@ -300,8 +356,8 @@ export function PlayerOptionControls({
         onClick={() => (isOpen ? closePanel(true) : setIsOpen(true))}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        aria-label="播放设置"
-        title="播放设置"
+        aria-label="播放与画面设置"
+        title="播放与画面设置"
       >
         <Settings2 size={18} />
       </button>

@@ -1,28 +1,17 @@
 import { Maximize, PictureInPicture2, Tags } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { PlayerViewMenu } from "./PlayerViewMenu";
-
 type PlayerViewControlsProps = {
   hasCurrentVideo: boolean;
   castControl: ReactNode;
-  isCinemaMode: boolean;
   isCasting: boolean;
   /** 画面是否正在定制画中画小窗里（见下面的提示文案说明）。 */
   isDocumentPictureInPicture: boolean;
-  isPrivacyMode: boolean;
   normalizedVideoRotation: number;
-  showStartFromHighEnergy: boolean;
-  startFromHighEnergy: boolean;
   videoTagCount: number;
   onOpenTagDialog: () => void;
-  onRotateVideo: () => void;
-  onToggleCinemaMode: () => void;
   onToggleFullscreen: () => void;
   onTogglePictureInPicture: () => void;
-  onTogglePrivacyMode: () => void;
-  onToggleShortcutDialog: () => void;
-  onToggleStartFromHighEnergy: () => void;
 };
 
 /**
@@ -44,29 +33,20 @@ function describePictureInPictureButtonTitle(
 }
 
 /**
- * 画面区只放四个高频动作 + 一个「更多」，用发丝分隔线分组：
- * 投屏｜标签·画中画·更多｜全屏。旋转、影院、隐私、快捷键、高能开播都收进更多菜单，
- * 那里每项都有中文标签——底栏不再是一排认不出来的图标。
+ * 画面区只放三个随手就点的动作：投屏｜标签·画中画｜全屏，用发丝刻度线分组。
+ * 影院模式、隐私模式、画面旋转这些低频项全部收进播放设置面板的「画面」分区，
+ * 底栏不再出现一排认不出来的无字图标。
  */
 export function PlayerViewControls({
   hasCurrentVideo,
   castControl,
-  isCinemaMode,
   isCasting,
   isDocumentPictureInPicture,
-  isPrivacyMode,
   normalizedVideoRotation,
-  showStartFromHighEnergy,
-  startFromHighEnergy,
   videoTagCount,
   onOpenTagDialog,
-  onRotateVideo,
-  onToggleCinemaMode,
   onToggleFullscreen,
   onTogglePictureInPicture,
-  onTogglePrivacyMode,
-  onToggleShortcutDialog,
-  onToggleStartFromHighEnergy,
 }: PlayerViewControlsProps) {
   return (
     <>
@@ -88,20 +68,6 @@ export function PlayerViewControls({
       <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={describePictureInPictureButtonTitle(isCasting, isDocumentPictureInPicture, Boolean(document.pictureInPictureElement), normalizedVideoRotation)}>
         <PictureInPicture2 size={20} />
       </button>
-      <PlayerViewMenu
-        hasCurrentVideo={hasCurrentVideo}
-        isCinemaMode={isCinemaMode}
-        isCasting={isCasting}
-        isPrivacyMode={isPrivacyMode}
-        normalizedVideoRotation={normalizedVideoRotation}
-        showStartFromHighEnergy={showStartFromHighEnergy}
-        startFromHighEnergy={startFromHighEnergy}
-        onRotateVideo={onRotateVideo}
-        onToggleCinemaMode={onToggleCinemaMode}
-        onTogglePrivacyMode={onTogglePrivacyMode}
-        onToggleShortcutDialog={onToggleShortcutDialog}
-        onToggleStartFromHighEnergy={onToggleStartFromHighEnergy}
-      />
       <span className="control-primary-view-divider" aria-hidden="true" />
       <button className="icon-button fullscreen-toggle" type="button" onClick={onToggleFullscreen} disabled={!hasCurrentVideo} title="全屏" aria-label="全屏播放">
         <Maximize size={20} />

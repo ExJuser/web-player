@@ -294,6 +294,19 @@ export function PlayerControlBar({
             showPlaybackMode={showPlaybackMode}
             sourceChoice={currentVideoSourceChoice}
             subtitleStyle={subtitleStyle}
+            viewSettings={{
+              isCinemaMode,
+              isCasting,
+              isPrivacyMode,
+              normalizedVideoRotation,
+              showStartFromHighEnergy: true,
+              startFromHighEnergy,
+              onRotateVideo,
+              onToggleCinemaMode,
+              onTogglePrivacyMode,
+              onToggleShortcutDialog,
+              onToggleStartFromHighEnergy,
+            }}
             onChangeHoldPlaybackRate={onChangeHoldPlaybackRate}
             onChangePlaybackMode={onChangePlaybackMode}
             onChangeSeekStep={onChangeSeekStep}
@@ -326,22 +339,13 @@ export function PlayerControlBar({
           <PlayerViewControls
             castControl={castControl}
             hasCurrentVideo={hasCurrentVideo}
-            isCinemaMode={isCinemaMode}
             isCasting={isCasting}
             isDocumentPictureInPicture={isDocumentPictureInPicture}
-            isPrivacyMode={isPrivacyMode}
             normalizedVideoRotation={normalizedVideoRotation}
-            showStartFromHighEnergy
-            startFromHighEnergy={startFromHighEnergy}
             videoTagCount={currentVideoTagsCount}
             onOpenTagDialog={onOpenTagDialog}
-            onRotateVideo={onRotateVideo}
-            onToggleCinemaMode={onToggleCinemaMode}
             onToggleFullscreen={onToggleFullscreen}
             onTogglePictureInPicture={onTogglePictureInPicture}
-            onTogglePrivacyMode={onTogglePrivacyMode}
-            onToggleShortcutDialog={onToggleShortcutDialog}
-            onToggleStartFromHighEnergy={onToggleStartFromHighEnergy}
           />
         </div>
 
