@@ -684,6 +684,8 @@ export default function App() {
   const deferredPlayerDataPromiseRef = useRef<Promise<void> | null>(null);
   const hasHydratedDeferredPlayerDataRef = useRef(false);
   const photoAlbumAutoLoadAttemptedRef = useRef(false);
+  /** 首页「最近在读」只恢复已存状态、不扫盘，用它保证一次启动只恢复一次。 */
+  const photoHomeResumeRestoreRef = useRef(false);
   const isMainVideoLoadingRef = useRef(false);
   const pendingAutoPlayVideoIdRef = useRef<string | null>(null);
   const pendingRenamePlaybackRestoreRef = useRef<{
@@ -1574,9 +1576,14 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    const isHomeResumeRestore = activeView === "home";
     const shouldLoadForPhotoView = activeView === "photos" || activeView === "photoViewer";
-    if (!shouldLoadForPhotoView || hasLoadedPhotoAlbums || isPhotoAlbumsLoading || photoAlbumAutoLoadAttemptedRef.current) return;
-    photoAlbumAutoLoadAttemptedRef.current = true;
+    if (!shouldLoadForPhotoView && !isHomeResumeRestore) return;
+    if (hasLoadedPhotoAlbums || isPhotoAlbumsLoading) return;
+    // 首页那次只是为了让「最近在读」有内容：不占 autoLoad 标记，进看图视图时该扫的照旧扫。
+    if (isHomeResumeRestore ? photoHomeResumeRestoreRef.current : photoAlbumAutoLoadAttemptedRef.current) return;
+    if (isHomeResumeRestore) photoHomeResumeRestoreRef.current = true;
+    else photoAlbumAutoLoadAttemptedRef.current = true;
     setIsPhotoAlbumsLoading(true);
     setPhotoAlbumMessage("正在恢复看图媒体库...");
     void (async () => {
@@ -1608,6 +1615,8 @@ export default function App() {
           canRead: Boolean(root.directory && await hasDirectoryWritePermission(root.directory)),
         }))), storePromise]);
         applyPhotoAlbumStore(store);
+        // 一本都没读过就没有「最近在读」，不必在首页恢复目录句柄（那一步要查权限）。
+        if (isHomeResumeRestore && !Object.keys(store.progress ?? {}).length) return;
         const restoredRoots = permissionResults.map(({ root, canRead }) => canRead ? root : { ...root, directory: undefined });
         if (restoredRoots.some((root, index) => root.directory !== roots[index].directory)) {
           await writePhotoAlbumLibraryRoots(restoredRoots).catch(() => undefined);
@@ -1616,6 +1625,23 @@ export default function App() {
         const readableRootIds = new Set(permissionResults.filter((item) => item.canRead).map((item) => item.root.id));
         photoAlbumDirectoriesRef.current = Object.fromEntries(permissionResults.flatMap(({ root, canRead }) =>
           canRead && root.directory ? [[root.id, root.directory]] : []));
+        if (isHomeResumeRestore) {
+          // 首页只要「最近在读」：恢复已存进度与缓存清单就够，扫盘留给真正进入看图视图时做，
+          // 否则一张首页卡片会让每次启动都扫一遍图片库。
+          if (cachedScan && hasConfiguredCache) {
+            applyCachedPhotoAlbumScan(cachedScan, roots, readableRootIds);
+            return;
+          }
+          // 缓存不在（首次启动、或缓存版本升级）时，纯服务端路径的库直接问服务端要清单，
+          // 这张卡不该因为缓存失效就消失；带浏览器目录的库要重新授权，留到进看图视图时处理。
+          if (roots.every((root) => !root.directory)) {
+            const serverScan = await loadServerPhotoAlbumScan(fetchJson).catch(() => null);
+            if (serverScan && hasReadyPhotoAlbumRoot(serverScan)) {
+              applyServerPhotoAlbumScan(serverScan);
+            }
+          }
+          return;
+        }
         if (!roots.length) {
           photoAlbumDirectoriesRef.current = {};
           if (cachedScan && isServerCache) {
