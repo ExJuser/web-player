@@ -359,7 +359,7 @@ export function PlayerOptionControls({
         aria-label="播放与画面设置"
         title="播放与画面设置"
       >
-        <Settings2 size={18} />
+        <Settings2 size={20} />
       </button>
       {panel}
     </div>

@@ -215,6 +215,47 @@ export function PlayerControlBar({
     if (event.pointerType !== "mouse") onScheduleControlsHide();
   };
 
+  // 齿轮挂在画面区（投屏｜标签·画中画·播放与画面｜全屏），跟"画面怎么放"贴同一侧手边。
+  const settingsControl = (
+    <PlayerOptionControls
+      hasCompatibleMedia={currentVideoHasCompatibleMedia}
+      compatibleMediaAction={compatibleMediaAction}
+      isCompatibleMediaBusy={isCompatibleMediaBusy}
+      isCompatibleMediaRepair={isCompatibleMediaRepair}
+      hasCurrentVideo={hasCurrentVideo}
+      holdPlaybackRate={holdPlaybackRate}
+      holdRateOptions={holdRateOptions}
+      isDeletingCompatibleMedia={isDeletingCompatibleMedia}
+      playbackMode={playbackMode}
+      playbackModeOptions={playbackModeOptions}
+      seekStep={seekStep}
+      seekStepOptions={seekStepOptions}
+      showPlaybackMode={showPlaybackMode}
+      sourceChoice={currentVideoSourceChoice}
+      subtitleStyle={subtitleStyle}
+      viewSettings={{
+        isCinemaMode,
+        isCasting,
+        isPrivacyMode,
+        normalizedVideoRotation,
+        showStartFromHighEnergy: true,
+        startFromHighEnergy,
+        onRotateVideo,
+        onToggleCinemaMode,
+        onTogglePrivacyMode,
+        onToggleShortcutDialog,
+        onToggleStartFromHighEnergy,
+      }}
+      onChangeHoldPlaybackRate={onChangeHoldPlaybackRate}
+      onChangePlaybackMode={onChangePlaybackMode}
+      onChangeSeekStep={onChangeSeekStep}
+      onChangeSourceChoice={onChangeSourceChoice}
+      onChangeSubtitleStyle={onChangeSubtitleStyle}
+      onDeleteCompatibleMedia={onDeleteCompatibleMedia}
+      onCreateCompatibleMedia={onCreateCompatibleMedia}
+    />
+  );
+
   return (
     <div
       ref={controlBarRef}
@@ -278,44 +319,6 @@ export function PlayerControlBar({
         </div>
 
         <div className="control-secondary-strip">
-          <PlayerOptionControls
-            hasCompatibleMedia={currentVideoHasCompatibleMedia}
-            compatibleMediaAction={compatibleMediaAction}
-            isCompatibleMediaBusy={isCompatibleMediaBusy}
-            isCompatibleMediaRepair={isCompatibleMediaRepair}
-            hasCurrentVideo={hasCurrentVideo}
-            holdPlaybackRate={holdPlaybackRate}
-            holdRateOptions={holdRateOptions}
-            isDeletingCompatibleMedia={isDeletingCompatibleMedia}
-            playbackMode={playbackMode}
-            playbackModeOptions={playbackModeOptions}
-            seekStep={seekStep}
-            seekStepOptions={seekStepOptions}
-            showPlaybackMode={showPlaybackMode}
-            sourceChoice={currentVideoSourceChoice}
-            subtitleStyle={subtitleStyle}
-            viewSettings={{
-              isCinemaMode,
-              isCasting,
-              isPrivacyMode,
-              normalizedVideoRotation,
-              showStartFromHighEnergy: true,
-              startFromHighEnergy,
-              onRotateVideo,
-              onToggleCinemaMode,
-              onTogglePrivacyMode,
-              onToggleShortcutDialog,
-              onToggleStartFromHighEnergy,
-            }}
-            onChangeHoldPlaybackRate={onChangeHoldPlaybackRate}
-            onChangePlaybackMode={onChangePlaybackMode}
-            onChangeSeekStep={onChangeSeekStep}
-            onChangeSourceChoice={onChangeSourceChoice}
-            onChangeSubtitleStyle={onChangeSubtitleStyle}
-            onDeleteCompatibleMedia={onDeleteCompatibleMedia}
-            onCreateCompatibleMedia={onCreateCompatibleMedia}
-          />
-
           <ControlSelect
             label="播放速度"
             ariaLabel="播放速度"
@@ -342,6 +345,7 @@ export function PlayerControlBar({
             isCasting={isCasting}
             isDocumentPictureInPicture={isDocumentPictureInPicture}
             normalizedVideoRotation={normalizedVideoRotation}
+            settingsControl={settingsControl}
             videoTagCount={currentVideoTagsCount}
             onOpenTagDialog={onOpenTagDialog}
             onToggleFullscreen={onToggleFullscreen}

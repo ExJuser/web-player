@@ -8,6 +8,8 @@ type PlayerViewControlsProps = {
   /** 画面是否正在定制画中画小窗里（见下面的提示文案说明）。 */
   isDocumentPictureInPicture: boolean;
   normalizedVideoRotation: number;
+  /** 播放与画面设置（齿轮）。放画面区是因为它跟"画面怎么放"贴得最近，也和全屏同一侧手边。 */
+  settingsControl: ReactNode;
   videoTagCount: number;
   onOpenTagDialog: () => void;
   onToggleFullscreen: () => void;
@@ -33,8 +35,8 @@ function describePictureInPictureButtonTitle(
 }
 
 /**
- * 画面区只放三个随手就点的动作：投屏｜标签·画中画｜全屏，用发丝刻度线分组。
- * 影院模式、隐私模式、画面旋转这些低频项全部收进播放设置面板的「画面」分区，
+ * 画面区从左到右：投屏｜标签·画中画·播放与画面｜全屏，用发丝刻度线分组。
+ * 影院模式、隐私模式、画面旋转这些低频项全部收进播放与画面面板的「画面」分区，
  * 底栏不再出现一排认不出来的无字图标。
  */
 export function PlayerViewControls({
@@ -43,6 +45,7 @@ export function PlayerViewControls({
   isCasting,
   isDocumentPictureInPicture,
   normalizedVideoRotation,
+  settingsControl,
   videoTagCount,
   onOpenTagDialog,
   onToggleFullscreen,
@@ -68,6 +71,7 @@ export function PlayerViewControls({
       <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={describePictureInPictureButtonTitle(isCasting, isDocumentPictureInPicture, Boolean(document.pictureInPictureElement), normalizedVideoRotation)}>
         <PictureInPicture2 size={20} />
       </button>
+      {settingsControl}
       <span className="control-primary-view-divider" aria-hidden="true" />
       <button className="icon-button fullscreen-toggle" type="button" onClick={onToggleFullscreen} disabled={!hasCurrentVideo} title="全屏" aria-label="全屏播放">
         <Maximize size={20} />
