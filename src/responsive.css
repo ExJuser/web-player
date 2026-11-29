@@ -440,10 +440,6 @@ button,
     height: var(--bar-size);
   }
 
-  .volume-control input {
-    display: none;
-  }
-
   .volume-control + .control-group,
   .control-group + .control-group,
   .control-group + .subtitle-control {
@@ -546,10 +542,6 @@ button,
   .control-bar .volume-toggle {
     width: 36px;
     height: 40px;
-  }
-
-  .control-bar .volume-control input {
-    width: 72px;
   }
 
   .control-bar .control-select-trigger {

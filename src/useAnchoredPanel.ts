@@ -3,6 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 
 export type AnchoredPanelBox = { top: number; left: number; width: number };
 
+/** 面板横向怎么贴触发键：右对齐（老面板都是贴着齿轮向右收）、居中（音量那种窄条）、左对齐。 */
+export type AnchoredPanelAlign = "start" | "center" | "end";
+
 type AnchoredPanelOptions = {
   isOpen: boolean;
   triggerRef: RefObject<HTMLElement | null>;
@@ -13,13 +16,22 @@ type AnchoredPanelOptions = {
   gutter?: number;
   /** 面板与触发键之间的气口。 */
   gap?: number;
-  /** 低于这个宽度改成贴底整宽浮层，否则桌面宽度会横跨整个小窗。 */
+  /** 低于这个宽度改成贴底整宽浮层，否则桌面宽度会横跨整个小窗；传 0 表示永不整宽。 */
   sheetThreshold?: number;
+  /** 水平对齐方式，默认 end 保持既有面板的贴右行为。 */
+  align?: AnchoredPanelAlign;
 };
 
 const DEFAULT_GUTTER = 12;
 const DEFAULT_GAP = 10;
 const DEFAULT_SHEET_THRESHOLD = 720;
+const DEFAULT_ALIGN: AnchoredPanelAlign = "end";
+
+function anchorAlignedLeft(anchor: DOMRect, panelWidth: number, align: AnchoredPanelAlign): number {
+  if (align === "center") return anchor.left + anchor.width / 2 - panelWidth / 2;
+  if (align === "start") return anchor.left;
+  return anchor.right - panelWidth;
+}
 
 /**
  * 挂在控制条上的弹出面板的定位与挂载点。
@@ -37,6 +49,7 @@ export function useAnchoredPanel({
   gutter = DEFAULT_GUTTER,
   gap = DEFAULT_GAP,
   sheetThreshold = DEFAULT_SHEET_THRESHOLD,
+  align = DEFAULT_ALIGN,
 }: AnchoredPanelOptions): { portalTarget: HTMLElement | null; panelStyle: CSSProperties } {
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [panelBox, setPanelBox] = useState<AnchoredPanelBox | null>(null);
@@ -84,12 +97,12 @@ export function useAnchoredPanel({
     const left = isSheet
       ? gutter
       : Math.min(
-        Math.max(gutter, anchor.right - clampedWidth),
+        Math.max(gutter, anchorAlignedLeft(anchor, clampedWidth, align)),
         Math.max(gutter, viewportWidth - gutter - clampedWidth),
       );
 
     setPanelBox({ left, top: Math.max(gutter, top), width: clampedWidth });
-  }, [gap, gutter, panelRef, sheetThreshold, triggerRef, width]);
+  }, [align, gap, gutter, panelRef, sheetThreshold, triggerRef, width]);
 
   useLayoutEffect(() => {
     if (!isOpen || !portalTarget) return;

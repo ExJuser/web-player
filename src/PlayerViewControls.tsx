@@ -68,7 +68,7 @@ export function PlayerViewControls({
         <Tags size={20} />
         {videoTagCount ? <span className="tag-action-count" aria-hidden="true">{videoTagCount > 99 ? "99+" : videoTagCount}</span> : null}
       </button>
-      <button className="icon-button view-control-secondary" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={describePictureInPictureButtonTitle(isCasting, isDocumentPictureInPicture, Boolean(document.pictureInPictureElement), normalizedVideoRotation)}>
+      <button className="icon-button view-control-secondary pip-action" type="button" onClick={onTogglePictureInPicture} disabled={!hasCurrentVideo || isCasting} title={describePictureInPictureButtonTitle(isCasting, isDocumentPictureInPicture, Boolean(document.pictureInPictureElement), normalizedVideoRotation)}>
         <PictureInPicture2 size={20} />
       </button>
       {settingsControl}

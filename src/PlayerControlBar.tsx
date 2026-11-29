@@ -1,9 +1,9 @@
 import type { CSSProperties, FocusEventHandler, MouseEventHandler, PointerEventHandler, ReactNode, Ref } from "react";
 
-import { ControlSelect } from "./ControlSelect";
 import { PlayerMediaActionControls } from "./PlayerMediaActionControls";
 import { PlayerOptionControls } from "./PlayerOptionControls";
 import { PlayerPlaybackControls } from "./PlayerPlaybackControls";
+import { PlayerRateMenu } from "./PlayerRateMenu";
 import { PlayerTimelineControls } from "./PlayerTimelineControls";
 import { PlayerViewControls } from "./PlayerViewControls";
 import { SpecialStatsControl } from "./SpecialStatsControl";
@@ -319,13 +319,10 @@ export function PlayerControlBar({
         </div>
 
         <div className="control-secondary-strip">
-          <ControlSelect
-            label="播放速度"
-            ariaLabel="播放速度"
+          <PlayerRateMenu
             value={effectivePlaybackRate}
             options={playbackRateOptions}
             onChange={onChangePlaybackRate}
-            className="rate-control"
             disabled={!hasCurrentVideo || !canChangePlaybackRate}
           />
 

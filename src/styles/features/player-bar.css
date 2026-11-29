@@ -1,0 +1,537 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   播放器底栏 · B 站式音量浮层 / 倍速菜单 / 语义化悬停动效
+   ──────────────────────────────────────────────────────────────────────────
+   为什么要这一层：底栏横向位置已经排到上集、播放、下集、字幕、投屏、标签、齿轮、全屏，
+   原来那条常驻横向音量滑轨和一枚 60px 的倍速下拉各占一整格，却只在调音量的两秒有用。
+   改成 B 站那套之后，两者都收成一个图标 / 一枚窄芯片，真正的滑轨和档位列表挂在上浮层里。
+
+   两个浮层都走 portal（挂到 .app-shell 或全屏元素），所以：
+   · 它们不在 .control-bar 里，取不到 --bar-accent / --bar-hover 那一族变量，
+     这里自带一套 --popover-* ，浅色主题在文件末尾整段覆盖；
+   · 位置由 useAnchoredPanel 写进内联 style（top/left/width），CSS 只管材质与动效。
+
+   悬停动效按图标语义各自动一下：齿轮转 90°、全屏向外撑、画中画往里缩、字幕两行错开、
+   音量脉动两下。全部走 120–200ms 的短动效，prefers-reduced-motion 下整段关掉。
+   ════════════════════════════════════════════════════════════════════════════ */
+
+/* ── 音量：底栏只剩一颗喇叭 ──────────────────────────────────────────────── */
+
+.control-bar .control-primary-playback > .volume-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  margin-left: 8px;
+}
+
+.volume-popover {
+  --popover-accent: #5ad9f3;
+  --popover-accent-soft: rgba(90, 217, 243, 0.18);
+  --popover-text: #eef3f9;
+  --popover-surface: linear-gradient(180deg, #1a2029 0%, #12171d 100%);
+  --popover-border: #333e4c;
+  --popover-track: rgba(255, 255, 255, 0.17);
+  --popover-thumb: #eaf6fb;
+  --popover-hover: rgba(255, 255, 255, 0.1);
+  position: fixed;
+  /* 比播放设置面板（240）高一档：它更小、更贴手，被压住就等于没打开。 */
+  z-index: 250;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0 16px;
+  border: 1px solid var(--popover-border);
+  border-radius: 16px;
+  background: var(--popover-surface);
+  box-shadow:
+    0 22px 46px -22px rgba(0, 0, 0, 0.9),
+    0 2px 8px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  color: var(--popover-text);
+  /* 从图标那一端长出来，不是凭空出现。 */
+  transform-origin: bottom center;
+  animation: player-bar-popover-grow 0.16s ease-out;
+}
+
+.volume-popover-value {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--popover-text);
+  animation: player-bar-popover-fade 0.2s ease-out;
+}
+
+/* 竖轨的做法：容器定竖尺寸，里面那条 112px 的横向 range 整体转 -90°。
+   不自己画滑轨——原生 range 的键盘/读屏/拖动语义都在，只是把方向转过来。 */
+.volume-popover-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 112px;
+}
+
+.volume-popover-slider {
+  /* 旋转前后布局盒都是 112×18：track 只有 24px 宽，不锁住 flex-shrink 的话
+     它会被压成 24px，转出来的"竖轨"就只剩一小截。 */
+  flex: 0 0 auto;
+  width: 112px;
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+  transform: rotate(-90deg);
+}
+
+.volume-popover-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--popover-accent) 0%,
+    var(--popover-accent) var(--volume-fill, 100%),
+    var(--popover-track) var(--volume-fill, 100%),
+    var(--popover-track) 100%
+  );
+}
+
+.volume-popover-slider::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4.5px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--popover-thumb);
+  box-shadow:
+    0 0 0 3px var(--popover-accent-soft),
+    0 1px 3px rgba(0, 0, 0, 0.5);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.volume-popover-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--popover-track);
+}
+
+.volume-popover-slider::-moz-range-progress {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--popover-accent);
+}
+
+.volume-popover-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--popover-thumb);
+}
+
+.volume-popover-slider:focus-visible {
+  outline: 2px solid var(--popover-accent);
+  outline-offset: 4px;
+  border-radius: 999px;
+}
+
+/* ── 倍速：文字芯片 + 向上的深色胶囊列表 ─────────────────────────────────── */
+
+.control-bar .rate-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.control-bar .rate-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--bar-size);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--bar-radius);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: var(--bar-text-dim);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    box-shadow 0.14s ease,
+    color 0.14s ease,
+    transform 0.14s ease;
+}
+
+.control-bar .rate-menu-trigger:hover:not(:disabled),
+.control-bar .rate-menu-trigger:focus-visible,
+.control-bar .rate-menu-trigger.active {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.control-bar .rate-menu-trigger:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.control-bar .rate-menu-trigger:disabled {
+  color: #59636f;
+  cursor: not-allowed;
+}
+
+.control-bar .rate-menu-trigger:focus-visible {
+  outline: 2px solid var(--bar-accent);
+  outline-offset: -2px;
+}
+
+.control-bar .rate-menu-value {
+  display: inline-block;
+  color: var(--bar-accent);
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1.4);
+}
+
+.control-bar .rate-menu-trigger:hover:not(:disabled) .rate-menu-value {
+  transform: translateY(-1px);
+}
+
+.control-bar .rate-menu-trigger:disabled .rate-menu-value {
+  color: #6b7784;
+}
+
+.rate-menu-list {
+  --popover-accent: #5ad9f3;
+  --popover-text: #c7d0dc;
+  --popover-text-strong: #ffffff;
+  --popover-surface: linear-gradient(180deg, #1a2029 0%, #12171d 100%);
+  --popover-border: #333e4c;
+  --popover-hover: rgba(255, 255, 255, 0.1);
+  position: fixed;
+  z-index: 250;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 268px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--popover-border);
+  border-radius: 14px;
+  background: var(--popover-surface);
+  box-shadow:
+    0 22px 46px -22px rgba(0, 0, 0, 0.9),
+    0 2px 8px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  /* 从锚点那一端往上长：列表贴在芯片上方，origin 在底部才不会像从中间炸开。 */
+  transform-origin: bottom center;
+  animation: player-bar-popover-grow 0.14s ease-out;
+}
+
+.rate-menu-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.rate-menu-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.rate-menu-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.rate-menu-list button {
+  flex: none;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--popover-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.rate-menu-list button.is-highlighted {
+  background: var(--popover-hover);
+  color: var(--popover-text-strong);
+}
+
+.rate-menu-list button.is-selected {
+  color: var(--popover-accent);
+  font-weight: 600;
+}
+
+.rate-menu-list button.is-selected.is-highlighted {
+  background: var(--popover-hover);
+  color: var(--popover-accent);
+}
+
+.rate-menu-list button:focus-visible {
+  outline: 2px solid var(--popover-accent);
+  outline-offset: -2px;
+}
+
+/* ── 悬停动效：按图标语义各自动一下 ─────────────────────────────────────── */
+
+/* 图标本身是动的主体：位移从 1px 起步、放大到 1.06，短到不耽误点第二次。 */
+.control-bar .icon-button > svg {
+  transform-origin: center;
+  transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1.35);
+}
+
+.control-bar .control-select-trigger > svg,
+.control-bar .control-select-trigger .subtitle-glyph {
+  transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1.35);
+}
+
+/* 通用档：抬 1px + 微放大，右下角拖一道极淡的青色落影——不抢主键的实心色。 */
+.control-bar .icon-button:hover:not(:disabled) > svg {
+  transform: translateY(-1px) scale(1.06);
+}
+
+.control-bar .icon-button:hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 1px rgba(90, 217, 243, 0.16),
+    0 8px 16px -12px rgba(90, 217, 243, 0.85);
+}
+
+/* 齿轮：转了才像"齿轮"，所以整圈 90°，打开面板时停在旋转态（.active 已在 TSX 里）。 */
+.control-bar .player-options-menu > .icon-button:hover:not(:disabled) > svg {
+  transform: rotate(90deg) scale(1.04);
+}
+
+.control-bar .player-options-menu > .icon-button.active > svg,
+.control-bar .player-options-menu > .icon-button[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+/* 音量：两下脉动，像声波推两下；面板越长越稳，插值到 1.0 才停。 */
+.control-bar .volume-toggle:hover:not(:disabled) > svg {
+  animation: player-bar-volume-pulse 0.46s ease-in-out;
+}
+
+.control-bar .volume-toggle.active > svg {
+  color: var(--bar-accent);
+}
+
+/* 全屏：四角向外撑开一档（1.12 是 SVG 图标还能"撑"而不虚的极限）。 */
+.control-bar .fullscreen-toggle:hover:not(:disabled) > svg {
+  transform: scale(1.12);
+}
+
+/* 画中画：小窗是缩进去的，图标就跟着往里缩、再下压半像素。 */
+.control-bar .pip-action:hover:not(:disabled) > svg {
+  transform: translateY(1px) scale(0.86);
+}
+
+/* 标签：偏一点点角度，像往片子上贴标签那一下。 */
+.control-bar .tag-action:hover:not(:disabled) > svg {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+/* 投屏：信号往外扩。 */
+.control-bar .cast-control-button:hover:not(:disabled) > svg {
+  transform: scale(1.08);
+}
+
+/* 上集 / 下集：顺着方向推 1px，比单纯放大更有方向感。 */
+.control-bar .skip-action:hover:not(:disabled) > svg {
+  transform: translateY(-1px) scale(1.06);
+}
+
+/* 播放暂停：主键本来就是实心色，只做呼吸式的 8%，不要位移（位移会让整栏看着在抖）。 */
+.control-bar .play-toggle:hover:not(:disabled) > svg {
+  transform: scale(1.08);
+}
+
+/* 字幕：两行字上下错开——上排往上、下排往下，像"字幕出来了一行又一行"。 */
+/* 过渡挂在基础规则上：只在 :hover 里声明的话，指针移开那一帧过渡就消失，两条线会瞬移回位。 */
+.control-bar .subtitle-glyph-row {
+  transition: transform 0.16s ease-out;
+}
+
+.control-bar .subtitle-control:hover .subtitle-glyph-row-top {
+  transform: translateY(-1.1px);
+}
+
+.control-bar .subtitle-control:hover .subtitle-glyph-row-bottom {
+  transform: translateY(1.1px);
+}
+
+.control-bar .subtitle-control:hover .control-select-chevron {
+  transform: translateY(1px);
+}
+
+/* 按下回弹：所有图标按钮统一收一下，给"按到了"的实感。 */
+.control-bar .icon-button:active:not(:disabled) > svg {
+  transform: scale(0.92);
+  transition-duration: 0.08s;
+}
+
+.control-bar .subtitle-glyph {
+  display: block;
+  flex: none;
+}
+
+@keyframes player-bar-volume-pulse {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.16);
+  }
+  60% {
+    transform: scale(0.98);
+  }
+  100% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes player-bar-popover-grow {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scaleY(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes player-bar-popover-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ── 浅色主题：两个浮层在 portal 里，拿不到 .control-bar 那套浅色覆盖，单独给 ── */
+
+.app-shell.theme-light .volume-popover,
+:root[data-theme="light"] .volume-popover {
+  --popover-accent: #0a8fb4;
+  --popover-accent-soft: rgba(10, 143, 180, 0.18);
+  --popover-text: #101828;
+  --popover-surface: linear-gradient(180deg, #ffffff 0%, #f7fafd 100%);
+  --popover-border: #d8e1ec;
+  --popover-track: rgba(15, 23, 42, 0.16);
+  --popover-thumb: #ffffff;
+  box-shadow:
+    0 20px 40px -22px rgba(15, 23, 42, 0.28),
+    0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.app-shell.theme-light .rate-menu-list,
+:root[data-theme="light"] .rate-menu-list {
+  --popover-accent: #0a8fb4;
+  --popover-text: #3f4a5a;
+  --popover-text-strong: #101828;
+  --popover-surface: linear-gradient(180deg, #ffffff 0%, #f7fafd 100%);
+  --popover-border: #d8e1ec;
+  --popover-hover: rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 20px 40px -22px rgba(15, 23, 42, 0.28),
+    0 1px 3px rgba(15, 23, 42, 0.08);
+  scrollbar-color: rgba(15, 23, 42, 0.2) transparent;
+}
+
+.app-shell.theme-light .rate-menu-list::-webkit-scrollbar-thumb,
+:root[data-theme="light"] .rate-menu-list::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.2);
+}
+
+.app-shell.theme-light .control-bar .rate-menu-trigger,
+:root[data-theme="light"] .control-bar .rate-menu-trigger {
+  background: rgba(15, 23, 42, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
+  color: #4a5666;
+}
+
+.app-shell.theme-light .control-bar .rate-menu-trigger:hover:not(:disabled),
+.app-shell.theme-light .control-bar .rate-menu-trigger:focus-visible,
+.app-shell.theme-light .control-bar .rate-menu-trigger.active,
+:root[data-theme="light"] .control-bar .rate-menu-trigger:hover:not(:disabled),
+:root[data-theme="light"] .control-bar .rate-menu-trigger:focus-visible,
+:root[data-theme="light"] .control-bar .rate-menu-trigger.active {
+  background: rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);
+  color: #101828;
+}
+
+.app-shell.theme-light .control-bar .rate-menu-trigger:disabled,
+:root[data-theme="light"] .control-bar .rate-menu-trigger:disabled {
+  color: #98a2b3;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ── 触控：窄屏点击区域够 44px，浮层仍按桌面尺寸挂（不整宽，竖条整宽没意义） ── */
+
+@media (max-width: 720px) {
+  .control-bar .rate-menu-trigger {
+    /* 触控目标跟着 --bar-size 走（窄屏是 44px），不单独收成 36px。 */
+    height: var(--bar-size);
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .volume-popover {
+    padding: 12px 0 18px;
+  }
+}
+
+/* ── 减少动态：整段关掉，不留"缩短版" ───────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .control-bar .icon-button > svg,
+  .control-bar .control-select-trigger > svg,
+  .control-bar .control-select-trigger .subtitle-glyph,
+  .control-bar .subtitle-glyph-row,
+  .control-bar .control-select-chevron,
+  .control-bar .rate-menu-trigger,
+  .control-bar .rate-menu-value,
+  .volume-popover,
+  .rate-menu-list {
+    transition: none;
+    animation: none;
+  }
+
+  .control-bar .icon-button:hover:not(:disabled) > svg,
+  .control-bar .player-options-menu > .icon-button.active > svg,
+  .control-bar .player-options-menu > .icon-button[aria-expanded="true"] > svg,
+  .control-bar .fullscreen-toggle:hover:not(:disabled) > svg,
+  .control-bar .pip-action:hover:not(:disabled) > svg,
+  .control-bar .tag-action:hover:not(:disabled) > svg,
+  .control-bar .cast-control-button:hover:not(:disabled) > svg,
+  .control-bar .skip-action:hover:not(:disabled) > svg,
+  .control-bar .play-toggle:hover:not(:disabled) > svg,
+  .control-bar .icon-button:active:not(:disabled) > svg,
+  .control-bar .subtitle-control:hover .subtitle-glyph-row-top,
+  .control-bar .subtitle-control:hover .subtitle-glyph-row-bottom,
+  .control-bar .subtitle-control:hover .control-select-chevron,
+  .control-bar .rate-menu-value,
+  .control-bar .rate-menu-trigger:active:not(:disabled) {
+    transform: none;
+  }
+
+  .control-bar .volume-toggle:hover:not(:disabled) > svg {
+    animation: none;
+  }
+}

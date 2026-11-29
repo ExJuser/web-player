@@ -8055,13 +8055,11 @@ button {
   opacity: 0.8;
 }
 
-.control-bar .rate-control .control-select {
-  min-width: 0;
-  width: 60px;
-}
+/* 倍速不再是 ControlSelect：它是一枚「倍速 1x」文字芯片 + 自绘的上浮列表，
+   材质与档位样式在 styles/features/player-bar.css（.rate-menu-trigger / .rate-menu-list）。 */
 
 /* 底栏里的标签只是控件的名字：比数值小半档、压成暗色、中线对齐 32px 芯片。
-   这样「播放速度 1x」「字幕 关闭」读起来是「名字 + 值」，而不是一串同权重的字。 */
+   这样「字幕 关闭」读起来是「名字 + 值」，而不是一串同权重的字。 */
 .control-bar .control-group,
 .control-bar .subtitle-control {
   gap: 7px;
@@ -8092,9 +8090,9 @@ button {
   max-width: 156px;
 }
 
-/* ── 音量：图标 + 3px 自绘细轨。原生 range 轨在暗底上分不出已填充的那一截，
-   所以轨道颜色由 --volume-fill（PlayerPlaybackControls 内联给出）染色，
-   拇指只做一个 10px 的小圆点，不抢主键。 ── */
+/* ── 音量：底栏只剩一颗喇叭，滑轨搬进 PlayerVolumePopover 的竖向上浮面板。
+   面板的材质、竖轨染色与悬停动效在 styles/features/player-bar.css；
+   这里只留底栏这一格的对齐——原来那条 84px 常驻横向滑轨连同自绘轨道一起退场了。 ── */
 .control-bar .volume-control {
   gap: 0;
   margin-left: 8px;
@@ -8114,73 +8112,6 @@ button {
 .control-bar .volume-toggle:hover:not(:disabled) {
   background: var(--bar-hover);
   color: #ffffff;
-}
-
-.control-bar .volume-control input {
-  width: clamp(56px, 6vw, 84px);
-  height: 16px;
-  margin: 0 4px 0 0;
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  cursor: pointer;
-}
-
-.control-bar .volume-control input::-webkit-slider-runnable-track {
-  height: 3px;
-  border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    var(--bar-accent) 0%,
-    var(--bar-accent) var(--volume-fill, 100%),
-    rgba(255, 255, 255, 0.17) var(--volume-fill, 100%),
-    rgba(255, 255, 255, 0.17) 100%
-  );
-}
-
-.control-bar .volume-control input::-webkit-slider-thumb {
-  width: 10px;
-  height: 10px;
-  margin-top: -3.5px;
-  border: 0;
-  border-radius: 999px;
-  background: #eaf6fb;
-  box-shadow:
-    0 0 0 3px rgba(90, 217, 243, 0.16),
-    0 1px 3px rgba(0, 0, 0, 0.5);
-  appearance: none;
-  -webkit-appearance: none;
-}
-
-.control-bar .volume-control input::-moz-range-track {
-  height: 3px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.17);
-}
-
-.control-bar .volume-control input::-moz-range-progress {
-  height: 3px;
-  border-radius: 999px;
-  background: var(--bar-accent);
-}
-
-.control-bar .volume-control input::-moz-range-thumb {
-  width: 10px;
-  height: 10px;
-  border: 0;
-  border-radius: 999px;
-  background: #eaf6fb;
-}
-
-.control-bar .volume-control input:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
-
-.control-bar .volume-control input:focus-visible {
-  outline: 2px solid var(--bar-accent);
-  outline-offset: 0;
-  border-radius: 999px;
 }
 
 /* ── 标签编辑：原「影片工具」菜单只剩这一项，提成图标按钮放进画面区。
@@ -8501,17 +8432,10 @@ button {
   box-shadow: inset 3px 0 0 #79dfff;
 }
 
-.volume-control input {
-  width: 112px;
-  accent-color: #00a1d6;
-}
-
 .volume-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -14114,35 +14038,6 @@ button {
   box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.07);
 }
 
-.app-shell.theme-light .control-bar .volume-control input::-webkit-slider-runnable-track,
-:root[data-theme="light"] .control-bar .volume-control input::-webkit-slider-runnable-track {
-  background: linear-gradient(
-    90deg,
-    var(--bar-accent) 0%,
-    var(--bar-accent) var(--volume-fill, 100%),
-    rgba(15, 23, 42, 0.16) var(--volume-fill, 100%),
-    rgba(15, 23, 42, 0.16) 100%
-  );
-}
-
-.app-shell.theme-light .control-bar .volume-control input::-webkit-slider-thumb,
-:root[data-theme="light"] .control-bar .volume-control input::-webkit-slider-thumb {
-  background: #1b2735;
-  box-shadow:
-    0 0 0 3px rgba(10, 143, 180, 0.16),
-    0 1px 3px rgba(15, 23, 42, 0.35);
-}
-
-.app-shell.theme-light .control-bar .volume-control input::-moz-range-track,
-:root[data-theme="light"] .control-bar .volume-control input::-moz-range-track {
-  background: rgba(15, 23, 42, 0.16);
-}
-
-.app-shell.theme-light .control-bar .volume-control input::-moz-range-thumb,
-:root[data-theme="light"] .control-bar .volume-control input::-moz-range-thumb {
-  background: #1b2735;
-}
-
 .app-shell.theme-light .control-bar .icon-button,
 :root[data-theme="light"] .control-bar .icon-button {
   border-color: transparent;
@@ -17976,10 +17871,6 @@ button {
 
   .control-spacer {
     display: none;
-  }
-
-  .volume-control input {
-    width: 88px;
   }
 
   .special-stats-control {
