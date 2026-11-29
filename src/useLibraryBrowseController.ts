@@ -4,18 +4,24 @@ import {
   createDefaultLibraryFilters,
   createLibraryActorOptions,
   createLibraryDirectorOptions,
+  createLibrarySeriesOptions,
   createLibraryStudioOptions,
   createLibraryTagOptions,
+  createLibraryViewFilters,
+  createLibraryYearOptions,
   filterLibraryVideos,
   getActiveLibraryFilterCount,
+  resolveLibraryViewId,
   sortLibraryVideos,
   type LibraryActorFilter,
   type LibraryDirectorFilter,
+  type LibraryFacetOption,
   type LibraryFilterState,
   type LibraryRatingFilter,
   type LibraryScrapeFilter,
   type LibraryStudioFilter,
   type LibraryTagFilter,
+  type LibraryViewId,
   type LibraryWatchFilter,
 } from "./libraryBrowse";
 import { useLibrarySearch } from "./useLibrarySearch";
@@ -47,6 +53,8 @@ type UseLibraryBrowseControllerOptions = {
   /** 播放统计是 ref 里的可变对象：用版本号触发排序重算，不靠对象身份。 */
   videoStatsRevision: number;
   primaryActorNameByVideoId: ReadonlyMap<string, string>;
+  /** 系列名（App 的 `seriesTitleByVideoId` Map）：由 App 侧统一推断，片库只消费，不各推一份。 */
+  getSeriesTitle?: (videoId: string) => string | undefined;
   searchRecords: PlaylistSearchRecord[];
   /**
    * 从别处带进来的导演筛选（目前只有演员页的"看这位导演的全部作品"）：
@@ -74,6 +82,7 @@ export function useLibraryBrowseController({
   videoStats,
   videoStatsRevision,
   primaryActorNameByVideoId,
+  getSeriesTitle,
   searchRecords,
   initialDirectors,
 }: UseLibraryBrowseControllerOptions) {
@@ -83,6 +92,8 @@ export function useLibraryBrowseController({
   const [searchQuery, setSearchQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(libraryBatchSize);
   const [detailVideoId, setDetailVideoId] = useState<string | null>(null);
+  /** 「全部筛选」抽屉：窄屏由筛选轨上的「筛选 N」打开，宽屏由「更多」打开。 */
+  const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
 
   const resetVisibleCount = useCallback(() => setVisibleCount(libraryBatchSize), []);
 
@@ -114,6 +125,14 @@ export function useLibraryBrowseController({
     () => (isActive ? createLibraryDirectorOptions(videos, directorsByVideoId) : []),
     [directorsByVideoId, isActive, videos],
   );
+  const seriesOptions = useMemo(
+    () => (isActive && getSeriesTitle ? createLibrarySeriesOptions(videos, getSeriesTitle) : []),
+    [isActive, getSeriesTitle, videos],
+  );
+  const yearOptions = useMemo(
+    () => (isActive ? createLibraryYearOptions(videos) : []),
+    [isActive, videos],
+  );
 
   const facetVideos = useMemo(
     () => filterLibraryVideos(isActive ? videos : [], filters, {
@@ -121,6 +140,7 @@ export function useLibraryBrowseController({
       actorNamesByVideoId,
       studioByVideoId,
       directorsByVideoId,
+      getSeriesTitle,
       progressStore,
       favoriteVideoIds,
       ratings,
@@ -133,6 +153,7 @@ export function useLibraryBrowseController({
       isActive,
       progressStore,
       ratings,
+      getSeriesTitle,
       studioByVideoId,
       tagsByVideoId,
       videos,
@@ -195,6 +216,14 @@ export function useLibraryBrowseController({
     updateFilters((current) => ({ ...current, actor }));
   }, [updateFilters]);
 
+  const setSeries = useCallback((series: LibraryFacetOption | null) => {
+    updateFilters((current) => ({ ...current, series }));
+  }, [updateFilters]);
+
+  const setYear = useCallback((year: LibraryFacetOption | null) => {
+    updateFilters((current) => ({ ...current, year }));
+  }, [updateFilters]);
+
   const setStudio = useCallback((studio: LibraryStudioFilter | null) => {
     updateFilters((current) => ({ ...current, studio }));
   }, [updateFilters]);
@@ -220,6 +249,10 @@ export function useLibraryBrowseController({
     updateFilters((current) => ({ ...current, favoritesOnly: !current.favoritesOnly }));
   }, [updateFilters]);
 
+  const setFavoritesOnly = useCallback((favoritesOnly: boolean) => {
+    updateFilters((current) => (current.favoritesOnly === favoritesOnly ? current : { ...current, favoritesOnly }));
+  }, [updateFilters]);
+
   const setWatch = useCallback((watch: LibraryWatchFilter) => {
     updateFilters((current) => ({ ...current, watch }));
   }, [updateFilters]);
@@ -237,6 +270,16 @@ export function useLibraryBrowseController({
     setSearchQuery("");
     resetVisibleCount();
   }, [resetVisibleCount]);
+
+  /** 视图 = 一套预设筛选；手动改任意条件后 `viewId` 会回落到 "custom"，标题跟着回落。 */
+  const viewId = useMemo(() => resolveLibraryViewId(filters), [filters]);
+  const applyView = useCallback((id: LibraryViewId) => {
+    setFilters(createLibraryViewFilters(id));
+    resetVisibleCount();
+  }, [resetVisibleCount]);
+
+  const openFilterSheet = useCallback(() => setIsFilterSheetOpen(true), []);
+  const closeFilterSheet = useCallback(() => setIsFilterSheetOpen(false), []);
 
   const updateSearchQuery = useCallback((query: string) => {
     setSearchQuery(query);
@@ -283,20 +326,30 @@ export function useLibraryBrowseController({
     actorOptions,
     studioOptions,
     directorOptions,
+    seriesOptions,
+    yearOptions,
+    viewId,
+    isFilterSheetOpen,
     detailVideo,
     setMediaRootId,
     toggleTag,
     removeTag,
     clearTags,
     setActor,
+    setSeries,
+    setYear,
     setStudio,
     toggleDirector,
     removeDirector,
     toggleFavoritesOnly,
+    setFavoritesOnly,
     setWatch,
     setScrape,
     setRating,
     clearFilters,
+    applyView,
+    openFilterSheet,
+    closeFilterSheet,
     setSearchQuery: updateSearchQuery,
     setSortMode: updateSortMode,
     toggleSortReversed,

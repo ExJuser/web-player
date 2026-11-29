@@ -1,0 +1,1824 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>片库改版设计稿 · web-player</title>
+<style>
+/* ============================================================================
+   设计稿：片库页顶部（标题区 / 筛选轨 / 结果条 / 卡片墙节奏）
+   颜色全部取自 src/styles/foundations/tokens.css 的真实取值；本文件自包含，
+   不加载外部字体与图片，直接双击即可打开。
+   ========================================================================== */
+:root {
+  --font-ui: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-data: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+
+  --color-canvas: #14161a;
+  --color-surface-1: #151f28;
+  --color-surface-2: #1a2630;
+  --color-surface-3: #20303a;
+  --color-overlay: #111820;
+  --color-media-stage: #07090c;
+
+  --color-text-primary: #f5f7fb;
+  --color-text-secondary: #a9b3bd;
+  --color-text-muted: #7d8c97;
+  --color-border-subtle: #293743;
+  --color-border-strong: #3a4a58;
+  --color-border-hairline: rgba(232, 237, 234, 0.1);
+
+  --color-action-primary: #2bb8d6;
+  --color-action-hover: #43c8df;
+  --color-focus-ring: #43c8df;
+  --color-state-warning: #d39a4b;
+  --color-state-danger: #e05d6f;
+  --color-favorite: #ff7b9c;
+
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-compact: 4px;
+  --radius-panel: 10px;
+  --radius-pill: 999px;
+  --shadow-overlay: 0 18px 42px rgba(0, 0, 0, 0.42);
+  --color-on-media: #f5f7fb;
+  --color-media-scrim: rgba(5, 8, 12, 0.72);
+}
+:root[data-theme="light"] {
+  --color-canvas: #eef3f8;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #f7f9fb;
+  --color-surface-3: #edf3f6;
+  --color-overlay: #ffffff;
+  --color-text-primary: #172033;
+  --color-text-secondary: #4f5d6e;
+  --color-text-muted: #667085;
+  --color-border-subtle: #d7e0ea;
+  --color-border-strong: #b7c5d1;
+  --color-border-hairline: rgba(23, 33, 42, 0.12);
+  --color-action-primary: #168aa5;
+  --color-action-hover: #117f99;
+  --color-focus-ring: #117f99;
+  --color-state-warning: #a96c20;
+  --color-state-danger: #b64052;
+  --color-favorite: #d8446b;
+  --shadow-overlay: 0 18px 42px rgba(15, 23, 42, 0.16);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input { font: inherit; }
+:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: 3px; }
+.num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+
+.custom-scroll { scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
+.custom-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+.custom-scroll::-webkit-scrollbar-track { background: transparent; }
+.custom-scroll::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+  background-clip: padding-box;
+}
+.custom-scroll::-webkit-scrollbar-thumb:hover { background: var(--color-text-muted); background-clip: padding-box; }
+
+/* ---------- 应用外壳（只为给出上下文，不是本次设计重点） ---------- */
+.app { display: flex; height: 100%; flex-direction: column; }
+.appbar {
+  display: flex; flex: 0 0 auto; align-items: center; gap: 4px;
+  height: 52px; padding: 0 24px;
+  border-bottom: 1px solid var(--color-border-hairline);
+}
+.brand { display: flex; align-items: baseline; margin-right: 20px; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
+.brand small { margin-left: 8px; color: var(--color-text-muted); font-size: 11px; font-weight: 600; }
+.nav { display: flex; gap: 2px; }
+.nav a {
+  padding: 5px 11px; border-radius: var(--radius-control);
+  color: var(--color-text-secondary); font-size: 12.5px; font-weight: 600; text-decoration: none;
+}
+.nav a:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+.nav a[aria-current="page"] { background: var(--color-surface-2); color: var(--color-text-primary); box-shadow: inset 0 0 0 1px var(--color-border-subtle); }
+.appbar-tail { margin-left: auto; color: var(--color-text-muted); font-size: 11.5px; }
+
+.workspace { display: flex; flex: 1; min-height: 0; padding: 16px 24px 0; }
+.library { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; }
+
+/* ---------- 1. 页头：标题 + 事实行 / 搜索 ---------- */
+.lib-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 372px);
+  align-items: end;
+  gap: 10px 24px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border-hairline);
+}
+.lib-title-row { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.lib-title-row h1 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 27px;
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.018em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.view-switch {
+  display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px;
+  height: 24px; padding: 0 7px; border-radius: var(--radius-compact);
+  color: var(--color-text-muted); font-size: 11.5px; font-weight: 600;
+}
+.view-switch:hover, .view-switch[aria-expanded="true"] { background: var(--color-surface-2); color: var(--color-text-primary); }
+.view-switch svg { opacity: 0.7; }
+
+.lib-sub {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+  margin: 7px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.lib-sub b { font-weight: 600; color: var(--color-text-secondary); }
+.lib-sub .warn { display: inline-flex; align-items: center; gap: 5px; color: var(--color-state-warning); }
+
+.lib-search {
+  display: flex; align-items: center; gap: 8px;
+  height: 38px; padding: 0 10px 0 11px;
+  border: 1px solid var(--color-border-subtle); border-radius: 8px;
+  background: var(--color-surface-1);
+  color: var(--color-text-muted);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.lib-search:hover { border-color: var(--color-border-strong); }
+.lib-search:focus-within { border-color: var(--color-focus-ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-focus-ring) 16%, transparent); }
+.lib-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--color-text-primary); font-size: 13px; outline: none; }
+.lib-search input::placeholder { color: var(--color-text-muted); }
+.lib-search input::-webkit-search-cancel-button { display: none; }
+.lib-search-clear { display: inline-flex; flex: 0 0 22px; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--radius-pill); color: var(--color-text-muted); }
+.lib-search-clear:hover { background: var(--color-surface-3); color: var(--color-text-primary); }
+.lib-search-spin { flex: 0 0 auto; color: var(--color-action-primary); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- 2. 筛选轨：分面芯片（值就地显示） ---------- */
+.rail { display: flex; align-items: center; gap: 6px; padding: 11px 0 9px; min-width: 0; }
+.rail-full { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; }
+.rail-mini { display: none; flex: 1; align-items: center; gap: 6px; min-width: 0; }
+.rail-mini-track {
+  display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 2px 0;
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 18px), transparent 100%);
+}
+.rail-mini-track::-webkit-scrollbar { display: none; }
+.rail-spacer { flex: 1 1 auto; min-width: 0; }
+.rail-div { flex: 0 0 auto; width: 1px; height: 14px; margin: 0 3px; background: var(--color-border-subtle); }
+
+.chip {
+  display: inline-flex; flex: 0 1 auto; align-items: center; gap: 7px;
+  height: 32px; min-width: 0; padding: 0 10px;
+  border: 1px solid var(--color-border-subtle); border-radius: 7px;
+  background: transparent; color: var(--color-text-secondary);
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.chip:hover { border-color: var(--color-border-strong); background: var(--color-surface-1); color: var(--color-text-primary); }
+.chip[aria-expanded="true"], .chip.is-open { border-color: var(--color-action-primary); background: var(--color-surface-1); color: var(--color-text-primary); }
+.chip-key { flex: 0 0 auto; color: var(--color-text-muted); font-size: 11.5px; font-weight: 600; }
+.chip-val { min-width: 0; overflow: hidden; color: var(--color-text-primary); font-weight: 650; text-overflow: ellipsis; }
+.chip-ico { flex: 0 0 auto; opacity: 0.75; }
+.chip-ico.heart-on { color: var(--color-favorite); opacity: 1; }
+.chip-add { flex: 0 0 auto; color: var(--color-text-muted); font-size: 13px; line-height: 1; }
+.chip-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-action-primary); color: var(--color-media-stage);
+  font-family: var(--font-data); font-size: 10.5px; font-weight: 700;
+}
+.chip.is-set { border-color: color-mix(in srgb, var(--color-action-primary) 50%, transparent); background: color-mix(in srgb, var(--color-action-primary) 11%, transparent); }
+.chip.is-set .chip-key { color: color-mix(in srgb, var(--color-action-primary) 70%, var(--color-text-primary)); }
+.chip.is-set:hover { background: color-mix(in srgb, var(--color-action-primary) 16%, transparent); }
+
+.chip-wrap { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 0; }
+.chip-set {
+  display: inline-flex; align-items: center;
+  height: 32px; max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--color-action-primary) 50%, transparent);
+  border-radius: 7px; background: color-mix(in srgb, var(--color-action-primary) 11%, transparent);
+}
+.chip-set:hover { background: color-mix(in srgb, var(--color-action-primary) 16%, transparent); }
+.chip-set .chip-main { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 100%; padding: 0 4px 0 10px; }
+.chip-set .chip-key { color: color-mix(in srgb, var(--color-action-primary) 70%, var(--color-text-primary)); }
+.chip-set .chip-val { max-width: 148px; }
+.chip-x { display: inline-flex; flex: 0 0 20px; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0 5px 0 1px; border-radius: var(--radius-compact); color: var(--color-text-muted); }
+.chip-x:hover { background: color-mix(in srgb, var(--color-action-primary) 22%, transparent); color: var(--color-text-primary); }
+
+.chip-clear { flex: 0 0 auto; height: 30px; padding: 0 9px; border-radius: var(--radius-control); color: var(--color-text-muted); font-size: 11.5px; font-weight: 600; }
+.chip-clear:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+.chip-clear:disabled { color: var(--color-text-muted); opacity: 0.42; }
+.sheet-note { margin: 2px 0 0; padding: 8px 10px; border-radius: var(--radius-control); background: var(--color-surface-2); color: var(--color-text-muted); font-size: 11.5px; line-height: 1.65; }
+
+/* 新增分面在“显示数据来源”打开时给一条虚线提示 */
+:root[data-annot="on"] .chip[data-cost]:not(.is-set),
+:root[data-annot="on"] .chip-set[data-cost] { border-bottom-style: dashed; }
+:root[data-annot="on"] .chip[data-cost]::after {
+  content: "需" attr(data-cost);
+  margin-left: 2px; color: var(--color-state-warning);
+  font-family: var(--font-data); font-size: 9px; letter-spacing: 0.02em;
+}
+
+/* ---------- 3. 结果条：计数 + 排序（同一视觉组） ---------- */
+.results { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 0 9px; border-bottom: 1px solid var(--color-border-hairline); }
+.results-count { display: flex; flex: 1 1 auto; align-items: baseline; gap: 6px; min-width: 0; color: var(--color-text-muted); font-size: 12px; white-space: nowrap; }
+.results-count strong { color: var(--color-text-primary); font-family: var(--font-data); font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+.results-count .of { color: var(--color-text-muted); font-family: var(--font-data); font-size: 11.5px; }
+.results-count .scope { color: var(--color-text-muted); font-size: 11.5px; }
+.results-count .loaded { color: var(--color-text-muted); font-size: 11.5px; font-family: var(--font-data); }
+.results-fill { position: absolute; left: 0; bottom: -1px; height: 1px; background: var(--color-action-primary); opacity: 0.9; transition: width 0.24s ease; }
+
+.menu-wrap { position: relative; display: inline-flex; flex: 0 0 auto; }
+.sort-group { display: inline-flex; align-items: stretch; height: 30px; border: 1px solid var(--color-border-subtle); border-radius: 7px; background: transparent; }
+.sort-group:hover { border-color: var(--color-border-strong); }
+.sort-btn { display: inline-flex; align-items: center; gap: 7px; padding: 0 9px; border-radius: 6px 0 0 6px; color: var(--color-text-secondary); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.sort-btn:hover { color: var(--color-text-primary); }
+.sort-key { color: var(--color-text-muted); font-size: 11.5px; }
+.sort-val { color: var(--color-text-primary); font-weight: 650; }
+.sort-dir-text { color: var(--color-text-muted); font-family: var(--font-data); font-size: 10.5px; letter-spacing: 0.01em; }
+.sort-btn svg { opacity: 0.6; }
+.sort-dir { display: inline-flex; width: 26px; align-items: center; justify-content: center; border-left: 1px solid var(--color-border-subtle); border-radius: 0 6px 6px 0; color: var(--color-text-secondary); font-family: var(--font-data); font-size: 12px; }
+.sort-dir:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+
+/* ---------- 4. 卡片墙 ---------- */
+.grid-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 14px 4px 28px 0; }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 20px 14px; align-content: start; }
+
+.card { position: relative; min-width: 0; }
+.card-open { display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 8px; text-align: left; }
+.card-media {
+  position: relative; display: block; width: 100%; aspect-ratio: 2 / 3;
+  overflow: hidden; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-card);
+  background: var(--color-media-stage);
+  transition: border-color 0.18s ease;
+}
+.card-open:hover .card-media { border-color: var(--color-border-strong); }
+.card-open:focus-visible { outline-offset: 3px; }
+.card-art {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 68% at 50% 0%, hsl(var(--hue) 32% 32% / 0.85), transparent 62%),
+    linear-gradient(168deg, hsl(var(--hue) 24% 23%), hsl(calc(var(--hue) + 28) 20% 10%));
+  transition: transform 0.28s ease;
+}
+.card-open:hover .card-art { transform: scale(1.02); }
+.card-art::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(0deg, rgba(4, 6, 10, 0.62), rgba(4, 6, 10, 0) 42%);
+}
+.card-watermark {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  max-width: 86%; padding: 0 6px;
+  color: rgba(255, 255, 255, 0.34);
+  font-family: var(--font-data); font-size: 13px; font-weight: 600;
+  letter-spacing: 0.1em; text-align: center; word-break: break-word;
+}
+.card-media-empty .card-art { background: linear-gradient(160deg, var(--color-surface-2), var(--color-surface-1)); }
+.card-media-empty .card-watermark { color: var(--color-text-muted); font-size: 11px; letter-spacing: 0.04em; }
+.card-dur {
+  position: absolute; right: 7px; bottom: 7px; z-index: 2;
+  padding: 1px 5px; border-radius: var(--radius-compact);
+  background: var(--color-media-scrim);
+  color: var(--color-on-media); font-family: var(--font-data); font-size: 10px;
+}
+.card-flag {
+  position: absolute; top: 7px; left: 7px; z-index: 2;
+  padding: 1px 5px; border-radius: var(--radius-compact);
+  background: var(--color-media-scrim);
+  color: var(--color-state-warning); font-size: 10px; font-weight: 600;
+}
+.card-prog { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; height: 2px; background: rgba(255, 255, 255, 0.14); }
+.card-prog i { display: block; height: 100%; background: var(--color-action-primary); }
+.card-fav {
+  position: absolute; z-index: 3; top: 5px; right: 5px;
+  display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center;
+  border-radius: var(--radius-pill); background: var(--color-media-scrim); color: var(--color-on-media);
+  opacity: 0; transition: opacity 0.16s ease;
+}
+.card:hover .card-fav, .card-fav[aria-pressed="true"], .card-open:focus-visible ~ .card-fav { opacity: 1; }
+.card-fav[aria-pressed="true"] { color: var(--color-favorite); }
+
+.card-copy { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.card-title {
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  margin: 0; color: var(--color-text-primary);
+  font-size: 12.5px; font-weight: 600; line-height: 1.36; letter-spacing: -0.005em; word-break: break-word;
+}
+.card-meta { margin: 0; overflow: hidden; color: var(--color-text-muted); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+.card-stats { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--color-text-muted); font-size: 10.5px; white-space: nowrap; }
+.card-stats .score { color: var(--color-state-warning); font-family: var(--font-data); font-size: 11px; font-weight: 600; }
+.card-stats .score.is-empty { color: var(--color-text-muted); font-family: var(--font-ui); font-weight: 500; }
+.card-stats .res { font-family: var(--font-data); font-size: 10px; }
+
+/* ---------- 5. 空 / 无结果 / 加载更多 ---------- */
+.empty { display: flex; min-height: 46vh; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 40px 16px; text-align: center; }
+.empty-ico { display: inline-flex; width: 46px; height: 46px; align-items: center; justify-content: center; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-panel); color: var(--color-text-muted); }
+.empty h2 { margin: 2px 0 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.empty p { max-width: 40em; margin: 0; color: var(--color-text-muted); font-size: 12.5px; line-height: 1.65; }
+.empty-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+.btn-primary { height: 32px; padding: 0 14px; border-radius: var(--radius-control); background: var(--color-action-primary); color: var(--color-media-stage); font-size: 12px; font-weight: 700; }
+.btn-primary:hover { background: var(--color-action-hover); }
+.btn-ghost { height: 32px; padding: 0 12px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control); color: var(--color-text-secondary); font-size: 12px; font-weight: 600; }
+.btn-ghost:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
+
+.loadmore { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 26px 0 8px; color: var(--color-text-muted); font-size: 11.5px; }
+.loadmore button { height: 30px; padding: 0 14px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control); color: var(--color-text-secondary); font-size: 12px; font-weight: 600; }
+.loadmore button:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
+.loadmore .num { font-size: 11px; }
+
+/* ---------- 6. 浮层：分面面板 / 全量筛选 / 视图 / 排序 ---------- */
+#panelLayer { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.panel {
+  position: absolute; pointer-events: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  width: min(342px, calc(100vw - 16px)); max-height: min(66vh, 520px);
+  padding: 12px;
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-panel);
+  background: var(--color-overlay); box-shadow: var(--shadow-overlay);
+}
+.panel.sheet { width: min(420px, calc(100vw - 16px)); max-height: min(74vh, 620px); }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.panel-title { font-size: 12.5px; font-weight: 700; color: var(--color-text-primary); }
+.panel-hint { color: var(--color-text-muted); font-size: 11px; }
+.panel-body { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 2px; }
+.panel-foot { display: flex; align-items: center; gap: 8px; padding-top: 9px; border-top: 1px solid var(--color-border-hairline); color: var(--color-text-muted); font-size: 11px; }
+.panel-foot .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-foot button { height: 26px; padding: 0 9px; border-radius: var(--radius-compact); font-size: 11.5px; font-weight: 600; color: var(--color-text-secondary); }
+.panel-foot button:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+.panel-foot button.is-primary { background: var(--color-action-primary); color: var(--color-media-stage); }
+.panel-foot button.is-primary:hover { background: var(--color-action-hover); color: var(--color-media-stage); }
+.panel-close { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: var(--radius-compact); color: var(--color-text-muted); }
+.panel-close:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+
+.opt {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; max-width: 100%; padding: 0 9px;
+  border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control);
+  background: var(--color-surface-1); color: var(--color-text-secondary);
+  font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.opt:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
+.opt[aria-pressed="true"] { border-color: var(--color-action-primary); background: color-mix(in srgb, var(--color-action-primary) 13%, transparent); color: var(--color-action-primary); }
+.opt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.opt .opt-count { flex: 0 0 auto; color: var(--color-text-muted); font-family: var(--font-data); font-size: 9.5px; }
+.opt[aria-pressed="true"] .opt-count { color: inherit; opacity: 0.7; }
+.opt-check { flex: 0 0 12px; width: 12px; height: 12px; border: 1px solid var(--color-border-strong); border-radius: 3px; }
+.opt[aria-pressed="true"] .opt-check { border-color: var(--color-action-primary); background: var(--color-action-primary); }
+
+.sheet-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 15px; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.sheet-sec { display: flex; flex-direction: column; gap: 7px; }
+.sheet-sec h3 { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--color-text-secondary); font-size: 11.5px; font-weight: 700; }
+.sheet-sec h3 .tag-note { color: var(--color-text-muted); font-size: 10.5px; font-weight: 500; }
+.sheet-sec .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt-browser { display: flex; flex-direction: column; gap: 7px; }
+.opt-browser .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt-search {
+  width: 100%; height: 28px; padding: 0 9px; font: inherit;
+  border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control);
+  background: var(--color-surface-1); color: var(--color-text-primary);
+  font-size: 11.5px;
+}
+.opt-search::placeholder { color: var(--color-text-muted); }
+.opt-search:focus { outline: none; border-color: var(--color-action-primary); box-shadow: inset 0 0 0 1px var(--color-action-primary); }
+.opt-more {
+  align-self: flex-start; height: 24px; padding: 0 8px;
+  border-radius: var(--radius-compact);
+  color: var(--color-action-primary); font-size: 10.5px; font-weight: 650;
+}
+.opt-more:hover { background: color-mix(in srgb, var(--color-action-primary) 12%, transparent); }
+.opt-empty { margin: 0; color: var(--color-text-muted); font-size: 11.5px; line-height: 1.6; }
+
+.menu { display: flex; flex-direction: column; gap: 2px; width: 208px; padding: 6px; }
+.menu-sec { padding: 7px 8px 3px; color: var(--color-text-muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.03em; }
+.menu-item { display: flex; align-items: center; gap: 8px; height: 29px; padding: 0 8px; border-radius: var(--radius-compact); color: var(--color-text-secondary); font-size: 12px; font-weight: 550; text-align: left; }
+.menu-item:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+.menu-item[aria-checked="true"] { color: var(--color-action-primary); font-weight: 650; }
+.menu-item .mi-ico { display: inline-flex; flex: 0 0 14px; align-items: center; justify-content: center; }
+.menu-item .mi-dir { margin-left: auto; color: var(--color-text-muted); font-family: var(--font-data); font-size: 9.5px; }
+.menu-item[disabled] { color: var(--color-text-muted); cursor: not-allowed; opacity: 0.6; }
+.menu-item[disabled]:hover { background: none; color: var(--color-text-muted); }
+.menu-sep { height: 1px; margin: 5px 6px; background: var(--color-border-hairline); }
+
+#scrim { position: fixed; inset: 0; z-index: 55; display: none; background: rgba(4, 6, 10, 0.5); }
+#scrim.on { display: block; }
+
+/* ---------- 7. 设计稿工具条（不属于页面本身） ---------- */
+.spec {
+  position: fixed; z-index: 100; right: 12px; bottom: 12px;
+  display: flex; flex-direction: column; gap: 7px;
+  width: 250px; padding: 10px;
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--color-overlay) 92%, transparent);
+  box-shadow: var(--shadow-overlay);
+  backdrop-filter: blur(8px);
+  font-size: 11px;
+}
+.spec-row { display: flex; align-items: center; gap: 8px; }
+.spec-label { flex: 0 0 34px; color: var(--color-text-muted); font-size: 10.5px; font-weight: 700; }
+.seg { display: inline-flex; flex: 1; gap: 2px; padding: 2px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control); }
+.seg button { flex: 1; height: 21px; border-radius: 3px; color: var(--color-text-muted); font-size: 10.5px; font-weight: 600; }
+.seg button:hover { color: var(--color-text-primary); }
+.seg button[aria-pressed="true"] { background: var(--color-surface-3); color: var(--color-text-primary); box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+.spec-read { display: flex; gap: 4px; padding-top: 6px; border-top: 1px solid var(--color-border-hairline); color: var(--color-text-muted); font-family: var(--font-data); font-size: 10px; }
+
+.anno {
+  position: fixed; z-index: 99; right: 274px; bottom: 12px;
+  width: min(430px, calc(100vw - 24px)); max-height: min(72vh, 560px);
+  overflow-y: auto; padding: 12px 14px;
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-panel);
+  background: var(--color-overlay); box-shadow: var(--shadow-overlay);
+  font-size: 11px; line-height: 1.6;
+}
+.anno h4 { margin: 0 0 8px; font-size: 11.5px; }
+.anno table { width: 100%; border-collapse: collapse; }
+.anno th, .anno td { padding: 3px 5px; border-bottom: 1px solid var(--color-border-hairline); text-align: left; vertical-align: top; }
+.anno th { color: var(--color-text-muted); font-weight: 600; font-size: 10px; }
+.anno td:first-child { white-space: nowrap; font-weight: 600; }
+.anno .cost { font-family: var(--font-data); color: var(--color-state-warning); }
+.anno .cost.zero { color: var(--color-text-muted); }
+
+/* ---------- 8. 宽度分级 ---------- */
+@media (max-width: 1500px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 1280px) {
+  .workspace { padding: 14px 20px 0; }
+  .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 1040px) {
+  .rail-full { display: none; }
+  .rail-mini { display: flex; }
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 820px) {
+  .lib-head { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .lib-search { width: 100%; }
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px; }
+}
+/* 超宽屏：卡片不要再被拉成 340px 宽，按可用宽度加列 */
+@media (min-width: 1800px) { .grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+@media (min-width: 2240px) { .grid { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
+@media (max-width: 620px) {
+  .workspace { padding: 12px 14px 0; }
+  .appbar { padding: 0 14px; }
+  .brand { margin-right: 8px; }
+  .brand small { display: none; }
+  .lib-title-row h1 { font-size: 22px; }
+  .lib-search { height: 36px; }
+  .rail { padding: 9px 0 7px; }
+  .sort-key, .sort-dir-text { display: none; }
+  .results-count .scope { display: none; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 10px; }
+  .card-title { font-size: 12px; }
+  .panel.sheet {
+    position: fixed; left: 8px; right: 8px; bottom: 8px; top: auto;
+    width: auto; max-height: 78vh;
+  }
+  .spec { width: calc(100vw - 24px); }
+  .anno { right: 12px; bottom: 150px; }
+}
+@media (max-width: 430px) {
+  .results-count .of, .results-count .total { display: none; }
+  .chip-set .chip-val { max-width: 92px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="appbar">
+    <div class="brand">web-player<small>本机媒体库</small></div>
+    <nav class="nav" aria-label="主导航">
+      <a href="#" data-nav>首页</a>
+      <a href="#" data-nav aria-current="page">片库</a>
+      <a href="#" data-nav>演员</a>
+      <a href="#" data-nav>探索</a>
+    </nav>
+    <span class="appbar-tail">设计稿 · 非运行界面</span>
+  </header>
+
+  <main class="workspace">
+    <section class="library" aria-label="片库">
+      <header class="lib-head">
+        <div class="lib-heading-block">
+          <div class="lib-title-row">
+            <h1 id="viewTitle">全部影片</h1>
+            <div class="menu-wrap">
+              <button class="view-switch" id="viewBtn" type="button" aria-haspopup="menu" aria-expanded="false">
+                视图
+                <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+          <p class="lib-sub" id="libSub"></p>
+        </div>
+        <div class="lib-search">
+          <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.4 10.4 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <input id="searchInput" type="search" placeholder="搜索片名、演员、厂牌、导演、标签…" aria-label="搜索片库" autocomplete="off">
+          <button class="lib-search-clear" id="searchClear" type="button" aria-label="清除搜索" hidden>
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="rail">
+        <div class="rail-full" id="railFull"></div>
+        <div class="rail-mini" id="railMini"></div>
+      </div>
+
+      <div class="results">
+        <div class="results-count" id="resultsCount" aria-live="polite"></div>
+        <div class="menu-wrap">
+          <div class="sort-group" id="sortGroup">
+            <button class="sort-btn" id="sortBtn" type="button" aria-haspopup="menu" aria-expanded="false">
+              <span class="sort-key">排序</span>
+              <span class="sort-val" id="sortVal">最近添加</span>
+              <span class="sort-dir-text" id="sortDirText">新→旧</span>
+              <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="sort-dir" id="orderBtn" type="button" title="切换排序方向" aria-label="切换排序方向">↓</button>
+          </div>
+        </div>
+        <span class="results-fill" id="resultsFill" style="width:0"></span>
+      </div>
+
+      <div class="grid-scroll custom-scroll" id="scroll">
+        <div class="grid" id="grid"></div>
+        <div class="loadmore" id="loadmore"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="panelLayer"></div>
+<div id="scrim"></div>
+
+<div class="spec" role="group" aria-label="设计稿工具">
+  <div class="spec-row">
+    <span class="spec-label">主题</span>
+    <div class="seg" id="themeSeg">
+      <button type="button" data-theme="dark" aria-pressed="true">深色</button>
+      <button type="button" data-theme="light" aria-pressed="false">浅色</button>
+    </div>
+  </div>
+  <div class="spec-row">
+    <span class="spec-label">状态</span>
+    <div class="seg" id="modeSeg">
+      <button type="button" data-mode="normal" aria-pressed="true">正常</button>
+      <button type="button" data-mode="none" aria-pressed="false">无结果</button>
+      <button type="button" data-mode="empty" aria-pressed="false">空库</button>
+    </div>
+  </div>
+  <div class="spec-row">
+    <span class="spec-label">标注</span>
+    <div class="seg" id="annoSeg">
+      <button type="button" data-annot="off" aria-pressed="true">关闭</button>
+      <button type="button" data-annot="on" aria-pressed="false">数据来源</button>
+    </div>
+  </div>
+  <div class="spec-read"><span id="specWidth">0</span><span>px</span><span>·</span><span id="specCols">0</span><span>列</span><span>·</span><span id="specRail">完整筛选轨</span></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ======================== 假数据 ======================== */
+  const PREFIXES = ["SSIS", "IPX", "STARS", "ABP", "MIDE", "JUQ", "PRED", "FSDSS", "CAWD", "SNIS", "MIAA", "JUL", "ADN", "DASD", "RBD", "HMN", "MEYD", "SSNI"];
+  /* 标签池按真实库的量级造：常用标签 + 长尾组合标签，合计 ~380 个 */
+  const TAG_BASE = ["单体作品", "企划作品", "剧情向", "中文字幕", "高清修复", "素人", "熟女", "少女", "制服", "OL", "眼镜", "泳装", "多人共演", "蕾丝", "催眠", "时间停止", "校园", "家庭", "经理", "偶像"];
+  const TAG_GENERATED = (function () {
+    const attr = ["人妻", "義姉", "義妹", "幼なじみ", "上司", "部下", "秘書", "看護師", "教師", "生徒", "CA", "モデル", "社長", "隣人"];
+    const place = ["温泉", "旅館", "オフィス", "自宅", "ホテル", "車内", "教室", "病院", "撮影現場", "屋上", "海水浴場", "居酒屋", "実家", "深夜"];
+    const act = ["中出し", "顔射", "手コキ", "3P", "拘束", "寸止め", "寝取られ", "逆ナン", "主観", "密着", "濃厚接吻", "言葉責め"];
+    const list = [];
+    attr.forEach((a) => place.forEach((p) => list.push(a + "・" + p)));
+    place.forEach((p) => act.forEach((x) => list.push(p + "・" + x)));
+    return list;
+  })();
+  const TAG_POOL = TAG_BASE.concat(TAG_GENERATED);
+  /* 演员池同理：20 个头部 + 长尾，合计 ~630 个 */
+  const ACTOR_STARS = ["深田えいみ", "三上悠亜", "橋本ありな", "葵つかさ", "桃乃木かな", "高橋しょう子", "小倉由菜", "篠田ゆう", "相沢みなみ", "明里つむぎ", "河北彩花", "桜空もも", "本庄鈴", "星美りか", "希崎ジェシカ", "波多野結衣", "希志あいの", "白石茉莉奈", "春咲りょう", "蓮実クレア"];
+  const ACTOR_GENERATED = (function () {
+    const family = ["佐々木", "高橋", "伊藤", "渡辺", "山本", "中村", "小林", "加藤", "吉田", "山田", "松本", "井上", "木村", "清水", "斎藤", "山口", "森", "池田", "橋本", "石川", "前田", "藤田", "岡田", "後藤", "長谷川", "村上", "近藤", "石井", "坂本", "遠藤", "青木", "藤井", "西村", "福田", "太田", "三浦", "藤原", "岡本", "松田", "中川", "中野", "原田", "小野", "竹内", "田村"];
+    const given = ["ゆい", "あや", "みなみ", "さくら", "もも", "つむぎ", "ひなた", "りお", "かえで", "のぞみ", "あいり", "まりな", "ちひろ", "はるか"];
+    const list = [];
+    family.forEach((f) => given.forEach((g) => list.push(f + g)));
+    return list;
+  })();
+  const ACTOR_POOL = ACTOR_STARS.concat(ACTOR_GENERATED);
+  const ROOTS = [
+    { id: "a", label: "影片库 A" },
+    { id: "b", label: "影片库 B" },
+    { id: "c", label: "移动硬盘 4T" },
+    { id: "d", label: "NAS / media" },
+  ];
+  const PHRASES = ["はじめての夜", "夏の記憶", "密着ドキュメント", "二人だけの時間", "清楚な彼女", "雨の日の来訪者", "特別な休日", "オフィスの午後", "旅先の一夜", "秘密の約束"];
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function buildVideos(count) {
+    const rand = mulberry32(20241129);
+    const now = Date.now();
+    const list = [];
+    for (let i = 0; i < count; i += 1) {
+      const prefix = PREFIXES[Math.floor(rand() * PREFIXES.length)];
+      const code = prefix + "-" + String(10 + Math.floor(rand() * 990));
+      const actors = [];
+      const actorCount = 1 + Math.floor(rand() * 3);
+      while (actors.length < actorCount) {
+        const pool = rand() < 0.42 ? ACTOR_STARS : ACTOR_GENERATED;
+        const name = pool[Math.floor(rand() * pool.length)];
+        if (!actors.includes(name)) actors.push(name);
+      }
+      const tags = [];
+      const tagCount = 1 + Math.floor(rand() * 4);
+      while (tags.length < tagCount) {
+        const pool = rand() < 0.38 ? TAG_BASE : TAG_GENERATED;
+        const tag = pool[Math.floor(rand() * pool.length)];
+        if (!tags.includes(tag)) tags.push(tag);
+      }
+      const year = 2014 + Math.floor(rand() * 11);
+      const month = 1 + Math.floor(rand() * 12);
+      const day = 1 + Math.floor(rand() * 28);
+      const releaseTs = Date.UTC(year, month - 1, day);
+      const durationMin = 45 + Math.floor(rand() * 150);
+      const roll = rand();
+      const res = roll < 0.55 ? "1080p" : roll < 0.85 ? "720p" : "4K";
+
+      const watchRoll = rand();
+      let watchState = "completed";
+      let progress = 100;
+      if (watchRoll < 0.44) { watchState = "unwatched"; progress = 0; }
+      else if (watchRoll < 0.57) { watchState = "inProgress"; progress = 6 + Math.floor(rand() * 82); }
+
+      const scraped = rand() < 0.72;
+      const invalid = scraped && rand() < 0.05;
+      const hasScore = rand() < 0.62;
+      const score = hasScore ? Math.round((6 + rand() * 3.4) * 10) / 10 : 0;
+      const favorite = rand() < 0.12;
+      const addedAt = now - Math.floor(rand() * 900) * 86400000 - Math.floor(rand() * 86400000);
+      const sizeGb = 0.8 + rand() * 7.2;
+      const plays = Math.floor(rand() * 31);
+      const playSeconds = Math.floor(plays * durationMin * 60 * (0.2 + rand() * 0.8));
+      const title = code + " " + PHRASES[Math.floor(rand() * PHRASES.length)];
+      const series = prefix + " 系列";
+      const noPoster = rand() < 0.06;
+      const hue = Math.floor(rand() * 360);
+
+      list.push({
+        id: "v" + i,
+        code,
+        title,
+        actors,
+        tags,
+        series,
+        year,
+        releaseTs,
+        durationMin,
+        res,
+        watchState,
+        progress,
+        scraped,
+        invalid,
+        score,
+        favorite,
+        addedAt,
+        sizeGb,
+        plays,
+        playSeconds,
+        intensity: Math.round(rand() * 100),
+        emissions: Math.floor(rand() * 60),
+        root: ROOTS[Math.floor(rand() * ROOTS.length)].id,
+        noPoster,
+        hue,
+        searchText: (title + " " + actors.join(" ") + " " + tags.join(" ") + " " + series).toLowerCase(),
+      });
+    }
+    return list;
+  }
+
+  const VIDEOS = buildVideos(1111);
+
+  function countBy(fn) {
+    const map = new Map();
+    VIDEOS.forEach((video) => {
+      const keys = fn(video) || [];
+      keys.forEach((key) => map.set(key, (map.get(key) || 0) + 1));
+    });
+    return map;
+  }
+  const TAG_COUNT = countBy((v) => v.tags);
+  const ACTOR_COUNT = countBy((v) => v.actors);
+  const SERIES_COUNT = countBy((v) => [v.series]);
+  const ROOT_COUNT = countBy((v) => [v.root]);
+  const SORTED_TAGS = [...TAG_COUNT.entries()].sort((a, b) => b[1] - a[1]).map((entry) => entry[0]);
+  const SORTED_ACTORS = [...ACTOR_COUNT.entries()].sort((a, b) => b[1] - a[1]).map((entry) => entry[0]);
+  const SORTED_SERIES = [...SERIES_COUNT.entries()].sort((a, b) => b[1] - a[1]).map((entry) => entry[0]);
+
+  /* ======================== 状态 ======================== */
+  const DEFAULTS = {
+    query: "",
+    mediaRoot: null,
+    tags: [],
+    actor: null,
+    watch: "all",
+    favOnly: false,
+    rating: "all",
+    scrape: "all",
+    year: "all",
+    duration: "all",
+    resolution: "all",
+    series: null,
+    sort: "modified",
+    rev: false,
+    limit: 42,
+  };
+  const state = Object.assign({}, DEFAULTS, { tags: [] });
+
+  let theme = "dark";
+  let demoMode = "normal"; // normal | none | empty
+  let annotate = false;
+
+  const WATCH_OPTIONS = [["all", "全部"], ["unwatched", "未看"], ["inProgress", "在看"], ["completed", "看完"]];
+  const SCRAPE_OPTIONS = [["all", "全部"], ["scraped", "已刮削"], ["unscraped", "未刮削"], ["invalid", "NFO 异常"]];
+  const RATING_OPTIONS = [["all", "不限"], ["rated", "仅已评分"], ["7", "≥ 7"], ["8", "≥ 8"], ["9", "≥ 9"]];
+  const DURATION_OPTIONS = [["all", "不限"], ["lt30", "30 分以内"], ["30to60", "30–60 分"], ["60to120", "1–2 小时"], ["gt120", "2 小时以上"]];
+  const RESOLUTION_OPTIONS = [["all", "不限"], ["720p", "720p"], ["1080p", "1080p"], ["4K", "4K"]];
+  const YEAR_OPTIONS = [["all", "不限"]].concat(Array.from({ length: 11 }, (_, i) => [String(2024 - i), String(2024 - i) + " 年"]));
+
+  const labelOf = (options, value) => (options.find((entry) => entry[0] === value) || options[0])[1];
+
+  const SORTS = {
+    modified: { label: "最近添加", desc: true, dir: ["新→旧", "旧→新"], cmp: (a, b) => a.addedAt - b.addedAt },
+    releaseDate: { label: "发行日期", desc: true, dir: ["新→旧", "旧→新"], cmp: (a, b) => a.releaseTs - b.releaseTs },
+    rating: { label: "评分", desc: true, dir: ["高→低", "低→高"], cmp: (a, b) => a.score - b.score },
+    name: { label: "文件名", desc: false, dir: ["A→Z", "Z→A"], cmp: (a, b) => a.code.localeCompare(b.code, "en") },
+    actor: { label: "演员名称", desc: false, dir: ["A→Z", "Z→A"], cmp: (a, b) => String(a.actors[0] || "").localeCompare(String(b.actors[0] || ""), "zh") },
+    plays: { label: "播放次数", desc: true, dir: ["多→少", "少→多"], cmp: (a, b) => a.plays - b.plays },
+    playedDuration: { label: "播放时长", desc: true, dir: ["多→少", "少→多"], cmp: (a, b) => a.playSeconds - b.playSeconds },
+    playIntensity: { label: "播放强度", desc: true, dir: ["高→低", "低→高"], cmp: (a, b) => a.intensity - b.intensity },
+    emissionCount: { label: "发射次数", desc: true, dir: ["多→少", "少→多"], cmp: (a, b) => a.emissions - b.emissions },
+    size: { label: "文件大小", desc: true, dir: ["大→小", "小→大"], cmp: (a, b) => a.sizeGb - b.sizeGb },
+  };
+  const SORT_GROUPS = [
+    { title: "时间", items: ["modified", "releaseDate"] },
+    { title: "影片", items: ["name", "actor", "rating"] },
+    { title: "我的", items: ["plays", "playedDuration", "playIntensity", "emissionCount", "size"] },
+  ];
+
+  const VIEWS = [
+    { id: "all", label: "全部影片", filters: {} },
+    { id: "unsorted", label: "未刮削待整理", filters: { scrape: "unscraped" } },
+    { id: "watching", label: "在看", filters: { watch: "inProgress" } },
+    { id: "favUnwatched", label: "收藏未看", filters: { favOnly: true, watch: "unwatched" } },
+  ];
+
+  /* 新增分面的成本标注：现成 = 现有数据即可；S/M/L = 改动量级 */
+  const COST = {
+    mediaRoot: "0",
+    tags: "0",
+    actor: "0",
+    watch: "0",
+    fav: "0",
+    rating: "0",
+    scrape: "0",
+    year: "M",
+    duration: "S",
+    resolution: "L",
+    series: "S",
+    view: "M",
+  };
+
+  /* ======================== 过滤 / 排序 ======================== */
+  function matches(video) {
+    if (state.mediaRoot && video.root !== state.mediaRoot) return false;
+    if (state.tags.length && !state.tags.every((tag) => video.tags.includes(tag))) return false;
+    if (state.actor && !video.actors.includes(state.actor)) return false;
+    if (state.watch !== "all" && video.watchState !== state.watch) return false;
+    if (state.favOnly && !video.favorite) return false;
+    if (state.rating !== "all") {
+      if (state.rating === "rated") { if (!video.score) return false; }
+      else if (video.score < Number(state.rating)) return false;
+    }
+    if (state.scrape !== "all") {
+      if (state.scrape === "scraped" && !video.scraped) return false;
+      if (state.scrape === "unscraped" && video.scraped) return false;
+      if (state.scrape === "invalid" && !video.invalid) return false;
+    }
+    if (state.year !== "all" && String(video.year) !== state.year) return false;
+    if (state.duration !== "all") {
+      const minutes = video.durationMin;
+      if (state.duration === "lt30" && minutes >= 30) return false;
+      if (state.duration === "30to60" && (minutes < 30 || minutes >= 60)) return false;
+      if (state.duration === "60to120" && (minutes < 60 || minutes >= 120)) return false;
+      if (state.duration === "gt120" && minutes < 120) return false;
+    }
+    if (state.resolution !== "all" && video.res !== state.resolution) return false;
+    if (state.series && video.series !== state.series) return false;
+    if (state.query.trim()) {
+      const query = state.query.trim().toLowerCase();
+      if (!video.searchText.includes(query)) return false;
+    }
+    return true;
+  }
+
+  function resultList() {
+    if (demoMode === "empty") return [];
+    if (demoMode === "none") return [];
+    const meta = SORTS[state.sort];
+    const descending = meta.desc ? !state.rev : state.rev;
+    const list = VIDEOS.filter(matches);
+    list.sort((a, b) => {
+      const value = meta.cmp(a, b);
+      return descending ? -value : value;
+    });
+    return list;
+  }
+
+  function activeCount() {
+    let count = 0;
+    if (state.mediaRoot) count += 1;
+    if (state.tags.length) count += 1;
+    if (state.actor) count += 1;
+    if (state.watch !== "all") count += 1;
+    if (state.favOnly) count += 1;
+    if (state.rating !== "all") count += 1;
+    if (state.scrape !== "all") count += 1;
+    if (state.year !== "all") count += 1;
+    if (state.duration !== "all") count += 1;
+    if (state.resolution !== "all") count += 1;
+    if (state.series) count += 1;
+    return count;
+  }
+
+  function deeperCount() {
+    let count = 0;
+    if (state.resolution !== "all") count += 1;
+    return count;
+  }
+
+  function currentView() {
+    for (const view of VIEWS) {
+      const keys = Object.keys(view.filters);
+      const ok = keys.every((key) => {
+        const want = view.filters[key];
+        if (key === "favOnly") return state.favOnly === want;
+        return state[key] === want;
+      });
+      const untouched = ["mediaRoot", "tags", "actor", "rating", "scrape", "year", "duration", "resolution", "series"]
+        .every((key) => {
+          if (key === "mediaRoot") return !state.mediaRoot;
+          if (key === "tags") return state.tags.length === 0;
+          if (key === "actor") return !state.actor;
+          if (key === "series") return !state.series;
+          if (key === "favOnly") return true;
+          return state[key] === "all";
+        });
+      if (ok && (view.id === "all" ? untouched && !state.favOnly : true)) return view;
+    }
+    return { id: "custom", label: "全部影片", filters: {} };
+  }
+
+  /* ======================== DOM 工具 ======================== */
+  const $ = (selector) => document.querySelector(selector);
+
+  function h(tag, props, ...children) {
+    const node = document.createElement(tag);
+    if (props) {
+      Object.keys(props).forEach((key) => {
+        const value = props[key];
+        if (value === null || value === undefined || value === false) return;
+        if (key === "class") node.className = value;
+        else if (key === "text") node.textContent = value;
+        else if (key === "html") node.innerHTML = value;
+        else if (key === "style") Object.assign(node.style, value);
+        else if (key.startsWith("on")) node.addEventListener(key.slice(2).toLowerCase(), value);
+        else node.setAttribute(key, value === true ? "" : String(value));
+      });
+    }
+    children.flat().forEach((child) => {
+      if (child === null || child === undefined || child === false) return;
+      node.append(child.nodeType ? child : document.createTextNode(String(child)));
+    });
+    return node;
+  }
+
+  const ICON = {
+    search: '<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.4 10.4 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+    close: '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    check: '<svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.4 4.6 9 10 3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    heart: '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.5S2 9.8 2 6.1A3.1 3.1 0 0 1 8 4.3a3.1 3.1 0 0 1 6 1.8c0 3.7-6 7.4-6 7.4Z" fill="currentColor"/></svg>',
+    heartLine: '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.3S2.4 9.7 2.4 6.4A2.7 2.7 0 0 1 8 5.2a2.7 2.7 0 0 1 5.6 1.2c0 3.3-5.6 6.9-5.6 6.9Z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+    film: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.4 4.5v15M16.6 4.5v15M3 9.4h4.4M3 14.6h4.4M16.6 9.4H21M16.6 14.6H21" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+    warn: '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 14.4 13.2H1.6L8 2.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8 6.3v3.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.4" r="0.75" fill="currentColor"/></svg>',
+  };
+
+  const els = {
+    viewTitle: $("#viewTitle"),
+    libSub: $("#libSub"),
+    searchInput: $("#searchInput"),
+    searchClear: $("#searchClear"),
+    railFull: $("#railFull"),
+    railMini: $("#railMini"),
+    resultsCount: $("#resultsCount"),
+    resultsFill: $("#resultsFill"),
+    sortBtn: $("#sortBtn"),
+    sortVal: $("#sortVal"),
+    sortDirText: $("#sortDirText"),
+    orderBtn: $("#orderBtn"),
+    grid: $("#grid"),
+    loadmore: $("#loadmore"),
+    scroll: $("#scroll"),
+    viewBtn: $("#viewBtn"),
+    panelLayer: $("#panelLayer"),
+    scrim: $("#scrim"),
+    specWidth: $("#specWidth"),
+    specCols: $("#specCols"),
+    specRail: $("#specRail"),
+  };
+
+  /* ======================== 芯片 ======================== */
+  const FACET_LABEL = {
+    mediaRoot: "媒体库", tags: "标签", actor: "演员", watch: "观看",
+    fav: "收藏", rating: "评分", scrape: "刮削", year: "年份",
+    duration: "时长", resolution: "分辨率", series: "系列",
+  };
+  const POPOVER_FACETS = [
+    "mediaRoot", "tags", "actor", "series",
+    "watch", "rating", "year", "duration", "scrape",
+  ];
+
+  function facetValue(id) {
+    switch (id) {
+      case "mediaRoot": return state.mediaRoot ? (ROOTS.find((root) => root.id === state.mediaRoot) || {}).label : null;
+      case "tags": {
+        if (!state.tags.length) return null;
+        if (state.tags.length === 1) return state.tags[0];
+        if (state.tags.length === 2) return state.tags.join("、");
+        return state.tags.length + " 个";
+      }
+      case "actor": return state.actor || null;
+      case "watch": return state.watch === "all" ? null : labelOf(WATCH_OPTIONS, state.watch);
+      case "rating": return state.rating === "all" ? null : labelOf(RATING_OPTIONS, state.rating);
+      case "scrape": return state.scrape === "all" ? null : labelOf(SCRAPE_OPTIONS, state.scrape);
+      case "year": return state.year === "all" ? null : state.year + " 年";
+      case "duration": return state.duration === "all" ? null : labelOf(DURATION_OPTIONS, state.duration);
+      case "resolution": return state.resolution === "all" ? null : state.resolution;
+      case "series": return state.series;
+      case "fav": return state.favOnly ? "仅收藏" : null;
+      default: return null;
+    }
+  }
+
+  function clearFacet(id) {
+    switch (id) {
+      case "mediaRoot": state.mediaRoot = null; break;
+      case "tags": state.tags = []; break;
+      case "actor": state.actor = null; break;
+      case "watch": state.watch = "all"; break;
+      case "rating": state.rating = "all"; break;
+      case "scrape": state.scrape = "all"; break;
+      case "year": state.year = "all"; break;
+      case "duration": state.duration = "all"; break;
+      case "resolution": state.resolution = "all"; break;
+      case "series": state.series = null; break;
+      case "fav": state.favOnly = false; break;
+      default: break;
+    }
+    state.limit = 42;
+  }
+
+  function chip(id) {
+    const value = facetValue(id);
+    const isToggle = id === "fav";
+    const expanded = openState && openState.anchorFacet === id ? "true" : "false";
+    const icon = id === "fav"
+      ? h("span", { class: "chip-ico" + (state.favOnly ? " heart-on" : ""), html: state.favOnly ? ICON.heart : ICON.heartLine })
+      : null;
+
+    if (value) {
+      const main = h("button", {
+        class: "chip-main",
+        type: "button",
+        "data-facet": id,
+        "aria-expanded": expanded,
+        "aria-haspopup": isToggle ? null : "dialog",
+        "aria-label": FACET_LABEL[id] + "：" + value + "，打开调整",
+        onClick: (event) => { event.stopPropagation(); openFor(id, main); },
+      },
+        h("span", { class: "chip-key", text: FACET_LABEL[id] }),
+        icon,
+        h("span", { class: "chip-val", text: value }),
+      );
+      const wrapper = h("span", { class: "chip-set", "data-cost": annotate && COST[id] !== "0" ? COST[id] : null },
+        main,
+        h("button", {
+          class: "chip-x", type: "button", "aria-label": "清除" + FACET_LABEL[id] + "筛选",
+          onClick: (event) => { event.stopPropagation(); clearFacet(id); closePanel(); render(); },
+        }, h("span", { html: ICON.close })),
+      );
+      return h("span", { class: "chip-wrap" }, wrapper);
+    }
+
+    const button = h("button", {
+      class: "chip", type: "button",
+      "data-facet": id,
+      "aria-expanded": isToggle ? null : expanded,
+      "data-cost": annotate && COST[id] !== "0" ? COST[id] : null,
+      onClick: (event) => { event.stopPropagation(); openFor(id, button); },
+    },
+      h("span", { class: "chip-key", text: FACET_LABEL[id] }),
+      icon,
+      isToggle ? null : h("span", { class: "chip-add", text: "＋" }),
+    );
+    if (isToggle) button.setAttribute("aria-pressed", String(state.favOnly));
+    return h("span", { class: "chip-wrap" }, button);
+  }
+
+  function moreChip() {
+    const count = deeperCount();
+    const button = h("button", {
+      class: "chip" + (count ? " is-set" : ""),
+      type: "button",
+      id: "moreChip",
+      "aria-expanded": openState && openState.kind === "sheet" ? "true" : "false",
+      onClick: (event) => { event.stopPropagation(); openSheet(button); },
+    },
+      h("span", { class: "chip-key", text: "更多" }),
+      count ? h("span", { class: "chip-num", text: String(count) }) : h("span", { class: "chip-add", text: "＋" }),
+    );
+    return h("span", { class: "chip-wrap" }, button);
+  }
+
+  function clearChip() {
+    const count = activeCount();
+    return h("button", {
+      class: "chip-clear", type: "button",
+      disabled: count ? null : true,
+      title: count ? "清除全部筛选条件" : "还没有筛选条件",
+      "aria-label": count ? "清除全部 " + count + " 个筛选条件" : "清除全部筛选条件",
+      onClick: (event) => { event.stopPropagation(); clearAll(); },
+    }, count ? "清除 " + count : "清除筛选");
+  }
+
+  function openFor(id, anchor) {
+    if (id === "fav") {
+      state.favOnly = !state.favOnly;
+      state.limit = 42;
+      closePanel();
+      render();
+      return;
+    }
+    if (openState && openState.kind === "facet" && openState.facet === id) { closePanel(); render(); return; }
+    if (POPOVER_FACETS.includes(id)) openFacetPanel(id, anchor);
+    else openSheet(anchor);
+  }
+
+  function clearAll() {
+    Object.assign(state, DEFAULTS, { tags: [] });
+    if (demoMode !== "normal") setDemoMode("normal");
+    closePanel();
+    render();
+  }
+
+  /* ======================== 页头 / 结果条 ======================== */
+  function renderHeader() {
+    const view = currentView();
+    els.viewTitle.textContent = view.label;
+    const parts = demoMode === "empty"
+      ? [h("span", { text: "0 个媒体库" }), h("span", { text: "尚未扫描" })]
+      : [
+        h("span", null, h("b", { class: "num", text: String(ROOTS.length) + " 个媒体库" })),
+        h("span", { class: "num", text: "12 分钟前扫描" }),
+      ];
+    els.libSub.replaceChildren(...parts);
+  }
+
+  function renderRail() {
+    els.railFull.replaceChildren();
+    /* 三组：内容归属 / 观看评价 / 影片属性；组内按使用频次排 */
+    const groups = [
+      ["mediaRoot", "tags", "actor", "series"],
+      ["watch", "fav", "rating"],
+      ["year", "duration", "scrape"],
+    ];
+    groups.forEach((group, index) => {
+      if (index > 0) els.railFull.append(h("span", { class: "rail-div", "aria-hidden": "true" }));
+      group.forEach((id) => els.railFull.append(chip(id)));
+    });
+    els.railFull.append(moreChip());
+    els.railFull.append(h("span", { class: "rail-spacer" }));
+    els.railFull.append(clearChip());
+
+    els.railMini.replaceChildren();
+    const filterBtn = h("button", {
+      class: "chip" + (activeCount() ? " is-set" : ""),
+      type: "button",
+      id: "filterChip",
+      "aria-expanded": openState && openState.kind === "sheet" ? "true" : "false",
+      onClick: (event) => { event.stopPropagation(); openSheet(filterBtn); },
+    },
+      h("span", { class: "chip-key", text: "筛选" }),
+      activeCount() ? h("span", { class: "chip-num", text: String(activeCount()) }) : null,
+    );
+    const track = h("div", { class: "rail-mini-track" });
+    ["mediaRoot", "tags", "actor", "series", "watch", "fav", "rating", "year", "duration", "scrape", "resolution"]
+      .forEach((id) => {
+        if (!facetValue(id)) return;
+        track.append(chip(id));
+      });
+    els.railMini.append(h("span", { class: "chip-wrap" }, filterBtn), track);
+    if (activeCount()) els.railMini.append(clearChip());
+  }
+
+  function renderResults(list) {
+    const total = VIDEOS.length;
+    const matched = list.length;
+    const filtered = demoMode === "none" ? true : activeCount() > 0 || state.query.trim().length > 0;
+    const parts = [];
+    if (demoMode === "empty") {
+      parts.push(h("strong", { text: "0" }), h("span", { text: "部" }));
+    } else if (filtered) {
+      parts.push(h("strong", { text: matched.toLocaleString("zh-CN") }), h("span", { text: "部匹配" }));
+      parts.push(h("span", { class: "of", text: "/" }), h("span", { class: "of total", text: total.toLocaleString("zh-CN") }));
+    } else {
+      parts.push(h("strong", { text: total.toLocaleString("zh-CN") }), h("span", { text: "部" }), h("span", { class: "scope", text: "全库" }));
+    }
+    if (matched > 0 && matched > state.limit) {
+      parts.push(h("span", { class: "loaded", text: "已加载 " + Math.min(state.limit, matched) }));
+    }
+    els.resultsCount.replaceChildren(...parts);
+
+    const meta = SORTS[state.sort];
+    els.sortVal.textContent = meta.label;
+    els.sortDirText.textContent = state.rev ? meta.dir[1] : meta.dir[0];
+    els.orderBtn.textContent = state.rev ? "↑" : "↓";
+    els.orderBtn.title = "当前：" + (state.rev ? meta.dir[1] : meta.dir[0]) + "，点击切换为 " + (state.rev ? meta.dir[0] : meta.dir[1]);
+    const ratio = matched ? Math.min(1, Math.min(state.limit, matched) / matched) : 1;
+    els.resultsFill.style.width = (ratio * 100).toFixed(2) + "%";
+    els.resultsFill.style.opacity = ratio >= 1 ? "0" : "0.9";
+  }
+
+  /* ======================== 卡片墙 ======================== */
+  function formatTime(minutes) {
+    const total = Math.max(0, Math.round(minutes));
+    const hours = Math.floor(total / 60);
+    const rest = total % 60;
+    return hours ? hours + ":" + String(rest).padStart(2, "0") + ":00" : total + ":00";
+  }
+
+  function card(video) {
+    const view = currentView();
+    const media = h("span", {
+      class: "card-media" + (video.noPoster ? " card-media-empty" : ""),
+      style: { "--hue": String(video.hue) },
+    });
+    media.append(h("span", { class: "card-art" }));
+    media.append(h("span", { class: "card-watermark", text: video.noPoster ? "无封面 · " + video.code : video.code }));
+    if (video.scraped === false && view.id === "unsorted") {
+      media.append(h("span", { class: "card-flag", text: "未刮削" }));
+    }
+    media.append(h("span", { class: "card-dur", text: formatTime(video.durationMin) }));
+    if (video.progress > 0 && video.progress < 100) {
+      media.append(h("span", { class: "card-prog" }, h("i", { style: { width: video.progress + "%" } })));
+    }
+
+    const open = h("button", {
+      class: "card-open", type: "button",
+      "aria-label": "播放 " + video.title,
+      onClick: (event) => event.preventDefault(),
+    },
+      media,
+      h("span", { class: "card-copy" },
+        h("span", { class: "card-title", text: video.title }),
+        h("span", { class: "card-meta", text: video.code + " · " + video.actors.slice(0, 2).join(" / ") }),
+        h("span", { class: "card-stats" },
+          video.score
+            ? h("span", { class: "score", text: "★ " + video.score.toFixed(1) })
+            : h("span", { class: "score is-empty", text: "未评分" }),
+          h("span", { text: String(video.year) }),
+          h("span", { class: "res", text: video.res }),
+        ),
+      ),
+    );
+
+    const fav = h("button", {
+      class: "card-fav", type: "button",
+      "aria-pressed": String(video.favorite),
+      "aria-label": video.favorite ? "取消收藏" : "收藏",
+      html: ICON.heart,
+      onClick: (event) => { event.preventDefault(); event.stopPropagation(); video.favorite = !video.favorite; render(); },
+    });
+
+    return h("article", { class: "card" }, open, fav);
+  }
+
+  function emptyState() {
+    if (demoMode === "empty") {
+      return h("div", { class: "empty", role: "status" },
+        h("span", { class: "empty-ico", html: ICON.film }),
+        h("h2", { text: "还没有媒体库" }),
+        h("p", { text: "先添加一个本地影片文件夹。扫描完成后，影片会按封面出现在这里。" }),
+        h("div", { class: "empty-actions" },
+          h("button", { class: "btn-primary", type: "button", onClick: () => {} }, "添加媒体库"),
+          h("button", { class: "btn-ghost", type: "button", onClick: () => {} }, "回首页看扫描进度"),
+        ),
+      );
+    }
+    const isSearch = state.query.trim().length > 0;
+    return h("div", { class: "empty", role: "status" },
+      h("span", { class: "empty-ico", html: ICON.search }),
+      h("h2", { text: isSearch ? "没有匹配「" + state.query.trim() + "」的影片" : "没有符合筛选的影片" }),
+      h("p", { text: isSearch
+        ? "搜索覆盖片名、演员、厂牌、导演与标签。换个关键词，或清掉筛选条件看全库。"
+        : "当前的几个条件是「全部满足」的关系，去掉一个通常就能看到结果。" }),
+      h("div", { class: "empty-actions" },
+        h("button", { class: "btn-primary", type: "button", onClick: clearAll }, "清除全部筛选"),
+        isSearch ? h("button", { class: "btn-ghost", type: "button", onClick: () => { state.query = ""; els.searchInput.value = ""; render(); } }, "只清掉搜索") : null,
+      ),
+    );
+  }
+
+  function renderBody(list) {
+    const shown = list.slice(0, state.limit);
+    els.grid.replaceChildren();
+    els.loadmore.replaceChildren();
+    if (!shown.length) {
+      els.grid.append(emptyState());
+      els.grid.style.display = "block";
+      return;
+    }
+    els.grid.style.display = "";
+    els.grid.append(...shown.map(card));
+    if (list.length > shown.length) {
+      const sentinel = h("div", { class: "loadmore", "aria-live": "polite" },
+        h("button", {
+          class: "loadmore-btn", type: "button",
+          onClick: () => { state.limit += 42; render(); },
+        }, "加载更多"),
+        h("span", { class: "num", text: "已加载 " + shown.length + " / " + list.length }),
+      );
+      els.loadmore.append(sentinel);
+    } else if (list.length > 42) {
+      els.loadmore.append(h("div", { class: "loadmore" }, h("span", { class: "num", text: "共 " + list.length + " 部 · 已全部加载" })));
+    }
+  }
+
+  /* 滚到底自动补一批（与真实实现的 IntersectionObserver 口径一致） */
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    const list = resultList();
+    if (list.length > state.limit) {
+      state.limit += 42;
+      render();
+    }
+  }, { root: els.scroll, rootMargin: "500px 0px" });
+
+  function observeSentinel() {
+    observer.disconnect();
+    const target = els.loadmore.querySelector(".loadmore-btn");
+    if (target) observer.observe(target);
+  }
+
+  /* ======================== 浮层 ======================== */
+  let openState = null;
+
+  function closePanel() {
+    if (!openState) return;
+    openState.panel.remove();
+    if (openState.anchor) {
+      openState.anchor.setAttribute("aria-expanded", "false");
+      openState.anchor.classList.remove("is-open");
+    }
+    els.scrim.classList.remove("on");
+    openState = null;
+  }
+
+  function place(panel, anchor) {
+    const rect = anchor.getBoundingClientRect();
+    const width = panel.getBoundingClientRect().width;
+    const height = panel.getBoundingClientRect().height;
+    const margin = 12;
+    let left = rect.left;
+    if (left + width > window.innerWidth - margin) left = Math.max(margin, window.innerWidth - margin - width);
+    if (left < margin) left = margin;
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - margin) top = Math.max(margin, rect.top - height - 8);
+    panel.style.left = left + "px";
+    panel.style.top = top + "px";
+  }
+
+  /* 面板内容渲染完之后再定位，否则读到的是空面板高度。
+     重新渲染筛选轨会让原来的锚点脱离文档，这里按分面重新找回可见的那个节点。 */
+  function placePanel(panel, anchor) {
+    if (!anchor) return;
+    if (panel.classList.contains("sheet") && window.matchMedia("(max-width: 620px)").matches) return;
+    let target = anchor;
+    if (!target.isConnected) {
+      const facet = openState && (openState.facet || openState.anchorFacet);
+      target = facet
+        ? Array.from(document.querySelectorAll('[data-facet="' + facet + '"]')).find((node) => node.offsetParent !== null)
+        : null;
+      if (!target) return;
+      target.setAttribute("aria-expanded", "true");
+      target.classList.add("is-open");
+      if (openState) openState.anchor = target;
+    }
+    place(panel, target);
+  }
+
+  function mountPanel(panel, anchor, kind, facet) {
+    const isMobileSheet = kind === "sheet" && window.matchMedia("(max-width: 620px)").matches;
+    els.panelLayer.append(panel);
+    if (isMobileSheet) els.scrim.classList.add("on");
+    anchor.setAttribute("aria-expanded", "true");
+    anchor.classList.add("is-open");
+    openState = { kind, facet: facet || null, anchorFacet: facet || null, anchor, panel };
+  }
+
+  /* --- 分面面板 --- */
+  function facetOptions(id) {
+    if (id === "mediaRoot") {
+      return [{ value: "", label: "全部媒体库", count: VIDEOS.length }].concat(
+        ROOTS.map((root) => ({ value: root.id, label: root.label, count: ROOT_COUNT.get(root.id) || 0 })),
+      );
+    }
+    if (id === "tags") {
+      return SORTED_TAGS.map((tag) => ({ value: tag, label: tag, count: TAG_COUNT.get(tag) || 0, multi: true }));
+    }
+    if (id === "actor") {
+      return [{ value: "", label: "全部演员" }].concat(
+        SORTED_ACTORS.map((actor) => ({ value: actor, label: actor, count: ACTOR_COUNT.get(actor) || 0 })),
+      );
+    }
+    if (id === "watch") return WATCH_OPTIONS.map(([value, label]) => ({ value, label }));
+    if (id === "rating") return RATING_OPTIONS.map(([value, label]) => ({ value, label }));
+    if (id === "scrape") return SCRAPE_OPTIONS.map(([value, label]) => ({ value, label }));
+    if (id === "year") return YEAR_OPTIONS.map(([value, label]) => ({ value, label }));
+    if (id === "duration") return DURATION_OPTIONS.map(([value, label]) => ({ value, label }));
+    if (id === "resolution") return RESOLUTION_OPTIONS.map(([value, label]) => ({ value, label }));
+    if (id === "series") return [{ value: "", label: "全部系列" }].concat(
+      SORTED_SERIES.map((series) => ({ value: series, label: series, count: SERIES_COUNT.get(series) || 0 })),
+    );
+    return [];
+  }
+
+  function isOptionPressed(id, value) {
+    if (id === "tags") return state.tags.includes(value);
+    if (id === "mediaRoot") return (state.mediaRoot || "") === value;
+    if (id === "actor") return (state.actor || "") === value;
+    if (id === "series") return (state.series || "") === value;
+    return state[id] === value;
+  }
+
+  function setOption(id, value) {
+    if (id === "tags") {
+      state.tags = state.tags.includes(value) ? state.tags.filter((tag) => tag !== value) : state.tags.concat(value);
+    } else if (id === "mediaRoot") state.mediaRoot = value || null;
+    else if (id === "actor") state.actor = value || null;
+    else if (id === "series") state.series = value || null;
+    else state[id] = value;
+    state.limit = 42;
+  }
+
+  function optionNodes(id, options) {
+    return options.map((option) => {
+      const pressed = isOptionPressed(id, option.value);
+      const node = h("button", {
+        class: "opt", type: "button",
+        "aria-pressed": String(pressed),
+        "data-opt-key": String(option.value),
+        title: option.count !== undefined ? option.label + " · " + option.count + " 部" : option.label,
+        onClick: (event) => {
+          event.stopPropagation();
+          setOption(id, option.value);
+          const willClose = id !== "tags" && openState && openState.kind === "facet";
+          render(willClose ? null : String(option.value));
+          if (willClose) { closePanel(); render(); }
+        },
+      },
+        id === "tags" ? h("span", { class: "opt-check", "aria-hidden": "true" }) : null,
+        h("span", { text: option.label }),
+        option.count !== undefined ? h("span", { class: "opt-count", text: String(option.count) }) : null,
+      );
+      if (id === "tags" && pressed) node.querySelector(".opt-check").innerHTML = ICON.check;
+      return node;
+    });
+  }
+
+  function openFacetPanel(id, anchor) {
+    closePanel();
+    const panel = h("div", { class: "panel", role: "dialog", "aria-label": FACET_LABEL[id] + "筛选" });
+    panel.dataset.facet = id;
+    mountPanel(panel, anchor, "facet", id);
+    renderFacetPanel();
+  }
+
+  function renderFacetPanel() {
+    if (!openState || openState.kind !== "facet") return;
+    const id = openState.facet;
+    const panel = openState.panel;
+    const prevBody = panel.querySelector(".panel-body");
+    const scrollTop = prevBody ? prevBody.scrollTop : 0;
+    const multi = id === "tags";
+    const options = facetOptions(id);
+    const hint = id === "tags" ? "多选，需同时满足" : id === "actor" ? "单选" : "";
+
+    const head = h("div", { class: "panel-head" },
+      h("span", { class: "panel-title", text: FACET_LABEL[id] }),
+      h("span", { class: "panel-hint", text: hint }),
+    );
+    const body = h("div", { class: "panel-body custom-scroll" });
+    body.append(optionBrowser(id, options));
+    const foot = h("div", { class: "panel-foot" });
+    const note = h("span", { class: "grow", text: multi
+      ? (state.tags.length ? "已选 " + state.tags.length + " 个" : "选一个标签开始收窄")
+      : (facetValue(id) ? "当前：" + facetValue(id) : "未筛选") });
+    foot.append(note);
+    if (facetValue(id)) {
+      foot.append(h("button", {
+        type: "button", onClick: (event) => { event.stopPropagation(); clearFacet(id); render(); refreshOpen(); },
+      }, "清除"));
+    }
+    foot.append(h("button", {
+      class: "is-primary", type: "button",
+      onClick: (event) => { event.stopPropagation(); closePanel(); render(); },
+    }, "完成"));
+    panel.replaceChildren(head, body, foot);
+    body.scrollTop = scrollTop;
+    if (scrollTop && body.scrollTop !== scrollTop) {
+      requestAnimationFrame(() => { body.scrollTop = scrollTop; });
+    }
+    placePanel(panel, openState.anchor);
+  }
+
+  /* --- 全量筛选（更多 / 窄屏筛选） --- */
+  function openSheet(anchor) {
+    if (openState && openState.kind === "sheet") { closePanel(); render(); return; }
+    closePanel();
+    const panel = h("div", { class: "panel sheet", role: "dialog", "aria-label": "全部筛选" });
+    mountPanel(panel, anchor, "sheet", null);
+    renderSheet();
+  }
+
+  const OPT_PAGE = 40;
+  const OPT_SEARCH_MIN = 13;
+  const optBrowsers = new Map(); // id -> { query, limit }，跨重渲染保留
+
+  function optBrowserState(id) {
+    if (!optBrowsers.has(id)) optBrowsers.set(id, { query: "", limit: OPT_PAGE });
+    return optBrowsers.get(id);
+  }
+
+  /* 选项浏览器：超过 13 项给搜索框，每次只渲染 40 个，已选项永远置顶。
+     真实库里标签上千、演员上千，一次性铺开会把抽屉拉到几千像素高，
+     所以「全部」不是一次性展开，而是搜索 + 分批 + 计数提示。 */
+  function optionBrowser(id, options) {
+    const st = optBrowserState(id);
+    const root = h("div", { class: "opt-browser" });
+    const opts = h("div", { class: "opts" });
+    const more = h("button", { class: "opt-more", type: "button", hidden: true });
+    let input = null;
+
+    if (options.length >= OPT_SEARCH_MIN) {
+      input = h("input", {
+        class: "opt-search", type: "search", value: st.query,
+        placeholder: "在 " + options.length + " 个" + FACET_LABEL[id] + "里搜…",
+        "aria-label": "在" + FACET_LABEL[id] + "里搜索",
+        onInput: (event) => { st.query = event.target.value; st.limit = OPT_PAGE; paint(); },
+        onKeydown: (event) => {
+          if (event.key === "Escape" && st.query) {
+            event.stopPropagation();
+            st.query = "";
+            event.target.value = "";
+            st.limit = OPT_PAGE;
+            paint();
+          }
+        },
+      });
+    }
+
+    function paint() {
+      const q = st.query.trim().toLowerCase();
+      const pinsAll = options.filter((option) => isOptionPressed(id, option.value));
+      const pins = pinsAll.slice(0, 24);
+      const pinnedKeys = new Set(pinsAll.map((option) => String(option.value)));
+      const pool = (q ? options.filter((option) => option.label.toLowerCase().includes(q)) : options)
+        .filter((option) => !pinnedKeys.has(String(option.value)));
+      const shown = pool.slice(0, st.limit);
+      opts.replaceChildren(...optionNodes(id, pins.concat(shown)));
+      if (!pinsAll.length && !shown.length) {
+        opts.append(h("p", {
+          class: "opt-empty",
+          text: q ? "没有匹配「" + st.query.trim() + "」的" + FACET_LABEL[id] : "全库暂无此维度的数据，先跑一次刮削或扫描",
+        }));
+      }
+      if (pinsAll.length > pins.length) {
+        opts.append(h("p", {
+          class: "opt-empty",
+          text: "已选 " + pinsAll.length + " 个，上方只列前 24 个；用搜索框定位其余",
+        }));
+      }
+      const rest = pool.length - shown.length;
+      more.hidden = rest <= 0;
+      if (rest > 0) more.textContent = "再显示 " + Math.min(OPT_PAGE, rest) + " 个（还有 " + rest + "）";
+    }
+
+    more.addEventListener("click", (event) => {
+      event.stopPropagation();
+      st.limit += OPT_PAGE;
+      paint();
+    });
+
+    paint();
+    if (input) root.append(input);
+    root.append(opts, more);
+    return root;
+  }
+
+  function section(id, note) {
+    return h("div", { class: "sheet-sec" },
+      h("h3", null,
+        h("span", { text: FACET_LABEL[id] }),
+        note ? h("span", { class: "tag-note", text: note }) : null,
+      ),
+      optionBrowser(id, facetOptions(id)),
+    );
+  }
+
+  function renderSheet() {
+    if (!openState || openState.kind !== "sheet") return;
+    const panel = openState.panel;
+    const prevBody = panel.querySelector(".sheet-body");
+    const scrollTop = prevBody ? prevBody.scrollTop : 0;
+    const head = h("div", { class: "panel-head" },
+      h("span", { class: "panel-title", text: "全部筛选" }),
+      h("button", {
+        class: "panel-close", type: "button", "aria-label": "关闭",
+        onClick: (event) => { event.stopPropagation(); closePanel(); render(); },
+      }, h("span", { html: ICON.close })),
+    );
+    const body = h("div", { class: "sheet-body custom-scroll" },
+      section("mediaRoot", "单选"),
+      section("tags", "多选，需同时满足"),
+      section("actor", "单选"),
+      section("series", annotate ? "现成推断 · S" : null),
+      section("watch", null),
+      section("rating", null),
+      section("year", annotate ? "需新增索引字段 · M" : null),
+      section("duration", annotate ? "现成数据 · S" : null),
+      section("scrape", null),
+      section("resolution", annotate ? "需新增探测字段 · L" : null),
+      h("p", { class: "sheet-note", text: "出品（厂牌 / 导演）按既有约定留在详情抽屉，不进筛选；若要进筛选，需先定索引口径（成本 M）。" }),
+    );
+    const count = resultList().length;
+    const foot = h("div", { class: "panel-foot" },
+      h("span", { class: "grow", text: state.favOnly ? "收藏：仅收藏" : (activeCount() ? activeCount() + " 个条件" : "未筛选") }),
+      h("button", {
+        type: "button", disabled: activeCount() ? null : true,
+        onClick: (event) => { event.stopPropagation(); clearAll(); },
+      }, "清除全部"),
+      h("button", {
+        class: "is-primary", type: "button",
+        onClick: (event) => { event.stopPropagation(); closePanel(); render(); },
+      }, "显示 " + count.toLocaleString("zh-CN") + " 部"),
+    );
+    panel.replaceChildren(head, body, foot);
+    body.scrollTop = scrollTop;
+    if (scrollTop && body.scrollTop !== scrollTop) {
+      requestAnimationFrame(() => { body.scrollTop = scrollTop; });
+    }
+    placePanel(panel, openState.anchor);
+  }
+
+  /* --- 视图 / 排序菜单 --- */
+  function openMenu(kind, anchor) {
+    if (openState && openState.anchor === anchor) { closePanel(); render(); return; }
+    closePanel();
+    const panel = h("div", { class: "panel menu", role: "menu", "aria-label": kind === "view" ? "视图" : "排序" });
+    mountPanel(panel, anchor, kind, null);
+    renderMenu(kind);
+  }
+
+  function renderMenu(kind) {
+    if (!openState || openState.kind !== kind) return;
+    const panel = openState.panel;
+    const nodes = [];
+    if (kind === "view") {
+      const active = currentView();
+      VIEWS.forEach((view) => {
+        nodes.push(h("button", {
+          class: "menu-item", type: "button", role: "menuitemradio",
+          "aria-checked": String(active.id === view.id),
+          onClick: (event) => {
+            event.stopPropagation();
+            Object.assign(state, DEFAULTS, { tags: [] }, view.filters);
+            if (view.filters.tags) state.tags = view.filters.tags.slice();
+            closePanel(); render();
+          },
+        },
+          h("span", { class: "mi-ico", html: active.id === view.id ? ICON.check : "" }),
+          h("span", { text: view.label }),
+        ));
+      });
+      nodes.push(h("div", { class: "menu-sep" }));
+      nodes.push(h("button", {
+        class: "menu-item", type: "button", disabled: true,
+        title: "需要把当前筛选存进本地记录（成本 M），设计稿不落库",
+      },
+        h("span", { class: "mi-ico" }),
+        h("span", { text: "保存当前筛选为视图…" }),
+      ));
+    } else {
+      SORT_GROUPS.forEach((group, index) => {
+        if (index > 0) nodes.push(h("div", { class: "menu-sep" }));
+        nodes.push(h("div", { class: "menu-sec", text: group.title }));
+        group.items.forEach((key) => {
+          const meta = SORTS[key];
+          const active = state.sort === key;
+          nodes.push(h("button", {
+            class: "menu-item", type: "button", role: "menuitemradio",
+            "aria-checked": String(active),
+            onClick: (event) => { event.stopPropagation(); state.sort = key; state.limit = 42; closePanel(); render(); },
+          },
+            h("span", { class: "mi-ico", html: active ? ICON.check : "" }),
+            h("span", { text: meta.label }),
+            active ? h("span", { class: "mi-dir", text: state.rev ? meta.dir[1] : meta.dir[0] }) : null,
+          ));
+        });
+      });
+    }
+    panel.replaceChildren(...nodes);
+    placePanel(panel, openState.anchor);
+  }
+
+  function refreshOpen(focusKey) {
+    if (!openState) return;
+    if (openState.kind === "facet") renderFacetPanel();
+    else if (openState.kind === "sheet") renderSheet();
+    else if (openState.kind === "view" || openState.kind === "sort") renderMenu(openState.kind);
+    if (focusKey) {
+      const target = openState.panel.querySelector('[data-opt-key="' + CSS.escape(focusKey) + '"]');
+      if (target) target.focus();
+    }
+  }
+
+  /* ======================== 主渲染 ======================== */
+  function render(focusKey) {
+    const list = resultList();
+    if (state.limit > 42 && list.length <= 42) state.limit = 42;
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.annot = annotate ? "on" : "off";
+    renderHeader();
+    renderRail();
+    renderResults(list);
+    renderBody(list);
+    observeSentinel();
+    if (openState) refreshOpen(focusKey || null);
+    if (els.searchInput.value !== state.query) els.searchInput.value = state.query;
+    els.searchClear.hidden = !state.query;
+    updateReadout();
+  }
+
+  function updateReadout() {
+    const columns = getComputedStyle(els.grid).gridTemplateColumns.split(" ").filter(Boolean).length;
+    els.specWidth.textContent = String(window.innerWidth);
+    els.specCols.textContent = String(Math.max(1, columns));
+    els.specRail.textContent = window.matchMedia("(max-width: 1040px)").matches ? "折叠筛选" : "完整筛选轨";
+  }
+
+  /* ======================== 交互绑定 ======================== */
+  els.searchInput.addEventListener("input", () => {
+    state.query = els.searchInput.value;
+    state.limit = 42;
+    els.searchClear.hidden = !state.query;
+    render();
+  });
+  els.searchClear.addEventListener("click", () => {
+    state.query = "";
+    els.searchInput.value = "";
+    els.searchClear.hidden = true;
+    state.limit = 42;
+    render();
+    els.searchInput.focus();
+  });
+
+  els.viewBtn.addEventListener("click", (event) => { event.stopPropagation(); openMenu("view", els.viewBtn); });
+  els.sortBtn.addEventListener("click", (event) => { event.stopPropagation(); openMenu("sort", els.sortBtn); });
+  els.orderBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    state.rev = !state.rev;
+    state.limit = 42;
+    closePanel();
+    render();
+  });
+
+  els.scrim.addEventListener("click", () => { closePanel(); render(); });
+
+  document.addEventListener("pointerdown", (event) => {
+    if (!openState) return;
+    if (event.target.closest(".panel")) return;
+    if (event.target.closest(".chip-wrap") || event.target.closest(".menu-wrap")) return;
+    closePanel();
+    render();
+  }, true);
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && openState) {
+      event.preventDefault();
+      const facet = openState.facet || openState.anchorFacet;
+      const kind = openState.kind;
+      closePanel();
+      render();
+      const selector = facet
+        ? '[data-facet="' + facet + '"]'
+        : kind === "sheet" ? "#moreChip, #filterChip" : kind === "sort" ? "#sortBtn" : kind === "view" ? "#viewBtn" : null;
+      const back = selector
+        ? Array.from(document.querySelectorAll(selector)).find((node) => node.offsetParent !== null)
+        : null;
+      if (back) back.focus();
+      return;
+    }
+    if (event.key === "/") {
+      const active = document.activeElement;
+      const typing = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
+      if (typing) return;
+      event.preventDefault();
+      els.searchInput.focus();
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (openState) { closePanel(); render(); }
+    else updateReadout();
+  });
+
+  /* 设计稿工具条 */
+  const themeSeg = $("#themeSeg");
+  themeSeg.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-theme]");
+    if (!button) return;
+    theme = button.dataset.theme;
+    Array.from(themeSeg.children).forEach((node) => node.setAttribute("aria-pressed", String(node === button)));
+    render();
+  });
+  const modeSeg = $("#modeSeg");
+  function setDemoMode(mode) {
+    demoMode = mode;
+    Array.from(modeSeg.children).forEach((node) => {
+      node.setAttribute("aria-pressed", String(node.dataset.mode === mode));
+    });
+  }
+  modeSeg.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-mode]");
+    if (!button) return;
+    setDemoMode(button.dataset.mode);
+    state.limit = 42;
+    closePanel();
+    render();
+  });
+  const annoSeg = $("#annoSeg");
+  annoSeg.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-annot]");
+    if (!button) return;
+    annotate = button.dataset.annot === "on";
+    Array.from(annoSeg.children).forEach((node) => node.setAttribute("aria-pressed", String(node === button)));
+    render();
+  });
+
+  document.querySelectorAll("[data-nav]").forEach((node) => {
+    node.addEventListener("click", (event) => event.preventDefault());
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

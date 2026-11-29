@@ -1,5 +1,6 @@
 import type { ExploreSection } from "./appRoute";
 import type { AppTheme } from "./appBrowserUtils";
+import { libraryViewPresets, type LibraryViewId } from "./libraryBrowse";
 import type { AppCommand } from "./commandTypes";
 import type { CastEnhancementMode } from "./casting/castTypes";
 import {
@@ -116,6 +117,16 @@ export type CommandRegistryContext = {
   removableMediaRoots: Array<{ id: string; label: string; basename: string; path: string; source?: "browser" | "local"; localPath?: string }>;
   isLibraryScanning: boolean;
   requestRemoveMediaRoot: (root: { id: string; label: string; basename: string; path: string; source?: "browser" | "local"; localPath?: string }) => void;
+  /** 片库「全部筛选」抽屉：窄屏 chip 与命令面板走同一个入口。 */
+  openLibraryFilterSheet: () => void;
+  /** 片库当前视图 id；"custom" 表示手动改过条件。 */
+  libraryViewId: LibraryViewId | "custom";
+  /** 片库已生效的筛选条件数（不含搜索词）。 */
+  libraryActiveFilterCount: number;
+  /** 套用片库视图预设（会先切到片库视图）。 */
+  applyLibraryView: (id: LibraryViewId) => void;
+  /** 清空片库全部筛选与搜索词。 */
+  clearLibraryFilters: () => void;
   goExplore: () => void;
   goExploreSection: (section: ExploreSection) => void;
   goPhotos: () => void;
@@ -304,7 +315,37 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
       disabledReason: context.isLibraryScanning ? "媒体库正在扫描，请扫描完成后再移除" : undefined,
       run: () => context.requestRemoveMediaRoot(root),
     });
-  });  playlistSortOptions.forEach((option) => {
+  });
+
+  // 片库视图 = 一套预设筛选；命令面板里给每个预设一条，切视图同时把界面带进片库。
+  libraryViewPresets.forEach((preset) => {
+    add({
+      id: `library.view.${preset.id}`,
+      title: `片库视图：${preset.label}`,
+      group: "媒体库",
+      keywords: ["view", "shitu", "library", preset.id, preset.label],
+      hint: context.libraryViewId === preset.id ? "当前" : preset.hint,
+      run: () => context.applyLibraryView(preset.id),
+    });
+  });
+  add({
+    id: "library.filters.open",
+    title: "片库：打开全部筛选",
+    group: "媒体库",
+    keywords: ["filters", "shaixuan", "drawer", "全部筛选"],
+    hint: context.libraryActiveFilterCount > 0 ? `已选 ${context.libraryActiveFilterCount} 项` : undefined,
+    run: () => context.openLibraryFilterSheet(),
+  });
+  add({
+    id: "library.filters.clear",
+    title: "片库：清除全部筛选",
+    group: "媒体库",
+    keywords: ["clear filters", "qingchu", "shaixuan"],
+    disabledReason: context.libraryActiveFilterCount > 0 ? undefined : "当前没有生效的筛选条件",
+    run: () => context.clearLibraryFilters(),
+  });
+
+  playlistSortOptions.forEach((option) => {
     add({
       id: `library.sort.${option.value}`,
       title: `排序：${option.label}`,

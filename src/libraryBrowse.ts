@@ -41,6 +41,8 @@ export type LibraryFilterState = {
   mediaRootId: string | null;
   tags: LibraryTagFilter[];
   actor: LibraryActorFilter | null;
+  /** 系列单选：系列名由 `inferSeriesTitle` 推断（同一目录名/剧集名前缀），key 是归一化后的名字。 */
+  series: LibraryFacetOption | null;
   /** 厂牌单选：一部片只有一个厂牌，多选没有意义。 */
   studio: LibraryStudioFilter | null;
   /** 导演多选：多选语义是"任一命中"（OR），不是标签那种 AND。 */
@@ -49,6 +51,8 @@ export type LibraryFilterState = {
   watch: LibraryWatchFilter;
   scrape: LibraryScrapeFilter;
   rating: LibraryRatingFilter;
+  /** 发行年单选：key 是四位年份字符串，来源是 NFO 的 `releaseDate.sortKey`。 */
+  year: LibraryFacetOption | null;
 };
 
 export type LibraryFilterContext = {
@@ -56,6 +60,8 @@ export type LibraryFilterContext = {
   actorNamesByVideoId: Readonly<Record<string, readonly string[] | undefined>>;
   studioByVideoId: Readonly<Record<string, string | undefined>>;
   directorsByVideoId: Readonly<Record<string, readonly string[] | undefined>>;
+  /** 系列名由 App 侧统一推断后按 videoId 取（`seriesTitleByVideoId` 是 Map，这里不复制一份索引）。 */
+  getSeriesTitle?: (videoId: string) => string | undefined;
   progressStore: Readonly<Record<string, PlaybackProgress | undefined>>;
   favoriteVideoIds: ReadonlySet<string>;
   ratings: Readonly<Record<string, number | undefined>>;
@@ -72,12 +78,14 @@ export function createDefaultLibraryFilters(): LibraryFilterState {
     mediaRootId: null,
     tags: [],
     actor: null,
+    series: null,
     studio: null,
     directors: [],
     favoritesOnly: false,
     watch: "all",
     scrape: "all",
     rating: "all",
+    year: null,
   };
 }
 
@@ -105,6 +113,22 @@ function matchesRatingFilter(rating: number | undefined, filter: LibraryRatingFi
   return rating >= threshold;
 }
 
+/** 系列名只是展示用的字符串，身份取"去空白 + 小写"，与筛选面板里的选项共用一份口径。 */
+export function normalizeSeriesKey(title: string | undefined) {
+  return (title ?? "").trim().toLocaleLowerCase();
+}
+
+/**
+ * 发行年来自 NFO：`sortKey` 是 `year * 10000 + month * 100 + day`（见 `actorNfoCore.mjs`），
+ * 所以年份直接整除即可；没解析出日期就是 null，不参与年份筛选。
+ */
+export function getLibraryReleaseYear(video: VideoItem): number | null {
+  const sortKey = video.nfoMetadata?.releaseDate?.sortKey;
+  if (typeof sortKey !== "number" || !Number.isFinite(sortKey) || sortKey <= 0) return null;
+  const year = Math.floor(sortKey / 10000);
+  return year >= 1900 && year <= 2999 ? year : null;
+}
+
 export function filterLibraryVideos(
   videos: readonly VideoItem[],
   filters: LibraryFilterState,
@@ -112,8 +136,10 @@ export function filterLibraryVideos(
 ) {
   const tagKeys = filters.tags.map((tag) => tag.key).filter(Boolean);
   const actorKey = filters.actor?.key ?? "";
+  const seriesKey = filters.series?.key ?? "";
   const studioKey = filters.studio?.key ?? "";
   const directorKeys = filters.directors.map((director) => director.key).filter(Boolean);
+  const yearKey = filters.year?.key ?? "";
   return videos.filter((video) => {
     if (filters.mediaRootId && video.mediaRootId !== filters.mediaRootId) return false;
     if (filters.favoritesOnly && !context.favoriteVideoIds.has(video.id)) return false;
@@ -127,6 +153,11 @@ export function filterLibraryVideos(
 
     if (!matchesRatingFilter(context.ratings[video.id], filters.rating)) return false;
 
+    if (yearKey) {
+      const year = getLibraryReleaseYear(video);
+      if (year === null || String(year) !== yearKey) return false;
+    }
+
     if (tagKeys.length) {
       const videoTagKeys = new Set(
         (context.tagsByVideoId[video.id] ?? []).map((tag) => normalizeTagKey(tag)).filter(Boolean),
@@ -137,6 +168,11 @@ export function filterLibraryVideos(
     if (actorKey) {
       const names = context.actorNamesByVideoId[video.id] ?? [];
       if (!names.some((name) => normalizeActorKey(name) === actorKey)) return false;
+    }
+
+    if (seriesKey) {
+      const seriesKeyOfVideo = normalizeSeriesKey(context.getSeriesTitle?.(video.id));
+      if (!seriesKeyOfVideo || seriesKeyOfVideo !== seriesKey) return false;
     }
 
     if (studioKey) {
@@ -240,17 +276,94 @@ export function createLibraryDirectorOptions(
   return createFacetOptions(videos, directorsByVideoId, normalizeDirectorKey);
 }
 
+/** 系列筛选项：系列名由 `inferSeriesTitle` 推断，按名下影片数排序。 */
+export function createLibrarySeriesOptions(
+  videos: readonly VideoItem[],
+  getSeriesTitle: (videoId: string) => string | undefined,
+) {
+  const titlesByVideoId: Record<string, string> = {};
+  videos.forEach((video) => {
+    const title = getSeriesTitle(video.id);
+    if (title) titlesByVideoId[video.id] = title;
+  });
+  return createFacetOptions(videos, titlesByVideoId, normalizeSeriesKey);
+}
+
+/** 发行年筛选项：只收有 NFO 日期的影片，年份倒序（新的在前）。 */
+export function createLibraryYearOptions(videos: readonly VideoItem[]) {
+  const byYear = new Map<string, LibraryFacetOption>();
+  videos.forEach((video) => {
+    const year = getLibraryReleaseYear(video);
+    if (year === null) return;
+    const key = String(year);
+    const existing = byYear.get(key);
+    if (existing) {
+      existing.count = (existing.count ?? 0) + 1;
+      return;
+    }
+    byYear.set(key, { key, label: `${year} 年`, count: 1 });
+  });
+  return [...byYear.values()].sort((a, b) => Number(b.key) - Number(a.key));
+}
+
+/** 片库视图：标题上那一个下拉，本质是几套常用筛选的组合。 */
+export type LibraryViewId = "all" | "unsaved" | "inProgress" | "favorites";
+
+export const libraryViewPresets: Array<{ id: LibraryViewId; label: string; hint: string }> = [
+  { id: "all", label: "全部影片", hint: "不加任何条件" },
+  { id: "unsaved", label: "未刮削待整理", hint: "等 NFO 元数据的影片" },
+  { id: "inProgress", label: "在看", hint: "有进度但没看完" },
+  { id: "favorites", label: "收藏未看", hint: "收藏里还没开始看的" },
+];
+
+export function createLibraryViewFilters(id: LibraryViewId): LibraryFilterState {
+  const base = createDefaultLibraryFilters();
+  if (id === "unsaved") return { ...base, scrape: "unscraped" };
+  if (id === "inProgress") return { ...base, watch: "inProgress" };
+  if (id === "favorites") return { ...base, favoritesOnly: true, watch: "unwatched" };
+  return base;
+}
+
+/**
+ * 筛选条件的指纹：视图名靠它反查，避免"标题说全部影片、条上却挂着两个标签"。
+ * 标签与导演是多选，排序后拼，顺序不影响身份。
+ */
+export function getLibraryFilterSignature(filters: LibraryFilterState) {
+  return [
+    filters.mediaRootId ?? "",
+    filters.tags.map((tag) => tag.key).sort().join(","),
+    filters.actor?.key ?? "",
+    filters.series?.key ?? "",
+    filters.studio?.key ?? "",
+    filters.directors.map((director) => director.key).sort().join(","),
+    filters.favoritesOnly ? "fav" : "",
+    filters.watch,
+    filters.scrape,
+    filters.rating,
+    filters.year?.key ?? "",
+  ].join("|");
+}
+
+/** 当前筛选对上哪个预设；对不上就是 "custom"（手动改过条件）。 */
+export function resolveLibraryViewId(filters: LibraryFilterState): LibraryViewId | "custom" {
+  const signature = getLibraryFilterSignature(filters);
+  const matched = libraryViewPresets.find((preset) => getLibraryFilterSignature(createLibraryViewFilters(preset.id)) === signature);
+  return matched?.id ?? "custom";
+}
+
 /** "清除筛选"按钮上的数字：按筛选维度计数，多选标签/导演各算一个维度。 */
 export function getActiveLibraryFilterCount(filters: LibraryFilterState) {
   let count = 0;
   if (filters.mediaRootId) count += 1;
   if (filters.tags.length) count += 1;
   if (filters.actor) count += 1;
+  if (filters.series) count += 1;
   if (filters.studio) count += 1;
   if (filters.directors.length) count += 1;
   if (filters.favoritesOnly) count += 1;
   if (filters.watch !== "all") count += 1;
   if (filters.scrape !== "all") count += 1;
   if (filters.rating !== "all") count += 1;
+  if (filters.year) count += 1;
   return count;
 }

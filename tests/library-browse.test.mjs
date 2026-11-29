@@ -263,3 +263,70 @@ test("清除筛选计数把厂牌与导演各算一个维度", () => {
     2,
   );
 });
+
+// 系列名由 `inferSeriesTitle` 推断后由 App 传回调进来；这里用固定表模拟。
+const seriesContext = {
+  ...context,
+  getSeriesTitle: (videoId) => ({ a: "系列A", b: "系列B", c: "系列A" })[videoId],
+};
+
+test("系列筛选项按系列名归一化聚合，并在筛选时精确命中", () => {
+  const options = browse.createLibrarySeriesOptions(videos, seriesContext.getSeriesTitle);
+  assert.deepEqual(options.map((item) => [item.label, item.count]), [["系列A", 2], ["系列B", 1]]);
+  const seriesA = options.find((item) => item.label === "系列A");
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, series: seriesA }, seriesContext).map((video) => video.id),
+    ["a", "c"],
+  );
+});
+
+test("系列名大小写与空白不影响归一化 key", () => {
+  assert.equal(browse.normalizeSeriesKey("  Series A "), browse.normalizeSeriesKey("series a"));
+  // 没有系列名的影片不会被系列条件误命中（context 里没有回调时同样安全）。
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, series: { key: "系列a", label: "系列A" } }, context).map((video) => video.id),
+    [],
+  );
+});
+
+test("年份来自 NFO 发行日，筛选项按年份倒序且只收有日期的影片", () => {
+  const options = browse.createLibraryYearOptions(videos);
+  assert.deepEqual(options.map((item) => [item.key, item.label, item.count]), [["2024", "2024 年", 1]]);
+  assert.equal(browse.getLibraryReleaseYear(videos[0]), null, "没有 NFO 日期的影片不给年份");
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, year: { key: "2024", label: "2024 年" } }, context).map((video) => video.id),
+    ["b"],
+  );
+  // 无年份的影片在年份条件下不命中，避免「筛 2024 却出现没有日期的片」。
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, year: { key: "1999", label: "1999 年" } }, context).map((video) => video.id),
+    [],
+  );
+});
+
+test("视图预设把常用筛选组合成一套，改过条件后回落到 custom", () => {
+  assert.deepEqual(browse.resolveLibraryViewId(baseFilters), "all");
+  assert.deepEqual(browse.resolveLibraryViewId(browse.createLibraryViewFilters("unsaved")), "unsaved");
+  assert.deepEqual(browse.resolveLibraryViewId(browse.createLibraryViewFilters("inProgress")), "inProgress");
+  assert.deepEqual(browse.resolveLibraryViewId(browse.createLibraryViewFilters("favorites")), "favorites");
+  assert.equal(
+    browse.resolveLibraryViewId({ ...baseFilters, tags: [{ key: "剧情", label: "剧情" }] }),
+    "custom",
+    "手动加条件后标题应回落到「全部影片」而不是继续顶着视图名",
+  );
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, browse.createLibraryViewFilters("favorites"), context).map((video) => video.id),
+    ["c"],
+  );
+});
+
+test("清除筛选计数把系列与年份也算进去", () => {
+  assert.equal(
+    browse.getActiveLibraryFilterCount({
+      ...baseFilters,
+      series: { key: "系列a", label: "系列A" },
+      year: { key: "2024", label: "2024 年" },
+    }),
+    2,
+  );
+});

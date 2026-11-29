@@ -71,6 +71,7 @@ import { useMetadataScrapeController } from "./useMetadataScrapeController";
 import { LibraryBrowserSection } from "./LibraryBrowserSection";
 import { LibraryDetailDrawer } from "./LibraryDetailDrawer";
 import { useLibraryBrowseController } from "./useLibraryBrowseController";
+import type { LibraryViewId } from "./libraryBrowse";
 import { unreadableRootLabels } from "./mediaLibraryMerge";
 import { useActorProfileSync } from "./useActorProfileSync";
 import { useMediaScanTaskController } from "./useMediaScanTaskController";
@@ -1794,6 +1795,11 @@ export default function App() {
     () => (currentVideoId ? videoById.get(currentVideoId) ?? null : null),
     [currentVideoId, videoById],
   );
+  // 片库要按系列筛：值是 Map，这里给一个按 id 取名的稳定回调，避免每次渲染换函数身份。
+  const getSeriesTitleForLibrary = useCallback(
+    (videoId: string) => seriesTitleByVideoId.get(videoId),
+    [seriesTitleByVideoId],
+  );
   const systemVideoTags = useMemo(
     () => buildSubtitleSystemVideoTags(videos, subtitles),
     [subtitles, videos],
@@ -2449,6 +2455,7 @@ export default function App() {
     videoStats: videoStatsRef.current,
     videoStatsRevision,
     primaryActorNameByVideoId,
+    getSeriesTitle: getSeriesTitleForLibrary,
     searchRecords: playlistSearchRecords,
     initialDirectors: libraryInitialDirectors,
   });
@@ -7825,6 +7832,12 @@ export default function App() {
     removableMediaRoots: configuredMediaRoots,
     isLibraryScanning: isScanning,
     requestRemoveMediaRoot,
+    // 片库视图与「全部筛选」都先进片库再动作：命令面板不该把人留在别的视图里改一个看不见的筛选。
+    openLibraryFilterSheet: () => { showLibraryView(); libraryBrowse.openFilterSheet(); },
+    libraryViewId: libraryBrowse.viewId,
+    libraryActiveFilterCount: libraryBrowse.activeFilterCount,
+    applyLibraryView: (id: LibraryViewId) => { showLibraryView(); libraryBrowse.applyView(id); },
+    clearLibraryFilters: () => { libraryBrowse.clearFilters(); },
     goExplore: showExploreView,
     goExploreSection: navigateExploreSection,
     goPhotos: showPhotoAlbumsView,
