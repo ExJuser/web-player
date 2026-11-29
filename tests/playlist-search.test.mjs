@@ -54,6 +54,27 @@ test("matches actor aliases, comments, highlight descriptions, library names, an
   ]);
 });
 
+test("matches studio and director names with their own reason labels", () => {
+  const videos = [{ id: "moodyz" }, { id: "prestige" }];
+  const documents = search.createPlaylistSearchDocuments([
+    { id: "moodyz", title: "MIDA-190", path: "MIDA-190/MIDA-190.mp4", studio: "MOODYZ", directors: ["肉尊"] },
+    { id: "prestige", title: "PRED-001", path: "PRED-001/PRED-001.mp4", studio: "PRESTIGE,プレステージ", directors: ["キョウセイ"] },
+  ]);
+
+  assert.deepEqual(search.searchPlaylistVideos(videos, documents, "moodyz").videos, [videos[0]]);
+  assert.deepEqual(search.searchPlaylistVideos(videos, documents, "moodyz").matchesByVideoId.get("moodyz").reasons, [
+    { field: "studio", label: "厂牌", value: "MOODYZ" },
+  ]);
+
+  assert.deepEqual(search.searchPlaylistVideos(videos, documents, "肉尊").videos, [videos[0]]);
+  assert.deepEqual(search.searchPlaylistVideos(videos, documents, "肉尊").matchesByVideoId.get("moodyz").reasons, [
+    { field: "director", label: "导演", value: "肉尊" },
+  ]);
+
+  // 厂牌别名里的第二段也能命中（NFO 常把多个站点的写法堆在一个标签里）。
+  assert.deepEqual(search.searchPlaylistVideos(videos, documents, "プレステージ").videos, [videos[1]]);
+});
+
 test("supports pipe-separated alternatives while keeping space-separated terms required", () => {
   const videos = [{ id: "first" }, { id: "second" }, { id: "third" }];
   const documents = search.createPlaylistSearchDocuments([

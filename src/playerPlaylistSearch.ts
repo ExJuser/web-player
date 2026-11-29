@@ -2,7 +2,7 @@ import { Converter } from "opencc-js/t2cn";
 
 const traditionalToSimplified = Converter({ from: "tw", to: "cn" });
 
-export type PlaylistSearchField = "title" | "path" | "series" | "tag" | "actor" | "comment" | "highlight" | "library";
+export type PlaylistSearchField = "title" | "path" | "series" | "studio" | "director" | "tag" | "actor" | "comment" | "highlight" | "library";
 
 export type PlaylistSearchRecord = {
   id: string;
@@ -10,6 +10,10 @@ export type PlaylistSearchRecord = {
   path: string;
   score?: number;
   series?: string;
+  /** 厂牌（NFO 的 `<studio>`，缺失时回落 `<maker>`）。 */
+  studio?: string;
+  /** 导演（NFO 的 `<director>`，可能多位）。 */
+  directors?: string[];
   tags?: string[];
   actors?: string[];
   actorAliases?: string[];
@@ -48,6 +52,8 @@ export type PlaylistSearchToken = {
 const fieldLabels: Record<Exclude<PlaylistSearchField, "title">, string> = {
   path: "路径",
   series: "剧集",
+  studio: "厂牌",
+  director: "导演",
   tag: "标签",
   actor: "演员",
   comment: "备注",
@@ -116,6 +122,8 @@ function createPlaylistSearchDocument(record: PlaylistSearchRecord): PlaylistSea
   addValues("title", [record.title]);
   addValues("path", [record.path]);
   addValues("series", [record.series]);
+  addValues("studio", [record.studio]);
+  addValues("director", record.directors ?? []);
   addValues("tag", record.tags ?? []);
   addValues("actor", [...(record.actors ?? []), ...(record.actorAliases ?? [])]);
   addValues("comment", [record.comment]);

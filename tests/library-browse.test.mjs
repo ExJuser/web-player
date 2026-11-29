@@ -196,3 +196,70 @@ test("清除筛选按钮按维度计数", () => {
     5,
   );
 });
+
+// 厂牌来自 NFO 的 <studio>（缺失回落 <maker>），导演来自 <director>；两者都由 store 派生后传进来。
+const productionContext = {
+  ...context,
+  studioByVideoId: { a: "MOODYZ", b: "PRESTIGE,プレステージ", c: "PRESTIGE" },
+  directorsByVideoId: { a: ["肉尊"], b: ["肉尊(にくそん)", "キョウセイ"] },
+};
+
+test("厂牌筛选项把多站写法合并成一个，并给出影片数", () => {
+  const options = browse.createLibraryStudioOptions(videos, productionContext.studioByVideoId);
+  assert.deepEqual(options.map((item) => [item.label, item.count]), [["PRESTIGE,プレステージ", 2], ["MOODYZ", 1]]);
+  // 单一写法的 key 就是归一化身份（全小写去空白），两种 PRESTIGE 写法共用它。
+  assert.equal(options[0].key, options[0].key.toLowerCase());
+});
+
+test("厂牌单选：按归一化 key 命中", () => {
+  const options = browse.createLibraryStudioOptions(videos, productionContext.studioByVideoId);
+  const prestige = options.find((item) => item.label.startsWith("PRESTIGE"));
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, studio: prestige }, productionContext).map((video) => video.id),
+    ["b", "c"],
+  );
+  const moodyz = options.find((item) => item.label === "MOODYZ");
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, studio: moodyz }, productionContext).map((video) => video.id),
+    ["a"],
+  );
+});
+
+test("导演多选是「任一命中」，与标签的 AND 不同", () => {
+  const options = browse.createLibraryDirectorOptions(videos, productionContext.directorsByVideoId);
+  assert.deepEqual(options.map((item) => [item.label, item.count]), [["肉尊", 2], ["キョウセイ", 1]]);
+  const nikuSon = options.find((item) => item.label === "肉尊");
+  const kyousei = options.find((item) => item.label === "キョウセイ");
+
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, directors: [nikuSon] }, productionContext).map((video) => video.id),
+    ["a", "b"],
+  );
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, directors: [nikuSon, kyousei] }, productionContext).map((video) => video.id),
+    ["a", "b"],
+  );
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, directors: [kyousei] }, productionContext).map((video) => video.id),
+    ["b"],
+  );
+});
+
+test("没有厂牌的影片不会被空条件误命中", () => {
+  const noStudio = { ...productionContext, studioByVideoId: {} };
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, studio: { key: "moodyz", label: "MOODYZ" } }, noStudio).map((video) => video.id),
+    [],
+  );
+});
+
+test("清除筛选计数把厂牌与导演各算一个维度", () => {
+  assert.equal(
+    browse.getActiveLibraryFilterCount({
+      ...baseFilters,
+      studio: { key: "moodyz", label: "MOODYZ" },
+      directors: [{ key: "肉尊", label: "肉尊" }, { key: "キョウセイ", label: "キョウセイ" }],
+    }),
+    2,
+  );
+});

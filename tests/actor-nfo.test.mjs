@@ -46,6 +46,24 @@ test("keeps the scraped site rating and critic rating as raw values", () => {
   assert.deepEqual(invalid.metadata.tags, ["剧情"]);
 });
 
+test("keeps studio, maker fallback and directors as raw values", () => {
+  const withStudio = parseVideoNfoBytes(encode(`<movie>
+    <studio>MOODYZ</studio><maker>マドンナ</maker>
+    <director>肉尊</director><director>キョウセイ</director>
+  </movie>`), "movie.nfo");
+  // studio 优先，maker 只在 studio 缺失时兜底。
+  assert.equal(withStudio.metadata.studio, "MOODYZ");
+  assert.deepEqual(withStudio.metadata.directors, ["肉尊", "キョウセイ"]);
+
+  const makerOnly = parseVideoNfoBytes(encode(`<movie><maker>カリビアンコム</maker></movie>`), "movie.nfo");
+  assert.equal(makerOnly.metadata.studio, "カリビアンコム");
+
+  // 都没有时不写这两个字段，界面靠缺失判断"没刮到"。
+  const none = parseVideoNfoBytes(encode(`<movie><tag>剧情</tag></movie>`), "movie.nfo");
+  assert.equal("studio" in none.metadata, false);
+  assert.equal("directors" in none.metadata, false);
+});
+
 test("strictly validates release dates without Date.parse", () => {
   assert.equal(parseVideoNfoReleaseDate("2025-02-29", "releasedate"), undefined);
   assert.deepEqual(parseVideoNfoReleaseDate("2024/2/29", "releasedate"), {

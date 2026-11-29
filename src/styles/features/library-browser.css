@@ -294,6 +294,23 @@
   overflow-y: auto;
 }
 
+/* 「出品」面板里有厂牌 + 导演两组列表，单组压矮一点，整块才装得下。 */
+.library-filter-options.is-compact {
+  max-height: 150px;
+}
+
+.library-filter-group-title {
+  margin: 6px 4px 2px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.library-filter-panel .library-filter-group-title:first-child {
+  margin-top: 0;
+}
+
 .library-filter-option {
   display: flex;
   align-items: center;

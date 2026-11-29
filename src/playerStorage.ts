@@ -32,6 +32,7 @@ import type {
 } from "./playerTypes";
 import {
   isUnknownActorName,
+  maxNfoDirectors,
   maxNfoGenres,
   maxNfoTagLength,
   maxNfoTags,
@@ -79,7 +80,9 @@ const LEGACY_THUMBNAIL_STORE_NAME = "thumbnails";
 // 7：SUBTITLE_EXTENSIONS 纳入 .ass/.ssa；旧缓存里没有这类字幕，不 bump 会继续按旧清单展示。
 // 8：NFO 解析新增 `<rating>` / `<criticrating>`（影片评分改读 Amane 刮削的站点评分）；
 //    旧缓存里的 nfoMetadata 没这两个字段，不 bump 会一直显示"暂无评分"。
-export const mediaRootScanCacheVersion = 8;
+// 9：NFO 解析新增 `<studio>` / `<maker>` / `<director>`（厂牌与导演）；
+//    旧缓存没有这两个字段，不 bump 会让筛选面板与详情抽屉永远是空的。
+export const mediaRootScanCacheVersion = 9;
 
 export function createProgress(currentTime: number, duration: number, completed = false): PlaybackProgress | null {
   if (!Number.isFinite(currentTime) || !Number.isFinite(duration)) return null;
@@ -694,6 +697,13 @@ export function parseVideoNfoMetadata(source: unknown): VideoItem["nfoMetadata"]
     if (criticRating === undefined) return null;
   }
 
+  // 厂牌是单值，空串按缺失处理（老缓存里没有这个字段时会走到 undefined 分支）。
+  const studio = typeof metadata.studio === "string" && metadata.studio.trim() ? metadata.studio : undefined;
+  const directors = metadata.directors === undefined
+    ? undefined
+    : parseCachedNfoLabels(metadata.directors, maxNfoDirectors) ?? null;
+  if (directors === null) return null;
+
   return {
     fileName: metadata.fileName,
     status: metadata.status,
@@ -702,6 +712,8 @@ export function parseVideoNfoMetadata(source: unknown): VideoItem["nfoMetadata"]
     ...(releaseDate ? { releaseDate } : {}),
     ...(rating !== undefined ? { rating } : {}),
     ...(criticRating !== undefined ? { criticRating } : {}),
+    ...(studio !== undefined ? { studio } : {}),
+    ...(directors !== undefined ? { directors } : {}),
   };
 }
 

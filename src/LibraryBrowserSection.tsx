@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDownUp, ChevronDown, Heart, LibraryBig, Loader2, Search, Tags, UserRound, X } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, ChevronDown, Clapperboard, Heart, LibraryBig, Loader2, Search, Tags, UserRound, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ControlSelect } from "./ControlSelect";
@@ -53,7 +53,7 @@ const librarySortOptions = playlistSortOptions.map((option) =>
   option.value === "modified" ? { ...option, label: "最近添加" } : option,
 );
 
-/** 标签/演员筛选项共用同一套"搜索 + 截断"口径，避免两处各写一遍。 */
+/** 标签/演员/厂牌/导演筛选项共用同一套"搜索 + 截断"口径，避免几处各写一遍。 */
 function filterFacetOptions<T extends { label: string }>(options: T[], query: string, limit: number) {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   if (!normalizedQuery) return options.slice(0, limit);
@@ -97,7 +97,7 @@ function LibraryEmptyState({
     title = isSearchPending ? "正在搜索…" : "没有符合筛选的影片";
     description = isSearchPending
       ? "搜索结果返回前先保留当前筛选条件。"
-      : "试试减少标签、演员或评分条件，或者清除筛选看全库。";
+      : "试试减少标签、演员、厂牌、导演或评分条件，或者清除筛选看全库。";
     action = <button className="primary-button" type="button" onClick={onClearFilters}>清除筛选</button>;
   }
 
@@ -128,6 +128,8 @@ export function LibraryBrowserSection({
 }: LibraryBrowserSectionProps) {
   const [tagQuery, setTagQuery] = useState("");
   const [actorQuery, setActorQuery] = useState("");
+  const [studioQuery, setStudioQuery] = useState("");
+  const [directorQuery, setDirectorQuery] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -173,6 +175,21 @@ export function LibraryBrowserSection({
     [controller.actorOptions, actorQuery],
   );
 
+  const visibleStudioOptions = useMemo(
+    () => filterFacetOptions(controller.studioOptions, studioQuery, 200),
+    [controller.studioOptions, studioQuery],
+  );
+  const selectedDirectorKeys = useMemo(
+    () => new Set(controller.filters.directors.map((director) => director.key)),
+    [controller.filters.directors],
+  );
+  const visibleDirectorOptions = useMemo(
+    () => filterFacetOptions(controller.directorOptions, directorQuery, 200),
+    [controller.directorOptions, directorQuery],
+  );
+  // 「出品」一个入口管两个维度：厂牌单选、导演多选，避免筛选行再挤两个下拉。
+  const productionFilterCount = (controller.filters.studio ? 1 : 0) + controller.filters.directors.length;
+
   const mediaRootLabel = controller.filters.mediaRootId
     ? mediaRoots.find((root) => root.id === controller.filters.mediaRootId)?.label ?? controller.filters.mediaRootId
     : "";
@@ -202,7 +219,7 @@ export function LibraryBrowserSection({
             <input
               type="search"
               value={controller.searchQuery}
-              placeholder="搜索片名、演员、标签…"
+              placeholder="搜索片名、演员、厂牌、导演、标签…"
               aria-label="搜索片库"
               onChange={(event) => controller.setSearchQuery(event.target.value)}
             />
@@ -324,6 +341,86 @@ export function LibraryBrowserSection({
           </div>
         </details>
 
+        <details className="library-filter-menu" data-dismiss-on-outside>
+          <summary className={`library-filter-trigger${productionFilterCount ? " is-active" : ""}`}>
+            <Clapperboard size={14} aria-hidden="true" />
+            <span>{controller.filters.studio ? controller.filters.studio.label : "出品"}</span>
+            {productionFilterCount ? <span className="library-filter-count">{productionFilterCount}</span> : null}
+            <ChevronDown size={13} aria-hidden="true" />
+          </summary>
+          <div className="library-filter-panel">
+            <p className="library-filter-group-title">厂牌</p>
+            <input
+              className="library-filter-search"
+              type="search"
+              value={studioQuery}
+              placeholder="搜索厂牌…"
+              aria-label="筛选厂牌"
+              onChange={(event) => setStudioQuery(event.target.value)}
+            />
+            <div className="library-filter-options is-compact custom-scrollbar">
+              <label className={`library-filter-option${controller.filters.studio ? "" : " is-selected"}`}>
+                <input
+                  type="radio"
+                  name="library-studio-filter"
+                  checked={!controller.filters.studio}
+                  onChange={() => controller.setStudio(null)}
+                />
+                <span>全部厂牌</span>
+              </label>
+              {visibleStudioOptions.map((option) => (
+                <label className={`library-filter-option${controller.filters.studio?.key === option.key ? " is-selected" : ""}`} key={option.key}>
+                  <input
+                    type="radio"
+                    name="library-studio-filter"
+                    checked={controller.filters.studio?.key === option.key}
+                    onChange={() => controller.setStudio(option)}
+                  />
+                  <span>{option.label}</span>
+                  <small>{option.count ?? 0}</small>
+                </label>
+              ))}
+              {!visibleStudioOptions.length ? <p className="library-filter-empty">没有匹配的厂牌</p> : null}
+            </div>
+
+            <p className="library-filter-group-title">导演</p>
+            <input
+              className="library-filter-search"
+              type="search"
+              value={directorQuery}
+              placeholder="搜索导演…"
+              aria-label="筛选导演"
+              onChange={(event) => setDirectorQuery(event.target.value)}
+            />
+            <div className="library-filter-options is-compact custom-scrollbar">
+              {visibleDirectorOptions.map((option) => (
+                <label className={`library-filter-option${selectedDirectorKeys.has(option.key) ? " is-selected" : ""}`} key={option.key}>
+                  <input
+                    type="checkbox"
+                    checked={selectedDirectorKeys.has(option.key)}
+                    onChange={() => controller.toggleDirector(option)}
+                  />
+                  <span>{option.label}</span>
+                  <small>{option.count ?? 0}</small>
+                </label>
+              ))}
+              {!visibleDirectorOptions.length ? <p className="library-filter-empty">没有匹配的导演</p> : null}
+            </div>
+            <div className="library-filter-panel-footer">
+              <small>
+                {controller.filters.directors.length
+                  ? `已选 ${controller.filters.directors.length} 位导演，命中任一位即可`
+                  : "导演可多选，命中任一位即可；厂牌单选"}
+              </small>
+              {controller.filters.directors.length ? (
+                <button type="button" onClick={() => controller.filters.directors.forEach((director) => controller.removeDirector(director.key))}>
+                  清除
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </details>
+
         <ControlSelect
           ariaLabel="按观看状态筛选"
           label="观看"
@@ -331,8 +428,7 @@ export function LibraryBrowserSection({
           options={watchFilterOptions}
           placement="down"
           value={controller.filters.watch}
-        />
-        <ControlSelect
+        />        <ControlSelect
           ariaLabel="按刮削状态筛选"
           label="刮削"
           onChange={controller.setScrape}
@@ -389,7 +485,7 @@ export function LibraryBrowserSection({
         </button>
       </div>
 
-      {controller.filters.tags.length || controller.filters.actor || mediaRootLabel ? (
+      {controller.filters.tags.length || controller.filters.actor || controller.filters.studio || controller.filters.directors.length || mediaRootLabel ? (
         <div className="library-active-filters" aria-label="当前筛选条件">
           {mediaRootLabel ? (
             <button type="button" onClick={() => controller.setMediaRootId(null)}>
@@ -406,6 +502,16 @@ export function LibraryBrowserSection({
               演员：{controller.filters.actor.label}<X size={12} aria-hidden="true" />
             </button>
           ) : null}
+          {controller.filters.studio ? (
+            <button type="button" onClick={() => controller.setStudio(null)}>
+              厂牌：{controller.filters.studio.label}<X size={12} aria-hidden="true" />
+            </button>
+          ) : null}
+          {controller.filters.directors.map((director) => (
+            <button type="button" key={director.key} onClick={() => controller.removeDirector(director.key)}>
+              导演：{director.label}<X size={12} aria-hidden="true" />
+            </button>
+          ))}
         </div>
       ) : null}
 

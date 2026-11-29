@@ -4,6 +4,7 @@ export const maxActorNameLength = 120;
 export const maxNfoTags = 100;
 export const maxNfoGenres = 100;
 export const maxNfoTagLength = 120;
+export const maxNfoDirectors = 3;
 
 const namedEntities = {
   amp: "&",
@@ -208,6 +209,12 @@ export function parseVideoNfoBytes(input, fileName = "") {
   const criticRating = readElementTexts(metadataBody, "criticrating", 1)
     .map(parseNfoRatingValue)
     .find((value) => value !== undefined);
+  // 厂牌：Amane 写 `<studio>`，部分源只写 `<maker>`（同为发行厂牌），studio 优先、maker 兜底。
+  // 这里同样只存原值，别名归一（`PRESTIGE,プレステージ` 这类双写）在 `src/videoStudioDirector.ts`。
+  const studio = readElementTexts(metadataBody, "studio", 1)[0]
+    ?? readElementTexts(metadataBody, "maker", 1)[0];
+  // 导演：`<director>` 可能是 0–N 个，取前几位即可（实测 929 个 NFO 里最多 3 位）。
+  const directors = readElementTexts(metadataBody, "director", maxNfoDirectors);
   const dateFields = [
     ["releasedate", "releasedate"],
     ["release", "release"],
@@ -231,6 +238,8 @@ export function parseVideoNfoBytes(input, fileName = "") {
       ...(releaseDate ? { releaseDate } : {}),
       ...(rating !== undefined ? { rating } : {}),
       ...(criticRating !== undefined ? { criticRating } : {}),
+      ...(studio ? { studio } : {}),
+      ...(directors.length ? { directors } : {}),
     },
   };
 }

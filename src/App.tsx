@@ -270,6 +270,7 @@ import {
 } from "./playerMediaUtils";
 import { preserveUnreadableRootItems } from "./mediaLibraryMerge";
 import { buildVideoScoreStore } from "./videoScore";
+import { buildVideoDirectorStore, buildVideoStudioStore } from "./videoStudioDirector";
 import {
   collectPhotoAlbumsFromDirectory,
   createCachedPhotoAlbumLibraryScan,
@@ -830,6 +831,9 @@ export default function App() {
   const [favoriteVideoIds, setFavoriteVideoIds] = useState<Set<string>>(() => new Set());
   /** 影片评分不落库、不可编辑：只来自 NFO 刮削数据（Amane 写入的 javdb 分），随影片列表派生。 */
   const videoScores = useMemo(() => buildVideoScoreStore(videos), [videos]);
+  /** 厂牌与导演同样只读派生自 NFO（`<studio>`/`<maker>`、`<director>`），不落库、不可编辑。 */
+  const videoStudios = useMemo(() => buildVideoStudioStore(videos), [videos]);
+  const videoDirectors = useMemo(() => buildVideoDirectorStore(videos), [videos]);
   const [videoComments, setVideoComments] = useState<VideoCommentStore>({});
   const [videoTags, setVideoTags] = useState<VideoTagStore>({});
   // 被"删除"的影片标签（软删除）：只在这里记一笔，影片数据一律不动，
@@ -2170,6 +2174,8 @@ export default function App() {
           tagsByVideoId: effectiveVideoTags,
           scoreByVideoId: videoScores,
           seriesByVideoId,
+          studioByVideoId: videoStudios,
+          directorNamesByVideoId: videoDirectors,
           actorMetadataByVideoId: videoActorSearchMetadata,
           commentByVideoId: videoComments,
           highlightsByVideoId: videoHighlights,
@@ -2181,7 +2187,7 @@ export default function App() {
       return cache.records;
     },
     // 同上：ref 回写是这个"记录集身份稳定"缓存的组成部分，故意留在 memo 体内。
-    [effectiveVideoTags, isLibraryViewVisible, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoScores],
+    [effectiveVideoTags, isLibraryViewVisible, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoScores, videoStudios, videoDirectors],
   );
   const deferredVideoSearchQuery = useDeferredValue(videoSearchQuery);
   const effectiveVideoSearchQuery = isVideoSearchActive ? deferredVideoSearchQuery : "";
@@ -2405,6 +2411,8 @@ export default function App() {
     videos: libraryVideos,
     tagsByVideoId: effectiveVideoTags,
     actorNamesByVideoId: videoActorTags,
+    studioByVideoId: videoStudios,
+    directorsByVideoId: videoDirectors,
     progressStore,
     favoriteVideoIds,
     ratings: videoScores,

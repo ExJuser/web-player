@@ -508,6 +508,43 @@ test("media root scan cache keeps nfo ratings and drops metadata with an unusabl
   }
 });
 
+test("media root scan cache keeps studio and directors of the scraped nfo", () => {
+  const cacheWith = (nfoMetadata) => JSON.stringify({
+    version: storage.mediaRootScanCacheVersion,
+    videos: [{
+      id: "video",
+      name: "video.mp4",
+      relativePath: "video.mp4",
+      url: "/media/video",
+      size: 1,
+      lastModified: 1,
+      mediaRootId: "root",
+      nfoMetadata: { fileName: "video.nfo", status: "parsed", tags: [], genres: [], ...nfoMetadata },
+    }],
+    subtitles: [],
+    scannedFiles: 1,
+    filteredSmallVideos: 0,
+    metadata: { id: "global", name: "全局媒体库", videoCount: 1, scannedFiles: 1, updatedAt: 1, mediaRoots: [] },
+    updatedAt: 1,
+  });
+
+  const parsed = storage.parseCachedMediaRootScan(cacheWith({
+    studio: "MOODYZ",
+    directors: ["肉尊", "キョウセイ"],
+  }));
+  assert.equal(parsed.videos[0].nfoMetadata.studio, "MOODYZ");
+  assert.deepEqual(parsed.videos[0].nfoMetadata.directors, ["肉尊", "キョウセイ"]);
+
+  // 空白厂牌当缺失；导演不是字符串数组时整条 metadata 作废（缓存被手改或旧版本写坏）。
+  const blankStudio = storage.parseCachedMediaRootScan(cacheWith({ studio: "   " }));
+  assert.equal("studio" in blankStudio.videos[0].nfoMetadata, false);
+  for (const invalidDirectors of ["肉尊", { 0: "肉尊" }]) {
+    const invalid = storage.parseCachedMediaRootScan(cacheWith({ directors: invalidDirectors }));
+    assert.equal(invalid.videos.length, 1);
+    assert.equal("nfoMetadata" in invalid.videos[0], false);
+  }
+});
+
 test("media root scan cache rejects the stale NFO metadata cache written before the parser fix", () => {
   const parsed = storage.parseCachedMediaRootScan(JSON.stringify({
     version: 4,

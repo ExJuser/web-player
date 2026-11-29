@@ -84,6 +84,13 @@ export type VideoNfoMetadata = {
   rating?: number;
   /** 同一评分的 0–50 写法（如 44）；`<rating>` 缺失时作为兜底。 */
   criticRating?: number;
+  /**
+   * 厂牌：NFO 的 `<studio>` 原值，缺失时回落 `<maker>`。
+   * 别名归一见 `normalizeStudioKey`（`src/videoStudioDirector.ts`）。
+   */
+  studio?: string;
+  /** 导演：NFO 的 `<director>` 原值，可能多位（实测最多 3 位）。 */
+  directors?: string[];
 };
 
 export type ActorAlias = {
@@ -181,6 +188,10 @@ export type VideoTagStore = Record<string, string[]>;
 /** 影片评分表：影片 id → 0–10 的站点评分（来自 NFO 刮削数据，不是用户手打，口径见 `src/videoScore.ts`）。 */
 export type VideoScoreStore = Record<string, number>;
 export type VideoCommentStore = Record<string, string>;
+/** 厂牌表：影片 id → `<studio>` 显示名（口径见 `src/videoStudioDirector.ts`）。 */
+export type VideoStudioStore = Record<string, string>;
+/** 导演表：影片 id → `<director>` 显示名数组（同一部片里的别名已去重）。 */
+export type VideoDirectorStore = Record<string, string[]>;
 export type VideoStats = {
   totalPlayedSeconds: number;
   playCount: number;

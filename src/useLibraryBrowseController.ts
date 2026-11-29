@@ -3,14 +3,18 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "rea
 import {
   createDefaultLibraryFilters,
   createLibraryActorOptions,
+  createLibraryDirectorOptions,
+  createLibraryStudioOptions,
   createLibraryTagOptions,
   filterLibraryVideos,
   getActiveLibraryFilterCount,
   sortLibraryVideos,
   type LibraryActorFilter,
+  type LibraryDirectorFilter,
   type LibraryFilterState,
   type LibraryRatingFilter,
   type LibraryScrapeFilter,
+  type LibraryStudioFilter,
   type LibraryTagFilter,
   type LibraryWatchFilter,
 } from "./libraryBrowse";
@@ -34,6 +38,8 @@ type UseLibraryBrowseControllerOptions = {
   videos: VideoItem[];
   tagsByVideoId: Readonly<Record<string, string[] | undefined>>;
   actorNamesByVideoId: Readonly<Record<string, string[] | undefined>>;
+  studioByVideoId: Readonly<Record<string, string | undefined>>;
+  directorsByVideoId: Readonly<Record<string, string[] | undefined>>;
   progressStore: ProgressStore;
   favoriteVideoIds: ReadonlySet<string>;
   ratings: VideoScoreStore;
@@ -55,6 +61,8 @@ export function useLibraryBrowseController({
   videos,
   tagsByVideoId,
   actorNamesByVideoId,
+  studioByVideoId,
+  directorsByVideoId,
   progressStore,
   favoriteVideoIds,
   ratings,
@@ -85,16 +93,37 @@ export function useLibraryBrowseController({
     () => (isActive ? createLibraryActorOptions(videos, actorNamesByVideoId) : []),
     [actorNamesByVideoId, isActive, videos],
   );
+  const studioOptions = useMemo(
+    () => (isActive ? createLibraryStudioOptions(videos, studioByVideoId) : []),
+    [isActive, studioByVideoId, videos],
+  );
+  const directorOptions = useMemo(
+    () => (isActive ? createLibraryDirectorOptions(videos, directorsByVideoId) : []),
+    [directorsByVideoId, isActive, videos],
+  );
 
   const facetVideos = useMemo(
     () => filterLibraryVideos(isActive ? videos : [], filters, {
       tagsByVideoId,
       actorNamesByVideoId,
+      studioByVideoId,
+      directorsByVideoId,
       progressStore,
       favoriteVideoIds,
       ratings,
     }),
-    [actorNamesByVideoId, favoriteVideoIds, filters, isActive, progressStore, ratings, tagsByVideoId, videos],
+    [
+      actorNamesByVideoId,
+      directorsByVideoId,
+      favoriteVideoIds,
+      filters,
+      isActive,
+      progressStore,
+      ratings,
+      studioByVideoId,
+      tagsByVideoId,
+      videos,
+    ],
   );
 
   const sortContext = useMemo(
@@ -151,6 +180,27 @@ export function useLibraryBrowseController({
 
   const setActor = useCallback((actor: LibraryActorFilter | null) => {
     updateFilters((current) => ({ ...current, actor }));
+  }, [updateFilters]);
+
+  const setStudio = useCallback((studio: LibraryStudioFilter | null) => {
+    updateFilters((current) => ({ ...current, studio }));
+  }, [updateFilters]);
+
+  /** 导演多选：再点一次已选中的导演＝取消，语义与标签一致，但过滤时是 OR。 */
+  const toggleDirector = useCallback((director: LibraryDirectorFilter) => {
+    updateFilters((current) => {
+      const exists = current.directors.some((item) => item.key === director.key);
+      return {
+        ...current,
+        directors: exists
+          ? current.directors.filter((item) => item.key !== director.key)
+          : [...current.directors, { key: director.key, label: director.label }],
+      };
+    });
+  }, [updateFilters]);
+
+  const removeDirector = useCallback((key: string) => {
+    updateFilters((current) => ({ ...current, directors: current.directors.filter((item) => item.key !== key) }));
   }, [updateFilters]);
 
   const toggleFavoritesOnly = useCallback(() => {
@@ -218,12 +268,17 @@ export function useLibraryBrowseController({
     videos: visibleVideos,
     tagOptions,
     actorOptions,
+    studioOptions,
+    directorOptions,
     detailVideo,
     setMediaRootId,
     toggleTag,
     removeTag,
     clearTags,
     setActor,
+    setStudio,
+    toggleDirector,
+    removeDirector,
     toggleFavoritesOnly,
     setWatch,
     setScrape,

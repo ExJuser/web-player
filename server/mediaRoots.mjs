@@ -48,7 +48,9 @@ const ignoredVideoBasenames = new Set(IGNORED_VIDEO_BASENAMES);
 // 11：SUBTITLE_EXTENSIONS 纳入 .ass/.ssa；旧缓存按旧字幕白名单筛过，不 bump 会一直缺这两类字幕。
 // 12：NFO 解析新增 `<rating>` / `<criticrating>`（影片评分改读 Amane 刮削的站点评分）；
 //     旧缓存里的 nfoMetadata 没有这两个字段，不 bump 会一直显示"暂无评分"却查不出原因。
-const mediaScanDirectoryCacheVersion = 12;
+// 13：NFO 解析新增 `<studio>` / `<maker>` / `<director>`（厂牌与导演）；
+//     旧缓存没有这两个字段，不 bump 会让片库的厂牌/导演筛选与详情抽屉一直是空的。
+const mediaScanDirectoryCacheVersion = 13;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。

@@ -90,6 +90,45 @@ test("rebuilds records when a searchable field actually changes", () => {
   });
 });
 
+test("carries studio and directors, and rebuilds when only the studio changes", () => {
+  const videos = [{ id: "v1", name: "MIDA-190.mkv", relativePath: "Root/MIDA-190.mkv" }];
+  const first = records.createStablePlaylistSearchRecords(
+    buildInputs(videos, {
+      studioByVideoId: { v1: "MOODYZ" },
+      directorNamesByVideoId: { v1: ["肉尊", "キョウセイ"] },
+    }),
+    createCache(),
+  );
+  assert.equal(first.records[0].studio, "MOODYZ");
+  assert.deepEqual(first.records[0].directors, ["肉尊", "キョウセイ"]);
+
+  // 只改厂牌也必须重建：signature 不含新字段时，重启后搜厂牌只会命中旧记录。
+  const next = records.createStablePlaylistSearchRecords(
+    buildInputs(videos, {
+      studioByVideoId: { v1: "PRESTIGE" },
+      directorNamesByVideoId: { v1: ["肉尊", "キョウセイ"] },
+    }),
+    first,
+  );
+  assert.notEqual(next, first);
+  assert.equal(next.records[0].studio, "PRESTIGE");
+
+  const nextDirector = records.createStablePlaylistSearchRecords(
+    buildInputs(videos, {
+      studioByVideoId: { v1: "PRESTIGE" },
+      directorNamesByVideoId: { v1: ["肉尊"] },
+    }),
+    next,
+  );
+  assert.notEqual(nextDirector, next);
+  assert.deepEqual(nextDirector.records[0].directors, ["肉尊"]);
+
+  // 没刮到厂牌/导演时不写这两个字段，避免记录里出现 studio: undefined。
+  const none = records.createStablePlaylistSearchRecords(buildInputs(videos), createCache());
+  assert.equal("studio" in none.records[0], false);
+  assert.equal("directors" in none.records[0], false);
+});
+
 test("rebuilds records when the video list itself changes", () => {
   const first = records.createStablePlaylistSearchRecords(
     buildInputs([{ id: "v1", name: "a.mkv", relativePath: "Root/a.mkv" }]),

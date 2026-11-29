@@ -12,6 +12,7 @@ import { formatNfoReleaseDate } from "./playerUiState";
 import type { HomeVideoCard, VideoItem } from "./playerTypes";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 import { extractFilenameAvid } from "./videoAvidCore.mjs";
+import { formatDirectorNames } from "./videoStudioDirector";
 
 type LibraryDetailDrawerProps = {
   card: HomeVideoCard | null;
@@ -84,6 +85,9 @@ function LibraryDetailContent({
   const scrapeState = getLibraryScrapeState(video);
   const watchState = getLibraryWatchState(card.progress);
   const releaseDate = formatNfoReleaseDate(video.nfoMetadata?.releaseDate);
+  // 厂牌与导演来自 NFO 刮削（`<studio>` / `<maker>`、`<director>`），没刮到就不渲染该行。
+  const studio = video.nfoMetadata?.studio?.trim() ?? "";
+  const directorNames = formatDirectorNames(video.nfoMetadata?.directors);
   const duration = video.duration || card.progress?.duration || 0;
   const mediaRootLabel = card.mediaRootLabel || "";
   const nfoTags = uniqueLabels([
@@ -149,6 +153,8 @@ function LibraryDetailContent({
 
             <dl className="library-detail-facts">
               {avid ? <div><dt>番号</dt><dd>{avid}</dd></div> : null}
+              {studio ? <div><dt>厂牌</dt><dd>{studio}</dd></div> : null}
+              {directorNames ? <div><dt>导演</dt><dd>{directorNames}</dd></div> : null}
               <div><dt>时长</dt><dd>{duration ? formatTime(duration) : "未知"}</dd></div>
               <div><dt>分辨率</dt><dd>{formatResolution(video.width, video.height)}</dd></div>
               <div><dt>大小</dt><dd>{formatFileSize(video.size)}</dd></div>
@@ -198,7 +204,7 @@ function LibraryDetailContent({
 
         {card.ratingComment?.trim() ? (
           <section className="library-detail-section" aria-labelledby="library-detail-comment-title">
-            <h3 id="library-detail-comment-title"><Star size={15} aria-hidden="true" />评价</h3>
+            <h3 id="library-detail-comment-title"><Star size={15} aria-hidden="true" />备注</h3>
             <blockquote className="library-detail-comment">{card.ratingComment}</blockquote>
           </section>
         ) : null}
