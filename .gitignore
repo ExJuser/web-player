@@ -12,6 +12,7 @@ config/app.json
 
 .agents/
 .codex/
+.dsh/
 
 .env
 .env.local

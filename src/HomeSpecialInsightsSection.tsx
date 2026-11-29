@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { SpecialInsightsCard } from "./SpecialInsightsCard";
 import type { ActorInsight } from "./actorUtils";
-import type { HomeVideoCard, VideoCommentStore, VideoItem, VideoRatingStore } from "./playerTypes";
+import type { HomeVideoCard, VideoCommentStore, VideoItem, VideoScoreStore } from "./playerTypes";
 import type { SpecialInsightTab, SpecialModeInsights, SpecialModeVideoInsight } from "./specialInsights";
 import type { TagExplorerSelection } from "./tagExplorer";
 
@@ -21,7 +21,7 @@ type HomeSpecialInsightsSectionProps = {
   insights: SpecialModeInsights | null;
   rankingVideos: SpecialModeVideoInsight[];
   videoComments: VideoCommentStore;
-  videoRatings: VideoRatingStore;
+  videoScores: VideoScoreStore;
   formatDuration: (seconds: number) => string;
   formatRelativeTime: (timestamp: number) => string;
   formatVideoMetric: (insight: SpecialModeVideoInsight) => string;
@@ -39,7 +39,7 @@ export function HomeSpecialInsightsSection({
   insights,
   rankingVideos,
   videoComments,
-  videoRatings,
+  videoScores,
   formatDuration,
   formatRelativeTime,
   formatVideoMetric,
@@ -68,7 +68,7 @@ export function HomeSpecialInsightsSection({
       rankingVideos={rankingVideos}
       tabOptions={specialInsightTabOptions}
       videoComments={videoComments}
-      videoRatings={videoRatings}
+      videoScores={videoScores}
     />
   );
 }

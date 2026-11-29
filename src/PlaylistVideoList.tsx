@@ -7,7 +7,7 @@ import type {
   PlaylistSortMode,
   VideoCommentStore,
   VideoItem,
-  VideoRatingStore,
+  VideoScoreStore,
   VideoTagStore,
 } from "./playerTypes";
 import { formatPlaylistGroupCountLabel, type PlaylistGroupSegment } from "./playlistGrouping";
@@ -32,7 +32,7 @@ type PlaylistVideoListProps = {
   progressStore: ProgressStore;
   totalVideoCount: number;
   videoComments: VideoCommentStore;
-  videoRatings: VideoRatingStore;
+  videoScores: VideoScoreStore;
   videoTags: VideoTagStore;
   systemVideoTags: VideoTagStore;
   videoActorTags: Record<string, string[]>;
@@ -71,7 +71,7 @@ export function PlaylistVideoList({
   progressStore,
   totalVideoCount,
   videoComments,
-  videoRatings,
+  videoScores,
   videoTags,
   systemVideoTags,
   videoActorTags,
@@ -138,7 +138,7 @@ export function PlaylistVideoList({
         const isCompleted = Boolean(progress?.completed);
         const playlistIndex = playlistIndexById.get(video.id) ?? 0;
         const isFavorite = favoriteVideoIds.has(video.id);
-        const rating = videoRatings[video.id];
+        const rating = videoScores[video.id];
         const ratingComment = videoComments[video.id];
         const tags = videoTags[video.id] ?? [];
         const localPath = video.mediaRootId ? joinLocalFilePath(mediaRootLocalPathByRootId.get(video.mediaRootId), video.relativePath) : null;

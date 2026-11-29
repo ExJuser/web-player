@@ -22,15 +22,16 @@ test("sorts playlist entries by rating with unrated entries always last", () => 
     createVideo({ id: "unrated-b", name: "01.mp4", relativePath: "Show/第十季/01.mp4" }),
     createVideo({ id: "high", name: "02.mp4", relativePath: "Show/S1/02.mp4" }),
   ];
-  const ratings = { low: 6, high: 9 };
+  // 评分只读派生自 NFO 刮削结果（10 分制），未评分影片恒排末尾。
+  const videoScores = { low: 6, high: 9 };
 
   assert.deepEqual(
-    mediaUtils.getSortedVideos(videos, "rating", false, {}, new Map(), ratings).map((video) => video.id),
+    mediaUtils.getSortedVideos(videos, "rating", false, {}, new Map(), videoScores).map((video) => video.id),
     ["high", "low", "unrated-b", "unrated-a"],
   );
   // 反向只翻转已评分的分数方向，未评分的影片仍然排在末尾并按自然路径排序。
   assert.deepEqual(
-    mediaUtils.getSortedVideos(videos, "rating", true, {}, new Map(), ratings).map((video) => video.id),
+    mediaUtils.getSortedVideos(videos, "rating", true, {}, new Map(), videoScores).map((video) => video.id),
     ["low", "high", "unrated-b", "unrated-a"],
   );
 });
@@ -43,15 +44,15 @@ test("keeps same-rating entries in season-aware natural path order", () => {
     createVideo({ id: "season-cn", name: "01.mp4", relativePath: "Show/第十季/01.mp4" }),
     createVideo({ id: "s1", name: "02.mp4", relativePath: "Show/S1/02.mp4" }),
   ];
-  const ratings = { s10: 8, s2: 8, "season-cn": 8, s1: 8, low: 5 };
+  const videoScores = { s10: 8, s2: 8, "season-cn": 8, s1: 8, low: 5 };
 
   assert.deepEqual(
-    mediaUtils.getSortedVideos(videos, "rating", false, {}, new Map(), ratings).map((video) => video.id),
+    mediaUtils.getSortedVideos(videos, "rating", false, {}, new Map(), videoScores).map((video) => video.id),
     ["s1", "s2", "season-cn", "s10", "low"],
   );
   // 同分影片两个方向都按自然相对路径升序，避免方向切换时同分组内抖动。
   assert.deepEqual(
-    mediaUtils.getSortedVideos(videos, "rating", true, {}, new Map(), ratings).map((video) => video.id),
+    mediaUtils.getSortedVideos(videos, "rating", true, {}, new Map(), videoScores).map((video) => video.id),
     ["low", "s1", "s2", "season-cn", "s10"],
   );
 });
@@ -180,12 +181,12 @@ test("getFirstSortedVideo matches the first element of getSortedVideos without s
     "02.mp4|400|40": { totalPlayedSeconds: 30, playCount: 4, emissionCount: 1, durationSeconds: 100 },
   };
 
-  const ratings = { s10: 9, s2: 5, "season-cn": 7 };
+  const videoScores = { s10: 9, s2: 5, "season-cn": 7 };
 
   for (const mode of ["rating", "name", "size", "modified", "playedDuration", "playCount", "emissionCount", "playIntensity"]) {
     for (const isReversed of [false, true]) {
-      const expected = mediaUtils.getSortedVideos(videos, mode, isReversed, stats, new Map(), ratings)[0]?.id ?? null;
-      const actual = mediaUtils.getFirstSortedVideo(videos, mode, isReversed, stats, new Map(), ratings)?.id ?? null;
+      const expected = mediaUtils.getSortedVideos(videos, mode, isReversed, stats, new Map(), videoScores)[0]?.id ?? null;
+      const actual = mediaUtils.getFirstSortedVideo(videos, mode, isReversed, stats, new Map(), videoScores)?.id ?? null;
       assert.equal(actual, expected, `mode=${mode} reversed=${isReversed}`);
     }
   }

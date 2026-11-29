@@ -6,7 +6,7 @@ import type {
   PlaybackProgress,
   PlaylistSortMode,
   VideoItem,
-  VideoRatingStore,
+  VideoScoreStore,
   VideoStatsStore,
 } from "./playerTypes";
 
@@ -21,7 +21,8 @@ import type {
 
 export type LibraryWatchFilter = "all" | "unwatched" | "inProgress" | "completed";
 export type LibraryScrapeFilter = "all" | "scraped" | "unscraped" | "invalid";
-export type LibraryRatingFilter = "all" | "rated" | "atLeast3" | "atLeast4" | "atLeast5";
+/** 站点评分是 0–5 制换算成的 0–10 口径（见 `src/videoScore.ts`），筛选阈值按 10 分制给。 */
+export type LibraryRatingFilter = "all" | "rated" | "atLeast7" | "atLeast8" | "atLeast9";
 
 export type LibraryFacetOption = {
   key: string;
@@ -53,7 +54,7 @@ export type LibraryFilterContext = {
 export type LibrarySortContext = {
   statsStore: VideoStatsStore;
   primaryActorNameByVideoId: ReadonlyMap<string, string>;
-  ratings: VideoRatingStore;
+  ratings: VideoScoreStore;
 };
 
 export function createDefaultLibraryFilters(): LibraryFilterState {
@@ -88,7 +89,7 @@ function matchesRatingFilter(rating: number | undefined, filter: LibraryRatingFi
   if (filter === "all") return true;
   if (filter === "rated") return typeof rating === "number";
   if (typeof rating !== "number") return false;
-  const threshold = filter === "atLeast3" ? 3 : filter === "atLeast4" ? 4 : 5;
+  const threshold = filter === "atLeast7" ? 7 : filter === "atLeast8" ? 8 : 9;
   return rating >= threshold;
 }
 

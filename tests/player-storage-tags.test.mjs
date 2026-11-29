@@ -19,7 +19,7 @@ test("old player data stores load with empty video tags and merge decisions", ()
   }));
 
   assert.deepEqual(parsed.videoTags, {});
-  assert.deepEqual(parsed.videoRatings, {});
+  assert.equal("videoRatings" in parsed, false);
   assert.deepEqual(parsed.videoStats, {});
   assert.deepEqual(parsed.watchActivity, {});
   assert.deepEqual(parsed.tagMergeDecisions, {});
@@ -238,11 +238,6 @@ test("player data stores parse valid tags, stats, and merge decisions", () => {
       "video-1": ["美腿", "剧情", "", 42],
       "video-2": "invalid",
     },
-    videoRatings: {
-      "video-1": 8.5,
-      "video-2": 12,
-      "video-3": "bad",
-    },
     videoStats: {
       "movie.mp4|1024|1700000000000": {
         totalPlayedSeconds: 120.5,
@@ -290,10 +285,7 @@ test("player data stores parse valid tags, stats, and merge decisions", () => {
   assert.deepEqual(parsed.videoTags, {
     "video-1": ["美腿", "剧情"],
   });
-  assert.deepEqual(parsed.videoRatings, {
-    "video-1": 8.5,
-    "video-2": 10,
-  });
+  assert.equal("videoRatings" in parsed, false);
   assert.deepEqual(parsed.videoStats, {
     "movie.mp4|1024|1700000000000": {
       totalPlayedSeconds: 120.5,
@@ -334,7 +326,6 @@ test("player data store saves watch activity in full payload", async () => {
       version: 5,
       progress: {},
       favorites: [],
-      videoRatings: {},
       videoComments: {},
       videoTags: {},
       videoStats: {},
@@ -442,7 +433,7 @@ test("default player data store contains tag containers", () => {
 
   assert.equal(store.version, 6);
   assert.deepEqual(store.videoTags, {});
-  assert.deepEqual(store.videoRatings, {});
+  assert.equal("videoRatings" in store, false);
   assert.deepEqual(store.videoStats, {});
   assert.deepEqual(store.tagMergeDecisions, {});
   assert.deepEqual(store.videoHighlights, {});
@@ -482,6 +473,39 @@ test("media root scan cache preserves and validates nfo metadata", () => {
     genres: ["动作"],
     releaseDate: { value: "2026-08", sortKey: 20260801, precision: "month", source: "release" },
   });
+});
+
+test("media root scan cache keeps nfo ratings and drops metadata with an unusable rating", () => {
+  const cacheWith = (nfoMetadata) => JSON.stringify({
+    version: storage.mediaRootScanCacheVersion,
+    videos: [{
+      id: "video",
+      name: "video.mp4",
+      relativePath: "video.mp4",
+      url: "/media/video",
+      size: 1,
+      lastModified: 1,
+      mediaRootId: "root",
+      nfoMetadata: { fileName: "video.nfo", status: "parsed", tags: [], genres: [], ...nfoMetadata },
+    }],
+    subtitles: [],
+    scannedFiles: 1,
+    filteredSmallVideos: 0,
+    metadata: { id: "global", name: "全局媒体库", videoCount: 1, scannedFiles: 1, updatedAt: 1, mediaRoots: [] },
+    updatedAt: 1,
+  });
+
+  // 站点评分原值随 metadata 走：`<rating>4.42</rating>` 与 `<criticrating>44</criticrating>` 都不换算。
+  const parsed = storage.parseCachedMediaRootScan(cacheWith({ rating: 4.42, criticRating: 44 }));
+  assert.equal(parsed.videos[0].nfoMetadata.rating, 4.42);
+  assert.equal(parsed.videos[0].nfoMetadata.criticRating, 44);
+
+  // 非法评分让整条 metadata 解析返回 null：缓存里的影片保留，只丢掉 nfoMetadata 字段。
+  for (const invalidRating of ["abc", -1, Number.NaN]) {
+    const invalid = storage.parseCachedMediaRootScan(cacheWith({ rating: invalidRating }));
+    assert.equal(invalid.videos.length, 1);
+    assert.equal("nfoMetadata" in invalid.videos[0], false);
+  }
 });
 
 test("media root scan cache rejects the stale NFO metadata cache written before the parser fix", () => {

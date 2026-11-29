@@ -7,7 +7,6 @@ const store = {
   version: 6,
   items: { video: { currentTime: 1 } },
   favorites: ["video"],
-  videoRatings: { video: 8 },
   videoComments: { video: "good" },
   videoTags: { video: ["tag"] },
   actorProfiles: {},
@@ -27,6 +26,13 @@ test("player startup view excludes deferred player-only data", () => {
   assert.deepEqual(startup.videoTags, store.videoTags);
   assert.deepEqual(startup.preferences, store.preferences);
   assert.equal("videoHighlights" in startup, false);
+  // 评分已改成只读的刮削派生数据，startup 载荷里不再有 videoRatings。
+  assert.equal("videoRatings" in startup, false);
+  assert.equal(
+    "videoRatings" in createPlayerStartupData({ ...store, videoRatings: { video: 8 } }),
+    false,
+    "老库残留的 videoRatings 也不能混进 startup 载荷",
+  );
 });
 
 test("player deferred view excludes mutable startup data", () => {

@@ -43,7 +43,7 @@ type PlayerControlBarProps = {
   isCompatibleMediaRepair: boolean;
   currentVideoHighlights: VideoHighlightSegment[];
   currentVideoHistory?: PlaybackHistory;
-  currentVideoRating: number | null | undefined;
+  currentVideoScore: number | null | undefined;
   currentVideoSpecialStats: SpecialVideoStats;
   currentVideoSourceChoice: PlaybackSourceChoice;
   currentVideoTagsCount: number;
@@ -94,7 +94,7 @@ type PlayerControlBarProps = {
   onKeepControlsVisible: () => void;
   onMarkHighEnergySegment: () => void;
   onOpenAiPanel: () => void;
-  onOpenRatingDialog: () => void;
+  onOpenCommentDialog: () => void;
   onOpenTagDialog: () => void;
   onPlayNext: () => void;
   onPlayPrevious: () => void;
@@ -134,7 +134,7 @@ export function PlayerControlBar({
   isCompatibleMediaRepair,
   currentVideoHighlights,
   currentVideoHistory,
-  currentVideoRating,
+  currentVideoScore,
   currentVideoSpecialStats,
   currentVideoSourceChoice,
   currentVideoTagsCount,
@@ -184,7 +184,7 @@ export function PlayerControlBar({
   onKeepControlsVisible,
   onMarkHighEnergySegment,
   onOpenAiPanel,
-  onOpenRatingDialog,
+  onOpenCommentDialog,
   onOpenTagDialog,
   onPlayNext,
   onPlayPrevious,
@@ -322,7 +322,7 @@ export function PlayerControlBar({
           />
 
           <PlayerMediaActionControls
-            currentVideoRating={currentVideoRating}
+            currentVideoScore={currentVideoScore}
             hasCurrentVideo={hasCurrentVideo}
             hasSelectedSubtitle={hasSelectedSubtitle}
             isAiPanelOpen={isAiPanelOpen}
@@ -331,7 +331,7 @@ export function PlayerControlBar({
             videoTagCount={currentVideoTagsCount}
             onChangeSubtitle={onChangeSubtitle}
             onOpenAiPanel={onOpenAiPanel}
-            onOpenRatingDialog={onOpenRatingDialog}
+            onOpenCommentDialog={onOpenCommentDialog}
             onOpenTagDialog={onOpenTagDialog}
           />
         </div>

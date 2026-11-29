@@ -92,7 +92,6 @@ export type CommandRegistryContext = {
   castEnhancementDisabledReason?: string;
   castEnhancementProfiles: { anime: boolean; general: boolean };
   setCastEnhancementMode: (mode: CastEnhancementMode) => void;
-  hasRatingEntry: boolean;
   hasSelectedPhotoAlbum: boolean;
   hasAvailablePhotoAlbums: boolean;
   /** 全库影片标签数（含已软删除的标签）：标签管理命令据此决定是否可用并给出数量提示。 */
@@ -158,7 +157,7 @@ export type CommandRegistryContext = {
   openPlayerView: () => void;
   rotateVideoClockwise: () => void;
   openCurrentVideoTags: () => void;
-  openCurrentVideoRating: () => void;
+  openCurrentVideoComment: () => void;
   /** 用系统文件管理器定位当前影片（侧边播放列表的「打开所在文件夹」同一动作）。 */
   revealCurrentVideoInFolder: () => void;
   /** 当前影片所属媒体库有没有配置本机路径：没有时命令保留并给出禁用原因。 */
@@ -245,7 +244,6 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     canDeleteCompatibleMedia,
     canCreateCompatibleMedia,
     compatibleMediaDisabledReason,
-    hasRatingEntry,
     hasSelectedPhotoAlbum,
     hasAvailablePhotoAlbums,
     isMediaScanRunning,
@@ -526,12 +524,12 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => context.clearVideoSearchHistory(),
   });
   add({
-    id: "player.rating",
-    title: "为当前影片评分",
+    id: "player.comment",
+    title: "编辑当前影片备注",
     group: "整理",
-    keywords: ["rating", "pingfen"],
-    disabledReason: videoDisabled ?? (hasRatingEntry ? undefined : "当前媒体库不显示评分"),
-    run: () => context.openCurrentVideoRating(),
+    keywords: ["comment", "beizhu", "备注", "pingfen"],
+    disabledReason: videoDisabled,
+    run: () => context.openCurrentVideoComment(),
   });
   add({
     id: "player.copyActorName",

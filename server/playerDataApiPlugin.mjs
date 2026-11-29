@@ -85,7 +85,6 @@ const routePatterns = {
   progress: /^\/api\/player-data\/progress\/(.+)$/,
   favorite: /^\/api\/player-data\/favorites\/(.+)$/,
   tags: /^\/api\/player-data\/tags\/(.+)$/,
-  rating: /^\/api\/player-data\/ratings\/(.+)$/,
   comment: /^\/api\/player-data\/comments\/(.+)$/,
   stats: /^\/api\/player-data\/stats\/(.+)$/,
   highlights: /^\/api\/player-data\/highlights\/(.+)$/,
@@ -1711,22 +1710,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         store.replaceVideoTags("global", videoId, payload?.tags ?? payload);
         sendJson(response, 200, { ok: true });
         return;
-      }
-
-      const ratingMatch = match("rating");
-      if (ratingMatch) {
-        const videoId = decodeURIComponent(ratingMatch[1]);
-        if (request.method === "PUT") {
-          const payload = await parseJsonBody(request);
-          store.setVideoRating("global", videoId, payload?.rating ?? payload);
-          sendJson(response, 200, { ok: true });
-          return;
-        }
-        if (request.method === "DELETE") {
-          store.setVideoRating("global", videoId, null);
-          sendJson(response, 200, { ok: true });
-          return;
-        }
       }
 
       const commentMatch = match("comment");

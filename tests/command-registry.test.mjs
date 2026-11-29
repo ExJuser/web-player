@@ -63,7 +63,6 @@ function createHarness(overrides = {}) {
     castEnhancementDisabledReason: undefined,
     castEnhancementProfiles: { anime: true, general: true },
     setCastEnhancementMode: record("setCastEnhancementMode"),
-    hasRatingEntry: false,
     hasSelectedPhotoAlbum: false,
     hasAvailablePhotoAlbums: false,
     isPhotoImmersive: false,
@@ -105,7 +104,7 @@ function createHarness(overrides = {}) {
     videoSearchHistoryCount: 0,
     clearVideoSearchHistory: record("clearVideoSearchHistory"),
     startVideoSearch: record("startVideoSearch"),
-    openCurrentVideoRating: record("openCurrentVideoRating"),
+    openCurrentVideoComment: record("openCurrentVideoComment"),
     copyCurrentVideoActorNames: record("copyCurrentVideoActorNames"),
     // 顶栏标题的三段文本由 App 用 playerTitleCopyCore 算好后传进来；命令面板只读结果。
     currentVideoTitleCopy: {
@@ -162,7 +161,6 @@ const withVideo = {
   hasSelectedSubtitle: true,
   canDeleteCompatibleMedia: true,
   canCreateCompatibleMedia: true,
-  hasRatingEntry: true,
 };
 
 test("registry exposes a large, unique, well-formed command set", () => {
@@ -286,6 +284,23 @@ test("compatible media task commands expose pause resume and cancel by state", (
     .map((command) => [command.id, command]));
   assert.equal(paused.get("player.compatible.resume").disabledReason, undefined);
   assert.equal(paused.get("player.compatible.cancel").disabledReason, undefined);
+});
+
+test("comment command replaced the old rating command and only guards the current video", () => {
+  const withoutVideo = new Map(createAppCommands(createHarness().context).map((command) => [command.id, command]));
+  // 评分改成只读的刮削数据后，本机手打评分入口整体下线。
+  assert.equal(withoutVideo.get("player.rating"), undefined, "旧的本机评分命令必须删掉");
+  const comment = withoutVideo.get("player.comment");
+  assert.ok(comment, "备注入口必须留在动作总线里");
+  assert.equal(comment.title, "编辑当前影片备注");
+  assert.equal(comment.group, "整理");
+  assert.equal(comment.disabledReason, "先打开一部影片");
+  // 备注是否已有内容不影响可用性：空着也要能补写。
+  const videoHarness = createHarness({ ...withVideo });
+  const withVideoById = new Map(createAppCommands(videoHarness.context).map((command) => [command.id, command]));
+  assert.equal(withVideoById.get("player.comment").disabledReason, undefined);
+  videoHarness.run("player.comment");
+  assert.deepEqual(videoHarness.calls, [["openCurrentVideoComment"]]);
 });
 
 test("tag manager command stays listed with a count hint and a state-aware reason", () => {

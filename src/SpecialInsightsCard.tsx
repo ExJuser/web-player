@@ -4,7 +4,7 @@ import { ArrowUpRight, BarChart3, Clock3, Rocket, Tags } from "lucide-react";
 import { HomeCardThumbnail } from "./HomeVideoCards";
 import { RatingChip, TagChips } from "./MetadataChips";
 import type { ActorInsight } from "./actorUtils";
-import type { HomeVideoCard, VideoCommentStore, VideoItem, VideoRatingStore } from "./playerTypes";
+import type { HomeVideoCard, VideoCommentStore, VideoItem, VideoScoreStore } from "./playerTypes";
 import type {
   SpecialInsightTab,
   SpecialModeInsights,
@@ -64,7 +64,7 @@ type SpecialInsightsCardProps = {
   createCard: (video: VideoItem) => HomeVideoCard;
   tabOptions: SpecialInsightTabOption[];
   rankingVideos: SpecialModeVideoInsight[];
-  videoRatings: VideoRatingStore;
+  videoScores: VideoScoreStore;
   videoComments: VideoCommentStore;
   formatDuration: (seconds: number) => string;
   formatRelativeTime: (timestamp: number) => string;
@@ -228,7 +228,7 @@ export function SpecialInsightsCard({
   createCard,
   tabOptions,
   rankingVideos,
-  videoRatings,
+  videoScores,
   videoComments,
   formatDuration,
   formatRelativeTime,
@@ -275,7 +275,7 @@ export function SpecialInsightsCard({
 
   const entries: SpecialIndexEntry[] = isVideoDimension
     ? rankingVideos.map((insight, index) => {
-        const rating = videoRatings[insight.video.id];
+        const rating = videoScores[insight.video.id];
         const comment = videoComments[insight.video.id];
         const hasMeta = insight.tags.length > 0 || typeof rating === "number" || Boolean(comment?.trim());
         return {

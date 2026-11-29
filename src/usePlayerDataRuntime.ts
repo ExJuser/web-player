@@ -21,7 +21,6 @@ import type {
   VideoHighlightStore,
   VideoItem,
   VideoActorOverrideStore,
-  VideoRatingStore,
   VideoStatsStore,
   VideoTagStore,
   WatchActivityStore,
@@ -40,7 +39,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
   });
   const hasLoadedPlayerDataStoreRef = useRef(false);
   const favoriteVideoIdsRef = useRef(new Set<string>());
-  const videoRatingsRef = useRef<VideoRatingStore>({});
   const videoCommentsRef = useRef<VideoCommentStore>({});
   const videoTagsRef = useRef<VideoTagStore>({});
   const actorProfilesRef = useRef<ActorProfileStore>({});
@@ -58,7 +56,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
       version: playerDataStoreVersion,
       progress: progressStoreRef.current,
       favorites: Array.from(favoriteVideoIdsRef.current),
-      videoRatings: videoRatingsRef.current,
       videoComments: videoCommentsRef.current,
       videoTags: videoTagsRef.current,
       actorProfiles: actorProfilesRef.current,
@@ -104,7 +101,6 @@ export function usePlayerDataRuntime(initialVolume: number) {
     tagMergeDecisionsRef,
     videoCommentsRef,
     videoHighlightsRef,
-    videoRatingsRef,
     videosRef,
     videoStatsRef,
     videoTagsRef,
@@ -145,7 +141,6 @@ type UseApplyPlayerDataStoreOptions = {
   setTheme: Dispatch<SetStateAction<AppTheme>>;
   setVideoComments: Dispatch<SetStateAction<VideoCommentStore>>;
   setVideoHighlights: Dispatch<SetStateAction<VideoHighlightStore>>;
-  setVideoRatings: Dispatch<SetStateAction<VideoRatingStore>>;
   setVideoTags: Dispatch<SetStateAction<VideoTagStore>>;
   setVideoActorOverrides: Dispatch<SetStateAction<VideoActorOverrideStore>>;
   setMuted: (muted: boolean) => void;
@@ -154,7 +149,6 @@ type UseApplyPlayerDataStoreOptions = {
   tagMergeDecisionsRef: MutableRefObject<TagMergeDecisionStore>;
   videoCommentsRef: MutableRefObject<VideoCommentStore>;
   videoHighlightsRef: MutableRefObject<VideoHighlightStore>;
-  videoRatingsRef: MutableRefObject<VideoRatingStore>;
   videoStatsRef: MutableRefObject<VideoStatsStore>;
   videoTagsRef: MutableRefObject<VideoTagStore>;
   videoActorOverridesRef: MutableRefObject<VideoActorOverrideStore>;
@@ -192,7 +186,6 @@ export function useApplyPlayerDataStore({
   setTheme,
   setVideoComments,
   setVideoHighlights,
-  setVideoRatings,
   setVideoTags,
   setVideoActorOverrides,
   setMuted,
@@ -201,7 +194,6 @@ export function useApplyPlayerDataStore({
   tagMergeDecisionsRef,
   videoCommentsRef,
   videoHighlightsRef,
-  videoRatingsRef,
   videoStatsRef,
   videoTagsRef,
   videoActorOverridesRef,
@@ -213,7 +205,6 @@ export function useApplyPlayerDataStore({
     playerPreferencesRef.current = nextDataStore.preferences;
     playerSettingsRef.current = nextDataStore.settings;
     favoriteVideoIdsRef.current = new Set(nextDataStore.favorites);
-    videoRatingsRef.current = nextDataStore.videoRatings;
     videoCommentsRef.current = nextDataStore.videoComments;
     videoTagsRef.current = nextDataStore.videoTags;
     actorProfilesRef.current = nextDataStore.actorProfiles;
@@ -245,7 +236,6 @@ export function useApplyPlayerDataStore({
     setSkipFolderAccessPrompt(nextDataStore.settings.skipFolderAccessPrompt);
     setFavoriteVideoIds(new Set(nextDataStore.favorites));
     setHiddenVideoTags(nextDataStore.preferences.hiddenVideoTags);
-    setVideoRatings(nextDataStore.videoRatings);
     setVideoComments(nextDataStore.videoComments);
     setVideoTags(nextDataStore.videoTags);
     setActorProfiles(nextDataStore.actorProfiles);
@@ -284,15 +274,13 @@ export function useApplyPlayerDataStore({
     setTheme,
     setVideoComments,
     setVideoHighlights,
-    setVideoRatings,
-    setVideoTags,
+      setVideoTags,
     setVideoActorOverrides,
     setVolume,
     setWatchActivityRevision,
     tagMergeDecisionsRef,
     videoCommentsRef,
     videoHighlightsRef,
-    videoRatingsRef,
     videoStatsRef,
     videoTagsRef,
     videoActorOverridesRef,

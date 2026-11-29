@@ -7,6 +7,7 @@ import type { HomeVideoCard } from "./playerTypes";
 import { matchesTagExplorerSelection, type TagExplorerSelection } from "./tagExplorer";
 import { normalizeTagKey } from "./tagUtils";
 import { useVideoThumbnail } from "./useVideoThumbnail";
+import { formatVideoScore } from "./videoScore";
 
 function TagExplorerThumbnail({ video, progressPercent, onThumbnailError }: {
   video: HomeVideoCard["video"];
@@ -286,7 +287,7 @@ export function HomeTagExplorerDialog({
                     <strong>{card.video.name}</strong>
                     <small>
                       {card.progress?.completed ? "已观看" : "未看完"}
-                      {typeof card.rating === "number" ? <><Star size={11} />{card.rating.toFixed(1)}</> : null}
+                      {typeof card.rating === "number" ? <><Star size={11} />{formatVideoScore(card.rating)}</> : null}
                     </small>
                   </span>
                 </button>

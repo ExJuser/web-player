@@ -322,7 +322,7 @@ export function CacheStatusDialog({
             </div>
             <div className="dialog-copy">
               <h2 id="clear-cache-title">确认清除缓存？</h2>
-              <p>将删除选中的可再生成缓存；播放进度、标签、评分、目录授权和已保存作品等持久化数据不会被清除。</p>
+              <p>将删除选中的可再生成缓存；播放进度、标签、备注、目录授权和已保存作品等持久化数据不会被清除。</p>
             </div>
             <div className="delete-file-preview">
               <strong>{selectedCacheItems.length} 项缓存 · {formatFileSize(selectedCacheBytes)}</strong>

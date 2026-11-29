@@ -1,5 +1,5 @@
 import { isResumableProgress } from "./playerMediaUtils";
-import type { PlaybackProgress, ProgressStore, VideoItem, VideoRatingStore } from "./playerTypes";
+import type { PlaybackProgress, ProgressStore, VideoItem, VideoScoreStore } from "./playerTypes";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -29,8 +29,8 @@ export type ExploreActionVideoEntry = {
 
 function isRewatchCandidate(progress: PlaybackProgress, rating: number | undefined, cutoff: number) {
   if (!progress.completed || progress.updatedAt > cutoff) return false;
-  // 有明确差评的影片不进入"重温"候选；未评分影片仍可被推荐。
-  return typeof rating !== "number" || rating <= 0 || rating >= 3;
+  // 站点评分低于 6（10 分制）的影片不进入"重温"候选；未评分影片仍可被推荐。
+  return typeof rating !== "number" || rating >= 6;
 }
 
 export function createEmptyExploreActionCandidates(): ExploreActionCandidates {
@@ -47,7 +47,7 @@ export function createEmptyExploreActionCandidates(): ExploreActionCandidates {
 export function buildExploreActionCandidates(input: {
   videos: readonly VideoItem[];
   progressStore: Readonly<ProgressStore>;
-  ratings: Readonly<VideoRatingStore>;
+  ratings: Readonly<VideoScoreStore>;
   now?: number;
   rewatchAfterDays?: number;
 }): ExploreActionCandidates {
@@ -134,7 +134,7 @@ export function listExploreContinueVideos(input: {
 export function listExploreRewatchVideos(input: {
   videos: readonly VideoItem[];
   progressStore: Readonly<ProgressStore>;
-  ratings: Readonly<VideoRatingStore>;
+  ratings: Readonly<VideoScoreStore>;
   now?: number;
   rewatchAfterDays?: number;
   limit?: number;

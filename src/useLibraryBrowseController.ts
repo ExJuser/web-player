@@ -20,7 +20,7 @@ import type {
   PlaylistSortMode,
   ProgressStore,
   VideoItem,
-  VideoRatingStore,
+  VideoScoreStore,
   VideoStatsStore,
 } from "./playerTypes";
 
@@ -36,7 +36,7 @@ type UseLibraryBrowseControllerOptions = {
   actorNamesByVideoId: Readonly<Record<string, string[] | undefined>>;
   progressStore: ProgressStore;
   favoriteVideoIds: ReadonlySet<string>;
-  ratings: VideoRatingStore;
+  ratings: VideoScoreStore;
   videoStats: VideoStatsStore;
   /** 播放统计是 ref 里的可变对象：用版本号触发排序重算，不靠对象身份。 */
   videoStatsRevision: number;

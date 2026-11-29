@@ -80,6 +80,10 @@ export type VideoNfoMetadata = {
   tags: string[];
   genres: string[];
   releaseDate?: VideoNfoReleaseDate;
+  /** Amane 刮削写入的站点评分原值（javdb 0–5 制，如 4.42）。换算口径见 `src/videoScore.ts`。 */
+  rating?: number;
+  /** 同一评分的 0–50 写法（如 44）；`<rating>` 缺失时作为兜底。 */
+  criticRating?: number;
 };
 
 export type ActorAlias = {
@@ -174,7 +178,8 @@ export type VideoHighlightSegment = {
 };
 export type VideoHighlightStore = Record<string, VideoHighlightSegment[]>;
 export type VideoTagStore = Record<string, string[]>;
-export type VideoRatingStore = Record<string, number>;
+/** 影片评分表：影片 id → 0–10 的站点评分（来自 NFO 刮削数据，不是用户手打，口径见 `src/videoScore.ts`）。 */
+export type VideoScoreStore = Record<string, number>;
 export type VideoCommentStore = Record<string, string>;
 export type VideoStats = {
   totalPlayedSeconds: number;
@@ -245,7 +250,6 @@ export type PlayerDataStore = {
   version?: number;
   progress: ProgressStore;
   favorites: string[];
-  videoRatings: VideoRatingStore;
   videoComments: VideoCommentStore;
   videoTags: VideoTagStore;
   actorProfiles: ActorProfileStore;
@@ -265,7 +269,6 @@ export type PlayerStartupData = Pick<
   | "version"
   | "progress"
   | "favorites"
-  | "videoRatings"
   | "videoComments"
   | "videoTags"
   | "actorProfiles"

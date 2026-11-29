@@ -27,6 +27,25 @@ test("parses nfo tags, genres, and prioritized release dates in one projection",
   });
 });
 
+test("keeps the scraped site rating and critic rating as raw values", () => {
+  const parsed = parseVideoNfoBytes(encode(`<movie>
+    <rating>4.42</rating><criticrating>44</criticrating>
+  </movie>`), "movie.nfo");
+
+  assert.equal(parsed.metadata.rating, 4.42);
+  assert.equal(parsed.metadata.criticRating, 44);
+
+  // 只有 criticrating 时 rating 不凭空出现，换算成 10 分制由 src/videoScore.ts 负责。
+  const onlyCritic = parseVideoNfoBytes(encode(`<movie><criticrating>44</criticrating></movie>`), "movie.nfo");
+  assert.equal("rating" in onlyCritic.metadata, false);
+  assert.equal(onlyCritic.metadata.criticRating, 44);
+
+  // 非数字按缺失处理，整条 metadata 不因此变 null。
+  const invalid = parseVideoNfoBytes(encode(`<movie><rating>abc</rating><tag>剧情</tag></movie>`), "movie.nfo");
+  assert.equal("rating" in invalid.metadata, false);
+  assert.deepEqual(invalid.metadata.tags, ["剧情"]);
+});
+
 test("strictly validates release dates without Date.parse", () => {
   assert.equal(parseVideoNfoReleaseDate("2025-02-29", "releasedate"), undefined);
   assert.deepEqual(parseVideoNfoReleaseDate("2024/2/29", "releasedate"), {

@@ -11,7 +11,7 @@ import { ControlSelect } from "./ControlSelect";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
 import { RatingChip, TagChips } from "./MetadataChips";
 import { createAmaneActorCoverUrl, readActorCover } from "./playerStorage";
-import type { ActorProfile, ActorProfileStore, VideoCommentStore, VideoItem, VideoRatingStore, VideoStats, VideoStatsStore, VideoTagStore } from "./playerTypes";
+import type { ActorProfile, ActorProfileStore, VideoCommentStore, VideoItem, VideoScoreStore, VideoStats, VideoStatsStore, VideoTagStore } from "./playerTypes";
 import { createVideoStatsKey } from "./playerUiState";
 import { refreshThumbnailVariant } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
@@ -85,7 +85,7 @@ type ActorDashboardSectionProps = {
   actorCoverVersions: Record<string, number>;
   actorCoverPendingAction: string | null;
   videoComments: VideoCommentStore;
-  videoRatings: VideoRatingStore;
+  videoScores: VideoScoreStore;
   videoStats: VideoStatsStore;
   videoTags: VideoTagStore;
   systemVideoTags: VideoTagStore;
@@ -452,7 +452,7 @@ export function ActorDashboardSection({
   actorCoverVersions,
   actorCoverPendingAction,
   videoComments,
-  videoRatings,
+  videoScores,
   videoStats,
   videoTags,
   systemVideoTags,
@@ -555,8 +555,8 @@ export function ActorDashboardSection({
       if (activeTag && !(videoTags[entry.video.id] ?? []).includes(activeTag)) return false;
       if (activeCollaboratorId && !activeCollaboratorVideoIds.has(entry.video.id)) return false;
       return true;
-    }), detailSort, videoRatings);
-  }, [activeCollaboratorId, activeCollaboratorVideoIds, activeTag, detailSort, onlyUnwatched, selected?.videos, videoRatings, videoTags]);
+    }), detailSort, videoScores);
+  }, [activeCollaboratorId, activeCollaboratorVideoIds, activeTag, detailSort, onlyUnwatched, selected?.videos, videoScores, videoTags]);
   const randomUnwatchedCandidates = useMemo(
     () => (selected?.videos ?? []).filter((entry) => entry.watched === "unwatched" && (!activeCollaboratorId || activeCollaboratorVideoIds.has(entry.video.id))),
     [activeCollaboratorId, activeCollaboratorVideoIds, selected?.videos],
@@ -802,7 +802,7 @@ export function ActorDashboardSection({
     const inProgressCount = Math.max(0, watchedCount - selected.stats.completedCount);
 
     const ratedValues = selected.videos
-      .map(({ video }) => videoRatings[video.id])
+      .map(({ video }) => videoScores[video.id])
       .filter((rating): rating is number => typeof rating === "number" && Number.isFinite(rating));
     const averageRating = ratedValues.length
       ? ratedValues.reduce((total, rating) => total + rating, 0) / ratedValues.length
@@ -1096,7 +1096,7 @@ export function ActorDashboardSection({
                 <ActorVideoMetadata
                   tags={videoTags[video.id] ?? []}
                   systemTags={systemVideoTags[video.id]}
-                  rating={videoRatings[video.id]}
+                  rating={videoScores[video.id]}
                   comment={videoComments[video.id]}
                   stats={videoStats[createVideoStatsKey(video)]}
                   lastWatchedAt={lastWatchedAt}
@@ -1179,7 +1179,7 @@ export function ActorDashboardSection({
                   <ActorVideoMetadata
                     tags={videoTags[video.id] ?? []}
                     systemTags={systemVideoTags[video.id]}
-                    rating={videoRatings[video.id]}
+                    rating={videoScores[video.id]}
                     comment={videoComments[video.id]}
                     stats={videoStats[createVideoStatsKey(video)]}
                     formatDuration={formatDuration}

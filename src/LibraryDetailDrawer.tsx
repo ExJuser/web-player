@@ -24,7 +24,7 @@ type LibraryDetailDrawerProps = {
   onClose: () => void;
   onPlay: (video: VideoItem, options?: { fromBeginning?: boolean }) => void;
   onToggleFavorite: (video: VideoItem) => void;
-  onRate: (video: VideoItem) => void;
+  onEditComment: (video: VideoItem) => void;
   onEditTags: (video: VideoItem) => void;
   onEditActors: (video: VideoItem) => void;
   onScrape: (video: VideoItem) => void;
@@ -57,7 +57,7 @@ function LibraryDetailContent({
   onClose,
   onPlay,
   onToggleFavorite,
-  onRate,
+  onEditComment,
   onEditTags,
   onEditActors,
   onScrape,
@@ -224,9 +224,9 @@ function LibraryDetailContent({
             <Heart size={15} fill={isFavorite ? "currentColor" : "none"} aria-hidden="true" />
             {isFavorite ? "取消收藏" : "收藏"}
           </button>
-          <button className="secondary-button" type="button" onClick={() => onRate(video)}>
+          <button className="secondary-button" type="button" onClick={() => onEditComment(video)}>
             <Star size={15} aria-hidden="true" />
-            评分
+            备注
           </button>
         </div>
         <div className="library-detail-actions-manage">

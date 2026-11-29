@@ -50,7 +50,8 @@ const context = {
     b: { currentTime: 100, duration: 100, updatedAt: 2, completed: true },
   },
   favoriteVideoIds: new Set(["a", "c"]),
-  ratings: { a: 5, b: 2, c: 8 },
+  // 评分是只读的刮削站点评分，10 分制（见 src/videoScore.ts）
+  ratings: { a: 9.2, b: 6.5, c: 8.4 },
 };
 
 const baseFilters = browse.createDefaultLibraryFilters();
@@ -103,18 +104,32 @@ test("刮削状态区分已刮削、未刮削和 NFO 异常", () => {
   );
 });
 
-test("评分筛选包含仅已评分与阈值", () => {
+test("评分筛选包含仅已评分与 7/8/9 分阈值", () => {
   assert.deepEqual(
     browse.filterLibraryVideos(videos, { ...baseFilters, rating: "rated" }, context).map((video) => video.id),
     ["a", "b", "c"],
   );
   assert.deepEqual(
-    browse.filterLibraryVideos(videos, { ...baseFilters, rating: "atLeast4" }, context).map((video) => video.id),
+    browse.filterLibraryVideos(videos, { ...baseFilters, rating: "atLeast7" }, context).map((video) => video.id),
     ["a", "c"],
   );
   assert.deepEqual(
-    browse.filterLibraryVideos(videos, { ...baseFilters, rating: "atLeast5" }, context).map((video) => video.id),
+    browse.filterLibraryVideos(videos, { ...baseFilters, rating: "atLeast8" }, context).map((video) => video.id),
     ["a", "c"],
+  );
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, rating: "atLeast9" }, context).map((video) => video.id),
+    ["a"],
+  );
+  // 没有评分的影片不进"已评分"，也不进任何阈值档
+  const unscored = { ...context, ratings: { b: 6.5 } };
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, rating: "rated" }, unscored).map((video) => video.id),
+    ["b"],
+  );
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, rating: "atLeast7" }, unscored).map((video) => video.id),
+    [],
   );
 });
 

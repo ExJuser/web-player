@@ -137,7 +137,9 @@ test("picks the most recent unfinished video, an old favorite, and counts unwatc
       e: createProgress({ currentTime: 100, updatedAt: now - 40 * day, completed: true }),
       g: createProgress({ currentTime: 100, updatedAt: now - 10 * day, completed: true }),
     },
-    ratings: { c: 5, d: 2 },
+    // 重温候选的口径是「无评分 或 站点评分 >= 6（10 分制）」：
+    // d 只拿 4 分被排除，e 正好 6 分卡在边界上仍然进候选。
+    ratings: { c: 8.5, d: 4, e: 6 },
   });
 
   assert.equal(candidates.continueCount, 2);
@@ -169,7 +171,7 @@ test("lists every unfinished and rewatch candidate for the full-list dialog", ()
     actions.listExploreRewatchVideos({
       videos,
       progressStore,
-      ratings: { c: 5, d: 2 },
+      ratings: { c: 8.5, d: 4 },
       now,
     }).map((entry) => entry.video.id),
     ["c", "e"],

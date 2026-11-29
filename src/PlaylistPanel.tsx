@@ -15,7 +15,7 @@ import type {
   ProgressStore,
   VideoCommentStore,
   VideoItem,
-  VideoRatingStore,
+  VideoScoreStore,
   VideoStatsStore,
   VideoTagStore,
 } from "./playerTypes";
@@ -84,7 +84,7 @@ type PlaylistPanelProps = {
   visiblePlaylistPage: number;
   visibleVideoCount: number;
   videoComments: VideoCommentStore;
-  videoRatings: VideoRatingStore;
+  videoScores: VideoScoreStore;
   videoTags: VideoTagStore;
   systemVideoTags: VideoTagStore;
   videoActorTags: Record<string, string[]>;
@@ -187,7 +187,7 @@ export function PlaylistPanel({
   visiblePlaylistPage,
   visibleVideoCount,
   videoComments,
-  videoRatings,
+  videoScores,
   videoTags,
   systemVideoTags,
   videoActorTags,
@@ -352,7 +352,7 @@ export function PlaylistPanel({
         progressStore={progressStore}
         totalVideoCount={totalVideoCount}
         videoComments={videoComments}
-        videoRatings={videoRatings}
+        videoScores={videoScores}
         videoTags={videoTags}
         systemVideoTags={systemVideoTags}
         videoActorTags={videoActorTags}

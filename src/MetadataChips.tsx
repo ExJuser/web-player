@@ -43,6 +43,8 @@ export function TagChips({ tags, actorTags = [], systemTags = [], limit, compact
   );
 }
 
+import { formatVideoScoreLabel } from "./videoScore";
+
 type RatingChipProps = {
   rating?: number;
   comment?: string;
@@ -52,6 +54,6 @@ export function RatingChip({ rating, comment }: RatingChipProps) {
   const trimmedComment = comment?.trim();
   if (typeof rating !== "number" && !trimmedComment) return null;
 
-  const ratingLabel = typeof rating === "number" ? `评分 ${rating}/10` : "评价";
+  const ratingLabel = typeof rating === "number" ? formatVideoScoreLabel(rating) : "备注";
   return <span className="rating-chip">{trimmedComment ? `${ratingLabel} · ${trimmedComment}` : ratingLabel}</span>;
 }

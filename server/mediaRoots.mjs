@@ -46,7 +46,9 @@ const ignoredVideoBasenames = new Set(IGNORED_VIDEO_BASENAMES);
 // 10：附属图识别新增文件夹级 `poster/fanart/thumb/folder.jpg` fallback；旧缓存里
 // 只有 `<视频主干>-poster` 的命中结果，不 bump 会继续复用没有 posterUrl 的旧记录。
 // 11：SUBTITLE_EXTENSIONS 纳入 .ass/.ssa；旧缓存按旧字幕白名单筛过，不 bump 会一直缺这两类字幕。
-const mediaScanDirectoryCacheVersion = 11;
+// 12：NFO 解析新增 `<rating>` / `<criticrating>`（影片评分改读 Amane 刮削的站点评分）；
+//     旧缓存里的 nfoMetadata 没有这两个字段，不 bump 会一直显示"暂无评分"却查不出原因。
+const mediaScanDirectoryCacheVersion = 12;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。
@@ -308,7 +310,7 @@ function mediaRootPathsEqual(left, right) {
  *
  * 之前只有"编辑信息"，选错目录或目录被删/改名之后那一行会永久显示
  * "需配置本机路径 / 扫描失败：…"，顶部"N / M 可用"被永久拉低，用户只能手改 config/app.json。
- * 这里只改配置，不动磁盘上的任何文件；播放进度、评分、标签等影片数据也保留
+ * 这里只改配置，不动磁盘上的任何文件；播放进度、标签等影片数据也保留
  * （影片 id 里带 mediaRootId，根回来时仍能对得上）。
  */
 export async function removeMediaRoot(configPath, payload) {

@@ -4,6 +4,7 @@ import { HomeCardThumbnail } from "./HomeVideoCards";
 import { ModalDialog } from "./ModalDialog";
 import type { ExploreActionVideoEntry } from "./exploreActions";
 import type { HomeVideoCard, VideoItem } from "./playerTypes";
+import { formatVideoScore } from "./videoScore";
 
 export type ExploreActionListMode = "continue" | "rewatch";
 
@@ -80,7 +81,7 @@ export function ExploreActionListDialog({
           const rating = ratings[entry.video.id];
           const meta = isContinue
             ? `${percent !== null ? `已看 ${percent}% · ` : ""}${formatDuration(entry.progress.currentTime)} / ${formatDuration(entry.progress.duration)}`
-            : `看完超过 30 天 · ${formatRelativeTime(entry.progress.updatedAt)}${typeof rating === "number" && rating > 0 ? ` · 评分 ${rating}` : ""}`;
+            : `看完超过 30 天 · ${formatRelativeTime(entry.progress.updatedAt)}${typeof rating === "number" ? ` · 评分 ${formatVideoScore(rating)}` : ""}`;
           return (
             <button
               className="explore-action-list-row"

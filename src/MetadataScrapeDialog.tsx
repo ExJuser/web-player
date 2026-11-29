@@ -83,7 +83,7 @@ export function MetadataScrapeDialog({
         <h2 id="metadata-scrape-title">{hasTask ? "元数据刮削任务" : isRescrape ? "重新刮削元数据" : "刮削元数据"}</h2>
         <p id="metadata-scrape-description">
           {hasTask
-            ? "任务会先更新元数据；文件整理由 Amane 执行，移动后本应用会自动迁移进度、标签和评分。"
+            ? "任务会先更新元数据；文件整理由 Amane 执行，移动后本应用会自动迁移进度、标签和备注。"
             : "使用 Amane 抓取这部影片的标题、演员、标签和发行信息，并写入同目录的 NFO 与海报/剧照。"}
         </p>
       </div>
@@ -112,7 +112,7 @@ export function MetadataScrapeDialog({
         <>
           {isRescrape ? (
             <div className="dialog-copy">
-              <p>现有 NFO 和同名图片可能被覆盖，文件也可能被 Amane 改名/移动；本应用会在移动后自动迁移进度、标签和评分。</p>
+              <p>现有 NFO 和同名图片可能被覆盖，文件也可能被 Amane 改名/移动；本应用会在移动后自动迁移进度、标签和备注。</p>
             </div>
           ) : null}
           {!providerConfigured ? (

@@ -7,14 +7,14 @@ const migration = await importTsModule(new URL("../src/legacyStoreMigration.ts",
 const { mergeLegacyPlayerDataStore } = migration;
 
 // 审计文档 E-5：这段迁移原先写了两套。importLegacyStoreForScannedRoot 迁 8 类，
-// loadDirectoryMedia 里那份只迁 progress/videoRatings/videoComments 却在同一段代码里删掉旧文件
+// loadDirectoryMedia 里那份只迁 progress/videoComments 却在同一段代码里删掉旧文件
 // ——收藏、标签、统计、观看记录是直接丢。现在两处共用这份表驱动实现。
+// 评分改成只读的刮削派生数据后，迁移清单只剩 7 类。
 
 const createBaseStore = (overrides = {}) => ({
   version: 6,
   progress: {},
   favorites: [],
-  videoRatings: {},
   videoComments: {},
   videoTags: {},
   videoStats: {},
@@ -26,7 +26,6 @@ const createBaseStore = (overrides = {}) => ({
 const legacyStore = {
   progress: { "old-a": { time: 10 }, "old-b": { time: 20 } },
   favorites: ["old-a", "old-b"],
-  videoRatings: { "old-a": 0, "old-b": 8 },
   videoComments: { "old-a": "好看" },
   videoTags: { "old-a": ["标签"] },
   videoStats: { "旧统计键": { plays: 3 } },
@@ -35,7 +34,7 @@ const legacyStore = {
 };
 const idMap = new Map([["old-a", "root::a"], ["old-b", "root::b"]]);
 
-test("八类 store 全部迁移，且旧 id 换成了全局 id", () => {
+test("七类 store 全部迁移，且旧 id 换成了全局 id", () => {
   const { store, didImport } = mergeLegacyPlayerDataStore({
     baseStore: createBaseStore(),
     legacyStore,
@@ -44,7 +43,8 @@ test("八类 store 全部迁移，且旧 id 换成了全局 id", () => {
   assert.equal(didImport, true);
   assert.deepEqual(Object.keys(store.progress).sort(), ["root::a", "root::b"]);
   assert.deepEqual(store.favorites.sort(), ["root::a", "root::b"]);
-  assert.equal(store.videoRatings["root::a"], 0);
+  // 评分不再迁移：库里没有这个字段，旧数据里的评分直接丢掉。
+  assert.equal("videoRatings" in store, false);
   assert.equal(store.videoComments["root::a"], "好看");
   assert.deepEqual(store.videoTags["root::a"], ["标签"]);
   assert.equal(store.videoStats["旧统计键"].plays, 3);
@@ -52,11 +52,10 @@ test("八类 store 全部迁移，且旧 id 换成了全局 id", () => {
   assert.equal(store.tagMergeDecisions["旧标签"], "ignore");
 });
 
-test("已有的值优先：旧数据不覆盖当前进度/收藏/评分", () => {
+test("已有的值优先：旧数据不覆盖当前进度/收藏/备注", () => {
   const baseStore = createBaseStore({
     progress: { "root::a": { time: 999 } },
     favorites: ["root::a"],
-    videoRatings: { "root::a": 5, "root::b": 0 },
     videoComments: { "root::a": "新评论" },
     videoTags: { "root::a": ["新标签"] },
   });
@@ -64,9 +63,6 @@ test("已有的值优先：旧数据不覆盖当前进度/收藏/评分", () => 
   assert.deepEqual(store.progress["root::a"], { time: 999 });
   // 已有的收藏保留，旧数据里新的那条照常补进来（"优先"指的是不覆盖，不是不合并）
   assert.deepEqual(store.favorites, ["root::a", "root::b"]);
-  assert.equal(store.videoRatings["root::a"], 5);
-  // 0 分是合法值：不能被"旧数据为空"的判断当成没有而被覆盖
-  assert.equal(store.videoRatings["root::b"], 0);
   assert.equal(store.videoComments["root::a"], "新评论");
   assert.deepEqual(store.videoTags["root::a"], ["新标签"]);
 });

@@ -2,7 +2,6 @@ const startupFields = [
   "version",
   "items",
   "favorites",
-  "videoRatings",
   "videoComments",
   "videoTags",
   "actorProfiles",

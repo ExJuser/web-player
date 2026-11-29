@@ -6,9 +6,10 @@ import { importTsModule } from "./importTsModule.mjs";
 const removal = await importTsModule(new URL("../src/videoStoreRemoval.ts", import.meta.url));
 const { removeVideoFromPlayerStores } = removal;
 
-// 审计文档 F-2：这段"删一部影片后从 14 个 store 里摘掉它"的逻辑原先直接写在
+// 审计文档 F-2：这段"删一部影片后从各个 store 里摘掉它"的逻辑原先直接写在
 // removeDeletedVideoFromState 里。抽出来的价值是"哪些 store 带影片维度"变成一份可测清单——
 // 漏一个只会在数据里留下孤儿行，在两百行命令式代码里看不出来。
+// 评分改成只读的刮削派生数据后，带影片维度的 store 只剩九类。
 
 const baseInput = () => ({
   videoId: "v1",
@@ -17,7 +18,6 @@ const baseInput = () => ({
   progress: { v1: { time: 5 }, v2: { time: 9 } },
   videoTags: { v1: ["a"], v2: ["b"] },
   videoActorOverrides: { v1: { actorIds: ["x"] }, v2: { actorIds: ["y"] } },
-  videoRatings: { v1: 8, v2: 6 },
   videoComments: { v1: "注释", v2: "另一条" },
   videoStats: { "统计键-v1": { plays: 1 }, "统计键-v2": { plays: 2 } },
   watchActivity: {
@@ -29,13 +29,13 @@ const baseInput = () => ({
   subtitles: [{ videoId: "v1" }, { videoId: "v2" }],
 });
 
-test("十类数据里都摘掉了目标影片，其余条目原样保留", () => {
+test("九类 store 里都摘掉了目标影片，其余条目原样保留", () => {
   const result = removeVideoFromPlayerStores(baseInput());
   assert.deepEqual(result.videos.map((video) => video.id), ["v2"]);
   assert.deepEqual(Object.keys(result.progress), ["v2"]);
   assert.deepEqual(Object.keys(result.videoTags), ["v2"]);
   assert.deepEqual(Object.keys(result.videoActorOverrides), ["v2"]);
-  assert.deepEqual(Object.keys(result.videoRatings), ["v2"]);
+  assert.equal("videoRatings" in result, false);
   assert.deepEqual(Object.keys(result.videoComments), ["v2"]);
   assert.deepEqual(Object.keys(result.videoStats), ["统计键-v2"]);
   assert.deepEqual(Object.keys(result.watchActivity), ["k2"]);

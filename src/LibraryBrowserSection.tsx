@@ -43,9 +43,9 @@ const scrapeFilterOptions: Array<{ value: LibraryScrapeFilter; label: string }> 
 const ratingFilterOptions: Array<{ value: LibraryRatingFilter; label: string }> = [
   { value: "all", label: "不限" },
   { value: "rated", label: "仅已评分" },
-  { value: "atLeast3", label: "≥ 3 分" },
-  { value: "atLeast4", label: "≥ 4 分" },
-  { value: "atLeast5", label: "≥ 5 分" },
+  { value: "atLeast7", label: "≥ 7 分" },
+  { value: "atLeast8", label: "≥ 8 分" },
+  { value: "atLeast9", label: "≥ 9 分" },
 ];
 
 // 片库按文件时间排序时叫"最近添加"更贴近浏览语义；底层仍是播放列表的 modified 口径。

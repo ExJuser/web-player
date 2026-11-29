@@ -11,6 +11,7 @@ import { formatNfoReleaseDate } from "./playerUiState";
 import { retryThumbnail } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 import { extractFilenameAvid } from "./videoAvidCore.mjs";
+import { formatVideoScore } from "./videoScore";
 
 type LibraryVideoCardProps = {
   card: HomeVideoCard;
@@ -146,7 +147,7 @@ export const LibraryVideoCard = memo(function LibraryVideoCard({
           />
           <span className="library-card-stats">
             {typeof card.rating === "number" ? (
-              <span className="library-card-rating"><Star size={12} aria-hidden="true" />{card.rating}</span>
+              <span className="library-card-rating"><Star size={12} aria-hidden="true" />{formatVideoScore(card.rating)}</span>
             ) : null}
             {card.progress ? (
               <small>{card.progress.completed || progressPercent >= 100 ? "已看完" : `看到 ${Math.round(progressPercent)}%`}</small>

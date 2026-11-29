@@ -77,13 +77,13 @@ test("sorts actor videos for the detail picker and keeps unrated entries last", 
     { video: { id: "b", name: "b.mp4", lastModified: 3, duration: 300 }, watched: "completed" },
     { video: { id: "c", name: "c.mp4", lastModified: 2, duration: 200 }, watched: "inProgress" },
   ];
-  const ids = (sort, ratings) => discovery.sortActorVideos(entries, sort, ratings).map((entry) => entry.video.id);
+  const ids = (sort, videoScores) => discovery.sortActorVideos(entries, sort, videoScores).map((entry) => entry.video.id);
 
   assert.deepEqual(ids("recent"), ["b", "c", "a"]);
   assert.deepEqual(ids("duration"), ["b", "c", "a"]);
   assert.deepEqual(ids("name"), ["a", "b", "c"]);
-  // 未评分排在已评分之后，而不是被当成 0 分混进 1 分片里。
-  assert.deepEqual(ids("rating", { a: 3, b: 5 }), ["b", "a", "c"]);
+  // 评分为 10 分制站点评分；未评分排在已评分之后，而不是被当成 0 分混进低分片里。
+  assert.deepEqual(ids("rating", { a: 7.2, b: 9.5 }), ["b", "a", "c"]);
   assert.deepEqual(entries.map((entry) => entry.video.id), ["a", "b", "c"]);
 });
 

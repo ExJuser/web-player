@@ -123,7 +123,6 @@ export function hasStoredData(store: PlayerDataStore) {
   return Boolean(
     Object.keys(store.progress).length ||
       store.favorites.length ||
-      Object.keys(store.videoRatings).length ||
       Object.keys(store.videoComments).length ||
       Object.keys(store.videoTags).length ||
       Object.keys(store.actorProfiles).length ||
@@ -304,15 +303,6 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
     }
   });
 
-  const nextVideoRatings = { ...store.videoRatings };
-  Object.entries(store.videoRatings).forEach(([videoId, rating]) => {
-    const nextVideoId = resolveMovedVideoId(videoId, mapping);
-    if (nextVideoId && nextVideoRatings[nextVideoId] === undefined) {
-      nextVideoRatings[nextVideoId] = rating;
-      didMigrate = true;
-    }
-  });
-
   const nextVideoComments = { ...store.videoComments };
   Object.entries(store.videoComments).forEach(([videoId, comment]) => {
     const nextVideoId = resolveMovedVideoId(videoId, mapping);
@@ -346,7 +336,6 @@ export function migrateMovedVideoData(store: PlayerDataStore, targetVideos: Vide
         ...store,
         progress: nextProgress,
         favorites: Array.from(favoriteIds),
-        videoRatings: nextVideoRatings,
         videoComments: nextVideoComments,
         videoHighlights: nextVideoHighlights,
         videoTags: nextVideoTags,
@@ -383,7 +372,6 @@ export function migrateVideoDataById(store: PlayerDataStore, oldId: string, newI
     favorites,
     videoTags: copy(store.videoTags),
     videoActorOverrides: copy(store.videoActorOverrides),
-    videoRatings: copy(store.videoRatings),
     videoComments: copy(store.videoComments),
     videoHighlights: copy(store.videoHighlights),
     watchActivity,

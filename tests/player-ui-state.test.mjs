@@ -403,6 +403,7 @@ test("video stats key changes when file fingerprint changes", () => {
 
 test("rating playlist helpers derive filtered videos", () => {
   const videos = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  // 评分筛选用的是只读站点评分（10 分制），阈值 8 即"评分 > 8"。
   const ratings = { a: 9, b: 5 };
 
   assert.equal(uiState.getRatingFilterLabel("gt", 8), "评分 > 8");

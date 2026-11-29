@@ -90,7 +90,7 @@ import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPrevi
 import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
 import { cacheStorageKindLabels, type CacheStatusItem } from "./cacheStatusUtils";
 import { useProgressFavoritesController } from "./useProgressFavoritesController";
-import { useRatingDialog } from "./useRatingDialog";
+import { useVideoCommentDialog } from "./useVideoCommentDialog";
 import { useShortcutSettings } from "./useShortcutSettings";
 import { useThumbnailScheduler } from "./useThumbnailScheduler";
 import { invalidateThumbnailUrls, reportThumbnailImageError, retryFailedThumbnails } from "./thumbnailScheduler";
@@ -169,7 +169,7 @@ import type {
   VideoActorOverrideStore,
   VideoMetadata,
   VideoCommentStore,
-  VideoRatingStore,
+  VideoScoreStore,
   VideoTagStore,
 } from "./playerTypes";
 import {
@@ -272,6 +272,7 @@ import {
   sortMediaCollection,
 } from "./playerMediaUtils";
 import { preserveUnreadableRootItems } from "./mediaLibraryMerge";
+import { buildVideoScoreStore } from "./videoScore";
 import {
   collectPhotoAlbumsFromDirectory,
   createCachedPhotoAlbumLibraryScan,
@@ -444,7 +445,7 @@ import { PlayerStage } from "./PlayerStage";
 import { describeMediaElementErrorNotice, describeUnplayableMediaNotice, isVideoTrackUndecoded } from "./playerStageNotices";
 import { PlayerTopBar } from "./PlayerTopBar";
 import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
-import { RatingDialog } from "./RatingDialog";
+import { VideoCommentDialog } from "./VideoCommentDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
 import { TagDialog } from "./TagDialog";
 import { WatchActivitySection } from "./WatchActivitySection";
@@ -575,7 +576,7 @@ function pickInitialVideoId(videos: VideoItem[], dataStore: PlayerDataStore) {
     dataStore.preferences.isPlaylistSortReversed,
     {},
     new Map(),
-    dataStore.videoRatings,
+    buildVideoScoreStore(videos),
   );
   return getLatestResumableVideo(videos, dataStore.progress)?.video.id ?? firstVideo?.id ?? null;
 }
@@ -669,7 +670,6 @@ export default function App() {
     tagMergeDecisionsRef,
     videoCommentsRef,
     videoHighlightsRef,
-    videoRatingsRef,
     videosRef,
     videoStatsRef,
     videoTagsRef,
@@ -841,7 +841,8 @@ export default function App() {
   const [selectedSubtitleId, setSelectedSubtitleId] = useState<string>("off");
   const [progressStore, setProgressStore] = useState<ProgressStore>({});
   const [favoriteVideoIds, setFavoriteVideoIds] = useState<Set<string>>(() => new Set());
-  const [videoRatings, setVideoRatings] = useState<VideoRatingStore>({});
+  /** 影片评分不落库、不可编辑：只来自 NFO 刮削数据（Amane 写入的 javdb 分），随影片列表派生。 */
+  const videoScores = useMemo(() => buildVideoScoreStore(videos), [videos]);
   const [videoComments, setVideoComments] = useState<VideoCommentStore>({});
   const [videoTags, setVideoTags] = useState<VideoTagStore>({});
   // 被"删除"的影片标签（软删除）：只在这里记一笔，影片数据一律不动，
@@ -880,29 +881,24 @@ export default function App() {
     stopDrag: stopTagDialogDrag,
   } = useDraggableDialog(isTagDialogOpen);
   const {
-    clearRatingDialogValue,
-    closeRatingDialog,
-    isRatingDialogOpen,
-    openVideoRatingDialog,
-    ratingCommentInput,
-    ratingDialogVideoName,
-    ratingHoverValue,
-    ratingIsDirty,
-    ratingIsSaving,
-    ratingInput,
-    ratingMessage,
-    resetRatingDialogValue,
-    saveRatingDialogValue,
-    setRatingCommentInput,
-    setRatingHoverValue,
-    setRatingInput,
-    setRatingMessage,
-  } = useRatingDialog({
+    clearVideoCommentValue,
+    closeCommentDialog,
+    commentDialogVideoName,
+    commentDialogVideoScore,
+    commentInput,
+    commentIsDirty,
+    commentIsSaving,
+    commentMessage,
+    isCommentDialogOpen,
+    openVideoCommentDialog,
+    resetVideoCommentValue,
+    saveVideoCommentValue,
+    setCommentInput,
+    setCommentMessage,
+  } = useVideoCommentDialog({
     videos,
     videosRef,
-    videoRatingsRef,
     videoCommentsRef,
-    setVideoRatings,
     setVideoComments,
   });
   const [tagInput, setTagInput] = useState("");
@@ -1169,7 +1165,7 @@ export default function App() {
    * 用 `useEffect` 同步会让它读到上一提交的值。
    *
    * 约束：**渲染期不得读这些 ref**（读了就会差一帧）。唯一一处渲染期读取
-   * （`useRatingDialog` 里取评分弹窗的影片名）已经改成直接读 `videos` state。
+   * （备注弹窗里取影片名）已经改成直接读 `videos` state。
    */
   useLayoutEffect(() => {
     currentVideoIdRef.current = currentVideoId;
@@ -1284,7 +1280,6 @@ export default function App() {
     setTheme,
     setVideoComments,
     setVideoHighlights,
-    setVideoRatings,
     setVideoTags,
     setVideoActorOverrides,
     setMuted,
@@ -1293,7 +1288,6 @@ export default function App() {
     tagMergeDecisionsRef,
     videoCommentsRef,
     videoHighlightsRef,
-    videoRatingsRef,
     videoStatsRef,
     videoTagsRef,
     videoActorOverridesRef,
@@ -1761,21 +1755,21 @@ export default function App() {
         isPlaylistSortReversed,
         videoStatsRef.current,
         primaryActorNameByVideoId,
-        videoRatings,
+        videoScores,
       ),
-    [isPlaylistSortReversed, libraryVideos, playlistSortMode, primaryActorNameByVideoId, videoRatings, videoStatsRevision],
+    [isPlaylistSortReversed, libraryVideos, playlistSortMode, primaryActorNameByVideoId, videoScores, videoStatsRevision],
   );
   const ratingFilterLabel = getRatingFilterLabel(ratingFilterOperator, ratingFilterThreshold);
   const ratingPlaylistVideos = useMemo(
     () =>
       filterRatingPlaylistVideos(
         playlistVideos,
-        videoRatings,
+        videoScores,
         ratingPlaylistMode,
         ratingFilterOperator,
         ratingFilterThreshold,
       ),
-    [playlistVideos, ratingFilterOperator, ratingFilterThreshold, ratingPlaylistMode, videoRatings],
+    [playlistVideos, ratingFilterOperator, ratingFilterThreshold, ratingPlaylistMode, videoScores],
   );
   // 系列标题索引在播放期间必须保持身份稳定：播放进度每 5 秒落一次库会让 playlistVideos 换新数组，
   // 索引跟着换身份就会一路推到搜索记录集与 worker（右侧搜索结果于是周期性重建）。值没变就沿用旧 Map。
@@ -1813,7 +1807,7 @@ export default function App() {
   const currentVideoPlaybackUrl = currentVideo ? getPlayableVideoUrl(currentVideo, currentVideoSourceChoice) : "";
   const currentVideoHasCompatibleMedia = Boolean(currentVideo?.playability?.compatibleUrl);
   const currentVideoEffectiveTags = currentVideo ? effectiveVideoTags[currentVideo.id] ?? [] : [];
-  const currentVideoRating = currentVideo ? videoRatings[currentVideo.id] : undefined;
+  const currentVideoScore = currentVideo ? videoScores[currentVideo.id] : undefined;
   const currentVideoResolvedActors = useMemo(
     () => resolveActorsForVideo(currentVideo, videoActorOverrides),
     [currentVideo, resolveActorsForVideo, videoActorOverrides],
@@ -2188,7 +2182,7 @@ export default function App() {
         createPlaylistSearchRecordInputs({
           videos: libraryVideos,
           tagsByVideoId: effectiveVideoTags,
-          scoreByVideoId: videoRatings,
+          scoreByVideoId: videoScores,
           seriesByVideoId,
           actorMetadataByVideoId: videoActorSearchMetadata,
           commentByVideoId: videoComments,
@@ -2201,7 +2195,7 @@ export default function App() {
       return cache.records;
     },
     // 同上：ref 回写是这个"记录集身份稳定"缓存的组成部分，故意留在 memo 体内。
-    [effectiveVideoTags, isLibraryViewVisible, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoRatings],
+    [effectiveVideoTags, isLibraryViewVisible, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoScores],
   );
   const deferredVideoSearchQuery = useDeferredValue(videoSearchQuery);
   const effectiveVideoSearchQuery = isVideoSearchActive ? deferredVideoSearchQuery : "";
@@ -2233,12 +2227,12 @@ export default function App() {
       tags: effectiveVideoTags[video.id] ?? [],
       actorTags: videoActorTags[video.id] ?? [],
       systemTags: systemVideoTags[video.id] ?? [],
-      rating: videoRatings[video.id],
+      rating: videoScores[video.id],
       comment: videoComments[video.id],
       libraryLabel: (video.mediaRootId ? mediaRootLabelsById[video.mediaRootId] : "") || fallbackMediaRootLabelForVideo(video),
       searchMatch: videoSearchResult.matchesByVideoId.get(video.id),
     })),
-    [effectiveVideoTags, mediaRootLabelsById, searchResultVideos, systemVideoTags, videoActorTags, videoComments, videoRatings, videoSearchPagination.page, videoSearchPageSize, videoSearchResult.matchesByVideoId],
+    [effectiveVideoTags, mediaRootLabelsById, searchResultVideos, systemVideoTags, videoActorTags, videoComments, videoScores, videoSearchPagination.page, videoSearchPageSize, videoSearchResult.matchesByVideoId],
   );
   const playbackQueueVideos = useMemo(
     () => isVideoSearchActive
@@ -2358,10 +2352,10 @@ export default function App() {
         effectiveVideoTags,
         videoActorTags,
         systemVideoTags,
-        videoRatings,
+        videoScores,
         videoComments,
       }),
-    [effectiveVideoTags, mediaRootLabelsById, progressStore, seriesTitleByVideoId, systemVideoTags, videoActorTags, videoComments, videoRatings],
+    [effectiveVideoTags, mediaRootLabelsById, progressStore, seriesTitleByVideoId, systemVideoTags, videoActorTags, videoComments, videoScores],
   );
   // 首页卡片候选"先筛后建卡"：进度保存（播放中每 5s 一次）会重建这些 memo，
   // 只对候选视频构建卡片对象，避免对全库 2 万视频建卡后丢弃（实测单次约 23ms → 亚毫秒级）。
@@ -2427,7 +2421,7 @@ export default function App() {
     actorNamesByVideoId: videoActorTags,
     progressStore,
     favoriteVideoIds,
-    ratings: videoRatings,
+    ratings: videoScores,
     videoStats: videoStatsRef.current,
     videoStatsRevision,
     primaryActorNameByVideoId,
@@ -2490,17 +2484,17 @@ export default function App() {
       ? buildExploreActionCandidates({
           videos: libraryVideos,
           progressStore,
-          ratings: videoRatings,
+          ratings: videoScores,
         })
       : createEmptyExploreActionCandidates()),
-    [libraryVideos, progressStore, shouldLoadWatchActivity, videoRatings],
+    [libraryVideos, progressStore, shouldLoadWatchActivity, videoScores],
   );
   const exploreActionListEntries = useMemo(() => {
     if (!exploreActionListMode) return [];
     return exploreActionListMode === "continue"
       ? listExploreContinueVideos({ videos: libraryVideos, progressStore, limit: 50 })
-      : listExploreRewatchVideos({ videos: libraryVideos, progressStore, ratings: videoRatings, limit: 50 });
-  }, [exploreActionListMode, libraryVideos, progressStore, videoRatings]);
+      : listExploreRewatchVideos({ videos: libraryVideos, progressStore, ratings: videoScores, limit: 50 });
+  }, [exploreActionListMode, libraryVideos, progressStore, videoScores]);
   // 侧边条“最近添加”迷你卡：按文件时间倒序取最近 5 部（同样先筛后建卡）。
   const homeRecentAddsCards = useMemo(
     () => {
@@ -3616,7 +3610,7 @@ export default function App() {
         nextDataStore.preferences.isPlaylistSortReversed,
         {},
         new Map(),
-        nextDataStore.videoRatings,
+        buildVideoScoreStore(nextVideos),
       );
       const resumeTarget = getLatestResumableVideo(nextVideos, nextDataStore.progress);
       setCurrentVideoId((currentId) => currentId ?? resumeTarget?.video.id ?? firstVideo?.id ?? null);
@@ -3727,7 +3721,7 @@ export default function App() {
   }, [loadGlobalMediaLibrary, localConfig, restoreCachedGlobalMediaLibrary]);
 
   // Amane 在后台整理（改名/移动）后，旧路径的影片条目已经失效；回到页面时补一次扫描，
-  // 由 migrateMovedVideoData 按“番号 + 大小”把进度、标签、评分接回新 id。
+  // 由 migrateMovedVideoData 按“番号 + 大小”把进度、标签、备注接回新 id。
   const refreshLibraryWhenReturning = useCallback(() => {
     if (document.visibilityState !== "visible") return;
     if (libraryScanInFlightRef.current) return;
@@ -3981,7 +3975,6 @@ export default function App() {
   const clearCurrentLibraryRuntimeData = useCallback(() => {
     progressStoreRef.current = {};
     favoriteVideoIdsRef.current = new Set();
-    videoRatingsRef.current = {};
     videoCommentsRef.current = {};
     videoTagsRef.current = {};
     actorProfilesRef.current = {};
@@ -3995,7 +3988,6 @@ export default function App() {
     playbackActivitySessionRef.current = null;
     setProgressStore({});
     setFavoriteVideoIds(new Set());
-    setVideoRatings({});
     setVideoComments({});
     setVideoTags({});
     setActorProfiles({});
@@ -4400,7 +4392,6 @@ export default function App() {
         progress: progressStoreRef.current,
         videoTags: videoTagsRef.current,
         videoActorOverrides: videoActorOverridesRef.current,
-        videoRatings: videoRatingsRef.current,
         videoComments: videoCommentsRef.current,
         videoStats: videoStatsRef.current,
         watchActivity: watchActivityRef.current,
@@ -4412,7 +4403,6 @@ export default function App() {
       const nextProgress = removed.progress;
       const nextVideoTags = removed.videoTags;
       const nextVideoActorOverrides = removed.videoActorOverrides;
-      const nextVideoRatings = removed.videoRatings;
       const nextVideoComments = removed.videoComments;
       const nextVideoStats = removed.videoStats;
       const nextWatchActivity = removed.watchActivity;
@@ -4429,7 +4419,6 @@ export default function App() {
       progressStoreRef.current = nextProgress;
       videoTagsRef.current = nextVideoTags;
       videoActorOverridesRef.current = nextVideoActorOverrides;
-      videoRatingsRef.current = nextVideoRatings;
       videoCommentsRef.current = nextVideoComments;
       videoStatsRef.current = nextVideoStats;
       watchActivityRef.current = nextWatchActivity;
@@ -4441,7 +4430,6 @@ export default function App() {
       setProgressStore(nextProgress);
       setVideoTags(nextVideoTags);
       setVideoActorOverrides(nextVideoActorOverrides);
-      setVideoRatings(nextVideoRatings);
       setVideoComments(nextVideoComments);
       setVideoHighlights(nextVideoHighlights);
       setVideoStatsRevision((revision) => revision + 1);
@@ -4479,7 +4467,6 @@ export default function App() {
           favorites: Array.from(nextFavorites),
           videoTags: nextVideoTags,
           videoActorOverrides: nextVideoActorOverrides,
-          videoRatings: nextVideoRatings,
           videoComments: nextVideoComments,
           videoStats: nextVideoStats,
           watchActivity: nextWatchActivity,
@@ -5554,7 +5541,7 @@ export default function App() {
         const legacyDataStore = await loadLegacyPlayerDataStore(directory);
         if (legacyDataStore) {
           // 与 importLegacyStoreForScannedRoot 共用同一份表驱动迁移（审计文档 E-5）。
-          // 这里以前只迁 progress/ratings/comments 就把旧文件删了——收藏、标签、统计、
+          // 这里以前只迁 progress/comments 就把旧文件删了——收藏、标签、统计、
           // 观看记录、高分片段会直接丢。
           const legacyToGlobalId = new Map(media.videos.map((video) => [createLegacyVideoId(video.relativePath, video), video.id]));
           const merged = mergeLegacyPlayerDataStore({
@@ -5574,13 +5561,14 @@ export default function App() {
         const replacedVideos = videosRef.current.filter((video) => video.mediaRootId === nextMediaRootId);
         const replacedVideoIds = new Set(replacedVideos.map((video) => video.id));
         revokeReplacedMediaRootVideoUrls(replacedVideos, media.videos);
+        const mergedVideoCandidates = [...existingVideosOutsideRoot, ...mergeVideoRuntimeState(media.videos, replacedVideos)];
         const mergedVideos = getSortedVideos(
-          [...existingVideosOutsideRoot, ...mergeVideoRuntimeState(media.videos, replacedVideos)],
+          mergedVideoCandidates,
           playerPreferencesRef.current.playlistSortMode,
           playerPreferencesRef.current.isPlaylistSortReversed,
           {},
           new Map(),
-          nextDataStore.videoRatings,
+          buildVideoScoreStore(mergedVideoCandidates),
         );
 
         const existingSubtitlesOutsideRoot: SubtitleItem[] = [];
@@ -5634,7 +5622,7 @@ export default function App() {
             nextDataStore.preferences.isPlaylistSortReversed,
             {},
             new Map(),
-            nextDataStore.videoRatings,
+            buildVideoScoreStore(mergedVideos),
           );
           setCurrentVideoId((currentId) => currentId ?? resumeTarget?.video.id ?? firstVideo?.id ?? null);
         }
@@ -5727,7 +5715,7 @@ export default function App() {
       setPlaylistPage(1);
       setPlaylistFilter("all");
       navigateAppRoute({ kind: "home" }, { replace: true });
-      setCurrentVideoId(getFirstSortedVideo(media.videos, playlistSortMode, isPlaylistSortReversed, {}, new Map(), videoRatingsRef.current)?.id ?? null);
+      setCurrentVideoId(getFirstSortedVideo(media.videos, playlistSortMode, isPlaylistSortReversed, {}, new Map(), buildVideoScoreStore(media.videos))?.id ?? null);
       setMessage(
         media.videos.length
           ? `已加载 ${media.videos.length} 个视频，已过滤 ${media.filteredSmallVideos} 个小文件或特殊命名视频，${messageSuffix}`
@@ -7739,7 +7727,6 @@ export default function App() {
       general: Boolean(castController.enhancementCapabilities?.profiles.general.available),
     },
     setCastEnhancementMode: (mode) => { void castController.setEnhancementMode(mode); },
-    hasRatingEntry: true,
     hasSelectedPhotoAlbum: Boolean(selectedPhotoAlbum),
     hasAvailablePhotoAlbums: visiblePhotoAlbums.length > 0 && !isPhotoAlbumsLoading,
     isPhotoImmersive,
@@ -7776,7 +7763,7 @@ export default function App() {
     openPlayerView: openPlayerView,
     rotateVideoClockwise,
     openCurrentVideoTags: () => { if (currentVideo) openTagEditorFor(currentVideo); },
-    openCurrentVideoRating: () => { if (currentVideo) openVideoRatingDialog(currentVideo); },
+    openCurrentVideoComment: () => { if (currentVideo) openVideoCommentDialog(currentVideo); },
     revealCurrentVideoInFolder: () => { if (currentVideo) void revealVideoInFolder(currentVideo); },
     currentVideoHasLocalPath: Boolean(currentVideo?.mediaRootId && mediaRootLocalPathByRootId.has(currentVideo.mediaRootId)),
     copyCurrentVideoActorNames,
@@ -8195,7 +8182,7 @@ export default function App() {
                       onThumbnailError={markVideoThumbnailFailed}
                       rankingVideos={specialInsightRankingVideos}
                       videoComments={videoComments}
-                      videoRatings={videoRatings}
+                      videoScores={videoScores}
                     />
                   ) : null}
                 </div>
@@ -8210,7 +8197,7 @@ export default function App() {
                     actorCoverVersions={actorCoverVersions}
                     actorCoverPendingAction={actorCoverPendingAction}
                     videoComments={videoComments}
-                    videoRatings={videoRatings}
+                    videoScores={videoScores}
                     videoStats={videoStatsRef.current}
                     videoTags={effectiveVideoTags}
                     systemVideoTags={systemVideoTags}
@@ -8437,7 +8424,7 @@ export default function App() {
             isCompatibleMediaRepair={isCompatibleMediaRepair}
             currentVideoHighlights={currentVideoHighlights}
             currentVideoHistory={currentVideo ? progressStore[currentVideo.id]?.history : undefined}
-            currentVideoRating={currentVideoRating}
+            currentVideoScore={currentVideoScore}
             currentVideoSpecialStats={currentVideoSpecialStats}
             currentVideoSourceChoice={currentVideoSourceChoice}
             currentVideoTagsCount={currentVideoEffectiveTags.length}
@@ -8499,7 +8486,7 @@ export default function App() {
             onKeepControlsVisible={keepControlsVisible}
             onMarkHighEnergySegment={markCurrentHighEnergySegment}
             onOpenAiPanel={() => setIsAiPanelOpen(true)}
-            onOpenRatingDialog={() => currentVideo && openVideoRatingDialog(currentVideo)}
+            onOpenCommentDialog={() => currentVideo && openVideoCommentDialog(currentVideo)}
             onOpenTagDialog={() => {
               setTagEditorVideoId(null);
               setIsTagDialogOpen(true);
@@ -8602,7 +8589,7 @@ export default function App() {
           visiblePlaylistPage={visiblePlaylistPage}
           visibleVideoCount={playlistScopeVideos.length}
           videoComments={videoComments}
-          videoRatings={videoRatings}
+          videoScores={videoScores}
           videoTags={effectiveVideoTags}
           systemVideoTags={systemVideoTags}
           videoActorTags={videoActorTags}
@@ -8699,7 +8686,7 @@ export default function App() {
       onEditTags={openTagEditorFor}
       onMarkCompleted={setVideoCompleted}
       onOpenActor={openActorFromLibrary}
-      onRate={openVideoRatingDialog}
+      onEditComment={openVideoCommentDialog}
       onPlay={openLibraryVideo}
       onRename={requestRenameVideo}
       onResetProgress={resetVideoProgress}
@@ -8815,7 +8802,7 @@ export default function App() {
       onClose={closeExploreActionList}
       onOpenVideo={exploreActionListMode === "rewatch" ? rewatchVideoFromStart : openVideoFromHome}
       onThumbnailError={markVideoThumbnailFailed}
-      ratings={videoRatings}
+      ratings={videoScores}
     />
     <ActorCopyDialog
       isOpen={isActorCopyDialogOpen}
@@ -8891,7 +8878,7 @@ export default function App() {
       isOpen={Boolean(mediaRootRemoveCandidate)}
       titleId="remove-media-root-title"
       title="移除这个媒体库？"
-      description="只会把它从配置里移除，磁盘上的文件不会被删除；播放进度、评分和标签也保留，之后重新添加同一个目录仍能对上。"
+      description="只会把它从配置里移除，磁盘上的文件不会被删除；播放进度、标签和备注也保留，之后重新添加同一个目录仍能对上。"
       primaryText="移除媒体库"
       pendingText="移除中"
       isPending={isMediaRootRemovePending}
@@ -9032,23 +9019,20 @@ export default function App() {
         storageKindLabel: (kind) => cacheStorageKindLabels[kind],
       }}
     />
-    <RatingDialog
-      isOpen={isRatingDialogOpen}
-      isDirty={ratingIsDirty}
-      isSaving={ratingIsSaving}
-      videoName={ratingDialogVideoName}
-      ratingInput={ratingInput}
-      ratingCommentInput={ratingCommentInput}
-      ratingHoverValue={ratingHoverValue}
-      ratingMessage={ratingMessage}
-      onClose={closeRatingDialog}
-      onSave={saveRatingDialogValue}
-      onClear={clearRatingDialogValue}
-      onReset={resetRatingDialogValue}
-      onRatingInputChange={setRatingInput}
-      onRatingCommentInputChange={setRatingCommentInput}
-      onRatingHoverValueChange={setRatingHoverValue}
-      onRatingMessageChange={setRatingMessage}
+    <VideoCommentDialog
+      isOpen={isCommentDialogOpen}
+      isDirty={commentIsDirty}
+      isSaving={commentIsSaving}
+      videoName={commentDialogVideoName}
+      videoScore={commentDialogVideoScore}
+      commentInput={commentInput}
+      message={commentMessage}
+      onClose={closeCommentDialog}
+      onSave={saveVideoCommentValue}
+      onClear={clearVideoCommentValue}
+      onReset={resetVideoCommentValue}
+      onCommentInputChange={setCommentInput}
+      onMessageChange={setCommentMessage}
     />
     <TagDialog
       isOpen={isTagDialogOpen}

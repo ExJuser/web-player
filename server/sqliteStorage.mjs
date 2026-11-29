@@ -166,10 +166,10 @@ export const databaseCacheGroupDefinitions = [
   {
     id: "db-playback",
     label: "播放数据",
-    tables: ["video_progress", "video_favorites", "video_tags", "video_ratings", "video_comments", "video_stats", "watch_activity"],
+    tables: ["video_progress", "video_favorites", "video_tags", "video_comments", "video_stats", "watch_activity"],
     updatedAtColumn: "updated_at",
     clearable: false,
-    note: "播放进度、收藏、标签、评分、评价、观看统计：持久化数据，不清除。",
+    note: "播放进度、收藏、标签、评价、观看统计：持久化数据，不清除。",
   },
   {
     id: "db-player-settings",
@@ -391,13 +391,7 @@ export class LocalDataSqliteStore {
         PRIMARY KEY (library_id, video_id, actor_id)
       );
 
-      CREATE TABLE IF NOT EXISTS video_ratings (
-        library_id TEXT NOT NULL,
-        video_id TEXT NOT NULL,
-        rating REAL NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (library_id, video_id)
-      );
+
 
       CREATE TABLE IF NOT EXISTS video_comments (
         library_id TEXT NOT NULL,
@@ -687,7 +681,9 @@ export class LocalDataSqliteStore {
    * "本地缓存状态"里的分组行数虚高、也让人以为功能还在，所以启动时直接丢掉（有表才删）。
    */
   dropObsoleteFeatureTables() {
-    const obsoleteTables = ["video_version_group_members", "video_version_groups", "video_edit_segments", "danmaku_selections", "danmaku_preferences", "duplicate_detections", "recommendation_segments", "recommendation_feedback"];
+    // video_ratings 是"本机用户手打评分"功能留下的表：评分改为只读派生自 NFO 站点评分后，
+    // 这张表既不再读写也不再出现在缓存状态里，旧库启动时一并丢掉。
+    const obsoleteTables = ["video_version_group_members", "video_version_groups", "video_edit_segments", "danmaku_selections", "danmaku_preferences", "duplicate_detections", "recommendation_segments", "recommendation_feedback", "video_ratings"];
     const existing = obsoleteTables.filter((table) => this.hasTable(table));
     if (!existing.length) return;
     this.transaction(() => {
@@ -815,7 +811,6 @@ export class LocalDataSqliteStore {
     this.replaceActorProfilesField(libraryId, store.actorProfiles);
     this.replaceActorTagDefinitionsField(libraryId, store.actorTagDefinitions);
     this.replaceVideoActorOverridesField(libraryId, store.videoActorOverrides);
-    this.replaceVideoRatingsField(libraryId, store.videoRatings);
     this.replaceVideoCommentsField(libraryId, store.videoComments);
     this.replaceVideoStatsField(libraryId, store.videoStats);
     this.replaceWatchActivityField(libraryId, store.watchActivity);
@@ -924,15 +919,7 @@ export class LocalDataSqliteStore {
     }
   }
 
-  replaceVideoRatingsField(libraryId, videoRatings) {
-    const timestamp = now();
-    this.db.prepare("DELETE FROM video_ratings WHERE library_id = ?").run(libraryId);
-    const ratingInsert = this.db.prepare("INSERT INTO video_ratings (library_id, video_id, rating, updated_at) VALUES (?, ?, ?, ?)");
-    for (const [videoId, ratingValue] of Object.entries(asObject(videoRatings))) {
-      const rating = Number(ratingValue);
-      if (videoId && Number.isFinite(rating)) ratingInsert.run(libraryId, videoId, Math.min(10, Math.max(0, rating)), timestamp);
-    }
-  }
+
 
   replaceVideoCommentsField(libraryId, videoComments) {
     const timestamp = now();
@@ -1061,7 +1048,6 @@ export class LocalDataSqliteStore {
           OR EXISTS(SELECT 1 FROM actors WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM video_actor_overrides WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM video_progress WHERE library_id = ?1)
-          OR EXISTS(SELECT 1 FROM video_ratings WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM watch_activity WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM video_highlights WHERE library_id = ?1)
           OR EXISTS(SELECT 1 FROM player_preferences WHERE library_id = ?1)
@@ -1142,12 +1128,7 @@ export class LocalDataSqliteStore {
       }
     }
 
-    const videoRatings = {};
-    if (wantsStartup) {
-      for (const row of allRows(this.db.prepare("SELECT video_id, rating FROM video_ratings WHERE library_id = ?"), libraryId)) {
-        videoRatings[row.video_id] = row.rating;
-      }
-    }
+
 
     const videoComments = {};
     if (wantsStartup) {
@@ -1221,7 +1202,6 @@ export class LocalDataSqliteStore {
       ...(wantsStartup ? {
         items: progress,
         favorites,
-        videoRatings,
         videoComments,
         videoTags,
         actorProfiles,
@@ -1276,10 +1256,7 @@ export class LocalDataSqliteStore {
         this.replaceVideoActorOverridesField(libraryId, normalizedPatch.videoActorOverrides);
         delete normalizedPatch.videoActorOverrides;
       }
-      if (Object.hasOwn(normalizedPatch, "videoRatings")) {
-        this.replaceVideoRatingsField(libraryId, normalizedPatch.videoRatings);
-        delete normalizedPatch.videoRatings;
-      }
+
       if (Object.hasOwn(normalizedPatch, "videoComments")) {
         this.replaceVideoCommentsField(libraryId, normalizedPatch.videoComments);
         delete normalizedPatch.videoComments;
@@ -1369,18 +1346,7 @@ export class LocalDataSqliteStore {
     return this.transaction(() => this.replaceVideoTagsField(libraryId, videoTags));
   }
 
-  setVideoRating(libraryId, videoId, rating) {
-    return this.transaction(() => {
-      const numericRating = Number(rating);
-      if (!Number.isFinite(numericRating)) {
-        this.db.prepare("DELETE FROM video_ratings WHERE library_id = ? AND video_id = ?").run(libraryId, videoId);
-        return;
-      }
-      this.db
-        .prepare("INSERT INTO video_ratings (library_id, video_id, rating, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(library_id, video_id) DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at")
-        .run(libraryId, videoId, Math.min(10, Math.max(0, numericRating)), now());
-    });
-  }
+
 
   setVideoComment(libraryId, videoId, comment) {
     return this.transaction(() => {
@@ -2091,7 +2057,7 @@ export class LocalDataSqliteStore {
         files: stats.length,
         updatedAt: stats.reduce((latest, entryStat) => Math.max(latest, entryStat.mtimeMs), 0) || null,
         clearable: false,
-        note: "全部持久化数据所在的 sqlite 文件（含 -wal/-shm）：包含播放进度、标签、评分等，不从这里清除；体积偏大时可重装应用触发 WAL 回收。",
+        note: "全部持久化数据所在的 sqlite 文件（含 -wal/-shm）：包含播放进度、标签、备注等，不从这里清除；体积偏大时可重装应用触发 WAL 回收。",
       };
     } catch {
       return null;

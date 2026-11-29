@@ -8,6 +8,7 @@ import type { PlaybackProgress, PlaylistSortMode, VideoItem, VideoStatsStore } f
 import { createVideoStatsKey, formatNfoReleaseDate } from "./playerUiState";
 import { retryThumbnail } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
+import { formatVideoScore } from "./videoScore";
 
 type PlaylistItemCardProps = {
   progress?: PlaybackProgress;
@@ -281,7 +282,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
             </div>
             {typeof rating === "number" || ratingComment?.trim() ? (
               <div className="episode-detail-block">
-                <span className="episode-detail-label">评分与评价</span>
+                <span className="episode-detail-label">评分与备注</span>
                 <RatingChip rating={rating} comment={ratingComment} />
               </div>
             ) : null}
@@ -306,7 +307,7 @@ function getPlaylistSortMeta(video: VideoItem, stats: VideoStatsStore[string] | 
   if (mode === "name") return `文件名 ${video.name}`;
   if (mode === "actor") return `演员 ${actorTags?.length ? actorTags.join("、") : "未知"}`;
   // 未评分也要有明确占位：否则按评分排序时用户看不出这些影片为什么排在后面。
-  if (mode === "rating") return typeof rating === "number" ? `评分 ${rating} / 10` : "评分 未评分";
+  if (mode === "rating") return typeof rating === "number" ? `评分 ${formatVideoScore(rating)} / 10` : "评分 未评分";
   if (mode === "modified") return `修改时间 ${formatModifiedTime(video.lastModified)}`;
   if (mode === "releaseDate") return `发行日期 ${formatNfoReleaseDate(video.nfoMetadata?.releaseDate) || "未知"}`;
   if (mode === "playedDuration") return `播放时长 ${formatTime(stats?.totalPlayedSeconds ?? 0)}`;

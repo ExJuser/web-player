@@ -199,6 +199,15 @@ export function parseVideoNfoBytes(input, fileName = "") {
   const metadataBody = removeActorBlocks(movieBody);
   const tags = readElementTexts(metadataBody, "tag", maxNfoTags);
   const genres = readElementTexts(metadataBody, "genre", maxNfoGenres);
+  // Amane 刮削会把站点评分写进 NFO：`<rating>4.42</rating>`（javdb 0–5 制）与
+  // `<criticrating>44</criticrating>`（同一分数的 0–50 写法）。这里只保存原值，
+  // 统一换算到 0–10 的口径在 `src/videoScore.ts`，避免两处各写一套。
+  const rating = readElementTexts(metadataBody, "rating", 1)
+    .map(parseNfoRatingValue)
+    .find((value) => value !== undefined);
+  const criticRating = readElementTexts(metadataBody, "criticrating", 1)
+    .map(parseNfoRatingValue)
+    .find((value) => value !== undefined);
   const dateFields = [
     ["releasedate", "releasedate"],
     ["release", "release"],
@@ -220,8 +229,19 @@ export function parseVideoNfoBytes(input, fileName = "") {
       tags,
       genres,
       ...(releaseDate ? { releaseDate } : {}),
+      ...(rating !== undefined ? { rating } : {}),
+      ...(criticRating !== undefined ? { criticRating } : {}),
     },
   };
+}
+
+/** NFO 评分的原值：接受 `4.42` / `44` 这类写法，非数字和负数按缺失处理。 */
+function parseNfoRatingValue(value) {
+  const raw = String(value ?? "").trim().replace(",", ".");
+  if (!raw) return undefined;
+  const numeric = Number(raw);
+  if (!Number.isFinite(numeric) || numeric < 0) return undefined;
+  return numeric;
 }
 
 function normalizeFileStem(fileName) {

@@ -101,6 +101,8 @@ test("creates deterministic library metadata from a directory and media scan", (
 test("detects whether a player data store contains user data", () => {
   const emptyStore = playerStorage.createDefaultPlayerDataStore();
   assert.equal(libraryUtils.hasStoredData(emptyStore), false);
+  // 评分是只读的刮削派生数据，旧数据里残留的评分字段不算"有用户数据"。
+  assert.equal(libraryUtils.hasStoredData({ ...emptyStore, videoRatings: { "video-1": 8 } }), false);
 
   assert.equal(libraryUtils.hasStoredData({ ...emptyStore, favorites: ["video-1"] }), true);
   assert.equal(
@@ -138,9 +140,6 @@ test("migrates video data when the same file moves to another media root", () =>
       [oldId]: { currentTime: 120, duration: 1500, completed: false, updatedAt: 1700000001000 },
     },
     favorites: [oldId],
-    videoRatings: {
-      [oldId]: 8,
-    },
     videoTags: {
       [oldId]: ["剧情", "AI字幕"],
     },
@@ -168,7 +167,8 @@ test("migrates video data when the same file moves to another media root", () =>
   ]);
 
   assert.equal(migrated.progress[newId], store.progress[oldId]);
-  assert.equal(migrated.videoRatings[newId], 8);
+  // 评分不随影片 id 迁移：它是从 NFO 派生的，换 id 后由 videoScore 重新算。
+  assert.equal(Object.hasOwn(migrated, "videoRatings"), false);
   assert.equal(migrated.videoTags[newId], store.videoTags[oldId]);
   assert.deepEqual(migrated.watchActivity[`2026-06-29::${newId}`], {
     ...store.watchActivity[`2026-06-29::${oldId}`],

@@ -12,7 +12,7 @@ export type HomeVideoCardContext = {
   effectiveVideoTags: Readonly<Record<string, string[]>>;
   videoActorTags: Readonly<Record<string, string[]>>;
   systemVideoTags: Readonly<Record<string, string[]>>;
-  videoRatings: Readonly<Record<string, number | undefined>>;
+  videoScores: Readonly<Record<string, number | undefined>>;
   videoComments: Readonly<Record<string, string | undefined>>;
 };
 
@@ -31,7 +31,7 @@ export function createHomeVideoCard(video: VideoItem, context: HomeVideoCardCont
     tags: context.effectiveVideoTags[video.id] ?? [],
     actorTags: context.videoActorTags[video.id] ?? [],
     systemTags: context.systemVideoTags[video.id] ?? [],
-    rating: context.videoRatings[video.id],
+    rating: context.videoScores[video.id],
     ratingComment: context.videoComments[video.id],
   };
 }

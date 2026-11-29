@@ -23,7 +23,7 @@ const createContext = (overrides = {}) => ({
   effectiveVideoTags: {},
   videoActorTags: {},
   systemVideoTags: {},
-  videoRatings: {},
+  videoScores: {},
   videoComments: {},
   ...overrides,
 });
@@ -69,19 +69,20 @@ test("resolves media root label and falls back for unknown roots", () => {
   assert.ok(fallback.mediaRootLabel.length > 0);
 });
 
-test("wires tags, actor tags, system tags, rating and comment with empty defaults", () => {
+test("wires tags, actor tags, system tags, site score and comment with empty defaults", () => {
   const video = createVideo({ id: "v1" });
   const card = createHomeVideoCard(video, createContext({
     effectiveVideoTags: { v1: ["动作"] },
     videoActorTags: { v1: ["演员甲"] },
     systemVideoTags: { v1: ["中文字幕"] },
-    videoRatings: { v1: 4 },
+    // 评分只读派生自 NFO 刮削结果，值语义是 10 分制
+    videoScores: { v1: 8.8 },
     videoComments: { v1: "不错" },
   }));
   assert.deepEqual(card.tags, ["动作"]);
   assert.deepEqual(card.actorTags, ["演员甲"]);
   assert.deepEqual(card.systemTags, ["中文字幕"]);
-  assert.equal(card.rating, 4);
+  assert.equal(card.rating, 8.8);
   assert.equal(card.ratingComment, "不错");
 
   const empty = createHomeVideoCard(createVideo({ id: "v2" }), createContext());

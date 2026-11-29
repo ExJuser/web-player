@@ -25,7 +25,6 @@ import type {
   VideoHighlightSegment,
   VideoHighlightStore,
   VideoCommentStore,
-  VideoRatingStore,
   VideoStatsStore,
   VideoTagStore,
   WatchActivityItem,
@@ -78,7 +77,9 @@ const LEGACY_THUMBNAIL_STORE_NAME = "thumbnails";
 // 6：服务端目录级扫描计数改为「本目录」口径（此前把子目录算进父目录，filteredSmallVideos 虚高数倍）。
 // 旧缓存里的数字是错的，必须作废，否则首页继续展示膨胀值。
 // 7：SUBTITLE_EXTENSIONS 纳入 .ass/.ssa；旧缓存里没有这类字幕，不 bump 会继续按旧清单展示。
-export const mediaRootScanCacheVersion = 7;
+// 8：NFO 解析新增 `<rating>` / `<criticrating>`（影片评分改读 Amane 刮削的站点评分）；
+//    旧缓存里的 nfoMetadata 没这两个字段，不 bump 会一直显示"暂无评分"。
+export const mediaRootScanCacheVersion = 8;
 
 export function createProgress(currentTime: number, duration: number, completed = false): PlaybackProgress | null {
   if (!Number.isFinite(currentTime) || !Number.isFinite(duration)) return null;
@@ -216,18 +217,6 @@ export function parseVideoActorOverrides(source: unknown): VideoActorOverrideSto
     };
   }
   return overrides;
-}
-
-export function parseVideoRatings(source: unknown): VideoRatingStore {
-  if (!source || typeof source !== "object" || Array.isArray(source)) return {};
-
-  const store: VideoRatingStore = {};
-  for (const [videoId, value] of Object.entries(source)) {
-    const rating = typeof value === "number" ? value : Number(value);
-    if (!videoId || !Number.isFinite(rating)) continue;
-    store[videoId] = Math.min(10, Math.max(0, rating));
-  }
-  return store;
 }
 
 export function parseVideoComments(source: unknown): VideoCommentStore {
@@ -549,7 +538,6 @@ export function parsePlayerDataStore(raw: string): PlayerDataStore {
     actorProfiles?: unknown;
     actorTagDefinitions?: unknown;
     videoActorOverrides?: unknown;
-    videoRatings?: unknown;
     videoComments?: unknown;
     videoStats?: unknown;
     watchActivity?: unknown;
@@ -567,7 +555,6 @@ export function parsePlayerDataStore(raw: string): PlayerDataStore {
     version: typeof parsed?.version === "number" ? parsed.version : undefined,
     progress: parseProgressItems(progressSource),
     favorites,
-    videoRatings: parseVideoRatings(parsed?.videoRatings),
     videoComments: parseVideoComments(parsed?.videoComments),
     videoTags: parseVideoTags(parsed?.videoTags),
     actorProfiles: parseActorProfiles(parsed?.actorProfiles),
@@ -591,7 +578,6 @@ export function createDefaultPlayerDataStore(metadata?: PlayerDataStore["metadat
     version: playerDataStoreVersion,
     progress: {},
     favorites: [],
-    videoRatings: {},
     videoComments: {},
     videoTags: {},
     actorProfiles: {},
@@ -697,13 +683,31 @@ export function parseVideoNfoMetadata(source: unknown): VideoItem["nfoMetadata"]
     releaseDate = normalized;
   }
 
+  let rating: number | undefined;
+  if (metadata.rating !== undefined) {
+    rating = parseNfoRatingValue(metadata.rating);
+    if (rating === undefined) return null;
+  }
+  let criticRating: number | undefined;
+  if (metadata.criticRating !== undefined) {
+    criticRating = parseNfoRatingValue(metadata.criticRating);
+    if (criticRating === undefined) return null;
+  }
+
   return {
     fileName: metadata.fileName,
     status: metadata.status,
     tags,
     genres,
     ...(releaseDate ? { releaseDate } : {}),
+    ...(rating !== undefined ? { rating } : {}),
+    ...(criticRating !== undefined ? { criticRating } : {}),
   };
+}
+
+/** NFO 评分原值：只接受有限非负数，换算 0–10 的口径在 `src/videoScore.ts`。 */
+function parseNfoRatingValue(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 function parseVideoActorHints(source: unknown): VideoItem["actorHints"] | null {
@@ -901,7 +905,6 @@ export async function loadGlobalPlayerStartupData(metadata?: PlayerGlobalMetadat
     version: store.version,
     progress: store.progress,
     favorites: store.favorites,
-    videoRatings: store.videoRatings,
     videoComments: store.videoComments,
     videoTags: store.videoTags,
     actorProfiles: store.actorProfiles,
@@ -978,7 +981,6 @@ function createPersistedPlayerDataPayload(store: PlayerDataStore) {
     version: playerDataStoreVersion,
     items: store.progress,
     favorites: store.favorites,
-    videoRatings: parseVideoRatings(store.videoRatings),
     videoComments: parseVideoComments(store.videoComments),
     videoTags: parseVideoTags(store.videoTags),
     actorProfiles: parseActorProfiles(store.actorProfiles),
@@ -1299,18 +1301,6 @@ export async function savePlayerFavorite(videoId: string, isFavorite: boolean) {
   const response = await fetch(createApiUrl(`favorites/${encodeURIComponent(videoId)}`), {
     method: isFavorite ? "PUT" : "DELETE",
     headers: { Accept: "application/json" },
-  });
-  if (!response.ok) throw new Error(await readApiError(response));
-}
-
-export async function savePlayerVideoRating(videoId: string, rating: number | null) {
-  const response = await fetch(createApiUrl(`ratings/${encodeURIComponent(videoId)}`), {
-    method: rating === null ? "DELETE" : "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    ...(rating === null ? {} : { body: JSON.stringify({ rating }) }),
   });
   if (!response.ok) throw new Error(await readApiError(response));
 }
