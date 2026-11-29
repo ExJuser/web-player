@@ -45,6 +45,21 @@ test("round trips resource ids containing paths, separators, spaces, and Chinese
   });
 });
 
+test("round trips the library director filter through the url", () => {
+  assert.equal(
+    routes.serializeAppRoute({ kind: "library", directorKey: "肉尊" }),
+    "#/library?director=%E8%82%89%E5%B0%8A",
+  );
+  assert.deepEqual(routes.parseAppRoute("#/library?director=moodyz"), { kind: "library", directorKey: "moodyz" });
+  assert.deepEqual(
+    routes.parseAppRoute(routes.serializeAppRoute({ kind: "library", directorKey: "肉尊" })),
+    { kind: "library", directorKey: "肉尊" },
+  );
+  // 不带参数时仍是干净地址，避免每个片库链接都挂一个空的 ?director=
+  assert.equal(routes.serializeAppRoute({ kind: "library", directorKey: "  " }), "#/library");
+  assert.deepEqual(routes.parseAppRoute("#/library?director="), { kind: "library" });
+});
+
 test("falls back safely for unknown routes and missing required ids", () => {
   assert.deepEqual(routes.parseAppRoute(""), { kind: "home" });
   assert.deepEqual(routes.parseAppRoute("#/unknown"), { kind: "home" });

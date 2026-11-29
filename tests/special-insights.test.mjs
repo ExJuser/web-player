@@ -136,8 +136,7 @@ test("backfills existing playback stats when a video receives a tag later", () =
   assert.equal(afterTagging.tagsByEmissionCount[0].emissionCount, 8);
 });
 
-test("keeps ten default special insight entries", () => {
-  const videos = Array.from({ length: 12 }, (_, index) =>
+test("keeps ten default special insight entries", () => {  const videos = Array.from({ length: 12 }, (_, index) =>
     createVideo({
       id: `root-a|actor/${index + 1}.mp4|100|${index + 1}`,
       name: `${index + 1}.mp4`,
@@ -166,4 +165,48 @@ test("keeps ten default special insight entries", () => {
   assert.equal(insights.videosByEmissionCount.length, 10);
   assert.equal(insights.videosByRecentActivity.length, 10);
   assert.equal(insights.tagsByVideoCount.length, 10);
+});
+
+test("aggregates directors by normalized key with the same four metrics as actors", () => {
+  const first = createVideo({ id: "root-a|d1.mp4|100|1", name: "d1.mp4", relativePath: "d1.mp4", lastModified: 1 });
+  const second = createVideo({ id: "root-a|d2.mp4|100|2", name: "d2.mp4", relativePath: "d2.mp4", lastModified: 2 });
+  const third = createVideo({ id: "root-a|d3.mp4|100|3", name: "d3.mp4", relativePath: "d3.mp4", lastModified: 3 });
+  const videoStats = {
+    ...statsFor(first, { totalPlayedSeconds: 120, playCount: 2, emissionCount: 1, updatedAt: 500 }),
+    ...statsFor(second, { totalPlayedSeconds: 60, playCount: 1, emissionCount: 0, updatedAt: 600 }),
+  };
+
+  const insights = specialInsights.buildSpecialModeInsights(
+    [first, second, third],
+    videoStats,
+    {},
+    {},
+    {
+      directorsByVideoId: {
+        [first.id]: ["肉尊(にくそん)"],
+        [second.id]: ["肉尊", "キョウセイ"],
+        [third.id]: [],
+      },
+    },
+  );
+
+  assert.deepEqual(
+    insights.directorInsights.map((director) => [director.key, director.videoCount]).sort(),
+    [["キョウセイ", 1], ["肉尊", 2]].sort(),
+  );
+  const murasou = insights.directorInsights.find((director) => director.key === "肉尊");
+  assert.ok(murasou);
+  // 展示名取出现次数最多的写法，与演员页 chip 同一口径。
+  assert.equal(murasou.name, "肉尊");
+  assert.equal(murasou.totalPlayedSeconds, 180);
+  assert.equal(murasou.playCount, 3);
+  assert.equal(murasou.emissionCount, 1);
+  assert.equal(murasou.lastActiveAt, 600);
+  assert.deepEqual(murasou.videoIds, [first.id, second.id]);
+});
+
+test("returns an empty director list when no directors are known", () => {
+  const video = createVideo({ id: "root-a|none.mp4|100|1", name: "none.mp4", relativePath: "none.mp4" });
+  const insights = specialInsights.buildSpecialModeInsights([video], {}, {}, {});
+  assert.deepEqual(insights.directorInsights, []);
 });

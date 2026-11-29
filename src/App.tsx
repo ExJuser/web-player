@@ -270,7 +270,7 @@ import {
 } from "./playerMediaUtils";
 import { preserveUnreadableRootItems } from "./mediaLibraryMerge";
 import { buildVideoScoreStore } from "./videoScore";
-import { buildVideoDirectorStore, buildVideoStudioStore } from "./videoStudioDirector";
+import { buildVideoDirectorStore, buildVideoStudioStore, resolveDirectorName } from "./videoStudioDirector";
 import {
   collectPhotoAlbumsFromDirectory,
   createCachedPhotoAlbumLibraryScan,
@@ -2406,6 +2406,19 @@ export default function App() {
   );
   // 片库页的筛选 / 搜索 / 排序 / 分页状态。只在片库可见时做全库计算；
   // 离开页面的筛选条件保留，回来不用重新选。
+  // URL 里的 `?director=<key>` 只当"进入片库时的初始导演筛选"用：刷新、分享都能复现，
+  // 展示名回 NFO 反查，界面上不出现两份同一个导演的名字。
+  // 数组身份必须稳定：跟着 `videoDirectors` 每次新建数组会让控制器的 seed effect 反复套用 URL 里的导演，
+  // 用户手动改掉的筛选会被重新盖回去。
+  const libraryDirectorKey = appRoute.kind === "library" ? appRoute.directorKey?.trim() ?? "" : "";
+  const libraryDirectorLabel = useMemo(
+    () => (libraryDirectorKey ? resolveDirectorName(videoDirectors, libraryDirectorKey) ?? libraryDirectorKey : ""),
+    [libraryDirectorKey, videoDirectors],
+  );
+  const libraryInitialDirectors = useMemo(
+    () => (libraryDirectorKey ? [{ key: libraryDirectorKey, label: libraryDirectorLabel }] : undefined),
+    [libraryDirectorKey, libraryDirectorLabel],
+  );
   const libraryBrowse = useLibraryBrowseController({
     isActive: isLibraryViewVisible,
     videos: libraryVideos,
@@ -2420,7 +2433,24 @@ export default function App() {
     videoStatsRevision,
     primaryActorNameByVideoId,
     searchRecords: playlistSearchRecords,
+    initialDirectors: libraryInitialDirectors,
   });
+  // URL 里的 `?director=` 只在"刚进入片库"这一刻有意义：用户一旦把它从筛选里摘掉，
+  // 就 replace 掉参数，否则刷新会跳回一个已经被放弃的筛选。
+  // 首次渲染时 seed effect 还没套上筛选，不能无条件清参数，所以用 ref 记住"这个 key 已经套用过"。
+  const appliedLibraryDirectorRef = useRef("");
+  useEffect(() => {
+    if (!libraryDirectorKey) {
+      appliedLibraryDirectorRef.current = "";
+      return;
+    }
+    if (libraryBrowse.filters.directors.some((director) => director.key === libraryDirectorKey)) {
+      appliedLibraryDirectorRef.current = libraryDirectorKey;
+      return;
+    }
+    if (appliedLibraryDirectorRef.current !== libraryDirectorKey) return;
+    navigateAppRoute({ kind: "library" }, { replace: true });
+  }, [libraryBrowse.filters.directors, libraryDirectorKey, navigateAppRoute]);
   const libraryUnreadableRoots = useMemo(
     () => unreadableRootLabels(libraryMediaRootStatuses),
     [libraryMediaRootStatuses],
@@ -2504,7 +2534,9 @@ export default function App() {
   const specialModeInsights = useMemo(
     () => {
       if (shouldLoadSpecialInsights) {
-        return buildSpecialModeInsights(libraryVideos, videoStatsRef.current, effectiveVideoTags, progressStore);
+        return buildSpecialModeInsights(libraryVideos, videoStatsRef.current, effectiveVideoTags, progressStore, {
+          directorsByVideoId: videoDirectors,
+        });
       }
       return {
         summary: {
@@ -2523,9 +2555,10 @@ export default function App() {
         tagsByVideoCount: [],
         tagsByPlayedDuration: [],
         tagsByEmissionCount: [],
+        directorInsights: [],
       };
     },
-    [effectiveVideoTags, libraryVideos, progressStore, shouldLoadSpecialInsights, videoStatsRevision],
+    [effectiveVideoTags, libraryVideos, progressStore, shouldLoadSpecialInsights, videoDirectors, videoStatsRevision],
   );
   useEffect(() => {
     const nextProfiles = reconcileActorProfiles({
@@ -4681,6 +4714,15 @@ export default function App() {
   const showExploreContinueList = useCallback(() => setExploreActionListMode("continue"), []);
   const showExploreRewatchList = useCallback(() => setExploreActionListMode("rewatch"), []);
   const closeExploreActionList = useCallback(() => setExploreActionListMode(null), []);
+
+  /**
+   * 「在片库中只看这位导演的作品」：导演没有独立档案页，出口就是片库的导演筛选。
+   * key 写进 URL 让刷新/分享可复现，展示名由片库侧回 NFO 反查。
+   */
+  const openDirectorInLibrary = useCallback((director: { key: string; name: string }) => {
+    if (!director.key.trim()) return;
+    navigateAppRoute({ kind: "library", directorKey: director.key });
+  }, [navigateAppRoute]);
 
   const openTagPlaylist = useCallback((selection: TagExplorerSelection, startVideoId?: string) => {
     const matchingVideos = playlistVideos.filter(
@@ -8084,6 +8126,7 @@ export default function App() {
                       onOpenTagPlaylist={openTagPlaylist}
                       onOpenVideo={openVideoFromHome}
                       onSelectActor={selectActorRoute}
+                      onOpenDirector={openDirectorInLibrary}
                       onTabChange={setSpecialInsightTab}
                       onThumbnailError={markVideoThumbnailFailed}
                       rankingVideos={specialInsightRankingVideos}
@@ -8097,6 +8140,7 @@ export default function App() {
                   <ActorDashboardSection
                     actors={actorInsights.actors}
                     collaborationByActor={actorInsights.collaborationByActor}
+                    directorsByVideoId={videoDirectors}
                     unresolvedVideos={actorInsights.unresolvedVideos}
                     selectedActorId={selectedActorId}
                     libraryId={libraryId}
@@ -8111,6 +8155,7 @@ export default function App() {
                     formatDuration={formatCumulativeDuration}
                     formatRelativeTime={formatRelativeTime}
                     onSelectActor={selectActorFromActorView}
+                    onOpenDirectorInLibrary={openDirectorInLibrary}
                     onOpenVideo={openVideoFromHome}
                     onEditVideoActors={(video) => setActorEditVideoId(video.id)}
                     onScrapeVideoMetadata={openMetadataScrapeDialog}

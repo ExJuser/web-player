@@ -1,6 +1,7 @@
 import { resolveActorGender, type ActorGender } from "../shared/actorProfileMetadata.mjs";
 import type { ActorInsight } from "./actorUtils";
 import type { ActorProfile } from "./playerTypes";
+import { normalizeDirectorKey } from "./videoStudioDirector";
 
 /**
  * 演员合作索引：`actorId -> (coActorId -> 共同影片数)`。
@@ -140,4 +141,102 @@ function compareCollaboratorsByCount(left: ActorCollaborator, right: ActorCollab
 
 function compareCollaboratorNames(left: ActorCollaborator, right: ActorCollaborator) {
   return left.actor.name.localeCompare(right.actor.name, undefined, { numeric: true, sensitivity: "base" });
+}
+
+/** 一位合作导演：没有档案实体，所以只有归一化身份、展示名与共同影片。 */
+export type ActorDirectorCollaborator = {
+  key: string;
+  name: string;
+  sharedVideoIds: string[];
+  sharedUnwatchedCount: number;
+  lastSharedModified: number;
+};
+
+export type ActorDirectorCollaborationSummary = {
+  directors: ActorDirectorCollaborator[];
+  totalCount: number;
+  /** 至少有一位导演的影片数（没刮到 `<director>` 的影片不计入）。 */
+  sharedVideoCount: number;
+};
+
+/**
+ * 把一位演员合作过的导演整理成 chip 条可用的名单。
+ *
+ * 不像演员合作那样建全局索引：导演没有 `ActorInsight`（没有档案、封面、性别），
+ * 能求交集的只有这位演员自己的影片，因此直接遍历 `actor.videos` 与
+ * `directorsByVideoId` 即可，比多维护一份两两索引更省也更容易与出演目录对齐。
+ *
+ * 展示名取出现次数最多的原值：NFO 里 `肉尊(にくそん)` 与 `肉尊` 归一到同一 key，
+ * 但 chip 上只该出现一个名字。
+ */
+export function summarizeActorDirectorCollaborations({
+  actor,
+  directorsByVideoId,
+}: {
+  actor: ActorInsight;
+  directorsByVideoId: Readonly<Record<string, string[] | undefined>>;
+}): ActorDirectorCollaborationSummary | null {
+  const byKey = new Map<string, {
+    nameCounts: Map<string, number>;
+    sharedVideoIds: string[];
+    sharedUnwatchedCount: number;
+    lastSharedModified: number;
+  }>();
+
+  actor.videos.forEach((entry) => {
+    const seenKeys = new Set<string>();
+    (directorsByVideoId[entry.video.id] ?? []).forEach((name) => {
+      const key = normalizeDirectorKey(name);
+      // 同一部片里重复写同一个导演不算两次合作。
+      if (!key || seenKeys.has(key)) return;
+      seenKeys.add(key);
+      const bucket = byKey.get(key) ?? {
+        nameCounts: new Map<string, number>(),
+        sharedVideoIds: [],
+        sharedUnwatchedCount: 0,
+        lastSharedModified: 0,
+      };
+      bucket.nameCounts.set(name, (bucket.nameCounts.get(name) ?? 0) + 1);
+      bucket.sharedVideoIds.push(entry.video.id);
+      if (entry.watched === "unwatched") bucket.sharedUnwatchedCount += 1;
+      bucket.lastSharedModified = Math.max(bucket.lastSharedModified, entry.video.lastModified);
+      byKey.set(key, bucket);
+    });
+  });
+
+  if (!byKey.size) return null;
+
+  const directors: ActorDirectorCollaborator[] = Array.from(byKey, ([key, bucket]) => ({
+    key,
+    name: pickMostFrequentName(bucket.nameCounts),
+    sharedVideoIds: bucket.sharedVideoIds,
+    sharedUnwatchedCount: bucket.sharedUnwatchedCount,
+    lastSharedModified: bucket.lastSharedModified,
+  }));
+  directors.sort(compareDirectorCollaborators);
+
+  return {
+    directors,
+    totalCount: directors.length,
+    sharedVideoCount: new Set(directors.flatMap((director) => director.sharedVideoIds)).size,
+  };
+}
+
+function pickMostFrequentName(nameCounts: Map<string, number>) {
+  let best = "";
+  let bestCount = -1;
+  nameCounts.forEach((count, name) => {
+    // 次数相同取更短的名字：`肉尊` 比 `肉尊(にくそん)` 更适合放在 chip 上。
+    if (count > bestCount || (count === bestCount && name.length < best.length)) {
+      best = name;
+      bestCount = count;
+    }
+  });
+  return best;
+}
+
+function compareDirectorCollaborators(left: ActorDirectorCollaborator, right: ActorDirectorCollaborator) {
+  return right.sharedVideoIds.length - left.sharedVideoIds.length
+    || right.lastSharedModified - left.lastSharedModified
+    || left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" });
 }

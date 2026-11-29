@@ -19762,6 +19762,92 @@ button {
   color: inherit;
 }
 
+/* 合作导演：导演没有演员档案那样的实体（没有封面、性别、档案页），所以不做卡片网格，
+   只做一条紧凑 chip：点名字把当前出演目录收窄到"和这位导演同片"，点右侧箭头去片库
+   按这位导演筛选（写进 URL，可刷新可分享）。 */
+.actor-director-collaboration-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.actor-director-chip {
+  display: inline-flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 14%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--archive-paper) 3%, transparent);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.actor-director-chip:hover,
+.actor-director-chip:focus-within {
+  border-color: var(--archive-cyan);
+}
+
+.actor-director-chip.is-active {
+  border-color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-amber) 10%, transparent);
+}
+
+.actor-director-chip-main,
+.actor-director-chip-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  color: color-mix(in srgb, var(--archive-paper) 64%, transparent);
+  font-family: var(--font-data);
+  font-size: 12px;
+  background: transparent;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.actor-director-chip-main {
+  min-height: 28px;
+  padding: 0 8px 0 10px;
+}
+
+.actor-director-chip-name {
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actor-director-chip-main small {
+  color: color-mix(in srgb, var(--archive-paper) 42%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.actor-director-chip-link {
+  min-width: 28px;
+  justify-content: center;
+  border-left: 1px solid color-mix(in srgb, var(--archive-paper) 12%, transparent);
+}
+
+.actor-director-chip:hover .actor-director-chip-main,
+.actor-director-chip:hover .actor-director-chip-link,
+.actor-director-chip:focus-within .actor-director-chip-main,
+.actor-director-chip:focus-within .actor-director-chip-link {
+  color: var(--archive-paper);
+}
+
+.actor-director-chip.is-active .actor-director-chip-main,
+.actor-director-chip.is-active .actor-director-chip-main small,
+.actor-director-chip.is-active:hover .actor-director-chip-main,
+.actor-director-chip.is-active:focus-within .actor-director-chip-main {
+  color: var(--archive-amber);
+}
+
+.actor-director-chip-main:focus-visible,
+.actor-director-chip-link:focus-visible {
+  outline: 1px solid var(--archive-cyan);
+  outline-offset: -1px;
+}
+
 .actor-collaborator-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

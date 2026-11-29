@@ -78,3 +78,35 @@ export function formatDirectorNames(directors: readonly string[] | undefined): s
   if (!directors?.length) return null;
   return directors.join("、");
 }
+
+/**
+ * 反查键值：`#/library?director=<key>` 里只带归一化 key，界面上的名字要回到 NFO 原值里找。
+ *
+ * 同一个 key 可能对应多种写法（`肉尊` / `肉尊(にくそん)`），取出现次数最多的那个，
+ * 次数相同取更短的名字——与 `summarizeActorDirectorCollaborations` 的口径一致。
+ */
+export function resolveDirectorName(
+  directorsByVideoId: Readonly<Record<string, readonly string[] | undefined>>,
+  directorKey: string,
+): string | null {
+  const key = directorKey.trim();
+  if (!key) return null;
+  const nameCounts = new Map<string, number>();
+  Object.values(directorsByVideoId).forEach((names) => {
+    (names ?? []).forEach((name) => {
+      if (normalizeDirectorKey(name) !== key) return;
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      nameCounts.set(trimmed, (nameCounts.get(trimmed) ?? 0) + 1);
+    });
+  });
+  let best: string | null = null;
+  let bestCount = 0;
+  nameCounts.forEach((count, name) => {
+    if (count > bestCount || (count === bestCount && best !== null && name.length < best.length)) {
+      best = name;
+      bestCount = count;
+    }
+  });
+  return best;
+}

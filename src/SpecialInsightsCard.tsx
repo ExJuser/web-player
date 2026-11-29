@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowUpRight, BarChart3, Clock3, Rocket, Tags } from "lucide-react";
+import { ArrowUpRight, BarChart3, Clapperboard, Clock3, Rocket, Tags } from "lucide-react";
 
 import { HomeCardThumbnail } from "./HomeVideoCards";
 import { RatingChip, TagChips } from "./MetadataChips";
@@ -7,6 +7,7 @@ import type { ActorInsight } from "./actorUtils";
 import type { HomeVideoCard, VideoCommentStore, VideoItem, VideoScoreStore } from "./playerTypes";
 import type {
   SpecialInsightTab,
+  SpecialModeDirectorInsight,
   SpecialModeInsights,
   SpecialModeTagInsight,
   SpecialModeVideoInsight,
@@ -19,9 +20,10 @@ type SpecialInsightTabOption = {
   icon: ReactNode;
 };
 
-type SpecialIndexDimension = "videos" | "actors" | "tags";
+type SpecialIndexDimension = "videos" | "actors" | "tags" | "directors";
 type SpecialActorMetric = "played" | "count" | "emission";
 type SpecialTagMetric = "videoCount" | "played" | "emission";
+type SpecialDirectorMetric = "videoCount" | "played" | "count" | "emission";
 
 type SpecialMetricOption = {
   value: string;
@@ -31,7 +33,7 @@ type SpecialMetricOption = {
 
 type SpecialIndexEntry = {
   key: string;
-  kind: "video" | "actor" | "tag";
+  kind: "video" | "actor" | "tag" | "director";
   title: string;
   meta: ReactNode;
   value: string;
@@ -71,6 +73,8 @@ type SpecialInsightsCardProps = {
   formatVideoMetric: (insight: SpecialModeVideoInsight) => string;
   onOpenTagPlaylist: (selection: TagExplorerSelection) => void;
   onSelectActor: (actorId: string) => void;
+  /** 导演没有档案实体，点进去落成"片库按这位导演筛选"。 */
+  onOpenDirector: (director: { key: string; name: string }) => void;
   onTabChange: (tab: SpecialInsightTab) => void;
   onOpenVideo: (video: VideoItem) => void;
   onThumbnailError: (videoId: string) => void;
@@ -79,6 +83,7 @@ type SpecialInsightsCardProps = {
 const dimensionOptions: Array<{ value: SpecialIndexDimension; label: string }> = [
   { value: "videos", label: "影片" },
   { value: "actors", label: "演员" },
+  { value: "directors", label: "导演" },
   { value: "tags", label: "标签" },
 ];
 
@@ -91,6 +96,14 @@ const actorMetricOptions: SpecialMetricOption[] = [
 const tagMetricOptions: SpecialMetricOption[] = [
   { value: "videoCount", label: "影片数", icon: <Tags size={13} aria-hidden="true" /> },
   { value: "played", label: "播放时长", icon: <Clock3 size={13} aria-hidden="true" /> },
+  { value: "emission", label: "发射次数", icon: <Rocket size={13} aria-hidden="true" /> },
+];
+
+// 导演维度的指标与演员那套一致，只是还多一个"影片数"（导演自己名下有多少部）。
+const directorMetricOptions: SpecialMetricOption[] = [
+  { value: "videoCount", label: "影片数", icon: <Clapperboard size={13} aria-hidden="true" /> },
+  { value: "played", label: "播放时长", icon: <Clock3 size={13} aria-hidden="true" /> },
+  { value: "count", label: "播放次数", icon: <BarChart3 size={13} aria-hidden="true" /> },
   { value: "emission", label: "发射次数", icon: <Rocket size={13} aria-hidden="true" /> },
 ];
 
@@ -109,6 +122,24 @@ function getActorMetricLabel(insight: ActorInsight, metric: SpecialActorMetric, 
 function getTagMetricLabel(insight: SpecialModeTagInsight, metric: SpecialTagMetric, formatDuration: (seconds: number) => string) {
   if (metric === "videoCount") return `${insight.videoCount} 部`;
   if (metric === "played") return formatDuration(insight.totalPlayedSeconds);
+  return `${insight.emissionCount} 次`;
+}
+
+function getDirectorMetricValue(insight: SpecialModeDirectorInsight, metric: SpecialDirectorMetric) {
+  if (metric === "videoCount") return insight.videoCount;
+  if (metric === "played") return insight.totalPlayedSeconds;
+  if (metric === "count") return insight.playCount;
+  return insight.emissionCount;
+}
+
+function getDirectorMetricLabel(
+  insight: SpecialModeDirectorInsight,
+  metric: SpecialDirectorMetric,
+  formatDuration: (seconds: number) => string,
+) {
+  if (metric === "videoCount") return `${insight.videoCount} 部`;
+  if (metric === "played") return formatDuration(insight.totalPlayedSeconds);
+  if (metric === "count") return `${insight.playCount} 次`;
   return `${insight.emissionCount} 次`;
 }
 
@@ -235,6 +266,7 @@ export function SpecialInsightsCard({
   formatVideoMetric,
   onOpenTagPlaylist,
   onSelectActor,
+  onOpenDirector,
   onTabChange,
   onOpenVideo,
   onThumbnailError,
@@ -242,6 +274,7 @@ export function SpecialInsightsCard({
   const [dimension, setDimension] = useState<SpecialIndexDimension>("videos");
   const [actorMetric, setActorMetric] = useState<SpecialActorMetric>("played");
   const [tagMetric, setTagMetric] = useState<SpecialTagMetric>("videoCount");
+  const [directorMetric, setDirectorMetric] = useState<SpecialDirectorMetric>("videoCount");
 
   const rankedActors = useMemo(
     () => [...actors]
@@ -261,17 +294,33 @@ export function SpecialInsightsCard({
       ? insights.tagsByPlayedDuration
       : insights.tagsByEmissionCount;
 
+  const rankedDirectors = useMemo(
+    () => [...insights.directorInsights]
+      .filter((insight) => getDirectorMetricValue(insight, directorMetric) > 0)
+      .sort(
+        (a, b) =>
+          getDirectorMetricValue(b, directorMetric) - getDirectorMetricValue(a, directorMetric)
+          || a.name.localeCompare(b.name, "zh-Hans-CN", { numeric: true }),
+      )
+      .slice(0, 10),
+    [directorMetric, insights.directorInsights],
+  );
+
   const isVideoDimension = dimension === "videos";
   const metricOptions: SpecialMetricOption[] = isVideoDimension
     ? tabOptions
     : dimension === "actors"
       ? actorMetricOptions
-      : tagMetricOptions;
+      : dimension === "directors"
+        ? directorMetricOptions
+        : tagMetricOptions;
   const activeMetric = isVideoDimension
     ? activeTab
     : dimension === "actors"
       ? actorMetric
-      : tagMetric;
+      : dimension === "directors"
+        ? directorMetric
+        : tagMetric;
 
   const entries: SpecialIndexEntry[] = isVideoDimension
     ? rankingVideos.map((insight, index) => {
@@ -317,7 +366,22 @@ export function SpecialInsightsCard({
           onClick: () => onSelectActor(insight.actor.id),
           titleAttr: `打开 ${insight.actor.name} 的演员档案`,
         }))
-      : tagInsights.map((insight) => {
+      : dimension === "directors"
+        ? rankedDirectors.map((insight) => ({
+            key: insight.key,
+            kind: "director",
+            title: insight.name,
+            meta: `${insight.videoCount} 部影片${insight.lastActiveAt ? ` · 最近 ${formatRelativeTime(insight.lastActiveAt)}` : ""}`,
+            value: getDirectorMetricLabel(insight, directorMetric, formatDuration),
+            lead: (
+              <span className="special-index-monogram" aria-hidden="true">
+                {Array.from(insight.name.trim())[0] ?? "导"}
+              </span>
+            ),
+            onClick: () => onOpenDirector({ key: insight.key, name: insight.name }),
+            titleAttr: `在片库中只看 ${insight.name} 导演的作品`,
+          }))
+        : tagInsights.map((insight) => {
           const coverage = insights.summary.totalVideos > 0
             ? (insight.videoCount / insights.summary.totalVideos) * 100
             : 0;
@@ -336,8 +400,14 @@ export function SpecialInsightsCard({
           };
         });
 
-  const dataLabel = dimension === "actors" ? "演员" : dimension === "tags" ? "标签" : "影片";
-  const dataColumns: SpecialDataColumn[] = dimension === "actors"
+  const dataLabel = dimension === "actors"
+    ? "演员"
+    : dimension === "directors"
+      ? "导演"
+      : dimension === "tags"
+        ? "标签"
+        : "影片";
+  const dataColumns: SpecialDataColumn[] = dimension === "actors" || dimension === "directors"
     ? [
         { key: "videos", label: "影片", secondary: true },
         { key: "played", label: "播放时长", metric: "played", secondary: true },
@@ -367,7 +437,22 @@ export function SpecialInsightsCard({
         },
         onClick: () => onSelectActor(insight.actor.id),
       }))
-    : dimension === "tags"
+    : dimension === "directors"
+      ? rankedDirectors.map((insight) => ({
+          key: insight.key,
+          title: insight.name,
+          titleAttr: `在片库中只看 ${insight.name} 导演的作品`,
+          mark: Array.from(insight.name.trim())[0] ?? "导",
+          values: {
+            videos: `${insight.videoCount} 部`,
+            played: formatDuration(insight.totalPlayedSeconds),
+            count: `${insight.playCount} 次`,
+            emission: `${insight.emissionCount} 次`,
+            recent: insight.lastActiveAt ? formatRelativeTime(insight.lastActiveAt) : "—",
+          },
+          onClick: () => onOpenDirector({ key: insight.key, name: insight.name }),
+        }))
+      : dimension === "tags"
       ? tagInsights.map((insight) => {
           const coverage = insights.summary.totalVideos > 0
             ? (insight.videoCount / insights.summary.totalVideos) * 100
@@ -395,6 +480,10 @@ export function SpecialInsightsCard({
     }
     if (dimension === "actors") {
       setActorMetric(value as SpecialActorMetric);
+      return;
+    }
+    if (dimension === "directors") {
+      setDirectorMetric(value as SpecialDirectorMetric);
       return;
     }
     setTagMetric(value as SpecialTagMetric);

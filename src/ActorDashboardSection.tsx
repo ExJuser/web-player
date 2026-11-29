@@ -1,8 +1,8 @@
-import { ArrowLeft, Check, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, Rocket, Search, Shuffle, Sparkles, Upload, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Clapperboard, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, Rocket, Search, Shuffle, Sparkles, Upload, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { resolveActorGender, type ActorGender } from "../shared/actorProfileMetadata.mjs";
-import { sortActorCollaborators, summarizeActorCollaborations, type ActorCollaborationIndex, type ActorCollaborationSort } from "./actorCollaboration";
+import { sortActorCollaborators, summarizeActorCollaborations, summarizeActorDirectorCollaborations, type ActorCollaborationIndex, type ActorCollaborationSort } from "./actorCollaboration";
 import { filterAndSortActors, selectActorCoverVideo, sortActorVideos, type ActorSort, type ActorVideoSort } from "./actorDiscovery";
 import { buildActorProfileFacts, isActorBrowsable, type ActorInsight, type ActorProfileFact } from "./actorUtils";
 import type { ActorProfileSyncState } from "./amaneActorDirectory";
@@ -74,6 +74,10 @@ type ActorDashboardSectionProps = {
   actors: ActorInsight[];
   /** 影片级演员表的两两合作索引；由 `buildActorInsights` 与演员归属同一遍扫描产出。 */
   collaborationByActor: ActorCollaborationIndex;
+  /** 影片 id → 导演显示名；合作导演与"按导演看全部作品"都靠它。 */
+  directorsByVideoId: Readonly<Record<string, string[] | undefined>>;
+  /** 跳出演员页：到片库只看这位导演的作品（写进 URL，可刷新可分享）。 */
+  onOpenDirectorInLibrary: (director: { key: string; name: string }) => void;
   unresolvedVideos: VideoItem[];
   selectedActorId: string | null;
   onSelectActor: (actorId: string | null) => void;
@@ -441,6 +445,8 @@ function ActorProfileRecent({ entries, total, formatRelativeTime, onOpenVideo, o
 export function ActorDashboardSection({
   actors,
   collaborationByActor,
+  directorsByVideoId,
+  onOpenDirectorInLibrary,
   unresolvedVideos,
   selectedActorId,
   onSelectActor,
@@ -508,9 +514,19 @@ export function ActorDashboardSection({
   const [isCollaborationExpanded, setIsCollaborationExpanded] = useState(false);
   const [visibleCollaboratorCount, setVisibleCollaboratorCount] = useState(collaborationInitialCount);
   const [activeCollaboratorId, setActiveCollaboratorId] = useState<string | null>(null);
+  const [activeDirectorKey, setActiveDirectorKey] = useState<string | null>(null);
   const collaborationSummary = useMemo(
     () => selected ? summarizeActorCollaborations({ actor: selected, actors, index: collaborationByActor }) : null,
     [actors, collaborationByActor, selected],
+  );
+  const directorCollaborationSummary = useMemo(
+    () => selected ? summarizeActorDirectorCollaborations({ actor: selected, directorsByVideoId }) : null,
+    [directorsByVideoId, selected],
+  );
+  const activeDirector = directorCollaborationSummary?.directors.find((director) => director.key === activeDirectorKey) ?? null;
+  const activeDirectorVideoIds = useMemo(
+    () => new Set(activeDirector?.sharedVideoIds ?? []),
+    [activeDirector],
   );
   const activeCollaborator = collaborationSummary?.collaborators.find((collaborator) => collaborator.actor.id === activeCollaboratorId) ?? null;
   const activeCollaboratorVideoIds = useMemo(
@@ -554,12 +570,16 @@ export function ActorDashboardSection({
       if (onlyUnwatched && entry.watched !== "unwatched") return false;
       if (activeTag && !(videoTags[entry.video.id] ?? []).includes(activeTag)) return false;
       if (activeCollaboratorId && !activeCollaboratorVideoIds.has(entry.video.id)) return false;
+      if (activeDirectorKey && !activeDirectorVideoIds.has(entry.video.id)) return false;
       return true;
     }), detailSort, videoScores);
-  }, [activeCollaboratorId, activeCollaboratorVideoIds, activeTag, detailSort, onlyUnwatched, selected?.videos, videoScores, videoTags]);
+  }, [activeCollaboratorId, activeCollaboratorVideoIds, activeDirectorKey, activeDirectorVideoIds, activeTag, detailSort, onlyUnwatched, selected?.videos, videoScores, videoTags]);
   const randomUnwatchedCandidates = useMemo(
-    () => (selected?.videos ?? []).filter((entry) => entry.watched === "unwatched" && (!activeCollaboratorId || activeCollaboratorVideoIds.has(entry.video.id))),
-    [activeCollaboratorId, activeCollaboratorVideoIds, selected?.videos],
+    () => (selected?.videos ?? []).filter((entry) =>
+      entry.watched === "unwatched"
+      && (!activeCollaboratorId || activeCollaboratorVideoIds.has(entry.video.id))
+      && (!activeDirectorKey || activeDirectorVideoIds.has(entry.video.id))),
+    [activeCollaboratorId, activeCollaboratorVideoIds, activeDirectorKey, activeDirectorVideoIds, selected?.videos],
   );
   const selectedActorCoverVersion = selected ? actorCoverVersions[selected.actor.id] ?? 0 : 0;
   const handleActorCoverAvailabilityChange = useCallback((actorId: string, isAvailable: boolean) => {
@@ -609,6 +629,7 @@ export function ActorDashboardSection({
     setIsCollaborationExpanded(false);
     setVisibleCollaboratorCount(collaborationInitialCount);
     setActiveCollaboratorId(null);
+    setActiveDirectorKey(null);
   }, [selected?.actor.id]);
   useEffect(() => {
     // 换性别筛选或排序时回到首批，避免沿用上一份名单的展开数量。
@@ -622,9 +643,19 @@ export function ActorDashboardSection({
     setActiveCollaboratorId(null);
   }, [activeCollaboratorId, collaborationSummary]);
   useEffect(() => {
+    if (!activeDirectorKey) return;
+    if (directorCollaborationSummary?.directors.some((director) => director.key === activeDirectorKey)) return;
+    // 同一位导演的写法/影片集合可能随刮削结果变化，筛选不能挂在已经不存在的 key 上。
+    setActiveDirectorKey(null);
+  }, [activeDirectorKey, directorCollaborationSummary]);
+  useEffect(() => {
     if (!activeCollaboratorId) return;
     filmographyRef.current?.scrollIntoView({ block: "start", inline: "nearest" });
   }, [activeCollaboratorId]);
+  useEffect(() => {
+    if (!activeDirectorKey) return;
+    filmographyRef.current?.scrollIntoView({ block: "start", inline: "nearest" });
+  }, [activeDirectorKey]);
   useEffect(() => {
     // 待归档卡片比播放列表大得多，进入时强刷一次，避免复用到播放列表遗留的低清 blob。
     if (showUnresolved) refreshThumbnailVariant();
@@ -791,6 +822,19 @@ export function ActorDashboardSection({
     }
     setActiveCollaboratorId(actorId);
     // 同框和标签/只看未看是三种互斥的浏览口径，避免叠加后出现无法解释的空列表。
+    setOnlyUnwatched(false);
+    setActiveTag(null);
+    setVisibleActorVideoCount(actorVideoPageSize);
+  };
+
+  const toggleDirectorFilter = (key: string) => {
+    if (activeDirectorKey === key) {
+      setActiveDirectorKey(null);
+      return;
+    }
+    setActiveDirectorKey(key);
+    // 导演筛选刻意保留同框条件（两个都收窄影片集合，叠起来仍然解释得通），
+    // 但标签与"只看未看"会和它打架，按上面的互斥口径一起清掉。
     setOnlyUnwatched(false);
     setActiveTag(null);
     setVisibleActorVideoCount(actorVideoPageSize);
@@ -1025,6 +1069,48 @@ export function ActorDashboardSection({
             ) : null}
           </section>
         ) : null}
+        {directorCollaborationSummary?.directors.length ? (
+          <section className="actor-collaboration actor-director-collaboration" aria-label="合作导演">
+            <div className="actor-section-heading actor-collaboration-heading">
+              <div className="actor-section-heading-copy">
+                <span className="actor-archive-eyebrow">合作导演</span>
+                <h2>合作导演 {directorCollaborationSummary.totalCount} 位</h2>
+              </div>
+            </div>
+            <p className="actor-collaboration-summary">
+              {`共 ${directorCollaborationSummary.sharedVideoCount} 部影片带导演信息 · 点导演名只看同片，点箭头去片库看这位导演的全部作品`}
+            </p>
+            <div className="actor-director-collaboration-row">
+              {directorCollaborationSummary.directors.map((director) => {
+                const isActive = activeDirectorKey === director.key;
+                return (
+                  <span className={`actor-director-chip${isActive ? " is-active" : ""}`} key={director.key}>
+                    <button
+                      className="actor-director-chip-main"
+                      type="button"
+                      aria-pressed={isActive}
+                      title={isActive ? "取消导演筛选" : `只看与 ${director.name} 合作的影片`}
+                      onClick={() => toggleDirectorFilter(director.key)}
+                    >
+                      <Clapperboard size={13} aria-hidden="true" />
+                      <span className="actor-director-chip-name">{director.name}</span>
+                      <small>{director.sharedVideoIds.length}</small>
+                    </button>
+                    <button
+                      className="actor-director-chip-link"
+                      type="button"
+                      title={`在片库中只看 ${director.name} 导演的作品`}
+                      aria-label={`在片库中只看 ${director.name} 导演的作品`}
+                      onClick={() => onOpenDirectorInLibrary({ key: director.key, name: director.name })}
+                    >
+                      <ArrowUpRight size={13} aria-hidden="true" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
         <div ref={filmographyRef} className="actor-section-heading">
           <div className="actor-section-heading-copy"><span className="actor-archive-eyebrow">影片目录</span><h2>出演目录</h2></div>
           <div className="actor-section-actions actor-sort-controls">
@@ -1080,6 +1166,16 @@ export function ActorDashboardSection({
                 <X size={14} aria-hidden="true" /> 与 {activeCollaborator.actor.name} 同框（{activeCollaborator.sharedVideoIds.length}）
               </button>
             ) : null}
+            {activeDirector ? (
+              <button
+                className="secondary-button actor-active-tag-filter actor-active-director-filter"
+                type="button"
+                title="清除导演筛选"
+                onClick={() => setActiveDirectorKey(null)}
+              >
+                <X size={14} aria-hidden="true" /> 导演 {activeDirector.name}（{activeDirector.sharedVideoIds.length}）
+              </button>
+            ) : null}
           </div>
         </div>
         {visibleActorVideos.length ? (
@@ -1111,13 +1207,15 @@ export function ActorDashboardSection({
         ) : (
           <div className="actor-empty-state actor-unwatched-empty">
             <span className="actor-archive-eyebrow">筛选结果</span>
-            <h2>{activeCollaborator ? "没有共同出演的影片" : activeTag ? "没有匹配的影片" : "没有未看的影片"}</h2>
-            <p>{activeCollaborator
-              ? `这位演员与 ${activeCollaborator.actor.name} 同框的影片里没有${onlyUnwatched ? "未看的" : "符合当前筛选的"}影片。`
-              : activeTag
-                ? `这位演员名下没有同时满足「${activeTag}」${onlyUnwatched ? "且未看" : ""}的影片。`
-                : "这位演员名下的影片都至少打开过。"}</p>
-            <button className="secondary-button actor-unwatched-filter" type="button" onClick={() => { setOnlyUnwatched(false); setActiveTag(null); setActiveCollaboratorId(null); }}>清除筛选</button>
+            <h2>{activeDirector ? "没有该导演的影片" : activeCollaborator ? "没有共同出演的影片" : activeTag ? "没有匹配的影片" : "没有未看的影片"}</h2>
+            <p>{activeDirector
+              ? `这位演员与 ${activeDirector.name} 合作的影片里没有${onlyUnwatched ? "未看的" : "符合当前筛选的"}影片。`
+              : activeCollaborator
+                ? `这位演员与 ${activeCollaborator.actor.name} 同框的影片里没有${onlyUnwatched ? "未看的" : "符合当前筛选的"}影片。`
+                : activeTag
+                  ? `这位演员名下没有同时满足「${activeTag}」${onlyUnwatched ? "且未看" : ""}的影片。`
+                  : "这位演员名下的影片都至少打开过。"}</p>
+            <button className="secondary-button actor-unwatched-filter" type="button" onClick={() => { setOnlyUnwatched(false); setActiveTag(null); setActiveCollaboratorId(null); setActiveDirectorKey(null); }}>清除筛选</button>
           </div>
         )}
         {visibleActorVideoCount < selectedVideos.length ? <div ref={actorVideoLoadMoreRef} className="actor-infinite-loader">继续向下滚动加载更多影片</div> : null}

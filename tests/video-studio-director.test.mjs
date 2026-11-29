@@ -60,3 +60,17 @@ test("formatDirectorNames 用顿号连接，空值返回 null", () => {
   assert.equal(core.formatDirectorNames([]), null);
   assert.equal(core.formatDirectorNames(undefined), null);
 });
+
+test("resolveDirectorName 从 NFO 原值反查 URL 里的导演 key", () => {
+  const store = {
+    v1: ["肉尊(にくそん)"],
+    v2: ["肉尊"],
+    v3: ["キョウセイ"],
+  };
+  // 同一 key 两种写法时取出现次数最多/更短的那个，URL 里只留 key 也不会露出长别名。
+  assert.equal(core.resolveDirectorName(store, core.normalizeDirectorKey("肉尊")), "肉尊");
+  assert.equal(core.resolveDirectorName(store, "キョウセイ"), "キョウセイ");
+  assert.equal(core.resolveDirectorName(store, "moodyz"), null);
+  assert.equal(core.resolveDirectorName({}, "肉尊"), null);
+  assert.equal(core.resolveDirectorName(store, "   "), null);
+});

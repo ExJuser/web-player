@@ -94,3 +94,51 @@ test("returns null when an actor has no shared films and supports all three sort
   assert.deepEqual(collaboration.sortActorCollaborators(summary.collaborators, "recent").map((entry) => entry.actor.name), ["Alpha"]);
   assert.deepEqual(collaboration.sortActorCollaborators(summary.collaborators, "count").map((entry) => entry.actor.name), ["Alpha"]);
 });
+
+test("summarizes director collaborations by normalized key, sorted by film count", () => {
+  const a = insight("a", "Actor A", "female", [
+    videoEntry("v1", 10, "unwatched"),
+    videoEntry("v2", 20, "inProgress"),
+    videoEntry("v3", 30, "unwatched"),
+    videoEntry("v4", 40, "completed"),
+  ]);
+  const directorsByVideoId = {
+    v1: ["肉尊(にくそん)"],
+    v2: ["肉尊"],
+    v3: ["キョウセイ"],
+    // 同一部片重复写同一个导演（写法不同）只算一次合作。
+    v4: ["キョウセイ", "キョウセイ(kyousei)"],
+  };
+
+  const summary = collaboration.summarizeActorDirectorCollaborations({ actor: a, directorsByVideoId });
+  assert.ok(summary);
+  assert.equal(summary.totalCount, 2);
+  assert.equal(summary.sharedVideoCount, 4);
+  // 部数相同时按最近同片降序：キョウセイ 的最后一部更新，所以排在前面。
+  assert.deepEqual(summary.directors.map((director) => director.name), ["キョウセイ", "肉尊"]);
+  assert.deepEqual(summary.directors.map((director) => director.sharedVideoIds.length), [2, 2]);
+  assert.equal(summary.directors[0].key, "キョウセイ");
+  assert.equal(summary.directors[0].lastSharedModified, 40);
+  assert.equal(summary.directors[0].sharedUnwatchedCount, 1);
+  assert.equal(summary.directors[1].sharedUnwatchedCount, 1);
+});
+
+test("prefers the most frequent director name and returns null without directors", () => {
+  const a = insight("a", "Actor A", "female", [
+    videoEntry("v1", 10),
+    videoEntry("v2", 20),
+    videoEntry("v3", 30),
+  ]);
+  const summary = collaboration.summarizeActorDirectorCollaborations({
+    actor: a,
+    directorsByVideoId: { v1: ["肉尊(にくそん)"], v2: ["肉尊"], v3: [] },
+  });
+  assert.ok(summary);
+  assert.equal(summary.directors.length, 1);
+  assert.equal(summary.directors[0].name, "肉尊");
+  assert.equal(collaboration.summarizeActorDirectorCollaborations({ actor: a, directorsByVideoId: {} }), null);
+  assert.equal(
+    collaboration.summarizeActorDirectorCollaborations({ actor: a, directorsByVideoId: { v1: ["  "] } }),
+    null,
+  );
+});

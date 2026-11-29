@@ -48,6 +48,11 @@ type UseLibraryBrowseControllerOptions = {
   videoStatsRevision: number;
   primaryActorNameByVideoId: ReadonlyMap<string, string>;
   searchRecords: PlaylistSearchRecord[];
+  /**
+   * 从别处带进来的导演筛选（目前只有演员页的"看这位导演的全部作品"）：
+   * 变化时写入 `filters.directors` 并回到第一批；传空表示不干预当前筛选。
+   */
+  initialDirectors?: LibraryDirectorFilter[];
 };
 
 /**
@@ -70,6 +75,7 @@ export function useLibraryBrowseController({
   videoStatsRevision,
   primaryActorNameByVideoId,
   searchRecords,
+  initialDirectors,
 }: UseLibraryBrowseControllerOptions) {
   const [filters, setFilters] = useState<LibraryFilterState>(createDefaultLibraryFilters);
   const [sortMode, setSortMode] = useState<PlaylistSortMode>(defaultLibrarySortMode);
@@ -79,6 +85,13 @@ export function useLibraryBrowseController({
   const [detailVideoId, setDetailVideoId] = useState<string | null>(null);
 
   const resetVisibleCount = useCallback(() => setVisibleCount(libraryBatchSize), []);
+
+  // 外部带来的导演筛选：只在真的带了一个导演时覆盖，传空不动用户已选的条件。
+  useEffect(() => {
+    if (!initialDirectors?.length) return;
+    setFilters((current) => ({ ...current, directors: initialDirectors }));
+    resetVisibleCount();
+  }, [initialDirectors, resetVisibleCount]);
 
   const updateFilters = useCallback((updater: (current: LibraryFilterState) => LibraryFilterState) => {
     setFilters(updater);

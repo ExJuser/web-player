@@ -1,6 +1,7 @@
 import type { PlaybackProgress, ProgressStore, VideoItem, VideoStats, VideoStatsStore, VideoTagStore } from "./playerTypes";
 import { createVideoStatsKey } from "./playerUiState";
 import { normalizeTagKey } from "./tagUtils";
+import { normalizeDirectorKey } from "./videoStudioDirector";
 
 export type SpecialInsightTab = "played" | "count" | "emission" | "active";
 
@@ -22,6 +23,19 @@ export type SpecialModeTagInsight = {
   emissionCount: number;
 };
 
+/** 导演维度的排行记录：口径与演员一致，但没有档案实体，所以只有归一化 key 与展示名。 */
+export type SpecialModeDirectorInsight = {
+  key: string;
+  name: string;
+  videoCount: number;
+  videoIds: string[];
+  totalPlayedSeconds: number;
+  playCount: number;
+  emissionCount: number;
+  /** 这些影片里最近一次活动的绝对时间（用了 `stats.updatedAt` 与最近发射取大）。 */
+  lastActiveAt: number;
+};
+
 export type SpecialModeInsights = {
   summary: {
     totalVideos: number;
@@ -39,6 +53,8 @@ export type SpecialModeInsights = {
   tagsByVideoCount: SpecialModeTagInsight[];
   tagsByPlayedDuration: SpecialModeTagInsight[];
   tagsByEmissionCount: SpecialModeTagInsight[];
+  /** 导演聚合：不预先按指标排序，卡片里像演员维度那样按当前指标现排。 */
+  directorInsights: SpecialModeDirectorInsight[];
 };
 
 const emptyStats: VideoStats = {
@@ -89,11 +105,18 @@ export function buildSpecialModeInsights(
   videoStats: VideoStatsStore,
   videoTags: VideoTagStore,
   progressStore: ProgressStore,
-  options?: { videoLimit?: number; tagLimit?: number },
+  options?: {
+    videoLimit?: number;
+    tagLimit?: number;
+    /** 导演聚合的输入；不传时导演维度为空列表（旧的调用点与测试不必改）。 */
+    directorsByVideoId?: Readonly<Record<string, string[] | undefined>>;
+  },
 ): SpecialModeInsights {
   const videoLimit = options?.videoLimit ?? defaultInsightLimit;
   const tagLimit = options?.tagLimit ?? defaultInsightLimit;
+  const directorsByVideoId = options?.directorsByVideoId ?? {};
   const tagStatsByKey = new Map<string, SpecialModeTagInsight>();
+  const directorStatsByKey = new Map<string, SpecialModeDirectorInsight>();
   let taggedVideos = 0;
   let totalPlayedSeconds = 0;
   let playCount = 0;
@@ -146,6 +169,37 @@ export function buildSpecialModeInsights(
     emissionCount += stats.emissionCount;
     if (stats.lastEmissionAt && stats.lastEmissionAt > (lastEmissionAt ?? 0)) lastEmissionAt = stats.lastEmissionAt;
 
+    // 导演聚合：同一部片里同一个导演只算一次，别名按归一化 key 合并（与片库筛选同一口径）。
+    const seenDirectorKeys = new Set<string>();
+    const directorActiveAt = Math.max(stats.updatedAt || 0, stats.lastEmissionAt || 0, progress?.updatedAt ?? 0);
+    (directorsByVideoId[video.id] ?? []).forEach((directorName) => {
+      const key = normalizeDirectorKey(directorName);
+      if (!key || seenDirectorKeys.has(key)) return;
+      seenDirectorKeys.add(key);
+      const existing = directorStatsByKey.get(key);
+      if (existing) {
+        existing.videoCount += 1;
+        existing.videoIds.push(video.id);
+        existing.totalPlayedSeconds += stats.totalPlayedSeconds;
+        existing.playCount += stats.playCount;
+        existing.emissionCount += stats.emissionCount;
+        existing.lastActiveAt = Math.max(existing.lastActiveAt, directorActiveAt);
+        // 同一个 key 有多种写法（`肉尊` / `肉尊(にくそん)`）时取更短的那个当展示名。
+        if (directorName.length < existing.name.length) existing.name = directorName;
+        return;
+      }
+      directorStatsByKey.set(key, {
+        key,
+        name: directorName,
+        videoCount: 1,
+        videoIds: [video.id],
+        totalPlayedSeconds: stats.totalPlayedSeconds,
+        playCount: stats.playCount,
+        emissionCount: stats.emissionCount,
+        lastActiveAt: directorActiveAt,
+      });
+    });
+
     return insight;
   });
   const tagInsights = Array.from(tagStatsByKey.values());
@@ -167,5 +221,6 @@ export function buildSpecialModeInsights(
     tagsByVideoCount: topTags(tagInsights, (insight) => insight.videoCount, tagLimit),
     tagsByPlayedDuration: topTags(tagInsights, (insight) => insight.totalPlayedSeconds, tagLimit),
     tagsByEmissionCount: topTags(tagInsights, (insight) => insight.emissionCount, tagLimit),
+    directorInsights: Array.from(directorStatsByKey.values()),
   };
 }

@@ -28,6 +28,7 @@ type HomeSpecialInsightsSectionProps = {
   onOpenTagPlaylist: (selection: TagExplorerSelection) => void;
   onOpenVideo: (video: VideoItem) => void;
   onSelectActor: (actorId: string) => void;
+  onOpenDirector: (director: { key: string; name: string }) => void;
   onTabChange: (tab: SpecialInsightTab) => void;
   onThumbnailError: (videoId: string) => void;
 };
@@ -46,6 +47,7 @@ export function HomeSpecialInsightsSection({
   onOpenTagPlaylist,
   onOpenVideo,
   onSelectActor,
+  onOpenDirector,
   onTabChange,
   onThumbnailError,
 }: HomeSpecialInsightsSectionProps) {
@@ -63,6 +65,7 @@ export function HomeSpecialInsightsSection({
       onOpenTagPlaylist={onOpenTagPlaylist}
       onOpenVideo={onOpenVideo}
       onSelectActor={onSelectActor}
+      onOpenDirector={onOpenDirector}
       onTabChange={onTabChange}
       onThumbnailError={onThumbnailError}
       rankingVideos={rankingVideos}
