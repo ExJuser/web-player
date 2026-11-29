@@ -22,6 +22,8 @@ type UsePhotoObjectUrlsParams = {
   currentPhotoIndex: number;
   decodedPhotoImageIdsRef: MutableRef<Set<string>>;
   pagedPhotoAlbums: PhotoAlbum[];
+  /** 首页「最近在读」那几本的封面：首页不是看图视图，得单独让它们进预取。 */
+  homeResumeAlbums: PhotoAlbum[];
   photoAlbumCoverPreferences: Record<string, string>;
   photoAlbumDirectoriesRef: MutableRef<Record<string, FileSystemDirectoryHandle>>;
   photoImageFilePromisesRef: MutableRef<Record<string, Promise<File | null>>>;
@@ -40,6 +42,7 @@ export function usePhotoObjectUrls({
   currentPhotoIndex,
   decodedPhotoImageIdsRef,
   pagedPhotoAlbums,
+  homeResumeAlbums,
   photoAlbumCoverPreferences,
   photoAlbumDirectoriesRef,
   photoImageFilePromisesRef,
@@ -78,6 +81,13 @@ export function usePhotoObjectUrls({
     if (activeView === "photos") {
       if (isPageVisible) {
         pagedPhotoAlbums.forEach((album) => {
+          rememberNeededImage(album.images.find((image) => image.id === photoAlbumCoverPreferences[album.id]) ?? album.images[0]);
+        });
+      }
+    } else if (activeView === "home") {
+      // 首页「最近在读」的书也要有封面：远程库直接吃 url，浏览器句柄库与压缩包靠这里现读。
+      if (isPageVisible) {
+        homeResumeAlbums.forEach((album) => {
           rememberNeededImage(album.images.find((image) => image.id === photoAlbumCoverPreferences[album.id]) ?? album.images[0]);
         });
       }
@@ -248,6 +258,7 @@ export function usePhotoObjectUrls({
     currentPhotoIndex,
     decodedPhotoImageIdsRef,
     pagedPhotoAlbums,
+    homeResumeAlbums,
     photoAlbumCoverPreferences,
     photoAlbumDirectoriesRef,
     photoImageFilePromisesRef,

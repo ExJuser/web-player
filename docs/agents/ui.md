@@ -92,6 +92,7 @@
 - ZIP/CBZ 只认 ZIP 容器：结构解析在 `shared/zipArchiveCore.mjs`（唯一一份），服务端 IO 在 `server/zipArchive.mjs`，浏览器走 `src/photoArchiveReader.ts` 的 File 切片 + `DecompressionStream("deflate-raw")`。压缩包页不进 `photoExtensions`，其 url 是 `/api/photo-albums/archive-entry?root=&archive=&entry=` 或用 `archiveFile`/`archiveEntryName` 现场解压，别把包内条目名字当成真实文件路径喂给 `resolvePhotoPath`。
 - 图集列表是书架：`src/photoShelf.ts` 把章节聚成系列卡（复用 `.photo-album-card` 骨架），点系列卡是进章节列表而不是开阅读器；卡片角标显示话数，进度只算真正翻到末页的话。
 - 坏包/加密包/空包只写 `scanIssues` 并在界面如实说明「无法读取压缩包」，绝不生成空图集或静默丢弃；扫描缓存版本 `PHOTO_ALBUM_SCAN_CACHE_VERSION` 随 album 字段一起升。
+- 首页「最近在读」只收真翻过页的书（`imageIndex > 0` 或已读完），按 `progress.updatedAt` 倒序，点整行走 `openPhotoAlbum(album)` 的默认续读（不带 `fromBeginning`）；该卡不进看图视图，封面预取由 `usePhotoObjectUrls` 的 `homeResumeAlbums` 在 `activeView === "home"` 分支负责，否则浏览器句柄库与压缩包的封面显示不出来。
 
 ## 浏览器检查（如确有必要）
 

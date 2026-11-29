@@ -85,6 +85,9 @@ export type CommandRegistryContext = {
   setCastEnhancementMode: (mode: CastEnhancementMode) => void;
   hasSelectedPhotoAlbum: boolean;
   hasAvailablePhotoAlbums: boolean;
+  /** 首页「最近在读」条目数：为 0 时命令保留但给出禁用原因。 */
+  photoResumeCount: number;
+  continueRecentPhotoReading: () => void;
   /** 全库影片标签数（含已软删除的标签）：标签管理命令据此决定是否可用并给出数量提示。 */
   managedVideoTagCount: number;
   /** 打开标签管理弹窗：重命名标签、软删除（隐藏）标签。 */
@@ -227,6 +230,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     compatibleMediaDisabledReason,
     hasSelectedPhotoAlbum,
     hasAvailablePhotoAlbums,
+    photoResumeCount,
     isMediaScanRunning,
     isPhotoImmersive,
     canDeleteCurrentPhoto,
@@ -270,6 +274,15 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "view.explore.overview", title: "打开概览视图", group: "导航", keywords: ["overview", "gailan"], run: () => context.goExploreSection("overview") });
   add({ id: "view.explore.actors", title: "打开演员视图", group: "导航", keywords: ["actors", "yanyuan", "yanyuan shitu"], run: () => context.goExploreSection("actors") });
   add({ id: "view.photos", title: "打开看图模式", group: "导航", keywords: ["photos", "kantu", "album", "漫画", "manhua", "写真", "书架", "shujia", "cbz"], run: () => context.goPhotos() });
+  // 首页「最近在读」的核心动作用命令也要能触发：命令面板里少点一次就等于少一次回到首页。
+  add({
+    id: "view.photos.resume",
+    title: "看图 · 接着上次那页读",
+    group: "导航",
+    keywords: ["resume reading", "最近在读", "续读", "xudu", "continue"],
+    disabledReason: photoResumeCount > 0 ? undefined : "还没有在读的书，先用看图打开一本",
+    run: () => context.continueRecentPhotoReading(),
+  });
   add({
     id: "view.photos.list",
     title: "看图 · 返回图集列表",

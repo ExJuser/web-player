@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { importTsModule } from "./importTsModule.mjs";
 
-const { buildPhotoShelfItems, shelfItemCoverAlbums } = await importTsModule(new URL("../src/photoShelf.ts", import.meta.url));
+const { buildPhotoResumeItems, buildPhotoShelfItems, shelfItemCoverAlbums } = await importTsModule(new URL("../src/photoShelf.ts", import.meta.url));
 
 function album(overrides) {
   return {
@@ -68,4 +68,42 @@ test("shelfItemCoverAlbums：系列卡取第一话封面，单本卡取自己", 
   ], {});
   const coverIds = shelfItemCoverAlbums(items).map((entry) => entry.id);
   assert.deepEqual(coverIds.sort(), ["c1", "single"]);
+});
+
+test("buildPhotoResumeItems：只收真翻过页的书，按最后阅读时间倒序，默认最多三条", () => {
+  const albums = [
+    album({ id: "a1", chapterTitle: "第01话", seriesId: "s1", seriesTitle: "夏日", updatedAt: 100, imageCount: 20 }),
+    album({ id: "a2", title: "随手拍", seriesId: null, seriesTitle: null, chapterTitle: "随手拍", updatedAt: 200, imageCount: 10 }),
+    album({ id: "a3", chapterTitle: "第03话", seriesId: "s2", seriesTitle: "冬日", updatedAt: 300, imageCount: 8 }),
+    album({ id: "a4", chapterTitle: "第04话", seriesId: "s2", seriesTitle: "冬日", updatedAt: 400, imageCount: 8 }),
+  ];
+  const items = buildPhotoResumeItems(albums, {
+    // 只是打开过、停在第一页：不该占「最近在读」的位置。
+    a1: { albumId: "a1", imageIndex: 0, completed: false, updatedAt: 999 },
+    a2: { albumId: "a2", imageIndex: 4, completed: false, updatedAt: 100 },
+    a3: { albumId: "a3", imageIndex: 7, completed: true, updatedAt: 200 },
+    a4: { albumId: "a4", imageIndex: 2, completed: false, updatedAt: 300 },
+  });
+  assert.deepEqual(items.map((item) => item.album.id), ["a4", "a3", "a2"]);
+  assert.equal(items[0].title, "冬日");
+  assert.equal(items[0].chapterLabel, "第04话");
+  assert.equal(items[0].progressLabel, "看到 3 / 8 页");
+  assert.equal(items[1].progressLabel, "已读完");
+  // 没有系列的书不该把同一个名字显示两遍。
+  assert.equal(items[2].title, "随手拍");
+  assert.equal(items[2].chapterLabel, "");
+});
+
+test("buildPhotoResumeItems：limit 生效，没有任何进度时返回空数组", () => {
+  const albums = [
+    album({ id: "b1", updatedAt: 100 }),
+    album({ id: "b2", updatedAt: 200 }),
+  ];
+  assert.deepEqual(buildPhotoResumeItems(albums, {}, 3), []);
+  const items = buildPhotoResumeItems(albums, {
+    b1: { albumId: "b1", imageIndex: 2, completed: false, updatedAt: 50 },
+    b2: { albumId: "b2", imageIndex: 3, completed: false, updatedAt: 60 },
+  }, 1);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].album.id, "b2");
 });

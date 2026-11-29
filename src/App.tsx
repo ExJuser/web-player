@@ -418,6 +418,7 @@ import { DeletionDialogs } from "./DeletionDialogs";
 import { HighEnergyTagDialog } from "./HighEnergyTagDialog";
 import { HomeRecentSection } from "./HomeRecentSection";
 import { HomeResumeSection } from "./HomeResumeSection";
+import { HomePhotoResumeCard } from "./HomePhotoResumeCard";
 import { HomeSideColumn } from "./HomeSideColumn";
 import { HomeTagExplorerDialog } from "./HomeTagExplorerDialog";
 import { FavoriteHomeSection } from "./FavoriteHomeSection";
@@ -433,8 +434,8 @@ import {
 } from "./mediaRootDirectoryIdentity";
 import { PhotoAlbumCard } from "./PhotoAlbumCard";
 import { PhotoSeriesCard } from "./PhotoSeriesCard";
-import { buildPhotoShelfItems, shelfItemCoverAlbums } from "./photoShelf";
-import type { PhotoSeriesShelfItem, PhotoShelfItem } from "./photoShelf";
+import { buildPhotoResumeItems, buildPhotoShelfItems, shelfItemCoverAlbums } from "./photoShelf";
+import type { PhotoResumeItem, PhotoSeriesShelfItem, PhotoShelfItem } from "./photoShelf";
 import { PhotoAlbumTagDialog } from "./PhotoAlbumTagDialog";
 import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import { PlaylistPanel } from "./PlaylistPanel";
@@ -2959,6 +2960,16 @@ export default function App() {
     () => Array.from(new Map([...shelfItemCoverAlbums(photoShelfItems), ...photoAlbumSearchResults].map((album) => [album.id, album])).values()),
     [photoAlbumSearchResults, photoShelfItems],
   );
+  // 首页「最近在读」：全库挑真翻过页的书，点一下直接回到上次那一页（openPhotoAlbum 默认续读）。
+  const photoResumeItems = useMemo<PhotoResumeItem[]>(
+    () => buildPhotoResumeItems(photoAlbums, photoAlbumProgress),
+    [photoAlbumProgress, photoAlbums],
+  );
+  const photoResumeAlbums = useMemo(
+    () => photoResumeItems.map((item) => item.album),
+    [photoResumeItems],
+  );
+
   const isPhotoAlbumGridCompact = photoShelfItems.length <= 5;
   const photoAlbumStats = useMemo(() => createPhotoAlbumStats(photoAlbums, favoritePhotoAlbumIds, photoAlbumProgress), [favoritePhotoAlbumIds, photoAlbumProgress, photoAlbums]);
   const photoAlbumTagStats = useMemo(() => {
@@ -2985,6 +2996,7 @@ export default function App() {
     currentPhotoIndex,
     decodedPhotoImageIdsRef,
     pagedPhotoAlbums: photoAlbumCoverAlbums,
+    homeResumeAlbums: photoResumeAlbums,
     photoAlbumCoverPreferences,
     photoAlbumDirectoriesRef,
     photoImageFilePromisesRef,
@@ -7290,6 +7302,15 @@ export default function App() {
     (image?: PhotoAlbumImage | null) => (image ? image.url || photoObjectUrlsStore.urls[image.id] || "" : ""),
     [photoObjectUrlsStore],
   );
+  /** 封面口径：用户指定封面 → 动态库地址 → 首图。首页与书架共用，避免三处各写一份。 */
+  const getPhotoAlbumCoverUrl = useCallback((album: PhotoAlbum) => {
+    const preferredCover = album.images.find((image) => image.id === photoAlbumCoverPreferences[album.id]) ?? null;
+    return getPhotoImageUrl(preferredCover) || album.coverImageUrl || getPhotoImageUrl(album.images[0]);
+  }, [getPhotoImageUrl, photoAlbumCoverPreferences]);
+  const openPhotoResumeItem = useCallback((item: PhotoResumeItem) => {
+    // 不带 fromBeginning：openPhotoAlbum 会按已存进度直接落到上次那一页。
+    openPhotoAlbum(item.album);
+  }, [openPhotoAlbum]);
   const renderPhotoAlbumCard = useCallback((album: PhotoAlbum) => {
     const progress = photoAlbumProgress[album.id];
     const progressPercent = progress ? Math.min(100, ((progress.imageIndex + 1) / Math.max(album.imageCount, 1)) * 100) : 0;
@@ -7808,6 +7829,8 @@ export default function App() {
     goExploreSection: navigateExploreSection,
     goPhotos: showPhotoAlbumsView,
     goPhotoAlbumList: showPhotoAlbumList,
+    photoResumeCount: photoResumeItems.length,
+    continueRecentPhotoReading: () => { const firstResumeItem = photoResumeItems[0]; if (firstResumeItem) openPhotoResumeItem(firstResumeItem); },
     updatePlaylistSortMode,
     togglePlaylistSortDirection,
     updatePlaylistPageSize,
@@ -8086,6 +8109,12 @@ export default function App() {
                 onThumbnailError={markVideoThumbnailFailed}
               />
 
+              <HomePhotoResumeCard
+                getCoverUrl={getPhotoAlbumCoverUrl}
+                items={photoResumeItems}
+                onOpenAlbum={openPhotoResumeItem}
+                onOpenAll={showPhotoAlbumsView}
+              />
               <FavoriteHomeSection
                 cards={favoriteHomeCards}
                 totalCount={libraryStats!.favorites}
