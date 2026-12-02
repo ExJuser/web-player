@@ -194,7 +194,7 @@ export type CommandRegistryContext = {
   resumeCompatibleMediaTask: () => void;
   cancelCompatibleMediaTask: () => void;
 
-  // —— 系统与看图 ——
+  // —— 系统与书架 ——
   openShortcutDialog: () => void;
   openCacheStatusDialog: () => void;
   requestAddMediaLibrary: () => void;
@@ -284,19 +284,19 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({ id: "view.explore", title: "打开探索视图", group: "导航", keywords: ["explore", "tansuo"], run: () => context.goExplore() });
   add({ id: "view.explore.overview", title: "打开概览视图", group: "导航", keywords: ["overview", "gailan"], run: () => context.goExploreSection("overview") });
   add({ id: "view.explore.actors", title: "打开演员视图", group: "导航", keywords: ["actors", "yanyuan", "yanyuan shitu"], run: () => context.goExploreSection("actors") });
-  add({ id: "view.photos", title: "打开看图模式", group: "导航", keywords: ["photos", "kantu", "album", "漫画", "manhua", "写真", "书架", "shujia", "cbz"], run: () => context.goPhotos() });
+  add({ id: "view.photos", title: "打开书架", group: "导航", keywords: ["photos", "kantu", "album", "漫画", "manhua", "写真", "书架", "shujia", "shelf", "book", "续读", "cbz"], run: () => context.goPhotos() });
   // 首页「最近在读」的核心动作用命令也要能触发：命令面板里少点一次就等于少一次回到首页。
   add({
     id: "view.photos.resume",
-    title: "看图 · 接着上次那页读",
+    title: "书架 · 接着上次那页读",
     group: "导航",
     keywords: ["resume reading", "最近在读", "续读", "xudu", "continue"],
-    disabledReason: photoResumeCount > 0 ? undefined : "还没有在读的书，先用看图打开一本",
+    disabledReason: photoResumeCount > 0 ? undefined : "还没有在读的书，先去书架打开一本",
     run: () => context.continueRecentPhotoReading(),
   });
   add({
     id: "view.photos.list",
-    title: "看图 · 返回图集列表",
+    title: "书架 · 返回书架",
     group: "导航",
     keywords: ["album list", "书架", "shujia", "返回全部"],
     disabledReason: hasSelectedPhotoAlbum ? undefined : "先打开一本图集",
@@ -755,20 +755,20 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     run: () => context.setCastEnhancementMode(mode),
   }));
 
-  // —— 看图 ——
-  add({ id: "photos.random", title: "随机打开一本图集", group: "看图", keywords: ["random", "suiji"], disabledReason: hasAvailablePhotoAlbums ? undefined : "当前没有可打开的图集", run: () => context.openRandomPhotoAlbum() });
+  // —— 书架 ——
+  add({ id: "photos.random", title: "随机打开一本书", group: "书架", keywords: ["random", "suiji"], disabledReason: hasAvailablePhotoAlbums ? undefined : "当前没有可打开的图集", run: () => context.openRandomPhotoAlbum() });
   add({
     id: "photos.next",
-    title: "看图 · 下一张",
-    group: "看图",
+    title: "书架 · 下一张",
+    group: "书架",
     keywords: ["next image", "xiayizhang"],
     disabledReason: photoViewerDisabled,
     run: () => context.movePhoto(1),
   });
   add({
     id: "photos.previous",
-    title: "看图 · 上一张",
-    group: "看图",
+    title: "书架 · 上一张",
+    group: "书架",
     keywords: ["previous image", "shangyizhang"],
     disabledReason: photoViewerDisabled,
     run: () => context.movePhoto(-1),
@@ -776,7 +776,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({
     id: "photos.favorite",
     title: "收藏当前图集",
-    group: "看图",
+    group: "书架",
     keywords: ["favorite album", "shoucang"],
     disabledReason: photoViewerDisabled,
     run: () => context.togglePhotoAlbumFavorite(),
@@ -784,7 +784,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({
     id: "photos.immersive",
     title: isPhotoImmersive ? "退出沉浸式阅读" : "进入沉浸式阅读",
-    group: "看图",
+    group: "书架",
     keywords: ["immersive", "chenjinshi"],
     hint: isPhotoImmersive ? "已开启" : "已关闭",
     disabledReason: photoViewerDisabled,
@@ -792,16 +792,16 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   });
   add({
     id: "photos.markCompleted",
-    title: "看图 · 标记整本已读",
-    group: "看图",
+    title: "书架 · 标记整本已读",
+    group: "书架",
     keywords: ["completed", "yidu"],
     disabledReason: photoViewerDisabled,
     run: () => context.markPhotoAlbumCompleted(),
   });
   add({
     id: "photos.resetProgress",
-    title: "看图 · 重读整本",
-    group: "看图",
+    title: "书架 · 重读整本",
+    group: "书架",
     keywords: ["reset", "chongdu"],
     disabledReason: photoViewerDisabled,
     run: () => context.resetPhotoAlbumProgress(),
@@ -809,7 +809,7 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
   add({
     id: "photos.deleteCurrent",
     title: "删除当前图片",
-    group: "看图",
+    group: "书架",
     keywords: ["delete image", "shanchu"],
     disabledReason: canDeleteCurrentPhoto ? undefined : "当前没有可删除的图片",
     run: () => context.requestDeleteCurrentPhoto(),

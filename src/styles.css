@@ -1414,14 +1414,6 @@ button {
   text-align: center;
 }
 
-.photo-search-status {
-  padding: 14px 10px;
-  color: #8e97a5;
-  font-size: 13px;
-  line-height: 1.4;
-  text-align: center;
-}
-
 .video-search-pagination {
   display: flex;
   min-height: 30px;
@@ -3340,61 +3332,6 @@ button {
   padding: 14px;
 }
 
-.photo-dashboard {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding-right: 4px;
-  scrollbar-color: rgba(142, 151, 165, 0.58) rgba(20, 22, 26, 0.35);
-  scrollbar-width: thin;
-}
-
-.photo-command-deck {
-  position: relative;
-  z-index: 23;
-  display: grid;
-  grid-template-areas:
-    "identity stats"
-    "search actions";
-  grid-template-columns: minmax(320px, 1fr) minmax(560px, auto);
-  align-items: center;
-  gap: 16px 24px;
-  padding: 18px 20px;
-  border: 1px solid #2b3440;
-  border-left: 3px solid #38c7ee;
-  border-radius: 14px;
-  background:
-    linear-gradient(120deg, rgba(0, 161, 214, 0.12), transparent 34%),
-    #171c23;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18);
-}
-
-.photo-toolbar {
-  display: contents;
-}
-
-.photo-toolbar-copy {
-  grid-area: identity;
-  min-width: 0;
-}
-
-.photo-toolbar-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-  color: #79dfff;
-  font-family: var(--font-data);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.photo-toolbar h2,
 .photo-empty-state h2 {
   margin: 0;
   color: #f5f7fb;
@@ -3402,61 +3339,11 @@ button {
   letter-spacing: -0.02em;
 }
 
-.photo-toolbar h2 {
-  font-size: 26px;
-  line-height: 1;
-}
-
-.photo-toolbar p,
 .photo-empty-state p {
   margin: 6px 0 0;
   color: #8e97a5;
   font-size: 13px;
   line-height: 1.5;
-}
-
-.photo-toolbar-actions {
-  grid-area: actions;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.photo-toolbar-actions .playlist-filter,
-.photo-toolbar-actions .control-select-trigger,
-.photo-toolbar-actions .secondary-button {
-  height: 34px;
-  font-size: 13px;
-}
-
-.photo-toolbar-actions .playlist-filter {
-  align-items: center;
-  padding: 0;
-}
-
-.photo-toolbar-actions .playlist-filter button {
-  height: 32px;
-  padding: 0 10px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.photo-toolbar-actions .control-group {
-  gap: 6px;
-  margin-left: 0;
-}
-
-.photo-toolbar-actions .control-group-label {
-  color: #8e97a5;
-  font-size: 13px;
-}
-
-.photo-toolbar-actions .secondary-button {
-  min-width: 82px;
-  padding: 0 12px;
-  font-weight: 600;
 }
 
 .photo-sort-control {
@@ -3475,94 +3362,6 @@ button {
 .photo-sort-direction-control .control-select-list {
   top: calc(100% + 6px);
   bottom: auto;
-}
-
-.photo-search-row {
-  position: relative;
-  z-index: 24;
-  grid-area: search;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  min-height: 46px;
-  padding: 0 14px;
-  border: 1px solid #303a47;
-  border-radius: 10px;
-  background: rgba(11, 15, 20, 0.72);
-  color: #8e97a5;
-  transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
-}
-
-.photo-search-row:focus-within {
-  border-color: rgba(56, 199, 238, 0.7);
-  background: #11171e;
-  box-shadow: 0 0 0 3px rgba(0, 161, 214, 0.13);
-}
-
-.photo-search-row input {
-  width: 100%;
-  min-width: 0;
-  height: 38px;
-  border: 0;
-  background: transparent;
-  color: #f5f7fb;
-  outline: 0;
-}
-
-.photo-search-row input::placeholder {
-  color: #626b78;
-}
-
-.photo-search-row .icon-button {
-  width: 28px;
-  height: 28px;
-}
-
-.photo-stats {
-  grid-area: stats;
-  grid-template-columns: repeat(4, minmax(88px, 1fr));
-  min-height: 54px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.photo-stats div {
-  gap: 5px;
-  padding: 4px 18px;
-  border-left: 1px solid #303846;
-  background: transparent;
-}
-
-.photo-stats div:first-child {
-  border-left: 0;
-}
-
-.photo-stats strong {
-  font-family: var(--font-ui);
-  font-size: 23px;
-  font-variant-numeric: tabular-nums;
-}
-
-.photo-stats span {
-  font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-}
-
-.photo-dashboard-utilities {
-  position: relative;
-  z-index: 22;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 6px;
-  border: 1px solid #262f3a;
-  border-radius: 12px;
-  background: #141920;
 }
 
 .photo-utility-panel {
@@ -3890,6 +3689,754 @@ button {
 
 .photo-shelf-grid > .photo-album-card {
   min-width: 0;
+}
+
+/* 书架首屏 --------------------------------------------------------------- */
+.photo-shelf {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-color: rgba(142, 151, 165, 0.58) rgba(20, 22, 26, 0.35);
+  scrollbar-width: thin;
+}
+
+.photo-shelf-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.photo-shelf-header-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.photo-shelf-kicker {
+  color: var(--color-text-muted);
+  font-family: var(--font-data);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+}
+
+.photo-shelf-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-reading);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.photo-shelf-counts {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 2px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.photo-shelf-count-divider {
+  color: var(--color-text-muted);
+}
+
+.photo-shelf-header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+
+.photo-shelf-message {
+  max-width: 340px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+.photo-shelf-message:empty {
+  display: none;
+}
+
+.photo-shelf-manage-button {
+  flex: none;
+}
+
+/* 继续读带 --------------------------------------------------------------- */
+.photo-resume-band {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-1);
+}
+
+.photo-resume-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.photo-resume-head h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.photo-resume-hint {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.photo-resume-all {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-action-primary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.photo-resume-all:hover {
+  color: var(--color-action-hover);
+}
+
+.photo-resume-rail {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.photo-resume-rail::-webkit-scrollbar {
+  height: 0;
+}
+
+.photo-resume-card {
+  display: grid;
+  flex: 0 0 268px;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-2);
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  scroll-snap-align: start;
+  text-align: left;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.photo-resume-card:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-3);
+}
+
+.photo-resume-card:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.photo-resume-cover {
+  display: block;
+  height: 85px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-media-stage);
+}
+
+.photo-resume-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-resume-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.photo-resume-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-family: var(--font-reading);
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.photo-resume-chapter {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-resume-progress {
+  margin-top: auto;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.photo-resume-meter {
+  display: block;
+  height: 3px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+}
+
+.photo-resume-meter > span {
+  display: block;
+  width: var(--photo-resume-percent, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-action-primary);
+}
+
+/* 筛选轨 ----------------------------------------------------------------- */
+.photo-shelf-filter-wrap {
+  position: relative;
+  z-index: 30;
+}
+
+/* 不在这里做横向滚动：overflow 一旦变成 auto 就会把 ControlSelect 的浮层一起裁掉，
+   所以宁可在窄视口折成两行，也把浮层留在外面。 */
+.photo-shelf-filter-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  overflow: visible;
+  padding: 2px 0;
+}
+
+.photo-shelf-chips {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.photo-shelf-chip {
+  display: inline-flex;
+  flex: none;
+  height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease,
+    color 0.16s ease;
+}
+
+.photo-shelf-chip:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+
+.photo-shelf-chip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.photo-shelf-chip.is-active {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-accent);
+  color: var(--color-text-primary);
+}
+
+.photo-shelf-chip.is-quiet {
+  border-style: dashed;
+  color: var(--color-text-muted);
+}
+
+.photo-shelf-chip-count {
+  color: var(--color-text-muted);
+  font-family: var(--font-data);
+  font-size: 11px;
+}
+
+.photo-shelf-chip.is-active .photo-shelf-chip-count {
+  color: var(--color-text-primary);
+}
+
+.photo-shelf-facets {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.photo-shelf-facet {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.photo-shelf-chip-clear {
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.photo-shelf-chip-clear:hover {
+  background: var(--color-surface-3);
+  color: var(--color-text-primary);
+}
+
+.photo-filter-divider {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--color-border-subtle);
+}
+
+.photo-shelf-chip-select {
+  margin: 0;
+}
+
+.photo-shelf-chip-select .control-select {
+  min-width: 0;
+}
+
+.photo-shelf-chip-select .control-select-trigger {
+  height: 30px;
+  min-width: 0;
+  padding: 0 26px 0 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.photo-shelf-chip-select .control-select-trigger span {
+  max-width: 190px;
+}
+
+.photo-shelf-chip-select .control-select-trigger:hover,
+.photo-shelf-chip-select .control-select-trigger:focus-visible,
+.photo-shelf-chip-select .control-select-trigger[aria-expanded="true"] {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+
+.photo-shelf-chip-select .control-select-chevron {
+  color: var(--color-text-muted);
+}
+
+.photo-shelf-facet.is-set .control-select-trigger {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-accent);
+  color: var(--color-text-primary);
+}
+
+.photo-shelf-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+}
+
+.photo-shelf-search:focus-within {
+  border-color: var(--color-border-strong);
+}
+
+.photo-shelf-search input {
+  width: 168px;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.photo-shelf-search input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.photo-shelf-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.photo-shelf-search-clear {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.photo-shelf-search-count {
+  flex: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-data);
+  font-size: 11px;
+}
+
+/* 系列层 ----------------------------------------------------------------- */
+.photo-series-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.photo-shelf-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+}
+
+.photo-shelf-crumb {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.photo-shelf-crumb:hover {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+}
+
+.photo-shelf-crumb-separator {
+  color: var(--color-text-muted);
+}
+
+.photo-shelf-crumb-current {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-series-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-1);
+}
+
+.photo-series-summary-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.photo-series-summary-copy h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-reading);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.photo-series-summary-copy p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+}
+
+.photo-series-summary .primary-button {
+  flex: none;
+  margin-left: auto;
+}
+
+/* 空态 ------------------------------------------------------------------- */
+.photo-shelf-empty {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 48px 24px;
+  border: 1px dashed var(--color-border-subtle);
+  border-radius: var(--radius-panel);
+  text-align: center;
+}
+
+.photo-shelf-empty.is-loading {
+  border-style: solid;
+}
+
+.photo-shelf-empty-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+}
+
+.photo-shelf-empty-title {
+  margin: 4px 0 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-reading);
+  font-size: 17px;
+}
+
+.photo-shelf-empty-body {
+  max-width: 460px;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.photo-shelf-empty-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.photo-shelf-skeleton {
+  display: grid;
+  width: 100%;
+  max-width: 720px;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.photo-shelf-skeleton-card {
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-panel);
+  background: linear-gradient(180deg, var(--color-surface-2), var(--color-surface-1));
+  animation: photo-shelf-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes photo-shelf-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-shelf-skeleton-card {
+    animation: none;
+  }
+}
+
+/* 管理抽屉 --------------------------------------------------------------- */
+.photo-manage-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.photo-manage-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(8, 11, 14, 0.55);
+  cursor: pointer;
+}
+
+.photo-manage-drawer {
+  position: relative;
+  display: flex;
+  width: 420px;
+  max-width: 92vw;
+  height: 100%;
+  flex-direction: column;
+  border-left: 1px solid var(--color-border-hairline);
+  background: var(--color-surface-1);
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.32);
+}
+
+.photo-manage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-border-hairline);
+}
+
+.photo-manage-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.photo-manage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  scrollbar-color: rgba(142, 151, 165, 0.58) rgba(20, 22, 26, 0.35);
+  scrollbar-width: thin;
+}
+
+.photo-manage-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.photo-manage-section h3 {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-data);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.photo-manage-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.photo-manage-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-2);
+}
+
+.photo-manage-stat span {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.photo-manage-stat strong {
+  color: var(--color-text-primary);
+  font-family: var(--font-data);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.photo-manage-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.photo-manage-embedded :is(.photo-utility-panel) {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.photo-manage-embedded :is(.photo-utility-toggle) {
+  display: none;
+}
+
+.photo-manage-embedded :is(.photo-utility-popover) {
+  position: static;
+  width: auto;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.photo-manage-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+/* 抽屉里媒体库面板的标题与本段小标题重复，留着标题只会多一行噪音。 */
+.photo-manage-embedded .photo-root-popover-copy {
+  display: none;
+}
+
+.photo-manage-embedded .photo-utility-popover-header {
+  justify-content: flex-end;
 }
 
 .photo-pagination {
@@ -4264,6 +4811,12 @@ button {
   gap: 1px;
 }
 
+.photo-book-menu-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .photo-book-menu-item-detail {
   color: var(--color-text-muted);
   font-size: 11px;
@@ -4273,251 +4826,9 @@ button {
   color: color-mix(in srgb, var(--color-state-danger) 70%, var(--color-text-muted));
 }
 
-.photo-album-count {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: 999px;
-  padding: 3px 6px;
-  background: rgba(8, 10, 14, 0.76);
-  color: #f5f7fb;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.photo-album-copy {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-}
-
-.photo-album-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.photo-album-title-row > button:first-child {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  border: 0;
-  background: transparent;
-  color: #f5f7fb;
-  cursor: pointer;
-  font: inherit;
-  font-size: 17px;
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: 0;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.photo-favorite-button {
-  width: 26px;
-  height: 26px;
-  flex: 0 0 auto;
-}
-
-.photo-favorite-button.active,
 .photo-viewer-actions .secondary-button.active {
   border-color: rgba(255, 211, 91, 0.45);
   color: #ffd35b;
-}
-
-.photo-album-path {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: #8e97a5;
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.photo-album-path svg {
-  flex: 0 0 auto;
-}
-
-.photo-album-path span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.photo-album-tags {
-  display: flex;
-  min-width: 0;
-  min-height: 24px;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 5px;
-  overflow: hidden;
-}
-
-.photo-album-tags .tag-chip {
-  max-width: 112px;
-  min-height: 24px;
-  padding: 0 7px;
-  font-size: 12px;
-}
-
-.photo-album-more-tags {
-  flex: 0 0 auto;
-  color: #aeb7c4;
-}
-
-.photo-album-empty-tags {
-  display: inline-flex;
-  width: fit-content;
-  min-height: 24px;
-  align-items: center;
-  border: 1px dashed #343b46;
-  border-radius: 999px;
-  padding: 0 8px;
-  color: #6f7886;
-  font-size: 12px;
-}
-
-.photo-album-meta {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.photo-album-meta span {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-  overflow: hidden;
-  border-radius: 6px;
-  padding: 7px 8px;
-  background: #15191f;
-  color: #aeb7c4;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.photo-album-meta svg {
-  flex: 0 0 auto;
-  color: #667180;
-}
-
-.photo-album-footer {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: auto;
-}
-
-.photo-album-progress-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: #6f7886;
-  font-size: 12px;
-}
-
-.photo-album-progress-label strong {
-  overflow: hidden;
-  color: #b9c2ce;
-  font-size: 12px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.photo-album-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.photo-album-actions .primary-button,
-.photo-album-actions .secondary-button,
-.photo-album-actions .icon-button {
-  min-width: auto;
-  width: auto;
-  height: 34px;
-  padding: 0 10px;
-  font-size: 13px;
-}
-
-/* 系列卡：沿用单本卡的骨架，多一行「x/y 话已读」与一句「下一话」提示。 */
-.photo-series-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 0;
-  color: #8b95a3;
-  font-size: 12px;
-}
-
-.photo-series-meta span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.photo-series-next-hint {
-  overflow: hidden;
-  color: #6f7886;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 点进某部作品后的面包屑：返回全部 / 作品名 / 继续读。 */
-.photo-series-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid #242a31;
-  border-radius: 10px;
-  background: #191d23;
-}
-
-.photo-series-header-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.photo-series-header-copy strong {
-  overflow: hidden;
-  color: #e6ebf2;
-  font-size: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.photo-series-header-copy span {
-  color: #7d8794;
-  font-size: 12px;
-}
-
-.photo-series-header .primary-button,
-.photo-series-header .secondary-button {
-  height: 34px;
-  padding: 0 12px;
-  font-size: 13px;
 }
 /* 首页「最近在读」：一本一行、整行可点，点下去直接回到上次那一页。 */
 .home-photo-resume {
@@ -4651,20 +4962,6 @@ button {
 .home-photo-resume-time {
   color: #6f7886;
   font-size: 11px;
-}
-
-.photo-album-delete-button {
-  width: 34px !important;
-  margin-left: auto;
-  border-color: rgba(239, 68, 68, 0.24);
-  color: #ef7b7b;
-}
-
-.photo-album-delete-button:hover,
-.photo-album-delete-button:focus-visible {
-  border-color: rgba(239, 68, 68, 0.5);
-  background: rgba(239, 68, 68, 0.12);
-  color: #ff9a9a;
 }
 
 .photo-empty-state {
@@ -5460,19 +5757,19 @@ button {
 }
 
 .photo-thumbnails::-webkit-scrollbar,
-.photo-dashboard::-webkit-scrollbar {
+.photo-shelf::-webkit-scrollbar,
   height: 8px;
   width: 8px;
 }
 
 .photo-thumbnails::-webkit-scrollbar-track,
-.photo-dashboard::-webkit-scrollbar-track {
+.photo-shelf::-webkit-scrollbar-track,
   border-radius: 999px;
   background: rgba(20, 22, 26, 0.35);
 }
 
 .photo-thumbnails::-webkit-scrollbar-thumb,
-.photo-dashboard::-webkit-scrollbar-thumb {
+.photo-shelf::-webkit-scrollbar-thumb,
   border-radius: 999px;
   background: rgba(142, 151, 165, 0.58);
 }
@@ -7141,7 +7438,6 @@ button {
   line-height: 1.35;
 }
 
-
 .media-library-card {
   display: grid;
   align-content: start;
@@ -7474,7 +7770,6 @@ button {
     var(--color-surface-2);
 }
 
-
 .media-download-title-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -7517,7 +7812,6 @@ button {
   line-height: 1;
   white-space: nowrap;
 }
-
 
 .media-download-meta {
   min-width: 0;
@@ -7632,7 +7926,6 @@ button {
 .empty-list.compact {
   min-height: 72px;
 }
-
 
 .player-overlay-feedback {
   position: absolute;
@@ -13767,7 +14060,6 @@ button {
   background: rgba(9, 16, 27, 0.52);
 }
 
-
 .common-tag-list {
   display: flex;
   flex-wrap: wrap;
@@ -13780,7 +14072,6 @@ button {
   padding-right: 4px;
   overflow-y: auto;
 }
-
 
 .common-tag-list .tag-editor-chip small {
   flex: none;
@@ -14003,10 +14294,7 @@ button {
 .app-shell.theme-light .home-empty-state,
 .app-shell.theme-light .home-resume-copy > span:not(.home-section-eyebrow),
 .app-shell.theme-light .home-resume-copy small,
-.app-shell.theme-light .photo-toolbar p,
 .app-shell.theme-light .photo-empty-state p,
-.app-shell.theme-light .photo-album-path,
-:root[data-theme="light"] .photo-album-path,
 .app-shell.theme-light .photo-viewer-header span,
 .app-shell.theme-light .photo-page-indicator span,
 .app-shell.theme-light .home-section-header span,
@@ -14035,10 +14323,7 @@ button {
 .app-shell.theme-light .home-empty-state h2,
 .app-shell.theme-light .home-resume-copy h2,
 .app-shell.theme-light .home-section-header h2,
-.app-shell.theme-light .photo-toolbar h2,
 .app-shell.theme-light .photo-empty-state h2,
-.app-shell.theme-light .photo-album-title-row > button:first-child,
-:root[data-theme="light"] .photo-album-title-row > button:first-child,
 .app-shell.theme-light .photo-viewer-header strong,
 .app-shell.theme-light .photo-page-indicator strong,
 .app-shell.theme-light .home-list-copy strong,
@@ -14513,7 +14798,6 @@ button {
 .app-shell.theme-light .home-resume-card,
 .app-shell.theme-light .home-section,
 .app-shell.theme-light .home-stats,
-.app-shell.theme-light .photo-search-row,
 .app-shell.theme-light .photo-album-card,
 :root[data-theme="light"] .photo-album-card,
 .app-shell.theme-light .photo-viewer-header,
@@ -14582,25 +14866,6 @@ button {
 .app-shell.theme-light .home-photo-resume-track,
 :root[data-theme="light"] .home-photo-resume-track {
   background: #e2e9f1;
-}
-.app-shell.theme-light .photo-series-header,
-:root[data-theme="light"] .photo-series-header {
-  border-color: #d7e0ea;
-  background: #ffffff;
-}
-
-.app-shell.theme-light .photo-series-header-copy strong,
-:root[data-theme="light"] .photo-series-header-copy strong {
-  color: #17212b;
-}
-
-.app-shell.theme-light .photo-series-header-copy span,
-.app-shell.theme-light .photo-series-meta,
-.app-shell.theme-light .photo-series-next-hint,
-:root[data-theme="light"] .photo-series-header-copy span,
-:root[data-theme="light"] .photo-series-meta,
-:root[data-theme="light"] .photo-series-next-hint {
-  color: #64748b;
 }
 
 .app-shell.theme-light .home-side-card-drag-handle,
@@ -14743,11 +15008,6 @@ button {
   background: transparent;
 }
 
-.app-shell.theme-light .photo-search-row,
-.app-shell.theme-light .photo-search-row input {
-  color: #243044;
-}
-
 .episode-action-menu {
   position: relative;
   align-self: start;
@@ -14876,10 +15136,6 @@ button {
   color: #006f99;
 }
 
-.app-shell.theme-light .photo-search-row input::placeholder {
-  color: #98a2b3;
-}
-
 .app-shell.theme-light .home-card-thumbnail,
 .app-shell.theme-light .episode-thumbnail,
 .app-shell.theme-light .photo-album-cover,
@@ -14888,30 +15144,6 @@ button {
   border-color: #d7e0ea;
   background: #e8eef6;
   color: #667085;
-}
-
-.app-shell.theme-light .photo-album-meta span,
-:root[data-theme="light"] .photo-album-meta span {
-  background: #f5f7fa;
-  color: #475467;
-}
-
-.app-shell.theme-light .photo-album-meta svg,
-:root[data-theme="light"] .photo-album-meta svg,
-.app-shell.theme-light .photo-album-progress-label,
-:root[data-theme="light"] .photo-album-progress-label {
-  color: #7b8798;
-}
-
-.app-shell.theme-light .photo-album-progress-label strong,
-:root[data-theme="light"] .photo-album-progress-label strong {
-  color: #344054;
-}
-
-.app-shell.theme-light .photo-album-empty-tags,
-:root[data-theme="light"] .photo-album-empty-tags {
-  border-color: #cbd5e1;
-  color: #7b8798;
 }
 
 .app-shell.theme-light .playlist-item {
@@ -15442,7 +15674,6 @@ button {
   color: #172033;
 }
 
-
 .app-shell.theme-light .tag-editor-chip:hover {
   border-color: rgba(0, 161, 214, 0.42);
   background: #c9effc;
@@ -15493,8 +15724,6 @@ button {
   border-color: #d7e0ea;
   background: #f8fafc;
 }
-
-
 
 .app-shell.theme-light .tag-view-tabs button {
   border-color: #d7e0ea;
@@ -16213,8 +16442,6 @@ button {
 :root[data-theme="light"] .cache-status-row strong,
 :root[data-theme="light"] .cache-status-row dd,
 :root[data-theme="light"] .embedded-subtitle-track,
-:root[data-theme="light"] .photo-search-row,
-:root[data-theme="light"] .photo-search-row input,
 :root[data-theme="light"] .tag-editor-form input,
 :root[data-theme="light"] .comment-dialog-form input,
 :root[data-theme="light"] .comment-dialog-input {
@@ -16235,11 +16462,6 @@ button {
 :root[data-theme="light"] .cache-status-row dt,
 :root[data-theme="light"] .embedded-subtitle-track span {
   color: #667085;
-}
-
-:root[data-theme="light"] .photo-search-row {
-  border-color: #d7e0ea;
-  background: #ffffff;
 }
 
 /* 缓存落点徽标与分布条：浅色主题下必须补一套配色，不能沿用深色底。 */
@@ -16314,10 +16536,6 @@ button {
   color: #006f99;
 }
 
-:root[data-theme="light"] .photo-search-row input::placeholder {
-  color: #98a2b3;
-}
-
 :root[data-theme="light"] .secondary-button,
 :root[data-theme="light"] .dialog-close,
 :root[data-theme="light"] .shortcut-key-button,
@@ -16357,7 +16575,6 @@ button {
   height: 34px;
   padding: 0 10px;
 }
-
 
 .actor-toolbar label {
   display: flex;
@@ -16941,8 +17158,6 @@ button {
   box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
 }
 
-
-
 .tag-actor-toggle { position: relative; margin-top: -4px; color: var(--muted-text); font-size: 13px; cursor: pointer; }
 
 .tag-actor-toggle input {
@@ -16984,7 +17199,6 @@ button {
   outline: 2px solid #69c8ff;
   outline-offset: 2px;
 }
-
 
 .app-shell.theme-light .tag-actor-toggle-box,
 :root[data-theme="light"] .tag-actor-toggle-box {
@@ -17596,22 +17810,6 @@ button {
   color: #243044;
 }
 
-.app-shell.theme-light .photo-command-deck,
-:root[data-theme="light"] .photo-command-deck {
-  border-color: #cbd8e5;
-  border-left-color: #00a1d6;
-  background:
-    linear-gradient(120deg, rgba(0, 161, 214, 0.09), transparent 34%),
-    #ffffff;
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.09);
-}
-
-.app-shell.theme-light .photo-dashboard-utilities,
-:root[data-theme="light"] .photo-dashboard-utilities {
-  border-color: #d6e0ea;
-  background: #f7f9fc;
-}
-
 .app-shell.theme-light .photo-utility-toggle,
 :root[data-theme="light"] .photo-utility-toggle {
   border-color: #d2dce7;
@@ -17737,25 +17935,6 @@ button {
 .app-shell.theme-light .photo-root-row-error,
 :root[data-theme="light"] .photo-root-row-error {
   color: #b42332;
-}
-
-.app-shell.theme-light .photo-command-deck .photo-stats,
-:root[data-theme="light"] .photo-command-deck .photo-stats {
-  background: transparent;
-  box-shadow: none;
-}
-
-.app-shell.theme-light .photo-command-deck .photo-stats div,
-:root[data-theme="light"] .photo-command-deck .photo-stats div {
-  border-left-color: #d8e1ea;
-  background: transparent;
-}
-
-.app-shell.theme-light .photo-search-row:focus-within,
-:root[data-theme="light"] .photo-search-row:focus-within {
-  border-color: #47b9df;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(0, 161, 214, 0.12);
 }
 
 .app-shell.theme-light,
@@ -18075,33 +18254,8 @@ button {
     overflow: visible;
   }
 
-  .photo-dashboard {
-    overflow: auto;
-  }
-
-  .photo-command-deck {
-    grid-template-areas:
-      "identity"
-      "stats"
-      "search"
-      "actions";
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-    padding: 16px;
-  }
-
-  .photo-toolbar,
   .photo-filmstrip {
     grid-template-columns: 1fr;
-  }
-
-  .photo-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .photo-toolbar-actions {
-    justify-content: flex-start;
   }
 
   .photo-stage {
@@ -18296,7 +18450,6 @@ button {
     padding: 8px;
   }
 
-
   .video-element,
   .empty-player {
     min-height: 240px;
@@ -18313,51 +18466,6 @@ button {
 
   .home-dashboard {
     gap: 12px;
-  }
-
-  .photo-dashboard {
-    gap: 10px;
-    padding-right: 0;
-  }
-
-  .photo-command-deck {
-    gap: 12px;
-    padding: 14px;
-    border-radius: 12px;
-  }
-
-  .photo-toolbar h2 {
-    font-size: 23px;
-  }
-
-  .photo-toolbar-actions > .secondary-button {
-    flex: 1 1 120px;
-  }
-
-  .photo-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .photo-stats div {
-    padding: 8px 12px;
-  }
-
-  .photo-stats div:nth-child(3) {
-    border-left: 0;
-  }
-
-  .photo-stats div:nth-child(n + 3) {
-    border-top: 1px solid #303846;
-  }
-
-  .app-shell.theme-light .photo-stats div:nth-child(n + 3),
-  :root[data-theme="light"] .photo-stats div:nth-child(n + 3) {
-    border-top-color: #d8e1ea;
-  }
-
-  .photo-dashboard-utilities {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .photo-utility-panel {
@@ -18406,15 +18514,6 @@ button {
 
   .photo-root-status .photo-root-library-row {
     grid-template-columns: 36px minmax(0, 1fr);
-  }
-
-  .photo-album-grid {
-    gap: 10px;
-    --photo-album-card-width: 100%;
-  }
-
-  .photo-album-grid-compact {
-    grid-auto-rows: auto;
   }
 
   .cache-status-pagination,
@@ -18797,9 +18896,8 @@ button {
     transform: none;
   }
 
-  .photo-search-row,
   .photo-utility-toggle,
-  .photo-utility-chevron {
+.photo-utility-chevron {
     transition: none;
   }
 

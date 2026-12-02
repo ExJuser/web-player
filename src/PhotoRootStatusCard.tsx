@@ -43,7 +43,7 @@ export function PhotoRootStatusCard({
       {isOpen ? (
         <div className="photo-utility-popover" id="photo-root-panel">
           <div className="photo-utility-popover-header">
-            <div className="photo-root-popover-copy"><strong>看图媒体库</strong><span>管理目录授权与扫描状态</span></div>
+            <div className="photo-root-popover-copy"><strong>书架媒体库</strong><span>管理目录授权与扫描状态</span></div>
             <div className="photo-root-actions">
               <button className="secondary-button" type="button" onClick={onAdd} disabled={isLoading}>
                 <FolderPlus size={16} />
@@ -98,7 +98,7 @@ export function PhotoRootStatusCard({
               })}
             </div>
           ) : (
-            <div className="empty-list compact">尚未添加看图媒体库。新增一个本地文件夹后即可扫描图集。</div>
+            <div className="empty-list compact">尚未添加书架媒体库。挑一个本地文件夹，书架会把它扫成系列与话。</div>
           )}
         </div>
       ) : null}

@@ -191,7 +191,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     // 各自直接进模式菜单，点开就是对应的页面，不需要先在页内再切一次。
     { id: "overview", label: "概览", icon: <ChartColumn size={17} />, available: canShowExplore, run: onShowExploreOverview },
     { id: "actors", label: "演员", icon: <Users size={17} />, available: canShowExplore, run: onShowExploreActors, preload: onPreloadActors },
-    { id: "photos", label: "看图", icon: <Images size={17} />, available: true, run: onShowPhotoAlbums, preload: onPreloadPhotoAlbums },
+    { id: "photos", label: "书架", icon: <Images size={17} />, available: true, run: onShowPhotoAlbums, preload: onPreloadPhotoAlbums },
   ];
   const availableModeItems = modeMenuItems.filter((item) => item.available);
 

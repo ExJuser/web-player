@@ -439,9 +439,12 @@ import {
 import type { PhotoBookCardModel } from "./PhotoBookCard";
 import { buildPhotoResumeItems, buildPhotoShelfItems, buildPhotoShelfView, isPhotoShelfItemFavorite, labelForChapter, shelfItemCoverAlbums } from "./photoShelf";
 import type { PhotoResumeItem, PhotoSeriesShelfItem, PhotoShelfItem } from "./photoShelf";
-import { describePhotoReadState, formatPhotoBookLine, formatPhotoBookStateBadge } from "./photoShelfState";
+import { describePhotoReadState, formatPhotoBookLine, formatPhotoBookStateBadge, type PhotoShelfStatus } from "./photoShelfState";
+import type { PhotoResumeCardModel } from "./PhotoResumeBand";
+import type { PhotoShelfEmptyKind } from "./PhotoShelfEmptyState";
+import type { PhotoShelfFacetOption } from "./PhotoShelfFilterTrack";
 import { PhotoAlbumTagDialog } from "./PhotoAlbumTagDialog";
-import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
+import type { PhotoAlbumViewFilter } from "./photoAlbumStorage";
 import { PlaylistPanel } from "./PlaylistPanel";
 import type { PlaylistArchiveTab } from "./PlaylistArchiveTabs";
 import { createPlaylistVideoGroups, slicePlaylistGroupsForPage } from "./playlistGrouping";
@@ -478,13 +481,13 @@ import {
 } from "./videoSearchModel";
 
 const loadActorDashboard = () => import("./ActorDashboardSection");
-const loadPhotoDashboard = () => import("./PhotoDashboardSection");
+const loadPhotoShelf = () => import("./PhotoShelfSection");
 const loadPhotoViewer = () => import("./PhotoViewerSection");
 
 const ActorDashboardSection = lazy(() =>
   loadActorDashboard().then((module) => ({ default: module.ActorDashboardSection })));
-const PhotoDashboardSection = lazy(() =>
-  loadPhotoDashboard().then((module) => ({ default: module.PhotoDashboardSection })));
+const PhotoShelfSection = lazy(() =>
+  loadPhotoShelf().then((module) => ({ default: module.PhotoShelfSection })));
 const PhotoViewerSection = lazy(() =>
   loadPhotoViewer().then((module) => ({ default: module.PhotoViewerSection })));
 
@@ -805,9 +808,10 @@ export default function App() {
   const photoAlbumPageSize = photoAlbumGridColumnCount * photoAlbumPageRowCount;
   const previousPhotoAlbumPageSizeRef = useRef(photoAlbumPageSize);
   const [photoAlbumSearchQuery, setPhotoAlbumSearchQuery] = useState("");
-  const [photoAlbumMessage, setPhotoAlbumMessage] = useState("选择一个看图文件夹后开始扫描图片。");
+  const [photoAlbumMessage, setPhotoAlbumMessage] = useState("选择一个文件夹后，书架会把它扫成系列与话。");
   const [isPhotoAlbumsLoading, setIsPhotoAlbumsLoading] = useState(false);
   const [hasLoadedPhotoAlbums, setHasLoadedPhotoAlbums] = useState(false);
+  const [isPhotoManageOpen, setIsPhotoManageOpen] = useState(false);
   /**
    * 书架导航的唯一出口：改地址（默认 replace，不进历史）→ 同步内存镜像。
    *
@@ -1318,7 +1322,7 @@ export default function App() {
     }
     const needsAccessCount = roots.length - readableRootIds.size;
     setPhotoAlbumMessage(needsAccessCount
-      ? `已加载 ${albums.length} 本相册；${needsAccessCount} 个看图媒体库需要重新授权`
+      ? `已加载 ${albums.length} 本相册；${needsAccessCount} 个书架媒体库需要重新授权`
       : `已加载 ${albums.length} 本相册，未重新扫描磁盘`);
   }, []);
 
@@ -1748,7 +1752,7 @@ export default function App() {
           }
           setPhotoRootStatuses(serverScan?.metadata.mediaRoots ?? []);
           setHasLoadedPhotoAlbums(true);
-          setPhotoAlbumMessage("新增一个看图媒体库后开始扫描图片。");
+          setPhotoAlbumMessage("新增一个书架媒体库后开始扫描图片。");
           return;
         }
         if (cachedScan && hasConfiguredCache) {
@@ -5019,7 +5023,7 @@ export default function App() {
     void loadActorDashboard();
   }, []);
   const preloadPhotoAlbums = useCallback(() => {
-    void Promise.all([loadPhotoDashboard(), loadPhotoViewer()]);
+    void Promise.all([loadPhotoShelf(), loadPhotoViewer()]);
   }, []);
 
   const showExploreView = useCallback(() => {
@@ -7616,21 +7620,99 @@ export default function App() {
       : buildPhotoSeriesBookModel(item))),
     [buildPhotoAlbumBookModel, buildPhotoSeriesBookModel, pagedPhotoShelfItems],
   );
-  // 点进某部作品后的面包屑：返回全部 + 作品名 + 已读话数 + 继续读。
-  const photoShelfHeader = activePhotoSeries && activePhotoSeries.type === "series" ? (
-    <div className="photo-series-header">
-      <button className="secondary-button" type="button" onClick={() => { navigatePhotosRoute({ seriesId: null, page: 1 }, { replace: false }); }}>
-        <ArrowLeft size={16} />全部作品
-      </button>
-      <div className="photo-series-header-copy">
-        <strong>{activePhotoSeries.seriesTitle}</strong>
-        <span>共 {activePhotoSeries.chapters.length} 话 · 已读 {activePhotoSeries.readChapterCount} 话</span>
-      </div>
-      <button className="primary-button" type="button" onClick={() => continuePhotoSeries(activePhotoSeries)}>
-        <Play size={16} />{activePhotoSeries.lastReadChapter ? "继续读" : "从第一话开始"}
-      </button>
-    </div>
-  ) : null;
+  // 书架首屏要摆的全部派生数据：全量计数、继续读带、系列摘要、分面选项、空态判定。
+  const photoShelfCounts = useMemo(
+    () => ({ books: allPhotoShelfGroups.length, chapters: photoAlbumStats.total, images: photoAlbumStats.images }),
+    [allPhotoShelfGroups.length, photoAlbumStats],
+  );
+  const photoShelfResumeCards = useMemo<PhotoResumeCardModel[]>(
+    () => buildPhotoResumeItems(photoAlbums, photoAlbumProgress, 5).map((item) => ({
+      id: item.album.id,
+      title: item.title,
+      chapterLabel: item.chapterLabel,
+      progressLabel: item.progressLabel,
+      progressPercent: item.progressPercent,
+      coverImageUrl: getPhotoAlbumCoverUrl(item.album) || null,
+      onOpen: () => { openPhotoResumeItem(item); },
+    })),
+    [getPhotoAlbumCoverUrl, openPhotoResumeItem, photoAlbumProgress, photoAlbums],
+  );
+  const photoShelfRootOptions = useMemo<PhotoShelfFacetOption[]>(
+    () => [
+      { value: "", label: "来源：全部库" },
+      ...photoLibraryRoots.map((root) => ({ value: root.id, label: `来源：${root.label}` })),
+    ],
+    [photoLibraryRoots],
+  );
+  const photoShelfTagOptions = useMemo<PhotoShelfFacetOption[]>(
+    () => [
+      { value: "", label: "标签：全部" },
+      ...photoAlbumTagStats.tags.slice(0, 12).map((tag) => ({ value: tag.key, label: `标签：${tag.label}（${tag.albumCount}）` })),
+    ],
+    [photoAlbumTagStats.tags],
+  );
+  const photoShelfSortOptions = useMemo<PhotoShelfFacetOption[]>(
+    () => photoAlbumSortOptions.map((option) => ({ value: option.value, label: `排序：${option.label}` })),
+    [],
+  );
+  const photoShelfSortDirectionOptions = useMemo<PhotoShelfFacetOption[]>(
+    () => photoAlbumSortDirectionOptions.map((option) => ({ value: option.value, label: `方向：${option.label}` })),
+    [],
+  );
+  const photoShelfSeriesSummary = useMemo(() => {
+    if (!activePhotoSeries || activePhotoSeries.type !== "series") return null;
+    const nextChapter = activePhotoSeries.lastReadChapter ?? activePhotoSeries.chapters[0] ?? null;
+    const nextIndex = nextChapter ? activePhotoSeries.chapters.findIndex((chapter) => chapter.id === nextChapter.id) : -1;
+    return {
+      title: activePhotoSeries.seriesTitle || "未命名系列",
+      chapterCount: activePhotoSeries.chapters.length,
+      readChapterCount: activePhotoSeries.readChapterCount,
+      imageCount: activePhotoSeries.imageCount,
+      continueLabel: nextChapter
+        ? `${activePhotoSeries.lastReadChapter ? "继续读" : "开始读"}第 ${String(nextIndex + 1).padStart(2, "0")} 话`
+        : "还没有可读的一话",
+    };
+  }, [activePhotoSeries]);
+  const photoShelfNeedsAccessCount = useMemo(
+    () => photoRootStatuses.filter((status) => status.status === "needsAccess").length,
+    [photoRootStatuses],
+  );
+  const photoShelfHasActiveFilters = Boolean(
+    photoShelfStatus !== "all" || photoAlbumRootId || photoAlbumTagFilter || photoAlbumAppliedSearchQuery.trim(),
+  );
+  const clearPhotoShelfFilters = useCallback(() => {
+    navigatePhotosRoute({ status: "all", rootId: null, tagKey: null, query: "" }, { resetPage: true });
+    setPhotoAlbumSearchQuery("");
+  }, [navigatePhotosRoute]);
+  const clearPhotoShelfSearch = useCallback(() => {
+    navigatePhotosRoute({ query: "" }, { resetPage: true });
+    setPhotoAlbumSearchQuery("");
+  }, [navigatePhotosRoute]);
+  const showPhotoShelfReading = useCallback(() => {
+    navigatePhotosRoute({ status: "reading" }, { resetPage: true });
+  }, [navigatePhotosRoute]);
+  /**
+   * 空态判定：先认「一本书都没有」的几种原因，再认「有书但被筛掉了」。
+   * 授权/加库这两种状态的文案完全不同，混成一句等于让人自己猜。
+   */
+  const photoShelfEmptyKind = useMemo<PhotoShelfEmptyKind | null>(() => {
+    if (photoShelfItems.length > 0) return null;
+    if (photoAlbums.length === 0 && (isPhotoAlbumsLoading || !hasLoadedPhotoAlbums)) return "loading";
+    if (photoAlbums.length === 0 && photoShelfNeedsAccessCount > 0) return "no-access";
+    if (photoLibraryRoots.length === 0 && photoRootStatuses.length === 0) return "no-roots";
+    if (photoAlbums.length === 0) return "no-books";
+    if (photoAlbumAppliedSearchQuery.trim()) return "search";
+    return "filter";
+  }, [
+    hasLoadedPhotoAlbums,
+    isPhotoAlbumsLoading,
+    photoAlbumAppliedSearchQuery,
+    photoAlbums.length,
+    photoLibraryRoots.length,
+    photoRootStatuses.length,
+    photoShelfItems.length,
+    photoShelfNeedsAccessCount,
+  ]);
   const currentPhoto = selectedPhotoAlbum?.images[currentPhotoIndex] ?? null;
   const currentPhotoUrl = getPhotoImageUrl(currentPhoto);
   const isCurrentPhotoUnavailable = Boolean(currentPhoto && !currentPhotoUrl && photoImageLoadFailures.has(currentPhoto.id));
@@ -8575,56 +8657,78 @@ export default function App() {
         ) : null}
 
         {isPhotoAlbumViewVisible && activeView === "photos" ? (
-          <LazyFeatureBoundary label="看图">
-            <PhotoDashboardSection
+          <LazyFeatureBoundary label="书架">
+            <PhotoShelfSection
+              books={photoBookCards}
+              counts={photoShelfCounts}
               currentPage={photoAlbumPage}
-              end={photoAlbumPageEnd}
-              filter={photoAlbumFilter}
-              isLoading={isPhotoAlbumsLoading}
-              message={photoAlbumMessage}
-              pageCount={photoAlbumPageCount}
-              pagedBooks={photoBookCards}
-              photoLibraryRoots={photoLibraryRoots}
-              photoRootStatuses={photoRootStatuses}
-              appliedSearchQuery={photoAlbumAppliedSearchQuery}
-              searchQuery={photoAlbumSearchQuery}
-              searchResultCount={matchedPhotoAlbums.length}
-              searchResults={photoAlbumSearchResults.map((album) => {
-                const preferredCover = album.images.find((image) => image.id === photoAlbumCoverPreferences[album.id]) ?? null;
-                return {
-                  album,
-                  coverImageUrl: getPhotoImageUrl(preferredCover) || album.coverImageUrl || getPhotoImageUrl(album.images[0]),
-                  tags: photoAlbumTags[album.id] ?? [],
-                };
-              })}
-              sortDirection={photoAlbumSortDirection}
-              sortDirectionOptions={photoAlbumSortDirectionOptions}
-              sortMode={photoAlbumSortMode}
-              sortOptions={photoAlbumSortOptions}
-              start={photoAlbumPageStart}
-              stats={photoAlbumStats}
-              tagStats={photoAlbumTagStats}
-              tagFilterKey={photoAlbumTagFilter}
-              totalVisibleAlbums={photoShelfItems.length}
-              onChooseDirectory={() => void choosePhotoAlbumDirectory()}
-              onFilterChange={updatePhotoAlbumFilter}
-              onGridColumnCountChange={setPhotoAlbumGridColumnCount}
-              onPageChange={setPhotoAlbumPage}
-              onRandomAlbum={openRandomPhotoAlbum}
-              onRefresh={() => void refreshPhotoAlbumDirectory()}
-              onRemoveRoot={setPhotoMediaRootRemoveCandidate}
-              onReauthorizeRoot={(root) => void reauthorizePhotoLibraryRoot(root)}
-              shelfHeader={photoShelfHeader}
-              onSearchChange={setPhotoAlbumSearchQuery}
-              onSearchClear={() => {
-                setPhotoAlbumSearchQuery("");
-                navigatePhotosRoute({ query: "" }, { resetPage: true });
+              drawer={{
+                isOpen: isPhotoManageOpen,
+                onClose: () => setIsPhotoManageOpen(false),
+                stats: {
+                  books: photoShelfCounts.books,
+                  chapters: photoShelfCounts.chapters,
+                  images: photoShelfCounts.images,
+                  readChapters: photoAlbumStats.completed,
+                },
+                tagCoverage: photoAlbumTagStats.coverage,
+                taggedAlbums: photoAlbumTagStats.taggedAlbums,
+                tags: photoAlbumTagStats.tags,
+                totalTags: photoAlbumTagStats.totalTags,
+                selectedTagKey: photoAlbumTagFilter,
+                onSelectTag: (key: string | null) => navigatePhotosRoute({ tagKey: key }, { resetPage: true }),
+                isScanning: isPhotoAlbumsLoading,
+                roots: photoLibraryRoots,
+                statuses: photoRootStatuses,
+                onAddRoot: () => { void choosePhotoAlbumDirectory(); },
+                onRefresh: () => { void refreshPhotoAlbumDirectory(); },
+                onRemoveRoot: setPhotoMediaRootRemoveCandidate,
+                onReauthorizeRoot: (root: PhotoAlbumLibraryRoot) => { void reauthorizePhotoLibraryRoot(root); },
+                onRandomAlbum: () => { void openRandomPhotoAlbum(); },
               }}
-              onSearchSubmit={() => navigatePhotosRoute({ query: photoAlbumSearchQuery.trim() }, { resetPage: true })}
-              onSelectSearchResult={openPhotoAlbum}
-              onSelectTag={(key) => navigatePhotosRoute({ tagKey: key }, { resetPage: true })}
+              emptyKind={photoShelfEmptyKind}
+              emptyQuery={photoAlbumAppliedSearchQuery}
+              end={photoAlbumPageEnd}
+              hasActiveFilters={photoShelfHasActiveFilters}
+              matchCount={photoShelfItems.length}
+              message={photoAlbumMessage}
+              needsAccessCount={photoShelfNeedsAccessCount}
+              onAddRoot={() => { void choosePhotoAlbumDirectory(); }}
+              onBackToShelf={() => { navigatePhotosRoute({ seriesId: null, page: 1 }, { replace: false }); }}
+              onClearFilters={clearPhotoShelfFilters}
+              onClearSearch={clearPhotoShelfSearch}
+              onContinueSeries={() => { if (activePhotoSeries && activePhotoSeries.type === "series") continuePhotoSeries(activePhotoSeries); }}
+              onGridColumnCountChange={setPhotoAlbumGridColumnCount}
+              onOpenManage={() => setIsPhotoManageOpen(true)}
+              onPageChange={setPhotoAlbumPage}
+              onQueryChange={setPhotoAlbumSearchQuery}
+              onQueryClear={clearPhotoShelfSearch}
+              onQuerySubmit={() => navigatePhotosRoute({ query: photoAlbumSearchQuery.trim() }, { resetPage: true })}
+              onRefresh={() => { void refreshPhotoAlbumDirectory(); }}
+              onResetFilters={clearPhotoShelfFilters}
+              onRootChange={(rootId: string | null) => navigatePhotosRoute({ rootId }, { resetPage: true })}
+              onShowAllReading={showPhotoShelfReading}
+              onShowReading={showPhotoShelfReading}
               onSortDirectionChange={updatePhotoAlbumSortDirection}
               onSortModeChange={updatePhotoAlbumSortMode}
+              onStatusChange={(status: PhotoShelfStatus) => navigatePhotosRoute({ status }, { resetPage: true })}
+              onTagChange={(key: string | null) => navigatePhotosRoute({ tagKey: key }, { resetPage: true })}
+              pageCount={photoAlbumPageCount}
+              query={photoAlbumSearchQuery}
+              resumeItems={photoShelfResumeCards}
+              rootId={photoAlbumRootId}
+              rootOptions={photoShelfRootOptions}
+              series={photoShelfSeriesSummary}
+              sortDirection={photoAlbumSortDirection}
+              sortDirectionOptions={photoShelfSortDirectionOptions}
+              sortMode={photoAlbumSortMode}
+              sortOptions={photoShelfSortOptions}
+              start={photoAlbumPageStart}
+              status={photoShelfStatus}
+              statusCounts={photoShelfView.statusCounts}
+              tagKey={photoAlbumTagFilter}
+              tagOptions={photoShelfTagOptions}
+              total={photoShelfItems.length}
             />
           </LazyFeatureBoundary>
         ) : null}
@@ -9192,8 +9296,8 @@ export default function App() {
     <DeleteConfirmDialog
       isOpen={Boolean(photoMediaRootRemoveCandidate)}
       titleId="remove-photo-media-root-title"
-      title="移除看图媒体库？"
-      description="只会从看图模式移除这个媒体库，不会删除本地文件。"
+      title="移除书架媒体库？"
+      description="只会从书架移除这个媒体库，不会删除本地文件。"
       primaryText="移除媒体库"
       pendingText="移除中"
       isPending={isPhotoMediaRootRemovePending}

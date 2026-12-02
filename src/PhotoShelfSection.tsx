@@ -1,0 +1,267 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { PhotoAlbumPagination } from "./PhotoAlbumPagination";
+import { PhotoBookCard, PhotoBookMenu, type PhotoBookCardModel, type PhotoBookMenuModel } from "./PhotoBookCard";
+import { PhotoResumeBand, type PhotoResumeCardModel } from "./PhotoResumeBand";
+import { PhotoShelfCrumbs } from "./PhotoShelfCrumbs";
+import { PhotoShelfEmptyState, type PhotoShelfEmptyKind } from "./PhotoShelfEmptyState";
+import { PhotoShelfFilterTrack, type PhotoShelfFacetOption } from "./PhotoShelfFilterTrack";
+import { PhotoShelfHeader, type PhotoShelfHeaderCounts } from "./PhotoShelfHeader";
+import { PhotoShelfManageDrawer, type PhotoShelfManageDrawerProps } from "./PhotoShelfManageDrawer";
+import type { PhotoShelfStatus } from "./photoShelfState";
+import type { PhotoAlbumSortDirection, PhotoAlbumSortMode } from "./playerTypes";
+
+/**
+ * 书架首屏：页头 → 继续读带 → 筛选轨 →（系列层面包屑）→ 网格 → 分页。
+ *
+ * 这一层只管摆位与网格列数；筛选值、页码、层级全部来自 URL，由 App 传进来。
+ */
+
+type PhotoShelfSeriesSummary = {
+  title: string;
+  chapterCount: number;
+  readChapterCount: number;
+  imageCount: number;
+  continueLabel: string;
+};
+
+type PhotoShelfSectionProps = {
+  counts: PhotoShelfHeaderCounts;
+  message: string;
+  onOpenManage: () => void;
+
+  series: PhotoShelfSeriesSummary | null;
+  onBackToShelf: () => void;
+  onContinueSeries: () => void;
+
+  resumeItems: PhotoResumeCardModel[];
+  onShowAllReading: () => void;
+
+  status: PhotoShelfStatus;
+  statusCounts: Record<PhotoShelfStatus, number>;
+  onStatusChange: (status: PhotoShelfStatus) => void;
+  rootId: string | null;
+  rootOptions: PhotoShelfFacetOption[];
+  onRootChange: (rootId: string | null) => void;
+  tagKey: string | null;
+  tagOptions: PhotoShelfFacetOption[];
+  onTagChange: (tagKey: string | null) => void;
+  sortMode: PhotoAlbumSortMode;
+  sortOptions: PhotoShelfFacetOption[];
+  onSortModeChange: (sortMode: PhotoAlbumSortMode) => void;
+  sortDirection: PhotoAlbumSortDirection;
+  sortDirectionOptions: PhotoShelfFacetOption[];
+  onSortDirectionChange: (sortDirection: PhotoAlbumSortDirection) => void;
+  query: string;
+  matchCount: number;
+  onQueryChange: (query: string) => void;
+  onQuerySubmit: () => void;
+  onQueryClear: () => void;
+  hasActiveFilters: boolean;
+  onResetFilters: () => void;
+
+  books: PhotoBookCardModel[];
+  currentPage: number;
+  pageCount: number;
+  start: number;
+  end: number;
+  total: number;
+  onPageChange: (page: number) => void;
+  onGridColumnCountChange: (columnCount: number) => void;
+
+  emptyKind: PhotoShelfEmptyKind | null;
+  emptyQuery: string;
+  needsAccessCount: number;
+  onAddRoot: () => void;
+  onRefresh: () => void;
+  onClearSearch: () => void;
+  onClearFilters: () => void;
+  onShowReading: () => void;
+
+  drawer: PhotoShelfManageDrawerProps;
+};
+
+type OpenBookMenu = {
+  menu: PhotoBookMenuModel;
+  anchorRect: DOMRect;
+  focusTarget: HTMLElement;
+};
+
+export function PhotoShelfSection({
+  counts,
+  message,
+  onOpenManage,
+  series,
+  onBackToShelf,
+  onContinueSeries,
+  resumeItems,
+  onShowAllReading,
+  status,
+  statusCounts,
+  onStatusChange,
+  rootId,
+  rootOptions,
+  onRootChange,
+  tagKey,
+  tagOptions,
+  onTagChange,
+  sortMode,
+  sortOptions,
+  onSortModeChange,
+  sortDirection,
+  sortDirectionOptions,
+  onSortDirectionChange,
+  query,
+  matchCount,
+  onQueryChange,
+  onQuerySubmit,
+  onQueryClear,
+  hasActiveFilters,
+  onResetFilters,
+  books,
+  currentPage,
+  pageCount,
+  start,
+  end,
+  total,
+  onPageChange,
+  onGridColumnCountChange,
+  emptyKind,
+  emptyQuery,
+  needsAccessCount,
+  onAddRoot,
+  onRefresh,
+  onClearSearch,
+  onClearFilters,
+  onShowReading,
+  drawer,
+}: PhotoShelfSectionProps) {
+  const gridRef = useRef<HTMLElement>(null);
+  const [openMenu, setOpenMenu] = useState<OpenBookMenu | null>(null);
+  const openMenuRef = useRef<OpenBookMenu | null>(null);
+
+  // 列数只用来算每页放几本；栅格本身交给 CSS 的 auto-fill，不再往样式里写卡宽。
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) {
+      return;
+    }
+    const measure = () => {
+      const style = window.getComputedStyle(grid);
+      const gap = Number.parseFloat(style.columnGap) || 0;
+      const cardMin = Number.parseFloat(style.getPropertyValue("--shelf-card-min")) || 156;
+      const width = grid.getBoundingClientRect().width;
+      if (width <= 0) {
+        return;
+      }
+      onGridColumnCountChange(Math.max(2, Math.floor((width + gap) / (cardMin + gap))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, [books.length, onGridColumnCountChange]);
+
+  const handleOpenBookMenu = useCallback((model: PhotoBookCardModel, anchor: HTMLElement) => {
+    const next = { menu: model.menu, anchorRect: anchor.getBoundingClientRect(), focusTarget: anchor };
+    openMenuRef.current = next;
+    setOpenMenu(next);
+  }, []);
+
+  // 焦点还原是副作用，不能塞进 state updater：先取锚点、再关菜单、最后还原焦点。
+  const closeBookMenu = useCallback((options?: { restoreFocus?: boolean }) => {
+    const target = openMenuRef.current?.focusTarget;
+    openMenuRef.current = null;
+    setOpenMenu(null);
+    if (options?.restoreFocus && target) {
+      target.focus();
+    }
+  }, []);
+
+  return (
+    <section className="photo-shelf" aria-label="书架">
+      <PhotoShelfHeader counts={counts} message={message} onOpenManage={onOpenManage} />
+
+      {series ? (
+        <PhotoShelfCrumbs
+          chapterCount={series.chapterCount}
+          continueLabel={series.continueLabel}
+          imageCount={series.imageCount}
+          onBackToShelf={onBackToShelf}
+          onContinue={onContinueSeries}
+          readChapterCount={series.readChapterCount}
+          seriesTitle={series.title}
+        />
+      ) : (
+        <PhotoResumeBand items={resumeItems} onShowAllReading={onShowAllReading} />
+      )}
+
+      <PhotoShelfFilterTrack
+        hasActiveFilters={hasActiveFilters}
+        matchCount={matchCount}
+        onQueryChange={onQueryChange}
+        onQueryClear={onQueryClear}
+        onQuerySubmit={onQuerySubmit}
+        onResetFilters={onResetFilters}
+        onRootChange={onRootChange}
+        onSortDirectionChange={onSortDirectionChange}
+        onSortModeChange={onSortModeChange}
+        onStatusChange={onStatusChange}
+        onTagChange={onTagChange}
+        query={query}
+        rootId={rootId}
+        rootOptions={rootOptions}
+        sortDirection={sortDirection}
+        sortDirectionOptions={sortDirectionOptions}
+        sortMode={sortMode}
+        sortOptions={sortOptions}
+        status={status}
+        statusCounts={statusCounts}
+        tagKey={tagKey}
+        tagOptions={tagOptions}
+      />
+
+      {books.length ? (
+        <>
+          <section
+            className="photo-shelf-grid"
+            ref={(element) => {
+              gridRef.current = element;
+            }}
+            aria-label={series ? `${series.title}的章节` : "书架全部书籍"}
+          >
+            {books.map((model) => (
+              <PhotoBookCard key={model.id} model={model} onOpenMenu={handleOpenBookMenu} />
+            ))}
+          </section>
+          <PhotoAlbumPagination
+            currentPage={currentPage}
+            end={end}
+            onPageChange={onPageChange}
+            pageCount={pageCount}
+            start={start}
+            total={total}
+          />
+        </>
+      ) : emptyKind ? (
+        <PhotoShelfEmptyState
+          kind={emptyKind}
+          needsAccessCount={needsAccessCount}
+          onAddRoot={onAddRoot}
+          onClearFilters={onClearFilters}
+          onClearSearch={onClearSearch}
+          onOpenManage={onOpenManage}
+          onRefresh={onRefresh}
+          onShowReading={onShowReading}
+          query={emptyQuery}
+        />
+      ) : null}
+
+      {openMenu ? (
+        <PhotoBookMenu anchorRect={openMenu.anchorRect} menu={openMenu.menu} onClose={closeBookMenu} />
+      ) : null}
+
+      <PhotoShelfManageDrawer {...drawer} />
+    </section>
+  );
+}

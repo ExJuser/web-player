@@ -42,7 +42,7 @@ export function PhotoAlbumPagination({
   };
 
   return (
-    <nav className="photo-pagination" aria-label="看图分页">
+    <nav className="photo-pagination" aria-label="书架分页">
       <span>
         {start}-{end} / {total}
       </span>

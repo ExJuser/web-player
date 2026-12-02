@@ -37,7 +37,7 @@ export function PhotoTagStats({ coverage, taggedAlbums, tags, totalTags, selecte
                 return <button className={isActive ? "active" : ""} key={tag.key} type="button" aria-pressed={isActive} title={isActive ? `取消筛选“${tag.label}”` : `筛选标签“${tag.label}”`} onClick={() => onSelectTag(isActive ? null : tag.key)}><span>{tag.label}</span><small>{tag.albumCount} 本</small></button>;
               })}
             </div>
-          ) : <div className="home-tag-stats-empty">当前看图目录暂无标签；为图集添加标签后可在这里快速筛选。</div>}
+          ) : <div className="home-tag-stats-empty">当前书架还没有标签；给书加上标签后就能在这里快速筛选。</div>}
         </div>
       ) : null}
     </section>

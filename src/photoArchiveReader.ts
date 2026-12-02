@@ -139,7 +139,7 @@ export function describePhotoArchiveReadError(error: unknown) {
       return "压缩包是 ZIP64 结构，当前版本读不了。";
     case "entryTooLarge":
     case "tooManyEntries":
-      return "压缩包太大或条目太多，超出了看图模式的读取上限。";
+      return "压缩包太大或条目太多，超出了书架的读取上限。";
     case "missingEntry":
       return "压缩包里找不到这一页，文件可能已被改动。";
     default:

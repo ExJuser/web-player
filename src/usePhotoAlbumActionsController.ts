@@ -1,7 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import type { PhotoViewerReturnTarget } from "./appRoute";
-import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
+import type { PhotoAlbumViewFilter } from "./photoAlbumStorage";
 import {
   createNextPhotoAlbumProgress,
   savePhotoAlbumCoverPreference,

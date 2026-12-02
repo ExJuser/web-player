@@ -63,8 +63,8 @@ export function MediaRootLabelDialog({
           <FolderOpen size={28} />
         </div>
         <div className="dialog-copy">
-          <h2 id="media-root-label-title">{mediaKind === "photo" ? "命名看图媒体库" : "命名媒体库"}</h2>
-          <p id="media-root-label-description">为“{directoryName}”设置一个{mediaKind === "photo" ? "看图" : ""}媒体库名称。</p>
+          <h2 id="media-root-label-title">{mediaKind === "photo" ? "命名书架媒体库" : "命名媒体库"}</h2>
+          <p id="media-root-label-description">为“{directoryName}”设置一个{mediaKind === "photo" ? "书架" : ""}媒体库名称。</p>
         </div>
         <label className="media-root-label-field">
           <span>媒体库名称</span>
@@ -109,7 +109,7 @@ export function ExistingMediaRootDialog({
         <div className="dialog-copy">
           <h2 id="existing-media-root-title">该媒体库已添加</h2>
           <p id="existing-media-root-description">
-            “{mediaRootLabel}”已在{mediaKind === "photo" ? "看图" : "全局"}媒体库中。重新扫描会刷新
+            “{mediaRootLabel}”已在{mediaKind === "photo" ? "书架" : "全局"}媒体库中。重新扫描会刷新
             “{directoryName}”下的{mediaKind === "photo" ? "图片" : "视频和字幕"}。
           </p>
         </div>

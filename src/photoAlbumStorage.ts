@@ -6,6 +6,9 @@ import { getTagSearchScore, normalizeTagKey, parseTagInput } from "./tagUtils";
 // 客户端按它校验，两侧不一致会把整份缓存判废。
 export const photoAlbumScanCacheVersion = PHOTO_ALBUM_SCAN_CACHE_VERSION;
 
+/** 书架只剩「全部 / 收藏」这一个二值口径，仍是 getVisiblePhotoAlbums 的入参。 */
+export type PhotoAlbumViewFilter = "all" | "favorites";
+
 export const photoAlbumSortOptions: Array<{ value: PhotoAlbumSortMode; label: string }> = [
   { value: "updated", label: "最近更新" },
   { value: "folderModified", label: "文件夹修改时间" },

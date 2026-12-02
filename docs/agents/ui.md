@@ -78,12 +78,12 @@
 - 修大屏投屏进度必须查媒体容器时长索引、HTTP 文件长度与 Range 支持，不能只补 DIDL 时长或用网页/服务端估算代替。
 - 所有 DLNA 投屏会话必须能在首页/顶栏「后台任务」看到并手动断开（网页中断后电视仍在播，只回"该设备已有投屏会话"会让同一台电视再也投不上去）；`deviceBusy` 要指出断开入口，会话被别处断开要回退未投屏状态。电视失联（SOAP 异常）连续计数、标 `disconnected` 留痕，持续失联由服务端收掉会话。
 
-## 看图模式
+## 书架（原「看图」）
 
 - 看图媒体库与影片媒体库独立维护，支持添加多个本地文件夹并合并；新增用追加模式，旧单目录句柄自动迁移为第一个看图库，不扫描影片库或其他本机目录作回退。
 - 刷新后首次进入先立即显示缓存，再后台扫描已保存且仍有权限的看图库；完成前保留现有卡片与封面，无权限目录保留身份并提示重新授权。
 - 目录选择用 `showDirectoryPicker({ mode: "readwrite" })`；无写权限只清该库的授权与扫描条目，保留媒体库身份并提供逐库重新授权。
-- 看图界面顶部不显示影片模式的全局"新增媒体库"；管理区提供新增、刷新全部、逐库状态、重新授权与移除，空状态保留"新增看图媒体库"。
+- 书架顶部不显示影片模式的全局"新增媒体库"；管理抽屉提供新增、刷新全部、逐库状态、重新授权与移除，空状态保留"新增书架媒体库"。
 - 图片多时用分页/窗口化，不一次渲染全部卡片或缩略图；blob URL 只为当前分页封面、阅读图片与可见缩略图按需创建，翻页/切换时回收。
 - 阅读页顶部不显示图集名称/路径；收藏、标记已读、重读靠右同一行。
 - 低分辨率图放大时图片元素占满舞台，用 `object-fit: contain` 保持比例；阅读舞台不用遮挡图片的原生 `title`。
@@ -93,7 +93,14 @@
 - 图片删除必须应用内确认；缓存图缺 `parentDirectory` 时用已保存根目录 + 相对路径重解析；删除后只更新当前图集缓存条目（数量/大小/更新时间，必要时移除空图集），不重扫整个目录；确认后反查文件是否仍存在，失败原因显示在弹窗内。
 - 一本书的坐标只由 `shared/photoBookModel.mjs` 定义：根下第一级 = 系列，第二级 = 话（压缩包是去扩展名的文件名），更深的目录压平进同一话；根目录直属的图集没有系列，自己就是一张卡。服务端 `server/mediaRoots.mjs` 与浏览器 `src/photoAlbumScan.ts` 都必须调 `describePhotoBook`，不许各写一份「哪一级算一本」。
 - ZIP/CBZ 只认 ZIP 容器：结构解析在 `shared/zipArchiveCore.mjs`（唯一一份），服务端 IO 在 `server/zipArchive.mjs`，浏览器走 `src/photoArchiveReader.ts` 的 File 切片 + `DecompressionStream("deflate-raw")`。压缩包页不进 `photoExtensions`，其 url 是 `/api/photo-albums/archive-entry?root=&archive=&entry=` 或用 `archiveFile`/`archiveEntryName` 现场解压，别把包内条目名字当成真实文件路径喂给 `resolvePhotoPath`。
-- 图集列表是书架：`src/photoShelf.ts` 把章节聚成系列卡（复用 `.photo-album-card` 骨架），点系列卡是进章节列表而不是开阅读器；卡片角标显示话数，进度只算真正翻到末页的话。
+- 书架根层就是书架：`src/photoShelf.ts` 把章节聚成系列卡（复用 `.photo-album-card` 骨架），点系列卡是进章节层而不是开阅读器；卡片角标显示话数，进度只算真正翻到末页的话。
+- 首屏四段固定：`PhotoShelfHeader`（标题 + 全量计数 + 管理入口）→ `PhotoResumeBand`（只在根层、只收真翻过页的书）→ `PhotoShelfFilterTrack`（状态五档 + 来源 + 标签 + 排序 + 方向 + 搜索）→ `.photo-shelf-grid` + `PhotoAlbumPagination`；管理抽屉不占路由。
+- 层级、状态、来源、标签、排序、方向、搜索词与页码全部住在 `#/photos?status=&root=&tag=&sort=&dir=&q=&page=&series=`，`src/appRoute.ts` 的 `PhotosRoute` 是唯一序列化处；筛选/排序/搜索/翻页用 replace，进系列与阅读器用 push；等于默认值的参数不写进地址。
+- 分面过滤必须在聚合之后（`buildPhotoShelfView`）：先按图集过滤会把系列拆成剩下几话。状态计数永远跑全量，来源/标签计数在其余分面生效下算。
+- 「未读 / 在读 / 已读」只在 `src/photoShelfState.ts` 判定一次，单本与系列各一个函数；卡片状态角标、chip 计数、空态都用它，不许另写一份。
+- 卡片只有封面 + 角标 + 状态 + 标题 + 一行进度；路径、大小、更新时间、标签、收藏、从头读、删除进 `.photo-book-menu`，⋯ 按钮 / 右键 / Shift+F10 三路可达，Esc 关闭且焦点回到触发点。系列卡不给删除。
+- 筛选轨不做横向滚动（`overflow` 会把 `ControlSelect` 的浮层一起裁掉），窄视口折行；列数只由 `--shelf-card-min` 与容器宽度算出，不再写 `--photo-album-card-width`。
+- 空态按六种分：加载中 / 从未添加库 / 扫到 0 本 / 需重新授权 / 搜索无结果 / 筛选无结果，每种都要给可执行按钮。
 - 坏包/加密包/空包只写 `scanIssues` 并在界面如实说明「无法读取压缩包」，绝不生成空图集或静默丢弃；扫描缓存版本 `PHOTO_ALBUM_SCAN_CACHE_VERSION` 随 album 字段一起升。
 - 首页「最近在读」只收真翻过页的书（`imageIndex > 0` 或已读完），按 `progress.updatedAt` 倒序，点整行走 `openPhotoAlbum(album)` 的默认续读（不带 `fromBeginning`）；该卡不进看图视图，封面预取由 `usePhotoObjectUrls` 的 `homeResumeAlbums` 在 `activeView === "home"` 分支负责，否则浏览器句柄库与压缩包的封面显示不出来。
 
