@@ -382,3 +382,26 @@ export function useImmersiveControls(isImmersive: boolean): {
 3. §6 十二条全过。
 4. `npm test` 全绿、`npm run build` 通过、`npm run package:exe` 出包并重启。
 5. 新增阅读器开关（比如「翻页方向」）的改动面：`photoReaderState.ts` 加一个 option + `PhotoReaderSettings` 不用改 + `App` 加一个偏好字段 —— 这是结构收口是否真的成功的判据。
+
+---
+
+## 10. 落地记录（2026-12-02 晚）
+
+| 步骤 | 提交 | 内容 |
+| --- | --- | --- |
+| 1/6 | `ff71144` | `src/photoReaderState.ts` + `tests/photo-reader-state.test.mjs`（选项表、缩放区间、沉浸常量、进度文案；7 条用例） |
+| 2/6 | `bc98539` | `PhotoReaderSettings` 合并成一份，沉浸面板补齐 `role` / `aria-checked` / Esc |
+| 3–5/6 | `392e781` | `PhotoReaderToolbar`、`useImmersiveControls`、`usePhotoReaderController`；`PhotoViewerSection` 41 prop → 3；`PhotoViewerHeader` 删除 |
+| 6/6 | 随本节一起提交 | `docs/agents/ui.md` 阅读器结构规则 + 本节 |
+
+### 与设计稿不同的三处
+
+1. **`PhotoReaderSettings` 没有可见标题**：设计稿里写了「阅读设置」小标题，实际用 `aria-label` 代替——加标题会改变面板高度与视觉，属于行为变化。
+2. **`useImmersiveControls` 不接管「打开设置就先关更多菜单」**：原 `PhotoViewerHeader` 靠互斥状态实现，现在两个面板各自点外关，靠 `PhotoReaderSettings` 的 `pointerdown` 监听退让，结论一致但少一份状态。
+3. **`PhotoReaderToolbar` 的 `floating` 分支承接了原 Section 里内联的四个按钮**：原沉浸条是 Section 直接写的 JSX，现在收进 Toolbar，`onPointerMove` 作为可选 prop 传进去，避免多包一层 div 影响 `.photo-immersive-toolbar` 的绝对定位祖先。
+
+### 待观察
+
+- controller 的 `state` / `actions` 都 `useMemo`，`PhotoBookCard` 那套 `memo` 思路没有套到阅读器：连续阅读的每页靠 `memo(PhotoContinuousPage)` 自己挡。若后面发现翻页时整页重渲染，先查 `App` 传给 hook 的回调是否每次 render 新建。
+- `progressLabel`（"137 / 180"）已经在 controller 里算好，但顶栏还没用它——第 4 条「本轮不动」解禁时要接上。
+- 阅读器 CSS（755 行 / 65 处硬编码 hex / `.photo-stage` 8 次定义）仍是下一轮视觉的事，本轮零改动。

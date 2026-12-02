@@ -109,6 +109,14 @@
 - 坏包/加密包/空包只写 `scanIssues` 并在界面如实说明「无法读取压缩包」，绝不生成空图集或静默丢弃；扫描缓存版本 `PHOTO_ALBUM_SCAN_CACHE_VERSION` 随 album 字段一起升。
 - 首页「最近在读」只收真翻过页的书（`imageIndex > 0` 或已读完），按 `progress.updatedAt` 倒序，点整行走 `openPhotoAlbum(album)` 的默认续读（不带 `fromBeginning`）；该卡不进看图视图，封面预取由 `usePhotoObjectUrls` 的 `homeResumeAlbums` 在 `activeView === "home"` 分支负责，否则浏览器句柄库与压缩包的封面显示不出来。
 
+## 阅读器（书架里的阅读页）
+
+- `PhotoViewerSection` 只收 3 个 prop：`controller` / `thumbnails` / `getImageUrl`。状态与动作的形状只写在 `src/usePhotoReaderController.ts`（`PhotoReaderState` / `PhotoReaderActions`），加一个动作改三处（类型、controller、Toolbar），不许再把开关一项项往下传。controller **不做副作用**：保存偏好、写进度、删图确认仍在 `App.tsx`。
+- 阅读设置只有一份：选项表、缩放区间、沉浸常量、进度文案都在 `src/photoReaderState.ts`，面由 `getPhotoReaderSettingsGroups()` 决定（单页才有显示方式、连续才有间距）；面板只有 `src/PhotoReaderSettings.tsx`（`variant: "menu" | "inline"`），别在顶栏与沉浸条各写一套，也别再手写 `role="menuitemradio"` / `aria-checked`。
+- 阅读器动作表只在 `src/PhotoReaderToolbar.tsx`：`variant: "bar" | "floating"` 决定容器类名与文案长短，动作与禁用判定写一次。沉浸悬浮条的触发按钮不给 class——`.photo-immersive-toolbar > .photo-action-menu > button` 已经能命中。
+- 沉浸显隐只有一份：`src/useImmersiveControls.ts`（指针移动、触屏点击、边缘进入、聚焦、1.8s 自动隐藏、设置浮层开合），阈值与延迟用 `photoReaderState.ts` 的常量，别在组件里写字面量 72 / 96 / 1800。
+- `PhotoViewerStage` / `PhotoContinuousReader` / `PhotoViewerFilmstrip` 的入参保持扁平值：连续阅读靠 `memo(PhotoContinuousPage)` 挡重渲染，把 controller 对象渗进去会让每页都跟着重渲染。
+
 ## 浏览器检查（如确有必要）
 
 - in-app browser 的 `evaluate` 不一定暴露 `CSSStyleRule` 构造器；检查样式用 `selectorText`/`style` 判断，不依赖 `instanceof`。
