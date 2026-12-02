@@ -7,7 +7,20 @@
  */
 
 import { comparePhotoChapterTitles, groupPhotoBooksIntoSeries } from "../shared/photoBookModel.mjs";
-import type { PhotoAlbum, PhotoAlbumProgress } from "./playerTypes";
+import type { PhotoAlbum, PhotoAlbumProgress, PhotoAlbumSortDirection, PhotoAlbumSortMode } from "./playerTypes";
+import { matchesPhotoAlbumQuery, parsePhotoAlbumQueryTokens } from "./photoAlbumStorage";
+import { normalizeTagKey } from "./tagUtils";
+import {
+  createPhotoShelfStatusCounts,
+  countPhotoShelfFacet,
+  describePhotoReadState,
+  describePhotoSeriesReadState,
+  getPhotoReadPercent,
+  matchesPhotoShelfStatus,
+  type PhotoReadState,
+  type PhotoShelfStatus,
+  type PhotoShelfStatusCounts,
+} from "./photoShelfState";
 
 export type PhotoSeriesShelfItem = {
   type: "series";
@@ -22,22 +35,22 @@ export type PhotoSeriesShelfItem = {
   lastReadChapter: PhotoAlbum | null;
   lastReadLabel: string;
   progressPercent: number;
+  /** 系列读状态（口径只有 src/photoShelfState.ts 一份）。 */
+  readState: PhotoReadState;
 };
 
 export type PhotoAlbumShelfItem = {
   type: "album";
   id: string;
   album: PhotoAlbum;
+  /** 单本读状态（口径只有 src/photoShelfState.ts 一份）。 */
+  readState: PhotoReadState;
 };
 
 export type PhotoShelfItem = PhotoSeriesShelfItem | PhotoAlbumShelfItem;
 
-function progressPercentOf(album: PhotoAlbum, progress: PhotoAlbumProgress | undefined) {
-  if (!progress) return 0;
-  return Math.min(100, ((progress.imageIndex + 1) / Math.max(album.imageCount, 1)) * 100);
-}
-
-function labelForChapter(album: PhotoAlbum) {
+/** 一话/一本的显示名。卡面、菜单、面包屑都用这一份。 */
+export function labelForChapter(album: PhotoAlbum) {
   return album.chapterTitle || album.title || album.relativePath;
 }
 
@@ -58,7 +71,12 @@ export function buildPhotoShelfItems(
 
   const items: PhotoShelfItem[] = grouped.map((group) => {
     if (group.type === "album") {
-      return { type: "album" as const, id: group.id, album: group.album };
+      return {
+        type: "album" as const,
+        id: group.id,
+        album: group.album,
+        readState: describePhotoReadState(progress[group.album.id], group.album.imageCount),
+      };
     }
     const chapters = [...group.chapters].sort((a, b) => comparePhotoChapterTitles(labelForChapter(a), labelForChapter(b)));
     let lastReadChapter: PhotoAlbum | null = null;
@@ -74,7 +92,10 @@ export function buildPhotoShelfItems(
         lastReadChapter = chapter;
       }
     }
-    const percent = lastReadChapter ? progressPercentOf(lastReadChapter, progress[lastReadChapter.id]) : 0;
+    const percent = lastReadChapter
+      ? getPhotoReadPercent(progress[lastReadChapter.id], lastReadChapter.imageCount)
+      : 0;
+    const { state: readState } = describePhotoSeriesReadState(chapters, progress);
     return {
       type: "series" as const,
       id: group.id,
@@ -89,6 +110,7 @@ export function buildPhotoShelfItems(
         ? `看到${labelForChapter(lastReadChapter)} · ${Math.round(percent)}%`
         : "",
       progressPercent: percent,
+      readState,
     };
   });
 
@@ -146,11 +168,169 @@ export function buildPhotoResumeItems(
       progressLabel: albumProgress.completed
         ? "已读完"
         : `看到 ${Math.min(albumProgress.imageIndex + 1, Math.max(album.imageCount, 1))} / ${album.imageCount} 页`,
-      progressPercent: progressPercentOf(album, albumProgress),
+      progressPercent: getPhotoReadPercent(albumProgress, album.imageCount),
       updatedAt: albumProgress.updatedAt,
       isCompleted: Boolean(albumProgress.completed),
     });
   }
   items.sort((a, b) => b.updatedAt - a.updatedAt);
   return items.slice(0, Math.max(1, limit));
+}
+
+/** 一张书架卡背后的原始图集：系列卡是它所有的话，单本卡是它自己。 */
+export function shelfItemAlbums(item: PhotoShelfItem): PhotoAlbum[] {
+  return item.type === "series" ? item.chapters : [item.album];
+}
+
+/** 收藏按图集记：系列里任何一话被收藏，这张系列卡就显示已收藏。 */
+export function isPhotoShelfItemFavorite(
+  item: PhotoShelfItem,
+  favoriteAlbumIds: ReadonlySet<string>,
+): boolean {
+  return shelfItemAlbums(item).some((album) => favoriteAlbumIds.has(album.id));
+}
+
+export type PhotoShelfFacets = {
+  status: PhotoShelfStatus;
+  rootId: string | null;
+  tagKey: string | null;
+  /** 已提交的搜索词（回车之后的那个，不是输入框里的草稿）。 */
+  query: string;
+  albumTags: Record<string, string[] | undefined>;
+  favoriteAlbumIds: ReadonlySet<string>;
+};
+
+function photoShelfItemMatchesQuery(
+  item: PhotoShelfItem,
+  queryTokens: readonly string[],
+  albumTags: Record<string, string[] | undefined>,
+) {
+  if (!queryTokens.length) return true;
+  if (item.type === "series") {
+    // 系列名自己也该能搜到：用户经常只记得系列名，不记得第几话。
+    const seriesText = normalizeTagKey(item.seriesTitle);
+    if (queryTokens.every((token) => {
+      const tokenKey = normalizeTagKey(token);
+      return Boolean(tokenKey && seriesText.includes(tokenKey));
+    })) {
+      return true;
+    }
+  }
+  return shelfItemAlbums(item).some((album) => matchesPhotoAlbumQuery(album, { queryTokens, albumTags }));
+}
+
+function photoShelfItemHasTag(
+  item: PhotoShelfItem,
+  tagFilterKey: string,
+  albumTags: Record<string, string[] | undefined>,
+) {
+  return shelfItemAlbums(item).some((album) =>
+    matchesPhotoAlbumQuery(album, { queryTokens: [], tagFilterKey, albumTags }));
+}
+
+type PhotoShelfSortFields = {
+  updatedAt: number;
+  folderModifiedAt: number;
+  name: string;
+  imageCount: number;
+};
+
+function photoShelfItemSortFields(item: PhotoShelfItem): PhotoShelfSortFields {
+  const albums = shelfItemAlbums(item);
+  return {
+    updatedAt: item.type === "series" ? item.updatedAt : item.album.updatedAt,
+    folderModifiedAt: albums.reduce((latest, album) => Math.max(latest, album.folderModifiedAt ?? album.updatedAt), 0),
+    name: item.type === "series" ? item.seriesTitle : labelForChapter(item.album),
+    imageCount: item.type === "series" ? item.imageCount : item.album.imageCount,
+  };
+}
+
+export function sortPhotoShelfItems(
+  items: readonly PhotoShelfItem[],
+  sortMode: PhotoAlbumSortMode,
+  sortDirection: PhotoAlbumSortDirection,
+): PhotoShelfItem[] {
+  return [...items].sort((a, b) => {
+    const fieldA = photoShelfItemSortFields(a);
+    const fieldB = photoShelfItemSortFields(b);
+    let comparison: number;
+    if (sortMode === "name") {
+      comparison = comparePhotoChapterTitles(fieldA.name, fieldB.name);
+    } else if (sortMode === "count") {
+      comparison = fieldA.imageCount - fieldB.imageCount || comparePhotoChapterTitles(fieldA.name, fieldB.name);
+    } else if (sortMode === "folderModified") {
+      comparison = fieldA.folderModifiedAt - fieldB.folderModifiedAt || comparePhotoChapterTitles(fieldA.name, fieldB.name);
+    } else {
+      comparison = fieldA.updatedAt - fieldB.updatedAt || comparePhotoChapterTitles(fieldA.name, fieldB.name);
+    }
+    return sortDirection === "asc" ? comparison : -comparison;
+  });
+}
+
+export type PhotoShelfView = {
+  /** 过滤并排序之后的卡片，直接喂给分页。 */
+  items: PhotoShelfItem[];
+  /** 状态分面计数：跑在全量上，「未读 21」说的是库里还有 21 本没读。 */
+  statusCounts: PhotoShelfStatusCounts;
+  /** 来源分面计数：其余分面已生效，真实还能选到多少。 */
+  rootCounts: Map<string, number>;
+  /** 标签分面计数：同上。 */
+  tagCounts: Map<string, number>;
+};
+
+/**
+ * 书架的一次完整求值：全量 → 卡 → 计数 → 分面过滤 → 排序。
+ *
+ * 分面过滤必须在聚合之后做。先按图集过滤再聚合，会把一个系列拆成「剩下的那几话」，
+ * 系列卡上的「24 话」当场变成假数字。
+ */
+export function buildPhotoShelfView(input: {
+  albums: PhotoAlbum[];
+  progress: Record<string, PhotoAlbumProgress | undefined>;
+  facets: PhotoShelfFacets;
+  sortMode: PhotoAlbumSortMode;
+  sortDirection: PhotoAlbumSortDirection;
+}): PhotoShelfView {
+  const { facets } = input;
+  const allItems = buildPhotoShelfItems(input.albums, input.progress);
+  const queryTokens = parsePhotoAlbumQueryTokens(facets.query);
+  const tagFilterKey = facets.tagKey?.trim() || null;
+
+  const isFavorite = (item: PhotoShelfItem) => isPhotoShelfItemFavorite(item, facets.favoriteAlbumIds);
+  const statusOk = (item: PhotoShelfItem) => matchesPhotoShelfStatus(item.readState, isFavorite(item), facets.status);
+  const rootOk = (item: PhotoShelfItem) => !facets.rootId
+    || shelfItemAlbums(item).some((album) => album.mediaRootId === facets.rootId);
+  const tagOk = (item: PhotoShelfItem) => !tagFilterKey
+    || photoShelfItemHasTag(item, tagFilterKey, facets.albumTags);
+  const queryOk = (item: PhotoShelfItem) => photoShelfItemMatchesQuery(item, queryTokens, facets.albumTags);
+
+  const statusCounts = createPhotoShelfStatusCounts(
+    allItems.map((item) => ({ state: item.readState, isFavorite: isFavorite(item) })),
+  );
+
+  const rootCounts = countPhotoShelfFacet(
+    allItems.filter((item) => statusOk(item) && tagOk(item) && queryOk(item)),
+    (item) => shelfItemAlbums(item).map((album) => album.mediaRootId),
+  );
+  const tagCounts = countPhotoShelfFacet(
+    allItems.filter((item) => statusOk(item) && rootOk(item) && queryOk(item)),
+    (item) => {
+      const keys = new Set<string>();
+      for (const album of shelfItemAlbums(item)) {
+        for (const tag of facets.albumTags[album.id] ?? []) {
+          const key = normalizeTagKey(tag);
+          if (key) keys.add(key);
+        }
+      }
+      return [...keys];
+    },
+  );
+
+  const items = sortPhotoShelfItems(
+    allItems.filter((item) => statusOk(item) && rootOk(item) && tagOk(item) && queryOk(item)),
+    input.sortMode,
+    input.sortDirection,
+  );
+
+  return { items, statusCounts, rootCounts, tagCounts };
 }

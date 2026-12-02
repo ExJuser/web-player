@@ -437,6 +437,7 @@ import { PhotoAlbumCard } from "./PhotoAlbumCard";
 import { PhotoSeriesCard } from "./PhotoSeriesCard";
 import { buildPhotoResumeItems, buildPhotoShelfItems, shelfItemCoverAlbums } from "./photoShelf";
 import type { PhotoResumeItem, PhotoSeriesShelfItem, PhotoShelfItem } from "./photoShelf";
+import { describePhotoReadState } from "./photoShelfState";
 import { PhotoAlbumTagDialog } from "./PhotoAlbumTagDialog";
 import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import { PlaylistPanel } from "./PlaylistPanel";
@@ -2973,9 +2974,9 @@ export default function App() {
   );
   const photoShelfItems = useMemo<PhotoShelfItem[]>(
     () => (activePhotoSeries && activePhotoSeries.type === "series"
-      ? activePhotoSeries.chapters.map((album) => ({ type: "album" as const, id: album.id, album }))
+      ? activePhotoSeries.chapters.map((album) => ({ type: "album" as const, id: album.id, album, readState: describePhotoReadState(photoAlbumProgress[album.id], album.imageCount) }))
       : photoShelfGroups),
-    [activePhotoSeries, photoShelfGroups],
+    [activePhotoSeries, photoAlbumProgress, photoShelfGroups],
   );
   const { pageCount: photoAlbumPageCount, start: photoAlbumPageStart, end: photoAlbumPageEnd } = getPhotoAlbumPageBounds(photoShelfItems.length, photoAlbumPage, photoAlbumPageSize);
   const pagedPhotoShelfItems = useMemo(

@@ -88,6 +88,43 @@ export function createNextPhotoAlbumProgress(
   };
 }
 
+/**
+ * 一条图集是否命中当前的搜索词与标签筛选。
+ *
+ * 书架在系列层要先聚合再过滤（否则一个系列会被拆成剩下几话），所以这套匹配必须能
+ * 单独拿出来跑在单条图集上 —— 首页搜索建议与书架网格用的是同一份口径。
+ */
+export function matchesPhotoAlbumQuery(
+  album: PhotoAlbum,
+  input: {
+    queryTokens: readonly string[];
+    tagFilterKey?: string;
+    albumTags: Record<string, string[] | undefined>;
+  },
+) {
+  const tags = input.albumTags[album.id] ?? [];
+  if (input.tagFilterKey) {
+    const tagKey = input.tagFilterKey;
+    if (!tags.some((tag) => normalizeTagKey(tag) === tagKey)) return false;
+  }
+  if (!input.queryTokens.length) return true;
+  const searchableText = normalizeTagKey([
+    album.title,
+    album.relativePath,
+    album.mediaRootLabel,
+    album.images[0]?.name ?? "",
+  ].join(" "));
+  return input.queryTokens.every((token) => {
+    const tokenKey = normalizeTagKey(token);
+    return Boolean(tokenKey && (searchableText.includes(tokenKey) || getTagSearchScore(token, tags) > 0));
+  });
+}
+
+/** 搜索词拆成空格分词的 token 列表，书架与搜索建议共用。 */
+export function parsePhotoAlbumQueryTokens(searchQuery: string) {
+  return parseTagInput(searchQuery);
+}
+
 export function getVisiblePhotoAlbums(input: {
   albums: PhotoAlbum[];
   favoriteAlbumIds: ReadonlySet<string>;
@@ -102,25 +139,14 @@ export function getVisiblePhotoAlbums(input: {
     input.filter === "favorites"
       ? input.albums.filter((album) => input.favoriteAlbumIds.has(album.id))
       : input.albums;
-  const tagFilteredSource = input.tagFilterKey
-    ? source.filter((album) => (input.albumTags[album.id] ?? []).some((tag) => normalizeTagKey(tag) === input.tagFilterKey))
+  const queryTokens = parsePhotoAlbumQueryTokens(input.searchQuery);
+  const filteredSource = queryTokens.length || input.tagFilterKey
+    ? source.filter((album) => matchesPhotoAlbumQuery(album, {
+        queryTokens,
+        tagFilterKey: input.tagFilterKey,
+        albumTags: input.albumTags,
+      }))
     : source;
-  const queryTokens = parseTagInput(input.searchQuery);
-  const filteredSource = queryTokens.length
-    ? tagFilteredSource.filter((album) => {
-        const tags = input.albumTags[album.id] ?? [];
-        const searchableText = normalizeTagKey([
-          album.title,
-          album.relativePath,
-          album.mediaRootLabel,
-          album.images[0]?.name ?? "",
-        ].join(" "));
-        return queryTokens.every((token) => {
-          const tokenKey = normalizeTagKey(token);
-          return Boolean(tokenKey && (searchableText.includes(tokenKey) || getTagSearchScore(token, tags) > 0));
-        });
-      })
-    : tagFilteredSource;
 
   return [...filteredSource].sort((a, b) => {
     let comparison: number;
