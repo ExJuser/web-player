@@ -3678,24 +3678,30 @@ button {
 }
 
 /* 瀑布流：卡片高度跟着封面比例走，横图不再被裁成 3:4。
-   用多列（column-count）而不是 grid：CSS 还没有能用的 masonry 网格，
-   多列容器按「填满一列再填下一列」排，正好是小红书那种从左上往下长的样子。
-   列数由偏好决定，PhotoShelfSection 量过宽度后把实际列数写进 --shelf-columns；
-   --shelf-card-min 是「再窄就没法读标题」的下限。 */
+   分列由 PhotoShelfSection 用 JS 算（按估算高度挑最矮的一列追加），这里只负责摆。
+   不用 CSS 多列：多列在追加内容时会整块重新平衡，已经画出来的卡片会集体换位置，
+   滚动到一半突然整体位移，看起来就是抖。列数由偏好决定，实际列数受
+   --shelf-card-min（140px，再窄就没法读标题）约束。 */
 .photo-shelf-grid {
-  column-count: var(--shelf-columns, 6);
-  column-gap: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
   flex: 1 0 auto;
   min-height: 0;
   --shelf-card-min: 140px;
 }
 
+.photo-shelf-column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
 .photo-shelf-grid > .photo-album-card {
   width: 100%;
   min-width: 0;
-  margin: 0 0 20px;
-  break-inside: avoid;
-  -webkit-column-break-inside: avoid;
 }
 
 /* 增量加载的落点：进入视口就铺下一批，按钮同时是键盘与「自动没触发」的兜底。 */

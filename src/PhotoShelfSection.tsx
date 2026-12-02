@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PhotoBookCard, PhotoBookMenu, type PhotoBookCardModel, type PhotoBookMenuModel } from "./PhotoBookCard";
 import { PhotoResumeBand, type PhotoResumeCardModel } from "./PhotoResumeBand";
@@ -7,6 +7,7 @@ import { PhotoShelfEmptyState, type PhotoShelfEmptyKind } from "./PhotoShelfEmpt
 import { PhotoShelfFilterTrack, type PhotoShelfFacetOption } from "./PhotoShelfFilterTrack";
 import { PhotoShelfHeader, type PhotoShelfHeaderCounts } from "./PhotoShelfHeader";
 import { PhotoShelfManageDrawer, type PhotoShelfManageDrawerProps } from "./PhotoShelfManageDrawer";
+import { peekPhotoCoverThumb } from "./photoCoverThumbs";
 import type { PhotoShelfStatus } from "./photoShelfState";
 import type { PhotoAlbumSortDirection, PhotoAlbumSortMode } from "./playerTypes";
 
@@ -140,6 +141,16 @@ export function PhotoShelfSection({
   const lastAutoLoadRef = useRef(0);
   const [openMenu, setOpenMenu] = useState<OpenBookMenu | null>(null);
   const openMenuRef = useRef<OpenBookMenu | null>(null);
+  const [renderedColumns, setRenderedColumns] = useState(() => Math.max(2, shelfColumns));
+  const lastColumnCountRef = useRef(0);
+  /**
+   * 每本书「第一次排进哪一列」时用到的封面比例，记下来就不再改。
+   *
+   * 瀑布流的列高只能估：比例要等缩略图解码完才知道。如果每次比例一到就重新分列，
+   * 已经画出来的卡片会整片换位置 —— 这正是之前「滚到底加载时页面剧烈抖动」的原因。
+   * 所以比例只在**第一次见到这本书**时取一次快照，之后只影响新加入的书。
+   */
+  const columnRatioSnapshots = useRef(new Map<string, number>());
 
   // 每屏列数由偏好定，但窄屏按可用宽度让步：一张卡窄过 --shelf-card-min 就没法读标题了。
   // 滚动条出现/消失会让 grid 宽度抖动几像素，所以只有列数真的变了才回调，
@@ -149,7 +160,6 @@ export function PhotoShelfSection({
     if (!grid) {
       return;
     }
-    let lastColumnCount = 0;
     const measure = () => {
       const style = window.getComputedStyle(grid);
       const gap = Number.parseFloat(style.columnGap) || 0;
@@ -160,11 +170,11 @@ export function PhotoShelfSection({
       }
       const fitsByWidth = Math.max(2, Math.floor((width + gap) / (cardMin + gap)));
       const columnCount = Math.max(2, Math.min(shelfColumns, fitsByWidth));
-      if (columnCount === lastColumnCount) {
+      if (columnCount === lastColumnCountRef.current) {
         return;
       }
-      lastColumnCount = columnCount;
-      grid.style.setProperty("--shelf-columns", String(columnCount));
+      lastColumnCountRef.current = columnCount;
+      setRenderedColumns(columnCount);
       onGridColumnCountChange(columnCount);
     };
     measure();
@@ -172,6 +182,32 @@ export function PhotoShelfSection({
     observer.observe(grid);
     return () => observer.disconnect();
   }, [books.length, onGridColumnCountChange, shelfColumns]);
+
+  /**
+   * 自己分列，而不是交给 CSS 多列：多列会「整块重新平衡」，追加一批时所有卡片都会换位置，
+   * 滚动到一半突然整体位移，看起来就是抖动。这里按估算高度挑当前最矮的一列追加，
+   * 已经铺出去的卡片永不移动，新一批只往列底长。
+   */
+  const shelfColumnsItems = useMemo(() => {
+    const columns: PhotoBookCardModel[][] = Array.from({ length: renderedColumns }, () => []);
+    const heights = new Array<number>(renderedColumns).fill(0);
+    for (const model of books) {
+      let ratio = columnRatioSnapshots.current.get(model.id);
+      if (!ratio) {
+        ratio = peekPhotoCoverThumb(model.coverImageUrl)?.ratio ?? 0.75;
+        columnRatioSnapshots.current.set(model.id, ratio);
+      }
+      // 高度用「卡片宽度」为单位估：封面高 = 1/比例，标题/进度那一块差不多固定。
+      const estimatedHeight = 1 / Math.max(0.1, ratio) + 0.42;
+      let target = 0;
+      for (let index = 1; index < heights.length; index += 1) {
+        if (heights[index] < heights[target]) target = index;
+      }
+      columns[target].push(model);
+      heights[target] += estimatedHeight;
+    }
+    return columns;
+  }, [books, renderedColumns]);
 
   // 滚到底自动铺下一批：哨兵进入视口就加一批，按钮留着给键盘和「自动没触发」兜底。
   // 同一批（loadedCount 没变）只触发一次，避免观察回调连续触发把页码一次推好几批。
@@ -270,8 +306,12 @@ export function PhotoShelfSection({
             }}
             aria-label={series ? `${series.title}的章节` : "书架全部书籍"}
           >
-            {books.map((model) => (
-              <PhotoBookCard key={model.id} model={model} onOpenMenu={handleOpenBookMenu} />
+            {shelfColumnsItems.map((column, columnIndex) => (
+              <div className="photo-shelf-column" key={columnIndex}>
+                {column.map((model) => (
+                  <PhotoBookCard key={model.id} model={model} onOpenMenu={handleOpenBookMenu} />
+                ))}
+              </div>
             ))}
           </section>
           <div className="photo-shelf-sentinel" ref={sentinelRef} aria-live="polite">

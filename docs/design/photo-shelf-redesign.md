@@ -377,7 +377,7 @@ export function matchesPhotoShelfStatus(
 - **4.7 的分页换成增量加载 + 可调密度**：一页 40 本既拖慢滚动又让人找不到位置。现在每批 = 当前实际列数 × 固定 3 行，`.photo-shelf-sentinel` 进入视口自动再铺一批，地址里的 `page` 记「铺到第几批」，按钮保留作键盘与兜底；`PhotoAlbumPagination` 与 `.photo-pagination` / `.photo-page-jump` 样式一并删除。密度调的是**列数**（本机偏好 `shelfColumns`，4–10，默认 6，书架管理抽屉的「书架密度」里改，改动即时写回），实际列数 = `min(偏好, 屏宽 ÷ --shelf-card-min 116px)`，由 `PhotoShelfSection` 写进 `--shelf-columns`；密度不进地址，换设备看同一本书密度按各自习惯来。
 - **4.3 的分面前缀进 `ControlSelect.prefix`**：前缀原本写在选项 label 里，列表项和触发器都被拖宽、把箭头挤到第二行。现在前缀只在触发器里显示，触发器是三列栅格（前缀 / 值 / 箭头），选项里不重复。
 - **4.6 的抽屉不再套壳**：`PhotoTagStats` / `PhotoRootStatusCard` 新增 `variant="embedded"`，自己不再渲染标题与折叠开关，抽屉只给一段小标题 —— 原来靠后代选择器隐藏，真实优先级打不过组件自身规则，于是出现两层标题与错位按钮。
-- **4.4 的等高网格换成瀑布流**（对应 §10 风险 2 的最终解）：横图被 3:4 硬裁太伤，改成卡片高度跟着封面原图比例走。`.photo-shelf-grid` 从 grid 改 `column-count: var(--shelf-columns)` + 子项 `break-inside: avoid`（CSS 网格还没有可用的 masonry），封面 `aspect-ratio: var(--photo-cover-ratio, 0.75)`；比例取自 `src/photoCoverThumbs.ts` 解码时量到的 `ratio`（收敛 0.5–1.8），没量到前按 3:4 占位、量到后重排一次。`--shelf-card-min` 随瀑布流从 116px 提到 140px（高度不定之后，卡太窄读不了标题）。
+- **4.4 的等高网格换成瀑布流**（对应 §10 风险 2 的最终解）：横图被 3:4 硬裁太伤，改成卡片高度跟着封面原图比例走。封面 `aspect-ratio: var(--photo-cover-ratio, 0.75)`，比例取自 `src/photoCoverThumbs.ts` 解码时量到的 `ratio`（收敛 0.5–1.8）。**分列由 JS 做而不是 CSS 多列**：`column-count` 在追加内容时会整块重新平衡、已画出的卡片集体换位置，滚到底加载时页面剧烈抖动；改成 `PhotoShelfSection` 按估算高度挑最矮的一列追加（`.photo-shelf-column`），并在第一次见到某本书时把比例存成本次会话的快照，之后缩略图陆续解码也不会触发重排。`--shelf-card-min` 随瀑布流从 116px 提到 140px（高度不定之后，卡太窄读不了标题）。
 
 ### 待观察
 
