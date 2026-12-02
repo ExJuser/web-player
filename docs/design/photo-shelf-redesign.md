@@ -352,3 +352,26 @@ export function matchesPhotoShelfStatus(
 ## 12. 本轮不做
 
 阅读器交互模型（手势 / RTL / 双页 / 预加载 / 连读）不改；不做系列「有更新」标记；不做系列独立详情页（系列是书架内的一个层级，不是新页面）；不做图片级搜索；不做批量标记已读；不做幻灯片与投屏。
+
+## 13. 落地记录（2026-12-02）
+
+设计稿已按 §9 五步全部落进主干，代码是最终口径；文档保留设计理由，与实现有出入时以本节为准。
+
+| 步骤 | 提交 | 落点 |
+| --- | --- | --- |
+| 1 数据层 | `2d89968` | 新增 `src/photoShelfState.ts`（三态唯一判定）；`src/photoShelf.ts` 增 `buildPhotoShelfView` 与 `sortPhotoShelfItems`，过滤在聚合之后；`src/photoAlbumStorage.ts` 拆出 `matchesPhotoAlbumQuery` / `parsePhotoAlbumQueryTokens` / `parsePhotoAlbumSortMode` / `parsePhotoAlbumSortDirection` |
+| 2 路由层 | `5426810` | `src/appRoute.ts` 增 `PhotosRoute` / `defaultPhotosRoute` / `createPhotosRoute` / `serializePhotosRoute`；`src/App.tsx` 里筛选、排序、搜索、页码、层级全部改由 `navigatePhotosRoute` 写进 `#/photos?...` |
+| 3 卡片 | `64c2ee3` | 新增 `src/PhotoBookCard.tsx`（一个组件两种 item + 门户菜单）；删除 `PhotoAlbumCard` / `PhotoSeriesCard`；网格换 `.photo-shelf-grid` |
+| 4 首屏 | `597b8b7` | 新增 `PhotoShelfSection` / `Header` / `ResumeBand` / `FilterTrack` / `Crumbs` / `ManageDrawer` / `EmptyState`；删除 `PhotoAlbumToolbar` / `Stats` / `SearchRow` / `EmptyState` / `PhotoDashboardSection` |
+| 5 收尾 | `597b8b7` | 32 条死样式清掉；顶栏、命令面板、文案与 ARIA 统一成「书架」；`docs/agents/ui.md` 改写 |
+
+### 与设计稿不同的三处
+
+- **4.5 的「在文件夹中显示」没做**：`/api/media-roots/reveal` 只认 `config` 里的媒体库根（`server/playerDataApiPlugin.mjs:1104-1123`），书架媒体库是浏览器选的目录、服务端没有它的路径，放上去必然点完报错。等有服务端可定位的根路径再补，菜单里不留空格。
+- **4.3 的筛选轨不横向滚动**：真机上 `overflow-x: auto` 会把 `ControlSelect` 的浮层一起裁掉，改成 `flex-wrap: wrap`，窄视口折成两行。
+- **4.8 的空态是六种**：设计稿列了五种，「加载中」单独成一种（骨架屏 + `aria-busy`），因为它不是「没有书」而是「还不知道有没有书」。
+
+### 待观察
+
+- 一屏 8 本后 `usePhotoObjectUrls` 的封面并发：目前 `pagedPhotoAlbums` 跟页走，滚动翻页时旧页 object URL 会释放；若出现「翻回上一页封面闪一下」，再调分页预取窗口。
+- 3:4 封面裁横图的观感（§10 风险 2）：现按方案 ① 硬裁，遇到明显切主体的书再考虑「模糊铺底 + `contain`」。
