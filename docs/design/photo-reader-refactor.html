@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<title>阅读器结构收口 · 静态预览</title>
+<style>
+  /* ── 与项目一致的 token（浅色成对） ───────────────────────────── */
+  :root {
+    --color-canvas: #14161a;
+    --color-surface-1: #151f28;
+    --color-surface-2: #1a2630;
+    --color-surface-3: #20303a;
+    --color-surface-accent: #20383d;
+    --color-text-primary: #f5f7fb;
+    --color-text-secondary: #a9b3bd;
+    --color-text-muted: #7d8c97;
+    --color-border-hairline: rgba(232, 237, 234, 0.1);
+    --color-border-subtle: #293743;
+    --color-border-strong: #3a4a58;
+    --color-action-primary: #2bb8d6;
+    --color-state-danger: #e05d6f;
+    --color-state-success: #36c98f;
+    --color-favorite: #ff7b9c;
+    --color-media-stage: #07090c;
+    --radius-card: 8px;
+    --radius-control: 6px;
+    --radius-panel: 10px;
+    --radius-pill: 999px;
+    --font-ui: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    --font-reading: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+    --font-data: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    --preview-bg: #0b0d10;
+    --preview-bar: #12161b;
+    --preview-bar-border: #222831;
+  }
+
+  :root[data-theme="light"] {
+    --color-canvas: #eef3f8;
+    --color-surface-1: #ffffff;
+    --color-surface-2: #f7f9fb;
+    --color-surface-3: #edf3f6;
+    --color-surface-accent: #e8f1f2;
+    --color-text-primary: #172033;
+    --color-text-secondary: #4f5d6e;
+    --color-text-muted: #667085;
+    --color-border-hairline: rgba(23, 33, 42, 0.12);
+    --color-border-subtle: #d7e0ea;
+    --color-border-strong: #b7c5d1;
+    --color-action-primary: #168aa5;
+    --color-state-danger: #b64052;
+    --color-state-success: #18794f;
+    --color-favorite: #d94f74;
+    --color-media-stage: #dfe5ec;
+    --preview-bg: #e7edf3;
+    --preview-bar: #ffffff;
+    --preview-bar-border: #d7e0ea;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 56px 24px 48px;
+    background: var(--preview-bg);
+    color: var(--color-text-primary);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── 预览工具条 ─────────────────────────────────────────────── */
+  .pv-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 90;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--preview-bar-border);
+    background: var(--preview-bar);
+    font-size: 12px;
+  }
+
+  .pv-bar strong {
+    font-family: var(--font-data);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: var(--color-text-muted);
+    font-weight: 600;
+  }
+
+  .pv-group { display: flex; align-items: center; gap: 6px; }
+  .pv-group > span { color: var(--color-text-muted); font-size: 11px; }
+
+  .pv-group button {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-2);
+    color: var(--color-text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .pv-group button:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
+  .pv-group button.is-on {
+    background: var(--color-surface-accent);
+    border-color: var(--color-action-primary);
+    color: var(--color-text-primary);
+  }
+
+  .pv-hint {
+    margin-left: auto;
+    color: var(--color-text-muted);
+    font-size: 11px;
+  }
+
+  /* ── 预览容器：按所选宽度缩放 ───────────────────────────────── */
+  .pv-stage-wrap {
+    display: flex;
+    justify-content: center;
+  }
+
+  .app-frame {
+    width: var(--stage-w, 1440px);
+    zoom: var(--preview-scale, 1);
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    height: 860px;
+    padding: 14px 18px 16px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 14px;
+    background: var(--color-canvas);
+    overflow: hidden;
+  }
+
+  /* ── 阅读器骨架：.photo-viewer ──────────────────────────────── */
+  .photo-viewer {
+    position: relative;
+    display: grid;
+    min-height: 0;
+    flex: 1;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    overflow: hidden;
+  }
+
+  .photo-viewer.immersive {
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  /* ── 顶栏：.photo-viewer-header ─────────────────────────────── */
+  .photo-viewer-header {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 12px;
+    border: 1px solid var(--color-border-hairline);
+    border-radius: var(--radius-card);
+    padding: 10px;
+    background: var(--color-surface-2);
+  }
+
+  .photo-viewer-navigation {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .photo-viewer-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .rd-btn {
+    display: inline-flex;
+    height: 34px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-3);
+    color: var(--color-text-secondary);
+    font-family: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .rd-btn:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
+  .rd-btn.is-active { border-color: var(--color-action-primary); color: var(--color-action-primary); }
+  .rd-btn.is-icon { width: 34px; padding: 0; justify-content: center; }
+  .rd-btn[disabled] { opacity: 0.4; cursor: default; }
+
+  .photo-viewer-status {
+    margin: 0;
+    overflow: hidden;
+    padding: 0 8px;
+    color: var(--color-text-secondary);
+    font-size: 12px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .photo-viewer-status.is-warning { color: #d39a4b; }
+  .photo-viewer-status.is-error { color: var(--color-state-danger); }
+
+  /* 设置浮层：.photo-action-menu > .photo-action-options */
+  .photo-action-menu { position: relative; }
+
+  .photo-action-options {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 40;
+    display: grid;
+    gap: 2px;
+    width: 232px;
+    padding: 6px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-card);
+    background: var(--color-surface-1);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+  }
+
+  .photo-reader-settings { gap: 6px; padding: 10px; }
+  .photo-reader-settings > span {
+    color: var(--color-text-muted);
+    font-family: var(--font-data);
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+  }
+
+  .photo-reader-setting-options { display: flex; flex-wrap: wrap; gap: 4px; }
+
+  .photo-reader-setting-options button {
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-2);
+    color: var(--color-text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .photo-reader-setting-options button:hover { border-color: var(--color-border-strong); }
+  .photo-reader-setting-options button.active {
+    border-color: var(--color-action-primary);
+    background: var(--color-surface-accent);
+    color: var(--color-text-primary);
+  }
+
+  .photo-reader-reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    margin-top: 2px;
+    border: 1px dashed var(--color-border-subtle);
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text-muted);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  /* ── 舞台：.photo-stage（背景由 reader-background-* 提供） ──── */
+  .photo-stage {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid var(--rd-border, var(--color-border-subtle));
+    border-radius: var(--radius-card);
+    background: var(--rd-bg, var(--color-media-stage));
+    touch-action: manipulation;
+  }
+
+  .photo-stage[data-bg="black"] { --rd-bg: #000000; --rd-border: #181818; --rd-fg: #f7f7f7; --rd-muted: rgba(247,247,247,.76); --rd-overlay: rgba(10,10,10,.82); }
+  .photo-stage[data-bg="dark"]  { --rd-bg: #181a1f; --rd-border: #30343c; --rd-fg: #f5f7fb; --rd-muted: rgba(245,247,251,.76); --rd-overlay: rgba(20,22,27,.82); }
+  .photo-stage[data-bg="light"] { --rd-bg: #e5e7eb; --rd-border: #c5c9d0; --rd-fg: #202631; --rd-muted: rgba(32,38,49,.72); --rd-overlay: rgba(249,250,251,.86); }
+  .photo-stage[data-bg="white"] { --rd-bg: #ffffff; --rd-border: #d8dde5; --rd-fg: #172033; --rd-muted: rgba(23,32,51,.7); --rd-overlay: rgba(255,255,255,.9); }
+  .photo-stage[data-bg="sepia"] { --rd-bg: #eee5cf; --rd-border: #d0c4a8; --rd-fg: #3f392d; --rd-muted: rgba(63,57,45,.72); --rd-overlay: rgba(248,241,222,.9); }
+
+  .photo-stage-image { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+
+  /* 假页面：两格漫画，用来表现「一页」 */
+  .fake-page {
+    width: min(58%, 420px);
+    aspect-ratio: 0.7;
+    display: grid;
+    grid-template-rows: 1.35fr 1fr;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 3px;
+    background: #f7f5f1;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
+    color: #2b2a28;
+    font-family: var(--font-reading);
+  }
+
+  .fake-panel {
+    position: relative;
+    border-radius: 2px;
+    background:
+      radial-gradient(120% 90% at 22% 18%, rgba(255, 255, 255, 0.55), transparent 60%),
+      linear-gradient(158deg, #8fa3b8 0%, #56687c 45%, #2f3b49 100%);
+    overflow: hidden;
+  }
+
+  .fake-panel:nth-child(2) {
+    background:
+      radial-gradient(90% 80% at 70% 30%, rgba(255, 255, 255, 0.4), transparent 62%),
+      linear-gradient(24deg, #b1947f 0%, #7d6455 52%, #43352c 100%);
+  }
+
+  .fake-panel span {
+    position: absolute;
+    right: 8px;
+    bottom: 6px;
+    color: rgba(255, 255, 255, 0.86);
+    font-family: var(--font-data);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+  }
+
+  .fake-caption {
+    position: absolute;
+    left: 14%;
+    top: 12%;
+    max-width: 46%;
+    padding: 6px 8px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.92);
+    color: #23211f;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .photo-nav-button {
+    position: absolute;
+    top: 50%;
+    z-index: 6;
+    display: inline-flex;
+    width: 46px;
+    height: 78px;
+    align-items: center;
+    justify-content: center;
+    transform: translateY(-50%);
+    border: 1px solid var(--rd-border, var(--color-border-subtle));
+    border-radius: var(--radius-card);
+    background: var(--rd-overlay, rgba(10, 10, 10, 0.82));
+    color: var(--rd-fg, var(--color-text-primary));
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .photo-nav-button.previous { left: 10px; }
+  .photo-nav-button.next { right: 10px; }
+  .photo-nav-button[disabled] { opacity: 0.35; cursor: default; }
+
+  .photo-zoom-indicator {
+    position: absolute;
+    right: 14px;
+    bottom: 12px;
+    z-index: 6;
+    padding: 3px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--rd-overlay, rgba(10, 10, 10, 0.82));
+    color: var(--rd-fg, #f5f7fb);
+    font-family: var(--font-data);
+    font-size: 11px;
+  }
+
+  /* ── 胶片条：.photo-filmstrip ───────────────────────────────── */
+  .photo-filmstrip {
+    display: grid;
+    gap: 8px;
+    border: 1px solid var(--color-border-hairline);
+    border-radius: var(--radius-card);
+    padding: 8px 10px;
+    background: var(--color-surface-2);
+  }
+
+  .photo-page-indicator {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .photo-page-indicator strong {
+    color: var(--color-text-primary);
+    font-family: var(--font-data);
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .photo-page-indicator span {
+    overflow: hidden;
+    color: var(--color-text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .photo-thumbnails {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .photo-thumbnails::-webkit-scrollbar { height: 6px; }
+  .photo-thumbnails::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--color-border-subtle); }
+
+  .photo-thumbnails button {
+    flex: none;
+    width: 44px;
+    height: 60px;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-border-hairline);
+    border-radius: 4px;
+    background: var(--color-surface-3);
+    cursor: pointer;
+  }
+
+  .photo-thumbnails button.active {
+    border-color: var(--color-action-primary);
+    box-shadow: 0 0 0 1px var(--color-action-primary);
+  }
+
+  .photo-thumbnails .thumb-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(150deg, #56687c, #232c36);
+  }
+
+  .photo-thumbnails button:nth-child(3n) .thumb-fill { background: linear-gradient(150deg, #7d6455, #2f2621); }
+  .photo-thumbnails button:nth-child(4n) .thumb-fill { background: linear-gradient(150deg, #4c6b5c, #1f2a26); }
+
+  /* ── 沉浸：悬浮工具条与边缘 ─────────────────────────────────── */
+  .photo-immersive-edge {
+    position: absolute;
+    right: 0;
+    left: 0;
+    z-index: 5;
+    height: 18px;
+  }
+
+  .photo-immersive-edge.top { top: 0; }
+  .photo-immersive-edge.bottom { bottom: 0; }
+
+  .photo-immersive-toolbar,
+  .photo-immersive-filmstrip {
+    position: absolute;
+    z-index: 8;
+  }
+
+  .photo-immersive-toolbar {
+    top: 12px;
+    right: 12px;
+    display: flex;
+    gap: 6px;
+    border: 1px solid var(--rd-border, var(--color-border-subtle));
+    border-radius: 9px;
+    padding: 6px;
+    background: var(--rd-overlay, rgba(10, 10, 10, 0.82));
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  }
+
+  .photo-immersive-toolbar > button,
+  .photo-immersive-toolbar .photo-action-menu > button {
+    display: inline-flex;
+    height: 34px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--rd-fg, var(--color-text-primary));
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .photo-immersive-toolbar > button:hover,
+  .photo-immersive-toolbar .photo-action-menu > button:hover { background: rgba(127, 127, 127, 0.18); }
+  .photo-immersive-toolbar .photo-action-menu > button[aria-expanded="true"] { color: var(--color-action-primary); }
+
+  .photo-immersive-toolbar .photo-action-options {
+    background: var(--rd-overlay, var(--color-surface-1));
+    color: var(--rd-fg, var(--color-text-primary));
+  }
+
+  .photo-immersive-toolbar .photo-reader-settings > span { color: var(--rd-muted, var(--color-text-muted)); }
+
+  .photo-immersive-filmstrip {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    border-radius: var(--radius-card);
+    padding: 6px 10px;
+    background: var(--rd-overlay, rgba(10, 10, 10, 0.82));
+  }
+
+  .photo-immersive-filmstrip .photo-filmstrip {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .photo-immersive-filmstrip .photo-page-indicator strong,
+  .photo-immersive-filmstrip .photo-page-indicator span { color: var(--rd-fg, var(--color-text-primary)); }
+  .photo-immersive-filmstrip .photo-thumbnails button { border-color: rgba(127, 127, 127, 0.35); background: rgba(127, 127, 127, 0.2); }
+
+  /* ── 连续阅读：.photo-continuous-* ──────────────────────────── */
+  .photo-continuous-shell { position: relative; display: grid; min-height: 0; }
+
+  .photo-continuous-reader {
+    height: 100%;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--rd-border, var(--color-border-subtle));
+    border-radius: var(--radius-card);
+    background: var(--rd-bg, var(--color-media-stage));
+    scrollbar-width: thin;
+  }
+
+  .photo-continuous-pages {
+    display: grid;
+    gap: 12px;
+    margin: 0 auto;
+    padding: 12px 0;
+  }
+
+  .photo-continuous-page {
+    position: relative;
+    display: flex;
+    min-height: 210px;
+    align-items: center;
+    justify-content: center;
+    background: #f7f5f1;
+    color: #2b2a28;
+    font-family: var(--font-data);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+  }
+
+  .photo-continuous-page span { opacity: 0.55; }
+  .photo-continuous-page.tall { min-height: 340px; }
+  .photo-continuous-page.short { min-height: 168px; }
+
+  .photo-continuous-zoom-controls {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    z-index: 6;
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--rd-overlay, rgba(10, 10, 10, 0.82));
+  }
+
+  .photo-continuous-zoom-controls button {
+    height: 26px;
+    min-width: 26px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--rd-fg, #f5f7fb);
+    font-family: var(--font-data);
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .photo-continuous-zoom-controls button:hover { background: rgba(127, 127, 127, 0.22); }
+
+  .photo-continuous-progress {
+    position: absolute;
+    right: 12px;
+    bottom: 10px;
+    z-index: 6;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--rd-overlay, rgba(10, 10, 10, 0.82));
+    color: var(--rd-fg, #f5f7fb);
+    font-family: var(--font-data);
+    font-size: 11px;
+  }
+
+  /* ── 视图切换 ───────────────────────────────────────────────── */
+  .view { display: none; }
+  .view.is-on { display: block; height: 100%; min-height: 0; }
+  .view.is-on.photo-viewer { display: grid; }
+
+  /* ── 标注 ───────────────────────────────────────────────────── */
+  [data-annot] { position: relative; }
+
+  [data-annot]::after {
+    content: attr(data-annot);
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 2px);
+    z-index: 70;
+    display: none;
+    max-width: 100%;
+    padding: 2px 7px;
+    border: 1px solid rgba(43, 184, 214, 0.5);
+    border-radius: 3px;
+    background: rgba(16, 32, 38, 0.94);
+    color: #8fe3f5;
+    font-family: var(--font-data);
+    font-size: 10px;
+    line-height: 1.4;
+    letter-spacing: 0;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  body.annotate [data-annot]::after { display: block; }
+  body.annotate .photo-viewer-header[data-annot] { margin-top: 16px; }
+  body.annotate .photo-filmstrip[data-annot] { margin-bottom: 4px; }
+  body.annotate .photo-immersive-toolbar[data-annot] { top: 34px; }
+  body.annotate .photo-immersive-filmstrip[data-annot] { bottom: 30px; }
+  body.annotate .photo-stage[data-annot] { margin-top: 16px; }
+  body.annotate .photo-continuous-shell[data-annot] { margin-top: 16px; }
+
+  .pv-note {
+    max-width: 1180px;
+    margin: 18px auto 0;
+    color: var(--color-text-muted);
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .pv-note code {
+    font-family: var(--font-data);
+    font-size: 11.5px;
+    color: var(--color-text-secondary);
+  }
+</style>
+</head>
+<body class="annotate">
+
+<div class="pv-bar">
+  <strong>READER REFACTOR · 静态预览</strong>
+  <div class="pv-group">
+    <span>主题</span>
+    <button type="button" data-act="theme" data-value="dark" class="is-on">深色</button>
+    <button type="button" data-act="theme" data-value="light">浅色</button>
+  </div>
+  <div class="pv-group">
+    <span>宽度</span>
+    <button type="button" data-act="width" data-value="1440" class="is-on">1440</button>
+    <button type="button" data-act="width" data-value="1024">1024</button>
+    <button type="button" data-act="width" data-value="768">768</button>
+  </div>
+  <div class="pv-group">
+    <span>视图</span>
+    <button type="button" data-act="view" data-value="single" class="is-on">单页</button>
+    <button type="button" data-act="view" data-value="immersive">沉浸</button>
+    <button type="button" data-act="view" data-value="continuous">连续</button>
+  </div>
+  <div class="pv-group">
+    <span>阅读背景</span>
+    <button type="button" data-act="bg" data-value="black" class="is-on">黑</button>
+    <button type="button" data-act="bg" data-value="dark">深灰</button>
+    <button type="button" data-act="bg" data-value="light">浅灰</button>
+    <button type="button" data-act="bg" data-value="white">白</button>
+    <button type="button" data-act="bg" data-value="sepia">护眼</button>
+  </div>
+  <div class="pv-group">
+    <span>设置浮层</span>
+    <button type="button" data-act="settings" data-value="off" class="is-on">收起</button>
+    <button type="button" data-act="settings" data-value="on">展开</button>
+  </div>
+  <div class="pv-group">
+    <span>标注</span>
+    <button type="button" data-act="annot" data-value="on" class="is-on">显示</button>
+    <button type="button" data-act="annot" data-value="off">隐藏</button>
+  </div>
+  <p class="pv-hint">类名标注写的是「现有类名 → 新归属」，对照 <code>photo-reader-refactor.md</code> §4。</p>
+</div>
+
+<div class="pv-stage-wrap">
+  <div class="app-frame" style="--stage-w: 1440px; --preview-scale: 1;">
+
+    <!-- ============ 视图 1：单页（非沉浸） ============ -->
+    <section class="photo-viewer view is-on" id="view-single" aria-label="阅读 夜行列车 第 06 话">
+
+      <header class="photo-viewer-header" data-annot=".photo-viewer-header → PhotoReaderToolbar variant=&quot;bar&quot;">
+        <div class="photo-viewer-navigation" data-annot=".photo-viewer-navigation → 工具栏左段（返回 / 上一本 / 下一本 / 沉浸 / 阅读模式）">
+          <button class="rd-btn" type="button">← 返回</button>
+          <button class="rd-btn is-icon" type="button" aria-label="上一个图集">⇤</button>
+          <button class="rd-btn is-icon" type="button" aria-label="下一个图集">⇥</button>
+          <button class="rd-btn" type="button">⤢ 沉浸阅读</button>
+          <button class="rd-btn" type="button">▤ 竖向阅读</button>
+        </div>
+        <p class="photo-viewer-status" data-annot=".photo-viewer-status → controller.state.statusMessage / statusTone">已保存到「第 06 话」</p>
+        <div class="photo-viewer-actions" data-annot=".photo-viewer-actions → 工具栏右段（设置 / 收藏 / 已读 / 重读 / 更多）">
+          <div class="photo-action-menu">
+            <button class="rd-btn" type="button" id="settings-trigger-single" aria-haspopup="menu" aria-expanded="true">⚙ 阅读设置</button>
+            <div class="photo-action-options photo-reader-settings is-on" id="settings-panel-single" role="menu" data-annot=".photo-action-options.photo-reader-settings → PhotoReaderSettings（menu）">
+              <span>阅读背景</span>
+              <div class="photo-reader-setting-options">
+                <button type="button" class="active" role="menuitemradio" aria-checked="true">纯黑</button>
+                <button type="button" role="menuitemradio" aria-checked="false">深灰</button>
+                <button type="button" role="menuitemradio" aria-checked="false">浅灰</button>
+                <button type="button" role="menuitemradio" aria-checked="false">白色</button>
+                <button type="button" role="menuitemradio" aria-checked="false">护眼</button>
+              </div>
+              <span>单页显示</span>
+              <div class="photo-reader-setting-options">
+                <button type="button" class="active" role="menuitemradio" aria-checked="true">适应窗口</button>
+                <button type="button" role="menuitemradio" aria-checked="false">适应宽度</button>
+                <button type="button" role="menuitemradio" aria-checked="false">原始大小</button>
+              </div>
+              <button class="photo-reader-reset" type="button">↺ 恢复显示默认值</button>
+            </div>
+          </div>
+          <button class="rd-btn" type="button">☆ 收藏</button>
+          <button class="rd-btn is-active" type="button">✓ 标记已读</button>
+          <button class="rd-btn" type="button">↺ 重读</button>
+          <button class="rd-btn" type="button">⋯ 更多</button>
+        </div>
+      </header>
+
+      <div class="photo-stage" data-bg="black" data-annot=".photo-stage → PhotoViewerStage（签名不变）">
+        <div class="photo-stage-image">
+          <div class="fake-page">
+            <div class="fake-panel">
+              <div class="fake-caption">「六号车厢的灯，从昨晚就没关过。」</div>
+              <span>01</span>
+            </div>
+            <div class="fake-panel"><span>02</span></div>
+          </div>
+        </div>
+        <button class="photo-nav-button previous" type="button" aria-label="上一张" data-annot=".photo-nav-button → 不变">‹</button>
+        <button class="photo-nav-button next" type="button" aria-label="下一张">›</button>
+        <span class="photo-zoom-indicator" data-annot=".photo-zoom-indicator → 不变">100%</span>
+      </div>
+
+      <footer class="photo-filmstrip" data-annot=".photo-filmstrip → PhotoViewerFilmstrip（签名不变）">
+        <div class="photo-page-indicator" data-annot=".photo-page-indicator → formatPhotoReaderProgress()">
+          <strong>137 / 180</strong>
+          <span>夜行列车 第 06 话 · 第 137 页.png</span>
+        </div>
+        <div class="photo-thumbnails">
+          <button type="button"><span class="thumb-fill"></span></button>
+          <button type="button"><span class="thumb-fill"></span></button>
+          <button type="button"><span class="thumb-fill"></span></button>
+          <button type="button"><span class="thumb-fill"></span></button>
+          <button type="button"><span class="thumb-fill"></span></button>
+          <button type="button"><span class="thumb-fill"></span></button>
+          <button type="button" class="active"><span class="thumb-fill"></span></button>
+          <button type="button"><span class="thumb-fill"></span></button>
+          <button type="button"><span class="thumb-fill"></span></button>
+          <button type="button"><span class="thumb-fill"></span></button>
+          <button type="button"><span class="thumb-fill"></span></button>
+          <button type="button"><span class="thumb-fill"></span></button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ============ 视图 2：沉浸（设置浮层展开） ============ -->
+    <section class="photo-viewer immersive view" id="view-immersive" aria-label="沉浸阅读">
+
+      <div class="photo-stage" data-bg="black" data-annot=".photo-viewer.immersive → 单行栅格，隐藏顶栏与胶片条">
+        <div class="photo-stage-image">
+          <div class="fake-page">
+            <div class="fake-panel">
+              <div class="fake-caption">「你听见了吗？第三节车厢有人敲门。」</div>
+              <span>03</span>
+            </div>
+            <div class="fake-panel"><span>04</span></div>
+          </div>
+        </div>
+        <button class="photo-nav-button previous" type="button" aria-label="上一张">‹</button>
+        <button class="photo-nav-button next" type="button" aria-label="下一张">›</button>
+      </div>
+
+      <div class="photo-immersive-edge top" data-annot=".photo-immersive-edge → useImmersiveControls().reveal"></div>
+      <div class="photo-immersive-edge bottom" data-annot=".photo-immersive-edge → useImmersiveControls().reveal"></div>
+
+      <div class="photo-immersive-toolbar" data-annot=".photo-immersive-toolbar → PhotoReaderToolbar variant=&quot;floating&quot;">
+        <button type="button">▤ 单页</button>
+        <button type="button">☆ 收藏</button>
+        <div class="photo-action-menu">
+          <button type="button" aria-haspopup="menu" aria-expanded="true">⚙ 设置</button>
+          <div class="photo-action-options photo-reader-settings" role="menu" data-annot="同一份 PhotoReaderSettings，只是浮层底色跟阅读背景走">
+            <span>阅读背景</span>
+            <div class="photo-reader-setting-options">
+              <button type="button" class="active" role="menuitemradio" aria-checked="true">纯黑</button>
+              <button type="button" role="menuitemradio" aria-checked="false">深灰</button>
+              <button type="button" role="menuitemradio" aria-checked="false">浅灰</button>
+              <button type="button" role="menuitemradio" aria-checked="false">白色</button>
+              <button type="button" role="menuitemradio" aria-checked="false">护眼</button>
+            </div>
+            <span>单页显示</span>
+            <div class="photo-reader-setting-options">
+              <button type="button" class="active" role="menuitemradio" aria-checked="true">适应窗口</button>
+              <button type="button" role="menuitemradio" aria-checked="false">适应宽度</button>
+              <button type="button" role="menuitemradio" aria-checked="false">原始大小</button>
+            </div>
+            <button class="photo-reader-reset" type="button">↺ 恢复显示默认值</button>
+          </div>
+        </div>
+        <button type="button">⤡ 退出</button>
+      </div>
+
+      <div class="photo-immersive-filmstrip" data-annot=".photo-immersive-filmstrip → 不变（可见性交给 useImmersiveControls）">
+        <div class="photo-filmstrip">
+          <div class="photo-page-indicator">
+            <strong>138 / 180</strong>
+            <span>第 138 页.png</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 视图 3：连续阅读 ============ -->
+    <section class="photo-viewer view" id="view-continuous" aria-label="连续竖向阅读">
+      <div class="photo-continuous-shell" data-annot=".photo-continuous-shell → PhotoContinuousReader（签名不变）">
+        <div class="photo-continuous-reader" data-bg="dark" style="--rd-bg: #181a1f; --rd-border: #30343c; --rd-overlay: rgba(20,22,27,.82); --rd-fg: #f5f7fb;">
+          <div class="photo-continuous-pages" style="width: 100%; max-width: 1200px;">
+            <div class="photo-continuous-page short"><span>PAGE 136</span></div>
+            <div class="photo-continuous-page"><span>PAGE 137</span></div>
+            <div class="photo-continuous-page tall"><span>PAGE 138</span></div>
+            <div class="photo-continuous-page"><span>PAGE 139</span></div>
+            <div class="photo-continuous-page short"><span>PAGE 140</span></div>
+          </div>
+          <div class="photo-continuous-zoom-controls" data-annot=".photo-continuous-zoom-controls → 不变（连续模式专用，范围 0.5–2）">
+            <button type="button">−</button>
+            <button type="button">100%</button>
+            <button type="button">＋</button>
+          </div>
+          <div class="photo-continuous-progress" data-annot=".photo-continuous-progress → 进度文案复用 formatPhotoReaderProgress()">137 / 180 · 62%</div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<p class="pv-note">
+  这份预览只服务「结构收口」：<code>PhotoViewerSection</code> 41 个 prop → 3 个、设置面板与顶栏各留一份、沉浸显隐一个 hook。
+  阅读器外观、配色、字号、间距在本轮**都不改**——所以预览里所有类名与你现在看到的界面一致，只是右边标注写着它们接下来归哪个文件。
+  底部那条硬编码色（<code>src/styles.css:5010-5765</code>，755 行 / 65 处 hex）属于第 7 条约定的「后续」事项，不在这份稿的范围里。
+</p>
+
+<script>
+  (function () {
+    var state = { theme: "dark", width: "1440", view: "single", bg: "black", settings: "on", annot: "on" };
+
+    var frame = document.querySelector(".app-frame");
+    var views = {
+      single: document.getElementById("view-single"),
+      immersive: document.getElementById("view-immersive"),
+      continuous: document.getElementById("view-continuous")
+    };
+    var panels = [
+      document.getElementById("settings-panel-single")
+    ];
+
+    function buttons(act) {
+      return Array.prototype.slice.call(document.querySelectorAll('[data-act="' + act + '"]'));
+    }
+
+    function markActive(act, value) {
+      buttons(act).forEach(function (button) {
+        button.classList.toggle("is-on", button.getAttribute("data-value") === value);
+      });
+    }
+
+    function applyScale() {
+      var width = Number(state.width);
+      var available = window.innerWidth - 64;
+      var scale = Math.min(1, available / width);
+      frame.style.setProperty("--stage-w", width + "px");
+      frame.style.setProperty("--preview-scale", String(Math.max(0.42, Number(scale.toFixed(3)))));
+    }
+
+    function apply() {
+      document.documentElement.setAttribute("data-theme", state.theme);
+      document.body.classList.toggle("annotate", state.annot === "on");
+      applyScale();
+
+      Object.keys(views).forEach(function (key) {
+        views[key].classList.toggle("is-on", key === state.view);
+      });
+
+      Array.prototype.slice.call(document.querySelectorAll(".photo-stage")).forEach(function (stage) {
+        stage.setAttribute("data-bg", state.bg);
+      });
+
+      panels.forEach(function (panel) {
+        if (!panel) return;
+        panel.style.display = state.settings === "on" ? "" : "none";
+      });
+    }
+
+    document.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-act]");
+      if (!button) return;
+      var act = button.getAttribute("data-act");
+      var value = button.getAttribute("data-value");
+      state[act] = value;
+      markActive(act, value);
+      apply();
+    });
+
+    window.addEventListener("resize", applyScale);
+    apply();
+  })();
+</script>
+</body>
+</html>
