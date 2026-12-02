@@ -64,6 +64,9 @@ function PhotoBookCardView({ model, onOpenMenu }: PhotoBookCardProps) {
   // 封面走浏览器侧缩略图：原图直接进网格会把几十张大位图同时解码，滚动就掉帧。
   const cover = usePhotoCoverThumb(model.coverImageUrl);
   const coverSrc = cover.thumbUrl ?? (cover.isPending ? null : model.coverImageUrl);
+  // 封面按原图比例占位：横图不再被裁成 3:4，瀑布流按这个比例决定卡片高度。
+  // 缩略图还没解码出来时先按 3:4 占位，拿到原图宽高比后再撑开。
+  const coverStyle = cover.ratio ? ({ "--photo-cover-ratio": String(cover.ratio) } as React.CSSProperties) : undefined;
   const handleContextMenu = (event: React.MouseEvent<HTMLElement>) => {
     event.preventDefault();
     onOpenMenu(model, event.currentTarget);
@@ -81,7 +84,7 @@ function PhotoBookCardView({ model, onOpenMenu }: PhotoBookCardProps) {
       onContextMenu={handleContextMenu}
       onKeyDown={handleKeyDown}
     >
-      <div className="photo-album-cover photo-book-cover">
+      <div className="photo-album-cover photo-book-cover" style={coverStyle}>
         {coverSrc ? <img alt="" decoding="async" loading="lazy" src={coverSrc} /> : null}
         <span className="photo-book-badge">{model.badge}</span>
         {model.stateBadge ? (

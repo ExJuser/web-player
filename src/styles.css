@@ -3677,20 +3677,25 @@ button {
   padding: 7px 10px;
 }
 
+/* 瀑布流：卡片高度跟着封面比例走，横图不再被裁成 3:4。
+   用多列（column-count）而不是 grid：CSS 还没有能用的 masonry 网格，
+   多列容器按「填满一列再填下一列」排，正好是小红书那种从左上往下长的样子。
+   列数由偏好决定，PhotoShelfSection 量过宽度后把实际列数写进 --shelf-columns；
+   --shelf-card-min 是「再窄就没法读标题」的下限。 */
 .photo-shelf-grid {
-  display: grid;
-  /* 列数由偏好决定，PhotoShelfSection 量过宽度后把实际列数写进 --shelf-columns；
-     量之前先用 8 列占位。--shelf-card-min 是「再窄就没法读标题」的下限。 */
-  grid-template-columns: repeat(var(--shelf-columns, 8), minmax(0, 1fr));
-  align-content: start;
+  column-count: var(--shelf-columns, 6);
+  column-gap: 16px;
   flex: 1 0 auto;
-  gap: 20px 16px;
   min-height: 0;
-  --shelf-card-min: 116px;
+  --shelf-card-min: 140px;
 }
 
 .photo-shelf-grid > .photo-album-card {
+  width: 100%;
   min-width: 0;
+  margin: 0 0 20px;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
 }
 
 /* 增量加载的落点：进入视口就铺下一批，按钮同时是键盘与「自动没触发」的兜底。 */
@@ -4596,7 +4601,9 @@ button {
 }
 
 .photo-book-cover {
-  aspect-ratio: 3 / 4;
+  /* 比例由缩略图解码时量到的原图宽高比决定：横图按原样铺开，不再一刀切成 3:4；
+     还没量到时按 0.75（3:4）占位。 */
+  aspect-ratio: var(--photo-cover-ratio, 0.75);
   border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
   /* 缩略图还没做好的那几十毫秒里，先是一块安静的暗面，而不是闪一下原图。 */
   background: linear-gradient(160deg, var(--color-surface-3), var(--color-media-stage) 62%);

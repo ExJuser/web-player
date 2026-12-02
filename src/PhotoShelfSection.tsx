@@ -153,7 +153,7 @@ export function PhotoShelfSection({
     const measure = () => {
       const style = window.getComputedStyle(grid);
       const gap = Number.parseFloat(style.columnGap) || 0;
-      const cardMin = Number.parseFloat(style.getPropertyValue("--shelf-card-min")) || 116;
+      const cardMin = Number.parseFloat(style.getPropertyValue("--shelf-card-min")) || 140;
       const width = grid.getBoundingClientRect().width;
       if (width <= 0) {
         return;

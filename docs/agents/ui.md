@@ -99,7 +99,8 @@
 - 分面过滤必须在聚合之后（`buildPhotoShelfView`）：先按图集过滤会把系列拆成剩下几话。状态计数永远跑全量，来源/标签计数在其余分面生效下算。
 - 「未读 / 在读 / 已读」只在 `src/photoShelfState.ts` 判定一次，单本与系列各一个函数；卡片状态角标、chip 计数、空态都用它，不许另写一份。
 - 卡片只有封面 + 角标 + 状态 + 标题 + 一行进度；路径、大小、更新时间、标签、收藏、从头读、删除进 `.photo-book-menu`，⋯ 按钮 / 右键 / Shift+F10 三路可达，Esc 关闭且焦点回到触发点。系列卡不给删除。
-- 书架不做页码翻页，改成「滚到底再铺一批」：地址里的 `page` 记的是已经铺到第几批（每批 = 当前实际列数 × 固定 3 行），刷新/后退还停在同一深度；`.photo-shelf-sentinel` 的 IntersectionObserver 自动加一批，同一个 `loadedCount` 只触发一次，按钮留着给键盘与自动没触发时兜底。密度是本机偏好 `shelfColumns`（每屏列数，4–10，默认 6，入口在书架管理抽屉的「书架密度」），不进地址；实际列数 = `min(偏好, 屏宽 ÷ --shelf-card-min 116px)`，由 `PhotoShelfSection` 量完写进 `--shelf-columns`，网格用 `repeat(var(--shelf-columns), minmax(0,1fr))` 而不是 auto-fill。
+- 书架网格是**瀑布流**：`.photo-shelf-grid` 用 `column-count: var(--shelf-columns)` + 子项 `break-inside: avoid`（CSS 网格还没有可用的 masonry），卡片封面按原图比例 `aspect-ratio: var(--photo-cover-ratio, 0.75)` 定高，横图不再被裁成 3:4。比例只来自 `src/photoCoverThumbs.ts` 解码时量到的 `ratio`（宽/高，收敛在 0.5–1.8），不在别处另算一份；没量到之前按 3:4 占位，量到后会重排一次，这是已知代价。多列是「填满一列再填下一列」，DOM 顺序和视觉顺序一致，别改成 grid 的行优先排序。
+- 书架不做页码翻页，改成「滚到底再铺一批」：地址里的 `page` 记的是已经铺到第几批（每批 = 当前实际列数 × 固定 3 行），刷新/后退还停在同一深度；`.photo-shelf-sentinel` 的 IntersectionObserver 自动加一批，同一个 `loadedCount` 只触发一次，按钮留着给键盘与自动没触发时兜底。密度是本机偏好 `shelfColumns`（每屏列数，4–10，默认 6，入口在书架管理抽屉的「书架密度」），不进地址；实际列数 = `min(偏好, 屏宽 ÷ --shelf-card-min 140px)`，由 `PhotoShelfSection` 量完写进 `--shelf-columns`。
 - 筛选轨不做横向滚动（`overflow` 会把 `ControlSelect` 的浮层一起裁掉），窄视口折行；列数只由 `--shelf-card-min` 与容器宽度算出，不再写 `--photo-album-card-width`。分面 chip 的前缀（「标签：」）走 `ControlSelect` 的 `prefix`，触发器是三列栅格（前缀 / 值 / 箭头），多出的一列不许把箭头挤到第二行。
 - 空态按六种分：加载中 / 从未添加库 / 扫到 0 本 / 需重新授权 / 搜索无结果 / 筛选无结果，每种都要给可执行按钮。
 - 系列层只留排序与搜索（搜索词筛章节），状态 / 来源 / 标签分面收进书架层：留着按不动的 chip 比不显示更糟。
