@@ -50,6 +50,15 @@ function readClampedPreference(value: unknown, minimum: number, maximum: number,
     : fallback;
 }
 
+/** URL 与偏好里的排序值收敛：未知值按默认，不抛错。 */
+export function parsePhotoAlbumSortMode(value: string | null | undefined): PhotoAlbumSortMode {
+  return readPreferenceValue(value, photoAlbumSortModes, "updated");
+}
+
+export function parsePhotoAlbumSortDirection(value: string | null | undefined): PhotoAlbumSortDirection {
+  return readPreferenceValue(value, photoAlbumSortDirections, "desc");
+}
+
 function parseRecentPhotoAlbumTags(source: unknown) {
   if (!Array.isArray(source)) return [];
   return source.flatMap((entry) => {

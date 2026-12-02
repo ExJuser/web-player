@@ -32,11 +32,14 @@ import type { CastSession } from "./casting/castTypes";
 import { getCastDisabledReason, resolveRelativeSeekSnapshot } from "./casting/castUiState";
 import {
   activeViewForRoute,
+  createPhotosRoute,
+  defaultPhotosRoute,
   parseAppRoute,
   serializeAppRoute,
   type AppRoute,
   type ExploreRoute,
   type ExploreSection,
+  type PhotosRoute,
   type PhotoViewerReturnTarget,
 } from "./appRoute";
 import { ROCKET_LAUNCH_EFFECT_DURATION_MS } from "./rocketLaunchParticles";
@@ -780,21 +783,88 @@ export default function App() {
   const [photoSingleZoom, setPhotoSingleZoom] = useState(defaultPhotoAlbumPreferences.singleZoom);
   const [photoSingleFitMode, setPhotoSingleFitMode] = useState<PhotoSingleFitMode>(defaultPhotoAlbumPreferences.singleFitMode);
   const [photoContinuousZoom, setPhotoContinuousZoom] = useState(defaultPhotoAlbumPreferences.continuousZoom);
-  const [photoAlbumSortDirection, setPhotoAlbumSortDirection] = useState<PhotoAlbumSortDirection>(defaultPhotoAlbumPreferences.sortDirection);
-  const [photoAlbumSortMode, setPhotoAlbumSortMode] = useState<PhotoAlbumSortMode>(defaultPhotoAlbumPreferences.sortMode);
-  const [photoAlbumFilter, setPhotoAlbumFilter] = useState<PhotoAlbumViewFilter>(
-    defaultPhotoAlbumPreferences.favoritesOnly ? "favorites" : "all",
+  /**
+   * 书架的层级 / 筛选 / 排序 / 搜索词 / 页码全部住在 URL（`#/photos?...`）里。
+   *
+   * 内存里这份只做镜像：进阅读器时地址换成 `/photos/viewer`，回来还要落回原来那一层，
+   * 所以不能在离开书架时把它清掉。
+   */
+  const [photosRoute, setPhotosRoute] = useState<PhotosRoute>(
+    () => (appRoute.kind === "photos" ? appRoute : defaultPhotosRoute),
   );
-  const [photoAlbumPage, setPhotoAlbumPage] = useState(1);
+  const photosRouteRef = useRef<PhotosRoute>(photosRoute);
+  const photoAlbumSortDirection = photosRoute.sortDirection;
+  const photoAlbumSortMode = photosRoute.sortMode;
+  const photoAlbumFilter: PhotoAlbumViewFilter = photosRoute.status === "favorite" ? "favorites" : "all";
+  const photoShelfStatus = photosRoute.status;
+  const photoAlbumRootId = photosRoute.rootId;
+  const photoSeriesId = photosRoute.seriesId;
+  const photoAlbumPage = photosRoute.page;
+  const photoAlbumAppliedSearchQuery = photosRoute.query;
+  const photoAlbumTagFilter = photosRoute.tagKey;
   const [photoAlbumGridColumnCount, setPhotoAlbumGridColumnCount] = useState(4);
   const photoAlbumPageSize = photoAlbumGridColumnCount * photoAlbumPageRowCount;
   const previousPhotoAlbumPageSizeRef = useRef(photoAlbumPageSize);
   const [photoAlbumSearchQuery, setPhotoAlbumSearchQuery] = useState("");
-  const [photoAlbumAppliedSearchQuery, setPhotoAlbumAppliedSearchQuery] = useState("");
-  const [photoAlbumTagFilter, setPhotoAlbumTagFilter] = useState<string | null>(null);
   const [photoAlbumMessage, setPhotoAlbumMessage] = useState("选择一个看图文件夹后开始扫描图片。");
   const [isPhotoAlbumsLoading, setIsPhotoAlbumsLoading] = useState(false);
   const [hasLoadedPhotoAlbums, setHasLoadedPhotoAlbums] = useState(false);
+  /**
+   * 书架导航的唯一出口：改地址（默认 replace，不进历史）→ 同步内存镜像。
+   *
+   * 只在事件里调用，绝不在 state updater 里调 navigate —— updater 必须是纯函数。
+   */
+  const navigatePhotosRoute = useCallback(
+    (patch: Partial<Omit<PhotosRoute, "kind">> = {}, options: { replace?: boolean; resetPage?: boolean } = {}) => {
+      const current = photosRouteRef.current;
+      const next = createPhotosRoute({
+        ...current,
+        ...patch,
+        page: options.resetPage ? 1 : patch.page ?? current.page,
+      });
+      photosRouteRef.current = next;
+      setPhotosRoute(next);
+      navigateAppRoute(next, { replace: options.replace ?? true });
+    },
+    [navigateAppRoute],
+  );
+  /** 后退 / 前进 / 手改地址都从这里落回镜像。 */
+  useEffect(() => {
+    if (appRoute.kind !== "photos") return;
+    photosRouteRef.current = appRoute;
+    setPhotosRoute(appRoute);
+  }, [appRoute]);
+  /**
+   * 偏好只在"URL 还没表达过这一项"时兜底一次：裸地址写的是默认值，说明用户没选过，
+   * 这时才把本地存的 只看收藏 / 排序 / 方向 铺上去；之后一律 URL 说了算。
+   * （放在 usePhotoAlbumRuntime 之后：要等本地库读完才有偏好可读。）
+   */
+  const appliedPhotoShelfPreferenceRef = useRef(false);
+  /** 旧的筛选 / 排序设置器收口到 URL：动作控制器只认这三个入口。 */
+  const setPhotoAlbumFilter = useCallback(
+    (next: PhotoAlbumViewFilter) => {
+      navigatePhotosRoute({ status: next === "favorites" ? "favorite" : "all" }, { resetPage: true });
+    },
+    [navigatePhotosRoute],
+  );
+  const setPhotoAlbumSortMode = useCallback(
+    (next: PhotoAlbumSortMode) => {
+      navigatePhotosRoute({ sortMode: next }, { resetPage: true });
+    },
+    [navigatePhotosRoute],
+  );
+  const setPhotoAlbumSortDirection = useCallback(
+    (next: PhotoAlbumSortDirection) => {
+      navigatePhotosRoute({ sortDirection: next }, { resetPage: true });
+    },
+    [navigatePhotosRoute],
+  );
+  const setPhotoAlbumPage = useCallback(
+    (next: number) => {
+      navigatePhotosRoute({ page: next });
+    },
+    [navigatePhotosRoute],
+  );
   const {
     applyPhotoAlbumStore,
     favoritePhotoAlbumIdsRef,
@@ -823,7 +893,6 @@ export default function App() {
     photoAlbumTags,
     setFavoritePhotoAlbumIds,
     setPhotoAlbumCoverPreferences,
-    setPhotoAlbumFilter,
     setPhotoAlbumProgress,
     setPhotoAlbumReadingMode,
     setPhotoContinuousPageGap,
@@ -832,10 +901,24 @@ export default function App() {
     setPhotoContinuousZoom,
     setPhotoContinuousReaderBackground,
     setPhotoSingleReaderBackground,
-    setPhotoAlbumSortDirection,
-    setPhotoAlbumSortMode,
     setPhotoAlbumTags,
   });
+  useEffect(() => {
+    if (appliedPhotoShelfPreferenceRef.current || !hasLoadedPhotoAlbums) return;
+    if (appRoute.kind !== "photos") return;
+    appliedPhotoShelfPreferenceRef.current = true;
+    const preferences = photoAlbumPreferencesRef.current;
+    const patch: Partial<Omit<PhotosRoute, "kind">> = {};
+    if (photosRouteRef.current.status === "all" && preferences.favoritesOnly) patch.status = "favorite";
+    if (photosRouteRef.current.sortMode === "updated" && preferences.sortMode !== "updated") {
+      patch.sortMode = preferences.sortMode;
+    }
+    if (photosRouteRef.current.sortDirection === "desc" && preferences.sortDirection !== "desc") {
+      patch.sortDirection = preferences.sortDirection;
+    }
+    if (!Object.keys(patch).length) return;
+    navigatePhotosRoute(patch);
+  }, [appRoute, hasLoadedPhotoAlbums, navigatePhotosRoute, photoAlbumPreferencesRef]);
   const [selectedSubtitleId, setSelectedSubtitleId] = useState<string>("off");
   const [progressStore, setProgressStore] = useState<ProgressStore>({});
   const [favoriteVideoIds, setFavoriteVideoIds] = useState<Set<string>>(() => new Set());
@@ -1212,7 +1295,7 @@ export default function App() {
       : cache.albums.filter((album) => configuredRootIds.has(album.mediaRootId) && readableRootIds.has(album.mediaRootId));
     photoAlbumsRef.current = albums;
     setPhotoAlbums(albums);
-    setPhotoAlbumPage(1);
+    navigatePhotosRoute({ page: 1 });
     setPhotoRootStatuses(isServerCache
       ? [{
           id: cache.rootId,
@@ -1245,7 +1328,7 @@ export default function App() {
     photoAlbumDirectoriesRef.current = {};
     photoAlbumsRef.current = scan.albums;
     setPhotoAlbums(scan.albums);
-    setPhotoAlbumPage(1);
+    navigatePhotosRoute({ page: 1 });
     setPhotoRootStatuses(scan.metadata.mediaRoots);
     setHasLoadedPhotoAlbums(true);
     const issueSummary = scan.metadata.scanIssueCount
@@ -1404,7 +1487,7 @@ export default function App() {
       photoAlbumsRef.current = nextAlbums;
       setPhotoAlbums(nextAlbums);
       setPhotoRootStatuses(nextStatuses);
-      setPhotoAlbumPage(1);
+      navigatePhotosRoute({ page: 1 });
       setHasLoadedPhotoAlbums(true);
       await saveCachedPhotoAlbumScan(createCachedPhotoAlbumLibraryScan(nextAlbums)).catch(() => undefined);
       const failedCount = nextStatuses.filter((status) => status.status !== "ready").length;
@@ -1552,11 +1635,15 @@ export default function App() {
       setPhotoLibraryRoots(nextRoots);
       setPhotoAlbums(nextAlbums);
       setPhotoRootStatuses((current) => current.filter((status) => status.id !== removedRoot.id));
-      setPhotoAlbumPage(1);
+      // 库被移除后它上面的一切都不该留在地址里：回书架根层，来源分面若指向这个库就一起清掉。
+      navigatePhotosRoute({
+        page: 1,
+        seriesId: null,
+        rootId: photosRouteRef.current.rootId === removedRoot.id ? null : photosRouteRef.current.rootId,
+      });
       if (removedSelectedAlbum?.mediaRootId === removedRoot.id) {
         setSelectedPhotoAlbumId(null);
         setCurrentPhotoIndex(0);
-        navigateAppRoute({ kind: "photos" }, { replace: true });
       }
       await saveCachedPhotoAlbumScan(createCachedPhotoAlbumLibraryScan(nextCachedAlbums)).catch(() => undefined);
       setPhotoMediaRootRemoveCandidate(null);
@@ -2962,8 +3049,9 @@ export default function App() {
   const selectedVisiblePhotoAlbumIndex = selectedPhotoAlbum
     ? visiblePhotoAlbums.findIndex((album) => album.id === selectedPhotoAlbum.id)
     : -1;
-  /** 书架视图：null 表示「全部」，否则只看这一部作品的章节列表。 */
-  const [photoSeriesId, setPhotoSeriesId] = useState<string | null>(null);
+  /**
+   * 书架视图的层级来自 URL：`series` 为 null 表示「全部」，否则只看这一部作品的章节列表。
+   */
   const photoShelfGroups = useMemo(
     () => buildPhotoShelfItems(visiblePhotoAlbums, photoAlbumProgress),
     [photoAlbumProgress, visiblePhotoAlbums],
@@ -3042,15 +3130,19 @@ export default function App() {
     viewerScrollDirectionRef: photoViewerScrollDirectionRef,
   });
   useEffect(() => {
-    setPhotoAlbumPage((page) => Math.min(Math.max(page, 1), photoAlbumPageCount));
-  }, [photoAlbumPageCount]);
+    // 地址里的页码可能已经越界（删书、改筛选、手改地址），收敛一页回去而不是渲染空网格。
+    if (photoAlbumPage > photoAlbumPageCount) {
+      navigatePhotosRoute({ page: photoAlbumPageCount });
+    }
+  }, [navigatePhotosRoute, photoAlbumPage, photoAlbumPageCount]);
   useEffect(() => {
     const previousPageSize = previousPhotoAlbumPageSizeRef.current;
     if (previousPageSize === photoAlbumPageSize) return;
     const previousPageStart = (photoAlbumPage - 1) * previousPageSize;
     previousPhotoAlbumPageSizeRef.current = photoAlbumPageSize;
-    setPhotoAlbumPage(Math.floor(previousPageStart / photoAlbumPageSize) + 1);
-  }, [photoAlbumPage, photoAlbumPageSize]);
+    // 窗口变宽变窄会改每页本数：把原来那页的首项换算成新页码，别让人被弹回第 1 页。
+    navigatePhotosRoute({ page: Math.floor(previousPageStart / photoAlbumPageSize) + 1 });
+  }, [navigatePhotosRoute, photoAlbumPage, photoAlbumPageSize]);
   const currentVideoSubtitles = useMemo(() => {
     if (!currentVideo) return [];
     return subtitles
@@ -4917,7 +5009,7 @@ export default function App() {
   }, [navigateAppRoute]);
 
   const showPhotoAlbumsView = useCallback(() => {
-    navigateAppRoute({ kind: "photos" });
+    navigatePhotosRoute({ seriesId: null, page: 1 }, { replace: false });
   }, [navigateAppRoute]);
 
   const resolveCachedPhotoAlbum = useCallback((album: PhotoAlbum) => {
@@ -5012,7 +5104,7 @@ export default function App() {
     const routeKey = serializeAppRoute(appRoute);
     const album = photoAlbums.find((item) => item.id === appRoute.albumId);
     if (!album) {
-      navigateAppRoute({ kind: "photos" }, { replace: true });
+      navigatePhotosRoute({}, { replace: true });
       return;
     }
 
@@ -5043,7 +5135,7 @@ export default function App() {
     }).catch(() => {
       if (isCancelled) return;
       setPhotoAlbumMessage(`《${album.title}》图片加载失败，请刷新后重试。`);
-      navigateAppRoute({ kind: "photos" }, { replace: true });
+      navigatePhotosRoute({}, { replace: true });
     });
     return () => {
       isCancelled = true;
@@ -5091,7 +5183,11 @@ export default function App() {
     setPhotoRootStatuses((current) => current.map((status) => status.id === rootId
       ? { ...status, status: "needsAccess", videoCount: 0, scannedFiles: 0, error: "需要重新授权浏览器目录。" }
       : status));
-    setPhotoAlbumPage(1);
+    // 这个库已经没有写入权限，来源分面不该继续指着它。
+    navigatePhotosRoute({
+      page: 1,
+      rootId: photosRouteRef.current.rootId === rootId ? null : photosRouteRef.current.rootId,
+    });
     setPhotoDeleteCandidate(null);
     setPhotoAlbumDeleteCandidate(null);
     setPhotoDeleteError("");
@@ -5099,7 +5195,6 @@ export default function App() {
     if (selectedPhotoAlbum?.mediaRootId === rootId) {
       setCurrentPhotoIndex(0);
       setSelectedPhotoAlbumId(null);
-      navigateAppRoute({ kind: "photos" }, { replace: true });
     }
     await saveCachedPhotoAlbumScan(createCachedPhotoAlbumLibraryScan(nextCachedAlbums)).catch(() => undefined);
     setPhotoAlbumMessage(`“${deniedRoot?.label ?? "看图媒体库"}”没有写入权限，已清除目录授权；请重新授权。`);
@@ -5278,7 +5373,7 @@ export default function App() {
           setCurrentPhotoIndex(nextPhotoIndex);
           setSelectedPhotoAlbumId(nextSelectedAlbumId);
           if (!remainingImages.length) {
-            navigateAppRoute({ kind: "photos" }, { replace: true });
+            navigatePhotosRoute({}, { replace: true });
           }
         },
       });
@@ -5447,9 +5542,8 @@ export default function App() {
           if (selectedPhotoAlbumId === album.id) {
             setSelectedPhotoAlbumId(null);
             setCurrentPhotoIndex(0);
-            navigateAppRoute({ kind: "photos" }, { replace: true });
           }
-          setPhotoAlbumPage(1);
+          navigatePhotosRoute({ page: 1 });
           setPhotoAlbumDeleteCandidate(null);
         },
       });
@@ -5486,7 +5580,7 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    setPhotoAlbumPage(1);
+    navigatePhotosRoute({ page: 1 });
   }, [photoAlbumAppliedSearchQuery]);
 
   const togglePhotoFullscreen = useCallback(async () => {
@@ -7383,15 +7477,15 @@ export default function App() {
     togglePhotoAlbumFavorite,
   ]);
   const openPhotoSeries = useCallback((series: PhotoSeriesShelfItem) => {
-    setPhotoSeriesId(series.id);
-    setPhotoAlbumPage(1);
-  }, []);
+    // 进系列层要能后退回来，所以是 push（不是 replace）。
+    navigatePhotosRoute({ seriesId: series.id, page: 1 }, { replace: false });
+  }, [navigatePhotosRoute]);
   const continuePhotoSeries = useCallback((series: PhotoSeriesShelfItem) => {
     const target = series.lastReadChapter ?? series.chapters[0] ?? null;
     if (!target) return;
-    setPhotoSeriesId(series.id);
+    navigatePhotosRoute({ seriesId: series.id, page: 1 }, { replace: false });
     openPhotoAlbum(target, { fromBeginning: !series.lastReadChapter });
-  }, [openPhotoAlbum]);
+  }, [navigatePhotosRoute, openPhotoAlbum]);
   const renderPhotoShelfItem = useCallback((item: PhotoShelfItem) => {
     if (item.type === "album") return renderPhotoAlbumCard(item.album);
     // 系列卡封面取第一话的封面（含用户指定过的封面偏好），点进去才是章节列表。
@@ -7412,7 +7506,7 @@ export default function App() {
   // 点进某部作品后的面包屑：返回全部 + 作品名 + 已读话数 + 继续读。
   const photoShelfHeader = activePhotoSeries && activePhotoSeries.type === "series" ? (
     <div className="photo-series-header">
-      <button className="secondary-button" type="button" onClick={() => { setPhotoSeriesId(null); setPhotoAlbumPage(1); }}>
+      <button className="secondary-button" type="button" onClick={() => { navigatePhotosRoute({ seriesId: null, page: 1 }, { replace: false }); }}>
         <ArrowLeft size={16} />全部作品
       </button>
       <div className="photo-series-header-copy">
@@ -8411,10 +8505,13 @@ export default function App() {
               onRenderShelfItem={renderPhotoShelfItem}
               shelfHeader={photoShelfHeader}
               onSearchChange={setPhotoAlbumSearchQuery}
-              onSearchClear={() => { setPhotoAlbumSearchQuery(""); setPhotoAlbumAppliedSearchQuery(""); }}
-              onSearchSubmit={() => setPhotoAlbumAppliedSearchQuery(photoAlbumSearchQuery.trim())}
+              onSearchClear={() => {
+                setPhotoAlbumSearchQuery("");
+                navigatePhotosRoute({ query: "" }, { resetPage: true });
+              }}
+              onSearchSubmit={() => navigatePhotosRoute({ query: photoAlbumSearchQuery.trim() }, { resetPage: true })}
               onSelectSearchResult={openPhotoAlbum}
-              onSelectTag={(key) => { setPhotoAlbumPage(1); setPhotoAlbumTagFilter(key); }}
+              onSelectTag={(key) => navigatePhotosRoute({ tagKey: key }, { resetPage: true })}
               onSortDirectionChange={updatePhotoAlbumSortDirection}
               onSortModeChange={updatePhotoAlbumSortMode}
             />

@@ -12,7 +12,7 @@ test("parses and serializes every supported route", () => {
     [{ kind: "library" }, "#/library"],
     [{ kind: "explore", section: "overview" }, "#/explore/overview"],
     [{ kind: "explore", section: "actors" }, "#/explore/actors"],
-    [{ kind: "photos" }, "#/photos"],
+    [routes.defaultPhotosRoute, "#/photos"],
     [{ kind: "explore", section: "actors", actorId: "actor-1" }, "#/explore/actors?actor=actor-1"],
     [
       { kind: "explore", section: "actors", actorId: "actor-1", fromVideoId: "video-1" },
@@ -65,7 +65,7 @@ test("falls back safely for unknown routes and missing required ids", () => {
   assert.deepEqual(routes.parseAppRoute("#/unknown"), { kind: "home" });
   assert.deepEqual(routes.parseAppRoute("#/explore/unknown"), { kind: "home" });
   assert.deepEqual(routes.parseAppRoute("#/player"), { kind: "home" });
-  assert.deepEqual(routes.parseAppRoute("#/photos/viewer?image=orphan"), { kind: "photos" });
+  assert.deepEqual(routes.parseAppRoute("#/photos/viewer?image=orphan"), routes.defaultPhotosRoute);
   assert.deepEqual(routes.parseAppRoute("#/photos/viewer?album=album-1&from=invalid"), {
     kind: "photoViewer",
     albumId: "album-1",
@@ -78,9 +78,44 @@ test("maps routes to existing view names", () => {
   assert.equal(routes.activeViewForRoute({ kind: "library" }), "library");
   assert.equal(routes.activeViewForRoute({ kind: "explore", section: "actors" }), "explore");
   assert.equal(routes.activeViewForRoute({ kind: "player", videoId: "v1" }), "player");
-  assert.equal(routes.activeViewForRoute({ kind: "photos" }), "photos");
+  assert.equal(routes.activeViewForRoute(routes.defaultPhotosRoute), "photos");
   assert.equal(
     routes.activeViewForRoute({ kind: "photoViewer", albumId: "a1", returnTo: "photos" }),
     "photoViewer",
+  );
+});
+
+test("书架地址：默认值不写进 URL，参数按固定顺序排，并且能原样读回来", () => {
+  assert.equal(routes.serializePhotosRoute(routes.defaultPhotosRoute), "#/photos");
+  const full = routes.createPhotosRoute({
+    status: "reading",
+    rootId: "root-1",
+    tagKey: "neigntagged",
+    sortMode: "name",
+    sortDirection: "asc",
+    query: "夜行 列车",
+    page: 3,
+    seriesId: "root-1|series:夜行列车",
+  });
+  assert.equal(
+    routes.serializePhotosRoute(full),
+    "#/photos?status=reading&root=root-1&tag=neigntagged&sort=name&dir=asc&q=%E5%A4%9C%E8%A1%8C+%E5%88%97%E8%BD%A6&page=3&series=root-1%7Cseries%3A%E5%A4%9C%E8%A1%8C%E5%88%97%E8%BD%A6",
+  );
+  assert.deepEqual(routes.parseAppRoute(routes.serializePhotosRoute(full)), full);
+});
+
+test("书架地址：非法参数各自回落到默认，而不是让整条链接失效", () => {
+  assert.deepEqual(routes.parseAppRoute("#/photos?status=archived"), routes.defaultPhotosRoute);
+  assert.deepEqual(routes.parseAppRoute("#/photos?sort=random&dir=sideways"), routes.defaultPhotosRoute);
+  assert.deepEqual(routes.parseAppRoute("#/photos?page=0"), routes.defaultPhotosRoute);
+  assert.deepEqual(routes.parseAppRoute("#/photos?page=abc"), routes.defaultPhotosRoute);
+  // 只有一个参数坏掉时，其余参数照常生效
+  assert.deepEqual(
+    routes.parseAppRoute("#/photos?status=done&sort=random"),
+    routes.createPhotosRoute({ status: "done" }),
+  );
+  assert.deepEqual(
+    routes.parseAppRoute("#/photos?root=root-1&tag=neigntagged&q=%E5%A4%9C"),
+    routes.createPhotosRoute({ rootId: "root-1", tagKey: "neigntagged", query: "夜" }),
   );
 });

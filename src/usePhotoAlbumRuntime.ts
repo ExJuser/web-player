@@ -34,7 +34,6 @@ type UsePhotoAlbumRuntimeOptions = {
   photoAlbumTags: Record<string, string[]>;
   setFavoritePhotoAlbumIds: Dispatch<SetStateAction<Set<string>>>;
   setPhotoAlbumCoverPreferences: Dispatch<SetStateAction<Record<string, string>>>;
-  setPhotoAlbumFilter: Dispatch<SetStateAction<PhotoAlbumViewFilterValue>>;
   setPhotoAlbumProgress: Dispatch<SetStateAction<Record<string, PhotoAlbumProgress>>>;
   setPhotoAlbumReadingMode: Dispatch<SetStateAction<PhotoAlbumReadingMode>>;
   setPhotoContinuousPageGap: Dispatch<SetStateAction<PhotoContinuousPageGap>>;
@@ -43,8 +42,6 @@ type UsePhotoAlbumRuntimeOptions = {
   setPhotoContinuousZoom: Dispatch<SetStateAction<number>>;
   setPhotoContinuousReaderBackground: Dispatch<SetStateAction<PhotoReaderBackground>>;
   setPhotoSingleReaderBackground: Dispatch<SetStateAction<PhotoReaderBackground>>;
-  setPhotoAlbumSortDirection: Dispatch<SetStateAction<PhotoAlbumSortDirection>>;
-  setPhotoAlbumSortMode: Dispatch<SetStateAction<PhotoAlbumSortMode>>;
   setPhotoAlbumTags: Dispatch<SetStateAction<Record<string, string[]>>>;
 };
 
@@ -66,7 +63,6 @@ export function usePhotoAlbumRuntime({
   photoAlbumTags,
   setFavoritePhotoAlbumIds,
   setPhotoAlbumCoverPreferences,
-  setPhotoAlbumFilter,
   setPhotoAlbumProgress,
   setPhotoAlbumReadingMode,
   setPhotoContinuousPageGap,
@@ -75,8 +71,6 @@ export function usePhotoAlbumRuntime({
   setPhotoContinuousZoom,
   setPhotoContinuousReaderBackground,
   setPhotoSingleReaderBackground,
-  setPhotoAlbumSortDirection,
-  setPhotoAlbumSortMode,
   setPhotoAlbumTags,
 }: UsePhotoAlbumRuntimeOptions) {
   const photoAlbumsRef = useRef<PhotoAlbum[]>([]);
@@ -145,13 +139,11 @@ export function usePhotoAlbumRuntime({
     setPhotoSingleZoom(store.preferences.singleZoom);
     setPhotoSingleFitMode(store.preferences.singleFitMode);
     setPhotoContinuousZoom(store.preferences.continuousZoom);
-    setPhotoAlbumSortDirection(store.preferences.sortDirection);
-    setPhotoAlbumSortMode(store.preferences.sortMode);
-    setPhotoAlbumFilter(store.preferences.favoritesOnly ? "favorites" : "all");
+    // 筛选 / 排序 / 方向现在住在书架 URL 里：这里只把偏好写进 ref，
+    // 由 App 在「地址还是默认值」时铺一次，避免把用户手写的地址覆盖掉。
   }, [
     setFavoritePhotoAlbumIds,
     setPhotoAlbumCoverPreferences,
-    setPhotoAlbumFilter,
     setPhotoAlbumProgress,
     setPhotoAlbumReadingMode,
     setPhotoContinuousPageGap,
@@ -160,8 +152,6 @@ export function usePhotoAlbumRuntime({
     setPhotoContinuousZoom,
     setPhotoContinuousReaderBackground,
     setPhotoSingleReaderBackground,
-    setPhotoAlbumSortDirection,
-    setPhotoAlbumSortMode,
     setPhotoAlbumTags,
   ]);
 

@@ -34,12 +34,12 @@ type UsePhotoAlbumActionsControllerOptions = {
   setCurrentPhotoIndex: Dispatch<SetStateAction<number>>;
   setFavoritePhotoAlbumIds: Dispatch<SetStateAction<Set<string>>>;
   setPhotoAlbumCoverPreferences: Dispatch<SetStateAction<Record<string, string>>>;
-  setPhotoAlbumFilter: Dispatch<SetStateAction<PhotoAlbumViewFilter>>;
+  setPhotoAlbumFilter: (next: PhotoAlbumViewFilter) => void;
   setPhotoAlbumMessage: Dispatch<SetStateAction<string>>;
-  setPhotoAlbumPage: Dispatch<SetStateAction<number>>;
+  setPhotoAlbumPage: (next: number) => void;
   setPhotoAlbumProgress: Dispatch<SetStateAction<Record<string, PhotoAlbumProgress>>>;
-  setPhotoAlbumSortDirection: Dispatch<SetStateAction<PhotoAlbumSortDirection>>;
-  setPhotoAlbumSortMode: Dispatch<SetStateAction<PhotoAlbumSortMode>>;
+  setPhotoAlbumSortDirection: (next: PhotoAlbumSortDirection) => void;
+  setPhotoAlbumSortMode: (next: PhotoAlbumSortMode) => void;
   setSelectedPhotoAlbumId: Dispatch<SetStateAction<string | null>>;
   visiblePhotoAlbums: PhotoAlbum[];
 };
