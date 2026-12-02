@@ -5757,19 +5757,19 @@ button {
 }
 
 .photo-thumbnails::-webkit-scrollbar,
-.photo-shelf::-webkit-scrollbar,
+.photo-shelf::-webkit-scrollbar {
   height: 8px;
   width: 8px;
 }
 
 .photo-thumbnails::-webkit-scrollbar-track,
-.photo-shelf::-webkit-scrollbar-track,
+.photo-shelf::-webkit-scrollbar-track {
   border-radius: 999px;
   background: rgba(20, 22, 26, 0.35);
 }
 
 .photo-thumbnails::-webkit-scrollbar-thumb,
-.photo-shelf::-webkit-scrollbar-thumb,
+.photo-shelf::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: rgba(142, 151, 165, 0.58);
 }
