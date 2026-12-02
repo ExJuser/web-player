@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { PhotoAlbumPagination } from "./PhotoAlbumPagination";
 import { PhotoBookCard, PhotoBookMenu, type PhotoBookCardModel, type PhotoBookMenuModel } from "./PhotoBookCard";
 import { PhotoResumeBand, type PhotoResumeCardModel } from "./PhotoResumeBand";
 import { PhotoShelfCrumbs } from "./PhotoShelfCrumbs";
@@ -61,12 +60,10 @@ type PhotoShelfSectionProps = {
   onResetFilters: () => void;
 
   books: PhotoBookCardModel[];
-  currentPage: number;
-  pageCount: number;
-  start: number;
-  end: number;
+  hasMore: boolean;
+  loadedCount: number;
   total: number;
-  onPageChange: (page: number) => void;
+  onLoadMore: () => void;
   onGridColumnCountChange: (columnCount: number) => void;
 
   emptyKind: PhotoShelfEmptyKind | null;
@@ -119,12 +116,10 @@ export function PhotoShelfSection({
   hasActiveFilters,
   onResetFilters,
   books,
-  currentPage,
-  pageCount,
-  start,
-  end,
+  hasMore,
+  loadedCount,
   total,
-  onPageChange,
+  onLoadMore,
   onGridColumnCountChange,
   emptyKind,
   emptyQuery,
@@ -137,6 +132,9 @@ export function PhotoShelfSection({
   drawer,
 }: PhotoShelfSectionProps) {
   const gridRef = useRef<HTMLElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const onLoadMoreRef = useRef(onLoadMore);
+  const lastAutoLoadRef = useRef(0);
   const [openMenu, setOpenMenu] = useState<OpenBookMenu | null>(null);
   const openMenuRef = useRef<OpenBookMenu | null>(null);
 
@@ -169,6 +167,34 @@ export function PhotoShelfSection({
     observer.observe(grid);
     return () => observer.disconnect();
   }, [books.length, onGridColumnCountChange]);
+
+  // 滚到底自动铺下一批：哨兵进入视口就加一批，按钮留着给键盘和「自动没触发」兜底。
+  // 同一批（loadedCount 没变）只触发一次，避免观察回调连续触发把页码一次推好几批。
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel || !hasMore) {
+      return;
+    }
+    const root = sentinel.closest(".photo-shelf");
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting || lastAutoLoadRef.current === loadedCount) {
+            continue;
+          }
+          lastAutoLoadRef.current = loadedCount;
+          onLoadMoreRef.current();
+        }
+      },
+      { root, rootMargin: "0px 0px 320px 0px", threshold: 0 },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, loadedCount]);
+
+  useEffect(() => {
+    onLoadMoreRef.current = onLoadMore;
+  }, [onLoadMore]);
 
   const handleOpenBookMenu = useCallback((model: PhotoBookCardModel, anchor: HTMLElement) => {
     const next = { menu: model.menu, anchorRect: anchor.getBoundingClientRect(), focusTarget: anchor };
@@ -243,14 +269,15 @@ export function PhotoShelfSection({
               <PhotoBookCard key={model.id} model={model} onOpenMenu={handleOpenBookMenu} />
             ))}
           </section>
-          <PhotoAlbumPagination
-            currentPage={currentPage}
-            end={end}
-            onPageChange={onPageChange}
-            pageCount={pageCount}
-            start={start}
-            total={total}
-          />
+          <div className="photo-shelf-sentinel" ref={sentinelRef} aria-live="polite">
+            {hasMore ? (
+              <button className="secondary-button photo-shelf-more" type="button" onClick={onLoadMore}>
+                继续加载（已显示 {loadedCount} / {total}）
+              </button>
+            ) : (
+              <span className="photo-shelf-sentinel-end">已经到底了 · 共 {total} 本</span>
+            )}
+          </div>
         </>
       ) : emptyKind ? (
         <PhotoShelfEmptyState

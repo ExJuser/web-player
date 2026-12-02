@@ -371,6 +371,13 @@ export function matchesPhotoShelfStatus(
 - **4.3 的筛选轨不横向滚动**：真机上 `overflow-x: auto` 会把 `ControlSelect` 的浮层一起裁掉，改成 `flex-wrap: wrap`，窄视口折成两行。
 - **4.8 的空态是六种**：设计稿列了五种，「加载中」单独成一种（骨架屏 + `aria-busy`），因为它不是「没有书」而是「还不知道有没有书」。
 
+### 上线后按真机反馈追加的四条（2026-12-02 晚）
+
+- **4.4 封面不再用原图**：40 张几千万像素的封面一起解码会把主线程拖死，滚动必然掉帧。现在一律走 `src/photoCoverThumbs.ts` 的 `usePhotoCoverThumb`（`createImageBitmap` 缩到 360px + `toBlob` webp），未就绪画占位底、失败才回退原图；`PhotoBookCard` 同时改成 `memo`。滚动容器 `overflow-y` 从 `auto` 改 `scroll`：常驻滚动条，宽度不再来回抖，列数也就不会跟着跳。
+- **4.7 的分页换成增量加载**：一页 40 本既拖慢滚动又让人找不到位置。现在每批 = 列数 × `photoAlbumPageRowCount`（已从 5 降到 3），`.photo-shelf-sentinel` 进入视口自动再铺一批，地址里的 `page` 记「铺到第几批」，按钮保留作键盘与兜底；`PhotoAlbumPagination` 与 `.photo-pagination` / `.photo-page-jump` 样式一并删除。
+- **4.3 的分面前缀进 `ControlSelect.prefix`**：前缀原本写在选项 label 里，列表项和触发器都被拖宽、把箭头挤到第二行。现在前缀只在触发器里显示，触发器是三列栅格（前缀 / 值 / 箭头），选项里不重复。
+- **4.6 的抽屉不再套壳**：`PhotoTagStats` / `PhotoRootStatusCard` 新增 `variant="embedded"`，自己不再渲染标题与折叠开关，抽屉只给一段小标题 —— 原来靠后代选择器隐藏，真实优先级打不过组件自身规则，于是出现两层标题与错位按钮。
+
 ### 待观察
 
 - 一屏 8 本后 `usePhotoObjectUrls` 的封面并发：目前 `pagedPhotoAlbums` 跟页走，滚动翻页时旧页 object URL 会释放；若出现「翻回上一页封面闪一下」，再调分页预取窗口。

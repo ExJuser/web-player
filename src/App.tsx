@@ -192,8 +192,6 @@ import {
   createPhotoAlbumStats,
   defaultPhotoAlbumPreferences,
   formatPhotoAlbumProgress,
-  getPagedPhotoAlbums,
-  getPhotoAlbumPageBounds,
   getVisiblePhotoAlbums,
   getVisiblePhotoThumbnails,
   loadCachedPhotoAlbumImages,
@@ -3106,10 +3104,15 @@ export default function App() {
     () => (activePhotoSeries && activePhotoSeries.type === "series" ? photoSeriesChapterItems : photoShelfView.items),
     [activePhotoSeries, photoSeriesChapterItems, photoShelfView],
   );
-  const { pageCount: photoAlbumPageCount, start: photoAlbumPageStart, end: photoAlbumPageEnd } = getPhotoAlbumPageBounds(photoShelfItems.length, photoAlbumPage, photoAlbumPageSize);
+  // 书架是「滚到底再铺一批」：地址里的 page 记的是已经铺到第几批，不是第几页。
+  // 这样刷新、后退回来都还停在同一深度，也不用把一屏几十张封面一次性塞进 DOM。
+  const photoAlbumPageCount = Math.max(1, Math.ceil(photoShelfItems.length / photoAlbumPageSize));
+  const photoShelfVisibleCount = Math.min(photoShelfItems.length, photoAlbumPage * photoAlbumPageSize);
+  const photoAlbumPageEnd = photoShelfVisibleCount;
+  const photoShelfHasMore = photoShelfVisibleCount < photoShelfItems.length;
   const pagedPhotoShelfItems = useMemo(
-    () => getPagedPhotoAlbums(photoShelfItems, photoAlbumPage, photoAlbumPageSize),
-    [photoAlbumPage, photoAlbumPageSize, photoShelfItems],
+    () => photoShelfItems.slice(0, photoShelfVisibleCount),
+    [photoShelfItems, photoShelfVisibleCount],
   );
   const matchedPhotoAlbums = useMemo(
     () => photoAlbumSearchQuery.trim()
@@ -3169,7 +3172,7 @@ export default function App() {
     viewerScrollDirectionRef: photoViewerScrollDirectionRef,
   });
   useEffect(() => {
-    // 地址里的页码可能已经越界（删书、改筛选、手改地址），收敛一页回去而不是渲染空网格。
+    // 地址里的页码可能已经越界（删书、改筛选、手改地址），收敛到最后一批而不是渲染空网格。
     if (photoAlbumPage > photoAlbumPageCount) {
       navigatePhotosRoute({ page: photoAlbumPageCount });
     }
@@ -3177,10 +3180,10 @@ export default function App() {
   useEffect(() => {
     const previousPageSize = previousPhotoAlbumPageSizeRef.current;
     if (previousPageSize === photoAlbumPageSize) return;
-    const previousPageStart = (photoAlbumPage - 1) * previousPageSize;
+    const previousVisibleCount = photoAlbumPage * previousPageSize;
     previousPhotoAlbumPageSizeRef.current = photoAlbumPageSize;
-    // 窗口变宽变窄会改每页本数：把原来那页的首项换算成新页码，别让人被弹回第 1 页。
-    navigatePhotosRoute({ page: Math.floor(previousPageStart / photoAlbumPageSize) + 1 });
+    // 窗口变宽变窄会改每批本数：保持已经铺出来的本数，别让人被弹回第一批。
+    navigatePhotosRoute({ page: Math.max(1, Math.ceil(previousVisibleCount / photoAlbumPageSize)) });
   }, [navigatePhotosRoute, photoAlbumPage, photoAlbumPageSize]);
   const currentVideoSubtitles = useMemo(() => {
     if (!currentVideo) return [];
@@ -7708,6 +7711,11 @@ export default function App() {
   const showPhotoShelfReading = useCallback(() => {
     navigatePhotosRoute({ status: "reading" }, { resetPage: true });
   }, [navigatePhotosRoute]);
+  // 滚到底再铺一批：page 加一，地址跟着走，刷新/后退还停在同一深度。
+  const loadMorePhotoShelf = useCallback(() => {
+    if (!photoShelfHasMore) return;
+    navigatePhotosRoute({ page: photoAlbumPage + 1 });
+  }, [navigatePhotosRoute, photoAlbumPage, photoShelfHasMore]);
   /**
    * 空态判定：先认「一本书都没有」的几种原因，再认「有书但被筛掉了」。
    * 授权/加库这两种状态的文案完全不同，混成一句等于让人自己猜。
@@ -8678,7 +8686,6 @@ export default function App() {
             <PhotoShelfSection
               books={photoBookCards}
               counts={photoShelfCounts}
-              currentPage={photoAlbumPage}
               drawer={{
                 isOpen: isPhotoManageOpen,
                 onClose: () => setIsPhotoManageOpen(false),
@@ -8705,7 +8712,6 @@ export default function App() {
               }}
               emptyKind={photoShelfEmptyKind}
               emptyQuery={photoAlbumAppliedSearchQuery}
-              end={photoAlbumPageEnd}
               hasActiveFilters={photoShelfHasActiveFilters}
               matchCount={photoShelfItems.length}
               message={photoAlbumMessage}
@@ -8717,7 +8723,7 @@ export default function App() {
               onContinueSeries={() => { if (activePhotoSeries && activePhotoSeries.type === "series") continuePhotoSeries(activePhotoSeries); }}
               onGridColumnCountChange={setPhotoAlbumGridColumnCount}
               onOpenManage={() => setIsPhotoManageOpen(true)}
-              onPageChange={setPhotoAlbumPage}
+              onLoadMore={loadMorePhotoShelf}
               onQueryChange={setPhotoAlbumSearchQuery}
               onQueryClear={clearPhotoShelfSearch}
               onQuerySubmit={() => navigatePhotosRoute({ query: photoAlbumSearchQuery.trim() }, { resetPage: true })}
@@ -8730,7 +8736,7 @@ export default function App() {
               onSortModeChange={updatePhotoAlbumSortMode}
               onStatusChange={(status: PhotoShelfStatus) => navigatePhotosRoute({ status }, { resetPage: true })}
               onTagChange={(key: string | null) => navigatePhotosRoute({ tagKey: key }, { resetPage: true })}
-              pageCount={photoAlbumPageCount}
+              hasMore={photoShelfHasMore}
               query={photoAlbumSearchQuery}
               resumeItems={photoShelfResumeCards}
               rootId={photoAlbumRootId}
@@ -8740,7 +8746,7 @@ export default function App() {
               sortDirectionOptions={photoShelfSortDirectionOptions}
               sortMode={photoAlbumSortMode}
               sortOptions={photoShelfSortOptions}
-              start={photoAlbumPageStart}
+              loadedCount={photoAlbumPageEnd}
               status={photoShelfStatus}
               statusCounts={photoShelfView.statusCounts}
               tagKey={photoAlbumTagFilter}

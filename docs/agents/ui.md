@@ -94,12 +94,13 @@
 - 一本书的坐标只由 `shared/photoBookModel.mjs` 定义：根下第一级 = 系列，第二级 = 话（压缩包是去扩展名的文件名），更深的目录压平进同一话；根目录直属的图集没有系列，自己就是一张卡。服务端 `server/mediaRoots.mjs` 与浏览器 `src/photoAlbumScan.ts` 都必须调 `describePhotoBook`，不许各写一份「哪一级算一本」。
 - ZIP/CBZ 只认 ZIP 容器：结构解析在 `shared/zipArchiveCore.mjs`（唯一一份），服务端 IO 在 `server/zipArchive.mjs`，浏览器走 `src/photoArchiveReader.ts` 的 File 切片 + `DecompressionStream("deflate-raw")`。压缩包页不进 `photoExtensions`，其 url 是 `/api/photo-albums/archive-entry?root=&archive=&entry=` 或用 `archiveFile`/`archiveEntryName` 现场解压，别把包内条目名字当成真实文件路径喂给 `resolvePhotoPath`。
 - 书架根层就是书架：`src/photoShelf.ts` 把章节聚成系列卡（复用 `.photo-album-card` 骨架），点系列卡是进章节层而不是开阅读器；卡片角标显示话数，进度只算真正翻到末页的话。
-- 首屏四段固定：`PhotoShelfHeader`（标题 + 全量计数 + 管理入口）→ `PhotoResumeBand`（只在根层、只收真翻过页的书）→ `PhotoShelfFilterTrack`（状态五档 + 来源 + 标签 + 排序 + 方向 + 搜索）→ `.photo-shelf-grid` + `PhotoAlbumPagination`；管理抽屉不占路由。
+- 首屏四段固定：`PhotoShelfHeader`（标题 + 全量计数 + 管理入口）→ `PhotoResumeBand`（只在根层、只收真翻过页的书）→ `PhotoShelfFilterTrack`（状态五档 + 来源 + 标签 + 排序 + 方向 + 搜索）→ `.photo-shelf-grid` + `.photo-shelf-sentinel`；管理抽屉不占路由。
 - 层级、状态、来源、标签、排序、方向、搜索词与页码全部住在 `#/photos?status=&root=&tag=&sort=&dir=&q=&page=&series=`，`src/appRoute.ts` 的 `PhotosRoute` 是唯一序列化处；筛选/排序/搜索/翻页用 replace，进系列与阅读器用 push；等于默认值的参数不写进地址。
 - 分面过滤必须在聚合之后（`buildPhotoShelfView`）：先按图集过滤会把系列拆成剩下几话。状态计数永远跑全量，来源/标签计数在其余分面生效下算。
 - 「未读 / 在读 / 已读」只在 `src/photoShelfState.ts` 判定一次，单本与系列各一个函数；卡片状态角标、chip 计数、空态都用它，不许另写一份。
 - 卡片只有封面 + 角标 + 状态 + 标题 + 一行进度；路径、大小、更新时间、标签、收藏、从头读、删除进 `.photo-book-menu`，⋯ 按钮 / 右键 / Shift+F10 三路可达，Esc 关闭且焦点回到触发点。系列卡不给删除。
-- 筛选轨不做横向滚动（`overflow` 会把 `ControlSelect` 的浮层一起裁掉），窄视口折行；列数只由 `--shelf-card-min` 与容器宽度算出，不再写 `--photo-album-card-width`。
+- 书架不做页码翻页，改成「滚到底再铺一批」：地址里的 `page` 记的是已经铺到第几批（每批 = 列数 × `photoAlbumPageRowCount`），刷新/后退还停在同一深度；`.photo-shelf-sentinel` 的 IntersectionObserver 自动加一批，同一个 `loadedCount` 只触发一次，按钮留着给键盘与自动没触发时兜底。
+- 筛选轨不做横向滚动（`overflow` 会把 `ControlSelect` 的浮层一起裁掉），窄视口折行；列数只由 `--shelf-card-min` 与容器宽度算出，不再写 `--photo-album-card-width`。分面 chip 的前缀（「标签：」）走 `ControlSelect` 的 `prefix`，触发器是三列栅格（前缀 / 值 / 箭头），多出的一列不许把箭头挤到第二行。
 - 空态按六种分：加载中 / 从未添加库 / 扫到 0 本 / 需重新授权 / 搜索无结果 / 筛选无结果，每种都要给可执行按钮。
 - 系列层只留排序与搜索（搜索词筛章节），状态 / 来源 / 标签分面收进书架层：留着按不动的 chip 比不显示更糟。
 - 书架封面一律走 `src/photoCoverThumbs.ts` 的 `usePhotoCoverThumb`：原图直接进网格会把同屏几十张几千万像素的位图一起解码（单张几十 MB），滚动必然掉帧；缩略图没做好时画占位底，失败才回退原图。滚动容器 `overflow-y` 用 `scroll` 常驻滚动条，避免滚动条出现/消失抖动列数。

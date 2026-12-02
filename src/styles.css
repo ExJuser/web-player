@@ -3691,6 +3691,23 @@ button {
   min-width: 0;
 }
 
+/* 增量加载的落点：进入视口就铺下一批，按钮同时是键盘与「自动没触发」的兜底。 */
+.photo-shelf-sentinel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0 18px;
+}
+
+.photo-shelf-sentinel-end {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.photo-shelf-more {
+  min-width: 200px;
+}
+
 /* 书架首屏 --------------------------------------------------------------- */
 .photo-shelf {
   display: flex;
@@ -4046,6 +4063,9 @@ button {
 }
 
 .photo-shelf-chip-select .control-select-trigger {
+  /* 三列：前缀 / 值 / 箭头。base 样式是两列，多出来的前缀会把箭头挤到第二行。 */
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px;
   height: 30px;
   min-width: 0;
   padding: 0 26px 0 12px;
@@ -4054,10 +4074,14 @@ button {
   background: var(--color-surface-2);
   color: var(--color-text-secondary);
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .photo-shelf-chip-select .control-select-trigger span {
   max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 前缀只出现在触发器里（「标签：」这种），色淡一点免得跟值抢注意力。 */
@@ -4494,81 +4518,6 @@ button {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 12px;
-}
-
-.photo-pagination {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  color: #8e97a5;
-  font-size: 13px;
-}
-
-.photo-pagination > span {
-  justify-self: start;
-}
-
-.photo-pagination-controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.photo-pagination-controls .icon-button {
-  width: 32px;
-  height: 32px;
-}
-
-.photo-page-jump {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.photo-page-jump input {
-  width: 40px;
-  height: 32px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: #f5f7fb;
-  font: inherit;
-  font-weight: 700;
-  text-align: center;
-}
-
-.photo-page-jump input:hover,
-.photo-page-jump input:focus {
-  border-color: #343b46;
-  background: #171b21;
-  outline: none;
-}
-
-.photo-page-jump input::-webkit-inner-spin-button,
-.photo-page-jump input::-webkit-outer-spin-button {
-  margin: 0;
-  -webkit-appearance: none;
-}
-
-.photo-page-jump input[type="number"] {
-  -moz-appearance: textfield;
-}
-
-.app-shell.theme-light .photo-page-jump input,
-:root[data-theme="light"] .photo-page-jump input {
-  color: #18212f;
-}
-
-.app-shell.theme-light .photo-page-jump input:hover,
-.app-shell.theme-light .photo-page-jump input:focus,
-:root[data-theme="light"] .photo-page-jump input:hover,
-:root[data-theme="light"] .photo-page-jump input:focus {
-  border-color: #d7e0ea;
-  background: #ffffff;
 }
 
 .photo-album-card {
@@ -18582,16 +18531,6 @@ button {
 
   .cache-status-pagination .secondary-button {
     width: 100%;
-  }
-
-  .photo-pagination {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    gap: 8px;
-  }
-
-  .photo-pagination > span {
-    justify-self: center;
   }
 
   .photo-album-card {
