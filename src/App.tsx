@@ -436,11 +436,10 @@ import {
   forgetMediaRootDirectory,
   rememberMediaRootDirectory,
 } from "./mediaRootDirectoryIdentity";
-import { PhotoAlbumCard } from "./PhotoAlbumCard";
-import { PhotoSeriesCard } from "./PhotoSeriesCard";
-import { buildPhotoResumeItems, buildPhotoShelfItems, shelfItemCoverAlbums } from "./photoShelf";
+import type { PhotoBookCardModel } from "./PhotoBookCard";
+import { buildPhotoResumeItems, buildPhotoShelfItems, buildPhotoShelfView, isPhotoShelfItemFavorite, labelForChapter, shelfItemCoverAlbums } from "./photoShelf";
 import type { PhotoResumeItem, PhotoSeriesShelfItem, PhotoShelfItem } from "./photoShelf";
-import { describePhotoReadState } from "./photoShelfState";
+import { describePhotoReadState, formatPhotoBookLine, formatPhotoBookStateBadge } from "./photoShelfState";
 import { PhotoAlbumTagDialog } from "./PhotoAlbumTagDialog";
 import type { PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import { PlaylistPanel } from "./PlaylistPanel";
@@ -3051,20 +3050,40 @@ export default function App() {
     : -1;
   /**
    * 书架视图的层级来自 URL：`series` 为 null 表示「全部」，否则只看这一部作品的章节列表。
+   *
+   * 状态 / 来源 / 标签 / 搜索四个分面在**聚合之后**过滤（`buildPhotoShelfView`）：
+   * 先按图集过滤会把一个系列拆成「筛选后剩下的那几话」。
    */
-  const photoShelfGroups = useMemo(
-    () => buildPhotoShelfItems(visiblePhotoAlbums, photoAlbumProgress),
-    [photoAlbumProgress, visiblePhotoAlbums],
+  const photoShelfView = useMemo(
+    () => buildPhotoShelfView({
+      albums: photoAlbums,
+      progress: photoAlbumProgress,
+      facets: {
+        status: photoShelfStatus,
+        rootId: photoAlbumRootId,
+        tagKey: photoAlbumTagFilter,
+        query: photoAlbumAppliedSearchQuery,
+        albumTags: photoAlbumTags,
+        favoriteAlbumIds: favoritePhotoAlbumIds,
+      },
+      sortMode: photoAlbumSortMode,
+      sortDirection: photoAlbumSortDirection,
+    }),
+    [favoritePhotoAlbumIds, photoAlbumAppliedSearchQuery, photoAlbumProgress, photoAlbumRootId, photoAlbumSortDirection, photoAlbumSortMode, photoAlbumTagFilter, photoAlbumTags, photoAlbums, photoShelfStatus],
+  );
+  const allPhotoShelfGroups = useMemo(
+    () => buildPhotoShelfItems(photoAlbums, photoAlbumProgress),
+    [photoAlbumProgress, photoAlbums],
   );
   const activePhotoSeries = useMemo(
-    () => (photoSeriesId ? photoShelfGroups.find((item) => item.type === "series" && item.id === photoSeriesId) ?? null : null),
-    [photoSeriesId, photoShelfGroups],
+    () => (photoSeriesId ? allPhotoShelfGroups.find((item) => item.type === "series" && item.id === photoSeriesId) ?? null : null),
+    [photoSeriesId, allPhotoShelfGroups],
   );
   const photoShelfItems = useMemo<PhotoShelfItem[]>(
     () => (activePhotoSeries && activePhotoSeries.type === "series"
       ? activePhotoSeries.chapters.map((album) => ({ type: "album" as const, id: album.id, album, readState: describePhotoReadState(photoAlbumProgress[album.id], album.imageCount) }))
-      : photoShelfGroups),
-    [activePhotoSeries, photoAlbumProgress, photoShelfGroups],
+      : photoShelfView.items),
+    [activePhotoSeries, photoAlbumProgress, photoShelfView],
   );
   const { pageCount: photoAlbumPageCount, start: photoAlbumPageStart, end: photoAlbumPageEnd } = getPhotoAlbumPageBounds(photoShelfItems.length, photoAlbumPage, photoAlbumPageSize);
   const pagedPhotoShelfItems = useMemo(
@@ -3092,7 +3111,6 @@ export default function App() {
     [photoResumeItems],
   );
 
-  const isPhotoAlbumGridCompact = photoShelfItems.length <= 5;
   const photoAlbumStats = useMemo(() => createPhotoAlbumStats(photoAlbums, favoritePhotoAlbumIds, photoAlbumProgress), [favoritePhotoAlbumIds, photoAlbumProgress, photoAlbums]);
   const photoAlbumTagStats = useMemo(() => {
     const stats = createTagCoverageStats(
@@ -7439,38 +7457,57 @@ export default function App() {
     // 不带 fromBeginning：openPhotoAlbum 会按已存进度直接落到上次那一页。
     openPhotoAlbum(item.album);
   }, [openPhotoAlbum]);
-  const renderPhotoAlbumCard = useCallback((album: PhotoAlbum) => {
+  /**
+   * 一张卡只回答两件事：这是什么、读到哪。其余（路径、大小、更新时间、标签、收藏、
+   * 从头读、删除）都在卡片的菜单里，所以这里的 model 同时带着两半。
+   */
+  const buildPhotoAlbumBookModel = useCallback((album: PhotoAlbum, options?: { isReadThrough?: boolean }): PhotoBookCardModel => {
     const progress = photoAlbumProgress[album.id];
-    const progressPercent = progress ? Math.min(100, ((progress.imageIndex + 1) / Math.max(album.imageCount, 1)) * 100) : 0;
+    const readState = describePhotoReadState(progress, album.imageCount);
     const isFavorite = favoritePhotoAlbumIds.has(album.id);
     const tags = photoAlbumTags[album.id] ?? [];
-    const preferredCover = album.images.find((image) => image.id === photoAlbumCoverPreferences[album.id]) ?? null;
-    const coverImageUrl = getPhotoImageUrl(preferredCover) || album.coverImageUrl || getPhotoImageUrl(album.images[0]);
-    const progressLabel = formatPhotoAlbumProgress(album, photoAlbumProgress);
-    return (
-      <PhotoAlbumCard
-        album={album}
-        coverImageUrl={coverImageUrl}
-        hasProgress={Boolean(progress)}
-        isFavorite={isFavorite}
-        key={album.id}
-        sizeLabel={formatFileSize(album.totalSize)}
-        updatedLabel={formatRelativeTime(album.updatedAt)}
-        onDelete={requestDeletePhotoAlbum}
-        onEditTags={openPhotoAlbumTagEditor}
-        onOpen={openPhotoAlbum}
-        onToggleFavorite={togglePhotoAlbumFavorite}
-        progressLabel={progressLabel}
-        progressPercent={progressPercent}
-        tags={tags}
-      />
-    );
+    const title = album.title || album.relativePath;
+    return {
+      id: album.id,
+      kind: "album",
+      title,
+      badge: `${album.imageCount} 张`,
+      state: readState,
+      stateBadge: formatPhotoBookStateBadge(readState, progress, album.imageCount),
+      line: formatPhotoBookLine({ state: readState, imageCount: album.imageCount, progress }),
+      coverImageUrl: getPhotoAlbumCoverUrl(album) || null,
+      isReadThrough: options?.isReadThrough,
+      onOpen: () => openPhotoAlbum(album),
+      menu: {
+        details: {
+          title,
+          path: `${album.mediaRootLabel} · ${album.relativePath || "根目录"}`,
+          meta: `${album.imageCount} 张 · ${formatFileSize(album.totalSize)} · ${formatRelativeTime(album.updatedAt)}`,
+          tags: tags.slice(0, 6),
+          moreTags: Math.max(0, tags.length - 6),
+        },
+        actions: [
+          { id: "open", label: "打开", onSelect: () => openPhotoAlbum(album) },
+          { id: "from-beginning", label: "从头开始读", onSelect: () => openPhotoAlbum(album, { fromBeginning: true }) },
+          { id: "favorite", label: isFavorite ? "取消收藏" : "收藏", checked: isFavorite, onSelect: () => togglePhotoAlbumFavorite(album) },
+          { id: "tags", label: "编辑标签", onSelect: () => openPhotoAlbumTagEditor(album) },
+          {
+            id: "delete",
+            label: "删除…",
+            detail: "从书架移除，本机文件不动",
+            danger: true,
+            onSelect: () => requestDeletePhotoAlbum(album),
+          },
+        ],
+      },
+    };
   }, [
     favoritePhotoAlbumIds,
-    getPhotoImageUrl,
+    formatFileSize,
+    formatRelativeTime,
+    getPhotoAlbumCoverUrl,
     openPhotoAlbum,
     openPhotoAlbumTagEditor,
-    photoAlbumCoverPreferences,
     photoAlbumProgress,
     photoAlbumTags,
     requestDeletePhotoAlbum,
@@ -7486,23 +7523,99 @@ export default function App() {
     navigatePhotosRoute({ seriesId: series.id, page: 1 }, { replace: false });
     openPhotoAlbum(target, { fromBeginning: !series.lastReadChapter });
   }, [navigatePhotosRoute, openPhotoAlbum]);
-  const renderPhotoShelfItem = useCallback((item: PhotoShelfItem) => {
-    if (item.type === "album") return renderPhotoAlbumCard(item.album);
-    // 系列卡封面取第一话的封面（含用户指定过的封面偏好），点进去才是章节列表。
-    const coverAlbum = item.coverAlbum;
-    const preferredCover = coverAlbum.images.find((image) => image.id === photoAlbumCoverPreferences[coverAlbum.id]) ?? null;
-    const coverImageUrl = getPhotoImageUrl(preferredCover) || coverAlbum.coverImageUrl || getPhotoImageUrl(coverAlbum.images[0]);
-    return (
-      <PhotoSeriesCard
-        key={item.id}
-        coverImageUrl={coverImageUrl}
-        series={item}
-        updatedLabel={formatRelativeTime(item.updatedAt)}
-        onContinueReading={continuePhotoSeries}
-        onOpenSeries={openPhotoSeries}
-      />
-    );
-  }, [continuePhotoSeries, getPhotoImageUrl, openPhotoSeries, photoAlbumCoverPreferences, renderPhotoAlbumCard]);
+  const togglePhotoSeriesFavorite = useCallback((series: PhotoSeriesShelfItem) => {
+    // 系列没有自己的收藏位：收藏落在每一话上，全收藏过才算「已收藏」。
+    const allFavorited = series.chapters.length > 0
+      && series.chapters.every((chapter) => favoritePhotoAlbumIdsRef.current.has(chapter.id));
+    for (const chapter of series.chapters) {
+      const isFavorite = favoritePhotoAlbumIdsRef.current.has(chapter.id);
+      if (allFavorited ? isFavorite : !isFavorite) togglePhotoAlbumFavorite(chapter);
+    }
+    setPhotoAlbumMessage(allFavorited
+      ? `已取消收藏《${series.seriesTitle}》全部 ${series.chapters.length} 话`
+      : `已收藏《${series.seriesTitle}》全部 ${series.chapters.length} 话`);
+  }, [favoritePhotoAlbumIdsRef, setPhotoAlbumMessage, togglePhotoAlbumFavorite]);
+  const buildPhotoSeriesBookModel = useCallback((series: PhotoSeriesShelfItem): PhotoBookCardModel => {
+    const lastReadChapter = series.lastReadChapter;
+    const lastReadIndex = lastReadChapter
+      ? series.chapters.findIndex((chapter) => chapter.id === lastReadChapter.id)
+      : -1;
+    const isFavorite = isPhotoShelfItemFavorite(series, favoritePhotoAlbumIds);
+    const tags = photoAlbumTags[lastReadChapter?.id ?? series.coverAlbum.id] ?? [];
+    // 进度只在「这一话」里算：分母用章节的张数，不是整个系列的张数。
+    const chapterProgress = lastReadChapter ? photoAlbumProgress[lastReadChapter.id] : undefined;
+    const chapterImageCount = lastReadChapter?.imageCount ?? 0;
+    const chapterLabel = lastReadChapter && lastReadIndex >= 0
+      ? `第${String(lastReadIndex + 1).padStart(2, "0")}话`
+      : undefined;
+    let line: string;
+    if (series.readState === "reading" && lastReadChapter) {
+      line = formatPhotoBookLine({ state: "reading", imageCount: chapterImageCount, chapterLabel, progress: chapterProgress });
+    } else if (series.readState === "done") {
+      line = `已读 · ${series.chapters.length} 话 · ${series.imageCount} 张`;
+    } else {
+      line = `未读 · ${series.chapters.length} 话 · ${series.imageCount} 张`;
+    }
+    return {
+      id: series.id,
+      kind: "series",
+      title: series.seriesTitle,
+      badge: `${series.chapters.length} 话`,
+      state: series.readState,
+      stateBadge: formatPhotoBookStateBadge(series.readState, chapterProgress, chapterImageCount),
+      line,
+      coverImageUrl: getPhotoAlbumCoverUrl(series.coverAlbum) || null,
+      // 封面取第一话：拿不到封面就退回第一话的首图，和单本卡同一口径。
+      onOpen: () => openPhotoSeries(series),
+      menu: {
+        details: {
+          title: series.seriesTitle,
+          path: `${series.coverAlbum.mediaRootLabel} · ${series.coverAlbum.relativePath || "根目录"}`,
+          meta: `${series.chapters.length} 话 · ${series.imageCount} 张 · 已读 ${series.readChapterCount} 话`,
+          tags: tags.slice(0, 6),
+          moreTags: Math.max(0, tags.length - 6),
+        },
+        actions: [
+          { id: "open-series", label: "打开系列", onSelect: () => openPhotoSeries(series) },
+          {
+            id: "continue",
+            label: lastReadChapter ? "继续读" : "从第一话开始",
+            detail: lastReadChapter ? labelForChapter(lastReadChapter) : undefined,
+            onSelect: () => continuePhotoSeries(series),
+          },
+          {
+            id: "favorite",
+            label: isFavorite ? "取消收藏整个系列" : "收藏整个系列",
+            checked: isFavorite,
+            onSelect: () => togglePhotoSeriesFavorite(series),
+          },
+          {
+            id: "tags",
+            label: "编辑标签",
+            detail: lastReadChapter ? `改的是「${labelForChapter(lastReadChapter)}」这一话` : undefined,
+            onSelect: () => openPhotoAlbumTagEditor(lastReadChapter ?? series.coverAlbum),
+          },
+        ],
+      },
+    };
+  }, [
+    continuePhotoSeries,
+    favoritePhotoAlbumIds,
+    formatRelativeTime,
+    formatFileSize,
+    getPhotoAlbumCoverUrl,
+    openPhotoAlbumTagEditor,
+    openPhotoSeries,
+    photoAlbumProgress,
+    photoAlbumTags,
+    togglePhotoSeriesFavorite,
+  ]);
+  const photoBookCards = useMemo<PhotoBookCardModel[]>(
+    () => pagedPhotoShelfItems.map((item) => (item.type === "album"
+      ? buildPhotoAlbumBookModel(item.album, { isReadThrough: item.readState === "done" })
+      : buildPhotoSeriesBookModel(item))),
+    [buildPhotoAlbumBookModel, buildPhotoSeriesBookModel, pagedPhotoShelfItems],
+  );
   // 点进某部作品后的面包屑：返回全部 + 作品名 + 已读话数 + 继续读。
   const photoShelfHeader = activePhotoSeries && activePhotoSeries.type === "series" ? (
     <div className="photo-series-header">
@@ -8467,11 +8580,10 @@ export default function App() {
               currentPage={photoAlbumPage}
               end={photoAlbumPageEnd}
               filter={photoAlbumFilter}
-              isGridCompact={isPhotoAlbumGridCompact}
               isLoading={isPhotoAlbumsLoading}
               message={photoAlbumMessage}
               pageCount={photoAlbumPageCount}
-              pagedShelfItems={pagedPhotoShelfItems}
+              pagedBooks={photoBookCards}
               photoLibraryRoots={photoLibraryRoots}
               photoRootStatuses={photoRootStatuses}
               appliedSearchQuery={photoAlbumAppliedSearchQuery}
@@ -8502,7 +8614,6 @@ export default function App() {
               onRefresh={() => void refreshPhotoAlbumDirectory()}
               onRemoveRoot={setPhotoMediaRootRemoveCandidate}
               onReauthorizeRoot={(root) => void reauthorizePhotoLibraryRoot(root)}
-              onRenderShelfItem={renderPhotoShelfItem}
               shelfHeader={photoShelfHeader}
               onSearchChange={setPhotoAlbumSearchQuery}
               onSearchClear={() => {

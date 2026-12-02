@@ -3878,24 +3878,18 @@ button {
   padding: 7px 10px;
 }
 
-.photo-album-grid {
-  display: flex;
+.photo-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--shelf-card-min, 156px), 1fr));
+  align-content: start;
   flex: 1 0 auto;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: start;
-  gap: 12px;
+  gap: 20px 16px;
   min-height: 0;
-  --photo-album-card-width: 390px;
+  --shelf-card-min: 156px;
 }
 
-.photo-album-grid > .photo-album-card {
-  flex: 0 1 var(--photo-album-card-width);
-}
-
-.photo-album-grid-compact {
-  grid-auto-rows: auto;
-  align-content: start;
+.photo-shelf-grid > .photo-album-card {
+  min-width: 0;
 }
 
 .photo-pagination {
@@ -4011,6 +4005,272 @@ button {
 
 .photo-album-cover:hover img {
   transform: scale(1.025);
+}
+
+/* ── 书架卡片（.photo-book-*）────────────────────────────────────────
+   卡面只有封面 + 书名 + 一行进度；路径 / 大小 / 标签 / 收藏 / 删除都在
+   .photo-book-menu 里。骨架仍沿用 .photo-album-card / .photo-album-cover。 */
+.photo-album-card.photo-book-card {
+  position: relative;
+  border-color: var(--color-border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-2);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.photo-book-card:hover {
+  border-color: var(--color-border-strong);
+  transform: translateY(-2px);
+}
+
+.photo-book-card:focus-within {
+  border-color: var(--color-focus-ring);
+}
+
+.photo-book-cover {
+  aspect-ratio: 3 / 4;
+  border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
+  background: var(--color-media-stage);
+}
+
+.photo-book-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  padding: 2px 7px;
+  background: rgba(17, 24, 32, 0.72);
+  color: #f5f7fb;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.photo-book-state {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 1;
+  border-radius: var(--radius-pill);
+  padding: 2px 7px;
+  background: rgba(17, 24, 32, 0.72);
+  color: #f5f7fb;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.photo-book-state.is-reading {
+  color: var(--color-action-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-action-primary) 48%, transparent);
+}
+
+.photo-book-state.is-done {
+  color: var(--color-state-success);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-state-success) 48%, transparent);
+}
+
+.photo-book-hover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, rgba(7, 9, 12, 0) 45%, rgba(7, 9, 12, 0.66) 100%);
+  color: #f5f7fb;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.photo-book-card:hover .photo-book-hover {
+  opacity: 1;
+}
+
+.photo-book-copy {
+  display: grid;
+  gap: 4px;
+  padding: 10px 11px 12px;
+}
+
+.photo-book-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-reading);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.photo-book-line {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-book-card.is-read-through .photo-book-cover img {
+  opacity: 0.58;
+}
+
+/* 整卡可点：透明按钮铺满卡面，⋯ 按钮压在它上面。 */
+.photo-book-open {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: transparent;
+  cursor: pointer;
+}
+
+.photo-book-open:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.photo-book-more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+  border-radius: var(--radius-pill);
+  background: rgba(17, 24, 32, 0.72);
+  color: #f5f7fb;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.photo-book-card:hover .photo-book-more,
+.photo-book-card:focus-within .photo-book-more {
+  opacity: 1;
+}
+
+/* 卡片菜单 */
+.photo-book-menu {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  width: 268px;
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-1);
+  box-shadow: 0 18px 40px rgba(4, 8, 12, 0.5);
+}
+
+.photo-book-menu-head {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border-hairline);
+}
+
+.photo-book-menu-head strong {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-book-menu-path {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-family: var(--font-data);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-book-menu-meta {
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+}
+
+.photo-book-menu-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.photo-book-menu-tags .tag-chip {
+  min-height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.photo-book-menu-more-tags {
+  color: var(--color-text-muted);
+}
+
+.photo-book-menu-actions {
+  display: grid;
+  padding: 4px;
+}
+
+.photo-book-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+.photo-book-menu-item:hover,
+.photo-book-menu-item:focus-visible {
+  background: var(--color-surface-3);
+  outline: none;
+}
+
+.photo-book-menu-item.is-checked {
+  color: var(--color-action-primary);
+}
+
+.photo-book-menu-item.is-danger {
+  color: var(--color-state-danger);
+}
+
+.photo-book-menu-item-copy {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.photo-book-menu-item-detail {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.photo-book-menu-item.is-danger .photo-book-menu-item-detail {
+  color: color-mix(in srgb, var(--color-state-danger) 70%, var(--color-text-muted));
 }
 
 .photo-album-count {

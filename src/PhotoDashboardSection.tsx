@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { PhotoAlbumEmptyState } from "./PhotoAlbumEmptyState";
 import { PhotoAlbumPagination } from "./PhotoAlbumPagination";
 import { PhotoAlbumSearchRow, type PhotoAlbumSearchResult } from "./PhotoAlbumSearchRow";
 import { PhotoAlbumStats } from "./PhotoAlbumStats";
+import { PhotoBookCard, PhotoBookMenu, type PhotoBookCardModel } from "./PhotoBookCard";
 import { PhotoTagStats } from "./PhotoTagStats";
 import { PhotoAlbumToolbar, type PhotoAlbumViewFilter } from "./PhotoAlbumToolbar";
 import { PhotoRootStatusCard } from "./PhotoRootStatusCard";
-import type { PhotoShelfItem } from "./photoShelf";
 import type { PhotoAlbum, PhotoAlbumLibraryRoot, PhotoAlbumSortDirection, PhotoAlbumSortMode, PlayerMediaRootStatus } from "./playerTypes";
 
 type PhotoDashboardSectionProps = {
@@ -15,12 +15,11 @@ type PhotoDashboardSectionProps = {
   currentPage: number;
   end: number;
   filter: PhotoAlbumViewFilter;
-  isGridCompact: boolean;
   isLoading: boolean;
   message: string;
   pageCount: number;
   /** 网格里的一格：系列卡或单本卡（聚合成什么样由 photoShelf.ts 决定）。 */
-  pagedShelfItems: PhotoShelfItem[];
+  pagedBooks: PhotoBookCardModel[];
   photoLibraryRoots: PhotoAlbumLibraryRoot[];
   photoRootStatuses: PlayerMediaRootStatus[];
   searchQuery: string;
@@ -53,7 +52,6 @@ type PhotoDashboardSectionProps = {
   onRefresh: () => void;
   onRemoveRoot: (root: PhotoAlbumLibraryRoot) => void;
   onReauthorizeRoot: (root: PhotoAlbumLibraryRoot) => void;
-  onRenderShelfItem: (item: PhotoShelfItem) => ReactNode;
   /** 系列内的章节列表在网格上方显示面包屑（返回全部 / 系列名 / 话数）。 */
   shelfHeader?: ReactNode;
   onSearchChange: (query: string) => void;
@@ -65,16 +63,22 @@ type PhotoDashboardSectionProps = {
   onSortModeChange: (sortMode: PhotoAlbumSortMode) => void;
 };
 
+type OpenBookMenu = {
+  menu: PhotoBookCardModel["menu"];
+  anchorRect: DOMRect;
+  /** Esc 关闭时把焦点还给打开它的那个按钮 / 卡片。 */
+  focusTarget: HTMLElement;
+};
+
 export function PhotoDashboardSection({
   appliedSearchQuery,
   currentPage,
   end,
   filter,
-  isGridCompact,
   isLoading,
   message,
   pageCount,
-  pagedShelfItems,
+  pagedBooks,
   photoLibraryRoots,
   photoRootStatuses,
   searchQuery,
@@ -97,7 +101,6 @@ export function PhotoDashboardSection({
   onRefresh,
   onRemoveRoot,
   onReauthorizeRoot,
-  onRenderShelfItem,
   shelfHeader,
   onSearchChange,
   onSearchClear,
@@ -110,19 +113,19 @@ export function PhotoDashboardSection({
   const albumGridRef = useRef<HTMLElement>(null);
   const utilityDockRef = useRef<HTMLDivElement>(null);
   const [openUtilityPanel, setOpenUtilityPanel] = useState<"tags" | "roots" | null>(null);
+  const [openBookMenu, setOpenBookMenu] = useState<OpenBookMenu | null>(null);
 
   useEffect(() => {
     const grid = albumGridRef.current;
     if (!grid) return;
 
+    // 列数由 CSS 的 auto-fill 决定，这里只是把结果告诉分页，不再反写卡宽。
     const updateGridLayout = () => {
       const styles = window.getComputedStyle(grid);
       const gap = Number.parseFloat(styles.columnGap) || 0;
+      const cardMin = Number.parseFloat(styles.getPropertyValue("--shelf-card-min")) || 156;
       const width = grid.getBoundingClientRect().width;
-      const columnCount = Math.max(1, Math.floor((width + gap) / (390 + gap)));
-      const cardWidthPercent = 100 / columnCount;
-      const cardGapOffset = gap * (columnCount - 1) / columnCount;
-      grid.style.setProperty("--photo-album-card-width", `calc(${cardWidthPercent}% - ${cardGapOffset}px)`);
+      const columnCount = Math.max(2, Math.floor((width + gap) / (cardMin + gap)));
       onGridColumnCountChange(columnCount);
     };
 
@@ -131,6 +134,21 @@ export function PhotoDashboardSection({
     observer.observe(grid);
     return () => observer.disconnect();
   }, [onGridColumnCountChange]);
+
+  const handleOpenBookMenu = useCallback((model: PhotoBookCardModel, anchor: HTMLElement) => {
+    setOpenBookMenu({
+      menu: model.menu,
+      anchorRect: anchor.getBoundingClientRect(),
+      focusTarget: anchor,
+    });
+  }, []);
+
+  const closeBookMenu = useCallback((options?: { restoreFocus?: boolean }) => {
+    setOpenBookMenu((current) => {
+      if (current && options?.restoreFocus) current.focusTarget.focus();
+      return null;
+    });
+  }, []);
 
   useEffect(() => {
     if (!openUtilityPanel) return;
@@ -194,8 +212,10 @@ export function PhotoDashboardSection({
 
       {totalVisibleAlbums ? (
         <>
-          <section ref={albumGridRef} className={`photo-album-grid ${isGridCompact ? "photo-album-grid-compact" : ""}`.trim()}>
-            {pagedShelfItems.map(onRenderShelfItem)}
+          <section ref={albumGridRef} className="photo-shelf-grid">
+            {pagedBooks.map((model) => (
+              <PhotoBookCard key={model.id} model={model} onOpenMenu={handleOpenBookMenu} />
+            ))}
           </section>
           <PhotoAlbumPagination
             currentPage={currentPage}
@@ -214,6 +234,14 @@ export function PhotoDashboardSection({
           onChooseDirectory={onChooseDirectory}
         />
       )}
+
+      {openBookMenu ? (
+        <PhotoBookMenu
+          menu={openBookMenu.menu}
+          anchorRect={openBookMenu.anchorRect}
+          onClose={closeBookMenu}
+        />
+      ) : null}
     </section>
   );
 }
