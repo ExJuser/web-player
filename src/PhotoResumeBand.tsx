@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
 
+import { usePhotoCoverThumb } from "./photoCoverThumbs";
+
 /**
  * 继续读带：只出现在书架根层，空的时候整条不渲染（不留空壳）。
  *
@@ -21,6 +23,31 @@ type PhotoResumeBandProps = {
   onShowAllReading: () => void;
 };
 
+function PhotoResumeCard({ item }: { item: PhotoResumeCardModel }) {
+  const cover = usePhotoCoverThumb(item.coverImageUrl);
+  const coverSrc = cover.thumbUrl ?? (cover.isPending ? null : item.coverImageUrl);
+  return (
+    <button className="photo-resume-card" type="button" onClick={item.onOpen}>
+      <span className="photo-resume-cover">
+        {coverSrc ? <img alt="" decoding="async" loading="lazy" src={coverSrc} /> : null}
+      </span>
+      <span className="photo-resume-copy">
+        <span className="photo-resume-title" title={item.title}>
+          {item.title}
+        </span>
+        {item.chapterLabel ? <span className="photo-resume-chapter">{item.chapterLabel}</span> : null}
+        <span className="photo-resume-progress">{item.progressLabel}</span>
+        <span
+          className="photo-resume-meter"
+          style={{ "--photo-resume-percent": `${item.progressPercent}%` } as CSSProperties}
+        >
+          <span />
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function PhotoResumeBand({ items, onShowAllReading }: PhotoResumeBandProps) {
   if (items.length === 0) {
     return null;
@@ -37,24 +64,7 @@ export function PhotoResumeBand({ items, onShowAllReading }: PhotoResumeBandProp
       </div>
       <div className="photo-resume-rail">
         {items.map((item) => (
-          <button className="photo-resume-card" type="button" key={item.id} onClick={item.onOpen}>
-            <span className="photo-resume-cover">
-              {item.coverImageUrl ? <img alt="" loading="lazy" src={item.coverImageUrl} /> : null}
-            </span>
-            <span className="photo-resume-copy">
-              <span className="photo-resume-title" title={item.title}>
-                {item.title}
-              </span>
-              {item.chapterLabel ? <span className="photo-resume-chapter">{item.chapterLabel}</span> : null}
-              <span className="photo-resume-progress">{item.progressLabel}</span>
-              <span
-                className="photo-resume-meter"
-                style={{ "--photo-resume-percent": `${item.progressPercent}%` } as CSSProperties}
-              >
-                <span />
-              </span>
-            </span>
-          </button>
+          <PhotoResumeCard item={item} key={item.id} />
         ))}
       </div>
     </section>

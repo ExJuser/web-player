@@ -102,6 +102,8 @@
 - 筛选轨不做横向滚动（`overflow` 会把 `ControlSelect` 的浮层一起裁掉），窄视口折行；列数只由 `--shelf-card-min` 与容器宽度算出，不再写 `--photo-album-card-width`。
 - 空态按六种分：加载中 / 从未添加库 / 扫到 0 本 / 需重新授权 / 搜索无结果 / 筛选无结果，每种都要给可执行按钮。
 - 系列层只留排序与搜索（搜索词筛章节），状态 / 来源 / 标签分面收进书架层：留着按不动的 chip 比不显示更糟。
+- 书架封面一律走 `src/photoCoverThumbs.ts` 的 `usePhotoCoverThumb`：原图直接进网格会把同屏几十张几千万像素的位图一起解码（单张几十 MB），滚动必然掉帧；缩略图没做好时画占位底，失败才回退原图。滚动容器 `overflow-y` 用 `scroll` 常驻滚动条，避免滚动条出现/消失抖动列数。
+- 管理抽屉里复用 `PhotoTagStats` / `PhotoRootStatusCard` 时传 `variant="embedded"`：它们自己不再渲染标题与折叠开关，抽屉只提供小标题，否则会出现两层标题加错位按钮。
 - 坏包/加密包/空包只写 `scanIssues` 并在界面如实说明「无法读取压缩包」，绝不生成空图集或静默丢弃；扫描缓存版本 `PHOTO_ALBUM_SCAN_CACHE_VERSION` 随 album 字段一起升。
 - 首页「最近在读」只收真翻过页的书（`imageIndex > 0` 或已读完），按 `progress.updatedAt` 倒序，点整行走 `openPhotoAlbum(album)` 的默认续读（不带 `fromBeginning`）；该卡不进看图视图，封面预取由 `usePhotoObjectUrls` 的 `homeResumeAlbums` 在 `activeView === "home"` 分支负责，否则浏览器句柄库与压缩包的封面显示不出来。
 

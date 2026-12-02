@@ -190,6 +190,7 @@ export function PhotoShelfManageDrawer({
                 taggedAlbums={taggedAlbums}
                 tags={tags}
                 totalTags={totalTags}
+                variant="embedded"
               />
             </div>
           </section>
@@ -207,6 +208,7 @@ export function PhotoShelfManageDrawer({
                 onToggle={() => undefined}
                 roots={roots}
                 statuses={statuses}
+                variant="embedded"
               />
             </div>
             <p className="photo-manage-note">

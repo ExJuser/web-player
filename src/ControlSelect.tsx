@@ -29,6 +29,11 @@ type ControlSelectProps<T extends ControlSelectValue> = {
    * 视觉标签让位给行标签，语义仍由 ariaLabel 兜住，DOM 里不再留一个空 span 蹭间距。
    */
   hideLabel?: boolean;
+  /**
+   * 触发器里显示在值前面的短前缀（如「来源：」）。列表项里不重复它，
+   * 这样窄容器里的选项不会被前缀挤到只剩省略号。
+   */
+  prefix?: string;
 };
 
 export function ControlSelect<T extends ControlSelectValue>({
@@ -41,6 +46,7 @@ export function ControlSelect<T extends ControlSelectValue>({
   disabled = false,
   placement = "up",
   hideLabel = false,
+  prefix,
 }: ControlSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -154,6 +160,7 @@ export function ControlSelect<T extends ControlSelectValue>({
           onClick={() => (isOpen ? closeMenu(false) : openMenu())}
           onKeyDown={handleTriggerKeyDown}
         >
+          {prefix ? <span className="control-select-prefix">{prefix}</span> : null}
           <span>{selectedOption?.label ?? ""}</span>
           <ChevronDown className="control-select-chevron" size={15} aria-hidden="true" />
         </button>

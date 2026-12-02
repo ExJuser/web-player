@@ -141,11 +141,14 @@ export function PhotoShelfSection({
   const openMenuRef = useRef<OpenBookMenu | null>(null);
 
   // 列数只用来算每页放几本；栅格本身交给 CSS 的 auto-fill，不再往样式里写卡宽。
+  // 滚动条出现/消失会让 grid 宽度抖动几像素，所以只有列数真的变了才回调，
+  // 否则 App 会被迫重算分页、整片网格跟着重渲染。
   useEffect(() => {
     const grid = gridRef.current;
     if (!grid) {
       return;
     }
+    let lastColumnCount = 0;
     const measure = () => {
       const style = window.getComputedStyle(grid);
       const gap = Number.parseFloat(style.columnGap) || 0;
@@ -154,7 +157,12 @@ export function PhotoShelfSection({
       if (width <= 0) {
         return;
       }
-      onGridColumnCountChange(Math.max(2, Math.floor((width + gap) / (cardMin + gap))));
+      const columnCount = Math.max(2, Math.floor((width + gap) / (cardMin + gap)));
+      if (columnCount === lastColumnCount) {
+        return;
+      }
+      lastColumnCount = columnCount;
+      onGridColumnCountChange(columnCount);
     };
     measure();
     const observer = new ResizeObserver(measure);

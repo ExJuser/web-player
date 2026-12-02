@@ -3699,7 +3699,8 @@ button {
   flex-direction: column;
   gap: 16px;
   overflow-x: hidden;
-  overflow-y: auto;
+  /* 常驻滚动条：出现/消失会让网格宽度抖动，进而让列数与分页来回跳。 */
+  overflow-y: scroll;
   padding-right: 4px;
   scrollbar-color: rgba(142, 151, 165, 0.58) rgba(20, 22, 26, 0.35);
   scrollbar-width: thin;
@@ -3866,7 +3867,7 @@ button {
   height: 85px;
   overflow: hidden;
   border-radius: var(--radius-control);
-  background: var(--color-media-stage);
+  background: linear-gradient(160deg, var(--color-surface-3), var(--color-media-stage) 62%);
 }
 
 .photo-resume-cover img {
@@ -4057,6 +4058,21 @@ button {
 
 .photo-shelf-chip-select .control-select-trigger span {
   max-width: 190px;
+}
+
+/* 前缀只出现在触发器里（「标签：」这种），色淡一点免得跟值抢注意力。 */
+.photo-shelf-chip-select .control-select-prefix {
+  margin-right: 2px;
+  color: var(--color-text-muted);
+}
+
+/* 分面下拉的选项不重复前缀，但容器仍要够宽，否则「本子（5）」这种也会被省略号吃掉。 */
+.photo-shelf-chip-select .control-select-list {
+  width: max(100%, 176px);
+}
+
+.photo-shelf-chip-select .control-select-list button {
+  white-space: nowrap;
 }
 
 .photo-shelf-chip-select .control-select-trigger:hover,
@@ -4357,6 +4373,11 @@ button {
   gap: 10px;
 }
 
+.photo-manage-section + .photo-manage-section {
+  padding-top: 18px;
+  border-top: 1px solid var(--color-border-hairline);
+}
+
 .photo-manage-section h3 {
   margin: 0;
   color: var(--color-text-muted);
@@ -4396,29 +4417,74 @@ button {
 
 .photo-manage-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
-.photo-manage-embedded :is(.photo-utility-panel) {
-  border: 0;
-  background: none;
+/* 抽屉里的复用面板：只要内容本身，标题、折叠开关、浮层外壳都不重复。 */
+.photo-manage-embedded .photo-utility-panel {
   padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 
-.photo-manage-embedded :is(.photo-utility-toggle) {
-  display: none;
-}
-
-.photo-manage-embedded :is(.photo-utility-popover) {
+.photo-manage-embedded .photo-utility-popover {
   position: static;
+  display: grid;
+  gap: 10px;
   width: auto;
   max-height: none;
   margin: 0;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;
-  padding: 0;
+  animation: none;
+}
+
+.photo-manage-embedded .photo-utility-popover-header {
+  justify-content: flex-end;
+}
+
+.photo-manage-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.photo-manage-inline-note {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 抽屉里标签按格子铺开，别挤成一条横向滚动条。 */
+.photo-manage-embedded .photo-tag-ranking {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 6px;
+  overflow: visible;
+}
+
+.photo-manage-embedded .photo-tag-ranking button {
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.photo-manage-embedded .photo-tag-ranking button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.photo-manage-embedded .media-library-list-scrollable {
+  max-height: none;
+  overflow: visible;
 }
 
 .photo-manage-note {
@@ -4428,15 +4494,6 @@ button {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 12px;
-}
-
-/* 抽屉里媒体库面板的标题与本段小标题重复，留着标题只会多一行噪音。 */
-.photo-manage-embedded .photo-root-popover-copy {
-  display: none;
-}
-
-.photo-manage-embedded .photo-utility-popover-header {
-  justify-content: flex-end;
 }
 
 .photo-pagination {
@@ -4578,7 +4635,8 @@ button {
 .photo-book-cover {
   aspect-ratio: 3 / 4;
   border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
-  background: var(--color-media-stage);
+  /* 缩略图还没做好的那几十毫秒里，先是一块安静的暗面，而不是闪一下原图。 */
+  background: linear-gradient(160deg, var(--color-surface-3), var(--color-media-stage) 62%);
 }
 
 .photo-book-badge {

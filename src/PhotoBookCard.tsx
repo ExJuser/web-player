@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, MoreHorizontal } from "lucide-react";
 import type { PhotoReadState } from "./photoShelfState";
+import { usePhotoCoverThumb } from "./photoCoverThumbs";
 
 /**
  * 书架卡片与卡片菜单。
@@ -58,8 +59,11 @@ type PhotoBookCardProps = {
   onOpenMenu: (model: PhotoBookCardModel, anchor: HTMLElement) => void;
 };
 
-export function PhotoBookCard({ model, onOpenMenu }: PhotoBookCardProps) {
+function PhotoBookCardView({ model, onOpenMenu }: PhotoBookCardProps) {
   const openLabel = model.kind === "series" ? `打开系列「${model.title}」` : `打开「${model.title}」`;
+  // 封面走浏览器侧缩略图：原图直接进网格会把几十张大位图同时解码，滚动就掉帧。
+  const cover = usePhotoCoverThumb(model.coverImageUrl);
+  const coverSrc = cover.thumbUrl ?? (cover.isPending ? null : model.coverImageUrl);
   const handleContextMenu = (event: React.MouseEvent<HTMLElement>) => {
     event.preventDefault();
     onOpenMenu(model, event.currentTarget);
@@ -78,7 +82,7 @@ export function PhotoBookCard({ model, onOpenMenu }: PhotoBookCardProps) {
       onKeyDown={handleKeyDown}
     >
       <div className="photo-album-cover photo-book-cover">
-        {model.coverImageUrl ? <img alt="" loading="lazy" src={model.coverImageUrl} /> : null}
+        {coverSrc ? <img alt="" decoding="async" loading="lazy" src={coverSrc} /> : null}
         <span className="photo-book-badge">{model.badge}</span>
         {model.stateBadge ? (
           <span className={`photo-book-state is-${model.state}`}>{model.stateBadge}</span>
@@ -111,6 +115,9 @@ export function PhotoBookCard({ model, onOpenMenu }: PhotoBookCardProps) {
     </article>
   );
 }
+
+/** 网格里同屏几十张卡，模型对象由 App 侧 useMemo 稳住，这里跳过无变化的重复渲染。 */
+export const PhotoBookCard = memo(PhotoBookCardView);
 
 type PhotoBookMenuProps = {
   menu: PhotoBookMenuModel;

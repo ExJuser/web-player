@@ -95,6 +95,7 @@ export function PhotoShelfFilterTrack({
                   hideLabel
                   label="来源"
                   placement="down"
+                  prefix="来源："
                   value={rootId ?? ""}
                   options={rootOptions}
                   onChange={(value) => onRootChange(value || null)}
@@ -118,6 +119,7 @@ export function PhotoShelfFilterTrack({
                   hideLabel
                   label="标签"
                   placement="down"
+                  prefix="标签："
                   value={tagKey ?? ""}
                   options={tagOptions}
                   onChange={(value) => onTagChange(value || null)}
@@ -146,6 +148,7 @@ export function PhotoShelfFilterTrack({
             hideLabel
             label="排序"
             placement="down"
+            prefix="排序："
             value={sortMode}
             options={sortOptions}
             onChange={(value) => onSortModeChange(value as PhotoAlbumSortMode)}
@@ -156,6 +159,7 @@ export function PhotoShelfFilterTrack({
             hideLabel
             label="方向"
             placement="down"
+            prefix="方向："
             value={sortDirection}
             options={sortDirectionOptions}
             onChange={(value) => onSortDirectionChange(value as PhotoAlbumSortDirection)}

@@ -7656,24 +7656,24 @@ export default function App() {
   );
   const photoShelfRootOptions = useMemo<PhotoShelfFacetOption[]>(
     () => [
-      { value: "", label: "来源：全部库" },
-      ...photoLibraryRoots.map((root) => ({ value: root.id, label: `来源：${root.label}` })),
+      { value: "", label: "全部库" },
+      ...photoLibraryRoots.map((root) => ({ value: root.id, label: root.label })),
     ],
     [photoLibraryRoots],
   );
   const photoShelfTagOptions = useMemo<PhotoShelfFacetOption[]>(
     () => [
-      { value: "", label: "标签：全部" },
-      ...photoAlbumTagStats.tags.slice(0, 12).map((tag) => ({ value: tag.key, label: `标签：${tag.label}（${tag.albumCount}）` })),
+      { value: "", label: "全部" },
+      ...photoAlbumTagStats.tags.slice(0, 12).map((tag) => ({ value: tag.key, label: `${tag.label}（${tag.albumCount}）` })),
     ],
     [photoAlbumTagStats.tags],
   );
   const photoShelfSortOptions = useMemo<PhotoShelfFacetOption[]>(
-    () => photoAlbumSortOptions.map((option) => ({ value: option.value, label: `排序：${option.label}` })),
+    () => photoAlbumSortOptions.map((option) => ({ value: option.value, label: option.label })),
     [],
   );
   const photoShelfSortDirectionOptions = useMemo<PhotoShelfFacetOption[]>(
-    () => photoAlbumSortDirectionOptions.map((option) => ({ value: option.value, label: `方向：${option.label}` })),
+    () => photoAlbumSortDirectionOptions.map((option) => ({ value: option.value, label: option.label })),
     [],
   );
   const photoShelfSeriesSummary = useMemo(() => {
