@@ -13,3 +13,4 @@
 - 便携版启动把 `<root>/tools/ffmpeg/bin` 排到 `process.env.PATH` 最前（`prependBundledToolPath`），探测与子进程共用这一份，不另写工具路径解析。
 - 打包最后把 `release/` 设为 High 完整性（`icacls <release> /setintegritylevel High /T`）：否则继承仓库根的 Low 标签，启动器无法注册 `NotifyIcon`（进程在跑、`NotifyIcon.Visible` 为 true，但托盘无图标）。High 不提权；`setReleaseIntegrity()` 失败只告警不中断打包。
 - 冒烟测试：`release/LocalWebPlayer.exe --root <临时目录> --smoke-test`（隐藏启动 → 就绪 → 优雅退出，不写进用户文档）；`release/LocalWebPlayer.Server.exe --root <临时目录> --port 0 --no-open`（API、静态资源、重复实例检测）。不要占用用户的 3001。
+- **每次提交后都重打一次包，不要只交源码**。固定四步：① `Get-Process -Name 'LocalWebPlayer*' -ErrorAction SilentlyContinue | Stop-Process -Force`（正在跑的实例占着 `release/LocalWebPlayer.Server.exe`，不先停就是 `[package] 失败：EPERM: operation not permitted, unlink …`）；② `npm run package:exe`；③ `Start-Process release\LocalWebPlayer.exe`，轮询 `http://127.0.0.1:3001/api/local-config` 直到 200；④ 汇报两个 exe 的字节数与 SHA-256、新的 PID。重打包只证明「能出包、能起来」，不等于跑过 UI；不要顺手编一句「已验证界面正常」。

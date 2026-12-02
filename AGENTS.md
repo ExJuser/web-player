@@ -6,6 +6,7 @@
 
 - 计划与说明优先用中文；读取含中文的文件显式用 UTF-8。
 - 完成需求或修 bug 后提交 git；PowerShell 分步执行命令，不用 `&&`。
+- **每次提交后都要重新编译打包**：先 `Get-Process -Name 'LocalWebPlayer*' -ErrorAction SilentlyContinue | Stop-Process -Force` 释放 `release/` 里的 exe，再 `npm run package:exe`，最后启动 `release/LocalWebPlayer.exe` 并确认 `http://127.0.0.1:3001/api/local-config` 返回 200。打包失败先怀疑文件被占用（`EPERM … unlink … LocalWebPlayer.Server.exe`）。`release/` 不提交，产物哈希与重启状态写进当次汇报；细则见 `docs/agents/packaging.md`。
 - 未经用户明确要求，不做浏览器检查或过度验证；UI 改动只做静态自检。
 - 日志写根目录 `logs/`；运行时缓存、分片、临时文件写 `.local-web-player-data/` 对应分类，禁止系统临时目录与用户目录（尤其 C 盘）；测试脚本的隔离临时目录除外。
 - `npm run build` 必须走 `scripts/build.mjs`（本机 esbuild 在 `os.tmpdir()` 建目录删不掉，裸 `vite build` 报 `remove …: Access is denied`）；日常开发用 `start.cmd`（`vite dev`，端口取 `config/app.json`），只有 `npm run preview` 读 `dist/`。
@@ -19,7 +20,7 @@
 | 领域 | 文档 |
 | --- | --- |
 | 开发服务器、API 热加载、端口探测、dev server 崩溃 | `docs/agents/dev-server.md` |
-| 打包 exe、SEA 资源、托盘启动器、静态资源 | `docs/agents/packaging.md` |
+| 打包 exe、SEA 资源、托盘启动器、静态资源、提交后重打包 | `docs/agents/packaging.md` |
 | 播放器、首页、片库、演员档案、缩略图、命令面板、投屏、看图 | `docs/agents/ui.md` |
 | 扫描、媒体根目录、播放兼容判定、番号与标签持久化、库外清理 | `docs/agents/media-library.md` |
 | 长任务、服务端任务队列、客户端嗅探、本地缓存清单 | `docs/agents/long-tasks.md` |
