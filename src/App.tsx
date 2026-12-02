@@ -63,6 +63,7 @@ import { usePlaylistScrollController } from "./usePlaylistScrollController";
 import { usePhotoAlbumActionsController } from "./usePhotoAlbumActionsController";
 import { usePhotoAlbumRuntime } from "./usePhotoAlbumRuntime";
 import { usePhotoAlbumTagEditor } from "./usePhotoAlbumTagEditor";
+import { usePhotoReaderController } from "./usePhotoReaderController";
 import { useAppRoute } from "./useAppRoute";
 import { usePlayerVolumeController } from "./usePlayerVolumeController";
 import { setNormalizedMediaVolume } from "./audioNormalization";
@@ -8332,6 +8333,57 @@ export default function App() {
     isFullscreen,
     isFullscreenPlaylistOpen,
   });
+
+  // 阅读器的状态与动作都收在这里：Section 只拿一个 controller，不再逐项传 41 个 prop。
+  const photoReaderController = usePhotoReaderController({
+    album: selectedPhotoAlbum,
+    index: currentPhotoIndex,
+    photo: currentPhoto,
+    photoUrl: currentPhotoUrl,
+    photoLoadFailed: isCurrentPhotoUnavailable,
+    failedImageIds: photoImageLoadFailures,
+    isCoverCurrent: Boolean(currentPhoto && selectedPhotoAlbum && photoAlbumCoverPreferences[selectedPhotoAlbum.id] === currentPhoto.id),
+    isCompleted: Boolean(selectedPhotoAlbum && photoAlbumProgress[selectedPhotoAlbum.id]?.completed),
+    isFavorite: Boolean(selectedPhotoAlbum && favoritePhotoAlbumIds.has(selectedPhotoAlbum.id)),
+    statusMessage: appNotice?.text,
+    statusTone: appNotice?.tone,
+    readingMode: photoAlbumReadingMode,
+    isImmersive: isPhotoImmersive,
+    singleReaderBackground: photoSingleReaderBackground,
+    continuousReaderBackground: photoContinuousReaderBackground,
+    pageGap: photoContinuousPageGap,
+    singleFitMode: photoSingleFitMode,
+    singleZoom: photoSingleZoom,
+    continuousZoom: photoContinuousZoom,
+    hasNextAlbum: selectedVisiblePhotoAlbumIndex >= 0 && selectedVisiblePhotoAlbumIndex < visiblePhotoAlbums.length - 1,
+    hasPreviousAlbum: selectedVisiblePhotoAlbumIndex > 0,
+    onBack: returnFromPhotoViewer,
+    onDeleteAlbum: requestDeletePhotoAlbum,
+    onDeleteCurrentPhoto: requestDeleteCurrentPhoto,
+    onEditTags: openPhotoAlbumTagEditor,
+    onImmersiveChange: setIsPhotoImmersive,
+    onMarkCompleted: markSelectedPhotoAlbumCompleted,
+    onMoveAlbum: movePhotoAlbum,
+    onMove: movePhoto,
+    onRetryLoad: retryCurrentPhotoLoad,
+    onReadingModeChange: updatePhotoAlbumReadingMode,
+    onPageGapChange: updatePhotoContinuousPageGap,
+    onReaderBackgroundChange: updatePhotoReaderBackground,
+    onZoomChange: updatePhotoReaderZoom,
+    onResetDisplaySettings: resetPhotoReaderDisplaySettings,
+    onSingleFitModeChange: updatePhotoSingleFitMode,
+    onResetProgress: resetSelectedPhotoAlbumProgress,
+    onSelectImage: (image) => {
+      if (!selectedPhotoAlbum) return;
+      setCurrentPhotoIndex(image.index);
+      persistPhotoAlbumProgress(selectedPhotoAlbum, image.index, image.index === selectedPhotoAlbum.images.length - 1);
+    },
+    onScrollDirectionChange: (direction) => {
+      photoViewerScrollDirectionRef.current = direction;
+    },
+    onSetCover: setPhotoAlbumCover,
+    onToggleFavorite: togglePhotoAlbumFavorite,
+  });
   return (
     <>
     <main
@@ -8777,55 +8829,12 @@ export default function App() {
           </LazyFeatureBoundary>
         ) : null}
 
-        {isPhotoAlbumViewVisible && activeView === "photoViewer" && selectedPhotoAlbum ? (
+        {isPhotoAlbumViewVisible && activeView === "photoViewer" && photoReaderController ? (
           <LazyFeatureBoundary label="图集阅读器">
             <PhotoViewerSection
-              album={selectedPhotoAlbum}
-              currentIndex={currentPhotoIndex}
-              currentPhoto={currentPhoto}
-              currentPhotoUrl={currentPhotoUrl}
-              currentPhotoLoadFailed={isCurrentPhotoUnavailable}
-              failedImageIds={photoImageLoadFailures}
-              onRetryLoad={retryCurrentPhotoLoad}
-              isCoverCurrent={Boolean(currentPhoto && photoAlbumCoverPreferences[selectedPhotoAlbum.id] === currentPhoto.id)}
-              isContinuousReading={isPhotoContinuousReading}
-              isCompleted={Boolean(photoAlbumProgress[selectedPhotoAlbum.id]?.completed)}
-              isFavorite={favoritePhotoAlbumIds.has(selectedPhotoAlbum.id)}
-              isImmersive={isPhotoImmersive}
-              pageGap={photoContinuousPageGap}
-              readerBackground={isPhotoContinuousReading ? photoContinuousReaderBackground : photoSingleReaderBackground}
-              zoom={isPhotoContinuousReading ? photoContinuousZoom : photoSingleZoom}
-              singleFitMode={photoSingleFitMode}
-              statusMessage={appNotice?.text}
-              statusTone={appNotice?.tone}
-              hasNextAlbum={selectedVisiblePhotoAlbumIndex >= 0 && selectedVisiblePhotoAlbumIndex < visiblePhotoAlbums.length - 1}
-              hasPreviousAlbum={selectedVisiblePhotoAlbumIndex > 0}
-              thumbnails={visiblePhotoThumbnails}
+              controller={photoReaderController}
               getImageUrl={getPhotoImageUrl}
-              onBack={returnFromPhotoViewer}
-              onDeleteAlbum={requestDeletePhotoAlbum}
-              onDeleteCurrentPhoto={requestDeleteCurrentPhoto}
-              onEditTags={openPhotoAlbumTagEditor}
-              onImmersiveChange={setIsPhotoImmersive}
-              onMarkCompleted={markSelectedPhotoAlbumCompleted}
-              onMoveAlbum={movePhotoAlbum}
-              onMove={movePhoto}
-              onReadingModeChange={updatePhotoAlbumReadingMode}
-              onPageGapChange={updatePhotoContinuousPageGap}
-              onReaderBackgroundChange={updatePhotoReaderBackground}
-              onZoomChange={updatePhotoReaderZoom}
-              onSingleFitModeChange={updatePhotoSingleFitMode}
-              onResetDisplaySettings={resetPhotoReaderDisplaySettings}
-              onResetProgress={resetSelectedPhotoAlbumProgress}
-              onSelectImage={(image) => {
-                setCurrentPhotoIndex(image.index);
-                persistPhotoAlbumProgress(selectedPhotoAlbum, image.index, image.index === selectedPhotoAlbum.images.length - 1);
-              }}
-              onScrollDirectionChange={(direction) => {
-                photoViewerScrollDirectionRef.current = direction;
-              }}
-              onSetCover={setPhotoAlbumCover}
-              onToggleFavorite={togglePhotoAlbumFavorite}
+              thumbnails={visiblePhotoThumbnails}
             />
           </LazyFeatureBoundary>
         ) : null}

@@ -1,278 +1,102 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Images, Minimize2, Star } from "lucide-react";
-
 import { PhotoContinuousReader } from "./PhotoContinuousReader";
-import { PhotoReaderSettings } from "./PhotoReaderSettings";
+import { PhotoReaderToolbar } from "./PhotoReaderToolbar";
 import { PhotoViewerFilmstrip } from "./PhotoViewerFilmstrip";
-import { PhotoViewerHeader } from "./PhotoViewerHeader";
 import { PhotoViewerStage } from "./PhotoViewerStage";
-import { getPhotoReaderSettingsGroups } from "./photoReaderState";
-import type { PhotoAlbum, PhotoAlbumImage, PhotoContinuousPageGap, PhotoReaderBackground, PhotoSingleFitMode } from "./playerTypes";
+import { useImmersiveControls } from "./useImmersiveControls";
+import type { PhotoAlbumImage } from "./playerTypes";
+import type { PhotoReaderController } from "./usePhotoReaderController";
 
-type PhotoViewerSectionProps = {
-  album: PhotoAlbum;
-  currentIndex: number;
-  currentPhoto: PhotoAlbumImage | null;
-  currentPhotoUrl: string;
-  /** 当前图片读取失败（不是"图集里没有图"）。 */
-  currentPhotoLoadFailed: boolean;
-  /** 读取失败的图片 id 集合，用于竖向阅读逐页如实显示。 */
-  failedImageIds: ReadonlySet<string>;
-  isCoverCurrent: boolean;
-  isCompleted: boolean;
-  statusMessage?: string;
-  statusTone?: "info" | "warning" | "error";
-  isFavorite: boolean;
-  isContinuousReading: boolean;
-  isImmersive: boolean;
-  pageGap: PhotoContinuousPageGap;
-  readerBackground: PhotoReaderBackground;
-  zoom: number;
-  singleFitMode: PhotoSingleFitMode;
-  hasNextAlbum: boolean;
-  hasPreviousAlbum: boolean;
+/**
+ * 阅读器的骨架：一坨 controller + 两样纯数据。
+ *
+ * 以前这里收 41 个 prop、再往 `PhotoViewerHeader` 转 28 个。
+ * 现在动作与状态都在 controller 里，Section 只负责摆位置：
+ * 顶栏 / 舞台 / 胶片条 / 沉浸浮层。
+ *
+ * `PhotoViewerStage`、`PhotoContinuousReader`、`PhotoViewerFilmstrip` 的签名没动——
+ * 连续阅读靠 `memo(PhotoContinuousPage)` 挡重渲染，别把 controller 渗进去。
+ */
+export type PhotoViewerSectionProps = {
+  controller: PhotoReaderController;
   thumbnails: PhotoAlbumImage[];
   getImageUrl: (image: PhotoAlbumImage) => string;
-  onBack: () => void;
-  onDeleteAlbum: (album: PhotoAlbum) => void;
-  onDeleteCurrentPhoto: () => void;
-  onEditTags: (album: PhotoAlbum) => void;
-  onImmersiveChange: (isImmersive: boolean) => void;
-  onMarkCompleted: () => void;
-  onMoveAlbum: (delta: number) => void;
-  onMove: (delta: number) => void;
-  onRetryLoad: () => void;
-  onReadingModeChange: (isContinuous: boolean) => void;
-  onPageGapChange: (pageGap: PhotoContinuousPageGap) => void;
-  onReaderBackgroundChange: (background: PhotoReaderBackground) => void;
-  onZoomChange: (zoom: number) => void;
-  onResetDisplaySettings: () => void;
-  onSingleFitModeChange: (fitMode: PhotoSingleFitMode) => void;
-  onResetProgress: () => void;
-  onSelectImage: (image: PhotoAlbumImage) => void;
-  onScrollDirectionChange: (direction: -1 | 0 | 1) => void;
-  onSetCover: (album: PhotoAlbum, image: PhotoAlbumImage) => void;
-  onToggleFavorite: (album: PhotoAlbum) => void;
 };
 
-const immersiveControlHideDelay = 1800;
-const readerBackgroundOptions: Array<{ value: PhotoReaderBackground; label: string }> = [
-  { value: "black", label: "纯黑" },
-  { value: "dark", label: "深灰" },
-  { value: "light", label: "浅灰" },
-  { value: "white", label: "白色" },
-  { value: "sepia", label: "护眼" },
-];
-const continuousPageGapOptions: Array<{ value: PhotoContinuousPageGap; label: string }> = [
-  { value: "none", label: "无缝" },
-  { value: "narrow", label: "窄缝" },
-  { value: "normal", label: "普通" },
-  { value: "wide", label: "宽松" },
-];
-
-export function PhotoViewerSection({
-  album,
-  currentIndex,
-  currentPhoto,
-  currentPhotoUrl,
-  currentPhotoLoadFailed,
-  failedImageIds,
-  isCoverCurrent,
-  isCompleted,
-  statusMessage,
-  statusTone,
-  isFavorite,
-  isContinuousReading,
-  isImmersive,
-  pageGap,
-  readerBackground,
-  zoom,
-  singleFitMode,
-  hasNextAlbum,
-  hasPreviousAlbum,
-  thumbnails,
-  getImageUrl,
-  onBack,
-  onDeleteAlbum,
-  onDeleteCurrentPhoto,
-  onEditTags,
-  onImmersiveChange,
-  onMarkCompleted,
-  onMoveAlbum,
-  onMove,
-  onRetryLoad,
-  onReadingModeChange,
-  onPageGapChange,
-  onReaderBackgroundChange,
-  onZoomChange,
-  onResetDisplaySettings,
-  onSingleFitModeChange,
-  onResetProgress,
-  onSelectImage,
-  onScrollDirectionChange,
-  onSetCover,
-  onToggleFavorite,
-}: PhotoViewerSectionProps) {
-  const [areImmersiveControlsVisible, setAreImmersiveControlsVisible] = useState(true);
-  const [isImmersiveSettingsOpen, setIsImmersiveSettingsOpen] = useState(false);
-  const immersiveHideTimerRef = useRef<number | null>(null);
-  const revealImmersiveControls = useCallback(() => {
-    setAreImmersiveControlsVisible(true);
-    if (immersiveHideTimerRef.current !== null) window.clearTimeout(immersiveHideTimerRef.current);
-    immersiveHideTimerRef.current = null;
-    if (!isImmersive || isImmersiveSettingsOpen) return;
-    immersiveHideTimerRef.current = window.setTimeout(() => {
-      immersiveHideTimerRef.current = null;
-      setAreImmersiveControlsVisible(false);
-    }, immersiveControlHideDelay);
-  }, [isImmersive, isImmersiveSettingsOpen]);
-
-  useEffect(() => {
-    if (isImmersive) revealImmersiveControls();
-    else setIsImmersiveSettingsOpen(false);
-    return () => {
-      if (immersiveHideTimerRef.current !== null) window.clearTimeout(immersiveHideTimerRef.current);
-    };
-  }, [isImmersive, revealImmersiveControls]);
-
-  const handleImmersivePointerMove = (event: ReactPointerEvent<HTMLElement>) => {
-    if (!isImmersive || event.pointerType === "touch") return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const y = event.clientY - bounds.top;
-    if (y <= 72 || y >= bounds.height - 96) revealImmersiveControls();
-  };
-
-  const handleImmersiveTouch = (event: ReactPointerEvent<HTMLElement>) => {
-    if (!isImmersive || event.pointerType !== "touch" || (event.target as Element).closest("button, .photo-action-options")) return;
-    if (areImmersiveControlsVisible) {
-      if (immersiveHideTimerRef.current !== null) window.clearTimeout(immersiveHideTimerRef.current);
-      immersiveHideTimerRef.current = null;
-      setAreImmersiveControlsVisible(false);
-    } else revealImmersiveControls();
-    setIsImmersiveSettingsOpen(false);
-  };
+export function PhotoViewerSection({ controller, thumbnails, getImageUrl }: PhotoViewerSectionProps) {
+  const { state, actions } = controller;
+  const immersive = useImmersiveControls(state.isImmersive);
 
   return (
     <section
-      className={`photo-viewer reader-background-${readerBackground} page-gap-${pageGap} ${isImmersive ? "immersive" : ""} ${areImmersiveControlsVisible ? "immersive-controls-visible" : ""}`}
-      aria-label={`阅读 ${album.title}`}
-      onFocusCapture={revealImmersiveControls}
-      onPointerMove={handleImmersivePointerMove}
-      onPointerUp={handleImmersiveTouch}
+      aria-label={`阅读 ${state.album.title}`}
+      className={`photo-viewer reader-background-${state.background} page-gap-${state.pageGap} ${state.isImmersive ? "immersive" : ""} ${immersive.areControlsVisible ? "immersive-controls-visible" : ""}`}
+      onFocusCapture={immersive.reveal}
+      onPointerMove={immersive.handlePointerMove}
+      onPointerUp={immersive.handlePointerUp}
     >
-      {!isImmersive ? (
-        <PhotoViewerHeader
-          album={album}
-          currentPhoto={currentPhoto}
-          isCoverCurrent={isCoverCurrent}
-          isCompleted={isCompleted}
-          isContinuousReading={isContinuousReading}
-          statusMessage={statusMessage}
-          statusTone={statusTone}
-          isFavorite={isFavorite}
-          hasNextAlbum={hasNextAlbum}
-          hasPreviousAlbum={hasPreviousAlbum}
-          onBack={onBack}
-          onDeleteAlbum={onDeleteAlbum}
-          onDeleteCurrentPhoto={onDeleteCurrentPhoto}
-          onEditTags={onEditTags}
-          onEnterImmersive={() => onImmersiveChange(true)}
-          onMarkCompleted={onMarkCompleted}
-          onMoveAlbum={onMoveAlbum}
-          onReadingModeChange={onReadingModeChange}
-          onPageGapChange={onPageGapChange}
-          onReaderBackgroundChange={onReaderBackgroundChange}
-          onResetDisplaySettings={onResetDisplaySettings}
-          onSingleFitModeChange={onSingleFitModeChange}
-          singleFitMode={singleFitMode}
-          pageGap={pageGap}
-          readerBackground={readerBackground}
-          onResetProgress={onResetProgress}
-          onSetCover={onSetCover}
-          onToggleFavorite={onToggleFavorite}
-        />
-      ) : null}
-      {isContinuousReading ? (
+      {state.isImmersive ? null : (
+        <PhotoReaderToolbar actions={actions} state={state} variant="bar" />
+      )}
+      {state.mode === "continuous" ? (
         <PhotoContinuousReader
-          album={album}
-          currentIndex={currentIndex}
-          failedImageIds={failedImageIds}
+          album={state.album}
+          currentIndex={state.index}
+          failedImageIds={state.failedImageIds}
           getImageUrl={getImageUrl}
-          key={album.id}
-          onCurrentImageChange={onSelectImage}
-          onScrollDirectionChange={onScrollDirectionChange}
-          zoom={zoom}
-          onZoomChange={onZoomChange}
+          key={state.album.id}
+          onCurrentImageChange={actions.selectImage}
+          onScrollDirectionChange={actions.reportScrollDirection}
+          onZoomChange={actions.setZoom}
+          zoom={state.zoom}
         />
       ) : (
         <PhotoViewerStage
-          currentIndex={currentIndex}
-          currentPhoto={currentPhoto}
-          currentPhotoUrl={currentPhotoUrl}
-          currentPhotoLoadFailed={currentPhotoLoadFailed}
-          onRetryLoad={onRetryLoad}
-          imageCount={album.images.length}
-          zoom={zoom}
-          fitMode={singleFitMode}
-          onZoomChange={onZoomChange}
-          onFitModeChange={onSingleFitModeChange}
-          onMove={onMove}
+          currentIndex={state.index}
+          currentPhoto={state.photo}
+          currentPhotoLoadFailed={state.photoLoadFailed}
+          currentPhotoUrl={state.photoUrl}
+          fitMode={state.fitMode}
+          imageCount={state.album.images.length}
+          onFitModeChange={actions.setFitMode}
+          onMove={actions.moveImage}
+          onRetryLoad={actions.retryLoad}
+          onZoomChange={actions.setZoom}
+          zoom={state.zoom}
         />
       )}
-      {isImmersive ? (
+      {state.isImmersive ? (
         <>
-          <div className="photo-immersive-edge top" onPointerEnter={revealImmersiveControls} />
-          <div className="photo-immersive-edge bottom" onPointerEnter={revealImmersiveControls} />
-          <div className="photo-immersive-toolbar" onPointerMove={revealImmersiveControls}>
-            <button type="button" onClick={() => onReadingModeChange(!isContinuousReading)}>
-              <Images size={16} />
-              {isContinuousReading ? "单页" : "竖向"}
-            </button>
-            <button className={isFavorite ? "active" : ""} type="button" onClick={() => onToggleFavorite(album)}>
-              <Star size={16} fill={isFavorite ? "currentColor" : "none"} />
-              {isFavorite ? "已收藏" : "收藏"}
-            </button>
-            <PhotoReaderSettings
-              groups={getPhotoReaderSettingsGroups({
-                isContinuousReading,
-                readerBackground,
-                pageGap,
-                singleFitMode,
-              })}
-              isOpen={isImmersiveSettingsOpen}
-              onOpenChange={setIsImmersiveSettingsOpen}
-              onPageGapChange={onPageGapChange}
-              onReaderBackgroundChange={onReaderBackgroundChange}
-              onResetDisplaySettings={onResetDisplaySettings}
-              onSingleFitModeChange={onSingleFitModeChange}
-              triggerLabel="设置"
-              variant="menu"
-            />
-            <button type="button" onClick={() => onImmersiveChange(false)} title="退出沉浸阅读（Esc）">
-              <Minimize2 size={16} />退出
-            </button>
-          </div>
-          <div className="photo-immersive-filmstrip" onPointerMove={revealImmersiveControls}>
+          <div className="photo-immersive-edge top" onPointerEnter={immersive.reveal} />
+          <div className="photo-immersive-edge bottom" onPointerEnter={immersive.reveal} />
+          <PhotoReaderToolbar
+            actions={actions}
+            isSettingsOpen={immersive.isSettingsOpen}
+            onPointerMove={immersive.reveal}
+            onSettingsOpenChange={immersive.setIsSettingsOpen}
+            state={state}
+            variant="floating"
+          />
+          <div className="photo-immersive-filmstrip" onPointerMove={immersive.reveal}>
             <PhotoViewerFilmstrip
-              currentIndex={currentIndex}
-              currentPhotoName={currentPhoto?.name ?? album.title}
+              currentIndex={state.index}
+              currentPhotoName={state.photo?.name ?? state.album.title}
               getImageUrl={getImageUrl}
-              imageCount={album.imageCount}
+              imageCount={state.album.imageCount}
+              onSelectImage={actions.selectImage}
               thumbnails={thumbnails}
-              onSelectImage={onSelectImage}
             />
           </div>
         </>
-      ) : !isContinuousReading ? (
+      ) : state.mode === "continuous" ? null : (
         <PhotoViewerFilmstrip
-          currentIndex={currentIndex}
-          currentPhotoName={currentPhoto?.name ?? album.title}
+          currentIndex={state.index}
+          currentPhotoName={state.photo?.name ?? state.album.title}
           getImageUrl={getImageUrl}
-          imageCount={album.imageCount}
+          imageCount={state.album.imageCount}
+          onSelectImage={actions.selectImage}
           thumbnails={thumbnails}
-          onSelectImage={onSelectImage}
         />
-      ) : null}
+      )}
     </section>
   );
 }

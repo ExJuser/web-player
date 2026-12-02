@@ -1,0 +1,301 @@
+import { useMemo } from "react";
+
+import { formatPhotoReaderProgress, resolvePhotoReaderBackground, resolvePhotoReaderZoom } from "./photoReaderState";
+import type {
+  PhotoAlbum,
+  PhotoAlbumImage,
+  PhotoAlbumReadingMode,
+  PhotoContinuousPageGap,
+  PhotoReaderBackground,
+  PhotoSingleFitMode,
+} from "./playerTypes";
+
+/**
+ * 阅读器的「状态一坨、动作一坨」。
+ *
+ * 以前 `PhotoViewerSection` 收 41 个 prop、`PhotoViewerHeader` 再收 28 个，
+ * 加一个动作要改四处。现在 Section 只收 controller，动作与状态的形状写在下面。
+ *
+ * 这里**不做副作用**：保存偏好、写进度、删图确认都还在 App 里，
+ * controller 只负责把当前值摊平、把回调包成动作名。
+ */
+export type PhotoReaderState = {
+  album: PhotoAlbum;
+  index: number;
+  photo: PhotoAlbumImage | null;
+  photoUrl: string;
+  photoLoadFailed: boolean;
+  failedImageIds: ReadonlySet<string>;
+  isCoverCurrent: boolean;
+  isCompleted: boolean;
+  isFavorite: boolean;
+  statusMessage?: string;
+  statusTone?: "info" | "warning" | "error";
+  mode: PhotoAlbumReadingMode;
+  isImmersive: boolean;
+  background: PhotoReaderBackground;
+  pageGap: PhotoContinuousPageGap;
+  fitMode: PhotoSingleFitMode;
+  zoom: number;
+  hasNextAlbum: boolean;
+  hasPreviousAlbum: boolean;
+  progressLabel: string;
+  canGoPrevious: boolean;
+  canGoNext: boolean;
+};
+
+export type PhotoReaderActions = {
+  back: () => void;
+  moveImage: (delta: number) => void;
+  moveAlbum: (delta: number) => void;
+  deleteAlbum: () => void;
+  deletePhoto: () => void;
+  editTags: () => void;
+  enterImmersive: () => void;
+  exitImmersive: () => void;
+  toggleFavorite: () => void;
+  markCompleted: () => void;
+  resetProgress: () => void;
+  setReadingMode: (mode: PhotoAlbumReadingMode) => void;
+  setBackground: (background: PhotoReaderBackground) => void;
+  setPageGap: (pageGap: PhotoContinuousPageGap) => void;
+  setFitMode: (fitMode: PhotoSingleFitMode) => void;
+  setZoom: (zoom: number) => void;
+  resetDisplaySettings: () => void;
+  selectImage: (image: PhotoAlbumImage) => void;
+  retryLoad: () => void;
+  setCover: () => void;
+  reportScrollDirection: (direction: -1 | 0 | 1) => void;
+};
+
+export type PhotoReaderController = { state: PhotoReaderState; actions: PhotoReaderActions };
+
+export type PhotoReaderControllerInput = {
+  album: PhotoAlbum | null;
+  index: number;
+  photo: PhotoAlbumImage | null;
+  photoUrl: string;
+  photoLoadFailed: boolean;
+  failedImageIds: ReadonlySet<string>;
+  isCoverCurrent: boolean;
+  isCompleted: boolean;
+  isFavorite: boolean;
+  statusMessage?: string;
+  statusTone?: "info" | "warning" | "error";
+  readingMode: PhotoAlbumReadingMode;
+  isImmersive: boolean;
+  singleReaderBackground: PhotoReaderBackground;
+  continuousReaderBackground: PhotoReaderBackground;
+  pageGap: PhotoContinuousPageGap;
+  singleFitMode: PhotoSingleFitMode;
+  singleZoom: number;
+  continuousZoom: number;
+  hasNextAlbum: boolean;
+  hasPreviousAlbum: boolean;
+  onBack: () => void;
+  onDeleteAlbum: (album: PhotoAlbum) => void;
+  onDeleteCurrentPhoto: () => void;
+  onEditTags: (album: PhotoAlbum) => void;
+  onImmersiveChange: (isImmersive: boolean) => void;
+  onMarkCompleted: () => void;
+  onMoveAlbum: (delta: number) => void;
+  onMove: (delta: number) => void;
+  onRetryLoad: () => void;
+  onReadingModeChange: (isContinuous: boolean) => void;
+  onPageGapChange: (pageGap: PhotoContinuousPageGap) => void;
+  onReaderBackgroundChange: (background: PhotoReaderBackground) => void;
+  onZoomChange: (zoom: number) => void;
+  onResetDisplaySettings: () => void;
+  onSingleFitModeChange: (fitMode: PhotoSingleFitMode) => void;
+  onResetProgress: () => void;
+  onSelectImage: (image: PhotoAlbumImage) => void;
+  onScrollDirectionChange: (direction: -1 | 0 | 1) => void;
+  onSetCover: (album: PhotoAlbum, image: PhotoAlbumImage) => void;
+  onToggleFavorite: (album: PhotoAlbum) => void;
+};
+
+const noop = () => undefined;
+
+/** 没有选中图集时给一组安全默认值，调用方直接 `if (!controller)` 就行。 */
+function createIdleController(): PhotoReaderController | null {
+  return null;
+}
+
+export function usePhotoReaderController(input: PhotoReaderControllerInput): PhotoReaderController | null {
+  const {
+    album,
+    index,
+    photo,
+    photoUrl,
+    photoLoadFailed,
+    failedImageIds,
+    isCoverCurrent,
+    isCompleted,
+    isFavorite,
+    statusMessage,
+    statusTone,
+    readingMode,
+    isImmersive,
+    singleReaderBackground,
+    continuousReaderBackground,
+    pageGap,
+    singleFitMode,
+    singleZoom,
+    continuousZoom,
+    hasNextAlbum,
+    hasPreviousAlbum,
+    onBack,
+    onDeleteAlbum,
+    onDeleteCurrentPhoto,
+    onEditTags,
+    onImmersiveChange,
+    onMarkCompleted,
+    onMoveAlbum,
+    onMove,
+    onRetryLoad,
+    onReadingModeChange,
+    onPageGapChange,
+    onReaderBackgroundChange,
+    onZoomChange,
+    onResetDisplaySettings,
+    onSingleFitModeChange,
+    onResetProgress,
+    onSelectImage,
+    onScrollDirectionChange,
+    onSetCover,
+    onToggleFavorite,
+  } = input;
+
+  const state = useMemo<PhotoReaderState | null>(() => {
+    if (!album) return null;
+    const imageCount = album.images.length;
+    return {
+      album,
+      index,
+      photo,
+      photoUrl,
+      photoLoadFailed,
+      failedImageIds,
+      isCoverCurrent,
+      isCompleted,
+      isFavorite,
+      statusMessage,
+      statusTone,
+      mode: readingMode,
+      isImmersive,
+      background: resolvePhotoReaderBackground({ readingMode, singleReaderBackground, continuousReaderBackground }),
+      pageGap,
+      fitMode: singleFitMode,
+      zoom: resolvePhotoReaderZoom({ readingMode, singleZoom, continuousZoom }),
+      hasNextAlbum,
+      hasPreviousAlbum,
+      progressLabel: formatPhotoReaderProgress(index, imageCount),
+      canGoPrevious: index > 0,
+      canGoNext: index < imageCount - 1,
+    };
+  }, [
+    album,
+    continuousReaderBackground,
+    continuousZoom,
+    failedImageIds,
+    hasNextAlbum,
+    hasPreviousAlbum,
+    index,
+    isCompleted,
+    isCoverCurrent,
+    isFavorite,
+    isImmersive,
+    pageGap,
+    photo,
+    photoLoadFailed,
+    photoUrl,
+    readingMode,
+    singleFitMode,
+    singleReaderBackground,
+    singleZoom,
+    statusMessage,
+    statusTone,
+  ]);
+
+  const actions = useMemo<PhotoReaderActions>(() => {
+    if (!album) {
+      return {
+        back: noop,
+        moveImage: noop,
+        moveAlbum: noop,
+        deleteAlbum: noop,
+        deletePhoto: noop,
+        editTags: noop,
+        enterImmersive: noop,
+        exitImmersive: noop,
+        toggleFavorite: noop,
+        markCompleted: noop,
+        resetProgress: noop,
+        setReadingMode: noop,
+        setBackground: noop,
+        setPageGap: noop,
+        setFitMode: noop,
+        setZoom: noop,
+        resetDisplaySettings: noop,
+        selectImage: noop,
+        retryLoad: noop,
+        setCover: noop,
+        reportScrollDirection: noop,
+      };
+    }
+
+    return {
+      back: () => onBack(),
+      moveImage: (delta) => onMove(delta),
+      moveAlbum: (delta) => onMoveAlbum(delta),
+      deleteAlbum: () => onDeleteAlbum(album),
+      deletePhoto: () => onDeleteCurrentPhoto(),
+      editTags: () => onEditTags(album),
+      enterImmersive: () => onImmersiveChange(true),
+      exitImmersive: () => onImmersiveChange(false),
+      toggleFavorite: () => onToggleFavorite(album),
+      markCompleted: () => onMarkCompleted(),
+      resetProgress: () => onResetProgress(),
+      setReadingMode: (mode) => onReadingModeChange(mode === "continuous"),
+      setBackground: (background) => onReaderBackgroundChange(background),
+      setPageGap: (gap) => onPageGapChange(gap),
+      setFitMode: (fitMode) => onSingleFitModeChange(fitMode),
+      setZoom: (zoom) => onZoomChange(zoom),
+      resetDisplaySettings: () => onResetDisplaySettings(),
+      selectImage: (image) => onSelectImage(image),
+      retryLoad: () => onRetryLoad(),
+      setCover: () => {
+        if (photo) onSetCover(album, photo);
+      },
+      reportScrollDirection: (direction) => onScrollDirectionChange(direction),
+    };
+  }, [
+    album,
+    onBack,
+    onDeleteAlbum,
+    onDeleteCurrentPhoto,
+    onEditTags,
+    onImmersiveChange,
+    onMarkCompleted,
+    onMove,
+    onMoveAlbum,
+    onPageGapChange,
+    onReaderBackgroundChange,
+    onReadingModeChange,
+    onResetDisplaySettings,
+    onResetProgress,
+    onRetryLoad,
+    onScrollDirectionChange,
+    onSelectImage,
+    onSetCover,
+    onSingleFitModeChange,
+    onToggleFavorite,
+    onZoomChange,
+    photo,
+  ]);
+
+  return useMemo(() => {
+    if (!state) return createIdleController();
+    return { state, actions };
+  }, [actions, state]);
+}
