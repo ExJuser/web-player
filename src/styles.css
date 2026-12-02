@@ -3679,12 +3679,14 @@ button {
 
 .photo-shelf-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--shelf-card-min, 156px), 1fr));
+  /* 列数由偏好决定，PhotoShelfSection 量过宽度后把实际列数写进 --shelf-columns；
+     量之前先用 8 列占位。--shelf-card-min 是「再窄就没法读标题」的下限。 */
+  grid-template-columns: repeat(var(--shelf-columns, 8), minmax(0, 1fr));
   align-content: start;
   flex: 1 0 auto;
   gap: 20px 16px;
   min-height: 0;
-  --shelf-card-min: 156px;
+  --shelf-card-min: 116px;
 }
 
 .photo-shelf-grid > .photo-album-card {

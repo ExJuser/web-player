@@ -201,7 +201,7 @@ import {
   parsePhotoAlbumQueryTokens,
   photoAlbumSortDirectionOptions,
   photoAlbumSortOptions,
-  photoShelfBatchRowOptions,
+  photoShelfColumnOptions,
   replaceCachedPhotoAlbumScanAlbum,
   saveCachedPhotoAlbumScan,
 } from "./photoAlbumStorage";
@@ -312,6 +312,7 @@ import {
   type ScannedServerVideo,
 } from "./mediaRootScanCache";
 import {
+  photoAlbumPageRowCount,
   photoThumbnailWindowSize,
   shouldStartLegacyThumbnailMigration,
 } from "./appConfig";
@@ -805,9 +806,9 @@ export default function App() {
   const photoAlbumAppliedSearchQuery = photosRoute.query;
   const photoAlbumTagFilter = photosRoute.tagKey;
   const [photoAlbumGridColumnCount, setPhotoAlbumGridColumnCount] = useState(4);
-  const [photoAlbumShelfBatchRows, setPhotoAlbumShelfBatchRows] = useState<number>(defaultPhotoAlbumPreferences.shelfBatchRows);
-  // 每批几本 = 当前列数 × 用户设的行数（书架管理里可调）。
-  const photoAlbumPageSize = photoAlbumGridColumnCount * photoAlbumShelfBatchRows;
+  // 每屏几列是本机偏好（书架管理里可调），每批固定三行；两数相乘就是一批几本。
+  const [photoAlbumShelfColumns, setPhotoAlbumShelfColumns] = useState<number>(defaultPhotoAlbumPreferences.shelfColumns);
+  const photoAlbumPageSize = photoAlbumGridColumnCount * photoAlbumPageRowCount;
   const previousPhotoAlbumPageSizeRef = useRef(photoAlbumPageSize);
   const [photoAlbumSearchQuery, setPhotoAlbumSearchQuery] = useState("");
   const [photoAlbumMessage, setPhotoAlbumMessage] = useState("选择一个文件夹后，书架会把它扫成系列与话。");
@@ -895,7 +896,7 @@ export default function App() {
     photoSingleReaderBackground,
     photoAlbumSortDirection,
     photoAlbumSortMode,
-    photoAlbumShelfBatchRows,
+    photoAlbumShelfColumns,
     photoAlbumTags,
     setFavoritePhotoAlbumIds,
     setPhotoAlbumCoverPreferences,
@@ -907,7 +908,7 @@ export default function App() {
     setPhotoContinuousZoom,
     setPhotoContinuousReaderBackground,
     setPhotoSingleReaderBackground,
-    setPhotoAlbumShelfBatchRows,
+    setPhotoAlbumShelfColumns,
     setPhotoAlbumTags,
   });
   useEffect(() => {
@@ -7720,12 +7721,12 @@ export default function App() {
     if (!photoShelfHasMore) return;
     navigatePhotosRoute({ page: photoAlbumPage + 1 });
   }, [navigatePhotosRoute, photoAlbumPage, photoShelfHasMore]);
-  // 每批行数是本机偏好（不进地址）：换台机器、换块屏，密度按自己的习惯来。
-  const updatePhotoShelfBatchRows = useCallback((value: string) => {
-    const rows = Math.min(6, Math.max(2, Number.parseInt(value, 10) || defaultPhotoAlbumPreferences.shelfBatchRows));
-    const nextPreferences = { ...photoAlbumPreferencesRef.current, shelfBatchRows: rows };
+  // 每屏列数是本机偏好（不进地址）：换台机器、换块屏，密度按自己的习惯来。
+  const updatePhotoShelfColumns = useCallback((value: string) => {
+    const columns = Math.min(10, Math.max(4, Number.parseInt(value, 10) || defaultPhotoAlbumPreferences.shelfColumns));
+    const nextPreferences = { ...photoAlbumPreferencesRef.current, shelfColumns: columns };
     photoAlbumPreferencesRef.current = nextPreferences;
-    setPhotoAlbumShelfBatchRows(rows);
+    setPhotoAlbumShelfColumns(columns);
     void saveCurrentPhotoAlbumStore({ preferences: nextPreferences }).catch(() => {
       setPhotoAlbumMessage("书架密度保存失败。");
     });
@@ -8723,10 +8724,11 @@ export default function App() {
                 onRemoveRoot: setPhotoMediaRootRemoveCandidate,
                 onReauthorizeRoot: (root: PhotoAlbumLibraryRoot) => { void reauthorizePhotoLibraryRoot(root); },
                 onRandomAlbum: () => { void openRandomPhotoAlbum(); },
-                batchRows: photoAlbumShelfBatchRows,
-                batchRowOptions: photoShelfBatchRowOptions,
-                columns: photoAlbumGridColumnCount,
-                onBatchRowsChange: updatePhotoShelfBatchRows,
+                columnOptions: photoShelfColumnOptions,
+                columns: photoAlbumShelfColumns,
+                renderedColumns: photoAlbumGridColumnCount,
+                batchRows: photoAlbumPageRowCount,
+                onColumnsChange: updatePhotoShelfColumns,
               }}
               emptyKind={photoShelfEmptyKind}
               emptyQuery={photoAlbumAppliedSearchQuery}
@@ -8760,6 +8762,7 @@ export default function App() {
               rootId={photoAlbumRootId}
               rootOptions={photoShelfRootOptions}
               series={photoShelfSeriesSummary}
+              shelfColumns={photoAlbumShelfColumns}
               sortDirection={photoAlbumSortDirection}
               sortDirectionOptions={photoShelfSortDirectionOptions}
               sortMode={photoAlbumSortMode}

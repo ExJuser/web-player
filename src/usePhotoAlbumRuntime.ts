@@ -31,7 +31,7 @@ type UsePhotoAlbumRuntimeOptions = {
   photoSingleReaderBackground: PhotoReaderBackground;
   photoAlbumSortDirection: PhotoAlbumSortDirection;
   photoAlbumSortMode: PhotoAlbumSortMode;
-  photoAlbumShelfBatchRows: number;
+  photoAlbumShelfColumns: number;
   photoAlbumTags: Record<string, string[]>;
   setFavoritePhotoAlbumIds: Dispatch<SetStateAction<Set<string>>>;
   setPhotoAlbumCoverPreferences: Dispatch<SetStateAction<Record<string, string>>>;
@@ -43,7 +43,7 @@ type UsePhotoAlbumRuntimeOptions = {
   setPhotoContinuousZoom: Dispatch<SetStateAction<number>>;
   setPhotoContinuousReaderBackground: Dispatch<SetStateAction<PhotoReaderBackground>>;
   setPhotoSingleReaderBackground: Dispatch<SetStateAction<PhotoReaderBackground>>;
-  setPhotoAlbumShelfBatchRows: Dispatch<SetStateAction<number>>;
+  setPhotoAlbumShelfColumns: Dispatch<SetStateAction<number>>;
   setPhotoAlbumTags: Dispatch<SetStateAction<Record<string, string[]>>>;
 };
 
@@ -62,7 +62,7 @@ export function usePhotoAlbumRuntime({
   photoSingleReaderBackground,
   photoAlbumSortDirection,
   photoAlbumSortMode,
-  photoAlbumShelfBatchRows,
+  photoAlbumShelfColumns,
   photoAlbumTags,
   setFavoritePhotoAlbumIds,
   setPhotoAlbumCoverPreferences,
@@ -74,7 +74,7 @@ export function usePhotoAlbumRuntime({
   setPhotoContinuousZoom,
   setPhotoContinuousReaderBackground,
   setPhotoSingleReaderBackground,
-  setPhotoAlbumShelfBatchRows,
+  setPhotoAlbumShelfColumns,
   setPhotoAlbumTags,
 }: UsePhotoAlbumRuntimeOptions) {
   const photoAlbumsRef = useRef<PhotoAlbum[]>([]);
@@ -101,7 +101,7 @@ export function usePhotoAlbumRuntime({
     singleFitMode: photoSingleFitMode,
     continuousZoom: photoContinuousZoom,
     favoritesOnly: photoAlbumFilter === "favorites",
-    shelfBatchRows: photoAlbumShelfBatchRows,
+    shelfColumns: photoAlbumShelfColumns,
     recentTags: photoAlbumPreferencesRef.current.recentTags,
     tagMergeDecisions: photoAlbumPreferencesRef.current.tagMergeDecisions,
   };
@@ -144,7 +144,7 @@ export function usePhotoAlbumRuntime({
     setPhotoSingleZoom(store.preferences.singleZoom);
     setPhotoSingleFitMode(store.preferences.singleFitMode);
     setPhotoContinuousZoom(store.preferences.continuousZoom);
-    setPhotoAlbumShelfBatchRows(store.preferences.shelfBatchRows);
+    setPhotoAlbumShelfColumns(store.preferences.shelfColumns);
     // 筛选 / 排序 / 方向现在住在书架 URL 里：这里只把偏好写进 ref，
     // 由 App 在「地址还是默认值」时铺一次，避免把用户手写的地址覆盖掉。
   }, [
@@ -158,7 +158,7 @@ export function usePhotoAlbumRuntime({
     setPhotoContinuousZoom,
     setPhotoContinuousReaderBackground,
     setPhotoSingleReaderBackground,
-    setPhotoAlbumShelfBatchRows,
+    setPhotoAlbumShelfColumns,
     setPhotoAlbumTags,
   ]);
 

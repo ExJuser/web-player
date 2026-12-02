@@ -477,8 +477,8 @@ export type PhotoAlbumPreferences = {
   singleZoom: number;
   continuousZoom: number;
   favoritesOnly: boolean;
-  /** 书架每批铺几行（配合自动加载，2–6 行）。 */
-  shelfBatchRows: number;
+  /** 书架一屏铺几列（4–10 列；窄屏按可用宽度自动压小，不会硬塞）。 */
+  shelfColumns: number;
   recentTags: RecentVideoTag[];
   tagMergeDecisions: TagMergeDecisionStore;
 };

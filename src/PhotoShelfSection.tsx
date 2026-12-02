@@ -64,6 +64,8 @@ type PhotoShelfSectionProps = {
   loadedCount: number;
   total: number;
   onLoadMore: () => void;
+  /** 每屏几列（本机偏好）；窄屏按可用宽度压小，不会硬塞。 */
+  shelfColumns: number;
   onGridColumnCountChange: (columnCount: number) => void;
 
   emptyKind: PhotoShelfEmptyKind | null;
@@ -120,6 +122,7 @@ export function PhotoShelfSection({
   loadedCount,
   total,
   onLoadMore,
+  shelfColumns,
   onGridColumnCountChange,
   emptyKind,
   emptyQuery,
@@ -138,7 +141,7 @@ export function PhotoShelfSection({
   const [openMenu, setOpenMenu] = useState<OpenBookMenu | null>(null);
   const openMenuRef = useRef<OpenBookMenu | null>(null);
 
-  // 列数只用来算每页放几本；栅格本身交给 CSS 的 auto-fill，不再往样式里写卡宽。
+  // 每屏列数由偏好定，但窄屏按可用宽度让步：一张卡窄过 --shelf-card-min 就没法读标题了。
   // 滚动条出现/消失会让 grid 宽度抖动几像素，所以只有列数真的变了才回调，
   // 否则 App 会被迫重算分页、整片网格跟着重渲染。
   useEffect(() => {
@@ -150,23 +153,25 @@ export function PhotoShelfSection({
     const measure = () => {
       const style = window.getComputedStyle(grid);
       const gap = Number.parseFloat(style.columnGap) || 0;
-      const cardMin = Number.parseFloat(style.getPropertyValue("--shelf-card-min")) || 156;
+      const cardMin = Number.parseFloat(style.getPropertyValue("--shelf-card-min")) || 116;
       const width = grid.getBoundingClientRect().width;
       if (width <= 0) {
         return;
       }
-      const columnCount = Math.max(2, Math.floor((width + gap) / (cardMin + gap)));
+      const fitsByWidth = Math.max(2, Math.floor((width + gap) / (cardMin + gap)));
+      const columnCount = Math.max(2, Math.min(shelfColumns, fitsByWidth));
       if (columnCount === lastColumnCount) {
         return;
       }
       lastColumnCount = columnCount;
+      grid.style.setProperty("--shelf-columns", String(columnCount));
       onGridColumnCountChange(columnCount);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
     return () => observer.disconnect();
-  }, [books.length, onGridColumnCountChange]);
+  }, [books.length, onGridColumnCountChange, shelfColumns]);
 
   // 滚到底自动铺下一批：哨兵进入视口就加一批，按钮留着给键盘和「自动没触发」兜底。
   // 同一批（loadedCount 没变）只触发一次，避免观察回调连续触发把页码一次推好几批。

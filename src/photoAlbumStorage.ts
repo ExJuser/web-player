@@ -21,13 +21,14 @@ export const photoAlbumSortDirectionOptions: Array<{ value: PhotoAlbumSortDirect
   { value: "desc", label: "倒序" },
 ];
 
-/** 书架每批铺几行；行数 × 当前列数 = 一批几本。 */
-export const photoShelfBatchRowOptions: Array<{ value: string; label: string }> = [
-  { value: "2", label: "2 行" },
-  { value: "3", label: "3 行" },
-  { value: "4", label: "4 行" },
-  { value: "5", label: "5 行" },
-  { value: "6", label: "6 行" },
+/** 书架一屏铺几列；列数 × 每批行数 = 一批几本。 */
+export const photoShelfColumnOptions: Array<{ value: string; label: string }> = [
+  { value: "4", label: "4 列" },
+  { value: "5", label: "5 列" },
+  { value: "6", label: "6 列" },
+  { value: "7", label: "7 列" },
+  { value: "8", label: "8 列" },
+  { value: "10", label: "10 列" },
 ];
 
 export const defaultPhotoAlbumPreferences: PhotoAlbumPreferences = {
@@ -41,7 +42,7 @@ export const defaultPhotoAlbumPreferences: PhotoAlbumPreferences = {
   singleZoom: 1,
   continuousZoom: 1,
   favoritesOnly: false,
-  shelfBatchRows: 2,
+  shelfColumns: 6,
   recentTags: [],
   tagMergeDecisions: {},
 };
@@ -298,12 +299,13 @@ export function parsePhotoAlbumPreferences(source: unknown): PhotoAlbumPreferenc
       typeof preferences.favoritesOnly === "boolean"
         ? preferences.favoritesOnly
         : defaultPhotoAlbumPreferences.favoritesOnly,
-    // 每批行数越界（手改过本地库、老数据没有这个字段）都收敛回 2–6，别让网格一次铺满整库。
-    shelfBatchRows: Math.round(readClampedPreference(
-      preferences.shelfBatchRows,
-      2,
-      6,
-      defaultPhotoAlbumPreferences.shelfBatchRows,
+    // 每屏列数越界（手改过本地库、老数据只有 shelfBatchRows）都收敛回 4–10，
+    // 别让一张卡窄到看不清标题。
+    shelfColumns: Math.round(readClampedPreference(
+      preferences.shelfColumns,
+      4,
+      10,
+      defaultPhotoAlbumPreferences.shelfColumns,
     )),
     recentTags: parseRecentPhotoAlbumTags(preferences.recentTags),
     tagMergeDecisions: preferences.tagMergeDecisions && typeof preferences.tagMergeDecisions === "object" && !Array.isArray(preferences.tagMergeDecisions)

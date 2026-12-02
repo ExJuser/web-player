@@ -39,11 +39,14 @@ export type PhotoShelfManageDrawerProps = {
   onRemoveRoot: (root: PhotoAlbumLibraryRoot) => void;
   onReauthorizeRoot: (root: PhotoAlbumLibraryRoot) => void;
   onRandomAlbum: () => void;
-  /** 每批铺几行（书架密度），用户可在抽屉里改。 */
-  batchRows: number;
-  batchRowOptions: Array<{ value: string; label: string }>;
+  /** 书架每屏几列（本机偏好），用户可在抽屉里改；窄屏会被可用宽度压小。 */
   columns: number;
-  onBatchRowsChange: (value: string) => void;
+  columnOptions: Array<{ value: string; label: string }>;
+  /** 当前实际铺出来的列数（可能小于偏好值）。 */
+  renderedColumns: number;
+  /** 每批固定几行，只用来算「一批几本」。 */
+  batchRows: number;
+  onColumnsChange: (value: string) => void;
 };
 
 const numberFormatter = new Intl.NumberFormat("zh-CN");
@@ -66,10 +69,11 @@ export function PhotoShelfManageDrawer({
   onRemoveRoot,
   onReauthorizeRoot,
   onRandomAlbum,
-  batchRows,
-  batchRowOptions,
   columns,
-  onBatchRowsChange,
+  columnOptions,
+  renderedColumns,
+  batchRows,
+  onColumnsChange,
 }: PhotoShelfManageDrawerProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
@@ -184,16 +188,16 @@ export function PhotoShelfManageDrawer({
 
           <section className="photo-manage-section" aria-labelledby="photo-manage-density">
             <h3 id="photo-manage-density">书架密度</h3>
-            <div className="photo-manage-density" role="group" aria-label="每批铺几行">
-              {batchRowOptions.map((option) => {
-                const isActive = option.value === String(batchRows);
+            <div className="photo-manage-density" role="group" aria-label="每屏铺几列">
+              {columnOptions.map((option) => {
+                const isActive = option.value === String(columns);
                 return (
                   <button
                     key={option.value}
                     aria-pressed={isActive}
                     className={isActive ? "photo-shelf-chip is-active" : "photo-shelf-chip"}
                     type="button"
-                    onClick={() => onBatchRowsChange(option.value)}
+                    onClick={() => onColumnsChange(option.value)}
                   >
                     {option.label}
                   </button>
@@ -201,7 +205,8 @@ export function PhotoShelfManageDrawer({
               })}
             </div>
             <p className="photo-manage-note">
-              当前 {columns} 列 × {batchRows} 行 = 每批 {columns * batchRows} 本；滚到底自动铺下一批。
+              当前 {renderedColumns} 列 × {batchRows} 行 = 每批 {renderedColumns * batchRows} 本；滚到底自动铺下一批。
+              {renderedColumns < columns ? `窗口不够宽，暂时按 ${renderedColumns} 列铺。` : ""}
             </p>
           </section>
 
