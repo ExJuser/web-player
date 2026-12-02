@@ -219,6 +219,7 @@ export function PhotoShelfSection({
         statusCounts={statusCounts}
         tagKey={tagKey}
         tagOptions={tagOptions}
+        showFacets={!series}
       />
 
       {books.length ? (

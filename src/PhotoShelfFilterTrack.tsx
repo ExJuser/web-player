@@ -36,6 +36,8 @@ type PhotoShelfFilterTrackProps = {
   onQueryClear: () => void;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
+  // 系列层只留排序与搜索：状态 / 来源 / 标签分面在书架层才有意义。
+  showFacets?: boolean;
 };
 
 export function PhotoShelfFilterTrack({
@@ -61,76 +63,81 @@ export function PhotoShelfFilterTrack({
   onQueryClear,
   hasActiveFilters,
   onResetFilters,
+  showFacets = true,
 }: PhotoShelfFilterTrackProps) {
   return (
     <div className="photo-shelf-filter-wrap">
       <div className="photo-shelf-filter-track">
-        <div className="photo-shelf-chips" role="group" aria-label="按阅读状态筛选">
-          {photoShelfStatusOptions.map((option) => (
-            <button
-              key={option.value}
-              className={`photo-shelf-chip${status === option.value ? " is-active" : ""}`}
-              type="button"
-              aria-pressed={status === option.value}
-              onClick={() => onStatusChange(option.value)}
-            >
-              {option.label}
-              <span className="photo-shelf-chip-count">{statusCounts[option.value] ?? 0}</span>
-            </button>
-          ))}
-        </div>
+        {showFacets ? (
+          <>
+            <div className="photo-shelf-chips" role="group" aria-label="按阅读状态筛选">
+              {photoShelfStatusOptions.map((option) => (
+                <button
+                  key={option.value}
+                  className={`photo-shelf-chip${status === option.value ? " is-active" : ""}`}
+                  type="button"
+                  aria-pressed={status === option.value}
+                  onClick={() => onStatusChange(option.value)}
+                >
+                  {option.label}
+                  <span className="photo-shelf-chip-count">{statusCounts[option.value] ?? 0}</span>
+                </button>
+              ))}
+            </div>
 
-        <span className="photo-filter-divider" aria-hidden="true" />
+            <span className="photo-filter-divider" aria-hidden="true" />
 
-        <div className="photo-shelf-facets">
-          <div className={`photo-shelf-facet${rootId ? " is-set" : ""}`}>
-            <ControlSelect
-              ariaLabel="按来源媒体库筛选"
-              className="photo-shelf-chip-select"
-              hideLabel
-              label="来源"
-              placement="down"
-              value={rootId ?? ""}
-              options={rootOptions}
-              onChange={(value) => onRootChange(value || null)}
-            />
-            {rootId ? (
-              <button
-                className="photo-shelf-chip-clear"
-                type="button"
-                aria-label="清除来源筛选"
-                onClick={() => onRootChange(null)}
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
+            <div className="photo-shelf-facets">
+              <div className={`photo-shelf-facet${rootId ? " is-set" : ""}`}>
+                <ControlSelect
+                  ariaLabel="按来源媒体库筛选"
+                  className="photo-shelf-chip-select"
+                  hideLabel
+                  label="来源"
+                  placement="down"
+                  value={rootId ?? ""}
+                  options={rootOptions}
+                  onChange={(value) => onRootChange(value || null)}
+                />
+                {rootId ? (
+                  <button
+                    className="photo-shelf-chip-clear"
+                    type="button"
+                    aria-label="清除来源筛选"
+                    onClick={() => onRootChange(null)}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
 
-          <div className={`photo-shelf-facet${tagKey ? " is-set" : ""}`}>
-            <ControlSelect
-              ariaLabel="按标签筛选"
-              className="photo-shelf-chip-select"
-              hideLabel
-              label="标签"
-              placement="down"
-              value={tagKey ?? ""}
-              options={tagOptions}
-              onChange={(value) => onTagChange(value || null)}
-            />
-            {tagKey ? (
-              <button
-                className="photo-shelf-chip-clear"
-                type="button"
-                aria-label="清除标签筛选"
-                onClick={() => onTagChange(null)}
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
-        </div>
+              <div className={`photo-shelf-facet${tagKey ? " is-set" : ""}`}>
+                <ControlSelect
+                  ariaLabel="按标签筛选"
+                  className="photo-shelf-chip-select"
+                  hideLabel
+                  label="标签"
+                  placement="down"
+                  value={tagKey ?? ""}
+                  options={tagOptions}
+                  onChange={(value) => onTagChange(value || null)}
+                />
+                {tagKey ? (
+                  <button
+                    className="photo-shelf-chip-clear"
+                    type="button"
+                    aria-label="清除标签筛选"
+                    onClick={() => onTagChange(null)}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+            </div>
 
-        <span className="photo-filter-divider" aria-hidden="true" />
+            <span className="photo-filter-divider" aria-hidden="true" />
+          </>
+        ) : null}
 
         <div className="photo-shelf-facets">
           <ControlSelect

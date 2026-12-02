@@ -199,6 +199,8 @@ import {
   loadCachedPhotoAlbumImages,
   loadCachedPhotoAlbumScan,
   loadPhotoAlbumStore,
+  matchesPhotoAlbumQuery,
+  parsePhotoAlbumQueryTokens,
   photoAlbumSortDirectionOptions,
   photoAlbumSortOptions,
   replaceCachedPhotoAlbumScanAlbum,
@@ -3083,11 +3085,26 @@ export default function App() {
     () => (photoSeriesId ? allPhotoShelfGroups.find((item) => item.type === "series" && item.id === photoSeriesId) ?? null : null),
     [photoSeriesId, allPhotoShelfGroups],
   );
+  // 系列层的章节也跟着搜索词走：筛选轨在系列层只留排序与搜索，留一个按不动的控件比没有更糟。
+  const photoSeriesChapterItems = useMemo<PhotoShelfItem[]>(() => {
+    if (!activePhotoSeries || activePhotoSeries.type !== "series") {
+      return [];
+    }
+    const queryTokens = parsePhotoAlbumQueryTokens(photoAlbumAppliedSearchQuery);
+    return activePhotoSeries.chapters
+      .filter((album) => matchesPhotoAlbumQuery(album, { queryTokens, albumTags: photoAlbumTags }))
+      .map((album) => (
+        {
+          type: "album" as const,
+          id: album.id,
+          album,
+          readState: describePhotoReadState(photoAlbumProgress[album.id], album.imageCount),
+        }
+      ));
+  }, [activePhotoSeries, photoAlbumAppliedSearchQuery, photoAlbumProgress, photoAlbumTags]);
   const photoShelfItems = useMemo<PhotoShelfItem[]>(
-    () => (activePhotoSeries && activePhotoSeries.type === "series"
-      ? activePhotoSeries.chapters.map((album) => ({ type: "album" as const, id: album.id, album, readState: describePhotoReadState(photoAlbumProgress[album.id], album.imageCount) }))
-      : photoShelfView.items),
-    [activePhotoSeries, photoAlbumProgress, photoShelfView],
+    () => (activePhotoSeries && activePhotoSeries.type === "series" ? photoSeriesChapterItems : photoShelfView.items),
+    [activePhotoSeries, photoSeriesChapterItems, photoShelfView],
   );
   const { pageCount: photoAlbumPageCount, start: photoAlbumPageStart, end: photoAlbumPageEnd } = getPhotoAlbumPageBounds(photoShelfItems.length, photoAlbumPage, photoAlbumPageSize);
   const pagedPhotoShelfItems = useMemo(
