@@ -1,0 +1,2290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书架改版设计稿 · web-player</title>
+<style>
+/* ============================================================================
+   设计稿：书架（原「看图」）
+   颜色全部取自 src/styles/foundations/tokens.css 与 src/styles.css 的真实取值。
+   本文件自包含：不加载外部字体、不加载外部图片，直接双击即可打开。
+   工具条上的按钮只切换展示状态，不连接任何后端。
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- 设计稿外壳 */
+:root {
+  --pv-bg: #0a0c0f;
+  --pv-bar: #12161b;
+  --pv-line: #232a33;
+  --pv-text: #e8eef5;
+  --pv-dim: #8b98a6;
+  --pv-on: #2bb8d6;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; padding: 0; }
+
+body {
+  background: var(--pv-bg);
+  color: var(--pv-text);
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.pv-bar {
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--pv-line);
+  background: rgba(18, 22, 27, .94);
+  backdrop-filter: blur(12px);
+}
+
+.pv-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-right: 6px;
+}
+
+.pv-brand b {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.pv-brand span {
+  font-family: var(--font-data, monospace);
+  font-size: 10.5px;
+  color: var(--pv-dim);
+  letter-spacing: .12em;
+}
+
+.pv-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--pv-line);
+  border-radius: 7px;
+  background: #0e1217;
+}
+
+.pv-group > label {
+  padding: 0 8px 0 6px;
+  font-size: 11px;
+  color: var(--pv-dim);
+  letter-spacing: .04em;
+}
+
+.pv-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #a9b3bd;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 6px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pv-btn:hover { background: #1a2027; color: #e8eef5; }
+
+.pv-btn.is-on {
+  background: rgba(43, 184, 214, .16);
+  color: #63d8ee;
+  box-shadow: inset 0 0 0 1px rgba(43, 184, 214, .34);
+}
+
+.pv-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--pv-dim);
+}
+
+.stage-outer {
+  padding: 24px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+/* ---------------------------------------------------------------- 舞台容器 */
+#stage {
+  --stage-w: 1440px;
+
+  --font-ui: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-reading: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+  --font-data: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+
+  width: var(--stage-w);
+  background: var(--color-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55), 0 0 0 1px var(--color-border-subtle);
+  transform-origin: top center;
+}
+
+#stage[data-theme="dark"] {
+  --color-canvas: #14161a;
+  --color-surface-1: #151f28;
+  --color-surface-2: #1a2630;
+  --color-surface-3: #20303a;
+  --color-surface-accent: #20383d;
+  --color-text-primary: #f5f7fb;
+  --color-text-secondary: #a9b3bd;
+  --color-text-muted: #7d8c97;
+  --color-border-hairline: rgba(232, 237, 234, .1);
+  --color-border-subtle: #293743;
+  --color-border-strong: #3a4a58;
+  --color-action-primary: #2bb8d6;
+  --color-action-hover: #43c8df;
+  --color-focus-ring: #43c8df;
+  --color-state-danger: #e05d6f;
+  --color-state-success: #36c98f;
+  --color-state-warning: #d39a4b;
+  --color-favorite: #ff7b9c;
+  --color-media-stage: #07090c;
+  --color-overlay: #111820;
+  --shadow-pop: 0 18px 44px rgba(0, 0, 0, .55);
+  --scrim: rgba(6, 9, 12, .62);
+  --badge-bg: rgba(9, 13, 18, .72);
+  color-scheme: dark;
+}
+
+#stage[data-theme="light"] {
+  --color-canvas: #eef3f8;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #f7f9fb;
+  --color-surface-3: #edf3f6;
+  --color-surface-accent: #e8f1f2;
+  --color-text-primary: #172033;
+  --color-text-secondary: #4f5d6e;
+  --color-text-muted: #667085;
+  --color-border-hairline: rgba(23, 33, 42, .12);
+  --color-border-subtle: #d7e0ea;
+  --color-border-strong: #b7c5d1;
+  --color-action-primary: #168aa5;
+  --color-action-hover: #117f99;
+  --color-focus-ring: #117f99;
+  --color-state-danger: #b64052;
+  --color-state-success: #18794f;
+  --color-state-warning: #a96c20;
+  --color-favorite: #e2557c;
+  --color-media-stage: #dfe6ee;
+  --color-overlay: #ffffff;
+  --shadow-pop: 0 18px 44px rgba(23, 33, 42, .16);
+  --scrim: rgba(23, 33, 42, .32);
+  --badge-bg: rgba(9, 13, 18, .66);
+  color-scheme: light;
+}
+
+:root {
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-panel: 10px;
+  --radius-pill: 999px;
+  --radius-compact: 4px;
+}
+
+/* ---------------------------------------------------------------- 应用外壳 */
+.app-frame {
+  position: relative;
+  display: grid;
+  grid-template-rows: 56px minmax(0, 1fr);
+  height: 900px;
+  overflow: hidden;
+  background: var(--color-canvas);
+}
+
+.ph-topbar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--color-border-hairline);
+  background: var(--color-surface-1);
+  z-index: 30;
+}
+
+.ph-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: .01em;
+}
+
+.ph-logo i {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(140deg, var(--color-action-primary), #6a4a8f);
+  display: block;
+}
+
+.ph-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 10px;
+}
+
+.ph-nav a {
+  padding: 7px 12px;
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  font-size: 13.5px;
+}
+
+.ph-nav a.is-current {
+  background: var(--color-surface-3);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.ph-search {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px;
+  min-width: 190px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  background: var(--color-surface-2);
+}
+
+.ph-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border-subtle);
+}
+
+/* ---------------------------------------------------------------- 滚动区 */
+.shelf-viewport {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 22px 32px 40px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+.shelf-viewport::-webkit-scrollbar { width: 8px; }
+.shelf-viewport::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 999px;
+}
+.shelf-viewport::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------------------------------------------------------------- 页头 */
+.photo-shelf-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 18px;
+}
+
+.photo-shelf-kicker {
+  display: block;
+  font-family: var(--font-data);
+  font-size: 10.5px;
+  letter-spacing: .2em;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+}
+
+.photo-shelf-title {
+  margin: 4px 0 0;
+  font-family: var(--font-reading);
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: .04em;
+  color: var(--color-text-primary);
+}
+
+.photo-shelf-counts {
+  margin: 7px 0 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.photo-shelf-counts em {
+  font-style: normal;
+  color: var(--color-text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-shelf-counts .sep {
+  margin: 0 7px;
+  color: var(--color-border-strong);
+}
+
+.photo-shelf-actions { display: flex; align-items: center; gap: 8px; }
+
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.secondary-button:hover { background: var(--color-surface-3); }
+
+.primary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-action-primary);
+  color: #06171c;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#stage[data-theme="light"] .primary-button { color: #ffffff; }
+.primary-button:hover { background: var(--color-action-hover); }
+
+/* ---------------------------------------------------------------- 继续读带 */
+.photo-resume-band { margin-bottom: 20px; }
+
+.photo-resume-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.photo-resume-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--color-text-primary);
+}
+
+.photo-resume-head a {
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.photo-resume-head a:hover { color: var(--color-action-primary); }
+
+.photo-resume-rail {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.photo-resume-rail::-webkit-scrollbar { display: none; }
+
+.photo-resume-card {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 11px;
+  align-items: center;
+  width: 268px;
+  padding: 9px;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-2);
+  text-decoration: none;
+  color: inherit;
+  scroll-snap-align: start;
+  transition: border-color .12s ease, transform .12s ease;
+}
+
+.photo-resume-card:hover {
+  border-color: var(--color-border-strong);
+  transform: translateY(-1px);
+}
+
+.photo-resume-cover {
+  position: relative;
+  display: block;
+  width: 64px;
+  height: 85px;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--color-media-stage);
+}
+
+.photo-resume-copy { display: grid; gap: 2px; min-width: 0; }
+
+.photo-resume-title {
+  font-family: var(--font-reading);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.photo-resume-chapter {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.photo-resume-progress {
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-resume-meter {
+  display: block;
+  height: 3px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: var(--color-surface-3);
+  overflow: hidden;
+}
+
+.photo-resume-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-action-primary);
+}
+
+.photo-resume-action {
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+
+.photo-resume-card:hover .photo-resume-action { opacity: 1; }
+
+/* ---------------------------------------------------------------- 筛选轨 */
+.photo-shelf-filter-wrap { position: relative; }
+
+.photo-shelf-filter-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 16px;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+}
+
+.photo-shelf-filter-track::-webkit-scrollbar { display: none; }
+
+.photo-filter-group { display: flex; align-items: center; gap: 4px; }
+
+.photo-shelf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.photo-shelf-chip:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+
+.photo-shelf-chip.is-active {
+  background: var(--color-surface-accent);
+  border-color: transparent;
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.photo-shelf-chip-count {
+  font-family: var(--font-data);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-shelf-chip.is-active .photo-shelf-chip-count { color: var(--color-text-secondary); }
+
+.photo-shelf-chip.is-set {
+  background: var(--color-surface-accent);
+  border-color: transparent;
+  color: var(--color-text-primary);
+}
+
+.photo-shelf-chip-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-right: -3px;
+  border-radius: 50%;
+  background: rgba(127, 140, 151, .22);
+  color: currentColor;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.photo-shelf-chip-clear:hover { background: var(--color-state-danger); color: #fff; }
+
+.photo-shelf-chip .chev { opacity: .5; font-size: 9px; }
+
+.photo-filter-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--color-border-subtle);
+  flex: 0 0 auto;
+}
+
+.photo-shelf-search {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  min-width: 230px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  flex: 0 0 auto;
+}
+
+.photo-shelf-search input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.photo-shelf-search input::placeholder { color: var(--color-text-muted); }
+
+.photo-shelf-search-count {
+  font-family: var(--font-data);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  padding-left: 8px;
+  border-left: 1px solid var(--color-border-subtle);
+  white-space: nowrap;
+}
+
+.photo-filter-popover {
+  position: absolute;
+  top: 34px;
+  left: 366px;
+  z-index: 60;
+  width: 232px;
+  padding: 6px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-pop);
+}
+
+.photo-filter-popover[hidden] { display: none; }
+
+.photo-filter-popover-head {
+  padding: 5px 8px 7px;
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border-hairline);
+  margin-bottom: 4px;
+}
+
+.photo-filter-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.photo-filter-option:hover { background: var(--color-surface-3); }
+.photo-filter-option.is-current { background: var(--color-surface-accent); }
+
+.photo-filter-option span:last-child {
+  font-family: var(--font-data);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+/* ---------------------------------------------------------------- 网格 */
+.photo-shelf-grid-wrap { position: relative; }
+
+.photo-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 20px 16px;
+  align-content: start;
+}
+
+.photo-album-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-2);
+  transition: border-color .12s ease, transform .12s ease;
+}
+
+.photo-album-card:hover,
+.photo-album-card.is-menu-open {
+  border-color: var(--color-border-strong);
+  transform: translateY(-2px);
+}
+
+.photo-album-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  overflow: hidden;
+  background: var(--color-media-stage);
+  cursor: pointer;
+}
+
+.photo-album-cover:focus-visible,
+.photo-book-more:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* 封面是纯 CSS 生成的样张：不引外链图片，离线可开 */
+.art {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(140% 92% at 78% -12%, var(--g1) 0%, transparent 62%),
+    radial-gradient(96% 74% at 6% 108%, var(--g2) 0%, transparent 60%),
+    linear-gradient(168deg, var(--g3) 0%, var(--g4) 100%);
+}
+
+.art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, .3) 0 5px, transparent 5px),
+    linear-gradient(180deg, rgba(255, 255, 255, .07) 0, transparent 34%);
+  pointer-events: none;
+}
+
+.art-1 { --g1: #6a8fd0; --g2: #2b1f52; --g3: #24304e; --g4: #0d1421; }
+.art-2 { --g1: #6fd3d8; --g2: #1b5a63; --g3: #19454f; --g4: #0a1b22; }
+.art-3 { --g1: #d9a24b; --g2: #161a2c; --g3: #1d2338; --g4: #080a12; }
+.art-4 { --g1: #ef8f6a; --g2: #a63f5e; --g3: #5c2b46; --g4: #1c1220; }
+.art-5 { --g1: #b9a06a; --g2: #4f5a35; --g3: #3b3a28; --g4: #14140e; }
+.art-6 { --g1: #9fb6c9; --g2: #47596b; --g3: #33424f; --g4: #10171d; }
+.art-7 { --g1: #7fd6a8; --g2: #215744; --g3: #1c3f37; --g4: #08150f; }
+.art-8 { --g1: #a8c8f0; --g2: #2f4a70; --g3: #25405f; --g4: #0b1220; }
+.art-9 { --g1: #d7c98f; --g2: #1c3a34; --g3: #1a2f2c; --g4: #070f0e; }
+.art-10 { --g1: #b98ee0; --g2: #2a2050; --g3: #241f45; --g4: #0b0918; }
+.art-11 { --g1: #8f9aa8; --g2: #2a3138; --g3: #22282e; --g4: #0a0d10; }
+.art-12 { --g1: #f0a5b8; --g2: #6a2f4d; --g3: #472538; --g4: #170c14; }
+
+.cover-inner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 11px 10px 9px;
+  pointer-events: none;
+}
+
+.art-title {
+  writing-mode: vertical-rl;
+  font-family: var(--font-reading);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  color: rgba(255, 255, 255, .93);
+  text-shadow: 0 1px 14px rgba(0, 0, 0, .55);
+  max-height: 76%;
+  overflow: hidden;
+}
+
+.art-sub {
+  align-self: flex-start;
+  margin-top: auto;
+  font-family: var(--font-data);
+  font-size: 7.5px;
+  letter-spacing: .2em;
+  color: rgba(255, 255, 255, .48);
+  text-transform: uppercase;
+}
+
+.photo-book-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: var(--radius-compact);
+  background: var(--badge-bg);
+  color: rgba(255, 255, 255, .92);
+  font-family: var(--font-data);
+  font-size: 10.5px;
+  line-height: 19px;
+  backdrop-filter: blur(6px);
+}
+
+.photo-book-state {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: var(--radius-compact);
+  font-family: var(--font-data);
+  font-size: 10.5px;
+  line-height: 19px;
+  backdrop-filter: blur(6px);
+}
+
+.photo-book-state.is-reading {
+  background: rgba(43, 184, 214, .18);
+  color: #7ee2f4;
+  box-shadow: inset 0 0 0 1px rgba(43, 184, 214, .45);
+}
+
+.photo-book-state.is-done {
+  background: rgba(54, 201, 143, .16);
+  color: #6fe3b4;
+  box-shadow: inset 0 0 0 1px rgba(54, 201, 143, .38);
+}
+
+.photo-book-hover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 14px 10px 9px;
+  background: linear-gradient(180deg, transparent, rgba(6, 9, 12, .82));
+  color: #f2f7fb;
+  font-size: 12px;
+  text-align: left;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+
+.photo-album-card:hover .photo-book-hover { opacity: 1; }
+
+.photo-book-copy {
+  display: grid;
+  gap: 3px;
+  padding: 9px 10px 11px;
+  min-width: 0;
+}
+
+.photo-book-title {
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.photo-book-line {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-book-line.is-unread { color: var(--color-text-muted); }
+
+.photo-book-more {
+  position: absolute;
+  right: 6px;
+  bottom: 8px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-compact);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+
+.photo-album-card:hover .photo-book-more,
+.photo-album-card:focus-within .photo-book-more,
+.photo-album-card.is-menu-open .photo-book-more { opacity: 1; }
+
+.photo-book-more:hover { background: var(--color-surface-3); color: var(--color-text-primary); }
+
+/* 已读章节卡压暗，避免抢走在读的注意力 */
+.photo-album-card.is-read .photo-album-cover { opacity: .62; }
+
+/* ---------------------------------------------------------------- 分页 */
+.photo-pagination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+}
+
+.photo-pagination-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.photo-pagination-controls button {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.photo-pagination-controls button:hover {
+  border-color: var(--color-border-subtle);
+  background: var(--color-surface-2);
+  color: var(--color-text-primary);
+}
+
+.photo-pagination-controls button.is-current {
+  background: var(--color-surface-accent);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.photo-page-jump {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.photo-page-jump input {
+  width: 42px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.photo-page-jump input:hover {
+  border-color: var(--color-border-subtle);
+  background: var(--color-surface-2);
+}
+
+/* ---------------------------------------------------------------- 面包屑 / 系列条 */
+.photo-shelf-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  padding-bottom: 14px;
+}
+
+.photo-shelf-crumbs a {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.photo-shelf-crumbs a:hover { color: var(--color-action-primary); }
+
+.photo-shelf-crumbs .sep { color: var(--color-border-strong); }
+
+.photo-shelf-crumbs .is-current {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.photo-series-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 0 18px;
+}
+
+.photo-series-summary-cover {
+  position: relative;
+  width: 56px;
+  height: 75px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--color-media-stage);
+}
+
+.photo-series-summary-copy { display: grid; gap: 3px; min-width: 0; }
+
+.photo-series-summary-title {
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  color: var(--color-text-primary);
+}
+
+.photo-series-summary-meta {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+.photo-series-summary-actions { margin-left: auto; }
+
+/* ---------------------------------------------------------------- 状态块 */
+.photo-shelf-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 78px 24px 90px;
+  text-align: center;
+}
+
+.photo-shelf-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 6px;
+  border-radius: 16px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  font-size: 22px;
+}
+
+.photo-shelf-empty h2 {
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.photo-shelf-empty p {
+  margin: 0;
+  max-width: 460px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+
+.photo-shelf-empty-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.photo-shelf-empty code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--color-surface-3);
+  font-family: var(--font-data);
+  font-size: 11.5px;
+  color: var(--color-text-primary);
+}
+
+/* 骨架 */
+.photo-shelf-skeleton { display: grid; gap: 12px; }
+
+.photo-shelf-skeleton-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 20px 16px;
+}
+
+.sk-card {
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-2);
+  overflow: hidden;
+}
+
+.sk-cover {
+  aspect-ratio: 3 / 4;
+  background: linear-gradient(100deg, var(--color-surface-3) 20%, var(--color-surface-2) 40%, var(--color-surface-3) 62%);
+  background-size: 220% 100%;
+  animation: sk 1.3s linear infinite;
+}
+
+.sk-line {
+  height: 10px;
+  margin: 10px;
+  border-radius: 999px;
+  background: var(--color-surface-3);
+}
+
+.sk-line.short { width: 54%; }
+
+@keyframes sk {
+  from { background-position: 140% 0; }
+  to { background-position: -40% 0; }
+}
+
+.photo-shelf-skeleton-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 2px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+/* ---------------------------------------------------------------- 卡片菜单 */
+.photo-book-menu {
+  position: absolute;
+  z-index: 70;
+  top: 436px;
+  left: 206px;
+  width: 268px;
+  padding: 6px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-pop);
+}
+
+.photo-book-menu[hidden] { display: none; }
+
+.photo-book-menu-head {
+  padding: 9px 10px 10px;
+  border-bottom: 1px solid var(--color-border-hairline);
+  margin-bottom: 5px;
+}
+
+.photo-book-menu-title {
+  margin: 0 0 3px;
+  font-family: var(--font-reading);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.photo-book-menu-path {
+  display: block;
+  font-family: var(--font-data);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  word-break: break-all;
+}
+
+.photo-book-menu-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+}
+
+.photo-book-menu-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+.photo-book-menu-tags span {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+  font-size: 10.5px;
+  color: var(--color-text-secondary);
+}
+
+.photo-book-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.photo-book-menu-item:hover { background: var(--color-surface-3); }
+.photo-book-menu-item.is-danger { color: var(--color-state-danger); }
+.photo-book-menu-item.is-danger:hover { background: rgba(224, 93, 111, .12); }
+.photo-book-menu-item .ico { width: 14px; opacity: .7; }
+.photo-book-menu-item .kbd {
+  margin-left: auto;
+  font-family: var(--font-data);
+  font-size: 10px;
+  color: var(--color-text-muted);
+}
+.photo-book-menu-item .star { margin-left: auto; color: var(--color-favorite); font-size: 11px; }
+
+.photo-book-menu-sep {
+  height: 1px;
+  margin: 5px 8px;
+  background: var(--color-border-hairline);
+}
+
+/* ---------------------------------------------------------------- 管理抽屉 */
+.drawer-scrim {
+  position: absolute;
+  inset: 56px 0 0;
+  z-index: 80;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease;
+}
+
+#stage.is-drawer .drawer-scrim { opacity: 1; pointer-events: auto; }
+
+.photo-manage-drawer {
+  position: absolute;
+  top: 56px;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  width: 420px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border-left: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-1);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, .34);
+  transform: translateX(100%);
+  transition: transform .18s ease;
+}
+
+#stage.is-drawer .photo-manage-drawer { transform: translateX(0); }
+
+.photo-manage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid var(--color-border-hairline);
+}
+
+.photo-manage-head h2 {
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.photo-manage-close {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.photo-manage-close:hover {
+  border-color: var(--color-border-subtle);
+  color: var(--color-text-primary);
+}
+
+.photo-manage-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 18px 26px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+.photo-manage-body::-webkit-scrollbar { width: 7px; }
+.photo-manage-body::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 999px; }
+
+.photo-manage-section { padding: 18px 0; border-bottom: 1px solid var(--color-border-hairline); }
+.photo-manage-section:last-child { border-bottom: 0; }
+
+.photo-manage-section-title {
+  margin: 0 0 12px;
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  font-family: var(--font-data);
+}
+
+.photo-manage-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.photo-manage-stat {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-2);
+}
+
+.photo-manage-stat b {
+  display: block;
+  font-family: var(--font-data);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-manage-stat span { font-size: 11.5px; color: var(--color-text-muted); }
+
+.photo-manage-tagbar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--color-surface-3);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.photo-manage-tagbar i {
+  display: block;
+  height: 100%;
+  width: 46%;
+  background: var(--color-action-primary);
+}
+
+.photo-manage-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.photo-manage-tags button {
+  padding: 3px 9px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.photo-manage-tags button:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
+.photo-manage-tags button em { font-style: normal; color: var(--color-text-muted); margin-left: 5px; font-family: var(--font-data); font-size: 10.5px; }
+
+.photo-root-library-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  gap: 3px 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border-hairline);
+}
+
+.photo-root-library-row:last-of-type { border-bottom: 0; }
+
+.photo-root-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--color-state-success);
+}
+
+.photo-root-library-row.is-needsAccess .photo-root-dot { background: var(--color-state-warning); }
+.photo-root-library-row.is-error .photo-root-dot { background: var(--color-state-danger); }
+
+.photo-root-row-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.photo-root-row-title small {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.photo-root-row-path {
+  display: block;
+  font-family: var(--font-data);
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+.photo-root-row-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.photo-root-row-actions button {
+  padding: 3px 8px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-compact);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.photo-root-row-actions button:hover { color: var(--color-text-primary); border-color: var(--color-border-strong); }
+.photo-root-row-actions button.is-danger { color: var(--color-state-danger); border-color: rgba(224, 93, 111, .34); }
+
+.photo-manage-footer {
+  display: flex;
+  gap: 8px;
+  padding-top: 14px;
+}
+
+/* ---------------------------------------------------------------- 视图切换 */
+.view[hidden], [data-block][hidden], #shared-head[hidden], #shared-resume[hidden] { display: none !important; }
+
+/* ---------------------------------------------------------------- 标注 */
+/* 标签一律浮在区域上方（bottom: 100%），避免盖住内容；因此每个被标注的容器
+   都必须是定位祖先，卡片则需要在标注时放开 overflow，否则标签会被裁掉。 */
+.photo-shelf-header,
+.photo-resume-band,
+.photo-shelf-grid,
+.photo-shelf-search,
+.photo-pagination,
+.photo-shelf-empty,
+.photo-shelf-crumbs,
+.photo-series-summary,
+.photo-shelf-skeleton,
+.photo-manage-section { position: relative; }
+
+#stage.annotate [data-annot] {
+  outline: 1px dashed rgba(43, 184, 214, .55);
+  outline-offset: -1px;
+}
+
+#stage.annotate .photo-album-card[data-annot] { overflow: visible; }
+
+#stage.annotate .photo-shelf-search::before {
+  bottom: auto;
+  top: 100%;
+  border-radius: 0 0 3px 3px;
+}
+
+#stage.annotate [data-annot]::before {
+  content: attr(data-annot);
+  position: absolute;
+  left: -1px;
+  bottom: 100%;
+  z-index: 120;
+  max-width: 100%;
+  padding: 0 5px;
+  border-radius: 3px 3px 0 0;
+  background: rgba(43, 184, 214, .94);
+  color: #04161b;
+  font-family: var(--font-data);
+  font-size: 9.5px;
+  line-height: 14px;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+
+<!-- ===================== 设计稿工具条（不属于产品 UI） ===================== -->
+<div class="pv-bar">
+  <div class="pv-brand">
+    <b>书架改版 · 设计稿</b>
+    <span>photo-shelf-redesign</span>
+  </div>
+
+  <div class="pv-group" data-group="theme">
+    <label>主题</label>
+    <button class="pv-btn is-on" data-act="theme" data-val="dark">深色</button>
+    <button class="pv-btn" data-act="theme" data-val="light">浅色</button>
+  </div>
+
+  <div class="pv-group" data-group="width">
+    <label>宽度</label>
+    <button class="pv-btn is-on" data-act="width" data-val="1440">1440</button>
+    <button class="pv-btn" data-act="width" data-val="1024">1024</button>
+    <button class="pv-btn" data-act="width" data-val="768">768</button>
+  </div>
+
+  <div class="pv-group" data-group="view">
+    <label>视图</label>
+    <button class="pv-btn is-on" data-act="view" data-val="shelf">书架</button>
+    <button class="pv-btn" data-act="view" data-val="empty">空书架</button>
+    <button class="pv-btn" data-act="view" data-val="loading">扫描中</button>
+    <button class="pv-btn" data-act="view" data-val="auth">需授权</button>
+    <button class="pv-btn" data-act="view" data-val="series">系列页</button>
+    <button class="pv-btn" data-act="view" data-val="chapter">章节层</button>
+  </div>
+
+  <div class="pv-group" data-group="overlay">
+    <label>浮层</label>
+    <button class="pv-btn" data-act="overlay" data-val="drawer">管理抽屉</button>
+    <button class="pv-btn" data-act="overlay" data-val="menu">卡片菜单</button>
+    <button class="pv-btn" data-act="overlay" data-val="filter">筛选轨展开</button>
+  </div>
+
+  <div class="pv-group">
+    <button class="pv-btn is-on" data-act="annot">标注</button>
+  </div>
+
+  <div class="pv-hint">虚线框与青色标签 = 该类名在 <code>src/styles.css</code> 里的落点</div>
+</div>
+
+<div class="stage-outer">
+<div id="stage" data-theme="dark" class="annotate">
+  <div class="app-frame">
+
+    <!-- 全局顶栏（模拟现有 .top-bar / PlayerTopBar） -->
+    <header class="ph-topbar">
+      <div class="ph-logo"><i></i>web-player</div>
+      <nav class="ph-nav">
+        <a href="#">书库</a>
+        <a href="#" class="is-current">书架</a>
+        <a href="#">探索</a>
+      </nav>
+      <div class="ph-search">⌕ 搜索全部内容</div>
+      <div class="ph-dot"></div>
+    </header>
+
+    <div class="shelf-viewport" id="viewport">
+
+      <!-- ---------- 共享页头 ---------- -->
+      <div id="shared-head">
+        <header class="photo-shelf-header" data-annot=".photo-shelf-header ← .photo-toolbar">
+          <div class="photo-shelf-header-copy">
+            <span class="photo-shelf-kicker">Library</span>
+            <h1 class="photo-shelf-title" data-annot=".photo-shelf-title ← &quot;本地相册&quot;">书架</h1>
+            <p class="photo-shelf-counts" data-annot=".photo-shelf-counts ← .photo-stats">
+              <em>12</em> 部系列<span class="sep">·</span><em>348</em> 话<span class="sep">·</span><em>12,480</em> 张
+            </p>
+          </div>
+          <div class="photo-shelf-actions" data-annot=".photo-shelf-actions [管理]">
+            <button class="secondary-button" type="button" data-act="overlay" data-val="drawer">☰ 管理</button>
+          </div>
+        </header>
+
+        <!-- ---------- 筛选轨 ---------- -->
+        <div class="photo-shelf-filter-wrap" data-annot=".photo-shelf-filter-track ← .playlist-filter">
+          <div class="photo-shelf-filter-track">
+          <div class="photo-filter-group" role="radiogroup" aria-label="读状态筛选">
+            <button class="photo-shelf-chip is-active" type="button">全部<span class="photo-shelf-chip-count">348</span></button>
+            <button class="photo-shelf-chip" type="button">未读<span class="photo-shelf-chip-count">21</span></button>
+            <button class="photo-shelf-chip" type="button">在读<span class="photo-shelf-chip-count">3</span></button>
+            <button class="photo-shelf-chip" type="button">已读<span class="photo-shelf-chip-count">324</span></button>
+            <button class="photo-shelf-chip" type="button">收藏<span class="photo-shelf-chip-count">12</span></button>
+          </div>
+
+          <span class="photo-filter-divider"></span>
+
+          <button class="photo-shelf-chip" type="button" data-act="overlay" data-val="filter" data-annot=".photo-shelf-chip (facet)">
+            来源：全部库 <span class="chev">▾</span>
+          </button>
+          <button class="photo-shelf-chip is-set" type="button">
+            标签：夏日 <span class="photo-shelf-chip-clear">×</span>
+          </button>
+          <button class="photo-shelf-chip" type="button">排序：最近更新 <span class="chev">▾</span></button>
+          <button class="photo-shelf-chip" type="button">方向：降序 <span class="chev">▾</span></button>
+
+          <div class="photo-shelf-search" data-annot=".photo-shelf-search ← .photo-search-row">
+            <span>⌕</span>
+            <input type="text" placeholder="搜书名、话名、路径" aria-label="搜索书架">
+            <span class="photo-shelf-search-count">12 命中</span>
+          </div>
+
+          </div><!-- /photo-shelf-filter-track -->
+
+          <!-- 筛选轨展开态 -->
+          <div class="photo-filter-popover" id="filter-popover" hidden data-annot=".photo-filter-popover">
+            <div class="photo-filter-popover-head">来源库</div>
+            <button class="photo-filter-option is-current" type="button"><span>全部库</span><span>348</span></button>
+            <button class="photo-filter-option" type="button"><span>写真 2024</span><span>182</span></button>
+            <button class="photo-filter-option" type="button"><span>漫画 · 主库</span><span>141</span></button>
+            <button class="photo-filter-option" type="button"><span>扫描仪归档</span><span>25</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---------- 继续读带 ---------- -->
+      <section id="shared-resume" class="photo-resume-band" data-annot=".photo-resume-band (新)">
+        <header class="photo-resume-head">
+          <h2>继续读</h2>
+          <a href="#">全部在读 →</a>
+        </header>
+        <div class="photo-resume-rail">
+          <a class="photo-resume-card" href="#" data-annot=".photo-resume-card (新)">
+            <span class="photo-resume-cover"><span class="art art-1"></span></span>
+            <span class="photo-resume-copy">
+              <span class="photo-resume-title">傀儡之国的爱丽丝</span>
+              <span class="photo-resume-chapter">第 6 话 · 雨中的木偶</span>
+              <span class="photo-resume-progress">看到 37 / 180 页</span>
+              <span class="photo-resume-meter"><i style="width: 21%"></i></span>
+            </span>
+            <span class="photo-resume-action">继续</span>
+          </a>
+          <a class="photo-resume-card" href="#">
+            <span class="photo-resume-cover"><span class="art art-2"></span></span>
+            <span class="photo-resume-copy">
+              <span class="photo-resume-title">海边的写真集 2024</span>
+              <span class="photo-resume-chapter">单本 · 348 张</span>
+              <span class="photo-resume-progress">看到 73 / 348 页</span>
+              <span class="photo-resume-meter"><i style="width: 21%"></i></span>
+            </span>
+            <span class="photo-resume-action">继续</span>
+          </a>
+          <a class="photo-resume-card" href="#">
+            <span class="photo-resume-cover"><span class="art art-5"></span></span>
+            <span class="photo-resume-copy">
+              <span class="photo-resume-title">猫与旧书</span>
+              <span class="photo-resume-chapter">第 5 话 · 借书证</span>
+              <span class="photo-resume-progress">看到 44 / 96 页</span>
+              <span class="photo-resume-meter"><i style="width: 46%"></i></span>
+            </span>
+            <span class="photo-resume-action">继续</span>
+          </a>
+          <a class="photo-resume-card" href="#">
+            <span class="photo-resume-cover"><span class="art art-8"></span></span>
+            <span class="photo-resume-copy">
+              <span class="photo-resume-title">冬日信号</span>
+              <span class="photo-resume-chapter">单本 · 210 张</span>
+              <span class="photo-resume-progress">看到 17 / 210 页</span>
+              <span class="photo-resume-meter"><i style="width: 8%"></i></span>
+            </span>
+            <span class="photo-resume-action">继续</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- ================= 视图：书架（有书） ================= -->
+      <div class="view" data-view="shelf">
+        <div class="photo-shelf-grid-wrap">
+          <div class="photo-shelf-grid" role="list" data-annot=".photo-shelf-grid ← .photo-album-grid">
+
+            <article class="photo-album-card" role="listitem" data-annot=".photo-album-card (骨架保留)">
+              <button class="photo-album-cover" type="button" aria-label="打开 傀儡之国的爱丽丝">
+                <span class="art art-1"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">傀儡之国的爱丽丝</span>
+                  <span class="art-sub">ALICE / 01—12</span>
+                </span>
+                <span class="photo-book-badge">12 话</span>
+                <span class="photo-book-state is-reading">37%</span>
+                <span class="photo-book-hover">继续读 · 第 6 话</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">傀儡之国的爱丽丝</h3>
+                <p class="photo-book-line">第 6 话 · 看到 37 / 180 页</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作" data-act="overlay" data-val="menu">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-2"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">海边的写真集</span>
+                  <span class="art-sub">SUMMER 2024</span>
+                </span>
+                <span class="photo-book-badge">348 张</span>
+                <span class="photo-book-state is-reading">21%</span>
+                <span class="photo-book-hover">继续读 · 第 74 页</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">海边的写真集 2024</h3>
+                <p class="photo-book-line">看到 73 / 348 页</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-3"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">夜行列车</span>
+                  <span class="art-sub">NIGHT TRAIN</span>
+                </span>
+                <span class="photo-book-badge">24 话</span>
+                <span class="photo-book-hover">打开系列</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">夜行列车</h3>
+                <p class="photo-book-line is-unread">未读 · 4,180 张</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-4"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">夏日限定</span>
+                  <span class="art-sub">LIMITED</span>
+                </span>
+                <span class="photo-book-badge">3 话</span>
+                <span class="photo-book-state is-done">✓ 已读</span>
+                <span class="photo-book-hover">重读</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">夏日限定</h3>
+                <p class="photo-book-line">已读 · 610 张</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-5"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">猫与旧书</span>
+                  <span class="art-sub">CAT &amp; BOOKS</span>
+                </span>
+                <span class="photo-book-badge">8 话</span>
+                <span class="photo-book-state is-reading">46%</span>
+                <span class="photo-book-hover">继续读 · 第 5 话</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">猫与旧书</h3>
+                <p class="photo-book-line">第 5 话 · 看到 44 / 96 页</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-6"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">雾港</span>
+                  <span class="art-sub">FOG HARBOR</span>
+                </span>
+                <span class="photo-book-badge">96 张</span>
+                <span class="photo-book-hover">打开</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">雾港</h3>
+                <p class="photo-book-line is-unread">未读 · 96 张</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-7"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">第七号温室</span>
+                  <span class="art-sub">GREENHOUSE 07</span>
+                </span>
+                <span class="photo-book-badge">6 话</span>
+                <span class="photo-book-state is-done">✓ 已读</span>
+                <span class="photo-book-hover">重读</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">第七号温室</h3>
+                <p class="photo-book-line">已读 · 742 张</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-8"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">冬日信号</span>
+                  <span class="art-sub">WINTER SIGNAL</span>
+                </span>
+                <span class="photo-book-badge">210 张</span>
+                <span class="photo-book-state is-reading">8%</span>
+                <span class="photo-book-hover">继续读 · 第 18 页</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">冬日信号</h3>
+                <p class="photo-book-line">看到 17 / 210 页</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-9"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">白夜抄</span>
+                  <span class="art-sub">WHITE NIGHT</span>
+                </span>
+                <span class="photo-book-badge">18 话</span>
+                <span class="photo-book-hover">打开系列</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">白夜抄</h3>
+                <p class="photo-book-line is-unread">未读 · 3,204 张</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-10"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">银河邮局</span>
+                  <span class="art-sub">GALAXY POST</span>
+                </span>
+                <span class="photo-book-badge">4 话</span>
+                <span class="photo-book-state is-done">✓ 已读</span>
+                <span class="photo-book-hover">重读</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">银河邮局</h3>
+                <p class="photo-book-line">已读 · 512 张</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-11"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">无声的房间</span>
+                  <span class="art-sub">SILENT ROOM</span>
+                </span>
+                <span class="photo-book-badge">128 张</span>
+                <span class="photo-book-hover">打开</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">无声的房间</h3>
+                <p class="photo-book-line is-unread">未读 · 128 张</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+            <article class="photo-album-card" role="listitem">
+              <button class="photo-album-cover" type="button">
+                <span class="art art-12"></span>
+                <span class="cover-inner" aria-hidden="true">
+                  <span class="art-title">夏日限定 II</span>
+                  <span class="art-sub">LIMITED 02</span>
+                </span>
+                <span class="photo-book-badge">2 话</span>
+                <span class="photo-book-state is-reading">15%</span>
+                <span class="photo-book-hover">继续读 · 第 1 话</span>
+              </button>
+              <div class="photo-book-copy">
+                <h3 class="photo-book-title">夏日限定 II</h3>
+                <p class="photo-book-line">第 1 话 · 看到 12 / 80 页</p>
+              </div>
+              <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+            </article>
+
+          </div>
+        </div>
+
+        <nav class="photo-pagination" data-annot=".photo-pagination (沿用)">
+          <span>第 1–12 本 / 共 348 本</span>
+          <div class="photo-pagination-controls">
+            <button type="button" aria-label="上一页">‹</button>
+            <button type="button" class="is-current">1</button>
+            <button type="button">2</button>
+            <button type="button">3</button>
+            <button type="button">…</button>
+            <button type="button">29</button>
+            <button type="button" aria-label="下一页">›</button>
+          </div>
+          <label class="photo-page-jump">跳至 <input type="number" value="1" aria-label="跳至页码"> 页</label>
+        </nav>
+      </div>
+
+      <!-- ================= 视图：空书架 ================= -->
+      <div class="view" data-view="empty" hidden>
+        <section class="photo-shelf-empty" data-annot=".photo-shelf-empty ← .photo-empty-state">
+          <div class="photo-shelf-empty-icon">▤</div>
+          <h2>书架还是空的</h2>
+          <p>选一个放写真集或漫画的文件夹：根下一级目录会变成系列，二级目录或一个 <code>.zip</code> / <code>.cbz</code> 会把一话。</p>
+          <div class="photo-shelf-empty-actions">
+            <button class="primary-button" type="button">选择文件夹</button>
+            <button class="secondary-button" type="button" data-act="overlay" data-val="drawer">打开管理</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================= 视图：扫描中 ================= -->
+      <div class="view" data-view="loading" hidden>
+        <div class="photo-shelf-skeleton" aria-busy="true" data-annot=".photo-shelf-skeleton (新)">
+          <div class="photo-shelf-skeleton-note">
+            <span>正在扫描 2 / 3 个库 · 已认出 118 本</span>
+            <button class="secondary-button" type="button">取消</button>
+          </div>
+          <div class="photo-shelf-skeleton-row">
+            <div class="sk-card"><div class="sk-cover"></div><div class="sk-line"></div><div class="sk-line short"></div></div>
+            <div class="sk-card"><div class="sk-cover"></div><div class="sk-line"></div><div class="sk-line short"></div></div>
+            <div class="sk-card"><div class="sk-cover"></div><div class="sk-line"></div><div class="sk-line short"></div></div>
+            <div class="sk-card"><div class="sk-cover"></div><div class="sk-line"></div><div class="sk-line short"></div></div>
+            <div class="sk-card"><div class="sk-cover"></div><div class="sk-line"></div><div class="sk-line short"></div></div>
+            <div class="sk-card"><div class="sk-cover"></div><div class="sk-line"></div><div class="sk-line short"></div></div>
+            <div class="sk-card"><div class="sk-cover"></div><div class="sk-line"></div><div class="sk-line short"></div></div>
+            <div class="sk-card"><div class="sk-cover"></div><div class="sk-line"></div><div class="sk-line short"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 视图：需要重新授权 ================= -->
+      <div class="view" data-view="auth" hidden>
+        <section class="photo-shelf-empty is-needsAccess" data-annot=".photo-shelf-empty.is-needsAccess">
+          <div class="photo-shelf-empty-icon" style="color: var(--color-state-warning)">⚠</div>
+          <h2>3 个库需要重新授权</h2>
+          <p>浏览器重启后要再确认一次访问权限。已读进度和标签都在，授权后这些书会回到原来的位置。</p>
+          <div class="photo-shelf-empty-actions">
+            <button class="primary-button" type="button">重新授权</button>
+            <button class="secondary-button" type="button" data-act="overlay" data-val="drawer">查看库列表</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================= 视图：系列页 ================= -->
+      <div class="view" data-view="series" hidden>
+        <nav class="photo-shelf-crumbs" data-annot=".photo-shelf-crumbs ← .photo-series-header">
+          <a href="#">书架</a><span class="sep">/</span><span class="is-current">夜行列车</span>
+        </nav>
+
+        <div class="photo-series-summary" data-annot=".photo-series-summary (新)">
+          <span class="photo-series-summary-cover"><span class="art art-3"></span></span>
+          <div class="photo-series-summary-copy">
+            <h1 class="photo-series-summary-title">夜行列车</h1>
+            <p class="photo-series-summary-meta">24 话 · 已读 5 话 · 4,180 张 · 3 天前更新</p>
+          </div>
+          <div class="photo-series-summary-actions">
+            <button class="primary-button" type="button">继续读第 6 话</button>
+          </div>
+        </div>
+
+        <div class="photo-shelf-grid" role="list">
+          <article class="photo-album-card is-read" role="listitem">
+            <button class="photo-album-cover" type="button">
+              <span class="art art-3"></span>
+              <span class="cover-inner" aria-hidden="true"><span class="art-title">第 1 话</span><span class="art-sub">CHAPTER 01</span></span>
+              <span class="photo-book-badge">180 张</span>
+              <span class="photo-book-state is-done">✓ 已读</span>
+              <span class="photo-book-hover">重读</span>
+            </button>
+            <div class="photo-book-copy">
+              <h3 class="photo-book-title">第 1 话 · 发车</h3>
+              <p class="photo-book-line">已读 · 180 张</p>
+            </div>
+            <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+          </article>
+
+          <article class="photo-album-card is-read" role="listitem">
+            <button class="photo-album-cover" type="button">
+              <span class="art art-3"></span>
+              <span class="cover-inner" aria-hidden="true"><span class="art-title">第 2 话</span><span class="art-sub">CHAPTER 02</span></span>
+              <span class="photo-book-badge">164 张</span>
+              <span class="photo-book-state is-done">✓ 已读</span>
+              <span class="photo-book-hover">重读</span>
+            </button>
+            <div class="photo-book-copy">
+              <h3 class="photo-book-title">第 2 话 · 靠窗的座位</h3>
+              <p class="photo-book-line">已读 · 164 张</p>
+            </div>
+            <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+          </article>
+
+          <article class="photo-album-card" role="listitem">
+            <button class="photo-album-cover" type="button">
+              <span class="art art-3"></span>
+              <span class="cover-inner" aria-hidden="true"><span class="art-title">第 6 话</span><span class="art-sub">CHAPTER 06</span></span>
+              <span class="photo-book-badge">180 张</span>
+              <span class="photo-book-state is-reading">37%</span>
+              <span class="photo-book-hover">继续读</span>
+            </button>
+            <div class="photo-book-copy">
+              <h3 class="photo-book-title">第 6 话 · 雨中的木偶</h3>
+              <p class="photo-book-line">看到 37 / 180 页</p>
+            </div>
+            <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+          </article>
+
+          <article class="photo-album-card" role="listitem">
+            <button class="photo-album-cover" type="button">
+              <span class="art art-3"></span>
+              <span class="cover-inner" aria-hidden="true"><span class="art-title">第 7 话</span><span class="art-sub">CHAPTER 07</span></span>
+              <span class="photo-book-badge">172 张</span>
+              <span class="photo-book-hover">打开</span>
+            </button>
+            <div class="photo-book-copy">
+              <h3 class="photo-book-title">第 7 话 · 无人的站台</h3>
+              <p class="photo-book-line is-unread">未读 · 172 张</p>
+            </div>
+            <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+          </article>
+
+          <article class="photo-album-card" role="listitem">
+            <button class="photo-album-cover" type="button">
+              <span class="art art-3"></span>
+              <span class="cover-inner" aria-hidden="true"><span class="art-title">第 8 话</span><span class="art-sub">CHAPTER 08</span></span>
+              <span class="photo-book-badge">188 张</span>
+              <span class="photo-book-hover">打开</span>
+            </button>
+            <div class="photo-book-copy">
+              <h3 class="photo-book-title">第 8 话 · 终点之前</h3>
+              <p class="photo-book-line is-unread">未读 · 188 张</p>
+            </div>
+            <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+          </article>
+
+          <article class="photo-album-card" role="listitem">
+            <button class="photo-album-cover" type="button">
+              <span class="art art-3"></span>
+              <span class="cover-inner" aria-hidden="true"><span class="art-title">第 9 话</span><span class="art-sub">CHAPTER 09</span></span>
+              <span class="photo-book-badge">176 张</span>
+              <span class="photo-book-hover">打开</span>
+            </button>
+            <div class="photo-book-copy">
+              <h3 class="photo-book-title">第 9 话 · 雪</h3>
+              <p class="photo-book-line is-unread">未读 · 176 张</p>
+            </div>
+            <button class="photo-book-more" type="button" aria-label="更多操作">⋯</button>
+          </article>
+        </div>
+      </div>
+
+      <!-- ================= 视图：章节层（URL 样张） ================= -->
+      <div class="view" data-view="chapter" hidden>
+        <nav class="photo-shelf-crumbs" data-annot=".photo-shelf-crumbs (三段样张)">
+          <a href="#">书架</a><span class="sep">/</span><a href="#">夜行列车</a><span class="sep">/</span><span class="is-current">第 6 话 · 雨中的木偶</span>
+        </nav>
+
+        <section class="photo-shelf-empty" data-annot=".chapter-enter (URL 层样张)">
+          <span class="photo-resume-cover" style="width: 96px; height: 128px; margin-bottom: 10px">
+            <span class="art art-3"></span>
+          </span>
+          <h2>第 6 话 · 雨中的木偶</h2>
+          <p>看到 37 / 180 页 · 上一次读于 3 天前。<br>
+             本样张只说明第三层 URL 的形状（<code>#/photos/viewer?album=…&amp;image=37</code>）：点下去进入的是现有阅读器，阅读器内部的手势、控件与布局本轮一律不动。</p>
+          <div class="photo-shelf-empty-actions">
+            <button class="primary-button" type="button">继续读 · 第 38 页</button>
+            <button class="secondary-button" type="button">从头开始</button>
+          </div>
+        </section>
+      </div>
+
+    </div><!-- /shelf-viewport -->
+
+    <!-- ================= 管理抽屉 ================= -->
+    <div class="drawer-scrim" data-act="overlay" data-val="none"></div>
+
+    <aside class="photo-manage-drawer" data-annot=".photo-manage-drawer (新) ← .photo-dashboard-utilities" aria-label="书架管理">
+      <div class="photo-manage-head">
+        <h2>书架管理</h2>
+        <button class="photo-manage-close" type="button" aria-label="关闭管理" data-act="overlay" data-val="none">✕</button>
+      </div>
+      <div class="photo-manage-body">
+
+        <section class="photo-manage-section" data-annot=".photo-manage-section (概览)">
+          <h3 class="photo-manage-section-title">概览</h3>
+          <div class="photo-manage-stats">
+            <div class="photo-manage-stat"><b>12</b><span>部系列</span></div>
+            <div class="photo-manage-stat"><b>348</b><span>话</span></div>
+            <div class="photo-manage-stat"><b>12,480</b><span>张</span></div>
+            <div class="photo-manage-stat"><b>324</b><span>已读话数</span></div>
+          </div>
+        </section>
+
+        <section class="photo-manage-section" data-annot=".photo-manage-section (标签) ← .photo-tag-stats">
+          <h3 class="photo-manage-section-title">标签 · 覆盖 46%</h3>
+          <div class="photo-manage-tagbar"><i></i></div>
+          <div class="photo-manage-tags">
+            <button type="button">夏日<em>42</em></button>
+            <button type="button">黑白<em>31</em></button>
+            <button type="button">新刊<em>28</em></button>
+            <button type="button">扫描<em>24</em></button>
+            <button type="button">原画<em>19</em></button>
+            <button type="button">写真<em>17</em></button>
+            <button type="button">未分类<em>15</em></button>
+            <button type="button">待整理<em>11</em></button>
+          </div>
+        </section>
+
+        <section class="photo-manage-section" data-annot=".photo-manage-section (库) ← .photo-root-status">
+          <h3 class="photo-manage-section-title">看图库 · 3 个</h3>
+
+          <div class="photo-root-library-row">
+            <span class="photo-root-dot"></span>
+            <div>
+              <div class="photo-root-row-title">写真 2024 <small>182 话</small></div>
+              <span class="photo-root-row-path">D:\library\photo-2024</span>
+              <div class="photo-root-row-actions">
+                <button type="button">刷新</button>
+                <button type="button">重新授权</button>
+                <button type="button" class="is-danger">移除</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="photo-root-library-row is-needsAccess">
+            <span class="photo-root-dot"></span>
+            <div>
+              <div class="photo-root-row-title">漫画 · 主库 <small>141 话</small></div>
+              <span class="photo-root-row-path">D:\library\manga</span>
+              <div class="photo-root-row-actions">
+                <button type="button">重新授权</button>
+                <button type="button" class="is-danger">移除</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="photo-root-library-row is-error">
+            <span class="photo-root-dot"></span>
+            <div>
+              <div class="photo-root-row-title">扫描仪归档 <small>2 个坏包</small></div>
+              <span class="photo-root-row-path">E:\scan\archive · 2 个包无法读取（已跳过）</span>
+              <div class="photo-root-row-actions">
+                <button type="button">刷新</button>
+                <button type="button" class="is-danger">移除</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="photo-manage-footer">
+            <button class="primary-button" type="button">新增看图媒体库</button>
+            <button class="secondary-button" type="button">刷新全部</button>
+          </div>
+        </section>
+
+      </div>
+    </aside>
+
+    <!-- ================= 卡片菜单 ================= -->
+    <div class="photo-book-menu" id="book-menu" hidden data-annot=".photo-book-menu (新) ← .photo-album-path/-tags/-meta/-footer">
+      <div class="photo-book-menu-head">
+        <p class="photo-book-menu-title">傀儡之国的爱丽丝</p>
+        <span class="photo-book-menu-path">漫画 · 主库 / 傀儡之国的爱丽丝 / 第 6 话</span>
+        <span class="photo-book-menu-meta">12 话 · 4,180 张 · 412 MB · 3 天前</span>
+        <div class="photo-book-menu-tags">
+          <span>夏日</span><span>黑白</span><span>新刊</span><span>+2</span>
+        </div>
+      </div>
+      <button class="photo-book-menu-item" type="button"><span class="ico">▸</span>继续读 · 第 6 话</button>
+      <button class="photo-book-menu-item" type="button"><span class="ico">↺</span>从头开始读</button>
+      <button class="photo-book-menu-item" type="button"><span class="ico">★</span>收藏<span class="star">已收藏</span></button>
+      <button class="photo-book-menu-item" type="button"><span class="ico">#</span>编辑标签</button>
+      <button class="photo-book-menu-item" type="button"><span class="ico">▤</span>在文件夹中显示</button>
+      <div class="photo-book-menu-sep"></div>
+      <button class="photo-book-menu-item is-danger" type="button"><span class="ico">✕</span>删除…</button>
+    </div>
+
+  </div><!-- /app-frame -->
+</div><!-- /stage -->
+</div><!-- /stage-outer -->
+
+<script>
+(function () {
+  var stage = document.getElementById('stage');
+  var popover = document.getElementById('filter-popover');
+  var menu = document.getElementById('book-menu');
+  var sharedHead = document.getElementById('shared-head');
+  var sharedResume = document.getElementById('shared-resume');
+  var views = Array.prototype.slice.call(document.querySelectorAll('.view'));
+  var state = { theme: 'dark', width: 1440, view: 'shelf', overlay: 'none', annot: true };
+
+  function markGroup(act, val) {
+    var group = document.querySelector('.pv-group[data-group="' + act + '"]');
+    if (!group) return;
+    Array.prototype.forEach.call(group.querySelectorAll('.pv-btn'), function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-val') === val);
+    });
+  }
+
+  function fit() {
+    var avail = window.innerWidth - 48;
+    var z = Math.min(1, avail / state.width);
+    stage.style.zoom = z;
+  }
+
+  function setTheme(t) {
+    state.theme = t;
+    stage.setAttribute('data-theme', t);
+    markGroup('theme', t);
+  }
+
+  function setWidth(w) {
+    state.width = w;
+    stage.style.setProperty('--stage-w', w + 'px');
+    markGroup('width', String(w));
+    fit();
+  }
+
+  function setView(v) {
+    state.view = v;
+    views.forEach(function (el) {
+      el.hidden = el.getAttribute('data-view') !== v;
+    });
+    var layered = v === 'series' || v === 'chapter';
+    sharedHead.hidden = layered;
+    sharedResume.hidden = layered;
+    markGroup('view', v);
+    document.getElementById('viewport').scrollTop = 0;
+    if (v !== 'shelf') setOverlay('none');
+  }
+
+  function setOverlay(o) {
+    state.overlay = o;
+    stage.classList.toggle('is-drawer', o === 'drawer');
+    popover.hidden = o !== 'filter';
+    menu.hidden = o !== 'menu';
+    if (o === 'menu') {
+      var firstCard = document.querySelector('.photo-shelf-grid .photo-album-card');
+      if (firstCard) firstCard.classList.add('is-menu-open');
+    } else {
+      Array.prototype.forEach.call(document.querySelectorAll('.photo-album-card.is-menu-open'), function (c) {
+        c.classList.remove('is-menu-open');
+      });
+    }
+    markGroup('overlay', o === 'none' ? '__none__' : o);
+  }
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    var act = btn.getAttribute('data-act');
+    var val = btn.getAttribute('data-val');
+
+    if (act === 'theme') setTheme(val);
+    else if (act === 'width') setWidth(Number(val));
+    else if (act === 'view') setView(val);
+    else if (act === 'overlay') {
+      e.preventDefault();
+      setOverlay(state.overlay === val ? 'none' : val);
+    } else if (act === 'annot') {
+      state.annot = !state.annot;
+      stage.classList.toggle('annotate', state.annot);
+      btn.classList.toggle('is-on', state.annot);
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') setOverlay('none');
+  });
+
+  window.addEventListener('resize', fit);
+
+  setView('shelf');
+  setOverlay('none');
+  fit();
+})();
+</script>
+</body>
+</html>
