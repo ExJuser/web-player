@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Images, Minimize2, RotateCcw, Settings2, Star } from "lucide-react";
+import { Images, Minimize2, Star } from "lucide-react";
 
 import { PhotoContinuousReader } from "./PhotoContinuousReader";
+import { PhotoReaderSettings } from "./PhotoReaderSettings";
 import { PhotoViewerFilmstrip } from "./PhotoViewerFilmstrip";
 import { PhotoViewerHeader } from "./PhotoViewerHeader";
 import { PhotoViewerStage } from "./PhotoViewerStage";
+import { getPhotoReaderSettingsGroups } from "./photoReaderState";
 import type { PhotoAlbum, PhotoAlbumImage, PhotoContinuousPageGap, PhotoReaderBackground, PhotoSingleFitMode } from "./playerTypes";
 
 type PhotoViewerSectionProps = {
@@ -230,50 +232,22 @@ export function PhotoViewerSection({
               <Star size={16} fill={isFavorite ? "currentColor" : "none"} />
               {isFavorite ? "已收藏" : "收藏"}
             </button>
-            <div className="photo-action-menu">
-              <button type="button" aria-expanded={isImmersiveSettingsOpen} onClick={() => setIsImmersiveSettingsOpen((isOpen) => !isOpen)}>
-                <Settings2 size={16} />
-                设置
-              </button>
-              {isImmersiveSettingsOpen ? (
-                <div className="photo-action-options photo-reader-settings" role="menu">
-                  <span>阅读背景</span>
-                  <div className="photo-reader-setting-options">
-                    {readerBackgroundOptions.map((option) => (
-                      <button className={readerBackground === option.value ? "active" : ""} key={option.value} type="button" onClick={() => onReaderBackgroundChange(option.value)}>
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                  {isContinuousReading ? (
-                    <>
-                      <span>图片间距</span>
-                      <div className="photo-reader-setting-options">
-                        {continuousPageGapOptions.map((option) => (
-                          <button className={pageGap === option.value ? "active" : ""} key={option.value} type="button" onClick={() => onPageGapChange(option.value)}>
-                            {option.label}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <span>单页显示</span>
-                      <div className="photo-reader-setting-options photo-reader-single-fit-options">
-                        {([ ["fit", "适应窗口"], ["width", "适应宽度"], ["original", "原始大小"] ] as Array<[PhotoSingleFitMode, string]>).map(([value, label]) => (
-                          <button className={singleFitMode === value ? "active" : ""} key={value} type="button" onClick={() => onSingleFitModeChange(value)}>
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  <button className="photo-reader-reset" type="button" onClick={onResetDisplaySettings}>
-                    <RotateCcw size={14} />恢复显示默认值
-                  </button>
-                </div>
-              ) : null}
-            </div>
+            <PhotoReaderSettings
+              groups={getPhotoReaderSettingsGroups({
+                isContinuousReading,
+                readerBackground,
+                pageGap,
+                singleFitMode,
+              })}
+              isOpen={isImmersiveSettingsOpen}
+              onOpenChange={setIsImmersiveSettingsOpen}
+              onPageGapChange={onPageGapChange}
+              onReaderBackgroundChange={onReaderBackgroundChange}
+              onResetDisplaySettings={onResetDisplaySettings}
+              onSingleFitModeChange={onSingleFitModeChange}
+              triggerLabel="设置"
+              variant="menu"
+            />
             <button type="button" onClick={() => onImmersiveChange(false)} title="退出沉浸阅读（Esc）">
               <Minimize2 size={16} />退出
             </button>

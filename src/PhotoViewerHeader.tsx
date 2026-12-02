@@ -1,22 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, Images, Maximize2, MoreHorizontal, RotateCcw, Settings2, SkipBack, SkipForward, Star, Tags, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Images, Maximize2, MoreHorizontal, RotateCcw, SkipBack, SkipForward, Star, Tags, Trash2 } from "lucide-react";
 
 import type { PhotoAlbum, PhotoAlbumImage, PhotoContinuousPageGap, PhotoReaderBackground, PhotoSingleFitMode } from "./playerTypes";
-
-const readerBackgroundOptions: Array<{ value: PhotoReaderBackground; label: string }> = [
-  { value: "black", label: "纯黑" },
-  { value: "dark", label: "深灰" },
-  { value: "light", label: "浅灰" },
-  { value: "white", label: "白色" },
-  { value: "sepia", label: "护眼" },
-];
-
-const continuousPageGapOptions: Array<{ value: PhotoContinuousPageGap; label: string }> = [
-  { value: "none", label: "无缝" },
-  { value: "narrow", label: "窄缝" },
-  { value: "normal", label: "普通" },
-  { value: "wide", label: "宽松" },
-];
+import { PhotoReaderSettings } from "./PhotoReaderSettings";
+import { getPhotoReaderSettingsGroups } from "./photoReaderState";
 
 type PhotoViewerHeaderProps = {
   album: PhotoAlbum;
@@ -83,20 +70,15 @@ export function PhotoViewerHeader({
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
   const [isReaderSettingsOpen, setIsReaderSettingsOpen] = useState(false);
   const actionMenuRef = useRef<HTMLDivElement>(null);
-  const readerSettingsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isActionMenuOpen && !isReaderSettingsOpen) return;
+    if (!isActionMenuOpen) return;
 
     const closeOnOutsideClick = (event: PointerEvent) => {
       if (!actionMenuRef.current?.contains(event.target as Node)) setIsActionMenuOpen(false);
-      if (!readerSettingsRef.current?.contains(event.target as Node)) setIsReaderSettingsOpen(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsActionMenuOpen(false);
-        setIsReaderSettingsOpen(false);
-      }
+      if (event.key === "Escape") setIsActionMenuOpen(false);
     };
 
     document.addEventListener("pointerdown", closeOnOutsideClick);
@@ -105,7 +87,7 @@ export function PhotoViewerHeader({
       document.removeEventListener("pointerdown", closeOnOutsideClick);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [isActionMenuOpen, isReaderSettingsOpen]);
+  }, [isActionMenuOpen]);
 
   return (
     <header className="photo-viewer-header">
@@ -153,74 +135,26 @@ export function PhotoViewerHeader({
         <p className={`photo-viewer-status is-${statusTone}`} role="status" aria-live="polite" title={statusMessage}>{statusMessage}</p>
       ) : null}
       <div className="photo-viewer-actions">
-        <div className="photo-action-menu" ref={readerSettingsRef}>
-          <button
-            aria-expanded={isReaderSettingsOpen}
-            aria-haspopup="menu"
-            className="secondary-button"
-            type="button"
-            onClick={() => {
-              setIsActionMenuOpen(false);
-              setIsReaderSettingsOpen((isOpen) => !isOpen);
-            }}
-          >
-            <Settings2 size={16} />
-            阅读设置
-          </button>
-          {isReaderSettingsOpen ? (
-            <div className="photo-action-options photo-reader-settings" role="menu">
-              <span>阅读背景</span>
-              <div className="photo-reader-setting-options">
-                {readerBackgroundOptions.map((option) => (
-                  <button
-                    className={readerBackground === option.value ? "active" : ""}
-                    key={option.value}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={readerBackground === option.value}
-                    onClick={() => onReaderBackgroundChange(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              {isContinuousReading ? (
-                <>
-                  <span>图片间距</span>
-                  <div className="photo-reader-setting-options">
-                    {continuousPageGapOptions.map((option) => (
-                      <button
-                        className={pageGap === option.value ? "active" : ""}
-                        key={option.value}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={pageGap === option.value}
-                        onClick={() => onPageGapChange(option.value)}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <span>单页显示</span>
-                  <div className="photo-reader-setting-options photo-reader-single-fit-options">
-                    {([ ["fit", "适应窗口"], ["width", "适应宽度"], ["original", "原始大小"] ] as Array<[PhotoSingleFitMode, string]>).map(([value, label]) => (
-                      <button className={singleFitMode === value ? "active" : ""} key={value} type="button" onClick={() => onSingleFitModeChange(value)}>
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              <button className="photo-reader-reset" type="button" role="menuitem" onClick={onResetDisplaySettings}>
-                <RotateCcw size={14} />
-                恢复显示默认值
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <PhotoReaderSettings
+          groups={getPhotoReaderSettingsGroups({
+            isContinuousReading,
+            readerBackground,
+            pageGap,
+            singleFitMode,
+          })}
+          isOpen={isReaderSettingsOpen}
+          onOpenChange={(isOpenNext) => {
+            if (isOpenNext) setIsActionMenuOpen(false);
+            setIsReaderSettingsOpen(isOpenNext);
+          }}
+          onPageGapChange={onPageGapChange}
+          onReaderBackgroundChange={onReaderBackgroundChange}
+          onResetDisplaySettings={onResetDisplaySettings}
+          onSingleFitModeChange={onSingleFitModeChange}
+          triggerClassName="secondary-button"
+          triggerLabel="阅读设置"
+          variant="menu"
+        />
         <button
           className={`secondary-button ${isFavorite ? "active" : ""}`}
           type="button"
