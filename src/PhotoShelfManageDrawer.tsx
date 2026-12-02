@@ -39,6 +39,11 @@ export type PhotoShelfManageDrawerProps = {
   onRemoveRoot: (root: PhotoAlbumLibraryRoot) => void;
   onReauthorizeRoot: (root: PhotoAlbumLibraryRoot) => void;
   onRandomAlbum: () => void;
+  /** 每批铺几行（书架密度），用户可在抽屉里改。 */
+  batchRows: number;
+  batchRowOptions: Array<{ value: string; label: string }>;
+  columns: number;
+  onBatchRowsChange: (value: string) => void;
 };
 
 const numberFormatter = new Intl.NumberFormat("zh-CN");
@@ -61,6 +66,10 @@ export function PhotoShelfManageDrawer({
   onRemoveRoot,
   onReauthorizeRoot,
   onRandomAlbum,
+  batchRows,
+  batchRowOptions,
+  columns,
+  onBatchRowsChange,
 }: PhotoShelfManageDrawerProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
@@ -171,6 +180,29 @@ export function PhotoShelfManageDrawer({
                 刷新书架
               </button>
             </div>
+          </section>
+
+          <section className="photo-manage-section" aria-labelledby="photo-manage-density">
+            <h3 id="photo-manage-density">书架密度</h3>
+            <div className="photo-manage-density" role="group" aria-label="每批铺几行">
+              {batchRowOptions.map((option) => {
+                const isActive = option.value === String(batchRows);
+                return (
+                  <button
+                    key={option.value}
+                    aria-pressed={isActive}
+                    className={isActive ? "photo-shelf-chip is-active" : "photo-shelf-chip"}
+                    type="button"
+                    onClick={() => onBatchRowsChange(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="photo-manage-note">
+              当前 {columns} 列 × {batchRows} 行 = 每批 {columns * batchRows} 本；滚到底自动铺下一批。
+            </p>
           </section>
 
           <section className="photo-manage-section" aria-labelledby="photo-manage-tags">

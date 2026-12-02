@@ -4520,6 +4520,18 @@ button {
   font-size: 12px;
 }
 
+/* 书架密度：一排密度档，复用筛选轨的 chip 外观。 */
+.photo-manage-density {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.photo-manage-density .photo-shelf-chip {
+  min-width: 54px;
+  justify-content: center;
+}
+
 .photo-album-card {
   display: grid;
   min-width: 0;

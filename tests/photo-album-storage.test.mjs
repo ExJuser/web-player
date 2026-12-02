@@ -37,6 +37,7 @@ test("missing photo album store fields fall back to defaults", () => {
     singleZoom: 1,
     continuousZoom: 1,
     favoritesOnly: false,
+    shelfBatchRows: 2,
     recentTags: [],
     tagMergeDecisions: {},
   });
@@ -87,6 +88,7 @@ test("photo album store keeps valid favorites, progress, preferences, and tags",
     singleZoom: 1,
     continuousZoom: 1,
     favoritesOnly: true,
+    shelfBatchRows: 2,
     recentTags: [],
     tagMergeDecisions: {},
   });
@@ -131,6 +133,7 @@ test("photo album preferences validate enum values, zoom bounds, and recent tags
     singleZoom: 1,
     continuousZoom: 2,
     favoritesOnly: true,
+    shelfBatchRows: 2,
     recentTags: [{ key: "ai字幕", label: "ＡＩ字幕", usedAt: 10 }],
     tagMergeDecisions: mergeDecisions,
   });
@@ -149,6 +152,14 @@ test("photo album preferences validate enum values, zoom bounds, and recent tags
     recentTags: "bad",
     tagMergeDecisions: [],
   }), storage.defaultPhotoAlbumPreferences);
+
+  // 书架密度：2–6 行之间取整，越界与非法值都收敛回默认。
+  assert.equal(storage.parsePhotoAlbumPreferences({ shelfBatchRows: 4 }).shelfBatchRows, 4);
+  assert.equal(storage.parsePhotoAlbumPreferences({ shelfBatchRows: 9 }).shelfBatchRows, 6);
+  assert.equal(storage.parsePhotoAlbumPreferences({ shelfBatchRows: 1 }).shelfBatchRows, 2);
+  assert.equal(storage.parsePhotoAlbumPreferences({ shelfBatchRows: 4.6 }).shelfBatchRows, 5);
+  assert.equal(storage.parsePhotoAlbumPreferences({ shelfBatchRows: "三" }).shelfBatchRows, 2);
+  assert.deepEqual(storage.photoShelfBatchRowOptions.map((option) => option.value), ["2", "3", "4", "5", "6"]);
 });
 
 test("photo album display helpers keep sort labels and progress text", () => {

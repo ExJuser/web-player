@@ -201,6 +201,7 @@ import {
   parsePhotoAlbumQueryTokens,
   photoAlbumSortDirectionOptions,
   photoAlbumSortOptions,
+  photoShelfBatchRowOptions,
   replaceCachedPhotoAlbumScanAlbum,
   saveCachedPhotoAlbumScan,
 } from "./photoAlbumStorage";
@@ -311,7 +312,6 @@ import {
   type ScannedServerVideo,
 } from "./mediaRootScanCache";
 import {
-  photoAlbumPageRowCount,
   photoThumbnailWindowSize,
   shouldStartLegacyThumbnailMigration,
 } from "./appConfig";
@@ -805,7 +805,9 @@ export default function App() {
   const photoAlbumAppliedSearchQuery = photosRoute.query;
   const photoAlbumTagFilter = photosRoute.tagKey;
   const [photoAlbumGridColumnCount, setPhotoAlbumGridColumnCount] = useState(4);
-  const photoAlbumPageSize = photoAlbumGridColumnCount * photoAlbumPageRowCount;
+  const [photoAlbumShelfBatchRows, setPhotoAlbumShelfBatchRows] = useState<number>(defaultPhotoAlbumPreferences.shelfBatchRows);
+  // 每批几本 = 当前列数 × 用户设的行数（书架管理里可调）。
+  const photoAlbumPageSize = photoAlbumGridColumnCount * photoAlbumShelfBatchRows;
   const previousPhotoAlbumPageSizeRef = useRef(photoAlbumPageSize);
   const [photoAlbumSearchQuery, setPhotoAlbumSearchQuery] = useState("");
   const [photoAlbumMessage, setPhotoAlbumMessage] = useState("选择一个文件夹后，书架会把它扫成系列与话。");
@@ -893,6 +895,7 @@ export default function App() {
     photoSingleReaderBackground,
     photoAlbumSortDirection,
     photoAlbumSortMode,
+    photoAlbumShelfBatchRows,
     photoAlbumTags,
     setFavoritePhotoAlbumIds,
     setPhotoAlbumCoverPreferences,
@@ -904,6 +907,7 @@ export default function App() {
     setPhotoContinuousZoom,
     setPhotoContinuousReaderBackground,
     setPhotoSingleReaderBackground,
+    setPhotoAlbumShelfBatchRows,
     setPhotoAlbumTags,
   });
   useEffect(() => {
@@ -7716,6 +7720,16 @@ export default function App() {
     if (!photoShelfHasMore) return;
     navigatePhotosRoute({ page: photoAlbumPage + 1 });
   }, [navigatePhotosRoute, photoAlbumPage, photoShelfHasMore]);
+  // 每批行数是本机偏好（不进地址）：换台机器、换块屏，密度按自己的习惯来。
+  const updatePhotoShelfBatchRows = useCallback((value: string) => {
+    const rows = Math.min(6, Math.max(2, Number.parseInt(value, 10) || defaultPhotoAlbumPreferences.shelfBatchRows));
+    const nextPreferences = { ...photoAlbumPreferencesRef.current, shelfBatchRows: rows };
+    photoAlbumPreferencesRef.current = nextPreferences;
+    setPhotoAlbumShelfBatchRows(rows);
+    void saveCurrentPhotoAlbumStore({ preferences: nextPreferences }).catch(() => {
+      setPhotoAlbumMessage("书架密度保存失败。");
+    });
+  }, [photoAlbumPreferencesRef, saveCurrentPhotoAlbumStore]);
   /**
    * 空态判定：先认「一本书都没有」的几种原因，再认「有书但被筛掉了」。
    * 授权/加库这两种状态的文案完全不同，混成一句等于让人自己猜。
@@ -8709,6 +8723,10 @@ export default function App() {
                 onRemoveRoot: setPhotoMediaRootRemoveCandidate,
                 onReauthorizeRoot: (root: PhotoAlbumLibraryRoot) => { void reauthorizePhotoLibraryRoot(root); },
                 onRandomAlbum: () => { void openRandomPhotoAlbum(); },
+                batchRows: photoAlbumShelfBatchRows,
+                batchRowOptions: photoShelfBatchRowOptions,
+                columns: photoAlbumGridColumnCount,
+                onBatchRowsChange: updatePhotoShelfBatchRows,
               }}
               emptyKind={photoShelfEmptyKind}
               emptyQuery={photoAlbumAppliedSearchQuery}
