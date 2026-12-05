@@ -5601,11 +5601,15 @@ button {
 .photo-reader-setting-options button {
   justify-content: center;
   padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--color-border-subtle) 65%, transparent);
 }
 
-.photo-reader-setting-options button.active {
-  background: rgba(0, 161, 214, 0.26);
+.photo-reader-setting-options button.active,
+.app-shell.theme-dark .photo-reader-setting-options button.active {
+  border-color: color-mix(in srgb, var(--color-action-primary) 65%, transparent);
+  background: color-mix(in srgb, var(--color-action-primary) 22%, transparent);
   color: #79dfff;
+  font-weight: 700;
 }
 
 .app-shell.theme-light .photo-action-options,
@@ -5638,8 +5642,10 @@ button {
 
 .app-shell.theme-light .photo-reader-setting-options button.active,
 :root[data-theme="light"] .photo-reader-setting-options button.active {
+  border-color: color-mix(in srgb, var(--color-action-primary) 55%, transparent);
   background: #e4f5fb;
   color: #006f99;
+  font-weight: 700;
 }
 
 .app-shell.theme-dark .photo-action-options {
@@ -5659,6 +5665,12 @@ button {
 
 .app-shell.theme-dark .photo-action-options .danger-option {
   color: #ff8585;
+}
+
+.app-shell.theme-dark .photo-action-options .photo-reader-setting-options button.active {
+  border-color: color-mix(in srgb, var(--color-action-primary) 65%, transparent);
+  background: color-mix(in srgb, var(--color-action-primary) 22%, transparent);
+  color: #79dfff;
 }
 
 .photo-stage {
@@ -19417,6 +19429,13 @@ button {
 .photo-viewer[class*="reader-background-"] .photo-immersive-toolbar .photo-action-options button:hover,
 .photo-viewer[class*="reader-background-"] .photo-immersive-toolbar .photo-action-options button.active {
   background: var(--photo-reader-overlay-hover);
+}
+
+.photo-viewer[class*="reader-background-"] .photo-immersive-toolbar .photo-action-options.photo-reader-settings button.active {
+  border-color: var(--color-action-primary);
+  background: color-mix(in srgb, var(--color-action-primary) 24%, var(--photo-reader-overlay));
+  color: var(--color-action-hover);
+  font-weight: 700;
 }
 
 @media (max-width: 720px) {

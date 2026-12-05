@@ -1,5 +1,6 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
 
 import { importTsModule } from "./importTsModule.mjs";
 
@@ -201,4 +202,11 @@ test("沉浸常量：延迟、边缘带高度与上下感应阈值都在这里�
   // 顶部阈值必须大于边缘带，否则控件一出现就自己触发「想用控件」。
   assert.ok(photoReaderImmersiveTopRevealPx > photoReaderImmersiveEdgeHeightPx);
   assert.ok(photoReaderImmersiveBottomRevealPx > photoReaderImmersiveEdgeHeightPx);
+});
+
+test("阅读设置面板的选中态在深色、浅色与沉浸模式下均不被通用按钮规则压掉", async () => {
+  const stylesSource = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+  assert.match(stylesSource, /\.app-shell\.theme-dark \.photo-action-options \.photo-reader-setting-options button\.active/);
+  assert.match(stylesSource, /\.app-shell\.theme-light \.photo-reader-setting-options button\.active/);
+  assert.match(stylesSource, /\.photo-immersive-toolbar \.photo-action-options\.photo-reader-settings button\.active/);
 });
