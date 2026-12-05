@@ -190,6 +190,7 @@ import { buildBatchActorAssignment } from "./actorBatchAssign";
 import { findActorSearchMatch } from "./actorDiscovery";
 import { normalizeActorKey } from "./actorNfoCore.mjs";
 import {
+  browserPhotoAlbumScanCacheRootId,
   createPhotoAlbumStats,
   defaultPhotoAlbumPreferences,
   formatPhotoAlbumProgress,
@@ -205,6 +206,7 @@ import {
   photoShelfColumnOptions,
   replaceCachedPhotoAlbumScanAlbum,
   saveCachedPhotoAlbumScan,
+  serverPhotoAlbumScanCacheRootId,
 } from "./photoAlbumStorage";
 import { removePhotoAlbumState, removePhotoFromAlbumState } from "./photoAlbumDeletionState";
 import {
@@ -495,7 +497,6 @@ const PhotoViewerSection = lazy(() =>
 
 // 侧边列表宽度的口径统一在 playerLayout.ts（自适应分配与手动拖拽共用一份）。
 
-const serverPhotoAlbumCacheRootId = "server-photo-albums";
 const homeFavoriteBatchSize = 10;
 
 /** 无当前影片时顶部信息轨与播放器占位显示的默认文案，不属于"事件"，不弹全局提示条。 */
@@ -834,6 +835,25 @@ export default function App() {
       navigateAppRoute(next, { replace: options.replace ?? true });
     },
     [navigateAppRoute],
+  );
+  /**
+   * 仅同步书架状态镜像：不在书架页时绝不改写地址栏，避免后台恢复或删除操作把其他页面劫持到 `#/photos`。
+   */
+  const syncPhotosRouteState = useCallback(
+    (patch: Partial<Omit<PhotosRoute, "kind">> = {}, options: { replace?: boolean; resetPage?: boolean } = {}) => {
+      const current = photosRouteRef.current;
+      const next = createPhotosRoute({
+        ...current,
+        ...patch,
+        page: options.resetPage ? 1 : patch.page ?? current.page,
+      });
+      photosRouteRef.current = next;
+      setPhotosRoute(next);
+      if (getCurrentAppRoute().kind === "photos") {
+        navigateAppRoute(next, { replace: options.replace ?? true });
+      }
+    },
+    [getCurrentAppRoute, navigateAppRoute],
   );
   /** 后退 / 前进 / 手改地址都从这里落回镜像。 */
   useEffect(() => {
@@ -1297,14 +1317,13 @@ export default function App() {
     roots: PhotoAlbumLibraryRoot[],
     readableRootIds: ReadonlySet<string>,
   ) => {
-    const isServerCache = cache.rootId === serverPhotoAlbumCacheRootId;
+    const isServerCache = cache.rootId === serverPhotoAlbumScanCacheRootId;
     const configuredRootIds = new Set(roots.map((root) => root.id));
     const albums = isServerCache
       ? cache.albums
       : cache.albums.filter((album) => configuredRootIds.has(album.mediaRootId) && readableRootIds.has(album.mediaRootId));
     photoAlbumsRef.current = albums;
     setPhotoAlbums(albums);
-    navigatePhotosRoute({ page: 1 });
     setPhotoRootStatuses(isServerCache
       ? [{
           id: cache.rootId,
@@ -1337,7 +1356,6 @@ export default function App() {
     photoAlbumDirectoriesRef.current = {};
     photoAlbumsRef.current = scan.albums;
     setPhotoAlbums(scan.albums);
-    navigatePhotosRoute({ page: 1 });
     setPhotoRootStatuses(scan.metadata.mediaRoots);
     setHasLoadedPhotoAlbums(true);
     const issueSummary = scan.metadata.scanIssueCount
@@ -1415,7 +1433,7 @@ export default function App() {
     if (!options?.background) setIsPhotoAlbumsLoading(true);
     setPhotoAlbumMessage(roots.length > 1 ? "正在刷新全部看图媒体库..." : "正在扫描看图媒体库...");
     const fullCachedScan = options?.retainExisting
-      ? await loadCachedPhotoAlbumScan({ includeImages: true })
+      ? await loadCachedPhotoAlbumScan({ includeImages: true, rootId: browserPhotoAlbumScanCacheRootId })
       : null;
     const retainedAlbums = options?.retainExisting
       ? (fullCachedScan?.albums ?? photoAlbumsRef.current).filter((album) => !scannedRootIds.has(album.mediaRootId))
@@ -1496,7 +1514,7 @@ export default function App() {
       photoAlbumsRef.current = nextAlbums;
       setPhotoAlbums(nextAlbums);
       setPhotoRootStatuses(nextStatuses);
-      navigatePhotosRoute({ page: 1 });
+      if (!options?.background) syncPhotosRouteState({ page: 1 });
       setHasLoadedPhotoAlbums(true);
       await saveCachedPhotoAlbumScan(createCachedPhotoAlbumLibraryScan(nextAlbums)).catch(() => undefined);
       const failedCount = nextStatuses.filter((status) => status.status !== "ready").length;
@@ -1509,7 +1527,7 @@ export default function App() {
     } finally {
       if (!options?.background) setIsPhotoAlbumsLoading(false);
     }
-  }, [photoAlbumDirectoriesRef, photoRootStatuses, resetPhotoAlbumObjectUrls]);
+  }, [photoAlbumDirectoriesRef, photoRootStatuses, resetPhotoAlbumObjectUrls, syncPhotosRouteState]);
 
   const choosePhotoAlbumDirectory = useCallback(async () => {
     if (isPhotoAlbumsLoading) return;
@@ -1632,7 +1650,7 @@ export default function App() {
       const removedSelectedAlbum = photoAlbumsRef.current.find((album) => album.id === selectedPhotoAlbumId);
       const nextRoots = photoLibraryRoots.filter((root) => root.id !== removedRoot.id);
       const nextAlbums = photoAlbumsRef.current.filter((album) => album.mediaRootId !== removedRoot.id);
-      const fullCachedScan = await loadCachedPhotoAlbumScan({ includeImages: true });
+      const fullCachedScan = await loadCachedPhotoAlbumScan({ includeImages: true, rootId: browserPhotoAlbumScanCacheRootId });
       const nextCachedAlbums = (fullCachedScan?.albums ?? photoAlbumsRef.current)
         .filter((album) => album.mediaRootId !== removedRoot.id);
       await writePhotoAlbumLibraryRoots(nextRoots);
@@ -1645,7 +1663,7 @@ export default function App() {
       setPhotoAlbums(nextAlbums);
       setPhotoRootStatuses((current) => current.filter((status) => status.id !== removedRoot.id));
       // 库被移除后它上面的一切都不该留在地址里：回书架根层，来源分面若指向这个库就一起清掉。
-      navigatePhotosRoute({
+      syncPhotosRouteState({
         page: 1,
         seriesId: null,
         rootId: photosRouteRef.current.rootId === removedRoot.id ? null : photosRouteRef.current.rootId,
@@ -1669,7 +1687,7 @@ export default function App() {
     photoMediaRootRemoveCandidate,
     resetPhotoAlbumObjectUrls,
     selectedPhotoAlbumId,
-    navigateAppRoute,
+    syncPhotosRouteState,
   ]);
 
   useEffect(() => {
@@ -1685,8 +1703,6 @@ export default function App() {
     setPhotoAlbumMessage("正在恢复看图媒体库...");
     void (async () => {
       try {
-        const rootsPromise = readPhotoAlbumLibraryRoots();
-        const cachedScanPromise = loadCachedPhotoAlbumScan();
         const storePromise = loadPhotoAlbumStore().catch(() => ({
           version: 1,
           favorites: [],
@@ -1695,12 +1711,14 @@ export default function App() {
           albumTags: {},
           preferences: defaultPhotoAlbumPreferences,
         }));
-        const [roots, cachedScan] = await Promise.all([rootsPromise, cachedScanPromise]);
+        const roots = await readPhotoAlbumLibraryRoots();
+        const preferredCacheRootId = roots.length ? browserPhotoAlbumScanCacheRootId : serverPhotoAlbumScanCacheRootId;
+        const cachedScan = await loadCachedPhotoAlbumScan({ rootId: preferredCacheRootId });
         const configuredRootIds = new Set(roots.map((root) => root.id));
-        const isServerCache = cachedScan?.rootId === serverPhotoAlbumCacheRootId;
+        const isServerCache = cachedScan?.rootId === serverPhotoAlbumScanCacheRootId;
         const hasConfiguredCache = Boolean(cachedScan && (
           isServerCache
-          || cachedScan.rootId === "browser-photo-libraries"
+          || cachedScan.rootId === browserPhotoAlbumScanCacheRootId
           || roots.some((root) => root.id === cachedScan.rootId)
           || cachedScan.albums.some((album) => configuredRootIds.has(album.mediaRootId))
         ));
@@ -1782,6 +1800,7 @@ export default function App() {
         }
         await scanPhotoLibraryRoots(restoredRoots);
       } catch (error) {
+        setHasLoadedPhotoAlbums(true);
         setPhotoAlbumMessage(error instanceof Error ? error.message : "读取已保存的看图媒体库失败，请重新选择。");
       } finally {
         setIsPhotoAlbumsLoading(false);
@@ -3178,19 +3197,21 @@ export default function App() {
     viewerScrollDirectionRef: photoViewerScrollDirectionRef,
   });
   useEffect(() => {
+    if (appRoute.kind !== "photos" || !hasLoadedPhotoAlbums) return;
     // 地址里的页码可能已经越界（删书、改筛选、手改地址），收敛到最后一批而不是渲染空网格。
     if (photoAlbumPage > photoAlbumPageCount) {
       navigatePhotosRoute({ page: photoAlbumPageCount });
     }
-  }, [navigatePhotosRoute, photoAlbumPage, photoAlbumPageCount]);
+  }, [appRoute.kind, hasLoadedPhotoAlbums, navigatePhotosRoute, photoAlbumPage, photoAlbumPageCount]);
   useEffect(() => {
     const previousPageSize = previousPhotoAlbumPageSizeRef.current;
     if (previousPageSize === photoAlbumPageSize) return;
     const previousVisibleCount = photoAlbumPage * previousPageSize;
     previousPhotoAlbumPageSizeRef.current = photoAlbumPageSize;
+    if (appRoute.kind !== "photos") return;
     // 窗口变宽变窄会改每批本数：保持已经铺出来的本数，别让人被弹回第一批。
     navigatePhotosRoute({ page: Math.max(1, Math.ceil(previousVisibleCount / photoAlbumPageSize)) });
-  }, [navigatePhotosRoute, photoAlbumPage, photoAlbumPageSize]);
+  }, [appRoute.kind, navigatePhotosRoute, photoAlbumPage, photoAlbumPageSize]);
   const currentVideoSubtitles = useMemo(() => {
     if (!currentVideo) return [];
     return subtitles
@@ -5058,13 +5079,16 @@ export default function App() {
 
   const showPhotoAlbumsView = useCallback(() => {
     navigatePhotosRoute({ seriesId: null, page: 1 }, { replace: false });
-  }, [navigateAppRoute]);
+  }, [navigatePhotosRoute]);
 
   const resolveCachedPhotoAlbum = useCallback((album: PhotoAlbum) => {
     if (album.images.length >= album.imageCount) return Promise.resolve(album);
     const existing = photoAlbumHydrationPromisesRef.current.get(album.id);
     if (existing) return existing;
-    const promise = loadCachedPhotoAlbumImages(album.id).then((images) => {
+    const cacheRootId = album.images.some(isServerPhotoImage)
+      ? serverPhotoAlbumScanCacheRootId
+      : browserPhotoAlbumScanCacheRootId;
+    const promise = loadCachedPhotoAlbumImages(album.id, cacheRootId).then((images) => {
       if (!images.length) throw new Error("Photo album image cache is empty.");
       const currentAlbum = photoAlbumsRef.current.find((item) => item.id === album.id);
       if (!currentAlbum) throw new Error("Photo album is no longer available.");
@@ -5217,7 +5241,7 @@ export default function App() {
     const deniedRoot = photoLibraryRoots.find((root) => root.id === rootId);
     const nextRoots = photoLibraryRoots.map((root) => root.id === rootId ? { ...root, directory: undefined } : root);
     const nextAlbums = photoAlbumsRef.current.filter((album) => album.mediaRootId !== rootId);
-    const fullCachedScan = await loadCachedPhotoAlbumScan({ includeImages: true });
+    const fullCachedScan = await loadCachedPhotoAlbumScan({ includeImages: true, rootId: browserPhotoAlbumScanCacheRootId });
     const nextCachedAlbums = (fullCachedScan?.albums ?? photoAlbumsRef.current)
       .filter((album) => album.mediaRootId !== rootId);
     await writePhotoAlbumLibraryRoots(nextRoots).catch(() => undefined);
@@ -5232,7 +5256,7 @@ export default function App() {
       ? { ...status, status: "needsAccess", videoCount: 0, scannedFiles: 0, error: "需要重新授权浏览器目录。" }
       : status));
     // 这个库已经没有写入权限，来源分面不该继续指着它。
-    navigatePhotosRoute({
+    syncPhotosRouteState({
       page: 1,
       rootId: photosRouteRef.current.rootId === rootId ? null : photosRouteRef.current.rootId,
     });
@@ -5246,7 +5270,7 @@ export default function App() {
     }
     await saveCachedPhotoAlbumScan(createCachedPhotoAlbumLibraryScan(nextCachedAlbums)).catch(() => undefined);
     setPhotoAlbumMessage(`“${deniedRoot?.label ?? "看图媒体库"}”没有写入权限，已清除目录授权；请重新授权。`);
-  }, [navigateAppRoute, photoAlbumDirectoriesRef, photoLibraryRoots, resetPhotoAlbumObjectUrls, selectedPhotoAlbum]);
+  }, [photoAlbumDirectoriesRef, photoLibraryRoots, resetPhotoAlbumObjectUrls, selectedPhotoAlbum, syncPhotosRouteState]);
 
   const requestDeleteCurrentPhoto = useCallback(() => {
     if (!selectedPhotoAlbum) return;
@@ -5427,7 +5451,8 @@ export default function App() {
       });
 
       const cachedAlbum = nextAlbums.find((item) => item.id === album.id) ?? null;
-      void replaceCachedPhotoAlbumScanAlbum(album.id, cachedAlbum, -1)
+      const cacheRootId = isServerPhotoImage(photo) ? serverPhotoAlbumScanCacheRootId : browserPhotoAlbumScanCacheRootId;
+      void replaceCachedPhotoAlbumScanAlbum(album.id, cachedAlbum, -1, cacheRootId)
         .catch(() => {
           setPhotoAlbumMessage("图片已删除，但看图扫描缓存更新失败，下次刷新会修正。");
         });
@@ -5591,12 +5616,13 @@ export default function App() {
             setSelectedPhotoAlbumId(null);
             setCurrentPhotoIndex(0);
           }
-          navigatePhotosRoute({ page: 1 });
+          syncPhotosRouteState({ page: 1 });
           setPhotoAlbumDeleteCandidate(null);
         },
       });
 
-      void replaceCachedPhotoAlbumScanAlbum(album.id, null, -deletedImageCount)
+      const cacheRootId = isServerAlbum ? serverPhotoAlbumScanCacheRootId : browserPhotoAlbumScanCacheRootId;
+      void replaceCachedPhotoAlbumScanAlbum(album.id, null, -deletedImageCount, cacheRootId)
         .catch(() => {
           setPhotoAlbumMessage("图集已删除，但扫描缓存更新失败，下次刷新会修正。");
         });
@@ -5624,12 +5650,8 @@ export default function App() {
     photoAlbumDeleteCandidate,
     resolveCachedPhotoAlbum,
     selectedPhotoAlbumId,
-    navigateAppRoute,
+    syncPhotosRouteState,
   ]);
-
-  useEffect(() => {
-    navigatePhotosRoute({ page: 1 });
-  }, [photoAlbumAppliedSearchQuery]);
 
   const togglePhotoFullscreen = useCallback(async () => {
     if (document.fullscreenElement) {

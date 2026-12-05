@@ -521,13 +521,16 @@ export async function savePhotoAlbumTags(albumId: string, tags: string[]) {
   if (!response.ok) throw new Error(await readApiError(response));
 }
 
-const browserPhotoAlbumScanCacheRootId = "browser-photo-libraries";
+export const browserPhotoAlbumScanCacheRootId = "browser-photo-libraries";
+export const serverPhotoAlbumScanCacheRootId = "server-photo-albums";
 
-export async function loadCachedPhotoAlbumScan(options?: { includeImages?: boolean }): Promise<CachedPhotoAlbumScan | null> {
+export async function loadCachedPhotoAlbumScan(options?: { includeImages?: boolean; rootId?: string }): Promise<CachedPhotoAlbumScan | null> {
   try {
-    const params = new URLSearchParams({ rootId: browserPhotoAlbumScanCacheRootId });
+    const params = new URLSearchParams();
+    if (options?.rootId) params.set("rootId", options.rootId);
     if (options?.includeImages) params.set("includeImages", "true");
-    const response = await fetch(`/api/photo-albums/scan-cache?${params}`, {
+    const query = params.toString();
+    const response = await fetch(query ? `/api/photo-albums/scan-cache?${query}` : "/api/photo-albums/scan-cache", {
       headers: { Accept: "application/json" },
     });
     if (response.status === 404) return null;
@@ -538,8 +541,9 @@ export async function loadCachedPhotoAlbumScan(options?: { includeImages?: boole
   }
 }
 
-export async function loadCachedPhotoAlbumImages(albumId: string): Promise<PhotoAlbumImage[]> {
-  const response = await fetch(`/api/photo-albums/scan-cache/albums/${encodeURIComponent(albumId)}/images?rootId=${encodeURIComponent(browserPhotoAlbumScanCacheRootId)}`, {
+export async function loadCachedPhotoAlbumImages(albumId: string, rootId?: string): Promise<PhotoAlbumImage[]> {
+  const query = rootId ? `?rootId=${encodeURIComponent(rootId)}` : "";
+  const response = await fetch(`/api/photo-albums/scan-cache/albums/${encodeURIComponent(albumId)}/images${query}`, {
     headers: { Accept: "application/json" },
   });
   if (!response.ok) throw new Error(await readApiError(response));
@@ -554,6 +558,7 @@ export async function replaceCachedPhotoAlbumScanAlbum(
   albumId: string,
   album: PhotoAlbum | null,
   scannedFilesDelta: number,
+  rootId = browserPhotoAlbumScanCacheRootId,
 ) {
   const response = await fetch(`/api/photo-albums/scan-cache/albums/${encodeURIComponent(albumId)}`, {
     method: "PUT",
@@ -561,7 +566,7 @@ export async function replaceCachedPhotoAlbumScanAlbum(
       "Content-Type": "application/json",
       Accept: "application/json",
     },
-    body: JSON.stringify({ rootId: browserPhotoAlbumScanCacheRootId, album: album ? serializeCachedPhotoAlbum(album) : null, scannedFilesDelta, updatedAt: Date.now() }),
+    body: JSON.stringify({ rootId, album: album ? serializeCachedPhotoAlbum(album) : null, scannedFilesDelta, updatedAt: Date.now() }),
   });
   if (!response.ok) throw new Error(await readApiError(response));
 }

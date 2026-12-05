@@ -313,3 +313,78 @@ test("photo album scan cache keeps valid albums and drops invalid images", () =>
   assert.equal(parsed.albums[0].imageCount, 10);
   assert.equal(parsed.albums[0].images[0].relativePath, "Set/001.jpg");
 });
+
+test("photo album scan cache client forwards explicit rootId for server and browser caches", async () => {
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), init });
+    if (String(url).includes("/images")) {
+      return new Response(JSON.stringify([
+        {
+          id: "img-1",
+          name: "001.jpg",
+          relativePath: "Set/001.jpg",
+          url: "/api/media/photo-albums-local/Set/001.jpg",
+          size: 100,
+          lastModified: 10,
+          mediaRootId: "photo-albums-local",
+          index: 0,
+        },
+      ]), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (init?.method === "PUT") {
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    return new Response(JSON.stringify({
+      version: storage.photoAlbumScanCacheVersion,
+      rootId: storage.serverPhotoAlbumScanCacheRootId,
+      rootName: "服务端看图目录",
+      scannedFiles: 1,
+      updatedAt: 100,
+      albums: [
+        {
+          id: "photo-albums-local|Set",
+          title: "Set",
+          relativePath: "Set",
+          mediaRootId: "photo-albums-local",
+          mediaRootLabel: "写真集",
+          coverImageUrl: "/api/media/photo-albums-local/Set/001.jpg",
+          imageCount: 1,
+          totalSize: 100,
+          updatedAt: 100,
+          images: [
+            {
+              id: "img-1",
+              name: "001.jpg",
+              relativePath: "Set/001.jpg",
+              url: "/api/media/photo-albums-local/Set/001.jpg",
+              size: 100,
+              lastModified: 10,
+              mediaRootId: "photo-albums-local",
+              index: 0,
+            },
+          ],
+        },
+      ],
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+
+  try {
+    const serverScan = await storage.loadCachedPhotoAlbumScan({ rootId: storage.serverPhotoAlbumScanCacheRootId });
+    assert.equal(serverScan?.rootId, storage.serverPhotoAlbumScanCacheRootId);
+    assert.equal(requests[0].url, "/api/photo-albums/scan-cache?rootId=server-photo-albums");
+
+    await storage.loadCachedPhotoAlbumScan();
+    assert.equal(requests[1].url, "/api/photo-albums/scan-cache");
+
+    const images = await storage.loadCachedPhotoAlbumImages("photo-albums-local|Set", storage.serverPhotoAlbumScanCacheRootId);
+    assert.equal(images.length, 1);
+    assert.equal(requests[2].url, "/api/photo-albums/scan-cache/albums/photo-albums-local%7CSet/images?rootId=server-photo-albums");
+
+    await storage.replaceCachedPhotoAlbumScanAlbum("photo-albums-local|Set", null, -1, storage.serverPhotoAlbumScanCacheRootId);
+    assert.equal(JSON.parse(requests[3].init.body).rootId, storage.serverPhotoAlbumScanCacheRootId);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
