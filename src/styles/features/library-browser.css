@@ -981,13 +981,41 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  animation: library-card-image-fade 180ms ease-out both;
   transition: transform 0.28s ease;
+}
+
+@keyframes library-card-image-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .library-card-media-pending {
   position: absolute;
   inset: 0;
-  background: linear-gradient(120deg, var(--color-surface-2), var(--color-surface-1));
+  background: linear-gradient(
+    110deg,
+    var(--color-surface-2) 25%,
+    color-mix(in srgb, var(--color-surface-3) 65%, var(--color-surface-2)) 50%,
+    var(--color-surface-2) 75%
+  );
+  background-size: 220% 100%;
+  animation: library-card-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes library-card-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+
+  100% {
+    background-position: -100% 0;
+  }
 }
 
 .library-card:hover .library-card-media img,
@@ -995,24 +1023,89 @@
   transform: scale(1.035);
 }
 
-.library-card-fallback {
+.library-card-fallback,
+.library-detail-poster-fallback {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  background: linear-gradient(160deg, var(--color-surface-2), var(--color-surface-1));
-  color: var(--color-text-muted);
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 10px 10px;
+  background:
+    radial-gradient(circle at 85% 15%, color-mix(in srgb, var(--color-action-primary) 12%, transparent), transparent 60%),
+    linear-gradient(160deg, var(--color-surface-2), var(--color-surface-1));
+  color: var(--color-text-secondary);
 }
 
-.library-card-fallback small {
-  max-width: 82%;
+.library-card-fallback-sprockets {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-border-strong) 70%, transparent) 0 6px,
+    transparent 6px 11px
+  );
+  opacity: 0.55;
+}
+
+.library-card-fallback-code {
+  max-width: 100%;
+  padding: 2px 6px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-action-primary) 34%, transparent);
+  border-radius: var(--radius-compact);
+  background: color-mix(in srgb, var(--color-surface-accent) 70%, transparent);
+  color: var(--color-action-primary);
+  font-family: var(--font-data);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-card-fallback-title {
+  display: -webkit-box;
+  width: 100%;
+  margin: auto 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: left;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.library-card-fallback-foot {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.library-card-fallback-foot small,
+.library-card-fallback-foot span {
   overflow: hidden;
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-card-media img,
+  .library-card-media-pending {
+    animation: none;
+  }
 }
 
 .library-card-badge {
@@ -1358,10 +1451,53 @@
 }
 
 .library-detail-hero {
+  position: relative;
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
   align-items: start;
   gap: 16px;
+}
+
+.library-detail-hero.has-ambient {
+  overflow: hidden;
+  padding: 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-2);
+}
+
+.library-detail-hero-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.library-detail-hero-ambient::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-surface-2) 74%, transparent),
+    color-mix(in srgb, var(--color-surface-1) 92%, transparent)
+  );
+  content: "";
+}
+
+.library-detail-hero-ambient img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.34;
+  filter: blur(36px) saturate(1.2);
+  transform: scale(1.2);
+}
+
+.library-detail-hero > :not(.library-detail-hero-ambient) {
+  position: relative;
+  z-index: 1;
 }
 
 .library-detail-poster {
@@ -1379,16 +1515,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.library-detail-poster-fallback {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--color-surface-2);
-  color: var(--color-text-muted);
 }
 
 .library-detail-badges {

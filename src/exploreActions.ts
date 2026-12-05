@@ -164,18 +164,25 @@ export function listExploreRewatchVideos(input: {
  * 从"从未打开过"的影片里等概率抽一部。
  *
  * 用蓄水池采样，避免为了随机再复制一份全库数组；片库有两万部时也只保留一个候选。
+ * 传 `excludeVideoId` 时（"换一张"），只要还有别的可抽就尽量避开上一张。
  */
 export function pickRandomUnwatchedVideo(
   videos: readonly VideoItem[],
   progressStore: Readonly<ProgressStore>,
   random: () => number = Math.random,
+  excludeVideoId?: string,
 ): VideoItem | null {
   let picked: VideoItem | null = null;
   let count = 0;
+  let fallback: VideoItem | null = null;
   for (const video of videos) {
     if (progressStore[video.id]) continue;
+    if (excludeVideoId && video.id === excludeVideoId) {
+      fallback = video;
+      continue;
+    }
     count += 1;
     if (random() * count < 1) picked = video;
   }
-  return picked;
+  return picked ?? fallback;
 }

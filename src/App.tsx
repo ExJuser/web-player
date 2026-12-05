@@ -4989,14 +4989,27 @@ export default function App() {
     [libraryBrowse.openDetail],
   );
 
+  const [drawnUnwatchedVideoId, setDrawnUnwatchedVideoId] = useState<string | null>(null);
+  const drawnUnwatchedCard = useMemo(() => {
+    if (!drawnUnwatchedVideoId || !isExploreViewVisible || specialHomeSection !== "overview") return null;
+    const video = libraryVideos.find((item) => item.id === drawnUnwatchedVideoId);
+    return video ? createHomeVideoCard(video) : null;
+  }, [createHomeVideoCard, drawnUnwatchedVideoId, isExploreViewVisible, libraryVideos, specialHomeSection]);
+
   const drawUnwatchedVideo = useCallback(() => {
-    const video = pickRandomUnwatchedVideo(libraryVideos, progressStore);
+    const video = pickRandomUnwatchedVideo(
+      libraryVideos,
+      progressStore,
+      Math.random,
+      drawnUnwatchedVideoId ?? undefined,
+    );
     if (!video) {
+      setDrawnUnwatchedVideoId(null);
       setMessage("片库里已经没有从未打开过的影片了。");
       return;
     }
-    openVideoFromHome(video);
-  }, [libraryVideos, openVideoFromHome, progressStore, setMessage]);
+    setDrawnUnwatchedVideoId(video.id);
+  }, [drawnUnwatchedVideoId, libraryVideos, progressStore, setMessage]);
 
   const rewatchVideoFromStart = useCallback(
     (video: VideoItem) => openVideoFromHome(video, { fromBeginning: true }),
@@ -8747,12 +8760,15 @@ export default function App() {
                       rewatchCount={exploreActionCandidates.rewatchCount}
                       unwatchedCount={exploreActionCandidates.unwatchedCount}
                       videoCount={libraryVideos.length}
+                      drawnCard={drawnUnwatchedCard}
                       formatDuration={formatCumulativeDuration}
                       onOpenVideo={openVideoFromHome}
                       onRewatchVideo={rewatchVideoFromStart}
                       onShowContinueList={showExploreContinueList}
                       onShowRewatchList={showExploreRewatchList}
                       onDrawUnwatched={drawUnwatchedVideo}
+                      onClearDrawnVideo={() => setDrawnUnwatchedVideoId(null)}
+                      onThumbnailError={markVideoThumbnailFailed}
                       onRangeChange={setWatchActivityRange}
                     />
                   ) : null}

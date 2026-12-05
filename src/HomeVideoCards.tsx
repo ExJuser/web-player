@@ -1,9 +1,11 @@
-import { Play } from "lucide-react";
+import { Film, Play } from "lucide-react";
 
+import { baseNameWithoutExtension } from "./mediaPathUtils";
 import { RatingChip, TagChips } from "./MetadataChips";
 import { formatHomeProgressLabel, formatRelativeTime } from "./playerFormatUtils";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 import type { HomeVideoCard, VideoItem } from "./playerTypes";
+import { extractFilenameAvid } from "./videoAvidCore.mjs";
 
 type HomeCardThumbnailProps = {
   card: HomeVideoCard;
@@ -15,10 +17,14 @@ type HomeCardThumbnailProps = {
 export function HomeCardThumbnail({ card, fallbackIndex, thumbnailUrlOverride, onThumbnailError }: HomeCardThumbnailProps) {
   const { status, url, reason } = useVideoThumbnail(card.video);
   const thumbnailUrl = thumbnailUrlOverride ?? url;
+  const isLoading = !thumbnailUrl && (status === "idle" || status === "loading");
   const isFailed = !thumbnailUrl && status === "failed";
+  const avid = extractFilenameAvid(card.video.name);
+  const shortTitle = baseNameWithoutExtension(card.video.name);
+
   return (
     <span
-      className={`home-card-thumbnail ${thumbnailUrl ? "has-image" : ""} ${isFailed ? "is-failed" : ""}`}
+      className={`home-card-thumbnail ${thumbnailUrl ? "has-image" : ""} ${isLoading ? "is-loading" : ""} ${isFailed ? "is-failed" : ""}`}
       aria-hidden="true"
       title={isFailed ? (reason ?? "缩略图生成失败") : undefined}
     >
@@ -30,7 +36,14 @@ export function HomeCardThumbnail({ card, fallbackIndex, thumbnailUrlOverride, o
           onError={() => onThumbnailError(card.video.id)}
         />
       ) : (
-        <span>{typeof fallbackIndex === "number" ? String(fallbackIndex + 1).padStart(2, "0") : <Play size={24} />}</span>
+        <span className="home-card-thumbnail-fallback">
+          {typeof fallbackIndex === "number" ? (
+            <span className="home-card-thumbnail-index">{String(fallbackIndex + 1).padStart(2, "0")}</span>
+          ) : (
+            <Film size={18} aria-hidden="true" />
+          )}
+          <span className="home-card-thumbnail-caption">{avid || shortTitle}</span>
+        </span>
       )}
     </span>
   );

@@ -185,5 +185,11 @@ test("draws an unwatched video without building a second library array", () => {
 
   assert.equal(actions.pickRandomUnwatchedVideo(videos, progressStore, () => 0).id, "c");
   assert.equal(actions.pickRandomUnwatchedVideo(videos, progressStore, () => 0.99).id, "b");
+  assert.equal(actions.pickRandomUnwatchedVideo(videos, progressStore, () => 0, "c").id, "b");
+  // 只剩唯一一部未看影片时，即使传 excludeVideoId 也回退到它本身。
+  assert.equal(
+    actions.pickRandomUnwatchedVideo(videos, { a: progressStore.a, b: progressStore.a }, () => 0, "c").id,
+    "c",
+  );
   assert.equal(actions.pickRandomUnwatchedVideo(videos, { a: progressStore.a, b: progressStore.a, c: progressStore.a }), null);
 });

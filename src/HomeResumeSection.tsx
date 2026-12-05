@@ -105,6 +105,7 @@ export function HomeResumeSection({
   const didResumeThumbnailFail = resumeThumbnail.key === resumeThumbnailKey && resumeThumbnail.status === "failed";
   const isResumeThumbnailLoading = Boolean(resumeThumbnailKey) && !isResumeThumbnailReady && !didResumeThumbnailFail;
   const resumeThumbnailUrl = isResumeThumbnailReady ? resumeThumbnail.url : null;
+  const ambientBackdropUrl = resumeThumbnailUrl || standardThumbnailUrl || card?.video.posterUrl || "";
   const handleDisplayedThumbnailError = (videoId: string) => {
     if (resumeThumbnailUrl) {
       revokeObjectUrl(resumeThumbnailUrl);
@@ -118,6 +119,11 @@ export function HomeResumeSection({
     <section className={`home-resume-card ${card ? "" : "empty"} ${hasThumbnail ? "has-thumbnail" : ""}`}>
       {card ? (
         <>
+          {ambientBackdropUrl ? (
+            <span className="home-resume-ambient" aria-hidden="true">
+              <img src={ambientBackdropUrl} alt="" decoding="async" draggable={false} />
+            </span>
+          ) : null}
           <button
             className={`home-resume-visual ${isResumeThumbnailReady ? "resume-ready" : ""}`}
             type="button"

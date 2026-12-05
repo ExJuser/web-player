@@ -116,7 +116,12 @@ function LibraryDetailContent({
       </header>
 
       <div className="library-detail-scroll custom-scrollbar">
-        <div className="library-detail-hero">
+        <div className={`library-detail-hero${imageUrl ? " has-ambient" : ""}`}>
+          {imageUrl ? (
+            <span className="library-detail-hero-ambient" aria-hidden="true">
+              <img src={imageUrl} alt="" decoding="async" draggable={false} />
+            </span>
+          ) : null}
           <div className={`library-detail-poster${imageUrl ? " has-image" : ""}`}>
             {imageUrl ? (
               <img
@@ -129,7 +134,14 @@ function LibraryDetailContent({
                 }}
               />
             ) : (
-              <span className="library-detail-poster-fallback"><Film size={34} aria-hidden="true" /></span>
+              <span className="library-detail-poster-fallback">
+                {avid ? <span className="library-card-fallback-code">{avid}</span> : null}
+                <strong className="library-card-fallback-title">{title}</strong>
+                <span className="library-card-fallback-foot">
+                  <Film size={14} aria-hidden="true" />
+                  <span>{mediaRootLabel || "暂无封面"}</span>
+                </span>
+              </span>
             )}
           </div>
           <div className="library-detail-summary">

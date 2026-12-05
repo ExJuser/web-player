@@ -1,6 +1,10 @@
-import { ChevronRight, Info, PlayCircle, RotateCcw, Shuffle } from "lucide-react";
+import { ChevronRight, Info, Play, PlayCircle, RotateCcw, Shuffle, Sparkles, X } from "lucide-react";
 
-import type { PlaybackProgress, VideoItem } from "./playerTypes";
+import { HomeCardThumbnail } from "./HomeVideoCards";
+import { RatingChip, TagChips } from "./MetadataChips";
+import { formatTime } from "./playerFormatUtils";
+import type { HomeVideoCard, PlaybackProgress, VideoItem } from "./playerTypes";
+import { extractFilenameAvid } from "./videoAvidCore.mjs";
 import type { ExploreWeekMomentum, WatchActivityRange } from "./watchActivityInsights";
 
 type WatchActivityRangeOption = {
@@ -19,12 +23,15 @@ type ExploreWeekHeroProps = {
   rewatchCount: number;
   unwatchedCount: number;
   videoCount: number;
+  drawnCard?: HomeVideoCard | null;
   formatDuration: (seconds: number) => string;
   onOpenVideo: (video: VideoItem) => void;
   onRewatchVideo: (video: VideoItem) => void;
   onShowContinueList: () => void;
   onShowRewatchList: () => void;
   onDrawUnwatched: () => void;
+  onClearDrawnVideo?: () => void;
+  onThumbnailError?: (videoId: string) => void;
   onRangeChange: (range: WatchActivityRange) => void;
 };
 
@@ -63,12 +70,15 @@ export function ExploreWeekHero({
   rewatchCount,
   unwatchedCount,
   videoCount,
+  drawnCard = null,
   formatDuration,
   onOpenVideo,
   onRewatchVideo,
   onShowContinueList,
   onShowRewatchList,
   onDrawUnwatched,
+  onClearDrawnVideo,
+  onThumbnailError,
   onRangeChange,
 }: ExploreWeekHeroProps) {
   const current = momentum.current;
@@ -209,7 +219,7 @@ export function ExploreWeekHero({
           ) : null}
         </div>
 
-        <div className={`explore-action-card is-draw${!unwatchedCount ? " is-disabled" : ""}`}>
+        <div className={`explore-action-card is-draw${!unwatchedCount ? " is-disabled" : ""}${drawnCard ? " is-drawn" : ""}`}>
           <button
             className="explore-action-main"
             type="button"
@@ -220,12 +230,91 @@ export function ExploreWeekHero({
             <span className="explore-action-copy">
               <small>随机探索</small>
               <strong>{unwatchedCount > 0 ? `${unwatchedCount} 部没有播放记录` : hasFilms ? "所有影片都有播放记录" : "还没有可抽的影片"}</strong>
-              <span>{hasFilms ? "从片库里随机抽一部，直接开始" : "先添加一个媒体库"}</span>
+              <span>{hasFilms ? (drawnCard ? "已为你抽中一部，点击可再抽" : "从片库里随机抽一部先看封面与资料") : "先添加一个媒体库"}</span>
             </span>
             <ChevronRight className="explore-action-arrow" size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
+
+      {drawnCard ? (
+        <section className="explore-draw-preview" aria-label="随机抽中的未看影片">
+          <button
+            className="explore-draw-media"
+            type="button"
+            onClick={() => onOpenVideo(drawnCard.video)}
+            aria-label={`播放《${displayVideoName(drawnCard.video.name)}》`}
+          >
+            <HomeCardThumbnail
+              card={drawnCard}
+              onThumbnailError={onThumbnailError ?? (() => undefined)}
+            />
+            <span className="explore-draw-play-badge" aria-hidden="true">
+              <Play size={16} fill="currentColor" />
+            </span>
+          </button>
+          <div className="explore-draw-copy">
+            <div className="explore-draw-meta-row">
+              <span className="explore-draw-eyebrow">
+                <Sparkles size={13} aria-hidden="true" />
+                今日盲盒推荐
+              </span>
+              {extractFilenameAvid(drawnCard.video.name) ? (
+                <span className="explore-draw-pill">{extractFilenameAvid(drawnCard.video.name)}</span>
+              ) : null}
+              {drawnCard.video.duration ? (
+                <span className="explore-draw-pill">{formatTime(drawnCard.video.duration)}</span>
+              ) : null}
+              {drawnCard.mediaRootLabel ? (
+                <span className="explore-draw-pill">{drawnCard.mediaRootLabel}</span>
+              ) : null}
+            </div>
+            <h3>{displayVideoName(drawnCard.video.name)}</h3>
+            {drawnCard.actorTags?.length || drawnCard.tags?.length || drawnCard.systemTags?.length || typeof drawnCard.rating === "number" ? (
+              <div className="explore-draw-tags">
+                <TagChips
+                  actorTags={drawnCard.actorTags}
+                  compact
+                  limit={5}
+                  systemTags={drawnCard.systemTags}
+                  tags={drawnCard.tags ?? []}
+                />
+                <RatingChip rating={drawnCard.rating} comment={drawnCard.ratingComment} />
+              </div>
+            ) : null}
+          </div>
+          <div className="explore-draw-actions">
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => onOpenVideo(drawnCard.video)}
+            >
+              <Play size={16} fill="currentColor" aria-hidden="true" />
+              立即播放
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={unwatchedCount <= 1}
+              onClick={onDrawUnwatched}
+            >
+              <Shuffle size={15} aria-hidden="true" />
+              换一张
+            </button>
+            {onClearDrawnVideo ? (
+              <button
+                className="icon-button explore-draw-close"
+                type="button"
+                aria-label="收起抽签预览"
+                title="收起"
+                onClick={onClearDrawnVideo}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
     </>
   );
 }

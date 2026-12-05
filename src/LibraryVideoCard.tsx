@@ -112,8 +112,13 @@ export const LibraryVideoCard = memo(function LibraryVideoCard({
             />
           ) : (
             <span className="library-card-fallback">
-              <Film size={28} aria-hidden="true" />
-              <small>{isThumbnailFailed ? "缩略图失败" : avid || "暂无封面"}</small>
+              <span className="library-card-fallback-sprockets" aria-hidden="true" />
+              <span className="library-card-fallback-code">{avid || card.mediaRootLabel || "LOCAL"}</span>
+              <strong className="library-card-fallback-title">{fileName}</strong>
+              <span className="library-card-fallback-foot">
+                <Film size={13} aria-hidden="true" />
+                <small>{isThumbnailFailed ? "缩略图失败" : (card.mediaRootLabel || "待生成封面")}</small>
+              </span>
             </span>
           )}
           {scrapeBadge ? (
