@@ -1,4 +1,16 @@
-import type { CachedPhotoAlbumScan, PhotoAlbum, PhotoAlbumImage, PhotoAlbumPreferences, PhotoAlbumProgress, PhotoAlbumSortDirection, PhotoAlbumSortMode, PhotoAlbumStore } from "./playerTypes";
+import type {
+  CachedPhotoAlbumScan,
+  PhotoAlbum,
+  PhotoAlbumImage,
+  PhotoAlbumPreferences,
+  PhotoAlbumProgress,
+  PhotoAlbumSortDirection,
+  PhotoAlbumSortMode,
+  PhotoAlbumStore,
+  PhotoSinglePageLayout,
+  PhotoSpreadCoverMode,
+  PhotoSpreadDirection,
+} from "./playerTypes";
 import { collator, photoAlbumStoreVersion } from "./playerConstants";
 import { PHOTO_ALBUM_SCAN_CACHE_VERSION } from "../shared/mediaConstants.mjs";
 import { getTagSearchScore, normalizeTagKey, parseTagInput } from "./tagUtils";
@@ -39,6 +51,9 @@ export const defaultPhotoAlbumPreferences: PhotoAlbumPreferences = {
   continuousReaderBackground: "dark",
   continuousPageGap: "normal",
   singleFitMode: "fit",
+  singlePageLayout: "single",
+  doublePageDirection: "ltr",
+  doublePageCoverMode: "alone",
   singleZoom: 1,
   continuousZoom: 1,
   favoritesOnly: false,
@@ -53,6 +68,9 @@ const photoAlbumReadingModes = ["single", "continuous"] as const;
 const photoReaderBackgrounds = ["black", "dark", "light", "white", "sepia"] as const;
 const photoContinuousPageGaps = ["none", "narrow", "normal", "wide"] as const;
 const photoSingleFitModes = ["fit", "width", "original", "custom"] as const;
+const photoSinglePageLayouts: readonly PhotoSinglePageLayout[] = ["single", "double"];
+const photoSpreadDirections: readonly PhotoSpreadDirection[] = ["ltr", "rtl"];
+const photoSpreadCoverModes: readonly PhotoSpreadCoverMode[] = ["alone", "paired"];
 
 function readPreferenceValue<const T extends string>(value: unknown, allowedValues: readonly T[], fallback: T): T {
   return typeof value === "string" && allowedValues.includes(value as T) ? value as T : fallback;
@@ -293,6 +311,9 @@ export function parsePhotoAlbumPreferences(source: unknown): PhotoAlbumPreferenc
     continuousReaderBackground: readPreferenceValue(preferences.continuousReaderBackground, photoReaderBackgrounds, defaultPhotoAlbumPreferences.continuousReaderBackground),
     continuousPageGap: readPreferenceValue(preferences.continuousPageGap, photoContinuousPageGaps, defaultPhotoAlbumPreferences.continuousPageGap),
     singleFitMode: readPreferenceValue(preferences.singleFitMode, photoSingleFitModes, defaultPhotoAlbumPreferences.singleFitMode),
+    singlePageLayout: readPreferenceValue(preferences.singlePageLayout, photoSinglePageLayouts, defaultPhotoAlbumPreferences.singlePageLayout),
+    doublePageDirection: readPreferenceValue(preferences.doublePageDirection, photoSpreadDirections, defaultPhotoAlbumPreferences.doublePageDirection),
+    doublePageCoverMode: readPreferenceValue(preferences.doublePageCoverMode, photoSpreadCoverModes, defaultPhotoAlbumPreferences.doublePageCoverMode),
     singleZoom: readClampedPreference(preferences.singleZoom, 1, 5, defaultPhotoAlbumPreferences.singleZoom),
     continuousZoom: readClampedPreference(preferences.continuousZoom, 0.5, 2, defaultPhotoAlbumPreferences.continuousZoom),
     favoritesOnly:

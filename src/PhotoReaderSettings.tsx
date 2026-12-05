@@ -2,9 +2,13 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { RotateCcw, Settings2 } from "lucide-react";
 
 import type {
+  PhotoAutoPlayInterval,
   PhotoContinuousPageGap,
   PhotoReaderBackground,
   PhotoSingleFitMode,
+  PhotoSinglePageLayout,
+  PhotoSpreadCoverMode,
+  PhotoSpreadDirection,
 } from "./playerTypes";
 import type { PhotoReaderSettingsGroup, PhotoReaderSettingsGroupId } from "./photoReaderState";
 
@@ -23,6 +27,10 @@ export type PhotoReaderSettingsProps = {
   onReaderBackgroundChange: (background: PhotoReaderBackground) => void;
   onPageGapChange: (pageGap: PhotoContinuousPageGap) => void;
   onSingleFitModeChange: (fitMode: PhotoSingleFitMode) => void;
+  onPageLayoutChange?: (layout: PhotoSinglePageLayout) => void;
+  onSpreadDirectionChange?: (direction: PhotoSpreadDirection) => void;
+  onSpreadCoverModeChange?: (coverMode: PhotoSpreadCoverMode) => void;
+  onAutoPlayIntervalChange?: (interval: PhotoAutoPlayInterval) => void;
   onResetDisplaySettings: () => void;
   /** 只在 menu 形态用到。 */
   triggerLabel?: string;
@@ -38,6 +46,10 @@ export function PhotoReaderSettings({
   onReaderBackgroundChange,
   onPageGapChange,
   onSingleFitModeChange,
+  onPageLayoutChange,
+  onSpreadDirectionChange,
+  onSpreadCoverModeChange,
+  onAutoPlayIntervalChange,
   onResetDisplaySettings,
   triggerLabel = "阅读设置",
   triggerClassName,
@@ -81,7 +93,18 @@ export function PhotoReaderSettings({
   const selectOption = (groupId: PhotoReaderSettingsGroupId, value: string) => {
     if (groupId === "background") onReaderBackgroundChange(value as PhotoReaderBackground);
     else if (groupId === "pageGap") onPageGapChange(value as PhotoContinuousPageGap);
+    else if (groupId === "pageLayout") onPageLayoutChange?.(value as PhotoSinglePageLayout);
+    else if (groupId === "spreadDirection") onSpreadDirectionChange?.(value as PhotoSpreadDirection);
+    else if (groupId === "spreadCover") onSpreadCoverModeChange?.(value as PhotoSpreadCoverMode);
+    else if (groupId === "autoPlay") onAutoPlayIntervalChange?.(value as PhotoAutoPlayInterval);
     else onSingleFitModeChange(value as PhotoSingleFitMode);
+  };
+
+  const optionsGridClassName = (groupId: PhotoReaderSettingsGroupId, optionCount: number) => {
+    if (groupId === "fitMode") return "photo-reader-setting-options photo-reader-single-fit-options";
+    if (optionCount === 2) return "photo-reader-setting-options photo-reader-two-options";
+    if (optionCount === 4) return "photo-reader-setting-options photo-reader-four-options";
+    return "photo-reader-setting-options";
   };
 
   const panel = (
@@ -94,9 +117,7 @@ export function PhotoReaderSettings({
       {groups.map((group) => (
         <Fragment key={group.id}>
           <span>{group.label}</span>
-          <div
-            className={`photo-reader-setting-options${group.id === "fitMode" ? " photo-reader-single-fit-options" : ""}`}
-          >
+          <div className={optionsGridClassName(group.id, group.options.length)}>
             {group.options.map((option) => {
               const isActive = option.value === group.value;
               return (

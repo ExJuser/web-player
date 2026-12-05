@@ -2,6 +2,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 
 import type { PhotoViewerReturnTarget } from "./appRoute";
 import type { PhotoAlbumViewFilter } from "./photoAlbumStorage";
+import { resolveNextPhotoSpreadIndex, resolvePhotoSpreadIndices } from "./photoReaderState";
 import {
   createNextPhotoAlbumProgress,
   savePhotoAlbumCoverPreference,
@@ -14,13 +15,21 @@ import type {
   PhotoAlbumImage,
   PhotoAlbumPreferences,
   PhotoAlbumProgress,
+  PhotoAlbumReadingMode,
   PhotoAlbumSortDirection,
   PhotoAlbumSortMode,
   PhotoAlbumStore,
+  PhotoSinglePageLayout,
+  PhotoSpreadCoverMode,
+  PhotoSpreadDirection,
 } from "./playerTypes";
 
 type UsePhotoAlbumActionsControllerOptions = {
   currentPhotoIndex: number;
+  photoReadingMode?: PhotoAlbumReadingMode;
+  photoSinglePageLayout?: PhotoSinglePageLayout;
+  photoDoublePageDirection?: PhotoSpreadDirection;
+  photoDoublePageCoverMode?: PhotoSpreadCoverMode;
   favoritePhotoAlbumIdsRef: MutableRefObject<Set<string>>;
   photoAlbumCoverPreferencesRef: MutableRefObject<Record<string, string>>;
   photoAlbumPreferencesRef: MutableRefObject<PhotoAlbumPreferences>;
@@ -46,6 +55,10 @@ type UsePhotoAlbumActionsControllerOptions = {
 
 export function usePhotoAlbumActionsController({
   currentPhotoIndex,
+  photoReadingMode = "single",
+  photoSinglePageLayout = "single",
+  photoDoublePageDirection = "ltr",
+  photoDoublePageCoverMode = "alone",
   favoritePhotoAlbumIdsRef,
   photoAlbumCoverPreferencesRef,
   photoAlbumPreferencesRef,
@@ -128,13 +141,38 @@ export function usePhotoAlbumActionsController({
   const movePhoto = useCallback(
     (delta: number) => {
       if (!selectedPhotoAlbum) return;
-      const maxIndex = Math.max(selectedPhotoAlbum.images.length - 1, 0);
-      const nextIndex = Math.min(Math.max(currentPhotoIndex + delta, 0), maxIndex);
+      const imageCount = selectedPhotoAlbum.images.length;
+      const maxIndex = Math.max(imageCount - 1, 0);
+      const effectiveLayout = photoReadingMode === "continuous" ? "single" : photoSinglePageLayout;
+      const nextIndex = resolveNextPhotoSpreadIndex({
+        imageCount,
+        currentIndex: currentPhotoIndex,
+        logicalDelta: delta,
+        layout: effectiveLayout,
+        coverMode: photoDoublePageCoverMode,
+      });
       if (nextIndex === currentPhotoIndex) return;
+      const nextSpread = resolvePhotoSpreadIndices({
+        imageCount,
+        currentIndex: nextIndex,
+        layout: effectiveLayout,
+        direction: photoDoublePageDirection,
+        coverMode: photoDoublePageCoverMode,
+      });
+      const reachesEnd = (nextSpread.secondaryIndex ?? nextSpread.primaryIndex) >= maxIndex;
       setCurrentPhotoIndex(nextIndex);
-      persistPhotoAlbumProgress(selectedPhotoAlbum, nextIndex, nextIndex === maxIndex);
+      persistPhotoAlbumProgress(selectedPhotoAlbum, nextIndex, reachesEnd);
     },
-    [currentPhotoIndex, persistPhotoAlbumProgress, selectedPhotoAlbum, setCurrentPhotoIndex],
+    [
+      currentPhotoIndex,
+      persistPhotoAlbumProgress,
+      photoDoublePageCoverMode,
+      photoDoublePageDirection,
+      photoReadingMode,
+      photoSinglePageLayout,
+      selectedPhotoAlbum,
+      setCurrentPhotoIndex,
+    ],
   );
 
   const movePhotoAlbum = useCallback(

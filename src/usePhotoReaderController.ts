@@ -1,13 +1,22 @@
 import { useMemo } from "react";
 
-import { formatPhotoReaderProgress, resolvePhotoReaderBackground, resolvePhotoReaderZoom } from "./photoReaderState";
+import {
+  formatPhotoReaderProgress,
+  resolvePhotoReaderBackground,
+  resolvePhotoReaderZoom,
+  resolvePhotoSpreadIndices,
+} from "./photoReaderState";
 import type {
   PhotoAlbum,
   PhotoAlbumImage,
   PhotoAlbumReadingMode,
+  PhotoAutoPlayInterval,
   PhotoContinuousPageGap,
   PhotoReaderBackground,
   PhotoSingleFitMode,
+  PhotoSinglePageLayout,
+  PhotoSpreadCoverMode,
+  PhotoSpreadDirection,
 } from "./playerTypes";
 
 /**
@@ -32,6 +41,15 @@ export type PhotoReaderState = {
   statusMessage?: string;
   statusTone?: "info" | "warning" | "error";
   mode: PhotoAlbumReadingMode;
+  pageLayout: PhotoSinglePageLayout;
+  spreadDirection: PhotoSpreadDirection;
+  spreadCoverMode: PhotoSpreadCoverMode;
+  autoPlayInterval: PhotoAutoPlayInterval;
+  spreadPrimaryIndex: number;
+  spreadSecondaryIndex: number | null;
+  leftPhoto: PhotoAlbumImage | null;
+  rightPhoto: PhotoAlbumImage | null;
+  isDoubleSpread: boolean;
   isImmersive: boolean;
   background: PhotoReaderBackground;
   pageGap: PhotoContinuousPageGap;
@@ -57,6 +75,10 @@ export type PhotoReaderActions = {
   markCompleted: () => void;
   resetProgress: () => void;
   setReadingMode: (mode: PhotoAlbumReadingMode) => void;
+  setPageLayout: (layout: PhotoSinglePageLayout) => void;
+  setSpreadDirection: (direction: PhotoSpreadDirection) => void;
+  setSpreadCoverMode: (coverMode: PhotoSpreadCoverMode) => void;
+  setAutoPlayInterval: (interval: PhotoAutoPlayInterval) => void;
   setBackground: (background: PhotoReaderBackground) => void;
   setPageGap: (pageGap: PhotoContinuousPageGap) => void;
   setFitMode: (fitMode: PhotoSingleFitMode) => void;
@@ -83,6 +105,10 @@ export type PhotoReaderControllerInput = {
   statusMessage?: string;
   statusTone?: "info" | "warning" | "error";
   readingMode: PhotoAlbumReadingMode;
+  singlePageLayout: PhotoSinglePageLayout;
+  doublePageDirection: PhotoSpreadDirection;
+  doublePageCoverMode: PhotoSpreadCoverMode;
+  autoPlayInterval: PhotoAutoPlayInterval;
   isImmersive: boolean;
   singleReaderBackground: PhotoReaderBackground;
   continuousReaderBackground: PhotoReaderBackground;
@@ -102,6 +128,10 @@ export type PhotoReaderControllerInput = {
   onMove: (delta: number) => void;
   onRetryLoad: () => void;
   onReadingModeChange: (isContinuous: boolean) => void;
+  onSinglePageLayoutChange: (layout: PhotoSinglePageLayout) => void;
+  onDoublePageDirectionChange: (direction: PhotoSpreadDirection) => void;
+  onDoublePageCoverModeChange: (coverMode: PhotoSpreadCoverMode) => void;
+  onAutoPlayIntervalChange: (interval: PhotoAutoPlayInterval) => void;
   onPageGapChange: (pageGap: PhotoContinuousPageGap) => void;
   onReaderBackgroundChange: (background: PhotoReaderBackground) => void;
   onZoomChange: (zoom: number) => void;
@@ -135,6 +165,10 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
     statusMessage,
     statusTone,
     readingMode,
+    singlePageLayout,
+    doublePageDirection,
+    doublePageCoverMode,
+    autoPlayInterval,
     isImmersive,
     singleReaderBackground,
     continuousReaderBackground,
@@ -154,6 +188,10 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
     onMove,
     onRetryLoad,
     onReadingModeChange,
+    onSinglePageLayoutChange,
+    onDoublePageDirectionChange,
+    onDoublePageCoverModeChange,
+    onAutoPlayIntervalChange,
     onPageGapChange,
     onReaderBackgroundChange,
     onZoomChange,
@@ -169,6 +207,15 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
   const state = useMemo<PhotoReaderState | null>(() => {
     if (!album) return null;
     const imageCount = album.images.length;
+    const spread = resolvePhotoSpreadIndices({
+      imageCount,
+      currentIndex: index,
+      layout: readingMode === "continuous" ? "single" : singlePageLayout,
+      direction: doublePageDirection,
+      coverMode: doublePageCoverMode,
+    });
+    const leftPhoto = album.images[spread.leftIndex] ?? photo;
+    const rightPhoto = spread.rightIndex !== null ? album.images[spread.rightIndex] ?? null : null;
     return {
       album,
       index,
@@ -182,6 +229,15 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
       statusMessage,
       statusTone,
       mode: readingMode,
+      pageLayout: singlePageLayout,
+      spreadDirection: doublePageDirection,
+      spreadCoverMode: doublePageCoverMode,
+      autoPlayInterval,
+      spreadPrimaryIndex: spread.primaryIndex,
+      spreadSecondaryIndex: spread.secondaryIndex,
+      leftPhoto,
+      rightPhoto,
+      isDoubleSpread: spread.isSpread,
       isImmersive,
       background: resolvePhotoReaderBackground({ readingMode, singleReaderBackground, continuousReaderBackground }),
       pageGap,
@@ -189,14 +245,17 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
       zoom: resolvePhotoReaderZoom({ readingMode, singleZoom, continuousZoom }),
       hasNextAlbum,
       hasPreviousAlbum,
-      progressLabel: formatPhotoReaderProgress(index, imageCount),
-      canGoPrevious: index > 0,
-      canGoNext: index < imageCount - 1,
+      progressLabel: formatPhotoReaderProgress(spread.primaryIndex, imageCount, spread.secondaryIndex),
+      canGoPrevious: spread.primaryIndex > 0,
+      canGoNext: (spread.secondaryIndex ?? spread.primaryIndex) < imageCount - 1,
     };
   }, [
     album,
+    autoPlayInterval,
     continuousReaderBackground,
     continuousZoom,
+    doublePageCoverMode,
+    doublePageDirection,
     failedImageIds,
     hasNextAlbum,
     hasPreviousAlbum,
@@ -211,6 +270,7 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
     photoUrl,
     readingMode,
     singleFitMode,
+    singlePageLayout,
     singleReaderBackground,
     singleZoom,
     statusMessage,
@@ -232,6 +292,10 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
         markCompleted: noop,
         resetProgress: noop,
         setReadingMode: noop,
+        setPageLayout: noop,
+        setSpreadDirection: noop,
+        setSpreadCoverMode: noop,
+        setAutoPlayInterval: noop,
         setBackground: noop,
         setPageGap: noop,
         setFitMode: noop,
@@ -257,6 +321,10 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
       markCompleted: () => onMarkCompleted(),
       resetProgress: () => onResetProgress(),
       setReadingMode: (mode) => onReadingModeChange(mode === "continuous"),
+      setPageLayout: (layout) => onSinglePageLayoutChange(layout),
+      setSpreadDirection: (direction) => onDoublePageDirectionChange(direction),
+      setSpreadCoverMode: (coverMode) => onDoublePageCoverModeChange(coverMode),
+      setAutoPlayInterval: (interval) => onAutoPlayIntervalChange(interval),
       setBackground: (background) => onReaderBackgroundChange(background),
       setPageGap: (gap) => onPageGapChange(gap),
       setFitMode: (fitMode) => onSingleFitModeChange(fitMode),
@@ -271,9 +339,12 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
     };
   }, [
     album,
+    onAutoPlayIntervalChange,
     onBack,
     onDeleteAlbum,
     onDeleteCurrentPhoto,
+    onDoublePageCoverModeChange,
+    onDoublePageDirectionChange,
     onEditTags,
     onImmersiveChange,
     onMarkCompleted,
@@ -289,6 +360,7 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
     onSelectImage,
     onSetCover,
     onSingleFitModeChange,
+    onSinglePageLayoutChange,
     onToggleFavorite,
     onZoomChange,
     photo,

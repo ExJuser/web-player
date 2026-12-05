@@ -16,14 +16,19 @@ import {
   isLargePhotoFile,
 } from "./photoFileStatus";
 import { loadPhotoPreview, shouldCreatePhotoPreview } from "./photoPreviewCache";
-import type { PhotoAlbumImage, PhotoSingleFitMode } from "./playerTypes";
+import type { PhotoAlbumImage, PhotoSingleFitMode, PhotoSpreadDirection } from "./playerTypes";
 
 type PhotoViewerStageProps = {
-  currentIndex: number;
   currentPhoto: PhotoAlbumImage | null;
   currentPhotoUrl: string;
   currentPhotoLoadFailed: boolean;
-  imageCount: number;
+  rightPhoto: PhotoAlbumImage | null;
+  rightPhotoUrl: string;
+  rightPhotoLoadFailed: boolean;
+  isDoubleSpread: boolean;
+  spreadDirection: PhotoSpreadDirection;
+  canGoPrevious: boolean;
+  canGoNext: boolean;
   zoom: number;
   fitMode: PhotoSingleFitMode;
   onZoomChange: (zoom: number) => void;
@@ -43,11 +48,16 @@ const photoTapMoveTolerance = 12;
 type PhotoPan = { x: number; y: number };
 
 export function PhotoViewerStage({
-  currentIndex,
   currentPhoto,
   currentPhotoUrl,
   currentPhotoLoadFailed,
-  imageCount,
+  rightPhoto,
+  rightPhotoUrl,
+  rightPhotoLoadFailed,
+  isDoubleSpread,
+  spreadDirection,
+  canGoPrevious,
+  canGoNext,
   zoom,
   fitMode,
   onZoomChange,
@@ -62,6 +72,7 @@ export function PhotoViewerStage({
   const [shouldLoadOriginal, setShouldLoadOriginal] = useState(true);
   const [isOriginalReady, setIsOriginalReady] = useState(false);
   const [originalLoadFailed, setOriginalLoadFailed] = useState(false);
+  const [rightOriginalFailed, setRightOriginalFailed] = useState(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const dragStartRef = useRef<{ pointerId: number; x: number; y: number; pan: PhotoPan } | null>(null);
@@ -73,7 +84,11 @@ export function PhotoViewerStage({
     setPan({ x: 0, y: 0 });
     setIsDragging(false);
     dragStartRef.current = null;
-  }, [currentPhoto?.id]);
+  }, [currentPhoto?.id, rightPhoto?.id]);
+
+  useEffect(() => {
+    setRightOriginalFailed(rightPhoto ? hasCachedPhotoDecodeFailure(rightPhoto) : false);
+  }, [rightPhoto, rightPhotoUrl]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -82,7 +97,7 @@ export function PhotoViewerStage({
     setIsOriginalReady(false);
     setOriginalLoadFailed(currentPhoto ? hasCachedPhotoDecodeFailure(currentPhoto) : false);
 
-    if (!currentPhoto || !currentPhotoUrl || !shouldCreatePhotoPreview(currentPhoto)) {
+    if (isDoubleSpread || !currentPhoto || !currentPhotoUrl || !shouldCreatePhotoPreview(currentPhoto)) {
       setIsPreviewPending(false);
       setShouldLoadOriginal(true);
       return;
@@ -105,10 +120,11 @@ export function PhotoViewerStage({
       isCancelled = true;
       if (nextPreviewUrl) URL.revokeObjectURL(nextPreviewUrl);
     };
-  }, [currentPhoto, currentPhotoUrl]);
+  }, [currentPhoto, currentPhotoUrl, isDoubleSpread]);
 
   const isLargeFile = Boolean(currentPhoto && isLargePhotoFile(currentPhoto));
   const decodeFailureMessage = currentPhoto ? getPhotoDecodeFailureMessage(currentPhoto) : "";
+  const rightDecodeFailureMessage = rightPhoto ? getPhotoDecodeFailureMessage(rightPhoto) : "";
 
   useEffect(() => {
     if (!previewUrl || shouldLoadOriginal) return;
@@ -121,10 +137,21 @@ export function PhotoViewerStage({
   }, [previewUrl, zoom]);
 
   const clampPan = (nextPan: PhotoPan, nextZoom: number, stage: HTMLDivElement): PhotoPan => {
-    const image = imageRef.current;
     const stageBounds = stage.getBoundingClientRect();
-    if (!image?.naturalWidth || !image.naturalHeight || !stageBounds.width || !stageBounds.height) {
-      return nextZoom === minPhotoZoom ? { x: 0, y: 0 } : nextPan;
+    if (nextZoom <= minPhotoZoom || !stageBounds.width || !stageBounds.height) {
+      return { x: 0, y: 0 };
+    }
+    if (isDoubleSpread) {
+      const maxX = Math.max(0, (stageBounds.width * (nextZoom - 1)) / 2);
+      const maxY = Math.max(0, (stageBounds.height * (nextZoom - 1)) / 2);
+      return {
+        x: Math.min(maxX, Math.max(-maxX, nextPan.x)),
+        y: Math.min(maxY, Math.max(-maxY, nextPan.y)),
+      };
+    }
+    const image = imageRef.current;
+    if (!image?.naturalWidth || !image.naturalHeight) {
+      return nextPan;
     }
     const containedScale = Math.min(stageBounds.width / image.naturalWidth, stageBounds.height / image.naturalHeight);
     const maxX = Math.max(0, (image.naturalWidth * containedScale * nextZoom - stageBounds.width) / 2);
@@ -136,7 +163,7 @@ export function PhotoViewerStage({
   };
 
   const applyFitMode = (image: HTMLImageElement) => {
-    if (fitMode === "custom") return;
+    if (isDoubleSpread || fitMode === "custom") return;
     const stage = stageRef.current;
     if (!stage || !image.naturalWidth || !image.naturalHeight) return;
     const bounds = stage.getBoundingClientRect();
@@ -152,9 +179,14 @@ export function PhotoViewerStage({
   };
 
   useEffect(() => {
+    if (isDoubleSpread) {
+      setPan({ x: 0, y: 0 });
+      if (zoom !== minPhotoZoom && fitMode !== "custom") onZoomChange(minPhotoZoom);
+      return;
+    }
     const image = imageRef.current;
     if (image?.complete) applyFitMode(image);
-  }, [fitMode, currentPhoto?.id]);
+  }, [fitMode, currentPhoto?.id, isDoubleSpread]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -250,10 +282,56 @@ export function PhotoViewerStage({
     lastTouchTapRef.current = { time: now, x: event.clientX, y: event.clientY };
   };
 
+  const isRtlSpread = isDoubleSpread && spreadDirection === "rtl";
+  const leftDelta = isRtlSpread ? 1 : -1;
+  const rightDelta = isRtlSpread ? -1 : 1;
+  const isLeftDisabled = isRtlSpread ? !canGoNext : !canGoPrevious;
+  const isRightDisabled = isRtlSpread ? !canGoPrevious : !canGoNext;
+  const leftButtonLabel = isDoubleSpread ? (isRtlSpread ? "下一跨页" : "上一跨页") : "上一张";
+  const rightButtonLabel = isDoubleSpread ? (isRtlSpread ? "上一跨页" : "下一跨页") : "下一张";
+
+  const renderSpreadPage = (
+    page: PhotoAlbumImage | null,
+    pageUrl: string,
+    loadFailed: boolean,
+    isOriginalFailed: boolean,
+    failureText: string,
+    side: "left" | "right",
+    onDecodeError: () => void,
+  ) => (
+    <div className={`photo-stage-spread-page is-${side}`}>
+      {page && pageUrl && !isOriginalFailed ? (
+        <img
+          key={page.id}
+          src={pageUrl}
+          alt={page.name}
+          decoding="async"
+          loading="eager"
+          draggable={false}
+          onError={onDecodeError}
+        />
+      ) : isOriginalFailed && page ? (
+        <div className="photo-file-error" role="alert">
+          <strong>无法显示图片</strong>
+          <span>{failureText}</span>
+          <small>{page.name}</small>
+        </div>
+      ) : loadFailed && page ? (
+        <div className="photo-file-error" role="status">
+          <strong>图片暂时无法读取</strong>
+          <span>{page.name}</span>
+          <button type="button" className="secondary-button" onClick={onRetryLoad}>重新加载</button>
+        </div>
+      ) : page ? (
+        <div className="photo-empty-state">正在读取图片…</div>
+      ) : null}
+    </div>
+  );
+
   return (
     <div
       ref={stageRef}
-      className={`photo-stage ${zoom > minPhotoZoom ? "can-pan" : ""} ${isDragging ? "dragging" : ""}`}
+      className={`photo-stage ${isDoubleSpread ? "is-spread" : ""} ${zoom > minPhotoZoom ? "can-pan" : ""} ${isDragging ? "dragging" : ""}`}
       onDoubleClick={handleDoubleClick}
       onPointerCancel={stopDragging}
       onPointerDown={handlePointerDown}
@@ -264,13 +342,44 @@ export function PhotoViewerStage({
       <button
         className="photo-nav-button previous"
         type="button"
-        onClick={() => onMove(-1)}
-        disabled={currentIndex <= 0}
-        aria-label="上一张"
+        onClick={() => onMove(leftDelta)}
+        disabled={isLeftDisabled}
+        aria-label={leftButtonLabel}
+        title={leftButtonLabel}
       >
         <ChevronLeft size={34} />
       </button>
-      {currentPhoto && currentPhotoUrl ? (
+      {isDoubleSpread && currentPhoto && rightPhoto ? (
+        <div
+          className="photo-stage-spread"
+          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+        >
+          {renderSpreadPage(
+            currentPhoto,
+            currentPhotoUrl,
+            currentPhotoLoadFailed,
+            originalLoadFailed,
+            decodeFailureMessage,
+            "left",
+            () => {
+              cachePhotoDecodeFailure(currentPhoto);
+              setOriginalLoadFailed(true);
+            },
+          )}
+          {renderSpreadPage(
+            rightPhoto,
+            rightPhotoUrl,
+            rightPhotoLoadFailed,
+            rightOriginalFailed,
+            rightDecodeFailureMessage,
+            "right",
+            () => {
+              cachePhotoDecodeFailure(rightPhoto);
+              setRightOriginalFailed(true);
+            },
+          )}
+        </div>
+      ) : currentPhoto && currentPhotoUrl ? (
         <div className="photo-stage-image">
           {previewUrl ? (
             <img
@@ -337,9 +446,10 @@ export function PhotoViewerStage({
       <button
         className="photo-nav-button next"
         type="button"
-        onClick={() => onMove(1)}
-        disabled={currentIndex >= imageCount - 1}
-        aria-label="下一张"
+        onClick={() => onMove(rightDelta)}
+        disabled={isRightDisabled}
+        aria-label={rightButtonLabel}
+        title={rightButtonLabel}
       >
         <ChevronRight size={34} />
       </button>

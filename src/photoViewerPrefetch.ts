@@ -24,17 +24,23 @@ export function getPhotoViewerWarmIndexes(
   imageCount: number,
   direction: PhotoViewerDirection,
   isFastNavigation: boolean,
+  options?: { isDoublePage?: boolean },
 ) {
-  const directionalWarmRadius = photoViewerWarmRadius + (isFastNavigation ? photoViewerFastWarmExtra : 0);
+  const isDoublePage = Boolean(options?.isDoublePage);
+  const directionalWarmRadius = photoViewerWarmRadius + (isFastNavigation ? photoViewerFastWarmExtra : 0) + (isDoublePage ? 2 : 0);
+  const idleRadius = photoViewerIdleWarmRadius + (isDoublePage ? 1 : 0);
+  const behindRadius = photoViewerDirectionalWarmBehind + (isDoublePage ? 1 : 0);
   const offsets = direction === 0
-    ? Array.from({ length: photoViewerIdleWarmRadius }, (_, index) => index + 1).flatMap((offset) => [-offset, offset])
+    ? Array.from({ length: idleRadius }, (_, index) => index + 1).flatMap((offset) => [-offset, offset])
     : [
         ...Array.from({ length: directionalWarmRadius }, (_, index) => (index + 1) * direction),
-        ...Array.from({ length: photoViewerDirectionalWarmBehind }, (_, index) => -(index + 1) * direction),
+        ...Array.from({ length: behindRadius }, (_, index) => -(index + 1) * direction),
       ];
-  return [0, ...offsets]
+  // 双页对开时搭档页（+1 或 -1）必须优先留在暖缓存集合里，避免左/右页同时打开时少一页。
+  const extraDoubleOffsets = isDoublePage ? [1, -1] : [];
+  return Array.from(new Set([0, ...extraDoubleOffsets, ...offsets]
     .map((offset) => currentIndex + offset)
-    .filter((index) => index >= 0 && index < imageCount);
+    .filter((index) => index >= 0 && index < imageCount)));
 }
 
 export function getPhotoViewerDecodeIndexes(
@@ -42,21 +48,25 @@ export function getPhotoViewerDecodeIndexes(
   imageCount: number,
   direction: PhotoViewerDirection,
   isFastNavigation: boolean,
+  options?: { isDoublePage?: boolean },
 ) {
+  const isDoublePage = Boolean(options?.isDoublePage);
   const offsets = direction === 0
-    ? Array.from({ length: photoViewerDecodeRadius }, (_, index) => index + 1).flatMap((offset) => [-offset, offset])
+    ? Array.from({ length: photoViewerDecodeRadius + (isDoublePage ? 1 : 0) }, (_, index) => index + 1).flatMap((offset) => [-offset, offset])
     : isFastNavigation
-      ? [direction]
-      : [direction, direction * 2, -direction];
-  return [0, ...offsets]
+      ? (isDoublePage ? [direction, direction * 2] : [direction])
+      : (isDoublePage ? [direction, direction * 2, direction * 3, -direction] : [direction, direction * 2, -direction]);
+  const extraDoubleOffsets = isDoublePage ? [1, -1] : [];
+  return Array.from(new Set([0, ...extraDoubleOffsets, ...offsets]
     .map((offset) => currentIndex + offset)
-    .filter((index) => index >= 0 && index < imageCount);
+    .filter((index) => index >= 0 && index < imageCount)));
 }
 
 export function buildPhotoViewerLoadPlan({
   albumId,
   currentIndex,
   imageCount,
+  isDoublePage,
   isPageVisible,
   now,
   previousPosition,
@@ -65,6 +75,7 @@ export function buildPhotoViewerLoadPlan({
   albumId: string;
   currentIndex: number;
   imageCount: number;
+  isDoublePage?: boolean;
   isPageVisible: boolean;
   now: number;
   previousPosition: PhotoViewerPosition | null;
@@ -96,7 +107,9 @@ export function buildPhotoViewerLoadPlan({
   return {
     position,
     warmIndexes: isPageVisible
-      ? getPhotoViewerWarmIndexes(currentIndex, imageCount, direction, isFastNavigation)
-      : [currentIndex],
+      ? getPhotoViewerWarmIndexes(currentIndex, imageCount, direction, isFastNavigation, { isDoublePage })
+      : isDoublePage
+        ? [currentIndex, currentIndex + 1].filter((index) => index >= 0 && index < imageCount)
+        : [currentIndex],
   };
 }

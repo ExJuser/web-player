@@ -1,8 +1,12 @@
 import type {
   PhotoAlbumReadingMode,
+  PhotoAutoPlayInterval,
   PhotoContinuousPageGap,
   PhotoReaderBackground,
   PhotoSingleFitMode,
+  PhotoSinglePageLayout,
+  PhotoSpreadCoverMode,
+  PhotoSpreadDirection,
 } from "./playerTypes";
 
 /**
@@ -13,7 +17,14 @@ import type {
  * 谁要展示或校验这些值，一律从这里 import，别再抄第二份。
  */
 
-export type PhotoReaderSettingsGroupId = "background" | "pageGap" | "fitMode";
+export type PhotoReaderSettingsGroupId =
+  | "background"
+  | "pageGap"
+  | "fitMode"
+  | "pageLayout"
+  | "spreadDirection"
+  | "spreadCover"
+  | "autoPlay";
 
 export type PhotoReaderSettingsOption<Value extends string = string> = {
   value: Value;
@@ -48,6 +59,134 @@ export const photoSingleFitModeOptions: Array<PhotoReaderSettingsOption<PhotoSin
   { value: "width", label: "适应宽度" },
   { value: "original", label: "原始大小" },
 ];
+
+export const photoSinglePageLayoutOptions: Array<PhotoReaderSettingsOption<PhotoSinglePageLayout>> = [
+  { value: "single", label: "单页" },
+  { value: "double", label: "双页对开" },
+];
+
+export const photoSpreadDirectionOptions: Array<PhotoReaderSettingsOption<PhotoSpreadDirection>> = [
+  { value: "ltr", label: "左 → 右" },
+  { value: "rtl", label: "右 → 左（日漫）" },
+];
+
+export const photoSpreadCoverOptions: Array<PhotoReaderSettingsOption<PhotoSpreadCoverMode>> = [
+  { value: "alone", label: "首图单页" },
+  { value: "paired", label: "首图成对" },
+];
+
+export const photoAutoPlayIntervalOptions: Array<PhotoReaderSettingsOption<PhotoAutoPlayInterval>> = [
+  { value: "0", label: "关闭" },
+  { value: "3", label: "3 秒" },
+  { value: "5", label: "5 秒" },
+  { value: "10", label: "10 秒" },
+];
+
+export type PhotoSpreadIndices = {
+  primaryIndex: number;
+  secondaryIndex: number | null;
+  leftIndex: number;
+  rightIndex: number | null;
+  isSpread: boolean;
+};
+
+function clampPhotoIndex(index: number, imageCount: number): number {
+  if (imageCount <= 0) return 0;
+  const normalized = Number.isFinite(index) ? Math.floor(index) : 0;
+  return Math.min(Math.max(normalized, 0), imageCount - 1);
+}
+
+/**
+ * 计算当前页在单页 / 双页对开下的可见页码与左右槽位顺序。
+ *
+ * `coverMode === "alone"` 时第 1 张（index 0）单独居中显示，第 2-3、4-5… 成对；
+ * 尾页落单时 `secondaryIndex` 为 null，同样居中单页展示，不留空白半屏。
+ */
+export function resolvePhotoSpreadIndices(input: {
+  imageCount: number;
+  currentIndex: number;
+  layout: PhotoSinglePageLayout;
+  direction: PhotoSpreadDirection;
+  coverMode: PhotoSpreadCoverMode;
+}): PhotoSpreadIndices {
+  const imageCount = Math.max(0, Math.floor(input.imageCount));
+  const safeIndex = clampPhotoIndex(input.currentIndex, imageCount);
+  if (input.layout !== "double" || imageCount <= 1) {
+    return {
+      primaryIndex: safeIndex,
+      secondaryIndex: null,
+      leftIndex: safeIndex,
+      rightIndex: null,
+      isSpread: false,
+    };
+  }
+
+  if (input.coverMode === "alone" && safeIndex === 0) {
+    return {
+      primaryIndex: 0,
+      secondaryIndex: null,
+      leftIndex: 0,
+      rightIndex: null,
+      isSpread: false,
+    };
+  }
+
+  const firstPairOffset = input.coverMode === "alone" ? 1 : 0;
+  const pairStart = safeIndex - ((safeIndex - firstPairOffset) % 2);
+  const pairEnd = pairStart + 1 < imageCount ? pairStart + 1 : null;
+  if (pairEnd === null) {
+    return {
+      primaryIndex: pairStart,
+      secondaryIndex: null,
+      leftIndex: pairStart,
+      rightIndex: null,
+      isSpread: false,
+    };
+  }
+
+  return {
+    primaryIndex: pairStart,
+    secondaryIndex: pairEnd,
+    leftIndex: input.direction === "rtl" ? pairEnd : pairStart,
+    rightIndex: input.direction === "rtl" ? pairStart : pairEnd,
+    isSpread: true,
+  };
+}
+
+/**
+ * 计算逻辑翻页后的目标索引（`logicalDelta > 0` 为下一页，`< 0` 为上一页）。
+ *
+ * 在双页模式下直接按「跨页锚点」步进，避免最后一跨 `[6, 7]` 再点下一页被拆成单页 `[7]`。
+ */
+export function resolveNextPhotoSpreadIndex(input: {
+  imageCount: number;
+  currentIndex: number;
+  logicalDelta: number;
+  layout: PhotoSinglePageLayout;
+  coverMode: PhotoSpreadCoverMode;
+}): number {
+  const imageCount = Math.max(0, Math.floor(input.imageCount));
+  if (imageCount <= 0) return 0;
+  const safeIndex = clampPhotoIndex(input.currentIndex, imageCount);
+  const delta = Math.trunc(input.logicalDelta);
+  if (delta === 0) return safeIndex;
+  if (input.layout !== "double" || imageCount === 1) {
+    return clampPhotoIndex(safeIndex + delta, imageCount);
+  }
+
+  const lastIndex = imageCount - 1;
+  if (input.coverMode === "alone") {
+    const currentAnchorIndex = safeIndex === 0 ? 0 : 1 + Math.floor((safeIndex - 1) / 2);
+    const maxAnchorIndex = lastIndex === 0 ? 0 : 1 + Math.floor((lastIndex - 1) / 2);
+    const nextAnchorIndex = Math.min(Math.max(currentAnchorIndex + delta, 0), maxAnchorIndex);
+    return nextAnchorIndex === 0 ? 0 : 1 + (nextAnchorIndex - 1) * 2;
+  }
+
+  const currentAnchorIndex = Math.floor(safeIndex / 2);
+  const maxAnchorIndex = Math.floor(lastIndex / 2);
+  const nextAnchorIndex = Math.min(Math.max(currentAnchorIndex + delta, 0), maxAnchorIndex);
+  return nextAnchorIndex * 2;
+}
 
 export type PhotoReaderZoomRange = {
   min: number;
@@ -101,15 +240,24 @@ export function resolvePhotoReaderZoom(input: {
 /**
  * 设置面板要显示哪几组。
  *
- * 判定只有这一处：连续阅读才有「图片间距」，单页才有「显示方式」。
- * 面板本身不判断模式，照着返回的数组渲染即可。
+ * 判定只有这一处：连续阅读才有「图片间距」，单页才有「排版 / 显示 / 自动翻页」，
+ * 双页时进一步展示「翻页方向」与「封面排版」。面板本身不判断模式，照着返回的数组渲染即可。
  */
 export function getPhotoReaderSettingsGroups(input: {
   isContinuousReading: boolean;
   readerBackground: PhotoReaderBackground;
   pageGap: PhotoContinuousPageGap;
   singleFitMode: PhotoSingleFitMode;
+  singlePageLayout?: PhotoSinglePageLayout;
+  spreadDirection?: PhotoSpreadDirection;
+  spreadCoverMode?: PhotoSpreadCoverMode;
+  autoPlayInterval?: PhotoAutoPlayInterval;
 }): PhotoReaderSettingsGroup[] {
+  const pageLayout = input.singlePageLayout ?? "single";
+  const spreadDirection = input.spreadDirection ?? "ltr";
+  const spreadCoverMode = input.spreadCoverMode ?? "alone";
+  const autoPlayInterval = input.autoPlayInterval ?? "0";
+
   const groups: PhotoReaderSettingsGroup[] = [
     {
       id: "background",
@@ -128,20 +276,59 @@ export function getPhotoReaderSettingsGroups(input: {
     });
   } else {
     groups.push({
-      id: "fitMode",
-      label: "单页显示",
-      value: input.singleFitMode,
-      options: photoSingleFitModeOptions,
+      id: "pageLayout",
+      label: "页数排版",
+      value: pageLayout,
+      options: photoSinglePageLayoutOptions,
+    });
+
+    if (pageLayout === "double") {
+      groups.push(
+        {
+          id: "spreadDirection",
+          label: "翻页方向",
+          value: spreadDirection,
+          options: photoSpreadDirectionOptions,
+        },
+        {
+          id: "spreadCover",
+          label: "封面排版",
+          value: spreadCoverMode,
+          options: photoSpreadCoverOptions,
+        },
+      );
+    } else {
+      groups.push({
+        id: "fitMode",
+        label: "单页显示",
+        value: input.singleFitMode,
+        options: photoSingleFitModeOptions,
+      });
+    }
+
+    groups.push({
+      id: "autoPlay",
+      label: "自动翻页",
+      value: autoPlayInterval,
+      options: photoAutoPlayIntervalOptions,
     });
   }
 
   return groups;
 }
 
-/** 胶片条与沉浸进度共用的「137 / 180」。 */
-export function formatPhotoReaderProgress(currentIndex: number, imageCount: number): string {
+/** 胶片条与沉浸进度共用的「137 / 180」（双页对开时展示「137-138 / 180」）。 */
+export function formatPhotoReaderProgress(
+  currentIndex: number,
+  imageCount: number,
+  secondaryIndex?: number | null,
+): string {
   const total = Math.max(0, imageCount);
   if (total === 0) return "0 / 0";
   const current = Math.min(Math.max(currentIndex + 1, 1), total);
+  if (typeof secondaryIndex === "number" && secondaryIndex > currentIndex) {
+    const second = Math.min(Math.max(secondaryIndex + 1, 1), total);
+    return `${current}-${second} / ${total}`;
+  }
   return `${current} / ${total}`;
 }

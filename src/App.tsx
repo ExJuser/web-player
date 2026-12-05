@@ -156,9 +156,13 @@ import type {
   PhotoAlbumLibraryRoot,
   PhotoAlbumProgress,
   PhotoAlbumReadingMode,
+  PhotoAutoPlayInterval,
   PhotoContinuousPageGap,
   PhotoReaderBackground,
   PhotoSingleFitMode,
+  PhotoSinglePageLayout,
+  PhotoSpreadCoverMode,
+  PhotoSpreadDirection,
   PhotoAlbumSortDirection,
   PhotoAlbumSortMode,
   PlaylistFilter,
@@ -788,6 +792,11 @@ export default function App() {
   const [photoContinuousPageGap, setPhotoContinuousPageGap] = useState<PhotoContinuousPageGap>(defaultPhotoAlbumPreferences.continuousPageGap);
   const [photoSingleZoom, setPhotoSingleZoom] = useState(defaultPhotoAlbumPreferences.singleZoom);
   const [photoSingleFitMode, setPhotoSingleFitMode] = useState<PhotoSingleFitMode>(defaultPhotoAlbumPreferences.singleFitMode);
+  const [photoSinglePageLayout, setPhotoSinglePageLayout] = useState<PhotoSinglePageLayout>(defaultPhotoAlbumPreferences.singlePageLayout);
+  const [photoDoublePageDirection, setPhotoDoublePageDirection] = useState<PhotoSpreadDirection>(defaultPhotoAlbumPreferences.doublePageDirection);
+  const [photoDoublePageCoverMode, setPhotoDoublePageCoverMode] = useState<PhotoSpreadCoverMode>(defaultPhotoAlbumPreferences.doublePageCoverMode);
+  // 自动翻页默认关闭，仅保留当前看图会话内有效，离开阅读页即复位。
+  const [photoAutoPlayInterval, setPhotoAutoPlayInterval] = useState<PhotoAutoPlayInterval>("0");
   const [photoContinuousZoom, setPhotoContinuousZoom] = useState(defaultPhotoAlbumPreferences.continuousZoom);
   /**
    * 书架的层级 / 筛选 / 排序 / 搜索词 / 页码全部住在 URL（`#/photos?...`）里。
@@ -913,6 +922,9 @@ export default function App() {
     photoContinuousPageGap,
     photoSingleZoom,
     photoSingleFitMode,
+    photoSinglePageLayout,
+    photoDoublePageDirection,
+    photoDoublePageCoverMode,
     photoContinuousZoom,
     photoContinuousReaderBackground,
     photoSingleReaderBackground,
@@ -927,6 +939,9 @@ export default function App() {
     setPhotoContinuousPageGap,
     setPhotoSingleZoom,
     setPhotoSingleFitMode,
+    setPhotoSinglePageLayout,
+    setPhotoDoublePageDirection,
+    setPhotoDoublePageCoverMode,
     setPhotoContinuousZoom,
     setPhotoContinuousReaderBackground,
     setPhotoSingleReaderBackground,
@@ -975,7 +990,10 @@ export default function App() {
   }, [appRoute]);
 
   useEffect(() => {
-    if (appRoute.kind !== "photoViewer") setIsPhotoImmersive(false);
+    if (appRoute.kind !== "photoViewer") {
+      setIsPhotoImmersive(false);
+      setPhotoAutoPlayInterval("0");
+    }
   }, [appRoute.kind]);
 
   const [actorCoverVersions, setActorCoverVersions] = useState<Record<string, number>>({});
@@ -2972,11 +2990,13 @@ export default function App() {
     [photoAlbums, selectedPhotoAlbumId],
   );
   const isPhotoContinuousReading = photoAlbumReadingMode === "continuous";
+  const isPhotoDoublePage = !isPhotoContinuousReading && photoSinglePageLayout === "double";
   const updatePhotoAlbumReadingMode = useCallback((isContinuous: boolean) => {
     const readingMode: PhotoAlbumReadingMode = isContinuous ? "continuous" : "single";
     const nextPreferences = { ...photoAlbumPreferencesRef.current, readingMode };
     photoAlbumPreferencesRef.current = nextPreferences;
     setPhotoAlbumReadingMode(readingMode);
+    if (isContinuous) setPhotoAutoPlayInterval("0");
     void saveCurrentPhotoAlbumStore({ preferences: nextPreferences }).catch(() => {
       setPhotoAlbumMessage("阅读模式保存失败。");
     });
@@ -3024,6 +3044,30 @@ export default function App() {
       setPhotoAlbumMessage("单页显示方式保存失败。");
     });
   }, [photoAlbumPreferencesRef, saveCurrentPhotoAlbumStore]);
+  const updatePhotoSinglePageLayout = useCallback((singlePageLayout: PhotoSinglePageLayout) => {
+    const nextPreferences = { ...photoAlbumPreferencesRef.current, singlePageLayout };
+    photoAlbumPreferencesRef.current = nextPreferences;
+    setPhotoSinglePageLayout(singlePageLayout);
+    void saveCurrentPhotoAlbumStore({ preferences: nextPreferences }).catch(() => {
+      setPhotoAlbumMessage("双页排版保存失败。");
+    });
+  }, [photoAlbumPreferencesRef, saveCurrentPhotoAlbumStore]);
+  const updatePhotoDoublePageDirection = useCallback((doublePageDirection: PhotoSpreadDirection) => {
+    const nextPreferences = { ...photoAlbumPreferencesRef.current, doublePageDirection };
+    photoAlbumPreferencesRef.current = nextPreferences;
+    setPhotoDoublePageDirection(doublePageDirection);
+    void saveCurrentPhotoAlbumStore({ preferences: nextPreferences }).catch(() => {
+      setPhotoAlbumMessage("双页翻页方向保存失败。");
+    });
+  }, [photoAlbumPreferencesRef, saveCurrentPhotoAlbumStore]);
+  const updatePhotoDoublePageCoverMode = useCallback((doublePageCoverMode: PhotoSpreadCoverMode) => {
+    const nextPreferences = { ...photoAlbumPreferencesRef.current, doublePageCoverMode };
+    photoAlbumPreferencesRef.current = nextPreferences;
+    setPhotoDoublePageCoverMode(doublePageCoverMode);
+    void saveCurrentPhotoAlbumStore({ preferences: nextPreferences }).catch(() => {
+      setPhotoAlbumMessage("封面排版保存失败。");
+    });
+  }, [photoAlbumPreferencesRef, saveCurrentPhotoAlbumStore]);
   const resetPhotoReaderDisplaySettings = useCallback(() => {
     const nextPreferences = {
       ...photoAlbumPreferencesRef.current,
@@ -3031,6 +3075,9 @@ export default function App() {
       continuousReaderBackground: defaultPhotoAlbumPreferences.continuousReaderBackground,
       continuousPageGap: defaultPhotoAlbumPreferences.continuousPageGap,
       singleFitMode: defaultPhotoAlbumPreferences.singleFitMode,
+      singlePageLayout: defaultPhotoAlbumPreferences.singlePageLayout,
+      doublePageDirection: defaultPhotoAlbumPreferences.doublePageDirection,
+      doublePageCoverMode: defaultPhotoAlbumPreferences.doublePageCoverMode,
       singleZoom: defaultPhotoAlbumPreferences.singleZoom,
       continuousZoom: defaultPhotoAlbumPreferences.continuousZoom,
     };
@@ -3039,6 +3086,10 @@ export default function App() {
     setPhotoContinuousReaderBackground(nextPreferences.continuousReaderBackground);
     setPhotoContinuousPageGap(nextPreferences.continuousPageGap);
     setPhotoSingleFitMode(nextPreferences.singleFitMode);
+    setPhotoSinglePageLayout(nextPreferences.singlePageLayout);
+    setPhotoDoublePageDirection(nextPreferences.doublePageDirection);
+    setPhotoDoublePageCoverMode(nextPreferences.doublePageCoverMode);
+    setPhotoAutoPlayInterval("0");
     setPhotoSingleZoom(nextPreferences.singleZoom);
     setPhotoContinuousZoom(nextPreferences.continuousZoom);
     void saveCurrentPhotoAlbumStore({ preferences: nextPreferences }).catch(() => {
@@ -3194,6 +3245,7 @@ export default function App() {
     photoObjectUrlMetadataRef,
     objectUrls: photoObjectUrlsStore,
     retryToken: photoUrlRetryToken,
+    isDoublePage: isPhotoDoublePage,
     selectedPhotoAlbum,
     viewerScrollDirectionRef: photoViewerScrollDirectionRef,
   });
@@ -5136,6 +5188,10 @@ export default function App() {
     updatePhotoAlbumSortMode,
   } = usePhotoAlbumActionsController({
     currentPhotoIndex,
+    photoReadingMode: photoAlbumReadingMode,
+    photoSinglePageLayout,
+    photoDoublePageDirection,
+    photoDoublePageCoverMode,
     favoritePhotoAlbumIdsRef,
     photoAlbumCoverPreferencesRef,
     photoAlbumPreferencesRef,
@@ -6903,12 +6959,12 @@ export default function App() {
         }
         if (!isPhotoContinuousReading && event.key === "ArrowLeft") {
           event.preventDefault();
-          movePhoto(-1);
+          movePhoto(isPhotoDoublePage && photoDoublePageDirection === "rtl" ? 1 : -1);
           return;
         }
         if (!isPhotoContinuousReading && event.key === "ArrowRight") {
           event.preventDefault();
-          movePhoto(1);
+          movePhoto(isPhotoDoublePage && photoDoublePageDirection === "rtl" ? -1 : 1);
           return;
         }
         if (event.key.toLowerCase() === "f") {
@@ -7780,6 +7836,42 @@ export default function App() {
   const currentPhoto = selectedPhotoAlbum?.images[currentPhotoIndex] ?? null;
   const currentPhotoUrl = getPhotoImageUrl(currentPhoto);
   const isCurrentPhotoUnavailable = Boolean(currentPhoto && !currentPhotoUrl && photoImageLoadFailures.has(currentPhoto.id));
+  // 自动定时翻页（默认关闭）：到末页/末跨页自动停掉，手动翻页也会重排下一拍计时。
+  useEffect(() => {
+    if (activeView !== "photoViewer" || !selectedPhotoAlbum || isPhotoContinuousReading || photoAutoPlayInterval === "0") {
+      return undefined;
+    }
+    const imageCount = selectedPhotoAlbum.images.length;
+    if (imageCount <= 1) {
+      setPhotoAutoPlayInterval("0");
+      return undefined;
+    }
+    const delayMs = Number(photoAutoPlayInterval) * 1000;
+    if (!(delayMs > 0)) return undefined;
+    const isLastSpread = isPhotoDoublePage
+      ? (photoDoublePageCoverMode === "alone"
+          ? (currentPhotoIndex === 0 ? imageCount <= 1 : currentPhotoIndex + 2 >= imageCount)
+          : currentPhotoIndex + 2 >= imageCount)
+      : currentPhotoIndex >= imageCount - 1;
+    if (isLastSpread) {
+      setPhotoAutoPlayInterval("0");
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      movePhoto(1);
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [
+    activeView,
+    currentPhotoIndex,
+    isPhotoContinuousReading,
+    isPhotoDoublePage,
+    movePhoto,
+    photoAutoPlayInterval,
+    photoDoublePageCoverMode,
+    selectedPhotoAlbum,
+  ]);
+
   const retryCurrentPhotoLoad = useCallback(() => {
     // 顺带清掉解码失败标记：重试时它不该继续把这张图钉成"已损坏"。
     if (currentPhoto) clearPhotoDecodeFailure(currentPhoto);
@@ -8206,6 +8298,20 @@ export default function App() {
     hasSelectedPhotoAlbum: Boolean(selectedPhotoAlbum),
     hasAvailablePhotoAlbums: visiblePhotoAlbums.length > 0 && !isPhotoAlbumsLoading,
     isPhotoImmersive,
+    isPhotoDoublePage,
+    photoSpreadDirection: photoDoublePageDirection,
+    photoAutoPlayInterval,
+    togglePhotoDoublePage: () => {
+      if (isPhotoContinuousReading) updatePhotoAlbumReadingMode(false);
+      updatePhotoSinglePageLayout(photoSinglePageLayout === "double" ? "single" : "double");
+    },
+    togglePhotoSpreadDirection: () => {
+      updatePhotoDoublePageDirection(photoDoublePageDirection === "rtl" ? "ltr" : "rtl");
+    },
+    togglePhotoAutoPlay: () => {
+      if (isPhotoContinuousReading) updatePhotoAlbumReadingMode(false);
+      setPhotoAutoPlayInterval((current) => (current === "0" ? "5" : "0"));
+    },
     canDeleteCurrentPhoto: Boolean(currentPhoto),
     goHome: showHomeView,
     goLibrary: showLibraryView,
@@ -8371,6 +8477,10 @@ export default function App() {
     statusMessage: appNotice?.text,
     statusTone: appNotice?.tone,
     readingMode: photoAlbumReadingMode,
+    singlePageLayout: photoSinglePageLayout,
+    doublePageDirection: photoDoublePageDirection,
+    doublePageCoverMode: photoDoublePageCoverMode,
+    autoPlayInterval: photoAutoPlayInterval,
     isImmersive: isPhotoImmersive,
     singleReaderBackground: photoSingleReaderBackground,
     continuousReaderBackground: photoContinuousReaderBackground,
@@ -8390,6 +8500,10 @@ export default function App() {
     onMove: movePhoto,
     onRetryLoad: retryCurrentPhotoLoad,
     onReadingModeChange: updatePhotoAlbumReadingMode,
+    onSinglePageLayoutChange: updatePhotoSinglePageLayout,
+    onDoublePageDirectionChange: updatePhotoDoublePageDirection,
+    onDoublePageCoverModeChange: updatePhotoDoublePageCoverMode,
+    onAutoPlayIntervalChange: setPhotoAutoPlayInterval,
     onPageGapChange: updatePhotoContinuousPageGap,
     onReaderBackgroundChange: updatePhotoReaderBackground,
     onZoomChange: updatePhotoReaderZoom,

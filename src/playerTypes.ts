@@ -465,6 +465,10 @@ export type PhotoAlbumReadingMode = "single" | "continuous";
 export type PhotoReaderBackground = "black" | "dark" | "light" | "white" | "sepia";
 export type PhotoContinuousPageGap = "none" | "narrow" | "normal" | "wide";
 export type PhotoSingleFitMode = "fit" | "width" | "original" | "custom";
+export type PhotoSinglePageLayout = "single" | "double";
+export type PhotoSpreadDirection = "ltr" | "rtl";
+export type PhotoSpreadCoverMode = "alone" | "paired";
+export type PhotoAutoPlayInterval = "0" | "3" | "5" | "10";
 
 export type PhotoAlbumPreferences = {
   sortMode: PhotoAlbumSortMode;
@@ -474,6 +478,9 @@ export type PhotoAlbumPreferences = {
   continuousReaderBackground: PhotoReaderBackground;
   continuousPageGap: PhotoContinuousPageGap;
   singleFitMode: PhotoSingleFitMode;
+  singlePageLayout: PhotoSinglePageLayout;
+  doublePageDirection: PhotoSpreadDirection;
+  doublePageCoverMode: PhotoSpreadCoverMode;
   singleZoom: number;
   continuousZoom: number;
   favoritesOnly: boolean;

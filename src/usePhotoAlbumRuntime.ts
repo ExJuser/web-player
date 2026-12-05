@@ -9,6 +9,9 @@ import type {
   PhotoContinuousPageGap,
   PhotoReaderBackground,
   PhotoSingleFitMode,
+  PhotoSinglePageLayout,
+  PhotoSpreadCoverMode,
+  PhotoSpreadDirection,
   PhotoAlbumSortDirection,
   PhotoAlbumSortMode,
   PhotoAlbumStore,
@@ -26,6 +29,9 @@ type UsePhotoAlbumRuntimeOptions = {
   photoContinuousPageGap: PhotoContinuousPageGap;
   photoSingleZoom: number;
   photoSingleFitMode: PhotoSingleFitMode;
+  photoSinglePageLayout: PhotoSinglePageLayout;
+  photoDoublePageDirection: PhotoSpreadDirection;
+  photoDoublePageCoverMode: PhotoSpreadCoverMode;
   photoContinuousZoom: number;
   photoContinuousReaderBackground: PhotoReaderBackground;
   photoSingleReaderBackground: PhotoReaderBackground;
@@ -40,6 +46,9 @@ type UsePhotoAlbumRuntimeOptions = {
   setPhotoContinuousPageGap: Dispatch<SetStateAction<PhotoContinuousPageGap>>;
   setPhotoSingleZoom: Dispatch<SetStateAction<number>>;
   setPhotoSingleFitMode: Dispatch<SetStateAction<PhotoSingleFitMode>>;
+  setPhotoSinglePageLayout: Dispatch<SetStateAction<PhotoSinglePageLayout>>;
+  setPhotoDoublePageDirection: Dispatch<SetStateAction<PhotoSpreadDirection>>;
+  setPhotoDoublePageCoverMode: Dispatch<SetStateAction<PhotoSpreadCoverMode>>;
   setPhotoContinuousZoom: Dispatch<SetStateAction<number>>;
   setPhotoContinuousReaderBackground: Dispatch<SetStateAction<PhotoReaderBackground>>;
   setPhotoSingleReaderBackground: Dispatch<SetStateAction<PhotoReaderBackground>>;
@@ -57,6 +66,9 @@ export function usePhotoAlbumRuntime({
   photoContinuousPageGap,
   photoSingleZoom,
   photoSingleFitMode,
+  photoSinglePageLayout,
+  photoDoublePageDirection,
+  photoDoublePageCoverMode,
   photoContinuousZoom,
   photoContinuousReaderBackground,
   photoSingleReaderBackground,
@@ -71,6 +83,9 @@ export function usePhotoAlbumRuntime({
   setPhotoContinuousPageGap,
   setPhotoSingleZoom,
   setPhotoSingleFitMode,
+  setPhotoSinglePageLayout,
+  setPhotoDoublePageDirection,
+  setPhotoDoublePageCoverMode,
   setPhotoContinuousZoom,
   setPhotoContinuousReaderBackground,
   setPhotoSingleReaderBackground,
@@ -99,6 +114,9 @@ export function usePhotoAlbumRuntime({
     continuousPageGap: photoContinuousPageGap,
     singleZoom: photoSingleZoom,
     singleFitMode: photoSingleFitMode,
+    singlePageLayout: photoSinglePageLayout,
+    doublePageDirection: photoDoublePageDirection,
+    doublePageCoverMode: photoDoublePageCoverMode,
     continuousZoom: photoContinuousZoom,
     favoritesOnly: photoAlbumFilter === "favorites",
     shelfColumns: photoAlbumShelfColumns,
@@ -143,6 +161,9 @@ export function usePhotoAlbumRuntime({
     setPhotoContinuousPageGap(store.preferences.continuousPageGap);
     setPhotoSingleZoom(store.preferences.singleZoom);
     setPhotoSingleFitMode(store.preferences.singleFitMode);
+    setPhotoSinglePageLayout(store.preferences.singlePageLayout);
+    setPhotoDoublePageDirection(store.preferences.doublePageDirection);
+    setPhotoDoublePageCoverMode(store.preferences.doublePageCoverMode);
     setPhotoContinuousZoom(store.preferences.continuousZoom);
     setPhotoAlbumShelfColumns(store.preferences.shelfColumns);
     // 筛选 / 排序 / 方向现在住在书架 URL 里：这里只把偏好写进 ref，
@@ -155,6 +176,9 @@ export function usePhotoAlbumRuntime({
     setPhotoContinuousPageGap,
     setPhotoSingleZoom,
     setPhotoSingleFitMode,
+    setPhotoSinglePageLayout,
+    setPhotoDoublePageDirection,
+    setPhotoDoublePageCoverMode,
     setPhotoContinuousZoom,
     setPhotoContinuousReaderBackground,
     setPhotoSingleReaderBackground,

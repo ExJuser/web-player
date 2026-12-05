@@ -75,3 +75,26 @@ test("uses explicit scroll direction and limits hidden-page warming", () => {
   assert.deepEqual(plan.warmIndexes, [4]);
   assert.deepEqual(prefetch.getPhotoViewerDecodeIndexes(4, 10, -1, false), [4, 3, 2, 5]);
 });
+
+test("double-page mode keeps partner page and next spread warmed and decoded", () => {
+  const plan = prefetch.buildPhotoViewerLoadPlan({
+    albumId: "album",
+    currentIndex: 1,
+    imageCount: 10,
+    isDoublePage: true,
+    isPageVisible: true,
+    now: 1000,
+    previousPosition: null,
+    scrollDirection: 0,
+  });
+
+  assert.equal(plan.warmIndexes.includes(1), true);
+  assert.equal(plan.warmIndexes.includes(2), true);
+  assert.equal(plan.warmIndexes.includes(3), true);
+  assert.equal(plan.warmIndexes.includes(4), true);
+
+  const decodeIndexes = prefetch.getPhotoViewerDecodeIndexes(1, 10, 1, false, { isDoublePage: true });
+  assert.equal(decodeIndexes.includes(1), true);
+  assert.equal(decodeIndexes.includes(2), true);
+  assert.equal(decodeIndexes.includes(3), true);
+});

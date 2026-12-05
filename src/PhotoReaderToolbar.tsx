@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, Images, Maximize2, Minimize2, MoreHorizontal, RotateCcw, SkipBack, SkipForward, Star, Tags, Trash2 } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, Images, Maximize2, Minimize2, MoreHorizontal, Pause, RotateCcw, SkipBack, SkipForward, Star, Tags, Trash2 } from "lucide-react";
 
 import { PhotoReaderSettings } from "./PhotoReaderSettings";
 import { getPhotoReaderSettingsGroups } from "./photoReaderState";
@@ -57,10 +57,25 @@ export function PhotoReaderToolbar({
     readerBackground: state.background,
     pageGap: state.pageGap,
     singleFitMode: state.fitMode,
+    singlePageLayout: state.pageLayout,
+    spreadDirection: state.spreadDirection,
+    spreadCoverMode: state.spreadCoverMode,
+    autoPlayInterval: state.autoPlayInterval,
   });
+
+  const isDoublePageActive = state.mode === "single" && state.pageLayout === "double";
 
   const toggleReadingMode = () => {
     actions.setReadingMode(state.mode === "continuous" ? "single" : "continuous");
+  };
+
+  const toggleDoublePageLayout = () => {
+    if (state.mode === "continuous") {
+      actions.setReadingMode("single");
+      actions.setPageLayout("double");
+      return;
+    }
+    actions.setPageLayout(state.pageLayout === "double" ? "single" : "double");
   };
 
   if (variant === "floating") {
@@ -70,6 +85,27 @@ export function PhotoReaderToolbar({
           <Images size={16} />
           {state.mode === "continuous" ? "单页" : "竖向"}
         </button>
+        <button
+          aria-pressed={isDoublePageActive}
+          className={isDoublePageActive ? "active" : ""}
+          type="button"
+          onClick={toggleDoublePageLayout}
+          title={isDoublePageActive ? "切回单页阅读" : "切换为双页对开"}
+        >
+          <BookOpen size={16} />
+          双页
+        </button>
+        {state.mode === "single" && state.autoPlayInterval !== "0" ? (
+          <button
+            className="active"
+            type="button"
+            onClick={() => actions.setAutoPlayInterval("0")}
+            title="点击停止自动翻页"
+          >
+            <Pause size={16} />
+            {`${state.autoPlayInterval}s`}
+          </button>
+        ) : null}
         <button className={state.isFavorite ? "active" : ""} type="button" onClick={actions.toggleFavorite}>
           <Star size={16} fill={state.isFavorite ? "currentColor" : "none"} />
           {state.isFavorite ? "已收藏" : "收藏"}
@@ -77,11 +113,15 @@ export function PhotoReaderToolbar({
         <PhotoReaderSettings
           groups={settingsGroups}
           isOpen={isSettingsOpen}
+          onAutoPlayIntervalChange={actions.setAutoPlayInterval}
           onOpenChange={onSettingsOpenChange}
           onPageGapChange={actions.setPageGap}
+          onPageLayoutChange={actions.setPageLayout}
           onReaderBackgroundChange={actions.setBackground}
           onResetDisplaySettings={actions.resetDisplaySettings}
           onSingleFitModeChange={actions.setFitMode}
+          onSpreadCoverModeChange={actions.setSpreadCoverMode}
+          onSpreadDirectionChange={actions.setSpreadDirection}
           triggerLabel="设置"
           variant="menu"
         />
@@ -134,6 +174,27 @@ export function PhotoReaderToolbar({
           <Images size={16} />
           {state.mode === "continuous" ? "单页阅读" : "竖向阅读"}
         </button>
+        <button
+          aria-pressed={isDoublePageActive}
+          className={`secondary-button ${isDoublePageActive ? "active" : ""}`}
+          type="button"
+          onClick={toggleDoublePageLayout}
+          title={isDoublePageActive ? "切回单页阅读" : "切换为双页对开"}
+        >
+          <BookOpen size={16} />
+          双页对开
+        </button>
+        {state.mode === "single" && state.autoPlayInterval !== "0" ? (
+          <button
+            className="secondary-button active"
+            type="button"
+            onClick={() => actions.setAutoPlayInterval("0")}
+            title="点击停止自动翻页"
+          >
+            <Pause size={16} />
+            {`自动 ${state.autoPlayInterval}s`}
+          </button>
+        ) : null}
       </div>
       {state.statusMessage ? (
         <p className={`photo-viewer-status is-${state.statusTone ?? "info"}`} role="status" aria-live="polite" title={state.statusMessage}>
@@ -143,10 +204,14 @@ export function PhotoReaderToolbar({
       <div className="photo-viewer-actions">
         <PhotoReaderSettings
           groups={settingsGroups}
+          onAutoPlayIntervalChange={actions.setAutoPlayInterval}
           onPageGapChange={actions.setPageGap}
+          onPageLayoutChange={actions.setPageLayout}
           onReaderBackgroundChange={actions.setBackground}
           onResetDisplaySettings={actions.resetDisplaySettings}
           onSingleFitModeChange={actions.setFitMode}
+          onSpreadCoverModeChange={actions.setSpreadCoverMode}
+          onSpreadDirectionChange={actions.setSpreadDirection}
           triggerClassName="secondary-button"
           triggerLabel="阅读设置"
           variant="menu"

@@ -61,6 +61,9 @@ function createHarness(overrides = {}) {
     hasSelectedPhotoAlbum: false,
     hasAvailablePhotoAlbums: false,
     isPhotoImmersive: false,
+    isPhotoDoublePage: false,
+    photoSpreadDirection: "ltr",
+    photoAutoPlayInterval: "0",
     canDeleteCurrentPhoto: false,
     goHome: record("goHome"),
     goLibrary: record("goLibrary"),
@@ -76,6 +79,9 @@ function createHarness(overrides = {}) {
     goExploreSection: record("goExploreSection"),
     goPhotos: record("goPhotos"),
     goPhotoAlbumList: record("goPhotoAlbumList"),
+    togglePhotoDoublePage: record("togglePhotoDoublePage"),
+    togglePhotoSpreadDirection: record("togglePhotoSpreadDirection"),
+    togglePhotoAutoPlay: record("togglePhotoAutoPlay"),
     updatePlaylistSortMode: record("updatePlaylistSortMode"),
     togglePlaylistSortDirection: record("togglePlaylistSortDirection"),
     updatePlaylistPageSize: record("updatePlaylistPageSize"),
@@ -558,4 +564,33 @@ test("findCommandById returns null for unknown ids", () => {
   const commands = createAppCommands(createHarness(withVideo).context);
   assert.equal(findCommandById(commands, "does.not.exist"), null);
   assert.equal(findCommandById(commands, "view.home").title, "返回首页");
+});
+
+test("书架双页对开、方向与自动翻页命令按看图上下文守卫", () => {
+  const outsideViewer = createHarness({ activeView: "home" });
+  assert.equal(findCommandById(outsideViewer.commands, "photos.doublePage").disabledReason, "先打开一本图集");
+  assert.equal(findCommandById(outsideViewer.commands, "photos.autoPlay").disabledReason, "先打开一本图集");
+
+  const singleViewer = createHarness({
+    activeView: "photoViewer",
+    hasSelectedPhotoAlbum: true,
+    isPhotoDoublePage: false,
+  });
+  assert.equal(findCommandById(singleViewer.commands, "photos.spreadDirection").disabledReason, "先开启双页对开模式");
+  singleViewer.run("photos.doublePage");
+  singleViewer.run("photos.autoPlay");
+  assert.deepEqual(singleViewer.calls, [["togglePhotoDoublePage"], ["togglePhotoAutoPlay"]]);
+
+  const doubleViewer = createHarness({
+    activeView: "photoViewer",
+    hasSelectedPhotoAlbum: true,
+    isPhotoDoublePage: true,
+    photoSpreadDirection: "rtl",
+    photoAutoPlayInterval: "5",
+  });
+  assert.equal(findCommandById(doubleViewer.commands, "photos.spreadDirection").disabledReason, undefined);
+  assert.equal(findCommandById(doubleViewer.commands, "photos.spreadDirection").hint, "右 → 左（日漫）");
+  assert.equal(findCommandById(doubleViewer.commands, "photos.autoPlay").hint, "每 5 秒");
+  doubleViewer.run("photos.spreadDirection");
+  assert.deepEqual(doubleViewer.calls, [["togglePhotoSpreadDirection"]]);
 });

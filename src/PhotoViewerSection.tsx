@@ -25,6 +25,19 @@ export type PhotoViewerSectionProps = {
 export function PhotoViewerSection({ controller, thumbnails, getImageUrl }: PhotoViewerSectionProps) {
   const { state, actions } = controller;
   const immersive = useImmersiveControls(state.isImmersive);
+  const leftPhoto = state.leftPhoto ?? state.photo;
+  const leftPhotoUrl = leftPhoto ? (leftPhoto.id === state.photo?.id ? state.photoUrl : getImageUrl(leftPhoto)) : "";
+  const leftPhotoLoadFailed = Boolean(
+    leftPhoto
+    && !leftPhotoUrl
+    && (leftPhoto.id === state.photo?.id ? state.photoLoadFailed : state.failedImageIds.has(leftPhoto.id)),
+  );
+  const rightPhoto = state.rightPhoto;
+  const rightPhotoUrl = rightPhoto ? getImageUrl(rightPhoto) : "";
+  const rightPhotoLoadFailed = Boolean(rightPhoto && !rightPhotoUrl && state.failedImageIds.has(rightPhoto.id));
+  const currentPhotoLabel = state.isDoubleSpread && state.leftPhoto && state.rightPhoto
+    ? `${state.leftPhoto.name} · ${state.rightPhoto.name}`
+    : state.photo?.name ?? state.album.title;
 
   return (
     <section
@@ -51,16 +64,21 @@ export function PhotoViewerSection({ controller, thumbnails, getImageUrl }: Phot
         />
       ) : (
         <PhotoViewerStage
-          currentIndex={state.index}
-          currentPhoto={state.photo}
-          currentPhotoLoadFailed={state.photoLoadFailed}
-          currentPhotoUrl={state.photoUrl}
+          canGoNext={state.canGoNext}
+          canGoPrevious={state.canGoPrevious}
+          currentPhoto={leftPhoto}
+          currentPhotoLoadFailed={leftPhotoLoadFailed}
+          currentPhotoUrl={leftPhotoUrl}
           fitMode={state.fitMode}
-          imageCount={state.album.images.length}
+          isDoubleSpread={state.isDoubleSpread}
           onFitModeChange={actions.setFitMode}
           onMove={actions.moveImage}
           onRetryLoad={actions.retryLoad}
           onZoomChange={actions.setZoom}
+          rightPhoto={rightPhoto}
+          rightPhotoLoadFailed={rightPhotoLoadFailed}
+          rightPhotoUrl={rightPhotoUrl}
+          spreadDirection={state.spreadDirection}
           zoom={state.zoom}
         />
       )}
@@ -78,22 +96,26 @@ export function PhotoViewerSection({ controller, thumbnails, getImageUrl }: Phot
           />
           <div className="photo-immersive-filmstrip" onPointerMove={immersive.reveal}>
             <PhotoViewerFilmstrip
-              currentIndex={state.index}
-              currentPhotoName={state.photo?.name ?? state.album.title}
+              currentIndex={state.spreadPrimaryIndex}
+              currentPhotoName={currentPhotoLabel}
               getImageUrl={getImageUrl}
               imageCount={state.album.imageCount}
               onSelectImage={actions.selectImage}
+              progressLabel={state.progressLabel}
+              secondaryIndex={state.spreadSecondaryIndex}
               thumbnails={thumbnails}
             />
           </div>
         </>
       ) : state.mode === "continuous" ? null : (
         <PhotoViewerFilmstrip
-          currentIndex={state.index}
-          currentPhotoName={state.photo?.name ?? state.album.title}
+          currentIndex={state.spreadPrimaryIndex}
+          currentPhotoName={currentPhotoLabel}
           getImageUrl={getImageUrl}
           imageCount={state.album.imageCount}
           onSelectImage={actions.selectImage}
+          progressLabel={state.progressLabel}
+          secondaryIndex={state.spreadSecondaryIndex}
           thumbnails={thumbnails}
         />
       )}

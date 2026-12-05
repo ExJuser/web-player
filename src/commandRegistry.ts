@@ -107,6 +107,9 @@ export type CommandRegistryContext = {
    */
   startVideoSearch: (query: string) => void;
   isPhotoImmersive: boolean;
+  isPhotoDoublePage?: boolean;
+  photoSpreadDirection?: "ltr" | "rtl";
+  photoAutoPlayInterval?: "0" | "3" | "5" | "10";
   canDeleteCurrentPhoto: boolean;
 
   // —— 导航 ——
@@ -206,6 +209,9 @@ export type CommandRegistryContext = {
   movePhoto: (delta: number) => void;
   togglePhotoAlbumFavorite: () => void;
   setPhotoImmersive: (value: boolean) => void;
+  togglePhotoDoublePage?: () => void;
+  togglePhotoSpreadDirection?: () => void;
+  togglePhotoAutoPlay?: () => void;
   markPhotoAlbumCompleted: () => void;
   resetPhotoAlbumProgress: () => void;
   requestDeleteCurrentPhoto: () => void;
@@ -244,6 +250,9 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     photoResumeCount,
     isMediaScanRunning,
     isPhotoImmersive,
+    isPhotoDoublePage = false,
+    photoSpreadDirection = "ltr",
+    photoAutoPlayInterval = "0",
     canDeleteCurrentPhoto,
   } = context;
 
@@ -789,6 +798,33 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     hint: isPhotoImmersive ? "已开启" : "已关闭",
     disabledReason: photoViewerDisabled,
     run: () => context.setPhotoImmersive(!isPhotoImmersive),
+  });
+  add({
+    id: "photos.doublePage",
+    title: isPhotoDoublePage ? "书架 · 切回单页阅读" : "书架 · 切换双页对开",
+    group: "书架",
+    keywords: ["double page", "spread", "shuangye", "duikai", "双页", "跨页"],
+    hint: isPhotoDoublePage ? "双页对开" : "单页",
+    disabledReason: photoViewerDisabled,
+    run: () => context.togglePhotoDoublePage?.(),
+  });
+  add({
+    id: "photos.spreadDirection",
+    title: "书架 · 切换双页翻页方向",
+    group: "书架",
+    keywords: ["rtl", "ltr", "manga", "方向", "日漫", "fangxiang"],
+    hint: photoSpreadDirection === "rtl" ? "右 → 左（日漫）" : "左 → 右",
+    disabledReason: photoViewerDisabled ?? (isPhotoDoublePage ? undefined : "先开启双页对开模式"),
+    run: () => context.togglePhotoSpreadDirection?.(),
+  });
+  add({
+    id: "photos.autoPlay",
+    title: photoAutoPlayInterval !== "0" ? "书架 · 关闭自动翻页" : "书架 · 开启自动翻页（5 秒）",
+    group: "书架",
+    keywords: ["autoplay", "slideshow", "自动翻页", "幻灯片", "zidong"],
+    hint: photoAutoPlayInterval !== "0" ? `每 ${photoAutoPlayInterval} 秒` : "已关闭",
+    disabledReason: photoViewerDisabled,
+    run: () => context.togglePhotoAutoPlay?.(),
   });
   add({
     id: "photos.markCompleted",

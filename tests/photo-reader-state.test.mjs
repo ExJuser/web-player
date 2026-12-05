@@ -7,6 +7,7 @@ const {
   clampPhotoReaderZoom,
   formatPhotoReaderProgress,
   getPhotoReaderSettingsGroups,
+  photoAutoPlayIntervalOptions,
   photoContinuousPageGapOptions,
   photoReaderBackgroundOptions,
   photoReaderImmersiveBottomRevealPx,
@@ -15,8 +16,13 @@ const {
   photoReaderImmersiveTopRevealPx,
   photoReaderZoomRange,
   photoSingleFitModeOptions,
+  photoSinglePageLayoutOptions,
+  photoSpreadCoverOptions,
+  photoSpreadDirectionOptions,
+  resolveNextPhotoSpreadIndex,
   resolvePhotoReaderBackground,
   resolvePhotoReaderZoom,
+  resolvePhotoSpreadIndices,
 } = await importTsModule(new URL("../src/photoReaderState.ts", import.meta.url));
 
 test("选项表：取值与顺序都照旧，别在别处再抄一份", () => {
@@ -32,11 +38,27 @@ test("选项表：取值与顺序都照旧，别在别处再抄一份", () => {
     photoSingleFitModeOptions.map((option) => option.value),
     ["fit", "width", "original"],
   );
+  assert.deepEqual(
+    photoSinglePageLayoutOptions.map((option) => option.value),
+    ["single", "double"],
+  );
+  assert.deepEqual(
+    photoSpreadDirectionOptions.map((option) => option.value),
+    ["ltr", "rtl"],
+  );
+  assert.deepEqual(
+    photoSpreadCoverOptions.map((option) => option.value),
+    ["alone", "paired"],
+  );
+  assert.deepEqual(
+    photoAutoPlayIntervalOptions.map((option) => option.value),
+    ["0", "3", "5", "10"],
+  );
   // `custom` 是拧过缩放之后的内部状态，不作为可点选项出现。
   assert.equal(photoSingleFitModeOptions.some((option) => option.value === "custom"), false);
 });
 
-test("getPhotoReaderSettingsGroups：连续只有间距，单页只有显示方式", () => {
+test("getPhotoReaderSettingsGroups：连续只有间距，单页含排版/自动翻页，双页切换方向与封面项", () => {
   const continuous = getPhotoReaderSettingsGroups({
     isContinuousReading: true,
     readerBackground: "sepia",
@@ -54,9 +76,30 @@ test("getPhotoReaderSettingsGroups：连续只有间距，单页只有显示方�
     pageGap: "wide",
     singleFitMode: "custom",
   });
-  assert.deepEqual(single.map((group) => group.id), ["background", "fitMode"]);
-  assert.equal(single[1].value, "custom");
-  assert.equal(single[1].label, "单页显示");
+  assert.deepEqual(single.map((group) => group.id), ["background", "pageLayout", "fitMode", "autoPlay"]);
+  assert.equal(single[1].value, "single");
+  assert.equal(single[2].value, "custom");
+  assert.equal(single[2].label, "单页显示");
+  assert.equal(single[3].value, "0");
+
+  const doubleSpread = getPhotoReaderSettingsGroups({
+    isContinuousReading: false,
+    readerBackground: "black",
+    pageGap: "wide",
+    singleFitMode: "fit",
+    singlePageLayout: "double",
+    spreadDirection: "rtl",
+    spreadCoverMode: "paired",
+    autoPlayInterval: "5",
+  });
+  assert.deepEqual(
+    doubleSpread.map((group) => group.id),
+    ["background", "pageLayout", "spreadDirection", "spreadCover", "autoPlay"],
+  );
+  assert.equal(doubleSpread[1].value, "double");
+  assert.equal(doubleSpread[2].value, "rtl");
+  assert.equal(doubleSpread[3].value, "paired");
+  assert.equal(doubleSpread[4].value, "5");
 });
 
 test("getPhotoReaderSettingsGroups：引用的是共享选项表，不是复制品", () => {
@@ -96,12 +139,58 @@ test("clampPhotoReaderZoom：两套区间各自收敛，精度跟着区间走", 
   assert.equal(clampPhotoReaderZoom(false, Number.NaN), 1);
 });
 
-test("formatPhotoReaderProgress：越界收敛，空集不写 1 / 0", () => {
+test("formatPhotoReaderProgress：越界收敛，空集不写 1 / 0，双页返回区间", () => {
   assert.equal(formatPhotoReaderProgress(0, 180), "1 / 180");
   assert.equal(formatPhotoReaderProgress(136, 180), "137 / 180");
+  assert.equal(formatPhotoReaderProgress(1, 180, 2), "2-3 / 180");
   assert.equal(formatPhotoReaderProgress(999, 180), "180 / 180");
   assert.equal(formatPhotoReaderProgress(-3, 180), "1 / 180");
   assert.equal(formatPhotoReaderProgress(0, 0), "0 / 0");
+});
+
+test("resolvePhotoSpreadIndices：正确处理单页、首图单页、首图成对、尾页落单与 RTL 顺序", () => {
+  assert.deepEqual(
+    resolvePhotoSpreadIndices({ imageCount: 6, currentIndex: 2, layout: "single", direction: "ltr", coverMode: "alone" }),
+    { primaryIndex: 2, secondaryIndex: null, leftIndex: 2, rightIndex: null, isSpread: false },
+  );
+  // 首图单页：第 1 张独立，第 2-3 张成对
+  assert.deepEqual(
+    resolvePhotoSpreadIndices({ imageCount: 6, currentIndex: 0, layout: "double", direction: "ltr", coverMode: "alone" }),
+    { primaryIndex: 0, secondaryIndex: null, leftIndex: 0, rightIndex: null, isSpread: false },
+  );
+  assert.deepEqual(
+    resolvePhotoSpreadIndices({ imageCount: 6, currentIndex: 2, layout: "double", direction: "ltr", coverMode: "alone" }),
+    { primaryIndex: 1, secondaryIndex: 2, leftIndex: 1, rightIndex: 2, isSpread: true },
+  );
+  // 日漫 RTL：页码更大的放左侧，页码更小的放右侧
+  assert.deepEqual(
+    resolvePhotoSpreadIndices({ imageCount: 6, currentIndex: 1, layout: "double", direction: "rtl", coverMode: "alone" }),
+    { primaryIndex: 1, secondaryIndex: 2, leftIndex: 2, rightIndex: 1, isSpread: true },
+  );
+  // 首图单页下 6 张图的第 6 张（index 5）落单
+  assert.deepEqual(
+    resolvePhotoSpreadIndices({ imageCount: 6, currentIndex: 5, layout: "double", direction: "rtl", coverMode: "alone" }),
+    { primaryIndex: 5, secondaryIndex: null, leftIndex: 5, rightIndex: null, isSpread: false },
+  );
+  // 首图成对：0-1, 2-3, 4-5
+  assert.deepEqual(
+    resolvePhotoSpreadIndices({ imageCount: 6, currentIndex: 1, layout: "double", direction: "ltr", coverMode: "paired" }),
+    { primaryIndex: 0, secondaryIndex: 1, leftIndex: 0, rightIndex: 1, isSpread: true },
+  );
+});
+
+test("resolveNextPhotoSpreadIndex：按跨页锚点步进，末跨页不拆散", () => {
+  // 首图单页（6 页）：锚点 [0, 1, 3, 5]
+  assert.equal(resolveNextPhotoSpreadIndex({ imageCount: 6, currentIndex: 0, logicalDelta: 1, layout: "double", coverMode: "alone" }), 1);
+  assert.equal(resolveNextPhotoSpreadIndex({ imageCount: 6, currentIndex: 1, logicalDelta: 1, layout: "double", coverMode: "alone" }), 3);
+  assert.equal(resolveNextPhotoSpreadIndex({ imageCount: 6, currentIndex: 2, logicalDelta: -1, layout: "double", coverMode: "alone" }), 0);
+  assert.equal(resolveNextPhotoSpreadIndex({ imageCount: 6, currentIndex: 5, logicalDelta: -1, layout: "double", coverMode: "alone" }), 3);
+  assert.equal(resolveNextPhotoSpreadIndex({ imageCount: 6, currentIndex: 5, logicalDelta: 1, layout: "double", coverMode: "alone" }), 5);
+
+  // 首图成对（6 页）：锚点 [0, 2, 4]，停在 [4, 5] 时点下一页保持锚点 4
+  assert.equal(resolveNextPhotoSpreadIndex({ imageCount: 6, currentIndex: 4, logicalDelta: 1, layout: "double", coverMode: "paired" }), 4);
+  assert.equal(resolveNextPhotoSpreadIndex({ imageCount: 6, currentIndex: 5, logicalDelta: 1, layout: "double", coverMode: "paired" }), 4);
+  assert.equal(resolveNextPhotoSpreadIndex({ imageCount: 6, currentIndex: 4, logicalDelta: -1, layout: "double", coverMode: "paired" }), 2);
 });
 
 test("沉浸常量：延迟、边缘带高度与上下感应阈值都在这里定义", () => {

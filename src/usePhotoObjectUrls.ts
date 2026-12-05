@@ -33,6 +33,7 @@ type UsePhotoObjectUrlsParams = {
   objectUrls: ObjectUrlStore;
   /** 每次自增都会重跑读取：用于"重新加载"这类重试，不必整页刷新。 */
   retryToken: number;
+  isDoublePage?: boolean;
   selectedPhotoAlbum: PhotoAlbum | null;
   viewerScrollDirectionRef: MutableRef<-1 | 0 | 1>;
 };
@@ -50,6 +51,7 @@ export function usePhotoObjectUrls({
   photoObjectUrlMetadataRef,
   objectUrls,
   retryToken,
+  isDoublePage = false,
   selectedPhotoAlbum,
   viewerScrollDirectionRef,
 }: UsePhotoObjectUrlsParams) {
@@ -96,6 +98,7 @@ export function usePhotoObjectUrls({
         albumId: selectedPhotoAlbum.id,
         currentIndex: currentPhotoIndex,
         imageCount: selectedPhotoAlbum.images.length,
+        isDoublePage,
         isPageVisible,
         now: performance.now(),
         previousPosition: viewerPositionRef.current,
@@ -264,6 +267,7 @@ export function usePhotoObjectUrls({
     photoImageFilePromisesRef,
     photoObjectUrlAccessRef,
     photoObjectUrlMetadataRef,
+    isDoublePage,
     isPageVisible,
     retryToken,
     selectedPhotoAlbum,
@@ -278,7 +282,7 @@ export function usePhotoObjectUrls({
       : null;
     const direction = position?.direction ?? 0;
     const isFastNavigation = isPhotoViewerFastNavigation(position?.averageStepMs ?? 0);
-    for (const index of getPhotoViewerDecodeIndexes(currentPhotoIndex, selectedPhotoAlbum.images.length, direction, isFastNavigation)) {
+    for (const index of getPhotoViewerDecodeIndexes(currentPhotoIndex, selectedPhotoAlbum.images.length, direction, isFastNavigation, { isDoublePage })) {
       const image = selectedPhotoAlbum.images[index];
       const url = image?.url || photoObjectUrls[image?.id ?? ""];
       if (!image || !url || decodedPhotoImageIdsRef.current.has(image.id)) continue;
@@ -302,7 +306,7 @@ export function usePhotoObjectUrls({
         };
       }
     }
-  }, [activeView, currentPhotoIndex, decodedPhotoImageIdsRef, isPageVisible, photoObjectUrlMetadataRef, photoObjectUrls, selectedPhotoAlbum]);
+  }, [activeView, currentPhotoIndex, decodedPhotoImageIdsRef, isDoublePage, isPageVisible, photoObjectUrlMetadataRef, photoObjectUrls, selectedPhotoAlbum]);
 
   useEffect(() => {
     return () => {
