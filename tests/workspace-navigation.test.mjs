@@ -83,6 +83,7 @@ test("PlayerTopBar 在非首页视图保留直达工作区切换器、紧凑菜�
   assert.match(topBarSource, /workspace-switcher/);
   assert.match(topBarSource, /workspace-compact-nav/);
   assert.match(topBarSource, /buildWorkspaceNavItems/);
+  assert.match(topBarSource, /modeMenuItems[\s\S]*item\.id !== "home"/);
   assert.match(topBarSource, /aria-current=\{item\.isCurrent \? "page" : undefined\}/);
   assert.match(appSource, /resolveActiveWorkspace\(\{/);
   assert.match(appSource, /onShowPlayer:\s*openPlayerView/);

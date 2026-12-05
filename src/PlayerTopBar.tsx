@@ -287,6 +287,13 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     }
   };
 
+  // 非首页视图（播放器与紧凑工作区导航）已在左侧提供独立的「首页」直达按钮，
+  // 模式下拉菜单不再重复列出「首页」。
+  const modeMenuItems = useMemo(
+    () => (isHomeViewVisible ? workspaceItems : workspaceItems.filter((item) => item.id !== "home")),
+    [isHomeViewVisible, workspaceItems]
+  );
+
   const currentWorkspaceItem = workspaceItems.find((item) => item.id === activeWorkspace);
   const modeMenuTriggerIcon = isFullPageWorkspace
     ? (currentWorkspaceItem?.icon ?? <LayoutGrid size={17} aria-hidden="true" />)
@@ -315,7 +322,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       <div id="top-mode-menu" ref={modeMenuPanelRef} className="mode-menu-panel" role="menu" hidden={!isModeMenuOpen}>
-        {workspaceItems.map((item) => (
+        {modeMenuItems.map((item) => (
           <button
             key={item.id}
             className={`mode-menu-item${item.isCurrent ? " is-active" : ""}`}
