@@ -457,6 +457,7 @@ import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
 import { describeMediaElementErrorNotice, describeUnplayableMediaNotice, isVideoTrackUndecoded } from "./playerStageNotices";
 import { PlayerTopBar } from "./PlayerTopBar";
+import { resolveActiveWorkspace } from "./workspaceNavigation";
 import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
 import { VideoCommentDialog } from "./VideoCommentDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
@@ -8482,13 +8483,13 @@ export default function App() {
             onShowHome: showHomeView,
             onShowLibrary: showLibraryView,
             onShowPhotoAlbums: showPhotoAlbumsView,
+            onShowPlayer: openPlayerView,
             onPreloadActors: preloadActors,
             onPreloadPhotoAlbums: preloadPhotoAlbums,
           }}
+          activeWorkspace={isNonPlayerViewVisible ? resolveActiveWorkspace({ activeView, exploreSection: specialHomeSection }) : "player"}
           backgroundTasks={backgroundTasksProps}
-          isExploreViewVisible={isExploreViewVisible}
           isHomeViewVisible={isHomeViewVisible}
-          isLibraryViewVisible={isLibraryViewVisible}
           isNonPlayerViewVisible={isNonPlayerViewVisible}
           isPrivacyMode={isPrivacyMode}
           isScanning={isScanning}
@@ -8499,7 +8500,6 @@ export default function App() {
             summaryFallbackText: currentVideoSummaryFallbackText,
           }}
           theme={theme}
-          videoCount={videos.length}
           onAddMediaLibrary={requestAddMediaLibrary}
           onThumbnailError={markVideoThumbnailFailed}
           onCopyCurrentVideoAvid={copyCurrentVideoAvid}

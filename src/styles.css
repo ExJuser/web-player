@@ -701,6 +701,77 @@ button {
   height: 34px;
 }
 
+/* 非首页整页视图的桌面端直达工作区切换器：首页 / 片库 / 书架 / 演员 / 概览（+ 播放器）一步切换。 */
+.workspace-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
+  background: var(--color-surface-1);
+}
+
+.workspace-switcher-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.workspace-switcher-item svg {
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+
+.workspace-switcher-item:hover {
+  background: var(--color-surface-3);
+  color: var(--color-text-primary);
+}
+
+.workspace-switcher-item:hover svg {
+  opacity: 1;
+}
+
+.workspace-switcher-item:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.workspace-switcher-item.is-active {
+  border-color: color-mix(in srgb, var(--color-action-primary) 48%, transparent);
+  background: var(--color-surface-accent);
+  color: var(--color-text-primary);
+  font-weight: 650;
+}
+
+.workspace-switcher-item.is-active svg {
+  color: var(--color-action-primary);
+  opacity: 1;
+}
+
+.workspace-switcher-item[data-workspace="player"]:not(.is-active) svg {
+  color: var(--color-action-primary);
+}
+
+.workspace-compact-nav {
+  display: none;
+  align-items: center;
+  gap: 5px;
+}
+
 /* 特殊模式入口的下拉菜单：入口收成一个按钮后，左上角宽度不再随模式数量增长。 */
 .mode-menu-entry {
   position: relative;
@@ -712,16 +783,16 @@ button {
   position: absolute;
   top: 100%;
   left: 0;
-  z-index: 30;
+  z-index: 40;
   display: grid;
   gap: 2px;
-  min-width: 148px;
+  min-width: 156px;
   margin-top: 6px;
   padding: 4px;
-  border: 1px solid #303743;
+  border: 1px solid var(--color-border-subtle);
   border-radius: 8px;
-  background: #171c22;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.44);
+  background: var(--color-overlay);
+  box-shadow: var(--shadow-overlay);
 }
 
 .mode-menu-panel[hidden] {
@@ -736,8 +807,8 @@ button {
   padding: 8px 10px;
   border: 1px solid transparent;
   border-radius: 6px;
-  background: #171c22;
-  color: #e6ecf2;
+  background: var(--color-overlay);
+  color: var(--color-text-primary);
   font-size: 13px;
   text-align: left;
   cursor: pointer;
@@ -747,39 +818,28 @@ button {
   flex-shrink: 0;
 }
 
+.mode-menu-item-check {
+  margin-left: auto;
+  color: var(--color-action-primary);
+}
+
+.mode-menu-item.is-active {
+  border-color: color-mix(in srgb, var(--color-action-primary) 42%, transparent);
+  background: var(--color-surface-accent);
+  font-weight: 650;
+}
+
 .mode-menu-item:hover,
 .mode-menu-item:focus-visible {
-  border-color: #4bbbd4;
-  background: #263743;
-  color: #e9fbff;
+  border-color: var(--color-action-primary);
+  background: var(--color-surface-3);
+  color: var(--color-text-primary);
   outline: none;
 }
 
 .mode-menu-item:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.app-shell.theme-light .mode-menu-panel,
-:root[data-theme="light"] .mode-menu-panel {
-  border-color: #cfd8e3;
-  background: #ffffff;
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
-}
-
-.app-shell.theme-light .mode-menu-item,
-:root[data-theme="light"] .mode-menu-item {
-  background: #ffffff;
-  color: #1f2a37;
-}
-
-.app-shell.theme-light .mode-menu-item:hover,
-.app-shell.theme-light .mode-menu-item:focus-visible,
-:root[data-theme="light"] .mode-menu-item:hover,
-:root[data-theme="light"] .mode-menu-item:focus-visible {
-  border-color: #6cb9d4;
-  background: #eaf5fa;
-  color: #12313f;
 }
 
 /* 播放器顶部信息轨：把影片身份、详情入口和工具操作组织成一条独立的媒体控制带。 */

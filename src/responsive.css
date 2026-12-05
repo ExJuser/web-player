@@ -471,6 +471,17 @@ button,
   }
 }
 
+/* 980px 以下全页视图的工作区切换收折回「首页 + 当前工作区下拉」，避免挤占标题与管理按钮。 */
+@media (max-width: 980px) {
+  .workspace-switcher {
+    display: none;
+  }
+
+  .workspace-compact-nav {
+    display: inline-flex;
+  }
+}
+
 /*
  * 721–980px 原先落在一行 flex 里：右侧任务/新增媒体库/主题是固定宽度，
  * 搜索框会被压到 250–500px，而结果卡片仍固定 288px 缩略图，标题列被挤没。

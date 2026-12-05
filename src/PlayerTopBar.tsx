@@ -1,5 +1,5 @@
-import { ChartColumn, ChevronDown, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, UserRound, Users } from "lucide-react";
-import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { ChartColumn, Check, ChevronDown, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, PlayCircle, UserRound, Users } from "lucide-react";
+import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
 import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
@@ -7,6 +7,7 @@ import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
 import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
 import { VideoSearchView, type VideoSearchIntentView } from "./VideoSearchView";
 import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearchModel";
+import { buildWorkspaceNavItems, getWorkspaceLabel, type AppWorkspaceId } from "./workspaceNavigation";
 
 type VideoMetadataRow = readonly [string, string];
 
@@ -45,13 +46,14 @@ export type PlayerTopBarSearchProps = {
   onOpenActor?: (actorId: string) => void;
 };
 
-/** 视图切换与预加载的 9 个回调：原先平铺在 props 里，调用点要铺 9 行。 */
+/** 视图切换与预加载的回调：从任意工作区都能直接跳转到其他工作区。 */
 export type PlayerTopBarNavigationProps = {
   onShowExploreOverview: () => void;
   onShowExploreActors: () => void;
   onShowHome: () => void;
   onShowLibrary: () => void;
   onShowPhotoAlbums: () => void;
+  onShowPlayer: () => void;
   onPreloadActors?: () => void;
   onPreloadPhotoAlbums?: () => void;
 };
@@ -80,17 +82,15 @@ type PlayerTopBarProps = {
   canShowExplore: boolean;
   /** 搜索相关的十六项（数据 + 回调）打包：原先平铺在这里，调用点要铺四十多行。 */
   search: PlayerTopBarSearchProps;
-  isExploreViewVisible: boolean;
+  activeWorkspace: AppWorkspaceId;
   backgroundTasks: BackgroundTasksCardProps;
   isHomeViewVisible: boolean;
-  isLibraryViewVisible: boolean;
   isNonPlayerViewVisible: boolean;
   isPrivacyMode: boolean;
   isScanning: boolean;
   /** 顶栏要显示的信息（元数据行 / 兜底标题 / 兼容提示 / 片单标题）打包。 */
   info: PlayerTopBarInfoProps;
   theme: "dark" | "light";
-  videoCount: number;
   onAddMediaLibrary: () => void;
   onThumbnailError: (videoId: string) => void;
   onCopyCurrentVideoAvid: () => void;
@@ -111,16 +111,14 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onOpenActorArchive,
     canShowExplore,
     search,
-    isExploreViewVisible,
+    activeWorkspace,
     backgroundTasks,
     isHomeViewVisible,
-    isLibraryViewVisible,
     isNonPlayerViewVisible,
     isPrivacyMode,
     isScanning,
     info,
     theme,
-    videoCount,
     onAddMediaLibrary,
     onThumbnailError,
     onCopyCurrentVideoAvid,
@@ -161,13 +159,14 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     actorMatch: videoSearchActorMatch,
     onOpenActor: onOpenVideoSearchActor,
   } = search;
-  // 同上：导航相关的 9 个回调解构回原名，组件内部引用不动。
+  // 同上：导航相关的回调解构回原名。
   const {
     onShowExploreOverview,
     onShowExploreActors,
     onShowHome,
     onShowLibrary,
     onShowPhotoAlbums,
+    onShowPlayer,
     onPreloadActors,
     onPreloadPhotoAlbums,
   } = navigation;
@@ -176,29 +175,65 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const modeMenuPanelRef = useRef<HTMLDivElement>(null);
   const [isMetadataPinnedOpen, setIsMetadataPinnedOpen] = useState(false);
   const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
   const isPlayerTopRail = !isNonPlayerViewVisible;
+  const isFullPageWorkspace = activeWorkspace !== "home" && activeWorkspace !== "player";
   // 多演员时顶栏只留"首位 + 剩余人数"：名单可能接近 100 位，不能让入口被撑开或把
   // 完整名单写进 tooltip；逐个复制与整份复制都交给演员表弹窗。
   const actorCopyEntry = useMemo(() => createActorCopyEntryModel(currentVideoActorNames), [currentVideoActorNames]);
-  // 视图入口收成一个下拉：每个入口的显示条件、预加载与原来逐个按钮时完全一致，
-  // 新增入口只加一条菜单项，左上角宽度不再随入口数量增长。
-  const modeMenuItems: { id: string; label: string; icon: ReactNode; available: boolean; run: () => void; preload?: () => void }[] = [
-    { id: "library", label: "片库", icon: <Library size={17} />, available: true, run: onShowLibrary },
-    // 概览与演员是并列的两种整页视图，不再共享一个「探索」入口：
-    // 各自直接进模式菜单，点开就是对应的页面，不需要先在页内再切一次。
-    { id: "overview", label: "概览", icon: <ChartColumn size={17} />, available: canShowExplore, run: onShowExploreOverview },
-    { id: "actors", label: "演员", icon: <Users size={17} />, available: canShowExplore, run: onShowExploreActors, preload: onPreloadActors },
-    { id: "photos", label: "书架", icon: <Images size={17} />, available: true, run: onShowPhotoAlbums, preload: onPreloadPhotoAlbums },
-  ];
-  const availableModeItems = modeMenuItems.filter((item) => item.available);
 
-  // 切走首页时收起模式菜单：菜单只会挂在首页顶栏上，返回时不应该还是展开状态。
+  const workspaceItems = useMemo(() => {
+    const iconByWorkspace: Record<AppWorkspaceId, ReactNode> = {
+      home: <Home size={16} aria-hidden="true" />,
+      library: <Library size={16} aria-hidden="true" />,
+      photos: <Images size={16} aria-hidden="true" />,
+      actors: <Users size={16} aria-hidden="true" />,
+      overview: <ChartColumn size={16} aria-hidden="true" />,
+      player: <PlayCircle size={16} aria-hidden="true" />,
+    };
+    const actionByWorkspace: Record<AppWorkspaceId, () => void> = {
+      home: onShowHome,
+      library: onShowLibrary,
+      photos: onShowPhotoAlbums,
+      actors: onShowExploreActors,
+      overview: onShowExploreOverview,
+      player: onShowPlayer,
+    };
+    const preloadByWorkspace: Partial<Record<AppWorkspaceId, () => void>> = {
+      photos: onPreloadPhotoAlbums,
+      actors: onPreloadActors,
+    };
+    return buildWorkspaceNavItems({
+      activeWorkspace,
+      canShowExplore,
+      hasCurrentVideo: Boolean(currentVideoId),
+    }).map((item) => ({
+      ...item,
+      icon: iconByWorkspace[item.id],
+      run: actionByWorkspace[item.id],
+      preload: preloadByWorkspace[item.id],
+    }));
+  }, [
+    activeWorkspace,
+    canShowExplore,
+    currentVideoId,
+    onPreloadActors,
+    onPreloadPhotoAlbums,
+    onShowExploreActors,
+    onShowExploreOverview,
+    onShowHome,
+    onShowLibrary,
+    onShowPhotoAlbums,
+    onShowPlayer,
+  ]);
+
+  // 切换工作区后自动收起模式菜单，避免返回该视图时菜单仍停留在展开态。
   useEffect(() => {
-    if (!isHomeViewVisible) setIsModeMenuOpen(false);
-  }, [isHomeViewVisible]);
+    setIsModeMenuOpen(false);
+  }, [activeWorkspace]);
 
   useEffect(() => {
     if (!isModeMenuOpen) return;
@@ -208,6 +243,97 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [isModeMenuOpen]);
+
+  const focusMenuItemAt = (index: number) => {
+    const items = Array.from(modeMenuPanelRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    if (!items.length) return;
+    const targetIndex = ((index % items.length) + items.length) % items.length;
+    items[targetIndex]?.focus();
+  };
+
+  const handleModeMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      setIsModeMenuOpen(false);
+      modeMenuButtonRef.current?.focus();
+      return;
+    }
+
+    if (!isModeMenuOpen) {
+      if (event.key === "ArrowDown" && event.target === modeMenuButtonRef.current) {
+        event.preventDefault();
+        setIsModeMenuOpen(true);
+        window.requestAnimationFrame(() => focusMenuItemAt(0));
+      }
+      return;
+    }
+
+    const items = Array.from(modeMenuPanelRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    if (!items.length) return;
+    const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      focusMenuItemAt(currentIndex >= 0 ? currentIndex + 1 : 0);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      focusMenuItemAt(currentIndex >= 0 ? currentIndex - 1 : items.length - 1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      focusMenuItemAt(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      focusMenuItemAt(items.length - 1);
+    }
+  };
+
+  const currentWorkspaceItem = workspaceItems.find((item) => item.id === activeWorkspace);
+  const modeMenuTriggerIcon = isFullPageWorkspace
+    ? (currentWorkspaceItem?.icon ?? <LayoutGrid size={17} aria-hidden="true" />)
+    : <LayoutGrid size={17} aria-hidden="true" />;
+  const modeMenuTriggerLabel = isFullPageWorkspace ? getWorkspaceLabel(activeWorkspace) : "模式";
+
+  const renderModeMenu = (extraClassName?: string) => (
+    <div
+      className={extraClassName ? `mode-menu-entry ${extraClassName}` : "mode-menu-entry"}
+      ref={modeMenuRef}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setIsModeMenuOpen(false); }}
+      onKeyDown={handleModeMenuKeyDown}
+    >
+      <button
+        ref={modeMenuButtonRef}
+        className="secondary-button top-home-button"
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={isModeMenuOpen}
+        aria-controls="top-mode-menu"
+        aria-label={isFullPageWorkspace ? `切换工作区（当前：${modeMenuTriggerLabel}）` : "切换工作区"}
+        onClick={() => setIsModeMenuOpen((isOpen) => !isOpen)}
+      >
+        {modeMenuTriggerIcon}
+        <span>{modeMenuTriggerLabel}</span>
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      <div id="top-mode-menu" ref={modeMenuPanelRef} className="mode-menu-panel" role="menu" hidden={!isModeMenuOpen}>
+        {workspaceItems.map((item) => (
+          <button
+            key={item.id}
+            className={`mode-menu-item${item.isCurrent ? " is-active" : ""}`}
+            type="button"
+            role="menuitem"
+            aria-current={item.isCurrent ? "page" : undefined}
+            onFocus={item.preload}
+            onMouseEnter={item.preload}
+            onClick={() => { setIsModeMenuOpen(false); item.run(); }}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+            {item.isCurrent ? <Check size={14} className="mode-menu-item-check" aria-hidden="true" /> : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   useEffect(() => {
     if (!isMetadataPinnedOpen) return;
@@ -238,45 +364,39 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   return (
     <header className={`top-bar${isPlayerTopRail ? " player-top-rail" : ""}`} ref={ref}>
       <nav className="top-workspace-nav" aria-label="当前工作区">
-        {!isPrivacyMode && isHomeViewVisible ? (
-          <div
-            className="mode-menu-entry"
-            ref={modeMenuRef}
-            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setIsModeMenuOpen(false); }}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.stopPropagation();
-              setIsModeMenuOpen(false);
-              modeMenuButtonRef.current?.focus();
-            }}
-          >
-            <button ref={modeMenuButtonRef} className="secondary-button top-home-button" type="button" aria-haspopup="menu" aria-expanded={isModeMenuOpen} aria-controls="top-mode-menu" onClick={() => setIsModeMenuOpen((isOpen) => !isOpen)}>
-              <LayoutGrid size={17} />模式<ChevronDown size={14} aria-hidden="true" />
-            </button>
-            <div id="top-mode-menu" className="mode-menu-panel" role="menu" hidden={!isModeMenuOpen}>
-              {availableModeItems.map((item) => (
-                <button
-                  key={item.id}
-                  className="mode-menu-item"
-                  type="button"
-                  role="menuitem"
-                  onFocus={item.preload}
-                  onMouseEnter={item.preload}
-                  onClick={() => { setIsModeMenuOpen(false); item.run(); }}
-                >
-                  {item.icon}<span>{item.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-        {!isPrivacyMode && (videoCount || isExploreViewVisible || isLibraryViewVisible) && !isHomeViewVisible ? (
-          <>
-            <button className="secondary-button top-home-button" type="button" onClick={onShowHome}><Home size={17} />首页</button>
-            {!isLibraryViewVisible ? (
-              <button className="secondary-button top-home-button top-library-button" type="button" onClick={onShowLibrary}><Library size={17} />片库</button>
-            ) : null}
-          </>
+        {!isPrivacyMode ? (
+          isHomeViewVisible ? (
+            renderModeMenu()
+          ) : isFullPageWorkspace ? (
+            <>
+              <div className="workspace-switcher" role="group" aria-label="工作区直达切换">
+                {workspaceItems.map((item) => (
+                  <button
+                    key={item.id}
+                    className={`workspace-switcher-item${item.isCurrent ? " is-active" : ""}`}
+                    data-workspace={item.id}
+                    type="button"
+                    aria-current={item.isCurrent ? "page" : undefined}
+                    onFocus={item.preload}
+                    onMouseEnter={item.preload}
+                    onClick={item.run}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="workspace-compact-nav">
+                <button className="secondary-button top-home-button" type="button" onClick={onShowHome}><Home size={17} />首页</button>
+                {renderModeMenu()}
+              </div>
+            </>
+          ) : (
+            <>
+              <button className="secondary-button top-home-button" type="button" onClick={onShowHome}><Home size={17} />首页</button>
+              {renderModeMenu()}
+            </>
+          )
         ) : null}
       </nav>
       <div className={`video-summary${shouldShowMetadata ? " has-metadata" : ""}`}>
