@@ -2126,34 +2126,51 @@ button {
      紫只剩发射键的幽灵轮廓；中性键 hover 才浮一层白。
    颜色与材质全部走下面的 --bar-* 变量，浅色主题与全屏/影院只换变量。 */
 .control-bar {
-  --bar-text: #e6ecf5;
-  --bar-text-dim: #8b98aa;
+  --bar-text: #eef3fa;
+  --bar-text-dim: #9aa7b9;
   --bar-accent: #5ad9f3;
-  --bar-accent-ink: #04151b;
-  --bar-gold: #ecc188;
-  --bar-gold-fill: rgba(236, 193, 136, 0.13);
-  --bar-gold-ring: inset 0 0 0 1px rgba(236, 193, 136, 0.32);
-  --bar-dock-fill: linear-gradient(180deg, rgba(20, 26, 35, 0.92) 0%, rgba(10, 14, 20, 0.9) 100%);
-  --bar-dock-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-  --bar-dock-light: inset 0 1px 0 rgba(255, 255, 255, 0.11);
-  --bar-dock-shade: inset 0 -1px 0 rgba(0, 0, 0, 0.6);
-  --bar-dock-drop: 0 14px 30px -16px rgba(0, 0, 0, 0.9);
-  --bar-hairline: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0) 100%);
-  --bar-hover: rgba(255, 255, 255, 0.1);
+  --bar-accent-ink: #031820;
+  --bar-gold: #f6d5a0;
+  --bar-gold-fill: rgba(240, 193, 130, 0.22);
+  --bar-gold-ring: inset 0 0 0 1px rgba(240, 193, 130, 0.42);
+  --bar-dock-fill: linear-gradient(180deg, rgba(22, 29, 41, 0.84) 0%, rgba(11, 15, 23, 0.91) 100%);
+  --bar-dock-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --bar-dock-light: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --bar-dock-shade: inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+  --bar-dock-drop: 0 16px 36px -14px rgba(0, 0, 0, 0.86), 0 2px 8px rgba(0, 0, 0, 0.42);
+  --bar-hairline: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 255, 255, 0) 100%);
+  --bar-hover: rgba(255, 255, 255, 0.12);
+  --bar-pill-bg: rgba(9, 13, 21, 0.62);
+  --bar-pill-border: rgba(255, 255, 255, 0.12);
+  --bar-pill-text: #f3f7fc;
+  --bar-pill-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --bar-pill-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  --bar-highlight-bg: rgba(14, 18, 28, 0.68);
+  --bar-highlight-border: rgba(240, 193, 130, 0.36);
+  --bar-highlight-text: #f6d8a8;
+  --bar-highlight-hover-bg: rgba(240, 193, 130, 0.24);
+  --bar-highlight-hover-border: rgba(246, 213, 160, 0.62);
+  --bar-highlight-hover-text: #fff2dc;
   --bar-size: 32px;
-  --bar-radius: 8px;
+  --bar-radius: 9px;
   position: absolute;
   right: 0;
   bottom: 0;
   left: 0;
   z-index: 2;
   display: flex;
-  min-height: 84px;
+  min-height: 92px;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 14px 12px;
+  gap: 6px;
+  padding: 20px 16px 12px;
   border-top: 1px solid transparent;
-  background: linear-gradient(180deg, rgba(6, 9, 13, 0) 0%, rgba(6, 9, 13, 0.24) 32%, rgba(6, 9, 13, 0.66) 76%, rgba(6, 9, 13, 0.86) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(4, 7, 12, 0) 0%,
+    rgba(4, 7, 12, 0.34) 24%,
+    rgba(4, 7, 12, 0.72) 64%,
+    rgba(4, 7, 12, 0.92) 100%
+  );
   transition:
     min-height 180ms ease,
     height 180ms ease,
@@ -2200,8 +2217,8 @@ button {
   bottom: 0;
   left: 0;
   z-index: 2;
-  padding: 10px 18px 16px;
-  border-top-color: rgba(255, 255, 255, 0.06);
+  padding: 22px 20px 16px;
+  border-top-color: transparent;
 }
 
 /* 收起动效要和展开对称：内容跟着高度一起淡出、轻微下沉，不再瞬间消失。
@@ -2296,8 +2313,8 @@ button {
   bottom: 0;
   left: 0;
   z-index: 2;
-  padding: 10px 18px 16px;
-  border-top-color: rgba(255, 255, 255, 0.06);
+  padding: 22px 20px 16px;
+  border-top-color: transparent;
 }
 
 .app-shell.cinema-mode .timeline {
@@ -8071,26 +8088,42 @@ button {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 8px;
-  min-height: 46px;
-  padding: 4px 8px;
-  border-radius: 14px;
+  min-height: 48px;
+  padding: 5px 10px;
+  border-radius: 16px;
   background: var(--bar-dock-fill);
   box-shadow:
     var(--bar-dock-edge),
     var(--bar-dock-light),
     var(--bar-dock-shade),
     var(--bar-dock-drop);
-  backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
 }
 
 .timeline-row > span {
-  width: 46px;
-  color: var(--bar-text-dim);
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  width: auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--bar-pill-border);
+  border-radius: 999px;
+  background: var(--bar-pill-bg);
+  box-shadow: var(--bar-pill-shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--bar-pill-text);
+  font-size: 11.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
+  line-height: 1;
   text-align: center;
+  text-shadow: var(--bar-pill-text-shadow);
+  white-space: nowrap;
 }
 
 .timeline-track {
@@ -8233,7 +8266,9 @@ button {
   width: 100%;
   height: 5px;
   margin: 0;
-  accent-color: #00a1d6;
+  appearance: none;
+  -webkit-appearance: none;
+  accent-color: #3cc8ea;
   background-color: var(--timeline-history-empty);
   background-image:
     linear-gradient(90deg, #dff7ff var(--progress), transparent var(--progress)),
@@ -8242,9 +8277,55 @@ button {
   background-repeat: no-repeat;
   background-size: 100% 2px, 100% 5px;
   border-radius: 99px;
+  box-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.24);
   cursor: pointer;
   position: relative;
   z-index: 1;
+  transition: height 140ms ease;
+}
+
+.timeline::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #38c7ea;
+  border-radius: 999px;
+  background: #f5fbff;
+  box-shadow:
+    0 0 0 3px rgba(56, 199, 234, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.6);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.timeline:hover::-webkit-slider-thumb,
+.timeline:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow:
+    0 0 0 4px rgba(90, 217, 243, 0.32),
+    0 2px 8px rgba(0, 0, 0, 0.65);
+}
+
+.timeline::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #38c7ea;
+  border-radius: 999px;
+  background: #f5fbff;
+  box-shadow:
+    0 0 0 3px rgba(56, 199, 234, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.6);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.timeline:hover::-moz-range-thumb,
+.timeline:focus-visible::-moz-range-thumb {
+  transform: scale(1.18);
+  box-shadow:
+    0 0 0 4px rgba(90, 217, 243, 0.32),
+    0 2px 8px rgba(0, 0, 0, 0.65);
 }
 
 .app-shell.theme-light .timeline-track,
@@ -8559,53 +8640,54 @@ button {
 }
 
 /* 主播放键是全栏唯一的实心色、也是唯一的正圆：36px 比旁边的 32px 键大一档，
-   上沿一道高光、下沿一道内阴影，让它是"一颗按键"而不是一块彩色方块。 */
+   丝绒青微渐变 + 顶沿柔光，利落克制不发刺眼荧光。 */
 .control-bar .icon-button.play-toggle {
   width: 36px;
   height: 36px;
   min-width: 36px;
   margin: 0 2px;
   border-radius: 999px;
-  background: radial-gradient(115% 115% at 50% 22%, #83e9fb 0%, #2ab6d6 48%, #0d80a0 100%);
+  background: linear-gradient(155deg, #74e7fc 0%, #26bddf 52%, #0e94b8 100%);
   box-shadow:
-    0 6px 16px -4px rgba(24, 160, 190, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 -2px 6px rgba(0, 0, 0, 0.26);
+    0 4px 14px -3px rgba(38, 189, 223, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 3px rgba(0, 0, 0, 0.2);
   color: var(--bar-accent-ink);
 }
 
 .control-bar .icon-button.play-toggle:hover:not(:disabled) {
-  background: radial-gradient(115% 115% at 50% 22%, #a1f0fd 0%, #35c6e6 48%, #1090b2 100%);
+  background: linear-gradient(155deg, #8fedfe 0%, #37cae9 52%, #13a2c6 100%);
   box-shadow:
-    0 8px 20px -4px rgba(24, 160, 190, 0.72),
-    inset 0 1px 0 rgba(255, 255, 255, 0.58),
-    inset 0 -2px 6px rgba(0, 0, 0, 0.26);
+    0 6px 18px -3px rgba(55, 202, 233, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.54),
+    inset 0 -1px 3px rgba(0, 0, 0, 0.18);
   color: var(--bar-accent-ink);
   transform: translateY(-1px);
 }
 
 .control-bar .icon-button.play-toggle:active:not(:disabled) {
-  transform: translateY(0) scale(0.96);
+  transform: translateY(0) scale(0.95);
 }
 
-/* 发射键保留紫色语义，但收成一圈幽灵轮廓：它只是数据区里的一个动作，
-   不该和播放键抢"唯一实心"的位置。 */
+/* 发射键保留紫色语义，收成柔和幽灵态：平时不画生硬方框，悬停时才点亮紫晕。 */
 .control-bar .emission-launch-button {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px rgba(158, 128, 245, 0.3);
-  color: #b9a4ef;
+  background: rgba(158, 128, 245, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(158, 128, 245, 0.18);
+  color: #c6b4f7;
 }
 
 .control-bar .emission-launch-button:hover:not(:disabled) {
-  background: rgba(140, 106, 228, 0.18);
-  box-shadow: inset 0 0 0 1px rgba(158, 128, 245, 0.5);
-  color: #ded2ff;
+  background: rgba(158, 128, 245, 0.2);
+  box-shadow:
+    inset 0 0 0 1px rgba(182, 156, 255, 0.44),
+    0 8px 16px -12px rgba(158, 128, 245, 0.85);
+  color: #ebe3ff;
 }
 
 .control-bar .emission-launch-button:disabled,
 .control-bar .emission-launch-button:disabled:hover {
   background: transparent;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow: none;
   color: #59636f;
 }
 
@@ -8614,10 +8696,10 @@ button {
 .control-bar .control-select-trigger {
   height: var(--bar-size);
   min-width: 0;
-  padding: 0 6px 0 9px;
+  padding: 0 7px 0 10px;
   border-radius: var(--bar-radius);
-  background: rgba(255, 255, 255, 0.045);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.085);
   color: var(--bar-text);
   font-size: 12.5px;
   font-weight: 600;
@@ -8631,8 +8713,8 @@ button {
 .control-bar .control-select-trigger:focus-visible,
 .control-bar .control-select-trigger[aria-expanded="true"] {
   border: 0;
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(90, 217, 243, 0.26);
   color: #ffffff;
 }
 
@@ -8807,47 +8889,62 @@ button {
   }
 }
 
-/* 标记高能：进度行上的次级行动，做法和底栏影片芯片一致——幽灵态 + 金色语义。 */
+/* 标记高能：自带磨砂暖金胶囊背板，无论视频底色是纯白还是纯黑都保持高对比可读。 */
 .timeline-highlight-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--bar-text-dim);
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid var(--bar-highlight-border);
+  border-radius: 999px;
+  background: var(--bar-highlight-bg);
+  box-shadow: var(--bar-pill-shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--bar-highlight-text);
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
+  text-shadow: var(--bar-pill-text-shadow);
   white-space: nowrap;
   transition:
     background 0.14s ease,
     border-color 0.14s ease,
-    color 0.14s ease;
+    color 0.14s ease,
+    transform 0.14s ease,
+    box-shadow 0.14s ease;
 }
 
-.timeline-highlight-action:hover,
+.timeline-highlight-action:hover:not(:disabled),
 .timeline-highlight-action:focus-visible {
-  border-color: rgba(240, 193, 130, 0.42);
-  background: var(--bar-gold-fill);
-  color: var(--bar-gold);
+  border-color: var(--bar-highlight-hover-border);
+  background: var(--bar-highlight-hover-bg);
+  color: var(--bar-highlight-hover-text);
+  transform: translateY(-1px);
+}
+
+.timeline-highlight-action:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
 }
 
 .timeline-highlight-action.active {
   border-color: var(--archive-amber);
   background: var(--archive-amber);
   color: #1b140c;
+  text-shadow: none;
+  box-shadow: 0 4px 14px -4px rgba(240, 178, 76, 0.72);
 }
 
 .timeline-highlight-action:disabled {
   cursor: not-allowed;
-  border-color: transparent;
-  background: transparent;
-  color: #59636f;
+  border-color: var(--bar-pill-border);
+  background: var(--bar-pill-bg);
+  color: #7c899b;
+  opacity: 0.72;
+  transform: none;
 }
 
 .icon-button:disabled {
@@ -14346,7 +14443,6 @@ button {
 .app-shell.theme-light .compatible-media-progress small,
 .app-shell.theme-light .current-video-meta-label,
 :root[data-theme="light"] .current-video-meta-label,
-.app-shell.theme-light .timeline-row > span,
 .app-shell.theme-light .timeline-preview-placeholder,
 .app-shell.theme-light .empty-list {
   color: #667085;
@@ -14600,21 +14696,38 @@ button {
    全屏/影院的浅色态（后面的 14840 段）再把变量换回深色即可。 */
 .app-shell.theme-light .control-bar,
 :root[data-theme="light"] .control-bar {
-  --bar-text: #172033;
-  --bar-text-dim: #5b6b7d;
+  --bar-text: #152033;
+  --bar-text-dim: #526175;
   --bar-accent: #0a8fb4;
-  --bar-dock-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 242, 249, 0.92) 100%);
-  --bar-dock-edge: inset 0 0 0 1px rgba(15, 23, 42, 0.08);
-  --bar-dock-light: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --bar-dock-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(238, 244, 251, 0.92) 100%);
+  --bar-dock-edge: inset 0 0 0 1px rgba(15, 23, 42, 0.1);
+  --bar-dock-light: inset 0 1px 0 rgba(255, 255, 255, 0.96);
   --bar-dock-shade: inset 0 -1px 0 rgba(15, 23, 42, 0.06);
-  --bar-dock-drop: 0 14px 30px -18px rgba(15, 23, 42, 0.42);
+  --bar-dock-drop: 0 16px 34px -16px rgba(15, 23, 42, 0.42), 0 2px 8px rgba(15, 23, 42, 0.12);
   --bar-hairline: linear-gradient(180deg, rgba(15, 23, 42, 0) 0%, rgba(15, 23, 42, 0.18) 50%, rgba(15, 23, 42, 0) 100%);
   --bar-hover: rgba(15, 23, 42, 0.08);
+  --bar-pill-bg: rgba(255, 255, 255, 0.88);
+  --bar-pill-border: rgba(15, 23, 42, 0.12);
+  --bar-pill-text: #0f172a;
+  --bar-pill-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --bar-pill-text-shadow: none;
+  --bar-highlight-bg: rgba(255, 250, 242, 0.92);
+  --bar-highlight-border: rgba(196, 126, 26, 0.42);
+  --bar-highlight-text: #8a4b12;
+  --bar-highlight-hover-bg: rgba(254, 240, 214, 0.98);
+  --bar-highlight-hover-border: rgba(196, 126, 26, 0.68);
+  --bar-highlight-hover-text: #6e390b;
   --bar-gold: #8a5a12;
-  --bar-gold-fill: rgba(215, 154, 74, 0.16);
-  --bar-gold-ring: inset 0 0 0 1px rgba(215, 154, 74, 0.34);
+  --bar-gold-fill: rgba(215, 154, 74, 0.18);
+  --bar-gold-ring: inset 0 0 0 1px rgba(215, 154, 74, 0.36);
   border-top-color: transparent;
-  background: linear-gradient(180deg, rgba(248, 250, 252, 0) 0%, rgba(248, 250, 252, 0.28) 32%, rgba(248, 250, 252, 0.8) 78%, rgba(248, 250, 252, 0.94) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(248, 250, 252, 0) 0%,
+    rgba(248, 250, 252, 0.32) 26%,
+    rgba(248, 250, 252, 0.82) 72%,
+    rgba(248, 250, 252, 0.95) 100%
+  );
 }
 
 /* 浅色坞里的下拉芯片：凹槽比深色更淡，只留一层影，别把白面板压脏。 */
@@ -16096,21 +16209,38 @@ button {
 /* 浅色主题进全屏/影院：底栏回到深色（画面本来就铺满），只把这组变量换回去。 */
 .app-shell.theme-light .player-frame.fullscreen .control-bar,
 .app-shell.theme-light.cinema-mode .control-bar {
-  --bar-text: #e6ecf5;
-  --bar-text-dim: #8b98aa;
+  --bar-text: #eef3fa;
+  --bar-text-dim: #9aa7b9;
   --bar-accent: #5ad9f3;
-  --bar-dock-fill: linear-gradient(180deg, rgba(20, 26, 35, 0.92) 0%, rgba(10, 14, 20, 0.9) 100%);
-  --bar-dock-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-  --bar-dock-light: inset 0 1px 0 rgba(255, 255, 255, 0.11);
-  --bar-dock-shade: inset 0 -1px 0 rgba(0, 0, 0, 0.6);
-  --bar-dock-drop: 0 14px 30px -16px rgba(0, 0, 0, 0.9);
-  --bar-hairline: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0) 100%);
-  --bar-hover: rgba(255, 255, 255, 0.1);
-  --bar-gold: #ecc188;
-  --bar-gold-fill: rgba(236, 193, 136, 0.13);
-  --bar-gold-ring: inset 0 0 0 1px rgba(236, 193, 136, 0.32);
-  background: linear-gradient(180deg, rgba(6, 9, 13, 0) 0%, rgba(6, 9, 13, 0.24) 32%, rgba(6, 9, 13, 0.66) 76%, rgba(6, 9, 13, 0.86) 100%);
-  color: #e6ecf5;
+  --bar-dock-fill: linear-gradient(180deg, rgba(22, 29, 41, 0.84) 0%, rgba(11, 15, 23, 0.91) 100%);
+  --bar-dock-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --bar-dock-light: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --bar-dock-shade: inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+  --bar-dock-drop: 0 16px 36px -14px rgba(0, 0, 0, 0.86), 0 2px 8px rgba(0, 0, 0, 0.42);
+  --bar-hairline: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 255, 255, 0) 100%);
+  --bar-hover: rgba(255, 255, 255, 0.12);
+  --bar-pill-bg: rgba(9, 13, 21, 0.62);
+  --bar-pill-border: rgba(255, 255, 255, 0.12);
+  --bar-pill-text: #f3f7fc;
+  --bar-pill-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --bar-pill-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  --bar-highlight-bg: rgba(14, 18, 28, 0.68);
+  --bar-highlight-border: rgba(240, 193, 130, 0.36);
+  --bar-highlight-text: #f6d8a8;
+  --bar-highlight-hover-bg: rgba(240, 193, 130, 0.24);
+  --bar-highlight-hover-border: rgba(246, 213, 160, 0.62);
+  --bar-highlight-hover-text: #fff2dc;
+  --bar-gold: #f6d5a0;
+  --bar-gold-fill: rgba(240, 193, 130, 0.22);
+  --bar-gold-ring: inset 0 0 0 1px rgba(240, 193, 130, 0.42);
+  background: linear-gradient(
+    180deg,
+    rgba(4, 7, 12, 0) 0%,
+    rgba(4, 7, 12, 0.34) 24%,
+    rgba(4, 7, 12, 0.72) 64%,
+    rgba(4, 7, 12, 0.92) 100%
+  );
+  color: #eef3fa;
 }
 
 .app-shell.theme-light.cinema-mode .top-bar {
@@ -18212,18 +18342,7 @@ button {
   color: #172630;
 }
 
-/* 标记高能：浅色下只换文字与描边色，底仍是幽灵态（实心琥珀留给 active）。 */
-.app-shell.theme-light .timeline-highlight-action,
-.app-shell.theme-light .timeline-highlight-action:hover,
-.app-shell.theme-light .timeline-highlight-action:focus-visible,
-:root[data-theme="light"] .timeline-highlight-action,
-:root[data-theme="light"] .timeline-highlight-action:hover,
-:root[data-theme="light"] .timeline-highlight-action:focus-visible {
-  border-color: rgba(196, 126, 26, 0.4);
-  background: rgba(215, 154, 74, 0.16);
-  color: #8a4b12;
-}
-
+/* 标记高能：颜色与底板已统一由 --bar-highlight-* 变量驱动，全屏/影院自动切回深色玻璃态。 */
 .app-shell.theme-light .timeline-highlight-action.active,
 :root[data-theme="light"] .timeline-highlight-action.active {
   border-color: var(--archive-amber);
