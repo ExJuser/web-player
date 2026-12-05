@@ -51,6 +51,7 @@ export type PhotoReaderState = {
   rightPhoto: PhotoAlbumImage | null;
   isDoubleSpread: boolean;
   isImmersive: boolean;
+  theme: "dark" | "light";
   background: PhotoReaderBackground;
   pageGap: PhotoContinuousPageGap;
   fitMode: PhotoSingleFitMode;
@@ -64,6 +65,8 @@ export type PhotoReaderState = {
 
 export type PhotoReaderActions = {
   back: () => void;
+  goHome: () => void;
+  toggleTheme: () => void;
   moveImage: (delta: number) => void;
   moveAlbum: (delta: number) => void;
   deleteAlbum: () => void;
@@ -110,6 +113,7 @@ export type PhotoReaderControllerInput = {
   doublePageCoverMode: PhotoSpreadCoverMode;
   autoPlayInterval: PhotoAutoPlayInterval;
   isImmersive: boolean;
+  theme?: "dark" | "light";
   singleReaderBackground: PhotoReaderBackground;
   continuousReaderBackground: PhotoReaderBackground;
   pageGap: PhotoContinuousPageGap;
@@ -119,6 +123,8 @@ export type PhotoReaderControllerInput = {
   hasNextAlbum: boolean;
   hasPreviousAlbum: boolean;
   onBack: () => void;
+  onGoHome?: () => void;
+  onToggleTheme?: () => void;
   onDeleteAlbum: (album: PhotoAlbum) => void;
   onDeleteCurrentPhoto: () => void;
   onEditTags: (album: PhotoAlbum) => void;
@@ -170,6 +176,7 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
     doublePageCoverMode,
     autoPlayInterval,
     isImmersive,
+    theme = "dark",
     singleReaderBackground,
     continuousReaderBackground,
     pageGap,
@@ -179,6 +186,8 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
     hasNextAlbum,
     hasPreviousAlbum,
     onBack,
+    onGoHome,
+    onToggleTheme,
     onDeleteAlbum,
     onDeleteCurrentPhoto,
     onEditTags,
@@ -239,6 +248,7 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
       rightPhoto,
       isDoubleSpread: spread.isSpread,
       isImmersive,
+      theme,
       background: resolvePhotoReaderBackground({ readingMode, singleReaderBackground, continuousReaderBackground }),
       pageGap,
       fitMode: singleFitMode,
@@ -275,12 +285,15 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
     singleZoom,
     statusMessage,
     statusTone,
+    theme,
   ]);
 
   const actions = useMemo<PhotoReaderActions>(() => {
     if (!album) {
       return {
         back: noop,
+        goHome: noop,
+        toggleTheme: noop,
         moveImage: noop,
         moveAlbum: noop,
         deleteAlbum: noop,
@@ -310,6 +323,8 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
 
     return {
       back: () => onBack(),
+      goHome: () => onGoHome?.(),
+      toggleTheme: () => onToggleTheme?.(),
       moveImage: (delta) => onMove(delta),
       moveAlbum: (delta) => onMoveAlbum(delta),
       deleteAlbum: () => onDeleteAlbum(album),
@@ -346,6 +361,7 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
     onDoublePageCoverModeChange,
     onDoublePageDirectionChange,
     onEditTags,
+    onGoHome,
     onImmersiveChange,
     onMarkCompleted,
     onMove,
@@ -362,6 +378,7 @@ export function usePhotoReaderController(input: PhotoReaderControllerInput): Pho
     onSingleFitModeChange,
     onSinglePageLayoutChange,
     onToggleFavorite,
+    onToggleTheme,
     onZoomChange,
     photo,
   ]);

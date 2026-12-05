@@ -171,6 +171,17 @@ button,
     padding-left: max(12px, env(safe-area-inset-left));
   }
 
+  .app-shell.photo-viewer-view {
+    padding-top: max(4px, env(safe-area-inset-top));
+    padding-right: max(4px, env(safe-area-inset-right));
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+    padding-left: max(4px, env(safe-area-inset-left));
+  }
+
+  .app-shell.photo-viewer-view.photo-immersive {
+    padding: 0;
+  }
+
   .top-bar {
     align-items: stretch;
     flex: 0 0 auto;

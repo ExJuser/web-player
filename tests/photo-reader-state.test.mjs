@@ -210,3 +210,19 @@ test("阅读设置面板的选中态在深色、浅色与沉浸模式下均不�
   assert.match(stylesSource, /\.app-shell\.theme-light \.photo-reader-setting-options button\.active/);
   assert.match(stylesSource, /\.photo-immersive-toolbar \.photo-action-options\.photo-reader-settings button\.active/);
 });
+
+test("非沉浸看图视图隐藏全局顶栏、压缩边距并采用微进度条与按需浮出缩略图", async () => {
+  const [stylesSource, filmstripSource, toolbarSource] = await Promise.all([
+    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/PhotoViewerFilmstrip.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/PhotoReaderToolbar.tsx", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(stylesSource, /\.app-shell\.home-view\.photo-viewer-view \.top-bar\s*\{\s*display:\s*none;/);
+  assert.match(stylesSource, /\.app-shell\.photo-viewer-view\s*\{\s*--app-shell-padding:\s*4px;/);
+  assert.match(stylesSource, /\.photo-thumbnails-popover/);
+  assert.match(filmstripSource, /photo-progress-range/);
+  assert.match(filmstripSource, /photo-thumbnails-toggle/);
+  assert.match(toolbarSource, /actions\.goHome/);
+  assert.match(toolbarSource, /actions\.toggleTheme/);
+});

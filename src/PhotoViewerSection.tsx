@@ -38,6 +38,10 @@ export function PhotoViewerSection({ controller, thumbnails, getImageUrl }: Phot
   const currentPhotoLabel = state.isDoubleSpread && state.leftPhoto && state.rightPhoto
     ? `${state.leftPhoto.name} · ${state.rightPhoto.name}`
     : state.photo?.name ?? state.album.title;
+  const handleSelectPageIndex = (targetIndex: number) => {
+    const targetImage = state.album.images[targetIndex];
+    if (targetImage) actions.selectImage(targetImage);
+  };
 
   return (
     <section
@@ -101,6 +105,7 @@ export function PhotoViewerSection({ controller, thumbnails, getImageUrl }: Phot
               getImageUrl={getImageUrl}
               imageCount={state.album.imageCount}
               onSelectImage={actions.selectImage}
+              onSelectIndex={handleSelectPageIndex}
               progressLabel={state.progressLabel}
               secondaryIndex={state.spreadSecondaryIndex}
               thumbnails={thumbnails}
@@ -114,6 +119,7 @@ export function PhotoViewerSection({ controller, thumbnails, getImageUrl }: Phot
           getImageUrl={getImageUrl}
           imageCount={state.album.imageCount}
           onSelectImage={actions.selectImage}
+          onSelectIndex={handleSelectPageIndex}
           progressLabel={state.progressLabel}
           secondaryIndex={state.spreadSecondaryIndex}
           thumbnails={thumbnails}

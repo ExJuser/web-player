@@ -161,6 +161,24 @@ button {
   display: none;
 }
 
+.app-shell.photo-viewer-view {
+  --app-shell-padding: 4px;
+  gap: 0;
+}
+
+.app-shell.photo-viewer-view .player-column {
+  gap: 0;
+}
+
+.app-shell.photo-viewer-view .top-bar,
+.app-shell.home-view.photo-viewer-view .top-bar {
+  display: none;
+}
+
+.app-shell.photo-immersive {
+  --app-shell-padding: 0;
+}
+
 .app-shell.photo-immersive .player-column {
   gap: 0;
 }
@@ -5193,7 +5211,7 @@ button {
   min-height: 0;
   flex: 1;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 12px;
+  gap: 4px;
   overflow: hidden;
 }
 
@@ -5420,11 +5438,11 @@ button {
   /* 第三列留给中部的就近状态；没有状态时操作区仍落在第 2 列并靠右（justify-self: end），外观不变。 */
   grid-template-columns: max-content minmax(0, 1fr) max-content;
   align-items: center;
-  gap: 12px;
-  border: 1px solid #242a31;
-  border-radius: 8px;
-  padding: 10px;
-  background: #1a1e24;
+  gap: 8px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  padding: 4px 8px;
+  background: var(--color-surface-1);
 }
 
 .photo-viewer-header > .photo-viewer-navigation {
@@ -5432,14 +5450,15 @@ button {
   min-width: 0;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .photo-viewer-header .secondary-button {
   min-width: auto;
   width: auto;
-  height: 34px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 9px;
+  font-size: 13px;
 }
 
 .photo-viewer-header strong,
@@ -5560,11 +5579,15 @@ button {
   color: #ff8585;
 }
 
+.photo-action-options .photo-reader-reset,
+.photo-action-options .photo-action-menu-divider {
+  margin-top: 4px;
+  border-top: 1px solid var(--color-border-subtle);
+  border-radius: 0 0 5px 5px;
+}
+
 .photo-action-options .photo-reader-reset {
   justify-content: center;
-  margin-top: 4px;
-  border-top: 1px solid #343b46;
-  border-radius: 0 0 5px 5px;
 }
 
 .photo-reader-settings {
@@ -5680,8 +5703,8 @@ button {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border: 1px solid #242a31;
-  border-radius: 8px;
+  border: 0;
+  border-radius: var(--radius-compact);
   background: #090b10;
   touch-action: manipulation;
 }
@@ -6009,22 +6032,137 @@ button {
   right: 12px;
 }
 
+.photo-filmstrip-shell {
+  position: relative;
+}
+
+.photo-thumbnails-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 12;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-overlay);
+  box-shadow: var(--shadow-overlay);
+}
+
 .photo-filmstrip {
   display: grid;
-  grid-template-columns: minmax(160px, 240px) minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
   align-items: center;
-  border: 1px solid #242a31;
-  border-radius: 8px;
-  padding: 10px;
-  background: #1a1e24;
+  min-height: 30px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  padding: 3px 10px;
+  background: var(--color-surface-1);
 }
 
 .photo-page-indicator {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 260px;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.photo-page-indicator strong {
+  flex: 0 0 auto;
+  font-family: var(--font-data);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-page-indicator span {
+  font-size: 11px;
+}
+
+.photo-progress-scrubber {
   display: flex;
   min-width: 0;
-  flex-direction: column;
+  align-items: center;
+}
+
+.photo-progress-range {
+  width: 100%;
+  height: 4px;
+  margin: 0;
+  appearance: none;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    90deg,
+    var(--color-action-primary) var(--photo-progress-fill, 0%),
+    var(--color-surface-3) var(--photo-progress-fill, 0%)
+  );
+  cursor: pointer;
+}
+
+.photo-progress-range:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.photo-progress-range::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  appearance: none;
+  border: 2px solid var(--color-surface-1);
+  border-radius: 50%;
+  background: var(--color-action-hover);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-action-primary) 50%, transparent);
+  transition: transform 120ms ease;
+}
+
+.photo-progress-range:hover:not(:disabled)::-webkit-slider-thumb,
+.photo-progress-range:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+.photo-progress-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-surface-1);
+  border-radius: 50%;
+  background: var(--color-action-hover);
+}
+
+.photo-thumbnails-toggle {
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-compact);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.photo-thumbnails-toggle:hover:not(:disabled),
+.photo-thumbnails-toggle:focus-visible {
+  border-color: var(--color-action-primary);
+  color: var(--color-text-primary);
+  outline: none;
+}
+
+.photo-thumbnails-toggle.is-open {
+  border-color: color-mix(in srgb, var(--color-action-primary) 55%, transparent);
+  background: var(--color-surface-accent);
+  color: var(--color-text-primary);
+}
+
+.photo-thumbnails-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .photo-thumbnails {
@@ -18924,12 +19062,12 @@ button {
   }
 
   .photo-viewer {
-    gap: 8px;
+    gap: 4px;
   }
 
   .photo-viewer-header {
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    gap: 6px;
   }
 
   .photo-viewer-header > .photo-viewer-navigation,
@@ -18951,6 +19089,10 @@ button {
 
   .photo-filmstrip {
     gap: 8px;
+  }
+
+  .photo-page-indicator span {
+    display: none;
   }
 
   .photo-thumbnails button {
@@ -19413,6 +19555,12 @@ button {
   border-color: var(--photo-reader-border);
   background: var(--photo-reader-overlay);
   color: var(--photo-reader-foreground);
+}
+
+.photo-viewer[class*="reader-background-"] .photo-thumbnails-popover {
+  border-color: var(--photo-reader-border);
+  background: var(--photo-reader-overlay);
+  backdrop-filter: blur(8px);
 }
 
 .photo-viewer[class*="reader-background-"] .photo-file-error small {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, CheckCircle2, Images, Maximize2, Minimize2, MoreHorizontal, Pause, RotateCcw, SkipBack, SkipForward, Star, Tags, Trash2 } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, Home, Images, Maximize2, Minimize2, Moon, MoreHorizontal, Pause, RotateCcw, SkipBack, SkipForward, Star, Sun, Tags, Trash2 } from "lucide-react";
 
 import { PhotoReaderSettings } from "./PhotoReaderSettings";
 import { getPhotoReaderSettingsGroups } from "./photoReaderState";
@@ -295,6 +295,29 @@ export function PhotoReaderToolbar({
               >
                 <Images size={15} />
                 删除整个图集
+              </button>
+              <button
+                className="photo-action-menu-divider"
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  setIsActionMenuOpen(false);
+                  actions.toggleTheme();
+                }}
+              >
+                {state.theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+                {state.theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+              </button>
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  setIsActionMenuOpen(false);
+                  actions.goHome();
+                }}
+              >
+                <Home size={15} />
+                回到首页
               </button>
             </div>
           ) : null}
