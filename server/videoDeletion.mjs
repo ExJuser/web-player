@@ -1,7 +1,7 @@
 import path from "node:path";
 import { readdir, realpath, rm, rmdir } from "node:fs/promises";
 
-import { collectVideoSidecarFileNames } from "../src/videoSidecarCore.mjs";
+import { collectVideoSidecarDirectoryNames, collectVideoSidecarFileNames } from "../src/videoSidecarCore.mjs";
 import {
   assertResolvedPathInsideRealRoot,
   ensureFileExists,
@@ -16,6 +16,7 @@ import {
  * 以前只 `rm` 视频本身：NFO、`-poster.jpg`、字幕全留着，一部一部删完以后媒体根里全是
  * "只剩元数据"的空壳目录。这里按 `src/videoSidecarCore.mjs` 的口径（与浏览器删除共用）
  * 删同目录里属于这部影片的附属文件，再在该目录已经空掉时删目录。
+ * `extrafanart/` 剧照目录也在这个口径里：只删目录本身会留下满目录的剧照、让影片目录永远删不掉。
  *
  * 顺序与失败语义：
  * - 先删视频：视频删不掉（被占用）就整个操作报错，不动任何附属文件；
@@ -38,7 +39,9 @@ export async function deleteVideoWithSidecars({ rootPath, videoPath, fileSystem 
 
   const entries = await fileSystem.readdir(directory, { withFileTypes: true });
   const fileNames = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+  const directoryNames = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   const sidecarNames = collectVideoSidecarFileNames(videoName, fileNames);
+  const sidecarDirectoryNames = collectVideoSidecarDirectoryNames(videoName, directoryNames, fileNames);
 
   await fileSystem.rm(videoPath, { force: false });
 
@@ -53,7 +56,19 @@ export async function deleteVideoWithSidecars({ rootPath, videoPath, fileSystem 
     }
   }
 
-  const baseResult = { deleted: true, deletedSidecars, failedSidecars };
+  // 剧照目录（`extrafanart/`）整个删掉：只清目录本身的话，里面的剧照会把影片目录顶成非空，
+  // 于是"删完一部影片还剩个只有剧照的空壳目录"。归属口径在 videoSidecarCore，同样只尽力删。
+  const deletedSidecarDirectories = [];
+  for (const name of sidecarDirectoryNames) {
+    try {
+      await fileSystem.rm(path.join(directory, name), { recursive: true, force: true });
+      deletedSidecarDirectories.push(name);
+    } catch (error) {
+      failedSidecars.push({ name: `${name}/`, reason: error instanceof Error ? error.message : "删除失败" });
+    }
+  }
+
+  const baseResult = { deleted: true, deletedSidecars, deletedSidecarDirectories, failedSidecars };
   const realDirectory = await resolveRealPathOrSelf(directory, fileSystem);
   const realRoot = await resolveRealPathOrSelf(rootPath, fileSystem);
   if (realDirectory === realRoot) {

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { collectVideoSidecarFileNames } from "../src/videoSidecarCore.mjs";
+import { collectVideoSidecarDirectoryNames, collectVideoSidecarFileNames } from "../src/videoSidecarCore.mjs";
 import { deleteConfiguredVideo, deleteVideoWithSidecars } from "../server/videoDeletion.mjs";
 
 async function pathExists(targetPath) {
@@ -86,6 +86,20 @@ test("collectVideoSidecarFileNames keeps folder artwork when the directory holds
 test("collectVideoSidecarFileNames ignores unrelated subtitles with a different stem", () => {
   const names = collectVideoSidecarFileNames("ABC-123.mp4", ["ABC-123.mp4", "ABC-1234.srt", "ABC-123.srt"]);
   assert.deepEqual(names, ["ABC-123.srt"]);
+});
+
+test("collectVideoSidecarDirectoryNames claims extrafanart only when the directory holds this video alone", () => {
+  assert.deepEqual(
+    collectVideoSidecarDirectoryNames("ABC-123.mp4", ["extrafanart", "behind-the-scenes"], ["ABC-123.mp4", "ABC-123.nfo"]),
+    ["extrafanart"],
+  );
+  assert.deepEqual(collectVideoSidecarDirectoryNames("ABC-123.mp4", ["Extrafanart"], ["ABC-123.mp4"]), ["Extrafanart"]);
+  // 同目录还有另一部影片（含同番号多碟）时剧照是共用的，不能跟着这一部删。
+  assert.deepEqual(
+    collectVideoSidecarDirectoryNames("ABC-123-CD1.mp4", ["extrafanart"], ["ABC-123-CD1.mp4", "ABC-123-CD2.mp4"]),
+    [],
+  );
+  assert.deepEqual(collectVideoSidecarDirectoryNames("ABC-123.mp4", [], ["ABC-123.mp4"]), []);
 });
 
 test("deleteVideoWithSidecars removes the video, its sidecars and the emptied directory", async () => {
@@ -176,5 +190,50 @@ test("deleteConfiguredVideo deletes a video inside the library and its sidecars"
     assert.equal(result.directoryRemoved, true);
     assert.equal(await pathExists(path.join(directory, "ABC-123.nfo")), false);
     assert.equal(await pathExists(directory), false);
+  });
+});
+
+test("deleteVideoWithSidecars removes the extrafanart directory and then the emptied video directory", async () => {
+  await withLibrary(async ({ library }) => {
+    const directory = path.join(library, "演员", "ABC-123");
+    const fanartDirectory = path.join(directory, "extrafanart");
+    await mkdir(fanartDirectory, { recursive: true });
+    await writeFile(path.join(directory, "ABC-123.mp4"), "video");
+    await writeFile(path.join(directory, "poster.jpg"), "poster");
+    await writeFile(path.join(fanartDirectory, "1.jpg"), "fanart");
+    await writeFile(path.join(fanartDirectory, "2.jpg"), "fanart");
+
+    const result = await deleteVideoWithSidecars({
+      rootPath: library,
+      videoPath: path.join(directory, "ABC-123.mp4"),
+    });
+
+    assert.deepEqual(result.deletedSidecarDirectories, ["extrafanart"]);
+    assert.deepEqual(result.deletedSidecars.sort(), ["poster.jpg"]);
+    assert.deepEqual(result.failedSidecars, []);
+    assert.equal(result.directoryRemoved, true);
+    assert.equal(await pathExists(directory), false);
+  });
+});
+
+test("deleteVideoWithSidecars keeps a shared extrafanart directory while another video remains", async () => {
+  await withLibrary(async ({ library }) => {
+    const directory = path.join(library, "ABC-123");
+    const fanartDirectory = path.join(directory, "extrafanart");
+    await mkdir(fanartDirectory, { recursive: true });
+    await writeFile(path.join(directory, "ABC-123-CD1.mp4"), "video");
+    await writeFile(path.join(directory, "ABC-123-CD2.mp4"), "video");
+    await writeFile(path.join(fanartDirectory, "1.jpg"), "fanart");
+
+    const result = await deleteVideoWithSidecars({
+      rootPath: library,
+      videoPath: path.join(directory, "ABC-123-CD1.mp4"),
+    });
+
+    assert.deepEqual(result.deletedSidecarDirectories, []);
+    assert.equal(result.directoryRemoved, false);
+    assert.equal(result.directoryRetainedReason, "not-empty");
+    assert.equal(await pathExists(path.join(fanartDirectory, "1.jpg")), true);
+    assert.equal(await pathExists(path.join(directory, "ABC-123-CD2.mp4")), true);
   });
 });

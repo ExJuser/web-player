@@ -88,7 +88,7 @@ import { fetchTranslatedSubtitle } from "./subtitleClient";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
 import { deleteMediaVideo, renameMediaVideo } from "./mediaVideoClient";
-import { collectVideoSidecarFileNames } from "./videoSidecarCore.mjs";
+import { collectVideoSidecarDirectoryNames, collectVideoSidecarFileNames } from "./videoSidecarCore.mjs";
 import { removePhotoObjectUrlCacheEntries, type PhotoObjectUrlCacheMetadata } from "./photoObjectUrlCache";
 import { clearPhotoPreviewCache, getPhotoPreviewCacheStatus } from "./photoPreviewCache";
 import { clearAllPhotoDecodeFailures, clearPhotoDecodeFailure } from "./photoFileStatus";
@@ -4830,18 +4830,23 @@ export default function App() {
     }
 
     // 浏览器句柄只能删目录内的条目、删不了目录本身：至少把同目录里属于这部影片的
-    // NFO / 海报 / 剧照 / 字幕一起删掉，口径与服务端删除共用 videoSidecarCore。
+    // NFO / 海报 / 剧照 / 字幕一起删掉，口径与服务端删除共用 videoSidecarCore；
+    // 剧照在 `extrafanart/` 目录里，只有本目录只有这一部影片时才整目录递归删。
     const fileNames: string[] = [];
+    const directoryNames: string[] = [];
     for await (const entry of parentDirectory.values()) {
       if (entry.kind === "file") fileNames.push(entry.name);
+      else if (entry.kind === "directory") directoryNames.push(entry.name);
     }
     const sidecarNames = collectVideoSidecarFileNames(fileName, fileNames);
+    const sidecarDirectoryNames = collectVideoSidecarDirectoryNames(fileName, directoryNames, fileNames);
 
     await parentDirectory.removeEntry(fileName);
     if (await browserVideoFileExists(parentDirectory, fileName)) {
       throw new Error("浏览器没有删除这个本地文件，请确认文件未被占用，并重新选择媒体库文件夹授予写入权限。");
     }
 
+    const deletedSidecarDirectories: string[] = [];
     const failedSidecars: Array<{ name: string; reason: string }> = [];
     for (const name of sidecarNames) {
       try {
@@ -4850,8 +4855,18 @@ export default function App() {
         failedSidecars.push({ name, reason: error instanceof Error ? error.message : "删除失败" });
       }
     }
+    // 剧照目录（`extrafanart/`）连同里面的图整目录删；浏览器句柄删不掉影片目录本身，但子目录可以递归删。
+    for (const name of sidecarDirectoryNames) {
+      try {
+        await parentDirectory.removeEntry(name, { recursive: true });
+        deletedSidecarDirectories.push(name);
+      } catch (error) {
+        failedSidecars.push({ name: `${name}/`, reason: error instanceof Error ? error.message : "删除失败" });
+      }
+    }
     return {
       deletedSidecars: sidecarNames.filter((name) => !failedSidecars.some((failure) => failure.name === name)),
+      deletedSidecarDirectories,
       failedSidecars,
       directoryRemoved: false,
     };
@@ -4890,16 +4905,19 @@ export default function App() {
 
       let failedSidecars: Array<{ name: string }> = [];
       let deletedSidecarCount = 0;
+      let deletedSidecarDirectoryCount = 0;
       let directoryRemoved = false;
       if (shouldUseBrowserDelete) {
         const result = await deleteBrowserVideoFile(video);
         failedSidecars = result.failedSidecars;
         deletedSidecarCount = result.deletedSidecars.length;
+        deletedSidecarDirectoryCount = result.deletedSidecarDirectories.length;
       } else {
         if (!video.mediaRootId) throw new Error("当前视频缺少媒体库信息，无法定位磁盘文件。");
         const result = await deleteMediaVideo({ rootId: video.mediaRootId, relativePath: video.relativePath });
         failedSidecars = result.failedSidecars ?? [];
         deletedSidecarCount = (result.deletedSidecars ?? []).length;
+        deletedSidecarDirectoryCount = (result.deletedSidecarDirectories ?? []).length;
         directoryRemoved = Boolean(result.directoryRemoved);
       }
 
@@ -4932,6 +4950,7 @@ export default function App() {
       setVideoDeleteError("");
       const cleanedParts: string[] = [];
       if (deletedSidecarCount > 0) cleanedParts.push(`${deletedSidecarCount} 个附属文件`);
+      if (deletedSidecarDirectoryCount > 0) cleanedParts.push(`${deletedSidecarDirectoryCount} 个附属目录`);
       if (directoryRemoved) cleanedParts.push("空文件夹");
       const cleanupNote = cleanedParts.length ? `，同时清理了 ${cleanedParts.join(" 和 ")}` : "";
       const failedSidecarSummary = failedSidecars
@@ -4940,7 +4959,7 @@ export default function App() {
         .join("、");
       setMessage(
         failedSidecars.length
-          ? `已删除《${video.name}》${cleanupNote}，但 ${failedSidecars.length} 个附属文件未能删除：${failedSidecarSummary}${failedSidecars.length > 3 ? " 等" : ""}`
+          ? `已删除《${video.name}》${cleanupNote}，但 ${failedSidecars.length} 个附属文件/目录未能删除：${failedSidecarSummary}${failedSidecars.length > 3 ? " 等" : ""}`
           : `已删除《${video.name}》${cleanupNote}`,
       );
     } catch (error) {

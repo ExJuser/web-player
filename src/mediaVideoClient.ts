@@ -24,6 +24,8 @@ export type MediaVideoDeleteResult = {
   missing?: boolean;
   /** 随视频一起删掉的 NFO / 海报 / 剧照 / 字幕。 */
   deletedSidecars?: string[];
+  /** 随视频一起删掉的附属目录（目前是 `extrafanart/` 剧照目录）。 */
+  deletedSidecarDirectories?: string[];
   /** 附属文件被占用等原因没删掉的条目；视频本身已经删了。 */
   failedSidecars?: Array<{ name: string; reason: string }>;
   directoryRemoved?: boolean;
