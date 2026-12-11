@@ -214,70 +214,72 @@ export function ActorCoverPicker({
 
       <AnchorSwitcher anchor={anchor} onChange={setAnchor} disabled={isBusy} />
 
-      <section className="actor-cover-picker-group" aria-label="Amane 候选图">
-        <div className="actor-cover-picker-group-head">
-          <span className="actor-cover-picker-label">Amane 候选图</span>
-          {candidatesState === "ready" && candidates.length > 1 ? <small>共 {candidates.length} 张</small> : null}
-        </div>
-        {candidatesState === "loading" ? <p className="actor-cover-picker-hint is-loading">正在读取 Amane 候选图…</p> : null}
-        {candidatesState === "error" ? (
-          <p className="actor-cover-picker-hint is-error">{candidatesMessage || "Amane 候选图读取失败。"}</p>
-        ) : null}
-        {candidatesState === "ready" && !candidates.length ? (
-          <p className="actor-cover-picker-hint">{amaneActorId ? "Amane 上没有这位演员的可用图片。" : "这位演员还没有关联 Amane 档案。"}</p>
-        ) : null}
-        {candidates.length ? (
-          <div className="actor-cover-candidate-grid">
-            {candidates.map((candidate) => (
-              <AmaneCoverCandidateTile
-                key={candidate.index}
-                candidate={candidate}
-                isPending={pendingAction === `cover:amane:${candidate.index}`}
-                disabled={isBusy}
-                onPick={() => pickAndClose(() => onPickAmaneCover(candidate.index, anchor))}
-              />
-            ))}
-          </div>
-        ) : null}
-      </section>
-
-      {recentVideos.length ? (
-        <section className="actor-cover-picker-group" aria-label="库内作品剧照">
+      <div className="actor-cover-picker-groups">
+        <section className="actor-cover-picker-group" aria-label="Amane 候选图">
           <div className="actor-cover-picker-group-head">
-            <span className="actor-cover-picker-label">库内作品剧照</span>
-            <small>最近 {recentVideos.length} 部</small>
+            <span className="actor-cover-picker-label">Amane 候选图</span>
+            {candidatesState === "ready" && candidates.length > 1 ? <small>共 {candidates.length} 张</small> : null}
           </div>
-          <div className="actor-cover-candidate-grid is-video">
-            {recentVideos.map((video) => (
-              <VideoCoverCandidateTile
-                key={video.id}
-                video={video}
-                isPending={pendingAction === `set:${video.id}`}
-                disabled={isBusy}
-                onPick={() => pickAndClose(() => onPickVideoCover(video, anchor))}
-              />
-            ))}
+          {candidatesState === "loading" ? <p className="actor-cover-picker-hint is-loading">正在读取 Amane 候选图…</p> : null}
+          {candidatesState === "error" ? (
+            <p className="actor-cover-picker-hint is-error">{candidatesMessage || "Amane 候选图读取失败。"}</p>
+          ) : null}
+          {candidatesState === "ready" && !candidates.length ? (
+            <p className="actor-cover-picker-hint">{amaneActorId ? "Amane 上没有这位演员的可用图片。" : "这位演员还没有关联 Amane 档案。"}</p>
+          ) : null}
+          {candidates.length ? (
+            <div className="actor-cover-candidate-grid">
+              {candidates.map((candidate) => (
+                <AmaneCoverCandidateTile
+                  key={candidate.index}
+                  candidate={candidate}
+                  isPending={pendingAction === `cover:amane:${candidate.index}`}
+                  disabled={isBusy}
+                  onPick={() => pickAndClose(() => onPickAmaneCover(candidate.index, anchor))}
+                />
+              ))}
+            </div>
+          ) : null}
+        </section>
+
+        {recentVideos.length ? (
+          <section className="actor-cover-picker-group" aria-label="库内作品剧照">
+            <div className="actor-cover-picker-group-head">
+              <span className="actor-cover-picker-label">库内作品剧照</span>
+              <small>最近 {recentVideos.length} 部</small>
+            </div>
+            <div className="actor-cover-candidate-grid is-video">
+              {recentVideos.map((video) => (
+                <VideoCoverCandidateTile
+                  key={video.id}
+                  video={video}
+                  isPending={pendingAction === `set:${video.id}`}
+                  disabled={isBusy}
+                  onPick={() => pickAndClose(() => onPickVideoCover(video, anchor))}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <section className="actor-cover-picker-group" aria-label="本地上传">
+          <div className="actor-cover-picker-group-head">
+            <span className="actor-cover-picker-label">本地上传</span>
+          </div>
+          <div className="actor-cover-picker-upload">
+            <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleFileChange} />
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={isBusy}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {pendingAction === `upload:${actor.id}` ? <><ImagePlus size={15} /> 上传中…</> : <><Upload size={15} /> 选择本地图片</>}
+            </button>
+            <small>支持 JPG / PNG / WebP，不超过 20 MB，会按当前取景裁成 2:3。</small>
           </div>
         </section>
-      ) : null}
-
-      <section className="actor-cover-picker-group" aria-label="本地上传">
-        <div className="actor-cover-picker-group-head">
-          <span className="actor-cover-picker-label">本地上传</span>
-        </div>
-        <div className="actor-cover-picker-upload">
-          <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleFileChange} />
-          <button
-            className="secondary-button"
-            type="button"
-            disabled={isBusy}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {pendingAction === `upload:${actor.id}` ? <><ImagePlus size={15} /> 上传中…</> : <><Upload size={15} /> 选择本地图片</>}
-          </button>
-          <small>支持 JPG / PNG / WebP，不超过 20 MB，会按当前取景裁成 2:3。</small>
-        </div>
-      </section>
+      </div>
 
       <div className="dialog-actions">
         <button className="secondary-button" type="button" onClick={onClose} disabled={isBusy} data-dialog-initial-focus>

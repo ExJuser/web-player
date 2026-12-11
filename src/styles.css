@@ -20213,13 +20213,32 @@ button {
 
 /* 演员封面选择：Amane 候选图 / 库内剧照 / 本地上传三个分区共用一个弹窗，
    候选图一律按 2:3 竖幅预览 —— 预览框就是最终封面的形状，避免选了之后才发现被裁掉。 */
+/* 面板自身的盒模型必须写全：`.modal-dialog-surface` 只是无障碍外壳，不带背景/圆角/padding。 */
 .actor-cover-picker {
+  position: relative;
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
-  width: min(720px, 100%);
-  max-height: min(86vh, 780px);
-  overflow-y: auto;
-  border-color: color-mix(in srgb, var(--archive-paper) 15%, transparent);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 16px;
+  width: min(720px, calc(100vw - 36px));
+  max-height: min(86vh, 760px);
+  padding: 22px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 15%, transparent);
+  border-radius: 8px;
   background: var(--archive-night);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+  color: var(--archive-paper);
+}
+
+/* 只有分区列表滚动：标题、取景开关、关闭按钮都留在原地。 */
+.actor-cover-picker-groups {
+  display: grid;
+  gap: 14px;
+  min-height: 0;
+  padding-right: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .actor-cover-picker .dialog-copy h2 {

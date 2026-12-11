@@ -5,6 +5,7 @@ import test from "node:test";
 const coverSource = await readFile(new URL("../src/actorCoverImage.ts", import.meta.url), "utf8");
 const pickerSource = await readFile(new URL("../src/ActorCoverPicker.tsx", import.meta.url), "utf8");
 const dashboardSource = await readFile(new URL("../src/ActorDashboardSection.tsx", import.meta.url), "utf8");
+const stylesSource = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
 
 test("封面裁切保持 480×720 竖幅，并对外提供偏上 / 居中两个锚点", () => {
   // AGENTS：同一判定只写一份——封面尺寸与锚点比例都在 actorCoverImage.ts，别处不许再算一遍。
@@ -43,4 +44,18 @@ test("封面弹窗提供 Amane 候选图、库内剧照与本地上传三个分�
   // 候选图地址只从本机接口拼，不许把外部图源 URL 塞进 <img>。
   assert.match(pickerSource, /readAmaneActorCoverCandidates/);
   assert.doesNotMatch(pickerSource, /https?:\/\/[^"'\s]*amane/i);
+});
+
+test("封面弹窗自带面板盒模型（modal-dialog-surface 只是无障碍外壳）", () => {
+  // 踩过的坑：`.modal-dialog-surface` 只有 focus 样式，没有背景/圆角/padding，
+  // 面板类必须自己写全，否则弹窗会变成没有内边距、直角、贴边的透明块。
+  const start = stylesSource.indexOf(".actor-cover-picker {");
+  const end = stylesSource.indexOf(".actor-cover-picker-groups {");
+  assert.ok(start > 0 && end > start, "应能定位 .actor-cover-picker 面板样式块");
+  const block = stylesSource.slice(start, end);
+  ["display: grid;", "padding: 22px;", "border-radius: 8px;", "background:", "box-shadow:", "max-height:"].forEach((declaration) => {
+    assert.ok(block.includes(declaration), `面板样式块应包含 ${declaration}`);
+  });
+  const groupsBlock = stylesSource.slice(end, stylesSource.indexOf(".actor-cover-picker .dialog-copy"));
+  assert.match(groupsBlock, /overflow-y: auto;/, "分区列表自己滚动，标题与关闭按钮不动");
 });
