@@ -20,6 +20,7 @@ export const gfriendsRepositoryRawUrl = "https://raw.githubusercontent.com/gfrie
 export const gfriendsIndexUrl = `${gfriendsRepositoryRawUrl}/Filetree.json`;
 export const defaultGfriendsIndexTtlMs = 24 * 60 * 60 * 1000;
 const maxGfriendsImageBytes = 12 * 1024 * 1024;
+const gfriendsImageExtensionPattern = /\.(?:jpe?g|png|webp|gif|bmp)$/iu;
 const indexFileName = "filetree.json";
 const indexMetaFileName = "filetree.meta.json";
 
@@ -53,29 +54,43 @@ export function decodeGfriendsImageId(id) {
 /**
  * 把 `Filetree.json` 摊平成 { 演员名, 相对路径, 时间 }。
  *
- * 仓库的目录层级是 `Content/<片商>/<演员>/<文件>`，但片商下面也可能再分层，
- * 所以演员名统一取"文件名前一段"，不假设固定深度。
+ * 真实结构是「片商 → 别名文件名 → 目标文件」，同一个演员会以多个别名（日文原名、
+ * 罗马音、旧艺名）各占一条、指向同一张图：
+ *
+ *   { "Content": { "S1": { "葵つかさ.jpg": "葵つかさ.jpg?t=1700000000" } } }
+ *
+ * 所以演员名取别名键去掉扩展名，图片路径是 `Content/<片商>/<目标文件>`（丢掉 `?t=`），
+ * 同一目标文件被多个别名引用时只留一条——否则候选图会出现一模一样的重复项。
  */
 export function flattenGfriendsFiletree(tree) {
+  const content = tree && typeof tree === "object" ? tree.Content ?? tree.content ?? null : null;
+  if (!content || typeof content !== "object") return [];
   const entries = [];
-  const walk = (node, trail) => {
-    if (Array.isArray(node)) {
-      for (const item of node) {
-        const file = typeof item === "string" ? item : item?.File ?? item?.file;
-        if (typeof file !== "string" || !file) continue;
-        const relativePath = [...trail, file].join("/");
-        if (!isSafeRelativePath(relativePath)) continue;
-        const time = String((typeof item === "object" && (item?.Time ?? item?.time)) ?? "");
-        entries.push({ name: trail.at(-1) ?? "", relativePath, time });
-      }
-      return;
+  const seenPaths = new Set();
+  for (const [studio, node] of Object.entries(content)) {
+    if (!node || typeof node !== "object") continue;
+    for (const [aliasName, value] of Object.entries(node)) {
+      if (typeof value !== "string") continue;
+      const target = value.split("?")[0].trim();
+      const name = aliasName.replace(gfriendsImageExtensionPattern, "").trim();
+      if (!target || !name) continue;
+      if (target.includes("\\") || target.split("/").some((segment) => !segment || segment === "." || segment === "..")) continue;
+      const relativePath = `Content/${studio}/${target}`;
+      if (!isSafeRelativePath(relativePath) || seenPaths.has(relativePath)) continue;
+      seenPaths.add(relativePath);
+      entries.push({ name, studio, relativePath, time: parseGfriendsTimestamp(value) });
     }
-    if (node && typeof node === "object") {
-      for (const [key, value] of Object.entries(node)) walk(value, [...trail, key]);
-    }
-  };
-  walk(tree, []);
+  }
   return entries;
+}
+
+/** `?t=<unix 秒>` 换成 ISO，便于按新旧排序；没有就不排序（空串排最后）。 */
+function parseGfriendsTimestamp(value) {
+  const match = /\?t=(\d{6,})/u.exec(String(value ?? ""));
+  if (!match) return "";
+  const milliseconds = Number(match[1]) * 1000;
+  if (!Number.isFinite(milliseconds) || milliseconds <= 0 || milliseconds > 8.64e15) return "";
+  return new Date(milliseconds).toISOString();
 }
 
 export function createGfriendsActorImageSource({

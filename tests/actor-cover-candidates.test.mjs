@@ -80,22 +80,24 @@ test("候选列表原样透出客户端给出的下标", async () => {
 });
 
 test("Gfriends 目录树摊平成演员名与相对路径", () => {
+  // 真实结构：片商 → 别名文件名 → 目标文件（带 ?t= 时间戳），同图多别名只留一条。
   const entries = flattenGfriendsFiletree({
     Content: {
       S1: {
-        "葵つかさ": [
-          { File: "a.jpg", Time: "2024-05-01 00:00:00" },
-          { File: "b.jpg", Time: "2022-01-01 00:00:00" },
-        ],
+        "葵つかさ.jpg": "葵つかさ.jpg?t=1714521600",
+        "Tsukasa Aoi.jpg": "葵つかさ.jpg?t=1714521600",
       },
-      Moodyz: { "葵つかさ": [{ File: "c.jpg", Time: "2023-03-01 00:00:00" }] },
+      Moodyz: { "葵つかさ.jpg": "Moodyz-葵つかさ.jpg?t=1677628800" },
     },
+    Information: { Author: "gfriends" },
   });
   assert.deepEqual(
     entries.map((entry) => entry.relativePath).sort(),
-    ["Content/Moodyz/葵つかさ/c.jpg", "Content/S1/葵つかさ/a.jpg", "Content/S1/葵つかさ/b.jpg"],
+    ["Content/Moodyz/Moodyz-葵つかさ.jpg", "Content/S1/葵つかさ.jpg"],
   );
   assert.ok(entries.every((entry) => entry.name === "葵つかさ"));
+  // ?t= 换算成 ISO，用来按新旧排序
+  assert.equal(entries.find((entry) => entry.studio === "Moodyz").time, new Date(1677628800000).toISOString());
 });
 
 test("Gfriends 取图 id 只接受 Content/ 下的安全相对路径", () => {
@@ -119,12 +121,9 @@ test("Gfriends 候选按时间倒序，取图命中磁盘缓存后不再回源",
           status: 200,
           json: async () => ({
             Content: {
-              S1: {
-                "葵つかさ": [
-                  { File: "old.jpg", Time: "2020-01-01 00:00:00" },
-                  { File: "new.jpg", Time: "2024-01-01 00:00:00" },
-                ],
-              },
+              // 跨片商移籍：同一演员在两个片商各有一张不同时期的官图，候选应新的在前
+              S1: { "葵つかさ.jpg": `葵つかさ.jpg?t=${Date.parse("2020-01-01T00:00:00Z") / 1000}` },
+              Moodyz: { "葵つかさ.jpg": `Moodyz-葵つかさ.jpg?t=${Date.parse("2024-01-01T00:00:00Z") / 1000}` },
             },
           }),
         };
@@ -140,7 +139,7 @@ test("Gfriends 候选按时间倒序，取图命中磁盘缓存后不再回源",
 
     const candidates = await source.listCandidates({ name: " 葵 つかさ ", aliases: ["葵司"] });
     assert.equal(candidates.length, 2);
-    assert.equal(candidates[0].time, "2024-01-01 00:00:00");
+    assert.equal(candidates[0].time, new Date(Date.parse("2024-01-01T00:00:00Z")).toISOString());
     assert.equal(normalizeGfriendsActorKey(" 葵 つかさ "), normalizeGfriendsActorKey("葵つかさ"));
 
     const image = await source.loadImage(candidates[0].id);
