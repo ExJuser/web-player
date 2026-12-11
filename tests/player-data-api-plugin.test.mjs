@@ -479,6 +479,52 @@ test("GET local network reports the real port and 仅本机 when bound to loopba
   }
 });
 
+test("dev 宿主的 facade 没有 address 时，用 resolveHttpServer 现取真实监听地址", async () => {
+  const playerDataApiPlugin = await loadBundledPlugin();
+  const projectRoot = await mkdtemp(path.join(tmpdir(), "web-player-api-lan-dev-"));
+  await mkdir(path.join(projectRoot, "config"), { recursive: true });
+  await writeFile(
+    path.join(projectRoot, "config", "app.json"),
+    JSON.stringify({ server: { port: 3001 }, media: { roots: [] }, photoAlbums: { roots: [] } }),
+  );
+  let middleware = null;
+  const plugin = playerDataApiPlugin({
+    projectRoot,
+    env: {},
+    bindHost: "",
+    // vite dev 传给 configureServer 的 facade.httpServer 只有 once/on/off，没有 address()；
+    // 真实监听地址只能请求时向宿主要。
+    resolveHttpServer: () => ({ address: () => ({ address: "0.0.0.0", family: "IPv4", port: 3001 }) }),
+  });
+  await plugin.configureServer({
+    middlewares: {
+      use: (handler) => {
+        middleware = handler;
+      },
+    },
+    httpServer: { once: () => undefined },
+  });
+
+  const request = createMockRequest({ method: "GET", url: "/api/local-network" });
+  request.socket = { localPort: 3001, remoteAddress: "192.168.5.20", localAddress: "192.168.5.7" };
+  const response = createMockResponse();
+  await middleware(request, response, () => {});
+  const payload = JSON.parse(response.getBody());
+
+  assert.equal(response.statusCode, 200);
+  // 0.0.0.0 就是"所有网卡"：必须承认局域网可达，不能因为地址读不到就说只有本机。
+  assert.equal(payload.bindAddress, "0.0.0.0");
+  assert.equal(payload.bindKnown, true);
+  assert.equal(payload.lanEnabled, true);
+  assert.equal(payload.localUrl, "http://127.0.0.1:3001");
+
+  try {
+    await rm(projectRoot, { recursive: true, force: true });
+  } catch {
+    // sqlite 连接可能仍持有文件，临时目录交给系统回收。
+  }
+});
+
 test("thumbnail PUT then GET round trips bytes and serves ETag 304", async () => {
   const thumbnailId = "root.1.abcdef";
   const put = await requestRaw(fixture.middleware, {

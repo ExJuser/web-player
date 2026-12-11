@@ -523,10 +523,21 @@ async function updateIndex(libraryId, metadata) {
   await writeJsonFile(indexPath, index);
 }
 
-export function playerDataApiPlugin({ projectRoot, env, bindHost = "" }) {
+export function playerDataApiPlugin({ projectRoot, env, bindHost = "", resolveHttpServer = null }) {
   // 监听真正绑在哪：standalone 传进来的是 httpServer，dev 传给 configureServer 的是假 server，
   // 都统一由 onServerStarted 捕获，请求时再读 address()（那时候一定已经 listen 了）。
   let apiHttpServer = null;
+  // dev 的 vite 在 configureServer 阶段还没建好 httpServer，只能请求时再向宿主要一次；
+  // 宿主给了真实 server 就以它为准（facade 里的 httpServer 只是收 close 事件用的空壳）。
+  const currentHttpServer = () => {
+    try {
+      const resolved = resolveHttpServer?.();
+      if (resolved) return resolved;
+    } catch {
+      // 宿主的 server 已经关掉：退回 onServerStarted 记下的那个。
+    }
+    return apiHttpServer;
+  };
   initializeApiServices(projectRoot);
   // `/api/*` 的请求来源校验（审计文档 A-1）：信任名单按"回环地址 + 本机网卡地址 + 主机名"建立，
   // 需要额外放行自定义域名时用 LOCAL_WEB_PLAYER_ALLOWED_HOSTS 显式加。
@@ -927,7 +938,7 @@ export function playerDataApiPlugin({ projectRoot, env, bindHost = "" }) {
           port: request.socket?.localPort,
           bindAddress: resolveBindAddress({
             explicitBindHost: bindHost,
-            serverAddress: readHttpServerAddress(apiHttpServer),
+            serverAddress: readHttpServerAddress(currentHttpServer()),
             remoteAddress: request.socket?.remoteAddress,
             localAddress: request.socket?.localAddress,
           }),

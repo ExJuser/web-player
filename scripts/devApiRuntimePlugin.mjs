@@ -64,7 +64,16 @@ export function devApiRuntimePlugin({ projectRoot, env = {} } = {}) {
 
   async function startRuntimeServer(server, { watch }) {
     const logger = server.config?.logger ?? console;
-    host = createApiRuntimeHost({ projectRoot: root, entryPath, env, bindHost: resolveViteBindHost(server), plan, logger });
+    host = createApiRuntimeHost({
+      projectRoot: root,
+      entryPath,
+      env,
+      bindHost: resolveViteBindHost(server),
+      // vite 的 httpServer 在 configureServer 阶段可能还没建好，按需现取。
+      resolveHttpServer: () => server.httpServer ?? null,
+      plan,
+      logger,
+    });
     await host.initialize();
     if (plan?.excludedConfigDependencies?.length) {
       logger.info(
