@@ -3,11 +3,12 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const read = (relativePath) => readFile(new URL(`../${relativePath}`, import.meta.url), "utf8");
-const [appSource, topBarSource, searchViewSource, stylesSource] = await Promise.all([
+const [appSource, topBarSource, searchViewSource, stylesSource, responsiveSource] = await Promise.all([
   read("src/App.tsx"),
   read("src/PlayerTopBar.tsx"),
   read("src/VideoSearchView.tsx"),
   read("src/styles.css"),
+  read("src/responsive.css"),
 ]);
 
 // 行为惯性：想搜别的片时会习惯性回首页（那里才有搜索框）。播放器顶栏搜索浮层就是为此存在——
@@ -72,5 +73,23 @@ test("顶栏浮层的样式与浅色主题都在", () => {
       ':root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .player-top-search-trigger',
     ),
     "缺少浅色适配（data-theme）",
+  );
+});
+
+test("播放器顶栏搜索输入框高度与信息轨控件一致，展开时不撑高顶栏", () => {
+  assert.match(
+    stylesSource,
+    /\.player-top-search \.video-search-popup \.video-search-form input\s*\{[^}]*height:\s*30px;/s,
+    "桌面端播放器顶栏搜索框高度必须与顶栏按钮（30px）一致",
+  );
+  assert.match(
+    stylesSource,
+    /\.video-search-form input\s*\{[^}]*display:\s*block;/s,
+    "搜索输入框设为 block，避免 inline-block 基线空隙撑高表单",
+  );
+  assert.match(
+    responsiveSource,
+    /\.app-shell:not\(\.home-view\) \.player-top-rail \.player-top-search \.video-search-popup \.video-search-form input\s*\{[^}]*height:\s*44px;/s,
+    "窄屏播放器顶栏搜索框高度需与窄屏顶栏按钮（44px）一致",
   );
 });

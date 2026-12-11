@@ -275,6 +275,11 @@ button,
     display: none;
   }
 
+  .app-shell:not(.home-view) .player-top-rail .player-top-search .video-search-popup .video-search-form input {
+    height: 44px;
+    font-size: 16px;
+  }
+
   .player-top-rail .player-top-current-title,
   .player-top-rail .player-top-current-actor,
   .player-top-rail .background-tasks-entry-button small {

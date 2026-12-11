@@ -1008,9 +1008,14 @@ button {
   width: 100%;
 }
 
-/* 播放器浮层没有首页的剪贴板入口，右侧留给"数量 + 清空"就够。 */
+/* 播放器浮层嵌在 42px 高的信息轨里（内控件统一 30px 高），输入框不能沿用首页的 40px，
+   否则展开时顶栏会撑高 10px 并连带触发播放器列自适应重算；没有首页剪贴板入口，右侧留给"数量 + 清空"就够。 */
 .player-top-search .video-search-popup .video-search-form input {
+  height: 30px;
   padding-right: 52px;
+  padding-left: 34px;
+  border-radius: 5px;
+  font-size: 13px;
 }
 
 .video-search {
@@ -1043,6 +1048,7 @@ button {
 }
 
 .video-search-form input {
+  display: block;
   width: 100%;
   min-width: 0;
   height: 40px;
