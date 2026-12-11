@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { saveVideoSubtitle } from "../server/mediaRoots.mjs";
 import {
+  computeXunleiCid,
   decodeSubtitleBytes,
   downloadOnlineSubtitleContent,
   isAllowedSubtitleDownloadUrl,
@@ -148,4 +149,85 @@ test("saveVideoSubtitle 保存为同主干字幕、拒绝静默覆盖并支持�
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }
+});
+
+test("computeXunleiCid 对小文件和大文件均产出 40 位大写 SHA-1 特征码", async () => {
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), "lwp-cid-"));
+  try {
+    const smallFile = path.join(tempRoot, "small.mp4");
+    await writeFile(smallFile, Buffer.from("hello-xunlei-cid"));
+    const smallCid = await computeXunleiCid(smallFile);
+    assert.match(smallCid, /^[0-9A-F]{40}$/u);
+
+    const largeFile = path.join(tempRoot, "large.mp4");
+    const largeBuffer = Buffer.alloc(100_000, 0x41);
+    largeBuffer.write("MID", 33_333);
+    largeBuffer.write("END", 99_990);
+    await writeFile(largeFile, largeBuffer);
+    const largeCid = await computeXunleiCid(largeFile);
+    assert.match(largeCid, /^[0-9A-F]{40}$/u);
+    assert.notEqual(largeCid, smallCid);
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test("searchOnlineSubtitles 传入 cid 时并发检索并将指纹精准匹配置顶", async () => {
+  const requestedUrls = [];
+  const mockFetch = async (url) => {
+    const str = String(url);
+    requestedUrls.push(str);
+    if (str.includes("cid=ABCD1234")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          code: 0,
+          data: [
+            {
+              cid: "ABCD1234",
+              url: "https://subtitle.v.geilijiasu.com/a/exact.srt",
+              ext: "srt",
+              name: "SONE-100-exact.srt",
+              duration: 7200_000,
+              languages: ["繁体"],
+            },
+          ],
+        }),
+      };
+    }
+    if (str.includes("api-shoulei-ssl.xunlei.com")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          code: 0,
+          data: [
+            {
+              cid: "OTHER999",
+              url: "https://subtitle.v.geilijiasu.com/a/name-only.srt",
+              ext: "srt",
+              name: "SONE-100.srt",
+              duration: 7200_000,
+              languages: ["简体"],
+            },
+          ],
+        }),
+      };
+    }
+    return { ok: true, status: 200, text: async () => "<html></html>" };
+  };
+
+  const result = await searchOnlineSubtitles({
+    query: "SONE-100",
+    videoDurationSeconds: 7200,
+    cid: "abcd1234",
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(result.usedCid, true);
+  assert.ok(requestedUrls.some((u) => u.includes("cid=ABCD1234")));
+  assert.equal(result.results[0].id, "xunlei:ABCD1234");
+  assert.equal(result.results[0].exactHashMatch, true);
+  assert.equal(result.results[1].exactHashMatch, false);
 });

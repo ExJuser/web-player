@@ -10,7 +10,7 @@ import {
   probeMediaFile,
 } from "./mediaCompatibility.mjs";
 import { createLiveHlsService } from "./liveHlsService.mjs";
-import { downloadOnlineSubtitleContent, searchOnlineSubtitles } from "./onlineSubtitleService.mjs";
+import { computeXunleiCid, downloadOnlineSubtitleContent, searchOnlineSubtitles } from "./onlineSubtitleService.mjs";
 import {
   ensureFileExists,
   deleteConfiguredPhotoAlbum,
@@ -30,6 +30,7 @@ import {
   updateMediaRootInfo as updateMediaRootInfoInConfig,
   updateMediaRootLocalPath as updateMediaRootLocalPathInConfig,
   upsertMediaRoot as upsertMediaRootInConfig,
+  videoExtensions,
 } from "./mediaRoots.mjs";
 import { clearLocalCacheItems, createCacheStatus as createLocalCacheStatus } from "./cacheStatus.mjs";
 import { releaseMediaFileStreams, sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writeStreamEvent } from "./httpResponses.mjs";
@@ -1393,12 +1394,33 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
       if (url.pathname === "/api/subtitles/online/search" && request.method === "POST") {
         const payload = await parseJsonBody(request);
+        let cid = "";
+        if (
+          typeof payload?.rootId === "string" &&
+          payload.rootId.trim() &&
+          typeof payload?.relativePath === "string" &&
+          payload.relativePath.trim()
+        ) {
+          try {
+            const realVideoPath = await resolveMediaPathInsideRealRootFromConfig(
+              await loadAppConfig(),
+              payload.rootId,
+              payload.relativePath,
+              videoExtensions,
+            );
+            cid = await computeXunleiCid(realVideoPath);
+          } catch {
+            // 算不出本地文件 CID 时静默降级为纯关键词检索，不阻断搜索。
+            cid = "";
+          }
+        }
         const result = await searchOnlineSubtitles({
           query: payload?.query,
           videoDurationSeconds:
             typeof payload?.videoDurationSeconds === "number" && Number.isFinite(payload.videoDurationSeconds)
               ? payload.videoDurationSeconds
               : null,
+          cid,
         });
         sendJson(response, 200, result);
         return;

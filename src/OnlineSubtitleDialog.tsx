@@ -89,6 +89,8 @@ export function OnlineSubtitleDialog({
         const response = await searchOnlineSubtitles({
           query: trimmed,
           videoDurationSeconds,
+          rootId: canSaveToServerDirectory ? video?.mediaRootId : undefined,
+          relativePath: canSaveToServerDirectory ? video?.relativePath : undefined,
         });
         if (searchRunIdRef.current !== runId) return;
         setResults(response.results);
@@ -107,7 +109,7 @@ export function OnlineSubtitleDialog({
         }
       }
     },
-    [videoDurationSeconds],
+    [canSaveToServerDirectory, video, videoDurationSeconds],
   );
 
   useEffect(() => {
@@ -298,6 +300,9 @@ export function OnlineSubtitleDialog({
                   {candidate.title}
                 </div>
                 <div className="online-subtitle-item-meta">
+                  {candidate.exactHashMatch ? (
+                    <span className="online-subtitle-badge is-exact">指纹精准匹配</span>
+                  ) : null}
                   <span className="online-subtitle-badge is-provider">{candidate.providerLabel}</span>
                   <span className="online-subtitle-badge">{candidate.format.toUpperCase()}</span>
                   {candidate.languages.map((language) => (

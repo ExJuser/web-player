@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { open } from "node:fs/promises";
+
 import * as OpenCC from "opencc-js";
 
 import { SUBTITLE_EXTENSIONS } from "../shared/mediaConstants.mjs";
@@ -94,8 +97,40 @@ function formatNetworkError(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function searchXunleiSubtitles(query, fetchImpl) {
-  const url = `https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=${encodeURIComponent(query)}`;
+const XUNLEI_CID_SAMPLE_BYTES = 0x5000;
+const XUNLEI_CID_SMALL_FILE_THRESHOLD = 0xf000;
+
+/**
+ * 计算迅雷字幕库使用的稀疏抽样 SHA-1 文件特征码（CID）。
+ *
+ * 小于 60KB 读全文件；否则只读开头、1/3 处、结尾各 20KB，毫秒级完成，不读整部视频。
+ */
+export async function computeXunleiCid(filePath) {
+  const handle = await open(filePath, "r");
+  try {
+    const fileStat = await handle.stat();
+    const size = Number(fileStat.size);
+    if (!Number.isFinite(size) || size <= 0) return "";
+    const hash = createHash("sha1");
+    if (size < XUNLEI_CID_SMALL_FILE_THRESHOLD) {
+      const buffer = Buffer.allocUnsafe(size);
+      const { bytesRead } = await handle.read(buffer, 0, size, 0);
+      hash.update(buffer.subarray(0, bytesRead));
+    } else {
+      const buffer = Buffer.allocUnsafe(XUNLEI_CID_SAMPLE_BYTES);
+      const offsets = [0, Math.floor(size / 3), size - XUNLEI_CID_SAMPLE_BYTES];
+      for (const offset of offsets) {
+        const { bytesRead } = await handle.read(buffer, 0, XUNLEI_CID_SAMPLE_BYTES, offset);
+        hash.update(buffer.subarray(0, bytesRead));
+      }
+    }
+    return hash.digest("hex").toUpperCase();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function fetchXunleiSubtitleList(url, query, fetchImpl, { markExact = false, targetCid = "" } = {}) {
   const response = await fetchImpl(url, {
     headers: { "User-Agent": DEFAULT_USER_AGENT, Accept: "application/json,*/*" },
     signal: createTimeoutSignal(XUNLEI_TIMEOUT_MS),
@@ -105,6 +140,7 @@ async function searchXunleiSubtitles(query, fetchImpl) {
   }
   const payload = await response.json();
   const list = Array.isArray(payload?.data) ? payload.data : [];
+  const normalizedTargetCid = String(targetCid ?? "").trim().toUpperCase();
   const items = [];
   for (const entry of list) {
     const downloadUrl = String(entry?.url ?? "").trim();
@@ -116,6 +152,7 @@ async function searchXunleiSubtitles(query, fetchImpl) {
       ? entry.languages.map((lang) => String(lang ?? "").trim()).filter(Boolean)
       : [];
     const durationMs = Number(entry?.duration);
+    const entryCid = String(entry?.cid ?? "").trim().toUpperCase();
     items.push({
       id: `xunlei:${String(entry?.cid || entry?.gcid || downloadUrl)}`,
       provider: "xunlei",
@@ -124,11 +161,35 @@ async function searchXunleiSubtitles(query, fetchImpl) {
       format,
       languages,
       durationMs: Number.isFinite(durationMs) && durationMs > 0 ? Math.round(durationMs) : null,
+      exactHashMatch: Boolean(markExact || (normalizedTargetCid && entryCid === normalizedTargetCid)),
       downloadUrl,
       detailUrl: null,
     });
   }
   return items;
+}
+
+async function searchXunleiSubtitles(query, fetchImpl, { cid = "" } = {}) {
+  const normalizedCid = String(cid ?? "").trim().toUpperCase();
+  const nameUrl = `https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=${encodeURIComponent(query)}`;
+  if (!normalizedCid) {
+    return fetchXunleiSubtitleList(nameUrl, query, fetchImpl);
+  }
+
+  const cidUrl = `https://api-shoulei-ssl.xunlei.com/oracle/subtitle?cid=${encodeURIComponent(normalizedCid)}&name=`;
+  const [cidSettled, nameSettled] = await Promise.allSettled([
+    fetchXunleiSubtitleList(cidUrl, query, fetchImpl, { markExact: true, targetCid: normalizedCid }),
+    fetchXunleiSubtitleList(nameUrl, query, fetchImpl, { markExact: false, targetCid: normalizedCid }),
+  ]);
+
+  if (cidSettled.status === "rejected" && nameSettled.status === "rejected") {
+    throw nameSettled.reason ?? cidSettled.reason;
+  }
+
+  const merged = [];
+  if (cidSettled.status === "fulfilled") merged.push(...cidSettled.value);
+  if (nameSettled.status === "fulfilled") merged.push(...nameSettled.value);
+  return merged;
 }
 
 function classifySubtitleCatLanguage(href) {
@@ -210,6 +271,7 @@ async function searchSubtitleCatSubtitles(query, fetchImpl) {
           format: "srt",
           languages: lang.languages,
           durationMs: null,
+          exactHashMatch: false,
           downloadUrl: `https://www.subtitlecat.com${srtPath}`,
           detailUrl,
         };
@@ -255,11 +317,17 @@ function queryMatchScore(title, normalizedQuery) {
 export function rankOnlineSubtitleResults(items, { query = "", videoDurationSeconds = null } = {}) {
   const normalizedQuery = String(query ?? "").toUpperCase().replace(/[^A-Z0-9]+/gu, "");
   const deduped = [];
-  const seenUrls = new Set();
+  const byUrl = new Map();
   for (const item of items) {
-    if (!item?.downloadUrl || seenUrls.has(item.downloadUrl)) continue;
-    seenUrls.add(item.downloadUrl);
-    deduped.push(item);
+    if (!item?.downloadUrl) continue;
+    const existing = byUrl.get(item.downloadUrl);
+    if (existing) {
+      if (item.exactHashMatch) existing.exactHashMatch = true;
+      continue;
+    }
+    const copy = { ...item, exactHashMatch: Boolean(item.exactHashMatch) };
+    byUrl.set(item.downloadUrl, copy);
+    deduped.push(copy);
   }
   return deduped
     .map((item, index) => {
@@ -271,6 +339,7 @@ export function rankOnlineSubtitleResults(items, { query = "", videoDurationSeco
           ? Math.round(Math.abs(item.durationMs / 1000 - videoDurationSeconds))
           : null;
       const score =
+        (item.exactHashMatch ? 400 : 0) +
         languagePriorityScore(item.languages, item.title) +
         durationMatchScore(item.durationMs, videoDurationSeconds) +
         queryMatchScore(item.title, normalizedQuery) +
@@ -291,6 +360,7 @@ export function rankOnlineSubtitleResults(items, { query = "", videoDurationSeco
 export async function searchOnlineSubtitles({
   query,
   videoDurationSeconds = null,
+  cid = "",
   fetchImpl = globalThis.fetch,
 } = {}) {
   const trimmedQuery = String(query ?? "").trim();
@@ -299,7 +369,7 @@ export async function searchOnlineSubtitles({
   }
 
   const [xunleiResult, subtitleCatResult] = await Promise.allSettled([
-    searchXunleiSubtitles(trimmedQuery, fetchImpl),
+    searchXunleiSubtitles(trimmedQuery, fetchImpl, { cid }),
     searchSubtitleCatSubtitles(trimmedQuery, fetchImpl),
   ]);
 
@@ -346,6 +416,7 @@ export async function searchOnlineSubtitles({
 
   return {
     query: trimmedQuery,
+    usedCid: Boolean(String(cid ?? "").trim()),
     results: rankOnlineSubtitleResults(rawItems, {
       query: trimmedQuery,
       videoDurationSeconds,

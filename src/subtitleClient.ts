@@ -25,6 +25,7 @@ export type OnlineSubtitleCandidate = {
   languages: string[];
   durationMs: number | null;
   durationDiffSeconds: number | null;
+  exactHashMatch?: boolean;
   downloadUrl: string;
   detailUrl: string | null;
 };
@@ -45,6 +46,7 @@ export type OnlineSubtitleFallbackLink = {
 
 export type OnlineSubtitleSearchResponse = {
   query: string;
+  usedCid?: boolean;
   results: OnlineSubtitleCandidate[];
   providerStatuses: OnlineSubtitleProviderStatus[];
   fallbackLinks: OnlineSubtitleFallbackLink[];
@@ -78,7 +80,12 @@ export async function fetchMatchingSubtitles(input: { rootId: string; relativePa
   return Array.isArray(result.subtitles) ? result.subtitles : [];
 }
 
-export async function searchOnlineSubtitles(input: { query: string; videoDurationSeconds?: number | null }) {
+export async function searchOnlineSubtitles(input: {
+  query: string;
+  videoDurationSeconds?: number | null;
+  rootId?: string;
+  relativePath?: string;
+}) {
   return await fetchLocalJson<OnlineSubtitleSearchResponse>("/api/subtitles/online/search", {
     method: "POST",
     body: JSON.stringify(input),

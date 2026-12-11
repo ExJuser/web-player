@@ -23523,6 +23523,11 @@ button {
   color: #aeb7c4;
 }
 
+.online-subtitle-badge.is-exact {
+  background: rgba(168, 85, 247, 0.2);
+  color: #e9d5ff;
+}
+
 .online-subtitle-badge.is-provider {
   background: rgba(0, 161, 214, 0.14);
   color: #79dfff;
@@ -23636,8 +23641,19 @@ button {
   color: #475569;
 }
 
+.app-shell.theme-light .online-subtitle-badge.is-exact,
+:root[data-theme="light"] .online-subtitle-badge.is-exact {
+  background: rgba(147, 51, 234, 0.14);
+  color: #7e22ce;
+}
+
 .app-shell.theme-light .online-subtitle-badge.is-provider,
-:root[data-theme="light"] .online-subtitle-badge.is-provider {
+:root[data-theme="light"] .online-subtitle-badge.is-exact {
+  background: rgba(168, 85, 247, 0.2);
+  color: #e9d5ff;
+}
+
+.online-subtitle-badge.is-provider {
   background: rgba(2, 132, 199, 0.12);
   color: #0369a1;
 }
