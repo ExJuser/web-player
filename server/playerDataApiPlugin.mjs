@@ -29,7 +29,7 @@ import {
   upsertMediaRoot as upsertMediaRootInConfig,
 } from "./mediaRoots.mjs";
 import { clearLocalCacheItems, createCacheStatus as createLocalCacheStatus } from "./cacheStatus.mjs";
-import { sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writeStreamEvent } from "./httpResponses.mjs";
+import { releaseMediaFileStreams, sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writeStreamEvent } from "./httpResponses.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
 import { createMetadataScrapeTaskQueue } from "./metadataScrapeTaskQueue.mjs";
@@ -434,7 +434,7 @@ async function probeMedia(config, payload, store) {
   return response;
 }
 
-async function deleteMediaVideo(config, payload) {
+async function deleteMediaVideo(config, payload, options = {}) {
   const root = findMediaRoot(config, payload?.rootId);
   if (!root) throw new Error("Unknown media root.");
   if (root.source === "browser" && !root.localPath) {
@@ -443,7 +443,7 @@ async function deleteMediaVideo(config, payload) {
 
   // 视频 + 同目录的 NFO/海报/剧照/字幕 + 空掉的目录：口径在 src/videoSidecarCore.mjs，
   // 浏览器删除路径共用同一份，不在视图层再写一套后缀列表。
-  return deleteConfiguredVideo(config, payload?.rootId, payload?.relativePath);
+  return deleteConfiguredVideo(config, payload?.rootId, payload?.relativePath, options);
 }
 
 async function renameMediaVideo(config, payload) {
@@ -1326,7 +1326,19 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
       if (url.pathname === "/api/media/video" && request.method === "DELETE") {
         const payload = await parseJsonBody(request);
-        sendJson(response, 200, await deleteMediaVideo(await loadAppConfig(), payload));
+        const result = await deleteMediaVideo(await loadAppConfig(), payload, {
+          beforeDeleteVideo: async ({ videoPath, realVideoPath }) => {
+            releaseMediaFileStreams(videoPath);
+            if (realVideoPath && realVideoPath !== videoPath) {
+              releaseMediaFileStreams(realVideoPath);
+            }
+            await liveHlsService.closeSessionsForSourcePath(videoPath);
+            if (realVideoPath && realVideoPath !== videoPath) {
+              await liveHlsService.closeSessionsForSourcePath(realVideoPath);
+            }
+          },
+        });
+        sendJson(response, 200, result);
         return;
       }
 

@@ -151,6 +151,14 @@ test("createLiveHlsService serves segments, restarts ffmpeg on far seek, falls b
     await service.deleteSession(created.sessionId);
     assert.equal(service.getActiveSessionCount(), 0);
     await assert.rejects(access(sessionDir));
+
+    // 删除文件前按 sourcePath 关闭对应实时流会话，释放 ffmpeg 文件句柄。
+    const created2 = await service.createSession({ sourcePath, startSeconds: 0 });
+    assert.equal(service.getActiveSessionCount(), 1);
+    const closedCount = await service.closeSessionsForSourcePath(sourcePath);
+    assert.equal(closedCount, 1);
+    assert.equal(service.getActiveSessionCount(), 0);
+    assert.equal(service.getPlaylist(created2.sessionId), null);
   } finally {
     await service.close();
     await rm(rootDir, { recursive: true, force: true });

@@ -4873,12 +4873,16 @@ export default function App() {
     try {
       if (isDeletingCurrentVideo) {
         clearPendingProgressSave();
-        const element = activeVideoElement();
-        element?.pause();
-        if (element) {
+        // 主画面、画中画小窗与时间轴悬停预览 <video> 都可能挂着当前影片的 Range 流，
+        // 删除前必须全部卸掉，避免 Windows 上文件句柄仍被占用而报 EBUSY。
+        const mediaElements = [videoRef.current, detachedPipVideoRef.current, previewVideoRef.current].filter(
+          (element, index, list): element is HTMLVideoElement => Boolean(element) && list.indexOf(element) === index,
+        );
+        mediaElements.forEach((element) => {
+          element.pause();
           element.removeAttribute("src");
           element.load();
-        }
+        });
       }
 
       let failedSidecars: Array<{ name: string }> = [];

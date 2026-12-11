@@ -487,6 +487,23 @@ export function createLiveHlsService({
 
     deleteSession: destroySession,
 
+    async closeSessionsForSourcePath(sourcePath) {
+      if (!sourcePath) return 0;
+      const normalize = (value) => {
+        const resolved = path.resolve(String(value));
+        return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+      };
+      const target = normalize(sourcePath);
+      const matchingIds = [];
+      for (const session of sessions.values()) {
+        if (normalize(session.sourcePath) === target) {
+          matchingIds.push(session.id);
+        }
+      }
+      await Promise.all(matchingIds.map((id) => destroySession(id)));
+      return matchingIds.length;
+    },
+
     getActiveSessionCount() {
       return sessions.size;
     },

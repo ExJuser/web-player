@@ -24,6 +24,34 @@ import {
  * - 目录只在**完全空**时删除（`rmdir` 不接受非空），且永远不删媒体根本身。
  */
 const defaultFileSystem = { readdir, realpath, rm, rmdir };
+const DEFAULT_VIDEO_RM_RETRY_DELAYS_MS = [80, 160, 240, 320, 400];
+const RETRYABLE_BUSY_CODES = new Set(["EBUSY", "EPERM", "EACCES"]);
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Windows 上刚中断的 HTTP Range 流、ffmpeg 实时转码或缩略图进程退出后，内核释放文件句柄
+ * 常有几十到几百毫秒延迟；遇到瞬时 EBUSY/EPERM 短暂退避重试，避免正在播或刚播完的影片删不掉。
+ */
+async function removeVideoFileWithRetry(videoPath, fileSystem, retryDelaysMs = DEFAULT_VIDEO_RM_RETRY_DELAYS_MS) {
+  let attempt = 0;
+  while (true) {
+    try {
+      await fileSystem.rm(videoPath, { force: false });
+      return;
+    } catch (error) {
+      const code = error?.code;
+      if (!RETRYABLE_BUSY_CODES.has(code) || attempt >= retryDelaysMs.length) {
+        throw error;
+      }
+      const delay = retryDelaysMs[attempt];
+      attempt += 1;
+      if (delay > 0) await sleep(delay);
+    }
+  }
+}
 
 async function resolveRealPathOrSelf(targetPath, fileSystem) {
   try {
@@ -33,7 +61,12 @@ async function resolveRealPathOrSelf(targetPath, fileSystem) {
   }
 }
 
-export async function deleteVideoWithSidecars({ rootPath, videoPath, fileSystem = defaultFileSystem }) {
+export async function deleteVideoWithSidecars({
+  rootPath,
+  videoPath,
+  fileSystem = defaultFileSystem,
+  retryDelaysMs = DEFAULT_VIDEO_RM_RETRY_DELAYS_MS,
+}) {
   const directory = path.dirname(videoPath);
   const videoName = path.basename(videoPath);
 
@@ -43,7 +76,7 @@ export async function deleteVideoWithSidecars({ rootPath, videoPath, fileSystem 
   const sidecarNames = collectVideoSidecarFileNames(videoName, fileNames);
   const sidecarDirectoryNames = collectVideoSidecarDirectoryNames(videoName, directoryNames, fileNames);
 
-  await fileSystem.rm(videoPath, { force: false });
+  await removeVideoFileWithRetry(videoPath, fileSystem, retryDelaysMs);
 
   const deletedSidecars = [];
   const failedSidecars = [];
@@ -94,7 +127,7 @@ export async function deleteVideoWithSidecars({ rootPath, videoPath, fileSystem 
   }
 }
 
-export async function deleteConfiguredVideo(config, rootId, relativePath) {
+export async function deleteConfiguredVideo(config, rootId, relativePath, { beforeDeleteVideo } = {}) {
   const root = normalizeMediaRoots(config).find((item) => item.id === rootId);
   if (!root) throw new Error("Unknown media root.");
 
@@ -108,5 +141,6 @@ export async function deleteConfiguredVideo(config, rootId, relativePath) {
 
   // 先确认真实路径仍在媒体根内（媒体根里的 junction/软链可以指到根外），再删。
   const realVideoPath = await assertResolvedPathInsideRealRoot(config, rootId, videoPath);
+  await beforeDeleteVideo?.({ videoPath, realVideoPath });
   return deleteVideoWithSidecars({ rootPath: mediaRootServerPath(root), videoPath: realVideoPath });
 }

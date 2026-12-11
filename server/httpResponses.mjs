@@ -1,6 +1,31 @@
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
+import path from "node:path";
 import { mediaContentTypeForPath } from "./mediaCompatibility.mjs";
+
+const activeMediaStreamsByPath = new Map();
+
+function normalizeStreamPathKey(filePath) {
+  const resolved = path.resolve(String(filePath || ""));
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+/** 主动中断仍在读取目标文件的 HTTP 媒体流，避免 Windows 上删文件报 EBUSY。 */
+export function releaseMediaFileStreams(filePath) {
+  if (!filePath) return 0;
+  const key = normalizeStreamPathKey(filePath);
+  const closers = activeMediaStreamsByPath.get(key);
+  if (!closers || closers.size === 0) return 0;
+  const snapshot = [...closers];
+  for (const close of snapshot) {
+    try {
+      close();
+    } catch {
+      // 单个流收尾失败不阻断其余句柄释放。
+    }
+  }
+  return snapshot.length;
+}
 
 function formatServerTiming(timings) {
   return Object.entries(timings)
@@ -77,15 +102,42 @@ export function parseHttpRange(range, fileSize) {
  *    uncaughtException，`node:events` 直接 `throw er`，整个 dev server 当场退出。
  *    这里把它收成一条失败响应：还没发头就给明确状态码，已经发头就断开这条连接。
  */
-export function pipeMediaFileStream(stream, response) {
+export function pipeMediaFileStream(stream, response, filePath = "") {
   let closed = false;
+  const pathKey = filePath ? normalizeStreamPathKey(filePath) : "";
+  const unregister = () => {
+    if (!pathKey) return;
+    const set = activeMediaStreamsByPath.get(pathKey);
+    if (!set) return;
+    set.delete(forceRelease);
+    if (set.size === 0) activeMediaStreamsByPath.delete(pathKey);
+  };
   const destroyStream = () => {
     if (closed) return;
     closed = true;
+    unregister();
     stream.destroy();
   };
+  const forceRelease = () => {
+    destroyStream();
+    if (!response.destroyed) {
+      response.destroy();
+    }
+  };
+  if (pathKey) {
+    let set = activeMediaStreamsByPath.get(pathKey);
+    if (!set) {
+      set = new Set();
+      activeMediaStreamsByPath.set(pathKey, set);
+    }
+    set.add(forceRelease);
+  }
   response.once("close", destroyStream);
-  stream.once("end", () => response.off("close", destroyStream));
+  stream.once("close", unregister);
+  stream.once("end", () => {
+    unregister();
+    response.off("close", destroyStream);
+  });
   stream.once("error", (error) => {
     destroyStream();
     if (response.destroyed) return;
@@ -127,7 +179,7 @@ export async function sendMediaFile(request, response, filePath) {
     response.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${fileSize}`);
     response.setHeader("Content-Length", String(range.end - range.start + 1));
     if (request.method === "HEAD") response.end();
-    else pipeMediaFileStream(createReadStream(filePath, { start: range.start, end: range.end }), response);
+    else pipeMediaFileStream(createReadStream(filePath, { start: range.start, end: range.end }), response, filePath);
     return;
   }
 
@@ -136,5 +188,5 @@ export async function sendMediaFile(request, response, filePath) {
   response.setHeader("Accept-Ranges", "bytes");
   response.setHeader("Content-Length", String(fileSize));
   if (request.method === "HEAD") response.end();
-  else pipeMediaFileStream(createReadStream(filePath), response);
+  else pipeMediaFileStream(createReadStream(filePath), response, filePath);
 }

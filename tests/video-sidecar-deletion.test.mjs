@@ -237,3 +237,82 @@ test("deleteVideoWithSidecars keeps a shared extrafanart directory while another
     assert.equal(await pathExists(path.join(directory, "ABC-123-CD2.mp4")), true);
   });
 });
+
+test("deleteVideoWithSidecars retries transient EBUSY before deleting sidecars", async () => {
+  const { EventEmitter } = await import("node:events");
+  const { pipeMediaFileStream, releaseMediaFileStreams } = await import("../server/httpResponses.mjs");
+  await withLibrary(async ({ library }) => {
+    const directory = path.join(library, "ABF-266");
+    const videoPath = path.join(directory, "ABF-266-CD3-C-UC.mp4");
+    await mkdir(directory, { recursive: true });
+    await writeFile(videoPath, "video");
+    await writeFile(path.join(directory, "ABF-266-CD3-C-UC.nfo"), "nfo");
+
+    // 验证 releaseMediaFileStreams 只销毁目标路径上的活跃流，不影响无关文件。
+    const targetStream = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      pipe() {},
+      destroy() {
+        this.destroyed = true;
+        this.emit("close");
+      },
+    });
+    const targetRes = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      destroy() {
+        this.destroyed = true;
+      },
+    });
+    const otherStream = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      pipe() {},
+      destroy() {
+        this.destroyed = true;
+        this.emit("close");
+      },
+    });
+    const otherRes = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      destroy() {
+        this.destroyed = true;
+      },
+    });
+    pipeMediaFileStream(targetStream, targetRes, videoPath);
+    pipeMediaFileStream(otherStream, otherRes, path.join(directory, "other.mp4"));
+
+    const released = releaseMediaFileStreams(videoPath);
+    assert.equal(released, 1);
+    assert.equal(targetStream.destroyed, true);
+    assert.equal(targetRes.destroyed, true);
+    assert.equal(otherStream.destroyed, false);
+    releaseMediaFileStreams(path.join(directory, "other.mp4"));
+
+    // 模拟 Windows 句柄释放延迟：前两次 rm 报 EBUSY，第三次成功。
+    let attempts = 0;
+    const { readdir, realpath, rm, rmdir } = await import("node:fs/promises");
+    const result = await deleteVideoWithSidecars({
+      rootPath: library,
+      videoPath,
+      retryDelaysMs: [0, 0, 0],
+      fileSystem: {
+        readdir,
+        realpath,
+        rmdir,
+        rm: async (target, options) => {
+          if (target === videoPath && attempts < 2) {
+            attempts += 1;
+            const err = new Error(`EBUSY: resource busy or locked, unlink '${target}'`);
+            err.code = "EBUSY";
+            throw err;
+          }
+          return rm(target, options);
+        },
+      },
+    });
+
+    assert.equal(attempts, 2);
+    assert.equal(result.deleted, true);
+    assert.equal(result.directoryRemoved, true);
+    assert.equal(await pathExists(directory), false);
+  });
+});
