@@ -34,6 +34,8 @@ import {
   isUnknownActorName,
   maxNfoDirectors,
   maxNfoGenres,
+  maxNfoPlotLength,
+  maxNfoSeriesLength,
   maxNfoTagLength,
   maxNfoTags,
   normalizeActorKey,
@@ -85,7 +87,9 @@ const LEGACY_THUMBNAIL_STORE_NAME = "thumbnails";
 //    旧缓存没有这两个字段，不 bump 会让筛选面板与详情抽屉永远是空的。
 // 10：扫描新增 `video.fanarts`（同目录 `extrafanart/` 剧照，存根相对路径）；
 //     旧缓存没有这个字段，不 bump 会让详情抽屉一直显示"没有剧照"。
-export const mediaRootScanCacheVersion = 10;
+// 11：NFO 解析新增 `<set>/<series>`、`<label>`、`<plot>/<outline>`、`<votes>`；
+//     旧缓存没有这些字段，不 bump 会让详情抽屉与系列/子品牌筛选一直读不到。
+export const mediaRootScanCacheVersion = 11;
 
 export function createProgress(currentTime: number, duration: number, completed = false): PlaybackProgress | null {
   if (!Number.isFinite(currentTime) || !Number.isFinite(duration)) return null;
@@ -715,8 +719,20 @@ export function parseVideoNfoMetadata(source: unknown): VideoItem["nfoMetadata"]
     if (criticRating === undefined) return null;
   }
 
-  // 厂牌是单值，空串按缺失处理（老缓存里没有这个字段时会走到 undefined 分支）。
+  // 厂牌、子品牌、系列、简介、票数：老缓存里没有这些字段时会走到 undefined 分支。
   const studio = typeof metadata.studio === "string" && metadata.studio.trim() ? metadata.studio : undefined;
+  const label = typeof metadata.label === "string" && metadata.label.trim() && metadata.label.length <= maxNfoTagLength
+    ? metadata.label
+    : undefined;
+  const series = typeof metadata.series === "string" && metadata.series.trim() && metadata.series.length <= maxNfoSeriesLength
+    ? metadata.series
+    : undefined;
+  const plot = typeof metadata.plot === "string" && metadata.plot.trim()
+    ? (metadata.plot.length > maxNfoPlotLength ? `${metadata.plot.slice(0, maxNfoPlotLength - 1).trimEnd()}…` : metadata.plot)
+    : undefined;
+  const votes = typeof metadata.votes === "number" && Number.isSafeInteger(metadata.votes) && metadata.votes > 0
+    ? metadata.votes
+    : undefined;
   const directors = metadata.directors === undefined
     ? undefined
     : parseCachedNfoLabels(metadata.directors, maxNfoDirectors) ?? null;
@@ -730,7 +746,11 @@ export function parseVideoNfoMetadata(source: unknown): VideoItem["nfoMetadata"]
     ...(releaseDate ? { releaseDate } : {}),
     ...(rating !== undefined ? { rating } : {}),
     ...(criticRating !== undefined ? { criticRating } : {}),
+    ...(votes !== undefined ? { votes } : {}),
     ...(studio !== undefined ? { studio } : {}),
+    ...(label !== undefined ? { label } : {}),
+    ...(series !== undefined ? { series } : {}),
+    ...(plot !== undefined ? { plot } : {}),
     ...(directors !== undefined ? { directors } : {}),
   };
 }

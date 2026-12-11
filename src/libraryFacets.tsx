@@ -1,4 +1,5 @@
 import {
+  Building2,
   CalendarDays,
   Clapperboard,
   Eye,
@@ -36,6 +37,7 @@ export type LibraryFacetId =
   | "year"
   | "scrape"
   | "studio"
+  | "label"
   | "directors";
 
 export type LibraryFacetKind = "single" | "multi" | "toggle";
@@ -56,13 +58,14 @@ export const libraryFacetDefs: readonly LibraryFacetDef[] = [
   { id: "mediaRoot", label: "媒体库", kind: "single", group: "content", icon: LibraryBig },
   { id: "tags", label: "标签", kind: "multi", group: "content", icon: Tags, hint: "多选，结果需同时包含所选标签" },
   { id: "actor", label: "演员", kind: "single", group: "content", icon: UserRound },
-  { id: "series", label: "系列", kind: "single", group: "content", icon: Layers, hint: "按目录名或剧集名前缀推断" },
+  { id: "series", label: "系列", kind: "single", group: "content", icon: Layers, hint: "优先来自 NFO 企划系列，未刮削时按目录名或剧集名前缀推断" },
   { id: "watch", label: "观看", kind: "single", group: "watch", icon: Eye },
   { id: "favorites", label: "收藏", kind: "toggle", group: "watch", icon: Heart },
   { id: "rating", label: "评分", kind: "single", group: "watch", icon: Star },
   { id: "year", label: "年份", kind: "single", group: "attribute", icon: CalendarDays, hint: "来自 NFO 的发行日期，未刮削的影片没有年份" },
   { id: "scrape", label: "刮削", kind: "single", group: "attribute", icon: FileText },
-  { id: "studio", label: "厂牌", kind: "single", group: null, icon: Clapperboard, hint: "厂牌与导演按既有约定留在详情抽屉，这里只做筛选入口" },
+  { id: "studio", label: "厂牌", kind: "single", group: null, icon: Clapperboard, hint: "厂牌、子品牌与导演留在详情抽屉，这里只做筛选入口" },
+  { id: "label", label: "子品牌", kind: "single", group: null, icon: Building2, hint: "来自 NFO 的 <label> 发行子品牌" },
   { id: "directors", label: "导演", kind: "multi", group: null, icon: Users, hint: "多选，命中任一位导演即可" },
 ];
 
@@ -282,6 +285,18 @@ export function useLibraryFacets(
             select: (option) => controller.setStudio(option?.key ? option : null),
             toggle: () => undefined,
             clear: () => controller.setStudio(null),
+          };
+        case "label":
+          return {
+            def,
+            options: controller.labelOptions,
+            selectedKeys: new Set(filters.label ? [filters.label.key] : []),
+            isSet: Boolean(filters.label),
+            valueText: filters.label?.label ?? "",
+            optionTotal: controller.labelOptions.length,
+            select: (option) => controller.setLabel(option?.key ? option : null),
+            toggle: () => undefined,
+            clear: () => controller.setLabel(null),
           };
         case "directors":
         default:

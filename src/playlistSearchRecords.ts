@@ -6,6 +6,7 @@ export type PlaylistSearchRecordInput<Video> = {
   score?: number;
   series?: string;
   studio?: string;
+  label?: string;
   directorNames?: string[];
   tags?: string[];
   actorNames?: string[];
@@ -33,6 +34,7 @@ function buildRecordSignature(record: PlaylistSearchRecord) {
     record.score ?? "",
     record.series ?? "",
     record.studio ?? "",
+    record.label ?? "",
     (record.directors ?? []).join(","),
     record.library ?? "",
     (record.tags ?? []).join(","),
@@ -53,8 +55,9 @@ function createPlaylistSearchRecord<Video extends IdentifiedVideo>(
     path: input.video.relativePath,
     score: input.score,
     series: input.series,
-    // 厂牌/导演没刮到的影片不写空字段，记录形状与旧版本保持一致（签名里用 ?? "" 兜底）。
+    // 厂牌/子品牌/导演没刮到的影片不写空字段，记录形状与旧版本保持一致（签名里用 ?? "" 兜底）。
     ...(input.studio ? { studio: input.studio } : {}),
+    ...(input.label ? { label: input.label } : {}),
     ...(input.directorNames?.length ? { directors: input.directorNames } : {}),
     // 演员已经作为独立字段参与搜索，标签里再去掉同名项，避免结果里出现重复的命中理由。
     tags: (input.tags ?? []).filter((tag) => !actorKeys.has(normalizeTagKey(tag))),
@@ -89,6 +92,7 @@ export function createPlaylistSearchRecordInputs<Video extends IdentifiedVideo>(
   scoreByVideoId?: Record<string, number | undefined>;
   seriesByVideoId?: ReadonlyMap<string, string>;
   studioByVideoId?: Record<string, string | undefined>;
+  labelByVideoId?: Record<string, string | undefined>;
   directorNamesByVideoId?: Record<string, string[] | undefined>;
   actorMetadataByVideoId?: Record<string, { names: string[]; aliases: string[] } | undefined>;
   commentByVideoId?: Record<string, string | undefined>;
@@ -102,6 +106,7 @@ export function createPlaylistSearchRecordInputs<Video extends IdentifiedVideo>(
       score: input.scoreByVideoId?.[video.id],
       series: input.seriesByVideoId?.get(video.id),
       studio: input.studioByVideoId?.[video.id],
+      label: input.labelByVideoId?.[video.id],
       directorNames: input.directorNamesByVideoId?.[video.id],
       tags: input.tagsByVideoId?.[video.id],
       actorNames: actorMetadata?.names ?? [],

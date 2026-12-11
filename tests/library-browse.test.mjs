@@ -330,3 +330,57 @@ test("清除筛选计数把系列与年份也算进去", () => {
     2,
   );
 });
+
+// 子品牌来自 NFO 的 `<label>`：与厂牌共用归一化口径，但独立成一个筛选项（厂牌/子品牌常同名）。
+const labelContext = {
+  ...productionContext,
+  labelByVideoId: { a: "MOODYZ", b: "PRESTIGE PREMIUM", c: "PRESTIGE  Premium" },
+};
+
+test("子品牌筛选项按归一化 key 合并写法，并与厂牌分开统计", () => {
+  const options = browse.createLibraryLabelOptions(videos, labelContext.labelByVideoId);
+  assert.deepEqual(options.map((item) => [item.label, item.count]), [["PRESTIGE PREMIUM", 2], ["MOODYZ", 1]]);
+  // 厂牌那条不受影响：同一部片的 label 可以与 studio 同名，也可以不同名。
+  assert.deepEqual(
+    browse.createLibraryStudioOptions(videos, labelContext.studioByVideoId).map((item) => [item.label, item.count]),
+    [["PRESTIGE,プレステージ", 2], ["MOODYZ", 1]],
+  );
+});
+
+test("子品牌单选：按归一化 key 命中，没有 label 的影片不被空条件误命中", () => {
+  const premium = browse.createLibraryLabelOptions(videos, labelContext.labelByVideoId)
+    .find((item) => item.label.startsWith("PRESTIGE"));
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, label: premium }, labelContext).map((video) => video.id),
+    ["b", "c"],
+  );
+  assert.deepEqual(
+    browse.filterLibraryVideos(videos, { ...baseFilters, label: premium }, { ...labelContext, labelByVideoId: {} })
+      .map((video) => video.id),
+    [],
+  );
+  // 子品牌与厂牌是两个维度：同选时按 AND 收窄。
+  const moodyzStudio = browse.createLibraryStudioOptions(videos, labelContext.studioByVideoId)
+    .find((item) => item.label === "MOODYZ");
+  assert.deepEqual(
+    browse.filterLibraryVideos(
+      videos,
+      { ...baseFilters, studio: moodyzStudio, label: premium },
+      labelContext,
+    ).map((video) => video.id),
+    [],
+  );
+});
+
+test("清除筛选计数把子品牌也算一个维度", () => {
+  assert.equal(
+    browse.getActiveLibraryFilterCount({ ...baseFilters, label: { key: "moodyz", label: "MOODYZ" } }),
+    1,
+  );
+  assert.equal(
+    browse.getLibraryFilterSignature({ ...baseFilters, label: { key: "moodyz", label: "MOODYZ" } })
+      !== browse.getLibraryFilterSignature(baseFilters),
+    true,
+  );
+});
+

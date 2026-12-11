@@ -5,6 +5,8 @@ export const maxNfoTags = 100;
 export const maxNfoGenres = 100;
 export const maxNfoTagLength = 120;
 export const maxNfoDirectors = 3;
+export const maxNfoSeriesLength = 160;
+export const maxNfoPlotLength = 4000;
 
 const namedEntities = {
   amp: "&",
@@ -215,6 +217,14 @@ export function parseVideoNfoBytes(input, fileName = "") {
     ?? readElementTexts(metadataBody, "maker", 1)[0];
   // 导演：`<director>` 可能是 0–N 个，取前几位即可（实测 929 个 NFO 里最多 3 位）。
   const directors = readElementTexts(metadataBody, "director", maxNfoDirectors);
+  // 系列：Kodi/Emby/Amane 标准写法是 `<set><name>系列名</name></set>`，也兼容纯文本 `<set>` 与 `<series>`。
+  const series = parseNfoSeriesValue(metadataBody);
+  // 子品牌/发行商：`<label>`（独立于 `<studio>`/`<maker>`，详情抽屉与筛选可按需去重展示）。
+  const label = readElementTexts(metadataBody, "label", 1)[0];
+  // 剧情简介：`<plot>` 优先，缺失时回落 `<outline>`；超长截断到上限，避免整篇日志塞爆缓存。
+  const plot = parseNfoPlotValue(metadataBody);
+  // 评分人数：`<votes>` 正整数（允许千分位逗号如 `1,234`），0 或非正数按缺失处理。
+  const votes = parseNfoVotesValue(readElementText(metadataBody, "votes"));
   const dateFields = [
     ["releasedate", "releasedate"],
     ["release", "release"],
@@ -238,10 +248,57 @@ export function parseVideoNfoBytes(input, fileName = "") {
       ...(releaseDate ? { releaseDate } : {}),
       ...(rating !== undefined ? { rating } : {}),
       ...(criticRating !== undefined ? { criticRating } : {}),
+      ...(votes !== undefined ? { votes } : {}),
       ...(studio ? { studio } : {}),
+      ...(label ? { label } : {}),
+      ...(series ? { series } : {}),
+      ...(plot ? { plot } : {}),
       ...(directors.length ? { directors } : {}),
     },
   };
+}
+
+function parseNfoSeriesValue(metadataBody) {
+  const setBlockMatch = metadataBody.match(/<set(?:\s[^>]*)?>([\s\S]*?)<\/set\s*>/iu);
+  if (setBlockMatch) {
+    const innerName = readElementText(setBlockMatch[1], "name");
+    const rawSet = innerName
+      || decodeXmlEntities(setBlockMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/giu, "$1").replace(/<[^>]+>/gu, ""))
+        .normalize("NFKC")
+        .replace(/\s+/gu, " ")
+        .trim();
+    if (rawSet && rawSet.length <= maxNfoSeriesLength) return rawSet;
+  }
+  const seriesText = readElementText(metadataBody, "series");
+  if (seriesText && seriesText.length <= maxNfoSeriesLength) return seriesText;
+  return undefined;
+}
+
+function parseNfoPlotValue(metadataBody) {
+  // 简介是给人读的多段文本：保留换行，只把行内空白压成一个空格（`readElementText` 会把换行压平）。
+  const raw = readRawElementText(metadataBody, "plot") || readRawElementText(metadataBody, "outline");
+  if (!raw) return undefined;
+  return raw.length > maxNfoPlotLength ? `${raw.slice(0, maxNfoPlotLength - 1).trimEnd()}…` : raw;
+}
+
+/** 保留换行地读一个元素：用于简介这类多段文本，标签一律替换成空格避免把两段话黏在一起。 */
+function readRawElementText(block, elementName) {
+  const match = block.match(new RegExp(`<${elementName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${elementName}\\s*>`, "iu"));
+  if (!match) return "";
+  return decodeXmlEntities(match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/giu, "$1").replace(/<[^>]+>/gu, " "))
+    .normalize("NFKC")
+    .replace(/\r\n?/gu, "\n")
+    .replace(/[^\S\n]+/gu, " ")
+    .replace(/ ?\n ?/gu, "\n")
+    .replace(/\n{3,}/gu, "\n\n")
+    .trim();
+}
+
+function parseNfoVotesValue(value) {
+  const raw = String(value ?? "").trim().replace(/,/gu, "");
+  if (!/^\d+$/u.test(raw)) return undefined;
+  const numeric = Number.parseInt(raw, 10);
+  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : undefined;
 }
 
 /** NFO 评分的原值：接受 `4.42` / `44` 这类写法，非数字和负数按缺失处理。 */

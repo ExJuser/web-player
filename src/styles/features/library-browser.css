@@ -1643,6 +1643,40 @@
   word-break: break-all;
 }
 
+/* 系列名是"点进片库看该系列全部作品"的入口：外观跟 dd 文本一致，只补悬停与焦点提示。 */
+.library-detail-fact-link {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-variant-numeric: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.library-detail-fact-link:hover,
+.library-detail-fact-link:focus-visible {
+  color: var(--color-action-primary);
+  text-decoration: underline;
+}
+
+/* NFO 的 `<plot>` 常见多段换行：保留分行，长词强制折行，不撑破抽屉。 */
+.library-detail-plot {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .library-detail-section {
   display: flex;
   flex-direction: column;

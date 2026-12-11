@@ -60,6 +60,26 @@ test("round trips the library director filter through the url", () => {
   assert.deepEqual(routes.parseAppRoute("#/library?director="), { kind: "library" });
 });
 
+test("round trips the library series filter through the url", () => {
+  assert.equal(
+    routes.serializeAppRoute({ kind: "library", seriesKey: "系列a" }),
+    "#/library?series=%E7%B3%BB%E5%88%97a",
+  );
+  assert.deepEqual(routes.parseAppRoute("#/library?series=seriesa"), { kind: "library", seriesKey: "seriesa" });
+  assert.deepEqual(
+    routes.parseAppRoute(routes.serializeAppRoute({ kind: "library", seriesKey: "系列a" })),
+    { kind: "library", seriesKey: "系列a" },
+  );
+  // 空值不写参数，避免生成 `?series=` 这种假地址。
+  assert.equal(routes.serializeAppRoute({ kind: "library", seriesKey: "  " }), "#/library");
+  assert.deepEqual(routes.parseAppRoute("#/library?series="), { kind: "library" });
+  // 导演与系列可以同时出现，顺序固定：director 在前、series 在后。
+  assert.equal(
+    routes.serializeAppRoute({ kind: "library", directorKey: "肉尊", seriesKey: "系列a" }),
+    "#/library?director=%E8%82%89%E5%B0%8A&series=%E7%B3%BB%E5%88%97a",
+  );
+});
+
 test("falls back safely for unknown routes and missing required ids", () => {
   assert.deepEqual(routes.parseAppRoute(""), { kind: "home" });
   assert.deepEqual(routes.parseAppRoute("#/unknown"), { kind: "home" });

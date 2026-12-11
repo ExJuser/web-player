@@ -64,7 +64,9 @@ const ignoredVideoBasenames = new Set(IGNORED_VIDEO_BASENAMES);
 //     旧缓存没有这两个字段，不 bump 会让片库的厂牌/导演筛选与详情抽屉一直是空的。
 // 14：扫描开始读目录里的 `extrafanart/` 子目录，把剧照挂到 `video.fanarts`；
 //     旧缓存没有这个字段，不 bump 会让详情抽屉一直显示"没有剧照"。
-const mediaScanDirectoryCacheVersion = 14;
+// 15：NFO 解析新增 `<set>/<series>`（企划系列）、`<label>`（子品牌）、`<plot>/<outline>`（简介）、`<votes>`（评分人数）；
+//     旧缓存没有这些字段，不 bump 会让详情抽屉与系列/子品牌筛选一直是空的。
+const mediaScanDirectoryCacheVersion = 15;
 
 // 看图根从 config.photoAlbums.roots 读取（与影片 media.roots 独立），
 // 不再在源码中硬编码本机绝对路径。

@@ -1,8 +1,8 @@
-import { CalendarDays, CheckCircle2, Film, FolderOpen, Heart, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Star, Tags, Trash2, UserRound, X } from "lucide-react";
+import { CalendarDays, CheckCircle2, FileText, Film, FolderOpen, Heart, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Star, Tags, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { normalizeActorKey } from "./actorNfoCore.mjs";
-import { getLibraryScrapeState, getLibraryWatchState } from "./libraryBrowse";
+import { getLibraryScrapeState, getLibraryWatchState, normalizeSeriesKey } from "./libraryBrowse";
 import { LibraryFanartGallery } from "./LibraryFanartGallery";
 import { baseNameWithoutExtension } from "./mediaPathUtils";
 import { TagChips } from "./MetadataChips";
@@ -13,7 +13,7 @@ import { formatNfoReleaseDate } from "./playerUiState";
 import type { HomeVideoCard, VideoItem } from "./playerTypes";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 import { extractFilenameAvid } from "./videoAvidCore.mjs";
-import { formatDirectorNames } from "./videoStudioDirector";
+import { formatDirectorNames, normalizeLabelKey, normalizeStudioKey } from "./videoStudioDirector";
 
 type LibraryDetailDrawerProps = {
   card: HomeVideoCard | null;
@@ -36,6 +36,7 @@ type LibraryDetailDrawerProps = {
   onMarkCompleted: (video: VideoItem, completed: boolean) => void;
   onResetProgress: (video: VideoItem) => void;
   onOpenActor: (actorId: string) => void;
+  onOpenSeries?: (series: { key: string; label: string }) => void;
 };
 
 function uniqueLabels(values: string[]) {
@@ -69,6 +70,7 @@ function LibraryDetailContent({
   onMarkCompleted,
   onResetProgress,
   onOpenActor,
+  onOpenSeries,
 }: Omit<LibraryDetailDrawerProps, "card"> & { card: HomeVideoCard }) {
   const { video } = card;
   const thumbnail = useVideoThumbnail(video);
@@ -86,9 +88,19 @@ function LibraryDetailContent({
   const scrapeState = getLibraryScrapeState(video);
   const watchState = getLibraryWatchState(card.progress);
   const releaseDate = formatNfoReleaseDate(video.nfoMetadata?.releaseDate);
-  // 厂牌与导演来自 NFO 刮削（`<studio>` / `<maker>`、`<director>`），没刮到就不渲染该行。
+  // 厂牌、子品牌、企划系列、简介与票数均来自 NFO 刮削，没刮到就不渲染该行。
   const studio = video.nfoMetadata?.studio?.trim() ?? "";
+  const rawLabel = video.nfoMetadata?.label?.trim() ?? "";
+  const label = rawLabel && normalizeLabelKey(rawLabel) !== normalizeStudioKey(studio) ? rawLabel : "";
+  const nfoSeries = video.nfoMetadata?.series?.trim() ?? "";
+  const nfoPlot = video.nfoMetadata?.plot?.trim() ?? "";
+  const nfoVotes = video.nfoMetadata?.votes;
   const directorNames = formatDirectorNames(video.nfoMetadata?.directors);
+  const ratingDisplay = card.rating !== undefined
+    ? `${card.rating.toFixed(1)} / 10${nfoVotes ? `（${nfoVotes.toLocaleString("zh-CN")} 人）` : ""}`
+    : nfoVotes
+      ? `${nfoVotes.toLocaleString("zh-CN")} 人评分`
+      : "";
   const duration = video.duration || card.progress?.duration || 0;
   const mediaRootLabel = card.mediaRootLabel || "";
   const nfoTags = uniqueLabels([
@@ -166,8 +178,26 @@ function LibraryDetailContent({
 
             <dl className="library-detail-facts">
               {avid ? <div><dt>番号</dt><dd>{avid}</dd></div> : null}
+              {nfoSeries ? (
+                <div>
+                  <dt>系列</dt>
+                  <dd>
+                    {onOpenSeries ? (
+                      <button
+                        className="library-detail-fact-link"
+                        type="button"
+                        onClick={() => onOpenSeries({ key: normalizeSeriesKey(nfoSeries), label: nfoSeries })}
+                      >
+                        {nfoSeries}
+                      </button>
+                    ) : nfoSeries}
+                  </dd>
+                </div>
+              ) : null}
               {studio ? <div><dt>厂牌</dt><dd>{studio}</dd></div> : null}
+              {label ? <div><dt>子品牌</dt><dd>{label}</dd></div> : null}
               {directorNames ? <div><dt>导演</dt><dd>{directorNames}</dd></div> : null}
+              {ratingDisplay ? <div><dt>评分</dt><dd>{ratingDisplay}</dd></div> : null}
               <div><dt>时长</dt><dd>{duration ? formatTime(duration) : "未知"}</dd></div>
               <div><dt>分辨率</dt><dd>{formatResolution(video.width, video.height)}</dd></div>
               <div><dt>大小</dt><dd>{formatFileSize(video.size)}</dd></div>
@@ -214,6 +244,13 @@ function LibraryDetailContent({
             </div>
           ) : null}
         </section>
+
+        {nfoPlot ? (
+          <section className="library-detail-section" aria-labelledby="library-detail-plot-title">
+            <h3 id="library-detail-plot-title"><FileText size={15} aria-hidden="true" />简介</h3>
+            <p className="library-detail-plot">{nfoPlot}</p>
+          </section>
+        ) : null}
 
         {card.ratingComment?.trim() ? (
           <section className="library-detail-section" aria-labelledby="library-detail-comment-title">

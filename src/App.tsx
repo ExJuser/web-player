@@ -273,9 +273,10 @@ import {
   mergeVideoRuntimeState,
   sortMediaCollection,
 } from "./playerMediaUtils";
+import { normalizeSeriesKey } from "./libraryBrowse";
 import { preserveUnreadableRootItems } from "./mediaLibraryMerge";
 import { buildVideoScoreStore } from "./videoScore";
-import { buildVideoDirectorStore, buildVideoStudioStore, resolveDirectorName } from "./videoStudioDirector";
+import { buildVideoDirectorStore, buildVideoLabelStore, buildVideoStudioStore, resolveDirectorName } from "./videoStudioDirector";
 import {
   collectPhotoAlbumsFromDirectory,
   createCachedPhotoAlbumLibraryScan,
@@ -944,8 +945,9 @@ export default function App() {
   const [favoriteVideoIds, setFavoriteVideoIds] = useState<Set<string>>(() => new Set());
   /** 影片评分不落库、不可编辑：只来自 NFO 刮削数据（Amane 写入的 javdb 分），随影片列表派生。 */
   const videoScores = useMemo(() => buildVideoScoreStore(videos), [videos]);
-  /** 厂牌与导演同样只读派生自 NFO（`<studio>`/`<maker>`、`<director>`），不落库、不可编辑。 */
+  /** 厂牌、子品牌与导演同样只读派生自 NFO（`<studio>`/`<maker>`、`<label>`、`<director>`），不落库、不可编辑。 */
   const videoStudios = useMemo(() => buildVideoStudioStore(videos), [videos]);
+  const videoLabels = useMemo(() => buildVideoLabelStore(videos), [videos]);
   const videoDirectors = useMemo(() => buildVideoDirectorStore(videos), [videos]);
   const [videoComments, setVideoComments] = useState<VideoCommentStore>({});
   const [videoTags, setVideoTags] = useState<VideoTagStore>({});
@@ -2338,6 +2340,7 @@ export default function App() {
           scoreByVideoId: videoScores,
           seriesByVideoId,
           studioByVideoId: videoStudios,
+          labelByVideoId: videoLabels,
           directorNamesByVideoId: videoDirectors,
           actorMetadataByVideoId: videoActorSearchMetadata,
           commentByVideoId: videoComments,
@@ -2350,7 +2353,7 @@ export default function App() {
       return cache.records;
     },
     // 同上：ref 回写是这个"记录集身份稳定"缓存的组成部分，故意留在 memo 体内。
-    [effectiveVideoTags, isLibraryViewVisible, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoScores, videoStudios, videoDirectors],
+    [effectiveVideoTags, isLibraryViewVisible, isVideoSearchActive, mediaRootLabelsById, libraryVideos, seriesTitleByVideoId, videoActorSearchMetadata, videoComments, videoHighlights, videoScores, videoStudios, videoLabels, videoDirectors],
   );
   const deferredVideoSearchQuery = useDeferredValue(videoSearchQuery);
   const effectiveVideoSearchQuery = isVideoSearchActive ? deferredVideoSearchQuery : "";
@@ -2582,12 +2585,26 @@ export default function App() {
     () => (libraryDirectorKey ? [{ key: libraryDirectorKey, label: libraryDirectorLabel }] : undefined),
     [libraryDirectorKey, libraryDirectorLabel],
   );
+  const librarySeriesKey = appRoute.kind === "library" ? appRoute.seriesKey?.trim() ?? "" : "";
+  const librarySeriesLabel = useMemo(() => {
+    if (!librarySeriesKey) return "";
+    // 反查展示名必须与片库筛选项共用 `normalizeSeriesKey`，否则全角/多空白的系列名会显示成 key。
+    for (const title of seriesTitleByVideoId.values()) {
+      if (normalizeSeriesKey(title) === librarySeriesKey) return title;
+    }
+    return librarySeriesKey;
+  }, [librarySeriesKey, seriesTitleByVideoId]);
+  const libraryInitialSeries = useMemo(
+    () => (librarySeriesKey ? { key: librarySeriesKey, label: librarySeriesLabel } : null),
+    [librarySeriesKey, librarySeriesLabel],
+  );
   const libraryBrowse = useLibraryBrowseController({
     isActive: isLibraryViewVisible,
     videos: libraryVideos,
     tagsByVideoId: effectiveVideoTags,
     actorNamesByVideoId: videoActorTags,
     studioByVideoId: videoStudios,
+    labelByVideoId: videoLabels,
     directorsByVideoId: videoDirectors,
     progressStore,
     favoriteVideoIds,
@@ -2598,23 +2615,49 @@ export default function App() {
     getSeriesTitle: getSeriesTitleForLibrary,
     searchRecords: playlistSearchRecords,
     initialDirectors: libraryInitialDirectors,
+    initialSeries: libraryInitialSeries,
   });
-  // URL 里的 `?director=` 只在"刚进入片库"这一刻有意义：用户一旦把它从筛选里摘掉，
+  // URL 里的 `?director=` / `?series=` 只在"刚进入片库"这一刻有意义：用户一旦把它从筛选里摘掉，
   // 就 replace 掉参数，否则刷新会跳回一个已经被放弃的筛选。
   // 首次渲染时 seed effect 还没套上筛选，不能无条件清参数，所以用 ref 记住"这个 key 已经套用过"。
   const appliedLibraryDirectorRef = useRef("");
+  const appliedLibrarySeriesRef = useRef("");
   useEffect(() => {
     if (!libraryDirectorKey) {
       appliedLibraryDirectorRef.current = "";
-      return;
-    }
-    if (libraryBrowse.filters.directors.some((director) => director.key === libraryDirectorKey)) {
+    } else if (libraryBrowse.filters.directors.some((director) => director.key === libraryDirectorKey)) {
       appliedLibraryDirectorRef.current = libraryDirectorKey;
-      return;
     }
-    if (appliedLibraryDirectorRef.current !== libraryDirectorKey) return;
-    navigateAppRoute({ kind: "library" }, { replace: true });
-  }, [libraryBrowse.filters.directors, libraryDirectorKey, navigateAppRoute]);
+
+    if (!librarySeriesKey) {
+      appliedLibrarySeriesRef.current = "";
+    } else if (libraryBrowse.filters.series?.key === librarySeriesKey) {
+      appliedLibrarySeriesRef.current = librarySeriesKey;
+    }
+
+    const directorDropped = Boolean(
+      libraryDirectorKey &&
+      appliedLibraryDirectorRef.current === libraryDirectorKey &&
+      !libraryBrowse.filters.directors.some((director) => director.key === libraryDirectorKey),
+    );
+    const seriesDropped = Boolean(
+      librarySeriesKey &&
+      appliedLibrarySeriesRef.current === librarySeriesKey &&
+      libraryBrowse.filters.series?.key !== librarySeriesKey,
+    );
+    if (!directorDropped && !seriesDropped) return;
+
+    const nextDirectorKey = directorDropped ? undefined : (libraryDirectorKey || undefined);
+    const nextSeriesKey = seriesDropped ? undefined : (librarySeriesKey || undefined);
+    navigateAppRoute(
+      {
+        kind: "library",
+        ...(nextDirectorKey ? { directorKey: nextDirectorKey } : {}),
+        ...(nextSeriesKey ? { seriesKey: nextSeriesKey } : {}),
+      },
+      { replace: true },
+    );
+  }, [libraryBrowse.filters.directors, libraryBrowse.filters.series, libraryDirectorKey, librarySeriesKey, navigateAppRoute]);
   const libraryUnreadableRoots = useMemo(
     () => unreadableRootLabels(libraryMediaRootStatuses),
     [libraryMediaRootStatuses],
@@ -9155,6 +9198,11 @@ export default function App() {
       onEditTags={openTagEditorFor}
       onMarkCompleted={setVideoCompleted}
       onOpenActor={openActorFromLibrary}
+      onOpenSeries={(series) => {
+        libraryBrowse.closeDetail();
+        libraryBrowse.setSeries(series);
+        navigateAppRoute({ kind: "library", seriesKey: series.key });
+      }}
       onEditComment={openVideoCommentDialog}
       onPlay={openLibraryVideo}
       onRename={requestRenameVideo}

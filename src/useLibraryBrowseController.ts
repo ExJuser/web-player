@@ -4,6 +4,7 @@ import {
   createDefaultLibraryFilters,
   createLibraryActorOptions,
   createLibraryDirectorOptions,
+  createLibraryLabelOptions,
   createLibrarySeriesOptions,
   createLibraryStudioOptions,
   createLibraryTagOptions,
@@ -17,6 +18,7 @@ import {
   type LibraryDirectorFilter,
   type LibraryFacetOption,
   type LibraryFilterState,
+  type LibraryLabelFilter,
   type LibraryRatingFilter,
   type LibraryScrapeFilter,
   type LibraryStudioFilter,
@@ -45,6 +47,8 @@ type UseLibraryBrowseControllerOptions = {
   tagsByVideoId: Readonly<Record<string, string[] | undefined>>;
   actorNamesByVideoId: Readonly<Record<string, string[] | undefined>>;
   studioByVideoId: Readonly<Record<string, string | undefined>>;
+  /** 子品牌（NFO `<label>`）：与厂牌同口径归一化，单独一个筛选项。 */
+  labelByVideoId: Readonly<Record<string, string | undefined>>;
   directorsByVideoId: Readonly<Record<string, string[] | undefined>>;
   progressStore: ProgressStore;
   favoriteVideoIds: ReadonlySet<string>;
@@ -61,6 +65,11 @@ type UseLibraryBrowseControllerOptions = {
    * 变化时写入 `filters.directors` 并回到第一批；传空表示不干预当前筛选。
    */
   initialDirectors?: LibraryDirectorFilter[];
+  /**
+   * 从别处带进来的系列筛选（作品详情抽屉里点系列，或带 `?series=` 进片库）：
+   * 变化时写入 `filters.series` 并回到第一批；传 null 表示不干预当前筛选。
+   */
+  initialSeries?: LibraryFacetOption | null;
 };
 
 /**
@@ -75,6 +84,7 @@ export function useLibraryBrowseController({
   tagsByVideoId,
   actorNamesByVideoId,
   studioByVideoId,
+  labelByVideoId,
   directorsByVideoId,
   progressStore,
   favoriteVideoIds,
@@ -85,6 +95,7 @@ export function useLibraryBrowseController({
   getSeriesTitle,
   searchRecords,
   initialDirectors,
+  initialSeries,
 }: UseLibraryBrowseControllerOptions) {
   const [filters, setFilters] = useState<LibraryFilterState>(createDefaultLibraryFilters);
   const [sortMode, setSortMode] = useState<PlaylistSortMode>(defaultLibrarySortMode);
@@ -104,6 +115,13 @@ export function useLibraryBrowseController({
     resetVisibleCount();
   }, [initialDirectors, resetVisibleCount]);
 
+  // 外部带来的系列筛选（详情抽屉点系列 / `?series=` 进片库）：同上，只覆盖不主动清空。
+  useEffect(() => {
+    if (!initialSeries?.key) return;
+    setFilters((current) => ({ ...current, series: initialSeries }));
+    resetVisibleCount();
+  }, [initialSeries, resetVisibleCount]);
+
   const updateFilters = useCallback((updater: (current: LibraryFilterState) => LibraryFilterState) => {
     setFilters(updater);
     resetVisibleCount();
@@ -120,6 +138,10 @@ export function useLibraryBrowseController({
   const studioOptions = useMemo(
     () => (isActive ? createLibraryStudioOptions(videos, studioByVideoId) : []),
     [isActive, studioByVideoId, videos],
+  );
+  const labelOptions = useMemo(
+    () => (isActive ? createLibraryLabelOptions(videos, labelByVideoId) : []),
+    [isActive, labelByVideoId, videos],
   );
   const directorOptions = useMemo(
     () => (isActive ? createLibraryDirectorOptions(videos, directorsByVideoId) : []),
@@ -139,6 +161,7 @@ export function useLibraryBrowseController({
       tagsByVideoId,
       actorNamesByVideoId,
       studioByVideoId,
+      labelByVideoId,
       directorsByVideoId,
       getSeriesTitle,
       progressStore,
@@ -151,6 +174,7 @@ export function useLibraryBrowseController({
       favoriteVideoIds,
       filters,
       isActive,
+      labelByVideoId,
       progressStore,
       ratings,
       getSeriesTitle,
@@ -226,6 +250,10 @@ export function useLibraryBrowseController({
 
   const setStudio = useCallback((studio: LibraryStudioFilter | null) => {
     updateFilters((current) => ({ ...current, studio }));
+  }, [updateFilters]);
+
+  const setLabel = useCallback((label: LibraryLabelFilter | null) => {
+    updateFilters((current) => ({ ...current, label }));
   }, [updateFilters]);
 
   /** 导演多选：再点一次已选中的导演＝取消，语义与标签一致，但过滤时是 OR。 */
@@ -325,6 +353,7 @@ export function useLibraryBrowseController({
     tagOptions,
     actorOptions,
     studioOptions,
+    labelOptions,
     directorOptions,
     seriesOptions,
     yearOptions,
@@ -339,6 +368,7 @@ export function useLibraryBrowseController({
     setSeries,
     setYear,
     setStudio,
+    setLabel,
     toggleDirector,
     removeDirector,
     toggleFavoritesOnly,

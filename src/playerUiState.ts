@@ -22,6 +22,7 @@ type MediaRootForUi = {
 
 type SeriesVideoForUi = SeriesVideo & {
   id: string;
+  nfoMetadata?: { series?: string };
 };
 
 type MediaRootStatusForUi = {
@@ -483,7 +484,7 @@ export function createSelectedWatchActivityCards<Video extends WatchActivityVide
 
 export function createSeriesTitleByVideoId<Video extends SeriesVideoForUi>(videos: Video[]) {
   const titles = new Map<string, string>();
-  videos.forEach((video) => titles.set(video.id, inferSeriesTitle(video)));
+  videos.forEach((video) => titles.set(video.id, video.nfoMetadata?.series?.trim() || inferSeriesTitle(video)));
   return titles;
 }
 

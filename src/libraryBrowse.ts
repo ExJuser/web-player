@@ -1,7 +1,7 @@
 import { normalizeActorKey } from "./actorNfoCore.mjs";
 import { resolveActorVideoWatchedState } from "./actorUtils";
 import { getSortedVideos } from "./playerMediaUtils";
-import { normalizeDirectorKey, normalizeStudioKey } from "./videoStudioDirector";
+import { normalizeDirectorKey, normalizeLabelKey, normalizeStudioKey } from "./videoStudioDirector";
 import { normalizeTagKey } from "../shared/mediaIdentity.mjs";
 import type {
   PlaybackProgress,
@@ -39,16 +39,19 @@ export type LibraryFacetOption = {
 export type LibraryTagFilter = LibraryFacetOption;
 export type LibraryActorFilter = LibraryFacetOption;
 export type LibraryStudioFilter = LibraryFacetOption;
+export type LibraryLabelFilter = LibraryFacetOption;
 export type LibraryDirectorFilter = LibraryFacetOption;
 
 export type LibraryFilterState = {
   mediaRootId: string | null;
   tags: LibraryTagFilter[];
   actor: LibraryActorFilter | null;
-  /** 系列单选：系列名由 `inferSeriesTitle` 推断（同一目录名/剧集名前缀），key 是归一化后的名字。 */
+  /** 系列单选：优先来自 NFO 企划系列，未刮削时回落 `inferSeriesTitle`，key 是归一化后的名字。 */
   series: LibraryFacetOption | null;
   /** 厂牌单选：一部片只有一个厂牌，多选没有意义。 */
   studio: LibraryStudioFilter | null;
+  /** 子品牌单选：来自 NFO `<label>`。 */
+  label?: LibraryLabelFilter | null;
   /** 导演多选：多选语义是"任一命中"（OR），不是标签那种 AND。 */
   directors: LibraryDirectorFilter[];
   favoritesOnly: boolean;
@@ -63,6 +66,7 @@ export type LibraryFilterContext = {
   tagsByVideoId: Readonly<Record<string, readonly string[] | undefined>>;
   actorNamesByVideoId: Readonly<Record<string, readonly string[] | undefined>>;
   studioByVideoId: Readonly<Record<string, string | undefined>>;
+  labelByVideoId?: Readonly<Record<string, string | undefined>>;
   directorsByVideoId: Readonly<Record<string, readonly string[] | undefined>>;
   /** 系列名由 App 侧统一推断后按 videoId 取（`seriesTitleByVideoId` 是 Map，这里不复制一份索引）。 */
   getSeriesTitle?: (videoId: string) => string | undefined;
@@ -84,6 +88,7 @@ export function createDefaultLibraryFilters(): LibraryFilterState {
     actor: null,
     series: null,
     studio: null,
+    label: null,
     directors: [],
     favoritesOnly: false,
     watch: "all",
@@ -142,6 +147,7 @@ export function filterLibraryVideos(
   const actorKey = filters.actor?.key ?? "";
   const seriesKey = filters.series?.key ?? "";
   const studioKey = filters.studio?.key ?? "";
+  const labelKey = filters.label?.key ?? "";
   const directorKeys = filters.directors.map((director) => director.key).filter(Boolean);
   const yearKey = filters.year?.key ?? "";
   return videos.filter((video) => {
@@ -181,6 +187,10 @@ export function filterLibraryVideos(
 
     if (studioKey) {
       if (normalizeStudioKey(context.studioByVideoId[video.id]) !== studioKey) return false;
+    }
+
+    if (labelKey) {
+      if (normalizeLabelKey(context.labelByVideoId?.[video.id]) !== labelKey) return false;
     }
 
     if (directorKeys.length) {
@@ -272,6 +282,14 @@ export function createLibraryStudioOptions(
   return createFacetOptions(videos, studioByVideoId, normalizeStudioKey);
 }
 
+/** 子品牌筛选项：来自 NFO `<label>`，按名下影片数排序。 */
+export function createLibraryLabelOptions(
+  videos: readonly VideoItem[],
+  labelByVideoId: Readonly<Record<string, string | undefined>>,
+) {
+  return createFacetOptions(videos, labelByVideoId, normalizeLabelKey);
+}
+
 /** 导演筛选项：按导演名下影片数排序。 */
 export function createLibraryDirectorOptions(
   videos: readonly VideoItem[],
@@ -339,6 +357,7 @@ export function getLibraryFilterSignature(filters: LibraryFilterState) {
     filters.actor?.key ?? "",
     filters.series?.key ?? "",
     filters.studio?.key ?? "",
+    filters.label?.key ?? "",
     filters.directors.map((director) => director.key).sort().join(","),
     filters.favoritesOnly ? "fav" : "",
     filters.watch,
@@ -363,6 +382,7 @@ export function getActiveLibraryFilterCount(filters: LibraryFilterState) {
   if (filters.actor) count += 1;
   if (filters.series) count += 1;
   if (filters.studio) count += 1;
+  if (filters.label) count += 1;
   if (filters.directors.length) count += 1;
   if (filters.favoritesOnly) count += 1;
   if (filters.watch !== "all") count += 1;

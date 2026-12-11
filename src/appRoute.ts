@@ -71,10 +71,10 @@ export type AppRoute =
   /**
    * 片库：以作品封面为入口浏览全部影片，不依附播放器侧栏。
    *
-   * `directorKey` 让"从演员页看这位导演的全部作品"能落到可刷新、可分享的地址上；
-   * 只带归一化 key，展示名由 NFO 数据反查，避免同一个导演出现两份名字。
+   * `directorKey` / `seriesKey` 让"从演员页看这位导演"或"从详情看这个系列"能落到可刷新、可分享的地址上；
+   * 只带归一化 key，展示名由 NFO 数据反查，避免同一个条目出现两份名字。
    */
-  | { kind: "library"; directorKey?: string }
+  | { kind: "library"; directorKey?: string; seriesKey?: string }
   | ExploreRoute
   | { kind: "player"; videoId: string }
   | PhotosRoute
@@ -123,7 +123,12 @@ export function parseAppRoute(hash: string): AppRoute {
   if (path === "/home") return homeRoute;
   if (path === "/library") {
     const directorKey = params.get("director")?.trim();
-    return { kind: "library", ...(directorKey ? { directorKey } : {}) };
+    const seriesKey = params.get("series")?.trim();
+    return {
+      kind: "library",
+      ...(directorKey ? { directorKey } : {}),
+      ...(seriesKey ? { seriesKey } : {}),
+    };
   }
   if (path === "/explore/overview") return { kind: "explore", section: "overview" };
   if (path === "/explore/actors") {
@@ -165,7 +170,9 @@ export function serializeAppRoute(route: AppRoute) {
     case "library": {
       // 归一化 key 里不该有空白；空值不写参数，避免生成 `?director=` 这种假地址。
       const directorKey = route.directorKey?.trim();
+      const seriesKey = route.seriesKey?.trim();
       if (directorKey) params.set("director", directorKey);
+      if (seriesKey) params.set("series", seriesKey);
       return `#/library${params.size ? `?${params}` : ""}`;
     }
     case "explore":

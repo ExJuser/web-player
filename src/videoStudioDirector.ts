@@ -1,4 +1,4 @@
-import type { VideoDirectorStore, VideoItem, VideoStudioStore } from "./playerTypes";
+import type { VideoDirectorStore, VideoItem, VideoLabelStore, VideoStudioStore } from "./playerTypes";
 
 /**
  * 厂牌与导演的唯一口径：Amane 刮削写进 NFO 的 `<studio>`（缺失时回落 `<maker>`）与 `<director>`。
@@ -43,12 +43,27 @@ function normalizeIdentityKey(value: string) {
     .trim();
 }
 
+/** 子品牌归一化 key：与厂牌共用同一份别名/括号清洗口径。 */
+export function normalizeLabelKey(value: string | undefined): string {
+  return normalizeStudioKey(value);
+}
+
 /** 影片 id → 厂牌显示名；没有厂牌的影片不进表（不冒充"未知厂牌"）。 */
 export function buildVideoStudioStore(videos: readonly VideoItem[]): VideoStudioStore {
   const store: VideoStudioStore = {};
   videos.forEach((video) => {
     const studio = video.nfoMetadata?.studio?.trim();
     if (studio) store[video.id] = studio;
+  });
+  return store;
+}
+
+/** 影片 id → 子品牌显示名；没有 `<label>` 的影片不进表。 */
+export function buildVideoLabelStore(videos: readonly VideoItem[]): VideoLabelStore {
+  const store: VideoLabelStore = {};
+  videos.forEach((video) => {
+    const label = video.nfoMetadata?.label?.trim();
+    if (label) store[video.id] = label;
   });
   return store;
 }
