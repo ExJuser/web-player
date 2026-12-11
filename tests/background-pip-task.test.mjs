@@ -135,7 +135,6 @@ function presence(overrides = {}) {
     castSession: null,
     detachedCastSessions: [],
     castSessionsNotice: "",
-    compatibleMediaTask: null,
     mediaScan: null,
     pictureInPicture: null,
     ...overrides,
@@ -151,8 +150,7 @@ test("background task count is the same number the three consumers show", () => 
     castSession: { id: "cast-a" },
     detachedCastSessions: [{ id: "cast-b" }, { id: "cast-c" }],
     mediaScan: { percent: 10 },
-    compatibleMediaTask: { videoName: "兼容版" },
-  })), 6);
+  })), 5);
 });
 
 test("background task card shows itself for picture-in-picture and cast notice failures", () => {

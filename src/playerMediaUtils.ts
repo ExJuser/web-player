@@ -390,15 +390,7 @@ export function mergeVideoRuntimeState(nextVideos: VideoItem[], previousVideos: 
     // 也命不中画面区提示，用户只会看到一块没有任何说明的黑屏。
     const nextPlayability = isUsableCachedPlayability(video.playability) ? video.playability : undefined;
     const previousPlayability = isUsableCachedPlayability(previous.playability) ? previous.playability : undefined;
-    const basePlayability = nextPlayability ?? previousPlayability;
-    const playability: VideoPlayability | undefined = basePlayability
-      ? {
-          ...basePlayability,
-          ...(previousPlayability?.compatibleUrl && !nextPlayability?.compatibleUrl
-            ? { compatibleUrl: previousPlayability.compatibleUrl }
-            : {}),
-        }
-      : undefined;
+    const playability: VideoPlayability | undefined = nextPlayability ?? previousPlayability;
     return {
       ...video,
       duration: previous.duration ?? video.duration,

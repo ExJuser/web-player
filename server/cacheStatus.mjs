@@ -7,7 +7,6 @@ const cacheKindsByStatusId = {
   "ai-summaries": ["ai-summary"],
   "ai-qa": ["ai-qa"],
   "ai-recaps": ["ai-recap"],
-  "compatible-media": ["compatible-media"],
   subtitles: ["embedded-subtitle"],
 };
 

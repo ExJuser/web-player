@@ -10,7 +10,6 @@ export type BackgroundTaskPresence = {
   detachedCastSessions: { length: number };
   /** 投屏清单读取失败的一句话说明：读不到会话时更需要卡片里的"重试"出口。 */
   castSessionsNotice: string;
-  compatibleMediaTask: unknown;
   mediaScan: unknown;
   pictureInPicture: unknown;
   /**
@@ -35,7 +34,6 @@ function metadataScrapeRowCount(metadataScrape: BackgroundTaskPresence["metadata
 export function countBackgroundTasks(tasks: BackgroundTaskPresence): number {
   return tasks.detachedCastSessions.length
     + (tasks.castSession ? 1 : 0)
-    + (tasks.compatibleMediaTask ? 1 : 0)
     + (tasks.mediaScan ? 1 : 0)
     + (tasks.pictureInPicture ? 1 : 0)
     + (tasks.thumbnailQueue ? 1 : 0)
@@ -48,7 +46,6 @@ export function hasBackgroundTasksCardContent(tasks: BackgroundTaskPresence): bo
     tasks.castSession
     || tasks.detachedCastSessions.length
     || tasks.castSessionsNotice
-    || tasks.compatibleMediaTask
     || tasks.mediaScan
     || tasks.pictureInPicture
     || tasks.thumbnailQueue

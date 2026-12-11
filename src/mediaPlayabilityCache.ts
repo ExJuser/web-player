@@ -19,6 +19,7 @@ export function isUsableCachedPlayability(playability?: VideoPlayability | null)
   return Boolean(
     playability
       && typeof playability.containerUndemuxable === "boolean"
+      && typeof playability.nonMonotonicPts === "boolean"
       && typeof playability.canTranscode === "boolean",
   );
 }

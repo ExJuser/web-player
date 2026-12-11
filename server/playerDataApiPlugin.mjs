@@ -6,15 +6,10 @@ import { createAllowedApiHosts, evaluateApiRequestGuard, parseAllowedHostsExtra 
 import { createThumbnailCacheId } from "../shared/thumbnailCacheContract.mjs";
 import {
   classifyMediaProbe,
-  createCompatibleMediaUrl,
   createNeedsLocalPathPlayability,
-  getCachedCompatibleMedia,
   probeMediaFile,
-  remuxCompatibleMedia,
-  selectCompatibleMediaVideoEncoder,
-  transcodeCompatibleMedia,
-  resolveCompatibleMediaPath,
 } from "./mediaCompatibility.mjs";
+import { createLiveHlsService } from "./liveHlsService.mjs";
 import {
   ensureFileExists,
   deleteConfiguredPhotoAlbum,
@@ -73,7 +68,10 @@ const routePatterns = {
   actorCover: /^\/api\/player-data\/actor-covers\/([^/]+)$/,
   actorImage: /^\/api\/player-data\/actor-images\/(\d+)$/,
   media: /^\/api\/media\/([^/]+)\/(.+)$/,
-  compatibleMedia: /^\/api\/media-compatible\/([a-f0-9]{64})\.mp4$/,
+  liveHlsPlaylist: /^\/api\/media-live-hls\/sessions\/([a-f0-9]{24})\/index\.m3u8$/,
+  liveHlsSegment: /^\/api\/media-live-hls\/sessions\/([a-f0-9]{24})\/seg_(\d{5})\.ts$/,
+  liveHlsSessionClose: /^\/api\/media-live-hls\/sessions\/([a-f0-9]{24})\/close$/,
+  liveHlsSession: /^\/api\/media-live-hls\/sessions\/([a-f0-9]{24})$/,
   progress: /^\/api\/player-data\/progress\/(.+)$/,
   favorite: /^\/api\/player-data\/favorites\/(.+)$/,
   tags: /^\/api\/player-data\/tags\/(.+)$/,
@@ -101,7 +99,7 @@ let thumbnailsRoot;
 let actorCoversRoot;
 let amaneActorCoversRoot;
 let photoAlbumsRoot;
-let compatibleMediaRoot;
+let liveHlsRoot;
 let castingRoot;
 let indexPath;
 let globalDataPath;
@@ -141,7 +139,7 @@ function initializeApiServices(projectRoot) {
   actorCoversRoot = path.join(dataRoot, "actor-covers");
   amaneActorCoversRoot = path.join(dataRoot, "amane-actor-covers");
   photoAlbumsRoot = path.join(dataRoot, "photo-albums");
-  compatibleMediaRoot = path.join(dataRoot, "compatible-media");
+  liveHlsRoot = path.join(dataRoot, "live-hls");
   castingRoot = path.join(dataRoot, "casting");
   indexPath = path.join(dataRoot, "index.json");
   globalDataPath = path.join(dataRoot, "global.json");
@@ -214,12 +212,13 @@ function createCacheStatusDefinitions(thumbnailMemoryStats = { entries: 0, bytes
       getStats: () => localDataStore.getPhotoAlbumScanCacheStats(),
     },
     {
-      id: "compatible-media",
-      label: "兼容播放缓存",
-      path: compatibleMediaRoot,
+      id: "live-hls",
+      label: "实时播放转码缓存",
+      path: liveHlsRoot,
       storage: "disk",
       countKind: "files",
-      note: "为浏览器无法直放的视频生成的转封装副本：清除后下次播放重新生成。",
+      clearable: true,
+      note: "浏览器无法直放的影片在实时转码播放时产生的临时 HLS 切片：切换影片或关闭页面后会自动清理，手动清除不影响原影片。",
     },
     {
       id: "metadata-backups",
@@ -341,23 +340,14 @@ function createMediaProbeResponse(result) {
   };
 }
 
-function withCompatibleMediaUrl(response, cached) {
-  return {
-    ...response,
-    playability: {
-      ...response.playability,
-      ...(cached.compatibleUrl ? { compatibleUrl: cached.compatibleUrl } : {}),
-    },
-  };
-}
-
 function isUsableMediaProbeCache(value) {
-  // 兼容处理能力变化后旧缓存必须重探，否则 VC-1 等影片拿不到新增的转码入口。
+  // 兼容处理能力变化后旧缓存必须重探，否则 VC-1 或 PTS 倒流等影片拿不到新增的自动处理入口。
   return Boolean(
     value?.playability
       && typeof value.playability.canRemux === "boolean"
       && typeof value.playability.canTranscode === "boolean"
-      && typeof value.playability.containerUndemuxable === "boolean",
+      && typeof value.playability.containerUndemuxable === "boolean"
+      && typeof value.playability.nonMonotonicPts === "boolean",
   );
 }
 
@@ -433,125 +423,15 @@ async function probeMedia(config, payload, store) {
   const { videoPath, video } = await resolveVideoFileInfo(config, payload);
   const fileIdentity = { size: video.size, lastModified: video.lastModified };
   const cachedProbe = store.getMediaProbeCache(root.id, video.relativePath, fileIdentity);
-  const cachedCompatibleMedia = await getCachedCompatibleMedia(compatibleMediaRoot, root.id, video);
   if (isUsableMediaProbeCache(cachedProbe)) {
-    return withCompatibleMediaUrl(cachedProbe, cachedCompatibleMedia);
+    return cachedProbe;
   }
 
   const rawProbe = await probeMediaFile(runProcess, videoPath);
   const result = classifyMediaProbe(rawProbe, video.name);
   const response = createMediaProbeResponse(result);
   store.saveMediaProbeCache(root.id, video.relativePath, fileIdentity, response);
-  return withCompatibleMediaUrl(response, cachedCompatibleMedia);
-}
-
-const compatibleMediaJobs = new Map();
-
-function waitForCompatibleMediaJob({ cachePath, run, signal, onProgress }) {
-  let job = compatibleMediaJobs.get(cachePath);
-  if (!job) {
-    const controller = new AbortController();
-    job = { controller, listeners: new Set(), lastProgress: null, promise: null };
-    job.promise = run(controller.signal, (progress) => {
-      job.lastProgress = progress;
-      job.listeners.forEach((listener) => listener(progress));
-    }).finally(() => {
-      if (compatibleMediaJobs.get(cachePath) === job) compatibleMediaJobs.delete(cachePath);
-    });
-    // 请求方的 Promise.race 会接住结果；这里额外兜住“最后一个订阅者刚取消”的拒绝。
-    job.promise.catch(() => undefined);
-    compatibleMediaJobs.set(cachePath, job);
-  }
-
-  if (onProgress) {
-    job.listeners.add(onProgress);
-    if (job.lastProgress) onProgress(job.lastProgress);
-  }
-
-  let rejectAbort;
-  const aborted = new Promise((_, reject) => {
-    rejectAbort = () => reject(new Error("已取消生成兼容 MP4。"));
-    if (signal?.aborted) rejectAbort();
-    else signal?.addEventListener("abort", rejectAbort, { once: true });
-  });
-
-  return Promise.race([job.promise, aborted]).finally(() => {
-    if (onProgress) job.listeners.delete(onProgress);
-    signal?.removeEventListener("abort", rejectAbort);
-    if (!job.listeners.size && compatibleMediaJobs.get(cachePath) === job) job.controller.abort();
-  });
-}
-
-async function createCompatibleMedia(config, payload, options = {}) {
-  const root = findMediaRoot(config, payload?.rootId);
-  if (!root) throw createApiError(400, "Unknown media root.");
-  if (root.source === "browser" && !root.localPath) {
-    throw createApiError(400, "浏览器添加的媒体库需要先配置本机路径，才能生成兼容 MP4。");
-  }
-
-  const { videoPath, fileStat, video } = await resolveVideoFileInfo(config, payload);
-  const rawProbe = await probeMediaFile(runProcess, videoPath);
-  const result = classifyMediaProbe(rawProbe, video.name);
-  const mode = result.canRemux && (result.playability.status === "remuxRecommended" || result.playability.status === "direct")
-    ? "remux"
-    : result.canTranscode && result.playability.status === "unsupported"
-      ? "transcode"
-      : null;
-  if (!mode) throw new Error(result.playability.reason || "当前视频不能生成兼容 MP4。");
-
-  const cached = await getCachedCompatibleMedia(compatibleMediaRoot, root.id, video);
-  if (!cached.compatibleUrl) {
-    await waitForCompatibleMediaJob({
-      cachePath: cached.cachePath,
-      signal: options.signal,
-      onProgress: options.onProgress,
-      run: async (signal, onProgress) => {
-        const videoEncoder = mode === "transcode"
-          ? await selectCompatibleMediaVideoEncoder(runProcess, { signal })
-          : undefined;
-        if (mode === "transcode") {
-          onProgress({ message: videoEncoder === "libx264" ? "未发现可用硬件编码器，将使用软件编码。" : `将使用硬件编码器 ${videoEncoder}。` });
-        }
-        return (mode === "transcode" ? transcodeCompatibleMedia : remuxCompatibleMedia)({
-          runProcess,
-          sourcePath: videoPath,
-          sourceSize: fileStat.size,
-          outputPath: cached.cachePath,
-          durationSeconds: Number(result.probe?.format?.duration) || 0,
-          deinterlace: Boolean(result.probe?.video?.fieldOrder && !["progressive", "unknown"].includes(result.probe.video.fieldOrder)),
-          videoEncoder,
-          signal,
-          onProgress,
-        });
-      },
-    });
-  } else {
-    options.onProgress?.({ percent: 100, message: "已存在兼容缓存，直接使用缓存文件。" });
-  }
-
-  return {
-    cacheId: cached.cacheId,
-    compatibleUrl: createCompatibleMediaUrl(cached.cacheId),
-    playability: {
-      ...result.playability,
-      canRemux: result.canRemux,
-      canTranscode: result.canTranscode,
-      compatibleUrl: createCompatibleMediaUrl(cached.cacheId),
-    },
-  };
-}
-
-async function deleteCompatibleMedia(config, payload) {
-  const root = findMediaRoot(config, payload?.rootId);
-  if (!root) throw new Error("Unknown media root.");
-  if (root.source === "browser" && !root.localPath) {
-    throw new Error("浏览器添加的媒体库需要先配置本机路径，才能删除兼容 MP4。");
-  }
-
-  const { video } = await resolveVideoFileInfo(config, payload);
-  const cached = await getCachedCompatibleMedia(compatibleMediaRoot, root.id, video);
-  await rm(cached.cachePath, { force: true });
-  return { deleted: Boolean(cached.compatibleUrl), cacheId: cached.cacheId };
+  return response;
 }
 
 async function deleteMediaVideo(config, payload) {
@@ -607,28 +487,6 @@ async function deletePhotoImage(config, payload) {
   }
   await rm(photoPath, { force: false });
   return { deleted: true };
-}
-
-async function streamCreateCompatibleMedia(config, payload, request, response) {
-  sendNdjson(response, 200);
-  const controller = new AbortController();
-  let finished = false;
-  response.on("close", () => {
-    if (!finished) controller.abort();
-  });
-  try {
-    writeStreamEvent(response, { type: "progress", message: "正在准备生成任务..." });
-    const result = await createCompatibleMedia(config, payload, {
-      signal: controller.signal,
-      onProgress: (progress) => writeStreamEvent(response, { type: "progress", ...progress }),
-    });
-    writeStreamEvent(response, { type: "done", result });
-  } catch (error) {
-    writeStreamEvent(response, { type: "error", error: error instanceof Error ? error.message : "生成兼容 MP4 失败。" });
-  } finally {
-    finished = true;
-    response.end();
-  }
 }
 
 async function updateIndex(libraryId, metadata) {
@@ -790,13 +648,13 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   const invalidateMediaRootsScanSnapshot = () => {
     mediaRootsScanSnapshot = null;
   };
+  const liveHlsService = createLiveHlsService({ rootDir: liveHlsRoot });
   const getCastService = async () => {
     if (!castServicePromise) {
       castServicePromise = loadAppConfig().then((config) => {
         if (config?.casting?.enabled === false) throw createApiError(409, "投屏功能已在本机配置中禁用。");
         const gatewayPort = Number.isInteger(config?.casting?.gatewayPort) ? config.casting.gatewayPort : 3002;
         return createCastService({
-          compatibleMediaRoot,
           gatewayPort,
           hasFfmpeg: async () => (await getTools()).ffmpeg,
           probeMedia: (filePath) => probeMediaFile(runProcess, filePath),
@@ -1227,26 +1085,87 @@ export function playerDataApiPlugin({ projectRoot, env }) {
         return;
       }
 
-      const compatibleMediaMatch = match("compatibleMedia");
-      if (compatibleMediaMatch && request.method === "GET") {
-        const filePath = resolveCompatibleMediaPath(compatibleMediaRoot, compatibleMediaMatch[1]);
-        await sendMediaFile(request, response, filePath);
-        return;
-      }
-
       if (url.pathname === "/api/media/probe" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         sendJson(response, 200, await probeMedia(await loadAppConfig(), payload, store));
         return;
       }
 
-      if ((url.pathname === "/api/media/compatible/create" || url.pathname === "/api/media/compatible/remux") && request.method === "POST") {
-        if (enhancementCastActive) {
-          sendJson(response, 409, { error: "投屏画质增强正在使用 GPU，请关闭增强后再生成兼容版。" });
+      if (url.pathname === "/api/media-live-hls/sessions" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const config = await loadAppConfig();
+        const root = findMediaRoot(config, payload?.rootId);
+        if (!root) throw createApiError(400, "Unknown media root.");
+        if (root.source === "browser" && !root.localPath) {
+          throw createApiError(400, "浏览器添加的媒体库需要先配置本机路径，才能启用实时转码播放。");
+        }
+        const tools = await getTools();
+        if (!tools.ffmpeg || !tools.ffprobe) {
+          throw createApiError(503, "本机未检测到 ffmpeg/ffprobe，无法启用实时转码播放。");
+        }
+        const { videoPath } = await resolveVideoFileInfo(config, payload);
+        const session = await liveHlsService.createSession({
+          sourcePath: videoPath,
+          startSeconds: Number(payload?.startSeconds) || 0,
+        });
+        sendJson(response, 200, session);
+        return;
+      }
+
+      const liveHlsPlaylistMatch = match("liveHlsPlaylist");
+      if (liveHlsPlaylistMatch && request.method === "GET") {
+        const playlist = liveHlsService.getPlaylist(liveHlsPlaylistMatch[1]);
+        if (!playlist) {
+          sendJson(response, 404, { error: "实时播放会话不存在或已过期。" });
           return;
         }
-        const payload = await parseJsonBody(request);
-        await streamCreateCompatibleMedia(await loadAppConfig(), payload, request, response);
+        const body = Buffer.from(playlist, "utf8");
+        response.writeHead(200, {
+          "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
+          "Content-Length": body.length,
+          "Cache-Control": "no-store",
+        });
+        response.end(body);
+        return;
+      }
+
+      const liveHlsSegmentMatch = match("liveHlsSegment");
+      if (liveHlsSegmentMatch && request.method === "GET") {
+        const controller = new AbortController();
+        const abortOnClose = () => controller.abort();
+        response.once("close", abortOnClose);
+        try {
+          const segPath = await liveHlsService.getSegmentPath(
+            liveHlsSegmentMatch[1],
+            Number(liveHlsSegmentMatch[2]),
+            { signal: controller.signal },
+          );
+          if (controller.signal.aborted || response.writableEnded) return;
+          const body = await readFile(segPath);
+          if (controller.signal.aborted || response.writableEnded) return;
+          response.writeHead(200, {
+            "Content-Type": "video/mp2t",
+            "Content-Length": body.length,
+            "Cache-Control": "private, max-age=300",
+          });
+          response.end(body);
+        } finally {
+          response.removeListener("close", abortOnClose);
+        }
+        return;
+      }
+
+      const liveHlsSessionCloseMatch = match("liveHlsSessionClose");
+      if (liveHlsSessionCloseMatch && request.method === "POST") {
+        const deleted = await liveHlsService.deleteSession(liveHlsSessionCloseMatch[1]);
+        sendJson(response, 200, { deleted });
+        return;
+      }
+
+      const liveHlsSessionMatch = match("liveHlsSession");
+      if (liveHlsSessionMatch && request.method === "DELETE") {
+        const deleted = await liveHlsService.deleteSession(liveHlsSessionMatch[1]);
+        sendJson(response, 200, { deleted });
         return;
       }
 
@@ -1402,12 +1321,6 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           return;
         }
         sendJson(response, 200, cancelled);
-        return;
-      }
-
-      if (url.pathname === "/api/media/compatible" && request.method === "DELETE") {
-        const payload = await parseJsonBody(request);
-        sendJson(response, 200, await deleteCompatibleMedia(await loadAppConfig(), payload));
         return;
       }
 
@@ -2067,11 +1980,14 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
       sendJson(response, 404, { error: "Not found." });
     } catch (error) {
+      if (response.writableEnded) return;
       // 统一错误码：客户端可预期错误返回 400/404，其余视为服务端故障返回 500，
       // 避免同类错误在 probe/缩略图等路径口径不一致。
       const status = error instanceof ApiError || error instanceof CastServiceError
         ? error.status
-        : classifyClientRequestError(error) ?? 500;
+        : typeof error?.statusCode === "number" && error.statusCode >= 400 && error.statusCode < 600
+          ? error.statusCode
+          : classifyClientRequestError(error) ?? 500;
       sendJson(response, status, {
         error: error instanceof Error ? error.message : "Internal server error.",
         ...(error instanceof CastServiceError ? { code: error.code } : {}),
@@ -2087,6 +2003,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
    */
   const runtimeOwnerKey = Symbol.for("local-web-player.apiRuntimeOwner");
   const disposeRuntime = async () => {
+    await liveHlsService.close().catch(() => undefined);
     await terminateActiveChildProcesses({ killTree: true }).catch(() => undefined);
   };
 
@@ -2102,6 +2019,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
     const castService = castServicePromise ? await castServicePromise.catch(() => null) : null;
     return {
       castSessions: castService?.listSessions?.()?.length ?? 0,
+      liveHlsSessions: liveHlsService.getActiveSessionCount(),
       thumbnailJobs: videoThumbnailService.getStats(),
     };
   }
@@ -2120,6 +2038,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
       .catch((error) => console.error(`[media-scan] 标记中断扫描失败：${error?.message ?? error}`));
     registerChildProcessExitGuard();
     server.httpServer?.once("close", () => {
+      void liveHlsService.close().catch(() => undefined);
       void castServicePromise?.then((service) => service.close()).catch(() => undefined);
       // 服务要走人了：把还在跑的 ffmpeg 一起收掉，别留孤儿进程继续写盘。
       void terminateActiveChildProcesses({ killTree: true }).catch(() => undefined);

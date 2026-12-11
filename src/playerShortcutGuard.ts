@@ -16,7 +16,6 @@ export type PlayerShortcutBlockInput = {
   hasPhotoAlbumDeleteCandidate: boolean;
   hasVideoDeleteCandidate: boolean;
   isClearCacheConfirmOpen: boolean;
-  hasCompatibleMediaConfirm: boolean;
   /** 焦点在输入框/文本域/可编辑元素里：快捷键让位给打字。 */
   isFormControl: boolean;
 };
@@ -28,7 +27,6 @@ export type PlayerShortcutBlockReason =
   | "photo-album-delete-confirm"
   | "video-delete-confirm"
   | "clear-cache-confirm"
-  | "compatible-media-confirm"
   | "form-control";
 
 /** 返回第一个命中的拦截原因；null 表示这次按键可以继续按作用域处理。 */
@@ -39,7 +37,6 @@ export function resolvePlayerShortcutBlockReason(input: PlayerShortcutBlockInput
   if (input.hasPhotoAlbumDeleteCandidate) return "photo-album-delete-confirm";
   if (input.hasVideoDeleteCandidate) return "video-delete-confirm";
   if (input.isClearCacheConfirmOpen) return "clear-cache-confirm";
-  if (input.hasCompatibleMediaConfirm) return "compatible-media-confirm";
   if (input.isFormControl) return "form-control";
   return null;
 }

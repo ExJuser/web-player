@@ -131,10 +131,11 @@ type VideoPlayabilityStatus = "direct" | "remuxRecommended" | "unsupported" | "u
 export type VideoPlayability = {
   status: VideoPlayabilityStatus;
   reason: string;
-  compatibleUrl?: string;
   container?: string;
   /** 浏览器 <video> 根本不解封装这个容器（.flv/.avi/.wmv 等），与编码是否可播无关。 */
   containerUndemuxable?: boolean;
+  /** 视频帧 PTS 存在倒流（如含 B 帧却缺失 ctts 的 MP4），直放会导致浏览器稳定丢弃过期帧。 */
+  nonMonotonicPts?: boolean;
   videoCodec?: string;
   audioCodec?: string;
   pixelFormat?: string;

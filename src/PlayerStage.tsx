@@ -1,4 +1,4 @@
-import { Cast, FileWarning, PictureInPicture2 } from "lucide-react";
+import { Cast, FileWarning, Loader2, PictureInPicture2 } from "lucide-react";
 import { type Ref, type SyntheticEvent } from "react";
 
 import { AutoNextPromptCard } from "./AutoNextPromptCard";
@@ -44,6 +44,9 @@ type PlayerStageProps = {
   playbackRuntime: PlaybackRuntimeApi;
   selectedSubtitle: SubtitleItem | null;
   subtitleStyle: SubtitleStylePreferences;
+  /** 实时转码流起播中或失败时的画面区提示。 */
+  liveHlsNotice: PlayerStageNoticeContent | null;
+  isLiveHlsStarting: boolean;
   /** 文件格式浏览器播不了时的画面区提示；为 null 表示不显示（详见 `describeUnplayableMediaNotice`）。 */
   unplayableMediaNotice: PlayerStageNoticeContent | null;
   /** 画面元素真的报错时的提示（解码失败 / 读不到数据）；容器层面的 `unplayableMediaNotice` 优先。 */
@@ -60,8 +63,8 @@ type PlayerStageProps = {
   onTogglePlay: () => void;
   /** 画面元素自己报错，交给 App 记状态并决定提示口径。 */
   onVideoError: (event: SyntheticEvent<HTMLVideoElement>) => void;
-  /** 画面区提示卡上的"生成兼容 MP4"。 */
-  onCreateCompatibleMedia: () => void;
+  /** 实时转码失败后的重试操作。 */
+  onRetryLiveHls: () => void;
 };
 
 export function PlayerStage({
@@ -77,6 +80,8 @@ export function PlayerStage({
   isPrivacyMode,
   isVideoSideways,
   launchEffectKey,
+  liveHlsNotice,
+  isLiveHlsStarting,
   mediaErrorNotice,
   message,
   normalizedVideoRotation,
@@ -98,12 +103,12 @@ export function PlayerStage({
   onTimeUpdate,
   onTogglePlay,
   onVideoError,
-  onCreateCompatibleMedia,
+  onRetryLiveHls,
 }: PlayerStageProps) {
   const { isPlaying } = usePlaybackSnapshot(playbackRuntime);
 
-  // 预判（容器不解封装）优先于实测报错，画面区永远只出现一张卡。
-  const blockingMediaNotice = unplayableMediaNotice ?? mediaErrorNotice;
+  // 实时流起播/失败优先，其次是预判（容器不解封装），最后是实测报错，画面区永远只出现一张卡。
+  const blockingMediaNotice = liveHlsNotice ?? unplayableMediaNotice ?? mediaErrorNotice;
   const pictureInPictureNotice = isPictureInPicture && !isCasting
     ? describePictureInPictureNotice({
         videoName: currentVideoName,
@@ -159,9 +164,9 @@ export function PlayerStage({
         {blockingMediaNotice && !isCasting && !isPictureInPicture && !isPrivacyMode ? (
           <PlayerStageNotice
             variant="unplayable"
-            icon={<FileWarning size={34} />}
+            icon={isLiveHlsStarting ? <Loader2 size={34} className="spin" /> : <FileWarning size={34} />}
             {...blockingMediaNotice}
-            onAction={blockingMediaNotice.actionLabel ? onCreateCompatibleMedia : undefined}
+            onAction={blockingMediaNotice.actionLabel ? onRetryLiveHls : undefined}
           />
         ) : null}
 

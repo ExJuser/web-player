@@ -35,35 +35,18 @@ test("formats media root status labels for photo albums", () => {
   assert.equal(uiState.formatPhotoRootStatus({ status: "error", videoCount: 0, error: "目录不存在" }), "扫描失败：目录不存在");
 });
 
-test("uses compatible video urls when available", () => {
-  assert.equal(
-    uiState.getPlayableVideoUrl({
-      url: "blob:original",
-      playability: { status: "remuxRecommended", compatibleUrl: "/api/media-compatible/video.mp4" },
-    }),
-    "/api/media-compatible/video.mp4",
-  );
-  assert.equal(
-    uiState.getPlayableVideoUrl(
-      {
-        url: "blob:original",
-        playability: { status: "remuxRecommended", compatibleUrl: "/api/media-compatible/video.mp4" },
-      },
-      "original",
-    ),
-    "blob:original",
-  );
+test("returns playable video url", () => {
   assert.equal(uiState.getPlayableVideoUrl({ url: "blob:original" }), "blob:original");
+  assert.equal(uiState.getPlayableVideoUrl({}), "");
 });
 
 test("formats playability status labels", () => {
   assert.equal(uiState.formatPlayabilityStatus(undefined), "未探测");
   assert.equal(uiState.formatPlayabilityStatus({ status: "direct" }), "可直接播放");
-  assert.equal(uiState.formatPlayabilityStatus({ status: "remuxRecommended" }), "建议转封装");
-  assert.equal(uiState.formatPlayabilityStatus({ status: "unsupported" }), "需转码");
+  assert.equal(uiState.formatPlayabilityStatus({ status: "remuxRecommended" }), "实时换封装");
+  assert.equal(uiState.formatPlayabilityStatus({ status: "unsupported" }), "实时转码");
   assert.equal(uiState.formatPlayabilityStatus({ status: "needsLocalPath" }), "需本机路径");
   assert.equal(uiState.formatPlayabilityStatus({ status: "unknown" }), "兼容性未知");
-  assert.equal(uiState.formatPlayabilityStatus({ status: "unsupported", compatibleUrl: "/compatible.mp4" }), "兼容 MP4");
 });
 
 test("formats codec summaries from available playability metadata", () => {
@@ -132,125 +115,6 @@ test("creates video metadata titles from display rows", () => {
       "编码: 未探测",
       "修改: 未知时间",
     ].join("\n"),
-  );
-});
-
-test("compatible media action is enabled for remux candidates with server file access", () => {
-  assert.deepEqual(
-    uiState.getCompatibleMediaAction(
-      {
-        playbackSource: "server",
-        playability: { status: "remuxRecommended", reason: "建议转封装" },
-      },
-      { canUseServerTools: true },
-    ),
-    {
-      visible: true,
-      disabled: false,
-      canCreate: true,
-      mode: "remux",
-      label: "生成兼容 MP4",
-    },
-  );
-
-  assert.equal(
-    uiState.getCompatibleMediaAction(
-      {
-        playbackSource: "browser",
-        playability: { status: "remuxRecommended", reason: "建议转封装" },
-      },
-      { canUseServerTools: true },
-    ).canCreate,
-    true,
-  );
-
-  assert.equal(
-    uiState.getCompatibleMediaAction(
-      {
-        playbackSource: "server",
-        playability: { status: "remuxRecommended", reason: "建议转封装", compatibleUrl: "/api/media-compatible/a.mp4" },
-      },
-      { canUseServerTools: true },
-    ).canCreate,
-    false,
-  );
-
-  assert.equal(
-    uiState.getCompatibleMediaAction(
-      {
-        playbackSource: "server",
-        playability: { status: "direct" },
-      },
-      { canUseServerTools: true },
-    ).visible,
-    false,
-  );
-
-  assert.deepEqual(
-    uiState.getCompatibleMediaAction(
-      {
-        playbackSource: "server",
-        playability: { status: "direct", canRemux: true },
-      },
-      { canUseServerTools: true },
-    ),
-    {
-      visible: true,
-      disabled: false,
-      canCreate: true,
-      mode: "remux",
-      label: "生成修复 MP4",
-    },
-  );
-
-  assert.deepEqual(
-    uiState.getCompatibleMediaAction(
-      {
-        playbackSource: "server",
-        playability: { status: "unsupported", reason: "vc1 需要转码", canTranscode: true },
-      },
-      { canUseServerTools: true },
-    ),
-    {
-      visible: true,
-      disabled: false,
-      canCreate: true,
-      mode: "transcode",
-      label: "转码为兼容 MP4",
-    },
-  );
-
-  assert.equal(
-    uiState.getCompatibleMediaAction(
-      {
-        playbackSource: "server",
-        playability: { status: "direct", performanceWarning: "解码压力较高" },
-      },
-      { canUseServerTools: true },
-    ).visible,
-    true,
-  );
-
-  assert.equal(
-    uiState.getCompatibleMediaAction(
-      {
-        playbackSource: "server",
-        playability: { status: "remuxRecommended", reason: "建议转封装", compatibleUrl: "/api/media-compatible/a.mp4" },
-      },
-      { canUseServerTools: true },
-    ).visible,
-    false,
-  );
-
-  assert.equal(
-    uiState.getCompatibleMediaAction(
-      {
-        playbackSource: "browser",
-        playability: { status: "needsLocalPath", reason: "需本机路径" },
-      },
-      { canUseServerTools: true },
-    ).canCreate,
-    false,
   );
 });
 

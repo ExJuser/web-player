@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { access, stat } from "node:fs/promises";
-import { createCompatibleMediaCacheId, mediaContentTypeForPath, resolveCompatibleMediaPath } from "../mediaCompatibility.mjs";
+import { stat } from "node:fs/promises";
+import { mediaContentTypeForPath } from "../mediaCompatibility.mjs";
 import { resolveMediaPath } from "../mediaRoots.mjs";
 import { createCastMediaGateway } from "./castMediaGateway.mjs";
 import { discoverDlnaDevices } from "./dlnaDiscovery.mjs";
@@ -238,17 +238,7 @@ export function createCastService(options) {
       throw new CastServiceError(404, "mediaMissing", "影片文件不存在。");
     }
     if (!originalStat.isFile()) throw new CastServiceError(404, "mediaMissing", "影片文件不存在。");
-    if (payload.sourceChoice !== "compatible") {
-      return { filePath: originalPath, contentType: mediaContentTypeForPath(originalPath) };
-    }
-    const cacheId = createCompatibleMediaCacheId(payload.rootId, payload.relativePath, originalStat.size, Math.round(originalStat.mtimeMs));
-    const compatiblePath = resolveCompatibleMediaPath(options.compatibleMediaRoot, cacheId);
-    try {
-      await access(compatiblePath);
-    } catch {
-      throw new CastServiceError(409, "mediaUnsupported", "当前影片没有可用于投屏的兼容版。");
-    }
-    return { filePath: compatiblePath, contentType: "video/mp4" };
+    return { filePath: originalPath, contentType: mediaContentTypeForPath(originalPath) };
   };
 
   const enqueue = (session, operation) => {

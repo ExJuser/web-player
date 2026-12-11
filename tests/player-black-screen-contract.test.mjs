@@ -37,13 +37,17 @@ test("有视频轨却解不出画面时，画面区必须给出提示与转码�
   assert.match(appSource, /element\.addEventListener\("timeupdate", handleVideoTrackPicture\)/, "播放过程中要持续刷新");
   assert.match(appSource, /element\.removeEventListener\("timeupdate", handleVideoTrackPicture\)/, "收尾要摘掉监听");
 
-  const decision = sliceFrom("const videoTrackUndecoded = useMemo(", "const unplayableMediaNotice = useMemo(");
+  const decision = sliceFrom("const videoTrackUndecoded = useMemo(", "const liveHlsTriggerReason = useMemo(");
   assert.match(decision, /isVideoTrackUndecoded\(\{/);
   // 纯音频文件的 videoWidth 也是 0，必须由 ffprobe 说"确实有视频轨"才敢弹卡。
   assert.match(decision, /probedVideoCodec: currentVideo\.playability\?\.videoCodec/);
   assert.match(decision, /videoElementPicture\?\.videoId === currentVideo\.id/, "不能拿上一部影片的元素状态判这一部");
 
+  const liveHlsDecision = sliceFrom("const liveHlsTriggerReason = useMemo(", "const liveHlsStartSeconds = useMemo(");
+  assert.match(liveHlsDecision, /resolveLiveHlsTriggerReason\(\{/);
+  assert.match(liveHlsDecision, /videoTrackUndecoded,/);
+
   const notice = sliceFrom("const unplayableMediaNotice = useMemo(", "const mediaErrorNotice = useMemo(");
   assert.match(notice, /videoTrackUndecoded,/, "判定结果必须进画面区提示卡");
-  assert.match(notice, /actionLabel: compatibleMediaVideoId \? "查看生成进度" : compatibleMediaAction\.label/);
+  assert.match(notice, /isLiveHlsActive,/, "实时 HLS 接管后不显示静态拦截卡");
 });

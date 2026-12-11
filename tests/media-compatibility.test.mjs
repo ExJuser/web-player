@@ -2,19 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   classifyMediaProbe,
-  createCompatibleMediaCacheId,
-  createCompatibleRemuxArgs,
-  createCompatibleRemuxTimeoutMs,
-  createCompatibleTranscodeArgs,
-  createCompatibleTranscodeTimeoutMs,
   createNeedsLocalPathPlayability,
+  detectNonMonotonicPtsFromFrames,
   mediaContentTypeForPath,
-  remuxCompatibleMedia,
+  probeVideoTimestampOrder,
   selectCompatibleMediaVideoEncoder,
-  transcodeCompatibleMedia,
 } from "../server/mediaCompatibility.mjs";
 import { scanMediaRoot } from "../server/mediaRoots.mjs";
-import { access, mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdir, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -162,66 +157,90 @@ test("browser roots without localPath are marked as needing a local path", () =>
     // 客户端用 containerUndemuxable 是否存在来区分"当前口径"和"旧缓存"，
     // 没探测过的分支也必须给出确定布尔值，否则会被判成旧记录反复重探。
     containerUndemuxable: false,
+    nonMonotonicPts: false,
     canRemux: false,
     canTranscode: false,
   });
 });
 
-test("compatible cache id changes when file identity changes", () => {
-  const first = createCompatibleMediaCacheId("anime", "Show/E01.mkv", 100, 123);
-  const second = createCompatibleMediaCacheId("anime", "Show/E01.mkv", 100, 124);
-
-  assert.match(first, /^[a-f0-9]{64}$/);
-  assert.notEqual(first, second);
-});
-
-test("compatible remux regenerates a clean MP4 timeline without transcoding", () => {
-  const args = createCompatibleRemuxArgs("input.mkv", "output.tmp.mp4");
-
-  assert.deepEqual(args.slice(0, 7), ["-v", "error", "-y", "-fflags", "+genpts", "-i", "input.mkv"]);
-  assert.equal(args.at(-1), "output.tmp.mp4");
-  assert.equal(args.includes("copy"), true);
-  assert.equal(args.includes("-avoid_negative_ts"), true);
-  assert.equal(args.includes("make_zero"), true);
-  assert.equal(args.includes("-video_track_timescale"), true);
-  assert.equal(args.includes("90000"), true);
-  assert.equal(args.includes("-map_metadata"), true);
-  assert.equal(args.includes("-map_chapters"), true);
-});
-
-test("compatible remux timeout grows for large source files", () => {
-  assert.equal(createCompatibleRemuxTimeoutMs(0), 10 * 60 * 1000);
-  assert.ok(createCompatibleRemuxTimeoutMs(100 * 1024 * 1024 * 1024) > 5 * 60 * 60 * 1000);
-});
-
-test("compatible transcode creates browser-safe H.264 and AAC output", () => {
-  const args = createCompatibleTranscodeArgs("input.wmv", "output.tmp.mp4");
-
-  assert.equal(args.at(-1), "output.tmp.mp4");
-  assert.deepEqual(args.slice(args.indexOf("-c:v"), args.indexOf("-c:v") + 8), [
-    "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+test("detectNonMonotonicPtsFromFrames catches broken B-frame MP4 PTS inversions and ignores normal streams", () => {
+  const broken = detectNonMonotonicPtsFromFrames([
+    { pict_type: "I", pts_time: "598.569357" },
+    { pict_type: "B", pts_time: "598.602723" },
+    { pict_type: "B", pts_time: "598.619406" },
+    { pict_type: "P", pts_time: "598.586040" },
+    { pict_type: "B", pts_time: "598.652772" },
+    { pict_type: "P", pts_time: "598.636089" },
   ]);
-  assert.equal(args[args.indexOf("-c:a") + 1], "aac");
-  assert.equal(args[args.indexOf("-b:a") + 1], "192k");
-  assert.equal(args.includes("copy"), false);
+  assert.equal(broken.nonMonotonicPts, true);
+  assert.equal(broken.inversions, 2);
+  assert.equal(broken.bFrameCount, 3);
+
+  const healthy = detectNonMonotonicPtsFromFrames([
+    { pict_type: "I", pts_time: "0.000000" },
+    { pict_type: "B", pts_time: "0.016683" },
+    { pict_type: "B", pts_time: "0.033367" },
+    { pict_type: "P", pts_time: "0.050050" },
+  ]);
+  assert.equal(healthy.nonMonotonicPts, false);
+  assert.equal(healthy.inversions, 0);
 });
 
-test("compatible transcode deinterlaces only when probe data requires it", () => {
-  const progressive = createCompatibleTranscodeArgs("input.wmv", "output.mp4");
-  const interlaced = createCompatibleTranscodeArgs("input.wmv", "output.mp4", { deinterlace: true });
+test("probeVideoTimestampOrder skips streams without B-frames and samples mid-video if intro has no B-frames", async () => {
+  const calls = [];
+  const noBFrames = await probeVideoTimestampOrder(
+    async (...args) => {
+      calls.push(args);
+      return JSON.stringify({ frames: [] });
+    },
+    "clean.mp4",
+    {
+      format: { format_name: "mov,mp4", duration: "120" },
+      streams: [{ index: 0, codec_type: "video", codec_name: "h264", has_b_frames: 0 }],
+    },
+  );
+  assert.equal(noBFrames, false);
+  assert.equal(calls.length, 0);
 
-  assert.equal(progressive.includes("-vf"), false);
-  assert.equal(interlaced[interlaced.indexOf("-vf") + 1], "bwdif=mode=send_frame:parity=auto:deint=interlaced");
+  const introOnlyIP = await probeVideoTimestampOrder(
+    async (_cmd, args) => {
+      calls.push(args);
+      const interval = args[args.indexOf("-read_intervals") + 1];
+      if (interval === "%+#48") {
+        return JSON.stringify({
+          frames: [
+            { pict_type: "I", pts_time: "0.000" },
+            { pict_type: "P", pts_time: "0.016" },
+          ],
+        });
+      }
+      return JSON.stringify({
+        frames: [
+          { pict_type: "I", pts_time: "12.000" },
+          { pict_type: "B", pts_time: "12.033" },
+          { pict_type: "P", pts_time: "12.016" },
+          { pict_type: "B", pts_time: "12.066" },
+          { pict_type: "P", pts_time: "12.050" },
+        ],
+      });
+    },
+    "broken-after-intro.mp4",
+    {
+      format: { format_name: "mov,mp4", duration: "120" },
+      streams: [{ index: 0, codec_type: "video", codec_name: "h264", has_b_frames: 2 }],
+    },
+  );
+  assert.equal(introOnlyIP, true);
+  assert.equal(calls.length, 2);
 });
 
-test("compatible transcode supports hardware H.264 encoder arguments", () => {
-  const nvenc = createCompatibleTranscodeArgs("input.wmv", "output.mp4", { videoEncoder: "h264_nvenc" });
-  const qsv = createCompatibleTranscodeArgs("input.wmv", "output.mp4", { videoEncoder: "h264_qsv" });
-  const amf = createCompatibleTranscodeArgs("input.wmv", "output.mp4", { videoEncoder: "h264_amf" });
-
-  assert.equal(nvenc[nvenc.indexOf("-c:v") + 1], "h264_nvenc");
-  assert.equal(qsv[qsv.indexOf("-c:v") + 1], "h264_qsv");
-  assert.equal(amf[amf.indexOf("-c:v") + 1], "h264_amf");
+test("classifyMediaProbe surfaces nonMonotonicPts and performance warning for direct MP4", () => {
+  const raw = probe({ format: "mov,mp4,m4a,3gp,3g2,mj2" });
+  raw.streams[0].non_monotonic_pts = true;
+  const result = classifyMediaProbe(raw, "SSIS-743.mp4");
+  assert.equal(result.playability.status, "direct");
+  assert.equal(result.playability.nonMonotonicPts, true);
+  assert.match(result.playability.performanceWarning, /时间戳|PTS/);
 });
 
 test("compatible encoder selection prefers working hardware and falls back to software", async () => {
@@ -236,117 +255,6 @@ test("compatible encoder selection prefers working hardware and falls back to so
 
   const software = await selectCompatibleMediaVideoEncoder(async () => { throw new Error("unavailable"); });
   assert.equal(software, "libx264");
-});
-
-test("compatible transcode retries with software when selected hardware fails", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "web-player-transcode-fallback-"));
-  const outputPath = path.join(directory, "compatible.mp4");
-  const encoders = [];
-  try {
-    await transcodeCompatibleMedia({
-      sourcePath: path.join(directory, "source.wmv"),
-      outputPath,
-      durationSeconds: 100,
-      videoEncoder: "h264_nvenc",
-      runProcess: async (command, args) => {
-        if (command === "ffmpeg") {
-          const encoder = args[args.indexOf("-c:v") + 1];
-          encoders.push(encoder);
-          if (encoder === "h264_nvenc") throw new Error("hardware failed");
-          await writeFile(args.at(-1), "valid-mp4-placeholder");
-          return "";
-        }
-        return JSON.stringify(probe({ format: "mov,mp4,m4a,3gp,3g2,mj2" }));
-      },
-    });
-    assert.deepEqual(encoders, ["h264_nvenc", "libx264"]);
-    await access(outputPath);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("compatible transcode timeout allows slow software encoding", () => {
-  assert.equal(createCompatibleTranscodeTimeoutMs(0, 0), 30 * 60 * 1000);
-  assert.ok(createCompatibleTranscodeTimeoutMs(2 * 60 * 60, 0) > 20 * 60 * 60 * 1000);
-});
-
-test("compatible transcode publishes a validated MP4 and reports progress", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "web-player-transcode-valid-"));
-  const outputPath = path.join(directory, "compatible.mp4");
-  const progress = [];
-  try {
-    await transcodeCompatibleMedia({
-      sourcePath: path.join(directory, "source.wmv"),
-      sourceSize: 1024,
-      outputPath,
-      durationSeconds: 100,
-      onProgress: (event) => progress.push(event),
-      runProcess: async (command, args, options = {}) => {
-        if (command === "ffmpeg") {
-          await writeFile(args.at(-1), "valid-mp4-placeholder");
-          options.onStdout?.(Buffer.from("out_time=00:00:50.000000\nprogress=continue\n"));
-          return "";
-        }
-        return JSON.stringify(probe({ format: "mov,mp4,m4a,3gp,3g2,mj2" }));
-      },
-    });
-    await access(outputPath);
-    assert.equal(progress.some((event) => event.percent === 50 && /转码/.test(event.message)), true);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("compatible remux validates the temporary MP4 before publishing", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "web-player-remux-valid-"));
-  const outputPath = path.join(directory, "compatible.mp4");
-  const progress = [];
-  try {
-    await remuxCompatibleMedia({
-      sourcePath: path.join(directory, "source.avi"),
-      sourceSize: 1024,
-      outputPath,
-      durationSeconds: 0,
-      onProgress: (event) => progress.push(event),
-      runProcess: async (command, args, options = {}) => {
-        if (command === "ffmpeg") {
-          await writeFile(args.at(-1), "valid-mp4-placeholder");
-          options.onStdout?.(Buffer.from("total_size=2097152\nprogress=continue\n"));
-          return "";
-        }
-        return JSON.stringify(probe({ format: "mov,mp4,m4a,3gp,3g2,mj2" }));
-      },
-    });
-    await access(outputPath);
-    assert.equal(progress.some((event) => event.processedBytes === 2097152 && !Object.hasOwn(event, "percent")), true);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("compatible remux does not publish an invalid output", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "web-player-remux-invalid-"));
-  const outputPath = path.join(directory, "compatible.mp4");
-  try {
-    await assert.rejects(
-      remuxCompatibleMedia({
-        sourcePath: path.join(directory, "source.avi"),
-        outputPath,
-        runProcess: async (command, args) => {
-          if (command === "ffmpeg") {
-            await writeFile(args.at(-1), "broken-output");
-            return "";
-          }
-          return JSON.stringify({ format: { format_name: "mov,mp4" }, streams: [] });
-        },
-      }),
-      /不是有效的 MP4 视频/,
-    );
-    await assert.rejects(access(outputPath));
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
 });
 
 test("maps media content types by extension", () => {

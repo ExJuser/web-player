@@ -18,12 +18,13 @@ const createVideo = (id, extra = {}) => ({
   ...extra,
 });
 
-/** 当前口径的探测结果：带确定的 containerUndemuxable 与 canTranscode。 */
+/** 当前口径的探测结果：带确定的 containerUndemuxable、nonMonotonicPts 与 canTranscode。 */
 const freshPlayability = {
   status: "remuxRecommended",
   reason: "此容器浏览器不能解封装，但内部编码可播：生成兼容 MP4 只换容器，不转码。",
   container: "avi",
   containerUndemuxable: true,
+  nonMonotonicPts: false,
   canRemux: true,
   canTranscode: false,
 };
@@ -44,8 +45,24 @@ test("only playability written in the current shape counts as probed", () => {
   assert.equal(playabilityCache.isUsableCachedPlayability(null), false);
   // 探测失败占位也要带字段，否则会被判成旧记录反复重探。
   assert.equal(
-    playabilityCache.isUsableCachedPlayability({ status: "unknown", reason: "媒体探测失败。", containerUndemuxable: false, canTranscode: false }),
+    playabilityCache.isUsableCachedPlayability({
+      status: "unknown",
+      reason: "媒体探测失败。",
+      containerUndemuxable: false,
+      nonMonotonicPts: false,
+      canTranscode: false,
+    }),
     true,
+  );
+  // 缺少 nonMonotonicPts 的旧缓存必须判成失效重探。
+  assert.equal(
+    playabilityCache.isUsableCachedPlayability({
+      status: "direct",
+      reason: "视频可直接播放。",
+      containerUndemuxable: false,
+      canTranscode: false,
+    }),
+    false,
   );
 });
 

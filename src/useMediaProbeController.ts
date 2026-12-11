@@ -77,9 +77,10 @@ export function useMediaProbeController({
         updateVideoPlayability(videoId, {
           status: "unknown",
           reason: error instanceof Error ? `媒体探测失败：${error.message}` : "媒体探测失败。",
-          // 必须带上当前口径的字段：这条失败占位如果缺 containerUndemuxable，
+          // 必须带上当前口径的字段：这条失败占位如果缺字段，
           // 会被 isUsableCachedPlayability 判成旧记录而反复重探同一个文件。
           containerUndemuxable: false,
+          nonMonotonicPts: false,
           canRemux: false,
           canTranscode: false,
         });

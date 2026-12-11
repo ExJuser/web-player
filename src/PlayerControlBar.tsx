@@ -11,8 +11,6 @@ import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime"
 import { createPlaybackHistoryGradient } from "./playbackHistory";
 import type { PlaybackHistory, PlaybackMode, SubtitleStylePreferences, VideoHighlightSegment } from "./playerTypes";
 
-type PlaybackSourceChoice = "compatible" | "original";
-
 type TimelinePreviewState = {
   time: number;
   left: number;
@@ -37,14 +35,9 @@ type PlayerControlBarProps = {
   canChangeVolume: boolean;
   controlBarRef: Ref<HTMLDivElement>;
   castControl: ReactNode;
-  currentVideoHasCompatibleMedia: boolean;
-  compatibleMediaAction: { visible: boolean; disabled: boolean; canCreate: boolean; label: string };
-  isCompatibleMediaBusy: boolean;
-  isCompatibleMediaRepair: boolean;
   currentVideoHighlights: VideoHighlightSegment[];
   currentVideoHistory?: PlaybackHistory;
   currentVideoSpecialStats: SpecialVideoStats;
-  currentVideoSourceChoice: PlaybackSourceChoice;
   currentVideoTagsCount: number;
   effectivePlaybackRate: number;
   hasCurrentVideo: boolean;
@@ -52,7 +45,6 @@ type PlayerControlBarProps = {
   holdRateOptions: Array<{ value: number; label: string }>;
   isCinemaMode: boolean;
   isCasting: boolean;
-  isDeletingCompatibleMedia: boolean;
   isHighEnergyMarkDisabled: boolean;
   isHighEnergyMarkPending: boolean;
   highEnergyPendingStartTime: number | null;
@@ -80,12 +72,9 @@ type PlayerControlBarProps = {
   onChangePlaybackMode: (mode: PlaybackMode) => void;
   onChangePlaybackRate: (rate: number) => void;
   onChangeSeekStep: (step: number) => void;
-  onChangeSourceChoice: (choice: PlaybackSourceChoice) => void;
   onChangeSubtitle: (subtitleId: string) => void;
   onChangeSubtitleStyle: (style: SubtitleStylePreferences) => void;
   onChangeVolume: (volume: number) => void;
-  onDeleteCompatibleMedia: () => void;
-  onCreateCompatibleMedia: () => void;
   onEditHighlight: (highlight: VideoHighlightSegment) => void;
   onHideTimelinePreview: () => void;
   onKeepControlsVisible: () => void;
@@ -121,14 +110,9 @@ export function PlayerControlBar({
   canChangeVolume,
   controlBarRef,
   castControl,
-  currentVideoHasCompatibleMedia,
-  compatibleMediaAction,
-  isCompatibleMediaBusy,
-  isCompatibleMediaRepair,
   currentVideoHighlights,
   currentVideoHistory,
   currentVideoSpecialStats,
-  currentVideoSourceChoice,
   currentVideoTagsCount,
   effectivePlaybackRate,
   hasCurrentVideo,
@@ -136,7 +120,6 @@ export function PlayerControlBar({
   holdRateOptions,
   isCinemaMode,
   isCasting,
-  isDeletingCompatibleMedia,
   isHighEnergyMarkDisabled,
   isHighEnergyMarkPending,
   highEnergyPendingStartTime,
@@ -163,12 +146,9 @@ export function PlayerControlBar({
   onChangePlaybackMode,
   onChangePlaybackRate,
   onChangeSeekStep,
-  onChangeSourceChoice,
   onChangeSubtitle,
   onChangeSubtitleStyle,
   onChangeVolume,
-  onDeleteCompatibleMedia,
-  onCreateCompatibleMedia,
   onEditHighlight,
   onHideTimelinePreview,
   onKeepControlsVisible,
@@ -218,20 +198,14 @@ export function PlayerControlBar({
   // 齿轮挂在画面区（投屏｜标签·画中画·播放与画面｜全屏），跟"画面怎么放"贴同一侧手边。
   const settingsControl = (
     <PlayerOptionControls
-      hasCompatibleMedia={currentVideoHasCompatibleMedia}
-      compatibleMediaAction={compatibleMediaAction}
-      isCompatibleMediaBusy={isCompatibleMediaBusy}
-      isCompatibleMediaRepair={isCompatibleMediaRepair}
       hasCurrentVideo={hasCurrentVideo}
       holdPlaybackRate={holdPlaybackRate}
       holdRateOptions={holdRateOptions}
-      isDeletingCompatibleMedia={isDeletingCompatibleMedia}
       playbackMode={playbackMode}
       playbackModeOptions={playbackModeOptions}
       seekStep={seekStep}
       seekStepOptions={seekStepOptions}
       showPlaybackMode={showPlaybackMode}
-      sourceChoice={currentVideoSourceChoice}
       subtitleStyle={subtitleStyle}
       viewSettings={{
         isCinemaMode,
@@ -249,10 +223,7 @@ export function PlayerControlBar({
       onChangeHoldPlaybackRate={onChangeHoldPlaybackRate}
       onChangePlaybackMode={onChangePlaybackMode}
       onChangeSeekStep={onChangeSeekStep}
-      onChangeSourceChoice={onChangeSourceChoice}
       onChangeSubtitleStyle={onChangeSubtitleStyle}
-      onDeleteCompatibleMedia={onDeleteCompatibleMedia}
-      onCreateCompatibleMedia={onCreateCompatibleMedia}
     />
   );
 

@@ -1,4 +1,4 @@
-import { RefreshCw, Settings2, Trash2, X } from "lucide-react";
+import { Settings2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -8,40 +8,23 @@ import type { PlaybackMode, SubtitleStylePreferences } from "./playerTypes";
 import { ShortcutRow, ViewRotationControl, ViewSettingSwitch, type ViewSettings } from "./PlayerViewSettings";
 import { useAnchoredPanel } from "./useAnchoredPanel";
 
-type PlaybackSourceChoice = "compatible" | "original";
-
 type PlayerOptionControlsProps = {
-  hasCompatibleMedia: boolean;
-  compatibleMediaAction: { visible: boolean; disabled: boolean; canCreate: boolean; label: string };
-  isCompatibleMediaBusy: boolean;
-  /** 文件本来能播、只是索引/时间戳要修——这才是播放设置该管的事。 */
-  isCompatibleMediaRepair: boolean;
   hasCurrentVideo: boolean;
   holdPlaybackRate: number;
   holdRateOptions: Array<{ value: number; label: string }>;
-  isDeletingCompatibleMedia: boolean;
   playbackMode: PlaybackMode;
   playbackModeOptions: Array<{ value: PlaybackMode; label: string }>;
   seekStep: number;
   seekStepOptions: Array<{ value: number; label: string }>;
   showPlaybackMode: boolean;
-  sourceChoice: PlaybackSourceChoice;
   subtitleStyle: SubtitleStylePreferences;
   /** 画面相关的开关与动作：影院/隐私/旋转/高能开播/快捷键帮助，与播放、字幕共用一个面板。 */
   viewSettings: ViewSettings;
   onChangeHoldPlaybackRate: (rate: number) => void;
   onChangePlaybackMode: (mode: PlaybackMode) => void;
   onChangeSeekStep: (step: number) => void;
-  onChangeSourceChoice: (choice: PlaybackSourceChoice) => void;
-  onDeleteCompatibleMedia: () => void;
-  onCreateCompatibleMedia: () => void;
   onChangeSubtitleStyle: (style: SubtitleStylePreferences) => void;
 };
-
-const sourceOptions: Array<{ value: PlaybackSourceChoice; label: string }> = [
-  { value: "compatible", label: "兼容版" },
-  { value: "original", label: "原版" },
-];
 
 const subtitleFontSizeOptions = [12, 14, 16, 18, 22, 26, 32].map((fontSize) => ({
   value: fontSize,
@@ -72,28 +55,19 @@ function OptionRow({ label, children }: { label: string; children: ReactNode }) 
 }
 
 export function PlayerOptionControls({
-  hasCompatibleMedia,
-  compatibleMediaAction,
-  isCompatibleMediaBusy,
-  isCompatibleMediaRepair,
   hasCurrentVideo,
   holdPlaybackRate,
   holdRateOptions,
-  isDeletingCompatibleMedia,
   playbackMode,
   playbackModeOptions,
   seekStep,
   seekStepOptions,
   showPlaybackMode,
-  sourceChoice,
   subtitleStyle,
   viewSettings,
   onChangeHoldPlaybackRate,
   onChangePlaybackMode,
   onChangeSeekStep,
-  onChangeSourceChoice,
-  onDeleteCompatibleMedia,
-  onCreateCompatibleMedia,
   onChangeSubtitleStyle,
 }: PlayerOptionControlsProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -197,54 +171,9 @@ export function PlayerOptionControls({
               </div>
             </div>
 
-            {/* 只有「文件能播、只是索引/时间戳要修」才留在播放设置里；
-                「这个格式浏览器播不了」属于画面区状态，走 PlayerStageNotice，不在这里重复一份。 */}
-            {!hasCompatibleMedia && isCompatibleMediaRepair ? (
-              <div className="player-compatible-create">
-                <span className="player-compatible-create-note">
-                  文件可以直接播放，但时间戳或索引可能让拖动、投屏进度不准：重新封装一次即可修复。
-                </span>
-                <button
-                  className="secondary-button player-compatible-create-button"
-                  type="button"
-                  onClick={onCreateCompatibleMedia}
-                  disabled={!hasCurrentVideo || isCompatibleMediaBusy}
-                >
-                  <RefreshCw size={14} aria-hidden="true" />
-                  {isCompatibleMediaBusy ? "正在生成..." : compatibleMediaAction.label || "生成修复 MP4"}
-                </button>
-              </div>
-            ) : null}
-
             <div className="player-options-section">
               <span className="player-options-section-title">播放</span>
               <div className="player-options-list">
-                {hasCompatibleMedia ? (
-                  <OptionRow label="片源">
-                    <ControlSelect
-                      hideLabel
-                      label="片源"
-                      ariaLabel="播放源"
-                      value={sourceChoice}
-                      options={sourceOptions}
-                      onChange={onChangeSourceChoice}
-                      className="source-control"
-                      disabled={!hasCurrentVideo}
-                      placement="down"
-                    />
-                    <button
-                      className="player-options-row-action"
-                      type="button"
-                      onClick={onDeleteCompatibleMedia}
-                      disabled={!hasCurrentVideo || isDeletingCompatibleMedia}
-                      title="删除兼容版"
-                      aria-label="删除兼容版"
-                    >
-                      <Trash2 size={15} aria-hidden="true" />
-                    </button>
-                  </OptionRow>
-                ) : null}
-
                 {showPlaybackMode ? (
                   <OptionRow label="播放模式">
                     <ControlSelect

@@ -40,7 +40,8 @@ import {
 import { ROCKET_LAUNCH_EFFECT_DURATION_MS } from "./rocketLaunchParticles";
 import { useAutoNextController } from "./useAutoNextController";
 import { useCacheStatusDialog } from "./useCacheStatusDialog";
-import { useCompatibleMediaController } from "./useCompatibleMediaController";
+import { useLiveHlsPlayback } from "./useLiveHlsPlayback";
+import { resolveLiveHlsTriggerReason, shouldUseLiveHlsForVideo } from "./liveHlsPolicy";
 import { useDraggableDialog } from "./useDraggableDialog";
 import { useHighEnergySegmentController } from "./useHighEnergySegmentController";
 import { useManualSubtitleController } from "./useManualSubtitleController";
@@ -313,7 +314,7 @@ import {
   photoThumbnailWindowSize,
   shouldStartLegacyThumbnailMigration,
 } from "./appConfig";
-import type { PlaybackSourceChoice, TagMergePrompt } from "./appTypes";
+import type { TagMergePrompt } from "./appTypes";
 import {
   findPrimaryResumableVideo,
   getFavoriteHomeCandidateVideos,
@@ -336,7 +337,6 @@ import {
   filterRatingPlaylistVideos,
   formatPlaylistVisibleCountLabel,
   getActiveRatingPlaylistLabel,
-  getCompatibleMediaAction,
   getRatingFilterLabel,
   getPlayableVideoUrl,
   createSubtitleControlOptions,
@@ -411,11 +411,6 @@ import { createAvidLibraryIndex } from "./avidCheckCore.mjs";
 import { analyzeClipboardInput } from "./clipboardIntentCore.mjs";
 import { ClipboardIntentBanner, ClipboardIntentPanel } from "./ClipboardIntentPanel";
 import { clipboardIntentVisibleAvidRows, useClipboardIntentController } from "./useClipboardIntentController";
-import {
-  type CompatibleMediaConfirmState,
-  type CompatibleMediaDeleteConfirmState,
-  type CompatibleMediaTaskState,
-} from "./CompatibleMediaDialogs";
 import { DeletionDialogs } from "./DeletionDialogs";
 import { HighEnergyTagDialog } from "./HighEnergyTagDialog";
 import { HomeRecentSection } from "./HomeRecentSection";
@@ -449,7 +444,7 @@ import { createPlaylistVideoGroups, slicePlaylistGroupsForPage } from "./playlis
 import { playlistThumbnailStore } from "./playlistThumbnailStore";
 import { PlayerControlBar } from "./PlayerControlBar";
 import { PlayerStage } from "./PlayerStage";
-import { describeMediaElementErrorNotice, describeUnplayableMediaNotice, isVideoTrackUndecoded } from "./playerStageNotices";
+import { describeLiveHlsNotice, describeMediaElementErrorNotice, describeUnplayableMediaNotice, isVideoTrackUndecoded } from "./playerStageNotices";
 import { PlayerTopBar } from "./PlayerTopBar";
 import { resolveActiveWorkspace } from "./workspaceNavigation";
 import { PlayerUtilityDialogs } from "./PlayerUtilityDialogs";
@@ -736,14 +731,6 @@ export default function App() {
   const [mediaRootId, setMediaRootId] = useState<string | null>(null);
   const [, setMediaProbeVideoId] = useState<string | null>(null);
   const mediaProbeVideoIdRef = useRef<string | null>(null);
-  const [compatibleMediaVideoId, setCompatibleMediaVideoId] = useState<string | null>(null);
-  const [compatibleMediaConfirm, setCompatibleMediaConfirm] = useState<CompatibleMediaConfirmState | null>(null);
-  const [compatibleMediaDeleteConfirm, setCompatibleMediaDeleteConfirm] = useState<CompatibleMediaDeleteConfirmState | null>(null);
-  const [compatibleMediaTask, setCompatibleMediaTask] = useState<CompatibleMediaTaskState | null>(null);
-  const compatibleMediaAbortControllerRef = useRef<AbortController | null>(null);
-  const [compatibleMediaMessage, setCompatibleMediaMessage] = useState("");
-  const [isDeletingCompatibleMedia, setIsDeletingCompatibleMedia] = useState(false);
-  const [playbackSourceChoices, setPlaybackSourceChoices] = useState<Record<string, PlaybackSourceChoice>>({});
   // 画面元素自己报的错（解码失败 / 读不到数据）。以前这里什么都不记，格式放不了时只剩一块黑屏。
   const [videoElementError, setVideoElementError] = useState<{ videoId: string; code: number } | null>(null);
   // 画面元素**没有报错**但压根没解出画面的实测事实（`videoWidth` / `readyState`）。
@@ -1964,11 +1951,7 @@ export default function App() {
     () => mergeVideoTagStores(visibleVideoTags, systemVideoTags),
     [systemVideoTags, visibleVideoTags],
   );
-  const currentVideoSourceChoice = currentVideo?.playability?.compatibleUrl
-    ? playbackSourceChoices[currentVideo.id] ?? "compatible"
-    : "original";
-  const currentVideoPlaybackUrl = currentVideo ? getPlayableVideoUrl(currentVideo, currentVideoSourceChoice) : "";
-  const currentVideoHasCompatibleMedia = Boolean(currentVideo?.playability?.compatibleUrl);
+  const currentVideoPlaybackUrl = currentVideo ? getPlayableVideoUrl(currentVideo) : "";
   const currentVideoEffectiveTags = currentVideo ? effectiveVideoTags[currentVideo.id] ?? [] : [];
   const currentVideoScore = currentVideo ? videoScores[currentVideo.id] : undefined;
   const currentVideoResolvedActors = useMemo(
@@ -3448,16 +3431,6 @@ export default function App() {
       localConfig?.ffmpeg.ffmpeg &&
       localConfig.ffmpeg.ffprobe,
   );
-  // 兼容 MP4 入口由 ffprobe 探测结果决定，不按扩展名猜：编码本身兼容时无损转封装，
-  // VC-1/WMV3/MPEG-4 ASP 等不兼容编码则按需转成 H.264/AAC。
-  const compatibleMediaAction = useMemo(
-    () => getCompatibleMediaAction(currentVideo, { canUseServerTools: canUseServerMediaTools }),
-    [canUseServerMediaTools, currentVideo],
-  );
-  const isCompatibleMediaRepair = compatibleMediaAction.canCreate && currentVideo?.playability?.status === "direct";
-  // 文件格式浏览器播不了（容器不解封装）时，提示与"生成兼容 MP4"按钮放在画面区中央，
-  // 和投屏/画中画提示同一套卡片——放进播放设置里等于把原因藏起来，用户只看到黑屏。
-  //
   // `videoTrackUndecoded` 是第三个口径：容器能解封装、媒体元素又不报错（Chromium 播 mpeg4 就是
   // 这样：error 为 null、音频照放、一帧画面都没有），前两条路都盖不住，只能靠引擎实测的事实。
   const videoTrackUndecoded = useMemo(
@@ -3472,46 +3445,100 @@ export default function App() {
     ),
     [currentVideo, videoElementPicture],
   );
+  const shouldUseLiveHls = useMemo(
+    () => Boolean(
+      currentVideo &&
+      shouldUseLiveHlsForVideo({
+        canUseServerTools: canUseServerMediaTools,
+        containerUndemuxable: Boolean(currentVideo.playability?.containerUndemuxable),
+        nonMonotonicPts: Boolean(currentVideo.playability?.nonMonotonicPts),
+        videoTrackUndecoded,
+        mediaErrorCode: videoElementError?.videoId === currentVideo.id ? videoElementError.code : null,
+      }),
+    ),
+    [canUseServerMediaTools, currentVideo, videoElementError, videoTrackUndecoded],
+  );
+  const liveHlsTriggerReason = useMemo(
+    () => (
+      currentVideo
+        ? resolveLiveHlsTriggerReason({
+            canUseServerTools: canUseServerMediaTools,
+            containerUndemuxable: Boolean(currentVideo.playability?.containerUndemuxable),
+            nonMonotonicPts: Boolean(currentVideo.playability?.nonMonotonicPts),
+            videoTrackUndecoded,
+            mediaErrorCode: videoElementError?.videoId === currentVideo.id ? videoElementError.code : null,
+          })
+        : null
+    ),
+    [canUseServerMediaTools, currentVideo, videoElementError, videoTrackUndecoded],
+  );
+  const liveHlsStartSeconds = useMemo(() => {
+    if (!currentVideo) return 0;
+    const saved = progressStore[currentVideo.id];
+    if (saved && !saved.completed && Number.isFinite(saved.currentTime) && saved.currentTime > 0) {
+      return saved.currentTime;
+    }
+    return 0;
+  }, [currentVideo, progressStore]);
+  const liveHlsPlayback = useLiveHlsPlayback({
+    enabled: shouldUseLiveHls,
+    videoId: currentVideo?.id ?? null,
+    rootId: currentMediaRootId ?? null,
+    relativePath: currentVideo?.relativePath ?? null,
+    startSeconds: liveHlsStartSeconds,
+    getVideoElement: activeVideoElement,
+    onSessionStarted: () => {
+      setVideoElementError(null);
+    },
+  });
+  const isLiveHlsActive = Boolean(currentVideo && shouldUseLiveHls);
+  const liveHlsNotice = useMemo(
+    () => currentVideo && liveHlsPlayback.videoId === currentVideo.id
+      ? describeLiveHlsNotice({
+          videoName: currentVideo.name,
+          status: liveHlsPlayback.status,
+          reason: liveHlsTriggerReason,
+          error: liveHlsPlayback.error,
+        })
+      : null,
+    [currentVideo, liveHlsPlayback.error, liveHlsPlayback.status, liveHlsPlayback.videoId, liveHlsTriggerReason],
+  );
   const unplayableMediaNotice = useMemo(
     () => describeUnplayableMediaNotice({
       videoName: currentVideo?.name ?? "",
       containerUndemuxable: Boolean(currentVideo?.playability?.containerUndemuxable),
       videoTrackUndecoded,
-      hasCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl),
+      isLiveHlsActive,
       detail: !canUseServerMediaTools && currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
-        ? "请先在首页媒体库管理中配置本机路径，再检测并生成兼容 MP4。"
+        ? "请先在首页媒体库管理中配置本机路径，才能自动启用实时转码播放。"
         : !canUseServerMediaTools && (!localConfig?.ffmpeg.ffmpeg || !localConfig.ffmpeg.ffprobe)
-          ? "需要安装并配置 ffmpeg/ffprobe，才能生成或转码兼容 MP4。"
+          ? "需要安装并配置 ffmpeg/ffprobe，才能自动启用实时转码播放。"
           : currentVideo?.playability?.reason ?? "",
-      actionLabel: compatibleMediaVideoId ? "查看生成进度" : compatibleMediaAction.label,
+      actionLabel: "",
     }),
-    [canUseServerMediaTools, compatibleMediaAction.label, compatibleMediaVideoId, currentMediaLibraryRoot, currentVideo, localConfig, videoTrackUndecoded],
+    [canUseServerMediaTools, currentMediaLibraryRoot, currentVideo, isLiveHlsActive, localConfig, videoTrackUndecoded],
   );
   // 浏览器**真的**报了错（解码失败、读不到文件）时，画面是黑的而探测层面可能毫无预判
   // （例如浏览器媒体库没有本机路径、或编码层面 unsupported）。这种情况必须把实测结果放到画面区，
   // 否则用户只看到一块没有任何说明的黑屏。有容器层面的预判时由 PlayerStage 优先显示那张卡。
   const mediaErrorNotice = useMemo(
-    () => currentVideo && videoElementError?.videoId === currentVideo.id
+    () => currentVideo && !isLiveHlsActive && videoElementError?.videoId === currentVideo.id
       ? describeMediaElementErrorNotice({
           videoName: currentVideo.name,
           errorCode: videoElementError.code,
-          actionLabel: compatibleMediaAction.canCreate ? compatibleMediaAction.label : "",
-          // 卡片上的说明必须和按钮说的是同一件事：换封装与转码的代价差一个量级。
-          actionMode: compatibleMediaAction.mode,
+          actionLabel: "",
           detail: !canUseServerMediaTools && currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
-            ? "浏览器没能播放这个文件；请先在首页媒体库管理中配置本机路径，再由 ffprobe 判断能否无损生成兼容 MP4。"
+            ? "浏览器没能播放这个文件；请先在首页媒体库管理中配置本机路径，以启用实时转码播放。"
             : !canUseServerMediaTools && (!localConfig?.ffmpeg.ffmpeg || !localConfig.ffmpeg.ffprobe)
-              ? "浏览器没能播放这个文件；需要安装并配置 ffmpeg/ffprobe，才能生成或转码兼容 MP4。"
+              ? "浏览器没能播放这个文件；需要安装并配置 ffmpeg/ffprobe，才能启用实时转码播放。"
               : undefined,
         })
       : null,
     [
       canUseServerMediaTools,
-      compatibleMediaAction.canCreate,
-      compatibleMediaAction.label,
-      compatibleMediaAction.mode,
       currentMediaLibraryRoot,
       currentVideo,
+      isLiveHlsActive,
       localConfig,
       videoElementError,
     ],
@@ -4154,17 +4181,6 @@ export default function App() {
     setVideos(nextVideos);
   }, []);
 
-  const removeVideoCompatibleMediaUrl = useCallback((videoId: string) => {
-    const nextVideos = updateVideoInList(videosRef.current, videoId, (video) => {
-      if (!video.playability?.compatibleUrl) return null;
-      const { compatibleUrl: _removedCompatibleUrl, ...nextPlayability } = video.playability;
-      return { ...video, playability: nextPlayability };
-    });
-    if (nextVideos === videosRef.current) return;
-    videosRef.current = nextVideos;
-    setVideos(nextVideos);
-  }, []);
-
   useMediaProbeController({
     canUseServerMediaTools,
     currentMediaRootId,
@@ -4209,7 +4225,7 @@ export default function App() {
   const castController = useCastController({
     currentVideo,
     currentMediaRootId,
-    sourceChoice: currentVideoSourceChoice,
+    sourceChoice: "original",
     playbackRuntime,
     videoRef,
     setMessage,
@@ -4719,12 +4735,6 @@ export default function App() {
       setVideoStatsRevision((revision) => revision + 1);
       setWatchActivityRevision((revision) => revision + 1);
       setFavoriteVideoIds(nextFavorites);
-      setPlaybackSourceChoices((previous) => {
-        if (!(video.id in previous)) return previous;
-        const nextChoices = { ...previous };
-        delete nextChoices[video.id];
-        return nextChoices;
-      });
       setSubtitles(nextSubtitles);
       const currentGlobalMetadata = isPlayerGlobalMetadata(libraryMetadataRef.current) ? libraryMetadataRef.current : null;
       const nextMediaRootStatuses = decrementMediaRootVideoCount(
@@ -6176,15 +6186,22 @@ export default function App() {
         return;
       }
 
+      if (isLiveHlsActive) {
+        if (element === previewVideoRef.current) {
+          element.removeAttribute("src");
+          element.load();
+        }
+        return;
+      }
+
       if (currentVideoPlaybackUrl && element.src !== currentVideoPlaybackUrl) {
         element.src = currentVideoPlaybackUrl;
       }
     });
-  }, [currentVideo?.id, currentVideoPlaybackUrl]);
+  }, [currentVideo?.id, currentVideoPlaybackUrl, isLiveHlsActive]);
 
   useEffect(() => {
     setVideoRotation(0);
-    setCompatibleMediaMessage("");
   }, [currentVideo?.id]);
 
   useEffect(() => {
@@ -6529,92 +6546,6 @@ export default function App() {
     subtitlesRef,
     updateSelectedSubtitleId,
   });
-
-  const openCompatibleMediaDeleteConfirm = useCallback(() => {
-    if (!currentVideo || !currentMediaRootId || !currentVideo.playability?.compatibleUrl || isDeletingCompatibleMedia) return;
-    setCompatibleMediaDeleteConfirm({
-      rootId: currentMediaRootId,
-      relativePath: currentVideo.relativePath,
-      videoId: currentVideo.id,
-      videoName: currentVideo.name,
-    });
-  }, [currentMediaRootId, currentVideo, isDeletingCompatibleMedia]);
-
-  const openCompatibleMediaCreateConfirm = useCallback(() => {
-    if (!currentVideo || !currentMediaRootId || !compatibleMediaAction.canCreate) return;
-    // 已有生成任务在进行时不再叠一个确认弹窗（controller 同一时间只跑一个）。
-    if (compatibleMediaVideoId) return;
-    setCompatibleMediaConfirm({
-      label: compatibleMediaAction.label || "生成兼容 MP4",
-      mode: compatibleMediaAction.mode,
-      rootId: currentMediaRootId,
-      relativePath: currentVideo.relativePath,
-      videoId: currentVideo.id,
-      videoName: currentVideo.name,
-    });
-  }, [compatibleMediaAction.canCreate, compatibleMediaAction.label, compatibleMediaAction.mode, compatibleMediaVideoId, currentMediaRootId, currentVideo]);
-
-  const prepareCompatibleMediaPlaybackSwitch = useCallback((videoId: string) => {
-    if (currentVideoIdRef.current !== videoId) return;
-    const element = activeVideoElement();
-    if (!element || !Number.isFinite(element.currentTime)) return;
-    const shouldResume = !element.paused && !element.ended;
-    pendingRenamePlaybackRestoreRef.current = {
-      videoId,
-      currentTime: element.currentTime,
-      shouldResume,
-    };
-    pendingAutoPlayVideoIdRef.current = shouldResume ? videoId : null;
-  }, [activeVideoElement]);
-
-  const {
-    cancelCompatibleMediaGeneration,
-    createCompatibleMedia,
-    deleteCompatibleMedia,
-    pauseCompatibleMediaGeneration,
-    resumeCompatibleMediaGeneration,
-  } = useCompatibleMediaController({
-    compatibleMediaAbortControllerRef,
-    compatibleMediaConfirm,
-    compatibleMediaDeleteConfirm,
-    compatibleMediaTask,
-    compatibleMediaVideoId,
-    isDeletingCompatibleMedia,
-    prepareCompatibleMediaPlaybackSwitch,
-    removeVideoCompatibleMediaUrl,
-    setCompatibleMediaConfirm,
-    setCompatibleMediaDeleteConfirm,
-    setCompatibleMediaMessage,
-    setCompatibleMediaTask,
-    setCompatibleMediaVideoId,
-    setIsDeletingCompatibleMedia,
-    setMessage,
-    setPlaybackSourceChoices,
-    updateVideoPlayability,
-  });
-
-  const runCompatibleMediaInBackground = useCallback(() => {
-    setCompatibleMediaTask((current) => current ? { ...current, isDialogOpen: false } : current);
-  }, []);
-
-  const reopenCompatibleMediaTask = useCallback(() => {
-    setCompatibleMediaTask((current) => current?.state === "running" || current?.state === "pausing" || current?.state === "paused" || current?.state === "cancelling"
-      ? { ...current, isDialogOpen: true }
-      : current);
-  }, []);
-
-  const retryCompatibleMediaTask = useCallback(() => {
-    if (!compatibleMediaTask || (compatibleMediaTask.state !== "failed" && compatibleMediaTask.state !== "cancelled")) return;
-    setCompatibleMediaConfirm({
-      label: compatibleMediaTask.label,
-      mode: compatibleMediaTask.mode,
-      rootId: compatibleMediaTask.rootId,
-      relativePath: compatibleMediaTask.relativePath,
-      videoId: compatibleMediaTask.videoId,
-      videoName: compatibleMediaTask.videoName,
-    });
-    setCompatibleMediaTask(null);
-  }, [compatibleMediaTask]);
 
   const getPhotoRuntimeCacheItems = useCallback((): CacheStatusItem[] => {
     const objectUrlIds = Object.keys(photoObjectUrlsStore.read());
@@ -7039,7 +6970,6 @@ export default function App() {
         hasPhotoAlbumDeleteCandidate: Boolean(photoAlbumDeleteCandidate),
         hasVideoDeleteCandidate: Boolean(videoDeleteCandidate),
         isClearCacheConfirmOpen,
-        hasCompatibleMediaConfirm: Boolean(compatibleMediaConfirm),
         isFormControl: isFormControl(event.target),
       })) return;
 
@@ -7186,7 +7116,6 @@ export default function App() {
     autoNextPrompt,
     cancelAutoNextPrompt,
     clearRightKeyHoldTimer,
-    compatibleMediaConfirm,
     currentVideo,
     seekBy,
     seekStep,
@@ -7199,7 +7128,6 @@ export default function App() {
     toggleShortcutDialog,
     stopRightMouseHoldSpeed,
     exitPrivacyMode,
-    compatibleMediaConfirm,
     photoAlbumDeleteCandidate,
     photoDeleteCandidate,
     videoDeleteCandidate,
@@ -7322,7 +7250,7 @@ export default function App() {
    * 既不知道原因也没有补救入口。错误只对"当前这一部"记账，换片后自动失效。
    */
   const handleVideoElementError = (event: React.SyntheticEvent<HTMLVideoElement>) => {
-    if (!currentVideo) return;
+    if (!currentVideo || isLiveHlsActive) return;
     const code = event.currentTarget.error?.code ?? 0;
     setVideoElementError({ videoId: currentVideo.id, code });
   };
@@ -8255,7 +8183,6 @@ export default function App() {
     stoppingCastIds: castSessionsMonitor.stoppingIds,
     castSessionsNotice: castSessionsMonitor.notice,
     onRetryCastSessions: () => { void castSessionsMonitor.refreshNow(); },
-    compatibleMediaTask,
     mediaScan: describeMediaScanProgress(mediaScanStatus),
     onCancelMediaScan: () => { void cancelRunningMediaScan(); },
     // 画中画与投屏是同一类"画面已经搬走"：小窗在别的视图里也活着，后台任务卡片是唯一的常驻清单。
@@ -8279,12 +8206,6 @@ export default function App() {
     onOpenPictureInPicturePlayer: openPlayerView,
     onTogglePictureInPicturePlayback: () => { void togglePlay(); },
     onExitPictureInPicture: () => { void togglePictureInPicture(); },
-    onOpenCompatibleMediaTask: reopenCompatibleMediaTask,
-    onPauseCompatibleMediaTask: pauseCompatibleMediaGeneration,
-    onResumeCompatibleMediaTask: resumeCompatibleMediaGeneration,
-    onCancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
-    onRetryCompatibleMediaTask: retryCompatibleMediaTask,
-    onDismissCompatibleMediaTask: () => setCompatibleMediaTask(null),
   };
 
   /**
@@ -8855,6 +8776,8 @@ export default function App() {
             isPrivacyMode={isPrivacyMode}
             isVideoSideways={isVideoSideways}
             launchEffectKey={launchEffectKey}
+            liveHlsNotice={liveHlsNotice}
+            isLiveHlsStarting={Boolean(liveHlsPlayback.videoId === currentVideo?.id && liveHlsPlayback.status === "starting")}
             mediaErrorNotice={mediaErrorNotice}
             message={message}
             normalizedVideoRotation={normalizedVideoRotation}
@@ -8876,7 +8799,7 @@ export default function App() {
             onTimeUpdate={handleTimeUpdate}
             onTogglePlay={togglePlay}
             onVideoError={handleVideoElementError}
-            onCreateCompatibleMedia={compatibleMediaVideoId ? reopenCompatibleMediaTask : openCompatibleMediaCreateConfirm}
+            onRetryLiveHls={liveHlsPlayback.retry}
           />
 
           <PlayerControlBar
@@ -8893,14 +8816,9 @@ export default function App() {
                 hasLocalSubtitles={Boolean(selectedSubtitle)}
               />
             }
-            currentVideoHasCompatibleMedia={currentVideoHasCompatibleMedia}
-            compatibleMediaAction={compatibleMediaAction}
-            isCompatibleMediaBusy={Boolean(compatibleMediaVideoId)}
-            isCompatibleMediaRepair={isCompatibleMediaRepair}
             currentVideoHighlights={currentVideoHighlights}
             currentVideoHistory={currentVideo ? progressStore[currentVideo.id]?.history : undefined}
             currentVideoSpecialStats={currentVideoSpecialStats}
-            currentVideoSourceChoice={currentVideoSourceChoice}
             currentVideoTagsCount={currentVideoEffectiveTags.length}
             effectivePlaybackRate={castController.isActive ? castController.session?.playbackRate ?? effectivePlaybackRate : effectivePlaybackRate}
             hasCurrentVideo={Boolean(currentVideo)}
@@ -8908,7 +8826,6 @@ export default function App() {
             holdRateOptions={holdRateSelectOptions}
             isCinemaMode={isCinemaMode}
             isCasting={castController.isActive}
-            isDeletingCompatibleMedia={isDeletingCompatibleMedia}
             isHighEnergyMarkDisabled={!currentVideo || isPrivacyMode}
             isHighEnergyMarkPending={isCurrentHighEnergyMarkPending}
             highEnergyPendingStartTime={isCurrentHighEnergyMarkPending ? pendingHighEnergyStart?.time ?? null : null}
@@ -8935,12 +8852,6 @@ export default function App() {
             onChangePlaybackMode={updatePlaybackMode}
             onChangePlaybackRate={handlePlaybackRateChange}
             onChangeSeekStep={updateSeekStep}
-            onChangeSourceChoice={(value) => {
-              if (!currentVideo) return;
-              // 换片源就是换一个地址重试，上一次的播放报错不能继续挂在画面上。
-              setVideoElementError(null);
-              setPlaybackSourceChoices((previous) => ({ ...previous, [currentVideo.id]: value }));
-            }}
             onChangeSubtitle={(value) => {
               autoSubtitleSelectionVideoIdRef.current = null;
               if (value === "manual") {
@@ -8951,8 +8862,6 @@ export default function App() {
             }}
             onChangeSubtitleStyle={updateSubtitleStyle}
             onChangeVolume={changePlaybackVolume}
-            onDeleteCompatibleMedia={openCompatibleMediaDeleteConfirm}
-            onCreateCompatibleMedia={openCompatibleMediaCreateConfirm}
             onEditHighlight={editCurrentHighEnergySegment}
             onHideTimelinePreview={hideTimelinePreview}
             onKeepControlsVisible={keepControlsVisible}
@@ -9440,21 +9349,6 @@ export default function App() {
       }}
     />
     <PlayerUtilityDialogs
-      compatibleMedia={{
-        confirm: compatibleMediaConfirm,
-        task: compatibleMediaTask,
-        deleteConfirm: compatibleMediaDeleteConfirm,
-        message: compatibleMediaMessage,
-        isDeleting: isDeletingCompatibleMedia,
-        onCloseConfirm: () => setCompatibleMediaConfirm(null),
-        onCreate: () => void createCompatibleMedia(),
-        onPauseTask: pauseCompatibleMediaGeneration,
-        onResumeTask: resumeCompatibleMediaGeneration,
-        onCancelTask: cancelCompatibleMediaGeneration,
-        onRunInBackground: runCompatibleMediaInBackground,
-        onCloseDeleteConfirm: () => setCompatibleMediaDeleteConfirm(null),
-        onDelete: () => void deleteCompatibleMedia(),
-      }}
       cacheStatus={{
         isOpen: isCacheStatusDialogOpen,
         isClearConfirmOpen: isClearCacheConfirmOpen,

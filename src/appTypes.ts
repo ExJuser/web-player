@@ -49,25 +49,7 @@ export type AiStreamEvent =
   | { type: "error"; error: string }
   | { type: "done" };
 
-export type CompatibleMediaResponse = {
-  cacheId: string;
-  compatibleUrl: string;
-  playability: VideoPlayability;
-};
-
-export type CompatibleMediaDeleteResponse = {
-  deleted: boolean;
-  cacheId: string;
-};
-
-export type CompatibleMediaStreamEvent =
-  | { type: "progress"; percent?: number; processedBytes?: number; message?: string }
-  | { type: "done"; result: CompatibleMediaResponse }
-  | { type: "error"; error: string };
-
 export type MediaProbeResponse = {
   playability: VideoPlayability;
   metadata?: VideoMetadata;
 };
-
-export type PlaybackSourceChoice = "original" | "compatible";

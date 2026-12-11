@@ -86,25 +86,56 @@ export function isVideoTrackUndecoded(input: {
  * 真的能放（硬解或系统解码器），误报一张"播不了"的大卡片比不报更糟；那种情况只在影片信息的
  * "播放兼容 / 编码"字段里如实标注，要等引擎实测（`videoTrackUndecoded`）才占用画面区。
  */
+export function describeLiveHlsNotice(input: {
+  videoName: string;
+  status: "idle" | "starting" | "playing" | "error";
+  reason?: "container-undemuxable" | "non-monotonic-pts" | "video-track-undecoded" | "media-element-error" | null;
+  error?: string;
+}): PlayerStageNoticeContent | null {
+  if (input.status === "starting") {
+    if (input.reason === "non-monotonic-pts") {
+      return {
+        title: "正在准备平滑播放",
+        meta: input.videoName,
+        detail: "检测到影片时间戳顺序异常，正在通过本机 ffmpeg 实时流平滑起播，通常需要 1~3 秒。",
+        actionLabel: "",
+      };
+    }
+    return {
+      title: "正在准备实时播放",
+      meta: input.videoName,
+      detail: "浏览器无法直接解码此格式，正在通过本机 ffmpeg 实时转码起播，通常需要 2~5 秒。",
+      actionLabel: "",
+    };
+  }
+  if (input.status === "error") {
+    return {
+      title: "实时转码播放失败",
+      meta: input.videoName,
+      detail: input.error || "本机 ffmpeg 未能输出可播放的视频流，请检查源文件与 ffmpeg 状态后重试。",
+      actionLabel: "重试实时播放",
+    };
+  }
+  return null;
+}
+
 export function describeUnplayableMediaNotice(input: {
   videoName: string;
   containerUndemuxable: boolean;
   /** 引擎实测：ffprobe 说有视频轨，画面元素却一帧都解不出来。 */
   videoTrackUndecoded: boolean;
-  /** 已经生成过兼容 MP4 时画面能正常播，不能再盖一层"播不了"。 */
-  hasCompatibleMedia: boolean;
+  /** 实时 HLS 流已接管播放时，不再显示静态"不能播放"拦截卡。 */
+  isLiveHlsActive: boolean;
   detail: string;
   actionLabel: string;
 }): PlayerStageNoticeContent | null {
-  if (input.hasCompatibleMedia) return null;
+  if (input.isLiveHlsActive) return null;
   const hasAction = Boolean(input.actionLabel);
   if (input.containerUndemuxable) {
     return {
-      title: hasAction ? "此格式浏览器不能直接播放" : "此格式当前无法播放",
+      title: "此格式当前无法播放",
       meta: input.videoName,
-      detail: input.detail || (hasAction
-        ? "内部编码本身可播，生成兼容 MP4 只换容器、不转码。"
-        : "需要先转码成 H.264 MP4 才能播放，当前版本不自动处理。"),
+      detail: input.detail || "此容器浏览器无法直接解封装；配置本机路径与 ffmpeg 后可自动实时转码播放。",
       actionLabel: hasAction ? input.actionLabel : "",
     };
   }
@@ -113,7 +144,7 @@ export function describeUnplayableMediaNotice(input: {
   return {
     title: "此影片在本机显示不出画面",
     meta: input.videoName,
-    detail: input.detail || "浏览器没有解出任何画面帧，只有声音；转码为 H.264 兼容 MP4 后才能看到画面。",
+    detail: input.detail || "浏览器没有解出任何画面帧，只有声音；配置本机路径与 ffmpeg 后可自动实时转码播放。",
     actionLabel: hasAction ? input.actionLabel : "",
   };
 }
@@ -134,14 +165,8 @@ export function describeMediaElementErrorNotice(input: {
   errorCode: number;
   /** 无法探测等场景可给出更准确的恢复说明。 */
   detail?: string;
-  /** 有可用的补救操作（如"生成兼容 MP4"）时给按钮文案；为空表示只解释不给按钮。 */
+  /** 有可用的补救操作时给按钮文案；为空表示只解释不给按钮。 */
   actionLabel: string;
-  /**
-   * 补救操作是"只换容器"还是"重新编码"。两者对用户的代价差一个量级（转码要重跑几十分钟），
-   * 不能一律写成"只换容器、不转码"——那样会和按钮上的"转码为兼容 MP4"当场自相矛盾。
-   * 只在 `actionLabel` 非空时有意义；没有入口时传什么都一样。
-   */
-  actionMode: "remux" | "transcode";
 }): PlayerStageNoticeContent {
   if (input.detail) {
     return {
@@ -153,10 +178,8 @@ export function describeMediaElementErrorNotice(input: {
   }
   const reason = mediaElementErrorReasons[input.errorCode] ?? "浏览器没能播放这个文件，容器或编码可能不受支持。";
   const remedy = input.actionLabel
-    ? input.actionMode === "transcode"
-      ? `可以先${input.actionLabel}再试（要重新编码，耗时较长）。`
-      : `可以先${input.actionLabel}再试（只换容器、不转码）。`
-    : "需要转码成 H.264 MP4 才能播放；当前没有可用的处理入口。";
+    ? `可点击「${input.actionLabel}」重新尝试。`
+    : "请检查文件完整性，或配置本机路径与 ffmpeg 以启用实时转码播放。";
   return {
     title: "此影片无法播放",
     meta: input.videoName,

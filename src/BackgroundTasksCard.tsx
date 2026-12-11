@@ -5,7 +5,6 @@ import { countBackgroundTasks } from "./backgroundTasksSummary";
 import { describeThumbnailQueueRow, type ThumbnailQueueProgress } from "./thumbnailQueuePlan";
 import { describeCastSessionRow, castSessionStateText } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
-import type { CompatibleMediaTaskState } from "./CompatibleMediaDialogs";
 import type { MediaScanProgress } from "./mediaRootScanCache";
 import { formatTime } from "./playerFormatUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
@@ -24,7 +23,6 @@ export type BackgroundTasksCardProps = {
   castSessionsNotice: string;
   /** 重新读取投屏会话清单：读不到要有出口，不能只留一句报错。 */
   onRetryCastSessions: () => void;
-  compatibleMediaTask: CompatibleMediaTaskState | null;
   /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
   mediaScan: MediaScanProgress | null;
   /**
@@ -57,12 +55,6 @@ export type BackgroundTasksCardProps = {
   onRetryThumbnails: () => void;
   /** Amane 元数据刮削队列：只统计还要人管的活（运行/排队、待整理、失败）。 */
   metadataScrape?: { active: number; failed: number; deferred: number } | null;
-  onOpenCompatibleMediaTask: () => void;
-  onPauseCompatibleMediaTask: () => void;
-  onResumeCompatibleMediaTask: () => void;
-  onCancelCompatibleMediaTask: () => void;
-  onRetryCompatibleMediaTask: () => void;
-  onDismissCompatibleMediaTask: () => void;
   compactTaskLimit?: number;
 };
 
@@ -132,7 +124,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     stoppingCastIds,
     castSessionsNotice,
     onRetryCastSessions,
-    compatibleMediaTask,
     mediaScan,
     onCancelMediaScan,
     pictureInPicture,
@@ -144,12 +135,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onOpenPictureInPicturePlayer,
     onTogglePictureInPicturePlayback,
     onExitPictureInPicture,
-    onOpenCompatibleMediaTask,
-    onPauseCompatibleMediaTask,
-    onResumeCompatibleMediaTask,
-    onCancelCompatibleMediaTask,
-    onRetryCompatibleMediaTask,
-    onDismissCompatibleMediaTask,
     thumbnailQueue,
     onRetryThumbnails,
     metadataScrape,
@@ -176,7 +161,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     status: string;
     meta: string;
     percent: number | null;
-    taskType: "compatible" | "thumbnail" | "scan" | "metadataScrape" | null;
+    taskType: "thumbnail" | "scan" | "metadataScrape" | null;
   }> = [];
   if (mediaScan) {
     rows.unshift({
@@ -215,33 +200,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
       ].filter(Boolean).join(" · "),
       percent: null,
       taskType: "metadataScrape",
-    });
-  }
-  if (compatibleMediaTask) {
-    const isFinished = compatibleMediaTask.state === "completed" || compatibleMediaTask.state === "failed" || compatibleMediaTask.state === "cancelled";
-    rows.unshift({
-      id: `compatible:${compatibleMediaTask.videoName}`,
-      title: compatibleMediaTask.videoName,
-      kind: "兼容 MP4",
-      state: compatibleMediaTask.state === "failed" ? "failed" : isFinished || compatibleMediaTask.state === "pausing" || compatibleMediaTask.state === "paused" || compatibleMediaTask.state === "cancelling" ? "paused" : "downloading",
-      status: compatibleMediaTask.state === "completed"
-        ? "已完成"
-        : compatibleMediaTask.state === "failed"
-          ? "生成失败"
-          : compatibleMediaTask.state === "cancelled"
-            ? "已取消"
-            : compatibleMediaTask.state === "paused"
-              ? "已暂停"
-              : compatibleMediaTask.state === "pausing"
-                ? "正在暂停"
-                : compatibleMediaTask.state === "cancelling" ? "正在取消" : compatibleMediaTask.status,
-      meta: compatibleMediaTask.status,
-      percent: compatibleMediaTask.state === "completed"
-        ? 100
-        : isFinished || compatibleMediaTask.progress === null
-          ? null
-          : Math.min(100, Math.max(0, Math.round(compatibleMediaTask.progress))),
-      taskType: "compatible",
     });
   }
   const visibleRowCount = compactTaskLimit === undefined || isExpanded
@@ -354,31 +312,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
                   <button className="secondary-button" type="button" onClick={onRetryThumbnails} disabled={thumbnailQueue?.isRunning === true}>
                     {thumbnailQueue?.isRunning ? "正在重试" : "重试失败项"}
                   </button>
-                </div>
-              ) : null}
-              {row.taskType === "compatible" ? (
-                <div className="dialog-actions media-download-actions">
-                  {compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling" ? (
-                    <>
-                      <button className="secondary-button" type="button" onClick={onOpenCompatibleMediaTask}>查看详情</button>
-                      <button className="secondary-button" type="button" onClick={onPauseCompatibleMediaTask} disabled={compatibleMediaTask.state === "pausing" || compatibleMediaTask.state === "cancelling"}>
-                        {compatibleMediaTask.state === "pausing" ? "正在暂停" : "暂停"}
-                      </button>
-                      <button className="secondary-button" type="button" onClick={onCancelCompatibleMediaTask} disabled={compatibleMediaTask.state === "cancelling"}>
-                        {compatibleMediaTask.state === "cancelling" ? "正在取消" : "取消任务"}
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      {compatibleMediaTask?.state === "paused" ? (
-                        <button className="secondary-button" type="button" onClick={onResumeCompatibleMediaTask}>继续（重新开始）</button>
-                      ) : null}
-                      {compatibleMediaTask?.state === "failed" || compatibleMediaTask?.state === "cancelled" ? (
-                        <button className="secondary-button" type="button" onClick={onRetryCompatibleMediaTask}>重试</button>
-                      ) : null}
-                      <button className="secondary-button" type="button" onClick={onDismissCompatibleMediaTask}>关闭</button>
-                    </>
-                  )}
                 </div>
               ) : null}
             </div>

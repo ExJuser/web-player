@@ -12,7 +12,6 @@ const allowed = {
   hasPhotoAlbumDeleteCandidate: false,
   hasVideoDeleteCandidate: false,
   isClearCacheConfirmOpen: false,
-  hasCompatibleMediaConfirm: false,
   isFormControl: false,
 };
 
@@ -34,7 +33,6 @@ test("每一个破坏性确认弹窗都会拦下快捷键", () => {
     ["hasPhotoAlbumDeleteCandidate", "photo-album-delete-confirm"],
     ["hasVideoDeleteCandidate", "video-delete-confirm"],
     ["isClearCacheConfirmOpen", "clear-cache-confirm"],
-    ["hasCompatibleMediaConfirm", "compatible-media-confirm"],
   ];
   for (const [flag, reason] of cases) {
     assert.equal(

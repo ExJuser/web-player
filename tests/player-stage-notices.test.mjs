@@ -50,42 +50,55 @@ const unplayableBase = {
   videoName: "第 01 话.Flv",
   containerUndemuxable: true,
   videoTrackUndecoded: false,
-  hasCompatibleMedia: false,
-  detail: "此容器浏览器不能解封装，但内部编码可播：生成兼容 MP4 只换容器，不转码。",
-  actionLabel: "生成兼容 MP4",
+  isLiveHlsActive: false,
+  detail: "此容器浏览器不能解封装，但内部编码可播：将自动实时换封装播放，不重新编码。",
+  actionLabel: "",
 };
+
+test("live HLS notice reports starting and error states clearly", () => {
+  const starting = notices.describeLiveHlsNotice({ videoName: "060212-038-UC.wmv", status: "starting" });
+  assert.equal(starting.title, "正在准备实时播放");
+  assert.equal(starting.meta, "060212-038-UC.wmv");
+  assert.equal(starting.actionLabel, "");
+
+  const failed = notices.describeLiveHlsNotice({ videoName: "060212-038-UC.wmv", status: "error", error: "ffmpeg 退出" });
+  assert.equal(failed.title, "实时转码播放失败");
+  assert.equal(failed.detail, "ffmpeg 退出");
+  assert.equal(failed.actionLabel, "重试实时播放");
+
+  assert.equal(notices.describeLiveHlsNotice({ videoName: "a.wmv", status: "playing" }), null);
+  assert.equal(notices.describeLiveHlsNotice({ videoName: "a.wmv", status: "idle" }), null);
+});
 
 test("unplayable notice replaces a black screen only when the container truly cannot be demuxed", () => {
   const notice = notices.describeUnplayableMediaNotice(unplayableBase);
 
-  assert.equal(notice.title, "此格式浏览器不能直接播放");
+  assert.equal(notice.title, "此格式当前无法播放");
   assert.equal(notice.meta, "第 01 话.Flv");
-  assert.equal(notice.actionLabel, "生成兼容 MP4");
+  assert.equal(notice.actionLabel, "");
   assert.match(notice.detail, /不能解封装/);
 
   // 编码层面不可播（HEVC / 10-bit 之类）不能断言"播不了"：用户机器上有硬解或系统解码器时
   // 可能真的能放，误报一张大卡片比不报更糟。
   assert.equal(notices.describeUnplayableMediaNotice({ ...unplayableBase, containerUndemuxable: false }), null);
-  // 已经生成过兼容 MP4 时画面能正常播，不能再盖一层。
-  assert.equal(notices.describeUnplayableMediaNotice({ ...unplayableBase, hasCompatibleMedia: true }), null);
+  // 实时 HLS 已接管时不再显示静态"不能播放"拦截卡。
+  assert.equal(notices.describeUnplayableMediaNotice({ ...unplayableBase, isLiveHlsActive: true }), null);
 });
 
-test("unplayable VC-1 notice offers the server-confirmed transcode action", () => {
+test("unplayable VC-1 notice falls back to clear explanation when server tools are unavailable", () => {
   const vc1 = notices.describeUnplayableMediaNotice({
     ...unplayableBase,
     videoName: "MIDD-791.wmv",
-    detail: "vc1 视频编码可转码为 H.264 兼容 MP4。",
-    actionLabel: "转码为兼容 MP4",
+    detail: "vc1 视频编码将自动实时转码为 H.264 播放。",
   });
 
-  assert.equal(vc1.title, "此格式浏览器不能直接播放");
-  assert.equal(vc1.actionLabel, "转码为兼容 MP4");
+  assert.equal(vc1.title, "此格式当前无法播放");
   assert.match(vc1.detail, /vc1/);
 
   // 服务端没给原因时也不能把 undefined 写进卡片。
   const withoutDetail = notices.describeUnplayableMediaNotice({ ...unplayableBase, detail: "", actionLabel: "" });
   assert.doesNotMatch(withoutDetail.detail, /undefined/);
-  assert.match(withoutDetail.detail, /转码/);
+  assert.match(withoutDetail.detail, /实时转码/);
 });
 
 // "有视频轨却一帧都解不出来"是独立于容器的第三个口径。实测（headless Chrome 154）播
@@ -105,19 +118,17 @@ test("video track without picture needs both a probed track and a dimensionless 
   assert.equal(notices.isVideoTrackUndecoded({ ...undecoded, readyState: 1 }), false);
 });
 
-test("undecoded video track notice offers the transcode action instead of a silent black screen", () => {
+test("undecoded video track notice explains why there is no picture when live HLS is unavailable", () => {
   const notice = notices.describeUnplayableMediaNotice({
     ...unplayableBase,
     videoName: "259LUXU-714.mp4",
     containerUndemuxable: false,
     videoTrackUndecoded: true,
-    detail: "mpeg4 视频编码可转码为 H.264 兼容 MP4。",
-    actionLabel: "转码为兼容 MP4",
+    detail: "mpeg4 视频编码将自动实时转码为 H.264 播放。",
   });
 
   assert.equal(notice.title, "此影片在本机显示不出画面");
   assert.equal(notice.meta, "259LUXU-714.mp4");
-  assert.equal(notice.actionLabel, "转码为兼容 MP4");
   assert.match(notice.detail, /mpeg4/);
 
   // 没探测到视频编码时不能只凭元素状态弹卡（可能是纯音频文件）。
@@ -144,26 +155,21 @@ test("media element error notice explains what the browser actually hit", () => 
   const decodeFailed = notices.describeMediaElementErrorNotice({
     videoName: "MKBD-03.avi",
     errorCode: 3,
-    actionLabel: "生成兼容 MP4",
-    actionMode: "remux",
+    actionLabel: "重试实时播放",
   });
 
   assert.equal(decodeFailed.title, "此影片无法播放");
   assert.equal(decodeFailed.meta, "MKBD-03.avi");
-  assert.equal(decodeFailed.actionLabel, "生成兼容 MP4");
+  assert.equal(decodeFailed.actionLabel, "重试实时播放");
   assert.match(decodeFailed.detail, /解码失败/);
-  assert.match(decodeFailed.detail, /生成兼容 MP4/);
-  // 换封装不改编码，代价必须说清楚，用户才知道不用等重编码。
-  assert.match(decodeFailed.detail, /不转码/);
+  assert.match(decodeFailed.detail, /重试实时播放/);
 
   const notSupported = notices.describeMediaElementErrorNotice({
     videoName: "a.wmv",
     errorCode: 4,
     actionLabel: "",
-    actionMode: "remux",
   });
   assert.match(notSupported.detail, /容器或编码/);
-  // 不能无损转封装时不许编一个按钮出来。
   assert.equal(notSupported.actionLabel, "");
 
   // 拿不到错误码时也要给一句人话，而不是 undefined。
@@ -171,7 +177,6 @@ test("media element error notice explains what the browser actually hit", () => 
     videoName: "a.bin",
     errorCode: 0,
     actionLabel: "",
-    actionMode: "remux",
   });
   assert.doesNotMatch(unknownCode.detail, /undefined/);
   assert.match(unknownCode.detail, /浏览器没能播放/);
@@ -180,27 +185,18 @@ test("media element error notice explains what the browser actually hit", () => 
     videoName: "a.avi",
     errorCode: 4,
     actionLabel: "",
-    actionMode: "remux",
-    detail: "请先配置本机路径，再判断能否无损生成兼容 MP4。",
+    detail: "请先配置本机路径，以启用实时转码播放。",
   });
   assert.match(needsPath.detail, /配置本机路径/);
-  assert.doesNotMatch(needsPath.detail, /需要转码/);
 });
 
-// 按钮写"转码为兼容 MP4"、说明却写"只换容器、不转码"是同一张卡片当场自相矛盾
-// （mpeg4/VC-1 这类编码走的就是转码入口），两者的代价差一个量级，必须分开说。
-test("transcode remedy never claims the file is only remuxed", () => {
-  const transcode = notices.describeMediaElementErrorNotice({
-    videoName: "259LUXU-714.mp4",
-    errorCode: 4,
-    actionLabel: "转码为兼容 MP4",
-    actionMode: "transcode",
+test("live HLS notice uses smooth-playback wording for non-monotonic PTS", () => {
+  const notice = notices.describeLiveHlsNotice({
+    videoName: "SSIS-743.mp4",
+    status: "starting",
+    reason: "non-monotonic-pts",
   });
-
-  assert.equal(transcode.title, "此影片无法播放");
-  assert.equal(transcode.actionLabel, "转码为兼容 MP4");
-  assert.match(transcode.detail, /转码为兼容 MP4/);
-  assert.match(transcode.detail, /重新编码/);
-  assert.doesNotMatch(transcode.detail, /不转码/);
-  assert.doesNotMatch(transcode.detail, /undefined/);
+  assert.equal(notice.title, "正在准备平滑播放");
+  assert.match(notice.detail, /时间戳/);
+  assert.doesNotMatch(notice.detail, /无法直接解码/);
 });

@@ -43,7 +43,6 @@ type VideoForCompatibilityUi = {
   playability?: {
     status: "direct" | "remuxRecommended" | "unsupported" | "unknown" | "needsLocalPath";
     reason?: string;
-    compatibleUrl?: string;
     videoCodec?: string;
     audioCodec?: string;
     pixelFormat?: string;
@@ -54,6 +53,7 @@ type VideoForCompatibilityUi = {
     performanceWarning?: string;
     canRemux?: boolean;
     canTranscode?: boolean;
+    nonMonotonicPts?: boolean;
   };
 };
 
@@ -108,8 +108,8 @@ type SubtitleForUi = {
 
 const playabilityStatusLabels: Record<NonNullable<VideoForCompatibilityUi["playability"]>["status"], string> = {
   direct: "可直接播放",
-  remuxRecommended: "建议转封装",
-  unsupported: "需转码",
+  remuxRecommended: "实时换封装",
+  unsupported: "实时转码",
   unknown: "兼容性未知",
   needsLocalPath: "需本机路径",
 };
@@ -133,14 +133,12 @@ export function formatPhotoRootStatus(status?: MediaRootStatusForUi) {
   return formatRootStatus(status, "个图集");
 }
 
-export function getPlayableVideoUrl(video: VideoForCompatibilityUi, source: "original" | "compatible" = "compatible") {
-  if (source === "original") return video.url || "";
-  return video.playability?.compatibleUrl || video.url || "";
+export function getPlayableVideoUrl(video: VideoForCompatibilityUi) {
+  return video.url || "";
 }
 
 export function formatPlayabilityStatus(playability?: VideoForCompatibilityUi["playability"]) {
   if (!playability) return "未探测";
-  if (playability.compatibleUrl) return "兼容 MP4";
   return playabilityStatusLabels[playability.status];
 }
 
@@ -197,30 +195,6 @@ export function createVideoMetadataTitle(video: VideoForCompatibilityUi) {
   return createVideoMetadataRows(video)
     .map(([label, value]) => `${label}: ${value}`)
     .join("\n");
-}
-
-export function getCompatibleMediaAction(video: VideoForCompatibilityUi | null | undefined, options: { canUseServerTools: boolean }) {
-  const playability = video?.playability;
-  const isDirectRepairCandidate = playability?.status === "direct" && Boolean(playability.canRemux);
-  const isTranscodeCandidate = playability?.status === "unsupported" && Boolean(playability.canTranscode);
-  const canCreate = Boolean(
-    options.canUseServerTools &&
-    (playability?.status === "remuxRecommended" || isDirectRepairCandidate || isTranscodeCandidate) &&
-    !playability?.compatibleUrl,
-  );
-  const shouldExplainPlayability = Boolean(
-    playability &&
-      !playability.compatibleUrl &&
-      (playability.status !== "direct" || playability.performanceWarning || isDirectRepairCandidate),
-  );
-
-  return {
-    visible: shouldExplainPlayability || canCreate,
-    disabled: !canCreate,
-    canCreate,
-    mode: isTranscodeCandidate ? "transcode" as const : "remux" as const,
-    label: canCreate ? (isTranscodeCandidate ? "转码为兼容 MP4" : isDirectRepairCandidate ? "生成修复 MP4" : "生成兼容 MP4") : "",
-  };
 }
 
 export function createMediaRootIdSet(roots: Array<{ id?: string }>) {
