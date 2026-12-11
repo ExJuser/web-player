@@ -53,7 +53,7 @@ test("封面弹窗自带面板盒模型（modal-dialog-surface 只是无障碍�
   const end = stylesSource.indexOf(".actor-cover-picker-groups {");
   assert.ok(start > 0 && end > start, "应能定位 .actor-cover-picker 面板样式块");
   const block = stylesSource.slice(start, end);
-  ["display: grid;", "padding: 22px;", "border-radius: 8px;", "background:", "box-shadow:", "max-height:"].forEach((declaration) => {
+  ["display: flex;", "padding: 20px 22px;", "border-radius: 10px;", "background: #10151c;", "box-shadow:", "max-height:"].forEach((declaration) => {
     assert.ok(block.includes(declaration), `面板样式块应包含 ${declaration}`);
   });
   const groupsBlock = stylesSource.slice(end, stylesSource.indexOf(".actor-cover-picker .dialog-copy"));
@@ -73,13 +73,33 @@ test("演员详情页的入场动画不能留下 transform 包含块", () => {
   assert.doesNotMatch(animation[1], /\bboth\b/, "fill-mode 不能用 both，否则 transform 会残留并困住 fixed 定位的后代");
 });
 
-test("封面弹窗挂到应用外壳下，不困在演员详情页里", async () => {
+test("封面弹窗挂到 body 下，不困在演员详情页里", async () => {
   const modalSource = await readFile(new URL("../src/ModalDialog.tsx", import.meta.url), "utf8");
   assert.match(modalSource, /createPortal/);
   assert.match(modalSource, /portal\?: boolean;/);
-  assert.match(modalSource, /document\.querySelector<HTMLElement>\("\.app-shell"\)/, "portal 目标是 .app-shell，才能同时继承 --archive-* 主题变量");
+  assert.match(modalSource, /const portalHost = portal && typeof document !== "undefined" \? document\.body : null;/, "portal 目标必须是 body：任何祖先的 transform 都能困住 fixed");
   const callStart = pickerSource.indexOf("<ModalDialog");
   assert.ok(callStart > 0, "封面弹窗应使用 ModalDialog");
   const openingTag = pickerSource.slice(callStart, pickerSource.indexOf(">", callStart));
   assert.match(openingTag, /\bportal\b/, "封面弹窗应开启 portal");
+});
+
+test("候选图靠 padding-top 撑比例，不依赖会被 stretch 的 aspect-ratio", () => {
+  const start = stylesSource.indexOf(".actor-cover-candidate {");
+  assert.ok(start > 0, "应能定位 .actor-cover-candidate");
+  const block = stylesSource.slice(start, stylesSource.indexOf("}", start)).replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(block, /padding-top: 150%;/, "2:3 必须由 padding-top 撑出");
+  assert.doesNotMatch(block, /aspect-ratio\s*:/, "aspect-ratio 在 grid/flex item 被 stretch 时会失效，图片会被拉成一整片");
+  const imgStart = stylesSource.indexOf(".actor-cover-candidate img {");
+  const imgBlock = stylesSource.slice(imgStart, stylesSource.indexOf("}", imgStart));
+  assert.match(imgBlock, /position: absolute;/, "图片绝对定位铺满 padding 撑出的盒子");
+  assert.match(imgBlock, /object-fit: cover;/);
+});
+
+test("面板背景不能用会在 portal 后失效的 CSS 变量兜底", () => {
+  const start = stylesSource.indexOf(".actor-cover-picker {");
+  const block = stylesSource.slice(start, stylesSource.indexOf("}", start));
+  assert.match(block, /display: flex;/, "面板用 flex 纵排，不依赖 grid 行模板");
+  assert.match(block, /background: #10151c;/, "背景必须是实色：变量缺失时面板会透明并透出底层页面");
+  assert.doesNotMatch(block, /background: var\(--archive-night\)/, "不能只靠 --archive-night，body 下取不到它");
 });
