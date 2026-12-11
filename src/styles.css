@@ -12755,7 +12755,8 @@ button {
 .high-energy-tag-dialog,
 .compatible-media-dialog,
 .avid-check-dialog,
-.actor-copy-dialog {
+.actor-copy-dialog,
+.online-subtitle-dialog {
   position: relative;
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
@@ -15479,6 +15480,7 @@ button {
 .app-shell.theme-light .high-energy-tag-dialog,
 .app-shell.theme-light .avid-check-dialog,
 .app-shell.theme-light .actor-copy-dialog,
+.app-shell.theme-light .online-subtitle-dialog,
 .app-shell.theme-light .shortcut-dialog,
 .app-shell.theme-light .embedded-subtitle-dialog,
 .app-shell.theme-light .cache-status-dialog,
@@ -16892,6 +16894,7 @@ button {
 :root[data-theme="light"] .compatible-media-dialog,
 :root[data-theme="light"] .avid-check-dialog,
 :root[data-theme="light"] .actor-copy-dialog,
+:root[data-theme="light"] .online-subtitle-dialog,
 :root[data-theme="light"] .shortcut-dialog,
 :root[data-theme="light"] .embedded-subtitle-dialog,
 :root[data-theme="light"] .cache-status-dialog,
@@ -23310,12 +23313,19 @@ button {
 
 /* ── 在线搜寻字幕弹窗 ── */
 .online-subtitle-dialog {
-  width: min(680px, calc(100vw - 32px));
-  max-height: min(82vh, 720px);
-  display: grid;
-  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
-  gap: 12px;
-  padding: 22px 24px 20px;
+  width: min(680px, 100%);
+  max-height: calc(100dvh - 36px);
+  row-gap: 14px;
+  color: #e8edf4;
+}
+
+.online-subtitle-search-bar,
+.online-subtitle-toolbar,
+.online-subtitle-overwrite,
+.online-subtitle-dialog .dialog-inline-error,
+.online-subtitle-list,
+.online-subtitle-footer {
+  grid-column: 1 / -1;
 }
 
 .online-subtitle-search-bar {
@@ -23352,7 +23362,7 @@ button {
   gap: 7px;
   cursor: pointer;
   user-select: none;
-  color: var(--text-muted, #aeb7c4);
+  color: #aab1bd;
 }
 
 .online-subtitle-toggle input[type="checkbox"] {
@@ -23369,12 +23379,13 @@ button {
 .online-subtitle-provider-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  min-height: 24px;
+  padding: 0 9px;
   border-radius: 999px;
   font-size: 11.5px;
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  background: rgba(148, 163, 184, 0.1);
-  color: var(--text-muted, #aeb7c4);
+  border: 1px solid #303743;
+  background: #20252d;
+  color: #aab1bd;
 }
 
 .online-subtitle-provider-pill.is-ok {
@@ -23396,7 +23407,7 @@ button {
   justify-content: space-between;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid rgba(245, 158, 11, 0.42);
   background: rgba(245, 158, 11, 0.12);
   font-size: 13px;
@@ -23420,8 +23431,8 @@ button {
   display: grid;
   align-content: start;
   gap: 8px;
-  min-height: 140px;
-  max-height: 340px;
+  min-height: 120px;
+  max-height: min(360px, calc(100dvh - 340px));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 4px;
@@ -23429,6 +23440,12 @@ button {
 
 .online-subtitle-list::-webkit-scrollbar {
   width: 8px;
+}
+
+.online-subtitle-list::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .online-subtitle-list::-webkit-scrollbar-track {
@@ -23445,10 +23462,11 @@ button {
 .online-subtitle-empty {
   padding: 28px 16px;
   text-align: center;
-  color: var(--text-muted, #94a3b8);
+  color: #8e97a5;
   font-size: 13px;
-  border: 1px dashed rgba(148, 163, 184, 0.25);
-  border-radius: 10px;
+  border: 1px dashed #303743;
+  border-radius: 8px;
+  background: #20252d;
 }
 
 .online-subtitle-empty p {
@@ -23461,15 +23479,15 @@ button {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(255, 255, 255, 0.03);
+  border-radius: 8px;
+  border: 1px solid #303743;
+  background: #20252d;
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 
 .online-subtitle-item:hover {
-  border-color: rgba(0, 161, 214, 0.36);
-  background: rgba(0, 161, 214, 0.06);
+  border-color: rgba(0, 161, 214, 0.45);
+  background: #252c36;
 }
 
 .online-subtitle-item-main {
@@ -23480,6 +23498,7 @@ button {
 }
 
 .online-subtitle-item-title {
+  color: #f5f7fb;
   font-size: 13.5px;
   font-weight: 600;
   overflow: hidden;
@@ -23497,11 +23516,11 @@ button {
   display: inline-flex;
   align-items: center;
   padding: 1px 7px;
-  border-radius: 6px;
+  border-radius: 5px;
   font-size: 11px;
   font-weight: 500;
   background: rgba(148, 163, 184, 0.14);
-  color: var(--text-muted, #aeb7c4);
+  color: #aeb7c4;
 }
 
 .online-subtitle-badge.is-provider {
@@ -23535,8 +23554,8 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  padding-top: 10px;
+  border-top: 1px solid #303743;
 }
 
 .online-subtitle-fallbacks,
@@ -23566,28 +23585,49 @@ button {
   color: #475569;
 }
 
+.app-shell.theme-light .online-subtitle-provider-pill,
+:root[data-theme="light"] .online-subtitle-provider-pill {
+  border-color: #d7e0ea;
+  background: #f7f9fb;
+  color: #475569;
+}
+
 .app-shell.theme-light .online-subtitle-provider-pill.is-ok,
 :root[data-theme="light"] .online-subtitle-provider-pill.is-ok {
+  border-color: rgba(2, 132, 199, 0.28);
   color: #0369a1;
   background: rgba(2, 132, 199, 0.1);
 }
 
 .app-shell.theme-light .online-subtitle-provider-pill.is-error,
 :root[data-theme="light"] .online-subtitle-provider-pill.is-error {
+  border-color: rgba(217, 119, 6, 0.28);
   color: #b45309;
   background: rgba(217, 119, 6, 0.1);
 }
 
+.app-shell.theme-light .online-subtitle-empty,
+:root[data-theme="light"] .online-subtitle-empty {
+  border-color: #d7e0ea;
+  background: #f7f9fb;
+  color: #64748b;
+}
+
 .app-shell.theme-light .online-subtitle-item,
 :root[data-theme="light"] .online-subtitle-item {
-  border-color: rgba(15, 23, 42, 0.12);
-  background: rgba(15, 23, 42, 0.025);
+  border-color: #d7e0ea;
+  background: #f7f9fb;
 }
 
 .app-shell.theme-light .online-subtitle-item:hover,
 :root[data-theme="light"] .online-subtitle-item:hover {
-  border-color: rgba(2, 132, 199, 0.36);
-  background: rgba(2, 132, 199, 0.06);
+  border-color: rgba(2, 132, 199, 0.4);
+  background: #eef6fb;
+}
+
+.app-shell.theme-light .online-subtitle-item-title,
+:root[data-theme="light"] .online-subtitle-item-title {
+  color: #172033;
 }
 
 .app-shell.theme-light .online-subtitle-badge,
@@ -23612,4 +23652,9 @@ button {
 :root[data-theme="light"] .online-subtitle-badge.is-match {
   background: rgba(217, 119, 6, 0.14);
   color: #b45309;
+}
+
+.app-shell.theme-light .online-subtitle-footer,
+:root[data-theme="light"] .online-subtitle-footer {
+  border-top-color: #d7e0ea;
 }
