@@ -38,5 +38,23 @@ test("每个字幕字号都同时下发到 ::cue 与 text track 容器", () => {
       new RegExp(`\\.video-element\\.subtitle-size-${fontSize}::-webkit-media-text-track-container\\s*\\{[^}]*font-size:\\s*${fontSize}px`),
       `styles.css 缺少 subtitle-size-${fontSize} 的 text track 容器字号（Chromium 里 ::cue 字号不生效）`,
     );
+    assert.match(
+      stylesSource,
+      new RegExp(`\\.player-subtitle-overlay\\.subtitle-size-${fontSize}\\s*\\{[^}]*font-size:\\s*${fontSize}px`),
+      `styles.css 缺少 subtitle-size-${fontSize} 的自绘字幕叠层字号`,
+    );
   }
+});
+
+test("字幕叠层自动避让底部控制条并在收起态回落到底部安全距", () => {
+  assert.match(
+    stylesSource,
+    /\.player-subtitle-overlay\s*\{[^}]*bottom:\s*calc\(var\(--player-control-bar-height,\s*\d+px\)[^)]*\)/,
+    "styles.css 的 .player-subtitle-overlay 必须消费 --player-control-bar-height 避让底部控制条",
+  );
+  assert.match(
+    stylesSource,
+    /\.player-frame\.controls-hidden\s+\.player-subtitle-overlay\s*\{[^}]*bottom:\s*\d+px/,
+    "styles.css 必须在控制条收起态让 .player-subtitle-overlay 回落到底部安全距",
+  );
 });

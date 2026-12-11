@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties, type Ref, type SyntheticEvent } 
 
 import type { SubtitleItem, SubtitleStylePreferences } from "./playerTypes";
 import { isSubtitleTrackReady } from "./subtitleMedia";
+import { extractActiveCueLines } from "./subtitleUtils";
 
 type PlayerVideoElementProps = {
   currentVideoSourceAspectRatio: number;
@@ -9,7 +10,10 @@ type PlayerVideoElementProps = {
   normalizedVideoRotation: number;
   selectedSubtitle: SubtitleItem | null;
   subtitleStyle: SubtitleStylePreferences;
+  /** 画中画期间主窗口叠层不可见，切回浏览器原生 `<track>` 显示。 */
+  useNativeSubtitleOverlay?: boolean;
   videoRef: Ref<HTMLVideoElement>;
+  onActiveCueLinesChange?: (lines: string[]) => void;
   onClick: () => void;
   onDurationChange: (event: SyntheticEvent<HTMLVideoElement>) => void;
   onEnded: () => void;
@@ -38,7 +42,9 @@ export function PlayerVideoElement({
   normalizedVideoRotation,
   selectedSubtitle,
   subtitleStyle,
+  useNativeSubtitleOverlay = false,
   videoRef,
+  onActiveCueLinesChange,
   onClick,
   onDurationChange,
   onEnded,
@@ -49,12 +55,25 @@ export function PlayerVideoElement({
 }: PlayerVideoElementProps) {
   const trackRef = useRef<HTMLTrackElement | null>(null);
   const activeSubtitleTrack = selectedSubtitle && isSubtitleTrackReady(selectedSubtitle) ? selectedSubtitle : null;
+  const preferredTrackMode: TextTrackMode = useNativeSubtitleOverlay ? "showing" : "hidden";
 
   useEffect(() => {
     const track = trackRef.current?.track;
-    if (!track) return;
-    track.mode = "showing";
-  }, [activeSubtitleTrack?.id, activeSubtitleTrack?.url]);
+    if (!activeSubtitleTrack || !track) {
+      onActiveCueLinesChange?.([]);
+      return undefined;
+    }
+    track.mode = preferredTrackMode;
+    const syncActiveCues = () => {
+      onActiveCueLinesChange?.(extractActiveCueLines(track.activeCues));
+    };
+    syncActiveCues();
+    track.addEventListener("cuechange", syncActiveCues);
+    return () => {
+      track.removeEventListener("cuechange", syncActiveCues);
+      onActiveCueLinesChange?.([]);
+    };
+  }, [activeSubtitleTrack?.id, activeSubtitleTrack?.url, onActiveCueLinesChange, preferredTrackMode]);
 
   return (
     <video
@@ -87,7 +106,9 @@ export function PlayerVideoElement({
           label={activeSubtitleTrack.name}
           default
           onLoad={(event) => {
-            event.currentTarget.track.mode = "showing";
+            const track = event.currentTarget.track;
+            track.mode = preferredTrackMode;
+            onActiveCueLinesChange?.(extractActiveCueLines(track.activeCues));
           }}
         />
       ) : null}

@@ -2158,6 +2158,86 @@ button {
 .video-element.subtitle-weight-600::cue { font-weight: 600 !important; }
 .video-element.subtitle-weight-700::cue { font-weight: 700 !important; }
 
+/*
+ * 主窗口自绘字幕叠层：消费 App 实测的 --player-control-bar-height，
+ * 控制条展开时自动抬高到进度条与控制坞上方，收起后平滑落回 5px 进度条上方；
+ * 同时不受 Chromium 系统字幕 UA 样式表覆盖，画面旋转后也保持正向水平显示。
+ */
+.player-subtitle-overlay {
+  position: absolute;
+  right: 5%;
+  bottom: calc(var(--player-control-bar-height, 92px) - 4px);
+  left: 5%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--font-ui);
+  font-size: 16px;
+  font-weight: 600;
+  transition: bottom 180ms ease;
+}
+
+.player-frame.controls-hidden .player-subtitle-overlay {
+  bottom: 18px;
+}
+
+.player-subtitle-cue {
+  max-width: min(92%, 960px);
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: rgba(5, 8, 12, 0.56);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1.35;
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.95),
+    0 0 4px rgba(0, 0, 0, 0.82),
+    0 0 10px rgba(0, 0, 0, 0.58);
+}
+
+.player-subtitle-overlay.subtitle-size-12 { font-size: 12px; }
+.player-subtitle-overlay.subtitle-size-14 { font-size: 14px; }
+.player-subtitle-overlay.subtitle-size-16 { font-size: 16px; }
+.player-subtitle-overlay.subtitle-size-18 { font-size: 18px; }
+.player-subtitle-overlay.subtitle-size-22 { font-size: 22px; }
+.player-subtitle-overlay.subtitle-size-26 { font-size: 26px; }
+.player-subtitle-overlay.subtitle-size-32 { font-size: 32px; }
+
+.player-subtitle-overlay.subtitle-font-sans-serif { font-family: var(--font-ui); }
+.player-subtitle-overlay.subtitle-font-serif { font-family: var(--font-reading); }
+.player-subtitle-overlay.subtitle-font-monospace { font-family: var(--font-data); }
+
+.player-subtitle-overlay.subtitle-weight-400 { font-weight: 400; }
+.player-subtitle-overlay.subtitle-weight-600 { font-weight: 600; }
+.player-subtitle-overlay.subtitle-weight-700 { font-weight: 700; }
+
+/* 原生 text-track 容器避让兜底（未旋转且控制条展开时同步上移）。 */
+.player-frame:not(.controls-hidden) .video-element:not(.manual-rotated)::-webkit-media-text-track-container {
+  transform: translateY(calc(-1 * var(--player-control-bar-height, 92px) + 12px));
+  transition: transform 180ms ease;
+}
+
+.player-frame.controls-hidden .video-element:not(.manual-rotated)::-webkit-media-text-track-container {
+  transform: translateY(-10px);
+  transition: transform 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-subtitle-overlay,
+  .player-frame .video-element::-webkit-media-text-track-container {
+    transition: none;
+  }
+}
+
 .video-element.manual-rotated {
   transform: rotate(var(--video-rotation, 0deg));
 }

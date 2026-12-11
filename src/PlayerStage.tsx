@@ -1,5 +1,5 @@
 import { Cast, FileWarning, Loader2, PictureInPicture2 } from "lucide-react";
-import { type Ref, type SyntheticEvent } from "react";
+import { useState, type Ref, type SyntheticEvent } from "react";
 
 import { AutoNextPromptCard } from "./AutoNextPromptCard";
 import { PlayerFeedbackOverlays } from "./PlayerFeedbackOverlays";
@@ -106,6 +106,7 @@ export function PlayerStage({
   onRetryLiveHls,
 }: PlayerStageProps) {
   const { isPlaying } = usePlaybackSnapshot(playbackRuntime);
+  const [activeSubtitleCues, setActiveSubtitleCues] = useState<string[]>([]);
 
   // 实时流起播/失败优先，其次是预判（容器不解封装），最后是实测报错，画面区永远只出现一张卡。
   const blockingMediaNotice = liveHlsNotice ?? unplayableMediaNotice ?? mediaErrorNotice;
@@ -130,7 +131,9 @@ export function PlayerStage({
             normalizedVideoRotation={normalizedVideoRotation}
             selectedSubtitle={selectedSubtitle}
             subtitleStyle={subtitleStyle}
+            useNativeSubtitleOverlay={isPictureInPicture}
             videoRef={videoRef}
+            onActiveCueLinesChange={setActiveSubtitleCues}
             onClick={onTogglePlay}
             onPlay={onPlay}
             onPause={onPause}
@@ -139,6 +142,19 @@ export function PlayerStage({
             onEnded={onEnded}
             onError={onVideoError}
           />
+        ) : null}
+
+        {!isCasting && !isPictureInPicture && !isPrivacyMode && selectedSubtitle && activeSubtitleCues.length > 0 ? (
+          <div
+            className={`player-subtitle-overlay subtitle-size-${subtitleStyle.fontSize} subtitle-font-${subtitleStyle.fontFamily} subtitle-weight-${subtitleStyle.fontWeight}`}
+            aria-live="off"
+          >
+            {activeSubtitleCues.map((cueText, index) => (
+              <span key={`${index}-${cueText}`} className="player-subtitle-cue">
+                {cueText}
+              </span>
+            ))}
+          </div>
         ) : null}
 
         {isCasting ? (

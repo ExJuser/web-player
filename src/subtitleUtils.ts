@@ -12,6 +12,36 @@ export type SubtitleContextChunk = {
   text: string;
 };
 
+export function formatActiveCueText(rawText: string) {
+  const withoutVttTags = rawText
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(/<\/?(?:c(?:\.[^>\s]+)?|i|b|u|v(?:\.[^>\s]+)?|lang|ruby|rt)(?:\s+[^>]*)?>/gi, "")
+    .replace(/<\d{1,2}:\d{2}(?::\d{2})?\.\d{3}>/g, "");
+  const decoded = withoutVttTags
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&");
+  return decoded
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function extractActiveCueLines(activeCues: ArrayLike<unknown> | null | undefined): string[] {
+  if (!activeCues || !activeCues.length) return [];
+  const lines: string[] = [];
+  for (let index = 0; index < activeCues.length; index += 1) {
+    const cue = activeCues[index] as { text?: unknown } | null | undefined;
+    if (!cue || typeof cue.text !== "string") continue;
+    const formatted = formatActiveCueText(cue.text);
+    if (formatted) lines.push(formatted);
+  }
+  return lines;
+}
+
 export function normalizeSubtitleText(raw: string) {
   return raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
 }

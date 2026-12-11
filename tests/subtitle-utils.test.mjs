@@ -7,6 +7,8 @@ const {
   assToVtt,
   createSubtitleContextChunks,
   createViewedSubtitleText,
+  extractActiveCueLines,
+  formatActiveCueText,
   normalizeSubtitleText,
   parseSubtitleCues,
   parseSubtitleTimestamp,
@@ -154,4 +156,16 @@ test("selects subtitle chunks by keyword before falling back to initial context"
   ]);
 
   assert.deepEqual(selectRelevantSubtitleChunks("unmatched", cues, 0), createSubtitleContextChunks(cues).slice(0, 8));
+});
+
+test("formats active VTT cues for overlay rendering without stripping escaped brackets", () => {
+  assert.equal(
+    formatActiveCueText("<v Speaker><i>Hello</i><00:00:01.200> &amp; &lt;3\r\n  第二行  </v>"),
+    "Hello & <3\n第二行",
+  );
+  assert.deepEqual(
+    extractActiveCueLines([{ text: "<b>Line 1</b>" }, { text: "   " }, { text: "Tom &amp; Jerry" }]),
+    ["Line 1", "Tom & Jerry"],
+  );
+  assert.deepEqual(extractActiveCueLines(null), []);
 });
