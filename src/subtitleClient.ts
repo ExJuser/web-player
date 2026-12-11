@@ -16,10 +16,85 @@ export async function fetchTranslatedSubtitle(input: { rootId: string; relativeP
   return result.subtitle;
 }
 
+export type OnlineSubtitleCandidate = {
+  id: string;
+  provider: string;
+  providerLabel: string;
+  title: string;
+  format: "srt" | "ass" | "ssa" | "vtt";
+  languages: string[];
+  durationMs: number | null;
+  durationDiffSeconds: number | null;
+  downloadUrl: string;
+  detailUrl: string | null;
+};
+
+export type OnlineSubtitleProviderStatus = {
+  provider: string;
+  label: string;
+  ok: boolean;
+  count: number;
+  error: string | null;
+};
+
+export type OnlineSubtitleFallbackLink = {
+  provider: string;
+  label: string;
+  url: string;
+};
+
+export type OnlineSubtitleSearchResponse = {
+  query: string;
+  results: OnlineSubtitleCandidate[];
+  providerStatuses: OnlineSubtitleProviderStatus[];
+  fallbackLinks: OnlineSubtitleFallbackLink[];
+};
+
+export type OnlineSubtitleDownloadResponse =
+  | {
+      status: "saved";
+      subtitle: SubtitleItem;
+      bytes: number;
+    }
+  | {
+      status: "exists";
+      existingFileName: string;
+      targetRelativePath: string;
+      format: "srt" | "ass" | "ssa" | "vtt";
+      bytes: number;
+    }
+  | {
+      status: "content";
+      content: string;
+      format: "srt" | "ass" | "ssa" | "vtt";
+      bytes: number;
+    };
+
 export async function fetchMatchingSubtitles(input: { rootId: string; relativePath: string }) {
   const result = await fetchLocalJson<{ subtitles: SubtitleItem[] }>("/api/subtitles/matching", {
     method: "POST",
     body: JSON.stringify(input),
   });
   return Array.isArray(result.subtitles) ? result.subtitles : [];
+}
+
+export async function searchOnlineSubtitles(input: { query: string; videoDurationSeconds?: number | null }) {
+  return await fetchLocalJson<OnlineSubtitleSearchResponse>("/api/subtitles/online/search", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function downloadOnlineSubtitle(input: {
+  downloadUrl: string;
+  format?: string;
+  convertToSimplified?: boolean;
+  rootId?: string;
+  relativePath?: string;
+  overwrite?: boolean;
+}) {
+  return await fetchLocalJson<OnlineSubtitleDownloadResponse>("/api/subtitles/online/download", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }

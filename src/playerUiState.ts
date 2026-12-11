@@ -519,6 +519,7 @@ export function createSubtitleControlOptions(subtitles: SubtitleForUi[]) {
       label: subtitle.isManual ? `手动: ${subtitle.name ?? ""}` : subtitle.name ?? "",
     })),
     { value: "manual", label: "选择字幕..." },
+    { value: "online", label: "在线搜寻字幕..." },
   ];
 }
 

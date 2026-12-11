@@ -1,4 +1,4 @@
-import { access, lstat, readFile, readdir, realpath, rm, rmdir, stat } from "node:fs/promises";
+import { access, lstat, readFile, readdir, realpath, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { createMatchingNfoNameLookup, maxActorNfoBytes, parseVideoNfoBytes } from "../src/actorNfoCore.mjs";
@@ -1275,6 +1275,59 @@ export async function findTranslatedSubtitle(config, rootId, relativePath) {
       return path.basename(subtitle.name, ext).toLowerCase() === translatedBaseName;
     }) ?? null
   );
+}
+
+/**
+ * 将在线下载的字幕保存为影片同目录 `<主干>.<ext>`（不加 `-translated`，不触发系统标签）。
+ *
+ * 目标文件已存在且未显式允许覆盖时，返回 `{ status: "exists", ... }` 交由前端确认，绝不静默覆盖。
+ */
+export async function saveVideoSubtitle(
+  config,
+  { rootId, relativePath, format = "srt", content = "", overwrite = false } = {},
+) {
+  const normalizedExt = `.${String(format ?? "srt").trim().toLowerCase().replace(/^\./u, "")}`;
+  if (!subtitleExtensions.has(normalizedExt)) {
+    throw new Error("Unsupported subtitle format.");
+  }
+  if (typeof content !== "string" || !content.trim()) {
+    throw new Error("Subtitle content is empty.");
+  }
+
+  const realVideoPath = await resolveMediaPathInsideRealRoot(config, rootId, relativePath, videoExtensions);
+  await ensureFileExists(realVideoPath);
+
+  const directory = path.dirname(realVideoPath);
+  const videoBaseName = path.basename(realVideoPath, path.extname(realVideoPath));
+  const targetFileName = `${videoBaseName}${normalizedExt}`;
+  const targetPath = path.join(directory, targetFileName);
+  const normalizedVideoPath = String(relativePath ?? "").replace(/\\/gu, "/");
+  const relativeDirectory = path.posix.dirname(normalizedVideoPath);
+  const targetRelativePath =
+    relativeDirectory === "." ? targetFileName : path.posix.join(relativeDirectory, targetFileName);
+
+  let alreadyExists = false;
+  try {
+    await access(targetPath);
+    alreadyExists = true;
+  } catch {
+    alreadyExists = false;
+  }
+
+  if (alreadyExists && !overwrite) {
+    return {
+      status: "exists",
+      existingFileName: targetFileName,
+      targetRelativePath,
+    };
+  }
+
+  await writeFile(targetPath, content, "utf8");
+  const subtitle = await buildMatchingSubtitleRecord(directory, rootId, relativeDirectory, { name: targetFileName });
+  return {
+    status: "saved",
+    subtitle,
+  };
 }
 
 export function resolvePhotoPath(config, rootId, relativePath) {

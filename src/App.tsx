@@ -465,6 +465,7 @@ import { ExploreActionListDialog, type ExploreActionListMode } from "./ExploreAc
 import { ActorEditDialog } from "./ActorEditDialog";
 import { LazyFeatureBoundary } from "./LazyFeatureBoundary";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
+import { OnlineSubtitleDialog } from "./OnlineSubtitleDialog";
 import { RenameVideoDialog } from "./RenameVideoDialog";
 import {
   createVideoSearchPagination,
@@ -6567,6 +6568,68 @@ export default function App() {
     subtitlesRef,
     updateSelectedSubtitleId,
   });
+  const [isOnlineSubtitleDialogOpen, setIsOnlineSubtitleDialogOpen] = useState(false);
+
+  const applySavedOnlineSubtitle = useCallback(
+    (savedSubtitle: SubtitleItem) => {
+      if (!currentVideo) return;
+      const normalizedTargetPath = savedSubtitle.relativePath.replace(/\\/gu, "/").toLowerCase();
+      const replaced = subtitlesRef.current.filter((item) => {
+        if (item.id === savedSubtitle.id) return true;
+        if (item.isManual) return false;
+        const itemPath = item.relativePath.replace(/\\/gu, "/").toLowerCase();
+        return (
+          itemPath === normalizedTargetPath &&
+          (item.mediaRootId === undefined || item.mediaRootId === savedSubtitle.mediaRootId)
+        );
+      });
+      replaced.forEach((item) => revokeObjectUrl(item.url));
+      const nextSubtitles = [
+        ...subtitlesRef.current.filter((item) => !replaced.includes(item)),
+        { ...savedSubtitle, videoId: currentVideo.id },
+      ];
+      subtitlesRef.current = nextSubtitles;
+      setSubtitles(nextSubtitles);
+      userDisabledSubtitleVideoIdRef.current = null;
+      updateSelectedSubtitleId(savedSubtitle.id);
+      setMessage(`已下载并加载字幕：${savedSubtitle.name}`);
+    },
+    [currentVideo, setMessage, subtitlesRef, updateSelectedSubtitleId],
+  );
+
+  const applyDownloadedOnlineSubtitleContent = useCallback(
+    async (input: { content: string; format: "srt" | "ass" | "ssa" | "vtt"; suggestedName: string }) => {
+      if (!currentVideo) return;
+      const baseSubtitle: SubtitleItem = {
+        id: `manual:${currentVideo.id}:${input.suggestedName}|${Date.now()}`,
+        name: input.suggestedName,
+        relativePath: input.suggestedName,
+        rawText: input.content,
+        format: input.format,
+        url: "",
+        isManual: true,
+        source: "manual",
+        videoId: currentVideo.id,
+      };
+      const subtitleWithUrl: SubtitleItem = {
+        ...baseSubtitle,
+        url: await createSubtitleUrl(baseSubtitle),
+      };
+      const isReplacedManualSubtitle = (item: SubtitleItem) =>
+        Boolean(item.isManual) && item.id.startsWith(`manual:${currentVideo.id}:`);
+      subtitlesRef.current.filter(isReplacedManualSubtitle).forEach((item) => revokeObjectUrl(item.url));
+      const nextSubtitles = [
+        ...subtitlesRef.current.filter((item) => !isReplacedManualSubtitle(item)),
+        subtitleWithUrl,
+      ];
+      subtitlesRef.current = nextSubtitles;
+      setSubtitles(nextSubtitles);
+      userDisabledSubtitleVideoIdRef.current = null;
+      updateSelectedSubtitleId(subtitleWithUrl.id);
+      setMessage(`已下载并加载字幕：${input.suggestedName}（浏览器句柄库暂未落盘）`);
+    },
+    [currentVideo, setMessage, subtitlesRef, updateSelectedSubtitleId],
+  );
 
   const getPhotoRuntimeCacheItems = useCallback((): CacheStatusItem[] => {
     const objectUrlIds = Object.keys(photoObjectUrlsStore.read());
@@ -8879,6 +8942,10 @@ export default function App() {
                 void chooseSubtitleFile();
                 return;
               }
+              if (value === "online") {
+                setIsOnlineSubtitleDialogOpen(true);
+                return;
+              }
               userDisabledSubtitleVideoIdRef.current = value === "off" ? (currentVideo?.id ?? null) : null;
               updateSelectedSubtitleId(value);
             }}
@@ -9231,6 +9298,19 @@ export default function App() {
         setVideoRenameError("");
       }}
       onConfirm={() => void confirmRenameVideo()}
+    />
+    <OnlineSubtitleDialog
+      isOpen={isOnlineSubtitleDialogOpen && Boolean(currentVideo)}
+      video={currentVideo}
+      videoDurationSeconds={
+        (playbackRuntime.getSnapshot().duration > 0
+          ? playbackRuntime.getSnapshot().duration
+          : currentVideo?.duration) ?? null
+      }
+      canSaveToServerDirectory={Boolean(currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot))}
+      onClose={() => setIsOnlineSubtitleDialogOpen(false)}
+      onApplySavedSubtitle={applySavedOnlineSubtitle}
+      onApplyDownloadedContent={applyDownloadedOnlineSubtitleContent}
     />
     <MetadataScrapeDialog
       isOpen={Boolean(metadataScrapeCandidate)}

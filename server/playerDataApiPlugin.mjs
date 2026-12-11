@@ -10,6 +10,7 @@ import {
   probeMediaFile,
 } from "./mediaCompatibility.mjs";
 import { createLiveHlsService } from "./liveHlsService.mjs";
+import { downloadOnlineSubtitleContent, searchOnlineSubtitles } from "./onlineSubtitleService.mjs";
 import {
   ensureFileExists,
   deleteConfiguredPhotoAlbum,
@@ -23,6 +24,7 @@ import {
   resolvePhotoPath as resolvePhotoPathFromConfig,
   readConfiguredPhotoArchiveEntry,
   resolveVideoPath as resolveVideoPathFromConfig,
+  saveVideoSubtitle,
   scanConfiguredPhotoAlbums,
   scanConfiguredMediaRoots,
   updateMediaRootInfo as updateMediaRootInfoInConfig,
@@ -1386,6 +1388,68 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           payload?.relativePath,
         );
         sendJson(response, 200, { subtitle });
+        return;
+      }
+
+      if (url.pathname === "/api/subtitles/online/search" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const result = await searchOnlineSubtitles({
+          query: payload?.query,
+          videoDurationSeconds:
+            typeof payload?.videoDurationSeconds === "number" && Number.isFinite(payload.videoDurationSeconds)
+              ? payload.videoDurationSeconds
+              : null,
+        });
+        sendJson(response, 200, result);
+        return;
+      }
+
+      if (url.pathname === "/api/subtitles/online/download" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const downloaded = await downloadOnlineSubtitleContent({
+          downloadUrl: payload?.downloadUrl,
+          format: payload?.format,
+          convertToSimplified: Boolean(payload?.convertToSimplified),
+        });
+        const hasTargetVideo =
+          typeof payload?.rootId === "string" &&
+          payload.rootId.trim() &&
+          typeof payload?.relativePath === "string" &&
+          payload.relativePath.trim();
+
+        if (!hasTargetVideo) {
+          sendJson(response, 200, {
+            status: "content",
+            content: downloaded.content,
+            format: downloaded.format,
+            bytes: downloaded.bytes,
+          });
+          return;
+        }
+
+        const saved = await saveVideoSubtitle(await loadAppConfig(), {
+          rootId: payload.rootId,
+          relativePath: payload.relativePath,
+          format: downloaded.format,
+          content: downloaded.content,
+          overwrite: Boolean(payload?.overwrite),
+        });
+        if (saved.status === "exists") {
+          sendJson(response, 200, {
+            status: "exists",
+            existingFileName: saved.existingFileName,
+            targetRelativePath: saved.targetRelativePath,
+            format: downloaded.format,
+            bytes: downloaded.bytes,
+          });
+          return;
+        }
+
+        sendJson(response, 200, {
+          status: "saved",
+          subtitle: saved.subtitle,
+          bytes: downloaded.bytes,
+        });
         return;
       }
 

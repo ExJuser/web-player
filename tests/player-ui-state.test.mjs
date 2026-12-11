@@ -396,6 +396,7 @@ test("subtitle options include loaded subtitles before manual selection", () => 
     { value: "subtitle:1", label: "Episode 01.ass" },
     { value: "manual:1", label: "手动: Manual.srt" },
     { value: "manual", label: "选择字幕..." },
+    { value: "online", label: "在线搜寻字幕..." },
   ]);
 });
 
