@@ -1,4 +1,4 @@
-import { ChartColumn, Check, ChevronDown, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, PlayCircle, UserRound, Users } from "lucide-react";
+import { ChartColumn, Check, ChevronDown, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, PlayCircle, Search, UserRound, Users } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
@@ -25,6 +25,17 @@ export type PlayerTopBarSearchProps = {
   /** 待处理的聚焦请求（0 表示没有）：命令面板 / AI 发起搜索后把焦点送回搜索框。 */
   focusToken: number;
   isPending: boolean;
+  /**
+   * 播放器视图顶栏搜索浮层是否展开：播放器里的主要找片入口，
+   * 有了它就不必先回首页再搜（回首页会离开正在播放的画面）。
+   */
+  isPlayerSearchOpen: boolean;
+  onOpenPlayerSearch: () => void;
+  /**
+   * 收起顶栏浮层。默认按"临时面板关闭"处理；选中结果时传 keepQuery，
+   * 保留这次搜索会话，侧栏顺势切成搜索结果队列。
+   */
+  onClosePlayerSearch: (options?: { keepQuery?: boolean }) => void;
   /** 首页统一剪贴板入口；播放器侧栏不传。 */
   intent?: VideoSearchIntentView;
   clipboardHint?: string;
@@ -142,6 +153,9 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     history: videoSearchHistory,
     focusToken: videoSearchFocusToken,
     isPending: isVideoSearchPending,
+    isPlayerSearchOpen,
+    onOpenPlayerSearch,
+    onClosePlayerSearch,
     intent: videoSearchIntent,
     clipboardHint: videoSearchClipboardHint,
     isClipboardReading: isVideoSearchClipboardReading,
@@ -181,6 +195,80 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
   const isPlayerTopRail = !isNonPlayerViewVisible;
   const isFullPageWorkspace = activeWorkspace !== "home" && activeWorkspace !== "player";
+
+  /**
+   * 播放器顶栏搜索浮层：点触发按钮或命令面板打开，Escape、点浮层外、选中结果后收起。
+   * 它是用户主动展开的临时面板（不是常驻控件），所以允许压在画面上。
+   */
+  const playerSearchRef = useRef<HTMLDivElement>(null);
+  const isPlayerSearchVisible = isPlayerSearchOpen && isPlayerTopRail && !isPrivacyMode;
+
+  useEffect(() => {
+    if (!isPlayerSearchVisible) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (playerSearchRef.current?.contains(event.target as Node)) return;
+      onClosePlayerSearch();
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [isPlayerSearchVisible, onClosePlayerSearch]);
+
+  /**
+   * 首页浮层与播放器顶栏浮层共用同一个搜索视图：数据、分页、结果回调只有一份。
+   * 意图面板与剪贴板粘贴是首页专属能力（播放时不该接管粘贴），由 withHomeIntent 决定传不传。
+   */
+  const renderVideoSearchView = (options: {
+    withHomeIntent: boolean;
+    onDismiss?: () => void;
+    onSelectResult?: (videoId: string) => void;
+  }) => (
+    <VideoSearchView
+      currentVideoId={currentVideoId}
+      isPending={isVideoSearchPending}
+      isPopup
+      isVisible
+      page={videoSearchPage}
+      pageCount={videoSearchPageCount}
+      pageSize={videoSearchPageSize}
+      query={videoSearchQuery}
+      resultCount={videoSearchResultCount}
+      results={videoSearchResults}
+      scope={videoSearchScope}
+      actorMatch={videoSearchActorMatch}
+      onOpenActor={onOpenVideoSearchActor}
+      searchHistory={videoSearchHistory}
+      focusRequestToken={videoSearchFocusToken}
+      intent={options.withHomeIntent ? videoSearchIntent : undefined}
+      clipboardHint={options.withHomeIntent ? videoSearchClipboardHint : undefined}
+      isClipboardReading={options.withHomeIntent ? isVideoSearchClipboardReading : undefined}
+      onChangeQuery={onChangeVideoSearch}
+      onClear={onClearVideoSearch}
+      onClearClipboardHint={options.withHomeIntent ? onClearVideoSearchClipboardHint : undefined}
+      onClearSearchHistory={onClearVideoSearchHistory}
+      onDismiss={options.onDismiss}
+      onFocusRequestHandled={onHandleVideoSearchFocusRequest}
+      onOpenResult={options.onSelectResult ?? onOpenVideoSearchResult}
+      onPasteImage={options.withHomeIntent ? onPasteVideoSearchImage : undefined}
+      onPasteText={options.withHomeIntent ? onPasteVideoSearchText : undefined}
+      onReadClipboard={options.withHomeIntent ? onReadVideoSearchClipboard : undefined}
+      onRequestPage={onRequestVideoSearchPage}
+      onSelectSearchHistory={onSelectVideoSearchHistory}
+      onThumbnailError={onThumbnailError}
+    />
+  );
+
+  // 播放器里的"找别的片"入口：图标 + 文字，不用记快捷键也知道可以点。
+  const playerTopSearchTrigger = isPlayerTopRail && !isPrivacyMode ? (
+    <button
+      className="player-top-search-trigger"
+      type="button"
+      onClick={onOpenPlayerSearch}
+      title="搜索影片：在浮层里找片，不打断当前播放"
+    >
+      <Search size={15} aria-hidden="true" />
+      <span>搜索</span>
+    </button>
+  ) : null;
   // 多演员时顶栏只留"首位 + 剩余人数"：名单可能接近 100 位，不能让入口被撑开或把
   // 完整名单写进 tooltip；逐个复制与整份复制都交给演员表弹窗。
   const actorCopyEntry = useMemo(() => createActorCopyEntryModel(currentVideoActorNames), [currentVideoActorNames]);
@@ -406,8 +494,20 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
           )
         ) : null}
       </nav>
-      <div className={`video-summary${shouldShowMetadata ? " has-metadata" : ""}`}>
-        {shouldShowMetadata ? (
+      <div className={`video-summary${shouldShowMetadata ? " has-metadata" : ""}${isPlayerSearchVisible ? " has-player-search" : ""}`}>
+        {isPlayerSearchVisible ? (
+          <div className="player-top-search" ref={playerSearchRef}>
+            {renderVideoSearchView({
+              withHomeIntent: false,
+              onDismiss: () => onClosePlayerSearch(),
+              // 选中结果：先收起浮层（保留搜索会话），再打开影片。
+              onSelectResult: (videoId) => {
+                onClosePlayerSearch({ keepQuery: true });
+                onOpenVideoSearchResult(videoId);
+              },
+            })}
+          </div>
+        ) : shouldShowMetadata ? (
           <>
             <button
               ref={metadataCardRef}
@@ -492,42 +592,15 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
                 </button>
               )
             ) : null}
+            {playerTopSearchTrigger}
           </>
         ) : isHomeViewVisible ? (
-          <VideoSearchView
-            currentVideoId={currentVideoId}
-            isPending={isVideoSearchPending}
-            isPopup
-            isVisible
-            page={videoSearchPage}
-            pageCount={videoSearchPageCount}
-            pageSize={videoSearchPageSize}
-            query={videoSearchQuery}
-            resultCount={videoSearchResultCount}
-            results={videoSearchResults}
-            scope={videoSearchScope}
-            actorMatch={videoSearchActorMatch}
-            onOpenActor={onOpenVideoSearchActor}
-            searchHistory={videoSearchHistory}
-            focusRequestToken={videoSearchFocusToken}
-            intent={videoSearchIntent}
-            clipboardHint={videoSearchClipboardHint}
-            isClipboardReading={isVideoSearchClipboardReading}
-            onChangeQuery={onChangeVideoSearch}
-            onClear={onClearVideoSearch}
-            onClearClipboardHint={onClearVideoSearchClipboardHint}
-            onClearSearchHistory={onClearVideoSearchHistory}
-            onFocusRequestHandled={onHandleVideoSearchFocusRequest}
-            onOpenResult={onOpenVideoSearchResult}
-            onPasteImage={onPasteVideoSearchImage}
-            onPasteText={onPasteVideoSearchText}
-            onReadClipboard={onReadVideoSearchClipboard}
-            onRequestPage={onRequestVideoSearchPage}
-            onSelectSearchHistory={onSelectVideoSearchHistory}
-            onThumbnailError={onThumbnailError}
-          />
+          renderVideoSearchView({ withHomeIntent: true })
         ) : summaryFallbackText ? (
-          <p className="current-video-title">{summaryFallbackText}</p>
+          <>
+            <p className="current-video-title">{summaryFallbackText}</p>
+            {playerTopSearchTrigger}
+          </>
         ) : null}
       </div>
       <div className="top-actions" aria-label="管理与外观工具">

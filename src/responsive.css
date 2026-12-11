@@ -264,6 +264,17 @@ button,
     flex-basis: 44px;
   }
 
+  /* 窄屏顶栏只剩图标：搜索触发收成方块，把横向空间让给标题与工具区。 */
+  .app-shell:not(.home-view) .player-top-rail .player-top-search-trigger {
+    width: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .app-shell:not(.home-view) .player-top-rail .player-top-search-trigger span {
+    display: none;
+  }
+
   .player-top-rail .player-top-current-title,
   .player-top-rail .player-top-current-actor,
   .player-top-rail .background-tasks-entry-button small {

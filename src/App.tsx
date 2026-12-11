@@ -1079,6 +1079,11 @@ export default function App() {
   // 首页浮层只在聚焦时才展开结果，而"从其他视图回首页再搜"时搜索框是请求之后才挂载的，
   // 用递增计数会让它在挂载时错过、用布尔量又会让之后无关的重挂载抢焦点。
   const [videoSearchFocusToken, setVideoSearchFocusToken] = useState(0);
+  // 播放器视图的顶栏搜索浮层：不跳视图、不动播放进度，就在当前画面里开一层找片面版。
+  // 它是"临时面板"，收起即消失，不占常驻控件的位置。
+  const [isPlayerSearchOpen, setIsPlayerSearchOpen] = useState(false);
+  // 这次搜索会话是不是浮层从头开的：只有浮层自己开的会话，收起时才顺带清空、把播放队列还回来。
+  const playerSearchOwnsSessionRef = useRef(false);
   const {
     entries: videoSearchHistoryEntries,
     remember: rememberVideoSearchQuery,
@@ -5131,10 +5136,29 @@ export default function App() {
       rememberVideoSearchQuery(trimmed);
       updateVideoSearchQuery(trimmed);
     }
-    if (!isHomeViewVisible && isNonPlayerViewVisible) showHomeView();
+    if (isNonPlayerViewVisible) {
+      // 首页之外的整页视图没有搜索框：先回首页，否则命令执行完界面上什么都不发生。
+      if (!isHomeViewVisible) showHomeView();
+    } else {
+      // 播放器视图不再把人送回首页：同一个搜索会话直接在顶栏浮层里展开。
+      // 影院模式与浏览器全屏把整条顶栏 display:none 掉，浮层没处可开，先退出这两层。
+      if (isCinemaMode) setIsCinemaMode(false);
+      if (isFullscreen) void document.exitFullscreen().catch(() => undefined);
+      setIsPlayerSearchOpen(true);
+      if (!trimmed) playerSearchOwnsSessionRef.current = true;
+    }
     // token 非 0 即"有一次待聚焦的请求"：搜索框挂载后自己聚焦，处理完回报归零。
     setVideoSearchFocusToken((token) => token + 1);
-  }, [isHomeViewVisible, isNonPlayerViewVisible, rememberVideoSearchQuery, showHomeView, updateVideoSearchQuery]);
+  }, [
+    isCinemaMode,
+    isFullscreen,
+    isHomeViewVisible,
+    isNonPlayerViewVisible,
+    rememberVideoSearchQuery,
+    setIsCinemaMode,
+    showHomeView,
+    updateVideoSearchQuery,
+  ]);
 
   /** 命令面板的统一剪贴板入口：先回首页，再读一次剪贴板（读不到会就地提示 Ctrl+V）。 */
   const openClipboardIntent = useCallback(() => {
@@ -5147,6 +5171,35 @@ export default function App() {
   const handleVideoSearchFocusRequest = useCallback(() => {
     setVideoSearchFocusToken(0);
   }, []);
+
+  /**
+   * 播放器顶栏的搜索浮层：打开即聚焦输入框，不跳视图、不动播放进度。
+   * 新开的会话（原来没有关键词）记一笔归属，收起时把播放队列还回去；
+   * 用户原本就在搜的词不动，免得把侧栏的搜索会话顺手抹掉。
+   */
+  const openPlayerSearch = useCallback(() => {
+    if (!videoSearchQuery.trim()) playerSearchOwnsSessionRef.current = true;
+    setIsPlayerSearchOpen(true);
+    setVideoSearchFocusToken((token) => token + 1);
+  }, [videoSearchQuery]);
+
+  const closePlayerSearch = useCallback((options?: { keepQuery?: boolean }) => {
+    setIsPlayerSearchOpen(false);
+    const ownsSession = playerSearchOwnsSessionRef.current;
+    playerSearchOwnsSessionRef.current = false;
+    // 选中结果时保留会话：侧栏顺势切成搜索结果队列，可以接着往下翻。
+    if (options?.keepQuery || !ownsSession) return;
+    if (videoSearchQuery.trim()) updateVideoSearchQuery("");
+  }, [updateVideoSearchQuery, videoSearchQuery]);
+
+  // 浮层不属于任何常驻布局：离开播放器、进隐私模式或影院/全屏（顶栏整条隐藏）就收起来，
+  // 别把搜索结果留在看不见的地方，退出影院模式后又突然冒出来。
+  useEffect(() => {
+    if (!isPlayerSearchOpen) return;
+    if (!isNonPlayerViewVisible && !isPrivacyMode && !isCinemaMode && !isFullscreen) return;
+    setIsPlayerSearchOpen(false);
+    playerSearchOwnsSessionRef.current = false;
+  }, [isCinemaMode, isFullscreen, isNonPlayerViewVisible, isPlayerSearchOpen, isPrivacyMode]);
 
   const requestVideoSearchPage = useCallback((page: number) => {
     setVideoSearchPage(createVideoSearchPagination(searchResultVideos.length, page, videoSearchPageSize).page);
@@ -8589,6 +8642,9 @@ export default function App() {
             history: videoSearchHistoryEntries,
             focusToken: videoSearchFocusToken,
             isPending: isVideoSearchPending,
+            isPlayerSearchOpen,
+            onOpenPlayerSearch: openPlayerSearch,
+            onClosePlayerSearch: closePlayerSearch,
             intent: {
               isActive: isClipboardIntentActive,
               panel: (
@@ -9230,7 +9286,8 @@ export default function App() {
           videoSearchActorMatch={videoSearchActorMatch}
           onOpenActorArchive={openActorArchiveFromSearch}
           videoSearchHistory={videoSearchHistoryEntries}
-          videoSearchFocusToken={videoSearchFocusToken}
+          // 顶栏浮层打开时把聚焦请求留给它：侧栏 inline 框不抢焦点，否则浮层永远不会展开。
+          videoSearchFocusToken={isPlayerSearchOpen ? 0 : videoSearchFocusToken}
           playlistScrollTop={playlistViewport.scrollTop}
           playlistSortMode={playlistSortMode}
           playlistSortOptions={playlistSortOptions}

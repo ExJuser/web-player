@@ -73,7 +73,10 @@ test("app records a keyword only when a search actually leads somewhere", () => 
   assert.match(searchBody, /updateVideoSearchQuery\(trimmed\)/);
   assert.match(searchBody, /setVideoSearchFocusToken\(\(token\) => token \+ 1\)/);
   // 看图 / 清理里没有搜索框：命令跑完必须有可见结果，否则先回首页。
-  assert.match(searchBody, /if \(!isHomeViewVisible && isNonPlayerViewVisible\) showHomeView\(\);/);
+  assert.match(searchBody, /if \(isNonPlayerViewVisible\) \{/);
+  assert.match(searchBody, /if \(!isHomeViewVisible\) showHomeView\(\);/);
+  // 播放器视图例外：不回首页（那样会离开正在播的画面），同一个会话在顶栏浮层里展开。
+  assert.match(searchBody, /setIsPlayerSearchOpen\(true\)/);
 });
 
 test("search history styles cover both themes", () => {

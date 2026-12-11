@@ -64,6 +64,11 @@ type VideoSearchViewProps = {
   onChangeQuery: (query: string) => void;
   onClear: () => void;
   onClearClipboardHint?: () => void;
+  /**
+   * 临时浮层（播放器顶栏搜索）的收起请求：Escape 且没有关键词时由外部卸载浮层。
+   * 首页浮层不传，行为和以前一样只把焦点交出去。
+   */
+  onDismiss?: () => void;
   onClearSearchHistory: () => void;
   onFocusRequestHandled: () => void;
   onOpenResult: (videoId: string) => void;
@@ -102,6 +107,7 @@ export function VideoSearchView({
   onChangeQuery,
   onClear,
   onClearClipboardHint,
+  onDismiss,
   onClearSearchHistory,
   onFocusRequestHandled,
   onOpenResult,
@@ -278,6 +284,8 @@ export function VideoSearchView({
         return;
       }
       if (!hasQuery) {
+        // 播放器顶栏的浮层是临时面板：空关键词时 Escape 直接收起，不必先失焦再点一次。
+        onDismiss?.();
         event.currentTarget.blur();
         return;
       }

@@ -541,8 +541,9 @@ export function createAppCommands(context: CommandRegistryContext): AppCommand[]
     title: "搜索影片",
     group: "整理",
     keywords: ["search", "sousuo", "chazhao", "查找", "影片搜索"],
-    hint: "回到首页搜索框，并打开搜索历史",
+    hint: "在当前视图聚焦搜索框，并打开搜索历史",
     // 把焦点交回搜索框（并打开历史面板），而不是什么都不发生。
+    // 播放器视图在顶栏浮层里展开（不回首页、不打断播放），其余视图沿用各自的搜索框。
     run: () => context.startVideoSearch(""),
   });
   add({

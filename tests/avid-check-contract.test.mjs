@@ -16,8 +16,10 @@ const [appSource, topBarSource, registrySource, clipboardSource, controllerSourc
 ]);
 
 test("首页搜索框是统一入口，番号核对不再占一个顶栏按钮", () => {
-  assert.match(topBarSource, /intent=\{videoSearchIntent\}/);
-  assert.match(topBarSource, /onPasteText=\{onPasteVideoSearchText\}/);
+  // 意图面板与粘贴入口只在首页那层传进搜索视图（播放器顶栏浮层刻意不接管粘贴）。
+  assert.match(topBarSource, /renderVideoSearchView\(\{ withHomeIntent: true \}\)/);
+  assert.match(topBarSource, /intent=\{options\.withHomeIntent \? videoSearchIntent : undefined\}/);
+  assert.match(topBarSource, /onPasteText=\{options\.withHomeIntent \? onPasteVideoSearchText : undefined\}/);
   assert.doesNotMatch(topBarSource, /top-avid-check-button/);
   assert.doesNotMatch(topBarSource, /onOpenAvidCheck/);
   assert.match(appSource, /useClipboardIntentController/);

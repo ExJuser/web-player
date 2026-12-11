@@ -958,6 +958,61 @@ button {
   color: #e9fbff;
 }
 
+/*
+ * 播放器里的「找别的片」入口：顶栏一枚图标 + 文字的小按钮。
+ * 它对应「现在就想换片」的心智——和首页搜索框同一个屏幕位置、同一个浮层，
+ * 不必先回首页把正在播的画面让出去。
+ */
+.app-shell:not(.home-view) .player-top-rail .player-top-search-trigger {
+  display: inline-flex;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 8px;
+  border: 1px solid #384452;
+  border-radius: 5px;
+  background: #222a33;
+  color: #cbd5de;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.app-shell:not(.home-view) .player-top-rail .player-top-search-trigger svg {
+  color: #63c8de;
+}
+
+.app-shell:not(.home-view) .player-top-rail .player-top-search-trigger:hover,
+.app-shell:not(.home-view) .player-top-rail .player-top-search-trigger:focus-visible {
+  border-color: #4bbbd4;
+  background: #263743;
+  color: #e9fbff;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(75, 187, 212, 0.2);
+}
+
+/* 浮层把整条信息轨换成搜索框：溢出必须可见，否则下拉结果会被 42px 高的轨裁掉。 */
+.app-shell:not(.home-view) .video-summary.has-player-search {
+  overflow: visible;
+}
+
+.player-top-search {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+/* 结果面板与首页浮层同一套排版，宽度跟着信息轨走，右边缘与工具区对齐。 */
+.player-top-search .video-search-popup {
+  width: 100%;
+}
+
+/* 播放器浮层没有首页的剪贴板入口，右侧留给"数量 + 清空"就够。 */
+.player-top-search .video-search-popup .video-search-form input {
+  padding-right: 52px;
+}
+
 .video-search {
   position: relative;
   z-index: 30;
@@ -14933,8 +14988,10 @@ button {
 
 .app-shell.theme-light:not(.home-view) .player-top-rail .top-home-button,
 .app-shell.theme-light:not(.home-view) .player-top-rail .theme-toggle,
+.app-shell.theme-light:not(.home-view) .player-top-rail .player-top-search-trigger,
 :root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .top-home-button,
-:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .theme-toggle {
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .theme-toggle,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .player-top-search-trigger {
   border-color: #c7d3dd;
   background: #ffffff;
   color: #3a4a58;
