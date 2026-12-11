@@ -681,6 +681,7 @@
 }
 
 .library-option small {
+  flex: 0 0 auto;
   color: var(--color-text-muted);
   font-family: var(--font-data);
   font-size: 10.5px;

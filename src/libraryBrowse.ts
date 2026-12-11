@@ -29,6 +29,10 @@ export type LibraryRatingFilter = "all" | "rated" | "atLeast7" | "atLeast8" | "a
 export type LibraryFacetOption = {
   key: string;
   label: string;
+  /** 选项次级元信息（如同名媒体库的盘符/目录区分），与 label 同行柔和展示。 */
+  detail?: string;
+  /** 悬停提示（如媒体库完整本机路径）。 */
+  title?: string;
   count?: number;
 };
 

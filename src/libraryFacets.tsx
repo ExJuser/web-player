@@ -15,6 +15,7 @@ import {
 import { useMemo } from "react";
 
 import type { LibraryFacetOption, LibraryRatingFilter, LibraryScrapeFilter, LibraryWatchFilter } from "./libraryBrowse";
+import { buildMediaRootDisplayMap } from "./mediaPathUtils";
 import type { LocalMediaRoot } from "./mediaRootScanCache";
 import type { LibraryBrowseController } from "./useLibraryBrowseController";
 
@@ -138,12 +139,23 @@ export function useLibraryFacets(
   const { filters } = controller;
 
   return useMemo(() => {
+    const mediaRootDisplayById = buildMediaRootDisplayMap(mediaRoots);
     const mediaRootOptions: LibraryFacetOption[] = [
       { key: "", label: "全部媒体库" },
-      ...mediaRoots.map((root) => ({ key: root.id, label: root.label })),
+      ...mediaRoots.map((root) => {
+        const display = mediaRootDisplayById.get(root.id);
+        return {
+          key: root.id,
+          label: root.label,
+          detail: display?.disambiguator ?? undefined,
+          title: display?.tooltip ?? undefined,
+        };
+      }),
     ];
     const mediaRootLabel = filters.mediaRootId
-      ? mediaRoots.find((root) => root.id === filters.mediaRootId)?.label ?? filters.mediaRootId
+      ? mediaRootDisplayById.get(filters.mediaRootId)?.displayLabel
+        ?? mediaRoots.find((root) => root.id === filters.mediaRootId)?.label
+        ?? filters.mediaRootId
       : "";
     const watchLabel = watchFilterOptions.find((option) => option.key === filters.watch)?.label ?? "";
     const scrapeLabel = scrapeFilterOptions.find((option) => option.key === filters.scrape)?.label ?? "";

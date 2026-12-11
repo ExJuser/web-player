@@ -219,7 +219,10 @@ function OptionBrowser({ facet, onPick, closeOnPick, onRequestClose, autoFocusSe
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const matched = useMemo(
     () => (normalizedQuery
-      ? facet.options.filter((option) => option.label.toLocaleLowerCase().includes(normalizedQuery))
+      ? facet.options.filter((option) =>
+        option.label.toLocaleLowerCase().includes(normalizedQuery)
+        || (option.detail?.toLocaleLowerCase().includes(normalizedQuery) ?? false)
+        || (option.title?.toLocaleLowerCase().includes(normalizedQuery) ?? false))
       : facet.options),
     [facet.options, normalizedQuery],
   );
@@ -274,10 +277,12 @@ function OptionBrowser({ facet, onPick, closeOnPick, onRequestClose, autoFocusSe
             type="button"
             aria-pressed="true"
             key={`pinned-${option.key}`}
+            title={option.title}
             onClick={() => pick(option)}
           >
             <Check size={12} aria-hidden="true" />
             <span className="library-option-label">{option.label}</span>
+            {option.detail ? <small>{option.detail}</small> : null}
             {typeof option.count === "number" ? <small>{option.count.toLocaleString("zh-CN")}</small> : null}
           </button>
         ))}
@@ -287,9 +292,11 @@ function OptionBrowser({ facet, onPick, closeOnPick, onRequestClose, autoFocusSe
             type="button"
             aria-pressed="false"
             key={option.key}
+            title={option.title}
             onClick={() => pick(option)}
           >
             <span className="library-option-label">{option.label}</span>
+            {option.detail ? <small>{option.detail}</small> : null}
             {typeof option.count === "number" ? <small>{option.count.toLocaleString("zh-CN")}</small> : null}
           </button>
         ))}
