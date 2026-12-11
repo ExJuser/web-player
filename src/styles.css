@@ -2103,7 +2103,7 @@ button {
   background-color: transparent !important;
   color: #f8fafc !important;
   font-family: var(--font-ui) !important;
-  font-size: 16px !important;
+  font-size: 32px !important;
   font-weight: 600 !important;
   line-height: 1.25 !important;
   text-shadow:
@@ -2112,13 +2112,14 @@ button {
     0 0 10px rgba(0, 0, 0, 0.58);
 }
 
-.video-element.subtitle-size-12::cue { font-size: 12px !important; }
-.video-element.subtitle-size-14::cue { font-size: 14px !important; }
-.video-element.subtitle-size-16::cue { font-size: 16px !important; }
-.video-element.subtitle-size-18::cue { font-size: 18px !important; }
 .video-element.subtitle-size-22::cue { font-size: 22px !important; }
 .video-element.subtitle-size-26::cue { font-size: 26px !important; }
 .video-element.subtitle-size-32::cue { font-size: 32px !important; }
+.video-element.subtitle-size-38::cue { font-size: 38px !important; }
+.video-element.subtitle-size-44::cue { font-size: 44px !important; }
+.video-element.subtitle-size-52::cue { font-size: 52px !important; }
+.video-element.subtitle-size-60::cue { font-size: 60px !important; }
+.video-element.subtitle-size-72::cue { font-size: 72px !important; }
 
 /*
  * 字幕字号同时下发到 text track 容器。
@@ -2134,13 +2135,14 @@ button {
  * 不认这个伪元素的浏览器（Firefox / Safari）继续走上面的 `::cue` 规则。
  * 两处都写，新增字号选项时缺一个就会在对应浏览器里失效。
  */
-.video-element.subtitle-size-12::-webkit-media-text-track-container { font-size: 12px !important; }
-.video-element.subtitle-size-14::-webkit-media-text-track-container { font-size: 14px !important; }
-.video-element.subtitle-size-16::-webkit-media-text-track-container { font-size: 16px !important; }
-.video-element.subtitle-size-18::-webkit-media-text-track-container { font-size: 18px !important; }
 .video-element.subtitle-size-22::-webkit-media-text-track-container { font-size: 22px !important; }
 .video-element.subtitle-size-26::-webkit-media-text-track-container { font-size: 26px !important; }
 .video-element.subtitle-size-32::-webkit-media-text-track-container { font-size: 32px !important; }
+.video-element.subtitle-size-38::-webkit-media-text-track-container { font-size: 38px !important; }
+.video-element.subtitle-size-44::-webkit-media-text-track-container { font-size: 44px !important; }
+.video-element.subtitle-size-52::-webkit-media-text-track-container { font-size: 52px !important; }
+.video-element.subtitle-size-60::-webkit-media-text-track-container { font-size: 60px !important; }
+.video-element.subtitle-size-72::-webkit-media-text-track-container { font-size: 72px !important; }
 
 .video-element.subtitle-font-sans-serif::cue {
   font-family: var(--font-ui) !important;
@@ -2176,7 +2178,7 @@ button {
   pointer-events: none;
   user-select: none;
   font-family: var(--font-ui);
-  font-size: 16px;
+  font-size: 32px;
   font-weight: 600;
   transition: bottom 180ms ease;
 }
@@ -2186,8 +2188,8 @@ button {
 }
 
 .player-subtitle-cue {
-  max-width: min(92%, 960px);
-  padding: 3px 10px;
+  max-width: 92%;
+  padding: 0.14em 0.42em;
   border-radius: 6px;
   background: rgba(5, 8, 12, 0.56);
   color: #f8fafc;
@@ -2204,13 +2206,14 @@ button {
     0 0 10px rgba(0, 0, 0, 0.58);
 }
 
-.player-subtitle-overlay.subtitle-size-12 { font-size: 12px; }
-.player-subtitle-overlay.subtitle-size-14 { font-size: 14px; }
-.player-subtitle-overlay.subtitle-size-16 { font-size: 16px; }
-.player-subtitle-overlay.subtitle-size-18 { font-size: 18px; }
 .player-subtitle-overlay.subtitle-size-22 { font-size: 22px; }
 .player-subtitle-overlay.subtitle-size-26 { font-size: 26px; }
 .player-subtitle-overlay.subtitle-size-32 { font-size: 32px; }
+.player-subtitle-overlay.subtitle-size-38 { font-size: 38px; }
+.player-subtitle-overlay.subtitle-size-44 { font-size: 44px; }
+.player-subtitle-overlay.subtitle-size-52 { font-size: 52px; }
+.player-subtitle-overlay.subtitle-size-60 { font-size: 60px; }
+.player-subtitle-overlay.subtitle-size-72 { font-size: 72px; }
 
 .player-subtitle-overlay.subtitle-font-sans-serif { font-family: var(--font-ui); }
 .player-subtitle-overlay.subtitle-font-serif { font-family: var(--font-reading); }

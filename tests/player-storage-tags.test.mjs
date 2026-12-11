@@ -126,7 +126,7 @@ test("player preferences validate modes, booleans, and subtitle style", () => {
   assert.equal(invalid.isPlaylistSortReversed, false);
   assert.equal(invalid.isCinemaMode, false);
   assert.equal(invalid.startFromHighEnergy, false);
-  assert.deepEqual(invalid.subtitleStyle, { fontSize: 16, fontFamily: "sans-serif", fontWeight: 600 });
+  assert.deepEqual(invalid.subtitleStyle, { fontSize: 32, fontFamily: "sans-serif", fontWeight: 600 });
 });
 
 test("media root scan cache keeps per-root issue counts across a reload", () => {

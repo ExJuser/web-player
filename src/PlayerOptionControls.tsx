@@ -28,7 +28,7 @@ type PlayerOptionControlsProps = {
   onToggleAutoLoadSubtitles: () => void;
 };
 
-const subtitleFontSizeOptions = [12, 14, 16, 18, 22, 26, 32].map((fontSize) => ({
+const subtitleFontSizeOptions = [22, 26, 32, 38, 44, 52, 60, 72].map((fontSize) => ({
   value: fontSize,
   label: `${fontSize}px`,
 }));

@@ -124,7 +124,7 @@ export const defaultPlayerPreferences: PlayerPreferences = {
   startFromHighEnergy: false,
   autoLoadSubtitles: true,
   subtitleStyle: {
-    fontSize: 16,
+    fontSize: 32,
     fontFamily: "sans-serif",
     fontWeight: 600,
   },

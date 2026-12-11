@@ -446,7 +446,7 @@ export function parseHiddenVideoTags(source: unknown): HiddenVideoTag[] {
 
 const storedPlaylistSortModes = playlistSortOptions.map((option) => option.value);
 const storedPlaybackModes = playbackModeOptions.map((option) => option.value);
-const storedSubtitleFontSizes = [12, 14, 16, 18, 22, 26, 32] as const;
+const storedSubtitleFontSizes = [22, 26, 32, 38, 44, 52, 60, 72] as const;
 const storedSubtitleFontFamilies = ["sans-serif", "serif", "monospace"] as const;
 const storedSubtitleFontWeights = [400, 600, 700] as const;
 
