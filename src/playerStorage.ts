@@ -1292,6 +1292,42 @@ export function createAmaneActorCoverUrl(amaneActorId: number, version = 0) {
   return createApiUrl(`actor-images/${amaneActorId}?v=${Math.max(0, Number(version) || 0)}`);
 }
 
+/**
+ * Amane 演员的候选图地址。
+ *
+ * `index` 是 Amane `image_urls` 的原始下标，服务端按它回源；前端拿到的永远是本机代理地址，
+ * 外部图源地址不会出现在浏览器里（见 server/amaneClient.mjs）。
+ */
+export function createAmaneActorCoverCandidateUrl(amaneActorId: number, index: number, version = 0) {
+  if (!Number.isInteger(amaneActorId) || amaneActorId <= 0) return null;
+  if (!Number.isInteger(index) || index < 0) return null;
+  return createApiUrl(`actor-images/${amaneActorId}/candidates/${index}?v=${Math.max(0, Number(version) || 0)}`);
+}
+
+export type AmaneActorCoverCandidate = {
+  index: number;
+  url: string;
+};
+
+/**
+ * 读取某位演员在 Amane 上的候选图清单。
+ *
+ * 服务端只回下标，地址由 `createAmaneActorCoverCandidateUrl` 在本机侧拼出来，
+ * 这样即使将来换成别的图源，浏览器也不会直接加载外部 URL。
+ */
+export async function readAmaneActorCoverCandidates(amaneActorId: number, version = 0): Promise<AmaneActorCoverCandidate[]> {
+  if (!Number.isInteger(amaneActorId) || amaneActorId <= 0) return [];
+  const response = await fetch(createApiUrl(`actor-images/${amaneActorId}/candidates`));
+  if (!response.ok) throw new Error(await readApiError(response));
+  const payload = await response.json() as { candidates?: Array<{ index?: unknown }> } | null;
+  const candidates = Array.isArray(payload?.candidates) ? payload.candidates : [];
+  return candidates
+    .map((candidate) => Number(candidate?.index))
+    .filter((index): index is number => Number.isInteger(index) && index >= 0)
+    .map((index) => ({ index, url: createAmaneActorCoverCandidateUrl(amaneActorId, index, version) }))
+    .filter((candidate): candidate is AmaneActorCoverCandidate => Boolean(candidate.url));
+}
+
 export async function readActorCover(libraryId: string | null, actorId: string) {  if (!libraryId) return null;
   const response = await fetch(createApiUrl(`actor-covers/${encodeURIComponent(createActorCoverId(libraryId, actorId))}`));
   if (response.status === 404) return null;

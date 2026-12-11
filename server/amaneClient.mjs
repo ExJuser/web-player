@@ -224,10 +224,14 @@ export function createAmaneClient({
     }
   };
   /**
-   * 取演员头像：优先用 Amane 自己的资源地址，其次把外部公网 URL 交给 Amane 的资源代理。
-   * 本应用不直接访问外部站点，也不把 token 下发到浏览器。
+   * 把演员的 `image_urls` 解析成"本机能取到的候选图请求"。
+   *
+   * 一条记录里往往有多张图（不同时期的宣发照），`index` 始终是原始数组下标：
+   * 前端只拿索引，服务端按索引再取图，同一索引在不同请求里指向同一张图。
+   * 优先走 Amane 自己的资源地址，其次把外部公网 URL 交给 Amane 的资源代理；
+   * 本应用不直接访问外部站点，也不把外部 URL 或 token 下发到浏览器。
    */
-  const fetchActorImage = async (actorId, { signal = null } = {}) => {
+  const listActorImageCandidateRequests = async (actorId) => {
     const actor = await getActor(actorId);
     const urls = Array.isArray(actor?.image_urls) ? actor.image_urls : [];
     const amaneOrigin = new URL(normalizedBaseUrl).origin;
@@ -241,14 +245,38 @@ export function createAmaneClient({
         return "";
       }
     };
-    for (const candidate of urls) {
+    const requests = [];
+    urls.forEach((candidate, index) => {
       const resourcePath = toAmaneResourcePath(candidate);
-      if (resourcePath) return requestImage(resourcePath, { signal });
-      if (isProxyableAmaneImageUrl(candidate)) {
-        return requestImage(`/api/resources/proxy?url=${encodeURIComponent(candidate)}`, { signal });
+      if (resourcePath) {
+        requests.push({ index, path: resourcePath });
+        return;
       }
-    }
-    return null;
+      if (isProxyableAmaneImageUrl(candidate)) {
+        requests.push({ index, path: `/api/resources/proxy?url=${encodeURIComponent(candidate)}` });
+      }
+    });
+    return requests;
+  };
+
+  /** 演员头像的候选索引（只给下标，不含任何外部 URL）。 */
+  const listActorImageCandidateIndexes = async (actorId) => {
+    const requests = await listActorImageCandidateRequests(actorId);
+    return requests.map((item) => item.index);
+  };
+
+  /**
+   * 取演员头像：`index` 为空时用第一张可用候选（原有行为），
+   * 传下标时取该下标的候选；下标不存在或不可用时返回 null。
+   */
+  const fetchActorImage = async (actorId, { signal = null, index = null } = {}) => {
+    const requests = await listActorImageCandidateRequests(actorId);
+    if (!requests.length) return null;
+    const target = Number.isInteger(index)
+      ? requests.find((item) => item.index === index)
+      : requests[0];
+    if (!target) return null;
+    return requestImage(target.path, { signal });
   };
   const listActors = ({ search = "", limit = 200, offset = 0 } = {}) => {
     const query = new URLSearchParams();
@@ -339,6 +367,7 @@ export function createAmaneClient({
     getMedia,
     getActor,
     fetchActorImage,
+    listActorImageCandidateIndexes,
     getTask,
     refresh,
     scrape,

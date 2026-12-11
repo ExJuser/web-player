@@ -51,6 +51,8 @@
 
 - 演员档案与待归档片目用无限滚动，无分页/页码/每页数量；不设"主档案"大卡，所有演员卡同规格；封面（卡片与档案首图）2:3 竖幅、优先 Amane 头像，网格按 240px 最小宽度自适应（约 7 位/屏），演员详情内的影片缩略图仍用 800:538。
 - Amane 头像必须经 `/api/player-data/actor-images/<id>` 代理缓存到 `amane-actor-covers/`，不下发外部 URL 或 token；无头像时回退影片同名海报/截帧。演员缩略图留白用当前主题的卡片正文背景色（不用紫色渐变）；由影片画面生成的缩略图用 `object-fit: cover` 并允许裁切，同名图片与独立封面完整显示。
+- 换封面入口是「更换封面」弹窗（`src/ActorCoverPicker.tsx`），分 Amane 候选图 / 库内作品剧照 / 本地上传三区，点选即设为封面并关窗。候选图仍然只走本机接口：Amane 第 N 张是 `/api/player-data/actor-images/<id>/candidates/<index>`，服务端按 `createAmaneActorImageCacheKey(actorId, index)`（主图 `<id>`、候选 `<id>.c<index>`）各存一份，浏览器只拿服务端给的下标再拼本机 URL。Gfriends 官图源（`server/gfriendsActorImageSource.mjs`）目前只有服务端接口骨架（`/api/player-data/actor-images/gfriends`），前端分区尚未接。
+- 所有封面入口（本地上传、服务端候选图、库内剧照）都过 `src/actorCoverImage.ts` 的同一个 2:3 裁切：480×720、横向居中、纵向按锚点取（`top` 默认给剧照与官图，`center` 给手动上传），别处不再自己算裁切框。
 - 演员表弹窗里每位演员都能进自己的档案（按钮挂各自行尾，不只给第一位）；显示名与档案 id 按归一化 key 对齐，未收录的只保留复制。
 
 ## 缩略图

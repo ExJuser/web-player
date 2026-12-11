@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const coverSource = await readFile(new URL("../src/actorCoverImage.ts", import.meta.url), "utf8");
+const pickerSource = await readFile(new URL("../src/ActorCoverPicker.tsx", import.meta.url), "utf8");
+const dashboardSource = await readFile(new URL("../src/ActorDashboardSection.tsx", import.meta.url), "utf8");
+
+test("封面裁切保持 480×720 竖幅，并对外提供偏上 / 居中两个锚点", () => {
+  // AGENTS：同一判定只写一份——封面尺寸与锚点比例都在 actorCoverImage.ts，别处不许再算一遍。
+  assert.match(coverSource, /const actorCoverWidth = 480;/);
+  assert.match(coverSource, /const actorCoverHeight = 720;/);
+  assert.match(coverSource, /center: 0\.5,/);
+  assert.match(coverSource, /top: 0\.2,/);
+  // 纵向锚点必须是"可裁余量 × 比例"，横向仍居中；否则又会切掉额头。
+  assert.match(coverSource, /const sourceY = \(bitmap\.height - sourceHeight\) \* resolveAnchorOffset\(options\.anchor\);/);
+  assert.match(coverSource, /const sourceX = \(bitmap\.width - sourceWidth\) \/ 2;/);
+});
+
+test("三条封面入口（上传 / 服务端候选图 / 已有 Blob）都走同一个裁切口", () => {
+  ["createUploadedActorCoverBlob", "createRemoteActorCoverBlob", "createActorCoverBlob"].forEach((name) => {
+    assert.match(coverSource, new RegExp(`export async function ${name}\\(`), `应导出 ${name}`);
+  });
+  assert.equal(
+    coverSource.match(/createActorCoverBlobFromBitmap\(/g)?.length >= 2,
+    true,
+    "上传与 Blob 入口都要调用裁切实现",
+  );
+});
+
+test("演员详情页的换封面入口改为弹窗，不再有隐藏的 file input", () => {
+  assert.match(dashboardSource, /import \{ ActorCoverPicker \} from "\.\/ActorCoverPicker";/);
+  assert.match(dashboardSource, /<ActorCoverPicker/);
+  assert.match(dashboardSource, /isActorCoverPickerOpen/);
+  assert.doesNotMatch(dashboardSource, /actorCoverFileInputRef/);
+  assert.doesNotMatch(dashboardSource, /type="file"[^>]*accept="image\/\*"/);
+});
+
+test("封面弹窗提供 Amane 候选图、库内剧照与本地上传三个分区", () => {
+  ["Amane 候选图", "库内作品剧照", "本地上传"].forEach((label) => {
+    assert.match(pickerSource, new RegExp(label), `弹窗应有「${label}」分区`);
+  });
+  // 候选图地址只从本机接口拼，不许把外部图源 URL 塞进 <img>。
+  assert.match(pickerSource, /readAmaneActorCoverCandidates/);
+  assert.doesNotMatch(pickerSource, /https?:\/\/[^"'\s]*amane/i);
+});

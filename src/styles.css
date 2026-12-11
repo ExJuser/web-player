@@ -20211,6 +20211,172 @@ button {
   font-size: 12px;
 }
 
+/* 演员封面选择：Amane 候选图 / 库内剧照 / 本地上传三个分区共用一个弹窗，
+   候选图一律按 2:3 竖幅预览 —— 预览框就是最终封面的形状，避免选了之后才发现被裁掉。 */
+.actor-cover-picker {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(720px, 100%);
+  max-height: min(86vh, 780px);
+  overflow-y: auto;
+  border-color: color-mix(in srgb, var(--archive-paper) 15%, transparent);
+  background: var(--archive-night);
+}
+
+.actor-cover-picker .dialog-copy h2 {
+  color: var(--archive-paper);
+}
+
+.actor-cover-picker .dialog-copy p {
+  color: color-mix(in srgb, var(--archive-paper) 62%, transparent);
+}
+
+.actor-cover-picker .dialog-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+
+.actor-cover-anchor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+
+.actor-cover-anchor-option {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 16%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: color-mix(in srgb, var(--archive-paper) 70%, transparent);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.actor-cover-anchor-option.is-active {
+  border-color: var(--archive-amber);
+  color: var(--archive-amber);
+  background: color-mix(in srgb, var(--archive-amber) 11%, transparent);
+}
+
+.actor-cover-anchor-option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.actor-cover-picker-group {
+  display: grid;
+  gap: 10px;
+  grid-column: 1 / -1;
+  padding-top: 14px;
+  border-top: 1px solid color-mix(in srgb, var(--archive-paper) 10%, transparent);
+}
+
+.actor-cover-picker-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.actor-cover-picker-group-head small {
+  color: color-mix(in srgb, var(--archive-paper) 45%, transparent);
+  font-size: 11.5px;
+}
+
+.actor-cover-picker-label {
+  color: color-mix(in srgb, var(--archive-paper) 82%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.actor-cover-picker-hint {
+  margin: 0;
+  color: color-mix(in srgb, var(--archive-paper) 52%, transparent);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.actor-cover-picker-hint.is-error {
+  color: #ff9b9b;
+}
+
+.actor-cover-candidate-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 10px;
+}
+
+.actor-cover-candidate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 2 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--archive-paper) 14%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, #000 32%, var(--archive-night));
+  color: color-mix(in srgb, var(--archive-paper) 40%, transparent);
+  cursor: pointer;
+}
+
+.actor-cover-candidate img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.actor-cover-candidate:hover:not(:disabled),
+.actor-cover-candidate:focus-visible {
+  border-color: var(--archive-amber);
+}
+
+.actor-cover-candidate:disabled {
+  cursor: default;
+}
+
+.actor-cover-candidate.is-unavailable {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.actor-cover-candidate-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.actor-cover-candidate-empty small {
+  font-size: 11px;
+}
+
+.actor-cover-candidate-pending {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, #000 58%, transparent);
+  color: var(--archive-paper);
+  font-size: 12px;
+}
+
+.actor-cover-picker-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.actor-cover-picker-upload small {
+  color: color-mix(in srgb, var(--archive-paper) 48%, transparent);
+  font-size: 12px;
+}
+
 .actor-detail-toolbar {
   display: flex;
   align-items: center;

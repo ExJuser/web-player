@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpRight, Check, Clapperboard, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, RefreshCw, Rocket, Search, Shuffle, Sparkles, Upload, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Clapperboard, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, RefreshCw, Rocket, Search, Shuffle, Sparkles, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { resolveActorGender, type ActorGender } from "../shared/actorProfileMetadata.mjs";
@@ -20,6 +20,8 @@ import { ActorFilterTrack, ActorResultBar } from "./ActorFilterTrack";
 import { buildActorProfileFacts, isActorBrowsable, type ActorInsight, type ActorProfileFact } from "./actorUtils";
 import type { ActorProfileSyncState } from "./amaneActorDirectory";
 import { amaneActorSourceNames, useAmaneActorProfile } from "./amaneActorProfile";
+import { ActorCoverPicker } from "./ActorCoverPicker";
+import type { ActorCoverAnchor } from "./actorCoverImage";
 import { BatchActorAssignDialog } from "./BatchActorAssignDialog";
 import { ControlSelect } from "./ControlSelect";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
@@ -71,8 +73,10 @@ type ActorDashboardSectionProps = {
   favoriteVideoIds: ReadonlySet<string>;
   formatDuration: (seconds: number) => string;
   formatRelativeTime: (timestamp: number) => string;
-  onSetActorCover: (actorId: string, video: VideoItem) => void;
-  onUploadActorCover: (actorId: string, file: File) => void;
+  onSetActorCover: (actorId: string, video: VideoItem, anchor?: ActorCoverAnchor) => void;
+  onUploadActorCover: (actorId: string, file: File, anchor?: ActorCoverAnchor) => void;
+  /** 用 Amane 的某张候选图（`index` 为 `image_urls` 原始下标）作为独立封面。 */
+  onPickAmaneActorCover: (actorId: string, amaneActorId: number, index: number, anchor?: ActorCoverAnchor) => void;
   onRemoveActorCover: (actorId: string) => void;
   /** 全部演员资料：批量指定弹窗需要搜索不在当前页的演员。 */
   actorProfiles: ActorProfileStore;
@@ -615,6 +619,7 @@ export function ActorDashboardSection({
   formatRelativeTime,
   onSetActorCover,
   onUploadActorCover,
+  onPickAmaneActorCover,
   onRemoveActorCover,
   actorProfiles,
   onAssignActorsToVideos,
@@ -639,13 +644,14 @@ export function ActorDashboardSection({
   const [isBatchAssigning, setIsBatchAssigning] = useState(false);
   const [actorCoverAvailability, setActorCoverAvailability] = useState<Record<string, boolean>>({});
   const [pendingCoverRemovalActorId, setPendingCoverRemovalActorId] = useState<string | null>(null);
+  /** 封面选择弹窗：Amane 候选图、库内剧照、本地上传三个分区共用这一个入口。 */
+  const [isActorCoverPickerOpen, setIsActorCoverPickerOpen] = useState(false);
   const actorDashboardRef = useRef<HTMLElement>(null);
   const actorVideoLoadMoreRef = useRef<HTMLDivElement>(null);
   const actorListLoadMoreRef = useRef<HTMLDivElement>(null);
   const unresolvedListLoadMoreRef = useRef<HTMLDivElement>(null);
   const collaborationLoadMoreRef = useRef<HTMLDivElement>(null);
   const filmographyRef = useRef<HTMLDivElement>(null);
-  const actorCoverFileInputRef = useRef<HTMLInputElement>(null);
   const wasRemovingActorCoverRef = useRef(false);
   const selected = actors.find((entry) => entry.actor.id === selectedActorId) ?? null;
   /**
@@ -720,6 +726,7 @@ export function ActorDashboardSection({
       return true;
     }), detailSort, videoScores);
   }, [activeCollaboratorId, activeCollaboratorVideoIds, activeDirectorKey, activeDirectorVideoIds, activeTag, detailSort, onlyUnwatched, selected?.videos, videoScores, videoTags]);
+  const coverPickerVideos = useMemo(() => selectedVideos.map((entry) => entry.video), [selectedVideos]);
   const randomUnwatchedCandidates = useMemo(
     () => (selected?.videos ?? []).filter((entry) =>
       entry.watched === "unwatched"
@@ -990,12 +997,7 @@ export function ActorDashboardSection({
             ) : null}
           </div>
           <span className="actor-cover-header-actions">
-            <input ref={actorCoverFileInputRef} type="file" accept="image/*" hidden onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) onUploadActorCover(selected.actor.id, file);
-            }} />
-            <button className="secondary-button" type="button" disabled={Boolean(actorCoverPendingAction)} onClick={() => { setPendingCoverRemovalActorId(null); actorCoverFileInputRef.current?.click(); }}><Upload size={15} /> {actorCoverPendingAction === `upload:${selected.actor.id}` ? "上传中..." : "上传封面"}</button>
+            <button className="secondary-button" type="button" disabled={Boolean(actorCoverPendingAction)} onClick={() => { setPendingCoverRemovalActorId(null); setIsActorCoverPickerOpen(true); }}><ImagePlus size={15} /> {actorCoverPendingAction === `upload:${selected.actor.id}` ? "上传中..." : "更换封面"}</button>
             {actorCoverAvailability[selected.actor.id] ? <button className="secondary-button" type="button" disabled={Boolean(actorCoverPendingAction)} onClick={() => setPendingCoverRemovalActorId(selected.actor.id)}><ImageMinus size={15} /> 移除独立封面</button> : null}
           </span>
         </div>
@@ -1341,6 +1343,16 @@ export function ActorDashboardSection({
           </div>
         )}
         {visibleActorVideoCount < selectedVideos.length ? <div ref={actorVideoLoadMoreRef} className="actor-infinite-loader">继续向下滚动加载更多影片</div> : null}
+        <ActorCoverPicker
+          isOpen={isActorCoverPickerOpen}
+          actor={selected.actor}
+          videos={coverPickerVideos}
+          pendingAction={actorCoverPendingAction}
+          onClose={() => setIsActorCoverPickerOpen(false)}
+          onPickAmaneCover={(index, anchor) => onPickAmaneActorCover(selected.actor.id, selected.actor.amaneActorId ?? 0, index, anchor)}
+          onPickVideoCover={(video, anchor) => onSetActorCover(selected.actor.id, video, anchor)}
+          onUploadCover={(file, anchor) => onUploadActorCover(selected.actor.id, file, anchor)}
+        />
         <DeleteConfirmDialog
           isOpen={pendingCoverRemovalActorId === selected.actor.id}
           titleId="actor-cover-remove-title"

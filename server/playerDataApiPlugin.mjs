@@ -40,6 +40,7 @@ import { createMetadataScrapeTaskQueue } from "./metadataScrapeTaskQueue.mjs";
 import { createAmaneClient } from "./amaneClient.mjs";
 import { createAmaneActorDirectoryLoader, createAmaneActorProfileLoader } from "./amaneActorDirectory.mjs";
 import { createAmaneActorImageService } from "./amaneActorImageService.mjs";
+import { createGfriendsActorImageSource } from "./gfriendsActorImageSource.mjs";
 import { createMetadataScrapeService } from "./metadataScrapeService.mjs";
 import { backupVideoSidecars } from "./metadataScrapeBackup.mjs";
 import { deleteConfiguredVideo } from "./videoDeletion.mjs";
@@ -70,6 +71,9 @@ const routePatterns = {
   thumbnailGenerate: /^\/api\/player-data\/thumbnails\/([^/]+)\/generate$/,
   thumbnail: /^\/api\/player-data\/thumbnails\/([^/]+)$/,
   actorCover: /^\/api\/player-data\/actor-covers\/([^/]+)$/,
+  gfriendsActorImage: /^\/api\/player-data\/actor-images\/gfriends\/([A-Za-z0-9_-]+)$/,
+  actorImageCandidates: /^\/api\/player-data\/actor-images\/(\d+)\/candidates$/,
+  actorImageCandidate: /^\/api\/player-data\/actor-images\/(\d+)\/candidates\/(\d+)$/,
   actorImage: /^\/api\/player-data\/actor-images\/(\d+)$/,
   media: /^\/api\/media\/([^/]+)\/(.+)$/,
   liveHlsPlaylist: /^\/api\/media-live-hls\/sessions\/([a-f0-9]{24})\/index\.m3u8$/,
@@ -617,6 +621,13 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   const amaneActorImageService = amaneClient
     ? createAmaneActorImageService({ client: amaneClient, cacheRoot: amaneActorCoversRoot })
     : null;
+  /**
+   * Gfriends 官图库：不依赖 Amane 客户端，索引与图片都按需拉取并落在同一个缓存根下。
+   * 本轮只做接口骨架（列表 + 取图），前端尚未接这块分区。
+   */
+  const gfriendsActorImageSource = createGfriendsActorImageSource({
+    cacheRoot: path.join(amaneActorCoversRoot, "gfriends"),
+  });
   // 人物简介同样按需拉：列表接口不填 overview，全量拉 633 位既慢又白拉。
   const amaneActorProfileLoader = amaneClient
     ? createAmaneActorProfileLoader({ client: amaneClient })
@@ -2009,6 +2020,89 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           sendJson(response, 200, { ok: true });
           return;
         }
+      }
+
+      /**
+       * 演员头像的候选图清单：只回下标与本机代理地址，外部地址留在服务端
+       * （见 amaneClient.listActorImageCandidateRequests）。
+       */
+      /**
+       * Gfriends 官图候选：按演员名 + 别名在 Filetree 索引里找，返回本机取图地址。
+       * 索引拉取失败就是空列表——图源是"锦上添花"，不能拖垮演员详情页。
+       */
+      if (url.pathname === "/api/player-data/actor-images/gfriends" && request.method === "GET") {
+        const name = url.searchParams.get("name") ?? "";
+        const aliases = url.searchParams.getAll("alias");
+        const candidates = await gfriendsActorImageSource.listCandidates({ name, aliases });
+        sendJson(response, 200, {
+          candidates: candidates.map((candidate) => ({
+            ...candidate,
+            url: `/api/player-data/actor-images/gfriends/${candidate.id}`,
+          })),
+        });
+        return;
+      }
+
+      const gfriendsActorImageMatch = match("gfriendsActorImage");
+      if (gfriendsActorImageMatch && request.method === "GET") {
+        const image = await gfriendsActorImageSource.loadImage(gfriendsActorImageMatch[1]);
+        if (!image) {
+          response.statusCode = 404;
+          response.end();
+          return;
+        }
+        sendBlob(response, 200, image.buffer, {
+          contentType: image.contentType,
+          cacheControl: "public, max-age=86400",
+        });
+        return;
+      }
+
+      const actorImageCandidatesMatch = match("actorImageCandidates");
+      if (actorImageCandidatesMatch && request.method === "GET") {
+        if (!amaneActorImageService) {
+          response.statusCode = 404;
+          response.end();
+          return;
+        }
+        const actorId = Number(actorImageCandidatesMatch[1]);
+        const indexes = await amaneActorImageService.listCandidates(actorId);
+        sendJson(response, 200, {
+          actorId,
+          candidates: indexes.map((index) => ({
+            index,
+            url: `/api/player-data/actor-images/${actorId}/candidates/${index}`,
+          })),
+        });
+        return;
+      }
+
+      const actorImageCandidateMatch = match("actorImageCandidate");
+      if (actorImageCandidateMatch && request.method === "GET") {
+        if (!amaneActorImageService) {
+          response.statusCode = 404;
+          response.end();
+          return;
+        }
+        const actorId = Number(actorImageCandidateMatch[1]);
+        const index = Number(actorImageCandidateMatch[2]);
+        try {
+          const image = await amaneActorImageService.loadCandidate(actorId, index);
+          if (!image) {
+            response.statusCode = 404;
+            response.end();
+            return;
+          }
+          sendBlob(response, 200, image.buffer, {
+            contentType: image.contentType,
+            cacheControl: "public, max-age=86400",
+          });
+        } catch (error) {
+          console.warn(`[actor-image] 演员 ${actorId} 第 ${index} 张候选图读取失败：${error?.message ?? error}`);
+          response.statusCode = 502;
+          response.end();
+        }
+        return;
       }
 
       const actorImageMatch = match("actorImage");

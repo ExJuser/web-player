@@ -368,6 +368,7 @@ import {
 import { useLibrarySearch } from "./useLibrarySearch";
 import {
   clearRecentFolderHandle,
+  createAmaneActorCoverCandidateUrl,
   createDefaultPlayerDataStore,
   deleteActorCover,
   deleteLegacyPlayerDataStore,
@@ -402,7 +403,7 @@ import {
 } from "./appBrowserUtils";
 import { revokeObjectUrl, revokeObjectUrls } from "./appResourceCleanup";
 import { createPrimaryHomeLabels, formatSpecialInsightVideoMetric } from "./appViewModel";
-import { createUploadedActorCoverBlob } from "./actorCoverImage";
+import { createActorCoverBlob, createRemoteActorCoverBlob, createUploadedActorCoverBlob, type ActorCoverAnchor } from "./actorCoverImage";
 import { ActorCopyDialog } from "./ActorCopyDialog";
 import { joinActorNamesForCopy, normalizeActorCopyNames, type ActorCopyMode } from "./actorCopyCore.mjs";
 import { readActorCopyHideMaleActors, writeActorCopyHideMaleActors } from "./actorCopyPreferences";
@@ -4177,7 +4178,7 @@ export default function App() {
     onMetadata: updateVideoMetadata,
   });
 
-  const saveActorCoverFromVideo = useCallback(async (actorId: string, video: VideoItem) => {
+  const saveActorCoverFromVideo = useCallback(async (actorId: string, video: VideoItem, anchor: ActorCoverAnchor = "top") => {
     setActorCoverPendingAction(`set:${video.id}`);
     try {
       let thumbnailUrl = playlistThumbnailStore.get(video.id)?.url;
@@ -4187,7 +4188,8 @@ export default function App() {
         if (loaded.metadata) updateVideoMetadata(video.id, loaded.metadata);
         playlistThumbnailStore.setMany([{ videoId: video.id, status: "ready", url: thumbnailUrl }]);
       }
-      await writeActorCover(libraryIdRef.current, actorId, await fetchThumbnailBlob(thumbnailUrl));
+      // 剧照多为 16:9，和本地上传走同一套 2:3 裁切，否则演员卡片的竖幅框会把人裁掉半个。
+      await writeActorCover(libraryIdRef.current, actorId, await createActorCoverBlob(await fetchThumbnailBlob(thumbnailUrl), { anchor }));
       setActorCoverVersions((versions) => ({ ...versions, [actorId]: (versions[actorId] ?? 0) + 1 }));
       setMessage("演员独立封面已保存。");
     } catch (error) {
@@ -4210,14 +4212,40 @@ export default function App() {
     }
   }, [libraryIdRef]);
 
-  const saveUploadedActorCover = useCallback(async (actorId: string, file: File) => {
+  const saveUploadedActorCover = useCallback(async (actorId: string, file: File, anchor: ActorCoverAnchor = "center") => {
     setActorCoverPendingAction(`upload:${actorId}`);
     try {
-      await writeActorCover(libraryIdRef.current, actorId, await createUploadedActorCoverBlob(file));
+      await writeActorCover(libraryIdRef.current, actorId, await createUploadedActorCoverBlob(file, { anchor }));
       setActorCoverVersions((versions) => ({ ...versions, [actorId]: (versions[actorId] ?? 0) + 1 }));
       setMessage("上传的演员独立封面已保存。");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "演员封面上传失败。", "error");
+    } finally {
+      setActorCoverPendingAction(null);
+    }
+  }, [libraryIdRef]);
+
+  /**
+   * 用 Amane 的某张候选图作为演员独立封面。
+   *
+   * 候选图走本机代理地址（服务端已落盘缓存），这里取回 Blob 后裁成 2:3 再写入，
+   * 产物与手动上传完全同规格；`index` 是 `image_urls` 的原始下标。
+   */
+  const saveAmaneActorCover = useCallback(async (
+    actorId: string,
+    amaneActorId: number,
+    index: number,
+    anchor: ActorCoverAnchor = "top",
+  ) => {
+    setActorCoverPendingAction(`cover:amane:${index}`);
+    try {
+      const url = createAmaneActorCoverCandidateUrl(amaneActorId, index);
+      if (!url) throw new Error("这位演员没有可用的 Amane 候选图。");
+      await writeActorCover(libraryIdRef.current, actorId, await createRemoteActorCoverBlob(url, { anchor }));
+      setActorCoverVersions((versions) => ({ ...versions, [actorId]: (versions[actorId] ?? 0) + 1 }));
+      setMessage("已用 Amane 候选图设为演员封面。");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Amane 候选图保存失败。", "error");
     } finally {
       setActorCoverPendingAction(null);
     }
@@ -8747,8 +8775,9 @@ export default function App() {
                     onEditVideoActors={(video) => setActorEditVideoId(video.id)}
                     onScrapeVideoMetadata={openMetadataScrapeDialog}
                     onThumbnailError={markVideoThumbnailFailed}
-                    onSetActorCover={(actorId, video) => void saveActorCoverFromVideo(actorId, video)}
-                    onUploadActorCover={(actorId, file) => void saveUploadedActorCover(actorId, file)}
+                    onSetActorCover={(actorId, video, anchor) => void saveActorCoverFromVideo(actorId, video, anchor)}
+                    onUploadActorCover={(actorId, file, anchor) => void saveUploadedActorCover(actorId, file, anchor)}
+                    onPickAmaneActorCover={(actorId, amaneActorId, index, anchor) => void saveAmaneActorCover(actorId, amaneActorId, index, anchor)}
                     onRemoveActorCover={(actorId) => void removeStoredActorCover(actorId)}
                     actorProfiles={actorProfiles}
                     onAssignActorsToVideos={assignActorsToVideos}
