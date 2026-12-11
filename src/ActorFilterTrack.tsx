@@ -100,10 +100,12 @@ function ActorTagOptionBrowser({
   options,
   selected,
   onToggle,
+  onClear,
 }: {
   options: { value: string; label: string; count: number }[];
   selected: readonly string[];
   onToggle: (value: string) => void;
+  onClear: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(OPTION_PAGE);
@@ -139,53 +141,56 @@ function ActorTagOptionBrowser({
           value={query}
           placeholder={`在 ${options.length} 个标签里搜…`}
           aria-label="搜索演员标签"
-          autoFocus
           onChange={(event) => {
             setQuery(event.target.value);
             setLimit(OPTION_PAGE);
           }}
         />
       ) : null}
-      {pinned.length ? (
-        <div className="library-option-group">
-          <div className="library-option-group-label">已选（{selected.length}）</div>
-          <div className="library-option-grid">
-            {pinned.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className="library-option-chip is-selected"
-                aria-pressed="true"
-                onClick={() => onToggle(option.value)}
-              >
-                <span className="library-option-name">{option.label}</span>
-                <span className="library-option-count">{option.count}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+
+      {selected.length > 0 ? (
+        <button className="library-option is-reset" type="button" onClick={onClear}>
+          <RotateCcw size={12} aria-hidden="true" />
+          <span>不限标签</span>
+        </button>
       ) : null}
-      {visibleRest.length ? (
-        <div className="library-option-grid">
-          {visibleRest.map((option) => {
-            const isSelected = selectedSet.has(option.value);
-            return (
-              <button
-                key={option.value}
-                type="button"
-                className={`library-option-chip${isSelected ? " is-selected" : ""}`}
-                aria-pressed={isSelected}
-                onClick={() => onToggle(option.value)}
-              >
-                <span className="library-option-name">{option.label}</span>
-                <span className="library-option-count">{option.count}</span>
-              </button>
-            );
-          })}
-        </div>
-      ) : !pinned.length ? (
+
+      <div className="library-option-list" role="group" aria-label="常演标签选项">
+        {pinned.map((option) => (
+          <button
+            key={`pinned-${option.value}`}
+            type="button"
+            className="library-option is-selected"
+            aria-pressed="true"
+            onClick={() => onToggle(option.value)}
+          >
+            <Check size={12} aria-hidden="true" />
+            <span className="library-option-label">{option.label}</span>
+            <small>{option.count.toLocaleString("zh-CN")}</small>
+          </button>
+        ))}
+        {visibleRest.map((option) => {
+          const isSelected = selectedSet.has(option.value);
+          return (
+            <button
+              key={option.value}
+              type="button"
+              className={`library-option${isSelected ? " is-selected" : ""}`}
+              aria-pressed={isSelected}
+              onClick={() => onToggle(option.value)}
+            >
+              {isSelected ? <Check size={12} aria-hidden="true" /> : null}
+              <span className="library-option-label">{option.label}</span>
+              <small>{option.count.toLocaleString("zh-CN")}</small>
+            </button>
+          );
+        })}
+      </div>
+
+      {!matched.length ? (
         <p className="library-option-empty">没有匹配「{query.trim()}」的标签</p>
       ) : null}
+
       {remaining > 0 ? (
         <button
           type="button"
@@ -354,7 +359,7 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
           onToggle={(event) => toggleFacet("measurements", event)}
           onClear={() => onChange({ ...filters, bustRange: null, waistRange: null, hipRange: null })}
         />
-        <span className="library-rail-sep" aria-hidden="true" />
+        <span className="library-rail-div" aria-hidden="true" />
         <ActorFilterChip
           icon={<Eye size={13} aria-hidden="true" />}
           label="观看"
@@ -396,12 +401,11 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
       </div>
 
       <button
-        className="library-rail-clear"
+        className="library-chip-clear"
         type="button"
         disabled={activeCount === 0}
         onClick={onReset}
       >
-        <RotateCcw size={12} aria-hidden="true" />
         {activeCount > 0 ? `清除 ${activeCount}` : "清除筛选"}
       </button>
 
@@ -414,37 +418,60 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
       >
         {openFacet && currentMeta ? (
           <div className="library-facet-panel">
-            <div className="library-panel-head">
-              <strong>{currentMeta.title}</strong>
-              {currentMeta.hint ? <span className="library-panel-hint">{currentMeta.hint}</span> : null}
-            </div>
-            <div className="library-panel-body">
-              {openFacet === "cup" ? (
-                facetCounts.cups.length ? (
-                  <div className="library-option-grid">
+            <header className="library-popup-head">
+              <span className="library-popup-title">{currentMeta.title}</span>
+              {currentMeta.hint ? <span className="library-popup-hint">{currentMeta.hint}</span> : null}
+            </header>
+
+            {openFacet === "cup" ? (
+              <div className="library-option-browser">
+                {filters.cups.length > 0 ? (
+                  <button className="library-option is-reset" type="button" onClick={currentMeta.clear}>
+                    <RotateCcw size={12} aria-hidden="true" />
+                    <span>不限罩杯</span>
+                  </button>
+                ) : null}
+                {facetCounts.cups.length ? (
+                  <div className="library-option-list" role="group" aria-label="罩杯选项">
                     {facetCounts.cups.map((option) => {
                       const isSelected = filters.cups.includes(option.value);
                       return (
                         <button
                           key={option.value}
                           type="button"
-                          className={`library-option-chip${isSelected ? " is-selected" : ""}`}
+                          className={`library-option${isSelected ? " is-selected" : ""}`}
                           aria-pressed={isSelected}
                           onClick={() => toggleCup(option.value)}
                         >
-                          <span className="library-option-name">{option.label}</span>
-                          <span className="library-option-count">{option.count}</span>
+                          {isSelected ? <Check size={12} aria-hidden="true" /> : null}
+                          <span className="library-option-label">{option.label}</span>
+                          <small>{option.count.toLocaleString("zh-CN")}</small>
                         </button>
                       );
                     })}
                   </div>
                 ) : (
                   <p className="library-option-empty">暂无已收录罩杯的演员，同步 Amane 资料后会出现在这里。</p>
-                )
-              ) : null}
+                )}
+              </div>
+            ) : null}
 
-              {openFacet === "height" ? (
-                <div className="library-option-grid">
+            {openFacet === "height" ? (
+              <div className="library-option-browser">
+                {filters.heightRange !== null ? (
+                  <button
+                    className="library-option is-reset"
+                    type="button"
+                    onClick={() => {
+                      currentMeta.clear();
+                      closePopup(false);
+                    }}
+                  >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    <span>不限身高</span>
+                  </button>
+                ) : null}
+                <div className="library-option-list" role="group" aria-label="身高选项">
                   {actorHeightRangeOptions.map((option) => {
                     const isSelected = filters.heightRange === option.value;
                     const count = facetCounts.heights[option.value];
@@ -452,7 +479,7 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
                       <button
                         key={option.value}
                         type="button"
-                        className={`library-option-chip${isSelected ? " is-selected" : ""}`}
+                        className={`library-option${isSelected ? " is-selected" : ""}`}
                         aria-pressed={isSelected}
                         disabled={count === 0 && !isSelected}
                         onClick={() => {
@@ -460,16 +487,32 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
                           closePopup(false);
                         }}
                       >
-                        <span className="library-option-name">{option.label}</span>
-                        <span className="library-option-count">{count}</span>
+                        {isSelected ? <Check size={12} aria-hidden="true" /> : null}
+                        <span className="library-option-label">{option.label}</span>
+                        <small>{count.toLocaleString("zh-CN")}</small>
                       </button>
                     );
                   })}
                 </div>
-              ) : null}
+              </div>
+            ) : null}
 
-              {openFacet === "age" ? (
-                <div className="library-option-grid">
+            {openFacet === "age" ? (
+              <div className="library-option-browser">
+                {filters.ageRange !== null ? (
+                  <button
+                    className="library-option is-reset"
+                    type="button"
+                    onClick={() => {
+                      currentMeta.clear();
+                      closePopup(false);
+                    }}
+                  >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    <span>不限年龄</span>
+                  </button>
+                ) : null}
+                <div className="library-option-list" role="group" aria-label="年龄选项">
                   {actorAgeRangeOptions.map((option) => {
                     const isSelected = filters.ageRange === option.value;
                     const count = facetCounts.ages[option.value];
@@ -477,7 +520,7 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
                       <button
                         key={option.value}
                         type="button"
-                        className={`library-option-chip${isSelected ? " is-selected" : ""}`}
+                        className={`library-option${isSelected ? " is-selected" : ""}`}
                         aria-pressed={isSelected}
                         disabled={count === 0 && !isSelected}
                         onClick={() => {
@@ -485,87 +528,121 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
                           closePopup(false);
                         }}
                       >
-                        <span className="library-option-name">{option.label}</span>
-                        <span className="library-option-count">{count}</span>
+                        {isSelected ? <Check size={12} aria-hidden="true" /> : null}
+                        <span className="library-option-label">{option.label}</span>
+                        <small>{count.toLocaleString("zh-CN")}</small>
                       </button>
                     );
                   })}
                 </div>
-              ) : null}
+              </div>
+            ) : null}
 
-              {openFacet === "measurements" ? (
-                <div className="actor-measurement-sections">
-                  <div className="library-option-group">
-                    <div className="library-option-group-label">胸围（B）</div>
-                    <div className="library-option-grid">
-                      {actorBustRangeOptions.map((option) => {
-                        const isSelected = filters.bustRange === option.value;
-                        const count = facetCounts.busts[option.value];
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            className={`library-option-chip${isSelected ? " is-selected" : ""}`}
-                            aria-pressed={isSelected}
-                            disabled={count === 0 && !isSelected}
-                            onClick={() => onChange({ ...filters, bustRange: isSelected ? null : option.value })}
-                          >
-                            <span className="library-option-name">{option.label}</span>
-                            <span className="library-option-count">{count}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+            {openFacet === "measurements" ? (
+              <div className="library-option-browser actor-measurement-sections">
+                {hasMeasurementsFilter ? (
+                  <button className="library-option is-reset" type="button" onClick={currentMeta.clear}>
+                    <RotateCcw size={12} aria-hidden="true" />
+                    <span>不限三围</span>
+                  </button>
+                ) : null}
+                <div className="library-sheet-facet">
+                  <div className="library-sheet-facet-head">
+                    <span>胸围</span>
+                    <small>B</small>
                   </div>
-                  <div className="library-option-group">
-                    <div className="library-option-group-label">腰围（W）</div>
-                    <div className="library-option-grid">
-                      {actorWaistRangeOptions.map((option) => {
-                        const isSelected = filters.waistRange === option.value;
-                        const count = facetCounts.waists[option.value];
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            className={`library-option-chip${isSelected ? " is-selected" : ""}`}
-                            aria-pressed={isSelected}
-                            disabled={count === 0 && !isSelected}
-                            onClick={() => onChange({ ...filters, waistRange: isSelected ? null : option.value })}
-                          >
-                            <span className="library-option-name">{option.label}</span>
-                            <span className="library-option-count">{count}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="library-option-group">
-                    <div className="library-option-group-label">臀围（H）</div>
-                    <div className="library-option-grid">
-                      {actorHipRangeOptions.map((option) => {
-                        const isSelected = filters.hipRange === option.value;
-                        const count = facetCounts.hips[option.value];
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            className={`library-option-chip${isSelected ? " is-selected" : ""}`}
-                            aria-pressed={isSelected}
-                            disabled={count === 0 && !isSelected}
-                            onClick={() => onChange({ ...filters, hipRange: isSelected ? null : option.value })}
-                          >
-                            <span className="library-option-name">{option.label}</span>
-                            <span className="library-option-count">{count}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <div className="library-option-list" role="group" aria-label="胸围选项">
+                    {actorBustRangeOptions.map((option) => {
+                      const isSelected = filters.bustRange === option.value;
+                      const count = facetCounts.busts[option.value];
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className={`library-option${isSelected ? " is-selected" : ""}`}
+                          aria-pressed={isSelected}
+                          disabled={count === 0 && !isSelected}
+                          onClick={() => onChange({ ...filters, bustRange: isSelected ? null : option.value })}
+                        >
+                          {isSelected ? <Check size={12} aria-hidden="true" /> : null}
+                          <span className="library-option-label">{option.label}</span>
+                          <small>{count.toLocaleString("zh-CN")}</small>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              ) : null}
+                <div className="library-sheet-facet">
+                  <div className="library-sheet-facet-head">
+                    <span>腰围</span>
+                    <small>W</small>
+                  </div>
+                  <div className="library-option-list" role="group" aria-label="腰围选项">
+                    {actorWaistRangeOptions.map((option) => {
+                      const isSelected = filters.waistRange === option.value;
+                      const count = facetCounts.waists[option.value];
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className={`library-option${isSelected ? " is-selected" : ""}`}
+                          aria-pressed={isSelected}
+                          disabled={count === 0 && !isSelected}
+                          onClick={() => onChange({ ...filters, waistRange: isSelected ? null : option.value })}
+                        >
+                          {isSelected ? <Check size={12} aria-hidden="true" /> : null}
+                          <span className="library-option-label">{option.label}</span>
+                          <small>{count.toLocaleString("zh-CN")}</small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="library-sheet-facet">
+                  <div className="library-sheet-facet-head">
+                    <span>臀围</span>
+                    <small>H</small>
+                  </div>
+                  <div className="library-option-list" role="group" aria-label="臀围选项">
+                    {actorHipRangeOptions.map((option) => {
+                      const isSelected = filters.hipRange === option.value;
+                      const count = facetCounts.hips[option.value];
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className={`library-option${isSelected ? " is-selected" : ""}`}
+                          aria-pressed={isSelected}
+                          disabled={count === 0 && !isSelected}
+                          onClick={() => onChange({ ...filters, hipRange: isSelected ? null : option.value })}
+                        >
+                          {isSelected ? <Check size={12} aria-hidden="true" /> : null}
+                          <span className="library-option-label">{option.label}</span>
+                          <small>{count.toLocaleString("zh-CN")}</small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : null}
 
-              {openFacet === "watch" ? (
-                <div className="library-option-grid">
+            {openFacet === "watch" ? (
+              <div className="library-option-browser">
+                {filters.watchState !== null ? (
+                  <button
+                    className="library-option is-reset"
+                    type="button"
+                    onClick={() => {
+                      currentMeta.clear();
+                      closePopup(false);
+                    }}
+                  >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    <span>不限观看状态</span>
+                  </button>
+                ) : null}
+                <div className="library-option-list" role="group" aria-label="观看状态选项">
                   {actorWatchFilterOptions.map((option) => {
                     const isSelected = filters.watchState === option.value;
                     const count = facetCounts.watchStates[option.value];
@@ -573,7 +650,7 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
                       <button
                         key={option.value}
                         type="button"
-                        className={`library-option-chip${isSelected ? " is-selected" : ""}`}
+                        className={`library-option${isSelected ? " is-selected" : ""}`}
                         aria-pressed={isSelected}
                         disabled={count === 0 && !isSelected}
                         onClick={() => {
@@ -581,28 +658,47 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
                           closePopup(false);
                         }}
                       >
-                        <span className="library-option-name">{option.label}</span>
-                        <span className="library-option-count">{count}</span>
+                        {isSelected ? <Check size={12} aria-hidden="true" /> : null}
+                        <span className="library-option-label">{option.label}</span>
+                        <small>{count.toLocaleString("zh-CN")}</small>
                       </button>
                     );
                   })}
                 </div>
-              ) : null}
+              </div>
+            ) : null}
 
-              {openFacet === "tags" ? (
-                facetCounts.tags.length ? (
-                  <ActorTagOptionBrowser
-                    options={facetCounts.tags}
-                    selected={filters.tags}
-                    onToggle={toggleTag}
-                  />
-                ) : (
+            {openFacet === "tags" ? (
+              facetCounts.tags.length ? (
+                <ActorTagOptionBrowser
+                  options={facetCounts.tags}
+                  selected={filters.tags}
+                  onToggle={toggleTag}
+                  onClear={currentMeta.clear}
+                />
+              ) : (
+                <div className="library-option-browser">
                   <p className="library-option-empty">当前片库里还没有可用的常演标签。</p>
-                )
-              ) : null}
+                </div>
+              )
+            ) : null}
 
-              {openFacet === "minVideos" ? (
-                <div className="library-option-grid">
+            {openFacet === "minVideos" ? (
+              <div className="library-option-browser">
+                {filters.minVideos !== null ? (
+                  <button
+                    className="library-option is-reset"
+                    type="button"
+                    onClick={() => {
+                      currentMeta.clear();
+                      closePopup(false);
+                    }}
+                  >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    <span>不限作品数</span>
+                  </button>
+                ) : null}
+                <div className="library-option-list" role="group" aria-label="作品数选项">
                   {actorMinVideosOptions.map((option) => {
                     const isSelected = filters.minVideos === option.value;
                     const count = facetCounts.minVideos[option.value];
@@ -610,7 +706,7 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
                       <button
                         key={option.value}
                         type="button"
-                        className={`library-option-chip${isSelected ? " is-selected" : ""}`}
+                        className={`library-option${isSelected ? " is-selected" : ""}`}
                         aria-pressed={isSelected}
                         disabled={count === 0 && !isSelected}
                         onClick={() => {
@@ -618,23 +714,15 @@ export function ActorFilterTrack({ filters, facetCounts, onChange, onReset }: Ac
                           closePopup(false);
                         }}
                       >
-                        <span className="library-option-name">{option.label}</span>
-                        <span className="library-option-count">{count}</span>
+                        {isSelected ? <Check size={12} aria-hidden="true" /> : null}
+                        <span className="library-option-label">{option.label}</span>
+                        <small>{count.toLocaleString("zh-CN")}</small>
                       </button>
                     );
                   })}
                 </div>
-              ) : null}
-            </div>
-            <div className="library-panel-foot">
-              <span className="library-panel-status">{currentMeta.isSet ? "已生效" : "未筛选"}</span>
-              <div className="library-panel-actions">
-                {currentMeta.isSet ? (
-                  <button type="button" className="library-panel-clear" onClick={currentMeta.clear}>清除</button>
-                ) : null}
-                <button type="button" className="library-panel-done" onClick={() => closePopup(true)}>完成</button>
               </div>
-            </div>
+            ) : null}
           </div>
         ) : null}
       </LibraryPopup>
@@ -677,6 +765,7 @@ export function ActorResultBar({
   const directionLabel = sortDirection === "desc" ? currentSort.descLabel : currentSort.ascLabel;
   const nextDirection: ActorSortDirection = sortDirection === "desc" ? "asc" : "desc";
   const nextDirectionLabel = nextDirection === "desc" ? currentSort.descLabel : currentSort.ascLabel;
+  const isReversed = sortDirection !== currentSort.defaultDirection;
   const loadedRatio = matchedCount > 0 ? Math.min(1, visibleCount / matchedCount) : 1;
 
   const closeSort = useCallback((restoreFocus: boolean) => {
@@ -691,18 +780,18 @@ export function ActorResultBar({
       <div className="actor-result-summary">
         {hasActiveCriteria ? (
           <>
-            <strong>{matchedCount}</strong>
+            <strong>{matchedCount.toLocaleString("zh-CN")}</strong>
             <span>位匹配</span>
-            <span className="actor-result-total">/ {totalCount}</span>
+            <span className="actor-result-total">/ {totalCount.toLocaleString("zh-CN")}</span>
           </>
         ) : (
           <>
-            <strong>{totalCount}</strong>
+            <strong>{totalCount.toLocaleString("zh-CN")}</strong>
             <span>位演员</span>
           </>
         )}
         {visibleCount < matchedCount ? (
-          <span className="actor-result-loaded">已加载 {visibleCount}</span>
+          <span className="actor-result-loaded">已加载 {visibleCount.toLocaleString("zh-CN")}</span>
         ) : null}
       </div>
 
@@ -718,10 +807,10 @@ export function ActorResultBar({
           <span>随机一位</span>
         </button>
 
-        <div className="library-sort-split">
+        <div className="library-sort-group">
           <button
             ref={sortButtonRef}
-            className={`library-sort-field${sortOpen ? " is-open" : ""}`}
+            className={`library-sort-trigger${sortOpen ? " is-open" : ""}`}
             type="button"
             aria-expanded={sortOpen}
             aria-haspopup="menu"
@@ -735,18 +824,18 @@ export function ActorResultBar({
               setSortOpen(true);
             }}
           >
-            <span className="library-sort-prefix">排序</span>
-            <span className="library-sort-label">{currentSort.label}</span>
-            <span className="library-sort-dir-text">{directionLabel}</span>
+            <span className="library-sort-key">排序</span>
+            <span className="library-sort-val">{currentSort.label}</span>
             <ChevronDown size={13} aria-hidden="true" />
           </button>
           <button
-            className="library-sort-dir-btn"
+            className={`library-sort-dir${isReversed ? " is-reversed" : ""}`}
             type="button"
             aria-label={`当前${directionLabel}，点击切换到${nextDirectionLabel}`}
             title={`当前 ${directionLabel}，点击切换到 ${nextDirectionLabel}`}
             onClick={() => onChangeSort(sort, nextDirection)}
           >
+            <span className="library-sort-dir-text">{directionLabel}</span>
             {sortDirection === "desc" ? <ArrowDown size={13} aria-hidden="true" /> : <ArrowUp size={13} aria-hidden="true" />}
           </button>
         </div>
@@ -760,13 +849,17 @@ export function ActorResultBar({
         isOpen={sortOpen}
         anchorRect={sortRect}
         label="选择演员排序方式"
-        width={216}
+        width={220}
         onClose={closeSort}
       >
-        <div className="library-menu" role="menu">
+        <div className="library-sort-menu" role="menu">
+          <header className="library-popup-head">
+            <span className="library-popup-title">排序</span>
+            <span className="library-popup-hint">{directionLabel}</span>
+          </header>
           {sortGroups.map((group) => (
-            <div className="library-menu-group" key={group.key}>
-              <div className="library-menu-group-label">{group.label}</div>
+            <section className="library-sort-section" key={group.key} aria-label={group.label}>
+              <h3>{group.label}</h3>
               {actorSortOptions
                 .filter((option) => option.group === group.key)
                 .map((option) => {
@@ -777,18 +870,18 @@ export function ActorResultBar({
                       type="button"
                       role="menuitemradio"
                       aria-checked={isActive}
-                      className={`library-menu-item${isActive ? " is-active" : ""}`}
+                      className={`library-sort-item${isActive ? " is-active" : ""}`}
                       onClick={() => {
                         onChangeSort(option.value, isActive ? sortDirection : option.defaultDirection);
                         closeSort(true);
                       }}
                     >
-                      <span>{option.label}</span>
-                      {isActive ? <Check size={14} aria-hidden="true" /> : null}
+                      <span className="library-sort-item-label">{option.label}</span>
+                      {isActive ? <Check size={13} aria-hidden="true" /> : null}
                     </button>
                   );
                 })}
-            </div>
+            </section>
           ))}
         </div>
       </LibraryPopup>
