@@ -128,6 +128,9 @@ export function useLiveHlsPlayback({
         }
 
         if (Hls.isSupported()) {
+          // 切到实时流前先停掉可能已在后台加载的直连流，避免起播等待期间出现旧流声音或状态竞争。
+          videoElement.pause();
+          let hasBufferedFirstFrag = false;
           const hls = new Hls({
             startPosition: initialStart > 0 ? initialStart : -1,
             maxBufferLength: 24,
@@ -141,13 +144,19 @@ export function useLiveHlsPlayback({
 
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
             if (cancelled) return;
-            setStatus("playing");
+            // index.m3u8 是静态列表，解析完成时首个分片仍在转码；保留 starting 提示直到首个分片真正缓冲到位。
             videoElement.play().catch(() => undefined);
           });
 
           hls.on(Hls.Events.FRAG_BUFFERED, () => {
             if (cancelled) return;
             setStatus("playing");
+            if (!hasBufferedFirstFrag) {
+              hasBufferedFirstFrag = true;
+              if (videoElement.paused) {
+                videoElement.play().catch(() => undefined);
+              }
+            }
           });
 
           hls.on(Hls.Events.ERROR, (_event, data) => {

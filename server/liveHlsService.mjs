@@ -77,7 +77,8 @@ export function planLiveHlsEncoding(probe, preferredHardwareEncoder = "libx264")
 
   let audioMode = "none";
   if (audio) {
-    const isCopyableAac = audio.codec === "aac" && (!audio.channels || audio.channels <= 2);
+    // 视频需要转码时同步重编码音频，避免 -ss 起播时 -c:a copy 夹带关键帧之前数秒的前导音频包导致分片时长与起始 PTS 漂移。
+    const isCopyableAac = videoMode === "copy" && audio.codec === "aac" && (!audio.channels || audio.channels <= 2);
     audioMode = isCopyableAac ? "copy" : "transcode";
   }
 
@@ -87,7 +88,27 @@ export function planLiveHlsEncoding(probe, preferredHardwareEncoder = "libx264")
     !["progressive", "unknown"].includes(video.fieldOrder),
   );
 
-  return { videoMode, videoEncoder, audioMode, deinterlace };
+  const rawFrameRate = Number(video?.frameRate);
+  const frameRate = Number.isFinite(rawFrameRate) && rawFrameRate >= 10 && rawFrameRate <= 120
+    ? rawFrameRate
+    : 30;
+
+  return { videoMode, videoEncoder, audioMode, deinterlace, frameRate };
+}
+
+function createEncoderGopArgs(selectedEncoder, gopFrames, segmentDuration) {
+  const gop = String(Math.max(24, Math.round(gopFrames)));
+  if (selectedEncoder === "h264_qsv") {
+    // QSV 忽略 -force_key_frames，必须靠 -g 与 -idr_interval 0 固定每个分片边界出 IDR 帧。
+    return ["-g", gop, "-idr_interval", "0"];
+  }
+  if (selectedEncoder === "h264_nvenc") {
+    return ["-g", gop, "-forced-idr", "1", "-force_key_frames", `expr:gte(t,n_forced*${segmentDuration})`];
+  }
+  if (selectedEncoder === "h264_amf") {
+    return ["-g", gop, "-force_key_frames", `expr:gte(t,n_forced*${segmentDuration})`];
+  }
+  return ["-g", gop, "-keyint_min", gop, "-force_key_frames", `expr:gte(t,n_forced*${segmentDuration})`];
 }
 
 export function createLiveHlsFfmpegArgs({
@@ -101,13 +122,13 @@ export function createLiveHlsFfmpegArgs({
   const startIndex = Math.max(0, Math.floor(startSegmentIndex));
   const startTime = startIndex * segmentDuration;
   const selectedEncoder = videoEncoderOverride || plan.videoEncoder || "libx264";
+  const gopFrames = (Number.isFinite(plan.frameRate) && plan.frameRate > 0 ? plan.frameRate : 30) * segmentDuration;
   const videoArgs = plan.videoMode === "copy"
     ? ["-c:v", "copy"]
     : [
         ...(plan.deinterlace ? ["-vf", "bwdif=mode=send_frame:parity=auto:deint=interlaced"] : []),
         ...(liveHlsVideoEncoderArgs[selectedEncoder] ?? liveHlsVideoEncoderArgs.libx264),
-        "-force_key_frames",
-        `expr:gte(t,n_forced*${segmentDuration})`,
+        ...createEncoderGopArgs(selectedEncoder, gopFrames, segmentDuration),
       ];
   const audioArgs = plan.audioMode === "none"
     ? ["-an"]
@@ -126,8 +147,13 @@ export function createLiveHlsFfmpegArgs({
     "-sn",
     "-dn",
     ...videoArgs,
-    "-avoid_negative_ts", "make_zero",
-    ...(startTime > 0 ? ["-output_ts_offset", String(startTime)] : []),
+    // 关闭 mpegts 默认 1.4s 复用延迟，让分片 PTS 与播放列表时间轴严丝合缝对齐；
+    // startTime > 0 时禁止同时传 -avoid_negative_ts make_zero，否则会把 -output_ts_offset 抹零导致 hls.js 断点起播黑屏。
+    "-muxdelay", "0",
+    "-muxpreload", "0",
+    ...(startTime > 0
+      ? ["-output_ts_offset", String(startTime)]
+      : ["-avoid_negative_ts", "make_zero"]),
     "-f", "hls",
     "-hls_time", String(segmentDuration),
     "-hls_list_size", "0",

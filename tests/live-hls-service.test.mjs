@@ -63,29 +63,44 @@ test("planLiveHlsEncoding copies H.264 video and stereo AAC, transcodes WMV3 and
   assert.equal(tenBit.audioMode, "transcode");
 
   const brokenPtsH264 = planLiveHlsEncoding({
-    video: { codec: "h264", profile: "Main", pixelFormat: "yuv420p", nonMonotonicPts: true },
+    video: { codec: "h264", profile: "Main", pixelFormat: "yuv420p", frameRate: 29.97, nonMonotonicPts: true },
     audio: { codec: "aac", channels: 2 },
   }, "h264_nvenc");
   assert.equal(brokenPtsH264.videoMode, "transcode");
   assert.equal(brokenPtsH264.videoEncoder, "h264_nvenc");
-  assert.equal(brokenPtsH264.audioMode, "copy");
+  assert.equal(brokenPtsH264.audioMode, "transcode");
+  assert.equal(Math.round(brokenPtsH264.frameRate), 30);
 });
 
-test("createLiveHlsFfmpegArgs sets seek offset and start_number when starting mid-video", () => {
+test("createLiveHlsFfmpegArgs sets seek offset, GOP, and avoids make_zero wiping output_ts_offset", () => {
   const args = createLiveHlsFfmpegArgs({
     sourcePath: "D:\\videos\\sample.wmv",
     sessionDir: "D:\\tmp\\s1",
     startSegmentIndex: 10,
     segmentDuration: 4,
-    plan: { videoMode: "transcode", videoEncoder: "libx264", audioMode: "transcode", deinterlace: false },
+    plan: { videoMode: "transcode", videoEncoder: "libx264", audioMode: "transcode", deinterlace: false, frameRate: 30 },
   });
 
   assert.equal(args[args.indexOf("-ss") + 1], "40");
   assert.equal(args[args.indexOf("-output_ts_offset") + 1], "40");
+  assert.equal(args.includes("-avoid_negative_ts"), false);
+  assert.equal(args[args.indexOf("-muxdelay") + 1], "0");
+  assert.equal(args[args.indexOf("-g") + 1], "120");
   assert.equal(args[args.indexOf("-start_number") + 1], "10");
   assert.equal(args[args.indexOf("-c:v") + 1], "libx264");
   assert.equal(args[args.indexOf("-c:a") + 1], "aac");
   assert.equal(args.includes("temp_file+independent_segments"), true);
+
+  const qsvArgs = createLiveHlsFfmpegArgs({
+    sourcePath: "D:\\videos\\sample.mp4",
+    sessionDir: "D:\\tmp\\s2",
+    startSegmentIndex: 0,
+    segmentDuration: 4,
+    plan: { videoMode: "transcode", videoEncoder: "h264_qsv", audioMode: "transcode", deinterlace: false, frameRate: 29.97 },
+  });
+  assert.equal(qsvArgs[qsvArgs.indexOf("-g") + 1], "120");
+  assert.equal(qsvArgs[qsvArgs.indexOf("-idr_interval") + 1], "0");
+  assert.equal(qsvArgs.includes("-avoid_negative_ts"), true);
 });
 
 test("createLiveHlsService serves segments, restarts ffmpeg on far seek, falls back to libx264, and cleans up", async () => {
