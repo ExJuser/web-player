@@ -3,10 +3,9 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const read = (relativePath) => readFile(new URL(`../${relativePath}`, import.meta.url), "utf8");
-const [appSource, topBarSource, registrySource, clipboardSource, controllerSource, dialogSource, coreSource, intentSource, intentPanelSource] = await Promise.all([
+const [appSource, topBarSource, clipboardSource, controllerSource, dialogSource, coreSource, intentSource, intentPanelSource] = await Promise.all([
   read("src/App.tsx"),
   read("src/PlayerTopBar.tsx"),
-  read("src/commandRegistry.ts"),
   read("src/clipboardText.ts"),
   read("src/useAvidCheckController.ts"),
   read("src/AvidCheckDialog.tsx"),
@@ -26,10 +25,6 @@ test("首页搜索框是统一入口，番号核对不再占一个顶栏按钮",
   assert.match(appSource, /analyzeClipboardInput/);
   assert.match(appSource, /<ClipboardIntentPanel/);
   assert.match(appSource, /<AvidCheckDialog/);
-  assert.doesNotMatch(registrySource, /system\.avidCheck/);
-  assert.match(registrySource, /system\.clipboardIntent/);
-  assert.match(registrySource, /openClipboardIntent/);
-  assert.match(registrySource, /isClipboardIntentBusy/);
 });
 
 test("首页把番号命中结果内联渲染，完整清单仍可回退到弹窗", () => {

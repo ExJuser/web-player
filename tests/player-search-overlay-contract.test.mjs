@@ -3,11 +3,10 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const read = (relativePath) => readFile(new URL(`../${relativePath}`, import.meta.url), "utf8");
-const [appSource, topBarSource, searchViewSource, registrySource, stylesSource] = await Promise.all([
+const [appSource, topBarSource, searchViewSource, stylesSource] = await Promise.all([
   read("src/App.tsx"),
   read("src/PlayerTopBar.tsx"),
   read("src/VideoSearchView.tsx"),
-  read("src/commandRegistry.ts"),
   read("src/styles.css"),
 ]);
 
@@ -52,11 +51,6 @@ test("搜索会话归属由 App 管理：浮层开、侧栏才让出聚焦请求
     appSource,
     /if \(!isPlayerSearchOpen\) return;\s*\n\s*if \(!isNonPlayerViewVisible && !isPrivacyMode && !isCinemaMode && !isFullscreen\) return;/,
   );
-});
-
-test("命令面板的搜索命令不再承诺「回首页」", () => {
-  assert.match(registrySource, /hint: "在当前视图聚焦搜索框，并打开搜索历史"/);
-  assert.doesNotMatch(registrySource, /回到首页搜索框/);
 });
 
 test("顶栏浮层的样式与浅色主题都在", () => {

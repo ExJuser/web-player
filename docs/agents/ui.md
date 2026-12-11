@@ -1,6 +1,6 @@
 # UI、播放器与看图
 
-改播放器、首页、片库、演员档案、命令面板、看图模式或缩略图之前先读本文。
+改播放器、首页、片库、演员档案、看图模式或缩略图之前先读本文。
 
 ## 播放器与全局限层
 
@@ -16,7 +16,7 @@
 - 桌面双栏：播放器边框从紧凑顶栏下方连续延伸到与侧边列表对齐的底边；`.player-frame`/`.player-top-rail` 始终占满播放器列，不按视频宽高比收窄或 `align-self: center`（否则竖屏下顶部操作栏和画面缩成屏幕中间一条浮岛）。侧边列表宽度手动与自适应都封顶 `playlistResizeMaxWidth`（否则竖屏会撑到 1500px+、条目卡片整片留白），腾出的宽度给播放器列。
 - 禁用原生 `alert`/`confirm`/`prompt`，确认、错误、权限提示用应用内弹窗或就近状态。
 - 全局提示条必须是固定定位浮层（不能进布局流）；进行中状态只更新文案不弹；默认 `pointer-events: none`，只让关闭按钮可点。播放器视图也要渲染它（`isNonPlayerViewVisible ? !isPhotoImmersive : !isPrivacyMode`），否则播放器内动作全无回执：贴画面左下角、`.is-player-stage` 抬到控制条上方、让位高度用 App 实测的 `--player-control-bar-height`（收起态的 5px 不采信），隐私模式与看图沉浸式不显示。离散回执（复制番号/演员名、片段边界）走提示条，音量/倍速/快进等连续反馈留画面中央 OSD。
-- 顶栏标题（`relativePath`）要能拖选复制任意片段：`.player-top-current-title` 放开 `user-select: text`，拖选收尾的那一下 click 不得触发"复制番号"（`PlayerTopBar` 的 `handleTitleClick` 用"选区非空且落在标题内"拦），否则刚选好的选区会被番号覆盖进剪贴板。标题上不再挂右键菜单：完整标题 / 去番号标题只从命令面板走（`player.copyTitle` / `player.copyTitleWithoutAvid`），粒度口径在 `src/playerTitleCopyCore.mjs` 算一次（番号本体仍走 `videoAvidCore.mjs`），不各写一条去番号逻辑。
+- 顶栏标题（`relativePath`）要能拖选复制任意片段：`.player-top-current-title` 放开 `user-select: text`，拖选收尾的那一下 click 不得触发"复制番号"（`PlayerTopBar` 的 `handleTitleClick` 用"选区非空且落在标题内"拦），否则刚选好的选区会被番号覆盖进剪贴板。标题上不挂右键菜单，点击复制番号走 `videoAvidCore.mjs` 的 `extractFilenameAvid`。
 - 时间轴新标记类型只能放既有 34px 轨道内的空带（高能带下方约 5px），不增轨道高度、不加覆盖画面的常驻行。拖拽过程只更新本地预览、松手才写库；命中区按标记宽度左右 28% 判边界、中间判平移；纯计算在 `src/timelineMarkerDrag.ts`。
 - 长按倍速的上/下键与音量按 `isHoldSpeedActive` 分流：生效时走 `stepHoldPlaybackRate`（档位即 `holdRates`，两端夹住不回环）并写回 `holdPlaybackRate` 偏好；`holdRates` 上限 8x（普通倍速 3x）。定制小窗里一次调整只在松手时回报一次，否则主窗口会把倍速刷回固定值、长按倍速当场失效。
 - 片段缩略图按各片段时间点独立取帧，不复用影片代表图；片段列表分页复用影片列表的分页交互与 UI；连播的"正在播放"放片段面板标题栏；连播以整个媒体库为队列，支持跨影片连播与跳段。
@@ -64,14 +64,10 @@
 - 缓存版本与键哈希只在 `shared/thumbnailCacheContract.mjs`；覆盖率按"扫描结果 × 缓存实际文件"算，不拿目录文件数冒充。
 - 原生字幕 `::cue` 的字号/字体/粗细用明确宿主类与静态 CSS，不用自定义属性。字号必须**同时**下发到 `::cue` 与 `::-webkit-media-text-track-container`：Chromium 会用系统字幕外观生成 UA 样式表覆盖 `::cue` 的 font-size/color/background/font-family/text-shadow（`!important` 也压不过；`font-weight`/`visibility` 不受影响），缺容器那份就会出现"文本字幕轨加载后调不了字号"。
 
-## 命令面板与搜索历史
+## 搜索历史
 
-- 新增用户入口同时注册到 `src/commandRegistry.ts`（`createAppCommands` 接收 App 组装的 `CommandRegistryContext`），不只加按钮或弹窗；不可用时保留条目并给 `disabledReason`，`run` 由注册表兜底。
-- 命令面板 Ctrl/Cmd+K 挂在 `App.tsx` 全局 keydown 的 `defaultPrevented` 之后、Escape 特判之前，不放进 `!isFormControl` 分支（否则面板输入框内按 Ctrl+K 关不掉）。
-- 命令检索覆盖中文、拼音全拼与首字母；`pinyin-pro` 走 `preloadPinyinSearch` 按需加载并缓存，不进主包、不每次渲染重算。
-- AI 意图只在候选命令集合内选择，`commandId` 未命中整条丢弃，不展示模型自由文本（与 AI 搜索同一口径）。
-- 纯 UI 便利数据（最近使用命令）放 localStorage，不改 `playerDataStoreVersion`（须与 `server/sqliteStorage.mjs` 同步）。
-- 搜索历史（`src/videoSearchHistory.ts` + `useVideoSearchHistory`，只落 localStorage）只记真的打开过结果与显式发起的搜索，不逐条注册成命令（服务端 AI 候选上限 80 条）；清空走应用内确认；聚焦判定挂整块 `section.video-search`，挂输入框会让浮层在 Tab 到历史标签时先卸载。
+- 搜索历史（`src/videoSearchHistory.ts` + `useVideoSearchHistory`，只落 localStorage）只记真的打开过结果与显式发起的搜索；清空走应用内确认；聚焦判定挂整块 `section.video-search`，挂输入框会让浮层在 Tab 到历史标签时先卸载。
+- 2026-12 已下线 Ctrl/Cmd+K 命令面板（`src/CommandPalette.tsx`、`src/commandRegistry.ts` 等），不再要求所有入口同步注册到动作总线。
 
 ## 投屏
 

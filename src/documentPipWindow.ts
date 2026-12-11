@@ -62,7 +62,7 @@ export function resolvePictureInPictureWindowMode(host: unknown): PictureInPictu
 export type PictureInPictureToggleAction = "enter-document" | "enter-native" | "exit" | "unavailable";
 
 /**
- * 画中画入口（顶栏按钮、命令面板、后台任务行）按当前状态决定动作。
+ * 画中画入口（顶栏按钮、后台任务行）按当前状态决定动作。
  * `isDocumentWindowOpen` 由 React 状态给出——定制的窗口不是 `document.pictureInPictureElement`，
  * 只看后者会把"已经在定制小窗里"误判成"还没进画中画"。
  */
@@ -99,7 +99,7 @@ export function describePictureInPictureUnavailable(host: unknown): string {
   return "当前浏览器不支持定制画中画小窗";
 }
 
-/** 小窗里的模式标签，同时用于提示卡与命令面板，避免各处各写一句话。 */
+/** 小窗里的模式标签，用于提示卡等界面文案，避免各处各写一句话。 */
 export function describePictureInPictureModeLabel(mode: PictureInPictureWindowMode): string {
   return mode === "document" ? "独立的定制小窗" : "独立的画中画窗口";
 }

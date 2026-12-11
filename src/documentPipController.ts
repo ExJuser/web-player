@@ -66,7 +66,7 @@ export type DocumentPipWindowControllerOptions = {
   /**
    * 最小化状态变化（小窗内按钮触发）。
    *
-   * React 侧据此更新命令面板与后台任务行；控制器自己不去猜主窗口什么时候重渲染，
+   * React 侧据此更新后台任务行；控制器自己不去猜主窗口什么时候重渲染，
    * 状态只在小窗真正收起/展开时回报一次。
    */
   onMinimizedChange?: (isMinimized: boolean) => void;

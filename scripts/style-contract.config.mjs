@@ -1,12 +1,5 @@
 export const styleModules = [
   {
-    id: "command-palette",
-    file: "src/styles/features/command-palette.css",
-    owns: [".command-palette"],
-    allowsForeign: [],
-    hardcodedColorPolicy: "deny",
-  },
-  {
     id: "explore-shell",
     file: "src/styles/features/explore-shell.css",
     owns: [".explore-", ".special-view-switch"],
@@ -57,7 +50,6 @@ export const styleContract = {
     "../styles.css",
     "../responsive.css",
     "./features/explore-shell.css",
-    "./features/command-palette.css",
     "./features/document-pip.css",
     "./features/library-browser.css",
     // 播放器底栏的浮层与悬停动效：排在最后——它要压过 styles.css / responsive.css

@@ -19,15 +19,11 @@ import {
 } from "react";
 
 import { fetchLocalJson as fetchJson } from "./localApiClient";
-import { CommandPalette } from "./CommandPalette";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
-import { createAppCommands, type CommandRegistryContext } from "./commandRegistry";
 import { resolveTopBarFallbackText } from "./topBarFallbackText";
-import { useCommandPaletteController } from "./useCommandPaletteController";
 import { CastControl } from "./casting/CastControl";
 import { isRemotePlaying, useCastController } from "./casting/useCastController";
 import { useCastSessionsMonitor } from "./casting/useCastSessionsMonitor";
-import { detachedCastCommandLabel } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
 import { getCastDisabledReason, resolveRelativeSeekSnapshot } from "./casting/castUiState";
 import {
@@ -37,7 +33,6 @@ import {
   parseAppRoute,
   serializeAppRoute,
   type AppRoute,
-  type ExploreRoute,
   type ExploreSection,
   type PhotosRoute,
   type PhotoViewerReturnTarget,
@@ -75,7 +70,6 @@ import { useMetadataScrapeController } from "./useMetadataScrapeController";
 import { LibraryBrowserSection } from "./LibraryBrowserSection";
 import { LibraryDetailDrawer } from "./LibraryDetailDrawer";
 import { useLibraryBrowseController } from "./useLibraryBrowseController";
-import type { LibraryViewId } from "./libraryBrowse";
 import { unreadableRootLabels } from "./mediaLibraryMerge";
 import { useActorProfileSync } from "./useActorProfileSync";
 import { useMediaScanTaskController } from "./useMediaScanTaskController";
@@ -245,11 +239,7 @@ import {
   migrateVideoDataById,
 } from "./playerLibraryUtils";
 import { inferSeriesTitle } from "./playerSeriesUtils";
-import {
-  buildPlayerTitleCopyTargets,
-  createPlayerTitleCopyMessage,
-  resolvePlayerTitleCopyText,
-} from "./playerTitleCopyCore.mjs";
+import { extractFilenameAvid } from "./videoAvidCore.mjs";
 import {
   clamp,
   formatShortcutKey,
@@ -268,7 +258,7 @@ import {
   formatTime,
   formatWatchActivityMetric,
 } from "./playerFormatUtils";
-import { getNextPlaybackRate, resolvePictureInPictureWindowMode } from "./documentPipWindow";
+import { getNextPlaybackRate } from "./documentPipWindow";
 import { isVideoInPictureInPicture } from "./playerStageNotices";
 import { useDocumentPictureInPicture } from "./useDocumentPictureInPicture";
 import { useMediaSession } from "./useMediaSession";
@@ -732,9 +722,6 @@ export default function App() {
   const photoImageFilePromisesRef = useRef<Record<string, Promise<File | null>>>({});
   const photoViewerScrollDirectionRef = useRef<-1 | 0 | 1>(0);
   const photoAlbumHydrationPromisesRef = useRef(new Map<string, Promise<PhotoAlbum>>());
-  const lastExploreRouteRef = useRef<ExploreRoute>(
-    appRoute.kind === "explore" ? appRoute : { kind: "explore", section: "overview" },
-  );
   const [hasInitialMediaLoadSettled, setHasInitialMediaLoadSettled] = useState(false);
 
   useEffect(() => {
@@ -986,10 +973,6 @@ export default function App() {
     : null;
 
   useEffect(() => {
-    if (appRoute.kind === "explore") lastExploreRouteRef.current = appRoute;
-  }, [appRoute]);
-
-  useEffect(() => {
     if (appRoute.kind !== "photoViewer") {
       setIsPhotoImmersive(false);
       setPhotoAutoPlayInterval("0");
@@ -1074,7 +1057,7 @@ export default function App() {
     if (folded !== videoSearchQuery.trim()) setClipboardIntentText("");
   }, [clipboardIntentText, videoSearchQuery]);
   const [videoSearchPage, setVideoSearchPage] = useState(1);
-  // 搜索历史的"关键词回填 + 聚焦输入框"：命令面板与历史标签都走这条。
+  // 搜索历史的"关键词回填 + 聚焦输入框"：历史标签与搜索入口都走这条。
   // 这是一个**待处理请求**（非 0 即有请求），由搜索框聚焦后回报归零：
   // 首页浮层只在聚焦时才展开结果，而"从其他视图回首页再搜"时搜索框是请求之后才挂载的，
   // 用递增计数会让它在挂载时错过、用布尔量又会让之后无关的重挂载抢焦点。
@@ -3471,17 +3454,6 @@ export default function App() {
     () => getCompatibleMediaAction(currentVideo, { canUseServerTools: canUseServerMediaTools }),
     [canUseServerMediaTools, currentVideo],
   );
-  const compatibleMediaDisabledReason = !currentVideo
-    ? "请先选择影片。"
-    : currentMediaLibraryRoot?.source === "browser" && !currentMediaLibraryRoot.localPath
-      ? "请先在首页媒体库管理中配置本机路径。"
-    : !canUseServerMediaTools
-      ? "需要本机路径与 ffmpeg/ffprobe 才能生成或转码兼容 MP4。"
-      : currentVideo.playability?.compatibleUrl
-        ? "当前影片已经使用兼容 MP4。"
-        : currentVideo.playability?.reason || "当前影片不需要生成兼容 MP4。";
-  // direct + canRemux 是「文件本来能播，只是索引/时间戳可能有问题」的维护动作：它属于播放设置，
-  // 和"这个格式根本播不了"不是同一件事（后者在画面区中央提示）。
   const isCompatibleMediaRepair = compatibleMediaAction.canCreate && currentVideo?.playability?.status === "direct";
   // 文件格式浏览器播不了（容器不解封装）时，提示与"生成兼容 MP4"按钮放在画面区中央，
   // 和投屏/画中画提示同一套卡片——放进播放设置里等于把原因藏起来，用户只看到黑屏。
@@ -4224,10 +4196,6 @@ export default function App() {
     videoRef,
   });
 
-  const markCurrentVideoCompleted = useCallback((completed: boolean) => {
-    if (currentVideo) setVideoCompleted(currentVideo, completed);
-  }, [currentVideo, setVideoCompleted]);
-
   const handleRemoteCastProgress = useCallback((session: CastSession) => {
     const video = videosRef.current.find((item) => item.id === session.videoId);
     if (!video || isPrivacyMode) return;
@@ -4254,11 +4222,6 @@ export default function App() {
     isSegmentPlaybackActive: segmentPlayback.isActive,
     hasServerMediaAccess: Boolean(currentMediaRootId && supportsServerFileAccess(currentMediaLibraryRoot)),
   });
-  const castEnhancementCommandDisabledReason = castController.enhancementDisabledReason
-    ?? (currentVideo && castDisabledReason ? castDisabledReason : undefined)
-    ?? (currentVideo && ((currentVideo.width ?? 0) >= 3840 || (currentVideo.height ?? 0) >= 2160)
-      ? "当前影片分辨率已达 4K"
-      : undefined);
 
   const mediaRootLocalPathByRootId = useMemo(() => {
     const map = new Map<string, string>();
@@ -5124,9 +5087,9 @@ export default function App() {
 
   /**
    * 按关键词发起一次搜索：记入搜索历史、回填搜索框，并把焦点交还给它。
-   * 搜索历史标签、命令面板与 AI 意图（"搜索某某"）共用这一条；
-   * 当前视图里没有搜索框（看图 / 清理）时先回首页，
-   * 否则命令执行完界面上不会发生任何可见的事。
+   * 搜索历史标签与显式发起搜索共用这一条；
+   * 当前视图里没有搜索框（看图）时先回首页，
+   * 否则执行完界面上不会发生任何可见的事。
    */
   const startVideoSearch = useCallback((query: string) => {
     const trimmed = query.trim();
@@ -5159,14 +5122,6 @@ export default function App() {
     showHomeView,
     updateVideoSearchQuery,
   ]);
-
-  /** 命令面板的统一剪贴板入口：先回首页，再读一次剪贴板（读不到会就地提示 Ctrl+V）。 */
-  const openClipboardIntent = useCallback(() => {
-    // 搜索框只在首页有剪贴板面板；播放器视图的侧栏搜索不接管粘贴，所以命令要先把人带回首页。
-    if (activeView !== "home") showHomeView();
-    setVideoSearchFocusToken((token) => token + 1);
-    void clipboardIntent.readFromClipboard();
-  }, [activeView, clipboardIntent, showHomeView]);
 
   const handleVideoSearchFocusRequest = useCallback(() => {
     setVideoSearchFocusToken(0);
@@ -5210,10 +5165,6 @@ export default function App() {
   const preloadPhotoAlbums = useCallback(() => {
     void Promise.all([loadPhotoShelf(), loadPhotoViewer()]);
   }, []);
-
-  const showExploreView = useCallback(() => {
-    navigateAppRoute(lastExploreRouteRef.current);
-  }, [navigateAppRoute]);
 
   const showPhotoAlbumsView = useCallback(() => {
     navigatePhotosRoute({ seriesId: null, page: 1 }, { replace: false });
@@ -7989,25 +7940,13 @@ export default function App() {
     message,
   });
   const currentVideoPlayabilityMessage = currentVideo?.playability?.performanceWarning ?? "";
-  // 顶栏标题的三段复制文本（完整 / 去番号 / 番号）只在这里算一次：顶栏右键菜单和命令面板都读它，
-  // 去番号口径在 src/playerTitleCopyCore.mjs（番号本体仍走 videoAvidCore，不另写正则）。
-  //
-  // 只有"顶栏那块字真的是当前影片标题"时才给完整标题：整页视图里它是"概览/演员/图集名"，
-  // 隐私模式里是"正在播放：推荐视频"，对着这些点"复制完整标题"是复制错东西。
-  // 番号仍从文件名取，与点击标题的既有口径一致。
-  const currentVideoTitleCopy = useMemo(
-    () => buildPlayerTitleCopyTargets({
-      title: currentVideo && !isPrivacyMode && !isNonPlayerViewVisible ? currentVideoSummaryFallbackText : "",
-      filename: currentVideo?.name ?? "",
-    }),
-    [currentVideo, currentVideoSummaryFallbackText, isPrivacyMode, isNonPlayerViewVisible],
-  );
   // 复制类动作是"点完就该有结果"的离散反馈，走全局提示条（播放器视图里贴画面左下角）：
   // 以前吐在画面正中的 900ms OSD 会正好挡住刚复制的那块画面，且和"未识别到番号"这类
   // 需要读一句的失败原因共用同一种一闪而过的样式。
   const copyCurrentVideoAvid = async () => {
     if (!currentVideo) return;
-    const avid = currentVideoTitleCopy.avid;
+    const titleFallback = !isPrivacyMode && !isNonPlayerViewVisible ? currentVideoSummaryFallbackText : "";
+    const avid = extractFilenameAvid(currentVideo.name) ?? extractFilenameAvid(titleFallback) ?? "";
     if (!avid) {
       setMessage("这段文件名里没有可识别的番号。", "warning");
       return;
@@ -8017,24 +7956,6 @@ export default function App() {
       setMessage(`已复制番号：${avid}`);
     } catch {
       setMessage("复制番号失败，请检查剪贴板权限。", "warning");
-    }
-  };
-  /**
-   * 顶栏标题的完整版 / 去番号版复制：与点击复制番号共用提示条，
-   * 但提示里只放截断版——剪贴板里永远是完整文本。
-   */
-  const copyCurrentVideoTitle = async (part: "full" | "withoutAvid") => {
-    if (!currentVideo) return;
-    const text = resolvePlayerTitleCopyText(currentVideoTitleCopy, part);
-    if (!text) {
-      setMessage(part === "withoutAvid" ? "这个标题去掉番号后没有可复制的内容。" : "当前没有可复制的标题。", "warning");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      setMessage(createPlayerTitleCopyMessage(currentVideoTitleCopy, part));
-    } catch {
-      setMessage("复制标题失败，请检查剪贴板权限。", "warning");
     }
   };
   const copyActorNamesToClipboard = async (names: readonly string[], mode: ActorCopyMode = "lines") => {
@@ -8239,10 +8160,6 @@ export default function App() {
     () => castSessionsMonitor.sessions.filter((session) => session.id !== backgroundCastSession?.id),
     [castSessionsMonitor.sessions, backgroundCastSession?.id],
   );
-  const detachedCastCommands = useMemo(
-    () => detachedCastSessions.map((session) => ({ id: session.id, label: detachedCastCommandLabel(session) })),
-    [detachedCastSessions],
-  );
   // 演员索引只为"标签里哪些其实是演员"服务：与演员视图 commonTags 同口径，避免同一个名字既算演员又算标签。
   const actorAliasIndex = useMemo(() => createActorAliasIndex(actorProfiles), [actorProfiles]);
 
@@ -8308,7 +8225,7 @@ export default function App() {
   }, [isNativePictureInPicture, isNonPlayerViewVisible]);
 
   /**
-   * 回到播放器视图：画中画行、投屏行和命令面板的"返回播放器"共用这一条出口。
+   * 回到播放器视图：画中画行与投屏行的"返回播放器"共用这一条出口。
    * 画面还在小窗里时先把它搬回主窗口（不暂停），再切路由；否则主播放器会是一块空画面，
    * 小窗还继续盖在桌面上。
    */
@@ -8329,167 +8246,6 @@ export default function App() {
     documentPictureInPicture.returnToPlayer,
     navigateToPlayerRoute,
   ]);
-
-  // ——— 命令面板：把 80+ 个入口收敛成一份可检索的动作总线 ———
-  const commandContext: CommandRegistryContext = {
-    activeView,
-    hasCurrentVideo: Boolean(currentVideo),
-    currentVideoLabel: currentVideo?.name ?? "",
-    currentVideoActorNames,
-    isCurrentVideoFavorite: Boolean(currentVideo && favoriteVideoIds.has(currentVideo.id)),
-    isCurrentVideoCompleted: Boolean(currentVideo && progressStore[currentVideo.id]?.completed),
-    markCurrentVideoWatched: () => markCurrentVideoCompleted(true),
-    markCurrentVideoUnwatched: () => markCurrentVideoCompleted(false),
-    isPrivacyMode,
-    isPictureInPicture,
-    isDocumentPictureInPicture: isDocumentPictureInPictureOpen,
-    isDocumentPictureInPictureMinimized,
-    togglePictureInPictureMinimize: documentPictureInPicture.toggleMinimize,
-    isPictureInPictureSupported: resolvePictureInPictureWindowMode(window) !== null,
-    isCinemaMode,
-    theme,
-    playbackMode,
-    playbackRate,
-    seekStep,
-    holdPlaybackRate,
-    playlistSortMode,
-    isPlaylistSortReversed,
-    playlistPageSize,
-    isStartFromHighEnergy: startFromHighEnergy,
-    canDeleteCompatibleMedia: Boolean(currentVideo?.playability?.compatibleUrl) && !isDeletingCompatibleMedia,
-    canCreateCompatibleMedia: compatibleMediaAction.canCreate && !compatibleMediaVideoId,
-    compatibleMediaDisabledReason,
-    hasActiveCompatibleMediaTask: compatibleMediaTask?.state === "running" || compatibleMediaTask?.state === "pausing" || compatibleMediaTask?.state === "cancelling",
-    hasPausedCompatibleMediaTask: compatibleMediaTask?.state === "paused",
-    thumbnailQueueFailedCount: thumbnailQueueProgress?.failed.length ?? 0,
-    retryFailedThumbnails: () => retryFailedThumbnails(),
-    isMediaScanRunning: mediaScanStatus?.status === "running",
-    cancelMediaScan: () => { void cancelRunningMediaScan(); },
-    managedVideoTagCount: tagManager.entries.length,
-    openTagManager: tagManager.open,
-    openTagSearch: () => setIsTagExplorerOpen(true),
-    videoSearchHistoryCount: videoSearchHistoryEntries.length,
-    clearVideoSearchHistory,
-    startVideoSearch,
-    detachedCastSessions: detachedCastCommands,
-    stopDetachedCast: (sessionId: string) => { void castSessionsMonitor.stopSession(sessionId); },
-    castEnhancementMode: castController.enhancementPreference.mode,
-    castEnhancementDisabledReason: castEnhancementCommandDisabledReason,
-    castEnhancementProfiles: {
-      anime: Boolean(castController.enhancementCapabilities?.profiles.anime.available),
-      general: Boolean(castController.enhancementCapabilities?.profiles.general.available),
-    },
-    setCastEnhancementMode: (mode) => { void castController.setEnhancementMode(mode); },
-    hasSelectedPhotoAlbum: Boolean(selectedPhotoAlbum),
-    hasAvailablePhotoAlbums: visiblePhotoAlbums.length > 0 && !isPhotoAlbumsLoading,
-    isPhotoImmersive,
-    isPhotoDoublePage,
-    photoSpreadDirection: photoDoublePageDirection,
-    photoAutoPlayInterval,
-    togglePhotoDoublePage: () => {
-      if (isPhotoContinuousReading) updatePhotoAlbumReadingMode(false);
-      updatePhotoSinglePageLayout(photoSinglePageLayout === "double" ? "single" : "double");
-    },
-    togglePhotoSpreadDirection: () => {
-      updatePhotoDoublePageDirection(photoDoublePageDirection === "rtl" ? "ltr" : "rtl");
-    },
-    togglePhotoAutoPlay: () => {
-      if (isPhotoContinuousReading) updatePhotoAlbumReadingMode(false);
-      setPhotoAutoPlayInterval((current) => (current === "0" ? "5" : "0"));
-    },
-    canDeleteCurrentPhoto: Boolean(currentPhoto),
-    goHome: showHomeView,
-    goLibrary: showLibraryView,
-    removableMediaRoots: configuredMediaRoots,
-    isLibraryScanning: isScanning,
-    requestRemoveMediaRoot,
-    // 片库视图与「全部筛选」都先进片库再动作：命令面板不该把人留在别的视图里改一个看不见的筛选。
-    openLibraryFilterSheet: () => { showLibraryView(); libraryBrowse.openFilterSheet(); },
-    libraryViewId: libraryBrowse.viewId,
-    libraryActiveFilterCount: libraryBrowse.activeFilterCount,
-    applyLibraryView: (id: LibraryViewId) => { showLibraryView(); libraryBrowse.applyView(id); },
-    clearLibraryFilters: () => { libraryBrowse.clearFilters(); },
-    goExplore: showExploreView,
-    goExploreSection: navigateExploreSection,
-    goPhotos: showPhotoAlbumsView,
-    goPhotoAlbumList: showPhotoAlbumList,
-    photoResumeCount: photoResumeItems.length,
-    continueRecentPhotoReading: () => { const firstResumeItem = photoResumeItems[0]; if (firstResumeItem) openPhotoResumeItem(firstResumeItem); },
-    updatePlaylistSortMode,
-    togglePlaylistSortDirection,
-    updatePlaylistPageSize,
-    updatePlaybackMode,
-    updateSeekStep,
-    updateHoldPlaybackRate,
-    toggleStartFromHighEnergy,
-    setPlaybackRate: handlePlaybackRateChange,
-    toggleTheme,
-    toggleCinemaMode,
-    togglePrivacyMode,
-    togglePlay: () => { void togglePlay(); },
-    seekBy,
-    playNextInContext: playNextInCurrentContext,
-    playPreviousInContext: playPreviousInCurrentContext,
-    toggleCurrentFavorite,
-    toggleMute: togglePlaybackMute,
-    toggleFullscreen: () => { void toggleFullscreen(); },
-    togglePictureInPicture: () => { void togglePictureInPicture(); },
-    openPlayerView: openPlayerView,
-    rotateVideoClockwise,
-    openCurrentVideoTags: () => { if (currentVideo) openTagEditorFor(currentVideo); },
-    openCurrentVideoComment: () => { if (currentVideo) openVideoCommentDialog(currentVideo); },
-    revealCurrentVideoInFolder: () => { if (currentVideo) void revealVideoInFolder(currentVideo); },
-    currentVideoHasLocalPath: Boolean(currentVideo?.mediaRootId && mediaRootLocalPathByRootId.has(currentVideo.mediaRootId)),
-    copyCurrentVideoActorNames,
-    currentVideoTitleCopy,
-    copyCurrentVideoTitle: (part) => { void copyCurrentVideoTitle(part); },
-    openCurrentVideoActorList,
-    openCurrentVideoActorArchive,
-    refreshActorProfiles: () => { void refreshActorProfiles({ force: true }); },
-    isActorProfileSyncConfigured: actorProfileSync.state.status !== "disabled",
-    requestRenameCurrentVideo: () => { if (currentVideo) requestRenameVideo(currentVideo); },
-    requestScrapeCurrentVideo: () => { if (currentVideo) openMetadataScrapeDialog(currentVideo); },
-    isMetadataScrapeConfigured: metadataScrape.providerStatus.configured,
-    requestDeleteCurrentVideo: () => { if (currentVideo) requestDeleteVideo(currentVideo); },
-    chooseSubtitleFile,
-    markHighEnergySegment: () => { void markCurrentHighEnergySegment(); },
-    openCompatibleMediaDelete: openCompatibleMediaDeleteConfirm,
-    openCompatibleMediaCreate: openCompatibleMediaCreateConfirm,
-    pauseCompatibleMediaTask: pauseCompatibleMediaGeneration,
-    resumeCompatibleMediaTask: resumeCompatibleMediaGeneration,
-    cancelCompatibleMediaTask: cancelCompatibleMediaGeneration,
-    openShortcutDialog: toggleShortcutDialog,
-    openCacheStatusDialog,
-    requestAddMediaLibrary: () => { void requestAddMediaLibrary(); },
-    openClipboardIntent,
-    isClipboardIntentBusy: clipboardIntent.isBusy,
-    openRandomPhotoAlbum: () => { void openRandomPhotoAlbum(); },
-    movePhoto,
-    togglePhotoAlbumFavorite: () => { if (selectedPhotoAlbum) togglePhotoAlbumFavorite(selectedPhotoAlbum); },
-    setPhotoImmersive: setIsPhotoImmersive,
-    markPhotoAlbumCompleted: markSelectedPhotoAlbumCompleted,
-    resetPhotoAlbumProgress: resetSelectedPhotoAlbumProgress,
-    requestDeleteCurrentPhoto,
-  };
-  const appCommands = createAppCommands(commandContext);
-
-  const commandPalette = useCommandPaletteController({
-    commands: appCommands,
-  });
-  const toggleCommandPalette = commandPalette.toggle;
-
-  // Ctrl/Cmd+K：独立挂在 window 上，因此面板自身输入框内也能再次切换；
-  // 且早于播放器快捷键的 defaultPrevented 判定，首页/看图都能唤起。
-  useEffect(() => {
-    const handleCommandPaletteShortcut = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat) return;
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.code !== "KeyK") return;
-      event.preventDefault();
-      toggleCommandPalette();
-    };
-    window.addEventListener("keydown", handleCommandPaletteShortcut);
-    return () => window.removeEventListener("keydown", handleCommandPaletteShortcut);
-  }, [toggleCommandPalette]);
 
   // 顶栏浮层与首页侧栏共用同一份后台任务 props：两边各写一份容易出现"一边能看到投屏会话、一边看不到"。
   const backgroundTasksProps: BackgroundTasksCardProps = {
@@ -9854,18 +9610,6 @@ export default function App() {
       onCapture={handleShortcutCapture}
       onReset={resetShortcuts}
       formatShortcutKey={formatShortcutKey}
-    />
-    <CommandPalette
-      isOpen={commandPalette.isOpen}
-      rows={commandPalette.rows}
-      query={commandPalette.query}
-      activeIndex={commandPalette.activeIndex}
-      message={commandPalette.message}
-      onQueryChange={commandPalette.setQuery}
-      onActiveIndexChange={commandPalette.setActiveIndex}
-      onKeyDown={commandPalette.handleKeyDown}
-      onRunIndex={commandPalette.runByIndex}
-      onClose={commandPalette.close}
     />
     </>
   );

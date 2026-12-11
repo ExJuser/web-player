@@ -39,7 +39,7 @@ function SubtitleGlyph() {
 
 /**
  * 影片信息区只剩字幕选择：站点评分与影片工具芯片已从底栏移除
- * （评分随影片资料在侧栏/详情看，标签编辑并入右侧画面区，备注走命令面板 player.comment）。
+ * （评分随影片资料在侧栏/详情看，标签编辑并入右侧画面区）。
  */
 export function PlayerMediaActionControls({
   hasCurrentVideo,

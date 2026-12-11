@@ -67,7 +67,7 @@ type PlaylistPanelProps = {
   onOpenActorArchive?: (actorId: string) => void;
   /** 最近搜索过的关键词（最新在前）：搜索框空着且聚焦时展示。 */
   videoSearchHistory: readonly VideoSearchHistoryEntry[];
-  /** 待处理的聚焦请求（0 表示没有）：命令面板 / AI 发起搜索后把焦点送回搜索框。 */
+  /** 待处理的聚焦请求（0 表示没有）：外部发起搜索后把焦点送回搜索框。 */
   videoSearchFocusToken: number;
   playlistScrollTop: number;
   playlistSortMode: PlaylistSortMode;

@@ -36,7 +36,7 @@ const documentWindowWatchIntervalMilliseconds = 1000;
 export type DocumentPictureInPictureCloseOptions = {
   /**
    * 关窗时是否暂停播放，缺省 true（用户主动退出画中画）。
-   * 从后台任务 / 命令面板"返回播放器"时传 false：画面只是搬回主窗口，不是离开播放。
+   * 从后台任务"返回播放器"时传 false：画面只是搬回主窗口，不是离开播放。
    */
   pause?: boolean;
   /** 本次收窗的提示文案；传空字符串表示静默（返回播放器时不需要额外回执）。 */
@@ -53,8 +53,6 @@ export type DocumentPictureInPictureApi = {
   render: (state: { title: string; playingMessage: string; pausedMessage: string }) => void;
   /** 入口统一走这里：能开定制小窗就开，否则按状态退出或回退原生画中画。 */
   toggle: () => void;
-  /** 最小化 / 还原定制小窗；没有小窗时是空操作。 */
-  toggleMinimize: () => void;
   /**
    * 收起小窗并把画面交给主窗口。
    * 只用于"主窗口主动收"（投屏、隐私模式），默认保持"关小窗即暂停"的口径。
@@ -83,7 +81,7 @@ export function useDocumentPictureInPicture(
   const isOpeningRef = useRef(false);
   /**
    * 这一次收窗是不是"把画面还回主窗口"。
-   * 只有后台任务 / 命令面板的"返回播放器"与路由回到播放器会把它置 true：
+   * 只有后台任务的"返回播放器"与路由回到播放器会把它置 true：
    * 画面本来就在播，收窗不该顺手暂停，否则用户点"返回"会看到主播放器停住。
    */
   const skipPauseOnCloseRef = useRef(false);
@@ -193,7 +191,7 @@ export function useDocumentPictureInPicture(
         controllerRef.current?.close();
       },
       onMinimizedChange: (minimized) => {
-        // 小窗自己收起/展开时回报一次；命令面板与后台任务行的"还原"状态都读它。
+        // 小窗自己收起/展开时回报一次；后台任务行的"小窗已最小化"状态读它。
         setIsMinimized(minimized);
       },
       onClose: (reason) => {
@@ -269,13 +267,6 @@ export function useDocumentPictureInPicture(
     });
   }, [close, open]);
 
-  const toggleMinimize = useCallback(() => {
-    const controller = controllerRef.current;
-    if (!controller) return;
-    if (controller.isMinimized()) controller.restore();
-    else controller.minimize();
-  }, []);
-
   // 隐私模式 / 开始投屏：这些视图不允许后台播放，必须收掉小窗。
   // 回首页、片库、探索不在此列：用户要边看边找下一部，小窗留在桌面上继续演。
   useEffect(() => {
@@ -297,7 +288,7 @@ export function useDocumentPictureInPicture(
     controllerRef.current?.render(state);
   }, []);
 
-  return { close, isMinimized, isWindowOpen, render, returnToPlayer, syncTheme, toggle, toggleMinimize };
+  return { close, isMinimized, isWindowOpen, render, returnToPlayer, syncTheme, toggle };
 }
 
 /** 主窗口主题挂在 `<html data-theme>` 上；读不到时交给 CSS 的深色默认值。 */

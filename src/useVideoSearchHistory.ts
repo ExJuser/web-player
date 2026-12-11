@@ -10,7 +10,7 @@ import {
 /**
  * 影片搜索历史的读写。
  *
- * 与命令面板"最近使用命令"同一口径：先算出新数组再写库、再 setState，
+ * 先算出新数组再写库、再 setState，
  * 不把 localStorage 写进 React 的 state updater（updater 必须是纯函数）。
  * 用 ref 镜像当前值，保证同一轮事件里连续调用（回车提交 + 打开结果）不会互相覆盖。
  */

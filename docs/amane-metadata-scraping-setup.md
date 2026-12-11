@@ -47,7 +47,6 @@ AMANE_TOKEN=<从 Amane 复制的 token>
 重启 dev server（`start.cmd`）后：
 
 - 影片卡片的操作菜单出现“刮削元数据 / 重新刮削元数据”；
-- 命令面板（Ctrl/Cmd+K）有“刮削当前影片元数据”；
 - 弹窗会显示刮削服务是否已配置。
 
 Token 只在服务端读取，不会下发到前端。

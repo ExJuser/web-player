@@ -20,7 +20,7 @@ export const shortcutActionsIgnoringRepeat = [
 
 /**
  * 刻意**不在**上面清单里的动作：
- * - `toggleShortcuts`（Ctrl/Cmd+K）：现状允许重复触发（按住会连续开关命令面板）。
+ * - `toggleShortcuts`（`/`）：现状允许重复触发（按住会连续开关快捷键设置弹窗）。
  *   这看着像疏漏，但改成"忽略重复"属于行为变化，本轮只做口径收敛，不动它。
  * - `seekBackward` / `seekForward` / `volumeUp` / `volumeDown` / `holdSpeed`：
  *   按住连发正是它们要的语义。

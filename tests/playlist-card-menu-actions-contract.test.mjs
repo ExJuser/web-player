@@ -11,7 +11,7 @@ import test from "node:test";
  * 评分本身已经改成只读的刮削站点评分，卡片上只做展示，没有任何编辑入口；
  * 原来的评分弹窗也换成了只写备注的 VideoCommentDialog。
  * 底栏不再有站点评分芯片与「影片工具」菜单：标签编辑是画面区的 `.tag-action`
- * 图标按钮，备注只在命令面板（`player.comment`）里给键盘路径。
+ * 图标按钮。
  */
 const readSource = async (relativePath) =>
   (await readFile(new URL(`../${relativePath}`, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
@@ -23,7 +23,6 @@ const appSource = await readSource("src/App.tsx");
 const mediaActionsSource = await readSource("src/PlayerMediaActionControls.tsx");
 const viewControlsSource = await readSource("src/PlayerViewControls.tsx");
 const controlBarSource = await readSource("src/PlayerControlBar.tsx");
-const registrySource = await readSource("src/commandRegistry.ts");
 
 test("备注与标签只在播放器保留一份，卡片上只剩只读的评分数值", () => {
   assert.doesNotMatch(cardSource, /给影片评分/, "卡片菜单不再放评分入口");
@@ -39,7 +38,7 @@ test("备注与标签只在播放器保留一份，卡片上只剩只读的评�
   assert.match(mediaActionsSource, /subtitle-control/);
 });
 
-test("标签编辑是画面区的图标按钮，备注与标签命令仍在命令面板", () => {
+test("标签编辑是画面区的图标按钮", () => {
   assert.doesNotMatch(cardSource, /onOpenRating\b/);
   assert.doesNotMatch(cardSource, /onOpenCommentDialog\b/);
   assert.doesNotMatch(cardSource, /onOpenTagEditor\b/);
@@ -54,10 +53,6 @@ test("标签编辑是画面区的图标按钮，备注与标签命令仍在命�
   assert.match(controlBarSource, /onOpenTagDialog=/);
   assert.match(viewControlsSource, /tag-action/);
   assert.match(viewControlsSource, /onOpenTagDialog/);
-  // 命令面板里的等价入口不能跟着删：当前影片不在列表页时，它们是唯一的键盘路径。
-  assert.match(registrySource, /id: "player\.comment"/);
-  assert.match(registrySource, /id: "player\.tags\.edit"/);
-  assert.doesNotMatch(registrySource, /id: "player\.rating"/, "旧的本机评分命令必须删掉");
 });
 
 test("卡片菜单不再提供版本标记入口", () => {

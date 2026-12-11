@@ -176,11 +176,10 @@ test("小窗支持收成置顶细条且不打断播放", () => {
   // 收起来时按视频比例自动校正会把细条重新撑开：resize 校正必须给最小化让路。
   assert.match(controllerSource, /if \(pipWindow\.closed \|\| minimized\) return;/);
   assert.match(controllerSource, /if \(minimized \|\| pipWindow\.closed\) return;/);
-  // 最小化状态要回报 React：命令面板与后台任务行据此把"最小化"改成"还原"。
+  // 最小化状态要回报 React：后台任务行据此展示"小窗已最小化"。
   assert.match(controllerHookSource, /onMinimizedChange: \(minimized\) => \{/);
   assert.match(controllerHookSource, /setIsMinimized\(minimized\)/);
   assert.match(appSource, /const isDocumentPictureInPictureMinimized = isDocumentPictureInPictureOpen && documentPictureInPicture\.isMinimized;/);
-  assert.match(appSource, /togglePictureInPictureMinimize: documentPictureInPicture\.toggleMinimize/);
   assert.match(appSource, /isMinimized: isDocumentPictureInPictureMinimized/);
   // 细条样式必须只作用于小窗的 document，且隐藏画面而不是停掉媒体。
   assert.match(pipStylesSource, /\.document-pip-shell\.is-minimized \.document-pip-media,/);

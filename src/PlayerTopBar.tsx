@@ -22,7 +22,7 @@ export type PlayerTopBarSearchProps = {
   scope: VideoSearchScope;
   /** 最近搜索过的关键词（最新在前）：首页浮层在没有关键词时展示它。 */
   history: readonly VideoSearchHistoryEntry[];
-  /** 待处理的聚焦请求（0 表示没有）：命令面板 / AI 发起搜索后把焦点送回搜索框。 */
+  /** 待处理的聚焦请求（0 表示没有）：外部发起搜索后把焦点送回搜索框。 */
   focusToken: number;
   isPending: boolean;
   /**
@@ -197,7 +197,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
   const isFullPageWorkspace = activeWorkspace !== "home" && activeWorkspace !== "player";
 
   /**
-   * 播放器顶栏搜索浮层：点触发按钮或命令面板打开，Escape、点浮层外、选中结果后收起。
+   * 播放器顶栏搜索浮层：点触发按钮打开，Escape、点浮层外、选中结果后收起。
    * 它是用户主动展开的临时面板（不是常驻控件），所以允许压在画面上。
    */
   const playerSearchRef = useRef<HTMLDivElement>(null);

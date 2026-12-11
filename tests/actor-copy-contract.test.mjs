@@ -3,12 +3,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const read = (relativePath) => readFile(new URL(`../${relativePath}`, import.meta.url), "utf8");
-const [appSource, topBarSource, dialogSource, coreSource, registrySource, stylesSource] = await Promise.all([
+const [appSource, topBarSource, dialogSource, coreSource, stylesSource] = await Promise.all([
   read("src/App.tsx"),
   read("src/PlayerTopBar.tsx"),
   read("src/ActorCopyDialog.tsx"),
   read("src/actorCopyCore.mjs"),
-  read("src/commandRegistry.ts"),
   read("src/styles.css"),
 ]);
 
@@ -72,13 +71,4 @@ test("每位演员都有自己的档案入口，不再只给第一位", () => {
   assert.match(stylesSource, /\.actor-copy-row-archive\s*\{/);
   assert.match(stylesSource, /\.app-shell\.theme-light \.actor-copy-row-archive/);
   assert.match(stylesSource, /:root\[data-theme="light"\] \.actor-copy-row-archive/);
-});
-
-test("复制演员名与打开演员表都进命令总线，且不可用时保留原因", () => {
-  assert.match(registrySource, /currentVideoActorNames/);
-  assert.match(registrySource, /copyCurrentVideoActorNames/);
-  assert.match(registrySource, /openCurrentVideoActorList/);
-  assert.match(registrySource, /id: "player\.copyActorName"/);
-  assert.match(registrySource, /id: "player\.actorList"/);
-  assert.match(registrySource, /当前影片没有演员数据/);
 });

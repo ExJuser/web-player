@@ -27,8 +27,8 @@ test("连续型动作保留按住连发", () => {
   }
 });
 
-test("命令面板快捷键保持现状（允许重复触发），不当成疏漏顺手改掉", () => {
-  // 现状是按住 Ctrl/Cmd+K 会连续开关面板。本轮只做口径收敛，改它属于行为变化。
+test("快捷键设置弹窗快捷键保持现状（允许重复触发），不当成疏漏顺手改掉", () => {
+  // 现状是按住会连续开关快捷键设置弹窗。本轮只做口径收敛，改它属于行为变化。
   assert.equal(isRepeatSensitiveShortcutAction("toggleShortcuts"), false);
   assert.equal(shouldRunShortcutAction("toggleShortcuts", repeat), true);
 });

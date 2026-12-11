@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { importTsModule } from "./importTsModule.mjs";
 
-const { castSessionStateText, describeCastSessionRow, detachedCastCommandLabel } = await importTsModule(
+const { castSessionStateText, describeCastSessionRow } = await importTsModule(
   new URL("../src/casting/castSessionSummary.ts", import.meta.url),
 );
 
@@ -60,8 +60,4 @@ test("会话状态文案覆盖全部断线口径", () => {
   assert.equal(castSessionStateText("disconnected"), "电视已断开");
   assert.equal(castSessionStateText("error"), "投屏异常");
   assert.equal(castSessionStateText("casting"), "正在投屏");
-});
-
-test("断开命令标题带设备名，避免两台电视同名影片分不清", () => {
-  assert.equal(detachedCastCommandLabel({ ...base, title: "电影" }), "电影（客厅电视）");
 });

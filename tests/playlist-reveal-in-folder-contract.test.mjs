@@ -7,7 +7,6 @@ const cardSource = await readFile(new URL("../src/PlaylistItemCard.tsx", import.
 const listSource = await readFile(new URL("../src/PlaylistVideoList.tsx", import.meta.url), "utf8");
 const panelSource = await readFile(new URL("../src/PlaylistPanel.tsx", import.meta.url), "utf8");
 const revealClientSource = await readFile(new URL("../src/mediaRevealClient.ts", import.meta.url), "utf8");
-const registrySource = await readFile(new URL("../src/commandRegistry.ts", import.meta.url), "utf8");
 
 /**
  * 侧边播放列表的路径动作从「复制完整路径」改成「打开所在文件夹」：
@@ -51,15 +50,6 @@ test("启用判定与本机路径口径只有一份（browser 取 localPath、lo
   // local 源媒体库的本机路径就是 `path`：只认 `localPath` 会让播放列表里所有按钮永远灰着。
   assert.match(appSource, /const localPath = localRootPathForMediaRoot\(root\);/);
   assert.doesNotMatch(appSource, /if \(root\.id && root\.localPath\)/);
-  assert.match(appSource, /currentVideoHasLocalPath: Boolean\(currentVideo\?\.mediaRootId && mediaRootLocalPathByRootId\.has\(currentVideo\.mediaRootId\)\)/);
-});
-
-test("命令面板里也有同一个入口，并按状态给禁用原因", () => {
-  assert.match(registrySource, /id: "player\.revealInFolder"/);
-  assert.match(registrySource, /在文件管理器中打开当前影片所在文件夹/);
-  assert.match(
-    registrySource,
-    /disabledReason: videoDisabled \?\? \(context\.currentVideoHasLocalPath \? undefined : "当前影片所属媒体库没有配置本机路径"\)/,
-  );
-  assert.match(appSource, /revealCurrentVideoInFolder: \(\) => \{ if \(currentVideo\) void revealVideoInFolder\(currentVideo\); \}/);
+  assert.match(appSource, /mediaRootLocalPathByRootId=\{mediaRootLocalPathByRootId\}/);
+  assert.match(appSource, /canReveal=\{Boolean\(libraryBrowse\.detailVideo\?\.mediaRootId && mediaRootLocalPathByRootId\.has\(libraryBrowse\.detailVideo\.mediaRootId\)\)\}/);
 });

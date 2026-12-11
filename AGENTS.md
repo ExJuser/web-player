@@ -21,7 +21,7 @@
 | --- | --- |
 | 开发服务器、API 热加载、端口探测、dev server 崩溃 | `docs/agents/dev-server.md` |
 | 打包 exe、SEA 资源、托盘启动器、静态资源、提交后重打包 | `docs/agents/packaging.md` |
-| 播放器、首页、片库、演员档案、缩略图、命令面板、投屏、看图 | `docs/agents/ui.md` |
+| 播放器、首页、片库、演员档案、缩略图、投屏、看图 | `docs/agents/ui.md` |
 | 扫描、媒体根目录、播放兼容判定、番号与标签持久化、库外清理 | `docs/agents/media-library.md` |
 | 长任务、服务端任务队列、客户端嗅探、本地缓存清单 | `docs/agents/long-tasks.md` |
 
@@ -29,10 +29,9 @@
 
 - 禁用原生 `alert`/`confirm`/`prompt`；确认、错误、权限提示用应用内弹窗或就近状态；删除、全局屏蔽、覆盖、放弃下载这类操作必须有应用内确认或就地撤销。
 - React state updater 必须纯函数（不改 ref 或外部状态）；设置 `isScanning` 的扫描函数在函数内用 `finally` 复位；用 runId/取消标记丢弃旧异步结果的 effect 不把 `loading` 当可跳过的终态。
-- 新增用户入口必须同时注册到 `src/commandRegistry.ts`；不可用时保留条目并给 `disabledReason`。
 - 同一判定只写一份：跨层复用的口径放进具名模块由各处 import（番号在 `src/videoAvidCore.mjs`、缩略图契约在 `shared/thumbnailCacheContract.mjs`、服务端接口路径在 `src/mediaRevealClient.ts`、本机路径在 `src/mediaPathUtils.ts`），禁止复制正则或另写一份。
 - `label`、Tag、演员显示名都是可重复的元数据，不能当唯一标识；持久化关联用归一化 key、`videoId` 或全局 id。
-- 长任务 / 批处理 / 缓存 / 筛选类改动自检四问：看得到在动（有 `done/total`，不是只转圈）、能自己退出（暂停/取消/重试 + 注册命令）、数字不撒谎（口径与真实状态一致）、异常有出口（可见、可重试、可恢复）。
+- 长任务 / 批处理 / 缓存 / 筛选类改动自检四问：看得到在动（有 `done/total`，不是只转圈）、能自己退出（暂停/取消/重试）、数字不撒谎（口径与真实状态一致）、异常有出口（可见、可重试、可恢复）。
 - 播放器常驻顶部控件不得覆盖画面；"画面出不来"走 `PlayerStageNotice`，判定用服务端 `containerUndemuxable`、元素 `error` 事件、`isVideoTrackUndecoded` 三个口径，不按扩展名猜。
 - 不暴露原生滚动条（滚动区用项目自定义样式）；不用 `input[type=file][webkitdirectory]` 选目录，用 File System Access API，不支持时给应用内提示。
 - 依赖 `ffmpeg`/`ffprobe` 前先确认 `source !== "browser"` 或存在已验证的 `localPath`，不让入口可点后才报错。

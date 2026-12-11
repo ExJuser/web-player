@@ -2,7 +2,6 @@
 @import "../styles.css";
 @import "../responsive.css";
 @import "./features/explore-shell.css";
-@import "./features/command-palette.css";
 @import "./features/document-pip.css";
 @import "./features/library-browser.css";
 @import "./features/player-bar.css";

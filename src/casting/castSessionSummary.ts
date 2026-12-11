@@ -25,12 +25,6 @@ export type CastSessionRow = {
   percent: number | null;
 };
 
-/** 命令面板里的"断开某条投屏"标题：同名影片可能同时在两台电视上，必须带设备名。 */
-export function detachedCastCommandLabel(session: CastSession) {
-  const title = castSessionTitle(session);
-  return session.deviceName ? `${title}（${session.deviceName}）` : title;
-}
-
 function castSessionTitle(session: CastSession) {
   return (session.title ?? "").trim() || "投屏影片";
 }
