@@ -59,3 +59,27 @@ test("封面弹窗自带面板盒模型（modal-dialog-surface 只是无障碍�
   const groupsBlock = stylesSource.slice(end, stylesSource.indexOf(".actor-cover-picker .dialog-copy"));
   assert.match(groupsBlock, /overflow-y: auto;/, "分区列表自己滚动，标题与关闭按钮不动");
 });
+
+test("演员详情页的入场动画不能留下 transform 包含块", () => {
+  // 踩过的坑：animation-fill-mode: both 会把 to 帧的 translateY(0) 永久留在
+  // .actor-archive 上，非 none 的 transform 让 position: fixed 变成相对该容器定位，
+  // 弹窗因此落到超长详情页的中下部，必须往下滚才能看见。
+  const start = stylesSource.indexOf("\n.actor-archive {");
+  assert.ok(start > 0, "应能定位 .actor-archive 规则");
+  const block = stylesSource.slice(start, stylesSource.indexOf("}", start));
+  const animation = block.match(/animation:\s*([^;]+);/);
+  assert.ok(animation, ".actor-archive 应保留入场动画");
+  assert.match(animation[1], /actor-archive-reveal/);
+  assert.doesNotMatch(animation[1], /\bboth\b/, "fill-mode 不能用 both，否则 transform 会残留并困住 fixed 定位的后代");
+});
+
+test("封面弹窗挂到应用外壳下，不困在演员详情页里", async () => {
+  const modalSource = await readFile(new URL("../src/ModalDialog.tsx", import.meta.url), "utf8");
+  assert.match(modalSource, /createPortal/);
+  assert.match(modalSource, /portal\?: boolean;/);
+  assert.match(modalSource, /document\.querySelector<HTMLElement>\("\.app-shell"\)/, "portal 目标是 .app-shell，才能同时继承 --archive-* 主题变量");
+  const callStart = pickerSource.indexOf("<ModalDialog");
+  assert.ok(callStart > 0, "封面弹窗应使用 ModalDialog");
+  const openingTag = pickerSource.slice(callStart, pickerSource.indexOf(">", callStart));
+  assert.match(openingTag, /\bportal\b/, "封面弹窗应开启 portal");
+});

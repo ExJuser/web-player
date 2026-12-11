@@ -19809,7 +19809,11 @@ button {
   min-width: 0;
   gap: 18px;
   color: var(--archive-paper);
-  animation: actor-archive-reveal 240ms ease-out both;
+  /* fill-mode 必须是 backwards 不能是 both：both 会把 to 帧的 translateY(0) 永久
+     留在元素上，而非 none 的 transform 会为后代建立包含块，使弹窗的
+     position: fixed 从「相对视口」退化成「相对这个超长详情页」—— 弹窗于是出现在
+     页面中下部，得往下滚很久才看得见，backdrop 也只剩下半屏。 */
+  animation: actor-archive-reveal 240ms ease-out backwards;
 }
 
 @keyframes actor-archive-reveal {

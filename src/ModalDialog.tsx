@@ -15,6 +15,8 @@ import {
   type RefObject,
 } from "react";
 
+import { createPortal } from "react-dom";
+
 import { getFocusableElements, isFocusableElement } from "./dialogFocus";
 
 export type DialogRegistration = {
@@ -146,6 +148,13 @@ export type ModalDialogProps = {
   className?: string;
   backdropClassName?: string;
   as?: "section" | "form" | "div";
+  /**
+   * 把遮罩挂到应用外壳 `.app-shell` 下，而不是就地渲染。
+   * 就地渲染时，只要任一祖先带 transform / filter / contain，`position: fixed`
+   * 的遮罩就会被困在那个祖先里（弹窗跑到超长容器的中下部，要滚动才能看见）。
+   * 挂到 `.app-shell` 既能脱离这类包含块，又能继承外壳上的 `--archive-*` 主题变量。
+   */
+  portal?: boolean;
   surfaceProps?: ModalDialogSurfaceProps;
   children: ReactNode;
 };
@@ -166,6 +175,7 @@ export function ModalDialog({
   className,
   backdropClassName,
   as = "section",
+  portal = false,
   surfaceProps,
   children,
 }: ModalDialogProps) {
@@ -301,8 +311,11 @@ export function ModalDialog({
   const Surface = as;
   const surfaceClassName = ["modal-dialog-surface", className].filter(Boolean).join(" ");
   const backdropClasses = ["modal-backdrop", nested ? "nested" : "", backdropClassName].filter(Boolean).join(" ");
+  const portalHost = portal && typeof document !== "undefined"
+    ? document.querySelector<HTMLElement>(".app-shell") ?? document.body
+    : null;
 
-  return (
+  const dialog = (
     <div className={backdropClasses} role="presentation" onPointerDown={handleBackdropPointerDown}>
       <Surface
         {...surfaceProps}
@@ -321,4 +334,6 @@ export function ModalDialog({
       </Surface>
     </div>
   );
+
+  return portalHost ? createPortal(dialog, portalHost) : dialog;
 }

@@ -203,6 +203,7 @@ export function ActorCoverPicker({
       busy={isBusy}
       closeOnBackdrop={!isBusy}
       className="actor-cover-picker"
+      portal
     >
       <button aria-label="关闭" className="dialog-close" type="button" onClick={onClose} disabled={isBusy}>
         <X size={18} />
