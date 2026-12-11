@@ -20290,7 +20290,7 @@ button {
   flex-direction: column;
   gap: 14px;
   width: min(680px, calc(100vw - 36px));
-  max-height: min(88vh, 800px);
+  max-height: min(96vh, 900px);
   padding: 20px 22px;
   overflow: hidden;
   /* 弹窗可能被 portal 到 body 下，取不到 .app-shell 上的 --archive-*，
@@ -20302,14 +20302,24 @@ button {
   color: #dce2df;
 }
 
-/* 只有分区列表滚动：标题、取景开关、关闭按钮都留在原地。 */
+/* 只有分区列表滚动：标题、取景开关、关闭按钮都留在原地。
+   滚动条本身隐藏（原生滚动条在本项目一律不暴露），内容仍可用滚轮/触摸推动；
+   候选图尺寸按放得下的量级定死，常规视口下根本不会溢出。 */
 .actor-cover-picker-groups {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.actor-cover-picker-groups::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
 }
 
 .actor-cover-picker .dialog-copy h2 {
@@ -20396,20 +20406,21 @@ button {
   color: #ff9b9b;
 }
 
+/* 列宽与格子尺寸都写成定值：不依赖 1fr / stretch / aspect-ratio 的相互作用，
+   任何容器宽度下每张候选都是 88×132（正好 2:3），不会被拉伸成一片。 */
 .actor-cover-candidate-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fill, 88px);
+  justify-content: start;
   align-items: start;
   gap: 8px;
 }
 
 .actor-cover-candidate {
-  /* 高度用 padding-top 撑出 2:3：grid/flex 的 stretch 会无视 aspect-ratio，
-     一旦被拉伸图片就会糊成一大片。padding 百分比永远生效。 */
   position: relative;
   display: block;
-  width: 100%;
-  padding-top: 150%;
+  width: 88px;
+  height: 132px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 8px;

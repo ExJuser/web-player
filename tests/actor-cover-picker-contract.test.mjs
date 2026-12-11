@@ -84,16 +84,37 @@ test("封面弹窗挂到 body 下，不困在演员详情页里", async () => {
   assert.match(openingTag, /\bportal\b/, "封面弹窗应开启 portal");
 });
 
-test("候选图靠 padding-top 撑比例，不依赖会被 stretch 的 aspect-ratio", () => {
+test("候选格尺寸写死 88×132，不靠会被 stretch 的百分比/比例撑高", () => {
+  // 踩过的坑：aspect-ratio 在 grid item 被 stretch 时失效、padding-top 撑高又会把图片
+  // 放在 padding 盒里；直接把格子写成定值，任何容器宽度下都正好 2:3。
   const start = stylesSource.indexOf(".actor-cover-candidate {");
   assert.ok(start > 0, "应能定位 .actor-cover-candidate");
   const block = stylesSource.slice(start, stylesSource.indexOf("}", start)).replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.match(block, /padding-top: 150%;/, "2:3 必须由 padding-top 撑出");
+  assert.match(block, /width: 88px;/, "候选格宽度写死");
+  assert.match(block, /height: 132px;/, "候选格高度写死（88×132 即 2:3）");
   assert.doesNotMatch(block, /aspect-ratio\s*:/, "aspect-ratio 在 grid/flex item 被 stretch 时会失效，图片会被拉成一整片");
+  assert.doesNotMatch(block, /padding-top:\s*150%/, "不再用 padding 撑高，格子高度必须自洽");
+  const gridStart = stylesSource.indexOf(".actor-cover-candidate-grid {");
+  const gridBlock = stylesSource.slice(gridStart, stylesSource.indexOf("}", gridStart));
+  assert.match(gridBlock, /grid-template-columns: repeat\(auto-fill, 88px\);/, "列宽与格子同宽，避免 1fr 拉伸");
   const imgStart = stylesSource.indexOf(".actor-cover-candidate img {");
   const imgBlock = stylesSource.slice(imgStart, stylesSource.indexOf("}", imgStart));
-  assert.match(imgBlock, /position: absolute;/, "图片绝对定位铺满 padding 撑出的盒子");
+  assert.match(imgBlock, /position: absolute;/, "图片绝对定位铺满候选格");
   assert.match(imgBlock, /object-fit: cover;/);
+});
+
+test("分区列表滚起来时不显示原生滚动条", () => {
+  // 用户明确要求弹窗里不要那条竖滚动条；内容已按常见视口压到放得下，
+  // 极矮视口仍可滚轮推动，但滚动条本身一律不画。
+  const start = stylesSource.indexOf(".actor-cover-picker-groups {");
+  const end = stylesSource.indexOf(".actor-cover-picker-groups::-webkit-scrollbar");
+  assert.ok(start > 0 && end > start, "应能定位分区列表样式与它的滚动条规则");
+  const block = stylesSource.slice(start, end);
+  assert.match(block, /overflow-y: auto;/, "分区列表自己滚动，标题与关闭按钮不动");
+  assert.match(block, /scrollbar-width: none;/, "Firefox 侧隐藏滚动条");
+  assert.match(block, /-ms-overflow-style: none;/, "旧 Edge 侧隐藏滚动条");
+  const scrollbarBlock = stylesSource.slice(end, stylesSource.indexOf("}", end));
+  assert.match(scrollbarBlock, /display: none;/, "WebKit 侧隐藏滚动条");
 });
 
 test("面板背景不能用会在 portal 后失效的 CSS 变量兜底", () => {
