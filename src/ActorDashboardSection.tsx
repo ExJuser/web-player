@@ -1,10 +1,22 @@
-import { ArrowLeft, ArrowUpRight, Check, Clapperboard, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, Rocket, Search, Shuffle, Sparkles, Upload, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Clapperboard, Clock3, EyeOff, Film, History, ImageMinus, ImagePlus, Pencil, Play, PlayCircle, RefreshCw, Rocket, Search, Shuffle, Sparkles, Upload, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { resolveActorGender, type ActorGender } from "../shared/actorProfileMetadata.mjs";
 import { buildActorCareer, type ActorCareerSummary } from "./actorCareer";
 import { sortActorCollaborators, summarizeActorCollaborations, summarizeActorDirectorCollaborations, type ActorCollaborationIndex, type ActorCollaborationSort } from "./actorCollaboration";
-import { filterAndSortActors, selectActorCoverVideo, sortActorVideos, type ActorSort, type ActorVideoSort } from "./actorDiscovery";
+import {
+  buildActorCardBodySummary,
+  buildActorFacetCounts,
+  countActiveActorFilters,
+  defaultActorFilters,
+  filterAndSortActors,
+  sortActorVideos,
+  type ActorFilterState,
+  type ActorSort,
+  type ActorSortDirection,
+  type ActorVideoSort,
+} from "./actorDiscovery";
+import { ActorFilterTrack, ActorResultBar } from "./ActorFilterTrack";
 import { buildActorProfileFacts, isActorBrowsable, type ActorInsight, type ActorProfileFact } from "./actorUtils";
 import type { ActorProfileSyncState } from "./amaneActorDirectory";
 import { amaneActorSourceNames, useAmaneActorProfile } from "./amaneActorProfile";
@@ -19,54 +31,12 @@ import { refreshThumbnailVariant } from "./thumbnailScheduler";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 
 const actorListBatchSize = 24;
-const actorDiscoveryStoragePrefix = "local-web-player-actor-discovery";
 const actorVideoPageSize = 12;
 const collaborationInitialCount = 8;
 const collaborationBatchSize = 24;
 const unresolvedBatchSize = 24;
-const maxRecentActorCount = 96;
-const maxRecentCoverCount = 3;
 
 type ActorCollaborationGenderFilter = "all" | ActorGender;
-
-type ActorDiscoveryState = {
-  scope: string;
-  dateKey: string;
-  batch: number;
-  recentActorIds: string[];
-  recentCoverVideoIds: Record<string, string[]>;
-};
-
-function getActorDiscoveryDateKey(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function getActorDiscoveryScope(libraryId: string | null) {
-  return libraryId ?? "all";
-}
-
-function readActorDiscoveryState(scope: string, dateKey: string): ActorDiscoveryState {
-  const fallback = { scope, dateKey, batch: 0, recentActorIds: [], recentCoverVideoIds: {} };
-  if (typeof window === "undefined") return fallback;
-  try {
-    const parsed = JSON.parse(window.sessionStorage.getItem(`${actorDiscoveryStoragePrefix}:${scope}`) ?? "null") as Partial<ActorDiscoveryState> | null;
-    if (!parsed || parsed.scope !== scope || parsed.dateKey !== dateKey) return fallback;
-    return {
-      scope,
-      dateKey,
-      batch: Number.isInteger(parsed.batch) && Number(parsed.batch) >= 0 ? Number(parsed.batch) : 0,
-      recentActorIds: Array.isArray(parsed.recentActorIds) ? parsed.recentActorIds.filter((id): id is string => typeof id === "string").slice(0, maxRecentActorCount) : [],
-      recentCoverVideoIds: parsed.recentCoverVideoIds && typeof parsed.recentCoverVideoIds === "object"
-        ? Object.fromEntries(Object.entries(parsed.recentCoverVideoIds).map(([actorId, videoIds]) => [
-          actorId,
-          Array.isArray(videoIds) ? videoIds.filter((id): id is string => typeof id === "string").slice(0, maxRecentCoverCount) : [],
-        ]))
-        : {},
-    };
-  } catch {
-    return fallback;
-  }
-}
 
 function hasNamedVideoArtwork(video: VideoItem) {
   return Boolean(video.posterFile || video.posterUrl || video.fanartFile || video.fanartUrl || video.thumbFile || video.thumbUrl);
@@ -182,7 +152,25 @@ function ActorVideoCover({ video, onThumbnailError, badge }: { video: VideoItem;
   );
 }
 
-function StoredActorCover({ actor, fallbackVideo, libraryId, onAvailabilityChange, onThumbnailError, version }: { actor: Pick<ActorProfile, "id" | "name" | "amaneActorId" | "amaneHasImage" | "updatedAt">; fallbackVideo: VideoItem; libraryId: string | null; onAvailabilityChange: (actorId: string, isAvailable: boolean) => void; onThumbnailError: (videoId: string) => void; version: number }) {
+function StoredActorCover({
+  actor,
+  fallbackVideo,
+  libraryId,
+  onAvailabilityChange,
+  onThumbnailError,
+  version,
+  showSourceBadge = true,
+  overlay,
+}: {
+  actor: Pick<ActorProfile, "id" | "name" | "amaneActorId" | "amaneHasImage" | "updatedAt">;
+  fallbackVideo: VideoItem;
+  libraryId: string | null;
+  onAvailabilityChange: (actorId: string, isAvailable: boolean) => void;
+  onThumbnailError: (videoId: string) => void;
+  version: number;
+  showSourceBadge?: boolean;
+  overlay?: ReactNode;
+}) {
   const actorId = actor.id;
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [hasResolvedCover, setHasResolvedCover] = useState(false);
@@ -246,24 +234,9 @@ function StoredActorCover({ actor, fallbackVideo, libraryId, onAvailabilityChang
         onThumbnailError(fallbackVideo.id);
       }
     }} /> : <UserRound size={32} aria-label={`${actor.name}暂无封面`} />}
-    {visibleCoverUrl && (hasResolvedCover || source === "amane") ? <small className={`actor-cover-source${source === "stored" ? " stored" : source === "amane" ? " amane" : " automatic"}`}>{sourceLabel}</small> : null}
+    {showSourceBadge && visibleCoverUrl && (hasResolvedCover || source === "amane") ? <small className={`actor-cover-source${source === "stored" ? " stored" : source === "amane" ? " amane" : " automatic"}`}>{sourceLabel}</small> : null}
+    {overlay}
   </span>;
-}
-
-function ActorCreditStrip({ entry, formatDuration, formatRelativeTime }: {
-  entry: ActorInsight;
-  formatDuration: (seconds: number) => string;
-  formatRelativeTime: (timestamp: number) => string;
-}) {
-  return (
-    <span className="actor-credit-strip" aria-label={`${entry.actor.name}观看统计`}>
-      <span><small>影片</small><strong>{entry.videos.length}</strong></span>
-      <span><small>未看</small><strong>{entry.stats.unwatchedCount}</strong></span>
-      <span><small>看完</small><strong>{entry.stats.completedCount}</strong></span>
-      <span><small>时长</small><strong>{formatDuration(entry.stats.totalPlayedSeconds)}</strong></span>
-      <span><small>最近</small><strong>{entry.stats.lastWatchedAt ? formatRelativeTime(entry.stats.lastWatchedAt) : "暂无"}</strong></span>
-    </span>
-  );
 }
 
 type ActorDossierCell = { key: string; label: string; value: string; unit?: string };
@@ -653,8 +626,9 @@ export function ActorDashboardSection({
   const browsableActors = useMemo(() => actors.filter((entry) => isActorBrowsable(entry.actor)), [actors]);
   const hiddenMaleActorCount = actors.length - browsableActors.length;
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<ActorSort>("explore");
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+  const [filters, setFilters] = useState<ActorFilterState>(defaultActorFilters);
+  const [sort, setSort] = useState<ActorSort>("count");
+  const [sortDirection, setSortDirection] = useState<ActorSortDirection>("desc");
   const [visibleActorCount, setVisibleActorCount] = useState(actorListBatchSize);
   const [visibleActorVideoCount, setVisibleActorVideoCount] = useState(actorVideoPageSize);
   const [visibleUnresolvedCount, setVisibleUnresolvedCount] = useState(unresolvedBatchSize);
@@ -673,9 +647,6 @@ export function ActorDashboardSection({
   const filmographyRef = useRef<HTMLDivElement>(null);
   const actorCoverFileInputRef = useRef<HTMLInputElement>(null);
   const wasRemovingActorCoverRef = useRef(false);
-  const discoveryScope = getActorDiscoveryScope(libraryId);
-  const discoveryDateKey = getActorDiscoveryDateKey();
-  const [discoveryState, setDiscoveryState] = useState(() => readActorDiscoveryState(discoveryScope, discoveryDateKey));
   const selected = actors.find((entry) => entry.actor.id === selectedActorId) ?? null;
   /**
    * 档案里的"只看未看"：卡片首屏已经用未看数回答"还有多少没看"，
@@ -761,18 +732,23 @@ export function ActorDashboardSection({
     setActorCoverAvailability((availability) => availability[actorId] === isAvailable ? availability : { ...availability, [actorId]: isAvailable });
   }, []);
 
+  const facetCounts = useMemo(
+    () => buildActorFacetCounts(browsableActors, { favoriteVideoIds }),
+    [browsableActors, favoriteVideoIds],
+  );
+  const activeFilterCount = countActiveActorFilters(filters);
+  const hasActiveCriteria = activeFilterCount > 0 || Boolean(query.trim());
+
   const filteredActors = useMemo(() => filterAndSortActors({
     actors: browsableActors,
-    discoveryBatch: discoveryState.batch,
-    discoveryDateKey,
-    discoveryScope,
     query,
-    recentActorIds: discoveryState.recentActorIds,
+    filters,
     sort,
     sortDirection,
-  }), [browsableActors, discoveryDateKey, discoveryScope, discoveryState.batch, discoveryState.recentActorIds, query, sort, sortDirection]);
-  // 筛选/排序/探索批次变化时回到首批；总数变少时把已加载数量夹回可用范围。
-  useEffect(() => setVisibleActorCount(actorListBatchSize), [discoveryState.batch, query, sort, sortDirection]);
+    favoriteVideoIds,
+  }), [browsableActors, favoriteVideoIds, filters, query, sort, sortDirection]);
+  // 筛选/排序变化时回到首批；总数变少时把已加载数量夹回可用范围。
+  useEffect(() => setVisibleActorCount(actorListBatchSize), [filters, query, sort, sortDirection]);
   useEffect(() => {
     setVisibleActorCount((current) => Math.min(current, Math.max(actorListBatchSize, filteredActors.length)));
   }, [filteredActors.length]);
@@ -782,17 +758,6 @@ export function ActorDashboardSection({
   useEffect(() => {
     setVisibleUnresolvedCount((current) => Math.min(current, Math.max(unresolvedBatchSize, unresolvedVideos.length)));
   }, [unresolvedVideos.length]);
-  useEffect(() => {
-    if (discoveryState.scope === discoveryScope && discoveryState.dateKey === discoveryDateKey) return;
-    setDiscoveryState(readActorDiscoveryState(discoveryScope, discoveryDateKey));
-  }, [discoveryDateKey, discoveryScope, discoveryState.dateKey, discoveryState.scope]);
-  useEffect(() => {
-    try {
-      window.sessionStorage.setItem(`${actorDiscoveryStoragePrefix}:${discoveryState.scope}`, JSON.stringify(discoveryState));
-    } catch {
-      // Storage can be unavailable in private or restricted browser contexts.
-    }
-  }, [discoveryState]);
   useEffect(() => {
     // 切换演员时把只属于上一位的临时浏览状态一起复位。
     setVisibleActorVideoCount(actorVideoPageSize);
@@ -903,16 +868,6 @@ export function ActorDashboardSection({
     return () => observer.disconnect();
   }, [showUnresolved, unresolvedVideos.length, visibleUnresolvedCount]);
   const visibleActors = useMemo(() => filteredActors.slice(0, visibleActorCount), [filteredActors, visibleActorCount]);
-  /** 本轮探索已经出现过的演员数；到满一轮后 showNextActorBatch 会重新开始计。 */
-  const exploredActorCount = useMemo(() => {
-    if (!browsableActors.length) return 0;
-    return Math.min(new Set(discoveryState.recentActorIds).size, browsableActors.length);
-  }, [browsableActors.length, discoveryState.recentActorIds]);
-  const actorCoverSeed = `${discoveryScope}:${discoveryDateKey}:${sort === "explore" ? discoveryState.batch : 0}`;
-  const visibleActorCards = useMemo(() => visibleActors.map((entry) => ({
-    entry,
-    coverVideo: selectActorCoverVideo(entry, actorCoverSeed, discoveryState.recentCoverVideoIds[entry.actor.id] ?? []),
-  })), [actorCoverSeed, discoveryState.recentCoverVideoIds, visibleActors]);
   const visibleActorVideos = useMemo(
     () => selectedVideos.slice(0, visibleActorVideoCount),
     [selectedVideos, visibleActorVideoCount],
@@ -921,29 +876,10 @@ export function ActorDashboardSection({
     () => unresolvedVideos.slice(0, visibleUnresolvedCount),
     [unresolvedVideos, visibleUnresolvedCount],
   );
-  const showNextActorBatch = () => {
-    setDiscoveryState((current) => {
-      const shownActorIds = visibleActorCards.map(({ entry }) => entry.actor.id);
-      const accumulatedActorIds = [...shownActorIds, ...current.recentActorIds]
-        .filter((actorId, index, values) => values.indexOf(actorId) === index);
-      // 一轮演员都展示过就重新开始计：只增不减的"已展示集合"会让最后所有演员都被降权，
-      // "换一批"又回到同一批人（这正是它以前换不动的原因）。
-      const hasExploredFullRound = new Set(accumulatedActorIds).size >= browsableActors.length;
-      // 历史上限至少覆盖一整轮演员，否则大库永远走不到"满一轮"。
-      const recentActorIds = (hasExploredFullRound ? shownActorIds : accumulatedActorIds)
-        .slice(0, Math.max(maxRecentActorCount, browsableActors.length));
-      const recentActorIdSet = new Set(recentActorIds);
-      const recentCoverVideoIds = Object.fromEntries(
-        Object.entries(current.recentCoverVideoIds).filter(([actorId]) => recentActorIdSet.has(actorId)),
-      );
-      visibleActorCards.forEach(({ entry, coverVideo }) => {
-        recentCoverVideoIds[entry.actor.id] = [
-          coverVideo.id,
-          ...(recentCoverVideoIds[entry.actor.id] ?? []),
-        ].filter((videoId, index, values) => values.indexOf(videoId) === index).slice(0, maxRecentCoverCount);
-      });
-      return { ...current, batch: current.batch + 1, recentActorIds, recentCoverVideoIds };
-    });
+  const openRandomFilteredActor = () => {
+    if (!filteredActors.length) return;
+    const picked = filteredActors[Math.floor(Math.random() * filteredActors.length)];
+    if (picked) onSelectActor(picked.actor.id);
   };
   const selectLoadedUnresolvedVideos = () => {
     setSelectedUnresolvedIds((current) => {
@@ -1488,69 +1424,188 @@ export function ActorDashboardSection({
     );
   }
 
+  const formatActorCardSecondaryMetric = (entry: ActorInsight) => {
+    if (sort === "playCount") return `${entry.stats.playCount} 次播放`;
+    if (sort === "duration") return `观看 ${formatDuration(entry.stats.totalPlayedSeconds)}`;
+    if (sort === "emissionCount") return `${entry.stats.emissionCount} 次发射`;
+    if (sort === "recent") return `入库 ${formatRelativeTime(entry.latestModified)}`;
+    if (entry.stats.totalPlayedSeconds > 0) return `已看 ${formatDuration(entry.stats.totalPlayedSeconds)}`;
+    return `入库 ${formatRelativeTime(entry.latestModified)}`;
+  };
+
   return (
-    <section className="actor-dashboard actor-archive" aria-label="演员档案">
-      <header className="actor-archive-hero">
-        <div><span className="actor-archive-eyebrow">Cast archive</span><h1>银幕人物档案</h1><p>从反复出现的面孔，辨认自己的观看轨迹。</p></div>
-        <div className="actor-archive-index" aria-label="演员档案摘要">
-          <div><span>收录演员</span><strong>{browsableActors.length}</strong><small>{hiddenMaleActorCount > 0 ? `名演员 · 已过滤 ${hiddenMaleActorCount} 位男演员` : "名演员"}</small></div>
-          <button type="button" onClick={() => setShowUnresolved(true)}><span>待归档片目</span><strong>{unresolvedVideos.length}</strong><small>进入整理 <span aria-hidden="true">→</span></small></button>
+    <section className="actor-dashboard actor-archive actor-directory" aria-label="演员档案">
+      <header className="actor-directory-header">
+        <div className="actor-directory-title-group">
+          <div className="actor-directory-title-row">
+            <h1>演员档案</h1>
+            {unresolvedVideos.length ? (
+              <button
+                className="actor-directory-unresolved-pill"
+                type="button"
+                onClick={() => setShowUnresolved(true)}
+                title="整理尚未关联演员的影片"
+              >
+                <UserRound size={13} aria-hidden="true" />
+                <span>待归档 {unresolvedVideos.length} 部</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            ) : null}
+          </div>
+          <p className="actor-directory-facts">
+            <span>收录 {browsableActors.length} 位</span>
+            {facetCounts.withProfileCount > 0 ? <span>有身材资料 {facetCounts.withProfileCount} 位</span> : null}
+            {hiddenMaleActorCount > 0 ? <span>已过滤 {hiddenMaleActorCount} 位男演员</span> : null}
+            {actorProfileSync && actorProfileSync.status !== "idle" ? (
+              <span className={`actor-directory-sync is-${actorProfileSync.status}`}>
+                {actorProfileSync.status === "ready" && actorProfileSync.syncedAt
+                  ? `资料更新于 ${formatRelativeTime(actorProfileSync.syncedAt)}`
+                  : actorProfileSync.message}
+              </span>
+            ) : null}
+            {onRefreshActorProfiles && actorProfileSync && actorProfileSync.status !== "idle" ? (
+              <button
+                className="actor-directory-sync-btn"
+                type="button"
+                disabled={actorProfileSync.status === "loading"}
+                onClick={onRefreshActorProfiles}
+              >
+                <RefreshCw size={12} aria-hidden="true" />
+                {actorProfileSync.status === "loading" ? "同步中…" : actorProfileSync.status === "ready" ? "刷新资料" : "重试同步"}
+              </button>
+            ) : null}
+          </p>
         </div>
-      </header>
-      {actorProfileSync && actorProfileSync.status !== "idle" ? (
-        <div className={`actor-profile-sync-note is-${actorProfileSync.status}`} role="status">
-          <span>{actorProfileSync.message}</span>
-          {actorProfileSync.status === "ready" && actorProfileSync.syncedAt ? (
-            <small>资料更新于 {formatRelativeTime(actorProfileSync.syncedAt)}</small>
-          ) : null}
-          {onRefreshActorProfiles ? (
+
+        <label className="actor-directory-search">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            aria-label="搜索演员姓名、别名、出生地或标签"
+            placeholder="搜索姓名、别名、出生地或标签…"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {query ? (
             <button
-              className="secondary-button"
+              className="actor-directory-search-clear"
               type="button"
-              disabled={actorProfileSync.status === "loading"}
-              onClick={onRefreshActorProfiles}
+              aria-label="清空搜索"
+              onClick={() => setQuery("")}
             >
-              {actorProfileSync.status === "loading" ? "同步中…" : actorProfileSync.status === "ready" ? "刷新资料" : "重试同步"}
+              <X size={13} aria-hidden="true" />
             </button>
           ) : null}
-        </div>
-      ) : null}
+        </label>
+      </header>
+
       {returnToPlayer ? (
         <div className="actor-return-bar">
           <button className="secondary-button" type="button" onClick={returnToPlayer}><PlayCircle size={15} /> 返回播放</button>
           <span>从播放器进入演员档案，返回后会回到刚才的影片。</span>
         </div>
       ) : null}
-      {unresolvedVideos.length ? (
-        <div className="actor-archive-notice">
-          <span><UserRound size={15} aria-hidden="true" />还有 <strong>{unresolvedVideos.length}</strong> 部影片没有演员归属</span>
-          <button className="primary-button actor-archive-notice-action" type="button" onClick={() => setShowUnresolved(true)}>进入整理</button>
+
+      <ActorFilterTrack
+        filters={filters}
+        facetCounts={facetCounts}
+        onChange={setFilters}
+        onReset={() => setFilters(defaultActorFilters)}
+      />
+
+      <ActorResultBar
+        matchedCount={filteredActors.length}
+        totalCount={browsableActors.length}
+        visibleCount={visibleActors.length}
+        hasActiveCriteria={hasActiveCriteria}
+        sort={sort}
+        sortDirection={sortDirection}
+        onChangeSort={(nextSort, nextDirection) => {
+          setSort(nextSort);
+          setSortDirection(nextDirection);
+        }}
+        onPickRandom={openRandomFilteredActor}
+      />
+
+      {visibleActors.length ? (
+        <div className="actor-card-grid">
+          {visibleActors.map((entry) => {
+            const body = buildActorCardBodySummary(entry.actor);
+            const quickVitals = [
+              body.age !== null ? `${body.age}岁` : null,
+              body.height !== null ? `${body.height}cm` : null,
+            ].filter(Boolean).join(" · ");
+            return (
+              <button className="actor-card" type="button" key={entry.actor.id} onClick={() => onSelectActor(entry.actor.id)}>
+                <StoredActorCover
+                  actor={entry.actor}
+                  fallbackVideo={entry.representativeVideo}
+                  libraryId={libraryId}
+                  onAvailabilityChange={handleActorCoverAvailabilityChange}
+                  onThumbnailError={onThumbnailError}
+                  version={actorCoverVersions[entry.actor.id] ?? 0}
+                  showSourceBadge={false}
+                  overlay={
+                    <>
+                      {body.cup ? <span className="actor-card-cup-badge" title={`罩杯 ${body.cup}`}>{body.cup}</span> : null}
+                      {entry.stats.unwatchedCount > 0 ? (
+                        <span className="actor-card-watch-badge is-unwatched">{entry.stats.unwatchedCount} 未看</span>
+                      ) : entry.videos.length > 0 ? (
+                        <span className="actor-card-watch-badge is-done">已看全</span>
+                      ) : null}
+                    </>
+                  }
+                />
+                <span className="actor-card-details">
+                  <span className="actor-card-heading">
+                    <strong title={entry.actor.name}>{entry.actor.name}</strong>
+                    {quickVitals ? <span className="actor-card-quick-vitals">{quickVitals}</span> : null}
+                  </span>
+                  <span className={`actor-card-measurements${body.measurementsText ? "" : " is-empty"}`}>
+                    {body.measurementsText ?? (body.birthplace ? body.birthplace : "暂无身材资料")}
+                  </span>
+                  <span className="actor-card-tags">
+                    {entry.commonTags.length ? (
+                      <>
+                        {entry.commonTags.slice(0, 3).map((tag) => <span key={tag}>{tag}</span>)}
+                        {entry.commonTags.length > 3 ? <span className="actor-card-tags-more">+{entry.commonTags.length - 3}</span> : null}
+                      </>
+                    ) : <em>暂无常用标签</em>}
+                  </span>
+                  <span className="actor-card-footer">
+                    <span>{entry.videos.length} 部</span>
+                    <span className="actor-card-footer-sep" aria-hidden="true">·</span>
+                    <span>{formatActorCardSecondaryMetric(entry)}</span>
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
-      ) : null}
-      <div className="actor-toolbar">
-        <div className="actor-toolbar-copy"><span className="actor-archive-eyebrow">档案检索</span><strong>目录检索</strong></div>
-        <label><Search size={16} /><input value={query} aria-label="搜索演员姓名或别名" placeholder="搜索演员姓名或别名" onChange={(event) => setQuery(event.target.value)} /></label>
-        <div className="actor-sort-controls"><ControlSelect label="" ariaLabel="演员排序字段" value={sort} options={[{ value: "explore", label: "每日探索" }, { value: "count", label: "影片数" }, { value: "playCount", label: "播放次数" }, { value: "duration", label: "时长" }, { value: "emissionCount", label: "发射次数" }, { value: "name", label: "姓名" }, { value: "recent", label: "最近影片" }]} onChange={setSort} className="actor-sort-control" />{sort === "explore" ? <><span className="actor-explore-progress" title="本轮探索已经出现过的演员；满一轮会重新开始">已探索 {exploredActorCount} / {browsableActors.length}</span><button className="secondary-button actor-shuffle-button" type="button" disabled={!visibleActorCards.length} title="换下一批没出现过的演员，并更换自动封面" onClick={showNextActorBatch}><Shuffle size={15} /> 换一批</button></> : <ControlSelect label="" ariaLabel="演员排序方向" value={sortDirection} options={[{ value: "desc", label: "降序" }, { value: "asc", label: "升序" }]} onChange={setSortDirection} className="actor-sort-direction-control" />}</div>
-      </div>
-      {visibleActorCards.length ? <div className="actor-card-grid">{visibleActorCards.map(({ entry, coverVideo }, index) => {
-        const sortedPosition = index + 1;
-        return <button className="actor-card" type="button" key={entry.actor.id} onClick={() => onSelectActor(entry.actor.id)}>
-          <StoredActorCover actor={entry.actor} fallbackVideo={coverVideo} libraryId={libraryId} onAvailabilityChange={handleActorCoverAvailabilityChange} onThumbnailError={onThumbnailError} version={actorCoverVersions[entry.actor.id] ?? 0} />
-          <span className="actor-card-details">
-            <span className="actor-card-index">{sort === "explore" ? "本次探索" : `排序 ${String(sortedPosition).padStart(2, "0")}`}</span>
-            <span className="actor-card-heading"><strong>{entry.actor.name}</strong><small>打开档案 <span aria-hidden="true">→</span></small></span>
-            <span className="actor-card-tags">{entry.commonTags.length ? entry.commonTags.map((tag) => <span key={tag}>{tag}</span>) : <em>暂无常用标签</em>}</span>
-            <ActorCreditStrip entry={entry} formatDuration={formatDuration} formatRelativeTime={formatRelativeTime} />
-          </span>
-        </button>;
-      })}</div> : browsableActors.length === 0 && !query.trim() ? <div className="actor-empty-state actor-empty-archive">
-        <span className="actor-archive-eyebrow">{actors.length ? "已过滤" : "档案为空"}</span>
-        <h2>{actors.length ? "没有可浏览的演员" : "演员档案还没有内容"}</h2>
-        <p>{actors.length
-          ? `当前 ${actors.length} 位演员都被 Amane 标记为男性，已从演员列表过滤；点击男演员的影片可以直接进入他的档案。`
-          : `演员归属来自影片 NFO、演员标签或手动指定。${unresolvedVideos.length ? `先把这 ${unresolvedVideos.length} 部待归档片目补上演员，档案就会长出来。` : "入库时带 NFO 的影片会自动收录；也可以在播放器里用演员标签指定。"}`}</p>
-        {unresolvedVideos.length ? <button className="primary-button" type="button" onClick={() => setShowUnresolved(true)}>整理待归档片目</button> : null}
-      </div> : <div className="actor-empty-state"><span className="actor-archive-eyebrow">暂无匹配档案</span><h2>没有找到演员</h2><p>尝试缩短关键词，或清空搜索后浏览全部档案。</p></div>}
+      ) : browsableActors.length === 0 && !hasActiveCriteria ? (
+        <div className="actor-empty-state actor-empty-archive">
+          <span className="actor-archive-eyebrow">{actors.length ? "已过滤" : "档案为空"}</span>
+          <h2>{actors.length ? "没有可浏览的演员" : "演员档案还没有内容"}</h2>
+          <p>{actors.length
+            ? `当前 ${actors.length} 位演员都被 Amane 标记为男性，已从演员列表过滤；点击男演员的影片可以直接进入他的档案。`
+            : `演员归属来自影片 NFO、演员标签或手动指定。${unresolvedVideos.length ? `先把这 ${unresolvedVideos.length} 部待归档片目补上演员，档案就会长出来。` : "入库时带 NFO 的影片会自动收录；也可以在播放器里用演员标签指定。"}`}</p>
+          {unresolvedVideos.length ? <button className="primary-button" type="button" onClick={() => setShowUnresolved(true)}>整理待归档片目</button> : null}
+        </div>
+      ) : (
+        <div className="actor-empty-state">
+          <span className="actor-archive-eyebrow">筛选结果</span>
+          <h2>{query.trim() ? `没有匹配「${query.trim()}」的演员` : "没有符合筛选条件的演员"}</h2>
+          <p>多个筛选条件需要同时满足；可以放宽部分条件或清空后重新浏览。</p>
+          <div className="actor-empty-actions">
+            {activeFilterCount > 0 ? (
+              <button className="primary-button" type="button" onClick={() => setFilters(defaultActorFilters)}>清除全部筛选</button>
+            ) : null}
+            {query.trim() ? (
+              <button className="secondary-button" type="button" onClick={() => setQuery("")}>清空搜索</button>
+            ) : null}
+          </div>
+        </div>
+      )}
       {visibleActorCount < filteredActors.length ? <div ref={actorListLoadMoreRef} className="actor-infinite-loader">继续向下滚动加载更多演员</div> : null}
     </section>
   );

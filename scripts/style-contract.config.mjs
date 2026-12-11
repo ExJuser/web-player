@@ -52,6 +52,7 @@ export const styleContract = {
     "./features/explore-shell.css",
     "./features/document-pip.css",
     "./features/library-browser.css",
+    "./features/actor-directory.css",
     // 播放器底栏的浮层与悬停动效：排在最后——它要压过 styles.css / responsive.css
     // 里底栏那几组旧规则（音量滑轨、倍速芯片），靠 @import 顺序而不是靠特异性堆叠。
     "./features/player-bar.css",

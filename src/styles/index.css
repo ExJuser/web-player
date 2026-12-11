@@ -4,4 +4,5 @@
 @import "./features/explore-shell.css";
 @import "./features/document-pip.css";
 @import "./features/library-browser.css";
+@import "./features/actor-directory.css";
 @import "./features/player-bar.css";

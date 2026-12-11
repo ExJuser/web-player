@@ -9,13 +9,19 @@ function createVideo(id) {
   return { id, name: `${id}.mp4`, relativePath: `${id}.mp4`, url: "", size: 1, lastModified: 1 };
 }
 
-function createActor(id, name, aliases, videoCount, latestModified, stats = {}) {
+function createActor(id, name, aliases, videoCount, latestModified, stats = {}, profile = {}, commonTags = []) {
   const videos = Array.from({ length: videoCount }, (_, index) => ({ video: createVideo(`${id}-${index}`) }));
   return {
-    actor: { id, name, aliases: aliases.map((label) => ({ key: label.toLowerCase(), label })) },
+    actor: {
+      id,
+      name,
+      aliases: aliases.map((label) => ({ key: label.toLowerCase(), label })),
+      ...profile,
+    },
     videos,
     representativeVideo: videos[0]?.video ?? createVideo(`${id}-fallback`),
     latestModified,
+    commonTags,
     stats: {
       playCount: stats.playCount ?? 0,
       totalPlayedSeconds: stats.totalPlayedSeconds ?? 0,
@@ -27,48 +33,144 @@ function createActor(id, name, aliases, videoCount, latestModified, stats = {}) 
   };
 }
 
+const fixedNow = new Date(2026, 11, 11);
+
 const actors = [
-  createActor("alice", "Alice", ["Alpha"], 1, 100, { playCount: 2, totalPlayedSeconds: 20, emissionCount: 3 }),
-  createActor("bob", "Bob", ["Bravo"], 3, 300, { playCount: 1, totalPlayedSeconds: 40, emissionCount: 2 }),
-  createActor("cara", "Cara", ["Charlie"], 2, 200, { playCount: 4, totalPlayedSeconds: 10, emissionCount: 1 }),
+  createActor("alice", "Alice", ["Alpha"], 1, 100, { playCount: 2, totalPlayedSeconds: 20, emissionCount: 3, unwatchedCount: 1 }, {
+    cup: "E",
+    height: 162,
+    bust: 88,
+    waist: 58,
+    hip: 86,
+    birthday: "2002-05-10",
+    birthplace: "东京都",
+  }, ["单体作品", "美腿"]),
+  createActor("bob", "Bob", ["Bravo"], 5, 300, { playCount: 1, totalPlayedSeconds: 40, emissionCount: 2, unwatchedCount: 3 }, {
+    cup: "G",
+    height: 156,
+    bust: 94,
+    waist: 59,
+    hip: 90,
+    birthday: "1998-01-20",
+  }, ["美腿", "巨乳"]),
+  createActor("cara", "Cara", ["Charlie"], 3, 200, { playCount: 4, totalPlayedSeconds: 10, emissionCount: 1, unwatchedCount: 0, completedCount: 3 }, {
+    cup: "C",
+    height: 171,
+    bust: 82,
+    waist: 55,
+    hip: 84,
+    birthday: "1993-08-15",
+  }, ["高挑"]),
+  createActor("dora", "Dora", [], 2, 150, { playCount: 0, totalPlayedSeconds: 0, emissionCount: 0, unwatchedCount: 2 }, {}, ["单体作品"]),
 ];
 
 function filterAndSort(overrides = {}) {
   return discovery.filterAndSortActors({
     actors,
-    discoveryBatch: 0,
-    discoveryDateKey: "2026-08-09",
-    discoveryScope: "all",
     query: "",
-    recentActorIds: [],
+    filters: discovery.defaultActorFilters,
     sort: "name",
     sortDirection: "asc",
+    now: fixedNow,
     ...overrides,
   });
 }
 
-test("normalizes actor queries and matches aliases", () => {
+test("normalizes actor queries and matches aliases, birthplace, and common tags", () => {
   assert.deepEqual(filterAndSort({ query: " ＡＬＰＨＡ " }).map((entry) => entry.actor.id), ["alice"]);
   assert.deepEqual(filterAndSort({ query: "bob" }).map((entry) => entry.actor.id), ["bob"]);
+  assert.deepEqual(filterAndSort({ query: "东京" }).map((entry) => entry.actor.id), ["alice"]);
+  assert.deepEqual(filterAndSort({ query: "巨乳" }).map((entry) => entry.actor.id), ["bob"]);
 });
 
 test("sorts actor metrics in the requested direction without mutating the source array", () => {
   const originalOrder = actors.map((entry) => entry.actor.id);
-  assert.deepEqual(filterAndSort({ sort: "count", sortDirection: "desc" }).map((entry) => entry.actor.id), ["bob", "cara", "alice"]);
-  assert.deepEqual(filterAndSort({ sort: "recent", sortDirection: "asc" }).map((entry) => entry.actor.id), ["alice", "cara", "bob"]);
-  assert.deepEqual(filterAndSort({ sort: "playCount", sortDirection: "desc" }).map((entry) => entry.actor.id), ["cara", "alice", "bob"]);
-  assert.deepEqual(filterAndSort({ sort: "duration", sortDirection: "desc" }).map((entry) => entry.actor.id), ["bob", "alice", "cara"]);
-  assert.deepEqual(filterAndSort({ sort: "emissionCount", sortDirection: "desc" }).map((entry) => entry.actor.id), ["alice", "bob", "cara"]);
+  assert.deepEqual(filterAndSort({ sort: "count", sortDirection: "desc" }).map((entry) => entry.actor.id), ["bob", "cara", "dora", "alice"]);
+  assert.deepEqual(filterAndSort({ sort: "unwatched", sortDirection: "desc" }).map((entry) => entry.actor.id), ["bob", "dora", "alice", "cara"]);
+  assert.deepEqual(filterAndSort({ sort: "recent", sortDirection: "asc" }).map((entry) => entry.actor.id), ["alice", "dora", "cara", "bob"]);
+  assert.deepEqual(filterAndSort({ sort: "playCount", sortDirection: "desc" }).map((entry) => entry.actor.id), ["cara", "alice", "bob", "dora"]);
+  assert.deepEqual(filterAndSort({ sort: "duration", sortDirection: "desc" }).map((entry) => entry.actor.id), ["bob", "alice", "cara", "dora"]);
+  assert.deepEqual(filterAndSort({ sort: "emissionCount", sortDirection: "desc" }).map((entry) => entry.actor.id), ["alice", "bob", "cara", "dora"]);
   assert.deepEqual(actors.map((entry) => entry.actor.id), originalOrder);
 });
 
-test("explore sorting lowers otherwise equivalent recently shown actors", () => {
-  const equalActors = [
-    createActor("seen", "Seen", [], 1, 100),
-    createActor("unseen", "Unseen", [], 1, 100),
-  ];
-  const result = filterAndSort({ actors: equalActors, recentActorIds: ["seen"], sort: "explore" });
-  assert.deepEqual(result.map((entry) => entry.actor.id), ["unseen", "seen"]);
+test("sorts by cup, height, and age while keeping missing profiles at the end in both directions", () => {
+  assert.deepEqual(filterAndSort({ sort: "cup", sortDirection: "desc" }).map((entry) => entry.actor.id), ["bob", "alice", "cara", "dora"]);
+  assert.deepEqual(filterAndSort({ sort: "cup", sortDirection: "asc" }).map((entry) => entry.actor.id), ["cara", "alice", "bob", "dora"]);
+
+  assert.deepEqual(filterAndSort({ sort: "height", sortDirection: "desc" }).map((entry) => entry.actor.id), ["cara", "alice", "bob", "dora"]);
+  assert.deepEqual(filterAndSort({ sort: "height", sortDirection: "asc" }).map((entry) => entry.actor.id), ["bob", "alice", "cara", "dora"]);
+
+  assert.deepEqual(filterAndSort({ sort: "age", sortDirection: "asc" }).map((entry) => entry.actor.id), ["alice", "bob", "cara", "dora"]);
+  assert.deepEqual(filterAndSort({ sort: "age", sortDirection: "desc" }).map((entry) => entry.actor.id), ["cara", "bob", "alice", "dora"]);
+});
+
+test("filters actors by cup, height, age, measurements, watch state, tags, minVideos, and profile presence", () => {
+  assert.deepEqual(
+    filterAndSort({ filters: { ...discovery.defaultActorFilters, cups: ["E", "G"] } }).map((entry) => entry.actor.id),
+    ["alice", "bob"],
+  );
+  assert.deepEqual(
+    filterAndSort({ filters: { ...discovery.defaultActorFilters, heightRange: "160-165" } }).map((entry) => entry.actor.id),
+    ["alice"],
+  );
+  assert.deepEqual(
+    filterAndSort({ filters: { ...discovery.defaultActorFilters, ageRange: "23-26" } }).map((entry) => entry.actor.id),
+    ["alice"],
+  );
+  assert.deepEqual(
+    filterAndSort({ filters: { ...discovery.defaultActorFilters, bustRange: "90-94", waistRange: "57-60", hipRange: "90-94" } }).map((entry) => entry.actor.id),
+    ["bob"],
+  );
+  assert.deepEqual(
+    filterAndSort({ filters: { ...discovery.defaultActorFilters, watchState: "neverWatched" } }).map((entry) => entry.actor.id),
+    ["dora"],
+  );
+  assert.deepEqual(
+    filterAndSort({ filters: { ...discovery.defaultActorFilters, watchState: "allCompleted" } }).map((entry) => entry.actor.id),
+    ["cara"],
+  );
+  assert.deepEqual(
+    filterAndSort({
+      filters: { ...discovery.defaultActorFilters, watchState: "hasFavorites" },
+      favoriteVideoIds: new Set(["alice-0"]),
+    }).map((entry) => entry.actor.id),
+    ["alice"],
+  );
+  assert.deepEqual(
+    filterAndSort({ filters: { ...discovery.defaultActorFilters, tags: ["美腿", "巨乳"] } }).map((entry) => entry.actor.id),
+    ["bob"],
+  );
+  assert.deepEqual(
+    filterAndSort({ filters: { ...discovery.defaultActorFilters, minVideos: 3 } }).map((entry) => entry.actor.id),
+    ["bob", "cara"],
+  );
+  assert.deepEqual(
+    filterAndSort({ filters: { ...discovery.defaultActorFilters, onlyWithProfile: true } }).map((entry) => entry.actor.id),
+    ["alice", "bob", "cara"],
+  );
+});
+
+test("builds actor facet counts and card body summaries", () => {
+  const counts = discovery.buildActorFacetCounts(actors, {
+    favoriteVideoIds: new Set(["alice-0"]),
+    now: fixedNow,
+  });
+  assert.deepEqual(counts.cups.map((item) => [item.value, item.count]), [["C", 1], ["E", 1], ["G", 1]]);
+  assert.equal(counts.withProfileCount, 3);
+  assert.equal(counts.watchStates.hasUnwatched, 3);
+  assert.equal(counts.watchStates.neverWatched, 1);
+  assert.equal(counts.watchStates.allCompleted, 1);
+  assert.equal(counts.watchStates.hasFavorites, 1);
+  assert.equal(counts.minVideos[3], 2);
+  assert.equal(counts.minVideos[5], 1);
+
+  const summary = discovery.buildActorCardBodySummary(actors[0].actor, fixedNow);
+  assert.equal(summary.cup, "E");
+  assert.equal(summary.age, 24);
+  assert.equal(summary.height, 162);
+  assert.equal(summary.measurementsText, "B88 · W58 · H86");
+  assert.equal(summary.birthplace, "东京都");
 });
 
 test("sorts actor videos for the detail picker and keeps unrated entries last", () => {
@@ -82,27 +184,8 @@ test("sorts actor videos for the detail picker and keeps unrated entries last", 
   assert.deepEqual(ids("recent"), ["b", "c", "a"]);
   assert.deepEqual(ids("duration"), ["b", "c", "a"]);
   assert.deepEqual(ids("name"), ["a", "b", "c"]);
-  // 评分为 10 分制站点评分；未评分排在已评分之后，而不是被当成 0 分混进低分片里。
   assert.deepEqual(ids("rating", { a: 7.2, b: 9.5 }), ["b", "a", "c"]);
   assert.deepEqual(entries.map((entry) => entry.video.id), ["a", "b", "c"]);
-});
-
-test("explore sorting keeps already shown actors behind unseen ones even when they have more films", () => {
-  const pool = [
-    createActor("seen-big", "Seen Big", [], 10, 100, { playCount: 5 }),
-    createActor("unseen-small", "Unseen Small", [], 1, 100, { playCount: 0 }),
-  ];
-  const result = filterAndSort({ actors: pool, recentActorIds: ["seen-big"], sort: "explore" });
-  assert.deepEqual(result.map((entry) => entry.actor.id), ["unseen-small", "seen-big"]);
-});
-
-test("explore sorting prefers actors with a higher share of unwatched films", () => {
-  const pool = [
-    createActor("all-watched", "All Watched", [], 5, 100, { playCount: 5, unwatchedCount: 0 }),
-    createActor("has-unwatched", "Has Unwatched", [], 5, 100, { playCount: 5, unwatchedCount: 5 }),
-  ];
-  const result = filterAndSort({ actors: pool, sort: "explore" });
-  assert.equal(result[0].actor.id, "has-unwatched");
 });
 
 test("finds an actor for the search shortcut by match strength before film count", () => {
@@ -116,13 +199,4 @@ test("finds an actor for the search shortcut by match strength before film count
   assert.equal(discovery.findActorSearchMatch(pool, "malice")?.actorId, "partial");
   assert.equal(discovery.findActorSearchMatch(pool, "不存在"), null);
   assert.equal(discovery.findActorSearchMatch(pool, "   ")?.actorId ?? null, null);
-});
-
-test("cover selection avoids recently used videos when alternatives exist", () => {  const actor = createActor("star", "Star", [], 3, 100);
-  const first = actor.videos[0].video;
-  const selected = discovery.selectActorCoverVideo(actor, "seed", [first.id]);
-  assert.notEqual(selected.id, first.id);
-
-  const selectedAfterAllSeen = discovery.selectActorCoverVideo(actor, "seed", actor.videos.map(({ video }) => video.id));
-  assert.notEqual(selectedAfterAllSeen.id, first.id);
 });
