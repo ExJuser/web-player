@@ -13,6 +13,7 @@ import { readFile } from "node:fs/promises";
 import { isSea } from "node:sea";
 
 import { writeJsonFile } from "./jsonFiles.mjs";
+import { isLoopbackAddress } from "./localNetworkInfo.mjs";
 import { defaultAppConfig } from "./localConfig.mjs";
 import { playerDataApiPlugin } from "./playerDataApiPlugin.mjs";
 import { formatPortConflictMessage, probeLoopbackPort } from "./portGuard.mjs";
@@ -200,12 +201,6 @@ function sendServerError(response, error) {
   console.error(`[standalone] 请求处理失败：${error instanceof Error ? error.stack ?? error.message : String(error)}`);
 }
 
-function isLoopbackAddress(address) {
-  if (typeof address !== "string") return false;
-  const normalized = address.startsWith("::ffff:") ? address.slice("::ffff:".length) : address;
-  return normalized === "127.0.0.1" || normalized === "::1";
-}
-
 function tokensMatch(expected, actual) {
   if (typeof actual !== "string" || actual.length !== expected.length) return false;
   return timingSafeEqual(Buffer.from(expected, "utf8"), Buffer.from(actual, "utf8"));
@@ -282,7 +277,8 @@ export async function startStandaloneServer({
   const controlRequested = { value: false };
   const server = http.createServer();
 
-  const apiPlugin = apiPluginFactory({ projectRoot, env });
+  // bindHost 只用于首页那行局域网地址：拿不到 httpServer.address() 时按它判断是否只绑了回环。
+  const apiPlugin = apiPluginFactory({ projectRoot, env, bindHost: host });
   await apiPlugin.configureServer({
     middlewares: {
       use(handler) {

@@ -146,6 +146,7 @@ export function createApiRuntimeHost({
   projectRoot = "",
   entryPath,
   env = {},
+  bindHost = "",
   plan = null,
   logger = console,
   debounceMs = apiRuntimeReloadDebounceMs,
@@ -178,7 +179,7 @@ export function createApiRuntimeHost({
       throw new Error(`${entryPath} 没有导出 playerDataApiPlugin()，无法热加载。`);
     }
     const runtime = createRuntimeFacade();
-    const plugin = factory({ projectRoot, env });
+    const plugin = factory({ projectRoot, env, bindHost });
     // 首次装载与 vite 重启时都是这一段：运行时的收尾逻辑挂在 httpServer 的 close 上，
     // 这里给的就是那个假 httpServer（见 `dispose`）。
     await plugin.configureServer(runtime.facade);

@@ -435,6 +435,50 @@ test("missing thumbnail file returns 404", async () => {
   assert.equal(status, 404);
 });
 
+test("GET local network reports the real port and 仅本机 when bound to loopback", async () => {
+  const playerDataApiPlugin = await loadBundledPlugin();
+  const projectRoot = await mkdtemp(path.join(tmpdir(), "web-player-api-lan-"));
+  await mkdir(path.join(projectRoot, "config"), { recursive: true });
+  await writeFile(
+    path.join(projectRoot, "config", "app.json"),
+    JSON.stringify({ server: { port: 3001 }, media: { roots: [] }, photoAlbums: { roots: [] } }),
+  );
+  let middleware = null;
+  const plugin = playerDataApiPlugin({ projectRoot, env: {}, bindHost: "127.0.0.1" });
+  await plugin.configureServer({
+    middlewares: {
+      use: (handler) => {
+        middleware = handler;
+      },
+    },
+    httpServer: {
+      address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }),
+      once: () => undefined,
+    },
+  });
+
+  const request = createMockRequest({ method: "GET", url: "/api/local-network" });
+  // 端口只从这条连接的 socket 上取，不看 config/app.json。
+  request.socket = { localPort: 3001, remoteAddress: "127.0.0.1", localAddress: "127.0.0.1" };
+  const response = createMockResponse();
+  await middleware(request, response, () => {});
+  const payload = JSON.parse(response.getBody());
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(payload.port, 3001);
+  assert.equal(payload.bindKnown, true);
+  // `--local` 只绑回环：如实说只有本机能访问，不列一堆连不上的局域网地址。
+  assert.equal(payload.lanEnabled, false);
+  assert.deepEqual(payload.addresses, []);
+  assert.equal(payload.localUrl, "http://127.0.0.1:3001");
+
+  try {
+    await rm(projectRoot, { recursive: true, force: true });
+  } catch {
+    // sqlite 连接可能仍持有文件，临时目录交给系统回收。
+  }
+});
+
 test("thumbnail PUT then GET round trips bytes and serves ETag 304", async () => {
   const thumbnailId = "root.1.abcdef";
   const put = await requestRaw(fixture.middleware, {

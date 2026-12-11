@@ -44,6 +44,17 @@ function isLoopbackRequest(request) {
   return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
 }
 
+/**
+ * 运行时的监听地址（首页那行局域网地址要判断"是否只绑了回环"）。
+ * `host: true` 在 vite 里就是"所有网卡"，统一折算成 0.0.0.0；没配就返回空串，
+ * 由 localNetworkInfo 回落判断，不在 dev 侧另写一套回环名单。
+ */
+function resolveViteBindHost(server) {
+  const host = server.config?.server?.host;
+  if (host === true) return "0.0.0.0";
+  return typeof host === "string" && host ? host : "";
+}
+
 export function devApiRuntimePlugin({ projectRoot, env = {} } = {}) {
   const root = path.resolve(String(projectRoot ?? process.cwd()));
   const entryPath = path.join(root, ...runtimeEntryRelativePath);
@@ -53,7 +64,7 @@ export function devApiRuntimePlugin({ projectRoot, env = {} } = {}) {
 
   async function startRuntimeServer(server, { watch }) {
     const logger = server.config?.logger ?? console;
-    host = createApiRuntimeHost({ projectRoot: root, entryPath, env, plan, logger });
+    host = createApiRuntimeHost({ projectRoot: root, entryPath, env, bindHost: resolveViteBindHost(server), plan, logger });
     await host.initialize();
     if (plan?.excludedConfigDependencies?.length) {
       logger.info(

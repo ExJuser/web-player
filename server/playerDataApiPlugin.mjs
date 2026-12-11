@@ -36,6 +36,7 @@ import { clearLocalCacheItems, createCacheStatus as createLocalCacheStatus } fro
 import { releaseMediaFileStreams, sendBlob, sendJson, sendMediaFile, sendNdjson, sendSerializedJson, writeStreamEvent } from "./httpResponses.mjs";
 import { readJsonFile, writeJsonFile } from "./jsonFiles.mjs";
 import { createPublicLocalConfig, defaultAppConfig } from "./localConfig.mjs";
+import { buildLocalNetworkInfo, resolveBindAddress } from "./localNetworkInfo.mjs";
 import { createMetadataScrapeTaskQueue } from "./metadataScrapeTaskQueue.mjs";
 import { createAmaneClient } from "./amaneClient.mjs";
 import { createAmaneActorDirectoryLoader, createAmaneActorProfileLoader } from "./amaneActorDirectory.mjs";
@@ -497,6 +498,18 @@ async function deletePhotoImage(config, payload) {
   return { deleted: true };
 }
 
+/**
+ * httpServer 现在绑在哪。
+ * 只读不缓存：端口被占用后换口、或者 server 还没 listen 完，缓存下来的都是错的地址。
+ */
+function readHttpServerAddress(httpServer) {
+  try {
+    return httpServer?.address?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function updateIndex(libraryId, metadata) {
   // 读-改-写整个 index.json：必须走 writeJsonFile 的 temp+rename，否则并发写/断电会留下半个 JSON。
   const index = await readJsonFile(indexPath, { version: 1, libraries: {} });
@@ -510,7 +523,10 @@ async function updateIndex(libraryId, metadata) {
   await writeJsonFile(indexPath, index);
 }
 
-export function playerDataApiPlugin({ projectRoot, env }) {
+export function playerDataApiPlugin({ projectRoot, env, bindHost = "" }) {
+  // 监听真正绑在哪：standalone 传进来的是 httpServer，dev 传给 configureServer 的是假 server，
+  // 都统一由 onServerStarted 捕获，请求时再读 address()（那时候一定已经 listen 了）。
+  let apiHttpServer = null;
   initializeApiServices(projectRoot);
   // `/api/*` 的请求来源校验（审计文档 A-1）：信任名单按"回环地址 + 本机网卡地址 + 主机名"建立，
   // 需要额外放行自定义域名时用 LOCAL_WEB_PLAYER_ALLOWED_HOSTS 显式加。
@@ -901,6 +917,21 @@ export function playerDataApiPlugin({ projectRoot, env }) {
 
       if (url.pathname === "/api/local-config" && request.method === "GET") {
         sendJson(response, 200, createPublicLocalConfig(await loadAppConfig(), await getTools()));
+        return;
+      }
+
+      // 首页那行"局域网地址"：端口与网卡都按真实状态取，不按配置猜。
+      if (url.pathname === "/api/local-network" && request.method === "GET") {
+        sendJson(response, 200, buildLocalNetworkInfo({
+          interfaces: networkInterfaces(),
+          port: request.socket?.localPort,
+          bindAddress: resolveBindAddress({
+            explicitBindHost: bindHost,
+            serverAddress: readHttpServerAddress(apiHttpServer),
+            remoteAddress: request.socket?.remoteAddress,
+            localAddress: request.socket?.localAddress,
+          }),
+        }));
         return;
       }
 
@@ -2229,6 +2260,7 @@ export function playerDataApiPlugin({ projectRoot, env }) {
   }
 
   const onServerStarted = (server) => {
+    apiHttpServer = server?.httpServer ?? null;
     const previousDispose = globalThis[runtimeOwnerKey];
     globalThis[runtimeOwnerKey] = disposeRuntime;
     if (typeof previousDispose === "function" && previousDispose !== disposeRuntime) {

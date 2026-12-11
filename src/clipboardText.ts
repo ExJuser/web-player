@@ -16,3 +16,42 @@ export async function readClipboardText(manualHint: string): Promise<string> {
     throw new Error(`浏览器不允许读取剪贴板。${manualHint}`);
   }
 }
+
+/**
+ * 写入剪贴板，返回是否成功（失败由调用方就地提示，不抛异常）。
+ *
+ * 局域网里用 `http://192.168.x.x` 打开页面时不是安全上下文，`navigator.clipboard`
+ * 整个不可用或直接拒绝；这时退回临时 textarea + execCommand 这条老路，
+ * 它是这类地址下唯一还能复制成功的方式。
+ */
+export async function writeClipboardText(text: string): Promise<boolean> {
+  const clipboard = typeof navigator === "undefined" ? null : navigator.clipboard;
+  if (clipboard?.writeText) {
+    try {
+      await clipboard.writeText(text);
+      return true;
+    } catch {
+      // 非安全上下文/没给权限：继续走下面的兜底。
+    }
+  }
+  return writeClipboardTextBySelection(text);
+}
+
+function writeClipboardTextBySelection(text: string): boolean {
+  if (typeof document === "undefined" || typeof document.execCommand !== "function") return false;
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.top = "-1000px";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  try {
+    area.select();
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}

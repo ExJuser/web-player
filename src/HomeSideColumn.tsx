@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GripVertical } from "lucide-react";
 
 import { HomeCacheStatusCard } from "./HomeCacheStatusCard";
+import { HomeLanAddressLine } from "./HomeLanAddressLine";
 import { BackgroundTasksCard } from "./BackgroundTasksCard";
 import { hasBackgroundTasksCardContent } from "./backgroundTasksSummary";
 import { HomeLibraryStatsCard } from "./HomeLibraryStatsCard";
@@ -225,6 +226,8 @@ export function HomeSideColumn({
           {dragEntry.node}
         </div>
       ) : null}
+
+      <HomeLanAddressLine />
     </aside>
   );
 }

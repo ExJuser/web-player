@@ -2685,6 +2685,72 @@ button {
   flex: 0 0 auto;
 }
 
+/* 侧栏底部那行局域网地址：一行小字 + 点击复制，不占卡片位置、不参与拖拽排序。 */
+.home-lan-address {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 2px 4px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.home-lan-address-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+
+.home-lan-address-button {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-lan-address-button:hover,
+.home-lan-address-button:focus-visible {
+  border-color: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  color: var(--color-text-primary);
+  outline: none;
+}
+
+.home-lan-address-text {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-lan-address-action {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: inherit;
+  opacity: 0.75;
+}
+
+.home-lan-address-hint {
+  flex: 0 0 auto;
+  color: var(--color-action-primary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .home-side-card {
   position: relative;
   min-width: 0;
