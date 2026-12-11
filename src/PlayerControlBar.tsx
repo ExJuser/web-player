@@ -61,6 +61,7 @@ type PlayerControlBarProps = {
   seekStepOptions: Array<{ value: number; label: string }>;
   selectedSubtitleId: string;
   showPlaybackMode: boolean;
+  autoLoadSubtitles: boolean;
   startFromHighEnergy: boolean;
   subtitleControlOptions: Array<{ value: string; label: string }>;
   subtitleStyle: SubtitleStylePreferences;
@@ -89,6 +90,7 @@ type PlayerControlBarProps = {
   onScheduleControlsHide: () => void;
   onSeek: (time: number) => void;
   onStopTimelineDragPreview: () => void;
+  onToggleAutoLoadSubtitles: () => void;
   onToggleCinemaMode: () => void;
   onToggleFullscreen: () => void;
   onToggleMute: () => void;
@@ -135,6 +137,7 @@ export function PlayerControlBar({
   seekStepOptions,
   selectedSubtitleId,
   showPlaybackMode,
+  autoLoadSubtitles,
   startFromHighEnergy,
   subtitleControlOptions,
   subtitleStyle,
@@ -163,6 +166,7 @@ export function PlayerControlBar({
   onScheduleControlsHide,
   onSeek,
   onStopTimelineDragPreview,
+  onToggleAutoLoadSubtitles,
   onToggleCinemaMode,
   onToggleFullscreen,
   onToggleMute,
@@ -206,6 +210,7 @@ export function PlayerControlBar({
       seekStep={seekStep}
       seekStepOptions={seekStepOptions}
       showPlaybackMode={showPlaybackMode}
+      autoLoadSubtitles={autoLoadSubtitles}
       subtitleStyle={subtitleStyle}
       viewSettings={{
         isCinemaMode,
@@ -224,6 +229,7 @@ export function PlayerControlBar({
       onChangePlaybackMode={onChangePlaybackMode}
       onChangeSeekStep={onChangeSeekStep}
       onChangeSubtitleStyle={onChangeSubtitleStyle}
+      onToggleAutoLoadSubtitles={onToggleAutoLoadSubtitles}
     />
   );
 

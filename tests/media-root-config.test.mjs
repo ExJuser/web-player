@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 
 import {
   createGlobalVideoId,
+  findMatchingSubtitles,
   findTranslatedSubtitle,
   isVideoFileEligibleForLibrary,
   normalizeMediaRoots,
@@ -409,6 +410,25 @@ test("finds an ASS translated subtitle and prefers the native-playable format", 
     await writeFile(path.join(showDirectory, "E01-translated.srt"), "subtitle");
     const preferred = await findTranslatedSubtitle(config, "anime", "Show/E01.mkv");
     assert.equal(preferred?.relativePath, "Show/E01-translated.srt");
+  });
+});
+
+test("finds both same-name and translated subtitles beside the video in priority order", async () => {
+  await withTempConfig(async ({ directory }) => {
+    const showDirectory = path.join(directory, "Show");
+    await mkdir(showDirectory, { recursive: true });
+    await writeFile(path.join(showDirectory, "SNOS-166.mp4"), "video");
+    await writeFile(path.join(showDirectory, "SNOS-166.ass"), "[Script Info]\n");
+    await writeFile(path.join(showDirectory, "SNOS-166.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHi");
+    await writeFile(path.join(showDirectory, "SNOS-166-translated.srt"), "1\n00:00:01,000 --> 00:00:02,000\n你好");
+    await writeFile(path.join(showDirectory, "OTHER-001.srt"), "ignore");
+    const config = { media: { roots: [{ id: "anime", label: "Anime", path: directory }] } };
+
+    const subtitles = await findMatchingSubtitles(config, "anime", "Show/SNOS-166.mp4");
+    assert.deepEqual(
+      subtitles.map((item) => item.relativePath),
+      ["Show/SNOS-166-translated.srt", "Show/SNOS-166.srt", "Show/SNOS-166.ass"],
+    );
   });
 });
 

@@ -15,3 +15,11 @@ export async function fetchTranslatedSubtitle(input: { rootId: string; relativeP
   });
   return result.subtitle;
 }
+
+export async function fetchMatchingSubtitles(input: { rootId: string; relativePath: string }) {
+  const result = await fetchLocalJson<{ subtitles: SubtitleItem[] }>("/api/subtitles/matching", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return Array.isArray(result.subtitles) ? result.subtitles : [];
+}

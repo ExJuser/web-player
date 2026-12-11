@@ -1207,28 +1207,13 @@ export async function assertResolvedPathInsideRealRoot(config, rootId, resolvedP
   return realTarget;
 }
 
-export async function findTranslatedSubtitle(config, rootId, relativePath) {
-  const videoPath = resolveVideoPath(config, rootId, relativePath);
-  await ensureFileExists(videoPath);
-  const directory = path.dirname(videoPath);
-  const expectedBaseName = `${path.basename(videoPath, path.extname(videoPath))}-translated`.toLowerCase();
-  const entries = await readdir(directory, { withFileTypes: true });
-  const candidates = entries.filter((entry) => {
-    if (!entry.isFile()) return false;
-    const extension = path.extname(entry.name).toLowerCase();
-    return subtitleExtensions.has(extension) && path.basename(entry.name, extension).toLowerCase() === expectedBaseName;
-  });
-  const entry = [".srt", ".vtt", ".ass", ".ssa"]
-    .map((extension) => candidates.find((candidate) => path.extname(candidate.name).toLowerCase() === extension))
-    .find(Boolean);
-  if (!entry) return null;
+const subtitleExtensionPriority = [".srt", ".vtt", ".ass", ".ssa"];
+const subtitleFormatByExtension = { ".srt": "srt", ".vtt": "vtt", ".ass": "ass", ".ssa": "ssa" };
 
-  const normalizedVideoPath = relativePath.replace(/\\/g, "/");
-  const relativeDirectory = path.posix.dirname(normalizedVideoPath);
+async function buildMatchingSubtitleRecord(directory, rootId, relativeDirectory, entry) {
   const subtitleRelativePath = relativeDirectory === "." ? entry.name : `${relativeDirectory}/${entry.name}`;
   const fileStat = await stat(path.join(directory, entry.name));
   const lastModified = Math.round(fileStat.mtimeMs);
-  const subtitleFormatByExtension = { ".srt": "srt", ".vtt": "vtt", ".ass": "ass", ".ssa": "ssa" };
   return {
     id: createGlobalMediaId(rootId, subtitleRelativePath, fileStat.size, lastModified),
     name: entry.name,
@@ -1240,6 +1225,56 @@ export async function findTranslatedSubtitle(config, rootId, relativePath) {
     source: "external",
     format: subtitleFormatByExtension[path.extname(entry.name).toLowerCase()] ?? "srt",
   };
+}
+
+export async function findMatchingSubtitles(config, rootId, relativePath) {
+  const videoPath = resolveVideoPath(config, rootId, relativePath);
+  await ensureFileExists(videoPath);
+  const directory = path.dirname(videoPath);
+  const videoBaseName = path.basename(videoPath, path.extname(videoPath)).toLowerCase();
+  const translatedBaseName = `${videoBaseName}-translated`;
+  const entries = await readdir(directory, { withFileTypes: true });
+  const matched = entries
+    .map((entry) => {
+      if (!entry.isFile()) return null;
+      const extension = path.extname(entry.name).toLowerCase();
+      if (!subtitleExtensions.has(extension)) return null;
+      const baseName = path.basename(entry.name, extension).toLowerCase();
+      const matchPriority = baseName === translatedBaseName ? 0 : baseName === videoBaseName ? 1 : null;
+      if (matchPriority === null) return null;
+      const extIndex = subtitleExtensionPriority.indexOf(extension);
+      return {
+        entry,
+        matchPriority,
+        extensionPriority: extIndex >= 0 ? extIndex : subtitleExtensionPriority.length,
+      };
+    })
+    .filter(Boolean)
+    .sort(
+      (left, right) =>
+        left.matchPriority - right.matchPriority ||
+        left.extensionPriority - right.extensionPriority ||
+        left.entry.name.localeCompare(right.entry.name),
+    );
+  if (!matched.length) return [];
+
+  const normalizedVideoPath = relativePath.replace(/\\/g, "/");
+  const relativeDirectory = path.posix.dirname(normalizedVideoPath);
+  return Promise.all(
+    matched.map(({ entry }) => buildMatchingSubtitleRecord(directory, rootId, relativeDirectory, entry)),
+  );
+}
+
+export async function findTranslatedSubtitle(config, rootId, relativePath) {
+  const videoBaseName = path.basename(relativePath, path.extname(relativePath)).toLowerCase();
+  const translatedBaseName = `${videoBaseName}-translated`;
+  const subtitles = await findMatchingSubtitles(config, rootId, relativePath);
+  return (
+    subtitles.find((subtitle) => {
+      const ext = path.extname(subtitle.name).toLowerCase();
+      return path.basename(subtitle.name, ext).toLowerCase() === translatedBaseName;
+    }) ?? null
+  );
 }
 
 export function resolvePhotoPath(config, rootId, relativePath) {

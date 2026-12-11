@@ -52,6 +52,13 @@ async function readSubtitleRawText(subtitle: SubtitleItem) {
   return await subtitle.file.text();
 }
 
+export function isSubtitleTrackReady(subtitle: Pick<SubtitleItem, "url" | "format" | "relativePath" | "name"> | null | undefined) {
+  if (!subtitle?.url) return false;
+  if (isObjectUrl(subtitle.url)) return true;
+  if (subtitle.format?.toLowerCase() === "vtt") return true;
+  return subtitleExtension(subtitle) === ".vtt";
+}
+
 export async function createSubtitleUrl(subtitle: SubtitleItem) {
   const rawText = await readSubtitleRawText(subtitle);
   const vtt = subtitleTextToVtt(rawText, subtitle);

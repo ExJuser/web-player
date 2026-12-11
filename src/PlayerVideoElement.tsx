@@ -1,6 +1,7 @@
-import type { CSSProperties, Ref, SyntheticEvent } from "react";
+import { useEffect, useRef, type CSSProperties, type Ref, type SyntheticEvent } from "react";
 
 import type { SubtitleItem, SubtitleStylePreferences } from "./playerTypes";
+import { isSubtitleTrackReady } from "./subtitleMedia";
 
 type PlayerVideoElementProps = {
   currentVideoSourceAspectRatio: number;
@@ -46,6 +47,15 @@ export function PlayerVideoElement({
   onPlay,
   onTimeUpdate,
 }: PlayerVideoElementProps) {
+  const trackRef = useRef<HTMLTrackElement | null>(null);
+  const activeSubtitleTrack = selectedSubtitle && isSubtitleTrackReady(selectedSubtitle) ? selectedSubtitle : null;
+
+  useEffect(() => {
+    const track = trackRef.current?.track;
+    if (!track) return;
+    track.mode = "showing";
+  }, [activeSubtitleTrack?.id, activeSubtitleTrack?.url]);
+
   return (
     <video
       {...({ "x-webkit-airplay": "allow" } as Record<string, string>)}
@@ -68,13 +78,17 @@ export function PlayerVideoElement({
       onError={onError}
       playsInline
     >
-      {selectedSubtitle ? (
+      {activeSubtitleTrack ? (
         <track
-          key={`${selectedSubtitle.id}-${subtitleStyle.fontSize}-${subtitleStyle.fontFamily}-${subtitleStyle.fontWeight}`}
-          src={selectedSubtitle.url}
+          ref={trackRef}
+          key={`${activeSubtitleTrack.id}-${activeSubtitleTrack.url}-${subtitleStyle.fontSize}-${subtitleStyle.fontFamily}-${subtitleStyle.fontWeight}`}
+          src={activeSubtitleTrack.url}
           kind="subtitles"
-          label={selectedSubtitle.name}
+          label={activeSubtitleTrack.name}
           default
+          onLoad={(event) => {
+            event.currentTarget.track.mode = "showing";
+          }}
         />
       ) : null}
     </video>

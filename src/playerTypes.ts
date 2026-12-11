@@ -375,6 +375,7 @@ export type PlayerPreferences = {
   shortcuts: ShortcutMap;
   isCinemaMode: boolean;
   startFromHighEnergy: boolean;
+  autoLoadSubtitles: boolean;
   subtitleStyle: SubtitleStylePreferences;
   recentVideoTags: RecentVideoTag[];
   /** 已隐藏（软删除）的影片标签：见 HiddenVideoTag。 */

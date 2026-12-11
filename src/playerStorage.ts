@@ -506,6 +506,7 @@ export function parsePlayerPreferences(source: unknown): PlayerPreferences {
     shortcuts: parseShortcuts(preferences.shortcuts),
     isCinemaMode: readStoredBoolean(preferences.isCinemaMode, defaultPlayerPreferences.isCinemaMode),
     startFromHighEnergy: readStoredBoolean(preferences.startFromHighEnergy, defaultPlayerPreferences.startFromHighEnergy),
+    autoLoadSubtitles: readStoredBoolean(preferences.autoLoadSubtitles, defaultPlayerPreferences.autoLoadSubtitles),
     subtitleStyle: parseStoredSubtitleStyle(preferences.subtitleStyle),
     recentVideoTags: parseRecentVideoTags(preferences.recentVideoTags),
     hiddenVideoTags: parseHiddenVideoTags(preferences.hiddenVideoTags),

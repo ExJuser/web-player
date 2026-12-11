@@ -136,6 +136,7 @@ type UseApplyPlayerDataStoreOptions = {
   setShortcuts: Dispatch<SetStateAction<ShortcutMap>>;
   setSkipFolderAccessPrompt: Dispatch<SetStateAction<boolean>>;
   setStartFromHighEnergy: Dispatch<SetStateAction<boolean>>;
+  setAutoLoadSubtitles: Dispatch<SetStateAction<boolean>>;
   setSubtitleStyle: Dispatch<SetStateAction<PlayerPreferences["subtitleStyle"]>>;
   setTagMergeDecisions: Dispatch<SetStateAction<TagMergeDecisionStore>>;
   setTheme: Dispatch<SetStateAction<AppTheme>>;
@@ -181,6 +182,7 @@ export function useApplyPlayerDataStore({
   setShortcuts,
   setSkipFolderAccessPrompt,
   setStartFromHighEnergy,
+  setAutoLoadSubtitles,
   setSubtitleStyle,
   setTagMergeDecisions,
   setTheme,
@@ -226,6 +228,7 @@ export function useApplyPlayerDataStore({
     setShortcuts(nextDataStore.preferences.shortcuts);
     setIsCinemaMode(nextDataStore.preferences.isCinemaMode);
     setStartFromHighEnergy(nextDataStore.preferences.startFromHighEnergy);
+    setAutoLoadSubtitles(nextDataStore.preferences.autoLoadSubtitles);
     setSubtitleStyle(nextDataStore.preferences.subtitleStyle);
     setVolume(nextDataStore.settings.volume);
     // 静音状态跟音量一起恢复：否则刷新后按已保存音量直接出声。
@@ -269,6 +272,7 @@ export function useApplyPlayerDataStore({
     setShortcuts,
     setSkipFolderAccessPrompt,
     setStartFromHighEnergy,
+    setAutoLoadSubtitles,
     setSubtitleStyle,
     setTagMergeDecisions,
     setTheme,

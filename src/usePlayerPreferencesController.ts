@@ -19,6 +19,7 @@ type UsePlayerPreferencesControllerOptions = {
   setSeekStep: Dispatch<SetStateAction<number>>;
   setShortcuts: Dispatch<SetStateAction<ShortcutMap>>;
   setStartFromHighEnergy: Dispatch<SetStateAction<boolean>>;
+  setAutoLoadSubtitles: Dispatch<SetStateAction<boolean>>;
   setSubtitleStyle: Dispatch<SetStateAction<PlayerPreferences["subtitleStyle"]>>;
   setTheme: Dispatch<SetStateAction<AppTheme>>;
   theme: AppTheme;
@@ -39,6 +40,7 @@ export function usePlayerPreferencesController({
   setSeekStep,
   setShortcuts,
   setStartFromHighEnergy,
+  setAutoLoadSubtitles,
   setSubtitleStyle,
   setTheme,
   theme,
@@ -55,6 +57,7 @@ export function usePlayerPreferencesController({
     setShortcuts(nextPreferences.shortcuts);
     setIsCinemaMode(nextPreferences.isCinemaMode);
     setStartFromHighEnergy(nextPreferences.startFromHighEnergy);
+    setAutoLoadSubtitles(nextPreferences.autoLoadSubtitles);
     setSubtitleStyle(nextPreferences.subtitleStyle);
 
     const changedKeys = (Object.keys(nextPreferences) as Array<keyof PlayerPreferences>).filter(
@@ -75,6 +78,7 @@ export function usePlayerPreferencesController({
     setSeekStep,
     setShortcuts,
     setStartFromHighEnergy,
+    setAutoLoadSubtitles,
     setSubtitleStyle,
   ]);
 
@@ -132,6 +136,15 @@ export function usePlayerPreferencesController({
     setMessage(nextValue ? "已开启：从高能点开始播放。" : "已关闭：从高能点开始播放。");
   }, [playerPreferencesRef, replacePlayerPreferences, setMessage]);
 
+  const toggleAutoLoadSubtitles = useCallback(() => {
+    const nextValue = !playerPreferencesRef.current.autoLoadSubtitles;
+    replacePlayerPreferences({
+      ...playerPreferencesRef.current,
+      autoLoadSubtitles: nextValue,
+    });
+    setMessage(nextValue ? "已开启：自动加载同目录字幕。" : "已关闭：自动加载同目录字幕。");
+  }, [playerPreferencesRef, replacePlayerPreferences, setMessage]);
+
   const toggleCinemaMode = useCallback(() => {
     const nextValue = !playerPreferencesRef.current.isCinemaMode;
     replacePlayerPreferences({
@@ -158,6 +171,7 @@ export function usePlayerPreferencesController({
 
   return {
     replacePlayerPreferences,
+    toggleAutoLoadSubtitles,
     toggleCinemaMode,
     togglePlaylistSortDirection,
     toggleStartFromHighEnergy,

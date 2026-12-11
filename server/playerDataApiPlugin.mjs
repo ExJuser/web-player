@@ -13,6 +13,7 @@ import { createLiveHlsService } from "./liveHlsService.mjs";
 import {
   ensureFileExists,
   deleteConfiguredPhotoAlbum,
+  findMatchingSubtitles,
   findTranslatedSubtitle,
   mediaRootServerPath,
   normalizeMediaRoots as normalizeMediaRootsFromConfig,
@@ -1363,6 +1364,17 @@ export function playerDataApiPlugin({ projectRoot, env }) {
           payload?.rootId,
           payload?.relativePath,
         ));
+        return;
+      }
+
+      if (url.pathname === "/api/subtitles/matching" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const subtitles = await findMatchingSubtitles(
+          await loadAppConfig(),
+          payload?.rootId,
+          payload?.relativePath,
+        );
+        sendJson(response, 200, { subtitles });
         return;
       }
 

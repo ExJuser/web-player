@@ -122,6 +122,7 @@ export const defaultPlayerPreferences: PlayerPreferences = {
   shortcuts: defaultShortcuts,
   isCinemaMode: false,
   startFromHighEnergy: false,
+  autoLoadSubtitles: true,
   subtitleStyle: {
     fontSize: 16,
     fontFamily: "sans-serif",

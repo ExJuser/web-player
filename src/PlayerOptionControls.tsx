@@ -17,6 +17,7 @@ type PlayerOptionControlsProps = {
   seekStep: number;
   seekStepOptions: Array<{ value: number; label: string }>;
   showPlaybackMode: boolean;
+  autoLoadSubtitles: boolean;
   subtitleStyle: SubtitleStylePreferences;
   /** 画面相关的开关与动作：影院/隐私/旋转/高能开播/快捷键帮助，与播放、字幕共用一个面板。 */
   viewSettings: ViewSettings;
@@ -24,6 +25,7 @@ type PlayerOptionControlsProps = {
   onChangePlaybackMode: (mode: PlaybackMode) => void;
   onChangeSeekStep: (step: number) => void;
   onChangeSubtitleStyle: (style: SubtitleStylePreferences) => void;
+  onToggleAutoLoadSubtitles: () => void;
 };
 
 const subtitleFontSizeOptions = [12, 14, 16, 18, 22, 26, 32].map((fontSize) => ({
@@ -63,12 +65,14 @@ export function PlayerOptionControls({
   seekStep,
   seekStepOptions,
   showPlaybackMode,
+  autoLoadSubtitles,
   subtitleStyle,
   viewSettings,
   onChangeHoldPlaybackRate,
   onChangePlaybackMode,
   onChangeSeekStep,
   onChangeSubtitleStyle,
+  onToggleAutoLoadSubtitles,
 }: PlayerOptionControlsProps) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -225,6 +229,13 @@ export function PlayerOptionControls({
             <div className="player-options-section">
               <span className="player-options-section-title">字幕样式</span>
               <div className="player-options-list">
+                <OptionRow label="自动加载">
+                  <ViewSettingSwitch
+                    label="播放视频时自动加载同目录匹配字幕"
+                    checked={autoLoadSubtitles}
+                    onChange={onToggleAutoLoadSubtitles}
+                  />
+                </OptionRow>
                 <OptionRow label="字号">
                   <ControlSelect
                     hideLabel

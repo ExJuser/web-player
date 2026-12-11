@@ -12,7 +12,7 @@ type SelectVideoOptions = {
 };
 
 type UseVideoSelectionControllerOptions = {
-  autoSubtitleSelectionVideoIdRef: MutableRefObject<string | null>;
+  resetAutoSubtitleSelection: () => void;
   cancelAutoNextPrompt: () => void;
   focusPlayer: () => void;
   isMainVideoLoadingRef: MutableRefObject<boolean>;
@@ -42,7 +42,7 @@ type UseVideoSelectionControllerOptions = {
 };
 
 export function useVideoSelectionController({
-  autoSubtitleSelectionVideoIdRef,
+  resetAutoSubtitleSelection,
   cancelAutoNextPrompt,
   focusPlayer,
   isMainVideoLoadingRef,
@@ -77,7 +77,7 @@ export function useVideoSelectionController({
       }
       if (options?.updateRoute !== false) onNavigateToPlayer(videoId);
       pendingAutoPlayVideoIdRef.current = options?.autoPlay === false ? null : videoId;
-      autoSubtitleSelectionVideoIdRef.current = videoId;
+      resetAutoSubtitleSelection();
       isMainVideoLoadingRef.current = true;
       setIsMainVideoLoading(true);
       setCurrentVideoId(videoId);
@@ -90,7 +90,7 @@ export function useVideoSelectionController({
       if (options?.focus !== false) focusPlayer();
     },
     [
-      autoSubtitleSelectionVideoIdRef,
+      resetAutoSubtitleSelection,
       cancelAutoNextPrompt,
       focusPlayer,
       isMainVideoLoadingRef,

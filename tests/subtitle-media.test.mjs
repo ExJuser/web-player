@@ -154,3 +154,24 @@ test("strips style blocks from remote VTT subtitles", async () => {
     URL.createObjectURL = originalCreateObjectUrl;
   }
 });
+
+test("identifies whether a subtitle url is ready for native track rendering", () => {
+  assert.equal(subtitleMedia.isSubtitleTrackReady(null), false);
+  assert.equal(subtitleMedia.isSubtitleTrackReady({ name: "SNOS-166.srt", relativePath: "SNOS-166.srt", url: "" }), false);
+  assert.equal(
+    subtitleMedia.isSubtitleTrackReady({ name: "SNOS-166.srt", relativePath: "SNOS-166.srt", url: "/api/media/root/SNOS-166.srt" }),
+    false,
+  );
+  assert.equal(
+    subtitleMedia.isSubtitleTrackReady({ name: "SNOS-166.ass", relativePath: "SNOS-166.ass", url: "/api/media/root/SNOS-166.ass", format: "ass" }),
+    false,
+  );
+  assert.equal(
+    subtitleMedia.isSubtitleTrackReady({ name: "SNOS-166.srt", relativePath: "SNOS-166.srt", url: "blob:http://127.0.0.1:3001/vtt-id" }),
+    true,
+  );
+  assert.equal(
+    subtitleMedia.isSubtitleTrackReady({ name: "SNOS-166.vtt", relativePath: "SNOS-166.vtt", url: "/api/media/root/SNOS-166.vtt" }),
+    true,
+  );
+});

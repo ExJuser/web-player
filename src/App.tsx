@@ -79,7 +79,7 @@ import { shouldRunShortcutAction } from "./shortcutActionPolicy";
 import { resolveAppShellClassName } from "./appShellClassName";
 import { shouldKeepPictureInPictureInBackground, shouldPauseWhenLeavingPlayer } from "./backgroundPlaybackPlan";
 import { fetchThumbnailBlob } from "./videoThumbnail";
-import { fetchTranslatedSubtitle } from "./subtitleClient";
+import { fetchMatchingSubtitles } from "./subtitleClient";
 import { mergeLegacyPlayerDataStore } from "./legacyStoreMigration";
 import { removeVideoFromPlayerStores } from "./videoStoreRemoval";
 import { deleteMediaVideo, renameMediaVideo } from "./mediaVideoClient";
@@ -701,8 +701,7 @@ export default function App() {
   const didHoldSpeedStartPlaybackRef = useRef(false);
   const wasHoldSpeedPlaybackPausedRef = useRef(false);
   const startFromBeginningVideoIdRef = useRef<string | null>(null);
-  const autoSubtitleSelectionVideoIdRef = useRef<string | null>(null);
-  const lastSubtitleSelectionVideoIdRef = useRef<string | null>(null);
+  const userDisabledSubtitleVideoIdRef = useRef<string | null>(null);
   const selectedSubtitleIdRef = useRef("off");
   const playbackStatsSessionRef = useRef<{ key: string; lastTime: number | null; lastWallTime: number | null; hasCountedPlay: boolean } | null>(null);
   const playbackActivitySessionRef = useRef<{ videoId: string; lastTime: number | null; lastWallTime: number | null; hasCountedPlay: boolean } | null>(null);
@@ -939,6 +938,7 @@ export default function App() {
     navigatePhotosRoute(patch);
   }, [appRoute, hasLoadedPhotoAlbums, navigatePhotosRoute, photoAlbumPreferencesRef]);
   const [selectedSubtitleId, setSelectedSubtitleId] = useState<string>("off");
+  const [subtitleAutoSelectRevision, setSubtitleAutoSelectRevision] = useState(0);
   const [progressStore, setProgressStore] = useState<ProgressStore>({});
   const [favoriteVideoIds, setFavoriteVideoIds] = useState<Set<string>>(() => new Set());
   /** 影片评分不落库、不可编辑：只来自 NFO 刮削数据（Amane 写入的 javdb 分），随影片列表派生。 */
@@ -1067,6 +1067,7 @@ export default function App() {
   const [favoriteHomeLimit, setFavoriteHomeLimit] = useState(homeFavoriteBatchSize);
   const [isCinemaMode, setIsCinemaMode] = useState(defaultPlayerPreferences.isCinemaMode);
   const [startFromHighEnergy, setStartFromHighEnergy] = useState(defaultPlayerPreferences.startFromHighEnergy);
+  const [autoLoadSubtitles, setAutoLoadSubtitles] = useState(defaultPlayerPreferences.autoLoadSubtitles);
   const [subtitleStyle, setSubtitleStyle] = useState(defaultPlayerPreferences.subtitleStyle);
   // 媒体库扫描状态（isScanning + 服务端逐库进度 + 取消）收敛在控制器里，见 useMediaScanTaskController。
   const {
@@ -1294,6 +1295,11 @@ export default function App() {
     setSelectedSubtitleId(nextSubtitleId);
   }, []);
 
+  const resetAutoSubtitleSelection = useCallback(() => {
+    userDisabledSubtitleVideoIdRef.current = null;
+    setSubtitleAutoSelectRevision((revision) => revision + 1);
+  }, []);
+
   const resetPhotoAlbumObjectUrls = useCallback(() => {
     photoAlbumsRef.current.forEach((album) => {
       album.images.forEach((image) => revokeObjectUrl(image.url));
@@ -1385,6 +1391,7 @@ export default function App() {
     setShortcuts,
     setSkipFolderAccessPrompt,
     setStartFromHighEnergy,
+    setAutoLoadSubtitles,
     setSubtitleStyle,
     setTagMergeDecisions,
     setTheme,
@@ -3379,43 +3386,41 @@ export default function App() {
     if (!currentVideo || !currentMediaRootId || !supportsServerFileAccess(currentMediaLibraryRoot)) return;
 
     let isCancelled = false;
-    void fetchTranslatedSubtitle({ rootId: currentMediaRootId, relativePath: currentVideo.relativePath })
-      .then((subtitle) => {
+    void fetchMatchingSubtitles({ rootId: currentMediaRootId, relativePath: currentVideo.relativePath })
+      .then((matchedSubtitles) => {
         if (isCancelled) return;
-        if (!subtitle) {
-          const removedSubtitles = subtitlesRef.current.filter((item) =>
-            !item.isManual &&
-            (item.mediaRootId === undefined || item.mediaRootId === currentMediaRootId) &&
-            getSubtitlePathMatchPriority(currentVideo.relativePath, item.relativePath) === 0,
-          );
-          if (!removedSubtitles.length) return;
-          removedSubtitles.forEach((item) => revokeObjectUrl(item.url));
-          const nextSubtitles = subtitlesRef.current.filter((item) => !removedSubtitles.includes(item));
-          subtitlesRef.current = nextSubtitles;
-          setSubtitles(nextSubtitles);
-          return;
-        }
-        if (subtitlesRef.current.some((item) => item.id === subtitle.id)) return;
-        const isSameSubtitlePath = (item: SubtitleItem) =>
-          item.mediaRootId === subtitle.mediaRootId &&
-          item.relativePath.toLowerCase() === subtitle.relativePath.toLowerCase();
-        subtitlesRef.current
-          .filter(isSameSubtitlePath)
-          .forEach((item) => revokeObjectUrl(item.url));
+        const isCurrentVideoDirectorySubtitle = (item: SubtitleItem) => {
+          if (item.isManual) return false;
+          if (item.mediaRootId !== undefined && item.mediaRootId !== currentMediaRootId) return false;
+          const priority = getSubtitlePathMatchPriority(currentVideo.relativePath, item.relativePath);
+          return priority === 0 || priority === 1;
+        };
+        const existingMatching = subtitlesRef.current.filter(isCurrentVideoDirectorySubtitle);
+        const existingById = new Map(existingMatching.map((item) => [item.id, item]));
+        const nextMatched = matchedSubtitles.map((subtitle) => {
+          const existing = existingById.get(subtitle.id);
+          if (existing) return existing;
+          return { ...subtitle, videoId: currentVideo.id };
+        });
+        const nextMatchedIds = new Set(nextMatched.map((item) => item.id));
+        const removedSubtitles = existingMatching.filter((item) => !nextMatchedIds.has(item.id));
+        const hasNewSubtitles = nextMatched.some((item) => !existingById.has(item.id));
+        if (!removedSubtitles.length && !hasNewSubtitles) return;
+
+        removedSubtitles.forEach((item) => revokeObjectUrl(item.url));
         const nextSubtitles = [
-          ...subtitlesRef.current.filter((item) => !isSameSubtitlePath(item)),
-          { ...subtitle, videoId: currentVideo.id },
+          ...subtitlesRef.current.filter((item) => !isCurrentVideoDirectorySubtitle(item)),
+          ...nextMatched,
         ];
         subtitlesRef.current = nextSubtitles;
-        autoSubtitleSelectionVideoIdRef.current = currentVideo.id;
         setSubtitles(nextSubtitles);
       })
       .catch((error) => {
-        // 同目录 -translated 字幕是即时检查出来的；失败必须说清楚，
-        // 否则用户只会看到"字幕下拉里没有中文字幕"，不知道是没有还是没读到。
+        // 同目录字幕是即时检查出来的；失败必须说清楚，
+        // 否则用户只会看到"字幕下拉里没有字幕"，不知道是没有还是没读到。
         if (isCancelled) return;
         setMessage(
-          `未能加载同目录中文字幕（-translated）：${error instanceof Error ? error.message : "请求失败"}`,
+          `未能加载同目录字幕：${error instanceof Error ? error.message : "请求失败"}`,
           "warning",
         );
       });
@@ -4305,6 +4310,7 @@ export default function App() {
 
   const {
     replacePlayerPreferences,
+    toggleAutoLoadSubtitles,
     toggleCinemaMode,
     togglePlaylistSortDirection,
     toggleStartFromHighEnergy,
@@ -4329,10 +4335,19 @@ export default function App() {
     setSeekStep,
     setShortcuts,
     setStartFromHighEnergy,
+    setAutoLoadSubtitles,
     setSubtitleStyle,
     setTheme,
     theme,
   });
+
+  const handleToggleAutoLoadSubtitles = useCallback(() => {
+    const nextValue = !playerPreferencesRef.current.autoLoadSubtitles;
+    if (nextValue) {
+      userDisabledSubtitleVideoIdRef.current = null;
+    }
+    toggleAutoLoadSubtitles();
+  }, [playerPreferencesRef, toggleAutoLoadSubtitles]);
 
   const updateSubtitleStyle = useCallback((nextStyle: SubtitleStylePreferences) => {
     replacePlayerPreferences({
@@ -4569,7 +4584,7 @@ export default function App() {
     : null;
 
   const { selectVideo } = useVideoSelectionController({
-    autoSubtitleSelectionVideoIdRef,
+    resetAutoSubtitleSelection,
     cancelAutoNextPrompt,
     focusPlayer,
     isMainVideoLoadingRef,
@@ -4907,7 +4922,7 @@ export default function App() {
         if (nextVideo) {
           navigateAppRoute({ kind: "player", videoId: nextVideo.id }, { replace: true });
           pendingAutoPlayVideoIdRef.current = nextVideo.id;
-          autoSubtitleSelectionVideoIdRef.current = nextVideo.id;
+          resetAutoSubtitleSelection();
           isMainVideoLoadingRef.current = true;
           setIsMainVideoLoading(true);
           setCurrentVideoId(nextVideo.id);
@@ -5900,6 +5915,7 @@ export default function App() {
         libraryIdRef.current = "global";
         setLibraryId("global");
         setMediaRootId(nextMediaRootId);
+        resetAutoSubtitleSelection();
         updateSelectedSubtitleId("off");
         setPlaylistPage(1);
         setPlaylistFilter("all");
@@ -6095,6 +6111,7 @@ export default function App() {
         shortcuts,
         isCinemaMode,
         startFromHighEnergy,
+        autoLoadSubtitles,
         subtitleStyle,
         recentVideoTags: playerPreferencesRef.current.recentVideoTags,
         hiddenVideoTags: playerPreferencesRef.current.hiddenVideoTags,
@@ -6115,6 +6132,7 @@ export default function App() {
       subtitlesRef.current = nextSubtitles;
       setVideos(media.videos);
       setSubtitles(nextSubtitles);
+      resetAutoSubtitleSelection();
       updateSelectedSubtitleId("off");
       setPlaylistPage(1);
       setPlaylistFilter("all");
@@ -6401,28 +6419,27 @@ export default function App() {
 
   useEffect(() => {
     if (!currentVideo) {
-      autoSubtitleSelectionVideoIdRef.current = null;
-      lastSubtitleSelectionVideoIdRef.current = null;
+      userDisabledSubtitleVideoIdRef.current = null;
       updateSelectedSubtitleId("off");
       return;
     }
 
-    if (lastSubtitleSelectionVideoIdRef.current !== currentVideo.id) {
-      lastSubtitleSelectionVideoIdRef.current = currentVideo.id;
-      autoSubtitleSelectionVideoIdRef.current = currentVideo.id;
-    }
-
-    const shouldAutoSelectFromOff = autoSubtitleSelectionVideoIdRef.current === currentVideo.id;
+    const shouldAutoSelectFromOff =
+      autoLoadSubtitles && userDisabledSubtitleVideoIdRef.current !== currentVideo.id;
     const nextSelection = resolveSubtitleSelection(selectedSubtitleId, currentVideoSubtitles, {
       autoSelectFromOff: shouldAutoSelectFromOff,
     });
     if (nextSelection !== selectedSubtitleId) {
       updateSelectedSubtitleId(nextSelection);
     }
-    if (nextSelection !== "off" || (selectedSubtitleId !== "off" && nextSelection === selectedSubtitleId)) {
-      autoSubtitleSelectionVideoIdRef.current = null;
-    }
-  }, [currentVideo, currentVideoSubtitles, selectedSubtitleId, updateSelectedSubtitleId]);
+  }, [
+    autoLoadSubtitles,
+    currentVideo,
+    currentVideoSubtitles,
+    selectedSubtitleId,
+    subtitleAutoSelectRevision,
+    updateSelectedSubtitleId,
+  ]);
 
   const seekTo = useCallback(
     (value: number) => {
@@ -8845,6 +8862,7 @@ export default function App() {
             seekStepOptions={seekStepSelectOptions}
             selectedSubtitleId={selectedSubtitleId}
             showPlaybackMode
+            autoLoadSubtitles={autoLoadSubtitles}
             startFromHighEnergy={startFromHighEnergy}
             subtitleControlOptions={subtitleControlOptions}
             subtitleStyle={subtitleStyle}
@@ -8857,11 +8875,11 @@ export default function App() {
             onChangePlaybackRate={handlePlaybackRateChange}
             onChangeSeekStep={updateSeekStep}
             onChangeSubtitle={(value) => {
-              autoSubtitleSelectionVideoIdRef.current = null;
               if (value === "manual") {
                 void chooseSubtitleFile();
                 return;
               }
+              userDisabledSubtitleVideoIdRef.current = value === "off" ? (currentVideo?.id ?? null) : null;
               updateSelectedSubtitleId(value);
             }}
             onChangeSubtitleStyle={updateSubtitleStyle}
@@ -8888,6 +8906,7 @@ export default function App() {
             onScheduleControlsHide={scheduleControlsHide}
             onSeek={seekTo}
             onStopTimelineDragPreview={stopTimelineDragPreview}
+            onToggleAutoLoadSubtitles={handleToggleAutoLoadSubtitles}
             onToggleCinemaMode={toggleCinemaMode}
             onToggleFullscreen={toggleFullscreen}
             onToggleMute={togglePlaybackMute}
