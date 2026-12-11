@@ -57,4 +57,9 @@ test("字幕叠层自动避让底部控制条并在收起态回落到底部安�
     /\.player-frame\.controls-hidden\s+\.player-subtitle-overlay\s*\{[^}]*bottom:\s*\d+px/,
     "styles.css 必须在控制条收起态让 .player-subtitle-overlay 回落到底部安全距",
   );
+  assert.match(
+    stylesSource,
+    /\.player-viewport:not\(\.pip-active\)\s+\.video-element::cue\s*\{[^}]*visibility:\s*hidden\s*!important/,
+    "主窗口使用自绘叠层时必须隐藏原生 ::cue，避免切换字幕样式或轨道时与叠层重叠",
+  );
 });

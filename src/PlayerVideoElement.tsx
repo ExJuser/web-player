@@ -58,10 +58,20 @@ export function PlayerVideoElement({
   const preferredTrackMode: TextTrackMode = useNativeSubtitleOverlay ? "showing" : "hidden";
 
   useEffect(() => {
-    const track = trackRef.current?.track;
+    const trackElement = trackRef.current;
+    const track = trackElement?.track;
     if (!activeSubtitleTrack || !track) {
       onActiveCueLinesChange?.([]);
       return undefined;
+    }
+    const videoElement = trackElement.parentElement as HTMLVideoElement | null;
+    if (videoElement?.textTracks) {
+      for (let index = 0; index < videoElement.textTracks.length; index += 1) {
+        const candidate = videoElement.textTracks[index];
+        if (candidate !== track && candidate.mode !== "disabled") {
+          candidate.mode = "disabled";
+        }
+      }
     }
     track.mode = preferredTrackMode;
     const syncActiveCues = () => {
@@ -100,11 +110,11 @@ export function PlayerVideoElement({
       {activeSubtitleTrack ? (
         <track
           ref={trackRef}
-          key={`${activeSubtitleTrack.id}-${activeSubtitleTrack.url}-${subtitleStyle.fontSize}-${subtitleStyle.fontFamily}-${subtitleStyle.fontWeight}`}
+          key={`${activeSubtitleTrack.id}-${activeSubtitleTrack.url}`}
           src={activeSubtitleTrack.url}
           kind="subtitles"
           label={activeSubtitleTrack.name}
-          default
+          default={useNativeSubtitleOverlay}
           onLoad={(event) => {
             const track = event.currentTarget.track;
             track.mode = preferredTrackMode;
