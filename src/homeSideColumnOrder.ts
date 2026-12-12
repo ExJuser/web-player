@@ -10,6 +10,7 @@ export const HOME_SIDE_CARD_KEYS = [
   "mediaLibrary",
   "downloads",
   "libraryStats",
+  "tagStats",
   "cacheStatus",
 ] as const;
 

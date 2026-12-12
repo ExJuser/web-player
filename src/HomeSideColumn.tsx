@@ -9,6 +9,7 @@ import { BackgroundTasksCard } from "./BackgroundTasksCard";
 import { hasBackgroundTasksCardContent } from "./backgroundTasksSummary";
 import { HomeLibraryStatsCard } from "./HomeLibraryStatsCard";
 import { HomeMediaLibraryCard } from "./HomeMediaLibraryCard";
+import { HomeTagStats } from "./HomeTagStats";
 import {
   type HomeSideCardKey,
   loadHomeSideColumnOrder,
@@ -20,6 +21,7 @@ type HomeSideColumnProps = {
   libraryStats: ComponentProps<typeof HomeLibraryStatsCard>;
   mediaLibrary: ComponentProps<typeof HomeMediaLibraryCard>;
   downloads: ComponentProps<typeof BackgroundTasksCard>;
+  tagStats: ComponentProps<typeof HomeTagStats> | null;
 };
 
 type SideCardEntry = {
@@ -42,6 +44,7 @@ export function HomeSideColumn({
   libraryStats,
   mediaLibrary,
   downloads,
+  tagStats,
 }: HomeSideColumnProps) {
   // 排序记忆：初始化读 localStorage，拖拽/键盘调整后实时写回。
   const [order, setOrder] = useState<HomeSideCardKey[]>(() => loadHomeSideColumnOrder());
@@ -62,6 +65,9 @@ export function HomeSideColumn({
     entries.push({ key: "downloads", label: "后台任务", node: <BackgroundTasksCard {...downloads} compactTaskLimit={4} /> });
   }
   entries.push({ key: "libraryStats", label: "影片库统计", node: <HomeLibraryStatsCard {...libraryStats} /> });
+  if (tagStats) {
+    entries.push({ key: "tagStats", label: "标签统计", node: <HomeTagStats {...tagStats} /> });
+  }
   entries.push({ key: "cacheStatus", label: "本地缓存", node: <HomeCacheStatusCard {...cacheStatus} /> });
 
   // 按记忆顺序排列当前可见卡片；order 之外的（理论不会发生）追加到末尾兜底。

@@ -2577,7 +2577,7 @@ export default function App() {
     const stats = createTagCoverageStats(
       libraryVideos,
       (video) => effectiveVideoTags[video.id] ?? [],
-      { limit: 12, trimLabel: true },
+      { limit: 8, trimLabel: true },
     );
     return {
       coverage: stats.coverage,
@@ -2811,7 +2811,7 @@ export default function App() {
     [actorInsights.actors],
   );
   const homeTopActors = useMemo(
-    () => (isHomeViewVisible ? getHomeTopActors(browsableActorInsights, 10) : []),
+    () => (isHomeViewVisible ? getHomeTopActors(browsableActorInsights, 12) : []),
     [browsableActorInsights, isHomeViewVisible],
   );
   /**
@@ -8642,12 +8642,8 @@ export default function App() {
                 actors={homeTopActors}
                 libraryId={libraryId}
                 actorCoverVersions={actorCoverVersions}
-                tagStats={homeTagStats}
                 onSelectActor={(actorId) => selectActorRoute(actorId)}
                 onOpenAllActors={() => navigateExploreSection("actors")}
-                onSelectTag={openLibraryTagFromHome}
-                onSearchTags={() => setIsTagExplorerOpen(true)}
-                onManageTags={tagManager.open}
                 onThumbnailError={markVideoThumbnailFailed}
               />
 
@@ -8689,6 +8685,12 @@ export default function App() {
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),
                 }}
                 downloads={backgroundTasksProps}
+                tagStats={homeTagStats ? {
+                  ...homeTagStats,
+                  onSelectTag: openLibraryTagFromHome,
+                  onSearchTags: () => setIsTagExplorerOpen(true),
+                  onManageTags: tagManager.open,
+                } : null}
               />
           </section>
         ) : null}

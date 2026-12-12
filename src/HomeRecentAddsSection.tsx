@@ -48,7 +48,12 @@ export function HomeRecentAddsSection({
           <ArrowUpRight size={14} aria-hidden="true" />
         </button>
       </header>
-      <div className="home-strip-track" role="list" aria-label="最近入库影片">
+      <div
+        className={`home-strip-track${cards.length < 4 ? " is-few" : ""}`}
+        data-count={cards.length < 4 ? cards.length : undefined}
+        role="list"
+        aria-label="最近入库影片"
+      >
         {cards.map((card, index) => (
           <div className="home-strip-slot" key={card.video.id} role="listitem">
             <HomeStripCard

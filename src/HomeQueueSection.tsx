@@ -149,7 +149,12 @@ export function HomeQueueSection({
       </header>
 
       {currentTab.cards.length ? (
-        <div className="home-strip-track" role="tabpanel" aria-label={currentTab.label}>
+        <div
+          className={`home-strip-track${currentTab.cards.length < 4 ? " is-few" : ""}`}
+          data-count={currentTab.cards.length < 4 ? currentTab.cards.length : undefined}
+          role="tabpanel"
+          aria-label={currentTab.label}
+        >
           {currentTab.cards.map((card, index) => (
             <div className="home-strip-slot" key={card.video.id}>
               <HomeStripCard
