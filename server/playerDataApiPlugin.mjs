@@ -1121,6 +1121,56 @@ export function playerDataApiPlugin({ projectRoot, env, bindHost = "", resolveHt
         return;
       }
 
+      // 剧照时间轴是 `/api/media/` 下的静态子路径，必须先于下面的 `media` 通配路由处理：
+      // 否则 `GET /api/media/fanart-timeline/job?jobId=…` 会被当成 rootId="fanart-timeline" 的文件请求，
+      // 每次轮询都返回 400 "Unknown media root."（query/start 是 POST 才没被吞）。
+      if (url.pathname === "/api/media/fanart-timeline/query" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const result = await fanartTimelineService.query({
+          rootId: payload?.rootId,
+          relativePath: payload?.relativePath,
+        });
+        sendJson(response, 200, result);
+        return;
+      }
+
+      if (url.pathname === "/api/media/fanart-timeline/start" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        try {
+          const result = await fanartTimelineService.start({
+            rootId: payload?.rootId,
+            relativePath: payload?.relativePath,
+            force: Boolean(payload?.force),
+          });
+          sendJson(response, result.status === "running" ? 202 : 200, result);
+        } catch (error) {
+          const status = error?.code === "FANART_TIMELINE_UNAVAILABLE" ? 409 : 400;
+          sendJson(response, status, {
+            error: error instanceof Error ? error.message : "启动剧照时间轴定位失败。",
+            code: error?.code ?? "FANART_TIMELINE_START_FAILED",
+          });
+        }
+        return;
+      }
+
+      if (url.pathname === "/api/media/fanart-timeline/job") {
+        const jobId = String(url.searchParams.get("jobId") ?? "").trim();
+        if (!jobId) {
+          sendJson(response, 400, { error: "缺少任务标识 jobId。" });
+          return;
+        }
+        if (request.method === "GET") {
+          const job = fanartTimelineService.getJob(jobId);
+          sendJson(response, job ? 200 : 404, job ? { job } : { error: "定位任务不存在或已过期。" });
+          return;
+        }
+        if (request.method === "DELETE") {
+          const job = fanartTimelineService.cancelJob(jobId);
+          sendJson(response, job ? 200 : 404, job ? { job } : { error: "定位任务不存在或已过期。" });
+          return;
+        }
+      }
+
       const mediaMatch = match("media");
       if (mediaMatch && request.method === "GET") {
         const rootId = decodeURIComponent(mediaMatch[1]);
@@ -1417,53 +1467,6 @@ export function playerDataApiPlugin({ projectRoot, env, bindHost = "", resolveHt
         invalidateMediaRootsScanSnapshot();
         sendJson(response, 200, result);
         return;
-      }
-
-      if (url.pathname === "/api/media/fanart-timeline/query" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        const result = await fanartTimelineService.query({
-          rootId: payload?.rootId,
-          relativePath: payload?.relativePath,
-        });
-        sendJson(response, 200, result);
-        return;
-      }
-
-      if (url.pathname === "/api/media/fanart-timeline/start" && request.method === "POST") {
-        const payload = await parseJsonBody(request);
-        try {
-          const result = await fanartTimelineService.start({
-            rootId: payload?.rootId,
-            relativePath: payload?.relativePath,
-            force: Boolean(payload?.force),
-          });
-          sendJson(response, result.status === "running" ? 202 : 200, result);
-        } catch (error) {
-          const status = error?.code === "FANART_TIMELINE_UNAVAILABLE" ? 409 : 400;
-          sendJson(response, status, {
-            error: error instanceof Error ? error.message : "启动剧照时间轴定位失败。",
-            code: error?.code ?? "FANART_TIMELINE_START_FAILED",
-          });
-        }
-        return;
-      }
-
-      if (url.pathname === "/api/media/fanart-timeline/job") {
-        const jobId = String(url.searchParams.get("jobId") ?? "").trim();
-        if (!jobId) {
-          sendJson(response, 400, { error: "缺少任务标识 jobId。" });
-          return;
-        }
-        if (request.method === "GET") {
-          const job = fanartTimelineService.getJob(jobId);
-          sendJson(response, job ? 200 : 404, job ? { job } : { error: "定位任务不存在或已过期。" });
-          return;
-        }
-        if (request.method === "DELETE") {
-          const job = fanartTimelineService.cancelJob(jobId);
-          sendJson(response, job ? 200 : 404, job ? { job } : { error: "定位任务不存在或已过期。" });
-          return;
-        }
       }
 
       if (url.pathname === "/api/photo-albums/photo" && request.method === "DELETE") {

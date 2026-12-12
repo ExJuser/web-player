@@ -635,3 +635,19 @@ test("actor cover PUT then GET round trips bytes", async () => {
   assert.equal(get.body, "coverdata");
 });
 
+
+// 回归：`/api/media/fanart-timeline/job` 是 `/api/media/` 下的静态子路径，必须先于 `media` 通配路由处理。
+// 之前它被 `/api/media/:rootId/:path` 当成 rootId="fanart-timeline" 的文件请求，前端每次轮询都收到
+// 400 "Unknown media root."，界面上整块剧照时间轴直接报错（query/start 是 POST，才没被吞）。
+test("fanart timeline job polling is not swallowed by the media wildcard route", async () => {
+  const missing = await requestJson(fixture.middleware, {
+    url: "/api/media/fanart-timeline/job?jobId=not-a-real-job",
+  });
+  assert.equal(missing.status, 404, `期望走 job 路由返回 404，实际 ${missing.status} ${JSON.stringify(missing.payload)}`);
+  assert.match(missing.payload?.error ?? "", /定位任务不存在/u);
+
+  const noJobId = await requestJson(fixture.middleware, { url: "/api/media/fanart-timeline/job" });
+  assert.equal(noJobId.status, 400);
+  assert.match(noJobId.payload?.error ?? "", /缺少任务标识/u);
+  assert.doesNotMatch(noJobId.payload?.error ?? "", /Unknown media root/u);
+});
