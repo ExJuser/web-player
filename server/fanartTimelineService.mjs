@@ -7,7 +7,7 @@ import { collectExtraFanartNames, isExtraFanartDirectoryName } from "../src/vide
 import { resolveMediaPathInsideRealRoot, videoExtensions } from "./mediaRoots.mjs";
 import { runProcess, terminateChildProcess, trackChildProcess } from "./processRunner.mjs";
 
-export const FANART_TIMELINE_ALGORITHM_VERSION = 3;
+export const FANART_TIMELINE_ALGORITHM_VERSION = 4;
 
 const FEATURE_WIDTH = 32;
 const FEATURE_HEIGHT = 18;
@@ -16,12 +16,12 @@ const FEATURE_FRAME_BYTES = FEATURE_PIXELS * 3;
 const VERIFY_WIDTH = 160;
 const VERIFY_HEIGHT = 90;
 const VERIFY_FRAME_BYTES = VERIFY_WIDTH * VERIFY_HEIGHT;
-const REFINE_WINDOW_SECONDS = 9;
-const REFINE_FPS = 5;
+const REFINE_WINDOW_SECONDS = 3;
+const REFINE_FPS = 10;
 
 const COARSE_CANDIDATE_FLOOR = 0.42;
 const COARSE_REFINE_FLOOR = 0.46;
-const PEAK_MERGE_WINDOW_SECONDS = 10;
+const PEAK_MERGE_WINDOW_SECONDS = REFINE_WINDOW_SECONDS / 2;
 const MAX_COARSE_PEAKS = 5;
 const REFINE_CANDIDATE_LIMIT = 4;
 
@@ -609,7 +609,7 @@ export function createFanartTimelineService({
     };
   }
 
-  function scanVideoKeyframesPass({ videoPath, fanartRefs, useHwaccel, signal, onProgress }) {
+  function scanVideoFramesPass({ videoPath, fanartRefs, useHwaccel, signal, onProgress }) {
     return new Promise((resolve, reject) => {
       if (signal.aborted) {
         reject(createJobCancelledError());
@@ -620,8 +620,6 @@ export function createFanartTimelineService({
       const args = [
         "-hide_banner",
         ...(useHwaccel ? ["-hwaccel", "d3d11va"] : []),
-        "-skip_frame",
-        "nokey",
         "-i",
         videoPath,
         "-an",
@@ -630,7 +628,7 @@ export function createFanartTimelineService({
         "-fps_mode",
         "vfr",
         "-vf",
-        `scale=${FEATURE_WIDTH}:${FEATURE_HEIGHT}:flags=fast_bilinear,showinfo`,
+        `fps=2,scale=${FEATURE_WIDTH}:${FEATURE_HEIGHT}:flags=area,showinfo`,
         "-f",
         "rawvideo",
         "-pix_fmt",
@@ -735,10 +733,10 @@ export function createFanartTimelineService({
     });
   }
 
-  async function scanVideoKeyframes(options) {
+  async function scanVideoFrames(options) {
     if (process.platform === "win32") {
       try {
-        return await scanVideoKeyframesPass({ ...options, useHwaccel: true });
+        return await scanVideoFramesPass({ ...options, useHwaccel: true });
       } catch (error) {
         if (isCancelledError(error) || (error?.decodedFrames ?? 0) > 0) {
           throw error;
@@ -746,7 +744,7 @@ export function createFanartTimelineService({
         // d3d11va 不可用或驱动不兼容时自动回退 CPU 解码。
       }
     }
-    return scanVideoKeyframesPass({ ...options, useHwaccel: false });
+    return scanVideoFramesPass({ ...options, useHwaccel: false });
   }
 
   async function refineAndVerifyCandidateWindow(videoPath, approxTime, variants, signal) {
@@ -776,7 +774,7 @@ export function createFanartTimelineService({
     );
 
     const frameCount = Math.floor(rawBuffer.length / VERIFY_FRAME_BYTES);
-    let best = { time: approxTime, grayZncc: -1, edgeZncc: -1, composite: -1 };
+    let best = { time: approxTime, grayZncc: -1, edgeZncc: -1, composite: -Infinity };
     const stepSeconds = 1 / REFINE_FPS;
     for (let index = 0; index < frameCount; index += 1) {
       const slice = rawBuffer.subarray(index * VERIFY_FRAME_BYTES, (index + 1) * VERIFY_FRAME_BYTES);
@@ -788,11 +786,14 @@ export function createFanartTimelineService({
           grayZncc >= EDGE_PREFILTER_GRAY_FLOOR
             ? computeGrayscaleZncc(computeSobelMagnitude(subGray, variant.vw, variant.vh), variant.verifyEdge)
             : 0;
-        // 综合排序兼顾灰度与边缘结构，防止暗度巧合高灰度分盖过同窗口内的真实结构匹配。
-        const composite = grayZncc + 0.5 * Math.max(0, edgeZncc);
+        // 先比较置信等级，避免边缘不合格的高灰度帧挤掉有效匹配。
+        const time = windowStart + index * stepSeconds;
+        const { confidence } = classifyFanartMatch({ hiResZncc: grayZncc, edgeZncc, timestampSeconds: time });
+        const tier = confidence === "exact" ? 2 : confidence === "approximate" ? 1 : 0;
+        const composite = tier * 3 + grayZncc + 0.5 * Math.max(0, edgeZncc);
         if (composite > best.composite) {
           best = {
-            time: windowStart + index * stepSeconds,
+            time,
             grayZncc,
             edgeZncc,
             composite,
@@ -823,12 +824,12 @@ export function createFanartTimelineService({
 
       const durationTotal = Math.max(1, Math.round(videoDurationSeconds));
       job.phase = "scanning";
-      job.phaseLabel = "扫描正片关键帧";
+      job.phaseLabel = "扫描正片画面";
       job.done = 0;
       job.total = videoDurationSeconds > 0 ? durationTotal : 0;
       job.updatedAt = now();
 
-      const coarseResult = await scanVideoKeyframes({
+      const coarseResult = await scanVideoFrames({
         videoPath: realVideoPath,
         fanartRefs,
         signal,
@@ -873,9 +874,8 @@ export function createFanartTimelineService({
           const refined = await refineAndVerifyCandidateWindow(realVideoPath, candidate.time, ref.variants, signal);
           if (refined.composite > bestRefined.composite) {
             bestRefined = refined;
-            bestCoarseScore = Math.max(bestCoarseScore, candidate.score);
+            bestCoarseScore = candidate.score;
           }
-          if (bestRefined.grayZncc >= 0.84 && bestRefined.edgeZncc >= 0.36) break;
         }
         const classification = classifyFanartMatch({
           refinedScore: bestCoarseScore,

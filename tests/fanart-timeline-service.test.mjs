@@ -170,13 +170,15 @@ test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失�
   };
 
   const spawnImpl = (command, args) => {
-    if (command === "ffmpeg" && args.includes("nokey")) {
+    if (command === "ffmpeg" && args.some((arg) => arg.includes("showinfo"))) {
+      assert.ok(!args.includes("nokey"));
+      assert.match(args[args.indexOf("-vf") + 1], /^fps=2,/u);
       return createFakeChild({
-        stdoutBuffer: Buffer.concat([frameOtherRgb, frame1Rgb, frameOtherRgb]),
+        stdoutBuffer: Buffer.concat([frameOtherRgb, frame1Rgb, frame1Rgb]),
         stderrLines: [
           "[Parsed_showinfo_2 @ 0] n:0 pts:0 pts_time:1.000",
           "[Parsed_showinfo_2 @ 0] n:1 pts:100 pts_time:45.000",
-          "[Parsed_showinfo_2 @ 0] n:2 pts:200 pts_time:90.000",
+          "[Parsed_showinfo_2 @ 0] n:2 pts:200 pts_time:50.000",
         ],
       });
     }
@@ -201,7 +203,13 @@ test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失�
           : makeSyntheticRgbFrame(2, 1, 0, targetWidth, targetHeight),
       });
     }
-    if (vfArg.includes("fps=5,scale=160:90")) {
+    if (vfArg.includes("fps=10,scale=160:90")) {
+      // 前一个镜头已达旧版提前退出条件，但 5 秒后才是真正的原图。
+      if (args[args.indexOf("-ss") + 1] === "43.500") {
+        const similar = Buffer.from(frame1Gray);
+        frameOtherGray.copy(similar, 0, 0, 1200);
+        return createFakeChild({ stdoutBuffer: similar });
+      }
       return createFakeChild({ stdoutBuffer: Buffer.concat([frameOtherGray, frame1Gray, frameOtherGray]) });
     }
     return createFakeChild({ stdoutBuffer: frame1Gray });
@@ -239,7 +247,7 @@ test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失�
     assert.equal(snapshot.result.summary.matchedCount, 1);
     assert.equal(snapshot.result.items[0].name, "1.jpg");
     assert.equal(snapshot.result.items[0].confidence, "exact");
-    assert.equal(snapshot.result.items[0].timestampSeconds, 40.7);
+    assert.equal(snapshot.result.items[0].timestampSeconds, 48.6);
     assert.equal(snapshot.result.items[1].status, "unmatched");
 
     // 再次 query 命中 SQLite 缓存。
@@ -291,7 +299,7 @@ test("fanartTimelineService 支持取消运行中的定位任务且状态置为 
           : "840,472"
       ),
       spawnImpl: (_cmd, args) => (
-        args.includes("nokey")
+        args.some((arg) => arg.includes("showinfo"))
           ? createFakeChild({ holdOpen: true })
           : createFakeChild({ stdoutBuffer: makeSyntheticRgbFrame(1) })
       ),
