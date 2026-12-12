@@ -1,4 +1,4 @@
-import { ChartColumn, Check, ChevronDown, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, PlayCircle, Search, UserRound, Users } from "lucide-react";
+import { ChartColumn, Check, ChevronDown, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, MessageSquareText, PlayCircle, Search, UserRound, Users } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
@@ -107,6 +107,8 @@ type PlayerTopBarProps = {
   onCopyCurrentVideoActorNames: () => void;
   /** 打开演员表弹窗（逐位复制 / 整份复制）；多演员顶栏入口与命令总线共用。 */
   onOpenCurrentVideoActorList: () => void;
+  /** 打开当前影片的详情抽屉（含简介、剧照定位与 JavDB 社区短评）。 */
+  onOpenCurrentVideoDetail?: () => void;
   /** 视图切换与预加载（7 个回调打包，原先平铺在 props 里）。 */
   navigation: PlayerTopBarNavigationProps;
   onToggleTheme: () => void;
@@ -132,6 +134,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onCopyCurrentVideoAvid,
     onCopyCurrentVideoActorNames,
     onOpenCurrentVideoActorList,
+    onOpenCurrentVideoDetail,
     navigation,
     onToggleTheme,
   },
@@ -260,10 +263,10 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
       className="player-top-search-trigger"
       type="button"
       onClick={onOpenPlayerSearch}
+      aria-label="搜索影片"
       title="搜索影片：在浮层里找片，不打断当前播放"
     >
       <Search size={15} aria-hidden="true" />
-      <span>搜索</span>
     </button>
   ) : null;
   // 多演员时顶栏只留"首位 + 剩余人数"：名单可能接近 100 位，不能让入口被撑开或把
@@ -507,38 +510,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
         ) : shouldShowMetadata ? (
           <>
             <button
-              ref={metadataCardRef}
-              className={`video-metadata-card${isMetadataPinnedOpen ? " is-expanded" : ""}`}
-              type="button"
-              aria-expanded={isMetadataPinnedOpen}
-              aria-label={isMetadataPinnedOpen ? "收起影片信息详情" : "展开影片信息详情"}
-              onClick={() => {
-                const selection = window.getSelection();
-                if (selection && !selection.isCollapsed && metadataCardRef.current?.contains(selection.anchorNode)) return;
-                setIsMetadataPinnedOpen((isOpen) => !isOpen);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape") return;
-                setIsMetadataPinnedOpen(false);
-              }}
-            >
-              <span className="video-metadata-summary">
-                <Info size={14} />
-                <span>影片信息</span>
-              </span>
-              <span className="video-metadata-details">
-                <span className="current-video-meta">
-                  {metadataRows.map(([label, value]) => (
-                    <span key={label} className={label === "文件名" ? "current-video-file-chip" : undefined}>
-                      <span className="current-video-meta-label">{label}</span>
-                      <strong className="current-video-meta-value">{value}</strong>
-                    </span>
-                  ))}
-                </span>
-                {playabilityMessage ? <span className="compatible-media-status">{playabilityMessage}</span> : null}
-              </span>
-            </button>
-            <button
               className="player-top-current-title"
               type="button"
               onClick={handleTitleClick}
@@ -547,49 +518,93 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
             >
               {summaryFallbackText}
             </button>
-            {actorCopyEntry.count ? (
-              currentVideoSingleActorId ? (
-                // 单演员：姓名本身是档案入口，旁边的小图标保留原来的复制动作。
-                // 之前点一下直接复制，用户看完片想"再找 TA 的片"却无处可点。
-                <span className="player-top-current-actor">
+            <div className="player-top-tools">
+              {actorCopyEntry.count ? (
+                currentVideoSingleActorId ? (
+                  <span className="player-top-current-actor">
+                    <button
+                      className="player-top-current-actor-name-button"
+                      type="button"
+                      title={`打开 ${actorCopyEntry.primaryName} 的演员档案`}
+                      aria-label={`打开 ${actorCopyEntry.primaryName} 的演员档案`}
+                      onClick={() => onOpenActorArchive(currentVideoSingleActorId)}
+                    >
+                      <span className="player-top-current-actor-name">{actorCopyEntry.primaryName}</span>
+                      <UserRound size={12} aria-hidden="true" />
+                    </button>
+                    <button
+                      className="player-top-current-actor-copy"
+                      type="button"
+                      title="复制演员名"
+                      aria-label="复制演员名"
+                      onClick={onCopyCurrentVideoActorNames}
+                    >
+                      <Copy size={11} aria-hidden="true" />
+                    </button>
+                  </span>
+                ) : (
                   <button
-                    className="player-top-current-actor-name-button"
+                    className={`player-top-current-actor${actorCopyEntry.isMulti ? " is-multi" : ""}`}
                     type="button"
-                    title={`打开 ${actorCopyEntry.primaryName} 的演员档案`}
-                    aria-label={`打开 ${actorCopyEntry.primaryName} 的演员档案`}
-                    onClick={() => onOpenActorArchive(currentVideoSingleActorId)}
+                    aria-haspopup={actorCopyEntry.isMulti ? "dialog" : undefined}
+                    onClick={actorCopyEntry.isMulti ? onOpenCurrentVideoActorList : onCopyCurrentVideoActorNames}
+                    title={actorCopyEntry.title}
+                    aria-label={actorCopyEntry.ariaLabel}
                   >
                     <span className="player-top-current-actor-name">{actorCopyEntry.primaryName}</span>
-                    <UserRound size={13} aria-hidden="true" />
+                    {actorCopyEntry.extraCount ? (
+                      <span className="player-top-current-actor-more">+{actorCopyEntry.extraCount}</span>
+                    ) : null}
+                    {actorCopyEntry.isMulti ? <Users size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
                   </button>
-                  <button
-                    className="player-top-current-actor-copy"
-                    type="button"
-                    title="复制演员名"
-                    aria-label="复制演员名"
-                    onClick={onCopyCurrentVideoActorNames}
-                  >
-                    <Copy size={12} aria-hidden="true" />
-                  </button>
-                </span>
-              ) : (
+                )
+              ) : null}
+              {onOpenCurrentVideoDetail ? (
                 <button
-                  className={`player-top-current-actor${actorCopyEntry.isMulti ? " is-multi" : ""}`}
+                  className="player-top-detail-trigger"
                   type="button"
-                  aria-haspopup={actorCopyEntry.isMulti ? "dialog" : undefined}
-                  onClick={actorCopyEntry.isMulti ? onOpenCurrentVideoActorList : onCopyCurrentVideoActorNames}
-                  title={actorCopyEntry.title}
-                  aria-label={actorCopyEntry.ariaLabel}
+                  onClick={onOpenCurrentVideoDetail}
+                  title="打开影片详情与社区短评"
+                  aria-label="打开影片详情与社区短评"
                 >
-                  <span className="player-top-current-actor-name">{actorCopyEntry.primaryName}</span>
-                  {actorCopyEntry.extraCount ? (
-                    <span className="player-top-current-actor-more">+{actorCopyEntry.extraCount}</span>
-                  ) : null}
-                  {actorCopyEntry.isMulti ? <Users size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                  <MessageSquareText size={14} aria-hidden="true" />
+                  <span>详情 · 短评</span>
                 </button>
-              )
-            ) : null}
-            {playerTopSearchTrigger}
+              ) : null}
+              <button
+                ref={metadataCardRef}
+                className={`video-metadata-card${isMetadataPinnedOpen ? " is-expanded" : ""}`}
+                type="button"
+                aria-expanded={isMetadataPinnedOpen}
+                aria-label={isMetadataPinnedOpen ? "收起影片信息详情" : "展开影片信息详情"}
+                title="文件信息与兼容性"
+                onClick={() => {
+                  const selection = window.getSelection();
+                  if (selection && !selection.isCollapsed && metadataCardRef.current?.contains(selection.anchorNode)) return;
+                  setIsMetadataPinnedOpen((isOpen) => !isOpen);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") return;
+                  setIsMetadataPinnedOpen(false);
+                }}
+              >
+                <span className="video-metadata-summary">
+                  <Info size={15} aria-hidden="true" />
+                </span>
+                <span className="video-metadata-details">
+                  <span className="current-video-meta">
+                    {metadataRows.map(([label, value]) => (
+                      <span key={label} className={label === "文件名" ? "current-video-file-chip" : undefined}>
+                        <span className="current-video-meta-label">{label}</span>
+                        <strong className="current-video-meta-value">{value}</strong>
+                      </span>
+                    ))}
+                  </span>
+                  {playabilityMessage ? <span className="compatible-media-status">{playabilityMessage}</span> : null}
+                </span>
+              </button>
+              {playerTopSearchTrigger}
+            </div>
           </>
         ) : isHomeViewVisible ? (
           renderVideoSearchView({ withHomeIntent: true })

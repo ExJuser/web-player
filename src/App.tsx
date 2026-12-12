@@ -2692,9 +2692,9 @@ export default function App() {
     () => (libraryBrowse.detailVideo ? createHomeVideoCard(libraryBrowse.detailVideo) : null),
     [createHomeVideoCard, libraryBrowse.detailVideo],
   );
-  // 离开片库时收起详情抽屉：否则从顶栏进播放器后抽屉仍盖在画面上。
+  // 离开片库/播放器时收起详情抽屉：避免切回首页或探索时抽屉仍盖在画面上。
   useEffect(() => {
-    if (activeView !== "library") libraryBrowse.closeDetail();
+    if (activeView !== "library" && activeView !== "player") libraryBrowse.closeDetail();
   }, [activeView, libraryBrowse.closeDetail]);
   // 近期新增：仅探索概览可见时计算。数量与未看数按整个时间线范围统计，卡片只取最新 6 部，
   // 避免"本期新增"再次变成"最近 12 部"的错标签，也避免首屏被长列表占满。
@@ -8599,6 +8599,7 @@ export default function App() {
           onOpenActorArchive={openCurrentVideoActorArchive}
           onCopyCurrentVideoActorNames={copyCurrentVideoActorNames}
           onOpenCurrentVideoActorList={openCurrentVideoActorList}
+          onOpenCurrentVideoDetail={currentVideo ? () => openLibraryDetail(currentVideo) : undefined}
           onToggleTheme={toggleTheme}
         />
 
@@ -9246,6 +9247,7 @@ export default function App() {
             scrollPlaylistToTop("auto");
           }}
           onDeleteVideo={requestDeleteVideo}
+          onOpenVideoDetail={openLibraryDetail}
           onRenameVideo={requestRenameVideo}
           onScrapeVideoMetadata={openMetadataScrapeDialog}
           metadataTaskBadgeByVideoId={metadataTaskBadgeByVideoId}
@@ -9315,7 +9317,7 @@ export default function App() {
       }
       canReveal={Boolean(libraryBrowse.detailVideo?.mediaRootId && mediaRootLocalPathByRootId.has(libraryBrowse.detailVideo.mediaRootId))}
       canScrape={metadataScrape.providerStatus.configured}
-      card={isLibraryViewVisible ? libraryDetailCard : null}
+      card={isLibraryViewVisible || !isNonPlayerViewVisible ? libraryDetailCard : null}
       isFavorite={Boolean(libraryBrowse.detailVideo && favoriteVideoIds.has(libraryBrowse.detailVideo.id))}
       metadataTaskBadge={libraryBrowse.detailVideo ? metadataTaskBadgeByVideoId.get(libraryBrowse.detailVideo.id) : undefined}
       onClose={libraryBrowse.closeDetail}

@@ -39,6 +39,7 @@ type PlaylistVideoListProps = {
   visibleVideoCount: number;
   createVideoTitle: (video: VideoItem) => string;
   onRevealInFolder: (video: VideoItem) => void;
+  onOpenDetail?: (video: VideoItem) => void;
   onDelete: (video: VideoItem) => void;
   onRename: (video: VideoItem) => void;
   onScrapeMetadata?: (video: VideoItem) => void;
@@ -78,6 +79,7 @@ export function PlaylistVideoList({
   visibleVideoCount,
   createVideoTitle,
   onRevealInFolder,
+  onOpenDetail,
   onDelete,
   onRename,
   onScrapeMetadata,
@@ -164,6 +166,7 @@ export function PlaylistVideoList({
             video={video}
             localPath={localPath}
             onRevealInFolder={onRevealInFolder}
+            onOpenDetail={onOpenDetail}
             onDelete={onDelete}
             onRename={onRename}
             onScrapeMetadata={onScrapeMetadata}

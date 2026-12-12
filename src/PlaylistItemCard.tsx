@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, ChevronDown, FilePenLine, FolderOpen, Heart, MoreHorizontal, Play, RotateCcw, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, FilePenLine, FolderOpen, Heart, MessageSquareText, MoreHorizontal, Play, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { memo, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type SyntheticEvent } from "react";
 
 import { RatingChip, TagChips } from "./MetadataChips";
@@ -29,6 +29,7 @@ type PlaylistItemCardProps = {
   video: VideoItem;
   localPath?: string | null;
   onRevealInFolder: (video: VideoItem) => void;
+  onOpenDetail?: (video: VideoItem) => void;
   onDelete: (video: VideoItem) => void;
   onRename: (video: VideoItem) => void;
   onScrapeMetadata?: (video: VideoItem) => void;
@@ -84,6 +85,7 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
   video,
   localPath,
   onRevealInFolder,
+  onOpenDetail,
   onDelete,
   onRename,
   onScrapeMetadata,
@@ -217,6 +219,9 @@ export const PlaylistItemCard = memo(function PlaylistItemCard({
           <summary aria-label="影片操作" title="影片操作"><MoreHorizontal size={17} /></summary>
           <div className="episode-action-menu-popover" onKeyDown={handlePopoverKeyDown}>
             <div className="episode-action-group">
+              {onOpenDetail ? (
+                <button type="button" onClick={() => onOpenDetail(video)}><MessageSquareText size={15} />详情与短评</button>
+              ) : null}
               <button type="button" onClick={() => onRename(video)}><FilePenLine size={15} />重命名影片</button>
               {onScrapeMetadata ? (
                 <button

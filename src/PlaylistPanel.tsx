@@ -107,6 +107,7 @@ type PlaylistPanelProps = {
   onClearRatingPlaylist: () => void;
   onCommitPlaylistPageInput: () => void;
   onRevealInFolder: (video: VideoItem) => void;
+  onOpenVideoDetail?: (video: VideoItem) => void;
   onDeleteVideo: (video: VideoItem) => void;
   onRenameVideo: (video: VideoItem) => void;
   onScrapeVideoMetadata?: (video: VideoItem) => void;
@@ -209,6 +210,7 @@ export function PlaylistPanel({
   onClearRatingPlaylist,
   onCommitPlaylistPageInput,
   onRevealInFolder,
+  onOpenVideoDetail,
   onDeleteVideo,
   onRenameVideo,
   onScrapeVideoMetadata,
@@ -360,6 +362,7 @@ export function PlaylistPanel({
         createVideoTitle={createVideoTitle}
         onClearSearch={onClearVideoSearch}
         onRevealInFolder={onRevealInFolder}
+        onOpenDetail={onOpenVideoDetail}
         onDelete={onDeleteVideo}
         onRename={onRenameVideo}
         onScrapeMetadata={onScrapeVideoMetadata}

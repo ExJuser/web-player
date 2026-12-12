@@ -860,136 +860,190 @@ button {
   cursor: not-allowed;
 }
 
-/* 播放器顶部信息轨：把影片身份、详情入口和工具操作组织成一条独立的媒体控制带。 */
+/* 播放器顶部信息轨：把影片身份、详情入口和工具操作组织成一条克制、舒展的媒体控制带。
+   左侧导航与右侧工具均采用幽灵态，把视觉焦点和宽度留给标题本身。 */
 .app-shell:not(.home-view) .player-top-rail {
   position: relative;
   min-height: 42px;
-  padding: 5px 6px 5px 10px;
-  gap: 12px;
-  border: 1px solid #2d3743;
+  padding: 5px 8px 5px 10px;
+  gap: 10px;
+  border: 1px solid var(--color-border-subtle);
   border-radius: 8px;
-  background: #1a2027;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 6px 18px rgba(0, 0, 0, 0.14);
+  background: var(--color-surface-1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 6px 18px rgba(0, 0, 0, 0.14);
 }
 
 .app-shell:not(.home-view) .player-top-rail::before {
   width: 3px;
-  height: 22px;
+  height: 20px;
   flex: none;
   border-radius: 2px;
   background: #23b8d8;
-  box-shadow: 0 0 12px rgba(35, 184, 216, 0.42);
+  box-shadow: 0 0 10px rgba(35, 184, 216, 0.36);
   content: "";
 }
 
 .app-shell:not(.home-view) .player-top-rail .video-summary {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
+}
+
+.app-shell:not(.home-view) .player-top-rail .player-top-tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .app-shell:not(.home-view) .player-top-rail .video-metadata-card {
-  width: 108px;
+  width: 30px;
+  min-width: 30px;
   min-height: 30px;
   max-height: 30px;
 }
 
 .app-shell:not(.home-view) .player-top-rail .video-metadata-summary {
-  justify-content: flex-start;
-  gap: 7px;
-  padding: 0 10px;
-  border-color: #384452;
-  border-radius: 5px;
-  background: #222a33;
-  color: #d7e0e8;
-  letter-spacing: 0.02em;
+  width: 30px;
+  height: 30px;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #aeb9c6;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .app-shell:not(.home-view) .player-top-rail .video-metadata-summary svg {
-  color: #63c8de;
+  color: currentColor;
+}
+
+.app-shell:not(.home-view) .player-top-rail .video-metadata-card:hover .video-metadata-summary,
+.app-shell:not(.home-view) .player-top-rail .video-metadata-card:focus-visible .video-metadata-summary,
+.app-shell:not(.home-view) .player-top-rail .video-metadata-card.is-expanded .video-metadata-summary {
+  border-color: rgba(75, 187, 212, 0.36);
+  background: rgba(75, 187, 212, 0.12);
+  color: #e9fbff;
 }
 
 .app-shell:not(.home-view) .player-top-rail .player-top-current-title {
   position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
   padding-left: 12px;
   color: #f1f5f7;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 13.5px;
+  font-weight: 600;
   letter-spacing: 0.01em;
 }
 
 .app-shell:not(.home-view) .player-top-rail .player-top-current-title::before {
   position: absolute;
-  top: 4px;
-  bottom: 4px;
+  top: 5px;
+  bottom: 5px;
   left: 0;
   width: 1px;
-  background: #3b4652;
+  background: rgba(255, 255, 255, 0.12);
   content: "";
 }
 
-.app-shell:not(.home-view) .player-top-rail .top-actions {
-  gap: 5px;
-  padding-left: 8px;
-  border-left: 1px solid #303a46;
-}
-
-.app-shell:not(.home-view) .player-top-rail .top-actions {
-  border-left: 0;
-}
-
-.app-shell:not(.home-view) .player-top-rail .top-management-tools,
-.app-shell:not(.home-view) .player-top-rail .top-utility-tools {
-  padding-left: 5px;
-}
-
-.app-shell:not(.home-view) .player-top-rail .top-home-button,
-.app-shell:not(.home-view) .player-top-rail .theme-toggle {
-  border-color: #384452;
-  background: #222a33;
-  color: #cbd5de;
-}
-
-.app-shell:not(.home-view) .player-top-rail .top-home-button:hover,
-.app-shell:not(.home-view) .player-top-rail .top-home-button:focus-visible,
-.app-shell:not(.home-view) .player-top-rail .theme-toggle:hover,
-.app-shell:not(.home-view) .player-top-rail .theme-toggle:focus-visible {
-  border-color: #4bbbd4;
-  background: #263743;
-  color: #e9fbff;
-}
-
-/*
- * 播放器里的「找别的片」入口：顶栏一枚图标 + 文字的小按钮。
- * 它对应「现在就想换片」的心智——和首页搜索框同一个屏幕位置、同一个浮层，
- * 不必先回首页把正在播的画面让出去。
- */
-.app-shell:not(.home-view) .player-top-rail .player-top-search-trigger {
+.app-shell:not(.home-view) .player-top-rail .player-top-detail-trigger {
   display: inline-flex;
   height: 30px;
   flex: none;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px 0 8px;
-  border: 1px solid #384452;
-  border-radius: 5px;
-  background: #222a33;
-  color: #cbd5de;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid rgba(75, 187, 212, 0.32);
+  border-radius: 6px;
+  background: rgba(35, 184, 216, 0.1);
+  color: #79dfff;
   font-size: 12px;
-  letter-spacing: 0.02em;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.app-shell:not(.home-view) .player-top-rail .player-top-detail-trigger:hover,
+.app-shell:not(.home-view) .player-top-rail .player-top-detail-trigger:focus-visible {
+  border-color: rgba(75, 187, 212, 0.62);
+  background: rgba(35, 184, 216, 0.2);
+  color: #e9fbff;
+  outline: none;
+}
+
+.app-shell:not(.home-view) .player-top-rail .top-actions {
+  gap: 4px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.app-shell:not(.home-view) .player-top-rail .top-management-tools,
+.app-shell:not(.home-view) .player-top-rail .top-utility-tools {
+  padding-left: 0;
+}
+
+.app-shell:not(.home-view) .player-top-rail .top-home-button,
+.app-shell:not(.home-view) .player-top-rail .mode-menu-trigger,
+.app-shell:not(.home-view) .player-top-rail .theme-toggle {
+  border-color: transparent;
+  background: transparent;
+  color: #b7c2cf;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.app-shell:not(.home-view) .player-top-rail .theme-toggle {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+.app-shell:not(.home-view) .player-top-rail .top-home-button:hover,
+.app-shell:not(.home-view) .player-top-rail .top-home-button:focus-visible,
+.app-shell:not(.home-view) .player-top-rail .mode-menu-trigger:hover,
+.app-shell:not(.home-view) .player-top-rail .mode-menu-trigger:focus-visible,
+.app-shell:not(.home-view) .player-top-rail .theme-toggle:hover,
+.app-shell:not(.home-view) .player-top-rail .theme-toggle:focus-visible {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f7;
+}
+
+/*
+ * 播放器里的「找别的片」入口：幽灵图标按钮，保留完整浮层找片体验。
+ */
+.app-shell:not(.home-view) .player-top-rail .player-top-search-trigger {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #aeb9c6;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .app-shell:not(.home-view) .player-top-rail .player-top-search-trigger svg {
-  color: #63c8de;
+  color: currentColor;
 }
 
 .app-shell:not(.home-view) .player-top-rail .player-top-search-trigger:hover,
 .app-shell:not(.home-view) .player-top-rail .player-top-search-trigger:focus-visible {
-  border-color: #4bbbd4;
-  background: #263743;
+  border-color: rgba(75, 187, 212, 0.36);
+  background: rgba(75, 187, 212, 0.12);
   color: #e9fbff;
   outline: none;
-  box-shadow: 0 0 0 2px rgba(75, 187, 212, 0.2);
 }
 
 /* 浮层把整条信息轨换成搜索框：溢出必须可见，否则下拉结果会被 42px 高的轨裁掉。 */
@@ -15833,14 +15887,61 @@ button {
 }
 
 .app-shell.theme-light:not(.home-view) .player-top-rail .top-home-button,
+.app-shell.theme-light:not(.home-view) .player-top-rail .mode-menu-trigger,
 .app-shell.theme-light:not(.home-view) .player-top-rail .theme-toggle,
 .app-shell.theme-light:not(.home-view) .player-top-rail .player-top-search-trigger,
 :root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .top-home-button,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .mode-menu-trigger,
 :root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .theme-toggle,
 :root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .player-top-search-trigger {
-  border-color: #c7d3dd;
-  background: #ffffff;
-  color: #3a4a58;
+  border-color: transparent;
+  background: transparent;
+  color: #4f5d6e;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .top-home-button:hover,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .top-home-button:hover,
+.app-shell.theme-light:not(.home-view) .player-top-rail .mode-menu-trigger:hover,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .mode-menu-trigger:hover,
+.app-shell.theme-light:not(.home-view) .player-top-rail .theme-toggle:hover,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .theme-toggle:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: #172033;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .player-top-search-trigger:hover,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .player-top-search-trigger:hover,
+.app-shell.theme-light:not(.home-view) .player-top-rail .video-metadata-card:hover .video-metadata-summary,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .video-metadata-card:hover .video-metadata-summary {
+  border-color: rgba(22, 138, 165, 0.3);
+  background: rgba(22, 138, 165, 0.1);
+  color: #0e6f87;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .player-top-detail-trigger,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .player-top-detail-trigger {
+  border-color: rgba(22, 138, 165, 0.28);
+  background: rgba(22, 138, 165, 0.08);
+  color: #0e6f87;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .player-top-detail-trigger:hover,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .player-top-detail-trigger:hover {
+  border-color: rgba(22, 138, 165, 0.5);
+  background: rgba(22, 138, 165, 0.16);
+  color: #0a586b;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .video-metadata-summary,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .video-metadata-summary {
+  border-color: transparent;
+  background: transparent;
+  color: #4f5d6e;
+}
+
+.app-shell.theme-light:not(.home-view) .player-top-rail .top-actions,
+:root[data-theme="light"] .app-shell:not(.home-view) .player-top-rail .top-actions {
+  border-left-color: rgba(15, 23, 42, 0.12);
 }
 
 .app-shell.theme-light.home-view .top-bar,
