@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { normalizeActorKey } from "./actorNfoCore.mjs";
 import { getLibraryScrapeState, getLibraryWatchState, normalizeSeriesKey } from "./libraryBrowse";
 import { LibraryFanartGallery } from "./LibraryFanartGallery";
+import { LibraryReviewsSection } from "./LibraryReviewsSection";
 import { baseNameWithoutExtension } from "./mediaPathUtils";
 import { TagChips } from "./MetadataChips";
 import type { MetadataTaskBadge } from "./metadataScrapeClient";
@@ -255,6 +256,8 @@ function LibraryDetailContent({
             <p className="library-detail-plot">{nfoPlot}</p>
           </section>
         ) : null}
+
+        <LibraryReviewsSection avid={avid} />
 
         {card.ratingComment?.trim() ? (
           <section className="library-detail-section" aria-labelledby="library-detail-comment-title">

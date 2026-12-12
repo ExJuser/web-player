@@ -13,6 +13,13 @@ import { createLiveHlsService } from "./liveHlsService.mjs";
 import { createFanartTimelineService } from "./fanartTimelineService.mjs";
 import { computeXunleiCid, downloadOnlineSubtitleContent, searchOnlineSubtitles } from "./onlineSubtitleService.mjs";
 import {
+  JAVDB_REVIEWS_CACHE_TTL_MS,
+  buildJavdbSearchUrl,
+  fetchJavdbReviews,
+  normalizeJavdbAvidKey,
+  normalizeJavdbCookie,
+} from "./javdbReviewsService.mjs";
+import {
   ensureFileExists,
   deleteConfiguredPhotoAlbum,
   findMatchingSubtitles,
@@ -1504,6 +1511,94 @@ export function playerDataApiPlugin({ projectRoot, env, bindHost = "", resolveHt
           payload?.relativePath,
         );
         sendJson(response, 200, { subtitle });
+        return;
+      }
+
+      if (url.pathname === "/api/javdb/reviews" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const avid = String(payload?.avid ?? "").trim();
+        const avidKey = normalizeJavdbAvidKey(avid);
+        const cookie = normalizeJavdbCookie(env?.JAVDB_COOKIE);
+        const configured = Boolean(cookie);
+        const cacheOnly = Boolean(payload?.cacheOnly);
+        const force = Boolean(payload?.force);
+        const convertToSimplified = payload?.convertToSimplified !== false;
+        const fallbackUrl = buildJavdbSearchUrl(avid);
+
+        if (!avidKey) {
+          sendJson(response, 200, {
+            status: "error",
+            code: "invalid_avid",
+            message: "未识别到当前影片的番号。",
+            avid,
+            detailUrl: fallbackUrl,
+            rating: null,
+            votes: null,
+            reviews: [],
+            hasMore: false,
+            configured,
+            cached: false,
+            stale: false,
+            fetchedAt: null,
+          });
+          return;
+        }
+
+        const cached = store.loadJavdbReviewsCache(avidKey);
+        const isFresh = Boolean(cached && Date.now() - cached.updatedAt <= JAVDB_REVIEWS_CACHE_TTL_MS);
+
+        if (cacheOnly) {
+          if (cached) {
+            sendJson(response, 200, {
+              ...cached,
+              configured,
+              cached: true,
+              stale: !isFresh,
+            });
+            return;
+          }
+          sendJson(response, 200, {
+            status: "idle",
+            code: null,
+            message: "",
+            avid,
+            detailUrl: fallbackUrl,
+            rating: null,
+            votes: null,
+            reviews: [],
+            hasMore: false,
+            configured,
+            cached: false,
+            stale: false,
+            fetchedAt: null,
+          });
+          return;
+        }
+
+        if (!force && cached && isFresh) {
+          sendJson(response, 200, {
+            ...cached,
+            configured,
+            cached: true,
+            stale: false,
+          });
+          return;
+        }
+
+        const fetched = await fetchJavdbReviews({
+          avid,
+          cookie,
+          convertToSimplified,
+        });
+        if (fetched.status === "ok" || fetched.status === "not_found") {
+          store.saveJavdbReviewsCache(avidKey, fetched, fetched.fetchedAt);
+        }
+        sendJson(response, 200, {
+          ...fetched,
+          configured,
+          cached: false,
+          stale: false,
+        });
         return;
       }
 

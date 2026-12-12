@@ -658,6 +658,12 @@ export class LocalDataSqliteStore {
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (root_id, relative_path)
       );
+
+      CREATE TABLE IF NOT EXISTS javdb_reviews_cache (
+        avid_key TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
     `);
     this.migrateLegacyPhotoAlbumScanCache();
     this.dropObsoleteFeatureTables();
@@ -738,6 +744,12 @@ export class LocalDataSqliteStore {
         result_json TEXT NOT NULL,
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (root_id, relative_path)
+      );
+
+      CREATE TABLE IF NOT EXISTS javdb_reviews_cache (
+        avid_key TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
       );
     `);
     this.fanartTimelineCacheReady = true;
@@ -2201,5 +2213,35 @@ export class LocalDataSqliteStore {
 
   hasColumn(table, column) {
     return allRows(this.db.prepare(`PRAGMA table_info("${table}")`)).some((row) => row.name === column);
+  }
+
+  loadJavdbReviewsCache(avidKey) {
+    if (!avidKey || !this.hasTable("javdb_reviews_cache")) return null;
+    const row = this.db
+      .prepare("SELECT payload_json, updated_at FROM javdb_reviews_cache WHERE avid_key = ?")
+      .get(avidKey);
+    if (!row) return null;
+    try {
+      const payload = JSON.parse(row.payload_json);
+      return {
+        ...payload,
+        updatedAt: Number(row.updated_at) || 0,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  saveJavdbReviewsCache(avidKey, payload, updatedAt = Date.now()) {
+    if (!avidKey || !this.hasTable("javdb_reviews_cache")) return;
+    this.db
+      .prepare(
+        `INSERT INTO javdb_reviews_cache (avid_key, payload_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(avid_key) DO UPDATE SET
+           payload_json = excluded.payload_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(avidKey, JSON.stringify(payload), Number(updatedAt) || Date.now());
   }
 }
