@@ -1,4 +1,4 @@
-import { ChartColumn, Check, ChevronDown, Copy, FolderOpen, Home, Images, Info, LayoutGrid, Library, MessageSquareText, PlayCircle, Search, UserRound, Users } from "lucide-react";
+import { ChartColumn, Check, ChevronDown, Copy, FolderOpen, Home, Images, LayoutGrid, Library, MessageSquareText, PlayCircle, Search, UserRound, Users } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
@@ -185,13 +185,11 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     onPreloadPhotoAlbums,
   } = navigation;
   // 同上：顶栏信息的五项解构回原名。
-  const { metadataRows, summaryFallbackText, playabilityMessage } = info;
+  const { summaryFallbackText } = info;
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuButtonRef = useRef<HTMLButtonElement>(null);
   const modeMenuPanelRef = useRef<HTMLDivElement>(null);
-  const [isMetadataPinnedOpen, setIsMetadataPinnedOpen] = useState(false);
-  const metadataCardRef = useRef<HTMLButtonElement>(null);
   const shouldShowMetadata = Boolean(currentVideoId) && !isPrivacyMode && !isNonPlayerViewVisible;
   const isPlayerTopRail = !isNonPlayerViewVisible;
   const isFullPageWorkspace = activeWorkspace !== "home" && activeWorkspace !== "player";
@@ -430,18 +428,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     </div>
   );
 
-  useEffect(() => {
-    if (!isMetadataPinnedOpen) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (metadataCardRef.current?.contains(event.target as Node)) return;
-      setIsMetadataPinnedOpen(false);
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [isMetadataPinnedOpen]);
-
   // ---- 顶栏标题：可拖选，单击复制番号 ----
   // 标题是按钮，但文字必须能拖选——想复制番号后面那段片名时，"点一下复制番号"不够用。
   // 坑在"拖选收尾的那一下 click"：不识别的话，松手瞬间就把刚选的文字换成番号写进剪贴板。
@@ -564,45 +550,13 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
                   className="player-top-detail-trigger"
                   type="button"
                   onClick={onOpenCurrentVideoDetail}
-                  title="打开影片详情与社区短评"
+                  title="打开影片详情与社区短评（含编码与兼容信息）"
                   aria-label="打开影片详情与社区短评"
                 >
                   <MessageSquareText size={14} aria-hidden="true" />
                   <span>详情 · 短评</span>
                 </button>
               ) : null}
-              <button
-                ref={metadataCardRef}
-                className={`video-metadata-card${isMetadataPinnedOpen ? " is-expanded" : ""}`}
-                type="button"
-                aria-expanded={isMetadataPinnedOpen}
-                aria-label={isMetadataPinnedOpen ? "收起影片信息详情" : "展开影片信息详情"}
-                title="文件信息与兼容性"
-                onClick={() => {
-                  const selection = window.getSelection();
-                  if (selection && !selection.isCollapsed && metadataCardRef.current?.contains(selection.anchorNode)) return;
-                  setIsMetadataPinnedOpen((isOpen) => !isOpen);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "Escape") return;
-                  setIsMetadataPinnedOpen(false);
-                }}
-              >
-                <span className="video-metadata-summary">
-                  <Info size={15} aria-hidden="true" />
-                </span>
-                <span className="video-metadata-details">
-                  <span className="current-video-meta">
-                    {metadataRows.map(([label, value]) => (
-                      <span key={label} className={label === "文件名" ? "current-video-file-chip" : undefined}>
-                        <span className="current-video-meta-label">{label}</span>
-                        <strong className="current-video-meta-value">{value}</strong>
-                      </span>
-                    ))}
-                  </span>
-                  {playabilityMessage ? <span className="compatible-media-status">{playabilityMessage}</span> : null}
-                </span>
-              </button>
               {playerTopSearchTrigger}
             </div>
           </>

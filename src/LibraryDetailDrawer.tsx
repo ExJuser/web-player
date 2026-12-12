@@ -10,7 +10,7 @@ import { TagChips } from "./MetadataChips";
 import type { MetadataTaskBadge } from "./metadataScrapeClient";
 import { ModalDialog } from "./ModalDialog";
 import { formatFileSize, formatModifiedTime, formatResolution, formatTime } from "./playerFormatUtils";
-import { formatNfoReleaseDate } from "./playerUiState";
+import { formatCodecSummary, formatNfoReleaseDate, formatPlayabilityStatus } from "./playerUiState";
 import type { HomeVideoCard, VideoItem } from "./playerTypes";
 import { useVideoThumbnail } from "./useVideoThumbnail";
 import { extractFilenameAvid } from "./videoAvidCore.mjs";
@@ -107,6 +107,8 @@ function LibraryDetailContent({
       ? `${nfoVotes.toLocaleString("zh-CN")} 人评分`
       : "";
   const duration = video.duration || card.progress?.duration || 0;
+  const playabilityLabel = formatPlayabilityStatus(video.playability);
+  const codecSummary = formatCodecSummary(video.playability);
   const mediaRootLabel = card.mediaRootLabel || "";
   const nfoTags = uniqueLabels([
     ...(video.nfoMetadata?.tags ?? []),
@@ -206,6 +208,8 @@ function LibraryDetailContent({
               <div><dt>时长</dt><dd>{duration ? formatTime(duration) : "未知"}</dd></div>
               <div><dt>分辨率</dt><dd>{formatResolution(video.width, video.height)}</dd></div>
               <div><dt>大小</dt><dd>{formatFileSize(video.size)}</dd></div>
+              <div><dt>播放兼容</dt><dd>{playabilityLabel}</dd></div>
+              <div><dt>编码</dt><dd>{codecSummary}</dd></div>
               {releaseDate ? <div><dt><CalendarDays size={12} aria-hidden="true" />发行日期</dt><dd>{releaseDate}</dd></div> : null}
               <div><dt>修改时间</dt><dd>{formatModifiedTime(video.lastModified)}</dd></div>
               {mediaRootLabel ? <div><dt>媒体库</dt><dd>{mediaRootLabel}</dd></div> : null}
