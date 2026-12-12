@@ -2,8 +2,7 @@ import { ChartColumn, Check, ChevronDown, Copy, FolderOpen, Home, Images, Info, 
 import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { createActorCopyEntryModel } from "./actorCopyCore.mjs";
-import { BackgroundTasksEntry, ThemeToggleButton } from "./PlayerTopBarTools";
-import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
+import { ThemeToggleButton } from "./PlayerTopBarTools";
 import type { VideoSearchHistoryEntry } from "./videoSearchHistory";
 import { VideoSearchView, type VideoSearchIntentView } from "./VideoSearchView";
 import type { VideoSearchResultViewModel, VideoSearchScope } from "./videoSearchModel";
@@ -94,7 +93,6 @@ type PlayerTopBarProps = {
   /** 搜索相关的十六项（数据 + 回调）打包：原先平铺在这里，调用点要铺四十多行。 */
   search: PlayerTopBarSearchProps;
   activeWorkspace: AppWorkspaceId;
-  backgroundTasks: BackgroundTasksCardProps;
   isHomeViewVisible: boolean;
   isNonPlayerViewVisible: boolean;
   isPrivacyMode: boolean;
@@ -123,7 +121,6 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
     canShowExplore,
     search,
     activeWorkspace,
-    backgroundTasks,
     isHomeViewVisible,
     isNonPlayerViewVisible,
     isPrivacyMode,
@@ -604,8 +601,7 @@ export const PlayerTopBar = forwardRef<HTMLElement, PlayerTopBarProps>(function 
         ) : null}
       </div>
       <div className="top-actions" aria-label="管理与外观工具">
-        <div className="top-management-tools" aria-label="媒体库与任务">
-          <BackgroundTasksEntry backgroundTasks={backgroundTasks} />
+        <div className="top-management-tools" aria-label="媒体库管理">
           {!isPrivacyMode && isHomeViewVisible ? (
             <button className="primary-button top-add-library-button" type="button" onClick={onAddMediaLibrary} disabled={isScanning}>
               <FolderOpen size={18} />{isScanning ? "扫描中" : "新增媒体库"}

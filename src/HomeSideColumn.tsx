@@ -62,7 +62,7 @@ export function HomeSideColumn({
   // 显示门槛与卡片的行数口径同源（见 backgroundTasksSummary）：投屏清单读取失败、
   // 只有画中画在跑这类"内容很少但必须看得见"的状态不能各写一份判断，否则首页会漏掉整张卡。
   if (hasBackgroundTasksCardContent(downloads)) {
-    entries.push({ key: "downloads", label: "后台任务", node: <BackgroundTasksCard {...downloads} compactTaskLimit={4} /> });
+    entries.push({ key: "downloads", label: "后台任务", node: <BackgroundTasksCard {...downloads} /> });
   }
   entries.push({ key: "libraryStats", label: "影片库统计", node: <HomeLibraryStatsCard {...libraryStats} /> });
   if (tagStats) {

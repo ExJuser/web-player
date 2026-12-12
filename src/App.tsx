@@ -66,7 +66,6 @@ import { setNormalizedMediaVolume } from "./audioNormalization";
 import { usePhotoObjectUrls } from "./usePhotoObjectUrls";
 import { useObjectUrlStore } from "./useObjectUrlStore";
 import { MetadataScrapeDialog } from "./MetadataScrapeDialog";
-import { summarizeMetadataScrapeQueue } from "./metadataScrapeQueueSummary";
 import { useMetadataScrapeController } from "./useMetadataScrapeController";
 import { LibraryBrowserSection } from "./LibraryBrowserSection";
 import { LibraryDetailDrawer } from "./LibraryDetailDrawer";
@@ -4072,11 +4071,6 @@ export default function App() {
     return badges;
   }, [metadataScrape.tasks]);
 
-  const metadataScrapeQueueSummary = useMemo(
-    () => summarizeMetadataScrapeQueue(metadataScrape.tasks),
-    [metadataScrape.tasks],
-  );
-
   /**
    * 「正在播放的影片先只更新元数据，切走后再整理」的落地机制：
    * 一旦 currentVideoId 不再是这部影片，就把已经刮好、停在 deferred 的任务放行整理。
@@ -4190,7 +4184,7 @@ export default function App() {
 
   // 缩略图需求由各组件在渲染时登记（useVideoThumbnail），App 只负责把媒体库、
   // 尺寸口径和元数据回写出口交给调度器；不再维护"哪些视频要缩略图"的清单。
-  const thumbnailQueueProgress = useThumbnailScheduler({
+  useThumbnailScheduler({
     libraryId,
     variant: isThumbnailDashboardVisible ? "standard" : "playlist",
     onMetadata: updateVideoMetadata,
@@ -8387,7 +8381,7 @@ export default function App() {
     navigateToPlayerRoute,
   ]);
 
-  // 顶栏浮层与首页侧栏共用同一份后台任务 props：两边各写一份容易出现"一边能看到投屏会话、一边看不到"。
+  // 首页侧栏集中显示需要跨视图管理的投屏与画中画会话。
   const backgroundTasksProps: BackgroundTasksCardProps = {
     castSession: backgroundCastSession,
     castTitle: backgroundCastTitle,
@@ -8395,8 +8389,6 @@ export default function App() {
     stoppingCastIds: castSessionsMonitor.stoppingIds,
     castSessionsNotice: castSessionsMonitor.notice,
     onRetryCastSessions: () => { void castSessionsMonitor.refreshNow(); },
-    mediaScan: describeMediaScanProgress(mediaScanStatus),
-    onCancelMediaScan: () => { void cancelRunningMediaScan(); },
     // 画中画与投屏是同一类"画面已经搬走"：小窗在别的视图里也活着，后台任务卡片是唯一的常驻清单。
     pictureInPicture: isPictureInPicture && currentVideo
       ? {
@@ -8407,9 +8399,6 @@ export default function App() {
           isMinimized: isDocumentPictureInPictureMinimized,
         }
       : null,
-    thumbnailQueue: thumbnailQueueProgress,
-    onRetryThumbnails: () => retryFailedThumbnails(),
-    metadataScrape: metadataScrapeQueueSummary,
     playbackRuntime,
     onOpenCast: openBackgroundCast,
     onToggleCast: toggleBackgroundCast,
@@ -8582,7 +8571,6 @@ export default function App() {
             onPreloadPhotoAlbums: preloadPhotoAlbums,
           }}
           activeWorkspace={isNonPlayerViewVisible ? resolveActiveWorkspace({ activeView, exploreSection: specialHomeSection }) : "player"}
-          backgroundTasks={backgroundTasksProps}
           isHomeViewVisible={isHomeViewVisible}
           isNonPlayerViewVisible={isNonPlayerViewVisible}
           isPrivacyMode={isPrivacyMode}

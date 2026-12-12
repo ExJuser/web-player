@@ -1,11 +1,9 @@
 import { Cast, Pause, PictureInPicture2, Play } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { describePictureInPictureTaskRow, type PictureInPictureTaskInfo } from "./backgroundPictureInPictureTask";
 import { countBackgroundTasks } from "./backgroundTasksSummary";
-import { describeThumbnailQueueRow, type ThumbnailQueueProgress } from "./thumbnailQueuePlan";
 import { describeCastSessionRow, castSessionStateText } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
-import type { MediaScanProgress } from "./mediaRootScanCache";
 import { formatTime } from "./playerFormatUtils";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 
@@ -23,13 +21,6 @@ export type BackgroundTasksCardProps = {
   castSessionsNotice: string;
   /** 重新读取投屏会话清单：读不到要有出口，不能只留一句报错。 */
   onRetryCastSessions: () => void;
-  /** 媒体库扫描进度（服务端逐库快照的压缩结果）。 */
-  mediaScan: MediaScanProgress | null;
-  /**
-   * 取消正在进行的媒体库扫描。
-   * 大库一轮几十分钟，没有这个出口用户只能等到整轮跑完（审计文档 D-3）。
-   */
-  onCancelMediaScan: () => void;
   /** 正在浏览器画中画小窗里播放的影片；没有小窗时为 null（那一行也就不存在）。 */
   pictureInPicture: PictureInPictureTaskInfo | null;
   /**
@@ -46,16 +37,6 @@ export type BackgroundTasksCardProps = {
   onOpenPictureInPicturePlayer: () => void;
   onTogglePictureInPicturePlayback: () => void;
   onExitPictureInPicture: () => void;
-  /**
-   * 缩略图生成队列的进度与失败清单。**只在有失败项时出行**（见 thumbnailQueuePlan）：
-   * 正常生成中列表里每张卡片自己有 loading 态，需要出口的是"失败了却只有一张空占位"。
-   */
-  thumbnailQueue: ThumbnailQueueProgress | null;
-  /** 重试失败的缩略图：未就绪的项本来就等于上次没成功的项。 */
-  onRetryThumbnails: () => void;
-  /** Amane 元数据刮削队列：只统计还要人管的活（运行/排队、待整理、失败）。 */
-  metadataScrape?: { active: number; failed: number; deferred: number } | null;
-  compactTaskLimit?: number;
 };
 
 /**
@@ -124,8 +105,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     stoppingCastIds,
     castSessionsNotice,
     onRetryCastSessions,
-    mediaScan,
-    onCancelMediaScan,
     pictureInPicture,
     playbackRuntime,
     onOpenCast,
@@ -135,13 +114,8 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onOpenPictureInPicturePlayer,
     onTogglePictureInPicturePlayback,
     onExitPictureInPicture,
-    thumbnailQueue,
-    onRetryThumbnails,
-    metadataScrape,
-    compactTaskLimit,
   } = props;
   const headingId = useId();
-  const [isExpanded, setIsExpanded] = useState(false);
   // 投屏行与画中画行永远钉在列表最前（不参与"展开其余任务"的折叠），
   // 否则异常中断后要展开才看得到断开/退出入口。
   const pinnedRowCount = (castSession ? 1 : 0) + detachedCastSessions.length + (pictureInPicture ? 1 : 0);
@@ -153,61 +127,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     : null;
   const canToggleCast = Boolean(castSession && castSession.canPause && (castSession.state === "casting" || castSession.state === "paused"));
 
-  const rows: Array<{
-    id: string;
-    title: string;
-    kind: string;
-    state: string;
-    status: string;
-    meta: string;
-    percent: number | null;
-    taskType: "thumbnail" | "scan" | "metadataScrape" | null;
-  }> = [];
-  if (mediaScan) {
-    rows.unshift({
-      id: "media-scan", title: "媒体库扫描", kind: "扫描",
-      state: mediaScan.statusText === "扫描失败" ? "failed" : mediaScan.isRunning ? "downloading" : "paused",
-      status: mediaScan.statusText, meta: mediaScan.meta,
-      percent: mediaScan.percent, taskType: "scan",
-    });
-  }
-  const thumbnailRow = thumbnailQueue ? describeThumbnailQueueRow(thumbnailQueue) : null;
-  if (thumbnailRow) {
-    rows.unshift({
-      id: "thumbnail-queue", title: "缩略图生成", kind: "缩略图",
-      // 失败项还在但队列没跑 = 有东西等着用户重试，用 paused 而不是 failed：
-      // 这不是"任务失败"，而是"有 N 张图没能生成，可以重来"。
-      state: thumbnailQueue?.isRunning ? "downloading" : "paused",
-      status: thumbnailRow.statusText,
-      meta: thumbnailRow.meta,
-      percent: thumbnailRow.percent,
-      taskType: "thumbnail",
-    });
-  }
-  // 刮削队列：运行/排队、待整理、失败三类都要能看见并点进队列处理。
-  // 已完成的记录不进这张卡，否则刮过几十部后它会永远占着一行。
-  if (metadataScrape && metadataScrape.active + metadataScrape.failed + metadataScrape.deferred > 0) {
-    rows.unshift({
-      id: "metadata-scrape",
-      title: "元数据刮削",
-      kind: "Amane 刮削",
-      state: metadataScrape.active ? "downloading" : metadataScrape.failed ? "failed" : "paused",
-      status: metadataScrape.active ? "正在刮削" : metadataScrape.failed ? "刮削失败" : "待整理",
-      meta: [
-        metadataScrape.active ? `${metadataScrape.active} 部处理中` : "",
-        metadataScrape.deferred ? `${metadataScrape.deferred} 部待整理（点「立即整理」后才会移动文件）` : "",
-        metadataScrape.failed ? `${metadataScrape.failed} 部失败` : "",
-      ].filter(Boolean).join(" · "),
-      percent: null,
-      taskType: "metadataScrape",
-    });
-  }
-  const visibleRowCount = compactTaskLimit === undefined || isExpanded
-    ? rows.length
-    : Math.max(0, compactTaskLimit - pinnedRowCount);
-  const visibleRows = rows.slice(0, visibleRowCount);
-  const hiddenTaskCount = Math.max(0, taskCount - pinnedRowCount - visibleRows.length);
-  const canCollapse = compactTaskLimit !== undefined && taskCount > compactTaskLimit;
 
   return (
     <section className="home-section media-library-downloads" aria-labelledby={headingId}>
@@ -284,44 +203,7 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
               onExit={onExitPictureInPicture}
             />
           ) : null}
-          {visibleRows.map((row) => (
-            <div className={`media-download-row is-${row.state}`} key={row.id} role="group" aria-label={`${row.kind}，${row.title}，${row.status}`}>
-              <div className="media-download-title-line">
-                <strong className="media-download-title">{row.title}</strong>
-                {row.state === "queued" ? (
-                  // 排队中的行不打百分比：它还没开始跑，一个 0% 会被读成"卡住了"。
-                  <span className="media-download-queued-badge">排队中</span>
-                ) : row.percent === null ? null : <span className="media-download-percent">{row.percent}%</span>}
-              </div>
-              <div className="media-download-meta">{row.kind} · {row.meta}</div>
-              {row.percent === null ? null : (
-                <div className="media-download-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percent} aria-label={`${row.kind}进度`}>
-                  <div className="media-download-progress-fill" style={{ width: `${row.percent}%` }} />
-                </div>
-              )}
-              {row.taskType === "scan" ? (
-                <div className="dialog-actions media-download-actions">
-                  {/* 大库一轮几十分钟：跑到一半想停就必须有出口（结束态不给按钮，点了只会拿到 409）。 */}
-                  {mediaScan?.isRunning ? (
-                    <button className="secondary-button" type="button" onClick={onCancelMediaScan}>取消扫描</button>
-                  ) : null}
-                </div>
-              ) : null}
-              {row.taskType === "thumbnail" ? (
-                <div className="dialog-actions media-download-actions">
-                  <button className="secondary-button" type="button" onClick={onRetryThumbnails} disabled={thumbnailQueue?.isRunning === true}>
-                    {thumbnailQueue?.isRunning ? "正在重试" : "重试失败项"}
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ))}
         </div>
-      ) : null}
-      {canCollapse ? (
-        <button className="media-download-expand-button" type="button" aria-expanded={isExpanded} onClick={() => setIsExpanded((expanded) => !expanded)}>
-          {isExpanded ? "收起任务" : `展开其余 ${hiddenTaskCount} 项任务`}
-        </button>
       ) : null}
     </section>
   );
