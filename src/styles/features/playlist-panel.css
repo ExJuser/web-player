@@ -1,0 +1,962 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   播放器侧边卡片 · 影片档案（Playlist Panel）
+   ──────────────────────────────────────────────────────────────────────────
+   设计语言对齐 player-bar.css 与 foundations/tokens.css：
+   · 以「黑曜石层级面板 + 极淡发丝分隔线」取代旧版棕色档案夹边框与多层嵌套盒；
+   · 语义色收敛为两族：青色 --side-accent 管控制/激活/当前播放，暖金 --side-gold 留给
+     星标/高能/元信息；
+   · 列表卡片的操作菜单（⋯）与详情箭头（⌄）保持独立常显与独立高亮，不依赖整卡 hover；
+   · 暗色与浅色主题只换 .playlist-panel 上的 --side-* 变量，不逐条散落颜色值；
+   · 全量使用自定义细滚动条，prefers-reduced-motion 下关闭过渡与动效。
+   ════════════════════════════════════════════════════════════════════════════ */
+
+.playlist-panel {
+  /* Dark theme tokens */
+  --side-bg: linear-gradient(180deg, #131922 0%, #0f141c 100%);
+  --side-surface: rgba(255, 255, 255, 0.03);
+  --side-surface-hover: rgba(255, 255, 255, 0.06);
+  --side-surface-raised: rgba(255, 255, 255, 0.08);
+  --side-trough: rgba(4, 8, 13, 0.48);
+  --side-border: rgba(255, 255, 255, 0.08);
+  --side-border-strong: rgba(255, 255, 255, 0.14);
+  --side-hairline: rgba(255, 255, 255, 0.07);
+  --side-top-sheen: rgba(255, 255, 255, 0.06);
+  --side-text: #eef3f9;
+  --side-text-secondary: #a4b0be;
+  --side-text-muted: #6f7e8e;
+  --side-accent: #5ad9f3;
+  --side-accent-soft: rgba(90, 217, 243, 0.12);
+  --side-accent-border: rgba(90, 217, 243, 0.34);
+  --side-accent-glow: rgba(90, 217, 243, 0.24);
+  --side-gold: #f0c47f;
+  --side-gold-soft: rgba(240, 196, 127, 0.14);
+  --side-gold-border: rgba(240, 196, 127, 0.36);
+  --side-actor: #b8a3f0;
+  --side-actor-soft: rgba(184, 163, 240, 0.12);
+  --side-actor-border: rgba(184, 163, 240, 0.3);
+  --side-danger: #f08a94;
+  --side-thumb-bg: #1b2430;
+  --side-popover-bg: linear-gradient(180deg, #19212c 0%, #12171f 100%);
+  --side-popover-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.72), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --side-scroll-thumb: rgba(164, 176, 190, 0.22);
+  --side-scroll-thumb-hover: rgba(90, 217, 243, 0.52);
+
+  gap: 10px;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--side-border);
+  border-radius: 12px;
+  background: var(--side-bg);
+  box-shadow:
+    inset 0 1px 0 var(--side-top-sheen),
+    0 12px 32px -22px rgba(0, 0, 0, 0.72);
+  color: var(--side-text);
+}
+
+/* Light theme token swap */
+.app-shell.theme-light .playlist-panel,
+:root[data-theme="light"] .playlist-panel {
+  --side-bg: linear-gradient(180deg, #ffffff 0%, #f5f8fb 100%);
+  --side-surface: rgba(15, 23, 42, 0.028);
+  --side-surface-hover: rgba(15, 23, 42, 0.055);
+  --side-surface-raised: #ffffff;
+  --side-trough: rgba(15, 23, 42, 0.055);
+  --side-border: rgba(15, 23, 42, 0.1);
+  --side-border-strong: rgba(15, 23, 42, 0.17);
+  --side-hairline: rgba(15, 23, 42, 0.08);
+  --side-top-sheen: rgba(255, 255, 255, 0.9);
+  --side-text: #141c2b;
+  --side-text-secondary: #475467;
+  --side-text-muted: #667085;
+  --side-accent: #0f7f99;
+  --side-accent-soft: rgba(15, 127, 153, 0.1);
+  --side-accent-border: rgba(15, 127, 153, 0.34);
+  --side-accent-glow: rgba(15, 127, 153, 0.18);
+  --side-gold: #a96c20;
+  --side-gold-soft: rgba(169, 108, 32, 0.1);
+  --side-gold-border: rgba(169, 108, 32, 0.32);
+  --side-actor: #6941c6;
+  --side-actor-soft: rgba(105, 65, 198, 0.08);
+  --side-actor-border: rgba(105, 65, 198, 0.24);
+  --side-danger: #b42318;
+  --side-thumb-bg: #e4ebf2;
+  --side-popover-bg: #ffffff;
+  --side-popover-shadow: 0 18px 36px -14px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.08);
+  --side-scroll-thumb: rgba(71, 84, 103, 0.22);
+  --side-scroll-thumb-hover: rgba(15, 127, 153, 0.48);
+
+  box-shadow:
+    inset 0 1px 0 var(--side-top-sheen),
+    0 10px 28px -18px rgba(15, 23, 42, 0.16);
+}
+
+/* ── 全屏浮动抽屉态 ──────────────────────────────────────────────────────── */
+
+.app-shell.player-fullscreen .playlist-panel {
+  border-radius: 14px;
+  border-color: var(--side-accent-border);
+  background: rgba(13, 18, 26, 0.92);
+  box-shadow:
+    -24px 0 60px rgba(0, 0, 0, 0.54),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(22px) saturate(1.15);
+}
+
+.app-shell.theme-light.player-fullscreen .playlist-panel,
+:root[data-theme="light"] .app-shell.player-fullscreen .playlist-panel {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 127, 153, 0.28);
+  box-shadow: -20px 0 48px rgba(15, 23, 42, 0.18);
+}
+
+/* ── 顶部标题栏与折叠按钮 ────────────────────────────────────────────────── */
+
+.playlist-panel .playlist-archive-heading {
+  min-height: 32px;
+  padding: 0 2px;
+}
+
+.playlist-panel .playlist-archive-heading > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.playlist-panel .playlist-archive-heading > div::before {
+  width: 3px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--side-accent);
+  box-shadow: 0 0 10px var(--side-accent-glow);
+  content: "";
+}
+
+.playlist-panel .playlist-archive-heading strong {
+  color: var(--side-text);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.playlist-panel .playlist-collapse-button {
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--side-text-secondary);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.playlist-panel .playlist-collapse-button:hover,
+.playlist-panel .playlist-collapse-button:focus-visible {
+  border-color: var(--side-border);
+  background: var(--side-surface-hover);
+  color: var(--side-text);
+  transform: translateX(1px);
+}
+
+/* 折叠后贴边「展开」拉手 */
+.playlist-expand-button {
+  gap: 8px;
+  width: 38px;
+  min-height: 112px;
+  padding: 10px 6px;
+  border: 1px solid rgba(90, 217, 243, 0.28);
+  border-right: 0;
+  border-radius: 12px 0 0 12px;
+  background: rgba(15, 20, 28, 0.9);
+  color: #dbe5f0;
+  box-shadow: -8px 10px 28px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(14px);
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.playlist-expand-button:hover,
+.playlist-expand-button:focus-visible {
+  border-color: rgba(90, 217, 243, 0.62);
+  background: rgba(20, 29, 40, 0.96);
+  color: #5ad9f3;
+  transform: translate(-2px, -50%);
+}
+
+.playlist-expand-button span {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(90, 217, 243, 0.16);
+  color: #5ad9f3;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.playlist-expand-button strong {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+}
+
+.app-shell.theme-light .playlist-expand-button,
+:root[data-theme="light"] .playlist-expand-button {
+  border-color: rgba(15, 127, 153, 0.24);
+  background: rgba(255, 255, 255, 0.94);
+  color: #344054;
+  box-shadow: -6px 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.app-shell.theme-light .playlist-expand-button:hover,
+.app-shell.theme-light .playlist-expand-button:focus-visible,
+:root[data-theme="light"] .playlist-expand-button:hover,
+:root[data-theme="light"] .playlist-expand-button:focus-visible {
+  border-color: rgba(15, 127, 153, 0.56);
+  color: #0f7f99;
+}
+
+.app-shell.theme-light .playlist-expand-button span,
+:root[data-theme="light"] .playlist-expand-button span {
+  background: rgba(15, 127, 153, 0.12);
+  color: #0f7f99;
+}
+
+/* ── 「影片 / 片段」分段切换器 ───────────────────────────────────────────── */
+
+.playlist-panel .playlist-content-switch {
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--side-hairline);
+  border-radius: 9px;
+  background: var(--side-trough);
+}
+
+.playlist-panel .playlist-content-switch button {
+  height: 30px;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--side-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.playlist-panel .playlist-content-switch button:hover:not(:disabled),
+.playlist-panel .playlist-content-switch button:focus-visible {
+  background: var(--side-surface-hover);
+  color: var(--side-text);
+}
+
+.playlist-panel .playlist-content-switch button.active {
+  border-color: var(--side-border);
+  background: var(--side-surface-raised);
+  color: var(--side-text);
+  box-shadow:
+    inset 0 1px 0 var(--side-top-sheen),
+    0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+.playlist-panel .playlist-content-switch button.active svg {
+  color: var(--side-accent);
+}
+
+.playlist-panel .playlist-content-switch button > span {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--side-surface-hover);
+  color: var(--side-text-secondary);
+  font-family: var(--font-data);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+}
+
+.playlist-panel .playlist-content-switch button.active > span {
+  background: var(--side-accent-soft);
+  color: var(--side-accent);
+}
+
+/* ── 队列标签栏（Archive Tabs） ─────────────────────────────────────────── */
+
+.playlist-panel .playlist-archive-tabs {
+  gap: 6px;
+  padding: 0 0 2px;
+}
+
+.playlist-panel .playlist-archive-tab {
+  border: 1px solid var(--side-hairline);
+  border-radius: 999px;
+  background: var(--side-surface);
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.playlist-panel .playlist-archive-tab:hover {
+  border-color: var(--side-border);
+  background: var(--side-surface-hover);
+}
+
+.playlist-panel .playlist-archive-tab.active {
+  border-color: var(--side-accent-border);
+  background: var(--side-accent-soft);
+  box-shadow: none;
+}
+
+.playlist-panel .playlist-archive-tab-select {
+  height: 28px;
+  padding: 0 9px 0 6px;
+  gap: 6px;
+  color: var(--side-text-secondary);
+}
+
+.playlist-panel .playlist-archive-tab-select > span:last-child {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.playlist-panel .playlist-archive-tab-marker {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--side-surface-hover);
+  color: var(--side-text-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.playlist-panel .playlist-archive-tab.active .playlist-archive-tab-select,
+.playlist-panel .playlist-archive-tab.active .playlist-archive-tab-close {
+  color: var(--side-accent);
+}
+
+.playlist-panel .playlist-archive-tab.active .playlist-archive-tab-marker {
+  background: var(--side-accent);
+  color: #071319;
+}
+
+.app-shell.theme-light .playlist-panel .playlist-archive-tab.active .playlist-archive-tab-marker,
+:root[data-theme="light"] .playlist-panel .playlist-archive-tab.active .playlist-archive-tab-marker {
+  color: #ffffff;
+}
+
+.playlist-panel .playlist-archive-tab-close {
+  width: 22px;
+  height: 28px;
+  margin-left: -4px;
+  border-radius: 999px;
+  color: var(--side-text-muted);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.playlist-panel .playlist-archive-tab-close:hover,
+.playlist-panel .playlist-archive-tab-close:focus-visible {
+  background: var(--side-surface-hover);
+  color: var(--side-text);
+}
+
+.playlist-panel .playlist-archive-more > summary {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--side-hairline);
+  border-radius: 999px;
+  background: var(--side-surface);
+  color: var(--side-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.playlist-panel .playlist-archive-more[open] > summary,
+.playlist-panel .playlist-archive-more > summary:hover,
+.playlist-panel .playlist-archive-more > summary:focus-visible {
+  border-color: var(--side-accent-border);
+  background: var(--side-accent-soft);
+  color: var(--side-accent);
+}
+
+.playlist-panel .playlist-archive-more-popover {
+  border: 1px solid var(--side-border-strong);
+  border-radius: 10px;
+  background: var(--side-popover-bg);
+  box-shadow: var(--side-popover-shadow);
+}
+
+.playlist-panel .playlist-archive-more-popover > div {
+  border-radius: 7px;
+  background: transparent;
+}
+
+.playlist-panel .playlist-archive-more-popover button {
+  color: var(--side-text-secondary);
+  border-radius: 7px;
+}
+
+.playlist-panel .playlist-archive-more-popover button:hover,
+.playlist-panel .playlist-archive-more-popover button:focus-visible {
+  background: var(--side-surface-hover);
+  color: var(--side-text);
+}
+
+/* ── 工具条（排序 / 倒序 / 回顶 / 定位 / 筛选） ──────────────────────────── */
+
+.playlist-panel .playlist-header {
+  padding: 6px 0 8px;
+  border-top: 1px solid var(--side-hairline);
+  border-bottom: 1px solid var(--side-hairline);
+}
+
+.playlist-panel .playlist-tools {
+  width: 100%;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  margin-left: 0;
+}
+
+.playlist-panel .playlist-sort-control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.playlist-panel .playlist-sort-control .control-select {
+  width: 100%;
+  min-width: 84px;
+  max-width: 156px;
+}
+
+.playlist-panel .playlist-sort-control .control-select-trigger {
+  height: 30px;
+  border: 1px solid var(--side-hairline);
+  border-radius: 7px;
+  background: var(--side-surface);
+  color: var(--side-text);
+  font-size: 12px;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.playlist-panel .playlist-sort-control .control-select-trigger:hover:not(:disabled) {
+  border-color: var(--side-border-strong);
+  background: var(--side-surface-hover);
+}
+
+.playlist-panel .playlist-sort-control + .playlist-order-button {
+  margin-left: auto;
+}
+
+.playlist-panel .playlist-order-button,
+.playlist-panel .playlist-top-button,
+.playlist-panel .playlist-locate-button {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--side-text-secondary);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.playlist-panel .playlist-order-button:hover:not(:disabled),
+.playlist-panel .playlist-top-button:hover:not(:disabled),
+.playlist-panel .playlist-locate-button:hover:not(:disabled) {
+  border-color: var(--side-border);
+  background: var(--side-surface-hover);
+  color: var(--side-text);
+}
+
+.playlist-panel .playlist-order-button.active {
+  border-color: var(--side-accent-border);
+  background: var(--side-accent-soft);
+  color: var(--side-accent);
+}
+
+.playlist-panel .playlist-order-button:disabled,
+.playlist-panel .playlist-top-button:disabled,
+.playlist-panel .playlist-locate-button:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--side-text-muted);
+  opacity: 0.42;
+}
+
+.playlist-panel .playlist-filter {
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--side-hairline);
+  border-radius: 7px;
+  background: var(--side-trough);
+}
+
+.playlist-panel .playlist-filter button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--side-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.playlist-panel .playlist-filter button:hover:not(:disabled):not(.active) {
+  color: var(--side-text);
+}
+
+.playlist-panel .playlist-filter button.active {
+  border-color: var(--side-accent-border);
+  background: var(--side-accent-soft);
+  color: var(--side-accent);
+}
+
+.playlist-panel .playlist-filter button:disabled {
+  opacity: 0.42;
+}
+
+.playlist-panel .playlist-clear-button {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--side-border);
+  border-radius: 7px;
+  background: var(--side-surface);
+  color: var(--side-text);
+  font-size: 12px;
+  font-weight: 600;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.playlist-panel .playlist-clear-button:hover:not(:disabled) {
+  border-color: var(--side-accent-border);
+  background: var(--side-accent-soft);
+  color: var(--side-accent);
+}
+
+/* ── 侧栏内嵌搜索框 ──────────────────────────────────────────────────────── */
+
+.playlist-panel .video-search-inline .video-search-form input {
+  border: 1px solid var(--side-hairline);
+  border-radius: 9px;
+  background: var(--side-trough);
+  color: var(--side-text);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.playlist-panel .video-search-inline .video-search-form input::placeholder {
+  color: var(--side-text-muted);
+}
+
+.playlist-panel .video-search-inline .video-search-form input:focus {
+  border-color: var(--side-accent-border);
+  background: var(--side-surface);
+  box-shadow: 0 0 0 3px var(--side-accent-soft);
+  outline: none;
+}
+
+/* ── 列表容器与细滚动条 ──────────────────────────────────────────────────── */
+
+.playlist-panel .playlist {
+  gap: 5px;
+  padding: 2px 4px 2px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--side-scroll-thumb) transparent;
+}
+
+.playlist-panel .playlist::-webkit-scrollbar {
+  width: 6px;
+}
+
+.playlist-panel .playlist::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.playlist-panel .playlist::-webkit-scrollbar-thumb {
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--side-scroll-thumb);
+}
+
+.playlist-panel .playlist::-webkit-scrollbar-thumb:hover {
+  background: var(--side-scroll-thumb-hover);
+}
+
+/* ── 影片卡片（PlaylistItemCard） ────────────────────────────────────────── */
+
+.playlist-panel .playlist-item {
+  min-height: 92px;
+  padding: 8px;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--side-surface);
+  color: var(--side-text);
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.playlist-panel .playlist-item::before {
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background 160ms ease, box-shadow 160ms ease;
+}
+
+.playlist-panel .playlist-item:hover {
+  border-color: var(--side-border);
+  background: var(--side-surface-hover);
+}
+
+.playlist-panel .playlist-item.active {
+  border-color: var(--side-accent-border);
+  background: var(--side-accent-soft);
+  box-shadow: inset 0 1px 0 var(--side-top-sheen);
+}
+
+.playlist-panel .playlist-item.active::before {
+  background: var(--side-accent);
+  box-shadow: 0 0 10px var(--side-accent-glow);
+}
+
+/* 缩略图 */
+.playlist-panel .playlist-select {
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.playlist-panel .episode-thumbnail {
+  width: 132px;
+  border: 1px solid var(--side-hairline);
+  border-radius: 8px;
+  background: var(--side-thumb-bg);
+  color: var(--side-text-muted);
+}
+
+.playlist-panel .episode-thumbnail img {
+  transition: transform 220ms ease;
+}
+
+.playlist-panel .playlist-item:hover .episode-thumbnail img {
+  transform: scale(1.03);
+}
+
+.playlist-panel .playlist-item.active .episode-thumbnail {
+  border-color: var(--side-accent-border);
+}
+
+.playlist-panel .playlist-item.active .episode-thumbnail:not(.has-image) {
+  background: var(--side-accent-soft);
+  color: var(--side-accent);
+}
+
+.playlist-panel .episode-duration {
+  right: 5px;
+  bottom: 6px;
+  min-height: 17px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(5, 8, 13, 0.78);
+  color: #f4f7fb;
+  backdrop-filter: blur(4px);
+}
+
+.playlist-panel .episode-playing-indicator {
+  top: 5px;
+  left: 5px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(90, 217, 243, 0.55);
+  background: rgba(6, 16, 22, 0.84);
+  color: #5ad9f3;
+  backdrop-filter: blur(4px);
+}
+
+.playlist-panel .episode-watch-progress {
+  height: 3px;
+  border-radius: 0;
+  background: var(--side-accent);
+}
+
+/* 卡片文案层级 */
+.playlist-panel .episode-main strong {
+  color: var(--side-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.playlist-panel .playlist-item.active .episode-main strong {
+  color: var(--side-text);
+  font-weight: 650;
+}
+
+.playlist-panel .episode-main small {
+  color: var(--side-text-muted);
+  font-size: 11.5px;
+}
+
+.playlist-panel .episode-meta-row .episode-sort-meta {
+  color: var(--side-text-secondary);
+}
+
+.playlist-panel .metadata-task-badge {
+  border-color: var(--side-accent-border);
+  border-radius: 999px;
+  background: var(--side-accent-soft);
+  color: var(--side-accent);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.playlist-panel .metadata-task-badge.tone-deferred {
+  border-color: var(--side-gold-border);
+  background: var(--side-gold-soft);
+  color: var(--side-gold);
+}
+
+.playlist-panel .metadata-task-badge.tone-failed {
+  border-color: rgba(240, 138, 148, 0.4);
+  background: rgba(240, 138, 148, 0.12);
+  color: var(--side-danger);
+}
+
+/* 卡片右侧操作按钮：独立常显、独立高亮（遵循 ui.md） */
+.playlist-panel .episode-card-actions {
+  gap: 4px;
+}
+
+.playlist-panel .episode-action-menu > summary {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--side-text-secondary);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.playlist-panel .episode-action-menu > summary:hover,
+.playlist-panel .episode-action-menu > summary:focus-visible,
+.playlist-panel .episode-action-menu[open] > summary {
+  border-color: var(--side-border);
+  background: var(--side-surface-raised);
+  color: var(--side-text);
+}
+
+.playlist-panel .episode-expand-toggle {
+  width: 28px;
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--side-text-secondary);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.playlist-panel .episode-expand-toggle:hover,
+.playlist-panel .episode-expand-toggle:focus-visible {
+  border-color: var(--side-border);
+  background: var(--side-surface-raised);
+  color: var(--side-accent);
+}
+
+.playlist-panel .episode-progress {
+  color: var(--side-text-muted);
+  font-size: 11px;
+}
+
+.playlist-panel .episode-action-menu-popover {
+  border: 1px solid var(--side-border-strong);
+  border-radius: 10px;
+  background: var(--side-popover-bg);
+  box-shadow: var(--side-popover-shadow);
+}
+
+.playlist-panel .episode-details {
+  margin-top: 2px;
+  padding: 10px 4px 2px;
+  border-top: 1px solid var(--side-hairline);
+}
+
+/* ── 番号 / 演员分组容器 ─────────────────────────────────────────────────── */
+
+.playlist-panel .playlist-series-group {
+  gap: 5px;
+  padding: 7px 6px 7px 9px;
+  border: 0;
+  border-left: 2px solid var(--side-gold-border);
+  border-radius: 0 10px 10px 0;
+  background: var(--side-gold-soft);
+}
+
+.playlist-panel .playlist-actor-group {
+  border-left-color: var(--side-actor-border);
+  background: var(--side-actor-soft);
+}
+
+.playlist-panel .playlist-series-group-heading {
+  padding: 1px 4px 3px;
+  color: var(--side-text);
+}
+
+.playlist-panel .playlist-series-group-heading strong {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.playlist-panel .playlist-series-group-heading span {
+  color: var(--side-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.playlist-panel .playlist-group-kind {
+  border-color: var(--side-border);
+  border-radius: 4px;
+  background: var(--side-surface);
+  color: var(--side-text-secondary);
+}
+
+.playlist-panel .playlist-series-group > .playlist-item {
+  border-radius: 8px;
+}
+
+/* ── 底部翻页坞（Pagination） ────────────────────────────────────────────── */
+
+.playlist-panel .playlist-pagination {
+  gap: 4px;
+  padding: 9px 2px 0;
+  border-top: 1px solid var(--side-hairline);
+}
+
+.playlist-panel .playlist-page-button {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--side-text-secondary);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.playlist-panel .playlist-page-button:hover:not(:disabled) {
+  border-color: var(--side-border);
+  background: var(--side-surface-hover);
+  color: var(--side-text);
+}
+
+.playlist-panel .playlist-page-button:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--side-text-muted);
+  opacity: 0.36;
+}
+
+.playlist-panel .playlist-page-status {
+  color: var(--side-text);
+  font-family: var(--font-data);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.playlist-panel .playlist-page-status small {
+  color: var(--side-text-muted);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+
+.playlist-panel .playlist-page-jump-input {
+  width: 34px;
+  height: 19px;
+  border: 1px solid var(--side-border);
+  border-radius: 5px;
+  background: var(--side-trough);
+  color: var(--side-text);
+  font-family: var(--font-data);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.playlist-panel .playlist-page-jump-input:focus {
+  border-color: var(--side-accent-border);
+  box-shadow: 0 0 0 2px var(--side-accent-soft);
+}
+
+.playlist-panel .playlist-page-size-control .control-select-trigger {
+  height: 28px;
+  border: 1px solid var(--side-hairline);
+  border-radius: 7px;
+  background: var(--side-surface);
+  color: var(--side-text-secondary);
+  font-size: 11.5px;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.playlist-panel .playlist-page-size-control .control-select-trigger:hover:not(:disabled) {
+  border-color: var(--side-border-strong);
+  background: var(--side-surface-hover);
+  color: var(--side-text);
+}
+
+/* ── 窄屏与窄侧栏适配 ────────────────────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  .playlist-panel .playlist-tools {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .playlist-panel .playlist-sort-control {
+    flex: 1 1 120px;
+  }
+
+  .playlist-panel .playlist-sort-control .control-select {
+    max-width: none;
+  }
+
+  .playlist-panel .playlist-select {
+    grid-template-columns: 118px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .playlist-panel .episode-thumbnail {
+    width: 118px;
+  }
+}
+
+/* ── 减少动态 ────────────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .playlist-panel .playlist-collapse-button,
+  .playlist-expand-button,
+  .playlist-panel .playlist-content-switch button,
+  .playlist-panel .playlist-archive-tab,
+  .playlist-panel .playlist-archive-tab-close,
+  .playlist-panel .playlist-archive-more > summary,
+  .playlist-panel .playlist-sort-control .control-select-trigger,
+  .playlist-panel .playlist-order-button,
+  .playlist-panel .playlist-top-button,
+  .playlist-panel .playlist-locate-button,
+  .playlist-panel .playlist-filter button,
+  .playlist-panel .playlist-clear-button,
+  .playlist-panel .video-search-inline .video-search-form input,
+  .playlist-panel .playlist-item,
+  .playlist-panel .playlist-item::before,
+  .playlist-panel .episode-thumbnail img,
+  .playlist-panel .episode-action-menu > summary,
+  .playlist-panel .episode-expand-toggle,
+  .playlist-panel .playlist-page-button,
+  .playlist-panel .playlist-page-jump-input,
+  .playlist-panel .playlist-page-size-control .control-select-trigger {
+    transition: none;
+  }
+
+  .playlist-panel .playlist-item:hover .episode-thumbnail img,
+  .playlist-panel .playlist-collapse-button:hover,
+  .playlist-expand-button:hover {
+    transform: none;
+  }
+}
