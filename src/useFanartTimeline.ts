@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import {
-  cancelFanartTimelineJob,
-  fetchFanartTimelineJob,
   queryFanartTimeline,
-  startFanartTimeline,
   type FanartTimelineEntry,
   type FanartTimelineJob,
   type FanartTimelineResult,
 } from "./fanartTimelineClient";
 import { formatFanartTimelineProgress, resolveFanartJumpTargetSeconds } from "./fanartGalleryCore";
+import {
+  cancelFanartTimelineBackgroundTask,
+  getFanartTimelineTaskSnapshot,
+  startFanartTimelineBackgroundTask,
+  subscribeFanartTimelineTasks,
+  trackFanartTimelineTask,
+} from "./fanartTimelineTaskManager";
 import type { VideoItem } from "./playerTypes";
 
 export { formatFanartTimelineProgress, resolveFanartJumpTargetSeconds };
@@ -38,65 +42,20 @@ export function useFanartTimeline({
   const relativePath = video?.relativePath ?? "";
   const hasFanarts = Boolean(video?.fanarts?.length);
   const videoId = video?.id ?? "";
+  const managedTasks = useSyncExternalStore(
+    subscribeFanartTimelineTasks,
+    getFanartTimelineTaskSnapshot,
+    getFanartTimelineTaskSnapshot,
+  );
+  const managedTask = managedTasks.find((task) => task.job.rootId === rootId && task.job.relativePath === relativePath);
 
   const [status, setStatus] = useState<FanartTimelineViewStatus>("idle");
   const [result, setResult] = useState<FanartTimelineResult | null>(null);
   const [job, setJob] = useState<FanartTimelineJob | null>(null);
   const [error, setError] = useState("");
   const runIdRef = useRef(0);
-  const pollTimerRef = useRef<number | null>(null);
-
-  const clearPollTimer = useCallback(() => {
-    if (pollTimerRef.current !== null) {
-      window.clearTimeout(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
-  }, []);
-
-  const pollJob = useCallback(
-    (jobId: string, runId: number) => {
-      clearPollTimer();
-      const step = async () => {
-        if (runIdRef.current !== runId) return;
-        try {
-          const response = await fetchFanartTimelineJob(jobId);
-          if (runIdRef.current !== runId) return;
-          const nextJob = response.job;
-          setJob(nextJob);
-          if (nextJob.state === "done" && nextJob.result) {
-            setResult(nextJob.result);
-            setStatus("ready");
-            setError("");
-            return;
-          }
-          if (nextJob.state === "cancelled") {
-            setStatus("cancelled");
-            setError("");
-            return;
-          }
-          if (nextJob.state === "failed") {
-            setStatus("error");
-            setError(nextJob.error || "剧照时间轴定位失败。");
-            return;
-          }
-          pollTimerRef.current = window.setTimeout(() => {
-            void step();
-          }, 600);
-        } catch (pollError) {
-          if (runIdRef.current !== runId) return;
-          setStatus("error");
-          setError(pollError instanceof Error ? pollError.message : "查询定位进度失败。");
-        }
-      };
-      pollTimerRef.current = window.setTimeout(() => {
-        void step();
-      }, 450);
-    },
-    [clearPollTimer],
-  );
 
   useEffect(() => {
-    clearPollTimer();
     const runId = runIdRef.current + 1;
     runIdRef.current = runId;
     setResult(null);
@@ -105,11 +64,11 @@ export function useFanartTimeline({
 
     if (!videoId || !hasFanarts) {
       setStatus("idle");
-      return clearPollTimer;
+      return () => { runIdRef.current += 1; };
     }
     if (!canLocateTimeline || !rootId || !relativePath) {
       setStatus("disabled");
-      return clearPollTimer;
+      return () => { runIdRef.current += 1; };
     }
 
     setStatus("loading");
@@ -122,9 +81,9 @@ export function useFanartTimeline({
           return;
         }
         if (response.status === "running") {
+          trackFanartTimelineTask(response.job, video?.name ?? relativePath);
           setJob(response.job);
           setStatus("running");
-          pollJob(response.job.jobId, runId);
           return;
         }
         if (response.status === "unavailable") {
@@ -140,66 +99,61 @@ export function useFanartTimeline({
         setError(queryError instanceof Error ? queryError.message : "读取剧照定位状态失败。");
       });
 
-    return () => {
-      runIdRef.current += 1;
-      clearPollTimer();
-    };
-  }, [canLocateTimeline, clearPollTimer, hasFanarts, pollJob, relativePath, rootId, videoId]);
+    return () => { runIdRef.current += 1; };
+  }, [canLocateTimeline, hasFanarts, relativePath, rootId, video?.name, videoId]);
 
-  const start = useCallback(
-    (force = false) => {
-      if (!canLocateTimeline || !rootId || !relativePath || !hasFanarts) return;
-      clearPollTimer();
-      const runId = runIdRef.current + 1;
-      runIdRef.current = runId;
-      setStatus("running");
-      setError("");
-      setJob(null);
-
-      void startFanartTimeline({ rootId, relativePath, force })
-        .then((response) => {
-          if (runIdRef.current !== runId) return;
-          if (response.status === "cached") {
-            setResult(response.cache);
-            setStatus("ready");
-            return;
-          }
-          setJob(response.job);
-          setStatus("running");
-          pollJob(response.job.jobId, runId);
-        })
-        .catch((startError) => {
-          if (runIdRef.current !== runId) return;
-          setStatus("error");
-          setError(startError instanceof Error ? startError.message : "启动剧照定位失败。");
-        });
-    },
-    [canLocateTimeline, clearPollTimer, hasFanarts, pollJob, relativePath, rootId],
-  );
-
-  const cancel = useCallback(() => {
-    const activeJobId = job?.jobId;
-    if (!activeJobId) return;
-    clearPollTimer();
-    const runId = runIdRef.current;
-    void cancelFanartTimelineJob(activeJobId)
+  const start = useCallback((force = false) => {
+    if (!canLocateTimeline || !rootId || !relativePath || !hasFanarts) return;
+    const runId = runIdRef.current + 1;
+    runIdRef.current = runId;
+    setStatus("running");
+    setError("");
+    setJob(null);
+    void startFanartTimelineBackgroundTask({ rootId, relativePath, videoName: video?.name ?? relativePath, force })
       .then((response) => {
         if (runIdRef.current !== runId) return;
+        if (response.status === "cached") {
+          setResult(response.cache);
+          setStatus("ready");
+          return;
+        }
         setJob(response.job);
-        setStatus("cancelled");
-        setError("");
+        setStatus("running");
       })
-      .catch((cancelError) => {
+      .catch((startError) => {
         if (runIdRef.current !== runId) return;
-        setError(cancelError instanceof Error ? cancelError.message : "取消定位失败。");
+        setStatus("error");
+        setError(startError instanceof Error ? startError.message : "启动定位失败。");
       });
-  }, [clearPollTimer, job?.jobId]);
+  }, [canLocateTimeline, hasFanarts, relativePath, rootId, video?.name]);
+
+  const cancel = useCallback(() => {
+    const activeJobId = managedTask?.job.jobId ?? job?.jobId;
+    if (activeJobId) void cancelFanartTimelineBackgroundTask(activeJobId);
+  }, [job?.jobId, managedTask?.job.jobId]);
+
+  useEffect(() => {
+    if (!managedTask) return;
+    setJob(managedTask.job);
+    if (managedTask.job.state === "done" && managedTask.job.result) {
+      setResult(managedTask.job.result);
+      setStatus("ready");
+      setError("");
+    } else if (managedTask.job.state === "cancelled") {
+      setStatus("cancelled");
+      setError("");
+    } else if (managedTask.job.state === "failed") {
+      setStatus("error");
+      setError(managedTask.pollError || managedTask.job.error || "剧照时间轴定位失败。");
+    } else {
+      setStatus("running");
+      setError(managedTask.pollError);
+    }
+  }, [managedTask]);
 
   const entriesByFileName = useMemo(() => {
     const map = new Map<string, FanartTimelineEntry>();
-    for (const item of result?.items ?? []) {
-      map.set(item.name.toLowerCase(), item);
-    }
+    for (const item of result?.items ?? []) map.set(item.name.toLowerCase(), item);
     return map;
   }, [result]);
 

@@ -1,10 +1,12 @@
-import { Cast, Pause, PictureInPicture2, Play } from "lucide-react";
+import { Cast, Pause, PictureInPicture2, Play, RotateCw, X } from "lucide-react";
 import { useId } from "react";
 import { describePictureInPictureTaskRow, type PictureInPictureTaskInfo } from "./backgroundPictureInPictureTask";
 import { countBackgroundTasks } from "./backgroundTasksSummary";
 import { describeCastSessionRow, castSessionStateText } from "./casting/castSessionSummary";
 import type { CastSession } from "./casting/castTypes";
 import { formatTime } from "./playerFormatUtils";
+import { formatFanartTimelineProgress } from "./fanartGalleryCore";
+import type { FanartTimelineBackgroundTask } from "./fanartTimelineTaskManager";
 import { usePlaybackSnapshot, type PlaybackRuntimeApi } from "./playbackRuntime";
 
 export type BackgroundTasksCardProps = {
@@ -37,6 +39,10 @@ export type BackgroundTasksCardProps = {
   onOpenPictureInPicturePlayer: () => void;
   onTogglePictureInPicturePlayback: () => void;
   onExitPictureInPicture: () => void;
+  fanartTimelineTasks: FanartTimelineBackgroundTask[];
+  onCancelFanartTimelineTask: (jobId: string) => void;
+  onRetryFanartTimelineTask: (jobId: string) => void;
+  onDismissFanartTimelineTask: (jobId: string) => void;
 };
 
 /**
@@ -114,11 +120,12 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     onOpenPictureInPicturePlayer,
     onTogglePictureInPicturePlayback,
     onExitPictureInPicture,
+    fanartTimelineTasks,
+    onCancelFanartTimelineTask,
+    onRetryFanartTimelineTask,
+    onDismissFanartTimelineTask,
   } = props;
   const headingId = useId();
-  // 投屏行与画中画行永远钉在列表最前（不参与"展开其余任务"的折叠），
-  // 否则异常中断后要展开才看得到断开/退出入口。
-  const pinnedRowCount = (castSession ? 1 : 0) + detachedCastSessions.length + (pictureInPicture ? 1 : 0);
   const taskCount = countBackgroundTasks(props);
   const detachedCastRows = detachedCastSessions.map((session) => describeCastSessionRow(session, formatTime));
   const castStateText = castSession ? castSessionStateText(castSession.state) : "";
@@ -126,7 +133,6 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
     ? Math.min(100, Math.max(0, Math.round((castSession.currentTime / castSession.duration) * 100)))
     : null;
   const canToggleCast = Boolean(castSession && castSession.canPause && (castSession.state === "casting" || castSession.state === "paused"));
-
 
   return (
     <section className="home-section media-library-downloads" aria-labelledby={headingId}>
@@ -203,6 +209,42 @@ export function BackgroundTasksCard(props: BackgroundTasksCardProps) {
               onExit={onExitPictureInPicture}
             />
           ) : null}
+          {fanartTimelineTasks.map(({ job, videoName, pollError, isCancelling }) => {
+            const isRunning = job.state === "queued" || job.state === "scanning" || job.state === "refining";
+            const percent = job.total > 0 && job.phase === "scanning"
+              ? Math.min(100, Math.max(0, Math.round((job.done / job.total) * 100)))
+              : null;
+            return (
+              <div className={`media-download-row is-${isRunning ? "downloading" : "failed"}`} key={job.jobId} role="group" aria-label={`剧照定位，${videoName}`}>
+                <div className="media-download-title-line">
+                  <strong className="media-download-title">剧照 · {videoName.replace(/\.[^.]+$/, "")}</strong>
+                  {percent === null ? null : <span className="media-download-percent">{percent}%</span>}
+                </div>
+                <div className="media-download-meta">{pollError || job.error || formatFanartTimelineProgress(job)}</div>
+                {percent === null ? null : (
+                  <div className="media-download-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="剧照定位进度">
+                    <div className="media-download-progress-fill" style={{ width: `${percent}%` }} />
+                  </div>
+                )}
+                <div className="dialog-actions media-download-actions">
+                  {isRunning ? (
+                    <button className="secondary-button" type="button" onClick={() => onCancelFanartTimelineTask(job.jobId)} disabled={isCancelling}>
+                      <X size={14} aria-hidden="true" />{isCancelling ? "正在取消" : "取消扫描"}
+                    </button>
+                  ) : (
+                    <>
+                      <button className="secondary-button" type="button" onClick={() => onRetryFanartTimelineTask(job.jobId)}>
+                        <RotateCw size={14} aria-hidden="true" />重新定位
+                      </button>
+                      <button className="secondary-button" type="button" onClick={() => onDismissFanartTimelineTask(job.jobId)} aria-label={`移除${videoName}的失败任务`}>
+                        <X size={14} aria-hidden="true" />移除
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : null}
     </section>

@@ -135,26 +135,27 @@ function presence(overrides = {}) {
     castSession: null,
     detachedCastSessions: [],
     castSessionsNotice: "",
-    mediaScan: null,
     pictureInPicture: null,
+    fanartTimelineTasks: [],
     ...overrides,
   };
 }
 
-test("background task count is the same number the three consumers show", () => {
+test("background task count includes cast, picture-in-picture, and managed fanart scans", () => {
   assert.equal(countBackgroundTasks(presence()), 0);
-  // 只有画中画在跑时入口必须显示（1），否则会出现"入口 0、点开一行"。
+  // 只有画中画在跑时侧边卡片仍需显示（1）。
   assert.equal(countBackgroundTasks(presence({ pictureInPicture: { videoName: "第 03 集" } })), 1);
   assert.equal(countBackgroundTasks(presence({
     pictureInPicture: { videoName: "第 03 集" },
     castSession: { id: "cast-a" },
     detachedCastSessions: [{ id: "cast-b" }, { id: "cast-c" }],
-    mediaScan: { percent: 10 },
+    fanartTimelineTasks: [{ jobId: "fanart-a" }],
   })), 5);
 });
 
-test("background task card shows itself for picture-in-picture and cast notice failures", () => {
+test("background task card shows itself for picture-in-picture, fanart scans, and cast notice failures", () => {
   assert.equal(hasBackgroundTasksCardContent(presence()), false);
   assert.equal(hasBackgroundTasksCardContent(presence({ pictureInPicture: { videoName: "第 03 集" } })), true);
   assert.equal(hasBackgroundTasksCardContent(presence({ castSessionsNotice: "投屏清单读取失败" })), true);
+  assert.equal(hasBackgroundTasksCardContent(presence({ fanartTimelineTasks: [{ jobId: "fanart-a" }] })), true);
 });

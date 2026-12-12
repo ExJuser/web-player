@@ -20,6 +20,11 @@ import {
 
 import { fetchLocalJson as fetchJson } from "./localApiClient";
 import type { BackgroundTasksCardProps } from "./BackgroundTasksCard";
+import {
+  cancelFanartTimelineBackgroundTask,
+  dismissFanartTimelineBackgroundTask,
+  retryFanartTimelineBackgroundTask,
+} from "./fanartTimelineTaskManager";
 import { resolveTopBarFallbackText } from "./topBarFallbackText";
 import { CastControl } from "./casting/CastControl";
 import { isRemotePlaying, useCastController } from "./casting/useCastController";
@@ -8389,6 +8394,10 @@ export default function App() {
     stoppingCastIds: castSessionsMonitor.stoppingIds,
     castSessionsNotice: castSessionsMonitor.notice,
     onRetryCastSessions: () => { void castSessionsMonitor.refreshNow(); },
+    fanartTimelineTasks: [],
+    onCancelFanartTimelineTask: (jobId) => { void cancelFanartTimelineBackgroundTask(jobId); },
+    onRetryFanartTimelineTask: (jobId) => { void retryFanartTimelineBackgroundTask(jobId); },
+    onDismissFanartTimelineTask: dismissFanartTimelineBackgroundTask,
     // 画中画与投屏是同一类"画面已经搬走"：小窗在别的视图里也活着，后台任务卡片是唯一的常驻清单。
     pictureInPicture: isPictureInPicture && currentVideo
       ? {

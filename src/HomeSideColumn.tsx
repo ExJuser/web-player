@@ -1,5 +1,5 @@
 import type { ComponentProps, PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { GripVertical } from "lucide-react";
 
@@ -10,6 +10,7 @@ import { hasBackgroundTasksCardContent } from "./backgroundTasksSummary";
 import { HomeLibraryStatsCard } from "./HomeLibraryStatsCard";
 import { HomeMediaLibraryCard } from "./HomeMediaLibraryCard";
 import { HomeTagStats } from "./HomeTagStats";
+import { getFanartTimelineTaskSnapshot, subscribeFanartTimelineTasks } from "./fanartTimelineTaskManager";
 import {
   type HomeSideCardKey,
   loadHomeSideColumnOrder,
@@ -56,13 +57,24 @@ export function HomeSideColumn({
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const cardRefs = useRef(new Map<HomeSideCardKey, HTMLDivElement>());
+  const fanartTimelineTaskSnapshot = useSyncExternalStore(
+    subscribeFanartTimelineTasks,
+    getFanartTimelineTaskSnapshot,
+    getFanartTimelineTaskSnapshot,
+  );
+  const downloadsWithFanartTasks = {
+    ...downloads,
+    fanartTimelineTasks: fanartTimelineTaskSnapshot.filter(({ job }) =>
+      job.state === "queued" || job.state === "scanning" || job.state === "refining" || job.state === "failed",
+    ),
+  };
 
   const entries: SideCardEntry[] = [];
   entries.push({ key: "mediaLibrary", label: "媒体库", node: <HomeMediaLibraryCard {...mediaLibrary} /> });
   // 显示门槛与卡片的行数口径同源（见 backgroundTasksSummary）：投屏清单读取失败、
   // 只有画中画在跑这类"内容很少但必须看得见"的状态不能各写一份判断，否则首页会漏掉整张卡。
-  if (hasBackgroundTasksCardContent(downloads)) {
-    entries.push({ key: "downloads", label: "后台任务", node: <BackgroundTasksCard {...downloads} /> });
+  if (hasBackgroundTasksCardContent(downloadsWithFanartTasks)) {
+    entries.push({ key: "downloads", label: "后台任务", node: <BackgroundTasksCard {...downloadsWithFanartTasks} /> });
   }
   entries.push({ key: "libraryStats", label: "影片库统计", node: <HomeLibraryStatsCard {...libraryStats} /> });
   if (tagStats) {
