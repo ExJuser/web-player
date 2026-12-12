@@ -1750,6 +1750,35 @@ button.library-detail-actor:focus-visible {
   white-space: pre-wrap;
 }
 
+.library-detail-plot {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.72;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.library-detail-fact-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-action-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-action-primary) 42%, transparent);
+  text-underline-offset: 3px;
+}
+
+.library-detail-fact-link:hover,
+.library-detail-fact-link:focus-visible {
+  color: var(--color-action-hover);
+  text-decoration-color: currentColor;
+}
+
 /* 剧照网格：同目录 `extrafanart/` 的图，3 列 16:9 铺开，默认只铺 6 张。
    以前是横向一条 104px 小图 + 横向滚动条：缩略图看不清、滚动条本身也难看，
    所以改网格 + 折叠，超出 6 张的部分交给全屏画廊看全。 */
