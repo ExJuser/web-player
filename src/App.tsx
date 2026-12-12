@@ -318,8 +318,12 @@ import {
 import type { TagMergePrompt } from "./appTypes";
 import {
   findPrimaryResumableVideo,
-  getFavoriteHomeCandidateVideos,
+  getFavoriteUnwatchedCandidateVideos,
+  getHomeQuickCounts,
+  getHomeTopActors,
+  getRecentAddedHomeVideos,
   getRecentHomeCandidateVideos,
+  getSecondaryResumableVideos,
 } from "./homeCardCandidates";
 import { createHomeVideoCard as buildHomeVideoCard } from "./homeVideoCard";
 import {
@@ -415,15 +419,16 @@ import { ClipboardIntentBanner, ClipboardIntentPanel } from "./ClipboardIntentPa
 import { clipboardIntentVisibleAvidRows, useClipboardIntentController } from "./useClipboardIntentController";
 import { DeletionDialogs } from "./DeletionDialogs";
 import { HighEnergyTagDialog } from "./HighEnergyTagDialog";
-import { HomeRecentSection } from "./HomeRecentSection";
+import { HomeDiscoverySection } from "./HomeDiscoverySection";
+import { HomeQueueSection, type HomeQueueTab } from "./HomeQueueSection";
+import { HomeQuickLaunchSection, type HomeQuickLibraryPreset } from "./HomeQuickLaunchSection";
+import { HomeRecentAddsSection } from "./HomeRecentAddsSection";
 import { HomeResumeSection } from "./HomeResumeSection";
 import { HomePhotoResumeCard } from "./HomePhotoResumeCard";
 import { HomeSideColumn } from "./HomeSideColumn";
 import { HomeTagExplorerDialog } from "./HomeTagExplorerDialog";
-import { FavoriteHomeSection } from "./FavoriteHomeSection";
 import { HomeSpecialInsightsSection } from "./HomeSpecialInsightsSection";
 import { RecentlyAddedSection } from "./RecentlyAddedSection";
-import { HomeListCard } from "./HomeVideoCards";
 import { MediaRootDialogsGroup } from "./MediaRootDialogsGroup";
 import { findMediaRootsByDirectoryName, resolveMediaRootAddDecision } from "./mediaRootDirectoryMatch.mjs";
 import {
@@ -489,8 +494,6 @@ const PhotoViewerSection = lazy(() =>
   loadPhotoViewer().then((module) => ({ default: module.PhotoViewerSection })));
 
 // 侧边列表宽度的口径统一在 playerLayout.ts（自适应分配与手动拖拽共用一份）。
-
-const homeFavoriteBatchSize = 10;
 
 /** 无当前影片时顶部信息轨与播放器占位显示的默认文案，不属于"事件"，不弹全局提示条。 */
 const DEFAULT_APP_MESSAGE = "新增一个媒体库开始播放";
@@ -1068,7 +1071,6 @@ export default function App() {
   const videoSearchPageSize = VIDEO_SEARCH_PAGE_SIZE;
   const [playlistContentView, setPlaylistContentView] = useState<"videos" | "segments">("videos");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultPlayerPreferences.shortcuts);
-  const [favoriteHomeLimit, setFavoriteHomeLimit] = useState(homeFavoriteBatchSize);
   const [isCinemaMode, setIsCinemaMode] = useState(defaultPlayerPreferences.isCinemaMode);
   const [startFromHighEnergy, setStartFromHighEnergy] = useState(defaultPlayerPreferences.startFromHighEnergy);
   const [autoLoadSubtitles, setAutoLoadSubtitles] = useState(defaultPlayerPreferences.autoLoadSubtitles);
@@ -2526,14 +2528,6 @@ export default function App() {
     () => (primaryResumeVideo ? createHomeVideoCard(primaryResumeVideo) : null),
     [createHomeVideoCard, primaryResumeVideo],
   );
-  const recentHomeCards = useMemo(
-    () => getRecentHomeCandidateVideos(libraryVideos, progressStore).map(createHomeVideoCard),
-    [createHomeVideoCard, libraryVideos, progressStore],
-  );
-  const favoriteHomeCards = useMemo(
-    () => getFavoriteHomeCandidateVideos(libraryVideos, favoriteVideoIds, progressStore, favoriteHomeLimit).map(createHomeVideoCard),
-    [createHomeVideoCard, favoriteHomeLimit, favoriteVideoIds, libraryVideos, progressStore],
-  );
   const isHomeViewVisible = activeView === "home" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const isExploreViewVisible = activeView === "explore" && !isPrivacyMode && !isCinemaMode && !isFullscreen;
   const shouldLoadWatchActivity = isExploreViewVisible
@@ -2546,6 +2540,31 @@ export default function App() {
   const isNonPlayerViewVisible = isHomeViewVisible || isLibraryViewVisible || isExploreViewVisible || isPhotoAlbumViewVisible;
   const firstPlayableHomeCard = playlistVideos[0] ? createHomeVideoCard(playlistVideos[0]) : null;
   const primaryHomeCard = createPrimaryHomeCard(primaryResumeCard, firstPlayableHomeCard);
+  // 首页候选统一只在首页可见时计算，避免播放器/看图视图下每次进度保存做多余的切片建卡。
+  const secondaryResumableCards = useMemo(
+    () => (isHomeViewVisible
+      ? getSecondaryResumableVideos(libraryVideos, progressStore, primaryResumeVideo?.id, isResumableProgress, 10).map(createHomeVideoCard)
+      : []),
+    [createHomeVideoCard, isHomeViewVisible, libraryVideos, primaryResumeVideo?.id, progressStore],
+  );
+  const favoriteUnwatchedHomeCards = useMemo(
+    () => (isHomeViewVisible
+      ? getFavoriteUnwatchedCandidateVideos(libraryVideos, favoriteVideoIds, progressStore, 10).map(createHomeVideoCard)
+      : []),
+    [createHomeVideoCard, favoriteVideoIds, isHomeViewVisible, libraryVideos, progressStore],
+  );
+  const recentHomeCards = useMemo(
+    () => (isHomeViewVisible
+      ? getRecentHomeCandidateVideos(libraryVideos, progressStore, 10).map(createHomeVideoCard)
+      : []),
+    [createHomeVideoCard, isHomeViewVisible, libraryVideos, progressStore],
+  );
+  const homeQuickCounts = useMemo(
+    () => (isHomeViewVisible
+      ? getHomeQuickCounts(libraryVideos, progressStore, favoriteVideoIds, videoScores)
+      : { unwatched: 0, inProgress: 0, favoriteUnwatched: 0, unscraped: 0, ratedHigh: 0 }),
+    [favoriteVideoIds, isHomeViewVisible, libraryVideos, progressStore, videoScores],
+  );
   // 仅首页可见时统计：播放器/看图视图下每次进度保存都会触发 O(20k) 统计重算，属于纯浪费
   // （统计只被首页 JSX 消费，非首页时返回 null 不会被读取）。
   const libraryStats = useMemo(
@@ -2558,7 +2577,7 @@ export default function App() {
     const stats = createTagCoverageStats(
       libraryVideos,
       (video) => effectiveVideoTags[video.id] ?? [],
-      { limit: 10, trimLabel: true },
+      { limit: 12, trimLabel: true },
     );
     return {
       coverage: stats.coverage,
@@ -2727,16 +2746,9 @@ export default function App() {
       ? listExploreContinueVideos({ videos: libraryVideos, progressStore, limit: 50 })
       : listExploreRewatchVideos({ videos: libraryVideos, progressStore, ratings: videoScores, limit: 50 });
   }, [exploreActionListMode, libraryVideos, progressStore, videoScores]);
-  // 侧边条“最近添加”迷你卡：按文件时间倒序取最近 5 部（同样先筛后建卡）。
+  // 首页主区「最近入库」：按文件时间倒序取最新 10 部（先筛后建卡）。
   const homeRecentAddsCards = useMemo(
-    () => {
-      if (!isHomeViewVisible) return [];
-      return [...libraryVideos]
-        .filter((video) => video.lastModified > 0)
-        .sort((a, b) => b.lastModified - a.lastModified)
-        .slice(0, 5)
-        .map(createHomeVideoCard);
-    },
+    () => (isHomeViewVisible ? getRecentAddedHomeVideos(libraryVideos, 10).map(createHomeVideoCard) : []),
     [createHomeVideoCard, isHomeViewVisible, libraryVideos],
   );
   const specialModeInsights = useMemo(
@@ -2797,6 +2809,10 @@ export default function App() {
   const browsableActorInsights = useMemo(
     () => actorInsights.actors.filter((entry) => isActorBrowsable(entry.actor)),
     [actorInsights.actors],
+  );
+  const homeTopActors = useMemo(
+    () => (isHomeViewVisible ? getHomeTopActors(browsableActorInsights, 10) : []),
+    [browsableActorInsights, isHomeViewVisible],
   );
   /**
    * 搜索框里的演员直达：只在命中演员时出现。
@@ -5079,10 +5095,10 @@ export default function App() {
 
   const [drawnUnwatchedVideoId, setDrawnUnwatchedVideoId] = useState<string | null>(null);
   const drawnUnwatchedCard = useMemo(() => {
-    if (!drawnUnwatchedVideoId || !isExploreViewVisible || specialHomeSection !== "overview") return null;
+    if (!drawnUnwatchedVideoId || (!isHomeViewVisible && !(isExploreViewVisible && specialHomeSection === "overview"))) return null;
     const video = libraryVideos.find((item) => item.id === drawnUnwatchedVideoId);
     return video ? createHomeVideoCard(video) : null;
-  }, [createHomeVideoCard, drawnUnwatchedVideoId, isExploreViewVisible, libraryVideos, specialHomeSection]);
+  }, [createHomeVideoCard, drawnUnwatchedVideoId, isExploreViewVisible, isHomeViewVisible, libraryVideos, specialHomeSection]);
 
   const drawUnwatchedVideo = useCallback(() => {
     const video = pickRandomUnwatchedVideo(
@@ -5131,20 +5147,38 @@ export default function App() {
     selectVideo(firstVideo.id);
   }, [effectiveVideoTags, playlistVideos, selectVideo]);
 
-  const openFavoritePlaylist = useCallback(() => {
-    const firstVideo = favoriteHomeCards[0]?.video;
-    if (!firstVideo) return;
-    setPlaylistPage(1);
-    setVideoSearchQuery("");
-    setTagPlaylistSelection(null);
-    setRatingPlaylistMode(null);
-    setPlaylistFilter("favorites");
-    selectVideo(firstVideo.id);
-  }, [favoriteHomeCards, selectVideo]);
+  const openLibraryPresetFromHome = useCallback((preset: HomeQuickLibraryPreset | "allFavorites" | "recentAdds") => {
+    libraryBrowse.clearFilters();
+    if (preset === "unwatched") libraryBrowse.setWatch("unwatched");
+    else if (preset === "favorites") libraryBrowse.applyView("favorites");
+    else if (preset === "unsaved") libraryBrowse.applyView("unsaved");
+    else if (preset === "ratedHigh") libraryBrowse.setRating("atLeast8");
+    else if (preset === "allFavorites") libraryBrowse.setFavoritesOnly(true);
+    else if (preset === "recentAdds") {
+      libraryBrowse.setSortMode("modified");
+      if (libraryBrowse.isSortReversed) libraryBrowse.toggleSortReversed();
+    }
+    navigateAppRoute({ kind: "library" });
+  }, [libraryBrowse, navigateAppRoute]);
 
-  const loadMoreFavoriteHomeCards = useCallback(() => {
-    setFavoriteHomeLimit((currentLimit) => currentLimit + homeFavoriteBatchSize);
-  }, []);
+  const openLibraryTagFromHome = useCallback((tag: { key: string; label: string }) => {
+    libraryBrowse.clearFilters();
+    libraryBrowse.toggleTag(tag);
+    navigateAppRoute({ kind: "library" });
+  }, [libraryBrowse, navigateAppRoute]);
+
+  const openHomeQueueAll = useCallback((tab: HomeQueueTab) => {
+    if (tab === "inProgress") {
+      libraryBrowse.applyView("inProgress");
+      navigateAppRoute({ kind: "library" });
+      return;
+    }
+    if (tab === "favorites") {
+      openLibraryPresetFromHome(favoriteVideoIds.size > 0 ? "allFavorites" : "unwatched");
+      return;
+    }
+    navigateAppRoute({ kind: "explore", section: "overview" });
+  }, [favoriteVideoIds.size, libraryBrowse, navigateAppRoute, openLibraryPresetFromHome]);
 
   const showHomeView = useCallback(() => {
     navigateAppRoute({ kind: "home" });
@@ -7661,17 +7695,6 @@ export default function App() {
     (insight: SpecialModeVideoInsight) => formatSpecialInsightVideoMetric(insight, specialInsightTab),
     [specialInsightTab],
   );
-  const renderHomeListCard = useCallback((card: HomeVideoCard, index: number, variant: "favorite" | "recent" = "favorite") => (
-    <HomeListCard
-      card={card}
-      index={index}
-      key={card.video.id}
-      title={createVideoMetadataTitle(card.video)}
-      variant={variant}
-      onOpen={openVideoFromHome}
-      onThumbnailError={markVideoThumbnailFailed}
-    />
-  ), [markVideoThumbnailFailed, openVideoFromHome]);
   const getPhotoImageUrl = useCallback(
     (image?: PhotoAlbumImage | null) => (image ? image.url || photoObjectUrlsStore.urls[image.id] || "" : ""),
     [photoObjectUrlsStore],
@@ -8595,16 +8618,48 @@ export default function App() {
                 onOpenAlbum={openPhotoResumeItem}
                 onOpenAll={showPhotoAlbumsView}
               />
-              <FavoriteHomeSection
-                cards={favoriteHomeCards}
-                totalCount={libraryStats!.favorites}
-                hasMore={favoriteHomeCards.length < libraryStats!.favorites}
-                onLoadMore={loadMoreFavoriteHomeCards}
-                onOpenAll={openFavoritePlaylist}
-                renderCard={renderHomeListCard}
+
+              <HomeQuickLaunchSection
+                counts={homeQuickCounts}
+                drawnCard={drawnUnwatchedCard}
+                hasVideos={libraryVideos.length > 0}
+                onOpenLibraryPreset={openLibraryPresetFromHome}
+                onDrawUnwatched={drawUnwatchedVideo}
+                onClearDrawnVideo={() => setDrawnUnwatchedVideoId(null)}
+                onOpenVideo={openVideoFromHome}
+                onThumbnailError={markVideoThumbnailFailed}
               />
 
-              <HomeRecentSection cards={recentHomeCards} renderCard={renderHomeListCard} />
+              <HomeRecentAddsSection
+                cards={homeRecentAddsCards}
+                recent7DaysCount={libraryStats?.recentlyAdded ?? 0}
+                onOpenVideo={openVideoFromHome}
+                onOpenAllNew={() => openLibraryPresetFromHome("recentAdds")}
+                onThumbnailError={markVideoThumbnailFailed}
+              />
+
+              <HomeDiscoverySection
+                actors={homeTopActors}
+                libraryId={libraryId}
+                actorCoverVersions={actorCoverVersions}
+                tagStats={homeTagStats}
+                onSelectActor={(actorId) => selectActorRoute(actorId)}
+                onOpenAllActors={() => navigateExploreSection("actors")}
+                onSelectTag={openLibraryTagFromHome}
+                onSearchTags={() => setIsTagExplorerOpen(true)}
+                onManageTags={tagManager.open}
+                onThumbnailError={markVideoThumbnailFailed}
+              />
+
+              <HomeQueueSection
+                inProgressCards={secondaryResumableCards}
+                favoriteUnwatchedCards={favoriteUnwatchedHomeCards}
+                favoriteTotalCount={libraryStats!.favorites}
+                recentCards={recentHomeCards}
+                onOpenVideo={openVideoFromHome}
+                onOpenAll={openHomeQueueAll}
+                onThumbnailError={markVideoThumbnailFailed}
+              />
             </div>
 
               <HomeSideColumn
@@ -8634,18 +8689,7 @@ export default function App() {
                   onToggle: () => setIsMediaLibraryPanelOpen((isOpen) => !isOpen),
                 }}
                 downloads={backgroundTasksProps}
-              tagStats={homeTagStats ? {
-                ...homeTagStats,
-                onSearchTags: () => setIsTagExplorerOpen(true),
-                onManageTags: tagManager.open,
-              } : null}
-              recentAdds={homeRecentAddsCards.length ? {
-                cards: homeRecentAddsCards,
-                formatRelativeTime,
-                onOpenVideo: openVideoFromHome,
-                onThumbnailError: markVideoThumbnailFailed,
-              } : null}
-            />
+              />
           </section>
         ) : null}
 

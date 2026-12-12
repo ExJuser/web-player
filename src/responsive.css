@@ -54,8 +54,8 @@ button,
   }
 
   .home-resume-copy {
-    min-height: 360px;
-    padding: 32px;
+    min-height: 0;
+    padding: 24px;
   }
 }
 
@@ -65,18 +65,43 @@ button,
   }
 
   .home-resume-copy {
-    min-height: 340px;
-    gap: 14px;
-    padding: 22px;
+    min-height: 0;
+    gap: 12px;
+    padding: 18px;
   }
 
   .home-resume-copy .home-resume-identity h2 {
     display: -webkit-box;
-    font-size: 28px;
+    font-size: 24px;
     white-space: normal;
     overflow-wrap: anywhere;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+  }
+
+  .home-quick-chip.is-draw {
+    margin-left: 0;
+  }
+
+  .home-draw-preview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .home-draw-actions {
+    flex-wrap: wrap;
+  }
+
+  .home-draw-actions .primary-button {
+    flex: 1 1 auto;
+  }
+
+  .home-strip-slot {
+    flex-basis: clamp(176px, 68%, 220px);
+  }
+
+  .home-actor-chip-card {
+    flex-basis: 96px;
   }
 
   .home-resume-metadata .tag-chip-row {

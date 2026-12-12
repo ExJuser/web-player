@@ -11,8 +11,6 @@ export const HOME_SIDE_CARD_KEYS = [
   "downloads",
   "libraryStats",
   "cacheStatus",
-  "recentAdds",
-  "tagStats",
 ] as const;
 
 export type HomeSideCardKey = (typeof HOME_SIDE_CARD_KEYS)[number];

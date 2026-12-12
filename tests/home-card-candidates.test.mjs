@@ -78,3 +78,88 @@ test("candidate helpers handle empty inputs and limits", () => {
   assert.equal(candidates.getRecentHomeCandidateVideos(videos, progressStore, 1).length, 1);
   assert.equal(candidates.getFavoriteHomeCandidateVideos(videos, favoriteVideoIds, progressStore, 2).length, 2);
 });
+
+test("getSecondaryResumableVideos excludes primary video and sorts by updatedAt desc", () => {
+  const secondary = candidates.getSecondaryResumableVideos(videos, progressStore, "resume-latest", isResumable, 10);
+  assert.deepEqual(
+    secondary.map((video) => video.id),
+    ["resume-old", "fav-inprogress"],
+  );
+});
+
+test("getFavoriteUnwatchedCandidateVideos excludes completed favorites and ranks in-progress first", () => {
+  const unwatchedFavs = candidates.getFavoriteUnwatchedCandidateVideos(videos, favoriteVideoIds, progressStore, 10);
+  assert.deepEqual(
+    unwatchedFavs.map((video) => video.id),
+    ["fav-inprogress", "fav-unwatched"],
+  );
+});
+
+test("getRecentAddedHomeVideos filters invalid timestamps and sorts descending", () => {
+  const input = [
+    createVideo({ id: "no-time", lastModified: 0 }),
+    createVideo({ id: "older", lastModified: 10 }),
+    createVideo({ id: "newer", lastModified: 30 }),
+  ];
+  assert.deepEqual(
+    candidates.getRecentAddedHomeVideos(input, 2).map((video) => video.id),
+    ["newer", "older"],
+  );
+});
+
+test("getHomeQuickCounts aligns with library watch and scrape semantics", () => {
+  const nfoVideos = [
+    createVideo({ id: "v1", nfoMetadata: { status: "parsed" } }),
+    createVideo({ id: "v2", nfoMetadata: { status: "missing" } }),
+    createVideo({ id: "v3", nfoMetadata: { status: "invalid" } }),
+    createVideo({ id: "v4" }),
+  ];
+  const counts = candidates.getHomeQuickCounts(
+    nfoVideos,
+    {
+      v1: { currentTime: 20, duration: 100, completed: false, updatedAt: 1 },
+      v3: { currentTime: 100, duration: 100, completed: true, updatedAt: 2 },
+    },
+    new Set(["v2", "v3"]),
+    { v1: 8.5, v2: 7.5 },
+  );
+  assert.deepEqual(counts, {
+    unwatched: 2,
+    inProgress: 1,
+    favoriteUnwatched: 1,
+    unscraped: 2,
+    ratedHigh: 1,
+  });
+});
+
+test("getHomeTopActors ranks watched actors ahead of unwatched ones and falls back to work count", () => {
+  const makeActor = (id, totalPlayedSeconds, playCount, videoCount) => ({
+    actor: { id, name: id, aliases: [], updatedAt: 1 },
+    videos: Array.from({ length: videoCount }, (_, index) => ({
+      video: createVideo({ id: `${id}-${index}` }),
+      source: "nfo",
+      lastWatchedAt: null,
+      watched: "unwatched",
+    })),
+    latestModified: 100,
+    representativeVideo: createVideo({ id: `${id}-rep` }),
+    commonTags: [],
+    stats: {
+      emissionCount: 0,
+      playCount,
+      totalPlayedSeconds,
+      lastWatchedAt: null,
+      unwatchedCount: videoCount,
+      completedCount: 0,
+    },
+  });
+  const ranked = candidates.getHomeTopActors([
+    makeActor("many-unwatched", 0, 0, 20),
+    makeActor("watched-short", 120, 2, 3),
+    makeActor("watched-long", 600, 1, 2),
+  ], 3);
+  assert.deepEqual(
+    ranked.map((entry) => entry.actor.id),
+    ["watched-long", "watched-short", "many-unwatched"],
+  );
+});
