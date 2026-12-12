@@ -23,8 +23,10 @@ type LibraryDetailDrawerProps = {
   canScrape: boolean;
   scrapeDisabledReason?: string;
   canReveal: boolean;
+  canLocateFanartTimeline?: boolean;
+  fanartTimelineDisabledReason?: string;
   onClose: () => void;
-  onPlay: (video: VideoItem, options?: { fromBeginning?: boolean }) => void;
+  onPlay: (video: VideoItem, options?: { fromBeginning?: boolean; startTimeSeconds?: number }) => void;
   onToggleFavorite: (video: VideoItem) => void;
   onEditComment: (video: VideoItem) => void;
   onEditTags: (video: VideoItem) => void;
@@ -57,6 +59,8 @@ function LibraryDetailContent({
   canScrape,
   scrapeDisabledReason,
   canReveal,
+  canLocateFanartTimeline = false,
+  fanartTimelineDisabledReason = "",
   onClose,
   onPlay,
   onToggleFavorite,
@@ -259,7 +263,12 @@ function LibraryDetailContent({
           </section>
         ) : null}
 
-        <LibraryFanartGallery video={video} />
+        <LibraryFanartGallery
+          video={video}
+          canLocateTimeline={canLocateFanartTimeline}
+          locateDisabledReason={fanartTimelineDisabledReason}
+          onPlayAtTime={(targetVideo, timeSeconds) => onPlay(targetVideo, { startTimeSeconds: timeSeconds })}
+        />
       </div>
 
       <footer className="library-detail-actions">

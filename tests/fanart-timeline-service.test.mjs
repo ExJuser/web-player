@@ -1,0 +1,283 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  FANART_TIMELINE_ALGORITHM_VERSION,
+  classifyFanartMatch,
+  computeGrayscaleZncc,
+  createFanartTimelineService,
+  createFanartTimelineSummary,
+  extractFrameFeatures,
+  scoreFrameFeatures,
+} from "../server/fanartTimelineService.mjs";
+import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
+
+function makeSyntheticRgbFrame(seed = 0, brightnessScale = 1, brightnessOffset = 0) {
+  const buf = Buffer.alloc(24 * 16 * 3);
+  for (let y = 0; y < 16; y += 1) {
+    for (let x = 0; x < 24; x += 1) {
+      const idx = (y * 24 + x) * 3;
+      const baseR = ((x * 11 + y * 7 + seed * 37) % 180) + 20;
+      const baseG = ((x * 5 + y * 13 + seed * 19) % 180) + 20;
+      const baseB = ((x * 9 + y * 3 + seed * 29) % 180) + 20;
+      buf[idx] = Math.max(0, Math.min(255, Math.round(baseR * brightnessScale + brightnessOffset)));
+      buf[idx + 1] = Math.max(0, Math.min(255, Math.round(baseG * brightnessScale + brightnessOffset)));
+      buf[idx + 2] = Math.max(0, Math.min(255, Math.round(baseB * brightnessScale + brightnessOffset)));
+    }
+  }
+  return buf;
+}
+
+function makeGrayPattern(seed = 0, scale = 1, offset = 0) {
+  const buf = Buffer.alloc(160 * 90);
+  for (let i = 0; i < buf.length; i += 1) {
+    const val = ((i * (seed + 7) + Math.floor(i / 160) * 13) % 160) + 30;
+    buf[i] = Math.max(0, Math.min(255, Math.round(val * scale + offset)));
+  }
+  return buf;
+}
+
+function createFakeChild({ stdoutBuffer = Buffer.alloc(0), stderrLines = [], exitCode = 0, delayMs = 5, holdOpen = false } = {}) {
+  const child = new EventEmitter();
+  child.pid = Math.floor(Math.random() * 50000) + 10000;
+  child.stdout = new EventEmitter();
+  child.stderr = new EventEmitter();
+  child.killed = false;
+  child.kill = () => {
+    child.killed = true;
+    queueMicrotask(() => child.emit("close", null));
+    return true;
+  };
+  if (!holdOpen) {
+    setTimeout(() => {
+      if (child.killed) return;
+      for (const line of stderrLines) {
+        child.stderr.emit("data", Buffer.from(`${line}\n`, "utf8"));
+      }
+      if (stdoutBuffer.length) {
+        child.stdout.emit("data", stdoutBuffer);
+      }
+      child.emit("close", exitCode);
+    }, delayMs);
+  }
+  return child;
+}
+
+test("extractFrameFeatures 与 scoreFrameFeatures 对亮度/对比度偏移保持高相似度", () => {
+  const ref = extractFrameFeatures(makeSyntheticRgbFrame(1, 1, 0));
+  const brighter = extractFrameFeatures(makeSyntheticRgbFrame(1, 0.85, 25));
+  const different = extractFrameFeatures(makeSyntheticRgbFrame(4, 1, 0));
+
+  const sameScore = scoreFrameFeatures(brighter, ref);
+  const diffScore = scoreFrameFeatures(different, ref);
+  assert.ok(sameScore.score > 0.97, `期望同画面高亮度偏移得分 > 0.97，实际 ${sameScore.score}`);
+  assert.ok(diffScore.score < 0.7, `期望不同画面得分 < 0.7，实际 ${diffScore.score}`);
+});
+
+test("computeGrayscaleZncc 与 classifyFanartMatch 正确划分精准/疑似/未命中档位", () => {
+  const a = makeGrayPattern(2, 1, 0);
+  const b = makeGrayPattern(2, 0.8, 20);
+  const c = makeGrayPattern(9, 1, 0);
+  assert.ok(computeGrayscaleZncc(a, b) > 0.99);
+  assert.ok(computeGrayscaleZncc(a, c) < 0.5);
+
+  assert.deepEqual(
+    classifyFanartMatch({ refinedScore: 0.912, hiResZncc: 0.884, timestampSeconds: 123.44 }),
+    { status: "matched", confidence: "exact", timestampSeconds: 123.4, score: 0.912, hiResScore: 0.884 },
+  );
+  assert.deepEqual(
+    classifyFanartMatch({ refinedScore: 0.78, hiResZncc: 0.65, timestampSeconds: 456.78 }),
+    { status: "matched", confidence: "approximate", timestampSeconds: 456.8, score: 0.78, hiResScore: 0.65 },
+  );
+  assert.deepEqual(
+    classifyFanartMatch({ refinedScore: 0.71, hiResZncc: 0.58, timestampSeconds: 200 }),
+    { status: "unmatched", confidence: "none", timestampSeconds: null, score: 0.71, hiResScore: 0.58 },
+  );
+});
+
+test("createFanartTimelineSummary 统计横屏 16:9 与各置信度计数", () => {
+  const summary = createFanartTimelineSummary([
+    { isLandscape16x9: true, confidence: "exact" },
+    { isLandscape16x9: true, confidence: "approximate" },
+    { isLandscape16x9: false, confidence: "none" },
+  ]);
+  assert.deepEqual(summary, {
+    total: 3,
+    landscapeCount: 2,
+    exactCount: 1,
+    approximateCount: 1,
+    matchedCount: 2,
+    unmatchedCount: 1,
+  });
+});
+
+test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失效", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "lwp-fanart-svc-"));
+  const dataRoot = path.join(root, ".data");
+  const mediaRoot = path.join(root, "media");
+  const videoDir = path.join(mediaRoot, "TestTitle");
+  const fanartDir = path.join(videoDir, "extrafanart");
+  await mkdir(fanartDir, { recursive: true });
+  await mkdir(path.join(dataRoot, "libraries"), { recursive: true });
+  await mkdir(path.join(dataRoot, "photo-albums"), { recursive: true });
+
+  await writeFile(path.join(videoDir, "TEST-001.mp4"), "video");
+  await writeFile(path.join(fanartDir, "1.jpg"), "img1");
+  await writeFile(path.join(fanartDir, "2.jpg"), "img2");
+
+  const store = new LocalDataSqliteStore({
+    dataRoot,
+    librariesRoot: path.join(dataRoot, "libraries"),
+    photoAlbumsRoot: path.join(dataRoot, "photo-albums"),
+    indexPath: path.join(dataRoot, "index.json"),
+    globalDataPath: path.join(dataRoot, "global.json"),
+  });
+
+  const frame1Rgb = makeSyntheticRgbFrame(1);
+  const frame2Rgb = makeSyntheticRgbFrame(2);
+  const frameOtherRgb = makeSyntheticRgbFrame(7);
+  const frame1Gray = makeGrayPattern(1);
+  const frameOtherGray = makeGrayPattern(5);
+
+  const runProcessImpl = async (command, args) => {
+    const target = args.at(-1);
+    if (command === "ffprobe" && args.includes("stream=duration:format=duration")) {
+      return JSON.stringify({ streams: [{ duration: "120.0" }] });
+    }
+    if (command === "ffprobe" && args.includes("stream=width,height")) {
+      return target.endsWith("1.jpg") ? "840,472" : "534,800";
+    }
+    throw new Error(`Unexpected runProcess: ${command} ${args.join(" ")}`);
+  };
+
+  const spawnImpl = (command, args) => {
+    if (command === "ffmpeg" && args.includes("nokey")) {
+      return createFakeChild({
+        stdoutBuffer: Buffer.concat([frameOtherRgb, frame1Rgb, frameOtherRgb]),
+        stderrLines: [
+          "[Parsed_showinfo_2 @ 0] n:0 pts:0 pts_time:1.000",
+          "[Parsed_showinfo_2 @ 0] n:1 pts:100 pts_time:45.000",
+          "[Parsed_showinfo_2 @ 0] n:2 pts:200 pts_time:90.000",
+        ],
+      });
+    }
+    const iIdx = args.indexOf("-i");
+    const input = iIdx >= 0 ? args[iIdx + 1] : "";
+    const isGray = args.includes("gray");
+    if (input.endsWith("1.jpg")) {
+      return createFakeChild({ stdoutBuffer: isGray ? frame1Gray : frame1Rgb });
+    }
+    if (input.endsWith("2.jpg")) {
+      return createFakeChild({ stdoutBuffer: isGray ? frameOtherGray : frame2Rgb });
+    }
+    if (args.includes("fps=2,crop=iw*0.85:ih*0.85:iw*0.075:ih*0.075,scale=24:16:flags=area")) {
+      return createFakeChild({ stdoutBuffer: Buffer.concat([frameOtherRgb, frame1Rgb, frameOtherRgb]) });
+    }
+    return createFakeChild({ stdoutBuffer: frame1Gray });
+  };
+
+  try {
+    await store.initialize();
+    const service = createFanartTimelineService({
+      loadConfig: async () => ({
+        media: { roots: [{ id: "root-1", label: "M", path: mediaRoot, source: "local" }] },
+      }),
+      getStore: async () => store,
+      getTools: async () => ({ ffmpeg: true, ffprobe: true }),
+      runProcessImpl,
+      spawnImpl,
+    });
+
+    const initial = await service.query({ rootId: "root-1", relativePath: "TestTitle/TEST-001.mp4" });
+    assert.equal(initial.status, "idle");
+
+    const started = await service.start({ rootId: "root-1", relativePath: "TestTitle/TEST-001.mp4" });
+    assert.equal(started.status, "running");
+
+    // 并发重入不重复启动。
+    const duplicate = await service.start({ rootId: "root-1", relativePath: "TestTitle/TEST-001.mp4" });
+    assert.equal(duplicate.job.jobId, started.job.jobId);
+
+    let snapshot = started.job;
+    for (let i = 0; i < 40 && snapshot.state !== "done"; i += 1) {
+      await new Promise((r) => setTimeout(r, 20));
+      snapshot = service.getJob(started.job.jobId);
+    }
+    assert.equal(snapshot.state, "done");
+    assert.equal(snapshot.result.algorithmVersion, FANART_TIMELINE_ALGORITHM_VERSION);
+    assert.equal(snapshot.result.summary.matchedCount, 1);
+    assert.equal(snapshot.result.items[0].name, "1.jpg");
+    assert.equal(snapshot.result.items[0].confidence, "exact");
+    assert.equal(snapshot.result.items[0].timestampSeconds, 41.5);
+    assert.equal(snapshot.result.items[1].status, "unmatched");
+
+    // 再次 query 命中 SQLite 缓存。
+    const cached = await service.query({ rootId: "root-1", relativePath: "TestTitle/TEST-001.mp4" });
+    assert.equal(cached.status, "cached");
+    assert.equal(cached.cache.summary.matchedCount, 1);
+
+    // 剧照内容变化后缓存自动失效回落 idle。
+    await writeFile(path.join(fanartDir, "2.jpg"), "img2-updated-length");
+    const invalidated = await service.query({ rootId: "root-1", relativePath: "TestTitle/TEST-001.mp4" });
+    assert.equal(invalidated.status, "idle");
+  } finally {
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("fanartTimelineService 支持取消运行中的定位任务且状态置为 cancelled", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "lwp-fanart-cancel-"));
+  const dataRoot = path.join(root, ".data");
+  const mediaRoot = path.join(root, "media");
+  const videoDir = path.join(mediaRoot, "V");
+  const fanartDir = path.join(videoDir, "extrafanart");
+  await mkdir(fanartDir, { recursive: true });
+  await mkdir(path.join(dataRoot, "libraries"), { recursive: true });
+  await mkdir(path.join(dataRoot, "photo-albums"), { recursive: true });
+  await writeFile(path.join(videoDir, "V-1.mp4"), "video");
+  await writeFile(path.join(fanartDir, "1.jpg"), "img1");
+
+  const store = new LocalDataSqliteStore({
+    dataRoot,
+    librariesRoot: path.join(dataRoot, "libraries"),
+    photoAlbumsRoot: path.join(dataRoot, "photo-albums"),
+    indexPath: path.join(dataRoot, "index.json"),
+    globalDataPath: path.join(dataRoot, "global.json"),
+  });
+
+  try {
+    await store.initialize();
+    const service = createFanartTimelineService({
+      loadConfig: async () => ({
+        media: { roots: [{ id: "root-1", label: "M", path: mediaRoot, source: "local" }] },
+      }),
+      getStore: async () => store,
+      getTools: async () => ({ ffmpeg: true, ffprobe: true }),
+      runProcessImpl: async (_cmd, args) => (
+        args.includes("stream=duration:format=duration")
+          ? JSON.stringify({ streams: [{ duration: "60.0" }] })
+          : "840,472"
+      ),
+      spawnImpl: (_cmd, args) => (
+        args.includes("nokey")
+          ? createFakeChild({ holdOpen: true })
+          : createFakeChild({ stdoutBuffer: makeSyntheticRgbFrame(1) })
+      ),
+    });
+
+    const started = await service.start({ rootId: "root-1", relativePath: "V/V-1.mp4" });
+    await new Promise((r) => setTimeout(r, 40));
+    const cancelled = service.cancelJob(started.job.jobId);
+    assert.equal(cancelled.state, "cancelled");
+    assert.equal(cancelled.error, null);
+    await service.close();
+  } finally {
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

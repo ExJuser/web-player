@@ -2297,3 +2297,196 @@ button.library-detail-actor:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ── 剧照时间轴定位：角标、进度条与大图跳播条 ── */
+.library-detail-fanarts-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.library-detail-fanarts-header h3 {
+  margin: 0;
+}
+
+.library-fanart-gallery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.library-fanart-timeline-running,
+.library-fanart-timeline-ready {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.library-fanart-timeline-action,
+.library-fanart-timeline-cancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.library-fanart-timeline-action:hover:not(:disabled),
+.library-fanart-timeline-action:focus-visible,
+.library-fanart-timeline-cancel:hover,
+.library-fanart-timeline-cancel:focus-visible {
+  border-color: var(--color-action-primary);
+  color: var(--color-text-primary);
+}
+
+.library-fanart-timeline-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.library-fanart-timeline-status,
+.library-fanart-timeline-summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-fanart-timeline-summary.is-matched {
+  border-color: var(--color-action-primary);
+  color: var(--color-action-primary);
+}
+
+.library-fanart-timeline-error {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-state-danger);
+  border-radius: var(--radius-compact);
+  background: var(--color-surface-2);
+  color: var(--color-state-danger);
+  font-size: 11.5px;
+}
+
+.library-fanart-tile {
+  position: relative;
+}
+
+.library-fanart-tile .library-detail-fanart-item,
+.library-fanart-tile .library-fanart-gallery-item {
+  width: 100%;
+  display: block;
+}
+
+.library-fanart-time-pill {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--color-action-primary);
+  border-radius: var(--radius-pill);
+  background: var(--color-media-scrim-strong);
+  color: var(--color-on-media);
+  font-family: var(--font-data);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.library-fanart-time-pill.is-approx {
+  border-color: var(--color-state-warning);
+}
+
+.library-fanart-time-pill:hover,
+.library-fanart-time-pill:focus-visible {
+  background: var(--color-action-primary);
+  color: var(--color-canvas);
+}
+
+.library-fanart-time-pill.is-approx:hover,
+.library-fanart-time-pill.is-approx:focus-visible {
+  background: var(--color-state-warning);
+  color: var(--color-canvas);
+}
+
+.library-fanart-lightbox-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  z-index: 2;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  transform: translateX(-50%);
+}
+
+.library-fanart-lightbox-bar .library-fanart-counter {
+  position: static;
+  transform: none;
+  background: var(--color-media-scrim-strong);
+  color: var(--color-on-media);
+}
+
+.library-fanart-jump-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--color-action-primary);
+  border-radius: var(--radius-pill);
+  background: var(--color-action-primary);
+  color: var(--color-canvas);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.library-fanart-jump-button.is-approx {
+  border-color: var(--color-state-warning);
+  background: var(--color-state-warning);
+}
+
+.library-fanart-jump-button:hover,
+.library-fanart-jump-button:focus-visible {
+  background: var(--color-action-hover);
+  border-color: var(--color-action-hover);
+}
+
+.library-fanart-unmatched-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--color-on-media-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-media-scrim-strong);
+  color: var(--color-on-media);
+  font-size: 11px;
+}

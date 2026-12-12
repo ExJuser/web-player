@@ -10,6 +10,7 @@ import {
   probeMediaFile,
 } from "./mediaCompatibility.mjs";
 import { createLiveHlsService } from "./liveHlsService.mjs";
+import { createFanartTimelineService } from "./fanartTimelineService.mjs";
 import { computeXunleiCid, downloadOnlineSubtitleContent, searchOnlineSubtitles } from "./onlineSubtitleService.mjs";
 import {
   ensureFileExists,
@@ -659,6 +660,11 @@ export function playerDataApiPlugin({ projectRoot, env, bindHost = "", resolveHt
   const amaneActorProfileLoader = amaneClient
     ? createAmaneActorProfileLoader({ client: amaneClient })
     : null;
+  const fanartTimelineService = createFanartTimelineService({
+    loadConfig: loadAppConfig,
+    getStore: getLocalDataStore,
+    getTools,
+  });
 
   async function getMetadataScrapeService() {
     if (!metadataScrapeService) {
@@ -1395,6 +1401,9 @@ export function playerDataApiPlugin({ projectRoot, env, bindHost = "", resolveHt
             }
           },
         });
+        if (result?.deleted && payload?.rootId && payload?.relativePath) {
+          store.deleteFanartTimelineCache(payload.rootId, payload.relativePath);
+        }
         sendJson(response, 200, result);
         return;
       }
@@ -1402,9 +1411,59 @@ export function playerDataApiPlugin({ projectRoot, env, bindHost = "", resolveHt
       if (url.pathname === "/api/media/video/rename" && request.method === "POST") {
         const payload = await parseJsonBody(request);
         const result = await renameMediaVideo(await loadAppConfig(), payload);
+        if (payload?.rootId && payload?.relativePath) {
+          store.deleteFanartTimelineCache(payload.rootId, payload.relativePath);
+        }
         invalidateMediaRootsScanSnapshot();
         sendJson(response, 200, result);
         return;
+      }
+
+      if (url.pathname === "/api/media/fanart-timeline/query" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        const result = await fanartTimelineService.query({
+          rootId: payload?.rootId,
+          relativePath: payload?.relativePath,
+        });
+        sendJson(response, 200, result);
+        return;
+      }
+
+      if (url.pathname === "/api/media/fanart-timeline/start" && request.method === "POST") {
+        const payload = await parseJsonBody(request);
+        try {
+          const result = await fanartTimelineService.start({
+            rootId: payload?.rootId,
+            relativePath: payload?.relativePath,
+            force: Boolean(payload?.force),
+          });
+          sendJson(response, result.status === "running" ? 202 : 200, result);
+        } catch (error) {
+          const status = error?.code === "FANART_TIMELINE_UNAVAILABLE" ? 409 : 400;
+          sendJson(response, status, {
+            error: error instanceof Error ? error.message : "启动剧照时间轴定位失败。",
+            code: error?.code ?? "FANART_TIMELINE_START_FAILED",
+          });
+        }
+        return;
+      }
+
+      if (url.pathname === "/api/media/fanart-timeline/job") {
+        const jobId = String(url.searchParams.get("jobId") ?? "").trim();
+        if (!jobId) {
+          sendJson(response, 400, { error: "缺少任务标识 jobId。" });
+          return;
+        }
+        if (request.method === "GET") {
+          const job = fanartTimelineService.getJob(jobId);
+          sendJson(response, job ? 200 : 404, job ? { job } : { error: "定位任务不存在或已过期。" });
+          return;
+        }
+        if (request.method === "DELETE") {
+          const job = fanartTimelineService.cancelJob(jobId);
+          sendJson(response, job ? 200 : 404, job ? { job } : { error: "定位任务不存在或已过期。" });
+          return;
+        }
       }
 
       if (url.pathname === "/api/photo-albums/photo" && request.method === "DELETE") {
@@ -2249,6 +2308,7 @@ export function playerDataApiPlugin({ projectRoot, env, bindHost = "", resolveHt
    */
   const runtimeOwnerKey = Symbol.for("local-web-player.apiRuntimeOwner");
   const disposeRuntime = async () => {
+    await fanartTimelineService.close().catch(() => undefined);
     await liveHlsService.close().catch(() => undefined);
     await terminateActiveChildProcesses({ killTree: true }).catch(() => undefined);
   };
@@ -2285,6 +2345,7 @@ export function playerDataApiPlugin({ projectRoot, env, bindHost = "", resolveHt
       .catch((error) => console.error(`[media-scan] 标记中断扫描失败：${error?.message ?? error}`));
     registerChildProcessExitGuard();
     server.httpServer?.once("close", () => {
+      void fanartTimelineService.close().catch(() => undefined);
       void liveHlsService.close().catch(() => undefined);
       void castServicePromise?.then((service) => service.close()).catch(() => undefined);
       // 服务要走人了：把还在跑的 ffmpeg 一起收掉，别留孤儿进程继续写盘。

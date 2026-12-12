@@ -3,13 +3,23 @@ import { useEffect, useState } from "react";
 import { encodeMediaUrl } from "../shared/mediaUrl.mjs";
 import type { VideoItem } from "./playerTypes";
 
+export type VideoFanartItem = {
+  name: string;
+  url: string;
+};
+
 export type VideoFanartsState = {
   status: "idle" | "loading" | "ready";
   urls: string[];
+  items: VideoFanartItem[];
 };
 
 const emptyPaths: string[] = [];
-const idleState: VideoFanartsState = { status: "idle", urls: [] };
+const idleState: VideoFanartsState = { status: "idle", urls: [], items: [] };
+
+function fanartFileName(path: string) {
+  return path.split(/[\\/]/u).pop() ?? path;
+}
 
 /**
  * 把 `video.fanarts`（媒体库根相对路径）解析成能直接放进 `<img src>` 的 URL。
@@ -33,18 +43,23 @@ export function useVideoFanarts(video: VideoItem | null | undefined): VideoFanar
       return undefined;
     }
     if (!isBrowserSource || !parentDirectory) {
+      const items = paths.map((path) => ({
+        name: fanartFileName(path),
+        url: /^([a-z][a-z0-9+.-]*:|\/)/iu.test(path) ? path : encodeMediaUrl(rootId, path),
+      }));
       setState({
         status: "ready",
-        urls: paths.map((path) => (/^([a-z][a-z0-9+.-]*:|\/)/iu.test(path) ? path : encodeMediaUrl(rootId, path))),
+        urls: items.map((item) => item.url),
+        items,
       });
       return undefined;
     }
 
     let isCancelled = false;
     const objectUrls: string[] = [];
-    setState({ status: "loading", urls: [] });
+    setState({ status: "loading", urls: [], items: [] });
     void (async () => {
-      const urls: string[] = [];
+      const items: VideoFanartItem[] = [];
       for (const path of paths) {
         const segments = path.split("/").filter(Boolean);
         const fileName = segments.at(-1);
@@ -55,14 +70,18 @@ export function useVideoFanarts(video: VideoItem | null | undefined): VideoFanar
           const file = await (await directory.getFileHandle(fileName)).getFile();
           const objectUrl = URL.createObjectURL(file);
           objectUrls.push(objectUrl);
-          urls.push(objectUrl);
+          items.push({ name: fileName, url: objectUrl });
         } catch {
           // 单张失败就跳过：可能存在权限过期或文件已被删，不能让整条剧照条消失。
         }
         if (isCancelled) return;
       }
       if (isCancelled) return;
-      setState(urls.length ? { status: "ready", urls } : idleState);
+      setState(
+        items.length
+          ? { status: "ready", urls: items.map((item) => item.url), items }
+          : idleState,
+      );
     })();
 
     return () => {

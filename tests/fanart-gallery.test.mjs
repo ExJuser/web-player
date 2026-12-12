@@ -132,3 +132,23 @@ test("drawer grid never collapses to nothing and ignores junk limits", () => {
   // 不修改入参，调用方拿到的列表可以安全地就地渲染。
   assert.deepEqual(urls, ["a.jpg", "b.jpg"]);
 });
+
+test("fanart timeline progress formatting and jump pre-roll calculation", () => {
+  assert.equal(gallery.formatFanartTimelineProgress(null), "定位中…");
+  assert.equal(
+    gallery.formatFanartTimelineProgress({ phase: "scanning", phaseLabel: "扫描正片关键帧", done: 1800, total: 3600 }),
+    "扫描正片关键帧 50%（30:00 / 1:00:00）",
+  );
+  assert.equal(
+    gallery.formatFanartTimelineProgress({ phase: "scanning", phaseLabel: "扫描正片关键帧", done: 45, total: 0 }),
+    "扫描正片关键帧（已处理 45 帧）",
+  );
+  assert.equal(
+    gallery.formatFanartTimelineProgress({ phase: "refining", phaseLabel: "局部帧校准", done: 3, total: 8 }),
+    "局部帧校准 3/8",
+  );
+
+  assert.equal(gallery.resolveFanartJumpTargetSeconds(0.5), 0);
+  assert.equal(gallery.resolveFanartJumpTargetSeconds(120.5), 119);
+  assert.equal(gallery.resolveFanartJumpTargetSeconds(Number.NaN), 0);
+});

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
+import { LocalDataSqliteStore, schemaVersion } from "../server/sqliteStorage.mjs";
 
 async function createTempStore() {
   const root = await mkdtemp(path.join(os.tmpdir(), "web-player-sqlite-"));
@@ -565,7 +565,7 @@ test("sqlite initialization migrates the legacy photo album scan json", async ()
   try {
     await context.store.initialize();
     assert.equal(context.store.hasTable("photo_album_scan_caches"), false);
-    assert.equal(context.store.getMeta("schema_version"), "12");
+    assert.equal(context.store.getMeta("schema_version"), String(schemaVersion));
     assert.deepEqual(context.store.loadPhotoAlbumScanCacheImages("legacy-album"), [legacyImage]);
   } finally {
     context.store.close();
@@ -883,6 +883,34 @@ test("media root scan cache can be cleared", async () => {
     assert.ok(context.store.loadMediaRootScanCache());
     context.store.clearMediaRootScanCache();
     assert.equal(context.store.loadMediaRootScanCache(), null);
+  } finally {
+    context.store.close();
+    await rm(context.root, { recursive: true, force: true });
+  }
+});
+
+test("sqlite fanart timeline cache is keyed by video identity and algorithm version", async () => {
+  const context = await createTempStore();
+  try {
+    await context.store.initialize();
+    const identity = { size: 4096, lastModified: 1_700_000_000_000 };
+    const result = {
+      algorithmVersion: 1,
+      fanartsSignature: "1.jpg:100:200",
+      videoDurationSeconds: 3600,
+      items: [{ name: "1.jpg", status: "matched", confidence: "exact", timestampSeconds: 120.5 }],
+    };
+    context.store.saveFanartTimelineCache("root-a", "dir/video.mp4", identity, 1, result);
+
+    assert.deepEqual(context.store.getFanartTimelineCache("root-a", "dir/video.mp4", identity, 1), result);
+    assert.equal(
+      context.store.getFanartTimelineCache("root-a", "dir/video.mp4", { size: 4097, lastModified: 1_700_000_000_000 }, 1),
+      null,
+    );
+    assert.equal(context.store.getFanartTimelineCache("root-a", "dir/video.mp4", identity, 2), null);
+
+    assert.equal(context.store.deleteFanartTimelineCache("root-a", "dir/video.mp4"), 1);
+    assert.equal(context.store.getFanartTimelineCache("root-a", "dir/video.mp4", identity, 1), null);
   } finally {
     context.store.close();
     await rm(context.root, { recursive: true, force: true });

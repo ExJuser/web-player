@@ -251,6 +251,14 @@ export const databaseCacheGroupDefinitions = [
     clearable: true,
     note: "播放前对文件做的兼容性探测结果：清除后按需重新探测。",
   },
+  {
+    id: "db-fanart-timeline",
+    label: "剧照时间轴缓存",
+    tables: ["fanart_timeline_cache"],
+    updatedAtColumn: "updated_at",
+    clearable: true,
+    note: "剧照在正片中的时间轴定位结果：清除后需在影片详情重新定位。",
+  },
 ];
 
 // 看图扫描缓存存的是数据库里的三张表，但清空必须走 clearPhotoAlbumScanCache()（级联删除），
@@ -639,6 +647,17 @@ export class LocalDataSqliteStore {
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (root_id, relative_path)
       );
+
+      CREATE TABLE IF NOT EXISTS fanart_timeline_cache (
+        root_id TEXT NOT NULL,
+        relative_path TEXT NOT NULL,
+        video_size INTEGER NOT NULL,
+        video_last_modified INTEGER NOT NULL,
+        algorithm_version INTEGER NOT NULL,
+        result_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (root_id, relative_path)
+      );
     `);
     this.migrateLegacyPhotoAlbumScanCache();
     this.dropObsoleteFeatureTables();
@@ -705,6 +724,23 @@ export class LocalDataSqliteStore {
     if (this.actorProfileJsonColumnReady) return;
     this.ensureColumn("actors", "profile_json", "TEXT");
     this.actorProfileJsonColumnReady = true;
+  }
+
+  ensureFanartTimelineCacheTable() {
+    if (this.fanartTimelineCacheReady) return;
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS fanart_timeline_cache (
+        root_id TEXT NOT NULL,
+        relative_path TEXT NOT NULL,
+        video_size INTEGER NOT NULL,
+        video_last_modified INTEGER NOT NULL,
+        algorithm_version INTEGER NOT NULL,
+        result_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (root_id, relative_path)
+      );
+    `);
+    this.fanartTimelineCacheReady = true;
   }
 
   transaction(callback) {
@@ -2029,6 +2065,70 @@ export class LocalDataSqliteStore {
     return this.transaction(() => {
       return this.db
         .prepare("DELETE FROM media_probe_cache WHERE root_id = ? AND relative_path = ?")
+        .run(rootId, relativePath).changes;
+    });
+  }
+
+  getFanartTimelineCache(rootId, relativePath, fileIdentity, algorithmVersion) {
+    this.ensureFanartTimelineCacheTable();
+    const row = this.db
+      .prepare(`
+        SELECT video_size, video_last_modified, algorithm_version, result_json
+        FROM fanart_timeline_cache
+        WHERE root_id = ? AND relative_path = ?
+      `)
+      .get(rootId, relativePath);
+    if (!row) return null;
+    if (
+      row.video_size !== fileIdentity.size ||
+      row.video_last_modified !== fileIdentity.lastModified ||
+      row.algorithm_version !== algorithmVersion
+    ) {
+      return null;
+    }
+    return parseJson(row.result_json, null);
+  }
+
+  saveFanartTimelineCache(rootId, relativePath, fileIdentity, algorithmVersion, result) {
+    this.ensureFanartTimelineCacheTable();
+    return this.transaction(() => {
+      this.db
+        .prepare(`
+          INSERT INTO fanart_timeline_cache (
+            root_id,
+            relative_path,
+            video_size,
+            video_last_modified,
+            algorithm_version,
+            result_json,
+            updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(root_id, relative_path) DO UPDATE SET
+            video_size = excluded.video_size,
+            video_last_modified = excluded.video_last_modified,
+            algorithm_version = excluded.algorithm_version,
+            result_json = excluded.result_json,
+            updated_at = excluded.updated_at
+        `)
+        .run(
+          rootId,
+          relativePath,
+          fileIdentity.size,
+          fileIdentity.lastModified,
+          algorithmVersion,
+          stringifyJson(result),
+          now(),
+        );
+    });
+  }
+
+  deleteFanartTimelineCache(rootId, relativePath) {
+    if (!rootId || !relativePath) return 0;
+    this.ensureFanartTimelineCacheTable();
+    return this.transaction(() => {
+      return this.db
+        .prepare("DELETE FROM fanart_timeline_cache WHERE root_id = ? AND relative_path = ?")
         .run(rootId, relativePath).changes;
     });
   }

@@ -653,6 +653,7 @@ export default function App() {
   const playlistRef = useRef<HTMLDivElement | null>(null);
   const currentVideoIdRef = useRef<string | null>(null);
   const selectVideoRef = useRef<(videoId: string) => void>(() => undefined);
+  const seekToRef = useRef<(value: number) => void>(() => undefined);
   const saveTimerRef = useRef<number | null>(null);
   const seekTimerRef = useRef<number | null>(null);
   const pendingSeekTimeRef = useRef<number | null>(null);
@@ -707,6 +708,7 @@ export default function App() {
   const didHoldSpeedStartPlaybackRef = useRef(false);
   const wasHoldSpeedPlaybackPausedRef = useRef(false);
   const startFromBeginningVideoIdRef = useRef<string | null>(null);
+  const pendingStartTimeRef = useRef<{ videoId: string; time: number } | null>(null);
   const userDisabledSubtitleVideoIdRef = useRef<string | null>(null);
   const selectedSubtitleIdRef = useRef("off");
   const playbackStatsSessionRef = useRef<{ key: string; lastTime: number | null; lastWallTime: number | null; hasCountedPlay: boolean } | null>(null);
@@ -5066,13 +5068,35 @@ export default function App() {
   ]);
 
   const openVideoFromHome = useCallback(
-    (video: VideoItem, options?: { fromBeginning?: boolean }) => {
+    (video: VideoItem, options?: { fromBeginning?: boolean; startTimeSeconds?: number }) => {
       setTagPlaylistSelection(null);
       setVideoSearchQuery("");
+      if (options?.startTimeSeconds !== undefined) {
+        startFromBeginningVideoIdRef.current = null;
+        const targetTime = Math.max(0, options.startTimeSeconds);
+        const element = activeVideoElement();
+        if (
+          video.id === currentVideoIdRef.current &&
+          (castController.isActive || (element && element.readyState >= HTMLMediaElement.HAVE_METADATA))
+        ) {
+          pendingStartTimeRef.current = null;
+          navigateToPlayerRoute(video.id);
+          seekToRef.current(targetTime);
+          if (!castController.isActive) {
+            void element?.play().catch(() => undefined);
+          }
+          focusPlayer();
+          return;
+        }
+        pendingStartTimeRef.current = { videoId: video.id, time: targetTime };
+        selectVideo(video.id);
+        return;
+      }
+      pendingStartTimeRef.current = null;
       startFromBeginningVideoIdRef.current = options?.fromBeginning ? video.id : null;
       selectVideo(video.id);
     },
-    [selectVideo],
+    [activeVideoElement, castController.isActive, focusPlayer, navigateToPlayerRoute, selectVideo],
   );
 
   /**
@@ -5082,7 +5106,7 @@ export default function App() {
    * "以当前筛选为队列"留到二期再动播放列表的 tab / 分页 / 队列口径。
    */
   const openLibraryVideo = useCallback(
-    (video: VideoItem, options?: { fromBeginning?: boolean }) => {
+    (video: VideoItem, options?: { fromBeginning?: boolean; startTimeSeconds?: number }) => {
       libraryBrowse.closeDetail();
       openVideoFromHome(video, options);
     },
@@ -6371,12 +6395,18 @@ export default function App() {
     if (shouldStartFromBeginning) {
       startFromBeginningVideoIdRef.current = null;
     }
+    const explicitStartTime = pendingStartTimeRef.current?.videoId === currentVideo.id
+      ? pendingStartTimeRef.current.time
+      : null;
+    if (explicitStartTime !== null) {
+      pendingStartTimeRef.current = null;
+    }
     const segmentPlaybackStartTime = segmentPlayback.getPendingStartTime(currentVideo.id);
     const progress = progressStoreRef.current[currentVideo.id];
     const renameRestore = pendingRenamePlaybackRestoreRef.current?.videoId === currentVideo.id
       ? pendingRenamePlaybackRestoreRef.current
       : null;
-    const resumeAt = renameRestore?.currentTime ?? segmentPlaybackStartTime ?? resolveInitialPlaybackTime({
+    const resumeAt = explicitStartTime ?? renameRestore?.currentTime ?? segmentPlaybackStartTime ?? resolveInitialPlaybackTime({
       progressTime: progress?.currentTime,
       progressCompleted: progress?.completed,
       progressDuration: progress?.duration,
@@ -6570,6 +6600,10 @@ export default function App() {
     },
     [castController, duration, persistCurrentProgress, segmentPlayback.handleExternalSeek],
   );
+
+  useEffect(() => {
+    seekToRef.current = seekTo;
+  }, [seekTo]);
 
   const returnFocusToPlayer = useCallback(() => {
     playerRef.current?.focus({ preventScroll: true });
@@ -9262,6 +9296,26 @@ export default function App() {
     </main>
     <LibraryDetailDrawer
       actorIdByName={actorAliasIndex}
+      canLocateFanartTimeline={Boolean(
+        libraryBrowse.detailVideo?.mediaRootId &&
+          supportsServerFileAccess(
+            (localConfig?.mediaRoots ?? []).find((root) => root.id === libraryBrowse.detailVideo?.mediaRootId) ?? null,
+          ) &&
+          localConfig?.ffmpeg.ffmpeg &&
+          localConfig?.ffmpeg.ffprobe,
+      )}
+      fanartTimelineDisabledReason={
+        !(
+          libraryBrowse.detailVideo?.mediaRootId &&
+          supportsServerFileAccess(
+            (localConfig?.mediaRoots ?? []).find((root) => root.id === libraryBrowse.detailVideo?.mediaRootId) ?? null,
+          )
+        )
+          ? "浏览器媒体库需先配置本机路径才能扫描正片"
+          : !(localConfig?.ffmpeg.ffmpeg && localConfig?.ffmpeg.ffprobe)
+            ? "未检测到 ffmpeg / ffprobe"
+            : ""
+      }
       canReveal={Boolean(libraryBrowse.detailVideo?.mediaRootId && mediaRootLocalPathByRootId.has(libraryBrowse.detailVideo.mediaRootId))}
       canScrape={metadataScrape.providerStatus.configured}
       card={isLibraryViewVisible ? libraryDetailCard : null}
