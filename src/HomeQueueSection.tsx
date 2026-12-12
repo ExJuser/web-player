@@ -1,6 +1,8 @@
 import { ArrowUpRight, Clock3, Heart, PlayCircle } from "lucide-react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 
+import { HomeShelfPager, useHomeShelfPagination } from "./HomeShelfPager";
+import { getHomeStripVideoColumns } from "./homeShelfPagination";
 import { createVideoMetadataTitle } from "./playerUiState";
 import { HomeStripCard } from "./HomeVideoCards";
 import type { HomeVideoCard, VideoItem } from "./playerTypes";
@@ -118,9 +120,27 @@ export function HomeQueueSection({
 
   const currentTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[1];
   const CurrentIcon = currentTab.icon;
+  const {
+    containerRef,
+    columns,
+    page,
+    totalPages,
+    startIndex,
+    visibleItems,
+    hasPrev,
+    hasNext,
+    goPrev,
+    goNext,
+  } = useHomeShelfPagination({
+    items: currentTab.cards,
+    getColumns: getHomeStripVideoColumns,
+    resetKey: currentTab.id,
+  });
+  const isFew = totalPages === 1 && currentTab.cards.length < columns;
+  const trackStyle = !isFew ? ({ "--home-strip-cols": columns } as CSSProperties) : undefined;
 
   return (
-    <section className="home-section home-strip-section home-queue-section" aria-label="片单队列">
+    <section ref={containerRef} className="home-section home-strip-section home-queue-section" aria-label="片单队列">
       <header className="home-shelf-header home-queue-header">
         <div className="home-queue-tabs" role="tablist" aria-label="片单队列切换">
           {tabs.map((tab) => {
@@ -142,24 +162,36 @@ export function HomeQueueSection({
             );
           })}
         </div>
-        <button className="home-shelf-action" type="button" onClick={() => onOpenAll(currentTab.id)}>
-          {currentTab.actionLabel}
-          <ArrowUpRight size={14} aria-hidden="true" />
-        </button>
+        <div className="home-shelf-controls">
+          <HomeShelfPager
+            page={page}
+            totalPages={totalPages}
+            hasPrev={hasPrev}
+            hasNext={hasNext}
+            label={`${currentTab.label}翻页`}
+            onPrev={goPrev}
+            onNext={goNext}
+          />
+          <button className="home-shelf-action" type="button" onClick={() => onOpenAll(currentTab.id)}>
+            {currentTab.actionLabel}
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
       {currentTab.cards.length ? (
         <div
-          className={`home-strip-track${currentTab.cards.length < 4 ? " is-few" : ""}`}
-          data-count={currentTab.cards.length < 4 ? currentTab.cards.length : undefined}
+          className={`home-strip-track${isFew ? " is-few" : ""}`}
+          data-count={isFew ? currentTab.cards.length : undefined}
+          style={trackStyle}
           role="tabpanel"
           aria-label={currentTab.label}
         >
-          {currentTab.cards.map((card, index) => (
+          {visibleItems.map((card, index) => (
             <div className="home-strip-slot" key={card.video.id}>
               <HomeStripCard
                 card={card}
-                index={index}
+                index={startIndex + index}
                 mode={currentTab.mode}
                 title={createVideoMetadataTitle(card.video)}
                 onOpen={onOpenVideo}

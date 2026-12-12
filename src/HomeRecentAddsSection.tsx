@@ -1,5 +1,8 @@
 import { ArrowUpRight, Sparkles } from "lucide-react";
+import type { CSSProperties } from "react";
 
+import { HomeShelfPager, useHomeShelfPagination } from "./HomeShelfPager";
+import { getHomeStripVideoColumns } from "./homeShelfPagination";
 import { createVideoMetadataTitle } from "./playerUiState";
 import { HomeStripCard } from "./HomeVideoCards";
 import type { HomeVideoCard, VideoItem } from "./playerTypes";
@@ -13,8 +16,8 @@ type HomeRecentAddsSectionProps = {
 };
 
 /**
- * 首页「最近入库」横向陈列：从窄侧栏升格到主区，按入库时间展示最新影片，
- * 用横版大图卡片一眼看到新片并一键开播。
+ * 首页「最近入库」单行陈列：按入库时间展示最新影片，
+ * 以整行分页切换替代横向滚动条，避免挤压首屏空间。
  */
 export function HomeRecentAddsSection({
   cards,
@@ -23,10 +26,33 @@ export function HomeRecentAddsSection({
   onOpenAllNew,
   onThumbnailError,
 }: HomeRecentAddsSectionProps) {
+  const {
+    containerRef,
+    columns,
+    page,
+    totalPages,
+    startIndex,
+    visibleItems,
+    hasPrev,
+    hasNext,
+    goPrev,
+    goNext,
+  } = useHomeShelfPagination({
+    items: cards,
+    getColumns: getHomeStripVideoColumns,
+  });
+
   if (!cards.length) return null;
 
+  const isFew = totalPages === 1 && cards.length < columns;
+  const trackStyle = !isFew ? ({ "--home-strip-cols": columns } as CSSProperties) : undefined;
+
   return (
-    <section className="home-section home-strip-section home-recent-adds-section" aria-labelledby="home-recent-adds-title">
+    <section
+      ref={containerRef}
+      className="home-section home-strip-section home-recent-adds-section"
+      aria-labelledby="home-recent-adds-title"
+    >
       <header className="home-shelf-header">
         <div className="home-shelf-heading">
           <span className="home-shelf-icon is-recent-add" aria-hidden="true">
@@ -43,22 +69,34 @@ export function HomeRecentAddsSection({
             <p>最新加入媒体库的影片，优先从这里开看</p>
           </div>
         </div>
-        <button className="home-shelf-action" type="button" onClick={onOpenAllNew}>
-          片库按入库浏览
-          <ArrowUpRight size={14} aria-hidden="true" />
-        </button>
+        <div className="home-shelf-controls">
+          <HomeShelfPager
+            page={page}
+            totalPages={totalPages}
+            hasPrev={hasPrev}
+            hasNext={hasNext}
+            label="最近入库翻页"
+            onPrev={goPrev}
+            onNext={goNext}
+          />
+          <button className="home-shelf-action" type="button" onClick={onOpenAllNew}>
+            片库按入库浏览
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </button>
+        </div>
       </header>
       <div
-        className={`home-strip-track${cards.length < 4 ? " is-few" : ""}`}
-        data-count={cards.length < 4 ? cards.length : undefined}
+        className={`home-strip-track${isFew ? " is-few" : ""}`}
+        data-count={isFew ? cards.length : undefined}
+        style={trackStyle}
         role="list"
         aria-label="最近入库影片"
       >
-        {cards.map((card, index) => (
+        {visibleItems.map((card, index) => (
           <div className="home-strip-slot" key={card.video.id} role="listitem">
             <HomeStripCard
               card={card}
-              index={index}
+              index={startIndex + index}
               mode="recentAdd"
               title={createVideoMetadataTitle(card.video)}
               onOpen={onOpenVideo}

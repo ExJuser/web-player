@@ -1,6 +1,9 @@
 import { ArrowUpRight, Users } from "lucide-react";
+import type { CSSProperties } from "react";
 
 import type { ActorInsight } from "./actorUtils";
+import { HomeShelfPager, useHomeShelfPagination } from "./HomeShelfPager";
+import { getHomeActorColumns } from "./homeShelfPagination";
 import { StoredActorCover } from "./StoredActorCover";
 
 type HomeDiscoverySectionProps = {
@@ -14,7 +17,7 @@ type HomeDiscoverySectionProps = {
 
 /**
  * 首页「常看演员」发现带：
- * 数量少于一行容量时自适应撑满整行，达到 6 位以上时按整行等分横滑，避免行尾大面积留白。
+ * 数量未满一行时自适应撑满整行，超出当前行容量时按整行切片翻页，无需拖横向滚动条。
  */
 export function HomeDiscoverySection({
   actors,
@@ -24,13 +27,29 @@ export function HomeDiscoverySection({
   onOpenAllActors,
   onThumbnailError,
 }: HomeDiscoverySectionProps) {
+  const {
+    containerRef,
+    columns,
+    page,
+    totalPages,
+    visibleItems,
+    hasPrev,
+    hasNext,
+    goPrev,
+    goNext,
+  } = useHomeShelfPagination({
+    items: actors,
+    getColumns: getHomeActorColumns,
+  });
+
   if (!actors.length) return null;
 
-  const isScrollable = actors.length >= 6;
-  const stripClassName = `home-actor-strip ${isScrollable ? "is-scroll" : "is-fill"}`;
+  const isPaged = totalPages > 1;
+  const stripClassName = `home-actor-strip ${isPaged ? "is-paged" : "is-fill"}`;
+  const stripStyle = isPaged ? ({ "--home-actor-cols": columns } as CSSProperties) : undefined;
 
   return (
-    <section className="home-section home-discovery-section" aria-label="常看演员">
+    <section ref={containerRef} className="home-section home-discovery-section" aria-label="常看演员">
       <div className="home-discovery-block">
         <header className="home-shelf-header">
           <div className="home-shelf-heading">
@@ -45,18 +64,30 @@ export function HomeDiscoverySection({
               <p>按播放记录与作品量排前，点头像看全部作品</p>
             </div>
           </div>
-          <button className="home-shelf-action" type="button" onClick={onOpenAllActors}>
-            全部演员
-            <ArrowUpRight size={14} aria-hidden="true" />
-          </button>
+          <div className="home-shelf-controls">
+            <HomeShelfPager
+              page={page}
+              totalPages={totalPages}
+              hasPrev={hasPrev}
+              hasNext={hasNext}
+              label="常看演员翻页"
+              onPrev={goPrev}
+              onNext={goNext}
+            />
+            <button className="home-shelf-action" type="button" onClick={onOpenAllActors}>
+              全部演员
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+          </div>
         </header>
         <div
           className={stripClassName}
-          data-few={!isScrollable && actors.length <= 2 ? "true" : undefined}
+          data-few={!isPaged && actors.length <= 2 ? "true" : undefined}
+          style={stripStyle}
           role="list"
           aria-label="常看演员列表"
         >
-          {actors.map((entry) => {
+          {visibleItems.map((entry) => {
             const subtitle = entry.stats.unwatchedCount > 0
               ? `未看 ${entry.stats.unwatchedCount} / ${entry.videos.length} 部`
               : `${entry.videos.length} 部作品`;

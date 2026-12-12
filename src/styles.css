@@ -6559,6 +6559,69 @@ button {
   transform: translate(1px, -1px);
 }
 
+.home-shelf-controls {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.home-shelf-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
+  background: var(--color-surface-2);
+}
+
+.home-shelf-pager-button {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.home-shelf-pager-button:hover:not(:disabled),
+.home-shelf-pager-button:focus-visible:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-action-primary) 42%, transparent);
+  background: color-mix(in srgb, var(--color-action-primary) 12%, var(--color-surface-2));
+  color: var(--color-text-primary);
+  outline: none;
+}
+
+.home-shelf-pager-button:disabled {
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.home-shelf-pager-indicator {
+  min-width: 38px;
+  padding: 0 4px;
+  color: var(--color-text-secondary);
+  font-family: var(--font-data);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  user-select: none;
+}
+
 /* ---------- 首页发射台重构区：快捷入口 / 横滑片单 / 演员标签发现 / 紧凑队列 ---------- */
 .home-quick-launch {
   display: grid;
@@ -6762,24 +6825,15 @@ button {
   overflow: visible;
 }
 
-.home-strip-track,
-.home-actor-strip {
-  display: flex;
+.home-strip-track {
+  display: grid;
+  grid-template-columns: repeat(var(--home-strip-cols, 4), minmax(0, 1fr));
   gap: 12px;
   min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding-bottom: 6px;
-  scroll-snap-type: x proximity;
-  scrollbar-color: rgba(142, 151, 165, 0.48) transparent;
-  scrollbar-width: thin;
 }
 
 .home-strip-track.is-few {
-  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  overflow-x: visible;
-  padding-bottom: 0;
 }
 
 .home-strip-track.is-few[data-count="1"] {
@@ -6790,26 +6844,8 @@ button {
   grid-template-columns: repeat(2, minmax(0, 420px));
 }
 
-.home-strip-track::-webkit-scrollbar,
-.home-actor-strip::-webkit-scrollbar {
-  height: 5px;
-}
-
-.home-strip-track::-webkit-scrollbar-track,
-.home-actor-strip::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.home-strip-track::-webkit-scrollbar-thumb,
-.home-actor-strip::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgba(142, 151, 165, 0.42);
-}
-
 .home-strip-slot {
-  flex: 0 0 calc((100% - 3 * 12px) / 4);
   min-width: 0;
-  scroll-snap-align: start;
 }
 
 .home-strip-card {
@@ -6973,12 +7009,17 @@ button {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 12px;
-  overflow-x: visible;
-  padding-bottom: 0;
 }
 
 .home-actor-strip.is-fill[data-few="true"] {
   grid-template-columns: repeat(auto-fit, minmax(170px, 240px));
+}
+
+.home-actor-strip.is-paged {
+  display: grid;
+  grid-template-columns: repeat(var(--home-actor-cols, 6), minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
 }
 
 .home-actor-chip-card {
@@ -6994,15 +7035,10 @@ button {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  scroll-snap-align: start;
   transition:
     border-color 140ms ease,
     background 140ms ease,
     transform 140ms ease;
-}
-
-.home-actor-strip.is-scroll .home-actor-chip-card {
-  flex: 0 0 calc((100% - 5 * 12px) / 6);
 }
 
 .home-actor-chip-card:hover,
@@ -20280,6 +20316,7 @@ button {
   .home-list-media > .home-card-thumbnail.has-image img,
   .home-shelf-action,
   .home-shelf-action svg,
+  .home-shelf-pager-button,
   .home-shelf-more {
     transition: none;
   }
