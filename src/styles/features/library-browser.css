@@ -1451,6 +1451,10 @@
   padding: 16px 18px 24px;
 }
 
+.library-detail-scroll > * {
+  flex-shrink: 0;
+}
+
 .library-detail-hero {
   position: relative;
   display: grid;
