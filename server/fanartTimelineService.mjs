@@ -7,22 +7,33 @@ import { collectExtraFanartNames, isExtraFanartDirectoryName } from "../src/vide
 import { resolveMediaPathInsideRealRoot, videoExtensions } from "./mediaRoots.mjs";
 import { runProcess, terminateChildProcess, trackChildProcess } from "./processRunner.mjs";
 
-export const FANART_TIMELINE_ALGORITHM_VERSION = 2;
+export const FANART_TIMELINE_ALGORITHM_VERSION = 3;
 
-const FEATURE_WIDTH = 24;
-const FEATURE_HEIGHT = 16;
+const FEATURE_WIDTH = 32;
+const FEATURE_HEIGHT = 18;
 const FEATURE_PIXELS = FEATURE_WIDTH * FEATURE_HEIGHT;
 const FEATURE_FRAME_BYTES = FEATURE_PIXELS * 3;
 const VERIFY_WIDTH = 160;
 const VERIFY_HEIGHT = 90;
+const VERIFY_FRAME_BYTES = VERIFY_WIDTH * VERIFY_HEIGHT;
+const REFINE_WINDOW_SECONDS = 9;
+const REFINE_FPS = 5;
 
-const COARSE_CANDIDATE_FLOOR = 0.48;
-const COARSE_REFINE_FLOOR = 0.5;
-const PEAK_MERGE_WINDOW_SECONDS = 12;
-const EXACT_REFINED_SCORE = 0.82;
-const EXACT_HIRES_ZNCC = 0.72;
-const APPROX_REFINED_SCORE = 0.7;
-const APPROX_HIRES_ZNCC = 0.52;
+const COARSE_CANDIDATE_FLOOR = 0.42;
+const COARSE_REFINE_FLOOR = 0.46;
+const PEAK_MERGE_WINDOW_SECONDS = 10;
+const MAX_COARSE_PEAKS = 5;
+const REFINE_CANDIDATE_LIMIT = 4;
+
+const EXACT_GRAY_ZNCC = 0.8;
+const EXACT_EDGE_ZNCC = 0.34;
+const EXACT_STRONG_GRAY_ZNCC = 0.88;
+const EXACT_STRONG_GRAY_EDGE_FLOOR = 0.28;
+const APPROX_GRAY_ZNCC = 0.62;
+const APPROX_EDGE_ZNCC = 0.23;
+const APPROX_STRONG_GRAY_ZNCC = 0.72;
+const APPROX_STRONG_GRAY_EDGE_FLOOR = 0.19;
+const EDGE_PREFILTER_GRAY_FLOOR = 0.56;
 
 const FINISHED_JOB_TTL_MS = 15 * 60 * 1000;
 const MAX_FINISHED_JOBS = 20;
@@ -46,17 +57,21 @@ function dotProduct(left, right) {
 }
 
 /**
- * 提取单帧 RGB（24×16）的归一化亮度特征（384 维 ZNCC 向量）与 4×4 网格色度特征（32 维）。
+ * 从 RGB24 缓冲区指定矩形子窗提取归一化亮度向量与 4×4 网格色度特征。
  */
-export function extractFrameFeatures(rgbBuffer, width = FEATURE_WIDTH, height = FEATURE_HEIGHT) {
+export function extractSubRgbFeatures(rgbBuffer, bufferWidth, x0, y0, width, height) {
   const pixels = width * height;
   const luma = new Float32Array(pixels);
   let lumaSum = 0;
-  for (let index = 0; index < pixels; index += 1) {
-    const offset = index * 3;
-    const value = 0.299 * rgbBuffer[offset] + 0.587 * rgbBuffer[offset + 1] + 0.114 * rgbBuffer[offset + 2];
-    luma[index] = value;
-    lumaSum += value;
+  let writeIdx = 0;
+  for (let y = y0; y < y0 + height; y += 1) {
+    for (let x = x0; x < x0 + width; x += 1) {
+      const offset = (y * bufferWidth + x) * 3;
+      const value = 0.299 * rgbBuffer[offset] + 0.587 * rgbBuffer[offset + 1] + 0.114 * rgbBuffer[offset + 2];
+      luma[writeIdx] = value;
+      writeIdx += 1;
+      lumaSum += value;
+    }
   }
 
   const lumaMean = lumaSum / pixels;
@@ -82,10 +97,10 @@ export function extractFrameFeatures(rgbBuffer, width = FEATURE_WIDTH, height = 
       let rg = 0;
       let byDiff = 0;
       for (let dy = 0; dy < blockH; dy += 1) {
-        const y = by * blockH + dy;
+        const y = y0 + by * blockH + dy;
         for (let dx = 0; dx < blockW; dx += 1) {
-          const x = bx * blockW + dx;
-          const offset = (y * width + x) * 3;
+          const x = x0 + bx * blockW + dx;
+          const offset = (y * bufferWidth + x) * 3;
           const r = rgbBuffer[offset];
           const g = rgbBuffer[offset + 1];
           const b = rgbBuffer[offset + 2];
@@ -113,14 +128,60 @@ export function extractFrameFeatures(rgbBuffer, width = FEATURE_WIDTH, height = 
   return { luma, chroma };
 }
 
+/**
+ * 提取整帧 RGB 的归一化亮度特征与 4×4 网格色度特征。
+ */
+export function extractFrameFeatures(rgbBuffer, width = FEATURE_WIDTH, height = FEATURE_HEIGHT) {
+  return extractSubRgbFeatures(rgbBuffer, width, 0, 0, width, height);
+}
+
 export function scoreFrameFeatures(frameFeatures, fanartFeatures) {
   const lumaSim = dotProduct(frameFeatures.luma, fanartFeatures.luma);
   const chromaSim = dotProduct(frameFeatures.chroma, fanartFeatures.chroma);
   return {
-    score: 0.78 * lumaSim + 0.22 * chromaSim,
+    score: 0.8 * lumaSim + 0.2 * chromaSim,
     lumaSim,
     chromaSim,
   };
+}
+
+function cropGrayBuffer(buffer, bufferWidth, x0, y0, width, height) {
+  const out = new Float32Array(width * height);
+  let writeIdx = 0;
+  for (let y = y0; y < y0 + height; y += 1) {
+    const rowOffset = y * bufferWidth + x0;
+    for (let x = 0; x < width; x += 1) {
+      out[writeIdx] = buffer[rowOffset + x];
+      writeIdx += 1;
+    }
+  }
+  return out;
+}
+
+/** 计算灰度图 Sobel 梯度幅值，过滤仅靠暗度/色块相似造成的误报。 */
+export function computeSobelMagnitude(grayBuffer, width, height) {
+  const out = new Float32Array(width * height);
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const i = y * width + x;
+      const gx =
+        -grayBuffer[i - width - 1] +
+        grayBuffer[i - width + 1] -
+        2 * grayBuffer[i - 1] +
+        2 * grayBuffer[i + 1] -
+        grayBuffer[i + width - 1] +
+        grayBuffer[i + width + 1];
+      const gy =
+        -grayBuffer[i - width - 1] -
+        2 * grayBuffer[i - width] -
+        grayBuffer[i - width + 1] +
+        grayBuffer[i + width - 1] +
+        2 * grayBuffer[i + width] +
+        grayBuffer[i + width + 1];
+      out[i] = Math.hypot(gx, gy);
+    }
+  }
+  return out;
 }
 
 export function computeGrayscaleZncc(bufferA, bufferB) {
@@ -148,35 +209,50 @@ export function computeGrayscaleZncc(bufferA, bufferB) {
   return denomA > 1e-6 && denomB > 1e-6 ? numerator / Math.sqrt(denomA * denomB) : 0;
 }
 
-export function classifyFanartMatch({ refinedScore, hiResZncc, timestampSeconds }) {
-  const roundedScore = Math.round((Number(refinedScore) || 0) * 1000) / 1000;
+export function classifyFanartMatch({ refinedScore, hiResZncc, edgeZncc, timestampSeconds }) {
   const roundedHiRes = Math.round((Number(hiResZncc) || 0) * 1000) / 1000;
+  const roundedScore = Math.round((Math.max(Number(refinedScore) || 0, roundedHiRes)) * 1000) / 1000;
+  const hasEdge = Number.isFinite(edgeZncc);
+  const roundedEdge = hasEdge ? Math.round(edgeZncc * 1000) / 1000 : 1;
   const validTime = Number.isFinite(timestampSeconds) && timestampSeconds >= 0;
 
-  if (validTime && roundedScore >= EXACT_REFINED_SCORE && roundedHiRes >= EXACT_HIRES_ZNCC) {
+  const passesExact = hasEdge
+    ? (roundedHiRes >= EXACT_GRAY_ZNCC && roundedEdge >= EXACT_EDGE_ZNCC) ||
+      (roundedHiRes >= EXACT_STRONG_GRAY_ZNCC && roundedEdge >= EXACT_STRONG_GRAY_EDGE_FLOOR)
+    : roundedScore >= EXACT_GRAY_ZNCC && roundedHiRes >= EXACT_GRAY_ZNCC;
+  if (validTime && passesExact) {
     return {
       status: "matched",
       confidence: "exact",
       timestampSeconds: Math.round(timestampSeconds * 10) / 10,
       score: roundedScore,
       hiResScore: roundedHiRes,
+      ...(hasEdge ? { edgeScore: roundedEdge } : {}),
     };
   }
-  if (validTime && roundedScore >= APPROX_REFINED_SCORE && roundedHiRes >= APPROX_HIRES_ZNCC) {
+
+  const passesApprox = hasEdge
+    ? (roundedHiRes >= APPROX_GRAY_ZNCC && roundedEdge >= APPROX_EDGE_ZNCC) ||
+      (roundedHiRes >= APPROX_STRONG_GRAY_ZNCC && roundedEdge >= APPROX_STRONG_GRAY_EDGE_FLOOR)
+    : roundedScore >= APPROX_GRAY_ZNCC && roundedHiRes >= APPROX_GRAY_ZNCC;
+  if (validTime && passesApprox) {
     return {
       status: "matched",
       confidence: "approximate",
       timestampSeconds: Math.round(timestampSeconds * 10) / 10,
       score: roundedScore,
       hiResScore: roundedHiRes,
+      ...(hasEdge ? { edgeScore: roundedEdge } : {}),
     };
   }
+
   return {
     status: "unmatched",
     confidence: "none",
     timestampSeconds: null,
     score: roundedScore,
     hiResScore: roundedHiRes,
+    ...(hasEdge ? { edgeScore: roundedEdge } : {}),
   };
 }
 
@@ -214,7 +290,36 @@ function pushCoarsePeak(peaks, candidate) {
     peaks.push({ ...candidate });
   }
   peaks.sort((left, right) => right.score - left.score);
-  if (peaks.length > 3) peaks.length = 3;
+  if (peaks.length > MAX_COARSE_PEAKS) peaks.length = MAX_COARSE_PEAKS;
+}
+
+/** 按剧照宽高比生成待匹配裁剪变体：16:9 覆盖全帧/85%裁边；3:2/4:3 覆盖等比居中裁窗与全帧拉伸；竖图取等比居中竖窗。 */
+export function buildAspectCropVariants(width, height) {
+  const aspect = width > 0 && height > 0 ? width / height : 16 / 9;
+  if (aspect >= 1.58) {
+    return [
+      { key: "full100", cw: FEATURE_WIDTH, ch: FEATURE_HEIGHT, cx: 0, cy: 0, vw: VERIFY_WIDTH, vh: VERIFY_HEIGHT, vx: 0, vy: 0, cropExpr: null },
+      { key: "center85", cw: 28, ch: 16, cx: 2, cy: 1, vw: 136, vh: 76, vx: 12, vy: 7, cropExpr: "crop=iw*0.85:ih*0.85:iw*0.075:ih*0.075" },
+    ];
+  }
+  if (aspect >= 1.15) {
+    const cw = Math.max(16, Math.min(FEATURE_WIDTH, Math.round(FEATURE_HEIGHT * aspect)));
+    const vw = Math.max(80, Math.min(VERIFY_WIDTH, Math.round(VERIFY_HEIGHT * aspect)));
+    const cw85 = Math.max(12, Math.round(cw * 0.85));
+    const ch85 = Math.max(10, Math.round(FEATURE_HEIGHT * 0.85));
+    const vw85 = Math.max(60, Math.round(vw * 0.85));
+    const vh85 = Math.max(50, Math.round(VERIFY_HEIGHT * 0.85));
+    return [
+      { key: "asp100", cw, ch: FEATURE_HEIGHT, cx: Math.floor((FEATURE_WIDTH - cw) / 2), cy: 0, vw, vh: VERIFY_HEIGHT, vx: Math.floor((VERIFY_WIDTH - vw) / 2), vy: 0, cropExpr: null },
+      { key: "asp85", cw: cw85, ch: ch85, cx: Math.floor((FEATURE_WIDTH - cw85) / 2), cy: Math.floor((FEATURE_HEIGHT - ch85) / 2), vw: vw85, vh: vh85, vx: Math.floor((VERIFY_WIDTH - vw85) / 2), vy: Math.floor((VERIFY_HEIGHT - vh85) / 2), cropExpr: "crop=iw*0.85:ih*0.85:iw*0.075:ih*0.075" },
+      { key: "full100", cw: FEATURE_WIDTH, ch: FEATURE_HEIGHT, cx: 0, cy: 0, vw: VERIFY_WIDTH, vh: VERIFY_HEIGHT, vx: 0, vy: 0, cropExpr: null },
+    ];
+  }
+  const cw = Math.max(10, Math.min(FEATURE_WIDTH, Math.round(FEATURE_HEIGHT * aspect)));
+  const vw = Math.max(48, Math.min(VERIFY_WIDTH, Math.round(VERIFY_HEIGHT * aspect)));
+  return [
+    { key: "port100", cw, ch: FEATURE_HEIGHT, cx: Math.floor((FEATURE_WIDTH - cw) / 2), cy: 0, vw, vh: VERIFY_HEIGHT, vx: Math.floor((VERIFY_WIDTH - vw) / 2), vy: 0, cropExpr: null },
+  ];
 }
 
 function isLandscape16x9Dimensions(width, height) {
@@ -448,47 +553,59 @@ export function createFanartTimelineService({
 
   async function decodeFanartReference(fanart, signal) {
     const dims = await probeImageDimensions(fanart.path, signal);
-    const [rgbSmall, grayLarge] = await Promise.all([
-      spawnFfmpegBytes(
-        [
-          "-v",
-          "error",
-          "-i",
-          fanart.path,
-          "-vf",
-          `crop=iw*0.85:ih*0.85:iw*0.075:ih*0.075,scale=${FEATURE_WIDTH}:${FEATURE_HEIGHT}:flags=area`,
-          "-f",
-          "rawvideo",
-          "-pix_fmt",
-          "rgb24",
-          "pipe:1",
-        ],
-        { signal, spawnImpl },
-      ),
-      spawnFfmpegBytes(
-        [
-          "-v",
-          "error",
-          "-i",
-          fanart.path,
-          "-vf",
-          `crop=iw*0.85:ih*0.85:iw*0.075:ih*0.075,scale=${VERIFY_WIDTH}:${VERIFY_HEIGHT}:flags=area`,
-          "-f",
-          "rawvideo",
-          "-pix_fmt",
-          "gray",
-          "pipe:1",
-        ],
-        { signal, spawnImpl },
-      ),
-    ]);
+    const geometryVariants = buildAspectCropVariants(dims.width, dims.height);
+    const variants = await Promise.all(
+      geometryVariants.map(async (variant) => {
+        const cropPrefix = variant.cropExpr ? `${variant.cropExpr},` : "";
+        const [rgbSmall, grayLarge] = await Promise.all([
+          spawnFfmpegBytes(
+            [
+              "-v",
+              "error",
+              "-i",
+              fanart.path,
+              "-vf",
+              `${cropPrefix}scale=${variant.cw}:${variant.ch}:flags=area`,
+              "-f",
+              "rawvideo",
+              "-pix_fmt",
+              "rgb24",
+              "pipe:1",
+            ],
+            { signal, spawnImpl },
+          ),
+          spawnFfmpegBytes(
+            [
+              "-v",
+              "error",
+              "-i",
+              fanart.path,
+              "-vf",
+              `${cropPrefix}scale=${variant.vw}:${variant.vh}:flags=area,format=gray`,
+              "-f",
+              "rawvideo",
+              "-pix_fmt",
+              "gray",
+              "pipe:1",
+            ],
+            { signal, spawnImpl },
+          ),
+        ]);
+        const verifyGray = cropGrayBuffer(grayLarge, variant.vw, 0, 0, variant.vw, variant.vh);
+        return {
+          ...variant,
+          features: extractFrameFeatures(rgbSmall, variant.cw, variant.ch),
+          verifyGray,
+          verifyEdge: computeSobelMagnitude(verifyGray, variant.vw, variant.vh),
+        };
+      }),
+    );
     return {
       name: fanart.name,
       width: dims.width,
       height: dims.height,
       isLandscape16x9: isLandscape16x9Dimensions(dims.width, dims.height),
-      features: extractFrameFeatures(rgbSmall),
-      verifyGray: grayLarge,
+      variants,
     };
   }
 
@@ -513,7 +630,7 @@ export function createFanartTimelineService({
         "-fps_mode",
         "vfr",
         "-vf",
-        `crop=iw*0.85:ih*0.85:iw*0.075:ih*0.075,scale=${FEATURE_WIDTH}:${FEATURE_HEIGHT}:flags=fast_bilinear,showinfo`,
+        `scale=${FEATURE_WIDTH}:${FEATURE_HEIGHT}:flags=fast_bilinear,showinfo`,
         "-f",
         "rawvideo",
         "-pix_fmt",
@@ -551,11 +668,22 @@ export function createFanartTimelineService({
           const time = frameTimestamps[processedFrames];
           processedFrames += 1;
 
-          const frameFeatures = extractFrameFeatures(frameBuffer);
+          // 同一帧内复用相同裁切几何窗口的特征计算，避免多张同比例剧照重复提取。
+          const frameFeaturesByGeometry = new Map();
           for (let index = 0; index < fanartRefs.length; index += 1) {
-            const scored = scoreFrameFeatures(frameFeatures, fanartRefs[index].features);
-            if (scored.score >= COARSE_CANDIDATE_FLOOR) {
-              pushCoarsePeak(topCandidates[index], { time, ...scored });
+            let bestScored = { score: -1, lumaSim: 0, chromaSim: 0 };
+            for (const variant of fanartRefs[index].variants) {
+              const geometryKey = `${variant.cx},${variant.cy},${variant.cw},${variant.ch}`;
+              let frameFeatures = frameFeaturesByGeometry.get(geometryKey);
+              if (!frameFeatures) {
+                frameFeatures = extractSubRgbFeatures(frameBuffer, FEATURE_WIDTH, variant.cx, variant.cy, variant.cw, variant.ch);
+                frameFeaturesByGeometry.set(geometryKey, frameFeatures);
+              }
+              const scored = scoreFrameFeatures(frameFeatures, variant.features);
+              if (scored.score > bestScored.score) bestScored = scored;
+            }
+            if (bestScored.score >= COARSE_CANDIDATE_FLOOR) {
+              pushCoarsePeak(topCandidates[index], { time, ...bestScored });
             }
           }
           onProgress?.(time, processedFrames);
@@ -621,9 +749,8 @@ export function createFanartTimelineService({
     return scanVideoKeyframesPass({ ...options, useHwaccel: false });
   }
 
-  async function refineCandidateWindow(videoPath, approxTime, fanartFeatures, signal) {
-    const windowStart = Math.max(0, approxTime - 4);
-    const windowDuration = 9;
+  async function refineAndVerifyCandidateWindow(videoPath, approxTime, variants, signal) {
+    const windowStart = Math.max(0, approxTime - REFINE_WINDOW_SECONDS / 2);
     const rawBuffer = await spawnFfmpegBytes(
       [
         "-v",
@@ -631,49 +758,14 @@ export function createFanartTimelineService({
         "-ss",
         windowStart.toFixed(3),
         "-t",
-        windowDuration.toFixed(3),
+        String(REFINE_WINDOW_SECONDS),
         "-i",
         videoPath,
         "-an",
         "-sn",
         "-dn",
         "-vf",
-        `fps=2,crop=iw*0.85:ih*0.85:iw*0.075:ih*0.075,scale=${FEATURE_WIDTH}:${FEATURE_HEIGHT}:flags=area`,
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "rgb24",
-        "pipe:1",
-      ],
-      { signal, spawnImpl },
-    );
-
-    const frameCount = Math.floor(rawBuffer.length / FEATURE_FRAME_BYTES);
-    let best = { time: approxTime, score: -1, lumaSim: 0, chromaSim: 0 };
-    for (let index = 0; index < frameCount; index += 1) {
-      const slice = rawBuffer.subarray(index * FEATURE_FRAME_BYTES, (index + 1) * FEATURE_FRAME_BYTES);
-      const frameFeatures = extractFrameFeatures(slice);
-      const scored = scoreFrameFeatures(frameFeatures, fanartFeatures);
-      if (scored.score > best.score) {
-        best = { time: windowStart + index * 0.5, ...scored };
-      }
-    }
-    return best;
-  }
-
-  async function verifyCandidateHighRes(videoPath, timeSeconds, verifyGray, signal) {
-    const frameGray = await spawnFfmpegBytes(
-      [
-        "-v",
-        "error",
-        "-ss",
-        Math.max(0, timeSeconds).toFixed(3),
-        "-i",
-        videoPath,
-        "-frames:v",
-        "1",
-        "-vf",
-        `crop=iw*0.85:ih*0.85:iw*0.075:ih*0.075,scale=${VERIFY_WIDTH}:${VERIFY_HEIGHT}:flags=area`,
+        `fps=${REFINE_FPS},scale=${VERIFY_WIDTH}:${VERIFY_HEIGHT}:flags=area,format=gray`,
         "-f",
         "rawvideo",
         "-pix_fmt",
@@ -682,7 +774,33 @@ export function createFanartTimelineService({
       ],
       { signal, spawnImpl },
     );
-    return computeGrayscaleZncc(frameGray, verifyGray);
+
+    const frameCount = Math.floor(rawBuffer.length / VERIFY_FRAME_BYTES);
+    let best = { time: approxTime, grayZncc: -1, edgeZncc: -1, composite: -1 };
+    const stepSeconds = 1 / REFINE_FPS;
+    for (let index = 0; index < frameCount; index += 1) {
+      const slice = rawBuffer.subarray(index * VERIFY_FRAME_BYTES, (index + 1) * VERIFY_FRAME_BYTES);
+      for (const variant of variants) {
+        const subGray = cropGrayBuffer(slice, VERIFY_WIDTH, variant.vx, variant.vy, variant.vw, variant.vh);
+        const grayZncc = computeGrayscaleZncc(subGray, variant.verifyGray);
+        if (grayZncc < EDGE_PREFILTER_GRAY_FLOOR && best.grayZncc >= EDGE_PREFILTER_GRAY_FLOOR) continue;
+        const edgeZncc =
+          grayZncc >= EDGE_PREFILTER_GRAY_FLOOR
+            ? computeGrayscaleZncc(computeSobelMagnitude(subGray, variant.vw, variant.vh), variant.verifyEdge)
+            : 0;
+        // 综合排序兼顾灰度与边缘结构，防止暗度巧合高灰度分盖过同窗口内的真实结构匹配。
+        const composite = grayZncc + 0.5 * Math.max(0, edgeZncc);
+        if (composite > best.composite) {
+          best = {
+            time: windowStart + index * stepSeconds,
+            grayZncc,
+            edgeZncc,
+            composite,
+          };
+        }
+      }
+    }
+    return best;
   }
 
   async function runJob(job, { realVideoPath, videoIdentity, fanarts, fanartsSignature, signal }) {
@@ -749,16 +867,20 @@ export function createFanartTimelineService({
         if (signal.aborted) throw createJobCancelledError();
         const ref = fanartRefs[index];
         const candidates = coarseResult.topCandidates[index] ?? [];
-        let bestRefined = { time: candidates[0]?.time ?? 0, score: -1 };
-        for (const candidate of candidates.slice(0, 2)) {
-          const refined = await refineCandidateWindow(realVideoPath, candidate.time, ref.features, signal);
-          if (refined.score > bestRefined.score) bestRefined = refined;
-          if (bestRefined.score >= 0.9) break;
+        let bestRefined = { time: candidates[0]?.time ?? 0, grayZncc: -1, edgeZncc: -1, composite: -1 };
+        let bestCoarseScore = candidates[0]?.score ?? 0;
+        for (const candidate of candidates.slice(0, REFINE_CANDIDATE_LIMIT)) {
+          const refined = await refineAndVerifyCandidateWindow(realVideoPath, candidate.time, ref.variants, signal);
+          if (refined.composite > bestRefined.composite) {
+            bestRefined = refined;
+            bestCoarseScore = Math.max(bestCoarseScore, candidate.score);
+          }
+          if (bestRefined.grayZncc >= 0.84 && bestRefined.edgeZncc >= 0.36) break;
         }
-        const hiResZncc = await verifyCandidateHighRes(realVideoPath, bestRefined.time, ref.verifyGray, signal);
         const classification = classifyFanartMatch({
-          refinedScore: bestRefined.score,
-          hiResZncc,
+          refinedScore: bestCoarseScore,
+          hiResZncc: bestRefined.grayZncc,
+          edgeZncc: bestRefined.edgeZncc,
           timestampSeconds: bestRefined.time,
         });
         items[index] = {

@@ -7,8 +7,10 @@ import test from "node:test";
 
 import {
   FANART_TIMELINE_ALGORITHM_VERSION,
+  buildAspectCropVariants,
   classifyFanartMatch,
   computeGrayscaleZncc,
+  computeSobelMagnitude,
   createFanartTimelineService,
   createFanartTimelineSummary,
   extractFrameFeatures,
@@ -16,11 +18,11 @@ import {
 } from "../server/fanartTimelineService.mjs";
 import { LocalDataSqliteStore } from "../server/sqliteStorage.mjs";
 
-function makeSyntheticRgbFrame(seed = 0, brightnessScale = 1, brightnessOffset = 0) {
-  const buf = Buffer.alloc(24 * 16 * 3);
-  for (let y = 0; y < 16; y += 1) {
-    for (let x = 0; x < 24; x += 1) {
-      const idx = (y * 24 + x) * 3;
+function makeSyntheticRgbFrame(seed = 0, brightnessScale = 1, brightnessOffset = 0, width = 32, height = 18) {
+  const buf = Buffer.alloc(width * height * 3);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const idx = (y * width + x) * 3;
       const baseR = ((x * 11 + y * 7 + seed * 37) % 180) + 20;
       const baseG = ((x * 5 + y * 13 + seed * 19) % 180) + 20;
       const baseB = ((x * 9 + y * 3 + seed * 29) % 180) + 20;
@@ -32,10 +34,10 @@ function makeSyntheticRgbFrame(seed = 0, brightnessScale = 1, brightnessOffset =
   return buf;
 }
 
-function makeGrayPattern(seed = 0, scale = 1, offset = 0) {
-  const buf = Buffer.alloc(160 * 90);
+function makeGrayPattern(seed = 0, scale = 1, offset = 0, width = 160, height = 90) {
+  const buf = Buffer.alloc(width * height);
   for (let i = 0; i < buf.length; i += 1) {
-    const val = ((i * (seed + 7) + Math.floor(i / 160) * 13) % 160) + 30;
+    const val = ((i * (seed + 7) + Math.floor(i / width) * 13) % 160) + 30;
     buf[i] = Math.max(0, Math.min(255, Math.round(val * scale + offset)));
   }
   return buf;
@@ -78,33 +80,38 @@ test("extractFrameFeatures 与 scoreFrameFeatures 对亮度/对比度偏移保�
   assert.ok(diffScore.score < 0.7, `期望不同画面得分 < 0.7，实际 ${diffScore.score}`);
 });
 
-test("computeGrayscaleZncc 与 classifyFanartMatch 正确划分精准/疑似/未命中档位", () => {
+test("computeGrayscaleZncc 与 classifyFanartMatch 正确划分精准/疑似/未命中并拦截边缘失配", () => {
   const a = makeGrayPattern(2, 1, 0);
   const b = makeGrayPattern(2, 0.8, 20);
   const c = makeGrayPattern(9, 1, 0);
   assert.ok(computeGrayscaleZncc(a, b) > 0.99);
   assert.ok(computeGrayscaleZncc(a, c) < 0.5);
+  assert.ok(computeGrayscaleZncc(computeSobelMagnitude(a, 160, 90), computeSobelMagnitude(b, 160, 90)) > 0.99);
 
   assert.deepEqual(
-    classifyFanartMatch({ refinedScore: 0.912, hiResZncc: 0.884, timestampSeconds: 123.44 }),
-    { status: "matched", confidence: "exact", timestampSeconds: 123.4, score: 0.912, hiResScore: 0.884 },
+    classifyFanartMatch({ refinedScore: 0.912, hiResZncc: 0.884, edgeZncc: 0.45, timestampSeconds: 123.44 }),
+    { status: "matched", confidence: "exact", timestampSeconds: 123.4, score: 0.912, hiResScore: 0.884, edgeScore: 0.45 },
   );
   assert.deepEqual(
-    classifyFanartMatch({ refinedScore: 0.78, hiResZncc: 0.65, timestampSeconds: 456.78 }),
-    { status: "matched", confidence: "approximate", timestampSeconds: 456.8, score: 0.78, hiResScore: 0.65 },
+    classifyFanartMatch({ refinedScore: 0.78, hiResZncc: 0.65, edgeZncc: 0.25, timestampSeconds: 456.78 }),
+    { status: "matched", confidence: "approximate", timestampSeconds: 456.8, score: 0.78, hiResScore: 0.65, edgeScore: 0.25 },
+  );
+  // 只有亮度相似但边缘结构完全不匹配（例如纯光影巧合或错帧）必须被挡掉。
+  assert.deepEqual(
+    classifyFanartMatch({ refinedScore: 0.74, hiResZncc: 0.71, edgeZncc: 0.08, timestampSeconds: 200 }),
+    { status: "unmatched", confidence: "none", timestampSeconds: null, score: 0.74, hiResScore: 0.71, edgeScore: 0.08 },
   );
   assert.deepEqual(
-    classifyFanartMatch({ refinedScore: 0.71, hiResZncc: 0.58, timestampSeconds: 200 }),
-    { status: "matched", confidence: "approximate", timestampSeconds: 200, score: 0.71, hiResScore: 0.58 },
+    classifyFanartMatch({ refinedScore: 0.68, hiResZncc: 0.58, edgeZncc: 0.3, timestampSeconds: 200 }),
+    { status: "unmatched", confidence: "none", timestampSeconds: null, score: 0.68, hiResScore: 0.58, edgeScore: 0.3 },
   );
-  assert.deepEqual(
-    classifyFanartMatch({ refinedScore: 0.68, hiResZncc: 0.58, timestampSeconds: 200 }),
-    { status: "unmatched", confidence: "none", timestampSeconds: null, score: 0.68, hiResScore: 0.58 },
-  );
-  assert.deepEqual(
-    classifyFanartMatch({ refinedScore: 0.75, hiResZncc: 0.49, timestampSeconds: 200 }),
-    { status: "unmatched", confidence: "none", timestampSeconds: null, score: 0.75, hiResScore: 0.49 },
-  );
+
+  const landscapeVariants = buildAspectCropVariants(800, 450).map((item) => item.key);
+  assert.deepEqual(landscapeVariants, ["full100", "center85"]);
+  const threeTwoVariants = buildAspectCropVariants(800, 534).map((item) => item.key);
+  assert.deepEqual(threeTwoVariants, ["asp100", "asp85", "full100"]);
+  const portraitVariants = buildAspectCropVariants(534, 800).map((item) => item.key);
+  assert.deepEqual(portraitVariants, ["port100"]);
 });
 
 test("createFanartTimelineSummary 统计横屏 16:9 与各置信度计数", () => {
@@ -175,15 +182,27 @@ test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失�
     }
     const iIdx = args.indexOf("-i");
     const input = iIdx >= 0 ? args[iIdx + 1] : "";
+    const vfArg = args[args.indexOf("-vf") + 1] ?? "";
+    const scaleMatch = vfArg.match(/scale=(\d+):(\d+)/u);
+    const targetWidth = scaleMatch ? Number(scaleMatch[1]) : 32;
+    const targetHeight = scaleMatch ? Number(scaleMatch[2]) : 18;
     const isGray = args.includes("gray");
     if (input.endsWith("1.jpg")) {
-      return createFakeChild({ stdoutBuffer: isGray ? frame1Gray : frame1Rgb });
+      return createFakeChild({
+        stdoutBuffer: isGray
+          ? makeGrayPattern(1, 1, 0, targetWidth, targetHeight)
+          : makeSyntheticRgbFrame(1, 1, 0, targetWidth, targetHeight),
+      });
     }
     if (input.endsWith("2.jpg")) {
-      return createFakeChild({ stdoutBuffer: isGray ? frameOtherGray : frame2Rgb });
+      return createFakeChild({
+        stdoutBuffer: isGray
+          ? makeGrayPattern(5, 1, 0, targetWidth, targetHeight)
+          : makeSyntheticRgbFrame(2, 1, 0, targetWidth, targetHeight),
+      });
     }
-    if (args.includes("fps=2,crop=iw*0.85:ih*0.85:iw*0.075:ih*0.075,scale=24:16:flags=area")) {
-      return createFakeChild({ stdoutBuffer: Buffer.concat([frameOtherRgb, frame1Rgb, frameOtherRgb]) });
+    if (vfArg.includes("fps=5,scale=160:90")) {
+      return createFakeChild({ stdoutBuffer: Buffer.concat([frameOtherGray, frame1Gray, frameOtherGray]) });
     }
     return createFakeChild({ stdoutBuffer: frame1Gray });
   };
@@ -220,7 +239,7 @@ test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失�
     assert.equal(snapshot.result.summary.matchedCount, 1);
     assert.equal(snapshot.result.items[0].name, "1.jpg");
     assert.equal(snapshot.result.items[0].confidence, "exact");
-    assert.equal(snapshot.result.items[0].timestampSeconds, 41.5);
+    assert.equal(snapshot.result.items[0].timestampSeconds, 40.7);
     assert.equal(snapshot.result.items[1].status, "unmatched");
 
     // 再次 query 命中 SQLite 缓存。
