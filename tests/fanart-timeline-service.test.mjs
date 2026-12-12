@@ -143,6 +143,7 @@ test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失�
   await writeFile(path.join(videoDir, "TEST-001.mp4"), "video");
   await writeFile(path.join(fanartDir, "1.jpg"), "img1");
   await writeFile(path.join(fanartDir, "2.jpg"), "img2");
+  await writeFile(path.join(fanartDir, "3.jpg"), "img3");
 
   const store = new LocalDataSqliteStore({
     dataRoot,
@@ -153,10 +154,18 @@ test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失�
   });
 
   const frame1Rgb = makeSyntheticRgbFrame(1);
-  const frame2Rgb = makeSyntheticRgbFrame(2);
   const frameOtherRgb = makeSyntheticRgbFrame(7);
   const frame1Gray = makeGrayPattern(1);
   const frameOtherGray = makeGrayPattern(5);
+  // 第三张是画面靠右的竖图，精筛位置不在粗筛的 5 像素网格上。
+  const portraitRgb = makeSyntheticRgbFrame(11, 1, 0, 12, 18);
+  const portraitGray = makeGrayPattern(11, 1, 0, 60, 90);
+  for (let y = 0; y < 18; y += 1) {
+    portraitRgb.copy(frameOtherRgb, (y * 32 + 18) * 3, y * 36, (y + 1) * 36);
+  }
+  for (let y = 0; y < 90; y += 1) {
+    portraitGray.copy(frameOtherGray, y * 160 + 92, y * 60, (y + 1) * 60);
+  }
 
   const runProcessImpl = async (command, args) => {
     const target = args.at(-1);
@@ -196,6 +205,11 @@ test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失�
           : makeSyntheticRgbFrame(1, 1, 0, targetWidth, targetHeight),
       });
     }
+    if (input.endsWith("3.jpg")) {
+      return createFakeChild({ stdoutBuffer: isGray
+        ? makeGrayPattern(11, 1, 0, targetWidth, targetHeight)
+        : makeSyntheticRgbFrame(11, 1, 0, targetWidth, targetHeight) });
+    }
     if (input.endsWith("2.jpg")) {
       return createFakeChild({
         stdoutBuffer: isGray
@@ -204,13 +218,16 @@ test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失�
       });
     }
     if (vfArg.includes("fps=10,scale=160:90")) {
+      if (args[args.indexOf("-ss") + 1] === "0.000") {
+        return createFakeChild({ stdoutBuffer: Buffer.concat([frame1Gray, frameOtherGray]) });
+      }
       // 前一个镜头已达旧版提前退出条件，但 5 秒后才是真正的原图。
       if (args[args.indexOf("-ss") + 1] === "43.500") {
         const similar = Buffer.from(frame1Gray);
         frameOtherGray.copy(similar, 0, 0, 1200);
         return createFakeChild({ stdoutBuffer: similar });
       }
-      return createFakeChild({ stdoutBuffer: Buffer.concat([frameOtherGray, frame1Gray, frameOtherGray]) });
+      return createFakeChild({ stdoutBuffer: Buffer.concat([Buffer.alloc(frame1Gray.length), frame1Gray]) });
     }
     return createFakeChild({ stdoutBuffer: frame1Gray });
   };
@@ -244,16 +261,18 @@ test("fanartTimelineService 完成扫描落库、缓存命中与剧照变更失�
     }
     assert.equal(snapshot.state, "done");
     assert.equal(snapshot.result.algorithmVersion, FANART_TIMELINE_ALGORITHM_VERSION);
-    assert.equal(snapshot.result.summary.matchedCount, 1);
+    assert.equal(snapshot.result.summary.matchedCount, 2);
     assert.equal(snapshot.result.items[0].name, "1.jpg");
     assert.equal(snapshot.result.items[0].confidence, "exact");
     assert.equal(snapshot.result.items[0].timestampSeconds, 48.6);
     assert.equal(snapshot.result.items[1].status, "unmatched");
+    assert.equal(snapshot.result.items[2].confidence, "exact");
+    assert.equal(snapshot.result.items[2].timestampSeconds, 0.1);
 
     // 再次 query 命中 SQLite 缓存。
     const cached = await service.query({ rootId: "root-1", relativePath: "TestTitle/TEST-001.mp4" });
     assert.equal(cached.status, "cached");
-    assert.equal(cached.cache.summary.matchedCount, 1);
+    assert.equal(cached.cache.summary.matchedCount, 2);
 
     // 剧照内容变化后缓存自动失效回落 idle。
     await writeFile(path.join(fanartDir, "2.jpg"), "img2-updated-length");

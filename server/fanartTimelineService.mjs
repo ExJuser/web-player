@@ -7,7 +7,7 @@ import { collectExtraFanartNames, isExtraFanartDirectoryName } from "../src/vide
 import { resolveMediaPathInsideRealRoot, videoExtensions } from "./mediaRoots.mjs";
 import { runProcess, terminateChildProcess, trackChildProcess } from "./processRunner.mjs";
 
-export const FANART_TIMELINE_ALGORITHM_VERSION = 4;
+export const FANART_TIMELINE_ALGORITHM_VERSION = 5;
 
 const FEATURE_WIDTH = 32;
 const FEATURE_HEIGHT = 18;
@@ -22,8 +22,7 @@ const REFINE_FPS = 10;
 const COARSE_CANDIDATE_FLOOR = 0.42;
 const COARSE_REFINE_FLOOR = 0.46;
 const PEAK_MERGE_WINDOW_SECONDS = REFINE_WINDOW_SECONDS / 2;
-const MAX_COARSE_PEAKS = 5;
-const REFINE_CANDIDATE_LIMIT = 4;
+const MAX_COARSE_PEAKS = 6;
 
 const EXACT_GRAY_ZNCC = 0.8;
 const EXACT_EDGE_ZNCC = 0.34;
@@ -322,6 +321,43 @@ export function buildAspectCropVariants(width, height) {
   ];
 }
 
+// 不同位置共用同一份参考特征，粗筛平移视频裁窗，精筛再按像素对齐。
+function buildHorizontalOffsets(variant) {
+  const offsets = new Set([variant.cx]);
+  if (!variant.cropExpr) {
+    const span = FEATURE_WIDTH - variant.cw;
+    for (let x = 0; x <= span; x += 2) offsets.add(x);
+    offsets.add(span);
+  }
+  return [...offsets];
+}
+
+function alignCropX(frame, variant) {
+  if (variant.offsets.length === 1) return variant.vx;
+  const { vw, samples } = variant;
+  let bestX = variant.vx;
+  let bestScore = -Infinity;
+  // 用稀疏亮度相关性选横向位置，只对最佳位置和原中心做完整边缘校验。
+  for (let x = 0; x <= VERIFY_WIDTH - vw; x += 1) {
+    let sum = 0;
+    let squares = 0;
+    let product = 0;
+    for (const sample of samples) {
+      const value = frame[sample.offset + x];
+      sum += value;
+      squares += value * value;
+      product += value * sample.weight;
+    }
+    const variance = squares - sum * sum / samples.length;
+    const score = variance > 0 ? product / Math.sqrt(variance) : 0;
+    if (score > bestScore) {
+      bestScore = score;
+      bestX = x;
+    }
+  }
+  return bestX;
+}
+
 function isLandscape16x9Dimensions(width, height) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
   const ratio = width / height;
@@ -554,6 +590,14 @@ export function createFanartTimelineService({
   async function decodeFanartReference(fanart, signal) {
     const dims = await probeImageDimensions(fanart.path, signal);
     const geometryVariants = buildAspectCropVariants(dims.width, dims.height);
+    const base = geometryVariants[0];
+    if (base.cw < FEATURE_WIDTH) {
+      // 剧照本身已放大时，只裁视频，不能同时裁掉剧照四周。
+      const cw = Math.round(base.cw * 0.8);
+      const vw = Math.round(base.vw * 0.8);
+      geometryVariants.push({ key: "zoom80", cw, ch: 14, cx: Math.floor((FEATURE_WIDTH - cw) / 2), cy: 2,
+        vw, vh: 72, vx: Math.floor((VERIFY_WIDTH - vw) / 2), vy: 9, cropExpr: null });
+    }
     const variants = await Promise.all(
       geometryVariants.map(async (variant) => {
         const cropPrefix = variant.cropExpr ? `${variant.cropExpr},` : "";
@@ -592,8 +636,21 @@ export function createFanartTimelineService({
           ),
         ]);
         const verifyGray = cropGrayBuffer(grayLarge, variant.vw, 0, 0, variant.vw, variant.vh);
+        const offsets = buildHorizontalOffsets(variant);
+        const samples = [];
+        if (offsets.length > 1) {
+          for (let y = 2; y < variant.vh; y += 6) {
+            for (let x = 2; x < variant.vw; x += 6) {
+              samples.push({ offset: (variant.vy + y) * VERIFY_WIDTH + x, weight: verifyGray[y * variant.vw + x] });
+            }
+          }
+          const mean = samples.reduce((sum, sample) => sum + sample.weight, 0) / samples.length;
+          for (const sample of samples) sample.weight -= mean;
+        }
         return {
           ...variant,
+          offsets,
+          samples,
           features: extractFrameFeatures(rgbSmall, variant.cw, variant.ch),
           verifyGray,
           verifyEdge: computeSobelMagnitude(verifyGray, variant.vw, variant.vh),
@@ -671,14 +728,16 @@ export function createFanartTimelineService({
           for (let index = 0; index < fanartRefs.length; index += 1) {
             let bestScored = { score: -1, lumaSim: 0, chromaSim: 0 };
             for (const variant of fanartRefs[index].variants) {
-              const geometryKey = `${variant.cx},${variant.cy},${variant.cw},${variant.ch}`;
-              let frameFeatures = frameFeaturesByGeometry.get(geometryKey);
-              if (!frameFeatures) {
-                frameFeatures = extractSubRgbFeatures(frameBuffer, FEATURE_WIDTH, variant.cx, variant.cy, variant.cw, variant.ch);
-                frameFeaturesByGeometry.set(geometryKey, frameFeatures);
+              for (const x of variant.offsets) {
+                const geometryKey = `${x},${variant.cy},${variant.cw},${variant.ch}`;
+                let frameFeatures = frameFeaturesByGeometry.get(geometryKey);
+                if (!frameFeatures) {
+                  frameFeatures = extractSubRgbFeatures(frameBuffer, FEATURE_WIDTH, x, variant.cy, variant.cw, variant.ch);
+                  frameFeaturesByGeometry.set(geometryKey, frameFeatures);
+                }
+                const scored = scoreFrameFeatures(frameFeatures, variant.features);
+                if (scored.score > bestScored.score) bestScored = scored;
               }
-              const scored = scoreFrameFeatures(frameFeatures, variant.features);
-              if (scored.score > bestScored.score) bestScored = scored;
             }
             if (bestScored.score >= COARSE_CANDIDATE_FLOOR) {
               pushCoarsePeak(topCandidates[index], { time, ...bestScored });
@@ -779,25 +838,20 @@ export function createFanartTimelineService({
     for (let index = 0; index < frameCount; index += 1) {
       const slice = rawBuffer.subarray(index * VERIFY_FRAME_BYTES, (index + 1) * VERIFY_FRAME_BYTES);
       for (const variant of variants) {
-        const subGray = cropGrayBuffer(slice, VERIFY_WIDTH, variant.vx, variant.vy, variant.vw, variant.vh);
-        const grayZncc = computeGrayscaleZncc(subGray, variant.verifyGray);
-        if (grayZncc < EDGE_PREFILTER_GRAY_FLOOR && best.grayZncc >= EDGE_PREFILTER_GRAY_FLOOR) continue;
-        const edgeZncc =
-          grayZncc >= EDGE_PREFILTER_GRAY_FLOOR
+        const alignedX = alignCropX(slice, variant);
+        for (const x of alignedX === variant.vx ? [variant.vx] : [variant.vx, alignedX]) {
+          const subGray = cropGrayBuffer(slice, VERIFY_WIDTH, x, variant.vy, variant.vw, variant.vh);
+          const grayZncc = computeGrayscaleZncc(subGray, variant.verifyGray);
+          if (grayZncc < EDGE_PREFILTER_GRAY_FLOOR && best.grayZncc >= EDGE_PREFILTER_GRAY_FLOOR) continue;
+          const edgeZncc = grayZncc >= EDGE_PREFILTER_GRAY_FLOOR
             ? computeGrayscaleZncc(computeSobelMagnitude(subGray, variant.vw, variant.vh), variant.verifyEdge)
             : 0;
-        // 先比较置信等级，避免边缘不合格的高灰度帧挤掉有效匹配。
-        const time = windowStart + index * stepSeconds;
-        const { confidence } = classifyFanartMatch({ hiResZncc: grayZncc, edgeZncc, timestampSeconds: time });
-        const tier = confidence === "exact" ? 2 : confidence === "approximate" ? 1 : 0;
-        const composite = tier * 3 + grayZncc + 0.5 * Math.max(0, edgeZncc);
-        if (composite > best.composite) {
-          best = {
-            time,
-            grayZncc,
-            edgeZncc,
-            composite,
-          };
+          // 先比较置信等级，避免边缘不合格的高灰度帧挤掉有效匹配。
+          const time = windowStart + index * stepSeconds;
+          const { confidence } = classifyFanartMatch({ hiResZncc: grayZncc, edgeZncc, timestampSeconds: time });
+          const tier = confidence === "exact" ? 2 : confidence === "approximate" ? 1 : 0;
+          const composite = tier * 3 + grayZncc + 0.5 * Math.max(0, edgeZncc);
+          if (composite > best.composite) best = { time, grayZncc, edgeZncc, composite };
         }
       }
     }
@@ -870,7 +924,7 @@ export function createFanartTimelineService({
         const candidates = coarseResult.topCandidates[index] ?? [];
         let bestRefined = { time: candidates[0]?.time ?? 0, grayZncc: -1, edgeZncc: -1, composite: -1 };
         let bestCoarseScore = candidates[0]?.score ?? 0;
-        for (const candidate of candidates.slice(0, REFINE_CANDIDATE_LIMIT)) {
+        for (const candidate of candidates) {
           const refined = await refineAndVerifyCandidateWindow(realVideoPath, candidate.time, ref.variants, signal);
           if (refined.composite > bestRefined.composite) {
             bestRefined = refined;
