@@ -276,8 +276,34 @@ function spawnFfmpegBytes(args, { signal, spawnImpl = spawn } = {}) {
   });
 }
 
+function listConfiguredRootIds(config) {
+  const mediaRoots = Array.isArray(config?.media?.roots) ? config.media.roots : [];
+  const photoRoots = Array.isArray(config?.photoAlbums?.roots) ? config.photoAlbums.roots : [];
+  return [...mediaRoots, ...photoRoots]
+    .map((entry) => (typeof entry?.id === "string" ? entry.id.trim() : ""))
+    .filter(Boolean);
+}
+
 async function resolveVideoAndFanarts(config, rootId, relativePath) {
-  const realVideoPath = await resolveMediaPathInsideRealRoot(config, rootId, relativePath, videoExtensions);
+  const normalizedRootId = typeof rootId === "string" ? rootId.trim() : "";
+  let realVideoPath;
+  try {
+    realVideoPath = await resolveMediaPathInsideRealRoot(config, normalizedRootId, relativePath, videoExtensions);
+  } catch (error) {
+    if (error instanceof Error && error.message === "Unknown media root.") {
+      const configuredIds = listConfiguredRootIds(config);
+      console.error(
+        `[fanart-timeline] Unknown media root: rootId=${JSON.stringify(normalizedRootId)} configured=${JSON.stringify(configuredIds)} relativePath=${JSON.stringify(relativePath)}`,
+      );
+      const diagnosticError = new Error(
+        `找不到媒体库「${normalizedRootId || "(空)"}」（服务端当前已加载 ${configuredIds.length} 个媒体库；请刷新页面重新同步配置，或检查 config/app.json 后重试）。`,
+      );
+      diagnosticError.code = "UNKNOWN_MEDIA_ROOT";
+      diagnosticError.statusCode = 400;
+      throw diagnosticError;
+    }
+    throw error;
+  }
   const videoStats = await stat(realVideoPath);
   if (!videoStats.isFile()) {
     throw new Error("找不到对应的本地视频文件。");
@@ -817,24 +843,32 @@ export function createFanartTimelineService({
     return { available: true, ...resolved };
   }
 
-  async function query({ rootId, relativePath }) {
-    if (!rootId || !relativePath) {
-      throw new Error("缺少影片媒体库或相对路径。");
+  function requireRootAndRelativePath(rootId, relativePath) {
+    const normalizedRootId = typeof rootId === "string" ? rootId.trim() : "";
+    if (!normalizedRootId || !relativePath) {
+      const error = new Error("缺少影片媒体库或相对路径。");
+      error.statusCode = 400;
+      throw error;
     }
+    return normalizedRootId;
+  }
 
-    const activeJobId = activeJobKeyByVideo.get(videoKeyOf(rootId, relativePath));
+  async function query({ rootId, relativePath }) {
+    const normalizedRootId = requireRootAndRelativePath(rootId, relativePath);
+
+    const activeJobId = activeJobKeyByVideo.get(videoKeyOf(normalizedRootId, relativePath));
     if (activeJobId && jobsById.has(activeJobId)) {
       return { status: "running", job: createPublicJobSnapshot(jobsById.get(activeJobId)) };
     }
 
-    const prereq = await inspectPrerequisites(rootId, relativePath);
+    const prereq = await inspectPrerequisites(normalizedRootId, relativePath);
     if (!prereq.available) {
       return { status: "unavailable", reason: prereq.reason };
     }
 
     const store = await getStore();
     const cached = store.getFanartTimelineCache(
-      rootId,
+      normalizedRootId,
       relativePath,
       prereq.videoIdentity,
       FANART_TIMELINE_ALGORITHM_VERSION,
@@ -850,17 +884,15 @@ export function createFanartTimelineService({
   }
 
   async function start({ rootId, relativePath, force = false }) {
-    if (!rootId || !relativePath) {
-      throw new Error("缺少影片媒体库或相对路径。");
-    }
+    const normalizedRootId = requireRootAndRelativePath(rootId, relativePath);
 
-    const videoKey = videoKeyOf(rootId, relativePath);
+    const videoKey = videoKeyOf(normalizedRootId, relativePath);
     const existingJobId = activeJobKeyByVideo.get(videoKey);
     if (existingJobId && jobsById.has(existingJobId)) {
       return { status: "running", job: createPublicJobSnapshot(jobsById.get(existingJobId)) };
     }
 
-    const prereq = await inspectPrerequisites(rootId, relativePath);
+    const prereq = await inspectPrerequisites(normalizedRootId, relativePath);
     if (!prereq.available) {
       const error = new Error(prereq.reason);
       error.code = "FANART_TIMELINE_UNAVAILABLE";
@@ -870,7 +902,7 @@ export function createFanartTimelineService({
     if (!force) {
       const store = await getStore();
       const cached = store.getFanartTimelineCache(
-        rootId,
+        normalizedRootId,
         relativePath,
         prereq.videoIdentity,
         FANART_TIMELINE_ALGORITHM_VERSION,
@@ -885,7 +917,7 @@ export function createFanartTimelineService({
     const job = {
       jobId,
       key: videoKey,
-      rootId,
+      rootId: normalizedRootId,
       relativePath,
       state: "queued",
       phase: "preparing",
