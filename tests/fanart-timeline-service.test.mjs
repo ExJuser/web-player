@@ -95,7 +95,15 @@ test("computeGrayscaleZncc 与 classifyFanartMatch 正确划分精准/疑似/未
   );
   assert.deepEqual(
     classifyFanartMatch({ refinedScore: 0.71, hiResZncc: 0.58, timestampSeconds: 200 }),
-    { status: "unmatched", confidence: "none", timestampSeconds: null, score: 0.71, hiResScore: 0.58 },
+    { status: "matched", confidence: "approximate", timestampSeconds: 200, score: 0.71, hiResScore: 0.58 },
+  );
+  assert.deepEqual(
+    classifyFanartMatch({ refinedScore: 0.68, hiResZncc: 0.58, timestampSeconds: 200 }),
+    { status: "unmatched", confidence: "none", timestampSeconds: null, score: 0.68, hiResScore: 0.58 },
+  );
+  assert.deepEqual(
+    classifyFanartMatch({ refinedScore: 0.75, hiResZncc: 0.49, timestampSeconds: 200 }),
+    { status: "unmatched", confidence: "none", timestampSeconds: null, score: 0.75, hiResScore: 0.49 },
   );
 });
 

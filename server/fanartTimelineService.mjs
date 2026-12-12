@@ -7,7 +7,7 @@ import { collectExtraFanartNames, isExtraFanartDirectoryName } from "../src/vide
 import { resolveMediaPathInsideRealRoot, videoExtensions } from "./mediaRoots.mjs";
 import { runProcess, terminateChildProcess, trackChildProcess } from "./processRunner.mjs";
 
-export const FANART_TIMELINE_ALGORITHM_VERSION = 1;
+export const FANART_TIMELINE_ALGORITHM_VERSION = 2;
 
 const FEATURE_WIDTH = 24;
 const FEATURE_HEIGHT = 16;
@@ -16,13 +16,13 @@ const FEATURE_FRAME_BYTES = FEATURE_PIXELS * 3;
 const VERIFY_WIDTH = 160;
 const VERIFY_HEIGHT = 90;
 
-const COARSE_CANDIDATE_FLOOR = 0.5;
-const COARSE_REFINE_FLOOR = 0.55;
+const COARSE_CANDIDATE_FLOOR = 0.48;
+const COARSE_REFINE_FLOOR = 0.5;
 const PEAK_MERGE_WINDOW_SECONDS = 12;
 const EXACT_REFINED_SCORE = 0.82;
 const EXACT_HIRES_ZNCC = 0.72;
-const APPROX_REFINED_SCORE = 0.74;
-const APPROX_HIRES_ZNCC = 0.6;
+const APPROX_REFINED_SCORE = 0.7;
+const APPROX_HIRES_ZNCC = 0.52;
 
 const FINISHED_JOB_TTL_MS = 15 * 60 * 1000;
 const MAX_FINISHED_JOBS = 20;
